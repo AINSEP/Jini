@@ -31,7 +31,7 @@ describe('confirmation action bindings characterization', () => {
   });
 
   it('does not describe absent consequences and uses provider labels and agent ports unless overridden', () => {
-    const context: KitContextValue = { kit: createKit({}), agent, overlayContainer: null, toast: undefined, cancelLabel: 'Keep', guard: 'off' };
+    const context: KitContextValue = { kit: createKit({}), agent, overlayContainer: null, cancelLabel: 'Keep', guard: 'off' };
     const explicit: AgentAttrsPort = ({ handle }) => ({ 'data-explicit': handle });
     const { result, rerender } = renderHook(({ override }: { override?: AgentAttrsPort }) => useConfirmController({ ...input, tone: 'default', agentHandle: 'r', actionAccessibleNames: { cancel: 'Stay', confirm: 'Go' } }, override ? { agent: override } : {}), {
       initialProps: {}, wrapper: ({ children }) => createElement(KitContext.Provider, { value: context }, children),

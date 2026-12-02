@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 /** @module agent-protocol/acp/models
  * ACP model detection, normalisation, and config-option selection. The primary
  * export `detectAcpModels` spawns an ACP subprocess, performs the
@@ -7,10 +8,10 @@
  * acp/session-params.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { createJsonLineStream } from '../core/index.js';
+import { createJsonLineStream } from '../core/json-line-stream.js';
 import type { JsonRpcId, UnknownRecord, TimerHandle } from './types.js';
-import { ACP_PROTOCOL_VERSION, DEFAULT_TIMEOUT_MS, MODEL_CONFIG_OPTION_IDS, unsupportedAcpProtocolVersionMessage } from './constants.js';
-import { errorMessage, resolveAcpTimeoutMs, asObject } from './json.js';
+import { acpInitializeParams, DEFAULT_TIMEOUT_MS, MODEL_CONFIG_OPTION_IDS, unsupportedAcpProtocolVersionMessage } from './constants.js';
+import { resolveAcpTimeoutMs, asObject } from './json.js';
 import { sendRpc, rpcErrorMessage } from './rpc.js';
 import { buildAcpSessionNewParams } from './session-params.js';
 
@@ -315,7 +316,7 @@ function writeProbeRpc(run: ProbeRun, rpc: { id: JsonRpcId; method: string; para
   try {
     sendRpc({ writable: run.child.stdin, id: rpc.id, method: rpc.method, params: rpc.params });
   } catch (err) {
-    failProbe({ run, message: `stdin write failed: ${errorMessage({ err })}` });
+    failProbe({ run, message: `stdin write failed: ${errorMessageOf({ error: err })}` });
   }
 }
 
@@ -428,11 +429,7 @@ function startProbe({ config, resolve, reject }: {
       failProbe({ run, message: `ACP model detection timed out after ${config.effectiveTimeoutMs}ms` });
     }, config.effectiveTimeoutMs);
   }
-  writeProbeRpc(run, { id: 1, method: 'initialize', params: {
-    protocolVersion: ACP_PROTOCOL_VERSION,
-    clientCapabilities: { terminal: false },
-    clientInfo: { name: config.clientName, version: config.clientVersion },
-  } });
+  writeProbeRpc(run, { id: 1, method: 'initialize', params: acpInitializeParams({ clientName: config.clientName }, { clientVersion: config.clientVersion }) });
 }
 
 /**

@@ -46,7 +46,7 @@ export function isAssistantStepBoundary({ event }: { event: AgentEvent }, _optio
 export function assistantContentFromEvents({ events }: { events: readonly AgentEvent[] | undefined }, _options = {}): string {
   let out = '';
   let stepBoundary = false;
-  for (const ev of dedupeToolUsesById({ events: events ? [...events] : undefined })) {
+  for (const ev of dedupeToolUsesById({ events })) {
     if (isAssistantStepBoundary({ event: ev })) {
       stepBoundary = true;
       continue;

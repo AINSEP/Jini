@@ -4,7 +4,7 @@ import { render, renderHook, fireEvent, screen, cleanup } from '@testing-library
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as publicApi from '../index.js';
 import { KitProvider, ToastRegion, ConfirmDialog, createKit, createStrictKit, extendKit, useToast, Button } from '../index.js';
-import { useToastRegion } from '../Kit.hooks.js';
+import { renderOverlay, useOverlayContainer, useToastRegion } from '../Kit.hooks.js';
 import { isDevelopment } from '../context.js';
 import { nativeKit } from '../native/index.js';
 import { KitConfigError } from '../../needs.js';
@@ -30,6 +30,15 @@ describe('KitProvider needs', () => {
 });
 
 describe('hook preconditions', () => {
+  it('falls back to the document body and portals overlay children there without a provider', () => {
+    const { result } = renderHook(() => useOverlayContainer({}));
+    expect(result.current).toBe(document.body);
+    const view = render(renderOverlay({ container: result.current, children: h('p', null, 'Report details') }));
+    const details = screen.getByText('Report details');
+    expect(details.parentElement).toBe(document.body);
+    expect(view.container.childElementCount).toBe(0);
+  });
+
   it('keeps fallback kits stable per consumer without sharing failed component state', () => {
     const first = renderHook(() => publicApi.useKit({}));
     const second = renderHook(() => publicApi.useKit({}));

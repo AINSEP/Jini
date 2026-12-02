@@ -1,3 +1,5 @@
+import { frontendBinding } from "./transport-prompt.js";
+import { guardTerminalOutcome } from "./terminal-outcome.js";
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 /**
  * @module assistant-transport-ag-ui
@@ -20,6 +22,7 @@ import type { RunHandlers, StartRunInput } from "../transport.js";
 import type { DurableRunBinding } from "./durable-run-subscription.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
+import { createAgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export { createAgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export type { AgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export { createAgUiBrowserDelivery } from "./ag-ui-browser-delivery.js";
@@ -40,7 +43,9 @@ export interface AgUiClientPorts {
  readonly onLiveEvent?: (required: { event: AgUiEvent }) => boolean;
  readonly endpoint: string; readonly runIdPrefix: string; readonly customEventNames: CustomEventNames;
  readonly mintId: (required: Record<string, never>, optional: Record<string, never>) => string;
- readonly createAgent: (required: { url: string; threadId: string }, optional: Record<string, never>) => AgUiClient;
+ /** Override the default fetch agent for custom SDK/HTTP integration. */
+ readonly fetch?: typeof fetch;
+ readonly createAgent?: (required: { url: string; threadId: string }, optional: Record<string, never>) => AgUiClient;
  /** Opt-in: bind each start to the durable Local CLI lifecycle. Absent, behavior is unchanged. */
  readonly durableLocalCli?: AgUiDurableLocalCliBinding;
 }
@@ -91,19 +96,6 @@ export interface AgUiRunClient {
   readonly durableLocalCli?: boolean;
   isAcceptedAgUiRun?(required: { runId: string }, optional?: Record<string, never>): boolean;
 }
-/** Only the originating attachment can authorize page execution. Read its token and tab for every
- * turn; caller-supplied tool definitions never authorize or execute a transcript event.
- * @complexity O(1) time and space.
- * @overallScore 100 */
-function frontendBinding({ input }: { input: StartRunInput }, _options = {}): Record<string, string> {
-  const token = input.context?.["frontendBindToken"];
-  const tabId = input.context?.["frontendTabId"];
-  return {
-    ...(typeof token === "string" && token.length > 0 ? { frontendBindToken: token } : {}),
-    ...(typeof tabId === "string" && tabId.length > 0 ? { frontendTabId: tabId } : {}),
-  };
-}
-
 /** What one in-flight turn's start, subscription and single settle share. `agents` is the owning
  *  client's registry, so forgetting a turn is one step wherever it happens. */
 interface AgUiRunTurn {
@@ -126,7 +118,6 @@ interface DurableTurn {
   readonly binding: AgUiDurableLocalCliBinding;
   readonly start: AgUiDurableStart;
   readonly acceptedRuns: Map<string, AcceptedEntry>;
-  readonly input: StartRunInput;
   readonly cancelSignal: AbortSignal | undefined;
   readonly requestStop: () => void;
   stopRequested: boolean;
@@ -142,23 +133,23 @@ interface DurableTurn {
  * forwarded to both `collected` (the final transcript `onDone` receives) and `handlers.onEvent`
  * (live rendering).
  */
-function handleAgUiEvent({ event, ctx, onLiveEvent }: { event: AgUiEvent; ctx: AgUiEventContext; onLiveEvent?: AgUiClientPorts["onLiveEvent"] }, _optional: Record<string, never> = {}): void {
-  if (event.type === EventType.RUN_ERROR) {
-    if (event.code === "abort") {
-      ctx.finish();
-      return;
-    }
-    ctx.handlers.onError(new Error(event.message || "AG-UI run failed"));
-    ctx.finish();
-    return;
-  }
-  if (event.type === EventType.RUN_FINISHED) {
-    onLiveEvent?.({ event });
+function handleAgUiEvent({ event, ctx, onLiveEvent, omitInitialTextBoundary }: {
+  event: AgUiEvent; ctx: AgUiEventContext; onLiveEvent?: AgUiClientPorts["onLiveEvent"];
+  omitInitialTextBoundary?: boolean;
+}, _optional: Record<string, never> = {}): void {
+  if (event.type === EventType.RUN_ERROR || event.type === EventType.RUN_FINISHED) {
+    if (event.type === EventType.RUN_FINISHED) onLiveEvent?.({ event });
+    const error = streamFrameError(event);
+    if (error) ctx.handlers.onError(error);
     ctx.finish();
     return;
   }
   if (onLiveEvent?.({ event })) return;
   for (const translated of translateAgUiEventToAgentEvent({ event, state: ctx.state }, {})) {
+    // Fetch runs already open a fresh reply. Only later text messages need a separator;
+    // custom SDK clients retain their original complete wire projection.
+    if (omitInitialTextBoundary && ctx.collected.length === 0
+      && translated.kind === 'status' && translated.code === 'step_start') continue;
     ctx.collected.push(translated);
     ctx.handlers.onEvent(translated);
   }
@@ -373,7 +364,8 @@ function receiveFrame(
     if (waitsForLaunchedRunStart({ turn, frame, runAgentInput })) return;
     noteStart(turn.runId);
   }
-  handleAgUiEvent({ event: frame, onLiveEvent: ports.onLiveEvent, ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
+  handleAgUiEvent({ event: frame, onLiveEvent: ports.onLiveEvent, omitInitialTextBoundary: ports.createAgent === undefined,
+    ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
 }
 
 function runStreamError({ error }: { error: unknown }, _optional: Record<string, never> = {}): Error {
@@ -394,31 +386,31 @@ async function startRun(
 ): Promise<{ runId: string }> {
   const runId = `${ports.runIdPrefix}${ports.mintId({}, {})}`;
   const threadId = resume?.threadId ?? input.conversationId ?? ports.mintId({}, {});
-  const agent = ports.createAgent({ url: ports.endpoint, threadId }, {});
+  const agent = createRunAgent({ ports, threadId });
   if (input.signal.aborted) throw new DOMException("Run cancelled", "AbortError");
   const durable = ports.durableLocalCli && start ? durableTurn({ binding: ports.durableLocalCli, start, acceptedRuns, input }) : undefined;
   const wire = requestBody({ input, runId, threadId, resume, durable });
-  return subscribeSegment({ ports, turns, acceptedRuns, runId, agent, input, handlers, durable, wire }, { prepare });
+  return subscribeSegment({ ports, turns, runId, agent, input, handlers, durable, wire }, { prepare });
 }
 
 /** Let the host wrap this segment's handlers, register the turn, then subscribe. */
 function subscribeSegment(
-  { ports, turns, acceptedRuns, runId, agent, input, handlers, durable, wire }: {
-    ports: AgUiClientPorts; turns: Map<string, AgUiRunTurn>; acceptedRuns: Map<string, AcceptedEntry>; runId: string; agent: AgUiClient;
+  { ports, turns, runId, agent, input, handlers, durable, wire }: {
+    ports: AgUiClientPorts; turns: Map<string, AgUiRunTurn>; runId: string; agent: AgUiClient;
     input: StartRunInput; handlers: RunHandlers; durable: DurableTurn | undefined; wire: RunAgentInput;
   },
   { prepare }: { prepare?: SegmentHook | undefined },
 ): Promise<{ runId: string }> {
   const segment = prepare?.({ wire, input, handlers });
-  const turn = attachTurn({ turns, runId, agent, signal: input.signal, handlers: segment?.handlers ?? handlers, durable, acceptedRuns });
+  const turn = attachTurn({ turns, runId, agent, signal: input.signal, handlers: segment?.handlers ?? handlers, durable });
   const state = createAgUiToAgentTranslationState({ customEventNames: ports.customEventNames }, {});
   return subscribeRun({ turn, runAgentInput: wire, state, ports, onRejected: segment?.reject, onStarted: segment?.started });
 }
 
 function attachTurn(
-  { turns, runId, agent, signal, handlers, durable, acceptedRuns }: {
+  { turns, runId, agent, signal, handlers, durable }: {
     turns: Map<string, AgUiRunTurn>; runId: string; agent: AgUiClient; signal: AbortSignal; handlers: RunHandlers;
-    durable: DurableTurn | undefined; acceptedRuns: Map<string, AcceptedEntry>;
+    durable: DurableTurn | undefined;
   },
 ): AgUiRunTurn {
   const abort = (): void => {
@@ -426,8 +418,8 @@ function attachTurn(
     if (!durable?.accepted) return;
     const entry = durable.accepted;
     durable.cancelSignal?.removeEventListener("abort", durable.requestStop);
-    if (entry.cancel) void entry.cancel.finally(() => acceptedRuns.delete(entry.accepted.runId)).catch(() => undefined);
-    else acceptedRuns.delete(entry.accepted.runId);
+    if (entry.cancel) void entry.cancel.finally(() => durable.acceptedRuns.delete(entry.accepted.runId)).catch(() => undefined);
+    else durable.acceptedRuns.delete(entry.accepted.runId);
   };
   signal.addEventListener("abort", abort, { once: true });
   const turn: AgUiRunTurn = { runId, agent, signal, abort, handlers,
@@ -452,7 +444,7 @@ function durableTurn(
   { binding, start, acceptedRuns, input }: { binding: AgUiDurableLocalCliBinding; start: AgUiDurableStart; acceptedRuns: Map<string, AcceptedEntry>; input: StartRunInput },
   _optional: Record<string, never> = {},
 ): DurableTurn {
-  const durable: DurableTurn = { binding, start, acceptedRuns, input, cancelSignal: input.cancelSignal, stopRequested: false, requestStop: () => requestDurableStop({ durable }) };
+  const durable: DurableTurn = { binding, start, acceptedRuns, cancelSignal: input.cancelSignal, stopRequested: false, requestStop: () => requestDurableStop({ durable }) };
   return durable;
 }
 
@@ -474,7 +466,23 @@ async function fetchAgUiRunStatus(_required: Record<string, never>, _optional: R
   return null;
 }
 
-/** Bind the official client without adding its dependency to every chat consumer. */
+/** Default to validated fetch streaming while keeping HTTP and SDK construction injectable. */
+function createRunAgent(
+  { ports, threadId }: { ports: AgUiClientPorts; threadId: string }, _optional = {},
+): AgUiClient {
+  if (ports.createAgent) return ports.createAgent({ url: ports.endpoint, threadId }, {});
+  const request = ports.fetch ?? globalThis.fetch;
+  return createAgUiFetchAgent({ request: ({ input, signal }) => request(ports.endpoint, {
+    method: 'POST', credentials: 'same-origin', signal,
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(input),
+  }).then(response => {
+    if (!response.ok) throw new Error(`AG-UI run failed to start (${response.status})`);
+    return response;
+  }) });
+}
+
+/** Bind a host endpoint to the AG-UI lifecycle; the fetch agent is the default. */
 export function createAgUiRunClient(
   { ports }: { ports: AgUiClientPorts }, _optional: Record<string, never> = {},
 ): AgUiRunClient {
@@ -515,36 +523,6 @@ function runClient(
 
 type ApprovalCopy = AgUiApprovalRelayPorts["copy"] & { noReply: string };
 
-/** Report one error and supply the host's empty-transcript copy only after a started run. */
-export function guardTerminalOutcome(
-  { handlers, intentionalStop, copy }: { handlers: RunHandlers; intentionalStop: () => boolean; copy: { noReply: string } },
-  _optional: Record<string, never> = {},
-): RunHandlers {
-  let errored = false;
-  let sawEvent = false;
-  let finished = false;
-  const report = (error: Error): void => {
-    if (errored || finished || intentionalStop()) return;
-    errored = true;
-    handlers.onError(error);
-  };
-  return {
-    ...handlers,
-    onEvent(event): void {
-      if (finished) return;
-      sawEvent = true;
-      handlers.onEvent(event);
-    },
-    onError: report,
-    onDone(final): void {
-      if (finished) return;
-      if (!errored && !sawEvent && final.length === 0) report(new Error(copy.noReply));
-      finished = true;
-      handlers.onDone(final);
-    },
-  };
-}
-
 /** Bind the neutral run client and live confirmation relay to host ports and public copy. */
 export function createAgUiApprovalRunClient(
   { ports, copy }: { ports: AgUiClientPorts; copy: ApprovalCopy }, _optional: Record<string, never> = {},
@@ -562,8 +540,8 @@ export function createAgUiApprovalRunClient(
       let stopped = false;
       const guarded = guardTerminalOutcome({ handlers, copy,
         intentionalStop: () => stopped || input.signal.aborted || Boolean(input.cancelSignal?.aborted) });
-      const relayed = approvals.beginTurn({ threadId: wire.threadId, signal: input.signal, handlers: guarded }, {
-        segmentRunId: wire.runId, onStop: () => { stopped = true; },
+      const relayed = approvals.beginTurn({ threadId: wire.threadId, signal: input.signal, handlers: guarded, segmentRunId: wire.runId }, {
+        onStop: () => { stopped = true; },
         ...(input.cancelSignal ? { cancelSignal: input.cancelSignal } : {}),
         stopResume: runId => { void client.stopAgUiRun({ runId }).catch(() => undefined); },
       });
@@ -585,3 +563,5 @@ export function createAgUiApprovalRunClient(
     await Promise.all([main, client.stopAgUiRun({ runId: resumeRunId }, optional)]);
   } };
 }
+
+export { guardTerminalOutcome };

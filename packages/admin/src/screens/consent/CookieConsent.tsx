@@ -1,3 +1,4 @@
+import { withoutUndefined } from "@jini-ai/core/records";
 import type { agentHandle } from "@jini-ai/core/agent-handles";
 import type { ConsentFieldProblem, ConsentSettingsView } from "@jini-ai/core/contracts/site/cookie-consent-react";
 
@@ -67,10 +68,6 @@ export interface CookieConsentProps {
 }
 
 const TAB_LABELS: Readonly<Record<ConsentTabId, string>> = { overview: "Overview", banner: "Banner", look: "Look & Position", rules: "Rules" };
-
-function consentDelayOptions({ delayMs }: { delayMs: number | undefined }, _options = {}) {
-  return delayMs === undefined ? {} : { delayMs };
-}
 
 function tabsFor(t: Translate): TabBarTab[] {
   return (Object.keys(TAB_LABELS) as ConsentTabId[]).map((id) => ({
@@ -160,7 +157,7 @@ function ConsentPreviewPane({ page, preview, fit, translation, ui }: {
 }
 
 function EditorTab({ tab, page, port, translation, delays, errors, ui, hooks, agentHandle: handleAttrs }: { tab: Exclude<ConsentTabId, "overview">; page: ConsentPageController; port: ConsentRevisionsPort; translation: ConsentTranslation; delays: CookieConsentProps["delays"]; errors: ConsentErrors; ui: ConsentScreenUi; hooks: CookieConsentHooks; agentHandle: typeof agentHandle }) {
-  const preview = hooks.useConsentPreview({ port, config: tab === "rules" ? null : page.value, t: translation.t, errors }, consentDelayOptions({ delayMs: delays?.previewMs }));
+  const preview = hooks.useConsentPreview({ port, config: tab === "rules" ? null : page.value, t: translation.t, errors }, withoutUndefined({ source: { delayMs: delays?.previewMs } }));
   const fit = hooks.useConsentPreviewScale({ previewScale: ui.previewScale });
   const lightColors = hooks.useAdminKit().theme.defaultAdminTheme.light;
   const value = page.value;
@@ -193,33 +190,10 @@ function EditorTab({ tab, page, port, translation, delays, errors, ui, hooks, ag
   );
 }
 
-function ConsentTabContent({ activeTab, page, port, translation, delays, readiness, errors, ui, hooks, agentHandle: handleAttrs }: {
-  hooks: CookieConsentHooks;
-  agentHandle: typeof agentHandle;
-  activeTab: ConsentTabId;
-  errors: ConsentErrors;
-  ui: ConsentScreenUi;
-  page: ConsentPageController;
-  port: ConsentRevisionsPort;
-  translation: ConsentTranslation;
-  delays: CookieConsentProps["delays"];
-  readiness: ReturnType<typeof useConsentReadiness>;
-}) {
-  const { t } = translation;
-  return <>
-    {page.loadError && <p className="jini-notice jini-notice-error" role="alert">{page.loadError}</p>}
-    {!page.value && !page.loadError && <p className="jini-card-lead">{t("Loading…")}</p>}
-    {page.value && activeTab === "overview" && (
-      <ConsentOverviewTab liveEnabled={page.liveEnabled} hasUnpublished={page.hasUnpublished} readiness={readiness.readiness} readinessError={readiness.error} t={t} />
-    )}
-    {page.value && activeTab !== "overview" && <EditorTab tab={activeTab} page={page} port={port} translation={translation} delays={delays} errors={errors} ui={ui} hooks={hooks} agentHandle={handleAttrs} />}
-  </>;
-}
-
 export function CookieConsent({ tabId, port, useTranslate, errors, ui, delays, hooks, agentHandle: handleAttrs }: CookieConsentProps) {
   const translation = useTranslate();
   const { t } = translation;
-  const page = hooks.useConsentPage({ port, t, errors }, consentDelayOptions({ delayMs: delays?.autosaveMs }));
+  const page = hooks.useConsentPage({ port, t, errors }, withoutUndefined({ source: { delayMs: delays?.autosaveMs } }));
   const activeTab = resolveConsentTabId({ tabId });
   // Overview re-checks after each publication and whenever it is reopened on a newer draft.
   const readiness = hooks.useConsentReadiness({ port, refresh: `${page.publishedCount}:${activeTab === "overview" ? page.draftId : ""}`, t, errors });
@@ -235,7 +209,12 @@ export function CookieConsent({ tabId, port, useTranslate, errors, ui, delays, h
       </div>
       <Notices page={page} t={t} />
       <TabBar ariaLabel={t("Cookie Consent")} tabs={tabsFor(t)} activeId={activeTab} onChange={(next) => navigate({ routePath: `/consent?tab=${next}` }, { replace: true })} containerHandle="consent-tab-bar" />
-      <ConsentTabContent activeTab={activeTab} page={page} port={port} translation={translation} delays={delays} readiness={readiness} errors={errors} ui={ui} hooks={hooks} agentHandle={handleAttrs} />
+      {page.loadError && <p className="jini-notice jini-notice-error" role="alert">{page.loadError}</p>}
+      {!page.value && !page.loadError && <p className="jini-card-lead">{t("Loading…")}</p>}
+      {page.value && activeTab === "overview" && (
+        <ConsentOverviewTab liveEnabled={page.liveEnabled} hasUnpublished={page.hasUnpublished} readiness={readiness.readiness} readinessError={readiness.error} t={t} />
+      )}
+      {page.value && activeTab !== "overview" && <EditorTab tab={activeTab} page={page} port={port} translation={translation} delays={delays} errors={errors} ui={ui} hooks={hooks} agentHandle={handleAttrs} />}
     </div>
   );
 }

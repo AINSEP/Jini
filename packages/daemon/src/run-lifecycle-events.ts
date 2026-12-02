@@ -88,78 +88,73 @@ export function notifySubscribers(record: RunRecord, event: RunProtocolEvent): v
 }
 
 export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
-  async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
+  return async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
     const entry = await eventLog.append({ runId, event, data });
     const runEvent = toRunEvent({ runId, entry });
     notifySubscribers(record, runEvent);
     return runEvent;
-  }
-  return appendEvent;
+  };
 }
 
 export function createRunEmitMethod({ requireRun, appendEvent }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter> }): RunLifecycle["emit"] {
-  return {
-    async emit({ runId, input }: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent> {
-      const record = requireRun(runId);
-      await record.startPromise;
-      if (record.finishPromise || isTerminalRunState({ state: record.status.state })) {
-        throw new Error(
-          `RunLifecycle: cannot emit "${input.event}" on terminal run "${runId}" — drivers must stop emitting once finish() has been called`,
-        );
-      }
-      record.watchdog?.noteActivity({});
-      // The crash watchdog above counts ANY output (the process is alive). The slow-run notice asks
-      // a different question — "has the person seen anything new?" — so only `agent` events count.
-      // A CLI's raw stdout/stderr (e.g. Claude Code's 30 s `tool_progress` heartbeats during a long
-      // tool call) is not rendered, and letting it reset this window meant the notice could never
-      // fire during exactly the long, silent tool calls it exists for.
-      if (input.event === 'agent') record.slowRunWatchdog?.noteActivity({});
-      return appendEvent({ runId, record, event: input.event, data: input.data });
-    },
-  }.emit;
+  return async function emit({ runId, input }: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent> {
+    const record = requireRun(runId);
+    await record.startPromise;
+    if (record.finishPromise || isTerminalRunState({ state: record.status.state })) {
+      throw new Error(
+        `RunLifecycle: cannot emit "${input.event}" on terminal run "${runId}" — drivers must stop emitting once finish() has been called`,
+      );
+    }
+    record.watchdog?.noteActivity({});
+    // The crash watchdog above counts ANY output (the process is alive). The slow-run notice asks
+    // a different question — "has the person seen anything new?" — so only `agent` events count.
+    // A CLI's raw stdout/stderr (e.g. Claude Code's 30 s `tool_progress` heartbeats during a long
+    // tool call) is not rendered, and letting it reset this window meant the notice could never
+    // fire during exactly the long, silent tool calls it exists for.
+    if (input.event === 'agent') record.slowRunWatchdog?.noteActivity({});
+    return appendEvent({ runId, record, event: input.event, data: input.data });
+  };
 }
 
 export function createRunStreamMethod({ runs, eventLog }: { runs: Map<string, RunRecord>; eventLog: EventLog }): RunLifecycle["stream"] {
-  return {
-    async stream({ runId, onEvent }: { readonly runId: string; readonly onEvent: (event: RunProtocolEvent) => void }, options: StreamOptions = {}
-    ): Promise<StreamSubscribeResult> {
-      const record = runs.get(runId);
-      if (!record) {
-        return { kind: 'unknown-run' };
-      }
-      await record.startPromise;
-      // Subscribe before awaiting the durable replay. Any event appended while the replay query is
-      // in flight is buffered, then delivered after the replay entries, so a reconnect cannot lose
-      // the narrow replay→subscribe interval or observe the live event ahead of older history.
-      let replaying = true;
-      const bufferedLiveEvents: RunProtocolEvent[] = [];
-      const subscriber = (event: RunProtocolEvent) => {
-        if (replaying) bufferedLiveEvents.push(event);
-        else onEvent(event);
-      };
-      record.subscribers.add(subscriber);
-      try {
-        const replay = await eventLog.replay({ runId: runId, afterCursor: options.afterCursor ?? null });
-        if (replay.kind !== 'ok') {
-          record.subscribers.delete(subscriber);
-          return replay;
-        }
-        const deliveredEventIds = deliverReplayedEvents({ runId: runId, entries: replay.entries, onEvent: onEvent });
-        deliverUndeliveredEvents({ events: bufferedLiveEvents, deliveredEventIds: deliveredEventIds, onEvent: onEvent });
-        replaying = false;
-
-        const terminal = isTerminalRunState({ state: record.status.state });
-        if (terminal && record.terminalEndEntry) {
-          deliverUndeliveredEvents({ events: [toRunEvent({ runId, entry: record.terminalEndEntry })], deliveredEventIds: deliveredEventIds, onEvent: onEvent });
-        }
-
-        return finishStreamSubscription({ record: record, subscriber: subscriber, terminal: terminal });
-      } catch (error) {
-        // Subscription is installed before durable replay to close the replay→live race. Any
-        // replay I/O or consumer callback failure must therefore remove it before propagating.
+  return async function stream({ runId, onEvent }: { readonly runId: string; readonly onEvent: (event: RunProtocolEvent) => void }, options: StreamOptions = {}
+  ): Promise<StreamSubscribeResult> {
+    const record = runs.get(runId);
+    if (!record) {
+      return { kind: 'unknown-run' };
+    }
+    await record.startPromise;
+    // Subscribe before awaiting the durable replay. Any event appended while the replay query is
+    // in flight is buffered, then delivered after the replay entries, so a reconnect cannot lose
+    // the narrow replay→subscribe interval or observe the live event ahead of older history.
+    let replaying = true;
+    const bufferedLiveEvents: RunProtocolEvent[] = [];
+    const subscriber = (event: RunProtocolEvent) => {
+      if (replaying) bufferedLiveEvents.push(event);
+      else onEvent(event);
+    };
+    record.subscribers.add(subscriber);
+    try {
+      const replay = await eventLog.replay({ runId: runId, afterCursor: options.afterCursor ?? null });
+      if (replay.kind !== 'ok') {
         record.subscribers.delete(subscriber);
-        throw error;
+        return replay;
       }
-    },
-  }.stream;
+      const deliveredEventIds = deliverReplayedEvents({ runId: runId, entries: replay.entries, onEvent: onEvent });
+      deliverUndeliveredEvents({ events: bufferedLiveEvents, deliveredEventIds: deliveredEventIds, onEvent: onEvent });
+      replaying = false;
+
+      const terminal = isTerminalRunState({ state: record.status.state });
+      if (terminal && record.terminalEndEntry) {
+        deliverUndeliveredEvents({ events: [toRunEvent({ runId, entry: record.terminalEndEntry })], deliveredEventIds: deliveredEventIds, onEvent: onEvent });
+      }
+
+      return finishStreamSubscription({ record: record, subscriber: subscriber, terminal: terminal });
+    } catch (error) {
+      // Subscription is installed before durable replay to close the replay→live race. Any
+      // replay I/O or consumer callback failure must therefore remove it before propagating.
+      record.subscribers.delete(subscriber);
+      throw error;
+    }
+  };
 }

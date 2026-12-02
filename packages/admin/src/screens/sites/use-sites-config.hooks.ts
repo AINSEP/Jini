@@ -4,20 +4,20 @@ import type { SitesUserConfig, SitesUserConfigPatch } from "@jini-ai/core/contra
 import { useInvalidate } from "../../react/kit.js";
 
 /** The host's read and write of the local sites settings (sites home, extra folders, database placement). */
-export interface SitesConfigPort {
+interface SitesConfigPort {
   getSitesConfig(): Promise<SitesUserConfig>;
   setSitesConfig(patch: SitesUserConfigPatch): Promise<SitesUserConfig>;
 }
 
 /** The shape of the host's saving/error action hook (the shared panel kit's `useAsyncAction`). */
-export interface SitesConfigAsyncAction {
+interface SitesConfigAsyncAction {
   saving: boolean;
   error: string | null;
   run: (required: { action: () => Promise<void>; describeError: (e: unknown) => string }) => Promise<void>;
 }
 
 /** Everything `useSitesConfig` needs from the host; all REQUIRED. */
-export interface SitesConfigDeps {
+interface SitesConfigDeps {
   port: SitesConfigPort;
   /** The host's site-list cache key, invalidated after every successful write. */
   listKey: QueryKey;

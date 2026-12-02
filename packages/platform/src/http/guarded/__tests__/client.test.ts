@@ -20,7 +20,8 @@ const dns = { async resolve({ hostname }: {
 const clock = { nowMs: () => Date.now(), timeoutSignal: ({ timeoutMs }: {
         timeoutMs: number;
     }) => AbortSignal.timeout(timeoutMs) };
-const { classifyAddress, createHttpClient } = await import("../client.js");
+const { createHttpClient } = await import("../client.js");
+const { classifyAddress } = await import("../index.js");
 function makePolicy(overrides: Partial<EgressPolicy> = {}): EgressPolicy {
     return {
         allowedSchemes: ["https"],

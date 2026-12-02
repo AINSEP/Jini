@@ -26,8 +26,6 @@
       "./core": "universal",
       "./browser": "browser",
       "./react": "browser",
-      "./react/shell": "browser",
-      "./react/entities": "browser",
       "./browser/shell-navigation": "browser",
       "./core/module": "universal",
       "./core/settings-tabs": "universal",
@@ -56,16 +54,6 @@
       "./security/host/Security.hooks": "browser",
       "./security/host/hooks/other-credentials-port.hooks": "universal",
       "./security/host/copy-keys-dialog.css": "browser",
-      "./playground": "universal",
-      "./playground/react": "browser",
-      "./playground/adapters/http": "universal",
-      "./playground/adapters/memory": "universal",
-      "./playground/conformance": "universal",
-      "./source-control": "universal",
-      "./source-control/react": "browser",
-      "./source-control/adapters/http": "universal",
-      "./source-control/adapters/memory": "universal",
-      "./source-control/conformance": "universal",
       "./agent-plugins": "universal",
       "./agent-plugins/react": "browser",
       "./agent-plugins/adapters/http": "universal",
@@ -76,7 +64,6 @@
       "./forms/react": "browser",
       "./forms/adapters/http": "universal",
       "./forms/adapters/memory": "universal",
-      "./forms/conformance": "universal",
       "./comments": "universal",
       "./comments/react": "browser",
       "./comments/adapters/http": "universal",
@@ -86,17 +73,14 @@
       "./redirects/react": "browser",
       "./redirects/adapters/http": "universal",
       "./redirects/adapters/memory": "universal",
-      "./redirects/conformance": "universal",
       "./seo": "universal",
       "./seo/react": "browser",
       "./seo/adapters/http": "universal",
       "./seo/adapters/memory": "universal",
-      "./seo/conformance": "universal",
       "./widgets": "universal",
       "./widgets/react": "browser",
       "./widgets/adapters/http": "universal",
       "./widgets/adapters/memory": "universal",
-      "./widgets/conformance": "universal",
       "./shell/components/AssistantDock/agent-failure-scanners": "browser",
       "./shell/components/AssistantDock/hooks/use-composer-send-stop-guard.hooks": "browser",
       "./shell/components/AssistantDock/hooks/useOverflowDetection.hooks": "browser",
@@ -213,6 +197,7 @@
       "./shell/hooks/use-content-refresh-subscription.hooks": "browser",
       "./shell/hooks/use-agent-screen-context.hooks": "browser",
       "./shell/lib/stream-activity": "browser",
+      "./shell/lib/durable-run-subscription": "browser",
       "./shell/lib/assistant-prompt-bus": "browser",
       "./shell/lib/browser-stream": "browser",
       "./shell/lib/credential-card-guidance": "browser",
@@ -231,8 +216,6 @@
       "./shell/components/AssistantDock/agent-failure": "browser",
       "./shell/components/AdminFailureNotice/AdminFailureNotice": "browser",
       "./shell/components/AssistantDock/agent-failure-hints": "browser",
-      "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
-      "./shell/components/MailStatusBanner/mail-status-banner.css": "browser",
       "./shell/components/AssistantDock/hooks/selected-agent-plugins.hooks": "browser",
       "./shell/components/ConfirmActionDialog": "browser",
       "./shell/components/DevicePreview/DevicePreviewFrame": "browser",
@@ -249,10 +232,8 @@
       "./shell/components/CodeView/preview-modal-icons": "browser",
       "./shell/components/InstallTabCard/use-folder-upload.hooks": "browser",
       "./shell/components/InstallTabCard/install-tab-card.css": "browser",
-      "./shell/components/Select/Select.hooks": "browser",
       "./shell/lib/tab-event-source": "browser",
       "./shell/hooks/use-external-entry-refresh.hooks": "browser",
-      "./posts/Posts.hooks": "universal",
       "./pages/ThemePageDetailsModal.hooks": "browser",
       "./pages/hooks/theme-canvas-port.hooks": "universal",
       "./pages/hooks/theme-pages-port.hooks": "universal",
@@ -263,12 +244,8 @@
       "./posts/PostPublishingFields": "browser",
       "./screens/collections/api/collections-api.types": "universal",
       "./screens/collections/hooks/use-json-field-control.hooks": "browser",
-      "./screens/collections/hooks/collection-entries-port.hooks": "universal",
-      "./screens/collections/hooks/collection-entry-editor-port.hooks": "universal",
-      "./screens/collections/hooks/collections-port.hooks": "universal",
       "./screens/collections/hooks/edit-fields-dialog-port.hooks": "universal",
       "./screens/collections/hooks/new-content-type-dialog-port.hooks": "universal",
-      "./screens/plugins/add-plugin-tab-soon": "universal",
       "./screens/plugins/composer-capabilities": "universal",
       "./screens/plugins/agent-plugins-visuals": "browser",
       "./screens/plugins/plugins-visuals": "browser",
@@ -297,7 +274,6 @@
       "./screens/skills/Skills": "browser",
       "./screens/skills/skills-i18n": "universal",
       "./screens/skills/skills-screen.types": "universal",
-      "./screens/skills/skills-visuals": "browser",
       "./screens/skills/Skills.hooks": "browser",
       "./screens/skills/use-skill-confirmation.hooks": "browser",
       "./screens/skills/skill-drop": "browser",
@@ -316,7 +292,6 @@
       "./screens/email/email-i18n": "universal",
       "./screens/email/api/mail-status-api.types": "universal",
       "./screens/email/Email.hooks": "universal",
-      "./screens/email/EmailTemplateEditor.hooks": "universal",
       "./screens/email/hooks/email-load.hooks": "browser",
       "./screens/email/email-api.types": "universal",
       "./screens/email/hooks/use-email.hooks": "browser",
@@ -348,7 +323,6 @@
       "./screens/integrations/IntegrationsRedirect": "universal",
       "./screens/providers/always-allow-rules": "universal",
       "./screens/providers/always-allow-ports": "universal",
-      "./screens/integrations/integrations-ports": "universal",
       "./screens/integrations/agent-plugin-ports": "universal",
       "./screens/integrations/hooks/use-integrations-redirect.hooks": "browser",
       "./security/api/security-api.types": "universal",
@@ -367,7 +341,6 @@
       "./deployment/host/hooks/publish-credentials-port.hooks": "universal",
       "./screens/menus/page-link-rules": "universal",
       "./screens/menus/html-rules": "universal",
-      "./screens/menus/hooks/menus-port.hooks": "universal",
       "./screens/menus/MenuEditor.hooks": "browser",
       "./screens/menus/MenuPageLinkFields.hooks": "browser",
       "./screens/menus/MenuPageLinkFields": "browser",
@@ -405,7 +378,6 @@
       "./shell/components/AssistantDock/SubagentsIndicator": "browser",
       "./shell/components/MediaEditDialog/MediaEditDialog.hooks": "browser",
       "./shell/lib/media-embed-extension.hooks": "browser",
-      "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
       "./shell/hooks/assistant-chats-port.hooks": "browser",
       "./shell/hooks/use-assistant-chats.hooks": "browser",
       "./shell/components/AssistantDock/hooks/conversation-refresh.hooks": "browser",
@@ -474,7 +446,6 @@
       "./screens/settings/settings-i18n": "universal",
       "./screens/settings/settings-interface-i18n": "universal",
       "./screens/settings/settings-memory-i18n": "universal",
-      "./screens/settings/UserInterfaceSettingsPanel.hooks": "universal",
       "./screens/settings/UserInterfaceSettingsPanel": "browser",
       "./screens/settings/hooks/use-settings-locale-sync.hooks": "browser",
       "./screens/settings/ExternalMcpSharedChoice": "browser",
@@ -541,8 +512,6 @@
       "./screens/observability/api/observability-api.types": "universal",
       "./screens/observability/hooks/observability-status-dependencies.hooks": "universal",
       "./screens/observability/hooks/recent-server-errors-dependencies.hooks": "universal",
-      "./screens/observability/hooks/observability-status-port.hooks": "universal",
-      "./screens/observability/hooks/recent-server-errors-port.hooks": "universal",
       "./screens/observability/hooks/use-observability-status.hooks": "browser",
       "./screens/observability/hooks/use-recent-server-errors.hooks": "browser",
       "./screens/observability/hooks/use-queries-tab.hooks": "browser",
@@ -582,11 +551,6 @@
       "./comments/react/comments-i18n/comments-settings-i18n": "universal",
       "./comments/react/comments-i18n/comments-hooks-i18n": "universal",
       "./comments/react/comments-i18n/create-comments-dictionary": "universal",
-      "./widgets/react/widgets-i18n/widgets-regions-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-library-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-editors-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-hooks-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-preview-i18n": "universal",
       "./widgets/react/widgets-i18n/create-widgets-dictionary": "universal",
       "./posts/api/posts-api.types": "universal",
       "./posts/api/posts-api": "universal",
@@ -665,35 +629,12 @@
       "./posts/editor/toolbar/ToolbarCharacterCount": "browser",
       "./posts/post-url-dialog.css": "browser",
       "./posts/posts-i18n/create-posts-dictionary": "universal",
-      "./posts/posts-i18n/posts-list-i18n": "universal",
-      "./posts/posts-i18n/posts-list-sort-i18n": "universal",
-      "./posts/posts-i18n/posts-trash-dialog-i18n": "universal",
-      "./posts/posts-i18n/posts-editor-header-i18n": "universal",
-      "./posts/posts-i18n/posts-save-feedback-i18n": "universal",
-      "./posts/posts-i18n/posts-errors-i18n": "universal",
-      "./posts/posts-i18n/posts-settings-dialog-i18n": "universal",
-      "./posts/posts-i18n/posts-toolbar-marks-i18n": "universal",
-      "./posts/posts-i18n/posts-toolbar-blocks-i18n": "universal",
-      "./posts/posts-i18n/posts-toolbar-style-i18n": "universal",
       "./posts/posts-i18n/posts-url-dialog-i18n": "universal",
-      "./posts/posts-i18n/posts-slug-collision-i18n": "universal",
-      "./posts/posts-i18n/posts-template-preview-i18n": "universal",
       "./screens/media/hooks/use-media-card-metadata.hooks": "browser",
       "./screens/media/grid-size": "universal",
       "./screens/media/hooks/use-media-grid-size.hooks": "browser",
       "./screens/media/hooks/use-media-card-details.hooks": "browser",
       "./screens/menus/menus-i18n/create-menus-dictionary": "universal",
-      "./screens/menus/menus-i18n/menus-editor-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-item-advanced-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-item-fields-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-list-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-page-link-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-audit-embed-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-dialogs-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-entries-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-hooks-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-lifecycle-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-list-i18n": "universal",
       "./screens/collections/collections-i18n/create-collections-dictionary": "universal",
       "./screens/media/media-i18n/create-media-dictionary": "universal",
       "./screens/media/media-i18n/media-addons-i18n": "universal",
@@ -716,7 +657,6 @@
       "./screens/voice-input/voice-input-config": "universal",
       "./screens/voice-input/voice-unavailability": "universal",
       "./screens/authentication/authentication.css": "browser",
-      "./screens/database/Database.hooks": "browser",
       "./screens/database/Database": "browser",
       "./screens/email/email.css": "browser",
       "./screens/email/EmailProviderTab.hooks": "browser",
@@ -728,7 +668,6 @@
       "./screens/plugins/hooks/use-agent-plugin-tab.hooks": "browser",
       "./screens/plugins/provider-settings-dialog.css": "browser",
       "./screens/import-export/GitBackupCard": "browser",
-      "./screens/import-export/import-export-links": "universal",
       "./screens/email/EmailParts": "browser",
       "./screens/email/EmailOverviewTab": "browser",
       "./screens/email/EmailSenderTab": "browser",
@@ -787,13 +726,11 @@
       "./react/shell/appearance": "browser",
       "./shell/components/AssistantDock/hooks/execution-config-ledger.hooks": "browser",
       "./shell/components/AssistantDock/hooks/execution-config.hooks": "browser",
-      "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser",
       "./shell/components/AssistantDock/hooks/byok-runtime.hooks": "browser",
       "./shell/components/AssistantDock/hooks/local-cli-selection.hooks": "browser",
       "./shell/components/AssistantDock/hooks/composer-discovery.hooks": "browser",
       "./security/react/live/Security": "browser",
       "./shell/lib/execution-settings-ledger": "universal",
-      "./react/settings/SettingsPageLayout": "browser",
       "./shell/components/AssistantDock/DockCleanupHeader": "browser",
       "./screens/menus/hooks/use-route-guarded-menu-editor.hooks": "browser",
       "./screens/routines/Routines": "browser",
@@ -812,8 +749,6 @@
       "./shell/components/AssistantDock/hooks/runtime-access.hooks": "browser",
       "./shell/components/AssistantDock/hooks/messages-change.hooks": "browser",
       "./shell/lib/paint-admin-accent": "browser",
-      "./screens/email/EmailSegments": "browser",
-      "./screens/email/EmailTemplateEditor": "browser",
       "./shell/components/AssistantDock/assistant-dock-props": "browser",
       "./pages/page-route-rules": "universal",
       "./pages/PageEditorPreview": "browser",
@@ -828,7 +763,75 @@
       "./shell/components/AssistantDock/AssistantDock.state.hooks": "browser",
       "./shell/components/AssistantDock/DockChatPane": "browser",
       "./screens/plugins/AgentPlugins": "browser",
-      "./screens/plugins/Plugins": "browser"
+      "./screens/plugins/Plugins": "browser",
+      "./playground": "universal",
+      "./playground/react": "browser",
+      "./playground/adapters/http": "universal",
+      "./playground/adapters/memory": "universal",
+      "./playground/conformance": "universal",
+      "./react/shell": "browser",
+      "./react/entities": "browser",
+      "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
+      "./shell/components/MailStatusBanner/mail-status-banner.css": "browser",
+      "./react/settings/SettingsPageLayout": "browser",
+      "./source-control": "universal",
+      "./source-control/react": "browser",
+      "./source-control/adapters/http": "universal",
+      "./source-control/adapters/memory": "universal",
+      "./source-control/conformance": "universal",
+      "./forms/conformance": "universal",
+      "./redirects/conformance": "universal",
+      "./posts/Posts.hooks": "universal",
+      "./posts/posts-i18n/posts-list-i18n": "universal",
+      "./posts/posts-i18n/posts-list-sort-i18n": "universal",
+      "./posts/posts-i18n/posts-trash-dialog-i18n": "universal",
+      "./posts/posts-i18n/posts-editor-header-i18n": "universal",
+      "./posts/posts-i18n/posts-save-feedback-i18n": "universal",
+      "./posts/posts-i18n/posts-errors-i18n": "universal",
+      "./posts/posts-i18n/posts-settings-dialog-i18n": "universal",
+      "./posts/posts-i18n/posts-toolbar-marks-i18n": "universal",
+      "./posts/posts-i18n/posts-toolbar-blocks-i18n": "universal",
+      "./posts/posts-i18n/posts-toolbar-style-i18n": "universal",
+      "./posts/posts-i18n/posts-slug-collision-i18n": "universal",
+      "./posts/posts-i18n/posts-template-preview-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-audit-embed-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-dialogs-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-entries-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-hooks-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-lifecycle-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-list-i18n": "universal",
+      "./screens/database/Database.hooks": "browser",
+      "./screens/email/EmailTemplateEditor": "browser",
+      "./screens/email/EmailTemplateEditor.hooks": "universal",
+      "./screens/email/EmailSegments": "browser",
+      "./screens/import-export/import-export-links": "universal",
+      "./screens/plugins/add-plugin-tab-soon": "universal",
+      "./screens/menus/menus-i18n/menus-editor-i18n": "universal",
+      "./screens/menus/menus-i18n/menus-item-advanced-i18n": "universal",
+      "./screens/menus/menus-i18n/menus-item-fields-i18n": "universal",
+      "./screens/menus/menus-i18n/menus-list-i18n": "universal",
+      "./screens/menus/menus-i18n/menus-page-link-i18n": "universal",
+      "./screens/settings/UserInterfaceSettingsPanel.hooks": "universal",
+      "./screens/skills/skills-visuals": "browser",
+      "./seo/conformance": "universal",
+      "./shell/components/Select/Select.hooks": "browser",
+      "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
+      "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser",
+      "./widgets/conformance": "universal",
+      "./widgets/react/widgets-i18n/widgets-regions-i18n": "universal",
+      "./widgets/react/widgets-i18n/widgets-library-i18n": "universal",
+      "./widgets/react/widgets-i18n/widgets-editors-i18n": "universal",
+      "./widgets/react/widgets-i18n/widgets-hooks-i18n": "universal",
+      "./widgets/react/widgets-i18n/widgets-preview-i18n": "universal",
+      "./screens/settings/settings-ui-bindings": "browser",
+      "./screens/plugins/agent-plugins-binding": "browser",
+      "./screens/plugins/plugins-binding": "browser",
+      "./screens/providers/providers-binding": "browser",
+      "./screens/settings/external-mcp-settings-binding": "browser",
+      "./pages/page-editor-host": "browser",
+      "./pages/hooks/page-editor-host.hooks": "browser",
+      "./security/react/live/security-panel-bindings": "browser",
+      "./shell/components/AssistantDock/AssistantDock.binding": "browser"
     },
     "isolation": {
       "shared": [
@@ -865,6 +868,8 @@
         ]
       },
       "entries": {
+        "./screens/plugins/agent-plugins-binding": "browser",
+        "./screens/plugins/plugins-binding": "browser",
         "./shell/components/AssistantDock/agent-failure-scanners": "browser",
         "./shell/components/AssistantDock/hooks/use-composer-send-stop-guard.hooks": "browser",
         "./shell/components/AssistantDock/hooks/useOverflowDetection.hooks": "browser",
@@ -979,6 +984,7 @@
         "./shell/hooks/use-content-refresh-subscription.hooks": "browser",
         "./shell/hooks/use-agent-screen-context.hooks": "browser",
         "./shell/lib/stream-activity": "browser",
+        "./shell/lib/durable-run-subscription": "browser",
         "./shell/lib/assistant-prompt-bus": "browser",
         "./shell/lib/browser-stream": "browser",
         "./shell/lib/credential-card-guidance": "browser",
@@ -997,7 +1003,6 @@
         "./shell/components/AssistantDock/agent-failure": "browser",
         "./shell/components/AdminFailureNotice/AdminFailureNotice": "browser",
         "./shell/components/AssistantDock/agent-failure-hints": "browser",
-        "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
         "./shell/components/AssistantDock/hooks/selected-agent-plugins.hooks": "browser",
         "./shell/components/ConfirmActionDialog": "browser",
         "./shell/components/DevicePreview/DevicePreviewFrame": "browser",
@@ -1013,7 +1018,6 @@
         "./shell/components/AssistantDock/hooks/use-routed-a2ui-surface-card.hooks": "browser",
         "./shell/components/CodeView/preview-modal-icons": "browser",
         "./shell/components/InstallTabCard/use-folder-upload.hooks": "browser",
-        "./shell/components/Select/Select.hooks": "browser",
         "./shell/lib/tab-event-source": "browser",
         "./shell/hooks/use-external-entry-refresh.hooks": "browser",
         "./shell/lib/live-tiptap-editor": "universal",
@@ -1030,7 +1034,6 @@
         "./shell/components/AssistantDock/SubagentsIndicator": "browser",
         "./shell/components/MediaEditDialog/MediaEditDialog.hooks": "browser",
         "./shell/lib/media-embed-extension.hooks": "browser",
-        "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
         "./shell/hooks/assistant-chats-port.hooks": "browser",
         "./shell/hooks/use-assistant-chats.hooks": "browser",
         "./shell/components/AssistantDock/hooks/conversation-refresh.hooks": "browser",
@@ -1088,12 +1091,12 @@
         "./pages/hooks/use-pages.hooks": "browser",
         "./pages/hooks/use-interactive-flush.hooks": "browser",
         "./pages/hooks/use-editor-html-jump.hooks": "browser",
-        "./pages/lib/embed-placeholder": "browser",
-        "./pages/lib/page-preview-youtube": "browser",
-        "./pages/lib/prettify-html": "browser",
+        "./pages/lib/embed-placeholder": "pages",
+        "./pages/lib/page-preview-youtube": "pages",
+        "./pages/lib/prettify-html": "pages",
         "./pages/pages-i18n": "browser",
         "./pages/pages-list-rules": "browser",
-        "./pages/page-editor-rules": "browser",
+        "./pages/page-editor-rules": "pages",
         "./pages/page-editor-i18n": "browser",
         "./screens/dashboard/Dashboard": "browser",
         "./screens/dashboard/dashboard-i18n": "browser",
@@ -1106,9 +1109,7 @@
         "./screens/observability/api/observability-api": "browser",
         "./screens/observability/api/observability-api.types": "browser",
         "./screens/observability/hooks/observability-status-dependencies.hooks": "browser",
-        "./screens/observability/hooks/observability-status-port.hooks": "browser",
         "./screens/observability/hooks/recent-server-errors-dependencies.hooks": "browser",
-        "./screens/observability/hooks/recent-server-errors-port.hooks": "browser",
         "./screens/observability/hooks/use-observability-status.hooks": "browser",
         "./screens/observability/hooks/use-queries-tab.hooks": "browser",
         "./screens/observability/hooks/use-observability-tab.hooks": "browser",
@@ -1164,12 +1165,17 @@
         "./browser/server-reconnect": "browser",
         "./browser/settings-events": "browser",
         "./react/shell/Placeholder": "browser",
-        "./react/shell/appearance": "browser"
+        "./react/shell/appearance": "browser",
+        "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
+        "./screens/settings/settings-ui-bindings": "browser",
+        "./pages/page-editor-host": "pages",
+        "./pages/hooks/page-editor-host.hooks": "pages",
+        "./shell/components/AssistantDock/AssistantDock.binding": "browser"
       }
     },
     "optionalPeers": {
-      "react": "opt-in: react admin bindings; import @jini-ai/admin/react — React admin bindings could not load react. Install react to enable this feature, or check its installed version.",
-      "react-dom": "opt-in: react admin bindings; import @jini-ai/admin/react — React admin bindings could not load react-dom. Install react-dom to enable this feature, or check its installed version."
+      "react": "opt-in: react admin bindings; import @jini-ai/admin/react \u2014 React admin bindings could not load react. Install react to enable this feature, or check its installed version.",
+      "react-dom": "opt-in: react admin bindings; import @jini-ai/admin/react \u2014 React admin bindings could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     }
   },
   "type": "module",
@@ -1233,16 +1239,6 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js",
       "default": "./dist/react/index.js"
-    },
-    "./react/shell": {
-      "types": "./dist/react/shell/index.d.ts",
-      "import": "./dist/react/shell/index.js",
-      "default": "./dist/react/shell/index.js"
-    },
-    "./react/entities": {
-      "types": "./dist/react/entities/index.d.ts",
-      "import": "./dist/react/entities/index.js",
-      "default": "./dist/react/entities/index.js"
     },
     "./browser/shell-navigation": {
       "types": "./dist/browser/shell-navigation.d.ts",
@@ -1380,56 +1376,6 @@
       "default": "./dist/security/host/hooks/other-credentials-port.hooks.js"
     },
     "./security/host/copy-keys-dialog.css": "./src/security/host/copy-keys-dialog.css",
-    "./playground": {
-      "types": "./dist/playground/index.d.ts",
-      "import": "./dist/playground/index.js",
-      "default": "./dist/playground/index.js"
-    },
-    "./playground/react": {
-      "types": "./dist/playground/react/index.d.ts",
-      "import": "./dist/playground/react/index.js",
-      "default": "./dist/playground/react/index.js"
-    },
-    "./playground/adapters/http": {
-      "types": "./dist/playground/adapters/http.d.ts",
-      "import": "./dist/playground/adapters/http.js",
-      "default": "./dist/playground/adapters/http.js"
-    },
-    "./playground/adapters/memory": {
-      "types": "./dist/playground/adapters/memory.d.ts",
-      "import": "./dist/playground/adapters/memory.js",
-      "default": "./dist/playground/adapters/memory.js"
-    },
-    "./playground/conformance": {
-      "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
-      "import": "./dist/playground/conformance/playground-api.conformance.js",
-      "default": "./dist/playground/conformance/playground-api.conformance.js"
-    },
-    "./source-control": {
-      "types": "./dist/source-control/index.d.ts",
-      "import": "./dist/source-control/index.js",
-      "default": "./dist/source-control/index.js"
-    },
-    "./source-control/react": {
-      "types": "./dist/source-control/react/index.d.ts",
-      "import": "./dist/source-control/react/index.js",
-      "default": "./dist/source-control/react/index.js"
-    },
-    "./source-control/adapters/http": {
-      "types": "./dist/source-control/adapters/http.d.ts",
-      "import": "./dist/source-control/adapters/http.js",
-      "default": "./dist/source-control/adapters/http.js"
-    },
-    "./source-control/adapters/memory": {
-      "types": "./dist/source-control/adapters/memory.d.ts",
-      "import": "./dist/source-control/adapters/memory.js",
-      "default": "./dist/source-control/adapters/memory.js"
-    },
-    "./source-control/conformance": {
-      "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
-      "import": "./dist/source-control/conformance/source-control-api.conformance.js",
-      "default": "./dist/source-control/conformance/source-control-api.conformance.js"
-    },
     "./agent-plugins": {
       "types": "./dist/agent-plugins/index.d.ts",
       "import": "./dist/agent-plugins/index.js",
@@ -1480,11 +1426,6 @@
       "import": "./dist/forms/adapters/memory.js",
       "default": "./dist/forms/adapters/memory.js"
     },
-    "./forms/conformance": {
-      "types": "./dist/forms/conformance/forms-api.conformance.d.ts",
-      "import": "./dist/forms/conformance/forms-api.conformance.js",
-      "default": "./dist/forms/conformance/forms-api.conformance.js"
-    },
     "./comments": {
       "types": "./dist/comments/index.d.ts",
       "import": "./dist/comments/index.js",
@@ -1530,11 +1471,6 @@
       "import": "./dist/redirects/adapters/memory.js",
       "default": "./dist/redirects/adapters/memory.js"
     },
-    "./redirects/conformance": {
-      "types": "./dist/redirects/conformance/redirects-api.conformance.d.ts",
-      "import": "./dist/redirects/conformance/redirects-api.conformance.js",
-      "default": "./dist/redirects/conformance/redirects-api.conformance.js"
-    },
     "./seo": {
       "types": "./dist/seo/index.d.ts",
       "import": "./dist/seo/index.js",
@@ -1555,11 +1491,6 @@
       "import": "./dist/seo/adapters/memory.js",
       "default": "./dist/seo/adapters/memory.js"
     },
-    "./seo/conformance": {
-      "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
-      "import": "./dist/seo/conformance/seo-api.conformance.js",
-      "default": "./dist/seo/conformance/seo-api.conformance.js"
-    },
     "./widgets": {
       "types": "./dist/widgets/index.d.ts",
       "import": "./dist/widgets/index.js",
@@ -1579,11 +1510,6 @@
       "types": "./dist/widgets/adapters/memory.d.ts",
       "import": "./dist/widgets/adapters/memory.js",
       "default": "./dist/widgets/adapters/memory.js"
-    },
-    "./widgets/conformance": {
-      "types": "./dist/widgets/conformance/widgets-api.conformance.d.ts",
-      "import": "./dist/widgets/conformance/widgets-api.conformance.js",
-      "default": "./dist/widgets/conformance/widgets-api.conformance.js"
     },
     "./shell/components/AssistantDock/agent-failure-scanners": {
       "types": "./dist/shell/components/AssistantDock/agent-failure-scanners.d.ts",
@@ -2160,6 +2086,11 @@
       "import": "./dist/shell/hooks/use-agent-screen-context.hooks.js",
       "default": "./dist/shell/hooks/use-agent-screen-context.hooks.js"
     },
+    "./shell/lib/durable-run-subscription": {
+      "types": "./dist/shell/lib/durable-run-subscription.d.ts",
+      "import": "./dist/shell/lib/durable-run-subscription.js",
+      "default": "./dist/shell/lib/durable-run-subscription.js"
+    },
     "./shell/lib/stream-activity": {
       "types": "./dist/shell/lib/stream-activity.d.ts",
       "import": "./dist/shell/lib/stream-activity.js",
@@ -2255,12 +2186,6 @@
       "import": "./dist/shell/components/AssistantDock/agent-failure-hints.js",
       "default": "./dist/shell/components/AssistantDock/agent-failure-hints.js"
     },
-    "./shell/components/MailStatusBanner/MailStatusBanner": {
-      "types": "./dist/shell/components/MailStatusBanner/MailStatusBanner.d.ts",
-      "import": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js",
-      "default": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js"
-    },
-    "./shell/components/MailStatusBanner/mail-status-banner.css": "./src/shell/components/MailStatusBanner/mail-status-banner.css",
     "./shell/components/AssistantDock/hooks/selected-agent-plugins.hooks": {
       "types": "./dist/shell/components/AssistantDock/hooks/selected-agent-plugins.hooks.d.ts",
       "import": "./dist/shell/components/AssistantDock/hooks/selected-agent-plugins.hooks.js",
@@ -2337,11 +2262,6 @@
       "default": "./dist/shell/components/InstallTabCard/use-folder-upload.hooks.js"
     },
     "./shell/components/InstallTabCard/install-tab-card.css": "./src/shell/components/InstallTabCard/install-tab-card.css",
-    "./shell/components/Select/Select.hooks": {
-      "types": "./dist/shell/components/Select/Select.hooks.d.ts",
-      "import": "./dist/shell/components/Select/Select.hooks.js",
-      "default": "./dist/shell/components/Select/Select.hooks.js"
-    },
     "./shell/lib/tab-event-source": {
       "types": "./dist/shell/lib/tab-event-source.d.ts",
       "import": "./dist/shell/lib/tab-event-source.js",
@@ -2351,11 +2271,6 @@
       "types": "./dist/shell/hooks/use-external-entry-refresh.hooks.d.ts",
       "import": "./dist/shell/hooks/use-external-entry-refresh.hooks.js",
       "default": "./dist/shell/hooks/use-external-entry-refresh.hooks.js"
-    },
-    "./posts/Posts.hooks": {
-      "types": "./dist/posts/Posts.hooks.d.ts",
-      "import": "./dist/posts/Posts.hooks.js",
-      "default": "./dist/posts/Posts.hooks.js"
     },
     "./pages/ThemePageDetailsModal.hooks": {
       "types": "./dist/pages/ThemePageDetailsModal.hooks.d.ts",
@@ -2407,21 +2322,6 @@
       "import": "./dist/screens/collections/hooks/use-json-field-control.hooks.js",
       "default": "./dist/screens/collections/hooks/use-json-field-control.hooks.js"
     },
-    "./screens/collections/hooks/collection-entries-port.hooks": {
-      "types": "./dist/screens/collections/hooks/collection-entries-port.hooks.d.ts",
-      "import": "./dist/screens/collections/hooks/collection-entries-port.hooks.js",
-      "default": "./dist/screens/collections/hooks/collection-entries-port.hooks.js"
-    },
-    "./screens/collections/hooks/collection-entry-editor-port.hooks": {
-      "types": "./dist/screens/collections/hooks/collection-entry-editor-port.hooks.d.ts",
-      "import": "./dist/screens/collections/hooks/collection-entry-editor-port.hooks.js",
-      "default": "./dist/screens/collections/hooks/collection-entry-editor-port.hooks.js"
-    },
-    "./screens/collections/hooks/collections-port.hooks": {
-      "types": "./dist/screens/collections/hooks/collections-port.hooks.d.ts",
-      "import": "./dist/screens/collections/hooks/collections-port.hooks.js",
-      "default": "./dist/screens/collections/hooks/collections-port.hooks.js"
-    },
     "./screens/collections/hooks/edit-fields-dialog-port.hooks": {
       "types": "./dist/screens/collections/hooks/edit-fields-dialog-port.hooks.d.ts",
       "import": "./dist/screens/collections/hooks/edit-fields-dialog-port.hooks.js",
@@ -2431,11 +2331,6 @@
       "types": "./dist/screens/collections/hooks/new-content-type-dialog-port.hooks.d.ts",
       "import": "./dist/screens/collections/hooks/new-content-type-dialog-port.hooks.js",
       "default": "./dist/screens/collections/hooks/new-content-type-dialog-port.hooks.js"
-    },
-    "./screens/plugins/add-plugin-tab-soon": {
-      "types": "./dist/screens/plugins/add-plugin-tab-soon.d.ts",
-      "import": "./dist/screens/plugins/add-plugin-tab-soon.js",
-      "default": "./dist/screens/plugins/add-plugin-tab-soon.js"
     },
     "./screens/plugins/composer-capabilities": {
       "types": "./dist/screens/plugins/composer-capabilities.d.ts",
@@ -2577,11 +2472,6 @@
       "import": "./dist/screens/skills/skills-screen.types.js",
       "default": "./dist/screens/skills/skills-screen.types.js"
     },
-    "./screens/skills/skills-visuals": {
-      "types": "./dist/screens/skills/skills-visuals.d.ts",
-      "import": "./dist/screens/skills/skills-visuals.js",
-      "default": "./dist/screens/skills/skills-visuals.js"
-    },
     "./screens/skills/Skills.hooks": {
       "types": "./dist/screens/skills/Skills.hooks.d.ts",
       "import": "./dist/screens/skills/Skills.hooks.js",
@@ -2667,11 +2557,6 @@
       "types": "./dist/screens/email/Email.hooks.d.ts",
       "import": "./dist/screens/email/Email.hooks.js",
       "default": "./dist/screens/email/Email.hooks.js"
-    },
-    "./screens/email/EmailTemplateEditor.hooks": {
-      "types": "./dist/screens/email/EmailTemplateEditor.hooks.d.ts",
-      "import": "./dist/screens/email/EmailTemplateEditor.hooks.js",
-      "default": "./dist/screens/email/EmailTemplateEditor.hooks.js"
     },
     "./screens/email/hooks/email-load.hooks": {
       "types": "./dist/screens/email/hooks/email-load.hooks.d.ts",
@@ -2828,11 +2713,6 @@
       "import": "./dist/screens/providers/always-allow-ports.js",
       "default": "./dist/screens/providers/always-allow-ports.js"
     },
-    "./screens/integrations/integrations-ports": {
-      "types": "./dist/screens/integrations/integrations-ports.d.ts",
-      "import": "./dist/screens/integrations/integrations-ports.js",
-      "default": "./dist/screens/integrations/integrations-ports.js"
-    },
     "./screens/integrations/agent-plugin-ports": {
       "types": "./dist/screens/integrations/agent-plugin-ports.d.ts",
       "import": "./dist/screens/integrations/agent-plugin-ports.js",
@@ -2922,11 +2802,6 @@
       "types": "./dist/screens/menus/html-rules.d.ts",
       "import": "./dist/screens/menus/html-rules.js",
       "default": "./dist/screens/menus/html-rules.js"
-    },
-    "./screens/menus/hooks/menus-port.hooks": {
-      "types": "./dist/screens/menus/hooks/menus-port.hooks.d.ts",
-      "import": "./dist/screens/menus/hooks/menus-port.hooks.js",
-      "default": "./dist/screens/menus/hooks/menus-port.hooks.js"
     },
     "./screens/menus/MenuEditor.hooks": {
       "types": "./dist/screens/menus/MenuEditor.hooks.d.ts",
@@ -3108,11 +2983,6 @@
       "types": "./dist/shell/lib/media-embed-extension.hooks.d.ts",
       "import": "./dist/shell/lib/media-embed-extension.hooks.js",
       "default": "./dist/shell/lib/media-embed-extension.hooks.js"
-    },
-    "./shell/components/AssistantDock/hooks/chat-package-kind": {
-      "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
-      "import": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js",
-      "default": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js"
     },
     "./shell/hooks/assistant-chats-port.hooks": {
       "types": "./dist/shell/hooks/assistant-chats-port.hooks.d.ts",
@@ -3465,11 +3335,6 @@
       "import": "./dist/screens/settings/UserInterfaceSettingsPanel.js",
       "default": "./dist/screens/settings/UserInterfaceSettingsPanel.js"
     },
-    "./screens/settings/UserInterfaceSettingsPanel.hooks": {
-      "types": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts",
-      "import": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js",
-      "default": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js"
-    },
     "./screens/settings/hooks/use-settings-locale-sync.hooks": {
       "types": "./dist/screens/settings/hooks/use-settings-locale-sync.hooks.d.ts",
       "import": "./dist/screens/settings/hooks/use-settings-locale-sync.hooks.js",
@@ -3773,16 +3638,6 @@
       "import": "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.js",
       "default": "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.js"
     },
-    "./screens/observability/hooks/observability-status-port.hooks": {
-      "types": "./dist/screens/observability/hooks/observability-status-port.hooks.d.ts",
-      "import": "./dist/screens/observability/hooks/observability-status-port.hooks.js",
-      "default": "./dist/screens/observability/hooks/observability-status-port.hooks.js"
-    },
-    "./screens/observability/hooks/recent-server-errors-port.hooks": {
-      "types": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.d.ts",
-      "import": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.js",
-      "default": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.js"
-    },
     "./screens/observability/hooks/use-observability-status.hooks": {
       "types": "./dist/screens/observability/hooks/use-observability-status.hooks.d.ts",
       "import": "./dist/screens/observability/hooks/use-observability-status.hooks.js",
@@ -3965,31 +3820,6 @@
       "types": "./dist/comments/react/comments-i18n/create-comments-dictionary.d.ts",
       "import": "./dist/comments/react/comments-i18n/create-comments-dictionary.js",
       "default": "./dist/comments/react/comments-i18n/create-comments-dictionary.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-regions-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-library-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-editors-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-hooks-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-preview-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js"
     },
     "./widgets/react/widgets-i18n/create-widgets-dictionary": {
       "types": "./dist/widgets/react/widgets-i18n/create-widgets-dictionary.d.ts",
@@ -4377,70 +4207,10 @@
       "import": "./dist/posts/posts-i18n/create-posts-dictionary.js",
       "default": "./dist/posts/posts-i18n/create-posts-dictionary.js"
     },
-    "./posts/posts-i18n/posts-list-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-list-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-list-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-list-i18n.js"
-    },
-    "./posts/posts-i18n/posts-list-sort-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-list-sort-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-list-sort-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-list-sort-i18n.js"
-    },
-    "./posts/posts-i18n/posts-trash-dialog-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.js"
-    },
-    "./posts/posts-i18n/posts-editor-header-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-editor-header-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-editor-header-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-editor-header-i18n.js"
-    },
-    "./posts/posts-i18n/posts-save-feedback-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-save-feedback-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-save-feedback-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-save-feedback-i18n.js"
-    },
-    "./posts/posts-i18n/posts-errors-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-errors-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-errors-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-errors-i18n.js"
-    },
-    "./posts/posts-i18n/posts-settings-dialog-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.js"
-    },
-    "./posts/posts-i18n/posts-toolbar-marks-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.js"
-    },
-    "./posts/posts-i18n/posts-toolbar-blocks-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.js"
-    },
-    "./posts/posts-i18n/posts-toolbar-style-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.js"
-    },
     "./posts/posts-i18n/posts-url-dialog-i18n": {
       "types": "./dist/posts/posts-i18n/posts-url-dialog-i18n.d.ts",
       "import": "./dist/posts/posts-i18n/posts-url-dialog-i18n.js",
       "default": "./dist/posts/posts-i18n/posts-url-dialog-i18n.js"
-    },
-    "./posts/posts-i18n/posts-slug-collision-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-slug-collision-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-slug-collision-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-slug-collision-i18n.js"
-    },
-    "./posts/posts-i18n/posts-template-preview-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-template-preview-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-template-preview-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-template-preview-i18n.js"
     },
     "./screens/media/hooks/use-media-card-metadata.hooks": {
       "types": "./dist/screens/media/hooks/use-media-card-metadata.hooks.d.ts",
@@ -4466,61 +4236,6 @@
       "types": "./dist/screens/menus/menus-i18n/create-menus-dictionary.d.ts",
       "import": "./dist/screens/menus/menus-i18n/create-menus-dictionary.js",
       "default": "./dist/screens/menus/menus-i18n/create-menus-dictionary.js"
-    },
-    "./screens/menus/menus-i18n/menus-editor-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-editor-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-item-advanced-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-item-fields-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-list-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-list-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-list-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-list-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-page-link-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-audit-embed-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-dialogs-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-entries-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-entries-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-entries-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-entries-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-hooks-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-lifecycle-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-list-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-list-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-list-i18n.js"
     },
     "./screens/collections/collections-i18n/create-collections-dictionary": {
       "types": "./dist/screens/collections/collections-i18n/create-collections-dictionary.d.ts",
@@ -4624,11 +4339,6 @@
       "default": "./dist/screens/voice-input/voice-unavailability.js"
     },
     "./screens/authentication/authentication.css": "./src/screens/authentication/authentication.css",
-    "./screens/database/Database.hooks": {
-      "types": "./dist/screens/database/Database.hooks.d.ts",
-      "import": "./dist/screens/database/Database.hooks.js",
-      "default": "./dist/screens/database/Database.hooks.js"
-    },
     "./screens/database/Database": {
       "types": "./dist/screens/database/Database.d.ts",
       "import": "./dist/screens/database/Database.js",
@@ -4675,11 +4385,6 @@
       "types": "./dist/screens/import-export/GitBackupCard.d.ts",
       "import": "./dist/screens/import-export/GitBackupCard.js",
       "default": "./dist/screens/import-export/GitBackupCard.js"
-    },
-    "./screens/import-export/import-export-links": {
-      "types": "./dist/screens/import-export/import-export-links.d.ts",
-      "import": "./dist/screens/import-export/import-export-links.js",
-      "default": "./dist/screens/import-export/import-export-links.js"
     },
     "./screens/email/EmailParts": {
       "types": "./dist/screens/email/EmailParts.d.ts",
@@ -4971,11 +4676,6 @@
       "import": "./dist/shell/components/AssistantDock/hooks/execution-config.hooks.js",
       "default": "./dist/shell/components/AssistantDock/hooks/execution-config.hooks.js"
     },
-    "./shell/components/AssistantDock/hooks/execution-config-refresh": {
-      "types": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts",
-      "import": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js",
-      "default": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js"
-    },
     "./shell/components/AssistantDock/hooks/byok-runtime.hooks": {
       "types": "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.d.ts",
       "import": "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.js",
@@ -5000,11 +4700,6 @@
       "types": "./dist/shell/lib/execution-settings-ledger.d.ts",
       "import": "./dist/shell/lib/execution-settings-ledger.js",
       "default": "./dist/shell/lib/execution-settings-ledger.js"
-    },
-    "./react/settings/SettingsPageLayout": {
-      "types": "./dist/react/settings/SettingsPageLayout.d.ts",
-      "import": "./dist/react/settings/SettingsPageLayout.js",
-      "default": "./dist/react/settings/SettingsPageLayout.js"
     },
     "./shell/components/AssistantDock/DockCleanupHeader": {
       "types": "./dist/shell/components/AssistantDock/DockCleanupHeader.d.ts",
@@ -5096,16 +4791,6 @@
       "import": "./dist/shell/lib/paint-admin-accent.js",
       "default": "./dist/shell/lib/paint-admin-accent.js"
     },
-    "./screens/email/EmailSegments": {
-      "types": "./dist/screens/email/EmailSegments.d.ts",
-      "import": "./dist/screens/email/EmailSegments.js",
-      "default": "./dist/screens/email/EmailSegments.js"
-    },
-    "./screens/email/EmailTemplateEditor": {
-      "types": "./dist/screens/email/EmailTemplateEditor.d.ts",
-      "import": "./dist/screens/email/EmailTemplateEditor.js",
-      "default": "./dist/screens/email/EmailTemplateEditor.js"
-    },
     "./shell/components/AssistantDock/assistant-dock-props": {
       "types": "./dist/shell/components/AssistantDock/assistant-dock-props.d.ts",
       "import": "./dist/shell/components/AssistantDock/assistant-dock-props.js",
@@ -5180,6 +4865,341 @@
       "types": "./dist/screens/plugins/Plugins.d.ts",
       "import": "./dist/screens/plugins/Plugins.js",
       "default": "./dist/screens/plugins/Plugins.js"
+    },
+    "./playground": {
+      "types": "./dist/playground/index.d.ts",
+      "import": "./dist/playground/index.js",
+      "default": "./dist/playground/index.js"
+    },
+    "./playground/react": {
+      "types": "./dist/playground/react/index.d.ts",
+      "import": "./dist/playground/react/index.js",
+      "default": "./dist/playground/react/index.js"
+    },
+    "./playground/adapters/http": {
+      "types": "./dist/playground/adapters/http.d.ts",
+      "import": "./dist/playground/adapters/http.js",
+      "default": "./dist/playground/adapters/http.js"
+    },
+    "./playground/adapters/memory": {
+      "types": "./dist/playground/adapters/memory.d.ts",
+      "import": "./dist/playground/adapters/memory.js",
+      "default": "./dist/playground/adapters/memory.js"
+    },
+    "./playground/conformance": {
+      "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
+      "import": "./dist/playground/conformance/playground-api.conformance.js",
+      "default": "./dist/playground/conformance/playground-api.conformance.js"
+    },
+    "./react/shell": {
+      "types": "./dist/react/shell/index.d.ts",
+      "import": "./dist/react/shell/index.js",
+      "default": "./dist/react/shell/index.js"
+    },
+    "./react/entities": {
+      "types": "./dist/react/entities/index.d.ts",
+      "import": "./dist/react/entities/index.js",
+      "default": "./dist/react/entities/index.js"
+    },
+    "./shell/components/MailStatusBanner/MailStatusBanner": {
+      "types": "./dist/shell/components/MailStatusBanner/MailStatusBanner.d.ts",
+      "import": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js",
+      "default": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js"
+    },
+    "./shell/components/MailStatusBanner/mail-status-banner.css": "./src/shell/components/MailStatusBanner/mail-status-banner.css",
+    "./react/settings/SettingsPageLayout": {
+      "types": "./dist/react/settings/SettingsPageLayout.d.ts",
+      "import": "./dist/react/settings/SettingsPageLayout.js",
+      "default": "./dist/react/settings/SettingsPageLayout.js"
+    },
+    "./source-control": {
+      "types": "./dist/source-control/index.d.ts",
+      "import": "./dist/source-control/index.js",
+      "default": "./dist/source-control/index.js"
+    },
+    "./source-control/react": {
+      "types": "./dist/source-control/react/index.d.ts",
+      "import": "./dist/source-control/react/index.js",
+      "default": "./dist/source-control/react/index.js"
+    },
+    "./source-control/adapters/http": {
+      "types": "./dist/source-control/adapters/http.d.ts",
+      "import": "./dist/source-control/adapters/http.js",
+      "default": "./dist/source-control/adapters/http.js"
+    },
+    "./source-control/adapters/memory": {
+      "types": "./dist/source-control/adapters/memory.d.ts",
+      "import": "./dist/source-control/adapters/memory.js",
+      "default": "./dist/source-control/adapters/memory.js"
+    },
+    "./source-control/conformance": {
+      "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
+      "import": "./dist/source-control/conformance/source-control-api.conformance.js",
+      "default": "./dist/source-control/conformance/source-control-api.conformance.js"
+    },
+    "./forms/conformance": {
+      "types": "./dist/forms/conformance/forms-api.conformance.d.ts",
+      "import": "./dist/forms/conformance/forms-api.conformance.js",
+      "default": "./dist/forms/conformance/forms-api.conformance.js"
+    },
+    "./redirects/conformance": {
+      "types": "./dist/redirects/conformance/redirects-api.conformance.d.ts",
+      "import": "./dist/redirects/conformance/redirects-api.conformance.js",
+      "default": "./dist/redirects/conformance/redirects-api.conformance.js"
+    },
+    "./posts/Posts.hooks": {
+      "types": "./dist/posts/Posts.hooks.d.ts",
+      "import": "./dist/posts/Posts.hooks.js",
+      "default": "./dist/posts/Posts.hooks.js"
+    },
+    "./posts/posts-i18n/posts-list-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-list-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-list-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-list-i18n.js"
+    },
+    "./posts/posts-i18n/posts-list-sort-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-list-sort-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-list-sort-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-list-sort-i18n.js"
+    },
+    "./posts/posts-i18n/posts-trash-dialog-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.js"
+    },
+    "./posts/posts-i18n/posts-editor-header-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-editor-header-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-editor-header-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-editor-header-i18n.js"
+    },
+    "./posts/posts-i18n/posts-save-feedback-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-save-feedback-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-save-feedback-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-save-feedback-i18n.js"
+    },
+    "./posts/posts-i18n/posts-errors-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-errors-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-errors-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-errors-i18n.js"
+    },
+    "./posts/posts-i18n/posts-settings-dialog-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.js"
+    },
+    "./posts/posts-i18n/posts-toolbar-marks-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.js"
+    },
+    "./posts/posts-i18n/posts-toolbar-blocks-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.js"
+    },
+    "./posts/posts-i18n/posts-toolbar-style-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.js"
+    },
+    "./posts/posts-i18n/posts-slug-collision-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-slug-collision-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-slug-collision-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-slug-collision-i18n.js"
+    },
+    "./posts/posts-i18n/posts-template-preview-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-template-preview-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-template-preview-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-template-preview-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-audit-embed-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-dialogs-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-entries-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-entries-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-entries-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-entries-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-hooks-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-lifecycle-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-list-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-list-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-list-i18n.js"
+    },
+    "./screens/database/Database.hooks": {
+      "types": "./dist/screens/database/Database.hooks.d.ts",
+      "import": "./dist/screens/database/Database.hooks.js",
+      "default": "./dist/screens/database/Database.hooks.js"
+    },
+    "./screens/email/EmailTemplateEditor": {
+      "types": "./dist/screens/email/EmailTemplateEditor.d.ts",
+      "import": "./dist/screens/email/EmailTemplateEditor.js",
+      "default": "./dist/screens/email/EmailTemplateEditor.js"
+    },
+    "./screens/email/EmailTemplateEditor.hooks": {
+      "types": "./dist/screens/email/EmailTemplateEditor.hooks.d.ts",
+      "import": "./dist/screens/email/EmailTemplateEditor.hooks.js",
+      "default": "./dist/screens/email/EmailTemplateEditor.hooks.js"
+    },
+    "./screens/email/EmailSegments": {
+      "types": "./dist/screens/email/EmailSegments.d.ts",
+      "import": "./dist/screens/email/EmailSegments.js",
+      "default": "./dist/screens/email/EmailSegments.js"
+    },
+    "./screens/import-export/import-export-links": {
+      "types": "./dist/screens/import-export/import-export-links.d.ts",
+      "import": "./dist/screens/import-export/import-export-links.js",
+      "default": "./dist/screens/import-export/import-export-links.js"
+    },
+    "./screens/plugins/add-plugin-tab-soon": {
+      "types": "./dist/screens/plugins/add-plugin-tab-soon.d.ts",
+      "import": "./dist/screens/plugins/add-plugin-tab-soon.js",
+      "default": "./dist/screens/plugins/add-plugin-tab-soon.js"
+    },
+    "./screens/menus/menus-i18n/menus-editor-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-editor-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js"
+    },
+    "./screens/menus/menus-i18n/menus-item-advanced-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js"
+    },
+    "./screens/menus/menus-i18n/menus-item-fields-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js"
+    },
+    "./screens/menus/menus-i18n/menus-list-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-list-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-list-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-list-i18n.js"
+    },
+    "./screens/menus/menus-i18n/menus-page-link-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js"
+    },
+    "./screens/settings/UserInterfaceSettingsPanel.hooks": {
+      "types": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts",
+      "import": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js",
+      "default": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js"
+    },
+    "./screens/skills/skills-visuals": {
+      "types": "./dist/screens/skills/skills-visuals.d.ts",
+      "import": "./dist/screens/skills/skills-visuals.js",
+      "default": "./dist/screens/skills/skills-visuals.js"
+    },
+    "./seo/conformance": {
+      "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
+      "import": "./dist/seo/conformance/seo-api.conformance.js",
+      "default": "./dist/seo/conformance/seo-api.conformance.js"
+    },
+    "./shell/components/Select/Select.hooks": {
+      "types": "./dist/shell/components/Select/Select.hooks.d.ts",
+      "import": "./dist/shell/components/Select/Select.hooks.js",
+      "default": "./dist/shell/components/Select/Select.hooks.js"
+    },
+    "./shell/components/AssistantDock/hooks/chat-package-kind": {
+      "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
+      "import": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js",
+      "default": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js"
+    },
+    "./shell/components/AssistantDock/hooks/execution-config-refresh": {
+      "types": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts",
+      "import": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js",
+      "default": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js"
+    },
+    "./widgets/conformance": {
+      "types": "./dist/widgets/conformance/widgets-api.conformance.d.ts",
+      "import": "./dist/widgets/conformance/widgets-api.conformance.js",
+      "default": "./dist/widgets/conformance/widgets-api.conformance.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-regions-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-library-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-editors-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-hooks-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-preview-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js"    },
+    "./screens/settings/settings-ui-bindings": {
+      "types": "./dist/screens/settings/settings-ui-bindings.d.ts",
+      "import": "./dist/screens/settings/settings-ui-bindings.js",
+      "default": "./dist/screens/settings/settings-ui-bindings.js"
+    },
+    "./screens/plugins/agent-plugins-binding": {
+      "types": "./dist/screens/plugins/agent-plugins-binding.d.ts",
+      "import": "./dist/screens/plugins/agent-plugins-binding.js",
+      "default": "./dist/screens/plugins/agent-plugins-binding.js"
+    },
+    "./screens/plugins/plugins-binding": {
+      "types": "./dist/screens/plugins/plugins-binding.d.ts",
+      "import": "./dist/screens/plugins/plugins-binding.js",
+      "default": "./dist/screens/plugins/plugins-binding.js"
+    },
+    "./screens/providers/providers-binding": {
+      "types": "./dist/screens/providers/providers-binding.d.ts",
+      "import": "./dist/screens/providers/providers-binding.js",
+      "default": "./dist/screens/providers/providers-binding.js"
+    },
+    "./screens/settings/external-mcp-settings-binding": {
+      "types": "./dist/screens/settings/external-mcp-settings-binding.d.ts",
+      "import": "./dist/screens/settings/external-mcp-settings-binding.js",
+      "default": "./dist/screens/settings/external-mcp-settings-binding.js"
+    },
+    "./pages/page-editor-host": {
+      "types": "./dist/pages/page-editor-host.d.ts",
+      "import": "./dist/pages/page-editor-host.js",
+      "default": "./dist/pages/page-editor-host.js"
+    },
+    "./pages/hooks/page-editor-host.hooks": {
+      "types": "./dist/pages/hooks/page-editor-host.hooks.d.ts",
+      "import": "./dist/pages/hooks/page-editor-host.hooks.js",
+      "default": "./dist/pages/hooks/page-editor-host.hooks.js"
+    },
+    "./security/react/live/security-panel-bindings": {
+      "types": "./dist/security/react/live/security-panel-bindings.d.ts",
+      "import": "./dist/security/react/live/security-panel-bindings.js",
+      "default": "./dist/security/react/live/security-panel-bindings.js"
+    },
+    "./shell/components/AssistantDock/AssistantDock.binding": {
+      "types": "./dist/shell/components/AssistantDock/AssistantDock.binding.d.ts",
+      "import": "./dist/shell/components/AssistantDock/AssistantDock.binding.js",
+      "default": "./dist/shell/components/AssistantDock/AssistantDock.binding.js"
     }
   },
   "files": [
@@ -5317,9 +5337,6 @@
       "screens/settings/settings-memory-i18n": [
         "./dist/screens/settings/settings-memory-i18n.d.ts"
       ],
-      "screens/settings/UserInterfaceSettingsPanel.hooks": [
-        "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts"
-      ],
       "screens/settings/hooks/use-settings-locale-sync.hooks": [
         "./dist/screens/settings/hooks/use-settings-locale-sync.hooks.d.ts"
       ],
@@ -5382,12 +5399,6 @@
       ],
       "screens/observability/hooks/recent-server-errors-dependencies.hooks": [
         "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.d.ts"
-      ],
-      "screens/observability/hooks/observability-status-port.hooks": [
-        "./dist/screens/observability/hooks/observability-status-port.hooks.d.ts"
-      ],
-      "screens/observability/hooks/recent-server-errors-port.hooks": [
-        "./dist/screens/observability/hooks/recent-server-errors-port.hooks.d.ts"
       ],
       "screens/observability/hooks/use-observability-status.hooks": [
         "./dist/screens/observability/hooks/use-observability-status.hooks.d.ts"
@@ -5713,9 +5724,6 @@
       "shell/components/AssistantDock/hooks/execution-config.hooks": [
         "./dist/shell/components/AssistantDock/hooks/execution-config.hooks.d.ts"
       ],
-      "shell/components/AssistantDock/hooks/execution-config-refresh": [
-        "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts"
-      ],
       "shell/components/AssistantDock/hooks/byok-runtime.hooks": [
         "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.d.ts"
       ],
@@ -5733,9 +5741,6 @@
       ],
       "shell/lib/execution-settings-ledger": [
         "./dist/shell/lib/execution-settings-ledger.d.ts"
-      ],
-      "react/settings/SettingsPageLayout": [
-        "./dist/react/settings/SettingsPageLayout.d.ts"
       ],
       "shell/components/AssistantDock/DockCleanupHeader": [
         "./dist/shell/components/AssistantDock/DockCleanupHeader.d.ts"
@@ -5791,14 +5796,49 @@
       "shell/lib/paint-admin-accent": [
         "./dist/shell/lib/paint-admin-accent.d.ts"
       ],
-      "screens/email/EmailSegments": [
-        "./dist/screens/email/EmailSegments.d.ts"
+      "shell/components/AssistantDock/assistant-dock-props": [
+        "./dist/shell/components/AssistantDock/assistant-dock-props.d.ts"
+      ],
+      "react/settings/SettingsPageLayout": [
+        "./dist/react/settings/SettingsPageLayout.d.ts"
       ],
       "screens/email/EmailTemplateEditor": [
         "./dist/screens/email/EmailTemplateEditor.d.ts"
       ],
-      "shell/components/AssistantDock/assistant-dock-props": [
-        "./dist/shell/components/AssistantDock/assistant-dock-props.d.ts"
+      "screens/email/EmailSegments": [
+        "./dist/screens/email/EmailSegments.d.ts"
+      ],
+      "screens/settings/UserInterfaceSettingsPanel.hooks": [
+        "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts"      ],
+      "screens/settings/settings-ui-bindings": [
+        "./dist/screens/settings/settings-ui-bindings.d.ts"
+      ],
+      "screens/plugins/agent-plugins-binding": [
+        "./dist/screens/plugins/agent-plugins-binding.d.ts"
+      ],
+      "screens/plugins/plugins-binding": [
+        "./dist/screens/plugins/plugins-binding.d.ts"
+      ],
+      "screens/providers/providers-binding": [
+        "./dist/screens/providers/providers-binding.d.ts"
+      ],
+      "screens/settings/external-mcp-settings-binding": [
+        "./dist/screens/settings/external-mcp-settings-binding.d.ts"
+      ],
+      "pages/page-editor-host": [
+        "./dist/pages/page-editor-host.d.ts"
+      ],
+      "pages/hooks/page-editor-host.hooks": [
+        "./dist/pages/hooks/page-editor-host.hooks.d.ts"
+      ],
+      "posts/Posts": [
+        "./dist/posts/Posts.d.ts"
+      ],
+      "posts/hooks/use-posts.hooks": [
+        "./dist/posts/hooks/use-posts.hooks.d.ts"
+      ],
+      "security/react/live/security-panel-bindings": [
+        "./dist/security/react/live/security-panel-bindings.d.ts"
       ]
     }
   },

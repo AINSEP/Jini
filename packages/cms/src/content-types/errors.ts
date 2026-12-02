@@ -4,7 +4,7 @@ import { ToolInputError } from "@jini-ai/core/tool-input-errors";
  * @file Typed error surface for the `content-types` package.
  *
  * Purpose:
- * Every rejection this package's write-service/lifecycle/cleanup/index-provisioning modules
+ * Every rejection this package's write-service/lifecycle/index-provisioning modules
  * produce is one of these classes, never a bare `Error`/string, so callers (routes, agent tools,
  * tests) can branch on `instanceof` or on `.name` without parsing a message.
  *
@@ -21,57 +21,41 @@ import { ToolInputError } from "@jini-ai/core/tool-input-errors";
  * mapping of that failure (`@jini-ai/http-kit`'s `delegated-tools.ts`) redacts it to a 500
  * `INTERNAL_ERROR` — so a model calling `collections_content_type_define` on a key that already
  * exists never sees "use collections_content_type_update_fields", only an opaque failure it cannot
- * act on. `CleanupNotEligibleError` is the one exception: `collections_plan_cleanup`/
- * `collections_execute_cleanup` are declared but not yet wired to any handler
- * (`tool-registrations.ts`'s `UNWIRED_CONTENT_TYPES_TOOL_IDS`), so nothing reaches a model through
- * it today — left as plain `Error` until that wiring exists and it can be verified the same way.
+ * act on.
  *
  * Architectural role:
  * `features/content-types` domain logic. Depends on `@jini-ai/core` only for the `ToolInputError`
  * marker above.
  */
 
-export class ForbiddenError extends ToolInputError {
+class ContentTypeMessageError extends ToolInputError {
   constructor({ message }: { message: string }, _optional: Record<string, never> = {}) {
     super({ message });
-    this.name = "ForbiddenError";
   }
+}
+
+export class ForbiddenError extends ContentTypeMessageError {
+  override name = "ForbiddenError";
 }
 
 /** guard 1 — `key`/field-name grammar gate `^[a-z][a-z0-9_]{0,63}$`. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
-export class InvalidKeyGrammarError extends ToolInputError {
-  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super({ message: message });
-    this.name = "InvalidKeyGrammarError";
-  }
+export class InvalidKeyGrammarError extends ContentTypeMessageError {
+  override name = "InvalidKeyGrammarError";
 }
 
 /** guard 2 — `key` is one of the permanently reserved legacy `posts` keys. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
-export class ReservedContentTypeKeyError extends ToolInputError {
-  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super({ message: message });
-    this.name = "ReservedContentTypeKeyError";
-  }
+export class ReservedContentTypeKeyError extends ContentTypeMessageError {
+  override name = "ReservedContentTypeKeyError";
 }
 
 /** guard 3 — a field name fails the identifier grammar gate. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
-export class InvalidFieldNameGrammarError extends ToolInputError {
-  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super({ message: message });
-    this.name = "InvalidFieldNameGrammarError";
-  }
+export class InvalidFieldNameGrammarError extends ContentTypeMessageError {
+  override name = "InvalidFieldNameGrammarError";
 }
 
 /** guard 4 — a field `kind` is not one of the closed field-kind enum. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
-export class InvalidFieldKindError extends ToolInputError {
-  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super({ message: message });
-    this.name = "InvalidFieldKindError";
-  }
+export class InvalidFieldKindError extends ContentTypeMessageError {
+  override name = "InvalidFieldKindError";
 }
 
 /**
@@ -91,11 +75,7 @@ export class InvalidFieldKindError extends ToolInputError {
  * See docs/decisions/DR-001-safe-schema-and-index-transitions.md.
  */
 export class StorageOnlyFieldNotQueryableError extends InvalidFieldKindError {
-  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super({ message: message });
-    this.name = "StorageOnlyFieldNotQueryableError";
-  }
+  override name = "StorageOnlyFieldNotQueryableError";
 }
 
 /**
@@ -125,29 +105,17 @@ export class InvalidFieldShapeError extends ToolInputError {
 }
 
 /** guard 5 — more than the per-type cap of `queryable` fields were submitted. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
-export class QueryableFieldCapExceededError extends ToolInputError {
-  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super({ message: message });
-    this.name = "QueryableFieldCapExceededError";
-  }
+export class QueryableFieldCapExceededError extends ContentTypeMessageError {
+  override name = "QueryableFieldCapExceededError";
 }
 
 /** — `expectedVersion` did not match the current row's version (OCC conflict). See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
-export class VersionConflictError extends ToolInputError {
-  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super({ message: message });
-    this.name = "VersionConflictError";
-  }
+export class VersionConflictError extends ContentTypeMessageError {
+  override name = "VersionConflictError";
 }
 
-export class ContentTypeNotFoundError extends ToolInputError {
-  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super({ message: message });
-    this.name = "CONTENT_TYPE_NOT_FOUND";
-  }
+export class ContentTypeNotFoundError extends ContentTypeMessageError {
+  override name = "CONTENT_TYPE_NOT_FOUND";
 }
 
 /**
@@ -190,12 +158,8 @@ export class ValidationError extends ToolInputError {
 }
 
 /**..12 lifecycle state-machine guard rejection ( terminal-tombstone, deprecate-first). See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
-export class ContentTypeLifecycleError extends ToolInputError {
-  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super({ message: message });
-    this.name = "ContentTypeLifecycleError";
-  }
+export class ContentTypeLifecycleError extends ContentTypeMessageError {
+  override name = "ContentTypeLifecycleError";
 }
 
 /** `planCleanup` eligibility-gate rejection; `reason` is one of a closed, ordered set. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */

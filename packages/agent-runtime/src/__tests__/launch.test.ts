@@ -23,7 +23,7 @@ function makeExecutable(filePath: string, content = '#!/usr/bin/env node\n// stu
   chmodSync(filePath, 0o755);
 }
 
-// The exact target-triple mapping `codexNativeTargetTriple()` in launch.ts
+// The exact target-triple table `CODEX_NATIVE_TARGET_TRIPLES` in the Codex launcher
 // uses — replicated here (not imported, since it's a private helper) so
 // tests can build a matching node_modules/@openai/codex-<suffix>/vendor/
 // <triple>/... layout for whatever platform/arch this test happens to run
@@ -496,6 +496,24 @@ describe('resolveAgentLaunch characterization', () => {
     nativeAt({ filePath: path.join(pkg, 'codex') });
     const wrapper = codexWrapper({ at: path.join(dir, 'codex.exe') });
     expect(launchCodex({ wrapperPath: wrapper }).childPathPrepend).toEqual([dir]);
+  });
+
+  it('keeps the native launch but excludes a regular file at the vendor path directory location', () => {
+    const pkg = path.join(dir, 'node_modules', '@openai', `codex-${suffix}`);
+    const native = nativeAt({ filePath: path.join(pkg, 'codex') });
+    const vendorDir = path.join(pkg, 'vendor', targetTripleForCurrentHost());
+    mkdirSync(vendorDir, { recursive: true });
+    writeFileSync(path.join(vendorDir, 'path'), 'not a directory', 'utf8');
+    const wrapper = codexWrapper({ at: path.join(dir, 'codex.exe') });
+
+    const result = launchCodex({ wrapperPath: wrapper });
+
+    expect(result).toMatchObject({
+      launchKind: 'codex-native',
+      launchPath: native,
+      childPathPrepend: [dir],
+      diagnostic: null,
+    });
   });
 
   it('never upgrades a non-codex agent even when a native codex tree is present', () => {

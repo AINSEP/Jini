@@ -28,7 +28,7 @@ type PostPresentation = { settings: { activeThemeId: string | null }; availableT
 
 /** The theme fields the "View Template" button needs — see `PostEditorController.activeThemeTier`/
  *  `activeThemeApiVersion`'s own docs for why an absent theme is `null`/`undefined`, not a guess. */
-export interface ActivePostTheme {
+interface ActivePostTheme {
   activeThemeId: string | null;
   activeThemeTier: HeadlessThemeTier | null;
   activeThemeApiVersion: 2 | undefined;
@@ -141,7 +141,7 @@ export function resolveEditorSlug(required: {
 }
 
 /** The per-row handles `usePostEditor` derives from the loaded row — see {@link loadedPostHandles}. */
-export interface LoadedPostHandles {
+interface LoadedPostHandles {
   /** What every write after load targets. */
   entryId: string;
   /** The persisted row id, or `null` before load/first Save — the standing-draft key and preview dependency. */

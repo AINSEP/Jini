@@ -37,30 +37,7 @@ export function useCodexInstallToggle(
   const [error, setError] = useState<string | null>(null);
   const [successKind, setSuccessKind] = useState<'installed' | 'uninstalled' | null>(null);
 
-  const refresh = useCallback(async () => {
-    if (!port.fetchCodexInstallStatus) {
-      setAvailable(false);
-      setInstalled(false);
-      return;
-    }
-    try {
-      const status = await port.fetchCodexInstallStatus();
-      setAvailable(status.available);
-      setInstalled(status.installed);
-    } catch {
-      // Daemon unreachable or endpoint missing — hide the toggle entirely
-      // rather than surface a permanent error for an optional feature.
-      setAvailable(false);
-      setInstalled(false);
-    }
-    // `port` is host-supplied once; re-creating this callback per render
-    // would refetch on every parent re-render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshing only on mount avoids refetching for recreated ports.
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const refresh = useCodexStatusRefresh({ port, setAvailable, setInstalled });
 
   const toggle = useCallback(() => {
     void (async () => {
@@ -101,4 +78,36 @@ export function useCodexInstallToggle(
 export function useWiredCodexInstallToggle(): CodexInstallToggleController {
   const port = useMemo(() => createFakeMcpIntegrationsPort(), []);
   return useCodexInstallToggle(port);
+}
+
+function useCodexStatusRefresh({ port, setAvailable, setInstalled }: {
+  port: Pick<McpIntegrationsPort, 'fetchCodexInstallStatus'>;
+  setAvailable: (value: boolean) => void;
+  setInstalled: (value: boolean) => void;
+}, _options = {}) {
+  const refresh = useCallback(async () => {
+    if (!port.fetchCodexInstallStatus) {
+      setAvailable(false);
+      setInstalled(false);
+      return;
+    }
+    try {
+      const status = await port.fetchCodexInstallStatus();
+      setAvailable(status.available);
+      setInstalled(status.installed);
+    } catch {
+      // Daemon unreachable or endpoint missing — hide the toggle entirely
+      // rather than surface a permanent error for an optional feature.
+      setAvailable(false);
+      setInstalled(false);
+    }
+    // `port` is host-supplied once; re-creating this callback per render
+    // would refetch on every parent re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshing only on mount avoids refetching for recreated ports.
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  return refresh;
 }

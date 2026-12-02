@@ -111,7 +111,7 @@ describe('createLocalDaemonDiscovery', () => {
   });
 
   describe('wired into resolveDaemonUrl', () => {
-    it('is used as the discover fallback, below an explicit flag/env, above defaultUrl', async () => {
+    it('is used as the discover fallback, below an explicit flag/env', async () => {
       const dataDir = await makeTempDataDir();
       await writeDaemonRegistryRecord({ writer: testWriter, registryPath: resolveDaemonRegistryPath({ dataDir }), record: {
         url: 'http://127.0.0.1:54213',
@@ -123,22 +123,22 @@ describe('createLocalDaemonDiscovery', () => {
       const discover = createLocalDaemonDiscovery({ dataDir });
 
       await expect(
-        resolveDaemonUrl({ env: process.env }, { discover, defaultUrl: 'http://default.example' }),
+        resolveDaemonUrl({ env: process.env }, { discover }),
       ).resolves.toBe('http://127.0.0.1:54213');
 
       // An explicit flag still wins over local discovery.
       await expect(
-        resolveDaemonUrl({ env: process.env }, { flagUrl: 'http://flag.example', discover, defaultUrl: 'http://default.example' }),
+        resolveDaemonUrl({ env: process.env }, { flagUrl: 'http://flag.example', discover }),
       ).resolves.toBe('http://flag.example');
     });
 
-    it('falls through to defaultUrl when local discovery finds nothing live', async () => {
+    it('fails when local discovery finds nothing live', async () => {
       const dataDir = await makeTempDataDir();
       const discover = createLocalDaemonDiscovery({ dataDir });
 
       await expect(
-        resolveDaemonUrl({ env: process.env }, { discover, defaultUrl: 'http://default.example' }),
-      ).resolves.toBe('http://default.example');
+        resolveDaemonUrl({ env: process.env }, { discover }),
+      ).rejects.toThrow('no daemon URL resolved');
     });
   });
 });

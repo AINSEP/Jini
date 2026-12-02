@@ -1,331 +1,196 @@
-/** Boundary tests for the legacy sync message store (upsert, telemetry latch, event appends, redaction). */
-import Database from 'better-sqlite3';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RedactUserText, SecretRedactionSignal } from '../../../../core/user-text-redaction.js';
-import { insertConversation } from '../conversations.js';
+import type { Database as SqliteDatabase } from 'better-sqlite3';
+import { createRequire } from 'node:module';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { insertConversation, getConversation } from '../conversations.js';
 import {
-  MessageConversationMismatchError,
-  appendMessageAgentEvent,
-  appendMessageStatusEvent,
-  deleteMessage,
-  getMessageTelemetryFinalizationState,
-  listMessages,
-  upsertMessage,
+  appendMessageAgentEvent, appendMessageStatusEvent, deleteMessage,
+  getMessageTelemetryFinalizationState, listMessages, MessageConversationMismatchError, upsertMessage,
 } from '../messages.js';
-import { LEGACY_CHAT_DDL } from '../schema.js';
+import { legacyFixture } from './legacy-fixture.js';
 
-type Db = InstanceType<typeof Database>;
-let open: Db[] = [];
-afterEach(() => {
-  for (const db of open) db.close();
-  open = [];
-  vi.restoreAllMocks();
+const Database = createRequire(new URL('../../../../../../db/package.json', import.meta.url))('better-sqlite3');
+let db: SqliteDatabase;
+beforeEach(() => {
+  db = legacyFixture({ db: new Database(':memory:') });
+  vi.spyOn(Date, 'now').mockReturnValue(1_000);
+  for (const id of ['c', 'other']) insertConversation({ db, c: { id, projectId: 'p', createdAt: 1, updatedAt: 2 } });
 });
+afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
-function freshDb(): Db {
-  const db = new Database(':memory:');
-  open.push(db);
-  db.exec(`CREATE TABLE projects(id TEXT PRIMARY KEY);INSERT INTO projects VALUES ('p');${LEGACY_CHAT_DDL}`);
-  for (const id of ['c', 'd']) insertConversation({ db, c: { id, projectId: 'p', createdAt: 1, updatedAt: 1 } });
-  return db;
-}
-
-/** A better-sqlite3 handle whose statements refuse `undefined` bindings, as stricter SqliteDb drivers do. */
-function strictBindingDatabase(): Db {
-  const db = new Database(':memory:');
-  const prepare = db.prepare.bind(db);
-  function strictPrepare<P extends unknown[] | object = unknown[], R = unknown>(source: string) {
-    const statement = prepare<P, R>(source);
-    refuseUndefinedBindings(statement, source);
-    return statement;
-  }
-  db.prepare = strictPrepare;
-  return db;
-}
-
-function refuseUndefinedBindings(statement: { run(...params: unknown[]): Database.RunResult }, source: string): void {
-  const run = statement.run.bind(statement);
-  statement.run = (...params: unknown[]) => {
-    if (params.includes(undefined)) throw new TypeError(`undefined binding in: ${source}`);
-    return run(...params);
-  };
-}
-
-function rawRow(db: Db, id: string) {
-  return db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as Record<string, unknown>;
-}
-
-describe('upsertMessage insert path', () => {
-  it('appends positions, stamps now, stringifies JSON fields and bumps the conversation', () => {
-    const db = freshDb();
-    vi.spyOn(Date, 'now').mockReturnValue(500);
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: 'x' } });
-    const saved = upsertMessage({
-      db,
-      conversationId: 'c',
-      m: {
-        id: 'b', role: 'assistant', content: 'y', agentId: 'ag', agentName: 'Agent', runId: 'r', runStatus: 'running',
-        lastRunEventId: 'e1', events: [{ kind: 'text' }], attachments: [{ name: 'f' }], sessionMode: 'plan',
-        runContext: { k: 1 }, createdAt: 42, startedAt: 3, endedAt: 4,
-      },
-    });
-    expect(saved).toEqual({
-      id: 'b', role: 'assistant', content: 'y', agentId: 'ag', agentName: 'Agent', runId: 'r', runStatus: 'running',
-      lastRunEventId: 'e1', events: [{ kind: 'text' }], attachments: [{ name: 'f' }], sessionMode: 'plan',
-      runContext: { k: 1 }, createdAt: 42, startedAt: 3, endedAt: 4,
-    });
-    expect(rawRow(db, 'a')).toMatchObject({ position: 0, created_at: 500, telemetry_finalized_at: null, events_json: null, session_mode: null });
-    expect(rawRow(db, 'b')).toMatchObject({ position: 1 });
-    expect(db.prepare("SELECT updated_at AS u FROM conversations WHERE id = 'c'").get()).toEqual({ u: 500 });
+describe('legacy message persistence', () => {
+  it('round-trips all message metadata and JSON through independent reads', () => {
+    const m = { id: 'm', role: 'assistant', content: 'answer', agentId: 'agent', agentName: 'Coder', runId: 'run', runStatus: 'succeeded',
+      lastRunEventId: 'event-9', events: [{ kind: 'text', text: 'answer' }], attachments: [{ path: '/a', name: 'a', kind: 'file' }],
+      sessionMode: 'plan', runContext: { model: 'model-x', nested: { n: 2 } }, createdAt: 123, startedAt: 130, endedAt: 155 };
+    expect(upsertMessage({ db, conversationId: 'c', m })).toEqual(m);
+    expect(listMessages({ db, conversationId: 'c' })).toEqual([m]);
+    expect(getConversation({ db, id: 'c' })?.updatedAt).toBe(1_000);
+    expect(listMessages({ db, conversationId: 'other' })).toEqual([]);
   });
 
-  it('falls back to now for a non-finite createdAt and latches telemetry when finalized on insert', () => {
-    const db = freshDb();
-    vi.spyOn(Date, 'now').mockReturnValue(900);
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '', createdAt: Number.NaN, telemetryFinalized: true } });
-    expect(rawRow(db, 'a')).toMatchObject({ created_at: 900, telemetry_finalized_at: 900 });
-  });
-
-  it('binds absent optional fields as explicit null, never undefined, for strict drivers', () => {
-    const strict = strictBindingDatabase();
-    open.push(strict);
-    strict.exec(`CREATE TABLE projects(id TEXT PRIMARY KEY);INSERT INTO projects VALUES ('p');${LEGACY_CHAT_DDL}`);
-    insertConversation({ db: strict, c: { id: 'c', projectId: 'p', createdAt: 1, updatedAt: 1 } });
-    upsertMessage({ db: strict, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '' } });
-    expect(upsertMessage({ db: strict, conversationId: 'c', m: { id: 'a', role: 'assistant', content: 'u' } })?.content).toBe('u');
-  });
-
-  it('stores falsy JSON sub-fields as null rather than their JSON text', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '', events: null, attachments: 0, runContext: '' } });
-    expect(rawRow(db, 'a')).toMatchObject({ events_json: null, attachments_json: null, run_context_json: null });
-  });
-
-  it('starts at position 0 when the position-max query returns no row', () => {
-    const db = freshDb();
-    const prepare = db.prepare.bind(db);
-    function noMaxRowPrepare<P extends unknown[] | object = unknown[], R = unknown>(source: string) {
-      const statement = prepare<P, R>(source);
-      if (source.includes('COALESCE(MAX(position)')) statement.get = () => undefined;
-      return statement;
+  it('assigns positions independent of clocks and keeps the original position and creation time on update', () => {
+    for (const [id, createdAt] of [['z', 900], ['a', 100], ['middle', 500]] as const) {
+      upsertMessage({ db, conversationId: 'c', m: { id, role: 'assistant', content: id, createdAt } });
     }
-    db.prepare = noMaxRowPrepare;
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: '1' } });
-    upsertMessage({ db, conversationId: 'c', m: { id: 'b', role: 'user', content: '2' } });
-    expect(rawRow(db, 'b')).toMatchObject({ position: 0 });
+    upsertMessage({ db, conversationId: 'c', m: { id: 'z', role: 'assistant', content: 'revised', createdAt: 999 } });
+    expect(listMessages({ db, conversationId: 'c' }).map(m => [m.id, m.content, m.createdAt])).toEqual([
+      ['z', 'revised', 900], ['a', 'a', 100], ['middle', 'middle', 500],
+    ]);
+    expect(db.prepare('SELECT id, position FROM messages ORDER BY position').all()).toEqual([
+      { id: 'z', position: 0 }, { id: 'a', position: 1 }, { id: 'middle', position: 2 },
+    ]);
   });
 
-  it('positions are per conversation', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: '1' } });
-    upsertMessage({ db, conversationId: 'd', m: { id: 'b', role: 'user', content: '2' } });
-    expect(rawRow(db, 'b')).toMatchObject({ position: 0 });
-  });
-
-  it('stores an unknown session mode as null and reads it back as undefined', () => {
-    const db = freshDb();
-    expect(upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '', sessionMode: 'odd' } })?.sessionMode).toBeUndefined();
-    expect(rawRow(db, 'a')).toMatchObject({ session_mode: null });
-  });
-
-  it('returns null when the row is gone by the time it is re-read', () => {
-    const db = freshDb();
-    db.exec('CREATE TRIGGER vanish AFTER INSERT ON messages BEGIN DELETE FROM messages WHERE id = NEW.id; END;');
-    expect(upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: 'api_key=x' } })).toBeNull();
-  });
-});
-
-describe('upsertMessage update path', () => {
-  it('overwrites the row in place, keeping its position and createdAt', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: 'old', createdAt: 5, events: [{ kind: 'x' }] } });
-    const saved = upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: 'new', runStatus: 'succeeded', createdAt: 99 } });
-    expect(saved).toMatchObject({ content: 'new', runStatus: 'succeeded', createdAt: 5, events: undefined });
-    expect(rawRow(db, 'a')).toMatchObject({ position: 0 });
-  });
-
-  it('sets telemetry_finalized_at once and never moves it afterwards', () => {
-    const db = freshDb();
-    const now = vi.spyOn(Date, 'now').mockReturnValue(10);
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '' } });
-    now.mockReturnValue(20);
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '', telemetryFinalized: true } });
-    now.mockReturnValue(30);
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '', telemetryFinalized: true } });
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '' } });
-    expect(getMessageTelemetryFinalizationState({ db, messageId: 'a' })).toEqual({ exists: true, finalizedAt: 20 });
-  });
-
-  it('throws MessageConversationMismatchError naming both conversations when the id belongs elsewhere', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: 'mine' } });
-    let thrown: unknown;
-    try {
-      upsertMessage({ db, conversationId: 'd', m: { id: 'a', role: 'user', content: 'theirs' } });
-    } catch (error) {
-      thrown = error;
+  it('uses the clock for absent or invalid creation times and omits unset metadata on read', () => {
+    for (const [id, createdAt] of [['absent', undefined], ['invalid', Infinity]] as const) {
+      expect(upsertMessage({ db, conversationId: 'c', m: { id, role: 'assistant', content: '', createdAt, sessionMode: 'invalid' } })).toEqual({
+        id, role: 'assistant', content: '', createdAt: 1_000, agentId: undefined, agentName: undefined, runId: undefined,
+        runStatus: undefined, lastRunEventId: undefined, events: undefined, attachments: undefined, sessionMode: undefined,
+        runContext: undefined, startedAt: undefined, endedAt: undefined,
+      });
     }
-    expect(thrown).toBeInstanceOf(MessageConversationMismatchError);
-    expect(thrown).toMatchObject({
-      name: 'MessageConversationMismatchError',
-      messageId: 'a',
-      actualConversationId: 'c',
-      requestedConversationId: 'd',
-      message: 'upsertMessage: message id "a" belongs to a different conversation ("c"), not "d"',
+  });
+
+  it.each(['chat', 'design', 'plan'])('preserves the %s message session mode', sessionMode => {
+    upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: '', sessionMode } });
+    expect(listMessages({ db, conversationId: 'c' }).map(m => m.sessionMode)).toEqual([sessionMode]);
+  });
+
+  it('rejects a global message id owned by another conversation without changing either transcript or activity', () => {
+    upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: 'original' } });
+    vi.mocked(Date.now).mockReturnValue(2_000);
+    const write = () => upsertMessage({ db, conversationId: 'other', m: { id: 'm', role: 'assistant', content: 'overwrite' } });
+    expect(write).toThrow(MessageConversationMismatchError);
+    expect(write).toThrow('upsertMessage: message id "m" belongs to a different conversation ("c"), not "other"');
+    expect(write).toThrow(expect.objectContaining({ name: 'MessageConversationMismatchError', messageId: 'm', actualConversationId: 'c', requestedConversationId: 'other' }));
+    expect(listMessages({ db, conversationId: 'c' }).map(m => [m.id, m.content])).toEqual([['m', 'original']]);
+    expect(listMessages({ db, conversationId: 'other' })).toEqual([]);
+    expect(getConversation({ db, id: 'c' })?.updatedAt).toBe(1_000);
+    expect(getConversation({ db, id: 'other' })?.updatedAt).toBe(2);
+  });
+
+  it('rolls back an insert if its parent conversation does not exist', () => {
+    expect(() => upsertMessage({ db, conversationId: 'missing', m: { id: 'm', role: 'assistant', content: 'orphan' } })).toThrow('FOREIGN KEY constraint failed');
+    expect(db.prepare('SELECT id FROM messages').all()).toEqual([]);
+    expect(getConversation({ db, id: 'c' })?.updatedAt).toBe(2);
+  });
+
+  it('latches telemetry finalization once, including across later nonfinal and final writes', () => {
+    expect(getMessageTelemetryFinalizationState({ db, messageId: 'm' })).toEqual({ exists: false, finalizedAt: null });
+    upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: 'draft' } });
+    expect(getMessageTelemetryFinalizationState({ db, messageId: 'm' })).toEqual({ exists: true, finalizedAt: null });
+    vi.mocked(Date.now).mockReturnValue(2_000);
+    upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: 'done', telemetryFinalized: true } });
+    expect(getMessageTelemetryFinalizationState({ db, messageId: 'm' })).toEqual({ exists: true, finalizedAt: 2_000 });
+    vi.mocked(Date.now).mockReturnValue(3_000);
+    for (const telemetryFinalized of [false, true]) {
+      upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: 'settled', telemetryFinalized } });
+      expect(getMessageTelemetryFinalizationState({ db, messageId: 'm' })).toEqual({ exists: true, finalizedAt: 2_000 });
+    }
+    upsertMessage({ db, conversationId: 'c', m: { id: 'born-final', role: 'assistant', content: 'final', telemetryFinalized: true } });
+    expect(getMessageTelemetryFinalizationState({ db, messageId: 'born-final' })).toEqual({ exists: true, finalizedAt: 3_000 });
+  });
+
+  it('persists sanitized user text and emits only the redaction signal after the write', () => {
+    const incoming = { id: 'u', role: 'user', content: 'sensitive prose' };
+    const redactUserText = vi.fn(() => ({ text: '[removed]', secretRedacted: true, count: 2 }));
+    const onSecretRedacted = vi.fn(() => {
+      expect(listMessages({ db, conversationId: 'c' }).map(m => m.content)).toEqual(['[removed]']);
     });
-    expect(rawRow(db, 'a')).toMatchObject({ content: 'mine', conversation_id: 'c' });
+    const saved = upsertMessage({ db, conversationId: 'c', m: incoming }, { redactUserText, onSecretRedacted });
+    expect(saved).toMatchObject({ id: 'u', content: '[removed]', secretRedaction: { secretRedacted: true, count: 2 } });
+    expect(redactUserText.mock.calls).toEqual([[{ text: 'sensitive prose' }]]);
+    expect(onSecretRedacted.mock.calls).toEqual([[{ secretRedacted: true, count: 2 }]]);
+    expect(incoming.content).toBe('sensitive prose');
+  });
+
+  it('uses the default credential guard without requiring a notification callback', () => {
+    upsertMessage({ db, conversationId: 'c', m: { id: 'u', role: 'user', content: 'password=Hx7short' } });
+    expect(listMessages({ db, conversationId: 'c' }).map(m => m.content)).toEqual(['password=[token removed]']);
+  });
+
+  it('does not notify for clean user input or redact assistant output', () => {
+    const redactUserText = vi.fn(() => ({ text: 'clean', secretRedacted: false, count: 0 }));
+    const onSecretRedacted = vi.fn();
+    const options = { redactUserText, onSecretRedacted };
+    upsertMessage({ db, conversationId: 'c', m: { id: 'u', role: 'user', content: 'clean' } }, options);
+    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: 'assistant output' } }, options);
+    expect(redactUserText.mock.calls).toEqual([[{ text: 'clean' }]]);
+    expect(onSecretRedacted.mock.calls).toEqual([]);
+    expect(listMessages({ db, conversationId: 'c' }).map(m => [m.id, m.content])).toEqual([['u', 'clean'], ['a', 'assistant output']]);
+  });
+
+  it('round-trips folder receipts without changing path bytes', () => {
+    upsertMessage({ db, conversationId: 'c', m: { id: 'u', role: 'user', content: 'inspect', folders: ['/tmp/Project A', '/tmp/é'] } });
+    expect(listMessages({ db, conversationId: 'c' })).toEqual([expect.objectContaining({ id: 'u', folders: ['/tmp/Project A', '/tmp/é'], events: [
+      { kind: 'ext', name: 'user_message', data: { id: 'u', text: 'inspect', folders: ['/tmp/Project A', '/tmp/é'] } },
+    ] })]);
+  });
+
+  it('returns null and emits no redaction notice when a trigger removes the written row', () => {
+    db.exec('CREATE TRIGGER discard_message AFTER INSERT ON messages BEGIN DELETE FROM messages WHERE id = NEW.id; END;');
+    const onSecretRedacted = vi.fn();
+    expect(upsertMessage({ db, conversationId: 'c', m: { id: 'u', role: 'user', content: 'password=Hx7short' } }, { onSecretRedacted })).toBeNull();
+    expect(listMessages({ db, conversationId: 'c' })).toEqual([]);
+    expect(onSecretRedacted.mock.calls).toEqual([]);
+  });
+
+  it('deletes only the named message', () => {
+    for (const id of ['remove', 'keep']) upsertMessage({ db, conversationId: 'c', m: { id, role: 'assistant', content: id } });
+    deleteMessage({ db, id: 'remove' });
+    deleteMessage({ db, id: 'absent' });
+    expect(listMessages({ db, conversationId: 'c' }).map(m => [m.id, m.content])).toEqual([['keep', 'keep']]);
+    expect(getMessageTelemetryFinalizationState({ db, messageId: 'remove' })).toEqual({ exists: false, finalizedAt: null });
   });
 });
 
-describe('upsertMessage redaction', () => {
-  it('does not redact assistant content', () => {
-    const db = freshDb();
-    expect(upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: 'api_key=x' } })?.content).toBe('api_key=x');
+describe('legacy streamed events', () => {
+  beforeEach(() => { upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: 'prefix:' } }); });
+
+  it('trims status fields, deduplicates only adjacent identical statuses, and persists different details', () => {
+    const append = (event: Record<string, unknown>) => appendMessageStatusEvent({ db, messageId: 'm', event });
+    expect(append({ label: ' Loading ', detail: ' one ' })).toEqual([{ kind: 'status', label: 'Loading', detail: 'one' }]);
+    append({ label: 'Loading', detail: 'one' });
+    append({ label: 'Loading', detail: 'two' });
+    append({ label: ' Done ', detail: ' ' });
+    append({ label: 'Done' });
+    appendMessageAgentEvent({ db, messageId: 'm', event: { kind: 'text', text: '+' } });
+    append({ label: 'Done' });
+    expect(listMessages({ db, conversationId: 'c' }).map(m => ({ content: m.content, events: m.events }))).toEqual([{
+      content: 'prefix:+', events: [{ kind: 'status', label: 'Loading', detail: 'one' }, { kind: 'status', label: 'Loading', detail: 'two' }, { kind: 'status', label: 'Done' }, { kind: 'text', text: '+' }, { kind: 'status', label: 'Done' }],
+    }]);
   });
 
-  it('skips redaction when user content is not a string', () => {
-    const db = freshDb();
-    const redact = vi.fn<RedactUserText>();
-    expect(upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: 7 } }, { redactUserText: redact })?.content).toBe('7.0');
-    expect(redact).not.toHaveBeenCalled();
+  it.each([null, { label: '' }, { label: '  ' }, { label: 7 }, {}])('rejects an empty or nonstring status label %j without changing stored events', event => {
+    expect(Reflect.apply(appendMessageStatusEvent, undefined, [{ db, messageId: 'm', event }])).toBeNull();
+    expect(listMessages({ db, conversationId: 'c' }).map(m => [m.content, m.events])).toEqual([['prefix:', undefined]]);
   });
 
-  it('stores a custom redactor text without a receipt when it reports no secret', () => {
-    const db = freshDb();
-    const signals: SecretRedactionSignal[] = [];
-    const redact: RedactUserText = ({ text }) => ({ text: text.toUpperCase(), secretRedacted: false, count: 0 });
-    const saved = upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: 'hi' } }, { redactUserText: redact, onSecretRedacted: (s) => signals.push(s) });
-    expect(saved?.content).toBe('HI');
-    expect(saved).not.toHaveProperty('secretRedaction');
-    expect(signals).toEqual([]);
+  it('returns null for events addressed to a missing message', () => {
+    expect(appendMessageStatusEvent({ db, messageId: 'missing', event: { label: 'Running' } })).toBeNull();
+    expect(appendMessageAgentEvent({ db, messageId: 'missing', event: { kind: 'text', text: 'delta' } })).toBeNull();
+    expect(listMessages({ db, conversationId: 'c' }).map(m => m.content)).toEqual(['prefix:']);
   });
 
-  it('attaches a receipt from a custom redactor without requiring a callback', () => {
-    const db = freshDb();
-    const redact: RedactUserText = () => ({ text: '[gone]', secretRedacted: true, count: 2 });
-    expect(upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: 'k' } }, { redactUserText: redact })).toMatchObject({
-      content: '[gone]', secretRedaction: { secretRedacted: true, count: 2 },
-    });
-  });
-});
-
-describe('listMessages', () => {
-  it('returns one conversation in position order with nulls as undefined', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: '1', sessionMode: 'chat' } });
-    upsertMessage({ db, conversationId: 'd', m: { id: 'x', role: 'user', content: 'other' } });
-    upsertMessage({ db, conversationId: 'c', m: { id: 'b', role: 'assistant', content: '2', sessionMode: 'design' } });
-    const messages = listMessages({ db, conversationId: 'c' });
-    expect(messages.map((m) => [m.id, m.sessionMode])).toEqual([['a', 'chat'], ['b', 'design']]);
-    expect(messages[0]).toMatchObject({ agentId: undefined, agentName: undefined, runId: undefined, runStatus: undefined, lastRunEventId: undefined, startedAt: undefined, endedAt: undefined, runContext: undefined });
-  });
-});
-
-describe('listMessages on a host table with nullable created_at', () => {
-  it('reads a null created_at as undefined', () => {
-    const db = new Database(':memory:');
-    open.push(db);
-    const ddl = LEGACY_CHAT_DDL.replace(/created_at INTEGER NOT NULL,(\s+FOREIGN KEY\(conversation_id\))/, 'created_at INTEGER,$1');
-    expect(ddl).not.toBe(LEGACY_CHAT_DDL);
-    db.exec(`CREATE TABLE projects(id TEXT PRIMARY KEY);INSERT INTO projects VALUES ('p');${ddl}INSERT INTO conversations VALUES ('c', 'p', NULL, 'design', 1, 1);`);
-    db.prepare("INSERT INTO messages (id, conversation_id, role, content, position) VALUES ('a', 'c', 'user', 'x', 0)").run();
-    expect(listMessages({ db, conversationId: 'c' })[0]?.createdAt).toBeUndefined();
-  });
-});
-
-describe('getMessageTelemetryFinalizationState', () => {
-  it('reports a missing message', () => {
-    expect(getMessageTelemetryFinalizationState({ db: freshDb(), messageId: 'nope' })).toEqual({ exists: false, finalizedAt: null });
+  it('streams text once per distinct adjacent event and preserves nontext events without appending content', () => {
+    const append = (event: Record<string, unknown>) => appendMessageAgentEvent({ db, messageId: 'm', event });
+    append({ kind: 'text', text: 'A' }); append({ kind: 'text', text: 'A' });
+    append({ kind: 'status', label: 'Running' }); append({ kind: 'text', text: 'A' });
+    append({ kind: 'text', text: 7 });
+    expect(listMessages({ db, conversationId: 'c' }).map(m => ({ content: m.content, events: m.events }))).toEqual([{
+      content: 'prefix:AA', events: [{ kind: 'text', text: 'A' }, { kind: 'status', label: 'Running' }, { kind: 'text', text: 'A' }, { kind: 'text', text: 7 }],
+    }]);
   });
 
-  it('reports null for a non-numeric stored value', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: '' } });
-    db.prepare("UPDATE messages SET telemetry_finalized_at = 'soon' WHERE id = 'a'").run();
-    expect(getMessageTelemetryFinalizationState({ db, messageId: 'a' })).toEqual({ exists: true, finalizedAt: null });
-  });
-});
-
-describe('appendMessageStatusEvent', () => {
-  it('returns null for an empty, whitespace or non-string label', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '' } });
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: { label: '   ' } })).toBeNull();
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: { label: 5 } })).toBeNull();
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: JSON.parse('null') })).toBeNull();
+  it.each([null, 'text', {}, { kind: 7 }, { kind: '' }])('rejects malformed agent event %j without appending text', event => {
+    expect(Reflect.apply(appendMessageAgentEvent, undefined, [{ db, messageId: 'm', event }])).toBeNull();
+    expect(listMessages({ db, conversationId: 'c' }).map(m => [m.content, m.events])).toEqual([['prefix:', undefined]]);
   });
 
-  it('returns null for an unknown message', () => {
-    expect(appendMessageStatusEvent({ db: freshDb(), messageId: 'nope', event: { label: 'x' } })).toBeNull();
+  it.each(['{bad', '{}', 'null'])('replaces non-array stored events %s when a status is appended', json => {
+    db.prepare('UPDATE messages SET events_json = ?, attachments_json = ?, run_context_json = ? WHERE id = ?').run(json, '{bad', '{bad', 'm');
+    expect(listMessages({ db, conversationId: 'c' }).map(m => [m.attachments, m.runContext])).toEqual([[undefined, undefined]]);
+    expect(appendMessageStatusEvent({ db, messageId: 'm', event: { label: 'Recovered', detail: 7 } })).toEqual([{ kind: 'status', label: 'Recovered' }]);
+    expect(listMessages({ db, conversationId: 'c' }).map(m => m.events)).toEqual([[{ kind: 'status', label: 'Recovered' }]]);
   });
-
-  it('trims, appends after existing events, and dedupes the same label+detail', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '', events: [{ kind: 'text' }] } });
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: { label: ' Run ', detail: ' s1 ' } })).toEqual([{ kind: 'text' }, { kind: 'status', label: 'Run', detail: 's1' }]);
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: { label: 'Run', detail: 's1' } })).toHaveLength(2);
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: { label: 'Run', detail: 5 } })).toEqual([{ kind: 'text' }, { kind: 'status', label: 'Run', detail: 's1' }, { kind: 'status', label: 'Run' }]);
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: { label: 'Run' } })).toHaveLength(3);
-    expect(listMessages({ db, conversationId: 'c' })[0]?.events).toHaveLength(3);
-  });
-
-  it('does not dedupe against a different label or a non-status event', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '', events: [{ kind: 'text', label: 'Run' }] } });
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: { label: 'Run' } })).toHaveLength(2);
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: { label: 'Walk' } })).toHaveLength(3);
-  });
-
-  it('starts a fresh list when stored events are not an array', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '', events: { kind: 'x' } } });
-    expect(appendMessageStatusEvent({ db, messageId: 'a', event: { label: 'L' } })).toEqual([{ kind: 'status', label: 'L' }]);
-  });
-});
-
-describe('appendMessageAgentEvent', () => {
-  it('returns null for a non-object event, a missing kind, or an unknown message', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '' } });
-    expect(appendMessageAgentEvent({ db, messageId: 'a', event: JSON.parse('"text"') })).toBeNull();
-    expect(appendMessageAgentEvent({ db, messageId: 'a', event: { kind: 3 } })).toBeNull();
-    expect(appendMessageAgentEvent({ db, messageId: 'a', event: Object.assign(() => undefined, { kind: 'text' }) })).toBeNull();
-    expect(appendMessageAgentEvent({ db, messageId: 'nope', event: { kind: 'text', text: 'x' } })).toBeNull();
-  });
-
-  it('streams text deltas into content and appends non-text events without touching content', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: 'He', events: 'not-array' } });
-    appendMessageAgentEvent({ db, messageId: 'a', event: { kind: 'text', text: 'l' } });
-    appendMessageAgentEvent({ db, messageId: 'a', event: { kind: 'text', text: 7 } });
-    const events = appendMessageAgentEvent({ db, messageId: 'a', event: { kind: 'tool', text: 'ignored' } });
-    expect(events).toEqual([{ kind: 'text', text: 'l' }, { kind: 'text', text: 7 }, { kind: 'tool', text: 'ignored' }]);
-    expect(rawRow(db, 'a')).toMatchObject({ content: 'Hel' });
-  });
-
-  it('dedupes a byte-identical consecutive event', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'assistant', content: '' } });
-    appendMessageAgentEvent({ db, messageId: 'a', event: { kind: 'text', text: 'x' } });
-    expect(appendMessageAgentEvent({ db, messageId: 'a', event: { kind: 'text', text: 'x' } })).toEqual([{ kind: 'text', text: 'x' }]);
-    expect(rawRow(db, 'a')).toMatchObject({ content: 'x' });
-  });
-});
-
-describe('deleteMessage', () => {
-  it('removes only the named message', () => {
-    const db = freshDb();
-    upsertMessage({ db, conversationId: 'c', m: { id: 'a', role: 'user', content: '1' } });
-    upsertMessage({ db, conversationId: 'c', m: { id: 'b', role: 'user', content: '2' } });
-    deleteMessage({ db, id: 'a' });
-    expect(listMessages({ db, conversationId: 'c' }).map((m) => m.id)).toEqual(['b']);
-  });
-});
-
-it('persists exact folder references separately from text and attachment rows', () => {
-  const db = freshDb();
-  const folders = ['/tmp/A B', String.raw`C:\A B`, String.raw`\\srv\share`];
-  upsertMessage({ db, conversationId: 'c', m: { id: 'folders', role: 'user', content: 'inspect', folders } });
-  expect(listMessages({ db, conversationId: 'c' })[0]).toMatchObject({ folders, content: 'inspect' });
-  expect(rawRow(db, 'folders').attachments_json).toBeNull();
 });

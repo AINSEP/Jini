@@ -54,23 +54,19 @@ interface Recorded<C extends RunActiveScreen> {
   readonly ts: number;
 }
 
-/** Two recordings name the same screen when their path and open entry match; a renamed title does not make them differ. */
-function screenKey(pageContext: RunActiveScreen): string {
-  return JSON.stringify([pageContext.path, pageContext.entry?.kind ?? null, pageContext.entry?.id ?? null]);
-}
-
 /** The newest live recording when every live run shows the same screen; undefined when none is
  * live or two live runs disagree. Ties on `ts` go to the later recording in iteration order.
  * @complexity O(live runs). */
 function agreedRecording<C extends RunActiveScreen>({ recordings, at }: { recordings: Iterable<Recorded<C>>; at: number }, _options = {}): Recorded<C> | undefined {
   let newest: Recorded<C> | undefined;
-  const screens = new Set<string>();
   for (const recorded of recordings) {
     if (at - recorded.ts > ACTIVE_CONTEXT_TTL_MS) continue;
-    screens.add(screenKey(recorded.pageContext));
+    if (newest && (recorded.pageContext.path !== newest.pageContext.path
+      || (recorded.pageContext.entry?.kind ?? null) !== (newest.pageContext.entry?.kind ?? null)
+      || (recorded.pageContext.entry?.id ?? null) !== (newest.pageContext.entry?.id ?? null))) return undefined;
     if (newest === undefined || recorded.ts >= newest.ts) newest = recorded;
   }
-  return screens.size === 1 ? newest : undefined;
+  return newest;
 }
 
 /** The active answer for one agreed recording read at `at`. @complexity O(1). */

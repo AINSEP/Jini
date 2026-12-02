@@ -1,6 +1,6 @@
 import { withoutUndefined } from "@jini-ai/core/records";
 
-import { restorePostForward, deletePost } from "./post-trash.js";
+import { deletePost } from "./post-trash.js";
 import { listAdminPosts } from "@jini-ai/cms/posts/post-read";
 import { normalizeShowPostAuthor, normalizePostAuthor } from "@jini-ai/cms/posts/post-write-fields";
 import { createPost } from "./post-create.js";
@@ -13,14 +13,14 @@ import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import { type PostRecord } from "@jini-ai/cms/posts/post";
 
-import { assistantPostAttribution, postCommandDeps, postDerivedRisk } from "./post-tool-policy.js";
+import { assistantPostAttribution, postCommandDeps, postDerivedRisk, restorePostToolWrite } from "./post-tool-policy.js";
 import { isPostShapeRejection, POST_MODEL_FACING_ERRORS } from "@jini-ai/cms/posts/post-tool-errors";
 import { requirePostKind, optionalPostStatus, requireBodyJson, optionalPublishAt, resolveFeaturedImageInput } from "./post-tool-input.js";
 import { toPostToolView, toPostToolViewWithPublicUrl, toPostWriteResultView } from "@jini-ai/cms/posts/post-tool-views";
 import { clampPostListLimit, optionalPostListFields, matchesPostListFilters, projectPostListRow, toPostListRow, excerptCharsFor } from "./post-tool-list.js";
 import { loadDeletablePost, assertFreshVersion } from "./post-tool-delete.js";
 
-import type { PostToolDeps } from "./post-tool-deps.js";
+import type { PostToolDeps, PostToolHost, PostToolRuntimeDeps } from "./post-tool-deps.js";
 import { buildPostHandlers } from "./tool-registrations.handlers.js";
 
 export async function listPostToolPosts({ routeDeps, ctx }: { routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0] }) {
@@ -138,24 +138,6 @@ export async function createPostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
   } });
 }
 
-async function restorePostToolDelete({ routeDeps, ctx, existing }: { routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0]; existing: PostRecord }) {
-  await restorePostForward({
-    deps: {
-      repo: routeDeps.postRepo,
-      clock: routeDeps.clock,
-      outbox: routeDeps.outbox,
-      forgetRemoved: routeDeps.forgetRemovedPost,
-    },
-    input: {
-      prior: existing,
-      ...assistantPostAttribution({ principalId: ctx.principal.id }),
-      // Same delegatedBy* attribution the forward write above records.
-      delegatedByWorkspaceId: routeDeps.workspaceId,
-      delegatedById: ctx.principal.id,
-    },
-  });
-}
-
 export async function deletePostToolPost({ routeDeps, ctx }: { routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0] }) {
   const input = requireInputRecord({ input: ctx.input });
   const id = requireString({ input: input, key: "id" });
@@ -211,7 +193,7 @@ export async function deletePostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
       captureEntityVersion: ({ result }) => result.post.version,
       // Restores the row read above: `existing` is the pre-image, and `rollback` only runs after
       // `execute` trashed it.
-      rollback: async () => restorePostToolDelete({ routeDeps, ctx, existing }),
+      rollback: async () => restorePostToolWrite({ routeDeps, ctx, priorPost: existing }),
     },
   });
 
@@ -262,6 +244,20 @@ export function buildPostRegistrations(routeDeps: PostToolDeps, surfaces: Assist
 // through structural, type-only ports: a feature-to-assistant registration value import would close
 // a cycle against the site's post reader. Keep the published-post predicate with its domain owner;
 // moving it into PostRepoPort would trade a correctness boundary for a dependency-graph shortcut.
-export function contributePostTools(): ToolContributor<PostToolDeps, AssistantSurfaceDeps> {
+export function contributePostTools(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<PostToolDeps, AssistantSurfaceDeps> {
   return { domain: "post", build: buildPostRegistrations, risk: postDerivedRisk };
+}
+
+/** Bind host ports once; contributors and direct builders share the same catalog and risk map. */
+export function bindPostTools<D extends PostToolRuntimeDeps = PostToolRuntimeDeps>(
+  { host }: { host: PostToolHost },
+  _optional: Record<string, never> = {},
+) {
+  const build = (routeDeps: D, surfaces: AssistantSurfaceDeps): ToolRegistration[] =>
+    buildPostRegistrations({ ...routeDeps, ...host }, surfaces);
+  return {
+    buildPostRegistrations: build,
+    contributePostTools: (_required = {}, _optional = {}): ToolContributor<D, AssistantSurfaceDeps> =>
+      ({ domain: "post", build, risk: postDerivedRisk }),
+  };
 }

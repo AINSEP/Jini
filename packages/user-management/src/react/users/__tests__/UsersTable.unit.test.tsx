@@ -2,8 +2,15 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithUmKit } from "../../__tests__/fake-um-kit.js";
-import type { AdminIdentityUser, AdminPolicy, AdminRole } from "../../models.js";
-import { UserManagePanel, UsersTable, type GrantSelectController, type UserManageController, type UserRowActionsController, type UsersTableProps } from "../UsersTable.js";
+import type { AdminIdentityUser, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
+import {
+  UserManagePanel,
+  UsersTable,
+  type GrantSelectController,
+  type UserManageController,
+  type UserRowActionsController,
+  type UsersTableProps,
+} from "../UsersTable.js";
 
 const t = (key: string) => key;
 const alice: AdminIdentityUser = { principalId: "alice", workspaceId: "w", username: "alice", email: "alice@example.test", status: "active",

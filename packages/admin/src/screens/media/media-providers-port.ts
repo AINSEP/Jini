@@ -12,9 +12,9 @@ import type { AdminMediaProviderMap } from "./api/media-api.js";
  * Replaces `createFakeMediaProvidersPort()`, whose in-memory store forgot everything on reload.
  */
 
-/** The three media-API calls the port needs, injected so this file never imports the host client.
- *  There is no whole-map save among them: see {@link patchProvider}. */
-export interface MediaProvidersPortDeps {
+/** The media-API calls the port needs, injected so this file never imports the host client.
+ *  Writes name individual providers; omission never deletes another provider's credentials. */
+interface MediaProvidersPortDeps {
   mediaApi: {
     getMediaProviders: () => Promise<AdminMediaProviderMap>;
     applyMediaProviderChanges: (required: { removes: readonly string[]; patches: readonly { providerId: string; fields: MediaProviderFields }[] }) => Promise<AdminMediaProviderMap>;
@@ -44,38 +44,14 @@ async function fetchMediaProviders({ mediaApi }: MediaProvidersPortDeps): Promis
   return orFallback({ work: () => mediaApi.getMediaProviders(), fallback: null, step: "Read media providers" });
 }
 
-/**
- * Saves ONE provider's fields (PATCH to its own row) and resolves the server's authoritative map.
- *
- * Per-provider rather than a whole-map PUT: a whole map from this tab omits any key
- * another window saved since it loaded, and omission deleted it. Naming one provider can never undo a
- * write to another. REJECTS on failure, unlike {@link fetchMediaProviders} — the tab renders the
- * rejection as its `save-error` state; `useMediaProvidersTab` issues one write at a time.
- *
- * @complexity O(1) plus one request.
- */
-async function patchProvider({ mediaApi }: MediaProvidersPortDeps, { providerId, fields }: { providerId: string; fields: MediaProviderFields }): Promise<MediaProviderMap> {
-  return mediaApi.patchMediaProvider({ providerId, fields });
-}
-
-/**
- * Removes exactly one provider's stored credentials (DELETE on its own row) — including a plugin
- * vendor's key whose plugin is no longer in the catalog — and resolves the authoritative map.
- * Rejects on failure, like {@link patchProvider}.
- *
- * @complexity O(1) plus one request.
- */
-async function removeProvider({ mediaApi }: MediaProvidersPortDeps, { providerId }: { providerId: string }): Promise<MediaProviderMap> {
-  return mediaApi.removeMediaProvider({ providerId });
-}
-
 /** Builds the port over the host's media API; the host binds it once, so every call site shares one object. */
 export function createMediaProvidersPort(deps: MediaProvidersPortDeps, _optional: Record<string, never> = {}): MediaProviderRowsPort {
   return {
     fetchMediaProviders: () => fetchMediaProviders(deps),
     applyProviderChanges: (required, _optional = {}) => deps.mediaApi.applyMediaProviderChanges(required),
-    patchProvider: (required: { providerId: string; fields: MediaProviderFields }) => patchProvider(deps, required),
-    removeProvider: (required: { providerId: string }) => removeProvider(deps, required),
+    // Writes reject on failure and return the authoritative map; omitted API keys stay stored.
+    patchProvider: async ({ providerId, fields }) => deps.mediaApi.patchMediaProvider({ providerId, fields }),
+    removeProvider: async ({ providerId }) => deps.mediaApi.removeMediaProvider({ providerId }),
   };
 }
 
@@ -85,7 +61,7 @@ export interface MediaProviderCatalogPort {
 }
 
 /** The one media-API call the catalog port needs, injected so this file never imports the host client. */
-export interface MediaProviderCatalogPortDeps {
+interface MediaProviderCatalogPortDeps {
   mediaApi: { getMediaProviderCatalog: () => Promise<{ providers?: unknown } | null | undefined> };
 }
 

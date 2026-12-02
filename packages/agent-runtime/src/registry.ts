@@ -1,55 +1,53 @@
 /**
  * @module registry
  *
- * The static `BASE_AGENT_DEFS` catalog (the built-in CLI adapters), a
+ * The static `AGENT_DEFS` catalog (the built-in CLI adapters), a
  * dup-id guard, and `getAgentDef(id)` lookup.
  *
  * Ported from OD's `apps/daemon/src/runtimes/registry.ts`. Per the
- * task's explicit scope ("`registry.ts` → `BASE_AGENT_DEFS` array + dup-id
+ * task's explicit scope ("`registry.ts` → `AGENT_DEFS` array + dup-id
  * guard + `getAgentDef(id)`"), the origin's `readLocalAgentProfileDefs`
  * local-profile-file loader is deliberately NOT ported here — it reads a
  * product-prefixed config-path override env var, falls back to a
  * product-branded default path under the user's home dir, reads a
  * product-prefixed data-dir env var, and depends on OD's daemon-level
  * sandbox-runtime-config subsystem (out of this package's charter
- * entirely; see `archived provenance ledger` for the exact original names). `AGENT_DEFS`
- * here is exactly `BASE_AGENT_DEFS` (no local-profile merge). A future task
+ * entirely; see `archived provenance ledger` for the exact original names). The registered
+ * catalog contains only built-in definitions, with no local-profile merge. A future task
  * can reintroduce a de-branded, sandbox-free local-profile loader as an
  * injected port if a consumer needs it. See `archived provenance ledger`.
  */
-import {
-  aiderAgentDef,
-  ampAgentDef,
-  amrAgentDef,
-  antigravityAgentDef,
-  auggieAgentDef,
-  claudeAgentDef,
-  clineAgentDef,
-  codebuddyAgentDef,
-  codexAgentDef,
-  crushAgentDef,
-  cursorAgentDef,
-  deepseekAgentDef,
-  devinAgentDef,
-  droidAgentDef,
-  gooseAgentDef,
-  grokBuildAgentDef,
-  hermesAgentDef,
-  kiloAgentDef,
-  kimiAgentDef,
-  kiroAgentDef,
-  mimoAgentDef,
-  opencodeAgentDef,
-  piAgentDef,
-  qoderAgentDef,
-  qwenAgentDef,
-  reasonixAgentDef,
-  traeCliAgentDef,
-  vibeAgentDef,
-} from './defs/index.js';
+import { aiderAgentDef } from './defs/aider/index.js';
+import { ampAgentDef } from './defs/amp/index.js';
+import { amrAgentDef } from './defs/amr/index.js';
+import { antigravityAgentDef } from './defs/antigravity/index.js';
+import { auggieAgentDef } from './defs/auggie/index.js';
+import { claudeAgentDef } from './defs/claude/index.js';
+import { clineAgentDef } from './defs/cline/index.js';
+import { codebuddyAgentDef } from './defs/codebuddy/index.js';
+import { codexAgentDef } from './defs/codex/index.js';
+import { crushAgentDef } from './defs/crush/index.js';
+import { cursorAgentDef } from './defs/cursor-agent/index.js';
+import { deepseekAgentDef } from './defs/deepseek/index.js';
+import { devinAgentDef } from './defs/devin/index.js';
+import { droidAgentDef } from './defs/droid/index.js';
+import { gooseAgentDef } from './defs/goose/index.js';
+import { grokBuildAgentDef } from './defs/grok-build/index.js';
+import { hermesAgentDef } from './defs/hermes/index.js';
+import { kiloAgentDef } from './defs/kilo/index.js';
+import { kimiAgentDef } from './defs/kimi/index.js';
+import { kiroAgentDef } from './defs/kiro/index.js';
+import { mimoAgentDef } from './defs/mimo/index.js';
+import { opencodeAgentDef } from './defs/opencode/index.js';
+import { piAgentDef } from './defs/pi/index.js';
+import { qoderAgentDef } from './defs/qoder/index.js';
+import { qwenAgentDef } from './defs/qwen/index.js';
+import { reasonixAgentDef } from './defs/reasonix/index.js';
+import { traeCliAgentDef } from './defs/trae-cli/index.js';
+import { vibeAgentDef } from './defs/vibe/index.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
-export const BASE_AGENT_DEFS: RuntimeAgentDef[] = [
+export const AGENT_DEFS: RuntimeAgentDef[] = [
   amrAgentDef,
   claudeAgentDef,
   codexAgentDef,
@@ -80,8 +78,6 @@ export const BASE_AGENT_DEFS: RuntimeAgentDef[] = [
   crushAgentDef,
   droidAgentDef,
 ];
-
-export const AGENT_DEFS: RuntimeAgentDef[] = [...BASE_AGENT_DEFS];
 
 const ids = new Set<string>();
 for (const def of AGENT_DEFS) {
@@ -163,3 +159,6 @@ export function agentSupportsChromeIntegration(
   const def = getDef({ id: agentId });
   return def !== null && runtimeSupportsChromeIntegration({ def });
 }
+
+/** Published built-in catalog; the host registry uses these same definitions. */
+export const BASE_AGENT_DEFS = AGENT_DEFS;

@@ -30,7 +30,7 @@ import type { Translate } from "@jini-ai/core/text";
  * than cleared (see `visibleItems`'s effect below), so a background refresh cannot make a
  * "Delete permanently" click act on a row that is no longer on screen.
  *
- * Because a background refresh (not just this screen's own `reloadAfterAction`) can refetch page 1
+ * Because a background refresh (not just this screen's own restore/purge reload) can refetch page 1
  * at any time, a `loadMore` still in flight when that happens must not land its page on top of the
  * fresh page 1 — same race `use-comment-queue.hooks.ts` and `use-form-submissions.hooks.ts` guard
  * with `pageSettlement` (`useSettlementGeneration`, same primitive and shape here): `resetMorePages`
@@ -41,7 +41,7 @@ import type { Translate } from "@jini-ai/core/text";
  * resolves `actorPrincipalId -> username` for `rules.ts`'s `actorLabel`, so a row from an older
  * server (one that predates the `actorUsername` field entirely) can still read a real name instead
  * of "Unknown" — the owner's own desktop-app server was exactly that case. Deliberately NOT wired
- * into `error`/`reloadAfterAction`: a workspace member without `user.manage`/`member.manage` gets a
+ * into the page error or restore/purge reload: a workspace member without `user.manage`/`member.manage` gets a
  * 403 here, and that must degrade the actor column, never surface as a Trash-screen failure or block
  * the row list from loading.
  */
@@ -162,7 +162,7 @@ export function useTrash(deps: TrashDependencies): TrashController {
   // first page" — called wherever the previous code did a bare `setMorePages([])`, so there is one
   // reset path instead of several ad hoc ones. Does not touch `moreCursor` (set by the effect below,
   // right after this runs) or `actionError` (owned by the restore/purge actions, which already clear
-  // it themselves before a successful `reloadAfterAction` gets here).
+  // it themselves before a successful restore/purge reload gets here).
   const resetMorePages = useCallback(() => {
     pageSettlement.next();
     loadingMoreRef.current = false;
@@ -170,7 +170,7 @@ export function useTrash(deps: TrashDependencies): TrashController {
     setMorePages([]);
   }, [pageSettlement]);
 
-  // A refetched first page — from this screen's own `reloadAfterAction` OR a background
+  // A refetched first page — from this screen's own restore/purge reload OR a background
   // `useContentRefreshSubscription` refresh (an agent tool wrote a trash row) — must drop the
   // "more" pages it used to leave stale — they are always a continuation of the CURRENT first
   // page, not whichever first page was on screen when they were fetched. `resetMorePages()` also
@@ -221,12 +221,6 @@ export function useTrash(deps: TrashDependencies): TrashController {
     }
   }
 
-  /** Drops the locally accumulated pages and refetches page 1 — the rows just moved. */
-  function reloadAfterAction() {
-    resetMorePages();
-    invalidate({ key: KEYS.listRoot });
-  }
-
   /**
    * The Refresh button: an explicit re-read regardless of freshness. Reuses `resetMorePages` so an
    * in-flight `loadMore` is superseded the same way a reload after restore/purge already supersedes
@@ -239,43 +233,25 @@ export function useTrash(deps: TrashDependencies): TrashController {
     void firstPage.refetch();
   }
 
-  /** The rows the current selection actually names, resolved from what is on screen. */
-  function selectedItems(): AdminTrashItemDto[] {
-    return (items ?? []).filter((item) => selected.has(item.id));
-  }
-
-  async function onRestoreSelected() {
-    const chosen = selectedItems();
+  async function runSelectionAction({ action }: { action: "restore" | "purge" }) {
+    const chosen = (items ?? []).filter((item) => selected.has(item.id));
     if (chosen.length === 0 || busy) return;
     setBusy(true);
     setActionError(null);
     try {
-      const report = await port.restoreTrashItems({
-        items: chosen.map((item) => ({ entityType: item.entityType, entityId: item.entityId })),
-      });
-      setNotice(describeRestoreReport({ translate: translate, report }));
+      // Resolve visible selection at invocation; purge still names Trash rows, restore names entities.
+      const result = action === "restore"
+        ? describeRestoreReport({ translate, report: await port.restoreTrashItems({
+          items: chosen.map((item) => ({ entityType: item.entityType, entityId: item.entityId })),
+        }) })
+        : describePurgeReport({ translate, report: await port.purgeTrashItems({ ids: chosen.map((item) => item.id) }) });
+      setNotice(result);
       setSelected(new Set<string>());
-      reloadAfterAction();
+      if (action === "purge") setPurgeConfirmOpen(false);
+      resetMorePages();
+      invalidate({ key: KEYS.listRoot });
     } catch (e) {
-      setActionError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to restore" }) }));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onPurgeConfirmed() {
-    const chosen = selectedItems();
-    if (chosen.length === 0 || busy) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      const report = await port.purgeTrashItems({ ids: chosen.map((item) => item.id) });
-      setNotice(describePurgeReport({ translate: translate, report }));
-      setSelected(new Set<string>());
-      setPurgeConfirmOpen(false);
-      reloadAfterAction();
-    } catch (e) {
-      setActionError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to delete permanently" }) }));
+      setActionError(describeApiError({ e, fallback: t({ locale, key: action === "restore" ? "failed to restore" : "failed to delete permanently" }) }));
     } finally {
       setBusy(false);
     }
@@ -295,10 +271,10 @@ export function useTrash(deps: TrashDependencies): TrashController {
     toggleAll: () =>
       setSelected((current) => selectionAfterSelectAll({ items: items ?? [], allSelected: allVisibleSelected({ items: items ?? [], selected: current }) })),
     allSelected: allVisibleSelected({ items: items ?? [], selected }),
-    onRestoreSelected,
+    onRestoreSelected: () => runSelectionAction({ action: "restore" }),
     purgeConfirmOpen,
     setPurgeConfirmOpen,
-    onPurgeConfirmed,
+    onPurgeConfirmed: () => runSelectionAction({ action: "purge" }),
     refresh,
     refreshing: firstPage.isFetching,
     actorUsernames,

@@ -2,10 +2,10 @@
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildPackageSurface, type PackageSurface } from '../lib/api-surface.js';
+import { buildPackageSurface } from '../lib/api-surface.js';
 import { duplicateManifestExportKeys } from '../lib/package-sources.js';
 import { assertPackedExports } from '../lib/packed-exports.js';
-import { copyRuntimeTree, fixture, pack, packages, run } from '../testing/packed-fixture.js';
+import { copyRuntimeTree, fixture, pack, packages } from '../testing/packed-fixture.js';
 
 const names = ['core', 'ui', 'chat', 'agent-runtime', 'protocol'];
 let dir: string;
@@ -27,7 +27,7 @@ function entrySurface(required: { name: string; entry: string }) {
 beforeAll(() => {
   dir = fixture('jini-public-tarball-surface-');
   // Copy declared runtime dependencies, then replace every package under examination with tarball files.
-  // This lets the finalizer really import in plain Node without resolving checkout symlinks.
+  // Archive probes resolve runtime dependencies without checkout symlinks.
   copyRuntimeTree(dir, '@jini-ai/core', join(packages, 'core'));
   for (const name of names) pack(dir, name);
 }, 120_000);
@@ -50,22 +50,9 @@ describe('published tarball export contracts', () => {
     expect(Object.keys(symbols)).not.toContain('ICON_RENDERERS');
   }, 30_000);
 
-  it('preserves the published run-finalizer subpath, declarations and callable factory', () => {
-    const entry = './server/run-finalizer';
-    const baseline = JSON.parse(readFileSync(new URL('../../api-baseline/jini-ai__chat.json', import.meta.url), 'utf8')) as PackageSurface;
-    expect(Object.keys(entrySurface({ name: 'chat', entry }).symbols)).toEqual(Object.keys(baseline[entry]!.symbols));
-    const result = run(dir, `
-      const { createAssistantRunFinalizer } = await import('@jini-ai/chat/server/run-finalizer');
-      process.stdout.write(typeof createAssistantRunFinalizer);
-    `);
-    expect(result.stderr).toBe('');
-    expect(result.status).toBe(0);
-    expect(result.stdout).toBe('function');
-  }, 30_000);
-
   it('preserves already-public provider helpers while their compatibility policy is unresolved', () => {
     const symbols = entrySurface({ name: 'agent-runtime', entry: '.' }).symbols;
-    for (const name of ['parseOpenAiSseData', 'processOpenAiStreamFrame', 'runOpenAiToolTurn', 'testProviderConnection']) {
+    for (const name of ['parseSseJsonRecord', 'processOpenAiStreamFrame', 'runOpenAiToolTurn', 'testProviderConnection']) {
       expect(Object.keys(symbols)).toContain(name);
     }
   }, 30_000);

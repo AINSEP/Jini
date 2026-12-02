@@ -41,7 +41,7 @@ type DockProps = {
     useDockAgentPermissions: (required: { t: (key: string) => string; openSettings: () => void }) => KitChatPermissionsPort & { nativeToolPolicy: KitChatPaneProps["nativeToolPolicy"]; onMoreSettings: (() => void) | undefined };
     useExecutionConfig: NonNullable<AssistantDockProps["useExecutionConfig"]>;
     useDockExecutionPolicy: (required: { controller: UseExecutionConfig; locale: string }, optional: { usePolicy: AssistantDockProps["useExecutionPolicy"] }) => UseExecutionConfig & { visibility: string; note: string | null; runtimeAccess: (port: ChatPaneRuntimeAccess) => ChatPaneRuntimeAccess; agents: (required: { agents: readonly ChatPaneAgent[] | undefined }) => readonly ChatPaneAgent[] | undefined; selectionChange: (required: { change: (selection: ChatPaneAgentSelection) => void }) => (selection: ChatPaneAgentSelection) => void };
-    usePrewarm: typeof useLocalCliDaemonPrewarm;
+    usePrewarm: (requiredArgs: Omit<Parameters<typeof useLocalCliDaemonPrewarm>[0], "activate">, optionalArgs?: Record<string, never>) => string | null;
     useByokRuntimeSeam: (required: { override: AssistantDockProps["useByokRuntime"]; input: Parameters<NonNullable<AssistantDockProps["useByokRuntime"]>>[0] }) => ReturnType<NonNullable<AssistantDockProps["useByokRuntime"]>>;
     useLocalCliSelectionSeam: (required: { override: AssistantDockProps["useLocalCliSelection"]; input: Parameters<NonNullable<AssistantDockProps["useLocalCliSelection"]>>[0] }) => ReturnType<NonNullable<AssistantDockProps["useLocalCliSelection"]>>;
     useChatsSeam: (required: { override: AssistantDockProps["useChats"] }, optional: { principalId: string | undefined }) => UseAssistantChats;
@@ -133,13 +133,13 @@ function useDockChrome({ props, hooks, deps }: { props: DockProps["props"] } & P
 function useDockPreferences({ props, t, hooks }: { props: DockProps["props"]; t: DockTranslate } & Pick<Parameters<typeof useAssistantDockState>[0], "hooks" | "deps">, _optional = {}) {
   const { useConfirmRequest, useChatSettingsDialog, useDockAgentPermissions } = hooks;
   const {
-    useChatDisplayPreferences: useChatDisplayPreferencesOverride,
+    useChatDisplayPreferences = hooks.useChatDisplayPreferences,
     useChatAgentPlugins = hooks.useChatAgentPlugins,
     useAssistantRuntimePreferences = hooks.useAssistantRuntimePreferences,
   } = props;
   const conversationDelete = useConfirmRequest({});
   // Gear menu: per-operator transcript display, applied to the pane at once.
-  const chatDisplay = useDockDisplayPreferences({ override: useChatDisplayPreferencesOverride, hooks });
+  const chatDisplay = useChatDisplayPreferences();
   // Gear menu: per-person Agent plugins mode; Off hides the pane's "Using" chip at once.
   const agentPlugins = useChatAgentPlugins();
   // Gear menu: per-person runtime switches; the server reads them when it starts the next run.
@@ -297,7 +297,7 @@ function useDockRun({ props, t, execution, agent, transportState, composer, hook
   const { runtimeAccess } = agent;
   const { chats, transport } = transportState;
   const { selectedPluginRefIds, selectedSkills } = composer;
-  const handleMessagesChange = useMessages({ deps: MESSAGE_CHANGE_DEPS, publishSettingsRefresh, publishContentRefresh, publishMessages: (messages) => { publishMessages(messages); }, chats });
+  const handleMessagesChange = useMessages({ deps: MESSAGE_CHANGE_DEPS, publishSettingsRefresh, publishContentRefresh, publishMessages, chats });
   const runContext = useContext({
     agentBridge,
     model: localCliSelection.model,
@@ -323,12 +323,6 @@ function useDockRun({ props, t, execution, agent, transportState, composer, hook
   return { runContext, activeTitle, handleSelectionChange, failureSurface, emptyState, refreshSignal };
 }
 
-/** Resolve the injectable preference owner with the same unconditional hook call as the dock. */
-function useDockDisplayPreferences({ override, hooks }: { override: AssistantDockProps["useChatDisplayPreferences"] } & Pick<Parameters<typeof useAssistantDockState>[0], "hooks">, _optional = {}) {
-  const usePreferences = override ?? hooks.useChatDisplayPreferences;
-  return usePreferences();
-}
-
 /**
  * Destructured rather than read as `props.x` throughout the body — every seam below is passed
  * straight to its matching `useXSeam` (or, for `agentBridge`, defaulted to `null` in place), so
@@ -349,7 +343,7 @@ export function useAssistantDockState({ props, hooks, deps, kit }: DockProps, _o
   const ports = props.deepLinkPorts ?? {};
   const { lookupOwnedConversation, replaceBrowserQuery } = deps;
   // Reuses the transport's `chats` (no second controller): the link selects through the same seam the picker uses.
-  props.useConversationDeepLink({ query: props.query, chats: transport.chats, principalId: principalId ?? "", lookupConversation: ports.lookupConversation ?? lookupOwnedConversation,
+  props.useConversationDeepLink({ query: props.query, ...(props.conversationQueryKey === undefined ? {} : { queryKey: props.conversationQueryKey }), chats: transport.chats, principalId: principalId ?? "", lookupConversation: ports.lookupConversation ?? lookupOwnedConversation,
     replaceQuery: ports.replaceQuery ?? replaceBrowserQuery, notify: ports.notify ?? (() => undefined), openDock: ports.openDock ?? (() => undefined) });
   return { ChatPaneView, agentBridge, principalId, ...chrome, ...preferences, ...execution, ...transport, ...agent, ...composer, ...run };
 }

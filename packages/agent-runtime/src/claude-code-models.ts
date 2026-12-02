@@ -128,8 +128,9 @@ export function parseClaudeCodePickerCache({ raw }: { raw: string }, _optional: 
 /** One `response.models` entry of the initialize payload, as far as this module reads it. */
 type InitializeModelEntry = { value?: unknown; resolvedModel?: unknown; displayName?: unknown };
 
-/** The models array of one successful `control_response` line, or `null` for any other line. */
-function initializeModelsFromLine(line: string): unknown[] | null {
+/** Raw model array of one successful control response, shared by CLI-only and
+ * scoped discovery. Each caller retains its own ID and label normalization. */
+export function initializeModelsFromLine({ line }: { line: string }, _optional: Record<string, never> = {}): unknown[] | null {
   try {
     const msg = JSON.parse(line) as { type?: unknown; response?: { subtype?: unknown; response?: { models?: unknown } } };
     if (msg.type !== 'control_response' || msg.response?.subtype !== 'success') return null;
@@ -144,7 +145,7 @@ function initializeModelsFromLine(line: string): unknown[] | null {
 /** Pulls `response.response.models` out of the one `control_response` line, or `null`. */
 function findInitializeModels(stdout: string): unknown[] | null {
   for (const line of stdout.split('\n')) {
-    const models = line.includes('control_response') ? initializeModelsFromLine(line) : null;
+    const models = line.includes('control_response') ? initializeModelsFromLine({ line }) : null;
     if (models) return models;
   }
   return null;

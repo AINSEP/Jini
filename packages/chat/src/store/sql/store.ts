@@ -11,15 +11,15 @@
  */
 import type { Kysely } from 'kysely';
 import type { Clock } from '@jini-ai/core/primitives';
-import type { StorageKernel } from '@jini-ai/core/contracts/storage';
+import { parseJsonOrUndef, type StorageKernel } from '@jini-ai/core/contracts/storage';
 import { foldersFromReceipts } from '../../core/accepted-input.js';
 import { redactUserMessage, type UserTextRedactionOptions } from '../../core/user-text-redaction.js';
 import type { ChatMessage } from '../../core/messages.js';
 import { MID_RUN_USER_MESSAGE_EVENT_NAME } from '../../core/turn-usage.js';
 import type { ChatStore, ChatOwnerScope } from '../ports.js';
 import type { ChatDatabase } from './tables.js';
-import { copyScope, atStoreBoundary, chatKernelTables, runChatQuery } from './boundary.js';
-import { parseJsonColumn, type MessageRow } from './store-rows.js';
+import { copyScope, atStoreBoundary, chatKernelTables } from './boundary.js';
+import type { MessageRow } from './store-rows.js';
 import {
   getConversation, historyList, historyRead, listConversations, listMessages, messageById, messageRowsWithValidity,
   messagesVersion, pageConversations, pageMessages, type SqlStoreContext,
@@ -55,8 +55,8 @@ function agentFields(row: MessageRow): Pick<ChatMessage, 'agentId' | 'agentName'
 
 /** Unparseable or absent JSON columns are omitted rather than failing the read. */
 function jsonFields(row: MessageRow): Pick<ChatMessage, 'events' | 'attachments' | 'folders'> {
-  const events = parseJsonColumn({ value: row.events_json });
-  const attachments = parseJsonColumn({ value: row.attachments_json });
+  const events = parseJsonOrUndef({ s: row.events_json });
+  const attachments = parseJsonOrUndef({ s: row.attachments_json });
   const folders = foldersFromReceipts({ events });
   return {
     ...(events === undefined ? {} : { events }),
@@ -137,38 +137,39 @@ export function createSqlChatStore<DB extends ChatDatabase>(
   // stay on the exact borrowed kernel; its transaction context is never projected or recreated.
   const ctx: SqlStoreContext = {
     kernel: chatKernelTables<DB>({ kernel }, {}),
-    run: body => runChatQuery({ kernel: kernel, body: body }),
     scope: copyScope({ scope: inputScope }),
     clock,
     toMessage,
   };
-  return wrapAtStoreBoundary(createRawChatStore({ ctx, redactionOptions }));
-}
-
-/** The raw store: every method delegates to a query/write function; errors are not yet translated. */
-function createRawChatStore({ ctx, redactionOptions }: { ctx: SqlStoreContext; redactionOptions: UserTextRedactionOptions }): ChatStore {
   return {
     history: {
-      list: (_required, options = {}) => historyList({ ctx, options }),
-      read: ({ chatId }, options = {}) => historyRead({ ctx, chatId, options }),
+      list: (_required, options = {}) => atStoreBoundary({ operation: () => historyList({ ctx, options }) }),
+      read: (required, options = {}) => atStoreBoundary({ operation: () => historyRead({ ctx, chatId: required.chatId, options }) }),
     },
-    list: () => listConversations({ ctx }),
-    get: ({ id }, _optional = {}) => getConversation({ ctx, id }),
-    create: (input, _optional = {}) => createConversation({ ctx, input }),
-    rename: ({ id, title }, { source = "manual" } = {}) => renameConversation({ ctx, id, title, source }),
-    setPinned: ({ id, pinned }, _optional = {}) => updateConversation({ ctx, id, pinned, source: "manual" }),
-    updateConversation: ({ id, title, pinned }, { source = "manual" } = {}) => updateConversation({ ctx, id, ...(title === undefined ? {} : { title }), ...(pinned === undefined ? {} : { pinned }), source }),
-    touch: ({ id }, options = {}) => touchConversation({ ctx, id, options }),
-    delete: ({ id }, _optional = {}) => deleteConversation({ ctx, id }),
-    messages: ({ conversationId }, { includeEvents = true } = {}) => listMessages({ ctx, conversationId }, { includeEvents }),
-    message: ({ conversationId, messageId }, _optional = {}) => messageById({ ctx, conversationId, messageId }),
-    messagesVersion: ({ conversationId }, _optional = {}) => messagesVersion({ ctx, conversationId }),
-    async messagesJson({ conversationId }, optional = {}) {
-      return messageJsonChunks({ rows: await messageRowsWithValidity({ ctx, conversationId }) }, optional);
-    },
-    appendMessage: ({ conversationId, message }, _optional = {}) => appendRedacted({ ctx, redactionOptions, conversationId, message }),
-    pageConversations: (_required, options = {}) => pageConversations({ ctx, options }),
-    pageMessages: (input, options = {}) => pageMessages({ ctx, input, options }),
+    list: () => atStoreBoundary({ operation: () => listConversations({ ctx }) }),
+    get: (required, _optional = {}) => atStoreBoundary({ operation: () => getConversation({ ctx, id: required.id }) }),
+    create: (input, _optional = {}) => atStoreBoundary({ operation: () => createConversation({ ctx, input }) }),
+    rename: (required, optional = {}) => atStoreBoundary({ operation: () => {
+      const { source = "manual" } = optional;
+      return renameConversation({ ctx, id: required.id, title: required.title, source });
+    } }),
+    setPinned: ({ id, pinned }, _optional = {}) => atStoreBoundary({ operation: () => updateConversation({ ctx, id, pinned, source: "manual" }) }),
+    updateConversation: (required, optional = {}) => atStoreBoundary({ operation: () => {
+      const { id, title, pinned } = required, { source = "manual" } = optional;
+      return updateConversation({ ctx, id, ...(title === undefined ? {} : { title }), ...(pinned === undefined ? {} : { pinned }), source });
+    } }),
+    touch: (required, options = {}) => atStoreBoundary({ operation: () => touchConversation({ ctx, id: required.id, options }) }),
+    delete: (required, _optional = {}) => atStoreBoundary({ operation: () => deleteConversation({ ctx, id: required.id }) }),
+    messages: (required, optional = {}) => atStoreBoundary({ operation: () => {
+      const { includeEvents = true } = optional;
+      return listMessages({ ctx, conversationId: required.conversationId }, { includeEvents });
+    } }),
+    message: (required, _optional = {}) => atStoreBoundary({ operation: () => messageById({ ctx, conversationId: required.conversationId, messageId: required.messageId }) }),
+    messagesVersion: (required, _optional = {}) => atStoreBoundary({ operation: () => messagesVersion({ ctx, conversationId: required.conversationId }) }),
+    messagesJson: (required, optional = {}) => atStoreBoundary({ operation: async () => messageJsonChunks({ rows: await messageRowsWithValidity({ ctx, conversationId: required.conversationId }) }, optional) }),
+    appendMessage: (required, _optional = {}) => atStoreBoundary({ operation: () => appendRedacted({ ctx, redactionOptions, conversationId: required.conversationId, message: required.message }) }),
+    pageConversations: (_required, options = {}) => atStoreBoundary({ operation: () => pageConversations({ ctx, options }) }),
+    pageMessages: (input, options = {}) => atStoreBoundary({ operation: () => pageMessages({ ctx, input, options }) }),
   };
 }
 
@@ -182,29 +183,4 @@ async function appendRedacted(
   const signal = { secretRedacted: true as const, count: prepared.count };
   redactionOptions.onSecretRedacted?.(signal);
   return { ...saved, secretRedaction: signal };
-}
-
-/** Wrap every operation so a driver failure surfaces as a structured {@link ChatStoreError}. */
-function wrapAtStoreBoundary(store: ChatStore): ChatStore {
-  return {
-    history: {
-      list: (required, optional = {}) => atStoreBoundary({ operation: () => store.history!.list(required, optional) }),
-      read: (required, optional = {}) => atStoreBoundary({ operation: () => store.history!.read(required, optional) }),
-    },
-    list: () => atStoreBoundary({ operation: () => store.list() }),
-    get: (required, optional = {}) => atStoreBoundary({ operation: () => store.get(required, optional) }),
-    create: (required, optional = {}) => atStoreBoundary({ operation: () => store.create(required, optional) }),
-    rename: (required, optional = {}) => atStoreBoundary({ operation: () => store.rename(required, optional) }),
-    setPinned: (required, optional = {}) => atStoreBoundary({ operation: () => store.setPinned(required, optional) }),
-    updateConversation: (required, optional = {}) => atStoreBoundary({ operation: () => store.updateConversation(required, optional) }),
-    touch: (required, optional = {}) => atStoreBoundary({ operation: () => store.touch(required, optional) }),
-    delete: (required, optional = {}) => atStoreBoundary({ operation: () => store.delete(required, optional) }),
-    messages: (required, optional = {}) => atStoreBoundary({ operation: () => store.messages(required, optional) }),
-    message: (required, optional = {}) => atStoreBoundary({ operation: () => store.message!(required, optional) }),
-    messagesVersion: (required, optional = {}) => atStoreBoundary({ operation: () => store.messagesVersion!(required, optional) }),
-    messagesJson: (required, optional = {}) => atStoreBoundary({ operation: () => store.messagesJson!(required, optional) }),
-    appendMessage: (required, optional = {}) => atStoreBoundary({ operation: () => store.appendMessage(required, optional) }),
-    pageConversations: (required, optional = {}) => atStoreBoundary({ operation: () => store.pageConversations(required, optional) }),
-    pageMessages: (required, optional = {}) => atStoreBoundary({ operation: () => store.pageMessages(required, optional) }),
-  };
 }

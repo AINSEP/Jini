@@ -1,3 +1,4 @@
+import { credentialScope } from "../../vendor-credentials/vault-adapter.js";
 import type { CredentialSetProjectScope, CredentialSetRecord, CredentialSetRepoPort } from "@jini-ai/core/contracts/credentials";
 import type { VaultPutRecord, VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import type { CredentialSetRowByLabel, CredentialSetVaultPolicy } from "./host.js";
@@ -14,8 +15,8 @@ import type { CredentialSetRowByLabel, CredentialSetVaultPolicy } from "./host.j
  *  principal and binding. `kind` defaults to the unified `vendor` kind; pass `custom` only for a
  *  legacy row being read or rewritten under its own stored kind. */
 export function credentialSetVaultScope({ workspaceId, id, kind = "vendor", ownerKey }: { workspaceId: string; id?: string; kind?: "vendor" | "custom"; ownerKey: string }, _options = {}) {
-  return { workspaceId, kind, ownerKey, principalId: null, binding: null,
-    ...(id === undefined ? {} : { id }) };
+  // Preserve this public entry's narrower kind and null ownership fields.
+  return { ...credentialScope({ workspaceId, kind, ownerKey, ...(id === undefined ? {} : { id }) }), kind, principalId: null, binding: null };
 }
 
 function isCustomCredentialRow({ row }: { row: VaultPutRecord }, _options = {}): boolean {
@@ -118,17 +119,13 @@ export class CredentialSetVaultRepo<C extends string = string> implements Creden
 type CompatibilityWrite<C extends string> = { record: CredentialSetRecord<C>; expectedRevision: number | null; existing?: VaultPutRecord };
 
 function compatibilityVaultRow<C extends string>({ record, expectedRevision, existing, policy }: CompatibilityWrite<C> & { policy: CredentialSetVaultPolicy }, _options = {}): VaultPutRecord {
-  const kind = compatibilityKind({ existing });
+  // Legacy envelopes keep their stored kind because it authenticates their contents.
+  const kind = existing?.kind === "custom" ? "custom" : "vendor";
   return { ...credentialSetVaultScope({ ...record, kind, ownerKey: policy.ownerKey }), id: record.id, provider: null, label: record.label,
     sealed: record.sealed, isDefault: existing?.isDefault ?? false, revision: (expectedRevision ?? 0) + 1,
     ...compatibilityTokenHints({ record, ...(existing ? { existing } : {}) }),
     meta: compatibilityVaultMeta({ record, kind, policy, ...(existing ? { existing } : {}) }),
     createdAt: existing?.createdAt ?? record.createdAt, updatedAt: record.updatedAt };
-}
-
-/** An existing custom row stays custom; every other write is a vendor row. */
-function compatibilityKind({ existing }: { existing: VaultPutRecord | undefined }, _options = {}): "vendor" | "custom" {
-  return existing?.kind === "custom" ? "custom" : "vendor";
 }
 
 function compatibilityVaultMeta<C extends string>({ record, existing, kind, policy }: Pick<CompatibilityWrite<C>, "record" | "existing"> & { kind: "vendor" | "custom"; policy: CredentialSetVaultPolicy }, _options = {}) {

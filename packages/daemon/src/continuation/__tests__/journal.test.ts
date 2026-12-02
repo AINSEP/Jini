@@ -40,3 +40,10 @@ describe('createRunByteJournal', () => {
     expect(replay.entries[0]!.event).not.toMatch(/^(start|agent|stdout|stderr|error|end)$/);
   });
 });
+
+  it('leaves the dedicated log empty for runs with no recorded entries', async () => {
+    const eventLog = createInMemoryEventLog({});
+    createRunByteJournal({ eventLog });
+    expect(await eventLog.replay({ runId: 'never-recorded', afterCursor: null })).toEqual({ kind: 'unknown-run' });
+    expect(await eventLog.listRunIds({})).toEqual([]);
+  });

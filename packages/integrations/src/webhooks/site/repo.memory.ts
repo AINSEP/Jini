@@ -1,3 +1,4 @@
+import { topicMatches } from "../topic-matches.js";
 import type {
   DeliveryEnvelopeStorePort,
   WebhookDeliveryRepoPort,
@@ -38,24 +39,6 @@ function rowKey({ workspaceId, id }: { workspaceId: string; id: string }, _optio
   return `${workspaceId}:${id}`;
 }
 
-/**
- * Does a subscription's topic set match a delivered event's topic? Trailing `.*` matches every
- * action for an entity; a bare `*` is the owner-scoped "all topics" wildcard (ADR-036 §4,
- * `WebhookTopic` doc comment). Empty topic sets never match (fail-closed, per `types.ts`).
- *
- * @complexity O(subscribedTopics) string comparisons; subscriptions carry a handful of topics.
- */
-function topicMatches(subscribedTopics: readonly WebhookTopic[], topic: WebhookTopic): boolean {
-  return subscribedTopics.some((pattern) => {
-    if (pattern === "*") return true;
-    if (pattern === topic) return true;
-    if (pattern.endsWith(".*")) {
-      const entityPrefix = pattern.slice(0, -1); // keep the trailing "."
-      return topic.startsWith(entityPrefix);
-    }
-    return false;
-  });
-}
 
 /** The memory subscription adapter's constructor object: the host binds its optimistic-concurrency
  * implementation, as for `SqlWebhookSubscriptionRepo` (see `../sql/webhook-repo.ts`). */
@@ -113,7 +96,7 @@ export class InMemoryWebhookSubscriptionRepo implements WebhookSubscriptionRepoP
       (row) =>
         row.workspaceId === required.workspaceId &&
         row.status === "active" &&
-        topicMatches(row.topics, required.topic)
+        topicMatches({ subscribedTopics: row.topics, topic: required.topic })
     );
   }
 }

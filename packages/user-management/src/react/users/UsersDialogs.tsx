@@ -1,21 +1,15 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { AdminIdentityUser } from '../models.js';
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { ConfirmDialog, SecretInput } from '../kit.js';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import { createResetPasswordConfirmHandler, useResetPasswordFields } from './hooks/use-reset-password-fields.hooks.js';
 import type { UsersController } from './hooks/use-users.hooks.js';
 import { ChangeUsernameDialog } from './ChangeUsernameDialog.js';
 
-interface UserDisableDialogProps {
-  confirmingDisable: AdminIdentityUser | null;
-  setConfirmingDisable: Dispatch<SetStateAction<AdminIdentityUser | null>>;
-  toggleSavingId: string | null;
-  confirmDisable: () => Promise<void>;
-  t: (key: string) => string;
-}
-
 /** The Disable confirm dialog — extracted from `Users` verbatim. */
-function UserDisableDialog({ confirmingDisable, setConfirmingDisable, toggleSavingId, confirmDisable, t }: UserDisableDialogProps) {
+function UserDisableDialog({ controller }: { controller: Pick<UsersController,
+  'confirmingDisable' | 'setConfirmingDisable' | 'toggleSavingId' | 'confirmDisable' | 't'> }) {
+  const { confirmingDisable, setConfirmingDisable, toggleSavingId, confirmDisable, t } = controller;
   return (
     <ConfirmDialog
       cancelLabel={t("Cancel")}
@@ -38,18 +32,12 @@ function UserDisableDialog({ confirmingDisable, setConfirmingDisable, toggleSavi
   );
 }
 
-interface UserDeleteDialogProps {
-  confirmingDelete: AdminIdentityUser | null;
-  setConfirmingDelete: Dispatch<SetStateAction<AdminIdentityUser | null>>;
-  deleteSaving: boolean;
-  confirmDelete: () => Promise<void>;
-  t: (key: string) => string;
-}
-
 /** The Delete confirm dialog (delete-user plan v2, 2026-09-24) — mirrors {@link UserDisableDialog}'s
- *  shape exactly (own props, own state), naming the Trash rather than a permanent removal since
+ *  shape exactly (own state), naming the Trash rather than a permanent removal since
  *  that is what "Delete" now does here (decisions 2/7 of the plan). */
-function UserDeleteDialog({ confirmingDelete, setConfirmingDelete, deleteSaving, confirmDelete, t }: UserDeleteDialogProps) {
+function UserDeleteDialog({ controller }: { controller: Pick<UsersController,
+  'confirmingDelete' | 'setConfirmingDelete' | 'deleteSaving' | 'confirmDelete' | 't'> }) {
+  const { confirmingDelete, setConfirmingDelete, deleteSaving, confirmDelete, t } = controller;
   return (
     <ConfirmDialog
       cancelLabel={t("Cancel")}
@@ -132,15 +120,8 @@ function RevealablePasswordField({ id, label, value, onChange, visible, onToggle
 }
 
 interface UserResetPasswordDialogProps {
-  resetPasswordFor: AdminIdentityUser | null;
-  setResetPasswordFor: Dispatch<SetStateAction<AdminIdentityUser | null>>;
-  newPassword: string;
-  setNewPassword: Dispatch<SetStateAction<string>>;
-  passwordError: string | null;
-  setPasswordError: Dispatch<SetStateAction<string | null>>;
-  passwordSaving: boolean;
-  confirmResetPassword: () => Promise<void>;
-  t: (key: string) => string;
+  controller: Pick<UsersController, 'resetPasswordFor' | 'setResetPasswordFor' | 'newPassword' |
+    'setNewPassword' | 'passwordError' | 'setPasswordError' | 'passwordSaving' | 'confirmResetPassword' | 't'>;
   /** Injectable seam for the confirm-field + reveal-toggle state. Defaults to the real
    *  {@link useResetPasswordFields}. */
   useFields?: typeof useResetPasswordFields;
@@ -148,11 +129,9 @@ interface UserResetPasswordDialogProps {
 
 /** The reset-password dialog — extracted from `Users` verbatim, since extended with the confirm
  *  field and both reveal toggles (see this file's header). */
-function UserResetPasswordDialog({
-  resetPasswordFor, setResetPasswordFor, newPassword, setNewPassword, passwordError,
-  setPasswordError, passwordSaving, confirmResetPassword, t,
-  useFields = useResetPasswordFields,
-}: UserResetPasswordDialogProps) {
+function UserResetPasswordDialog({ controller, useFields = useResetPasswordFields }: UserResetPasswordDialogProps) {
+  const { resetPasswordFor, setResetPasswordFor, newPassword, setNewPassword, passwordError,
+    setPasswordError, passwordSaving, confirmResetPassword, t } = controller;
   const fields = useFields({ resetPasswordFor, newPassword });
   const displayedError = fields.mismatch ? t("Passwords do not match.") : passwordError;
 
@@ -218,13 +197,9 @@ function UserResetPasswordBody({ resetPasswordFor, newPassword, setNewPassword, 
 
 export function UsersDialogs({ controller: c, useFields }: { controller: UsersController; useFields?: typeof useResetPasswordFields }) {
   return <>
-    <UserDisableDialog confirmingDisable={c.confirmingDisable} setConfirmingDisable={c.setConfirmingDisable}
-      toggleSavingId={c.toggleSavingId} confirmDisable={c.confirmDisable} t={c.t} />
-    <UserDeleteDialog confirmingDelete={c.confirmingDelete} setConfirmingDelete={c.setConfirmingDelete}
-      deleteSaving={c.deleteSaving} confirmDelete={c.confirmDelete} t={c.t} />
-    <UserResetPasswordDialog resetPasswordFor={c.resetPasswordFor} setResetPasswordFor={c.setResetPasswordFor}
-      newPassword={c.newPassword} setNewPassword={c.setNewPassword} passwordError={c.passwordError} setPasswordError={c.setPasswordError}
-      passwordSaving={c.passwordSaving} confirmResetPassword={c.confirmResetPassword} t={c.t} {...(useFields ? { useFields } : {})} />
+    <UserDisableDialog controller={c} />
+    <UserDeleteDialog controller={c} />
+    <UserResetPasswordDialog controller={c} {...(useFields ? { useFields } : {})} />
     {c.changeUsername ? <ChangeUsernameDialog controller={c.changeUsername} translate={c.t} /> : null}
   </>;
 }

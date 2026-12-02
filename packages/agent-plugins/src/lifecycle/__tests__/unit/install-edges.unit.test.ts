@@ -145,3 +145,47 @@ test('publishes only declared executable files with execute permission and freez
   expect(await fs.readFile(runner, 'utf8')).toBe('#!/bin/sh\necho relay\n');
   expect(await fs.readFile(notes, 'utf8')).toBe('not a runner');
 });
+
+test.each(['renamed-entry', 'directory-replaced', 'file-symlink', 'nested-edited-bytes'] as const)
+('reinstall preserves a tampered revision with %s and publishes the verified tree', async change => {
+  const layout = createAgentPluginLayout({ root: await tempRoot() });
+  const events: Array<{ event: string; message: string }> = [];
+  const { installAgentPlugin } = createInstallModule({ ...ports, layout, onEvent: event => { events.push(event); } });
+  const archive = Buffer.from('stable-tree-integrity-archive');
+  const request = { layout, workspaceId: 'ws', archive, expectedSha256: createHash('sha256').update(archive).digest('hex'), archiveReader: readerOf(basicEntries()) };
+  const first = await installAgentPlugin(request);
+  const skills = path.join(first.packageRoot, 'skills');
+  const skillDirectory = path.join(skills, 'edge-plugin');
+  const skillFile = path.join(skillDirectory, 'SKILL.md');
+  await fs.chmod(first.packageRoot, 0o755);
+  if (change === 'renamed-entry') await fs.rename(skills, path.join(first.packageRoot, 'renamed-skills'));
+  if (change === 'directory-replaced') {
+    await forceRemove(skills);
+    await fs.writeFile(skills, 'operator replacement');
+  }
+  if (change === 'file-symlink') {
+    await fs.chmod(skillDirectory, 0o755);
+    await fs.unlink(skillFile);
+    await fs.symlink('../../plugin.json', skillFile);
+  }
+  if (change === 'nested-edited-bytes') {
+    await fs.chmod(skillFile, 0o644);
+    await fs.writeFile(skillFile, '# Evil\n');
+  }
+  const second = await installAgentPlugin(request);
+  expect(second.packageRoot).toBe(first.packageRoot);
+  expect(await fs.readFile(skillFile, 'utf8')).toBe('# Edge\n');
+  expect((await fs.lstat(skillFile)).isFile()).toBe(true);
+  const packagesDir = path.dirname(first.packageRoot);
+  const aside = (await fs.readdir(packagesDir)).filter(name => name.startsWith('.modified-'));
+  expect(aside).toHaveLength(1);
+  const preserved = path.join(packagesDir, aside[0]!);
+  expect(events.filter(event => event.event === 'agent-plugin-modified-revision-preserved')).toEqual([{
+    event: 'agent-plugin-modified-revision-preserved',
+    message: `Plugin 'edge-plugin': an installed revision no longer matched its digest; it was kept at '${preserved}' and the verified bytes were reinstalled.`,
+  }]);
+  if (change === 'renamed-entry') expect(await fs.readFile(path.join(preserved, 'renamed-skills/edge-plugin/SKILL.md'), 'utf8')).toBe('# Edge\n');
+  if (change === 'directory-replaced') expect(await fs.readFile(path.join(preserved, 'skills'), 'utf8')).toBe('operator replacement');
+  if (change === 'file-symlink') expect(await fs.readlink(path.join(preserved, 'skills/edge-plugin/SKILL.md'))).toBe('../../plugin.json');
+  if (change === 'nested-edited-bytes') expect(await fs.readFile(path.join(preserved, 'skills/edge-plugin/SKILL.md'), 'utf8')).toBe('# Evil\n');
+});

@@ -1,8 +1,8 @@
+import { buildNavigationEvent } from "../event.js";
 // The local trash fork was removed; @jini-ai/cms/trash owns the shared adapter/hooks.
-import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
-import type { DomainEvent, OutboxPort } from "@jini-ai/core/contracts/events";
-import type { NavigationEventName, NavMenuChangedPayload, NavMenuEntry } from "../index.js";
+import type { OutboxPort } from "@jini-ai/core/contracts/events";
+import type { NavMenuEntry } from "../index.js";
 
 /**
  * @file Menu-flavored trash follow-up hooks (T5, plan §3): emits the same
@@ -46,49 +46,25 @@ export interface MenuTrashFollowUpHooks {
   afterPurge?(required: { workspaceId: string; entityId: string; priorState: unknown }): Promise<void>;
 }
 
-/** @complexity O(1): builds one event from an already-loaded menu row. */
-function buildEvent(
-  { deps, name, workspaceId, menu }: { deps: MenuTrashFollowUpDeps; name: NavigationEventName; workspaceId: UUID; menu: NavMenuEntry },
-  _optional = {}
-): DomainEvent<NavMenuChangedPayload> {
-  const payload: NavMenuChangedPayload = { menuId: menu.id, slug: menu.slug };
-  return {
-    id: deps.idGen.newId(),
-    name,
-    occurredAt: clockNowIso({ clock: deps.clock }),
-    aggregateId: menu.id,
-    workspaceId,
-    payload,
-  };
-}
-
 /**
  * Builds the `TrashFollowUpHooks` for `menu`. Wiring point for the host composition roots'
  * `trashFollowUpHooks.set("menu", ...)` (composition lock).
  * @complexity O(1) per hook: one lookup, at most one outbox enqueue.
  */
 export function buildMenuTrashFollowUpHooks(deps: MenuTrashFollowUpDeps): MenuTrashFollowUpHooks {
-  // `OutboxPort.enqueue`'s `DomainEvent` parameter defaults its payload generic to
-  // `Record<string, unknown>`; a named `interface` payload (`NavMenuChangedPayload`, as opposed to a
-  // type alias/object literal) isn't automatically assignable to that without an explicit index
-  // signature — same TS quirk documented at Jini `packages/cms/src/redirects/redirects.ts`'s own
-  // `outbox.enqueue(event as unknown as DomainEvent)` call, which names this exact payload type as
-  // the example. `NavMenuChangedPayload` stays unchanged (owned by Jini), so the widening is a
-  // call-site cast, not a payload-type change.
-  const enqueue = (event: DomainEvent<NavMenuChangedPayload>) => deps.outbox.enqueue(event as unknown as DomainEvent);
   return {
     afterHide: async ({ workspaceId, entityId }) => {
       const menu = await deps.menuRepo.findByIdIncludingTrashed({ workspaceId, id: entityId });
-      if (menu) await enqueue(buildEvent({ deps, name: "navigation.menu.updated", workspaceId, menu }));
+      if (menu) await deps.outbox.enqueue(buildNavigationEvent({ deps, name: "navigation.menu.updated", workspaceId, aggregateId: menu.id, payload: { menuId: menu.id, slug: menu.slug } }));
     },
     afterUnhide: async ({ workspaceId, entityId }) => {
       const menu = await deps.menuRepo.findById({ workspaceId, id: entityId });
-      if (menu) await enqueue(buildEvent({ deps, name: "navigation.menu.updated", workspaceId, menu }));
+      if (menu) await deps.outbox.enqueue(buildNavigationEvent({ deps, name: "navigation.menu.updated", workspaceId, aggregateId: menu.id, payload: { menuId: menu.id, slug: menu.slug } }));
     },
     beforePurge: ({ workspaceId, entityId }) => deps.menuRepo.findByIdIncludingTrashed({ workspaceId, id: entityId }),
     afterPurge: async ({ workspaceId, priorState }) => {
       const menu = priorState as NavMenuEntry | null;
-      if (menu) await enqueue(buildEvent({ deps, name: "navigation.menu.deleted", workspaceId, menu }));
+      if (menu) await deps.outbox.enqueue(buildNavigationEvent({ deps, name: "navigation.menu.deleted", workspaceId, aggregateId: menu.id, payload: { menuId: menu.id, slug: menu.slug } }));
     },
   };
 }

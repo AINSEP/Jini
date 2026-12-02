@@ -1,10 +1,29 @@
 import { parseSiteImportInput } from "../import-backend.js";
 import { SiteShareRefusal } from "../share-refusal.js";
 import { expect, it, vi } from "vitest";
-import { indexCatalogById } from "@jini-ai/core";
+import { indexCatalogById, ToolInputError } from "@jini-ai/core";
+import { reclassifyToolError } from "@jini-ai/core/model-facing-tool-errors";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { bindSiteBackupTools, createSiteBackupCatalog, siteBackupDerivedRisk, type SiteBackupToolDeps } from "../tool-registrations.js";
+import { bindSiteBackupTools, createSiteBackupCatalog, createSiteBackupModelFacingErrors, siteBackupDerivedRisk, type SiteBackupToolDeps } from "../tool-registrations.js";
+
+it("classifies injected caller-safe errors while leaving secret-store failures for redaction", () => {
+  class PermissionRefusal extends Error {}
+  class ValidationRefusal extends Error {}
+  class SecretStoreFailure extends Error {}
+  const rules = createSiteBackupModelFacingErrors({ forbiddenError: PermissionRefusal, validationError: ValidationRefusal }, {});
+  for (const [err, message] of [
+    [new PermissionRefusal("Permission denied"), "SITE_BACKUP_FORBIDDEN: Permission denied"],
+    [new ValidationRefusal("Choose a repository"), "SITE_BACKUP_INVALID_INPUT: Choose a repository"],
+  ] as const) {
+    const converted = reclassifyToolError({ err, rules });
+    expect(converted).toBeInstanceOf(ToolInputError);
+    expect(converted).toMatchObject({ message });
+  }
+  const secret = new SecretStoreFailure("private decrypted detail");
+  const unexpected = new Error("private driver detail");
+  for (const err of [secret, unexpected]) expect(reclassifyToolError({ err, rules })).toBe(err);
+});
 
 it("preserves the eight catalog IDs, required fields and independent risk map with injected descriptions", () => {
   const catalog = createSiteBackupCatalog({ importDescription: "Import site", commitDescription: "Commit copy", shareDescription: "Share archive" });

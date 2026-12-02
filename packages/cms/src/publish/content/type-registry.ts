@@ -1,3 +1,5 @@
+import { upsertRecord } from "@jini-ai/core/records";
+import type { PublishContentRetireTargetDto, PublishContentReferenceHolderDto } from "@jini-ai/core/contracts/site/cms-publish-content";
 import type { Clock as ClockPort } from "@jini-ai/core/primitives";
 import type { AuthorizeFn, ChangeSetRepoPort, MutationActor, OutboxPort } from "@jini-ai/core/contracts/events";
 import type { BackstopPorts } from "../transfer/backstop-ports.js";
@@ -95,7 +97,6 @@ export interface PublishContentDeps<TPorts> {
   readonly ports: Partial<TPorts>;
 }
 
-
 /**
  * The live row a slug-clash overwrite would retire, named so the confirm dialog can say what it is
  * about to move to Trash — `publish-overwrite-live-plan-2026-09-24.md` §4. Produced by
@@ -104,16 +105,9 @@ export interface PublishContentDeps<TPorts> {
  * (the planner) so `planHash` binds the exact holder and hash a re-plan must still match at apply
  * time (§5 S5's re-verification).
  *
- * Defined here rather than in the planner module: this interface (`PublishContentHandler`) is the type
- * that actually names it on `planRetire`/`retire`, and the planner module already imports its other types
- * from this module — a `RetireTarget` re-exported from the planner module instead would invert that.
+ * Aliased from the neutral Core DTO so handlers and wire reports share the same contract.
  */
-export interface RetireTarget {
-  readonly entityType: string;
-  readonly entityId: string;
-  readonly entityLabel: string | null;
-  readonly hash: string;
-}
+export type RetireTarget = PublishContentRetireTargetDto;
 
 /**
  * `publish-repoint-menus-plan-2026-09-24.md` §2.1 — a live entity that links to another entity by
@@ -121,14 +115,9 @@ export interface RetireTarget {
  * {@link PublishContentHandler.referencesTo}, read by the planner's post-pass (the planner) and
  * attached to the referenced row's {@link RetireTarget}-bearing outcome row as `referencedBy`, so an
  * operator sees what still points at a holder before choosing to overwrite it.
+ * `referencedId` names the target id requested by the planner.
  */
-export interface ReferenceHolder {
-  readonly entityType: string;
-  readonly entityId: string;
-  readonly entityLabel: string | null;
-  /** The id this holder links to — matches a {@link RetireTarget.entityId} the planner asked about. */
-  readonly referencedId: string;
-}
+export type ReferenceHolder = PublishContentReferenceHolderDto;
 
 /**
  * §2.1 — one entity replaced during an apply run: the retired holder's id and the id the incoming
@@ -456,12 +445,6 @@ function catalogApplyOrder({ snapshot }: { snapshot: readonly CatalogEdge[] }, _
   return applyOrder;
 }
 
-/** What {@link stampPublishType} adds to every `authorize` call a handler makes. */
-export interface PublishTypeStamp {
-  /** The publish type whose handler is writing — set by the registry, never by domain code. */
-  readonly publishType?: string;
-}
-
 /**
  * Each handler's `authorize` names ITS publish type on every call, whatever domain service makes it.
  *
@@ -529,12 +512,7 @@ export function createPublishContentTypeRegistry<TPorts>(_optional: Record<strin
   let contributors: PublishContentContributor<TPorts>[] = [];
   return {
     register({ contributor }) {
-      const existing = contributors.findIndex((candidate) => candidate.entityType === contributor.entityType);
-      if (existing >= 0) {
-        contributors[existing] = contributor;
-        return;
-      }
-      contributors.push(contributor);
+      upsertRecord({ records: contributors, record: contributor, identity: { entityType: contributor.entityType } });
     },
     list: () => contributors,
     reset() {

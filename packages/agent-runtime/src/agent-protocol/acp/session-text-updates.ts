@@ -1,4 +1,5 @@
-import { type ArtifactTextSuppressor } from './text-suppression.js';
+import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
+import { clearDsmlArtifactSuppression } from './session-state.js';
 import type { UnknownRecord } from './types.js';
 import { ACP_ARTIFACT_ECHO_START_RE } from './constants.js';
 import { extractAcpUpdateText } from './json.js';
@@ -26,7 +27,7 @@ export function handleThoughtChunkUpdate({
 /** Strips tool-call XML from a raw message delta via the session's tool-call text suppressor, noting the suppression reason. */
 export function stripToolCallText({ effects, delta }: { effects: AcpSessionEffects; delta: string }, _optional: Record<string, never> = {}): string {
   const wasSuppressingToolCall = effects.toolCallTextSuppressor.isSuppressing();
-  const toolCallStrippedDelta = effects.toolCallTextSuppressor.strip(delta);
+  const toolCallStrippedDelta = effects.toolCallTextSuppressor.strip({ text: delta });
   effects.noteToolCallTextSuppression(
     wasSuppressingToolCall || toolCallStrippedDelta !== delta ? 'tool_call_xml' : 'tool_call_candidate',
   );
@@ -112,7 +113,7 @@ export function applyDsmlArtifactSuppression({
 }, _optional: Record<string, never> = {}): void {
   const wasSuppressingArtifact = suppressor.isSuppressing();
   const hadPendingArtifactCandidate = suppressor.hasPendingCandidate();
-  const strippedDelta = suppressor.strip(toolCallStrippedDelta);
+  const strippedDelta = suppressor.strip({ text: toolCallStrippedDelta });
   effects.noteArtifactTextSuppression(
     wasSuppressingArtifact || strippedDelta !== toolCallStrippedDelta ? 'artifact_echo' : 'artifact_candidate',
   );
@@ -145,7 +146,7 @@ export function applyDsmlArtifactSuppression({
   }
   clearConsumedArtifactSuppression({ state, consumedArtifactText, hasOpenArtifactCandidate });
 }
-function clearConsumedArtifactSuppression({ state, consumedArtifactText, hasOpenArtifactCandidate }: { state: AcpSessionState; consumedArtifactText: boolean; hasOpenArtifactCandidate: boolean }, _optional: Record<string, never> = {}): void { if (consumedArtifactText && !hasOpenArtifactCandidate) { state.dsmlArtifactSuppressor = null; state.dsmlArtifactSuppressorToolCallId = null; state.dsmlArtifactSuppressorArmedAfterText = false; state.dsmlArtifactSuppressorSawIncrementalProse = false; } }
+function clearConsumedArtifactSuppression({ state, consumedArtifactText, hasOpenArtifactCandidate }: { state: AcpSessionState; consumedArtifactText: boolean; hasOpenArtifactCandidate: boolean }, _optional: Record<string, never> = {}): void { if (consumedArtifactText && !hasOpenArtifactCandidate) { clearDsmlArtifactSuppression({ state }); } }
 
 /** Translates an `agent_message_chunk` update into `text_delta` events, applying tool-call and DSML-artifact text suppression. */
 export function handleMessageChunkUpdate({

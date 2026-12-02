@@ -1,19 +1,21 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
+import type { ToastProps } from './types.js';
+import { createToastService } from '../toast.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { useKitContext } from './context.js';
 import { createKit } from './kit.js';
 import { assertKitContract, KitConfigError } from '../needs.js';
 import { kitSpec, type ImplementedComponentName } from '../kit-contract.js';
-import type { KitContextValue, KitProviderProps, ReactKitProps, ToastProps } from './types.js';
-import { createToastService } from '../toast.js';
+import type { KitContextValue, KitProviderProps, ReactKitProps } from './types.js';
 import { useControlAttrs } from './agent-attrs.hooks.js';
 /** Keep fallback guard failures local to this mounted consumer, like provider-owned kits. */
 export function useKit(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): KitContextValue {
   const context = useKitContext({});
   const fallback = useRef<KitContextValue | undefined>(undefined);
   if (context) return context;
-  fallback.current ??= { kit: createKit({}), agent: undefined, overlayContainer: null, toast: undefined, cancelLabel: 'Cancel', guard: 'fallback' };
+  fallback.current ??= { kit: createKit({}), toast: undefined, agent: undefined, overlayContainer: null, cancelLabel: 'Cancel', guard: 'fallback' };
   return fallback.current;
 }
 export function useKitProvider(required: KitProviderProps, _optional: Record<string, never> = {}) {
@@ -65,14 +67,16 @@ const facadeRoles: ReadonlyMap<string, 'button' | 'field' | 'select'> = new Map(
   ['Select', 'field'],
 ]);
 export function useFacade<K extends Exclude<ImplementedComponentName, 'ConfirmDialog'>>(required: { name: K; props: ReactKitProps[K] }, _optional: Record<string, never> = {}) {
-  const Component = useKitComponent({ name: required.name });
+  const context = useKit({});
+  const Component = context.kit.components[required.name];
   const part = required.name === 'Tabs' ? 'kit.tab' : kitSpec[required.name].parts[0];
   const role = facadeRoles.get(required.name);
   const attrs = { 'data-jini-part': part, ...useControlAttrs(required.props, { part: required.name.toLowerCase(), role,
     enabled: role !== undefined || ['Menu', 'Checkbox', 'Switch'].includes(required.name),
     secret: required.name === 'TextField' && 'type' in required.props && required.props.type === 'password',
     label: 'label' in required.props ? required.props.label : undefined }) };
-  return { Component, props: { ...required.props, attrs } };
+  return { Component, props: { ...required.props, attrs },
+    container: context.overlayContainer ?? (typeof document === 'undefined' ? null : document.body) };
 }
 export function useToast(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
   const service = useKit({}).toast;

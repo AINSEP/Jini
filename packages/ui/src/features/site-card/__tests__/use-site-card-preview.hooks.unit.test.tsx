@@ -23,6 +23,10 @@ describe("resolveSiteCardPreview", () => {
   });
 });
 
+it("treats version zero as a capture and still uses the host address", () => {
+  expect(resolveSiteCardPreview({ site: { name: "atlas" }, snapshot: { previewVersions: { atlas: 0 } }, urlFor })).toEqual({ src: "atlas#0" });
+});
+
 describe("useSiteCardPreview", () => {
   it("swaps a failed image for the placeholder until a new capture changes the URL", () => {
     const { result, rerender } = renderHook(

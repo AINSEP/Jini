@@ -10,7 +10,6 @@ import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/
 import { ToolInputError, buildDomainRegistrations, indexCatalogById, requireInputRecord, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
 import type { DomainRecordRequirement } from "@jini-ai/core/provider-registry";
 import type { DnsPlanRequirement } from "../index.js";
-import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import type { ToolContributor } from "@jini-ai/core";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/domain-dns";
 import { domainDnsInstructions, planDomainDns, verifyDomainDns, type DnsChangeRequest, type DomainDnsPlan } from "./dns-changes.js";
@@ -20,6 +19,7 @@ import { mailDnsRecordStatus } from "./mail-dns-status.js";
 import { buildMailDnsRegistrations, mailDnsDerivedRisk } from "./mail-dns-tools.js";
 
 import type { DnsChangeToolDeps } from "./tool-deps.js";
+import { authorizeDnsTool } from "./tool-permission.js";
 
 const RECORD_TYPES = ["A", "AAAA", "CNAME", "TXT", "MX", "CAA", "NS", "SRV"] as const;
 const PURPOSES = ["site", "mail", "tls"] as const;
@@ -151,10 +151,6 @@ export function readDnsChangeInput(required: { input: unknown; errorPrefix: stri
   };
 }
 
-async function authorizeFor({ deps, principalId, permission }: { deps: DnsChangeToolDeps; principalId: string; permission: string }, _options = {}): Promise<void> {
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId, permission }, { entityType: "domain-dns" });
-}
-
 function planView(planned: DomainDnsPlan) {
   const { plan, delegation } = planned;
   return {
@@ -181,18 +177,18 @@ export function buildDnsChangeRegistrations(deps: DnsChangeToolDeps & Pick<Domai
   return buildDomainRegistrations({ metadata: toolMetadata, domain: "domain-dns", catalogModule: "@jini-ai/devops/dns/site/dns-tools.ts", catalog: indexCatalogById({ catalog: dnsChangeAgentToolCatalog }), derivedRisk: dnsChangeDerivedRisk, handlers: {
     dns_plan: async ctx => {
       const input = readDnsChangeInput({ input: ctx.input, errorPrefix: "dns_plan", publicNames: deps.publicNames });
-      await authorizeFor({ deps, principalId: ctx.principal.id, permission: "deployments.read" });
+      await authorizeDnsTool({ deps, principalId: ctx.principal.id, permission: "deployments.read" });
       return planView(await planDomainDns(input, ports));
     },
     dns_instructions: async ctx => {
       const input = readDnsChangeInput({ input: ctx.input, errorPrefix: "dns_instructions", publicNames: deps.publicNames });
-      await authorizeFor({ deps, principalId: ctx.principal.id, permission: "deployments.read" });
+      await authorizeDnsTool({ deps, principalId: ctx.principal.id, permission: "deployments.read" });
       const { planned, instructions } = await domainDnsInstructions(input, ports);
       return { hostname: planned.hostname, zone: instructions.zone, rows: instructions.rows, notes: instructions.notes, blockers: planned.blockers, fingerprint: planned.plan.fingerprint, untrusted: true };
     },
     dns_verify: async ctx => {
       const input = readDnsChangeInput({ input: ctx.input, errorPrefix: "dns_verify", publicNames: deps.publicNames });
-      await authorizeFor({ deps, principalId: ctx.principal.id, permission: "deployments.publish" });
+      await authorizeDnsTool({ deps, principalId: ctx.principal.id, permission: "deployments.publish" });
       if (deps.bindings === undefined) refuse({ prefix: "dns_verify", message: "this site has no content database to keep the domain's tracking state in." });
       const { binding, delegation, verification } = await verifyDomainDns(input, { ...ports, bindings: deps.bindings, now: deps.now });
       return {

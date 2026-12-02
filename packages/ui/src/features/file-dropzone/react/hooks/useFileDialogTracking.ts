@@ -31,27 +31,7 @@ function scheduleFinish(finish: (() => void) | undefined) {
   window.setTimeout(finish, FILE_DROPZONE_PROCESSING_MIN_VISIBLE_MS);
 }
 
-/**
- * The file-dialog cancel-vs-still-loading detection heuristic, ported from
- * `DesignSystemFlow.tsx`'s `DropZone`. A native `<input type=file>` click
- * opens an OS-level dialog with no DOM signal for "still open" — only
- * `window` regaining `focus` (the dialog closed, picked or not) and the
- * input's own `cancel` event (dismissed with no selection) are observable.
- * Two racing timers decide when a `focus` is trustworthy enough to start a
- * loading affordance: a short delay that ignores a spurious focus firing
- * immediately after the click, and a longer warmup that force-starts the
- * affordance if `focus` never arrives at all (some platforms never blur the
- * main window for a file dialog). A stale-timeout safety net force-clears a
- * loading affordance that's been open too long without the dialog
- * resolving (a hung or buggy picker).
- *
- * Deliberately generalized from the origin: there, this heuristic only ran
- * for the directory-browse zone (`directory && onProcessingStart`); here it
- * runs for any zone that supplies `onProcessingStart`, since the heuristic
- * itself has no directory-specific behavior — a large flat file selection
- * benefits from the same loading affordance a large folder selection does.
- */
-export function useFileDialogTracking(onProcessingStart?: () => () => void): UseFileDialogTrackingResult {
+function useDialogTrackingRefs({ onProcessingStart }: { onProcessingStart: (() => () => void) | undefined }, _options = {}) {
   const pendingRef = useRef(false);
   const canShowLoadingRef = useRef(false);
   const loadingFinishRef = useRef<(() => void) | undefined>(undefined);
@@ -61,6 +41,13 @@ export function useFileDialogTracking(onProcessingStart?: () => () => void): Use
   const onProcessingStartRef = useRef(onProcessingStart);
   onProcessingStartRef.current = onProcessingStart;
 
+  return { pendingRef, canShowLoadingRef, loadingFinishRef, focusDelayRef, warmupRef, staleRef, onProcessingStartRef };
+}
+
+type DialogTrackingRefs = ReturnType<typeof useDialogTrackingRefs>;
+
+function useTrackingCompletion({ tracking }: { tracking: DialogTrackingRefs }, _options = {}) {
+  const { pendingRef, canShowLoadingRef, loadingFinishRef, focusDelayRef, warmupRef, staleRef } = tracking;
   const completeTracking = useCallback((): (() => void) | undefined => {
     clearTimer(focusDelayRef);
     clearTimer(warmupRef);
@@ -76,6 +63,13 @@ export function useFileDialogTracking(onProcessingStart?: () => () => void): Use
     scheduleFinish(completeTracking());
   }, [completeTracking]);
 
+  return { completeTracking, handleDialogCancelled };
+}
+
+function useReturnLoading({ tracking, handleDialogCancelled }: {
+  tracking: DialogTrackingRefs; handleDialogCancelled: () => void;
+}, _options = {}) {
+  const { pendingRef, canShowLoadingRef, loadingFinishRef, staleRef, onProcessingStartRef } = tracking;
   const beginReturnLoading = useCallback(() => {
     if (!pendingRef.current) return;
     if (!canShowLoadingRef.current) return;
@@ -88,6 +82,14 @@ export function useFileDialogTracking(onProcessingStart?: () => () => void): Use
     }, FILE_DIALOG_STALE_MS);
   }, [handleDialogCancelled]);
 
+  return beginReturnLoading;
+}
+
+function useTrackingEffects({ tracking, onProcessingStart, beginReturnLoading }: {
+  tracking: DialogTrackingRefs; onProcessingStart: (() => () => void) | undefined;
+  beginReturnLoading: () => void;
+}, _options = {}) {
+  const { focusDelayRef, warmupRef, staleRef } = tracking;
   useEffect(() => {
     if (!onProcessingStart) return undefined;
     function handleFocus() {
@@ -109,23 +111,57 @@ export function useFileDialogTracking(onProcessingStart?: () => () => void): Use
       clearTimer(staleRef);
     };
   }, []);
+}
 
-  function prepareTracking() {
-    if (!onProcessingStartRef.current) return;
-    const previousFinish = completeTracking();
-    previousFinish?.();
-    pendingRef.current = true;
-    canShowLoadingRef.current = false;
-    focusDelayRef.current = window.setTimeout(() => {
-      canShowLoadingRef.current = true;
-      focusDelayRef.current = undefined;
-    }, FILE_DIALOG_FOCUS_DELAY_MS);
-    warmupRef.current = window.setTimeout(() => {
-      canShowLoadingRef.current = true;
-      warmupRef.current = undefined;
-      beginReturnLoading();
-    }, FILE_DIALOG_WARMUP_MS);
-  }
+function prepareDialogTracking({ tracking, completeTracking, beginReturnLoading }: {
+  tracking: DialogTrackingRefs; completeTracking: UseFileDialogTrackingResult['completeTracking'];
+  beginReturnLoading: () => void;
+}, _options = {}) {
+  const { pendingRef, canShowLoadingRef, focusDelayRef, warmupRef, onProcessingStartRef } = tracking;
+  if (!onProcessingStartRef.current) return;
+  const previousFinish = completeTracking();
+  previousFinish?.();
+  pendingRef.current = true;
+  canShowLoadingRef.current = false;
+  focusDelayRef.current = window.setTimeout(() => {
+    canShowLoadingRef.current = true;
+    focusDelayRef.current = undefined;
+  }, FILE_DIALOG_FOCUS_DELAY_MS);
+  warmupRef.current = window.setTimeout(() => {
+    canShowLoadingRef.current = true;
+    warmupRef.current = undefined;
+    beginReturnLoading();
+  }, FILE_DIALOG_WARMUP_MS);
+}
 
-  return { prepareTracking, completeTracking, handleDialogCancelled };
+/**
+ * The file-dialog cancel-vs-still-loading detection heuristic, ported from
+ * `DesignSystemFlow.tsx`'s `DropZone`. A native `<input type=file>` click
+ * opens an OS-level dialog with no DOM signal for "still open" — only
+ * `window` regaining `focus` (the dialog closed, picked or not) and the
+ * input's own `cancel` event (dismissed with no selection) are observable.
+ * Two racing timers decide when a `focus` is trustworthy enough to start a
+ * loading affordance: a short delay that ignores a spurious focus firing
+ * immediately after the click, and a longer warmup that force-starts the
+ * affordance if `focus` never arrives at all (some platforms never blur the
+ * main window for a file dialog). A stale-timeout safety net force-clears a
+ * loading affordance that's been open too long without the dialog
+ * resolving (a hung or buggy picker).
+ *
+ * Deliberately generalized from the origin: there, this heuristic only ran
+ * for the directory-browse zone (`directory && onProcessingStart`); here it
+ * runs for any zone that supplies `onProcessingStart`, since the heuristic
+ * itself has no directory-specific behavior — a large flat file selection
+ * benefits from the same loading affordance a large folder selection does.
+ */
+export function useFileDialogTracking(onProcessingStart?: () => () => void): UseFileDialogTrackingResult {
+  const tracking = useDialogTrackingRefs({ onProcessingStart });
+  const { completeTracking, handleDialogCancelled } = useTrackingCompletion({ tracking });
+  const beginReturnLoading = useReturnLoading({ tracking, handleDialogCancelled });
+  useTrackingEffects({ tracking, onProcessingStart, beginReturnLoading });
+  return {
+    prepareTracking: () => prepareDialogTracking({ tracking, completeTracking, beginReturnLoading }),
+    completeTracking,
+    handleDialogCancelled,
+  };
 }

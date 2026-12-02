@@ -21,7 +21,3 @@ export const DEFAULT_WEEKDAYS: WeekdayOption[] = [
   { value: 5, short: 'Fri', long: 'Friday' },
   { value: 6, short: 'Sat', long: 'Saturday' },
 ];
-
-export const DEFAULT_SCHEDULE_TIME = '09:00';
-export const DEFAULT_SCHEDULE_WEEKDAY: WeekdayOption['value'] = 1;
-export const DEFAULT_SCHEDULE_MINUTE = 0;

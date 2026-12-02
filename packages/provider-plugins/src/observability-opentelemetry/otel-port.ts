@@ -9,10 +9,10 @@ import type { AgentRunStatus, AgentRunTrackingOutcome, ObservabilityPort } from 
 
 
 export type { ExporterFactory, TraceSpanKind, TracerPort, TracerProviderFactory } from './contract.js';
-export interface OtelAdapterDependencies {
+interface OtelAdapterDependencies {
  config: ObservabilityConfigEnabled; exporterFactory: ExporterFactory; tracerProviderFactory: TracerProviderFactory;
 }
-export interface OtelAdapterOptions { scope?: SpanScopePort; helpers: ObservabilityHelpers; metric?: ObservabilityPort["metric"]; }
+interface OtelAdapterOptions { scope?: SpanScopePort; helpers: ObservabilityHelpers; metric?: ObservabilityPort["metric"]; }
 type Attributes = Record<string, string | number>;
 
 /** Decode before classifying; malformed encodings and non-label segments fail closed.

@@ -1,3 +1,5 @@
+import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
+import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module research
  *
@@ -99,8 +101,9 @@ import { createTavilyResearchProvider } from './research-tavily.adapter.js';
 import type { BaseUrlGuardPort } from '@jini-ai/core/contracts/agents';
 import { createApiError } from '@jini-ai/protocol';
 import type { DaemonRouteHost } from './route-host.js';
-import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import {
+  withHostReporter,
   defineJsonRoute,
   err,
   ok,
@@ -139,7 +142,6 @@ export interface ResearchInternalErrorContext {
 export interface ResearchProviderCredentials {
   readonly apiKey?: string;
   readonly baseUrl?: string;
-  readonly model?: string;
 }
 
 /** Research transport contract: the route owns validation/HTTP errors; adapters own vendor I/O. */
@@ -160,29 +162,6 @@ export interface ResearchHttpDeps {
   readonly reportInternalError: ReportRouteInternalError;
 }
 
-/**
- * Default `ResearchHttpDeps.resolveCredentials`: reads `TAVILY_API_KEY` from the environment.
- *
- * Takes no `providerId` even though the `resolveCredentials` dep type supplies one (a function of
- * fewer parameters is assignable, so this still satisfies the interface). It used to accept one and
- * return `{}` for anything other than `'tavily'`, but that arm was unreachable twice over: the only
- * call site below passes the literal `'tavily'`, and `validateRequestedProvider` already rejects any
- * other provider name at parse time. A host that supports a second provider injects its own
- * `resolveCredentials` rather than reaching this function with a different id.
- */
-async function defaultResolveCredentials({ env }: { env: Readonly<Record<string, string | undefined>> }): Promise<ResearchProviderCredentials> {
-  const apiKey = env.TAVILY_API_KEY?.trim();
-  return apiKey ? { apiKey } : {};
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function nonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0 ? value : null;
-}
-
 export interface ResearchSearchRequest {
   readonly query: string;
   readonly maxSources?: number;
@@ -195,8 +174,7 @@ export interface ResearchSearchRequest {
  */
 function validateRequestedProvider(rawProviders: unknown, providerId: string): Result<null> {
   if (!Array.isArray(rawProviders)) return ok({ value: null });
-  const filtered = rawProviders.filter((p): p is string => typeof p === 'string' && p.length > 0);
-  const requested = filtered[0];
+  const requested = rawProviders.find((p): p is string => typeof p === 'string' && p.length > 0);
   if (requested !== undefined && requested !== providerId) {
     return err({ error: validationError({ message: `provider "${requested}" is not supported — only "${providerId}" is available` }) });
   }
@@ -204,15 +182,16 @@ function validateRequestedProvider(rawProviders: unknown, providerId: string): R
 }
 
 function parseResearchSearch(input: RouteInputContext, providerId: string): Result<ResearchSearchRequest> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const rawQuery = nonEmptyString(input.body.query);
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const rawQuery = nonEmptyString({ value: bodyRecord.value.query });
   if (!rawQuery) return err({ error: validationError({ message: 'query must be a non-empty string' }, { issues: [{ path: 'query', message: 'required non-empty string' }] }) });
   const query = rawQuery.trim().slice(0, MAX_QUERY_LENGTH);
-  const maxSources = input.body.maxSources;
+  const maxSources = bodyRecord.value.maxSources;
   if (maxSources !== undefined && (typeof maxSources !== 'number' || !Number.isFinite(maxSources) || maxSources <= 0)) {
     return err({ error: validationError({ message: 'maxSources must be a positive number when provided' }) });
   }
-  const providerCheck = validateRequestedProvider(input.body.providers, providerId);
+  const providerCheck = validateRequestedProvider(bodyRecord.value.providers, providerId);
   if (!providerCheck.ok) return providerCheck;
   return ok({ value: { query, ...(maxSources !== undefined ? { maxSources: maxSources as number } : {}) } });
 }
@@ -231,9 +210,15 @@ function selectProvider(bound: ResearchProvider | undefined, deps: ResearchHttpD
   return bound ?? deps.provider ?? createTavilyResearchProvider({ baseUrlGuard: deps.baseUrlGuard }, deps.fetch ? { fetch: deps.fetch } : {});
 }
 
-/** The host's resolver, else `TAVILY_API_KEY` for a `'tavily'` provider and no credentials for any other. */
-function credentialResolver(provider: ResearchProvider, deps: ResearchHttpDeps): NonNullable<ResearchHttpDeps['resolveCredentials']> {
-  return deps.resolveCredentials ?? (() => provider.id === 'tavily' ? defaultResolveCredentials({ env: deps.env ?? process.env }) : Promise.resolve({}));
+/** Uses the injected resolver, or the environment key for Tavily when there is no override. */
+async function resolveResearchCredentials({ providerId, deps }: {
+  readonly providerId: string;
+  readonly deps: ResearchHttpDeps;
+}, _optional: Record<string, never> = {}): Promise<ResearchProviderCredentials> {
+  const { resolveCredentials } = deps;
+  if (resolveCredentials) return resolveCredentials({ providerId });
+  const apiKey = providerId === 'tavily' ? (deps.env ?? process.env).TAVILY_API_KEY?.trim() : undefined;
+  return apiKey ? { apiKey } : {};
 }
 
 /** Reports `error` to the host sink under a fresh correlation id and returns the generic SEC-005 public error. */
@@ -262,7 +247,7 @@ export function createResearchSearchRoute({ provider }: { provider?: ResearchPro
 
       let credentials: ResearchProviderCredentials;
       try {
-        credentials = await credentialResolver(selectedProvider, deps)({ providerId: selectedProvider.id });
+        credentials = await resolveResearchCredentials({ deps, providerId: selectedProvider.id });
       } catch (error) {
         return err({ error: reportInternalError({ deps, error }) });
       }

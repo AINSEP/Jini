@@ -38,5 +38,3 @@ export {
   suggestRegionHandle,
   untaggedTopLevelSections,
 } from "./edit.js";
-
-export type { ParsedRegion } from "@jini-ai/core/contracts/site/html-region-ports";

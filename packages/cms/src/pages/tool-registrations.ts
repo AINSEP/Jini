@@ -1,5 +1,5 @@
 import { toolMetadata } from "@jini-ai/core/tool-metadata/pages";
-import { buildDomainRegistrations, indexCatalogById, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type ToolContributor, type AgentToolDefinition as PagesAgentToolDefinition } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type ToolContributor, type AgentToolDefinition as PagesAgentToolDefinition } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { PostNotFoundError, type PostRepoPort } from "../posts/post.js";
 import { ForbiddenError } from "../core/index.js";
@@ -32,7 +32,7 @@ import { normalizePageInput } from "./tool-registrations.shared.js";
  * too would cost `editor` a capability REQ-9 never asked to take, for no security gain.
  */
 
-const pagesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
+export const pagesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   // -> PagesHtmlDocumentStore.read(): one indexed SELECT, no writes.
   ["pages_read_html", "none"],
   // -> ensureHtmlFormat() + write(): converts the row's format on first call, then a
@@ -97,8 +97,6 @@ export function buildPagesRegistrations<D extends PagesToolDeps, TTokens = unkno
     ])),
   });
 }
-
-export { pagesDerivedRisk };
 
 /**
  * Contributes Pages' AI tools to the assistant's catalog — called once by

@@ -38,10 +38,10 @@ describe("taxonomyMergePlanRoute", () => {
     }
   });
 
-  it("counts the overlap, hands the gateway its principal and answers the gateway's plan", async () => {
+  it("hands the gateway its principal and uses its details without another overlap read", async () => {
     const deps = planDeps();
     expect(await run(deps)).toEqual({ ok: true, value: { planId: "plan-1", planHash: "hash-1", details: { gateway: true } } });
-    expect(deps.overlapCalls).toEqual([{ fromTermId: "term-1", intoTermId: "term-2" }]);
+    expect(deps.overlapCalls).toEqual([]);
     expect(deps.gatewayCalls).toEqual([{ principalId: "operator", principalKind: "user", fromTermId: "term-1", intoTermId: "term-2" }]);
   });
 
@@ -50,6 +50,7 @@ describe("taxonomyMergePlanRoute", () => {
     expect(await run(deps)).toEqual({ ok: true, value: { planId: "p", planHash: "h", details: {
       fromTermId: "term-1", intoTermId: "term-2", overlapLossDisclosed: true, overlappingContentCount: 2,
     } } });
+    expect(deps.overlapCalls).toEqual([{ fromTermId: "term-1", intoTermId: "term-2" }]);
   });
 
   it("refuses a self-merge 400 SAME_TERM_MERGE before counting or calling the gateway", async () => {
@@ -69,7 +70,9 @@ describe("taxonomyMergePlanRoute", () => {
       [new SameTermMergeError({ message: "same" }), 400, "SAME_TERM_MERGE"],
     ];
     for (const [error, status, code] of cases) {
-      expect(await refusalOf(() => run(planDeps({ gatewayPlan: async () => { throw error; } })))).toEqual({ status, body: { error: error.message, code } });
+      const deps = planDeps({ gatewayPlan: async () => { throw error; } });
+      expect(await refusalOf(() => run(deps))).toEqual({ status, body: { error: error.message, code } });
+      expect(deps.overlapCalls).toEqual([]);
     }
   });
 

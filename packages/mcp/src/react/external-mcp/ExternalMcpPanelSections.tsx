@@ -10,7 +10,6 @@ type SourceConfigList = ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWi
  *  parent's nesting scope. `null` while the form is closed, same as the inline ternary it replaces. */
 export function ExternalMcpAddFormSection(props: {
   kit: ExternalMcpSettingsPanelProps["kit"]; deps: ExternalMcpSettingsPanelProps["deps"];
-  t: (key: string) => string;
   open: boolean;
   fieldSpecs: SourceFieldSpec[];
   addForm: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useExternalMcpAddFormHook"]>["addForm"];
@@ -23,7 +22,7 @@ export function ExternalMcpAddFormSection(props: {
   const { SourceConfigAddForm } = props.kit;
   const { EXTERNAL_MCP_ADD_FORM_HANDLE } = props.deps;
   if (!props.open) return null;
-  const { t, fieldSpecs, addForm, canTest, testing, testResult, onTest, onCancel } = props;
+  const { fieldSpecs, addForm, canTest, testing, testResult, onTest, onCancel } = props;
   return (
     <SourceConfigAddForm
       fieldSpecs={fieldSpecs}
@@ -57,11 +56,11 @@ export function ExternalMcpRemoveConfirmSection(props: {
   confirmRemoveId: string | null;
   sources: readonly SourceConfigItem[];
   cardHandles: string[];
-  t: Translate;
   tDrift: Translate;
   onConfirm: (sourceId: string) => void;
   onCancel: () => void;
 }, _optional = {}) {
+  // Removal may discard credentials unavailable from the read API. Only this dialog can confirm.
   const { ExternalMcpRemoveConfirmDialog } = props.kit;
   const { sourceDisplayLabel, buildExternalMcpFieldSpecs, resolveExternalMcpEffectiveAuthMode } = props.deps;
   const { confirmRemoveId, sources, cardHandles, tDrift, onConfirm, onCancel } = props;

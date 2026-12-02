@@ -1,3 +1,4 @@
+import { readConsent } from '../server/receipt.js';
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CookieJar, JSDOM } from 'jsdom';
@@ -6,7 +7,6 @@ import { boot, browserPorts, createCookieConsent, type ClientPorts } from '../cl
 import { bindBanner } from '../client/dom.js';
 import { parseStored } from '../policy.js';
 import { renderBanner } from '../render/index.js';
-import { readConsent } from '../server/index.js';
 
 const NOW = 1_800_000_000_000;
 const RECEIPT = 'receipt-accept-000001';

@@ -13,7 +13,7 @@ import { buildVideoTranscodeArgs, createFfmpegMediaTranscoder, type VideoBinaryF
 
 vi.mock("node:fs/promises", async importOriginal => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...original, readFile: vi.fn(original.readFile) };
+  return { ...original, readFile: vi.fn(original.readFile), rm: vi.fn(original.rm) };
 });
 
 const BINARIES = { nice: "/usr/bin/nice", ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" };
@@ -352,4 +352,72 @@ test("staged input refused before binary lookup or conversion does not take the 
   assert.deepEqual(findBinaries.mock.calls, []);
   assert.deepEqual(consume.mock.calls, []);
   assert.deepEqual(counts, { acquired: 0, released: 0 });
+});
+
+test.each(['unavailable', 'busy'] as const)('staged conversion refuses %s without invoking the process or consumer', async reason => {
+  const { lock, counts } = countingLock({ busy: reason === 'busy' });
+  const findBinaries = vi.fn<VideoBinaryFinder>(async () => reason === 'unavailable' ? undefined : BINARIES);
+  const runProcess = vi.fn<VideoProcessRunner>(noRun);
+  const consume = vi.fn(async () => 'published');
+  const input = { path: '/not-opened/input', root: '/not-opened', byteLength: 32, sha256: 'fixture', contentType: 'video/mp4',
+    openChunks: () => { throw new Error('unexpected input read'); } };
+  const transcoder = createFfmpegMediaTranscoder(deps({ findBinaries, runProcess, lock }));
+  assert.deepEqual(await transcoder.transcodeStaged({ input, consume, target: request.target }), { ok: false, reason, message: MESSAGES[reason] });
+  assert.deepEqual(findBinaries.mock.calls, [[{}, { env: { PATH: '/usr/bin' } }]]);
+  assert.deepEqual(runProcess.mock.calls, []);
+  assert.deepEqual(consume.mock.calls, []);
+  assert.deepEqual(counts, { acquired: 0, released: 0 });
+});
+
+test.each([
+  { label: 'timeout without a signal', error: { reason: 'timeout' }, abort: false, reason: 'timeout' },
+  { label: 'output limit without a signal', error: { reason: 'too-large' }, abort: false, reason: 'too-large' },
+  { label: 'opaque failure without a signal', error: null, abort: false, reason: 'invalid' },
+  { label: 'cancellation overriding a timeout', error: { reason: 'timeout' }, abort: true, reason: 'canceled' },
+] as const)('staged conversion maps $label and releases its lock', async ({ error, abort, reason }) => {
+  const { lock, counts } = countingLock();
+  const controller = new AbortController();
+  const runProcess = vi.fn<VideoProcessRunner>(async () => { if (abort) controller.abort(); throw error; });
+  const consume = vi.fn(async () => 'published');
+  const input = { path: '/staged/input', root: '/staged', byteLength: 32, sha256: 'fixture', contentType: 'video/mp4',
+    openChunks: () => { throw new Error('unexpected input read'); } };
+  const sealStagedFile = vi.fn<Parameters<typeof createFfmpegMediaTranscoder>[0]['sealStagedFile']>(async () => { throw new Error('unexpected sealing'); });
+  const transcoder = createFfmpegMediaTranscoder(deps({ runProcess, lock, sealStagedFile }));
+  const result = await transcoder.transcodeStaged({ input, consume, target: request.target }, abort ? { signal: controller.signal } : {});
+  assert.deepEqual(result, { ok: false, reason, message: MESSAGES[reason] });
+  assert.equal(runProcess.mock.calls.length, 1);
+  assert.deepEqual(sealStagedFile.mock.calls, []);
+  assert.deepEqual(consume.mock.calls, []);
+  assert.deepEqual(counts, { acquired: 1, released: 1 });
+});
+
+test('staged conversion without a signal seals and consumes the output with the default byte limit', async () => {
+  const { lock, counts } = countingLock();
+  const input = { path: '/staged/input', root: '/staged', byteLength: 32, sha256: 'input-hash', contentType: 'video/quicktime',
+    openChunks: () => { throw new Error('unexpected input read'); } };
+  const output = { ...input, path: '/staged/output.mp4', sha256: 'output-hash', contentType: 'video/mp4' };
+  const runProcess = vi.fn<VideoProcessRunner>(async () => new Uint8Array());
+  const sealStagedFile = vi.fn<Parameters<typeof createFfmpegMediaTranscoder>[0]['sealStagedFile']>(async () => output);
+  const consume = vi.fn(async () => 'asset-42');
+  const transcoder = createFfmpegMediaTranscoder(deps({ runProcess, sealStagedFile, lock }));
+  assert.deepEqual(await transcoder.transcodeStaged({ input, consume, target: request.target }), { ok: true, value: 'asset-42' });
+  assert.deepEqual(sealStagedFile.mock.calls, [[{ root: '/staged', path: '/staged/output.mp4', maxBytes: 1024 }, {}]]);
+  assert.deepEqual(consume.mock.calls, [[output]]);
+  assert.deepEqual(counts, { acquired: 1, released: 1 });
+});
+
+test('scratch cleanup failure preserves a successful conversion and releases the lock', async () => {
+  const root = await tempDir();
+  const { lock, counts } = countingLock();
+  const runProcess: VideoProcessRunner = async ({ args }) => { await writeFile(args.at(-1)!, mp4()); return new Uint8Array(); };
+  const cleanup = vi.mocked(rm);
+  cleanup.mockRejectedValueOnce(new Error('temporary cleanup failure'));
+  try {
+    const transcoder = createFfmpegMediaTranscoder(deps({ lock, runProcess }), { tempDir: root });
+    assert.deepEqual(await transcoder.transcode(request), { ok: true, bytes: mp4() });
+    assert.deepEqual(counts, { acquired: 1, released: 1 });
+    const leftover = await readdir(root);
+    assert.equal(leftover.length, 1);
+    assert.deepEqual((await readdir(join(root, leftover[0]!))).sort(), ['input', 'output.mp4']);
+  } finally { cleanup.mockReset(); cleanup.mockImplementation(filesystem.rm); }
 });

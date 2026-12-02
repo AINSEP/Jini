@@ -9,6 +9,7 @@
 
 import { createBoundedLineStream } from './core/bounded-line-stream.js';
 import { Buffer } from 'node:buffer';
+import { stringifyContent } from './json-event-stream-shared.js';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -39,17 +40,6 @@ type QoderEventSink = (event: QoderEvent) => void;
 
 function isRecord(value: unknown): value is JsonRecord {
   return Boolean(value) && typeof value === 'object';
-}
-
-function stringifyContent(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (Buffer.isBuffer(value)) return value.toString('utf8');
-  if (value == null) return '';
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
 }
 
 function textFromContentBlock(block: unknown): string {
@@ -85,17 +75,13 @@ function messageFromResult(obj: JsonRecord): string {
   return 'Qoder run failed';
 }
 
-function optionalString(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
-}
-
 function initStatusEvent(obj: JsonRecord): QoderEvent {
   return {
     type: 'status',
     label: 'initializing',
-    model: optionalString(obj.model),
-    sessionId: optionalString(obj.session_id),
-    qodercliVersion: optionalString(obj.qodercli_version),
+    model: typeof obj.model === 'string' ? obj.model : undefined,
+    sessionId: typeof obj.session_id === 'string' ? obj.session_id : undefined,
+    qodercliVersion: typeof obj.qodercli_version === 'string' ? obj.qodercli_version : undefined,
   };
 }
 
@@ -197,7 +183,7 @@ export function createQoderStreamHandler({ onEvent }: { onEvent: QoderEventSink 
   }
 
   function feed({ chunk }: { chunk: unknown }) {
-    lines.feed({ chunk: stringifyContent(chunk) });
+    lines.feed({ chunk: Buffer.isBuffer(chunk) ? chunk.toString('utf8') : stringifyContent({ value: chunk }) });
   }
 
   function flush() {

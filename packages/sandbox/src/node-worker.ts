@@ -190,7 +190,7 @@ export function createNodeWorkerFactory({ env }: { env: NodeJS.ProcessEnv }, opt
         workerData: payload, resourceLimits, env: workerEnv, execArgv: [],
         stdin: false, stdout: true, stderr: true,
       };
-      let worker: Worker;
+      let entry = workerEntry;
       // A CommonJS-typed TS entry bypasses --import loader hooks for its first file and
       // can fail with "Cannot use import statement outside a module" despite the flag.
       // Register inside an eval CommonJS bootstrap before requiring the absolute TS path,
@@ -204,12 +204,10 @@ export function createNodeWorkerFactory({ env }: { env: NodeJS.ProcessEnv }, opt
         // Worker-only entries consequently need their own verification; no scratch profile
         // directory is created merely to leave cleanup behind.
         delete workerEnv.NODE_V8_COVERAGE;
-        const bootstrap = `require(${JSON.stringify(options.typescriptBootstrap.registerModulePath)}).register();\nrequire(${JSON.stringify(workerEntry)});\n`;
+        entry = `require(${JSON.stringify(options.typescriptBootstrap.registerModulePath)}).register();\nrequire(${JSON.stringify(workerEntry)});\n`;
         workerOptions.eval = true;
-        worker = options.createWorker ? options.createWorker({ entry: bootstrap, options: workerOptions }, {}) : new Worker(bootstrap, workerOptions);
-      } else {
-        worker = options.createWorker ? options.createWorker({ entry: workerEntry, options: workerOptions }, {}) : new Worker(workerEntry, workerOptions);
       }
+      const worker = options.createWorker ? options.createWorker({ entry, options: workerOptions }, {}) : new Worker(entry, workerOptions);
       // Explicit output streams avoid Node's automatic forwarding to detached parent
       // streams. Drain them so worker logging cannot block a render or grow a buffer.
       worker.stdout.resume();

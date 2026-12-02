@@ -1,3 +1,8 @@
+import { orderedBundleBlobManifest } from "./export-bundle.js";
+import { isNonArrayRecord } from "@jini-ai/core";
+import type { PeerBlobSource } from "./composite-blob-source.js";
+import type { ResolvedDestinationCredential } from "./destination-credential.js";
+import type { PublishContentNotSupportedByLive } from "./ui/contract.js";
 import { PublishContentPeerTransportError } from "./peer-transport-error.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { nowIso, type Clock, type HttpRequest, type HttpResponse } from "@jini-ai/core/primitives";
@@ -72,14 +77,7 @@ export interface PeerHttpClient {
 }
 
 /** An opened peer credential: in memory only, for the lifetime of one outbound request. */
-export interface PeerTransportCredential {
-  readonly id: string;
-  readonly label: string;
-  readonly baseUrl: string;
-  readonly remoteWorkspaceId: string;
-  /** The opened API key. In memory only, for the lifetime of one outbound request. */
-  readonly apiKey: string;
-}
+export type PeerTransportCredential = ResolvedDestinationCredential;
 
 // A peer's error text can be useful, but another process may echo our Authorization header.
 // Keep diagnostics local and fixed: even a bounded excerpt or shape redaction can leak an opaque key.
@@ -166,18 +164,20 @@ const PEER_REFUSAL_REASONS: ReadonlyMap<unknown, string> = new Map<unknown, stri
 /** Keep a live incident id alongside safe typed guidance; never echo unknown server errors.
  * Legacy workspace refusals have no code, so only their exact fixed sentinel is recognised.
  * @complexity O(body bytes), one JSON parse and constant-time map lookups. */
-function peerRefusalReason({ status, bodyText }: { status: number; bodyText: string }, _options = {}): string | undefined {
+function peerRefusalMessage({ status, bodyText, baseUrl, request }: { status: number; bodyText: string; baseUrl: string; request: PeerRequest }, _options = {}): string {
   let reason = status === 413 ? PEER_REFUSAL_REASONS.get("PAYLOAD_TOO_LARGE") : undefined;
   if (status === 409) reason = "The peer reported a conflict; check what would change again before retrying.";
   try {
     const body: unknown = JSON.parse(bodyText);
+    const credentialRefusal = credentialKindRefusalMessage({ status, body, baseUrl });
+    if (credentialRefusal) return credentialRefusal;
     reason = peerBodyRefusalReason({ status, body }) ?? reason;
     const errorId = peerIncidentId({ body });
-    return [reason, errorId].filter(Boolean).join(" ") || undefined;
+    reason = [reason, errorId].filter(Boolean).join(" ") || undefined;
   } catch {
     // Proxies may return HTML or an empty body; the HTTP status still provides safe guidance.
   }
-  return reason;
+  return `the peer refused ${request.method} ${request.path} with HTTP ${status}${reason ? `. ${reason}` : ""}`;
 }
 
 /** UUIDs are the incident envelope contract; do not turn an arbitrary peer field into prose. */
@@ -215,22 +215,6 @@ function peerStorageRefusalReason({ body }: { body: object }, _options = {}): st
 /** Per-request timeout for a peer call. A bundle POST is the slow one; 60 s is generous for an API
  *  call and still bounded, so a wedged peer cannot hold an admin request open indefinitely. */
 export const PEER_REQUEST_TIMEOUT_MS = 60_000;
-
-/** The narrow blob-read seam the push driver needs — `BlobStorePort`'s read half only, so this
- *  module can never write a blob.
- *
- *  `sha256` joined `storageKey` on both methods (`publish-files-plan-2026-09-24.md` §3, S-F3): a
- *  plain `BlobStorePort` only ever needs `storageKey` and structurally still satisfies this widened
- *  shape (TypeScript checks method-shorthand interface members bivariantly, so a `{storageKey}`-only
- *  implementation is assignable here without change) — `composite-blob-source.ts`'s own
- *  `createCompositePeerBlobSource` is the one implementation that actually reads `sha256`, to fall
- *  back to a `FileBlobIndexPort` lookup and re-verify the bytes it finds there hash to the value the
- *  caller is asking for. Both callers below already have the plain sha in scope when they call these
- *  methods, so passing it through costs nothing. */
-export interface PeerBlobSource {
-  exists(input: { sha256: string; storageKey: string }, optional?: {}): Promise<boolean>;
-  get(input: { sha256: string; storageKey: string }, optional?: {}): Promise<Uint8Array>;
-}
 
 /** Who started a peer publish; the same two literals the deployments history ledger stores. */
 export type PeerPublishTrigger = "admin_ui" | "agent_tool";
@@ -326,11 +310,7 @@ async function callPeer(
   }
 
   if (response.status < 200 || response.status >= 300) {
-    const reason = peerRefusalReason({ status: response.status, bodyText: response.bodyText });
-    const reasonSuffix = reason ? `. ${reason}` : "";
-    const message = isCredentialKindRefusal({ status: response.status, bodyText: response.bodyText })
-      ? credentialKindRefusalMessage({ baseUrl })
-      : `the peer refused ${request.method} ${request.path} with HTTP ${response.status}${reasonSuffix}`;
+    const message = peerRefusalMessage({ status: response.status, bodyText: response.bodyText, baseUrl, request });
     throw new PublishContentPeerTransportError({ message, code: "PEER_REJECTED", redact: deps.host.redact }, { peerStatus: response.status });
   }
 
@@ -342,26 +322,11 @@ async function callPeer(
   }
 }
 
-/**
- * Whether a peer refusal is live's 403 `credential_kind_not_permitted` — on the publish-content
- * routes, only `/import/plan` and `/import/execute` send it, for "Overwrite on live" ticks that
- * arrived under a saved API key (`routes/publish-content/import.ts`'s `mayOverwrite`). A connected
- * computer's publishing session token is never refused this way.
- * @complexity O(n) in the body length (one JSON parse).
- */
-function isCredentialKindRefusal({ status, bodyText }: { status: number; bodyText: string }, _optional = {}): boolean {
-  if (status !== 403) return false;
-  try {
-    const body = JSON.parse(bodyText) as { details?: { reason?: unknown } } | null;
-    return body?.details?.reason === "credential_kind_not_permitted";
-  } catch {
-    return false;
-  }
-}
-
-/** The operator's sentence for {@link isCredentialKindRefusal}, in place of the raw JSON body.
+/** The operator's sentence for the fixed credential-kind refusal, in place of the raw JSON body.
  *  @complexity O(1). */
-function credentialKindRefusalMessage({ baseUrl }: { baseUrl: string }, _optional = {}): string {
+function credentialKindRefusalMessage({ status, body, baseUrl }: { status: number; body: unknown; baseUrl: string }, _optional = {}): string | undefined {
+  const candidate = body as { details?: { reason?: unknown } } | null;
+  if (status !== 403 || candidate?.details?.reason !== "credential_kind_not_permitted") return undefined;
   return (
     `${baseUrl} only accepts "Overwrite on live" from a computer connected to it, not from a saved API key. ` +
     `Connect this computer to ${baseUrl}, then publish again.`
@@ -380,18 +345,16 @@ function requireObject(
   { value, what, baseUrl, host }: { value: unknown; what: string; baseUrl: string; host: PeerTransportHost },
   _optional = {}
 ): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  const candidate = { value };
+  if (!isNonArrayRecord(candidate)) {
     throw new PublishContentPeerTransportError({ message: `the peer's ${what} response was not an object — is '${peerHostname({ baseUrl })}' a ${host.productName} instance?`, code: "PEER_RESPONSE_INVALID", redact: host.redact });
   }
-  return value as Record<string, unknown>;
+  return candidate.value;
 }
 
 /** One entity type this bundle held that the peer's own S-F1 capability probe said it cannot
  *  accept — see {@link PushBundleResult.notSupportedByLive}. */
-export interface NotSupportedByLiveEntry {
-  readonly entityType: string;
-  readonly count: number;
-}
+export type NotSupportedByLiveEntry = PublishContentNotSupportedByLive;
 
 export interface PushBundleResult {
   /** The bundle id the PEER minted for the staged bundle — required again at execute. */
@@ -468,10 +431,10 @@ interface PeerCapabilities {
  * @complexity O(1).
  */
 function refuseOverwriteOnOlderPeer(
-  { credential, capabilities, host }: { credential: PeerTransportCredential; capabilities: PeerCapabilities; host: PeerTransportHost },
+  { credential, liveCanOverwrite, host }: { credential: PeerTransportCredential; liveCanOverwrite: boolean; host: PeerTransportHost },
   _optional = {}
 ): void {
-  if (capabilities.features.includes("overwrite-live")) return;
+  if (liveCanOverwrite) return;
   throw new PublishContentPeerTransportError({ message: `${credential.baseUrl} is on an older ${host.productName}, so it can't overwrite these yet. Update ${credential.baseUrl}, then publish again.`, code: "PEER_CANNOT_OVERWRITE", redact: host.redact });
 }
 
@@ -522,11 +485,8 @@ function trimBundleToCapabilities(
   }
   if (excludedCounts.size === 0) return { bundle, notSupportedByLive: [] };
 
-  const requiredBlobs = new Set<string>();
-  for (const entity of kept) for (const sha of entity.requiredBlobs) requiredBlobs.add(sha);
-
   return {
-    bundle: { ...bundle, entities: kept, blobManifest: Array.from(requiredBlobs) },
+    bundle: { ...bundle, entities: kept, blobManifest: orderedBundleBlobManifest({ entities: kept }) },
     notSupportedByLive: Array.from(excludedCounts, ([entityType, count]) => ({ entityType, count })),
   };
 }
@@ -570,7 +530,7 @@ async function pushBundleToPeer(
   if (bundle.entities.length > 0 || wantsOverwrite) {
     const capabilities = await probePeerCapabilities(deps);
     liveCanOverwrite = capabilities.features.includes("overwrite-live");
-    if (wantsOverwrite) refuseOverwriteOnOlderPeer({ credential, capabilities, host: deps.host });
+    if (wantsOverwrite) refuseOverwriteOnOlderPeer({ credential, liveCanOverwrite, host: deps.host });
     const trimmed = trimBundleToCapabilities(bundle, capabilities.entityTypes);
     bundle = trimmed.bundle;
     notSupportedByLive = trimmed.notSupportedByLive;
@@ -661,7 +621,8 @@ async function executePeerImport(
   // Re-probed rather than trusted from the plan step: execute is a separate request, and the peer
   // may have been redeployed in between.
   if ((required.overwriteEntityKeys?.length ?? 0) > 0) {
-    refuseOverwriteOnOlderPeer({ credential: deps.credential, capabilities: await probePeerCapabilities(deps), host: deps.host });
+    const capabilities = await probePeerCapabilities(deps);
+    refuseOverwriteOnOlderPeer({ credential: deps.credential, liveCanOverwrite: capabilities.features.includes("overwrite-live"), host: deps.host });
   }
   const result = requireObject({ value: await callPeer({ deps, request: {
       method: "POST",

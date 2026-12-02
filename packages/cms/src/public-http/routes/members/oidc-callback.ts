@@ -90,7 +90,6 @@ export function bindMemberOidcCallbackRoute<TRequest>(required: {
   const boundPerRequest = (): never => { throw new Error('bound per request by requestDeps'); };
   return { spec: memberOidcCallbackRoute, deps: { ...required.deps, callbackUrl: boundPerRequest, complete: boundPerRequest, onFailed: boundPerRequest },
     requestDeps: required.requestDeps,
-    preflight: (request: TRequest, run: () => unknown) => runMemberOidcPreflight({ writeHeaders: () => required.writeHeaders(request),
-      observe: () => required.observe(request), check: () => required.check(request), run }),
+    preflight: (request: TRequest, run: () => unknown) => runMemberOidcPreflight({ request, callbacks: required, run }),
   };
 }

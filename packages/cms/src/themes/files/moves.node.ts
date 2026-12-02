@@ -106,9 +106,8 @@ export function nextAvailableFileName(
   const base = hasExt ? desiredPath.slice(0, dot) : desiredPath;
   const ext = hasExt ? desiredPath.slice(dot) : "";
 
-  if (!existingPaths.has(desiredPath)) return desiredPath;
-  let suffix = 1;
-  let candidate = `${base}-${suffix}${ext}`;
+  let suffix = 0;
+  let candidate = desiredPath;
   while (existingPaths.has(candidate)) {
     suffix += 1;
     candidate = `${base}-${suffix}${ext}`;

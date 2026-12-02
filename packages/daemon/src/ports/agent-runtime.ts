@@ -27,7 +27,7 @@ export interface RunHomeSeams {
   /**
    * Staged-home delivery only. Creates a fresh, randomly-named directory the `mcpHome` slot stages
    * as a run's scratch home. **Must be non-deterministic (a real `mkdtemp`, not a
-   * caller-computed path)** — unlike `mcpJsonPathForRun`'s deterministic path inside the run's own
+   * caller-computed path)** — unlike `buildClaudeMcpDelivery`'s deterministic path inside the run's own
    * `cwd`, this directory holds a copy of the operator's real login credential, and
    * `os.tmpdir()` is a shared location on a multi-user host: a guessable name there is a real
    * pre-plant/symlink target for another local user. `fs.mkdtemp`'s random suffix plus its `0700`
@@ -193,7 +193,7 @@ export interface AgentRuntimePort {
     attachPiRpc(required: PiRpcAttachRequired, optional?: Omit<PiRpcAttachOptional, 'gracefulShutdownMs'>): PiRpcSession;
   };
   readonly streams: {
-    claude(required: { onEvent: AgentStreamSink }, optional?: { costBasis?: 'session' | 'run'; suppressHtmlArtifactsAfterFileWrite?: boolean; nowMs?: () => number }): AgentStreamHandler;
+    claude(required: { onEvent: AgentStreamSink }, optional?: { costBasis?: 'session' | 'run'; nowMs?: () => number }): AgentStreamHandler;
     qoder(required: { onEvent: AgentStreamSink }): AgentStreamHandler;
     jsonEvents(required: { kind: string; onEvent: AgentStreamSink }): AgentStreamHandler;
   };

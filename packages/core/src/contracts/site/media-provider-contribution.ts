@@ -22,8 +22,12 @@ export interface MediaRenderContext {
   readonly aspect: string | undefined;
   readonly voice: string;
   readonly language: string;
-  readonly requestInit: { readonly dispatcher?: unknown };
+  /** Preserve the host's exact dispatcher type when its fetch API provides that extension. */
+  readonly requestInit: Pick<RequestInit, Extract<'dispatcher', keyof RequestInit>>;
 }
+
+/** Native fetch options; guarded dispatch still refuses a legacy dispatcher before I/O. */
+export type MediaWireRequestInit = RequestInit;
 
 /** Credentials a host resolved for one provider; never read from the environment by an adapter. */
 export interface MediaProviderCredentials {
@@ -34,7 +38,7 @@ export interface MediaProviderCredentials {
 /** One vendor HTTP request plus values `parseResponse` needs again. */
 export interface MediaVendorRequest<Meta = undefined> {
   readonly url: string;
-  readonly init: RequestInit;
+  readonly init: MediaWireRequestInit;
   readonly meta: Meta;
 }
 
@@ -46,13 +50,18 @@ export interface MediaRenderResult {
 }
 
 /** Throws a plain-words error when the credentials cannot make a request. */
-export type MediaCredentialGuard = (required: { credentials: MediaProviderCredentials }) => void;
+export type MediaCredentialGuard<Credentials extends MediaProviderCredentials = MediaProviderCredentials> =
+  (required: { credentials: Credentials }) => void;
 
 /** One route's request/response pair: validate credentials, build one request, parse its response. */
-export interface MediaVendorAdapter<Meta = never> {
-  readonly requireCredential?: MediaCredentialGuard;
-  buildRequest(required: { ctx: MediaRenderContext; credentials: MediaProviderCredentials }): MediaVendorRequest<Meta>;
-  parseResponse(required: { resp: Response; ctx: MediaRenderContext; request: MediaVendorRequest<Meta> }): Promise<MediaRenderResult>;
+export interface MediaVendorAdapter<
+  Meta = never,
+  Context extends MediaRenderContext = MediaRenderContext,
+  Credentials extends MediaProviderCredentials = MediaProviderCredentials,
+> {
+  readonly requireCredential?: MediaCredentialGuard<Credentials>;
+  buildRequest(required: { ctx: Context; credentials: Credentials }): MediaVendorRequest<Meta>;
+  parseResponse(required: { resp: Response; ctx: Context; request: MediaVendorRequest<Meta> }): Promise<MediaRenderResult>;
 }
 
 /** The options a raw-bytes response parser needs; `Meta` is whatever `buildRequest` returned. */
@@ -70,7 +79,7 @@ export interface MediaWirePort {
   imageAspectFor(required: { aspect: string | undefined }): string;
   /** `<baseUrl>/images/generations` for an OpenAI-images-compatible endpoint. */
   imageGenerationUrl(required: { baseUrl: string }): string;
-  jsonPostInit(required: { ctx: Pick<MediaRenderContext, 'requestInit'>; body: unknown }, optional?: { apiKey?: string }): RequestInit;
+  jsonPostInit(required: { ctx: Pick<MediaRenderContext, 'requestInit'>; body: unknown }, optional?: { apiKey?: string }): MediaWireRequestInit;
   parseJson(required: { resp: Response; providerTag: string }): Promise<unknown>;
   /** Bytes of the first `{ data: [{ b64_json | url }] }` entry; a URL is fetched through the host's guarded client. */
   imageBytesFromData(required: { data: unknown; providerTag: string; ctx: MediaRenderContext }): Promise<Buffer>;
@@ -86,9 +95,9 @@ export interface MediaContributionModel extends MediaModel {
 }
 
 /** Everything one vendor brings, registered as one unit. */
-export interface MediaProviderContribution {
+export interface MediaProviderContribution<Adapter = MediaVendorAdapter<never>> {
   readonly provider: MediaProvider;
   readonly models: readonly MediaContributionModel[];
   /** Route key (`image`, `video`, `audio:speech`, ...) to the adapter serving it. */
-  readonly adapters: Readonly<Record<string, MediaVendorAdapter<never>>>;
+  readonly adapters: Readonly<Record<string, Adapter>>;
 }

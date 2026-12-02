@@ -1,14 +1,13 @@
 import { PublishContentPeerTransportError } from '../../../publish/content/peer-transport-error.js';
 import { PublishContentPeerCredentialMissingError, PublishContentPeerNotFoundError, PublishContentPeerSecretStoreUnconfiguredError } from '../../../publish/content/peers.js';
 import { PublishTrustHandshakeError } from '../../../publish/trust/handshake-error.js';
-import { mappedErrorResponse, type MappedErrorClass, type RouteRefusal } from './route-helpers.js';
+import { knownMappedErrorResponse, mapRouteErrors, type mappedErrorResponse, type MappedErrorClass, type RouteRefusal } from './route-helpers.js';
 import type { PeerCallDeps } from "../../../publish/content/peer-transport.js";
 import type { PublishScope } from "../../../publish/content/ui/contract.js";
 import { readOverwriteEntityKeys } from "./import.js";
 import { defineJsonRoute, ok, routeReply, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
-import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-import { authorizePublishContent, routeParam, bodyRecord, type PublishRoutePrincipal } from "./transport-shared.js";
+import { authorizePublishContent, principalOf, routeParam, bodyRecord, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * @file Task 10 of the publish-content (Publish Content) feature — the PULL half of the operator-facing
@@ -26,11 +25,8 @@ import { authorizePublishContent, routeParam, bodyRecord, type PublishRoutePrinc
 
 const PEER_ENTITY_TYPE = "publish-content-peer";
 
-/** The status-and-body pair the host maps one of its typed peer-action errors to. */
-export interface PeerActionRouteRefusal { status: number; body: Record<string, unknown> }
-
 /** The host's typed-error mapping; `undefined` leaves the error to the mount's redacted 500. */
-export type PeerActionRefusalFn = (required: { error: unknown }) => PeerActionRouteRefusal | undefined;
+export type PeerActionRefusalFn = (required: { error: unknown }) => RouteRefusal | undefined;
 
 /** The pull spec's deps. */
 export interface PeerPullRouteDeps {
@@ -38,24 +34,6 @@ export interface PeerPullRouteDeps {
   peerActionRefusal: PeerActionRefusalFn;
   /** Opens the peer's credential, fetches its export and stages it as a local bundle. */
   pullAndStage(required: { peerId: string; principalId: string }): Promise<unknown>;
-}
-
-/** The principal, or a fail-closed wiring error. @complexity O(1). */
-function principalOf({ context }: { context: PublishRoutePrincipal | undefined }, _optional: Record<string, never> = {}): PublishRoutePrincipal {
-  if (!context) throw new Error("publish-content admin route has no authenticated principal");
-  return context;
-}
-
-/** Runs `work`, turning a host-mapped typed error into its refusal; anything else is rethrown. @complexity O(1). */
-async function mapPeerActionErrors<T>({ deps, work }: { deps: Pick<PeerPullRouteDeps, "peerActionRefusal">; work: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof RouteRefusalError) throw error;
-    const refusal = deps.peerActionRefusal({ error });
-    if (refusal) throw new RouteRefusalError(refusal);
-    throw error;
-  }
 }
 
 /** `POST .../peers/:peerId/pull` — stages the peer's export here (201). */
@@ -66,7 +44,7 @@ export const peerPullRoute = defineJsonRoute<{ peerId: string }, unknown, PeerPu
   handle: async ({ input, deps, context, authorize }) => {
     const principal = principalOf({ context });
     await authorizePublishContent({ authorize, permission: "publish_content.apply", entityType: PEER_ENTITY_TYPE });
-    const staged = await mapPeerActionErrors({ deps, work: () => deps.pullAndStage({ peerId: input.peerId, principalId: principal.id }) });
+    const staged = await mapRouteErrors({ classify: (input) => deps.peerActionRefusal(input), work: () => deps.pullAndStage({ peerId: input.peerId, principalId: principal.id }) });
     return ok({ value: staged });
   },
 }, { successStatus: 201 });
@@ -136,8 +114,7 @@ function readScopeFields({ scopeBody }: { scopeBody: Record<string, unknown> }):
   return { scope: { ...(entityTypes === undefined ? {} : { entityTypes }), ...(entityKeys === undefined ? {} : { entityKeys }) } };
 }
 
-const SCOPE_FIELDS = ["entityTypes", "entityKeys"] as const;
-type ScopeInvalidField = "scope" | (typeof SCOPE_FIELDS)[number];
+type ScopeInvalidField = "scope" | "entityTypes" | "entityKeys";
 
 /** The 400 message for a malformed `scope`. @complexity O(1). */
 function scopeErrorMessage(invalidField: ScopeInvalidField): string {
@@ -169,8 +146,7 @@ export const peerPushPlanRoute = defineJsonRoute<{ peerId: string; body: unknown
   parse: raw => ok({ value: { peerId: routeParam({ params: raw.params, name: 'peerId' }), body: raw.body } }),
   handle: async ({ input, deps, context, authorize }) => {
     const principal = principalOf({ context });
-    if (!authorize) throw new Error('publish-content admin route has no authorizer');
-    await authorize({ permission: 'publish_content.apply' });
+    await authorizePublishContent({ authorize, permission: "publish_content.apply" });
     const narrowing = readPushPlanNarrowing({ body: input.body });
     if ('error' in narrowing) return ok({ value: routeReply({ status: 400, body: { error: narrowing.error, code: 'VALIDATION_ERROR' } }) });
     const overwriteEntityKeys = readOverwriteEntityKeys({ overwriteEntityKeys: bodyRecord({ body: input.body }).overwriteEntityKeys });
@@ -189,8 +165,7 @@ export const peerPushConfirmRoute = defineJsonRoute<{ peerId: string; body: unkn
   parse: raw => ok({ value: { peerId: routeParam({ params: raw.params, name: 'peerId' }), body: raw.body } }),
   handle: async ({ input, deps, context, authorize }) => {
     principalOf({ context });
-    if (!authorize) throw new Error('publish-content admin route has no authorizer');
-    await authorize({ permission: 'publish_content.apply' });
+    await authorizePublishContent({ authorize, permission: "publish_content.apply" });
     const { planId, planHash } = bodyRecord({ body: input.body });
     if (typeof planId !== 'string' || typeof planHash !== 'string') return ok({ value: routeReply({ status: 400, body: { error: "'planId' and 'planHash' (strings) are required", code: 'VALIDATION_ERROR' } }) });
     const peer = await deps.openPeer({ peerId: input.peerId });
@@ -207,8 +182,7 @@ export const peerPushExecuteRoute = defineJsonRoute<{ peerId: string; body: unkn
   parse: raw => ok({ value: { peerId: routeParam({ params: raw.params, name: 'peerId' }), body: raw.body } }),
   handle: async ({ input, deps, context, authorize }) => {
     principalOf({ context });
-    if (!authorize) throw new Error('publish-content admin route has no authorizer');
-    await authorize({ permission: 'publish_content.apply' });
+    await authorizePublishContent({ authorize, permission: "publish_content.apply" });
     const body = bodyRecord({ body: input.body });
     const { bundleId, confirmationToken } = body;
     if (typeof bundleId !== 'string' || typeof confirmationToken !== 'string') return ok({ value: routeReply({ status: 400, body: { error: "'bundleId' and 'confirmationToken' (strings) are required", code: 'VALIDATION_ERROR' } }) });
@@ -242,8 +216,7 @@ export function knownPeerActionRefusal({ err }: { err: unknown }, _options: Reco
     // actionable if it reaches them intact.
     return { status: 502, body: { error: err.message, code: err.code } };
   }
-  const match = PEER_ACTION_ERRORS.find(([errorClass]) => err instanceof errorClass);
-  return match ? { status: match[1], body: { error: (err as Error).message, code: match[2] } } : undefined;
+  return knownMappedErrorResponse({ err, table: PEER_ACTION_ERRORS });
 }
 
 /** Returned by {@link acceptOverwriteEntityKeys} when it has already sent a 400 or 403. */
@@ -278,7 +251,8 @@ export function respondWithPeerActionError(required: Omit<Parameters<typeof mapp
   if (known) { required.json(known.body, known.status); return; }
   // The mapper needs the registered template to distinguish preparation from an uncertain send.
   // Concrete request paths and mounted base URLs can contain private IDs and never enter copy.
-  const refusal = mappedErrorResponse({ ...required, table: PEER_ACTION_ERRORS }, optional);
+  const { incident } = required;
+  const refusal = incident(required.err, { operation: required.operation, message: optional.message, method: required.method, route: required.route, discloseDetails: required.discloseDetails });
   required.json(refusal.body, refusal.status);
 }
 
@@ -312,16 +286,17 @@ export function registerPublishContentPeerPushRoutes(required: {
   canPublishToLive: () => boolean; liveSiteRefusal: RouteRefusal; operation: string;
 }, _optional = {}): void {
   const preflight = { readHeaders: [] as const, check: () => required.canPublishToLive() ? undefined : required.liveSiteRefusal };
+  const failure = (facts: Pick<Parameters<typeof respondWithPeerActionError>[0], "err" | "json" | "incident" | "discloseDetails" | "method" | "route">) => respondWithPeerActionError({ ...facts, operation: required.operation });
   required.mount({ spec: peerPushPlanRoute, preflight,
     requestDeps: facts => ({ openPeer: required.openPeer, plan: required.plan, requireOverwriteSession: facts.requireOverwriteSession }),
-    failure: facts => respondWithPeerActionError({ ...facts, operation: required.operation }),
+    failure,
   });
   required.mount({ spec: peerPushConfirmRoute, preflight,
     requestDeps: () => ({ openPeer: required.openPeer, confirm: required.confirm }),
-    failure: facts => respondWithPeerActionError({ ...facts, operation: required.operation }),
+    failure,
   });
   required.mount({ spec: peerPushExecuteRoute, preflight,
     requestDeps: facts => ({ openPeer: required.openPeer, execute: required.execute, requireOverwriteSession: facts.requireOverwriteSession }),
-    failure: facts => respondWithPeerActionError({ ...facts, operation: required.operation }),
+    failure,
   });
 }

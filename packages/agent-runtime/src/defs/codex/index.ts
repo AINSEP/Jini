@@ -408,12 +408,7 @@ export const codexAgentDef = {
     // selected model's advertised levels; argv never silently substitutes another effort.
     reasoningOptions: [
       { id: 'default', label: 'Default' },
-      { id: 'none', label: 'None' },
-      { id: 'minimal', label: 'Minimal' },
-      { id: 'low', label: 'Low' },
-      { id: 'medium', label: 'Medium' },
-      { id: 'high', label: 'High' },
-      { id: 'xhigh', label: 'XHigh' },
+      ...['none', 'minimal', 'low', 'medium', 'high', 'xhigh'].map(id => ({ id, label: codexEffortLabel(id) })),
     ],
     // Replaces the list above whenever the live catalog actually reported per-model levels. See
     // `RuntimeAgentDef.deriveReasoningOptions` for the contract and `unionModelReasoningOptions` for

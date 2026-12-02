@@ -1,8 +1,10 @@
+import type * as CredentialContracts from "@jini-ai/core/contracts/credentials";
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import type { ExportReport } from '../static-export/contracts.js';
 
 /** Folder-relative bytes; the provider applies the destination prefix once. */
 export interface CommitFile { readonly path: string; readonly data: string | Buffer }
+/** A success may name stale paths retained because their current contents could not be verified. */
 export type SourceControlCommitResult =
   | { ok: true; branch: string; branchCreated: boolean; commitSha: string; commitUrl: string; filesChanged: number; filesDeleted: number; divergedPaths?: readonly string[] }
   | { ok: false; code: 'repository-not-found' | 'no-changes' | 'diverged' | 'network-unreachable' | 'provider-error'; message: string };
@@ -25,7 +27,9 @@ export interface SourceControlHostFacts {
   readonly label: string;
   readonly apiOrigin: string;
   readonly maxFileBytes?: number;
+  /** Reserved folders match case-insensitively, including descendants. */
   readonly reservedPaths?: readonly string[];
+  /** Executable workflow folders match exactly from the repository root. */
   readonly workflowPaths?: readonly string[];
 }
 
@@ -39,9 +43,8 @@ export interface SourceControlProviderOperations {
   uploadBackupBlob(required: { target: CredentialedRepositoryTarget; file: { path: string; content: Uint8Array } }): Promise<{ ok: true; blob: UploadedBackupBlob } | ProviderCallFailure>;
   commitBackupTree(required: CommitBackupTreeInput): Promise<CommitFilesResult>;
 }
-export interface RepositoryTarget { readonly owner: string; readonly repo: string }
+export type RepositoryTarget = CredentialContracts.SourceControlRepositoryTarget;
 export type RepositoryTargetValidator = (required: RepositoryTarget) => string | null;
-export type SourceControlProvider = SourceControlProviderOperations & SourceControlHostFacts & { readonly supportsFolder?: boolean; readonly validateTarget?: RepositoryTargetValidator };
 export interface DescribedTransportError { readonly refusal: string | undefined; readonly logDetail: string }
 
 /** Structural guarded HTTP port: the host owns origin/DNS/redirect policy and secret redaction. */

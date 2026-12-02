@@ -3,11 +3,16 @@
 Everything a Jini host needs on both sides of the Model Context Protocol. On the **server** side:
 a generic mechanism for hosting a bounded set of MCP tools and read-only resources over stdio, plus
 the kernel run tools (`start_run`, `get_run`, `cancel_run`, `list_agents`) already defined against
-it, and a bootable `jini-mcp` binary an MCP client can spawn directly. On the **client/config** side:
-a validated `mcp.json` schema with sanitizing read/write, a token
-store with host-owned OAuth orchestration, and installation planning that registers an MCP server into external coding agents. Nothing
-here assumes a product layout — a caller injects the daemon URL, the tool list, and the fetch
-implementation.
+it, and a bootable `jini-mcp` binary an MCP client can spawn directly. Client federation uses
+hosted connection and credential ports; installation planning registers an MCP server into external
+coding agents. Callers inject the daemon URL, tool list, and fetch implementation.
+
+`assembleRunToolHost(input, { componentCatalog: false })` omits `search_components` and
+`describe_component` from both stdio and HTTP MCP surfaces when the daemon has no component
+catalog. Omission of this option preserves the existing tool list. The stdio binary accepts the
+equivalent trusted launch flag `JINI_COMPONENT_CATALOG=0` (disabled) or `1` (enabled); an unset
+flag preserves existing hosts, and any other value rejects startup. The simplified daemon host
+sets this flag from its injected `componentCatalog` port. It never probes routes to infer availability.
 
 ## Install
 
@@ -41,31 +46,25 @@ trusting a model-supplied one. The daemon URL comes from an environment variable
 `resolveDaemonUrl`, with no baked-in default. It is deliberately not re-exported from the barrel, so
 `import '@jini-ai/mcp'` can never start behaving like a spawned server.
 
-**Server configuration** — `McpServerConfig` / `McpConfig` / `McpTransport` / `McpAuthMode` with
-`readMcpConfig`, `writeMcpConfig`, `sanitizeMcpServer`, `sanitizeMcpConfig`,
-`inferMcpAuthModeForUrl`, and `isManagedProjectCwd`. Per-agent config emitters:
-`buildClaudeMcpJson`, `buildAcpMcpServers`, `buildOpenCodeMcpConfigContent`.
-
 **Authentication** — OAuth is supplied by the host through credential and challenge ports.
 The earlier in-package OAuth implementation has been retired. MCP neither imports an OAuth
 engine nor retries a challenged request automatically.
 
-**Token store** — `readTokensFile`, `sanitizeTokensFile`, `getToken`, `setToken`, `clearToken`,
-`readAllTokens`, `isTokenExpired`.
-
 **Installing into external agents** — `AGENT_SLUGS` / `isAgentSlug`, `planAgentInstall({ slug, spec, ctx })`
 returning a discriminated `InstallPlan` (`CliInstallPlan` | `JsonInstallPlan` | `ManualInstallPlan`),
-and `applyJsonInstall` / `removeJsonInstall` to execute the JSON-file variant. Plus
-`buildMcpInstallPayload` for the install-info payload a UI renders.
+and `applyJsonInstall` to merge the JSON-file variant. `installOwnedJsonAgent` applies an owned
+entry with consent, backup, locking, and atomic-write safeguards.
 For an explicit UI check, pass `CHROME_DEVTOOLS_MCP_PRESET` to `planAgentInstall` with `ctx.serverName: "chrome-devtools"`; it pins 1.10.1 and disables usage statistics and CrUX. See the [on-demand recipe](../diagnostics/docs/ui-performance-check.md).
 
-**Client-side runtime helpers** — `extractRelativeRefs`, `isTextualMime`.
+The legacy file-backed settings/token stores, launch snippet builder, bundle scanners, and unused
+JSON removal/verification helpers were retired in [w2-125](../../development/cut-log/w2-125.md).
+Existing user files are left in place; hosts use the hosted store and per-run bridge.
 
 `createFetchMcpHttpExchange({ fetch }, { maxResponseBytes?, strictUtf8? })` from
 `@jini-ai/mcp/federation` optionally caps actual streamed bytes and rejects malformed UTF-8 for
 both JSON and SSE responses. Caps are nonnegative safe integers; overflow throws `RangeError` and
 strict decoding failures throw `TypeError`. Enabling either guard lazily loads the optional
-`@jini-ai/platform` peer, **0.6.15 or later** (the release introducing `readFetchResponseText`); install a
+`@jini-ai/platform` peer, **0.6.15 or later**; install a
 compatible version before opting in. With neither guard enabled, exchanges still use unlimited
 `response.text()` and work without platform installed. Headers, signals, redirect refusal and the
 separate session-level 4 MiB check retain their behavior.
@@ -73,8 +72,7 @@ separate session-level 4 MiB check retain their behavior.
 ## Argument convention (breaking)
 
 Public APIs take a required argument object and, when applicable, an optional settings object.
-For example: `writeMcpConfig({ dataDir, body }, { filesystem })`,
-`buildClaudeMcpJson({ servers }, { tokens })`, and
+For example: `planAgentInstall({ slug, spec, ctx }, { env })` and
 `handleToolCall({ name, tools, ctx }, { rawArgs })`.
 Tool handlers receive `{ args, ctx }`; resource readers receive `{ ctx }`.
 `requireString({ value, name })` returns the validated string, and
@@ -89,8 +87,7 @@ report for source provenance and deferred host rewiring.
 
 Effectful lifecycle methods use empty objects: `handle.run({})`, `session.close({})`,
 `channel.close({})`, `coordinator.reload({})`, `idle.noteActivity({})`, and `idle.dispose({})`.
-SDK callbacks and zero-argument getters retain their ABI. Config sanitization rejects supplied
-invalid transport/authentication modes. A configured but incomplete bundled stdio toolchain refuses
+SDK callbacks and zero-argument getters retain their ABI. A configured but incomplete bundled stdio toolchain refuses
 launch unless the host explicitly sets `{ allowIdentityFallback: true }` in resolver options;
 allowed fallback carries a warning. Both toolchain variables absent selects ordinary identity
 launching. See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/mcp/API.md) for the security and port contracts.
@@ -231,3 +228,43 @@ Permanent deletion always needs a fresh one-call confirmation. Destructive cards
 chat nor always approval; matching remembered grants cannot skip them, and forged remember choices
 are discarded. Write-shaped protected calls also remain unrememberable. The host must keep its
 persisted fingerprint domain stable when adopting federation; changing it invalidates saved grants.
+
+## Inherited MCP delivery preparation
+
+`createInheritedMcpPreparation` from `@jini-ai/mcp` creates the existing
+`@jini-ai/daemon/host` `mcp.prepare` hook for engines declaring
+`externalMcpInjection: 'env-passthrough'`, including Antigravity (`agy`). It extracts
+the reusable registration step from Tovu's `prepareCliLaunch` and reuses
+`installOwnedJsonAgent`; there is no second installer, catalog, or execution gateway.
+
+```ts
+const prepare = createInheritedMcpPreparation({
+  getDef: ({ id }) => agentRuntime.defs.get({ id }),
+  launch: { command: nodeExecutable, args: [jiniMcpServePath] },
+  ctx: { home: hostHome, platform: hostPlatform },
+  files: { fileLock, writer },
+});
+// Supply mcp: { launch, prepare } to createAssistantHost.
+```
+
+The host supplies the runtime lookup, static launch, selected home/platform, file
+lock, and atomic writer. Tests or alternate hosts can inject `install` as the second
+argument. Preparation awaits installation and propagates refusal/failure before
+the existing host starts a run. Temporary-config engines need no persistent setup.
+Inherited delivery requires the host's explicit `allowed` policy. That policy must
+also allow `nativeCapabilities.userMcp` when launching; the executor retains its
+existing consent gate and runtime-owned MCP permission preparation.
+
+The static registration contains command/args only, with the existing optional
+`ELECTRON_RUN_AS_NODE: '1'` switch for Electron hosts. Never include run identity,
+URLs, tokens, or other run environment values in this registration. Existing config
+ownership, first-backup, locking, symlink refusal, and credential checks remain in
+the owned installer. The factory snapshots its launch/context at creation.
+
+For each run the existing executor builds the bridge entry, resolves its run
+credential, and places `JINI_RUN_ID`, `JINI_DAEMON_URL`, `JINI_DAEMON_TOKEN`, and
+catalog availability on the CLI's child environment. Antigravity passes this
+environment to its static stdio MCP child. `assembleRunToolHost` and the run-scoped
+catalog/ToolExecutor own discovery, publication, and calls for that run. The
+operator's HOME and authentication stay in place; no per-run global registry edits
+or credentials are needed. Hosts retain their own UI and server-framework wiring.

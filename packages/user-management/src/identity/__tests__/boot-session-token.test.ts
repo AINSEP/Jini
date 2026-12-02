@@ -32,6 +32,7 @@ test("mints a 256-bit token and redeems it exactly once", () => {
 
   assert.equal(store.redeem({ rawToken: token }), true);
   assert.equal(store.isArmed(), false, "a redeemed token must not stay armed");
+  assert.equal(store.redeem({ rawToken: token }), false, "a redeemed token must not be usable again");
 });
 
 test("a REPLAY of a token that already worked fails", () => {

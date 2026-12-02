@@ -1,3 +1,4 @@
+import { EXT_BY_TRANSFORM_FORMAT } from "../../core/transform-format.js";
 import type { MediaRecord, TransformDefinitionRepoPort } from "../index.js";
 import { getLatestTransformDefinition } from "../transform-registry.js";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "./bootstrap.js";
@@ -11,10 +12,6 @@ import { mediaPublicPath, mediaUrlKey } from "./public-path.js";
  * the two lookups (recorded content types, transform definitions) as ports, so no store is reached
  * from here.
  */
-
-/** Cosmetic only (ADR-027 section 4: never participates in the rendition lookup itself); it
- *  duplicates `seo/media.ts`'s identical local copy rather than sharing it. */
-const EXT_BY_TRANSFORM_FORMAT: Record<string, string> = { jpeg: "jpg", png: "png", webp: "webp", gif: "gif" };
 
 type LatestTransform = Awaited<ReturnType<typeof getLatestTransformDefinition>>;
 

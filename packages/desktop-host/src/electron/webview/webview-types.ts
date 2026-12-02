@@ -27,10 +27,7 @@ export interface WebviewDidNavigateInPageDetail {
 }
 
 /** Narrowed to the two fields a find-in-page caller reads off Electron's own `Result`. */
-export interface WebviewFoundInPageResult {
-  readonly activeMatchOrdinal: number;
-  readonly matches: number;
-}
+export type WebviewFoundInPageResult = import("@jini-ai/core/contracts/find-in-page").FindInPageResult;
 
 /** `found-in-page`'s extra field beyond `Event`. */
 export interface WebviewFoundInPageDetail {

@@ -54,7 +54,7 @@ describe('McpUiHost', () => {
     expect(wrapper.style.colorScheme).toBe('normal');
   });
 
-  it('keeps the fixed initial height when autoResize is off, ignoring the initialHeight override', () => {
+  it('uses the supplied fixed height when autoResize is off', () => {
     const { container } = render(
       <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} autoResize={false} initialHeight={140} />,
     );
@@ -127,3 +127,11 @@ describe('McpUiHost', () => {
     });
   });
 });
+
+  it('uses the supplied initial height before a size report', () => {
+    const { container } = render(
+      <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} initialHeight={140} />,
+    );
+    const wrapper = container.querySelector('[data-mcpui-host]') as HTMLElement;
+    expect(wrapper.style.height).toBe('140px');
+  });

@@ -24,13 +24,9 @@ export function findSealCallsInSource(
   const source = ast.createSourceFile(displayPath, sourceText, ast.ScriptTarget.Latest, true, scriptKind);
   const violations: SealViolation[] = [];
 
-  function lineOf({ pos }: { pos: number }, _optional: Record<string, never> = {}): number {
-    return source.getLineAndCharacterOfPosition(pos).line + 1;
-  }
-
   function visit(node: ts.Node): void {
     if (ast.isCallExpression(node) && ast.isPropertyAccessExpression(node.expression) && node.expression.name.text === "seal") {
-      const violation = checkSealCallArguments({ call: node, source, displayPath, lineOf, ast, isExempt });
+      const violation = checkSealCallArguments({ call: node, source, displayPath, ast, isExempt });
       if (violation) violations.push(violation);
     }
     ast.forEachChild(node, visit);
@@ -38,13 +34,6 @@ export function findSealCallsInSource(
   visit(source);
 
   return violations;
-}
-
-function buildSealViolation(
-  { reason, displayPath, line, text }: { reason: SealViolation["reason"]; displayPath: string; line: number; text: string },
-  _optional: Record<string, never> = {}
-): SealViolation {
-  return { file: displayPath, line, text, reason };
 }
 
 /** Finds the `aad` property among a `.seal()` call's object-literal properties. Returns
@@ -71,7 +60,6 @@ function checkSealCallArguments(
     call,
     source,
     displayPath,
-    lineOf,
     ast,
     isExempt,
   }: {
@@ -80,24 +68,24 @@ function checkSealCallArguments(
     call: ts.CallExpression;
     source: ts.SourceFile;
     displayPath: string;
-    lineOf: ({ pos }: { pos: number }) => number;
   },
   _optional: Record<string, never> = {}
 ): SealViolation | null {
-  const line = lineOf({ pos: call.getStart(source) });
+  const line = source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1;
   const text = call.getText(source).replace(/\s+/g, " ").trim();
 
   if (isExempt({ displayPath, text })) return null;
 
+  const location = { file: displayPath, line, text };
   const first = call.arguments[0];
   if (call.arguments.length !== 1 || first === undefined || !ast.isObjectLiteralExpression(first)) {
-    return buildSealViolation({ reason: "unresolved-argument-shape", displayPath, line, text });
+    return { ...location, reason: "unresolved-argument-shape" };
   }
 
   const aadProp = findAadProperty({ properties: first.properties, ast });
-  if (aadProp === "unresolved") return buildSealViolation({ reason: "unresolved-argument-shape", displayPath, line, text });
-  if (aadProp === null) return buildSealViolation({ reason: "missing-aad", displayPath, line, text });
-  if (isLiterallyUndefined({ prop: aadProp, ast })) return buildSealViolation({ reason: "aad-literally-undefined", displayPath, line, text });
+  if (aadProp === "unresolved") return { ...location, reason: "unresolved-argument-shape" };
+  if (aadProp === null) return { ...location, reason: "missing-aad" };
+  if (isLiterallyUndefined({ prop: aadProp, ast })) return { ...location, reason: "aad-literally-undefined" };
 
   return null; // `aad` present with a real value, or shorthand `{ aad }` — compliant.
 }

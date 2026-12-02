@@ -13,9 +13,6 @@ export interface RouteInternalErrorContext {
   readonly logSource?: string;
 }
 
-/** A host sink for one route's incidents. Hosts apply their own redaction policy here. */
-export type RouteInternalErrorSink<C extends RouteInternalErrorContext = RouteInternalErrorContext & { readonly source: string }> = (context: C) => void;
-
 /**
  * The one incident path for an unexpected failure inside a Jini HTTP route (SEC-005): the host
  * sink gets the real error, the route's own fields (`runId`, ...) and the operation label under a

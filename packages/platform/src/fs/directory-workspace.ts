@@ -13,11 +13,6 @@ import { fallbackIfMissing } from "./errno.js";
 /** Migration id recorded once the old per-app catalogs are merged into the shared registry. */
 const APP_DATA_CATALOG_MIGRATION = "app-data-catalog-v1";
 
-/** An injected reporter replaces the ports' own for every lane of this workspace. */
-function reportingPorts({ ports, report }: { ports: DurableJsonPorts; report: DurableJsonPorts['report'] | undefined }, _optional: Record<string, never> = {}): DurableJsonPorts {
-  return report ? { ...ports, report } : ports;
-}
-
 /** Node assembly only. Policy modules receive explicit filesystem, clock and process ports.
  * Settings live outside the selected home so changing the setting never loses the pointer.
  * Reading a missing home/catalog does not create it. Opt-in registry recovery may prune known
@@ -31,7 +26,7 @@ export function createNodeDirectoryWorkspace(
     registryRecovery?: { fixtureIdPattern: RegExp; temporaryRoots?: readonly string[] };
   }, { env = process.env, cwd = process.cwd(), report, ports = createNodeDurableJsonPorts({}, { report }), canonicalPath = canonicalNodeDirectory, ...directoryOptions }: UserDirectoryOptions & { env?: NodeJS.ProcessEnv; cwd?: string; report?: DurableJsonPorts['report']; ports?: DurableJsonPorts; canonicalPath?: (required: { path: string }) => string } = {},
 ) {
-  const sink = reportingPorts({ ports, report }).report;
+  const sink = report ?? ports.report;
   const fileAt = (filePath: string) => createDurableJsonFile({ ...ports, report: sink, filePath, notices: {
     prefix: "Directory workspace", lockTimeout: ({ lockPath }) => `Timed out waiting for file lock: ${lockPath}`,
   } }, { staleMs: Infinity });
@@ -42,8 +37,8 @@ export function createNodeDirectoryWorkspace(
   const legacyHome = () => canonicalPath({ path: resolveDirectoryHome({ homeDir, defaultFolder, envName, env, setting: env[envName] === undefined ? readSetting(settings) : undefined }, { cwd }) });
   const home = () => config?.read({}).sitesHome ?? legacyHome();
   const fixturePattern = registryRecovery ? new RegExp(registryRecovery.fixtureIdPattern.source, registryRecovery.fixtureIdPattern.flags.replace(/[gy]/g, "")) : undefined;
-  const context = { homeDir, defaultFolder, envName, settingsFile, registryName, runningName, userConfig, registryRecovery,
-    env, cwd, ports: reportingPorts({ ports, report }), canonicalPath, directoryOptions, fileAt, config, settings, home, fixturePattern };
+  const context = { homeDir, defaultFolder, envName, registryName, runningName, userConfig, registryRecovery,
+    env, cwd, ports: report ? { ...ports, report } : ports, canonicalPath, directoryOptions, fileAt, config, settings, home, fixturePattern };
   const atHome = createWorkspaceCatalogReader(context);
   const oldCatalogs = createLegacyWorkspaceCatalogReader(context);
   // One lease adapter for both the app-data and the site-local (legacy) lease locations.
@@ -60,7 +55,7 @@ export function createNodeDirectoryWorkspace(
   };
 }
 
-type WorkspaceContext = Omit<Parameters<typeof createNodeDirectoryWorkspace>[0], "userConfig" | "registryRecovery"> & {
+type WorkspaceContext = Omit<Parameters<typeof createNodeDirectoryWorkspace>[0], "settingsFile" | "userConfig" | "registryRecovery"> & {
   userConfig: Parameters<typeof createNodeDirectoryWorkspace>[0]["userConfig"];
   registryRecovery: Parameters<typeof createNodeDirectoryWorkspace>[0]["registryRecovery"];
   env: NodeJS.ProcessEnv; cwd: string; ports: DurableJsonPorts;
@@ -78,20 +73,18 @@ function readSetting(settings: ReturnType<typeof createDurableJsonFile>): string
 }
 
 function createWorkspaceCatalogReader({ fileAt, config, home, registryName, canonicalPath, registryRecovery, homeDir, fixturePattern, ports }: WorkspaceContext) {
-  const atHome = () => createDirectoryRegistry({ file: fileAt(path.join(config?.appData ?? home(), registryName)), canonicalPath }, registryRecovery ? {
+  return () => createDirectoryRegistry({ file: fileAt(path.join(config?.appData ?? home(), registryName)), canonicalPath }, registryRecovery ? {
     discard: ({ entry }) => {
       const absolute = canonicalPath({ path: entry.path });
       // HOME may itself be under tmp (desktop E2E), and a selected sites home may live there.
       // Neither is pollution, including temporarily unavailable descendants and symlink aliases.
-      const protectedPath = [homeDir, home()].some((root) => {
+      const contains = ({ root }: { root: string }) => {
         const relative = path.relative(canonicalPath({ path: root }), absolute);
         return relative === "" || (!relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative));
-      });
+      };
+      const protectedPath = [homeDir, home()].some((root) => contains({ root }));
       if (protectedPath) return false;
-      const temporary = (registryRecovery.temporaryRoots ?? ["/private/tmp", "/tmp", os.tmpdir()]).some((root) => {
-        const relative = path.relative(canonicalPath({ path: root }), absolute);
-        return relative === "" || (!relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative));
-      });
+      const temporary = (registryRecovery.temporaryRoots ?? ["/private/tmp", "/tmp", os.tmpdir()]).some((root) => contains({ root }));
       if (!temporary && !fixturePattern!.test(entry.id)) return false;
       // A live temp-path folder is a real site. Only ENOENT proves this candidate is stale.
       try { ports.filesystem.statSync(entry.path); return false; }
@@ -99,13 +92,12 @@ function createWorkspaceCatalogReader({ fileAt, config, home, registryName, cano
     },
     reportDiscarded: ({ entries }) => ports.report.error({ message: `Directory workspace: removed ${entries.length} test/temporary catalog entries: ${entries.map((entry) => entry.id).join(", ")}` }),
   } : {});
-  return atHome;
 }
 
 function createLegacyWorkspaceCatalogReader({ directoryOptions, config, userConfig, fileAt, homeDir, defaultFolder, envName, cwd, home, registryName, canonicalPath }: WorkspaceContext) {
   // Read old catalogs without modifying sites. Import only under the settings lane on a mutation;
   // dry-run and startup discovery can inspect the old state without creating app-data files.
-  const oldCatalogs = () => {
+  return () => {
     // An explicit host profile is an isolation boundary. Importing HOME's legacy settings/catalog
     // would silently enroll the owner's sites (and potentially read real app-data) into QA profiles.
     if (directoryOptions.appDataDir !== undefined) return [];
@@ -118,15 +110,19 @@ function createLegacyWorkspaceCatalogReader({ directoryOptions, config, userConf
     const expandedHome = resolveDirectoryHome({ homeDir, defaultFolder, envName, env: {}, setting: oldHome }, { cwd, ...directoryOptions });
     return [...new Set([expandedHome, ...config.legacyHomes({}), home()])].map((root) => createDirectoryRegistry({ file: fileAt(path.join(root, registryName)), canonicalPath }));
   };
-  return oldCatalogs;
+}
+
+/** Lazily read old catalogs only before their marker is committed, under the caller's lock. */
+function importWorkspaceCatalog({ current, oldCatalogs }: { current: DirectoryRegistry; oldCatalogs: ReturnType<typeof createLegacyWorkspaceCatalogReader> }): void {
+  if (current.hasMigration({ migration: APP_DATA_CATALOG_MIGRATION })) return;
+  const previous = oldCatalogs();
+  current.merge({ entries: previous.flatMap((catalog) => catalog.list({})), migrations: previous.flatMap((catalog) => catalog.migrations({})), migration: APP_DATA_CATALOG_MIGRATION });
 }
 
 function createWorkspaceRegistry({ settings, config, canonicalPath }: WorkspaceContext, { atHome, oldCatalogs }: { atHome: ReturnType<typeof createWorkspaceCatalogReader>; oldCatalogs: ReturnType<typeof createLegacyWorkspaceCatalogReader> }) {
   const importOldCatalog = () => {
     const current = atHome();
-    if (!config || current.hasMigration({ migration: APP_DATA_CATALOG_MIGRATION })) return;
-    const previous = oldCatalogs();
-    current.merge({ entries: previous.flatMap((catalog) => catalog.list({})), migrations: previous.flatMap((catalog) => catalog.migrations({})), migration: APP_DATA_CATALOG_MIGRATION });
+    if (config) importWorkspaceCatalog({ current, oldCatalogs });
   };
   const mutate = <T>(operation: () => T): T => settings.withLock({ critical: () => { importOldCatalog(); return operation(); } });
   // Serialize pointer changes with catalog mutations. A caller that obtained a registry before
@@ -216,10 +212,7 @@ function createWorkspaceRelocation({ config, canonicalPath, home, fileAt, ports,
             read: () => state === undefined ? { state: "missing" } : { state: "ok", value: state },
             write: ({ value: next }) => { state = next; }, withLock: ({ critical }) => critical(),
           } });
-          if (!staged.hasMigration({ migration: APP_DATA_CATALOG_MIGRATION })) {
-            const previous = oldCatalogs();
-            staged.merge({ entries: previous.flatMap((catalog) => catalog.list({})), migrations: previous.flatMap((catalog) => catalog.migrations({})), migration: APP_DATA_CATALOG_MIGRATION });
-          }
+          importWorkspaceCatalog({ current: staged, oldCatalogs });
           const existing = staged.list({}).find((row) => row.path === from || row.id === entry.id);
           if (existing && existing.path !== from && existing.path !== to) throw new Error("Site identity is registered at an unrelated path.");
           if (!existing) staged.merge({ entries: [{ ...entry, path: from }] });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callableFromOf, createLabCatalog, isComponentAllowed, isFunctionRegistered } from '../catalog.js';
+import { createLabCatalog } from '../catalog.js';
 import type { Catalog } from '../catalog.js';
 
 /**
@@ -64,7 +64,7 @@ describe('createLabCatalog', () => {
   it('whitelists all 18 real basic-catalog component types', () => {
     const catalog = createLabCatalog({});
     for (const type of ALL_COMPONENT_TYPES) {
-      expect(isComponentAllowed({ catalog, componentType: type }), type).toBe(true);
+      expect(catalog.components.has(type), type).toBe(true);
     }
     expect(catalog.components.size).toBe(18);
   });
@@ -73,21 +73,15 @@ describe('createLabCatalog', () => {
     const catalog = createLabCatalog({});
     // 'Checkbox'/'Textfield' are real casing traps — the spec's names are 'CheckBox'/'TextField'.
     for (const type of ['TotallyMadeUp', 'Checkbox', 'Textfield', 'Div', 'Script', '']) {
-      expect(isComponentAllowed({ catalog, componentType: type }), type).toBe(false);
+      expect(catalog.components.has(type), type).toBe(false);
     }
   });
 
   it('exposes all three callableFrom values across its function set', () => {
     const catalog = createLabCatalog({});
-    expect(callableFromOf({ catalog, functionName: 'adminReset' })).toBe('rendererOnly');
-    expect(callableFromOf({ catalog, functionName: 'logServerEvent' })).toBe('agentOnly');
-    expect(callableFromOf({ catalog, functionName: 'greetUser' })).toBe('rendererOrAgent');
-  });
-
-  it('an unregistered function defaults to rendererOnly per the spec (absent == explicit rendererOnly)', () => {
-    const catalog = createLabCatalog({});
-    expect(isFunctionRegistered({ catalog, functionName: 'nope' })).toBe(false);
-    expect(callableFromOf({ catalog, functionName: 'nope' })).toBe('rendererOnly');
+    expect(catalog.functions.get('adminReset')!.callableFrom).toBe('rendererOnly');
+    expect(catalog.functions.get('logServerEvent')!.callableFrom).toBe('agentOnly');
+    expect(catalog.functions.get('greetUser')!.callableFrom).toBe('rendererOrAgent');
   });
 
   it('produces a fresh, independently-mutable catalog on every call', () => {

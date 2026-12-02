@@ -10,18 +10,11 @@
 /** Loose provider option bag; values need not be JSON-serializable. */
 export type UnknownRecord = Record<string, unknown>;
 
-/**
- * One file to publish, keyed by its deploy-relative path.
- *
- * `sourcePath` is optional provenance the caller may attach (e.g. the path
- * in its own file model) purely for diagnostics/logging — this package
- * never reads it.
- */
+/** One file to publish, keyed by its deploy-relative path. */
 export interface DeployFile {
   file: string;
   data: Buffer | Uint8Array | string;
   contentType?: string;
-  sourcePath?: string;
 }
 
 /**
@@ -99,10 +92,8 @@ export interface DeployPublishResult {
 }
 
 /**
- * The port every deploy provider implements. Bound many-to-one against the
- * `DeployTarget` many-token in `tokens.ts` (`bindMany(DeployTargetToken, ...)`)
- * so any number of hosting targets can register against
- * the same capability without a central union type.
+ * The port every deploy provider implements. The host supplies targets through its
+ * registry, so providers share the same capability without a central union type.
  */
 export interface DeployTarget {
   readonly id: string;

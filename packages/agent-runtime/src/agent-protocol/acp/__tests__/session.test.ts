@@ -1118,7 +1118,7 @@ describe('attachAcpSession', () => {
       // tool-call suppression in the same chunk looks like "artifact text
       // was consumed" and disarmed it). This ordering keeps the DSML
       // suppressor genuinely still armed by the time finishCleanPrompt's
-      // flush() runs, so its `?.strip(...)` call is actually exercised
+      // flush() runs, so its `?.strip({ text: ... })` call is actually exercised
       // rather than short-circuited.
       emitUpdate(child, { sessionUpdate: 'agent_message_chunk', text: 'trailing <tool_c' });
       emitUpdate(child, { sessionUpdate: 'tool_call', toolCallId: 'tc-1', title: 'write x.html', status: 'completed' });

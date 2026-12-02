@@ -131,33 +131,32 @@ function createProviderHostState(required: Parameters<typeof createPluginProvide
 
 type ProviderHostState = ReturnType<typeof createProviderHostState>;
 
-function createProviderReleaser(state: ProviderHostState, timeoutMs: number) {
+function releaserFor({ state, timeoutMs, resource, snapshot, provider }: {
+  state: ProviderHostState; timeoutMs: number;
+  resource: PluginProviderResource; snapshot: PluginContributionsSnapshot; provider: PluginProviderContribution;
+}): () => Promise<void> {
   const { disposers, report } = state;
-  return function releaserFor(input: {
-    resource: PluginProviderResource; snapshot: PluginContributionsSnapshot; provider: PluginProviderContribution;
-  }): () => Promise<void> {
-    let release = disposers.get(input.resource);
-    if (!release) {
-      release = createResourceDisposer({ resource: input.resource, timeoutMs, report: failure => report({
-        ...failure, pluginId: input.snapshot.pluginId, contract: input.provider.contract, id: input.provider.id,
-      }) });
-      disposers.set(input.resource, release);
-    }
-    return release;
-  };
+  let release = disposers.get(resource);
+  if (!release) {
+    release = createResourceDisposer({ resource, timeoutMs, report: failure => report({
+      ...failure, pluginId: snapshot.pluginId, contract: provider.contract, id: provider.id,
+    }) });
+    disposers.set(resource, release);
+  }
+  return release;
 }
 
-function createProviderLease(state: ProviderHostState) {
+function leaseResource({ state, port, release, snapshot }: {
+  state: ProviderHostState; port: unknown; release: () => Promise<void>; snapshot: PluginContributionsSnapshot;
+}): Acquired {
   const { current, acquired, track } = state;
-  return function leaseResource(input: { port: unknown; release: () => Promise<void>; snapshot: PluginContributionsSnapshot }): Acquired {
-    let retired = false;
-    const item: Acquired = { snapshot: input.snapshot, lease: {
-      port: input.port,
-      isCurrent: () => !retired && current(input.snapshot),
-      dispose: () => { retired = true; acquired.delete(item); return track(input.release()); },
-    } };
-    return item;
-  };
+  let retired = false;
+  const item: Acquired = { snapshot, lease: {
+    port,
+    isCurrent: () => !retired && current(snapshot),
+    dispose: () => { retired = true; acquired.delete(item); return track(release()); },
+  } };
+  return item;
 }
 
 function validatePort(input: { port: unknown; contract: PluginProviderContract; snapshot: PluginContributionsSnapshot; provider: PluginProviderContribution }): void {
@@ -169,77 +168,74 @@ function validatePort(input: { port: unknown; contract: PluginProviderContract; 
   }
 }
 
-function createProviderFinder(required: Parameters<typeof createPluginProviderHost>[0]) {
-  return function findProvider(input: { contract: string; id: string }): { snapshot: PluginContributionsSnapshot; provider: PluginProviderContribution } | undefined {
-    for (const snapshot of required.contributions.list({})) {
-      const provider = snapshot.providers?.find(value => value.contract === input.contract && value.id === input.id);
-      if (provider) return { snapshot, provider };
-    }
-    return undefined;
-  };
+function findProvider({ required, input }: {
+  required: Parameters<typeof createPluginProviderHost>[0]; input: { contract: string; id: string };
+}): { snapshot: PluginContributionsSnapshot; provider: PluginProviderContribution } | undefined {
+  for (const snapshot of required.contributions.list({})) {
+    const provider = snapshot.providers?.find(value => value.contract === input.contract && value.id === input.id);
+    if (provider) return { snapshot, provider };
+  }
+  return undefined;
 }
 
-function createProviderAdmission(state: ProviderHostState, releaserFor: ReturnType<typeof createProviderReleaser>, leaseResource: ReturnType<typeof createProviderLease>) {
+/** Admit one factory result; anything not handed out as a lease is released before settling. */
+async function admit({ state, timeoutMs, ...input }: {
+  state: ProviderHostState; timeoutMs: number;
+  resource: PluginProviderResource; contract: PluginProviderContract; snapshot: PluginContributionsSnapshot;
+  provider: PluginProviderContribution; abandoned: () => boolean;
+}): Promise<PluginProviderLease | undefined> {
   const { current, cleanup, acquired, track } = state;
-  /** Admit one factory result; anything not handed out as a lease is released before settling. */
-  return async function admit(input: {
-    resource: PluginProviderResource; contract: PluginProviderContract; snapshot: PluginContributionsSnapshot;
-    provider: PluginProviderContribution; abandoned: () => boolean;
-  }): Promise<PluginProviderLease | undefined> {
-    const { resource, snapshot } = input;
-    if (!resource || typeof resource.dispose !== 'function') throw new PluginProviderError({ message: 'provider factory must return { port, dispose }' });
-    // Cleanup exists before the first port read; the single read is the value validated and leased.
-    const release = releaserFor(input);
-    let item: Acquired;
-    try {
-      const port = resource.port;
-      validatePort({ ...input, port });
-      item = leaseResource({ port, release, snapshot });
-    } catch (error) { await track(release()); throw error; }
-    if (input.abandoned() || !current(snapshot)) { await cleanup(item); return undefined; }
-    acquired.add(item);
-    return item.lease;
-  };
+  const { resource, snapshot } = input;
+  if (!resource || typeof resource.dispose !== 'function') throw new PluginProviderError({ message: 'provider factory must return { port, dispose }' });
+  // Cleanup exists before the first port read; the single read is the value validated and leased.
+  const release = releaserFor({ state, timeoutMs, ...input });
+  let item: Acquired;
+  try {
+    const port = resource.port;
+    validatePort({ ...input, port });
+    item = leaseResource({ state, port, release, snapshot });
+  } catch (error) { await track(release()); throw error; }
+  if (input.abandoned() || !current(snapshot)) { await cleanup(item); return undefined; }
+  acquired.add(item);
+  return item.lease;
 }
 
-function createProviderDeadline(state: ProviderHostState, initializeTimeoutMs: number) {
+/** Settle on the factory, retirement or deadline; admit() still releases late results. */
+function untilRetiredOrDeadline({ state, initializeTimeoutMs, produced, snapshot, abandon }: {
+  state: ProviderHostState; initializeTimeoutMs: number;
+  produced: Promise<PluginProviderLease | undefined>; snapshot: PluginContributionsSnapshot; abandon: () => void;
+}, _optional = {}): Promise<PluginProviderLease | undefined> {
   const { current, wakers } = state;
-  /** Settle on the factory, retirement (undefined) or the deadline; admit() still releases late results. */
-  return function untilRetiredOrDeadline(input: {
-    produced: Promise<PluginProviderLease | undefined>; snapshot: PluginContributionsSnapshot; abandon: () => void;
-  }): Promise<PluginProviderLease | undefined> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let wake!: () => void;
-    const stopped = new Promise<undefined>((resolve, reject) => {
-      wake = () => { if (!current(input.snapshot)) { input.abandon(); resolve(undefined); } };
-      timer = setTimeout(() => {
-        input.abandon();
-        reject(new PluginProviderError({ message: 'provider initialization timed out' }));
-      }, initializeTimeoutMs);
-    });
-    wakers.add(wake);
-    // The factory may already have retired the generation (e.g. a borrowed callback shut the host down).
-    wake();
-    return Promise.race([input.produced, stopped]).finally(() => { wakers.delete(wake); clearTimeout(timer); });
-  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wake!: () => void;
+  const stopped = new Promise<undefined>((resolve, reject) => {
+    wake = () => { if (!current(snapshot)) { abandon(); resolve(undefined); } };
+    timer = setTimeout(() => {
+      abandon();
+      reject(new PluginProviderError({ message: 'provider initialization timed out' }));
+    }, initializeTimeoutMs);
+  });
+  wakers.add(wake);
+  // The factory may already have retired the generation (e.g. a borrowed callback shut the host down).
+  wake();
+  return Promise.race([produced, stopped]).finally(() => { wakers.delete(wake); clearTimeout(timer); });
 }
 
-function createProviderInitializer(state: ProviderHostState, contracts: Map<string, PluginProviderContract>, operations: { findProvider: ReturnType<typeof createProviderFinder>; admit: ReturnType<typeof createProviderAdmission>; untilRetiredOrDeadline: ReturnType<typeof createProviderDeadline> }) {
-  const { findProvider, admit, untilRetiredOrDeadline } = operations;
-  return async function initialize(
-    input: Parameters<PluginProviderHost['initialize']>[0], options: NonNullable<Parameters<PluginProviderHost['initialize']>[1]> = {},
-  ): Promise<PluginProviderLease | undefined> {
-    if (state.lifecycle.closed) throw new PluginProviderError({ message: 'provider host is closed' });
-    const contract = contracts.get(input.contract);
-    if (!contract) throw new PluginProviderError({ message: `unknown provider contract '${input.contract}'` });
-    const selected = findProvider(input);
-    if (!selected) return undefined;
-    const { snapshot, provider } = selected;
-    let abandoned = false;
-    const produced = Promise.resolve(provider.factory(input.input, { ...(contract.context ? { context: contract.context } : {}), ...(options.factoryOptions ?? {}) }))
-      .then(resource => admit({ resource, contract, snapshot, provider, abandoned: () => abandoned }));
-    return untilRetiredOrDeadline({ produced, snapshot, abandon: () => { abandoned = true; } });
-  };
+async function initializeProvider({ state, contracts, required, timeoutMs, initializeTimeoutMs, input }: {
+  state: ProviderHostState; contracts: Map<string, PluginProviderContract>;
+  required: Parameters<typeof createPluginProviderHost>[0]; timeoutMs: number; initializeTimeoutMs: number;
+  input: Parameters<PluginProviderHost['initialize']>[0];
+}, options: NonNullable<Parameters<PluginProviderHost['initialize']>[1]> = {}): Promise<PluginProviderLease | undefined> {
+  if (state.lifecycle.closed) throw new PluginProviderError({ message: 'provider host is closed' });
+  const contract = contracts.get(input.contract);
+  if (!contract) throw new PluginProviderError({ message: `unknown provider contract '${input.contract}'` });
+  const selected = findProvider({ required, input });
+  if (!selected) return undefined;
+  const { snapshot, provider } = selected;
+  let abandoned = false;
+  const produced = Promise.resolve(provider.factory(input.input, { ...(contract.context ? { context: contract.context } : {}), ...(options.factoryOptions ?? {}) }))
+    .then(resource => admit({ state, timeoutMs, resource, contract, snapshot, provider, abandoned: () => abandoned }));
+  return untilRetiredOrDeadline({ state, initializeTimeoutMs, produced, snapshot, abandon: () => { abandoned = true; } });
 }
 
 function createProviderShutdown(state: ProviderHostState): PluginProviderHost['dispose'] {
@@ -277,11 +273,8 @@ export function createPluginProviderHost(required: {
   const initializeTimeoutMs = timeoutOption(optional.initializeTimeoutMs, 10_000, 'initialization');
   const contracts = createProviderContracts(required.contracts);
   const state = createProviderHostState(required, optional);
-  const releaserFor = createProviderReleaser(state, timeoutMs);
-  const leaseResource = createProviderLease(state);
-  const findProvider = createProviderFinder(required);
-  const admit = createProviderAdmission(state, releaserFor, leaseResource);
-  const untilRetiredOrDeadline = createProviderDeadline(state, initializeTimeoutMs);
-  const initialize = createProviderInitializer(state, contracts, { findProvider, admit, untilRetiredOrDeadline });
-  return { initialize, dispose: createProviderShutdown(state) };
+  return {
+    initialize: (input, options = {}) => initializeProvider({ state, contracts, required, timeoutMs, initializeTimeoutMs, input }, options),
+    dispose: createProviderShutdown(state),
+  };
 }

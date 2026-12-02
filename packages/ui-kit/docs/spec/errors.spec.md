@@ -15,10 +15,6 @@ spec_mode: implementation_spec
 | Incompatible contract or unsupported range syntax | KitConfigError from assertKitContract/needs/factories/provider requirement validation |
 | Planned or unknown required component | KitConfigError from needs or provider requirement validation |
 | Override value is neither a function nor a recognized React exotic component | KitConfigError from createKit |
-| Strict kit misses an implemented component | Compile-time error for typed callers; KitConfigError at runtime |
-| useToast without a provider service | KitConfigError |
-| ToastRegion without a supplied or provider service | KitConfigError |
-| push after toast disposal | Error with message `Toast service is disposed` |
 | Default React conformance driver without DOM | Error with message `React conformance requires a DOM environment` |
 | includeBrowser with default React driver | Error with message `Browser cases require a real browser driver` |
 
@@ -38,4 +34,4 @@ No guard mode changes server-side authorization or action-port permissions. Runt
 
 ## Handoff
 
-Inputs: needs.ts, toast.ts, pure confirmation controller, React confirmation hooks/guard/context. Output: actual throw/refusal/diagnostic surface. Risk: host port exceptions outside the facade remain host responsibilities. Next assignee: consumer integration owner.
+Inputs: needs.ts, pure confirmation controller, React confirmation hooks/guard/context. Output: actual throw/refusal/diagnostic surface. Risk: host port exceptions outside the facade remain host responsibilities. Next assignee: consumer integration owner.

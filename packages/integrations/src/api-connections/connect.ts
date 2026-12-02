@@ -27,7 +27,6 @@ export interface ApiConnectionConnectDeps {
   readonly host: ApiConnectionHost;
 }
 
-export type { ApiConnectionConnectStatus } from "@jini-ai/core/contracts/site/integrations-api-connections";
 
 interface ConnectRun {
   readonly signInLink: ApiConnectionSignInLink;

@@ -1,202 +1,146 @@
-/**
- * @file Media dictionary slice — the add-on tables (lightbox/loading audit strings, URL import, upload/import dialog, provenance,
- * trash tab, long-image badge, deep-link not-found, toolbar size select), in every locale. Moved verbatim out of the former
- * single host `media-i18n.ts` (K4i); `create-media-dictionary.ts` merges them over the base slices in the original order.
+/** Supplemental Media translations, grouped by locale.
+ * The eight area groups have disjoint keys and share the same 21 locales; product overlays still apply last.
  */
-export const MEDIA_AUDIT_STRINGS: Record<string, Record<string, string>> = {
-  es: { Close: "Cerrar", "Previous asset": "Recurso anterior", "Next asset": "Recurso siguiente", Media: "Medios", "Loading media…": "Cargando medios…" },
-  id: { Close: "Tutup", "Previous asset": "Aset sebelumnya", "Next asset": "Aset berikutnya", Media: "Media", "Loading media…": "Memuat media…" },
-  de: { Close: "Schließen", "Previous asset": "Vorheriges Medium", "Next asset": "Nächstes Medium", Media: "Medien", "Loading media…": "Medien werden geladen…" },
-  "zh-CN": { Close: "关闭", "Previous asset": "上一个资源", "Next asset": "下一个资源", Media: "媒体", "Loading media…": "正在加载媒体…" },
-  "zh-TW": { Close: "關閉", "Previous asset": "上一個素材", "Next asset": "下一個素材", Media: "媒體", "Loading media…": "正在載入媒體…" },
-  "pt-BR": { Close: "Fechar", "Previous asset": "Recurso anterior", "Next asset": "Próximo recurso", Media: "Mídia", "Loading media…": "Carregando mídia…" },
-  ru: { Close: "Закрыть", "Previous asset": "Предыдущий файл", "Next asset": "Следующий файл", Media: "Медиа", "Loading media…": "Загрузка медиа…" },
-  fa: { Close: "بستن", "Previous asset": "دارایی قبلی", "Next asset": "دارایی بعدی", Media: "رسانه", "Loading media…": "در حال بارگیری رسانه…" },
-  ar: { Close: "إغلاق", "Previous asset": "الأصل السابق", "Next asset": "الأصل التالي", Media: "الوسائط", "Loading media…": "جارٍ تحميل الوسائط…" },
-  ja: { Close: "閉じる", "Previous asset": "前のアセット", "Next asset": "次のアセット", Media: "メディア", "Loading media…": "メディアを読み込んでいます…" },
-  ko: { Close: "닫기", "Previous asset": "이전 자산", "Next asset": "다음 자산", Media: "미디어", "Loading media…": "미디어를 불러오는 중…" },
-  pl: { Close: "Zamknij", "Previous asset": "Poprzedni zasób", "Next asset": "Następny zasób", Media: "Media", "Loading media…": "Ładowanie mediów…" },
-  hu: { Close: "Bezárás", "Previous asset": "Előző elem", "Next asset": "Következő elem", Media: "Média", "Loading media…": "Média betöltése…" },
-  fr: { Close: "Fermer", "Previous asset": "Élément précédent", "Next asset": "Élément suivant", Media: "Médias", "Loading media…": "Chargement des médias…" },
-  uk: { Close: "Закрити", "Previous asset": "Попередній файл", "Next asset": "Наступний файл", Media: "Медіа", "Loading media…": "Завантаження медіа…" },
-  tr: { Close: "Kapat", "Previous asset": "Önceki varlık", "Next asset": "Sonraki varlık", Media: "Medya", "Loading media…": "Medya yükleniyor…" },
-  th: { Close: "ปิด", "Previous asset": "ไฟล์ก่อนหน้า", "Next asset": "ไฟล์ถัดไป", Media: "สื่อ", "Loading media…": "กำลังโหลดสื่อ…" },
-  it: { Close: "Chiudi", "Previous asset": "Risorsa precedente", "Next asset": "Risorsa successiva", Media: "Media", "Loading media…": "Caricamento dei media…" },
-  hi: { Close: "बंद करें", "Previous asset": "पिछली संपत्ति", "Next asset": "अगली संपत्ति", Media: "मीडिया", "Loading media…": "मीडिया लोड हो रहा है…" },
-  ur: { Close: "بند کریں", "Previous asset": "پچھلا اثاثہ", "Next asset": "اگلا اثاثہ", Media: "میڈیا", "Loading media…": "میڈیا لوڈ ہو رہا ہے…" },
-  bn: { Close: "বন্ধ করুন", "Previous asset": "আগের অ্যাসেট", "Next asset": "পরের অ্যাসেট", Media: "মিডিয়া", "Loading media…": "মিডিয়া লোড হচ্ছে…" },
+export const MEDIA_ADDONS_I18N: Record<string, Record<string, string>> = {
+  es: {
+    Close: "Cerrar", "Previous asset": "Recurso anterior", "Next asset": "Recurso siguiente", Media: "Medios", "Loading media…": "Cargando medios…", "Remote image URL": "URL de imagen remota", "Import from URL": "Importar desde URL", "Importing…": "Importando…", "Imported image alt text (optional)": "Texto alternativo de la imagen importada (opcional)", "Could not import media.": "No se pudo importar el archivo.",
+    "Created by": "Creado por", Unknown: "Desconocido", Provider: "Proveedor", Model: "Modelo", "Upload image": "Subir imagen", Import: "Importar", "Enter an https:// image URL.": "Introduce una URL de imagen https://.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Los elementos que se muevan ahora a la papelera se eliminarán permanentemente después de {days} días. Los elementos anteriores conservan la fecha indicada en su fila.", "{days} days left": "Quedan {days} días", "Trash is empty.": "La papelera está vacía.", "Media you trash appears here.": "Los medios que envíes a la papelera aparecerán aquí.", Restore: "Restaurar", "failed to restore": "no se pudo restaurar", "Long image": "Imagen larga",
+    "That media item wasn't found.": "No se encontró ese elemento multimedia.", "Extra large": "Extragrande", "Size": "Tamaño", "Small": "Pequeño", "Medium": "Mediano", "Large": "Grande", "Upload video": "Subir video", "Upload image or video": "Subir imagen o video",
+  },
+  id: {
+    Close: "Tutup", "Previous asset": "Aset sebelumnya", "Next asset": "Aset berikutnya", Media: "Media", "Loading media…": "Memuat media…", "Remote image URL": "URL gambar jarak jauh", "Import from URL": "Impor dari URL", "Importing…": "Mengimpor…", "Imported image alt text (optional)": "Teks alternatif gambar impor (opsional)", "Could not import media.": "Tidak dapat mengimpor media.",
+    "Created by": "Dibuat oleh", Unknown: "Tidak diketahui", Provider: "Penyedia", Model: "Model", "Upload image": "Unggah gambar", Import: "Impor", "Enter an https:// image URL.": "Masukkan URL gambar https://.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Item yang dipindahkan ke Sampah sekarang dihapus permanen setelah {days} hari. Item yang dibuang sebelumnya tetap mengikuti tanggal pada barisnya.", "{days} days left": "{days} hari lagi", "Trash is empty.": "Sampah kosong.", "Media you trash appears here.": "Media yang Anda buang muncul di sini.", Restore: "Pulihkan", "failed to restore": "gagal memulihkan", "Long image": "Gambar panjang",
+    "That media item wasn't found.": "Item media itu tidak ditemukan.", "Extra large": "Ekstra besar", "Size": "Ukuran", "Small": "Kecil", "Medium": "Sedang", "Large": "Besar", "Upload video": "Unggah video", "Upload image or video": "Unggah gambar atau video",
+  },
+  de: {
+    Close: "Schließen", "Previous asset": "Vorheriges Medium", "Next asset": "Nächstes Medium", Media: "Medien", "Loading media…": "Medien werden geladen…", "Remote image URL": "URL des entfernten Bildes", "Import from URL": "Von URL importieren", "Importing…": "Wird importiert…", "Imported image alt text (optional)": "Alt-Text des importierten Bildes (optional)", "Could not import media.": "Medium konnte nicht importiert werden.",
+    "Created by": "Erstellt von", Unknown: "Unbekannt", Provider: "Anbieter", Model: "Modell", "Upload image": "Bild hochladen", Import: "Importieren", "Enter an https:// image URL.": "Gib eine https://-Bild-URL ein.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Jetzt in den Papierkorb verschobene Elemente werden nach {days} Tagen endgültig gelöscht. Für früher gelöschte Elemente gilt weiterhin das Datum in ihrer Zeile.", "{days} days left": "Noch {days} Tage", "Trash is empty.": "Der Papierkorb ist leer.", "Media you trash appears here.": "Medien, die du in den Papierkorb verschiebst, erscheinen hier.", Restore: "Wiederherstellen", "failed to restore": "Wiederherstellen fehlgeschlagen", "Long image": "Langes Bild",
+    "That media item wasn't found.": "Dieses Medium wurde nicht gefunden.", "Extra large": "Extragroß", "Size": "Größe", "Small": "Klein", "Medium": "Mittel", "Large": "Groß", "Upload video": "Video hochladen", "Upload image or video": "Bild oder Video hochladen",
+  },
+  "zh-CN": {
+    Close: "关闭", "Previous asset": "上一个资源", "Next asset": "下一个资源", Media: "媒体", "Loading media…": "正在加载媒体…", "Remote image URL": "远程图片 URL", "Import from URL": "从 URL 导入", "Importing…": "正在导入…", "Imported image alt text (optional)": "导入图片的替代文本（可选）", "Could not import media.": "无法导入媒体。",
+    "Created by": "创建者", Unknown: "未知", Provider: "提供商", Model: "模型", "Upload image": "上传图片", Import: "导入", "Enter an https:// image URL.": "请输入 https:// 图片 URL。",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "现在移到回收站的项目将在 {days} 天后永久删除。之前移入的项目保留其所在行显示的日期。", "{days} days left": "剩余 {days} 天", "Trash is empty.": "回收站为空。", "Media you trash appears here.": "移到回收站的媒体会显示在这里。", Restore: "恢复", "failed to restore": "恢复失败", "Long image": "长图",
+    "That media item wasn't found.": "未找到该媒体项。", "Extra large": "特大", "Size": "大小", "Small": "小", "Medium": "中", "Large": "大", "Upload video": "上传视频", "Upload image or video": "上传图片或视频",
+  },
+  "zh-TW": {
+    Close: "關閉", "Previous asset": "上一個素材", "Next asset": "下一個素材", Media: "媒體", "Loading media…": "正在載入媒體…", "Remote image URL": "遠端圖片 URL", "Import from URL": "從 URL 匯入", "Importing…": "正在匯入…", "Imported image alt text (optional)": "匯入圖片的替代文字（選填）", "Could not import media.": "無法匯入媒體。",
+    "Created by": "建立者", Unknown: "未知", Provider: "供應商", Model: "模型", "Upload image": "上傳圖片", Import: "匯入", "Enter an https:// image URL.": "請輸入 https:// 圖片 URL。",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "現在移到垃圾桶的項目將在 {days} 天後永久刪除。先前移入的項目保留其所在列顯示的日期。", "{days} days left": "剩餘 {days} 天", "Trash is empty.": "垃圾桶是空的。", "Media you trash appears here.": "移到垃圾桶的媒體會顯示在這裡。", Restore: "還原", "failed to restore": "還原失敗", "Long image": "長圖",
+    "That media item wasn't found.": "找不到該媒體項目。", "Extra large": "特大", "Size": "大小", "Small": "小", "Medium": "中", "Large": "大", "Upload video": "上傳影片", "Upload image or video": "上傳圖片或影片",
+  },
+  "pt-BR": {
+    Close: "Fechar", "Previous asset": "Recurso anterior", "Next asset": "Próximo recurso", Media: "Mídia", "Loading media…": "Carregando mídia…", "Remote image URL": "URL da imagem remota", "Import from URL": "Importar da URL", "Importing…": "Importando…", "Imported image alt text (optional)": "Texto alternativo da imagem importada (opcional)", "Could not import media.": "Não foi possível importar a mídia.",
+    "Created by": "Criado por", Unknown: "Desconhecido", Provider: "Provedor", Model: "Modelo", "Upload image": "Enviar imagem", Import: "Importar", "Enter an https:// image URL.": "Insira uma URL de imagem https://.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Os itens movidos agora para a lixeira são excluídos permanentemente após {days} dias. Os itens anteriores mantêm a data indicada em sua linha.", "{days} days left": "Restam {days} dias", "Trash is empty.": "A lixeira está vazia.", "Media you trash appears here.": "As mídias que você enviar para a lixeira aparecem aqui.", Restore: "Restaurar", "failed to restore": "falha ao restaurar", "Long image": "Imagem longa",
+    "That media item wasn't found.": "Esse item de mídia não foi encontrado.", "Extra large": "Extragrande", "Size": "Tamanho", "Small": "Pequeno", "Medium": "Médio", "Large": "Grande", "Upload video": "Enviar vídeo", "Upload image or video": "Enviar imagem ou vídeo",
+  },
+  ru: {
+    Close: "Закрыть", "Previous asset": "Предыдущий файл", "Next asset": "Следующий файл", Media: "Медиа", "Loading media…": "Загрузка медиа…", "Remote image URL": "URL удалённого изображения", "Import from URL": "Импортировать по URL", "Importing…": "Импорт…", "Imported image alt text (optional)": "Альтернативный текст импортированного изображения (необязательно)", "Could not import media.": "Не удалось импортировать медиа.",
+    "Created by": "Создано пользователем", Unknown: "Неизвестно", Provider: "Провайдер", Model: "Модель", "Upload image": "Загрузить изображение", Import: "Импортировать", "Enter an https:// image URL.": "Введите URL изображения с https://.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Элементы, перемещённые в корзину сейчас, удаляются навсегда через {days} дней. Ранее удалённые элементы сохраняют дату, указанную в их строке.", "{days} days left": "Осталось {days} дней", "Trash is empty.": "Корзина пуста.", "Media you trash appears here.": "Медиа, перемещённые в корзину, появятся здесь.", Restore: "Восстановить", "failed to restore": "не удалось восстановить", "Long image": "Длинное изображение",
+    "That media item wasn't found.": "Этот медиафайл не найден.", "Extra large": "Очень большой", "Size": "Размер", "Small": "Малый", "Medium": "Средний", "Large": "Большой", "Upload video": "Загрузить видео", "Upload image or video": "Загрузить изображение или видео",
+  },
+  fa: {
+    Close: "بستن", "Previous asset": "دارایی قبلی", "Next asset": "دارایی بعدی", Media: "رسانه", "Loading media…": "در حال بارگیری رسانه…", "Remote image URL": "نشانی تصویر راه دور", "Import from URL": "وارد کردن از نشانی", "Importing…": "در حال وارد کردن…", "Imported image alt text (optional)": "متن جایگزین تصویر واردشده (اختیاری)", "Could not import media.": "وارد کردن رسانه ممکن نشد.",
+    "Created by": "ایجادشده توسط", Unknown: "نامشخص", Provider: "ارائه‌دهنده", Model: "مدل", "Upload image": "بارگذاری تصویر", Import: "وارد کردن", "Enter an https:// image URL.": "یک نشانی تصویر https:// وارد کنید.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "مواردی که اکنون به سطل زباله منتقل می‌شوند پس از {days} روز برای همیشه حذف می‌شوند. موارد قبلی تاریخ نمایش‌داده‌شده در ردیف خود را حفظ می‌کنند.", "{days} days left": "{days} روز باقی مانده", "Trash is empty.": "سطل زباله خالی است.", "Media you trash appears here.": "رسانه‌هایی که به سطل زباله می‌فرستید اینجا نمایش داده می‌شوند.", Restore: "بازیابی", "failed to restore": "بازیابی ناموفق بود", "Long image": "تصویر بلند",
+    "That media item wasn't found.": "آن مورد رسانه پیدا نشد.", "Extra large": "خیلی بزرگ", "Size": "اندازه", "Small": "کوچک", "Medium": "متوسط", "Large": "بزرگ", "Upload video": "بارگذاری ویدیو", "Upload image or video": "بارگذاری تصویر یا ویدیو",
+  },
+  ar: {
+    Close: "إغلاق", "Previous asset": "الأصل السابق", "Next asset": "الأصل التالي", Media: "الوسائط", "Loading media…": "جارٍ تحميل الوسائط…", "Remote image URL": "رابط الصورة البعيدة", "Import from URL": "استيراد من رابط", "Importing…": "جارٍ الاستيراد…", "Imported image alt text (optional)": "النص البديل للصورة المستوردة (اختياري)", "Could not import media.": "تعذر استيراد الوسائط.",
+    "Created by": "أنشأه", Unknown: "غير معروف", Provider: "المزوّد", Model: "النموذج", "Upload image": "رفع صورة", Import: "استيراد", "Enter an https:// image URL.": "أدخل رابط صورة يبدأ بـ https://.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "تُحذف العناصر المنقولة الآن إلى سلة المهملات نهائيًا بعد {days} يومًا. تحتفظ العناصر السابقة بالتاريخ المعروض في صفها.", "{days} days left": "متبقٍ {days} يومًا", "Trash is empty.": "سلة المهملات فارغة.", "Media you trash appears here.": "تظهر هنا الوسائط التي تنقلها إلى سلة المهملات.", Restore: "استعادة", "failed to restore": "تعذّرت الاستعادة", "Long image": "صورة طويلة",
+    "That media item wasn't found.": "لم يتم العثور على عنصر الوسائط هذا.", "Extra large": "كبير جدًا", "Size": "الحجم", "Small": "صغير", "Medium": "متوسط", "Large": "كبير", "Upload video": "رفع فيديو", "Upload image or video": "رفع صورة أو فيديو",
+  },
+  ja: {
+    Close: "閉じる", "Previous asset": "前のアセット", "Next asset": "次のアセット", Media: "メディア", "Loading media…": "メディアを読み込んでいます…", "Remote image URL": "リモート画像の URL", "Import from URL": "URL からインポート", "Importing…": "インポート中…", "Imported image alt text (optional)": "インポート画像の代替テキスト（任意）", "Could not import media.": "メディアをインポートできませんでした。",
+    "Created by": "作成者", Unknown: "不明", Provider: "プロバイダー", Model: "モデル", "Upload image": "画像をアップロード", Import: "インポート", "Enter an https:// image URL.": "https:// で始まる画像 URL を入力してください。",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "今ゴミ箱に移動した項目は {days} 日後に完全に削除されます。以前に移動した項目には、その行に表示された日付が適用されます。", "{days} days left": "残り {days} 日", "Trash is empty.": "ゴミ箱は空です。", "Media you trash appears here.": "ゴミ箱に移動したメディアはここに表示されます。", Restore: "復元", "failed to restore": "復元できませんでした", "Long image": "縦長の画像",
+    "That media item wasn't found.": "そのメディアは見つかりませんでした。", "Extra large": "特大", "Size": "サイズ", "Small": "小", "Medium": "中", "Large": "大", "Upload video": "動画をアップロード", "Upload image or video": "画像または動画をアップロード",
+  },
+  ko: {
+    Close: "닫기", "Previous asset": "이전 자산", "Next asset": "다음 자산", Media: "미디어", "Loading media…": "미디어를 불러오는 중…", "Remote image URL": "원격 이미지 URL", "Import from URL": "URL에서 가져오기", "Importing…": "가져오는 중…", "Imported image alt text (optional)": "가져온 이미지의 대체 텍스트(선택 사항)", "Could not import media.": "미디어를 가져올 수 없습니다.",
+    "Created by": "생성자", Unknown: "알 수 없음", Provider: "제공업체", Model: "모델", "Upload image": "이미지 업로드", Import: "가져오기", "Enter an https:// image URL.": "https:// 이미지 URL을 입력하세요.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "지금 휴지통으로 옮기는 항목은 {days}일 후 영구 삭제됩니다. 이전에 옮긴 항목은 해당 행에 표시된 날짜가 유지됩니다.", "{days} days left": "{days}일 남음", "Trash is empty.": "휴지통이 비어 있습니다.", "Media you trash appears here.": "휴지통으로 옮긴 미디어가 여기에 표시됩니다.", Restore: "복원", "failed to restore": "복원하지 못했습니다", "Long image": "긴 이미지",
+    "That media item wasn't found.": "해당 미디어 항목을 찾을 수 없습니다.", "Extra large": "매우 크게", "Size": "크기", "Small": "작게", "Medium": "보통", "Large": "크게", "Upload video": "동영상 업로드", "Upload image or video": "이미지 또는 동영상 업로드",
+  },
+  pl: {
+    Close: "Zamknij", "Previous asset": "Poprzedni zasób", "Next asset": "Następny zasób", Media: "Media", "Loading media…": "Ładowanie mediów…", "Remote image URL": "URL obrazu zdalnego", "Import from URL": "Importuj z URL", "Importing…": "Importowanie…", "Imported image alt text (optional)": "Tekst alternatywny importowanego obrazu (opcjonalnie)", "Could not import media.": "Nie udało się zaimportować multimediów.",
+    "Created by": "Utworzone przez", Unknown: "Nieznane", Provider: "Dostawca", Model: "Model", "Upload image": "Prześlij obraz", Import: "Importuj", "Enter an https:// image URL.": "Wpisz adres URL obrazu https://.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Elementy przeniesione teraz do kosza zostaną trwale usunięte po {days} dniach. Wcześniejsze elementy zachowują datę widoczną w ich wierszu.", "{days} days left": "Pozostało {days} dni", "Trash is empty.": "Kosz jest pusty.", "Media you trash appears here.": "Multimedia przeniesione do kosza pojawią się tutaj.", Restore: "Przywróć", "failed to restore": "nie udało się przywrócić", "Long image": "Długi obraz",
+    "That media item wasn't found.": "Nie znaleziono tego elementu multimediów.", "Extra large": "Bardzo duży", "Size": "Rozmiar", "Small": "Mały", "Medium": "Średni", "Large": "Duży", "Upload video": "Prześlij wideo", "Upload image or video": "Prześlij obraz lub wideo",
+  },
+  hu: {
+    Close: "Bezárás", "Previous asset": "Előző elem", "Next asset": "Következő elem", Media: "Média", "Loading media…": "Média betöltése…", "Remote image URL": "Távoli kép URL-címe", "Import from URL": "Importálás URL-ről", "Importing…": "Importálás…", "Imported image alt text (optional)": "Az importált kép helyettesítő szövege (nem kötelező)", "Could not import media.": "A média importálása sikertelen.",
+    "Created by": "Létrehozta", Unknown: "Ismeretlen", Provider: "Szolgáltató", Model: "Modell", "Upload image": "Kép feltöltése", Import: "Importálás", "Enter an https:// image URL.": "Adj meg egy https:// kép URL-t.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "A most kukába helyezett elemek {days} nap után végleg törlődnek. A korábbi elemeknél a sorukban látható dátum marad érvényben.", "{days} days left": "{days} nap van hátra", "Trash is empty.": "A kuka üres.", "Media you trash appears here.": "A kukába helyezett média itt jelenik meg.", Restore: "Visszaállítás", "failed to restore": "a visszaállítás sikertelen", "Long image": "Hosszú kép",
+    "That media item wasn't found.": "Ez a médiaelem nem található.", "Extra large": "Extra nagy", "Size": "Méret", "Small": "Kicsi", "Medium": "Közepes", "Large": "Nagy", "Upload video": "Videó feltöltése", "Upload image or video": "Kép vagy videó feltöltése",
+  },
+  fr: {
+    Close: "Fermer", "Previous asset": "Élément précédent", "Next asset": "Élément suivant", Media: "Médias", "Loading media…": "Chargement des médias…", "Remote image URL": "URL de l’image distante", "Import from URL": "Importer depuis une URL", "Importing…": "Importation…", "Imported image alt text (optional)": "Texte alternatif de l’image importée (facultatif)", "Could not import media.": "Impossible d’importer le média.",
+    "Created by": "Créé par", Unknown: "Inconnu", Provider: "Fournisseur", Model: "Modèle", "Upload image": "Téléverser une image", Import: "Importer", "Enter an https:// image URL.": "Saisissez une URL d’image https://.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Les éléments placés maintenant dans la corbeille sont supprimés définitivement après {days} jours. Les éléments précédents conservent la date indiquée sur leur ligne.", "{days} days left": "Il reste {days} jours", "Trash is empty.": "La corbeille est vide.", "Media you trash appears here.": "Les médias mis à la corbeille apparaissent ici.", Restore: "Restaurer", "failed to restore": "échec de la restauration", "Long image": "Image longue",
+    "That media item wasn't found.": "Ce média est introuvable.", "Extra large": "Très grande", "Size": "Taille", "Small": "Petite", "Medium": "Moyenne", "Large": "Grande", "Upload video": "Téléverser une vidéo", "Upload image or video": "Téléverser une image ou une vidéo",
+  },
+  uk: {
+    Close: "Закрити", "Previous asset": "Попередній файл", "Next asset": "Наступний файл", Media: "Медіа", "Loading media…": "Завантаження медіа…", "Remote image URL": "URL віддаленого зображення", "Import from URL": "Імпортувати за URL", "Importing…": "Імпортування…", "Imported image alt text (optional)": "Альтернативний текст імпортованого зображення (необов’язково)", "Could not import media.": "Не вдалося імпортувати медіа.",
+    "Created by": "Створено користувачем", Unknown: "Невідомо", Provider: "Постачальник", Model: "Модель", "Upload image": "Завантажити зображення", Import: "Імпортувати", "Enter an https:// image URL.": "Введіть URL зображення з https://.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Елементи, переміщені до кошика зараз, видаляються назавжди через {days} днів. Раніше видалені елементи зберігають дату, зазначену в їхньому рядку.", "{days} days left": "Залишилося {days} днів", "Trash is empty.": "Кошик порожній.", "Media you trash appears here.": "Медіа, переміщені в кошик, з’являться тут.", Restore: "Відновити", "failed to restore": "не вдалося відновити", "Long image": "Довге зображення",
+    "That media item wasn't found.": "Цей медіафайл не знайдено.", "Extra large": "Дуже великий", "Size": "Розмір", "Small": "Малий", "Medium": "Середній", "Large": "Великий", "Upload video": "Завантажити відео", "Upload image or video": "Завантажити зображення або відео",
+  },
+  tr: {
+    Close: "Kapat", "Previous asset": "Önceki varlık", "Next asset": "Sonraki varlık", Media: "Medya", "Loading media…": "Medya yükleniyor…", "Remote image URL": "Uzak görsel URL’si", "Import from URL": "URL’den içe aktar", "Importing…": "İçe aktarılıyor…", "Imported image alt text (optional)": "İçe aktarılan görselin alternatif metni (isteğe bağlı)", "Could not import media.": "Medya içe aktarılamadı.",
+    "Created by": "Oluşturan", Unknown: "Bilinmiyor", Provider: "Sağlayıcı", Model: "Model", "Upload image": "Görsel yükle", Import: "İçe aktar", "Enter an https:// image URL.": "Bir https:// görsel URL’si girin.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Şimdi çöpe taşınan öğeler {days} gün sonra kalıcı olarak silinir. Daha önce çöpe atılan öğelerin satırlarında gösterilen tarih korunur.", "{days} days left": "{days} gün kaldı", "Trash is empty.": "Çöp kutusu boş.", "Media you trash appears here.": "Çöpe taşıdığınız medya burada görünür.", Restore: "Geri yükle", "failed to restore": "geri yükleme başarısız oldu", "Long image": "Uzun görsel",
+    "That media item wasn't found.": "Bu medya öğesi bulunamadı.", "Extra large": "Çok büyük", "Size": "Boyut", "Small": "Küçük", "Medium": "Orta", "Large": "Büyük", "Upload video": "Video yükle", "Upload image or video": "Görsel veya video yükle",
+  },
+  th: {
+    Close: "ปิด", "Previous asset": "ไฟล์ก่อนหน้า", "Next asset": "ไฟล์ถัดไป", Media: "สื่อ", "Loading media…": "กำลังโหลดสื่อ…", "Remote image URL": "URL รูปภาพระยะไกล", "Import from URL": "นำเข้าจาก URL", "Importing…": "กำลังนำเข้า…", "Imported image alt text (optional)": "ข้อความแทนรูปภาพที่นำเข้า (ไม่บังคับ)", "Could not import media.": "ไม่สามารถนำเข้าสื่อได้",
+    "Created by": "สร้างโดย", Unknown: "ไม่ทราบ", Provider: "ผู้ให้บริการ", Model: "โมเดล", "Upload image": "อัปโหลดรูปภาพ", Import: "นำเข้า", "Enter an https:// image URL.": "ป้อน URL รูปภาพที่ขึ้นต้นด้วย https://",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "รายการที่ย้ายไปถังขยะตอนนี้จะถูกลบถาวรหลังจาก {days} วัน รายการที่ย้ายก่อนหน้านี้ยังคงใช้วันที่ที่แสดงในแถวของตน", "{days} days left": "เหลือ {days} วัน", "Trash is empty.": "ถังขยะว่างเปล่า", "Media you trash appears here.": "สื่อที่คุณย้ายไปถังขยะจะแสดงที่นี่", Restore: "กู้คืน", "failed to restore": "กู้คืนไม่สำเร็จ", "Long image": "รูปภาพยาว",
+    "That media item wasn't found.": "ไม่พบรายการสื่อนั้น", "Extra large": "ใหญ่พิเศษ", "Size": "ขนาด", "Small": "เล็ก", "Medium": "กลาง", "Large": "ใหญ่", "Upload video": "อัปโหลดวิดีโอ", "Upload image or video": "อัปโหลดรูปภาพหรือวิดีโอ",
+  },
+  it: {
+    Close: "Chiudi", "Previous asset": "Risorsa precedente", "Next asset": "Risorsa successiva", Media: "Media", "Loading media…": "Caricamento dei media…", "Remote image URL": "URL dell’immagine remota", "Import from URL": "Importa da URL", "Importing…": "Importazione…", "Imported image alt text (optional)": "Testo alternativo dell’immagine importata (facoltativo)", "Could not import media.": "Impossibile importare il contenuto multimediale.",
+    "Created by": "Creato da", Unknown: "Sconosciuto", Provider: "Fornitore", Model: "Modello", "Upload image": "Carica immagine", Import: "Importa", "Enter an https:// image URL.": "Inserisci un URL immagine https://.",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Gli elementi spostati ora nel cestino vengono eliminati definitivamente dopo {days} giorni. Quelli precedenti mantengono la data indicata nella loro riga.", "{days} days left": "Restano {days} giorni", "Trash is empty.": "Il cestino è vuoto.", "Media you trash appears here.": "I contenuti multimediali spostati nel cestino appaiono qui.", Restore: "Ripristina", "failed to restore": "impossibile ripristinare", "Long image": "Immagine lunga",
+    "That media item wasn't found.": "Questo elemento multimediale non è stato trovato.", "Extra large": "Molto grande", "Size": "Dimensione", "Small": "Piccola", "Medium": "Media", "Large": "Grande", "Upload video": "Carica video", "Upload image or video": "Carica immagine o video",
+  },
+  hi: {
+    Close: "बंद करें", "Previous asset": "पिछली संपत्ति", "Next asset": "अगली संपत्ति", Media: "मीडिया", "Loading media…": "मीडिया लोड हो रहा है…", "Remote image URL": "दूरस्थ चित्र का URL", "Import from URL": "URL से आयात करें", "Importing…": "आयात हो रहा है…", "Imported image alt text (optional)": "आयातित चित्र का वैकल्पिक टेक्स्ट (वैकल्पिक)", "Could not import media.": "मीडिया आयात नहीं हो सका।",
+    "Created by": "निर्माता", Unknown: "अज्ञात", Provider: "प्रदाता", Model: "मॉडल", "Upload image": "छवि अपलोड करें", Import: "आयात करें", "Enter an https:// image URL.": "https:// वाला चित्र URL दर्ज करें।",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "अब ट्रैश में भेजे गए आइटम {days} दिनों के बाद स्थायी रूप से हटा दिए जाते हैं। पहले भेजे गए आइटम की पंक्ति में दिखाई गई तारीख बनी रहती है।", "{days} days left": "{days} दिन बाकी", "Trash is empty.": "ट्रैश खाली है।", "Media you trash appears here.": "जिस मीडिया को आप ट्रैश में डालते हैं, वह यहाँ दिखता है।", Restore: "पुनर्स्थापित करें", "failed to restore": "पुनर्स्थापित नहीं हो सका", "Long image": "लंबी छवि",
+    "That media item wasn't found.": "वह मीडिया आइटम नहीं मिला।", "Extra large": "बहुत बड़ा", "Size": "आकार", "Small": "छोटा", "Medium": "मध्यम", "Large": "बड़ा", "Upload video": "वीडियो अपलोड करें", "Upload image or video": "छवि या वीडियो अपलोड करें",
+  },
+  ur: {
+    Close: "بند کریں", "Previous asset": "پچھلا اثاثہ", "Next asset": "اگلا اثاثہ", Media: "میڈیا", "Loading media…": "میڈیا لوڈ ہو رہا ہے…", "Remote image URL": "دور دراز تصویر کا URL", "Import from URL": "URL سے درآمد کریں", "Importing…": "درآمد ہو رہا ہے…", "Imported image alt text (optional)": "درآمد شدہ تصویر کا متبادل متن (اختیاری)", "Could not import media.": "میڈیا درآمد نہیں ہو سکا۔",
+    "Created by": "تخلیق کنندہ", Unknown: "نامعلوم", Provider: "فراہم کنندہ", Model: "ماڈل", "Upload image": "تصویر اپ لوڈ کریں", Import: "درآمد کریں", "Enter an https:// image URL.": "https:// والا تصویر URL درج کریں۔",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "اب ردی کی ٹوکری میں بھیجے گئے آئٹمز {days} دن بعد مستقل حذف ہو جاتے ہیں۔ پہلے بھیجے گئے آئٹمز اپنی قطار میں دکھائی گئی تاریخ برقرار رکھتے ہیں۔", "{days} days left": "{days} دن باقی", "Trash is empty.": "ردی کی ٹوکری خالی ہے۔", "Media you trash appears here.": "جو میڈیا آپ ردی کی ٹوکری میں ڈالتے ہیں وہ یہاں دکھائی دیتا ہے۔", Restore: "بحال کریں", "failed to restore": "بحال نہیں ہو سکا", "Long image": "لمبی تصویر",
+    "That media item wasn't found.": "وہ میڈیا آئٹم نہیں ملا۔", "Extra large": "بہت بڑا", "Size": "سائز", "Small": "چھوٹا", "Medium": "درمیانہ", "Large": "بڑا", "Upload video": "ویڈیو اپ لوڈ کریں", "Upload image or video": "تصویر یا ویڈیو اپ لوڈ کریں",
+  },
+  bn: {
+    Close: "বন্ধ করুন", "Previous asset": "আগের অ্যাসেট", "Next asset": "পরের অ্যাসেট", Media: "মিডিয়া", "Loading media…": "মিডিয়া লোড হচ্ছে…", "Remote image URL": "দূরবর্তী ছবির URL", "Import from URL": "URL থেকে আমদানি করুন", "Importing…": "আমদানি হচ্ছে…", "Imported image alt text (optional)": "আমদানি করা ছবির বিকল্প টেক্সট (ঐচ্ছিক)", "Could not import media.": "মিডিয়া আমদানি করা যায়নি।",
+    "Created by": "তৈরি করেছেন", Unknown: "অজানা", Provider: "প্রদানকারী", Model: "মডেল", "Upload image": "ছবি আপলোড করুন", Import: "আমদানি করুন", "Enter an https:// image URL.": "একটি https:// ছবির URL লিখুন।",
+    "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "এখন ট্র্যাশে পাঠানো আইটেম {days} দিন পরে স্থায়ীভাবে মুছে ফেলা হয়। আগে পাঠানো আইটেমের সারিতে দেখানো তারিখ অপরিবর্তিত থাকে।", "{days} days left": "{days} দিন বাকি", "Trash is empty.": "ট্র্যাশ খালি।", "Media you trash appears here.": "আপনি যে মিডিয়া ট্র্যাশে পাঠান তা এখানে দেখা যায়।", Restore: "পুনরুদ্ধার করুন", "failed to restore": "পুনরুদ্ধার করা যায়নি", "Long image": "লম্বা ছবি",
+    "That media item wasn't found.": "সেই মিডিয়া আইটেমটি পাওয়া যায়নি।", "Extra large": "অতি বড়", "Size": "আকার", "Small": "ছোট", "Medium": "মাঝারি", "Large": "বড়", "Upload video": "ভিডিও আপলোড করুন", "Upload image or video": "ছবি বা ভিডিও আপলোড করুন",
+  },
 };
 
-/** URL-import action copy in every supported feature locale. */
-export const MEDIA_IMPORT_STRINGS: Record<string, Record<string, string>> = {
-  es: { "Remote image URL": "URL de imagen remota", "Import from URL": "Importar desde URL", "Importing…": "Importando…", "Imported image alt text (optional)": "Texto alternativo de la imagen importada (opcional)", "Could not import media.": "No se pudo importar el archivo." },
-  id: { "Remote image URL": "URL gambar jarak jauh", "Import from URL": "Impor dari URL", "Importing…": "Mengimpor…", "Imported image alt text (optional)": "Teks alternatif gambar impor (opsional)", "Could not import media.": "Tidak dapat mengimpor media." },
-  de: { "Remote image URL": "URL des entfernten Bildes", "Import from URL": "Von URL importieren", "Importing…": "Wird importiert…", "Imported image alt text (optional)": "Alt-Text des importierten Bildes (optional)", "Could not import media.": "Medium konnte nicht importiert werden." },
-  "zh-CN": { "Remote image URL": "远程图片 URL", "Import from URL": "从 URL 导入", "Importing…": "正在导入…", "Imported image alt text (optional)": "导入图片的替代文本（可选）", "Could not import media.": "无法导入媒体。" },
-  "zh-TW": { "Remote image URL": "遠端圖片 URL", "Import from URL": "從 URL 匯入", "Importing…": "正在匯入…", "Imported image alt text (optional)": "匯入圖片的替代文字（選填）", "Could not import media.": "無法匯入媒體。" },
-  "pt-BR": { "Remote image URL": "URL da imagem remota", "Import from URL": "Importar da URL", "Importing…": "Importando…", "Imported image alt text (optional)": "Texto alternativo da imagem importada (opcional)", "Could not import media.": "Não foi possível importar a mídia." },
-  ru: { "Remote image URL": "URL удалённого изображения", "Import from URL": "Импортировать по URL", "Importing…": "Импорт…", "Imported image alt text (optional)": "Альтернативный текст импортированного изображения (необязательно)", "Could not import media.": "Не удалось импортировать медиа." },
-  fa: { "Remote image URL": "نشانی تصویر راه دور", "Import from URL": "وارد کردن از نشانی", "Importing…": "در حال وارد کردن…", "Imported image alt text (optional)": "متن جایگزین تصویر واردشده (اختیاری)", "Could not import media.": "وارد کردن رسانه ممکن نشد." },
-  ar: { "Remote image URL": "رابط الصورة البعيدة", "Import from URL": "استيراد من رابط", "Importing…": "جارٍ الاستيراد…", "Imported image alt text (optional)": "النص البديل للصورة المستوردة (اختياري)", "Could not import media.": "تعذر استيراد الوسائط." },
-  ja: { "Remote image URL": "リモート画像の URL", "Import from URL": "URL からインポート", "Importing…": "インポート中…", "Imported image alt text (optional)": "インポート画像の代替テキスト（任意）", "Could not import media.": "メディアをインポートできませんでした。" },
-  ko: { "Remote image URL": "원격 이미지 URL", "Import from URL": "URL에서 가져오기", "Importing…": "가져오는 중…", "Imported image alt text (optional)": "가져온 이미지의 대체 텍스트(선택 사항)", "Could not import media.": "미디어를 가져올 수 없습니다." },
-  pl: { "Remote image URL": "URL obrazu zdalnego", "Import from URL": "Importuj z URL", "Importing…": "Importowanie…", "Imported image alt text (optional)": "Tekst alternatywny importowanego obrazu (opcjonalnie)", "Could not import media.": "Nie udało się zaimportować multimediów." },
-  hu: { "Remote image URL": "Távoli kép URL-címe", "Import from URL": "Importálás URL-ről", "Importing…": "Importálás…", "Imported image alt text (optional)": "Az importált kép helyettesítő szövege (nem kötelező)", "Could not import media.": "A média importálása sikertelen." },
-  fr: { "Remote image URL": "URL de l’image distante", "Import from URL": "Importer depuis une URL", "Importing…": "Importation…", "Imported image alt text (optional)": "Texte alternatif de l’image importée (facultatif)", "Could not import media.": "Impossible d’importer le média." },
-  uk: { "Remote image URL": "URL віддаленого зображення", "Import from URL": "Імпортувати за URL", "Importing…": "Імпортування…", "Imported image alt text (optional)": "Альтернативний текст імпортованого зображення (необов’язково)", "Could not import media.": "Не вдалося імпортувати медіа." },
-  tr: { "Remote image URL": "Uzak görsel URL’si", "Import from URL": "URL’den içe aktar", "Importing…": "İçe aktarılıyor…", "Imported image alt text (optional)": "İçe aktarılan görselin alternatif metni (isteğe bağlı)", "Could not import media.": "Medya içe aktarılamadı." },
-  th: { "Remote image URL": "URL รูปภาพระยะไกล", "Import from URL": "นำเข้าจาก URL", "Importing…": "กำลังนำเข้า…", "Imported image alt text (optional)": "ข้อความแทนรูปภาพที่นำเข้า (ไม่บังคับ)", "Could not import media.": "ไม่สามารถนำเข้าสื่อได้" },
-  it: { "Remote image URL": "URL dell’immagine remota", "Import from URL": "Importa da URL", "Importing…": "Importazione…", "Imported image alt text (optional)": "Testo alternativo dell’immagine importata (facoltativo)", "Could not import media.": "Impossibile importare il contenuto multimediale." },
-  hi: { "Remote image URL": "दूरस्थ चित्र का URL", "Import from URL": "URL से आयात करें", "Importing…": "आयात हो रहा है…", "Imported image alt text (optional)": "आयातित चित्र का वैकल्पिक टेक्स्ट (वैकल्पिक)", "Could not import media.": "मीडिया आयात नहीं हो सका।" },
-  ur: { "Remote image URL": "دور دراز تصویر کا URL", "Import from URL": "URL سے درآمد کریں", "Importing…": "درآمد ہو رہا ہے…", "Imported image alt text (optional)": "درآمد شدہ تصویر کا متبادل متن (اختیاری)", "Could not import media.": "میڈیا درآمد نہیں ہو سکا۔" },
-  bn: { "Remote image URL": "দূরবর্তী ছবির URL", "Import from URL": "URL থেকে আমদানি করুন", "Importing…": "আমদানি হচ্ছে…", "Imported image alt text (optional)": "আমদানি করা ছবির বিকল্প টেক্সট (ঐচ্ছিক)", "Could not import media.": "মিডিয়া আমদানি করা যায়নি।" },
-};
-
-/** Upload/import dialog copy (owner item #9, 2026-10-13). */
-export const MEDIA_DIALOG_STRINGS: Record<string, Record<string, string>> = {
-  es: { "Upload image": "Subir imagen", Import: "Importar", "Enter an https:// image URL.": "Introduce una URL de imagen https://." },
-  id: { "Upload image": "Unggah gambar", Import: "Impor", "Enter an https:// image URL.": "Masukkan URL gambar https://." },
-  de: { "Upload image": "Bild hochladen", Import: "Importieren", "Enter an https:// image URL.": "Gib eine https://-Bild-URL ein." },
-  "zh-CN": { "Upload image": "上传图片", Import: "导入", "Enter an https:// image URL.": "请输入 https:// 图片 URL。" },
-  "zh-TW": { "Upload image": "上傳圖片", Import: "匯入", "Enter an https:// image URL.": "請輸入 https:// 圖片 URL。" },
-  "pt-BR": { "Upload image": "Enviar imagem", Import: "Importar", "Enter an https:// image URL.": "Insira uma URL de imagem https://." },
-  ru: { "Upload image": "Загрузить изображение", Import: "Импортировать", "Enter an https:// image URL.": "Введите URL изображения с https://." },
-  fa: { "Upload image": "بارگذاری تصویر", Import: "وارد کردن", "Enter an https:// image URL.": "یک نشانی تصویر https:// وارد کنید." },
-  ar: { "Upload image": "رفع صورة", Import: "استيراد", "Enter an https:// image URL.": "أدخل رابط صورة يبدأ بـ https://." },
-  ja: { "Upload image": "画像をアップロード", Import: "インポート", "Enter an https:// image URL.": "https:// で始まる画像 URL を入力してください。" },
-  ko: { "Upload image": "이미지 업로드", Import: "가져오기", "Enter an https:// image URL.": "https:// 이미지 URL을 입력하세요." },
-  pl: { "Upload image": "Prześlij obraz", Import: "Importuj", "Enter an https:// image URL.": "Wpisz adres URL obrazu https://." },
-  hu: { "Upload image": "Kép feltöltése", Import: "Importálás", "Enter an https:// image URL.": "Adj meg egy https:// kép URL-t." },
-  fr: { "Upload image": "Téléverser une image", Import: "Importer", "Enter an https:// image URL.": "Saisissez une URL d’image https://." },
-  uk: { "Upload image": "Завантажити зображення", Import: "Імпортувати", "Enter an https:// image URL.": "Введіть URL зображення з https://." },
-  tr: { "Upload image": "Görsel yükle", Import: "İçe aktar", "Enter an https:// image URL.": "Bir https:// görsel URL’si girin." },
-  th: { "Upload image": "อัปโหลดรูปภาพ", Import: "นำเข้า", "Enter an https:// image URL.": "ป้อน URL รูปภาพที่ขึ้นต้นด้วย https://" },
-  it: { "Upload image": "Carica immagine", Import: "Importa", "Enter an https:// image URL.": "Inserisci un URL immagine https://." },
-  hi: { "Upload image": "छवि अपलोड करें", Import: "आयात करें", "Enter an https:// image URL.": "https:// वाला चित्र URL दर्ज करें।" },
-  ur: { "Upload image": "تصویر اپ لوڈ کریں", Import: "درآمد کریں", "Enter an https:// image URL.": "https:// والا تصویر URL درج کریں۔" },
-  bn: { "Upload image": "ছবি আপলোড করুন", Import: "আমদানি করুন", "Enter an https:// image URL.": "একটি https:// ছবির URL লিখুন।" },
-};
-
-export const MEDIA_PROVENANCE_STRINGS: Record<string, Record<string, string>> = {
-  es: { "Created by": "Creado por", Unknown: "Desconocido", Provider: "Proveedor", Model: "Modelo" },
-  id: { "Created by": "Dibuat oleh", Unknown: "Tidak diketahui", Provider: "Penyedia", Model: "Model" },
-  de: { "Created by": "Erstellt von", Unknown: "Unbekannt", Provider: "Anbieter", Model: "Modell" },
-  "zh-CN": { "Created by": "创建者", Unknown: "未知", Provider: "提供商", Model: "模型" },
-  "zh-TW": { "Created by": "建立者", Unknown: "未知", Provider: "供應商", Model: "模型" },
-  "pt-BR": { "Created by": "Criado por", Unknown: "Desconhecido", Provider: "Provedor", Model: "Modelo" },
-  ru: { "Created by": "Создано пользователем", Unknown: "Неизвестно", Provider: "Провайдер", Model: "Модель" },
-  fa: { "Created by": "ایجادشده توسط", Unknown: "نامشخص", Provider: "ارائه‌دهنده", Model: "مدل" },
-  ar: { "Created by": "أنشأه", Unknown: "غير معروف", Provider: "المزوّد", Model: "النموذج" },
-  ja: { "Created by": "作成者", Unknown: "不明", Provider: "プロバイダー", Model: "モデル" },
-  ko: { "Created by": "생성자", Unknown: "알 수 없음", Provider: "제공업체", Model: "모델" },
-  pl: { "Created by": "Utworzone przez", Unknown: "Nieznane", Provider: "Dostawca", Model: "Model" },
-  hu: { "Created by": "Létrehozta", Unknown: "Ismeretlen", Provider: "Szolgáltató", Model: "Modell" },
-  fr: { "Created by": "Créé par", Unknown: "Inconnu", Provider: "Fournisseur", Model: "Modèle" },
-  uk: { "Created by": "Створено користувачем", Unknown: "Невідомо", Provider: "Постачальник", Model: "Модель" },
-  tr: { "Created by": "Oluşturan", Unknown: "Bilinmiyor", Provider: "Sağlayıcı", Model: "Model" },
-  th: { "Created by": "สร้างโดย", Unknown: "ไม่ทราบ", Provider: "ผู้ให้บริการ", Model: "โมเดล" },
-  it: { "Created by": "Creato da", Unknown: "Sconosciuto", Provider: "Fornitore", Model: "Modello" },
-  hi: { "Created by": "निर्माता", Unknown: "अज्ञात", Provider: "प्रदाता", Model: "मॉडल" },
-  ur: { "Created by": "تخلیق کنندہ", Unknown: "نامعلوم", Provider: "فراہم کنندہ", Model: "ماڈل" },
-  bn: { "Created by": "তৈরি করেছেন", Unknown: "অজানা", Provider: "প্রদানকারী", Model: "মডেল" },
-};
-
-/** Trash tab empty state (owner, 2026-10-23) and its Restore button. */
-export const MEDIA_TRASH_STRINGS: Record<string, Record<string, string>> = {
-  es: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Los elementos que se muevan ahora a la papelera se eliminarán permanentemente después de {days} días. Los elementos anteriores conservan la fecha indicada en su fila.", "{days} days left": "Quedan {days} días", "Trash is empty.": "La papelera está vacía.", "Media you trash appears here.": "Los medios que envíes a la papelera aparecerán aquí.", Restore: "Restaurar", "failed to restore": "no se pudo restaurar" },
-  id: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Item yang dipindahkan ke Sampah sekarang dihapus permanen setelah {days} hari. Item yang dibuang sebelumnya tetap mengikuti tanggal pada barisnya.", "{days} days left": "{days} hari lagi", "Trash is empty.": "Sampah kosong.", "Media you trash appears here.": "Media yang Anda buang muncul di sini.", Restore: "Pulihkan", "failed to restore": "gagal memulihkan" },
-  de: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Jetzt in den Papierkorb verschobene Elemente werden nach {days} Tagen endgültig gelöscht. Für früher gelöschte Elemente gilt weiterhin das Datum in ihrer Zeile.", "{days} days left": "Noch {days} Tage", "Trash is empty.": "Der Papierkorb ist leer.", "Media you trash appears here.": "Medien, die du in den Papierkorb verschiebst, erscheinen hier.", Restore: "Wiederherstellen", "failed to restore": "Wiederherstellen fehlgeschlagen" },
-  "zh-CN": { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "现在移到回收站的项目将在 {days} 天后永久删除。之前移入的项目保留其所在行显示的日期。", "{days} days left": "剩余 {days} 天", "Trash is empty.": "回收站为空。", "Media you trash appears here.": "移到回收站的媒体会显示在这里。", Restore: "恢复", "failed to restore": "恢复失败" },
-  "zh-TW": { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "現在移到垃圾桶的項目將在 {days} 天後永久刪除。先前移入的項目保留其所在列顯示的日期。", "{days} days left": "剩餘 {days} 天", "Trash is empty.": "垃圾桶是空的。", "Media you trash appears here.": "移到垃圾桶的媒體會顯示在這裡。", Restore: "還原", "failed to restore": "還原失敗" },
-  "pt-BR": { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Os itens movidos agora para a lixeira são excluídos permanentemente após {days} dias. Os itens anteriores mantêm a data indicada em sua linha.", "{days} days left": "Restam {days} dias", "Trash is empty.": "A lixeira está vazia.", "Media you trash appears here.": "As mídias que você enviar para a lixeira aparecem aqui.", Restore: "Restaurar", "failed to restore": "falha ao restaurar" },
-  ru: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Элементы, перемещённые в корзину сейчас, удаляются навсегда через {days} дней. Ранее удалённые элементы сохраняют дату, указанную в их строке.", "{days} days left": "Осталось {days} дней", "Trash is empty.": "Корзина пуста.", "Media you trash appears here.": "Медиа, перемещённые в корзину, появятся здесь.", Restore: "Восстановить", "failed to restore": "не удалось восстановить" },
-  fa: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "مواردی که اکنون به سطل زباله منتقل می‌شوند پس از {days} روز برای همیشه حذف می‌شوند. موارد قبلی تاریخ نمایش‌داده‌شده در ردیف خود را حفظ می‌کنند.", "{days} days left": "{days} روز باقی مانده", "Trash is empty.": "سطل زباله خالی است.", "Media you trash appears here.": "رسانه‌هایی که به سطل زباله می‌فرستید اینجا نمایش داده می‌شوند.", Restore: "بازیابی", "failed to restore": "بازیابی ناموفق بود" },
-  ar: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "تُحذف العناصر المنقولة الآن إلى سلة المهملات نهائيًا بعد {days} يومًا. تحتفظ العناصر السابقة بالتاريخ المعروض في صفها.", "{days} days left": "متبقٍ {days} يومًا", "Trash is empty.": "سلة المهملات فارغة.", "Media you trash appears here.": "تظهر هنا الوسائط التي تنقلها إلى سلة المهملات.", Restore: "استعادة", "failed to restore": "تعذّرت الاستعادة" },
-  ja: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "今ゴミ箱に移動した項目は {days} 日後に完全に削除されます。以前に移動した項目には、その行に表示された日付が適用されます。", "{days} days left": "残り {days} 日", "Trash is empty.": "ゴミ箱は空です。", "Media you trash appears here.": "ゴミ箱に移動したメディアはここに表示されます。", Restore: "復元", "failed to restore": "復元できませんでした" },
-  ko: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "지금 휴지통으로 옮기는 항목은 {days}일 후 영구 삭제됩니다. 이전에 옮긴 항목은 해당 행에 표시된 날짜가 유지됩니다.", "{days} days left": "{days}일 남음", "Trash is empty.": "휴지통이 비어 있습니다.", "Media you trash appears here.": "휴지통으로 옮긴 미디어가 여기에 표시됩니다.", Restore: "복원", "failed to restore": "복원하지 못했습니다" },
-  pl: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Elementy przeniesione teraz do kosza zostaną trwale usunięte po {days} dniach. Wcześniejsze elementy zachowują datę widoczną w ich wierszu.", "{days} days left": "Pozostało {days} dni", "Trash is empty.": "Kosz jest pusty.", "Media you trash appears here.": "Multimedia przeniesione do kosza pojawią się tutaj.", Restore: "Przywróć", "failed to restore": "nie udało się przywrócić" },
-  hu: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "A most kukába helyezett elemek {days} nap után végleg törlődnek. A korábbi elemeknél a sorukban látható dátum marad érvényben.", "{days} days left": "{days} nap van hátra", "Trash is empty.": "A kuka üres.", "Media you trash appears here.": "A kukába helyezett média itt jelenik meg.", Restore: "Visszaállítás", "failed to restore": "a visszaállítás sikertelen" },
-  fr: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Les éléments placés maintenant dans la corbeille sont supprimés définitivement après {days} jours. Les éléments précédents conservent la date indiquée sur leur ligne.", "{days} days left": "Il reste {days} jours", "Trash is empty.": "La corbeille est vide.", "Media you trash appears here.": "Les médias mis à la corbeille apparaissent ici.", Restore: "Restaurer", "failed to restore": "échec de la restauration" },
-  uk: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Елементи, переміщені до кошика зараз, видаляються назавжди через {days} днів. Раніше видалені елементи зберігають дату, зазначену в їхньому рядку.", "{days} days left": "Залишилося {days} днів", "Trash is empty.": "Кошик порожній.", "Media you trash appears here.": "Медіа, переміщені в кошик, з’являться тут.", Restore: "Відновити", "failed to restore": "не вдалося відновити" },
-  tr: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Şimdi çöpe taşınan öğeler {days} gün sonra kalıcı olarak silinir. Daha önce çöpe atılan öğelerin satırlarında gösterilen tarih korunur.", "{days} days left": "{days} gün kaldı", "Trash is empty.": "Çöp kutusu boş.", "Media you trash appears here.": "Çöpe taşıdığınız medya burada görünür.", Restore: "Geri yükle", "failed to restore": "geri yükleme başarısız oldu" },
-  th: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "รายการที่ย้ายไปถังขยะตอนนี้จะถูกลบถาวรหลังจาก {days} วัน รายการที่ย้ายก่อนหน้านี้ยังคงใช้วันที่ที่แสดงในแถวของตน", "{days} days left": "เหลือ {days} วัน", "Trash is empty.": "ถังขยะว่างเปล่า", "Media you trash appears here.": "สื่อที่คุณย้ายไปถังขยะจะแสดงที่นี่", Restore: "กู้คืน", "failed to restore": "กู้คืนไม่สำเร็จ" },
-  it: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "Gli elementi spostati ora nel cestino vengono eliminati definitivamente dopo {days} giorni. Quelli precedenti mantengono la data indicata nella loro riga.", "{days} days left": "Restano {days} giorni", "Trash is empty.": "Il cestino è vuoto.", "Media you trash appears here.": "I contenuti multimediali spostati nel cestino appaiono qui.", Restore: "Ripristina", "failed to restore": "impossibile ripristinare" },
-  hi: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "अब ट्रैश में भेजे गए आइटम {days} दिनों के बाद स्थायी रूप से हटा दिए जाते हैं। पहले भेजे गए आइटम की पंक्ति में दिखाई गई तारीख बनी रहती है।", "{days} days left": "{days} दिन बाकी", "Trash is empty.": "ट्रैश खाली है।", "Media you trash appears here.": "जिस मीडिया को आप ट्रैश में डालते हैं, वह यहाँ दिखता है।", Restore: "पुनर्स्थापित करें", "failed to restore": "पुनर्स्थापित नहीं हो सका" },
-  ur: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "اب ردی کی ٹوکری میں بھیجے گئے آئٹمز {days} دن بعد مستقل حذف ہو جاتے ہیں۔ پہلے بھیجے گئے آئٹمز اپنی قطار میں دکھائی گئی تاریخ برقرار رکھتے ہیں۔", "{days} days left": "{days} دن باقی", "Trash is empty.": "ردی کی ٹوکری خالی ہے۔", "Media you trash appears here.": "جو میڈیا آپ ردی کی ٹوکری میں ڈالتے ہیں وہ یہاں دکھائی دیتا ہے۔", Restore: "بحال کریں", "failed to restore": "بحال نہیں ہو سکا" },
-  bn: { "Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.": "এখন ট্র্যাশে পাঠানো আইটেম {days} দিন পরে স্থায়ীভাবে মুছে ফেলা হয়। আগে পাঠানো আইটেমের সারিতে দেখানো তারিখ অপরিবর্তিত থাকে।", "{days} days left": "{days} দিন বাকি", "Trash is empty.": "ট্র্যাশ খালি।", "Media you trash appears here.": "আপনি যে মিডিয়া ট্র্যাশে পাঠান তা এখানে দেখা যায়।", Restore: "পুনরুদ্ধার করুন", "failed to restore": "পুনরুদ্ধার করা যায়নি" },
-};
-
-/** Grid card badge for an image taller than about 1:3 (owner design, 2026-10-29). */
-export const MEDIA_SHAPE_STRINGS: Record<string, Record<string, string>> = {
-  es: { "Long image": "Imagen larga" },
-  id: { "Long image": "Gambar panjang" },
-  de: { "Long image": "Langes Bild" },
-  "zh-CN": { "Long image": "长图" },
-  "zh-TW": { "Long image": "長圖" },
-  "pt-BR": { "Long image": "Imagem longa" },
-  ru: { "Long image": "Длинное изображение" },
-  fa: { "Long image": "تصویر بلند" },
-  ar: { "Long image": "صورة طويلة" },
-  ja: { "Long image": "縦長の画像" },
-  ko: { "Long image": "긴 이미지" },
-  pl: { "Long image": "Długi obraz" },
-  hu: { "Long image": "Hosszú kép" },
-  fr: { "Long image": "Image longue" },
-  uk: { "Long image": "Довге зображення" },
-  tr: { "Long image": "Uzun görsel" },
-  th: { "Long image": "รูปภาพยาว" },
-  it: { "Long image": "Immagine lunga" },
-  hi: { "Long image": "लंबी छवि" },
-  ur: { "Long image": "لمبی تصویر" },
-  bn: { "Long image": "লম্বা ছবি" },
-};
-
-/** `/admin/media?id=` naming an item the library doesn't hold (use-media-item-link.hooks.ts). */
-export const MEDIA_LINK_STRINGS: Record<string, Record<string, string>> = {
-  es: { "That media item wasn't found.": "No se encontró ese elemento multimedia." },
-  id: { "That media item wasn't found.": "Item media itu tidak ditemukan." },
-  de: { "That media item wasn't found.": "Dieses Medium wurde nicht gefunden." },
-  "zh-CN": { "That media item wasn't found.": "未找到该媒体项。" },
-  "zh-TW": { "That media item wasn't found.": "找不到該媒體項目。" },
-  "pt-BR": { "That media item wasn't found.": "Esse item de mídia não foi encontrado." },
-  ru: { "That media item wasn't found.": "Этот медиафайл не найден." },
-  fa: { "That media item wasn't found.": "آن مورد رسانه پیدا نشد." },
-  ar: { "That media item wasn't found.": "لم يتم العثور على عنصر الوسائط هذا." },
-  ja: { "That media item wasn't found.": "そのメディアは見つかりませんでした。" },
-  ko: { "That media item wasn't found.": "해당 미디어 항목을 찾을 수 없습니다." },
-  pl: { "That media item wasn't found.": "Nie znaleziono tego elementu multimediów." },
-  hu: { "That media item wasn't found.": "Ez a médiaelem nem található." },
-  fr: { "That media item wasn't found.": "Ce média est introuvable." },
-  uk: { "That media item wasn't found.": "Цей медіафайл не знайдено." },
-  tr: { "That media item wasn't found.": "Bu medya öğesi bulunamadı." },
-  th: { "That media item wasn't found.": "ไม่พบรายการสื่อนั้น" },
-  it: { "That media item wasn't found.": "Questo elemento multimediale non è stato trovato." },
-  hi: { "That media item wasn't found.": "वह मीडिया आइटम नहीं मिला।" },
-  ur: { "That media item wasn't found.": "وہ میڈیا آئٹم نہیں ملا۔" },
-  bn: { "That media item wasn't found.": "সেই মিডিয়া আইটেমটি পাওয়া যায়নি।" },
-};
-
-/** Toolbar copy (owner, 2026-11-01): tab-aware upload label and the grid Size select. */
-export const MEDIA_TOOLBAR_STRINGS: Record<string, Record<string, string>> = {
-  es: { "Extra large": "Extragrande", "Size": "Tamaño", "Small": "Pequeño", "Medium": "Mediano", "Large": "Grande", "Upload video": "Subir video", "Upload image or video": "Subir imagen o video" },
-  id: { "Extra large": "Ekstra besar", "Size": "Ukuran", "Small": "Kecil", "Medium": "Sedang", "Large": "Besar", "Upload video": "Unggah video", "Upload image or video": "Unggah gambar atau video" },
-  de: { "Extra large": "Extragroß", "Size": "Größe", "Small": "Klein", "Medium": "Mittel", "Large": "Groß", "Upload video": "Video hochladen", "Upload image or video": "Bild oder Video hochladen" },
-  "zh-CN": { "Extra large": "特大", "Size": "大小", "Small": "小", "Medium": "中", "Large": "大", "Upload video": "上传视频", "Upload image or video": "上传图片或视频" },
-  "zh-TW": { "Extra large": "特大", "Size": "大小", "Small": "小", "Medium": "中", "Large": "大", "Upload video": "上傳影片", "Upload image or video": "上傳圖片或影片" },
-  "pt-BR": { "Extra large": "Extragrande", "Size": "Tamanho", "Small": "Pequeno", "Medium": "Médio", "Large": "Grande", "Upload video": "Enviar vídeo", "Upload image or video": "Enviar imagem ou vídeo" },
-  ru: { "Extra large": "Очень большой", "Size": "Размер", "Small": "Малый", "Medium": "Средний", "Large": "Большой", "Upload video": "Загрузить видео", "Upload image or video": "Загрузить изображение или видео" },
-  fa: { "Extra large": "خیلی بزرگ", "Size": "اندازه", "Small": "کوچک", "Medium": "متوسط", "Large": "بزرگ", "Upload video": "بارگذاری ویدیو", "Upload image or video": "بارگذاری تصویر یا ویدیو" },
-  ar: { "Extra large": "كبير جدًا", "Size": "الحجم", "Small": "صغير", "Medium": "متوسط", "Large": "كبير", "Upload video": "رفع فيديو", "Upload image or video": "رفع صورة أو فيديو" },
-  ja: { "Extra large": "特大", "Size": "サイズ", "Small": "小", "Medium": "中", "Large": "大", "Upload video": "動画をアップロード", "Upload image or video": "画像または動画をアップロード" },
-  ko: { "Extra large": "매우 크게", "Size": "크기", "Small": "작게", "Medium": "보통", "Large": "크게", "Upload video": "동영상 업로드", "Upload image or video": "이미지 또는 동영상 업로드" },
-  pl: { "Extra large": "Bardzo duży", "Size": "Rozmiar", "Small": "Mały", "Medium": "Średni", "Large": "Duży", "Upload video": "Prześlij wideo", "Upload image or video": "Prześlij obraz lub wideo" },
-  hu: { "Extra large": "Extra nagy", "Size": "Méret", "Small": "Kicsi", "Medium": "Közepes", "Large": "Nagy", "Upload video": "Videó feltöltése", "Upload image or video": "Kép vagy videó feltöltése" },
-  fr: { "Extra large": "Très grande", "Size": "Taille", "Small": "Petite", "Medium": "Moyenne", "Large": "Grande", "Upload video": "Téléverser une vidéo", "Upload image or video": "Téléverser une image ou une vidéo" },
-  uk: { "Extra large": "Дуже великий", "Size": "Розмір", "Small": "Малий", "Medium": "Середній", "Large": "Великий", "Upload video": "Завантажити відео", "Upload image or video": "Завантажити зображення або відео" },
-  tr: { "Extra large": "Çok büyük", "Size": "Boyut", "Small": "Küçük", "Medium": "Orta", "Large": "Büyük", "Upload video": "Video yükle", "Upload image or video": "Görsel veya video yükle" },
-  th: { "Extra large": "ใหญ่พิเศษ", "Size": "ขนาด", "Small": "เล็ก", "Medium": "กลาง", "Large": "ใหญ่", "Upload video": "อัปโหลดวิดีโอ", "Upload image or video": "อัปโหลดรูปภาพหรือวิดีโอ" },
-  it: { "Extra large": "Molto grande", "Size": "Dimensione", "Small": "Piccola", "Medium": "Media", "Large": "Grande", "Upload video": "Carica video", "Upload image or video": "Carica immagine o video" },
-  hi: { "Extra large": "बहुत बड़ा", "Size": "आकार", "Small": "छोटा", "Medium": "मध्यम", "Large": "बड़ा", "Upload video": "वीडियो अपलोड करें", "Upload image or video": "छवि या वीडियो अपलोड करें" },
-  ur: { "Extra large": "بہت بڑا", "Size": "سائز", "Small": "چھوٹا", "Medium": "درمیانہ", "Large": "بڑا", "Upload video": "ویڈیو اپ لوڈ کریں", "Upload image or video": "تصویر یا ویڈیو اپ لوڈ کریں" },
-  bn: { "Extra large": "অতি বড়", "Size": "আকার", "Small": "ছোট", "Medium": "মাঝারি", "Large": "বড়", "Upload video": "ভিডিও আপলোড করুন", "Upload image or video": "ছবি বা ভিডিও আপলোড করুন" },
-};
+/** Original area slices share the consolidated translations. */
+function addonSlice({ keys }: { keys: readonly string[] }, _options = {}): Record<string, Record<string, string>> {
+  return Object.fromEntries(Object.entries(MEDIA_ADDONS_I18N).map(([locale, dictionary]) => [
+    locale, Object.fromEntries(keys.flatMap(key => dictionary[key] === undefined ? [] : [[key, dictionary[key]]])),
+  ]));
+}
+export const MEDIA_AUDIT_STRINGS = addonSlice({ keys: ["Close", "Previous asset", "Next asset", "Media", "Loading media…"] });
+export const MEDIA_IMPORT_STRINGS = addonSlice({ keys: ["Remote image URL", "Import from URL", "Importing…", "Imported image alt text (optional)", "Could not import media."] });
+export const MEDIA_DIALOG_STRINGS = addonSlice({ keys: ["Upload image", "Import", "Enter an https:// image URL.", "https"] });
+export const MEDIA_PROVENANCE_STRINGS = addonSlice({ keys: ["Created by", "Unknown", "Provider", "Model"] });
+export const MEDIA_TRASH_STRINGS = addonSlice({ keys: ["Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.", "{days} days left", "Trash is empty.", "Media you trash appears here.", "Restore", "failed to restore"] });
+export const MEDIA_SHAPE_STRINGS = addonSlice({ keys: ["Long image"] });
+export const MEDIA_LINK_STRINGS = addonSlice({ keys: ["That media item wasn't found."] });
+export const MEDIA_TOOLBAR_STRINGS = addonSlice({ keys: ["Extra large", "Size", "Small", "Medium", "Large", "Upload video", "Upload image or video"] });

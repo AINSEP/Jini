@@ -1,6 +1,7 @@
+import type { PushFailure } from "../upload.node.js";
 import type { SiteBackupSources } from "./sources.js";
 import type { CredentialedRepositoryTarget, InspectBackupRepositoryResult, SourceControlProvider } from "../../source-control/site/provider-module.js";
-import type { SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps, Refusal } from "./backup-service.js";
+import type { SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps } from "./backup-service.js";
 
 export const PLAN_TOOL_ID = "site_backup_plan";
 export const SITE_BACKUP_PUSH_TOOL_ID = "site_backup_push";
@@ -34,7 +35,7 @@ const INSPECT_CODES: Record<string, string> = {
 };
 
 /** A provider failure as this tool's `{code, message}`, logging any server-only detail. */
-export function providerRefusal<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, toolId, failure }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; toolId: string; failure: { readonly code: string; readonly message: string; readonly logDetail?: string } }, _optional: Record<string, never> = {}): Refusal {
+export function providerRefusal<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, toolId, failure }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; toolId: string; failure: { readonly code: string; readonly message: string; readonly logDetail?: string } }, _optional: Record<string, never> = {}): PushFailure {
   logFailureDetail({ deps, toolId, failure });
   return { ok: false, code: INSPECT_CODES[failure.code] ?? "PROVIDER_ERROR", message: failure.message };
 }
@@ -42,7 +43,7 @@ export function providerRefusal<TSource extends SiteBackupSources, TContent exte
 export async function inspect<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(
   { deps, provider, toolId, input }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; provider: SourceControlProvider; toolId: string; input: CredentialedRepositoryTarget & { branch?: string; folder: string } },
   _optional: Record<string, never> = {}
-): Promise<Extract<InspectBackupRepositoryResult, { ok: true }> | Refusal> {
+): Promise<Extract<InspectBackupRepositoryResult, { ok: true }> | PushFailure> {
   const result = await provider.inspectBackupRepository(input);
   return result.ok ? result : providerRefusal({ deps, toolId, failure: result });
 }

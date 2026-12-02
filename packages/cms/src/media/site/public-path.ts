@@ -3,6 +3,8 @@ import { isValidMediaSlugFormat } from "../slug.js";
 import type { MediaRepoPort } from "../ports.js";
 import type { MediaCaptionsTrack } from "../types.js";
 
+export { EXT_BY_TRANSFORM_FORMAT } from "../../core/transform-format.js";
+
 // The only caption format the public `<track>` guard accepts (its URL must end in `.vtt`).
 const WEBVTT_CONTENT_TYPE = "text/vtt";
 

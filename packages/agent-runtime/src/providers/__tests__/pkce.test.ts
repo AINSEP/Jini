@@ -1,10 +1,9 @@
+import { randomBytes } from 'node:crypto';
+import { createPkcePair, deriveCodeChallenge, buildOAuthAuthorizationUrl } from '@jini-ai/oauth';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PendingAuthCache,
-  buildAuthorizeUrl,
-  deriveCodeChallenge,
   exchangeCodeForToken,
-  generateCodeVerifier,
   generateState,
   refreshAccessToken,
   type PendingAuthState,
@@ -12,14 +11,14 @@ import {
 
 describe('generateCodeVerifier / deriveCodeChallenge / generateState', () => {
   it('generates a base64url verifier of the expected length with no padding', () => {
-    const verifier = generateCodeVerifier();
+    const verifier = createPkcePair({ randomBytesFn: ({ byteLength }) => randomBytes(byteLength) }, { verifierBytes: 64 }).codeVerifier;
     expect(verifier).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(verifier.length).toBeGreaterThan(40);
   });
 
   it('derives a deterministic S256 challenge for a given verifier', () => {
-    const challenge1 = deriveCodeChallenge({ verifier: 'a'.repeat(43) });
-    const challenge2 = deriveCodeChallenge({ verifier: 'a'.repeat(43) });
+    const challenge1 = deriveCodeChallenge({ codeVerifier: 'a'.repeat(43) });
+    const challenge2 = deriveCodeChallenge({ codeVerifier: 'a'.repeat(43) });
     expect(challenge1).toBe(challenge2);
     expect(challenge1).toMatch(/^[A-Za-z0-9_-]+$/);
   });
@@ -29,7 +28,7 @@ describe('generateCodeVerifier / deriveCodeChallenge / generateState', () => {
   });
 
   it('generates distinct verifiers/states across calls', () => {
-    expect(generateCodeVerifier()).not.toBe(generateCodeVerifier());
+    expect(createPkcePair({ randomBytesFn: ({ byteLength }) => randomBytes(byteLength) }, { verifierBytes: 64 }).codeVerifier).not.toBe(createPkcePair({ randomBytesFn: ({ byteLength }) => randomBytes(byteLength) }, { verifierBytes: 64 }).codeVerifier);
     expect(generateState()).not.toBe(generateState());
   });
 });
@@ -42,7 +41,7 @@ describe('buildAuthorizeUrl', () => {
   };
 
   it('builds a url with the required PKCE params', () => {
-    const url = buildAuthorizeUrl({ authServer, clientId: 'client-1', redirectUri: 'http://127.0.0.1:5555/callback', state: 'state-1', codeChallenge: 'challenge-1' });
+    const url = buildOAuthAuthorizationUrl({ authorizationEndpoint: authServer.authorization_endpoint, clientId: 'client-1', redirectUri: 'http://127.0.0.1:5555/callback', state: 'state-1', codeChallenge: 'challenge-1' });
     const parsed = new URL(url);
     expect(parsed.origin + parsed.pathname).toBe('https://auth.example.com/authorize');
     expect(parsed.searchParams.get('response_type')).toBe('code');
@@ -56,7 +55,7 @@ describe('buildAuthorizeUrl', () => {
   });
 
   it('includes scope and resource when supplied', () => {
-    const url = buildAuthorizeUrl({ authServer, clientId: 'client-1', redirectUri: 'http://127.0.0.1:5555/callback', state: 'state-1', codeChallenge: 'challenge-1' }, { scope: 'a b', resource: 'https://api.example.com' });
+    const url = buildOAuthAuthorizationUrl({ authorizationEndpoint: authServer.authorization_endpoint, clientId: 'client-1', redirectUri: 'http://127.0.0.1:5555/callback', state: 'state-1', codeChallenge: 'challenge-1' }, { scope: 'a b', resource: 'https://api.example.com' });
     const parsed = new URL(url);
     expect(parsed.searchParams.get('scope')).toBe('a b');
     expect(parsed.searchParams.get('resource')).toBe('https://api.example.com');
@@ -182,7 +181,6 @@ describe('exchangeCodeForToken / refreshAccessToken', () => {
 describe('PendingAuthCache', () => {
   const state = (overrides: Partial<PendingAuthState> = {}): PendingAuthState => ({
     serverId: 'p1',
-    authServerIssuer: 'https://auth.example.com',
     tokenEndpoint: 'https://auth.example.com/token',
     clientId: 'client-1',
     redirectUri: 'http://127.0.0.1:5555/callback',
@@ -259,12 +257,12 @@ it('refuses plaintext remote token endpoints before invoking fetch', async () =>
 });
 // PARITY: provider entropy stays at 64 bytes even though the main OAuth API defaults to 32.
 it('retains an 86-character provider verifier', () => {
-    expect(generateCodeVerifier()).toHaveLength(86);
+    expect(createPkcePair({ randomBytesFn: ({ byteLength }) => randomBytes(byteLength) }, { verifierBytes: 64 }).codeVerifier).toHaveLength(86);
 });
 
 // REGRESSION: fails if runtime deriveCodeChallenge returns to the arbitrary-string hash helper.
 it('rejects non-RFC verifier strings rather than silently hashing them', () => {
-    expect(() => deriveCodeChallenge({ verifier: 'short' })).toThrow('PKCE code verifier must be');
+    expect(() => deriveCodeChallenge({ codeVerifier: 'short' })).toThrow('PKCE code verifier must be');
 });
 // PARITY: upstream requires token_type; fractional expiry still survives the shared parser unchanged.
 it('keeps fractional token lifetime in the persisted wire DTO', async () => {

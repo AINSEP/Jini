@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { Translate } from '@jini-ai/core/text';
 import { agentHandle, buildAgentListHandles } from '@jini-ai/core/agent-handles';
-import type { AdminIdentityUser, AdminRole, AdminPolicy } from '../models.js';
+import type { AdminIdentityUser, AdminRole, AdminPolicy } from "@jini-ai/core/contracts/site/user-management-react";
 import { RowMenu, InfoTip } from '../kit.js';
 import { grantOptionLabel, type UserAccountCapabilities } from './rules.js';
 import { UserGrantCells, UserNameCell, UserStatusCell, userRowMenuItemsFor } from './UserRowParts.js';

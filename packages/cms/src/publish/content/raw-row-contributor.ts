@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import { executeCommand } from "../../core/index.js";
 import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { JsonObject } from "@jini-ai/core/primitives";
@@ -87,7 +88,7 @@ function checkShape<P>({ env, entity }: { env: RawRowEnv<P>; entity: PackedEntit
 
 function checkPrimaryKey({ policy, entity, live }: { policy: Policy; entity: PackedEntity; live: readonly RawColumn[] }, _optional = {}): string | null {
   const { table, pk, values } = entity.state as unknown as RawRowSnapshot;
-  if (!recordValue({ value: pk })) return "Choose a row by its complete primary key.";
+  if (!isNonArrayRecord({ value: pk })) return "Choose a row by its complete primary key.";
   const decoded = decodeId({ policy, id: entity.id });
   if (!decoded || decoded.table !== table || JSON.stringify(decoded.pk) !== JSON.stringify(Object.fromEntries(Object.entries(pk).sort(([a], [b]) => a.localeCompare(b))))) return "The raw row's primary key does not match its address.";
   const primary = live.filter((c) => c.pk > 0).map((c) => c.name).sort();
@@ -122,13 +123,12 @@ async function precheckRawRow<P>({ env, entity }: { env: RawRowEnv<P>; entity: P
   return checkContent({ policy: env.cfg.policy, entity });
 }
 
-/** Reads the selected row. Only a typed refusal becomes a reason; any other port failure propagates. */
+/** Reads through the port checked by packRawRows. Only typed refusals become public reasons. */
 async function readSelectedRow(
-  { port, selected }: { port: RawRowPort | undefined; selected: { table: string; pk: Readonly<Record<string, RawValue>> } },
+  { port, selected }: { port: RawRowPort; selected: { table: string; pk: Readonly<Record<string, RawValue>> } },
   _optional = {}
 ): Promise<{ row: RawRowSnapshot | null; readReason: string | null }> {
   try {
-    if (!port) throw new Error("Send by hand has no row reader");
     return { row: await port.read(selected), readReason: null };
   } catch (error) {
     if (!(error instanceof BackstopRefusal)) throw error;
@@ -137,12 +137,12 @@ async function readSelectedRow(
 }
 
 async function packSelectedRow<P>(
-  { env, selected }: { env: RawRowEnv<P>; selected: { table: string; pk: Readonly<Record<string, RawValue>> } },
+  { env, port, selected }: { env: RawRowEnv<P>; port: RawRowPort; selected: { table: string; pk: Readonly<Record<string, RawValue>> } },
   _optional = {}
 ) {
   const id = rawRowId(selected);
   const early = env.cfg.policy.checkRawTable({ table: selected.table, columns: Object.keys(selected.pk) }) ?? blockedTable({ env, table: selected.table });
-  const { row, readReason } = early ? { row: null, readReason: null } : await readSelectedRow({ port: env.port, selected });
+  const { row, readReason } = early ? { row: null, readReason: null } : await readSelectedRow({ port, selected });
   const entity: PackedEntity | null = row ? {
     entityType: "raw-row", id, schemaVersion: 1,
     hashVersion: CONTENT_HASH_VERSION, contentHash: rowHash(row), requiredBlobs: [], state: rowState(row)
@@ -157,7 +157,7 @@ async function* packRawRows<P>({ env }: { env: RawRowEnv<P> }, _optional = {}): 
   const selection = env.deps.backstop?.selection?.rows ?? [];
   if (selection.length > env.cfg.limits.rows) throw new Error(env.cfg.copy.tooManyRows);
   for (const selected of selection) {
-    const { id, entity, reason } = await packSelectedRow({ env, selected });
+    const { id, entity, reason } = await packSelectedRow({ env, port: env.port, selected });
     if (reason) env.skipped.push({ entityType: "raw-row", id, label: id, reason });
     else {
       if (entity) yield entity;
@@ -173,7 +173,8 @@ async function inspectRawRow<P>({ env, id }: { env: RawRowEnv<P>; id: string }, 
   if (!row) return null;
   // Inspect never exposes values; it still refuses private columns and scans live data.
   if (env.cfg.policy.checkRawTable({ table: row.table, columns: row.columns.map((c) => c.name) })) return null;
-  return { hash: rowHash(row), hashVersion: CONTENT_HASH_VERSION, version: rowVersion(row) };
+  const hash = rowHash(row);
+  return { hash, hashVersion: CONTENT_HASH_VERSION, version: Number.parseInt(hash.slice(0, 12), 16) };
 }
 
 /** The command that writes one raw row, with its inverse: a hash-derived version is the OCC seam. */
@@ -243,16 +244,16 @@ async function undoRawRow<P>(
 ): Promise<string | null> {
   const rows = deps.backstop?.rows;
   if (!rows) return "Send by hand is not available on this destination.";
-  const handler = buildRawRowHandler({ cfg, deps });
-  const reason = await handler.precheck({ entity });
-  if (reason) return typeof reason === "string" ? reason : reason.reason;
+  const env: RawRowEnv<P> = { cfg, deps, port: rows, skipped: [] };
+  const reason = await precheckRawRow({ env, entity });
+  if (reason) return reason;
   return rows.transaction({ work: async () => {
-    const live = await handler.inspect({ id: entity.id });
+    const live = await inspectRawRow({ env, id: entity.id });
     if (live?.hash !== afterHash) return `Row '${entity.id}' changed on live after this send; it was left alone.`;
     if (before) {
       const inverse = { ...entity, state: rowState(before), contentHash: rowHash(before) };
-      const denied = await handler.precheck({ entity: inverse });
-      if (denied) return typeof denied === "string" ? denied : denied.reason;
+      const denied = await precheckRawRow({ env, entity: inverse });
+      if (denied) return denied;
       await rows.upsert(before);
     } else {
       const incoming = entity.state as unknown as RawRowSnapshot;
@@ -271,10 +272,6 @@ function blobScalar({ value }: { value: unknown }, _optional = {}): boolean {
 function invalidColumn({ column }: { column: RawColumn | null }, _optional = {}): boolean {
   if (!column || typeof column.name !== "string" || typeof column.type !== "string") return true;
   return !Number.isInteger(column.pk) || !Number.isInteger(column.notnull);
-}
-
-function recordValue({ value }: { value: unknown }, _optional = {}): boolean {
-  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 function checkContent({ policy, entity }: { policy: Policy; entity: PackedEntity }, _optional = {}): string | null {

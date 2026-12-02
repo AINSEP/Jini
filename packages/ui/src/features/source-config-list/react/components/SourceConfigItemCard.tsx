@@ -1,8 +1,7 @@
+import { agentHandleProps, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { useState } from 'react';
 import { useT } from '../../../i18n/index.js';
-import { sourceConfigActionHandle, sourceConfigAgentProps, sourceConfigFieldHandle } from '../../agent-handles.js';
 import {
-  issueForField,
   maskFieldValue,
   sourceDisplayLabel,
   validateSourceDraft,
@@ -12,27 +11,30 @@ import type {
   SourceFieldSpec,
   SourceFieldValues,
   SourceTestResult,
-  SourceTrustSelectorProps,
+  SourceTrustOption,
   SourceUpdateInput,
 } from '../../types.js';
-import { SourceConfigField } from './SourceConfigField.js';
-import { SourceConfigTestControl } from './SourceConfigTestControl.js';
+import { renderSourceConfigDraftFields } from './SourceConfigField.js';
 import { SourceConfigTrustOptions } from './SourceConfigTrustOptions.js';
+import { SourceConfigTestControl } from './SourceConfigTestControl.js';
 import type { SourceConfigListCapabilities } from '../hooks/useSourceConfigList.js';
 
-/** Every item-card prop except the trust selector's pair (see {@link SourceTrustSelectorProps}). */
-export interface SourceConfigItemCardBaseProps<TSource extends SourceConfigItem> {
+/** Inputs and actions for one source card. */
+export interface SourceConfigItemCardProps<TSource extends SourceConfigItem> {
   source: TSource;
   fieldSpecs: readonly SourceFieldSpec[];
+  /** Optional display names for stored trust metadata. */
+  trustOptions?: readonly SourceTrustOption[];
   capabilities: SourceConfigListCapabilities;
   removing: boolean;
-  refreshing: boolean;
-  settingTrust: boolean;
+  refreshing?: boolean;
+  settingTrust?: boolean;
+  onRefresh?: () => void;
+  onTrustChange?: (trust: string) => void;
   testing: boolean;
   /** Set while a `label`/`enabled`/`fields` patch (see `ports.ts`'s `updateSource`) is in flight for this item. */
   updating: boolean;
   testResult?: SourceTestResult;
-  onRefresh: () => void;
   onRemove: () => void;
   onTest: () => void;
   /** Patches this item's `label`/`enabled`/`fields`. Only ever called when `capabilities.canUpdate` is true. */
@@ -53,17 +55,13 @@ export interface SourceConfigItemCardBaseProps<TSource extends SourceConfigItem>
   agentHandle?: string;
 }
 
-/** `onTrustChange` is required only together with `trustOptions` — see {@link SourceTrustSelectorProps}. */
-export type SourceConfigItemCardProps<TSource extends SourceConfigItem> = SourceConfigItemCardBaseProps<TSource> & SourceTrustSelectorProps;
-
 /**
  * One configured source: a collapsed summary row (an always-visible
  * enable/disable toggle when the source declares `enabled` at all, plus
- * label + trust badge/select) that expands to show every field (masked for
- * `password`-kind values) and the per-item refresh/remove/test actions —
+ * label + trust badge) that expands to show every field (masked for
+ * `password`-kind values) and the per-item remove/test/update actions —
  * capability-gated by which optional port methods the host's `capabilities`
- * reports, so a source shape with no trust concept (the origin MCP-server
- * shape) never renders a trust control at all. Ported in spirit from
+ * reports. Ported in spirit from
  * `McpClientSection.tsx`'s expand-to-edit `McpRow` (enable toggle + editable
  * label/fields when expanded) and `PluginsView.tsx`'s `SourcesPanel`
  * marketplace card.
@@ -78,8 +76,7 @@ export type SourceConfigItemCardProps<TSource extends SourceConfigItem> = Source
  * | the card | `mcp-server-1` | `region` |
  * | enable/disable toggle | `mcp-server-1-enabled` | `checkbox` |
  * | expand/collapse summary | `mcp-server-1-expand` | `button` |
- * | trust selector | `mcp-server-1-trust` | `field` |
- * | refresh / remove | `mcp-server-1-refresh` / `-remove` | `button` |
+ * | remove | `mcp-server-1-remove` | `button` |
  * | edit / save / cancel | `mcp-server-1-edit` / `-save` / `-cancel` | `button` |
  * | the label input (editing) | `mcp-server-1-label` | `field` |
  * | one field (editing) | `mcp-server-1-field-<kebab-cased key>` | `field` |
@@ -101,7 +98,7 @@ export function SourceConfigItemCard<TSource extends SourceConfigItem>({ useItem
     <article
       className={`jini-ui-source-config-item-card${expanded ? ' is-expanded' : ''}`}
       data-testid="source-config-item-card"
-      {...sourceConfigAgentProps({ base: agentHandle, role: 'region', label })}
+      {...agentHandleProps({}, { base: agentHandle, role: 'region', label })}
     >
       <div className="jini-ui-source-config-item-card-head">
         <ItemCardEnabledToggle {...props} label={label} />
@@ -116,8 +113,8 @@ export function SourceConfigItemCard<TSource extends SourceConfigItem>({ useItem
 
 type ItemCardPartProps<TSource extends SourceConfigItem> = SourceConfigItemCardProps<TSource> & { label: string };
 
-function isAnyActionPending({ removing, refreshing, settingTrust, updating }: SourceConfigItemCardProps<SourceConfigItem>): boolean {
-  return removing || refreshing || settingTrust || updating;
+function isAnyActionPending({ removing, updating, refreshing = false, settingTrust = false }: SourceConfigItemCardProps<SourceConfigItem>): boolean {
+  return removing || updating || refreshing || settingTrust;
 }
 
 /** Always visible (no expand needed) — but only when the source declares `enabled` at all and the host can update it. */
@@ -132,7 +129,7 @@ function ItemCardEnabledToggle<TSource extends SourceConfigItem>({ source, capab
         checked={source.enabled}
         disabled={updating}
         aria-label={enabledLabel}
-        {...sourceConfigAgentProps({ base: agentHandle, role: 'checkbox', label: enabledLabel, action: 'enabled' })}
+        {...agentHandleProps({}, { base: agentHandle, role: 'checkbox', label: enabledLabel, action: 'enabled' })}
         onChange={(event) => onUpdate({ enabled: event.target.checked })}
       />
     </label>
@@ -154,7 +151,7 @@ function ItemCardSummary<TSource extends SourceConfigItem>({
     <button
       type="button"
       className="jini-source-config-item-card-summary"
-      {...sourceConfigAgentProps({ base: agentHandle,
+      {...agentHandleProps({}, { base: agentHandle,
         role: 'button',
         // Stable ontology, so it must not read "Collapse" once expanded — see `agent-handles.ts`.
         label: t('Show or hide details for {name}', { name: label }),
@@ -169,28 +166,24 @@ function ItemCardSummary<TSource extends SourceConfigItem>({
   );
 }
 
-/** The trust selector (capability- and options-gated), Refresh (capability-gated) and the always-present Remove. */
+/** Available metadata actions and removal share the per-item mutation guard. */
 function ItemCardActions<TSource extends SourceConfigItem>({ useTHook = useT, ...props }: ItemCardPartProps<TSource> & { useTHook?: typeof useT }) {
-  const { capabilities, refreshing, removing, onRefresh, onRemove, agentHandle } = props;
+  const { removing, onRemove, agentHandle, capabilities, refreshing, onRefresh } = props;
   const t = useTHook();
   const anyActionPending = isAnyActionPending(props);
   return (
     <div className="jini-ui-source-config-item-card-actions">
       <ItemCardTrustSelect {...props} />
-      {capabilities.canRefresh ? (
-        <button
-          type="button"
-          {...sourceConfigAgentProps({ base: agentHandle, role: 'button', label: t('Refresh'), action: 'refresh' })}
-          onClick={onRefresh}
-          disabled={anyActionPending}
-        >
+      {capabilities.canRefresh && onRefresh ? (
+        <button type="button" disabled={anyActionPending} onClick={onRefresh}
+          {...agentHandleProps({}, { base: agentHandle, role: 'button', label: t('Refresh'), action: 'refresh' })}>
           {refreshing ? t('Refreshing…') : t('Refresh')}
         </button>
       ) : null}
       <button
         type="button"
         className="jini-source-config-item-card-remove"
-        {...sourceConfigAgentProps({ base: agentHandle, role: 'button', label: t('Remove'), action: 'remove' })}
+        {...agentHandleProps({}, { base: agentHandle, role: 'button', label: t('Remove'), action: 'remove' })}
         onClick={onRemove}
         disabled={anyActionPending}
       >
@@ -202,9 +195,7 @@ function ItemCardActions<TSource extends SourceConfigItem>({ useTHook = useT, ..
 
 function ItemCardTrustSelect<TSource extends SourceConfigItem>({ useTHook = useT, ...props }: ItemCardPartProps<TSource> & { useTHook?: typeof useT }) {
   const t = useTHook();
-  // Narrow on `props` itself (not a destructured copy) so the non-empty `trustOptions` check also
-  // proves `onTrustChange` present — the `SourceTrustSelectorProps` union binds the two.
-  if (!props.capabilities.canSetTrust || !props.trustOptions || props.trustOptions.length === 0) return null;
+  if (!props.capabilities.canSetTrust || !props.trustOptions?.length || !props.onTrustChange) return null;
   const { source, trustOptions, settingTrust, onTrustChange, agentHandle, label } = props;
   const trustLabel = t('Trust level for {name}', { name: label });
   return (
@@ -212,7 +203,7 @@ function ItemCardTrustSelect<TSource extends SourceConfigItem>({ useTHook = useT
       value={source.trust ?? ''}
       disabled={settingTrust}
       aria-label={trustLabel}
-      {...sourceConfigAgentProps({ base: agentHandle, role: 'field', label: trustLabel, action: 'trust' })}
+      {...agentHandleProps({}, { base: agentHandle, role: 'field', label: trustLabel, action: 'trust' })}
       onChange={(event) => onTrustChange(event.target.value)}
     >
       <SourceConfigTrustOptions trust={source.trust} trustOptions={trustOptions} />
@@ -262,7 +253,7 @@ function useItemCardEdit<TSource extends SourceConfigItem>({ source, fieldSpecs,
 function ItemCardBody<TSource extends SourceConfigItem>(props: ItemCardPartProps<TSource> & { edit: ItemCardEdit }) {
   const { capabilities, testing, testResult, onTest, agentHandle, edit } = props;
   const testResultProps = testResult ? { result: testResult } : {};
-  const testHandleProps = agentHandle ? { agentHandle: sourceConfigActionHandle({ base: agentHandle, action: 'test' }) } : {};
+  const testHandleProps = agentHandle ? { agentHandle: agentSubHandle({ base: agentHandle, action: 'test' }) } : {};
   return (
     <div className="jini-source-config-item-card-body">
       {capabilities.canUpdate ? <ItemCardEditToggle {...props} edit={edit} /> : null}
@@ -283,38 +274,37 @@ function ItemCardBody<TSource extends SourceConfigItem>(props: ItemCardPartProps
 function ItemCardEditToggle<TSource extends SourceConfigItem>({ useTHook = useT, ...props }: ItemCardPartProps<TSource> & { edit: ItemCardEdit } & { useTHook?: typeof useT }) {
   const { updating, agentHandle, edit } = props;
   const t = useTHook();
-  if (!edit.editing) {
-    return (
-      <div className="jini-source-config-item-card-edit-toggle">
+  return (
+    <div className="jini-source-config-item-card-edit-toggle">
+      {!edit.editing ? (
         <button
           type="button"
-          {...sourceConfigAgentProps({ base: agentHandle, role: 'button', label: t('Edit'), action: 'edit' })}
+          {...agentHandleProps({}, { base: agentHandle, role: 'button', label: t('Edit'), action: 'edit' })}
           onClick={edit.startEditing}
           disabled={isAnyActionPending(props)}
         >
           {t('Edit')}
         </button>
-      </div>
-    );
-  }
-  return (
-    <div className="jini-source-config-item-card-edit-toggle">
-      <button
-        type="button"
-        {...sourceConfigAgentProps({ base: agentHandle, role: 'button', label: t('Save'), action: 'save' })}
-        onClick={edit.saveEditing}
-        disabled={updating || (edit.saveAttempted && !edit.editValidation.ok)}
-      >
-        {t('Save')}
-      </button>
-      <button
-        type="button"
-        {...sourceConfigAgentProps({ base: agentHandle, role: 'button', label: t('Cancel'), action: 'cancel' })}
-        onClick={edit.cancelEditing}
-        disabled={updating}
-      >
-        {t('Cancel')}
-      </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            {...agentHandleProps({}, { base: agentHandle, role: 'button', label: t('Save'), action: 'save' })}
+            onClick={edit.saveEditing}
+            disabled={updating || (edit.saveAttempted && !edit.editValidation.ok)}
+          >
+            {t('Save')}
+          </button>
+          <button
+            type="button"
+            {...agentHandleProps({}, { base: agentHandle, role: 'button', label: t('Cancel'), action: 'cancel' })}
+            onClick={edit.cancelEditing}
+            disabled={updating}
+          >
+            {t('Cancel')}
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -330,26 +320,18 @@ function ItemCardEditFields<TSource extends SourceConfigItem>({ source, fieldSpe
           type="text"
           value={edit.editLabel}
           placeholder={label}
-          {...sourceConfigAgentProps({ base: agentHandle, role: 'field', label: t('Label'), action: 'label' })}
+          {...agentHandleProps({}, { base: agentHandle, role: 'field', label: t('Label'), action: 'label' })}
           onChange={(event) => edit.setEditLabel(event.target.value)}
         />
       </label>
-      {fieldSpecs.map((spec) => {
-        // Same `{label}`-template wrapping the add form uses — `rules.ts`
-        // stays hook-free and returns i18n templates, not sentences.
-        const issue = edit.saveAttempted ? issueForField({ validation: edit.editValidation, fieldKey: spec.key }) : undefined;
-        return (
-          <SourceConfigField
-            key={spec.key}
-            spec={spec}
-            value={edit.editFields[spec.key] ?? ''}
-            idPrefix={`source-config-item-card-${source.id}-field`}
-            {...(issue ? { error: t(issue.message, { label: t(spec.label) }) } : {})}
-            {...(agentHandle ? { agentHandle: sourceConfigFieldHandle({ base: agentHandle, fieldKey: spec.key }) } : {})}
-            onChange={(value) => edit.setEditField(spec.key, value)}
-          />
-        );
-      })}
+      {renderSourceConfigDraftFields({
+        fieldSpecs,
+        values: edit.editFields,
+        validation: edit.saveAttempted ? edit.editValidation : undefined,
+        agentHandle,
+        onFieldChange: (key, value) => edit.setEditField(key, value),
+        t,
+      }, { idPrefix: `source-config-item-card-${source.id}-field` })}
     </div>
   );
 }

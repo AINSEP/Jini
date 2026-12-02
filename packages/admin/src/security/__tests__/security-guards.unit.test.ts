@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
 import * as security from '../index.js';
+import { describe, expect, it } from 'vitest';
+import { createOtherCredentialsController } from '../controllers/other-credentials.controller.js';
+import { createAccessTokensController } from '../controllers/access-tokens.controller.js';
+import { credentialStore, otherWritePermission, OTHER_STORES } from '../rules.js';
 import { createMemoryOtherCredentials, createMemoryPublishCredentials, createMemorySecurityApi } from '../adapters/memory.js';
 import { runPublishCredentialsConformance, runSecurityApiConformance } from '../conformance/security-api.conformance.js';
 import type { CredentialStorePort, SecurityApiPort } from '../ports.js';
@@ -62,7 +65,7 @@ const integrationGrants = ['security.read', 'admin.integrations.manage'];
 describe('other-credentials controller write guards', () => {
   it('refuses to replace a credential its store cannot replace', async () => {
     const row = mediaRow({ supportsReplace: false });
-    const c = security.createOtherCredentialsController({ api: createMemoryOtherCredentials({ rows: [row] }), permissions: integrationGrants });
+    const c = createOtherCredentialsController({ api: createMemoryOtherCredentials({ rows: [row] }), permissions: integrationGrants });
     c.setDraft({ key: 'media-provider:m1', token: 'NEW' });
     await expect(c.replace({ row })).resolves.toBe(false);
     expect(c.getSnapshot().drafts).toEqual({ 'media-provider:m1': 'NEW' });
@@ -70,7 +73,7 @@ describe('other-credentials controller write guards', () => {
 
   it('refuses to replace with no draft or a whitespace-only draft', async () => {
     const row = mediaRow();
-    const c = security.createOtherCredentialsController({ api: createMemoryOtherCredentials({ rows: [row] }), permissions: integrationGrants });
+    const c = createOtherCredentialsController({ api: createMemoryOtherCredentials({ rows: [row] }), permissions: integrationGrants });
     await expect(c.replace({ row })).resolves.toBe(false);
     c.setDraft({ key: 'media-provider:m1', token: '   ' });
     await expect(c.replace({ row })).resolves.toBe(false);
@@ -82,7 +85,7 @@ describe('other-credentials controller write guards', () => {
     const api = createMemoryOtherCredentials({ rows }); const original = api.remove;
     const removed: string[] = []; let release!: () => void;
     api.remove = async (r, o) => { removed.push(r.id); if (r.id === 'a') await new Promise<void>(done => { release = done; }); await original(r, o); };
-    const c = security.createOtherCredentialsController({ api, permissions: integrationGrants });
+    const c = createOtherCredentialsController({ api, permissions: integrationGrants });
     const first = c.remove({ row: rows[0]! }); const second = c.remove({ row: rows[1]! });
     await Promise.resolve();
     c.dispose({}); release();
@@ -95,7 +98,7 @@ describe('other-credentials controller write guards', () => {
     const row = mediaRow();
     const api = createMemoryOtherCredentials({ rows: [row] });
     api.remove = () => Promise.reject(new Error('backend detail'));
-    const c = security.createOtherCredentialsController({ api, permissions: integrationGrants });
+    const c = createOtherCredentialsController({ api, permissions: integrationGrants });
     await expect(c.remove({ row })).resolves.toBe(false);
     expect(c.getSnapshot().rowErrors).toEqual({ [`media-provider:${row.id}`]: 'Unable to update credential' });
     expect(c.getSnapshot().errors).toEqual({});
@@ -106,9 +109,9 @@ describe('other-credentials controller write guards', () => {
 describe('security public barrel', () => {
   it('routes credential stores and permissions through the exported rules', () => {
     const api = createMemorySecurityApi({ providers });
-    expect(security.credentialStore({ api, kind: 'publish' })).toBe(api.publish);
-    expect(security.otherWritePermission({ store: 'admin-byok' })).toBe('admin.assistant.manage');
-    expect(security.OTHER_STORES).toContain('external-mcp');
+    expect(credentialStore({ api, kind: 'publish' })).toBe(api.publish);
+    expect(otherWritePermission({ store: 'admin-byok' })).toBe('admin.assistant.manage');
+    expect(OTHER_STORES).toContain('external-mcp');
     expect(typeof security.createAccessTokensController).toBe('function');
     expect(security.securityModule.id).toBe('security');
   });

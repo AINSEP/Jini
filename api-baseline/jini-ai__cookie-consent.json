@@ -11,7 +11,6 @@
    "CATEGORIES": "variable:b87bbede69",
    "CONFIG_ID": "variable:c3b94d5aad",
    "CONSENT_COOKIE": "variable:bfa9d6a868",
-   "CONTRACT": "variable:c293877bd7",
    "Category": "type:6a062e75aa",
    "Choices": "type:66a79ebab9",
    "ClientConfig": "interface:8fa54fde05",
@@ -96,46 +95,33 @@
   "types": "./dist/plugins.d.ts",
   "symbols": {
    "ADAPTER_SLOT": "variable:14ecc9654c",
-   "consentBridgeContribution": "function:3999002aa9",
    "createPluginRegistry": "function:2cafae09b8",
-   "declaredScriptsContribution": "function:2475933d7e",
-   "parseConsentContributions": "function:4ee831b96d"
+   "parseConsentContributions": "function:4ee831b96d",
+   "consentBridgeContribution": "function:3999002aa9",
+   "declaredScriptsContribution": "function:2475933d7e"
   }
  },
  "./policy": {
   "types": "./dist/policy.d.ts",
   "symbols": {
-   "DAY_MS": "variable:5b58dfeb53",
-   "DEFAULT_MAX_AGE_MS": "variable:c38cf0bf4b",
-   "DENIED": "variable:06e1ccdb69",
-   "RECEIPT_ID": "variable:5243821b67",
-   "allows": "function:257fa894be",
-   "choicesFor": "function:9b1df83f6d",
-   "clamp": "function:1be44b0dc5",
    "effective": "function:2e6b5ab999",
-   "isFlags": "function:7f68f21346",
    "parseStored": "function:d98cda4f22",
-   "regionFrom": "function:60d824ff1d",
-   "validateScripts": "function:6fb60ed585"
+   "validateScripts": "function:6fb60ed585",
+   "allows": "function:257fa894be"
   }
  },
  "./react": {
   "types": "./dist/react/index.d.ts",
   "symbols": {
    "CONSENT_PREVIEW_DESKTOP_WIDTH": "variable:f2e37bdec8",
-   "ConsentAppearanceView": "interface:726ea9ab6d",
    "ConsentBannerFields": "function:d9e4a6fae9",
-   "ConsentFieldProblem": "interface:3030577d40",
    "ConsentFieldsProps": "interface:2152b5d564",
    "ConsentLightColors": "interface:e8c2a09f20",
    "ConsentLookFields": "function:8beb966b92",
-   "ConsentPreviewFrame": "function:ce141d0904",
-   "ConsentPreviewFrameProps": "interface:44bcddcfa2",
+   "ConsentPreviewFrame": "function:3e3163bf5f",
+   "ConsentPreviewFrameProps": "interface:bb79c8464e",
    "ConsentPreviewWidth": "type:b0ae665a19",
    "ConsentRulesFields": "function:1728e64394",
-   "ConsentSettingsPanel": "function:a2b27b60db",
-   "ConsentSettingsPanelProps": "interface:728b0c127a",
-   "ConsentSettingsView": "interface:ab7afbb3aa",
    "consentPreviewScale": "function:8b92fa47bc"
   }
  },
@@ -145,23 +131,19 @@
    "BASE_CSS": "variable:113d512462",
    "BannerCopy": "interface:5e77e0ff30",
    "BannerCopyInput": "type:59893dc602",
-   "CONSENT_CSS_SCOPE": "variable:9ae05daa7e",
-   "CONSENT_MAX_CSS_LENGTH": "variable:4ce98d7eab",
-   "CONSENT_PLACEMENTS": "variable:57b0f1ccc9",
    "ConsentAppearanceTokens": "interface:bb97e28eab",
    "ConsentCssProblem": "interface:dc933ccc7d",
    "ConsentCssResult": "interface:0d6913b8bd",
    "ConsentPlacement": "type:a5a443b810",
-   "DEFAULT_COPY": "variable:890737f0ed",
    "RenderBannerConfig": "interface:36c901f772",
    "RenderBannerOptions": "interface:059181c3e1",
    "RenderedBanner": "interface:af814f39fa",
-   "compileConsentCss": "function:80472cf1a9",
    "parityCss": "function:52a59d5a01",
    "renderBanner": "function:a5306bedc7",
    "renderScriptAssets": "function:4bbc5d14c6",
    "resolveCopy": "function:5a7b9f53ee",
    "safeHref": "function:237dc9518a",
+   "compileConsentCss": "function:80472cf1a9",
    "scopedSelector": "function:868b02ea11"
   }
  },
@@ -175,8 +157,8 @@
    "ReceiptPorts": "interface:6c76460ffa",
    "handleReceipt": "function:eaf464eb8a",
    "headerResolver": "function:94b3c2cb03",
-   "readConsent": "function:bb8c8747a5",
-   "resolveRegion": "function:6f1abffc4b"
+   "resolveRegion": "function:6f1abffc4b",
+   "readConsent": "function:bb8c8747a5"
   }
  },
  "./site/config": {
@@ -193,8 +175,8 @@
    "SiteConsentPlacement": "type:8d3c8ad4e1",
    "SiteConsentRegionMode": "type:14e19d4e65",
    "SiteConsentSettings": "type:f79aa373e1",
-   "siteConsentLinkProblem": "function:eaa3e071f0",
-   "withSiteConsentDefaultCss": "function:6a89739806"
+   "withSiteConsentDefaultCss": "function:6a89739806",
+   "siteConsentLinkProblem": "function:eaa3e071f0"
   }
  },
  "./site/cookie-consent": {
@@ -219,11 +201,11 @@
  "./site/http": {
   "types": "./dist/site/http.d.ts",
   "symbols": {
-   "analyticsProof": "function:7339a4303e",
-   "collectorDecision": "function:630e0d2318",
    "matchConsentPluginHttp": "function:cb24c68800",
+   "collectorDecision": "function:630e0d2318",
    "readVisitorConsent": "function:f75dc23bcc",
-   "receiptAllowsAnalytics": "function:46daee7019"
+   "receiptAllowsAnalytics": "function:46daee7019",
+   "analyticsProof": "function:7339a4303e"
   }
  },
  "./site/pre-consent-cache": {

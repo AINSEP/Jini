@@ -182,11 +182,6 @@ export interface MediaProps {
   itemId?: string | null;
 }
 
-/** The grid tab a screen tab reads: the Providers tab has no grid, so it reads All. @complexity O(1). */
-function gridTabFor({ activeTab }: { activeTab: MediaTabId }, _optional: Record<string, never> = {}): MediaContentTabId {
-  return activeTab === "external-providers" ? "all" : activeTab;
-}
-
 /** One badge per tab: server counts for the grid tabs, the live catalog length for Providers. @complexity O(1). */
 function mediaTabCounts(
   { counts, providerCatalog }: { counts: Partial<Record<MediaTabId, number>> | null; providerCatalog: readonly unknown[] | null },
@@ -200,25 +195,15 @@ function mediaTabCounts(
 export function Media(props: MediaProps, _optional = {}) {
   const { deps, kit, hooks } = props;
   const { mediaProviderCatalogPort, VIEWER_TIME_ZONE } = deps;
-  // No `MediaProps = {}` default on the parameter itself (same reasoning as `App.tsx`'s own
-  // `AppProps` — see that file's comment): every real call site is JSX (`<Media />` in
-  // `panels.tsx`/tests), and JSX's `createElement`/`jsx` runtime always constructs an actual props
-  // object — `{}` when no attributes are given, never `undefined` — so `Media` is never invoked
-  // with zero arguments the way a plain function call could be. `MediaProps`' three fields are all
-  // optional, so `{}` satisfies the type and this compiles the same as before for every existing
-  // call site.
-  // Keep both injection seams. Forwarding resolvers previously isolated the default branches
-  // for the complexity gate; Media is small enough to resolve them directly.
-  const useMediaHook = props.hooks.useMediaHook;
-  const useMediaTabsHook = props.hooks.useMediaTabsHook;
+  const { useMediaHook, useMediaTabsHook, useMediaProviderCatalogHook, useMediaItemLinkHook } = hooks;
   // The site zone controls site schedules, not how an owner sees a local upload time.
   const viewerTimeZone = props.viewerTimeZone ?? VIEWER_TIME_ZONE;
   const { activeTab, setActiveTab } = useMediaTabsHook(props.tabId);
-  const providerCatalog = props.hooks.useMediaProviderCatalogHook({ port: mediaProviderCatalogPort });
+  const providerCatalog = useMediaProviderCatalogHook({ port: mediaProviderCatalogPort });
   // The Providers tab has no grid; it still reads page one of All for the server's tab counts.
-  const controller = useMediaHook({ tab: gridTabFor({ activeTab }), itemId: props.itemId });
+  const controller = useMediaHook({ tab: activeTab === "external-providers" ? "all" : activeTab, itemId: props.itemId });
   const { media, error, t } = controller;
-  const { notFound } = props.hooks.useMediaItemLinkHook({
+  const { notFound } = useMediaItemLinkHook({
     itemId: props.itemId,
     activeTab,
     media: controller.lookupMedia,
@@ -262,16 +247,10 @@ function MediaLoaded({ props, controller, media, activeTab, setActiveTab, provid
 function MediaGridContent({ props, controller, media, activeTab, setActiveTab, tabCounts, notFound, viewerTimeZone }: { props: MediaProps; controller: MediaController; media: AdminMedia[]; activeTab: MediaContentTabId; setActiveTab: MediaTabsController["setActiveTab"]; tabCounts: Partial<Record<MediaTabId, number>>; notFound: boolean; viewerTimeZone: string }, _optional = {}) {
   const { deps, kit, hooks } = props;
   const { t } = controller;
-  // Computed after every early return so `media` is non-null and `activeTab` is narrowed to
-  // `MediaContentTabId`. Not memoized: a single filter over a media library is cheap next to the
-  // render it feeds, and a `useMemo` here cannot be hoisted above the early returns without
-  // changing hook order.
-  // `media` is already this tab's rows in the chosen order: the server filters and sorts, because one
-  // fetched page cannot be re-sorted or re-filtered into a globally ordered list.
-  const visibleMedia = media;
+  // Rows already arrive in the server's tab order; a single page cannot be sorted globally here.
   // Asset ids are stable and unique, so they disambiguate one card's expand button from another's —
   // same reasoning as every other list on this workstream.
-  const mediaExpandHandles = buildAgentListHandles({ prefix: "media-item", ids: visibleMedia.map((item) => item.id) }
+  const mediaExpandHandles = buildAgentListHandles({ prefix: "media-item", ids: media.map((item) => item.id) }
   );
 
   return (
@@ -281,17 +260,10 @@ function MediaGridContent({ props, controller, media, activeTab, setActiveTab, t
           from, and the lightbox/edit/row-menu wiring below cannot drift per tab. */}
       {notFound ? <div className="notice">{t("That media item wasn't found.")}</div> : null}
       <MediaLibraryPanel deps={deps} kit={kit} hooks={hooks}
-        useMediaPreviewHook={props.hooks.useMediaPreviewHook}
-        useEditMediaPanelHook={props.hooks.useEditMediaPanelHook}
-        useEditMediaModalHook={props.hooks.useEditMediaModalHook}
-        useAdminKitValuesHook={props.hooks.useAdminKitValuesHook}
-        useMediaCardMetadataHook={props.hooks.useMediaCardMetadataHook}
-        useMediaCardDetailsHook={props.hooks.useMediaCardDetailsHook}
-        useMediaGridSizeHook={props.hooks.useMediaGridSizeHook}
         {...controller}
         viewerTimeZone={viewerTimeZone}
         activeTab={activeTab}
-        visibleMedia={visibleMedia}
+        visibleMedia={media}
         mediaExpandHandles={mediaExpandHandles}
       />
     </MediaPageShell>

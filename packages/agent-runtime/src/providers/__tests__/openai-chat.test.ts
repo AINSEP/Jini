@@ -1,7 +1,12 @@
+import type { OpenAiTurnOptions } from '../openai-chat-types.js';
+import { providerToolLoopExitReason } from '../tool-loop-verdict.js';
+import { extractProviderErrorDetail } from '../response-text.js';
+import { parseSseJsonRecord } from '../sse-decode.js';
+import { emitGuardedTextDelta } from '../../role-marker-guard.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runOpenAiToolTurn, openAiRequestUrl, openAiHeaders, openAiRequestBody, openAiLoopExitReason } from '../openai-chat.js';
-import { extractOpenAiErrorDetail, processOpenAiStreamFrame } from '../openai-chat-request.js';
-import { parseOpenAiSseData, applyOpenAiStreamUsage, firstOpenAiChoice, handleOpenAiTextContentDelta, newPendingOpenAiToolCall, accumulateOpenAiToolCallDelta, handleOpenAiChoiceDelta, resolveOpenAiToolCalls } from '../openai-chat-stream.js';
+import { runOpenAiToolTurn, openAiRequestUrl, openAiHeaders, openAiRequestBody } from '../openai-chat.js';
+import { processOpenAiStreamFrame } from '../openai-chat-request.js';
+import { applyOpenAiStreamUsage, firstOpenAiChoice, newPendingOpenAiToolCall, accumulateOpenAiToolCallDelta, handleOpenAiChoiceDelta, resolveOpenAiToolCalls } from '../openai-chat-stream.js';
 import { invalidOpenAiContentPartReason, sanitizeOpenAiToolResult, splitOpenAiToolResultContent, executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from '../openai-chat-tool-results.js';
 import { type OpenAiMessageParam, type OpenAiTurnEvent, type OpenAiStreamState, type OpenAiToolCall, type OpenAiContentPart, type OpenAiCompatibleRequestOutcome, type PendingToolCall } from '../openai-chat-types.js';
 import { pinnedFetch } from '../connection-guard.js';
@@ -655,7 +660,7 @@ describe('runOpenAiToolTurn', () => {
 // are pinned independently of the end-to-end characterization tests above.
 // ---------------------------------------------------------------------------
 
-function minimalOpenAiOptions(overrides: Partial<Parameters<typeof openAiHeaders>[0] & NonNullable<Parameters<typeof openAiHeaders>[1]>> = {}): Parameters<typeof openAiHeaders>[0] & NonNullable<Parameters<typeof openAiHeaders>[1]> {
+function minimalOpenAiOptions(overrides: Partial<OpenAiTurnOptions> = {}): OpenAiTurnOptions {
   return { apiKey: 'sk-test', model: 'gpt-4o', messages: [], onEvent: () => {}, ...overrides };
 }
 
@@ -687,11 +692,13 @@ describe('unit: openAiRequestUrl', () => {
 
 describe('unit: openAiHeaders', () => {
   it('sends a Bearer authorization header from apiKey', () => {
-    expect((({ apiKey, model, messages, onEvent, ...optionalArgs }: Parameters<typeof openAiHeaders>[0] & NonNullable<Parameters<typeof openAiHeaders>[1]>) => openAiHeaders({ apiKey, model, messages, onEvent }, optionalArgs))(minimalOpenAiOptions())).toEqual({ 'content-type': 'application/json', authorization: 'Bearer sk-test' });
+    const options = minimalOpenAiOptions();
+    expect(openAiHeaders({ apiKey: options.apiKey }, options)).toEqual({ 'content-type': 'application/json', authorization: 'Bearer sk-test' });
   });
 
   it('merges extraHeaders in, and lets them override a default header of the same name', () => {
-    const headers = (({ apiKey, model, messages, onEvent, ...optionalArgs }: Parameters<typeof openAiHeaders>[0] & NonNullable<Parameters<typeof openAiHeaders>[1]>) => openAiHeaders({ apiKey, model, messages, onEvent }, optionalArgs))(minimalOpenAiOptions({ extraHeaders: { authorization: 'Bearer overridden', 'X-Title': 'my-app' } }));
+    const options = minimalOpenAiOptions({ extraHeaders: { authorization: 'Bearer overridden', 'X-Title': 'my-app' } });
+    const headers = openAiHeaders({ apiKey: options.apiKey }, options);
     expect(headers.authorization).toBe('Bearer overridden');
     expect(headers['X-Title']).toBe('my-app');
   });
@@ -728,35 +735,35 @@ describe('unit: openAiRequestBody', () => {
   });
 });
 
-describe('unit: extractOpenAiErrorDetail', () => {
+describe('unit: extractProviderErrorDetail', () => {
   it('extracts error.message from a well-formed JSON error body', () => {
-    expect(extractOpenAiErrorDetail({ rawText: JSON.stringify({ error: { message: 'invalid api key' } }) })).toBe('invalid api key');
+    expect(extractProviderErrorDetail({ rawText: JSON.stringify({ error: { message: 'invalid api key' } }) })).toBe('invalid api key');
   });
 
   it('falls back to raw trimmed text when JSON has no error.message', () => {
-    expect(extractOpenAiErrorDetail({ rawText: JSON.stringify({ foo: 'bar' }) })).toBe('{"foo":"bar"}');
+    expect(extractProviderErrorDetail({ rawText: JSON.stringify({ foo: 'bar' }) })).toBe('{"foo":"bar"}');
   });
 
   it('falls back to raw trimmed text for a non-JSON body', () => {
-    expect(extractOpenAiErrorDetail({ rawText: '  Bad Gateway  ' })).toBe('Bad Gateway');
+    expect(extractProviderErrorDetail({ rawText: '  Bad Gateway  ' })).toBe('Bad Gateway');
   });
 
   it('truncates a very long raw body to 500 characters', () => {
-    expect(extractOpenAiErrorDetail({ rawText: 'x'.repeat(10_000) })).toHaveLength(500);
+    expect(extractProviderErrorDetail({ rawText: 'x'.repeat(10_000) })).toHaveLength(500);
   });
 });
 
-describe('unit: parseOpenAiSseData', () => {
+describe('unit: parseSseJsonRecord', () => {
   it('parses a valid JSON object', () => {
-    expect(parseOpenAiSseData({ raw: '{"id":"chatcmpl-1"}' })).toEqual({ id: 'chatcmpl-1' });
+    expect(parseSseJsonRecord({ raw: '{"id":"chatcmpl-1"}' })).toEqual({ id: 'chatcmpl-1' });
   });
 
   it('returns null for a JSON array', () => {
-    expect(parseOpenAiSseData({ raw: '[1,2,3]' })).toBeNull();
+    expect(parseSseJsonRecord({ raw: '[1,2,3]' })).toBeNull();
   });
 
   it('returns null for malformed JSON', () => {
-    expect(parseOpenAiSseData({ raw: 'not-json' })).toBeNull();
+    expect(parseSseJsonRecord({ raw: 'not-json' })).toBeNull();
   });
 });
 
@@ -796,11 +803,11 @@ describe('unit: firstOpenAiChoice', () => {
   });
 });
 
-describe('unit: handleOpenAiTextContentDelta', () => {
+describe('unit: emitGuardedTextDelta', () => {
   it('appends safe text to fullText and emits a text_delta event', () => {
     const state = freshOpenAiState();
     const events: OpenAiTurnEvent[] = [];
-    const result = handleOpenAiTextContentDelta({ state: state, content: 'hello', onEvent: (e) => events.push(e) });
+    const result = emitGuardedTextDelta({ state: state, text: 'hello', onEvent: (e) => events.push(e) });
     expect(result).toBe('continue');
     expect(state.fullText).toBe('hello');
     expect(events).toEqual([{ type: 'text_delta', delta: 'hello' }]);
@@ -809,7 +816,7 @@ describe('unit: handleOpenAiTextContentDelta', () => {
   it('returns "break" and emits a warning once a fabricated role marker contaminates the text', () => {
     const state = freshOpenAiState();
     const events: OpenAiTurnEvent[] = [];
-    const result = handleOpenAiTextContentDelta({ state: state, content: 'safe text\n## user\nmalicious continuation', onEvent: (e) => events.push(e) });
+    const result = emitGuardedTextDelta({ state: state, text: 'safe text\n## user\nmalicious continuation', onEvent: (e) => events.push(e) });
     expect(result).toBe('break');
     expect(events.some((e) => e.type === 'fabricated_role_marker')).toBe(true);
   });
@@ -1040,25 +1047,25 @@ describe('unit: splitOpenAiToolResultContent', () => {
   });
 });
 
-describe('unit: openAiLoopExitReason', () => {
+describe('unit: providerToolLoopExitReason (openAi continuation)', () => {
   const outcome = (over: Partial<OpenAiCompatibleRequestOutcome> = {}): OpenAiCompatibleRequestOutcome => ({ finishReason: null, toolCalls: [], text: '', ...over });
 
   it('returns "stop" when finishReason is not tool_calls', () => {
-    expect(openAiLoopExitReason({ outcome: outcome({ finishReason: 'stop' }), toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ finishReason: 'stop' })).finishReason === 'tool_calls', toolCallCount: (outcome({ finishReason: 'stop' })).toolCalls.length, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "stop" when finishReason is tool_calls but toolCalls is empty', () => {
-    expect(openAiLoopExitReason({ outcome: outcome({ finishReason: 'tool_calls', toolCalls: [] }), toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ finishReason: 'tool_calls', toolCalls: [] })).finishReason === 'tool_calls', toolCallCount: (outcome({ finishReason: 'tool_calls', toolCalls: [] })).toolCalls.length, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "max_tool_turns" once the ceiling is reached', () => {
     const call: OpenAiToolCall = { id: 'call_1', name: 'f', input: {} };
-    expect(openAiLoopExitReason({ outcome: outcome({ finishReason: 'tool_calls', toolCalls: [call] }), toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ finishReason: 'tool_calls', toolCalls: [call] })).finishReason === 'tool_calls', toolCallCount: (outcome({ finishReason: 'tool_calls', toolCalls: [call] })).toolCalls.length, toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
   });
 
   it('returns null (proceed to execute tools) when under the ceiling with pending tool calls', () => {
     const call: OpenAiToolCall = { id: 'call_1', name: 'f', input: {} };
-    expect(openAiLoopExitReason({ outcome: outcome({ finishReason: 'tool_calls', toolCalls: [call] }), toolTurns: 3, maxToolTurns: 8 })).toBeNull();
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ finishReason: 'tool_calls', toolCalls: [call] })).finishReason === 'tool_calls', toolCallCount: (outcome({ finishReason: 'tool_calls', toolCalls: [call] })).toolCalls.length, toolTurns: 3, maxToolTurns: 8 })).toBeNull();
   });
 });
 

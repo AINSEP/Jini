@@ -7,18 +7,13 @@
  *
  * The row types the read routes list (`EffectiveSettingRow`, `RawSetting`) already live in the
  * settings domain (`@jini-ai/core/settings`), so they are not restated: the list envelope takes its
- * row type as a parameter. The scope union is restated structurally (this file stays outside the
- * settings isolation domain); CMS's `admin-http/routes/settings/__tests__/wire-dtos.test.ts` pins
- * it against `SettingScope` in both directions; keep the two sides identical.
+ * row type as a parameter. Scope uses the canonical SettingScope from the settings ledger;
+ * CMS's `admin-http/routes/settings/__tests__/wire-dtos.test.ts` pins the wire vocabulary.
  */
-
-/** The three layers a setting value lives in (the settings domain's `SettingScope`). */
-export type AdminSettingScopeDto = 'global' | 'workspace' | 'user';
-
 /** `PUT /settings/value`: the written coordinate, its value and the ledger revision it created. */
 export interface AdminSettingValueDto {
   key: string;
-  scope: AdminSettingScopeDto;
+  scope: import("../../settings/types.js").SettingScope;
   value: unknown;
   revisionSeq: number;
 }

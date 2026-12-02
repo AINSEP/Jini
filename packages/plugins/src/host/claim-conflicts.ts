@@ -64,7 +64,7 @@ export interface ClaimConflict {
 
 /** How one kind's keys are compared: `normalize` turns a key into the slot strings it occupies.
  *  Most kinds occupy one slot; a route claimed for every method occupies one per method. */
-export interface ClaimKindRule {
+interface ClaimKindRule {
   readonly normalize: (key: string) => readonly string[];
 }
 
@@ -73,7 +73,7 @@ export interface ResolveClaimConflictsRequired {
   readonly owners: readonly ClaimOwner[];
 }
 
-export interface ResolveClaimConflictsOptional {
+interface ResolveClaimConflictsOptional {
   /** Per-kind normalization; a kind with no rule uses {@link normalizeIdentifier}. Defaults to
    *  {@link DEFAULT_CLAIM_KIND_RULES}. */
   readonly rules?: Readonly<Record<string, ClaimKindRule>>;
@@ -151,7 +151,7 @@ function slotsOverlap(a: string, b: string): boolean {
   return false;
 }
 
-function slotsFor(claim: ExtensionClaim, rules: Readonly<Record<string, ClaimKindRule>>): readonly PendingSlot[] {
+function slotsFor({ claim, rules }: { claim: ExtensionClaim; rules: Readonly<Record<string, ClaimKindRule>> }, _optional: Record<string, never> = {}): readonly PendingSlot[] {
   const rule = rules[claim.kind];
   const slots = rule ? rule.normalize(claim.key) : normalizeIdentifier({ key: claim.key });
   return slots.map((slot) => ({ claim, slot }));
@@ -201,7 +201,7 @@ export function resolveClaimConflicts(
   const refused = new Map<string, readonly ClaimConflict[]>();
 
   for (const owner of required.owners) {
-    const pending = owner.claims.flatMap((claim) => slotsFor(claim, rules));
+    const pending = owner.claims.flatMap((claim) => slotsFor({ claim, rules }));
     const conflicts = conflictsFor(held, owner, pending);
     if (conflicts.length > 0) {
       refused.set(owner.id, conflicts);

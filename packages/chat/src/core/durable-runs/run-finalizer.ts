@@ -109,7 +109,7 @@ export interface CheckpointWatch {
 }
 
 /** Every port is required: the checkpointer owns no clock, timer, storage or projection. */
-export interface RunCheckpointerPorts<Watch extends CheckpointWatch, Saved> {
+export interface RunCheckpointerPorts<Watch extends CheckpointWatch, Saved = readonly AgentEvent[]> {
   /** Turns the watch's events into what is saved: the answer text and the event list to store.
    * The size of `events` selects the next interval. Pure; called once per write. */
   readonly project: (required: { events: readonly AgentEvent[] }, optional?: {}) => { content: string; events: Saved };

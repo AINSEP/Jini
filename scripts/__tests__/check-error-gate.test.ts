@@ -41,7 +41,7 @@ test('the copied corpus is the population the design names for this repository',
   expect({ passing: count('parse-refusal', 'passes'), failing: count('not-a-parse-refusal', 'flagged'), flaggedParse: count('parse-refusal', 'flagged') })
     .toEqual({ passing: 48, failing: 5, flaggedParse: 0 });
   expect(copiedSites.filter(site => site.kind === 'idiom-site').map(site => (site as CopiedSite & { note: string }).note).sort()).toEqual([
-    'idiom site: absentWhen', 'idiom site: afterSettled', 'idiom site: bestEffort', 'idiom site: observed', 'idiom site: orFallback', 'idiom site: orFallbackSync']);
+    'idiom site: absentWhen', 'idiom site: afterSettled', 'idiom site: bestEffort', 'idiom site: observed', 'idiom site: orFallbackSync']);
 });
 
 test('precedence step 2 on copied sites: a parse refusal that throws fixed words without a cause passes rules 1 and 3', () => {

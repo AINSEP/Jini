@@ -3,8 +3,11 @@
  */
 export * from './manifest.js';
 export * from './store.js';
-export * from './publication-guard.js';
-export * from './runtime-compat.js';
-export * from './stub-guard.js';
-export * from './text-suppression.js';
 export * from './tokens.js';
+
+export * from './stub-guard.js';
+export * from './publication-guard.js';
+
+export * from './runtime-compat.js';
+export * from './text-suppression.js';
+export * from './document-artifact.js';

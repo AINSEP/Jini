@@ -23,6 +23,18 @@ export interface RecoveryToolDeps {
   deepLinkRestorePointLookup: DeepLinkRestorePointLookupPort;
 }
 
+/**
+ * The exact dependency slice read by the bound recovery handlers and restore hooks. Declared
+ * structurally so a host can pass its route deps without a back-edge into its composition root
+ * or a server-framework dependency. The gateway's storage and token policy remain host-owned.
+ */
+export interface RecoveryToolBindingDeps<TGatewayDeps = unknown> extends RecoveryToolDeps,
+  Pick<BuildRestoreHooksInput, "idGen" | "databaseLedgerRepo" | "migrationRunsRepo"> {
+  dbOps: RecoveryToolDeps["dbOps"] & BuildRestoreHooksInput["dbOps"];
+  siteStatusRepo: BuildRestoreHooksInput["siteStatus"];
+  gatedMutations: { gatewayDeps: TGatewayDeps };
+}
+
 type RestorePreparation = { restorePointId: string; plan: { planId: string; planHash: string }; createdAt: string | undefined };
 
 export interface RecoveryToolHost<D extends RecoveryToolDeps> {
@@ -139,7 +151,7 @@ function requireDeepLinkEnvelope({ raw }: { raw: unknown }, _optional = {}): Dat
 function createRecoveryPlanner<D extends RecoveryToolDeps>(routeDeps: D, host: RecoveryToolHost<D>) {
   // Plans a restore as the agent and folds in the discarded-write-window disclosure — shared by
   // `backup_plan_restore` and the confirm dialog of `backup_execute_restore`.
-  const planRestoreWithDisclosure = async ({ actorId, restorePointId }: { actorId: string; restorePointId: string }, _optional = {}) => {
+  return async ({ actorId, restorePointId }: { actorId: string; restorePointId: string }, _optional = {}) => {
     const result = await planRestore({
       deps: {
         dbOps: {
@@ -163,7 +175,6 @@ function createRecoveryPlanner<D extends RecoveryToolDeps>(routeDeps: D, host: R
     });
     return { plan: result.value, disclosure };
   };
-  return { planRestoreWithDisclosure };
 }
 
 async function readRecoveryStatus<D extends RecoveryToolDeps>(routeDeps: D, ctx: Parameters<ToolHandler>[0], host: RecoveryToolHost<D>) {
@@ -248,7 +259,10 @@ function createRecoveryRestoreRun<D extends RecoveryToolDeps>(routeDeps: D, host
     // first, so the dialog says the current data is replaced and it can't be undone. The human's
     // confirm click is the disclosure acknowledgment (CIC U-002).
     
-function createRecoveryRestoreHandler<D extends RecoveryToolDeps>(routeDeps: D, surfaces: AssistantSurfaceDeps, host: RecoveryToolHost<D>, { planRestoreWithDisclosure }: ReturnType<typeof createRecoveryPlanner<D>>): ToolHandler {
+function createRecoveryRestoreHandler<D extends RecoveryToolDeps>({ routeDeps, surfaces, host, planRestoreWithDisclosure }: {
+  routeDeps: D; surfaces: AssistantSurfaceDeps; host: RecoveryToolHost<D>;
+  planRestoreWithDisclosure: ReturnType<typeof createRecoveryPlanner<D>>;
+}, _optional: Record<string, never> = {}): ToolHandler {
   return host.confirmedRestore({ surfaces,
       prepare: async ({ ctx }) => {
         const input = requireInputRecord({ input: ctx.input });
@@ -290,8 +304,7 @@ function createRecoveryCapabilitiesHandler<D extends RecoveryToolDeps>(routeDeps
 export function buildRecoveryRegistrations<D extends RecoveryToolDeps>({ deps: routeDeps, surfaces, host }: {
   deps: D; surfaces: AssistantSurfaceDeps; host: RecoveryToolHost<D>;
 }, _optional: Record<string, never> = {}): ToolRegistration[] {
-  const planner = createRecoveryPlanner(routeDeps, host);
-  const { planRestoreWithDisclosure } = planner;
+  const planRestoreWithDisclosure = createRecoveryPlanner(routeDeps, host);
   const handlers: Record<string, ToolHandler> = {
     backup_list_restore_points: createRecoveryListHandler(routeDeps, host),
     backup_get_capabilities: createRecoveryCapabilitiesHandler(routeDeps, host),
@@ -320,7 +333,7 @@ export function buildRecoveryRegistrations<D extends RecoveryToolDeps>({ deps: r
     },
     recovery_get_status: ctx => readRecoveryStatus(routeDeps, ctx, host),
     recovery_resolve_deep_link: ctx => resolveRecoveryDeepLink(routeDeps, ctx, host),
-    [RESTORE_TOOL_ID]: createRecoveryRestoreHandler(routeDeps, surfaces, host, planner),
+    [RESTORE_TOOL_ID]: createRecoveryRestoreHandler({ routeDeps, surfaces, host, planRestoreWithDisclosure }),
   };
   return buildDomainRegistrations({ metadata: host.metadata, domain: "recovery", catalogModule: host.catalogModule,
     catalog: indexCatalogById({ catalog: host.catalog }), handlers, derivedRisk: recoveryDerivedRisk }, { unwiredToolIds: UNWIRED_RECOVERY_TOOL_IDS });
@@ -335,9 +348,7 @@ export function contributeRecoveryTools<D extends RecoveryToolDeps>({ host }: { 
 type WithGatewayDeps<TFn, TDeps> = TFn extends (input: infer TInput, ...rest: infer TRest) => infer TOut
   ? (input: Omit<TInput, "deps"> & { deps: TDeps }, ...rest: TRest) => TOut : never;
 
-export function bindRecoveryTools<D extends RecoveryToolDeps & Pick<BuildRestoreHooksInput, "idGen" | "databaseLedgerRepo" | "migrationRunsRepo"> & {
-  siteStatusRepo: BuildRestoreHooksInput["siteStatus"]; dbOps: RecoveryToolDeps["dbOps"] & BuildRestoreHooksInput["dbOps"]; gatedMutations: { gatewayDeps: unknown };
-}>(required: Omit<RecoveryToolHost<D>, "plan" | "confirm" | "execute" | "describe" | "confirmedRestore" | "buildRestoreHooks"> & {
+export function bindRecoveryTools<D extends RecoveryToolBindingDeps>(required: Omit<RecoveryToolHost<D>, "plan" | "confirm" | "execute" | "describe" | "confirmedRestore" | "buildRestoreHooks"> & {
   buildRestoreHooks(input: Omit<BuildRestoreHooksInput, "planHashOf" | "resolveActorClassIdentity">): ReturnType<typeof buildRestoreHooks>;
   gatewayPlan: WithGatewayDeps<typeof gatewayPlan, D["gatedMutations"]["gatewayDeps"]>; gatewayConfirm: WithGatewayDeps<typeof gatewayConfirm, D["gatedMutations"]["gatewayDeps"]>;
   gatewayExecute(input: Omit<Parameters<typeof gatewayExecute>[0], "hooks" | "deps"> & { deps: D["gatedMutations"]["gatewayDeps"]; hooks: ReturnType<typeof buildRestoreHooks> }): ReturnType<ReturnType<typeof buildRestoreHooks>["executeMutation"]>;

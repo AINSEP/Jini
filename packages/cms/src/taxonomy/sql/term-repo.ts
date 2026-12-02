@@ -36,49 +36,33 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
    *  trash-filtered) already turns a trashed term into a 404 before this runs; this is defense in
    *  depth against a race between that read and this write. */
   async update(row: Term): Promise<unknown> {
-    await this.kernel.run((db) =>
-      db
+    await this.kernel.run((db) => {
+      const { id: _id, workspace_id: _workspaceId, ...values } = toTermRow({ workspaceId: this.workspaceId, row });
+      return db
         .withTables<LiveJoinTableViews>()
         .updateTable(this.tables.terms)
-        .set({
-          taxonomy_id: row.taxonomyId,
-          parent_id: row.parentId,
-          name: row.name,
-          status: row.status,
-          updated_at: row.updatedAt,
-          version: row.version,
-        })
+        .set(values)
         .where("workspace_id", "=", this.workspaceId)
         .where("id", "=", row.id)
         .where(termIsLive({ tables: this.tables }))
-        .execute()
-    );
+        .execute();
+    });
     return row;
   }
 
   async findById({ id }: { id: string }): Promise<{ id: string; taxonomyId: string; name?: string } | null> {
-    const row = await this.findLive({ id });
+    const row = await this.findRow({ id, visibility: "live" });
     return row ? { id: row.id, taxonomyId: row.taxonomyId, name: row.name } : null;
   }
 
   /** `ImportableTermRepoPort` (`importTerm`'s CAS read) — the full live row. */
   async findByIdFull({ id }: { id: string }): Promise<Term | null> {
-    return this.findLive({ id });
+    return this.findRow({ id, visibility: "live" });
   }
 
   /** Publish-content's read: the full row even when trashed (see `SqlTaxonomyRepo.findAnyById`). */
   async findAnyById({ id }: { id: string }): Promise<Term | null> {
-    const row = await this.kernel.run((db) =>
-      db
-        .withTables<TermTableViews>()
-        .selectFrom(this.tables.terms)
-        .selectAll()
-        .where("workspace_id", "=", this.workspaceId)
-        .where("id", "=", id)
-        .limit(1)
-        .executeTakeFirst()
-    );
-    return row ? toTerm(row) : null;
+    return this.findRow({ id, visibility: "any-status" });
   }
 
   async listByTaxonomy(params: { taxonomyId: string }): Promise<Term[]> {
@@ -178,7 +162,7 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
     return Number(row.n);
   }
 
-  private async findLive({ id }: { id: string }): Promise<Term | null> {
+  private async findRow({ id, visibility }: { id: string; visibility: "live" | "any-status" }): Promise<Term | null> {
     const row = await this.kernel.run((db) =>
       db
         .withTables<LiveJoinTableViews>()
@@ -186,7 +170,7 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
         .selectAll()
         .where("workspace_id", "=", this.workspaceId)
         .where("id", "=", id)
-        .where(termIsLive({ tables: this.tables }))
+        .$if(visibility === "live", (query) => query.where(termIsLive({ tables: this.tables })))
         .limit(1)
         .executeTakeFirst()
     );

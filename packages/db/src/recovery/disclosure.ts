@@ -64,16 +64,10 @@ export async function computeDisclosure(
   const baseline = await deps.watermarkSource.getBaseline();
   const baselineUsable = baseline.available && baseline.watermarkAtCapture !== null && baseline.watermarkAtCapture !== undefined;
 
+  const rawCounts: Record<string, number> = baselineUsable ? await deps.watermarkSource.getCategoryCounts() : {};
   const counts: Record<string, CategoryCount> = {};
-  if (baselineUsable) {
-    const rawCounts = await deps.watermarkSource.getCategoryCounts();
-    for (const category of deps.coveredCategories) {
-      counts[category] = rawCounts[category] ?? 0;
-    }
-  } else {
-    for (const category of deps.coveredCategories) {
-      counts[category] = "unknown";
-    }
+  for (const category of deps.coveredCategories) {
+    counts[category] = baselineUsable ? rawCounts[category] ?? 0 : "unknown";
   }
 
   return {

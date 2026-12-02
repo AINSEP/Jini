@@ -25,6 +25,8 @@ describe('RecurringSchedulePicker', () => {
     render(<RecurringSchedulePicker value={value} onChange={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: /Daily at/ }));
     expect(screen.queryByLabelText('Weekday')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Weekdays' }));
+    expect(screen.queryByLabelText('Weekday')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('tab', { name: 'Weekly' }));
     expect(screen.getByLabelText('Weekday')).toBeInTheDocument();
@@ -87,6 +89,25 @@ describe('RecurringSchedulePicker', () => {
     await userEvent.click(screen.getByRole('button', { name: /Mon-day at/ }));
     expect(screen.queryByRole('tab', { name: 'Hourly' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'M' })).toBeInTheDocument();
+  });
+
+  it('uses all default tabs and Sunday-first weekday labels', async () => {
+    const value: ScheduleValue = { kind: 'weekly', weekday: 1, time: '09:00', timezone: 'UTC' };
+    render(<RecurringSchedulePicker value={value} onChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: /Monday at/ }));
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Hourly', 'Daily', 'Weekdays', 'Weekly']);
+    expect(screen.getByRole('button', { name: 'Mon' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Sun' }));
+    expect(screen.getByRole('button', { name: 'Sun' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('commits a timezone selected from the runtime choices', async () => {
+    const onChange = vi.fn();
+    render(<RecurringSchedulePicker value={{ kind: 'daily', time: '09:00', timezone: 'UTC' }} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: /Daily at/ }));
+    await userEvent.selectOptions(screen.getByLabelText('Timezone'), 'Asia/Tokyo');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenCalledWith({ kind: 'daily', time: '09:00', timezone: 'Asia/Tokyo' });
   });
 
   it('renders translated copy end-to-end under an I18nProvider', async () => {

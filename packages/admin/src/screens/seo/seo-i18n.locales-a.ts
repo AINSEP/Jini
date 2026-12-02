@@ -1,4 +1,3 @@
-import { SITEMAP_LINK } from "./seo-i18n.sitemap-link.js";
 
 /** SEO screen translations for es, id, de, zh-CN, zh-TW. Split from `seo-i18n.ts` (file-size limit); merged there in order. */
 export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
@@ -18,10 +17,8 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
     "Site-wide defaults for meta titles, descriptions, social previews, and robots directives.": "Valores predeterminados para todo el sitio: metatítulos, descripciones, vistas previas en redes sociales y directivas para robots.",
     "Saved.": "Guardado.",
     "failed to load the sitemap": "no se pudo cargar el mapa del sitio",
-    "Could not load the sitemap (HTTP {status}).": "No se pudo cargar el mapa del sitio (HTTP {status}).",
     "Using site default: {name}": "Usando la predeterminada del sitio: {name}",
     "Using image from page content: {name}": "Usando una imagen del contenido de la página: {name}",
-    "Selected image": "Imagen seleccionada",
 
   "Choose image": "Elegir imagen",
   Close: "Cerrar",
@@ -39,7 +36,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "Título",
   URL: "URL",
   "View sitemap": "Ver mapa del sitio",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "Mapa del sitio en caché",
   Crawling: "Rastreo",
@@ -104,10 +100,8 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
     "Site-wide defaults for meta titles, descriptions, social previews, and robots directives.": "Default seluruh situs untuk judul meta, deskripsi, pratinjau media sosial, dan direktif robots.",
     "Saved.": "Tersimpan.",
     "failed to load the sitemap": "gagal memuat sitemap",
-    "Could not load the sitemap (HTTP {status}).": "Tidak dapat memuat sitemap (HTTP {status}).",
     "Using site default: {name}": "Menggunakan default situs: {name}",
     "Using image from page content: {name}": "Menggunakan gambar dari konten halaman: {name}",
-    "Selected image": "Gambar dipilih",
 
   "Choose image": "Pilih gambar",
   Close: "Tutup",
@@ -125,7 +119,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "Judul",
   URL: "URL",
   "View sitemap": "Lihat peta situs",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "Peta situs di cache",
   Crawling: "Perayapan",
@@ -190,10 +183,8 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
     "Site-wide defaults for meta titles, descriptions, social previews, and robots directives.": "Websiteweite Standardwerte für Meta-Titel, Beschreibungen, Social-Media-Vorschauen und Robots-Direktiven.",
     "Saved.": "Gespeichert.",
     "failed to load the sitemap": "Sitemap konnte nicht geladen werden",
-    "Could not load the sitemap (HTTP {status}).": "Die Sitemap konnte nicht geladen werden (HTTP {status}).",
     "Using site default: {name}": "Standard der Website: {name}",
     "Using image from page content: {name}": "Bild aus dem Seiteninhalt: {name}",
-    "Selected image": "Ausgewähltes Bild",
 
   "Choose image": "Bild auswählen",
   Close: "Schließen",
@@ -211,7 +202,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "Titel",
   URL: "URL",
   "View sitemap": "Sitemap anzeigen",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "Zwischengespeicherte Sitemap",
   Crawling: "Crawling",
@@ -276,10 +266,8 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
     "Site-wide defaults for meta titles, descriptions, social previews, and robots directives.": "全站默认的元标题、描述、社交预览和 robots 指令。",
     "Saved.": "已保存。",
     "failed to load the sitemap": "无法加载站点地图",
-    "Could not load the sitemap (HTTP {status}).": "无法加载站点地图（HTTP {status}）。",
     "Using site default: {name}": "正在使用站点默认值：{name}",
     "Using image from page content: {name}": "正在使用页面内容中的图片：{name}",
-    "Selected image": "已选择图片",
 
   "Choose image": "选择图片",
   Close: "关闭",
@@ -297,7 +285,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "标题",
   URL: "URL",
   "View sitemap": "查看站点地图",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "缓存的站点地图",
   Crawling: "抓取",
@@ -362,10 +349,8 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
     "Site-wide defaults for meta titles, descriptions, social previews, and robots directives.": "全站預設的中繼標題、描述、社群預覽與 robots 指令。",
     "Saved.": "已儲存。",
     "failed to load the sitemap": "無法載入網站地圖",
-    "Could not load the sitemap (HTTP {status}).": "無法載入網站地圖（HTTP {status}）。",
     "Using site default: {name}": "正在使用網站預設值：{name}",
     "Using image from page content: {name}": "正在使用頁面內容中的圖片：{name}",
-    "Selected image": "已選取圖片",
 
   "Choose image": "選擇圖片",
   Close: "關閉",
@@ -383,7 +368,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "標題",
   URL: "URL",
   "View sitemap": "查看網站地圖",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "快取的網站地圖",
   Crawling: "檢索",

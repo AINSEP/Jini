@@ -1,9 +1,9 @@
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
-import type { IdentityRepos, PasswordHasherPort, PrincipalRepoPort } from "../core/ports.js";
+import type { IdentityRepos, PasswordHasherPort, PrincipalRepoPort, PrincipalRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
+import { saveUnscopedPermission } from "./unscoped-permission.js";
 import { normalizeUsername } from "./username.js";
-import { IdentityNotFoundError, IdentityValidationError, type PrincipalRecord, type UserRecord } from "../core/types.js";
-
+import { IdentityNotFoundError, IdentityValidationError } from "../core/errors.js";
 /**
  * @file First-boot identity seed (state.spec `SEED_FIRST_BOOT`).
  *
@@ -292,14 +292,7 @@ async function ensurePolicyPermissions(required: {
 
   for (const permission of permissions) {
     if (held.has(permission)) continue;
-    await deps.repos.policyPermissions.save({
-      id: deps.idGen.newId(),
-      workspaceId,
-      policyId,
-      permission,
-      resourceType: null,
-      constraintJson: null,
-    });
+    await saveUnscopedPermission({ policyPermissions: deps.repos.policyPermissions, idGen: deps.idGen, workspaceId, policyId, permission });
   }
 }
 
@@ -309,7 +302,7 @@ async function seedBuiltinRoleWithPolicy(required: {
   workspaceId: UUID;
   name: string;
   permissions: readonly string[];
-}): Promise<{ roleId: UUID; policyId: UUID }> {
+}): Promise<{ roleId: UUID }> {
   const { deps, workspaceId, name, permissions } = required;
 
   const roleId = await ensureBuiltinRole({ deps, workspaceId, name });
@@ -322,7 +315,7 @@ async function seedBuiltinRoleWithPolicy(required: {
   }
 
   await ensurePolicyPermissions({ deps, workspaceId, policyId, permissions });
-  return { roleId, policyId };
+  return { roleId };
 }
 
 /**
@@ -531,12 +524,8 @@ export async function seedIdentity(required: {
   const ownerUsername = normalizeUsername({ raw: input.ownerUsername });
   const nowIso = kernelNowIso({ clock: deps.clock });
 
-  const existingOwnerUser = await findExistingOwnerUser({
-    deps,
-    workspaceId,
-    ownerUsername,
-    seededOwnerPrincipalId: input.seededOwnerPrincipalId,
-  });
+  const existingOwnerUser = await findExistingOwnerUser({ deps, workspaceId, ownerUsername,
+    seededOwnerPrincipalId: input.seededOwnerPrincipalId });
   if (existingOwnerUser) {
     // The owner user alone is NOT proof the seed finished — its role link is written after it. See
     // `ensureOwnerRoleBinding`: on a healthy workspace this is one read and no write.
@@ -549,12 +538,8 @@ export async function seedIdentity(required: {
   }
 
   const systemPrincipalId = await ensureSystemPrincipals({ deps, workspaceId, nowIso });
-  const { roleId: ownerRoleId } = await seedBuiltinRoleWithPolicy({
-    deps,
-    workspaceId,
-    name: OWNER_ROLE_NAME,
-    permissions: OWNER_ROLE_PERMISSIONS,
-  });
+  const { roleId: ownerRoleId } = await seedBuiltinRoleWithPolicy({ deps, workspaceId,
+    name: OWNER_ROLE_NAME, permissions: OWNER_ROLE_PERMISSIONS });
   for (const role of BUILTIN_NON_OWNER_ROLES) {
     await seedBuiltinRoleWithPolicy({ deps, workspaceId, name: role.name, permissions: role.permissions });
   }

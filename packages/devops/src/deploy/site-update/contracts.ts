@@ -82,7 +82,7 @@ export type SiteUpdateOutcome = 'updated' | 'refused' | 'blocked' | 'aborted' | 
 /** One line of the step log, in the order the steps ran. */
 export interface SiteUpdateStepLog { step: SiteUpdateStep; status: SiteUpdateStepStatus; detail: string }
 
-export type SiteUpdateErrorCode = 'invalid-version' | 'invalid-image-tag';
+type SiteUpdateErrorCode = 'invalid-version' | 'invalid-image-tag';
 
 /** A plain-words failure whose message starts with its `ERR-` id. */
 export class SiteUpdateError extends Error {

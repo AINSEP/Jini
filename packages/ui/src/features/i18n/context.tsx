@@ -24,7 +24,8 @@ import {
   type LocalePersistencePort,
   type SystemLocaleDetector,
 } from './locale.js';
-import { interpolate, useI18nProvider } from './context.hooks.js';
+import { useI18nProvider } from './context.hooks.js';
+import { interpolate } from './interpolate.js';
 
 export { detectInitialLocale, resolveSystemLocale };
 export type { LocalePersistencePort, SystemLocaleDetector };

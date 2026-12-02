@@ -1,8 +1,11 @@
 # Outbox
 
 Outbox delivery is at least once: a lease expiry, a timed-out handler or a crash between the effect
-and `markDelivered` publishes the same event again. Worker lease fencing (claim tokens) protects the
-delivery row, not the subscriber's side effect, so effects need their own idempotency.
+and `markDelivered` publishes the same event again. Worker lease fencing (optional claim tokens)
+protects the delivery row, so host subscribers must deduplicate their own side effects. Commit a
+completion record with database effects in the same transaction, or pass a stable event-and-handler
+key to an external provider that supports idempotency. Without provider deduplication, an ambiguous
+external delivery remains at least once.
 
 ## Subscribe with a stable idempotency key
 

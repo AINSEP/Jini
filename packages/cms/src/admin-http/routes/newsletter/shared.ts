@@ -26,21 +26,6 @@ export interface NewsletterRouteBaseDeps {
 }
 
 /**
- * Asks the host for one `admin.newsletter.*` permission on a newsletter entity type. No
- * `entityId` is ever sent, even on by-id routes: the hand-written guard
- * (`requireNewsletterPermissionOrRespond`) never passed one, and adding it would change what the
- * host's authorizer decides on. A mount without an authorizer is a wiring bug, so it fails closed.
- * @complexity O(1) plus the injected authorizer.
- */
-export async function authorizeNewsletter(
-  { authorize, permission, entityType }: { authorize: JsonRouteAuthorize | undefined; permission: string; entityType: NewsletterEntityType },
-  _optional: Record<string, never> = {},
-): Promise<void> {
-  if (!authorize) throw new Error("newsletter admin route has no authorizer");
-  await authorize({ permission, entityType });
-}
-
-/**
  * The permission check, then the boot-readiness wait — in that order, so a refused caller never
  * waits on (or learns about) the host's table migrations.
  * @complexity O(1) plus the injected authorizer and the readiness promise.
@@ -51,7 +36,9 @@ export async function admitNewsletterRequest(
   },
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  await authorizeNewsletter({ authorize, permission, entityType });
+  if (!authorize) throw new Error("newsletter admin route has no authorizer");
+  // By-id routes also omit entityId: adding it would change the host grant decision.
+  await authorize({ permission, entityType });
   await deps.newsletterReady;
 }
 
@@ -61,36 +48,12 @@ export function newsletterActorId({ context }: { context: NewsletterRoutePrincip
   return context.id;
 }
 
-/** The `:id` path segment. `String(...)` with no `?? ""`: the hand-written routes read
- *  `String(req.params.id)`, and Express always fills a declared segment. @complexity O(1). */
-export function newsletterIdParam(params: Record<string, string | undefined>): string {
-  return String(params.id);
-}
-
-/** The `:listId` path segment, read like {@link newsletterIdParam}: `String(...)`, no `?? ""`. @complexity O(1). */
-export function newsletterListIdParam(params: Record<string, string | undefined>): string {
-  return String(params.listId);
-}
-
-/**
- * Refuses with the host mapper's exact status and body; anything the mapper does not own is
- * rethrown unchanged so the host's failure port answers it as an unexpected (redacted) failure.
- * A refusal the route already raised (the 403, a 404, a 400) is passed through untouched — it is
- * already the answer, and the host mapper must never get a chance to rewrite it.
- * @complexity O(1) plus the injected mapper.
- */
-export function rejectNewsletterError({ err, mapError }: { err: unknown; mapError: NewsletterErrorMapper }, _optional: Record<string, never> = {}): never {
-  if (err instanceof RouteRefusalError) throw err;
-  const mapped = mapError({ err });
-  if (!mapped) throw err;
-  throw new RouteRefusalError({ status: mapped.status, body: mapped.body });
-}
-
 /**
  * Runs one route body under the newsletter `catch`. `listPaging` routes (list-campaigns,
  * list-send-log) also answered a malformed `limit`/`cursor` (`ToolInputError` from the shared
  * list-page helpers, or from a repo decoding the cursor) as their own 400; no other route did, so
  * for them it stays an unexpected failure.
+ * Existing route refusals bypass the host mapper; unmapped failures are rethrown unchanged.
  * @complexity O(1) around `run`.
  */
 export async function runNewsletterRoute<T>(
@@ -101,6 +64,9 @@ export async function runNewsletterRoute<T>(
     return await run();
   } catch (err) {
     if (listPaging && err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
-    return rejectNewsletterError({ err, mapError });
+    if (err instanceof RouteRefusalError) throw err;
+    const mapped = mapError({ err });
+    if (!mapped) throw err;
+    throw new RouteRefusalError({ status: mapped.status, body: mapped.body });
   }
 }

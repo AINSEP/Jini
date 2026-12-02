@@ -1,17 +1,9 @@
 import { trimChars } from '@jini-ai/core/primitives';
-/**
- * @module strip
- *
- * Post-stream `<artifact>` removal/summarization and the streaming-display
- * counterpart that surfaces an in-flight (not-yet-closed) artifact block.
- */
-import { fencedCodeRanges, computeSkipRanges, isRealArtifactOpenAt, rangeContains, type Range } from './markdown-context.js';
+import { fencedCodeRanges } from './markdown-context.js';
 import { parseQuotedAttrs } from './markup-attributes.js';
-import {
-  recoverHtmlArtifactFromPrecedingDocument,
-  recoverHtmlDocumentFromMarkdownFence,
-  recoverStandaloneHtmlDocument,
-} from './recover.js';
+import { recoverHtmlArtifactFromPrecedingDocument, recoverHtmlDocumentFromMarkdownFence, recoverStandaloneHtmlDocument } from './recover.js';
+/** Remove complete artifact blocks from the display copy of a chat turn. */
+import { computeSkipRanges, isRealArtifactOpenAt, rangeContains, type Range } from './markdown-context.js';
 
 const OPEN = '<artifact';
 const CLOSE = '</artifact>';
@@ -35,8 +27,7 @@ function findUnskipped(content: string, needle: string, fromIndex: number, range
 
 // Like `findUnskipped(OPEN, …)` but also rejects prefix-shared literals like
 // `<artifactual` — only `<artifact` followed by whitespace counts as a real
-// protocol open. Matches the streaming parser's `findOpenTag` real-open guard
-// so the two paths agree on what a renderer will treat as a tag.
+// protocol open.
 function findRealOpen(content: string, fromIndex: number, ranges: ReadonlyArray<Range>): number {
   let from = fromIndex;
   // Same reasoning as findUnskipped: `OPEN` is a fixed non-empty literal, so

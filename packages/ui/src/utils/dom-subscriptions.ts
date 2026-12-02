@@ -9,7 +9,7 @@
 // despite having no feature-specific logic in their bodies — see
 // archived UI provenance ledger for the reclassification note.
 
-export interface ViewportSize {
+interface ViewportSize {
   width: number;
   height: number;
 }

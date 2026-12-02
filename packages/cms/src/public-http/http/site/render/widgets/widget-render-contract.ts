@@ -1,4 +1,3 @@
-import type { WidgetDocRendering } from "../doc/doc-render-contract.js";
 import type { DocNodeHost } from "../doc/doc-render-contract.js";
 import type { MarkerAttribute } from "../../../../../widgets/markers/index.js";
 import type { renderGallery } from "../../../../../widgets/html/gallery-render.js";
@@ -75,7 +74,7 @@ export interface WidgetPostContentHost {
 /** The legacy class and attribute names, and the fallback copy, the host's form stylesheet and scripts
  *  target. Jini defaults to its own `jini-*` names elsewhere; this widget emits exactly what it is
  *  handed here. */
-export interface ContactFormPresentation {
+interface ContactFormPresentation {
   /** Class on every `<form>` (`FORM_CLASS`). */
   readonly formClass: string;
   /** Class on the error slot (`FORM_ERROR_CLASS`). */
@@ -108,7 +107,7 @@ export interface ContactFormPresentation {
 
 /** The `contact-form` widget's collaborators: the `forms` domain renderers, the host's presentation
  *  names, and the id allocator (each embed occurrence gets its own prefix, nothing retained). */
-export interface ContactFormWidgetHost {
+interface ContactFormWidgetHost {
   readonly forms: {
     readonly stampFormFieldMaxLengths: typeof stampFormFieldMaxLengths;
     readonly renderFormSuccessSlot: typeof renderFormSuccessSlot;
@@ -131,5 +130,3 @@ export interface WidgetRenderHost {
   readonly postContent: WidgetPostContentHost;
   readonly contactForm: ContactFormWidgetHost;
 }
-
-export type { WidgetDocRendering };

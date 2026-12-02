@@ -134,6 +134,32 @@ function createSelectedFilesProcessor({ stageFiles, onProcessingStart }: {
   return processSelectedFiles;
 }
 
+/** Picker events share the same tracking and selection processor as dropped files. */
+function createFilePickerHandlers({ inputRef, onZoneClick, dialogTrackingRef, processSelectedFiles }: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  onZoneClick: UseFileDropzoneParams['onZoneClick'];
+  dialogTrackingRef: { current: ReturnType<typeof useFileDialogTracking> };
+  processSelectedFiles: ReturnType<typeof createSelectedFilesProcessor>;
+}, _options = {}) {
+  function openPicker() {
+    inputRef.current?.click();
+  }
+
+  function onInputClick() {
+    onZoneClick?.();
+    dialogTrackingRef.current.prepareTracking();
+  }
+
+  function onInputChange(event: ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = '';
+    const finish = dialogTrackingRef.current.completeTracking();
+    processSelectedFiles(picked, finish);
+  }
+
+  return { openPicker, onInputClick, onInputChange };
+}
+
 /**
  * Consolidates the two independent OD file-staging zones'
  * behavior into one hook: native drag/drop (directory-aware, via
@@ -167,21 +193,7 @@ export function useFileDropzone({
     if (dragTarget.dropReadError) onErrorRef.current?.(dragTarget.dropReadError);
   }, [dragTarget.dropReadError]);
 
-  function openPicker() {
-    inputRef.current?.click();
-  }
-
-  function onInputClick() {
-    onZoneClick?.();
-    dialogTrackingRef.current.prepareTracking();
-  }
-
-  function onInputChange(event: ChangeEvent<HTMLInputElement>) {
-    const picked = Array.from(event.currentTarget.files ?? []);
-    event.currentTarget.value = '';
-    const finish = dialogTrackingRef.current.completeTracking();
-    processSelectedFiles(picked, finish);
-  }
+  const picker = createFilePickerHandlers({ inputRef, onZoneClick, dialogTrackingRef, processSelectedFiles });
 
   useDialogCancelListener({ inputRef, dialogTrackingRef, enabled: Boolean(onProcessingStart) });
   useClipboardFilePaste({ enablePaste, stageFiles });
@@ -190,12 +202,10 @@ export function useFileDropzone({
     inputRef,
     dragOver: dragTarget.draggingFiles,
     dropReadError: dragTarget.dropReadError,
-    openPicker,
+    ...picker,
     onZoneDragEnter: dragTarget.onDragEnter,
     onZoneDragOver: dragTarget.onDragOver,
     onZoneDragLeave: dragTarget.onDragLeave,
     onZoneDrop: dragTarget.onDrop,
-    onInputChange,
-    onInputClick,
   };
 }

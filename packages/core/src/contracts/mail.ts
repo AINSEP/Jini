@@ -153,3 +153,10 @@ export interface MailCaptureClearPreview { cleared: false; confirmationRequired:
 export interface MailCaptureClearResult { cleared: true; deleted: number }
 /** Either answer of the captured-mail clear. */
 export type MailCaptureClearAnswer = MailCaptureClearPreview | MailCaptureClearResult;
+
+/** Reviewed capture set and the confirmed clear bound to exactly that set. */
+export interface MailCaptureClearBinding {
+  plan: MailCaptureClearPlan;
+  revision: string;
+  clear: () => Promise<MailCaptureClearResult>;
+}

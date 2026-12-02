@@ -11,7 +11,7 @@ const DEFAULT_INITIAL_HEIGHT = 220;
 const DEFAULT_MAX_HEIGHT = 720;
 
 /** The document a View is mounted with, and the session key that remounts it when it changes. */
-export interface ThemedViewSession {
+interface ThemedViewSession {
   readonly html: string;
   readonly sessionKey: string;
 }

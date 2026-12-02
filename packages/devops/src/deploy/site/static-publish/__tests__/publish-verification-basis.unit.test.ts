@@ -136,3 +136,61 @@ test("provider rejections suggest replacement while a network failure suggests v
   assert.equal(pending?.ready, false);
   assert.equal(JSON.stringify(transient).includes("not-for-model-output"), false);
 });
+
+test.each(['unverified', 'valid'] as const)('a saved %s key reports exact readiness without decrypting', async state => {
+  const { deps: store, repo, registry, site } = storeFixture([credentialTarget('host', 'vendor')]);
+  const saved = await createPublishCredential(store, { workspaceId: 'ws', label: 'Team', connection: { providerId: 'host', token: 'private-key-9876' } });
+  const basis = { id: saved.id, revision: 1 };
+  const cache = new InMemoryPublishCredentialVerificationCache();
+  if (state === 'valid') cache.set({ workspaceId: 'ws', target: 'host', basis }, { status: 'valid', message: 'Accepted', checkedAt: '2026-11-25T00:00:00Z', accountLabel: 'studio' });
+  const source: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis }), resolve: async () => assert.fail('capabilities must not resolve') };
+  const deps = { workspaceId: 'ws', publishExecutionMode: 'hosted-api-only', authorize: async () => ({ allowed: true }),
+    requireToolPermission: async () => {}, loadDeployTargets: async () => registry, vendorCredentialSetRepo: repo,
+    credentialStorePorts: store, publishCredentialVerificationCache: cache,
+  } as unknown as StaticPublishToolDeps;
+  const ctx: ToolExecutionContext = { executionId: 'check', principal: { id: 'person' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal };
+  const historyStore = new InMemoryPublishHistoryStore({ peerKind: 'peer', resolvePublishHistoryListLimit: ({ requested }) => requested ?? 20 });
+  const result = await getStaticPublishCapabilities({ deps, credentialSource: source, historyStore, ctx });
+  const provider = result.providers.find(item => item.providerId === 'host');
+  assert.ok(provider && 'verified' in provider);
+  assert.equal(provider.credentialOrigin, 'saved');
+  assert.equal(provider.ready, state === 'valid');
+  assert.equal(provider.verified, state === 'valid' ? 'valid' : null);
+  assert.equal(provider.accountLabel, state === 'valid' ? 'studio' : null);
+  assert.equal(provider.guidance, state === 'valid' ? undefined : 'This host credential is saved but has not been verified against host yet — verify it in the Static Site tab before relying on it.');
+  assert.equal(site.sealer.open.mock.calls.length, 0);
+});
+
+test('environment credentials are usable without prompting for another key', async () => {
+  const { deps: store, repo, registry } = storeFixture([credentialTarget('host', 'vendor')]);
+  const deps = { workspaceId: 'ws', publishExecutionMode: 'self-hosted-cli', authorize: async () => ({ allowed: true }), requireToolPermission: async () => {},
+    loadDeployTargets: async () => registry, vendorCredentialSetRepo: repo, credentialStorePorts: store,
+    publishCredentialVerificationCache: new InMemoryPublishCredentialVerificationCache(),
+  } as unknown as StaticPublishToolDeps;
+  const source: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis: { kind: 'env' } }), resolve: async () => assert.fail('must not open env credentials') };
+  const ctx: ToolExecutionContext = { executionId: 'check', principal: { id: 'person' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal };
+  const historyStore = new InMemoryPublishHistoryStore({ peerKind: 'peer', resolvePublishHistoryListLimit: ({ requested }) => requested ?? 20 });
+  const result = await getStaticPublishCapabilities({ deps, credentialSource: source, historyStore, ctx });
+  const provider = result.providers.find(item => item.providerId === 'host');
+  assert.ok(provider && 'credentialOrigin' in provider);
+  assert.equal(provider.credentialOrigin, 'environment');
+  assert.equal(provider.credentialConfigured, true);
+  assert.equal(provider.ready, false);
+  assert.equal(provider.guidance, "A host key is configured on this server (environment). Publish with it; don't ask for or save another key.");
+});
+
+test('an enabled descriptor cannot use a different plugin claiming the same target ID', async () => {
+  const host = credentialTarget('host', 'vendor');
+  const { deps: store, repo, registry } = storeFixture([host]);
+  const isConfigured = vi.fn<PublishCredentialSource['isConfigured']>(async () => assert.fail('wrong owner must not inspect credentials'));
+  const deps = { workspaceId: 'ws', publishExecutionMode: 'hosted-api-only', authorize: async () => ({ allowed: true }), requireToolPermission: async () => {},
+    loadDeployTargets: async () => registry, vendorCredentialSetRepo: repo, credentialStorePorts: store,
+    loadInstalledDeployTargets: async () => ({ items: [{ descriptor: host.descriptor, pluginId: 'other-plugin', enabled: true }], refusals: [] }),
+  } as unknown as StaticPublishToolDeps;
+  const ctx: ToolExecutionContext = { executionId: 'check', principal: { id: 'person' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal };
+  const historyStore = new InMemoryPublishHistoryStore({ peerKind: 'peer', resolvePublishHistoryListLimit: ({ requested }) => requested ?? 20 });
+  const result = await getStaticPublishCapabilities({ deps, credentialSource: { isConfigured, resolve: async () => assert.fail('must not open') }, historyStore, ctx });
+  assert.deepEqual(result.providers, [{ providerId: 'host', label: 'host', pluginId: 'other-plugin', enabled: true, executable: false, ready: false,
+    credentialConfigured: null, savedCredentials: null, guidance: 'The hosting plugin is enabled but its target could not be loaded. Inspect refusals before publishing.' }]);
+  assert.deepEqual(isConfigured.mock.calls, []);
+});

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasPermission } from "@jini-ai/core/admin-runtime";
 import { describeUploadOverLimit } from "@jini-ai/core/text";
-import { useFetchMutation, useFetchQuery, useInvalidate } from "../../../react/kit.js";
+import { useFetchMutation, useFetchQuery, useInvalidate, useSettlementGeneration } from "../../../react/kit.js";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import {
   LIBRARY_KEYS,
@@ -23,7 +23,7 @@ import type { LibraryPort } from "./library-port.hooks.js";
  * every request (`media.read` / `media.upload` / `media.update` / `media.delete`).
  */
 
-export type LibraryUploadStatus = "waiting" | "uploading" | "done" | "failed";
+type LibraryUploadStatus = "waiting" | "uploading" | "done" | "failed";
 
 export interface LibraryUploadRow {
   readonly key: string;
@@ -33,7 +33,7 @@ export interface LibraryUploadRow {
   readonly error: string | null;
 }
 
-export interface LibraryPermissions {
+interface LibraryPermissions {
   /** `false` until `/auth/me` answers, so a control never flashes in and disappears. */
   readonly known: boolean;
   readonly canUpload: boolean;
@@ -176,7 +176,7 @@ function useLibraryUploads({ port, t, describeApiError, readFileAsBase64, maxByt
 
 function useLibraryPreview({ port, t, describeApiError, renderMarkdownToSafeHtml }: { port: LibraryPort; t: (key: string) => string; describeApiError: LibraryDependencies["describeApiError"]; renderMarkdownToSafeHtml: LibraryDependencies["renderMarkdownToSafeHtml"] }, _optional = {}) {
   const [preview, setPreview] = useState<LibraryPreviewState | null>(null);
-  const request = useRef(0);
+  const settlement = useSettlementGeneration();
 
   // Revoke the PDF's blob URL whenever it is replaced or the preview closes.
   const pdfUrl = preview?.pdfUrl ?? null;
@@ -185,25 +185,24 @@ function useLibraryPreview({ port, t, describeApiError, renderMarkdownToSafeHtml
   }, [pdfUrl]);
 
   const closePreview = useCallback(() => {
-    request.current += 1;
+    settlement.next();
     setPreview(null);
-  }, []);
+  }, [settlement]);
 
   const openPreview = useCallback((item: AdminMedia) => {
-    request.current += 1;
-    const ticket = request.current;
+    const generation = settlement.next();
     const kind = documentPreviewKind(item);
     const base: LibraryPreviewState = { item, kind, loading: kind !== "download", error: null, text: null, html: null, pdfUrl: null, truncated: false };
     setPreview(base);
     if (kind === "download") return;
     const settle = (next: Partial<LibraryPreviewState>) => {
-      if (request.current === ticket) setPreview({ ...base, loading: false, ...next });
+      if (settlement.isCurrent({ generation })) setPreview({ ...base, loading: false, ...next });
     };
     const fail = (failure: unknown) => settle({ error: describeApiError({ e: failure, fallback: t("Preview failed.") }) });
     if (kind === "pdf") {
       port.fetchDocumentBlob({ id: item.id })
         .then((blob) => {
-          if (request.current !== ticket) return;
+          if (!settlement.isCurrent({ generation })) return;
           settle({ pdfUrl: URL.createObjectURL(new Blob([blob], { type: "application/pdf" })) });
         })
         .catch(fail);
@@ -214,7 +213,7 @@ function useLibraryPreview({ port, t, describeApiError, renderMarkdownToSafeHtml
         ? { html: renderMarkdownToSafeHtml(text), truncated }
         : { text, truncated }))
       .catch(fail);
-  }, [port, t, describeApiError, renderMarkdownToSafeHtml]);
+  }, [port, t, describeApiError, renderMarkdownToSafeHtml, settlement]);
 
   return { preview, openPreview, closePreview };
 }

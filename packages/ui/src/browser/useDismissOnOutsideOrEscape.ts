@@ -1,8 +1,7 @@
 // Shared "close this popover/dialog" plumbing. Six independent feature
 // extractions each hand-rolled a version of this: a `pointerdown` outside a
 // menu's own DOM subtree, or the Escape key anywhere, should close it.
-// ViewportSwitcher (viewer-shell) and BrowserViewportControls (browser-chrome)
-// wrote byte-for-byte identical `document.addEventListener('pointerdown', ...)`
+// Browser viewport controls originally wrote `document.addEventListener('pointerdown', ...)`
 // + `document.addEventListener('keydown', ...)` pairs; useTabbedDialog
 // (tabbed-dialog, called by SettingsDialogShell and any other host of that shell)
 // and DeleteConfirmDialog (asset-grid) each wrote the
@@ -21,11 +20,13 @@
 // React-lifecycle plumbing: `enabled` gating and a latest-callback
 // indirection so callers don't have to memoize `onDismiss`.
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { RefObject } from 'react';
+import { useStableHandler } from '../react/hooks/useStableHandler.js';
 import { subscribeOutsideClickOrEscape } from '../utils/dom-subscriptions.js';
 
 export interface UseDismissOnOutsideOrEscapeOptions {
+  useStableHandlerHook?: typeof useStableHandler;
   subscription?: DismissSubscriptionPort;
   /** Dismiss before bubbling Escape handlers when true. Defaults to false. */
   escapeCapture?: boolean | undefined;
@@ -60,17 +61,12 @@ export function useDismissOnOutsideOrEscape(
   { onDismiss }: { onDismiss: () => void },
   options: UseDismissOnOutsideOrEscapeOptions = {},
 ): void {
-  const { enabled = true, containerRef, subscription = browserSubscription, escapeCapture } = options;
+  const { enabled = true, containerRef, subscription = browserSubscription, escapeCapture, useStableHandlerHook = useStableHandler } = options;
 
-  // Latest-ref indirection so callers don't need to memoize `onDismiss` for
-  // the subscription effect below to stay attached with fresh behavior.
-  const onDismissRef = useRef(onDismiss);
-  useEffect(() => {
-    onDismissRef.current = onDismiss;
-  }, [onDismiss]);
+  const dismiss = useStableHandlerHook({ handler: onDismiss });
 
   useEffect(() => {
     if (!enabled) return undefined;
-    return subscription.subscribe({ containerRef, onDismiss: () => onDismissRef.current(), escapeCapture });
-  }, [enabled, containerRef, subscription, escapeCapture]);
+    return subscription.subscribe({ containerRef, onDismiss: dismiss, escapeCapture });
+  }, [enabled, containerRef, subscription, escapeCapture, dismiss]);
 }

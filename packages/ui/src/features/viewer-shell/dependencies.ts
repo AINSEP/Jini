@@ -1,5 +1,6 @@
+import type { ViewerShellDependencies } from './ports.js';
 import { copyToClipboard } from '../../utils/copy-to-clipboard.js';
-import type { ViewerClipboardPort, ViewerShellDependencies } from './ports.js';
+import type { ViewerClipboardPort } from './ports.js';
 
 /** Real browser clipboard implementation (Clipboard API with an
  *  `execCommand('copy')` fallback) — this touches only generic browser

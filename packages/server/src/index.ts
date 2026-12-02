@@ -76,7 +76,6 @@ export { resolveFeatureActivation } from './feature-activation.js';
 
 export type { BuiltInFeatureOptions } from './builtin-features.js';
 export {
-  ANONYMOUS_DELEGATED_PRINCIPAL,
   createBuiltInFeatures,
   LOCAL_DAEMON_PRINCIPAL,
 } from './builtin-features.js';

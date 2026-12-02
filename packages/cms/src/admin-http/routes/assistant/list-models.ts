@@ -2,14 +2,13 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AssistantListModelsResponseDto } from "@jini-ai/core/contracts/site/cms-assistant";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import type { SupportedExecutionProtocol } from "./execution-request-fields.js";
 import {
   authorizeAssistantExecution, executionActorId, probeCredentialRequest, readProbeRequestFields, resolveProbeCredentialOrReject,
-  supportedProtocolOrReject, type AssistantExecutionRoutePrincipal, type ProbeRequestFields, type ResolveProbeCredentialFn,
+  supportedProtocolOrReject, type AssistantExecutionRoutePrincipal, type ProbeRequestFields, type ResolveProbeCredentialFn, type SupportedExecutionProtocol,
 } from "./execution-shared.js";
 
 /** What the host's model-list probe answers (a structural subset of the runtime's response). */
-export interface ListModelsProbeResult {
+interface ListModelsProbeResult {
   ok: boolean;
   kind?: string;
   detail?: string;
@@ -23,8 +22,7 @@ export type ListModelsFn = (
 ) => Promise<ListModelsProbeResult>;
 
 /** The deps this route reads. `noServerKeyMessage` is host copy: where that host keeps keys. */
-export interface AssistantListModelsRouteDeps {
-  workspaceId: string;
+interface AssistantListModelsRouteDeps {
   manageAssistantPermission: string;
   noServerKeyMessage: string;
   resolveProbeCredential: ResolveProbeCredentialFn;

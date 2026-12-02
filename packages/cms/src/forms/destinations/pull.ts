@@ -1,4 +1,4 @@
-import type { FormDestinationAddress, FormDestinationKit, FormDestinationModule, FormDestinationPage, RemoteFormSubmission } from "../index.js";
+import type { FormDestinationAddress, FormDestinationKit, FormDestinationModule, RemoteFormSubmission } from "../index.js";
 
 /**
  * @file Pulls a form destination's pending submissions into the host, page by page, and acknowledges
@@ -60,42 +60,26 @@ export async function pullFromFormDestination<R extends { readonly committedIds:
   const destinationKey = formDestinationKey({ scope, url: destination.url });
   const report = { destinationKey, pulled: 0, acknowledged: 0, hasMore: false, pages: [] as R[] };
   try {
-    await pullPages({ report, maxPages, outOfTime: () => now() >= budgetEndsMs,
-      pullPage: ({ after }) => pull.call(module, { kit, destination }, { after, limit }),
-      importPage: ({ items }) => importPage({ items, destinationKey }),
-      acknowledge: ({ ids }) => ack.call(module, { kit, destination, ids }) });
+    let after = 0;
+    for (let page = 0; page < maxPages; page += 1) {
+      // Unacknowledged rows remain at the receiver when the cap or clock stops this pull.
+      if (now() >= budgetEndsMs) break;
+      const batch = await pull.call(module, { kit, destination }, { after, limit });
+      report.hasMore = batch.hasMore;
+      if (batch.items.length === 0) break;
+      report.pulled += batch.items.length;
+      const imported = await importPage({ items: batch.items, destinationKey });
+      report.pages.push(imported);
+      // Acknowledge each committed id once, after its import has succeeded.
+      const ids = [...new Set(imported.committedIds)];
+      if (ids.length > 0) report.acknowledged += (await ack.call(module, { kit, destination, ids })).acknowledged;
+      after = batch.nextAfter;
+      if (!batch.hasMore) break;
+    }
   } catch (error) {
     throw pullStopped({ error, destination });
   }
   return report;
-}
-
-/** The page loop: pull, import, acknowledge, until the host has no more rows, `maxPages`, or
- * `outOfTime`. Fills `report`; `hasMore` stays as the last page said when the cap or the clock stops
- * the loop. @throws whatever a step throws. @complexity O(maxPages) steps. */
-async function pullPages<R extends { readonly committedIds: readonly string[] }>(required: {
-  report: { pulled: number; acknowledged: number; hasMore: boolean; pages: R[] };
-  maxPages: number;
-  outOfTime: () => boolean;
-  pullPage: (required: { after: number }) => Promise<FormDestinationPage>;
-  importPage: (required: { items: readonly RemoteFormSubmission[] }) => Promise<R>;
-  acknowledge: (required: { ids: readonly string[] }) => Promise<{ readonly acknowledged: number }>;
-}): Promise<void> {
-  const { report } = required;
-  let after = 0;
-  for (let page = 0; page < required.maxPages; page += 1) {
-    // Out of time: the rows still waiting are the next pull's, exactly as when the page cap stops.
-    if (required.outOfTime()) return;
-    const batch = await required.pullPage({ after });
-    report.hasMore = batch.hasMore;
-    if (batch.items.length === 0) return;
-    report.pulled += batch.items.length;
-    const imported = await required.importPage({ items: batch.items });
-    report.pages.push(imported);
-    report.acknowledged += await acknowledgeCommitted({ acknowledge: required.acknowledge, committedIds: imported.committedIds });
-    after = batch.nextAfter;
-    if (!batch.hasMore) return;
-  }
 }
 
 /** The caller's kit with every request's timeout capped at {@link FORM_PULL_REQUEST_TIMEOUT_MS} and at
@@ -107,15 +91,6 @@ function boundedKit({ kit, now, deadlineMs }: { kit: FormDestinationKit; now: ()
     if (leftMs <= 0) return Promise.reject(new Error(`the pull used up its ${FORM_PULL_BUDGET_MS / 1000} s time budget`));
     return kit.fetch(url, init, { ...options, timeoutMs: Math.min(options.timeoutMs, FORM_PULL_REQUEST_TIMEOUT_MS, leftMs) });
   } };
-}
-
-/** Acknowledges each committed id once; no request when nothing was committed. @complexity O(ids). */
-async function acknowledgeCommitted(
-  required: { acknowledge: (required: { ids: readonly string[] }) => Promise<{ readonly acknowledged: number }>; committedIds: readonly string[] },
-  _optional: Record<string, never> = {},
-): Promise<number> {
-  const ids = [...new Set(required.committedIds)];
-  return ids.length > 0 ? (await required.acknowledge({ ids })).acknowledged : 0;
 }
 
 /** The person-facing stop error: names the address, never the key. @complexity O(message bytes). */

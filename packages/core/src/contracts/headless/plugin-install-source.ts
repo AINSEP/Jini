@@ -1,3 +1,4 @@
+import { CHAT_ATTACHMENT_REF_PATTERN } from "./chat-attachment.js";
 /** Chat attachment input belongs to the host contract, shared by both plugin families. */
 import type { ChatAttachmentReadResult } from '@jini-ai/core/contracts/headless/chat-attachment';
 
@@ -30,7 +31,7 @@ export function createPluginInstallSourceSchema({ pathDescription }: { pathDescr
   properties: {
     kind: { type: "string", enum: ["folder", "zip"], description: "folder for an unpacked package; zip for a local ZIP or chat attachment." },
     path: { type: "string", minLength: 1, description: pathDescription },
-    attachmentRef: { type: "string", pattern: "^attachment:[A-Za-z0-9-]{8,80}$", description: "Opaque attachment:<uuid> for a file on this message: copy it from chat_list_pending_attachments. Not derivable from the file's disk path or folder. ZIP only; exactly one of path/attachmentRef." },
+    attachmentRef: { type: "string", pattern: CHAT_ATTACHMENT_REF_PATTERN.source, description: "Opaque attachment:<uuid> for a file on this message: copy it from chat_list_pending_attachments. Not derivable from the file's disk path or folder. ZIP only; exactly one of path/attachmentRef." },
   },
 } as const;
 }

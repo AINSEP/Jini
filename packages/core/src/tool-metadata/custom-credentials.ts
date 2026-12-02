@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** custom-credentials registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   project_keys_list: { search: { keywords: "project keys saved credentials used sites attach" }, approval: { class: "read", confirmation: "direct" } },
   // Revocation has no parked card. A rendered surface must never invoke it as a callback.
@@ -9,7 +8,7 @@ export const toolMetadata = {
   site_restart: {
     title: 'Restart this site',
     summary: 'This restarts the site so its saved provider settings can take effect.',
-    search: { keywords: "restart site provider settings apply" }, approval: { class: "edit", confirmation: "plan", input: "human-form" }, mcpUi: { redeemable: true, exchangeOnly: true } },
+    search: { keywords: "restart site provider settings apply" }, approval: { class: "edit", confirmation: "plan", input: "human-form" } },
   "credential_copy_from_project": {
     search: {
       keywords: "use saved shared keys reuse credentials local project site grant revoke",

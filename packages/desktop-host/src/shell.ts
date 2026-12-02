@@ -34,8 +34,8 @@ export interface OpenFolderDialogOptions {
 }
 
 export interface ShellPort {
-  openExternal({ url }: { url: string }): Promise<void>;
-  openPath({ path }: { path: string }): Promise<void>;
+  openExternal?({ url }: { url: string }): Promise<void>;
+  openPath?({ path }: { path: string }): Promise<void>;
   /** True if `path` exists on the local filesystem and is a directory; `false` for a missing path, a non-directory (a file), or any other stat failure. Never throws. */
   dirExists({ path }: { path: string }): Promise<boolean>;
   /** Host-tracked recently-opened locations, most-recent first. Electron backs this with `app.getRecentDocuments()`; Tauri has no equivalent (see module doc) and rejects with `NotImplementedError`. */

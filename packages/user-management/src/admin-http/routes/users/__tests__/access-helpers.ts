@@ -2,7 +2,7 @@ import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import { deletePolicy, deleteRole, updatePolicy, updateRole, writePolicyPermission } from "../../../../server/admin-crud-service.js";
-import type { AuthServiceDeps } from "../../../../server/auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { createPolicy, createRole } from "../../../../server/grant-service.js";
 import { createTransactionalInMemoryIdentityRepos } from "../../../../server/repo.memory-transactions.js";
 import {
@@ -12,9 +12,14 @@ import {
 import { seedIdentity } from "../../../../server/seed.js";
 import { NodeSessionTokens } from "../../../../server/session-tokens.js";
 import {
-  GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError,
-  OwnerRequiredError, PermissionUnknownError,
-} from "../../../../core/types.js";
+  GrantExceedsIssuerError,
+  IdentityConflictError,
+  IdentityForbiddenError,
+  IdentityNotFoundError,
+  IdentityValidationError,
+  OwnerRequiredError,
+  PermissionUnknownError,
+} from "../../../../core/errors.js";
 
 /** @file Shared fakes for the role/policy route-spec tests: real identity services over in-memory repos, a
  *  recording authorizer (these routes must never call it — the service owns the gate) and the refusal reader. */

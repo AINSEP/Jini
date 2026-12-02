@@ -52,39 +52,26 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
   private readonly search: PostSearchProjection;
   /** The process-wide evidence store the composition root also hands the media-rendition reader; every write below clears the entries linked to this repo. */
   private readonly mediaAccessEvidence: MediaAccessEvidence;
-  /** The same kernel, schema erased, for the Jini search adapters. */
-  private readonly searchKernel: ContentKernel;
   private readonly runtime: SqlPostRepoRuntime;
   constructor(required: { kernel: ContentKernel; search: PostSearchProjection; mediaAccessEvidence: MediaAccessEvidence } & SqlPostRepoRuntime, _optional: Record<string, never> = {}) {
     this.kernel = required.kernel;
     this.mediaAccessEvidence = required.mediaAccessEvidence;
     this.search = required.search;
-    this.searchKernel = required.kernel;
     this.runtime = required;
   }
 
   async findById(required: { workspaceId: string; id: string }): Promise<PostRecord | null> {
-    const row = await this.kernel.run((db) =>
-      db.withTables<PostTables>()
-        .selectFrom("posts")
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("id", "=", required.id)
-        .limit(1)
-        .executeTakeFirst()
-    );
-    return row ? toRecord({ row }) : null;
+    return this.findPost({ workspaceId: required.workspaceId, column: "id", value: required.id });
   }
 
   async findBySlug(required: { workspaceId: string; slug: string }): Promise<PostRecord | null> {
+    return this.findPost({ workspaceId: required.workspaceId, column: "slug", value: required.slug });
+  }
+
+  private async findPost({ workspaceId, column, value }: { workspaceId: string; column: "id" | "slug"; value: string }): Promise<PostRecord | null> {
     const row = await this.kernel.run((db) =>
-      db.withTables<PostTables>()
-        .selectFrom("posts")
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("slug", "=", required.slug)
-        .limit(1)
-        .executeTakeFirst()
+      db.withTables<PostTables>().selectFrom("posts").selectAll()
+        .where("workspace_id", "=", workspaceId).where(column, "=", value).limit(1).executeTakeFirst()
     );
     return row ? toRecord({ row }) : null;
   }
@@ -176,7 +163,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
           .onConflict((oc) => oc.column("id").doUpdateSet(updatableColumns({ row })))
           .execute()
       );
-      await this.search.upsert({ kernel: this.searchKernel, document: toPostSearchDocument(record) });
+      await this.search.upsert({ kernel: this.kernel, document: toPostSearchDocument(record) });
     });
     this.mediaAccessEvidence.invalidate({ owner: this });
   }
@@ -205,7 +192,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
           .execute()
       );
       if (updated.length === 0) return { applied: false };
-      await this.search.upsert({ kernel: this.searchKernel, document: toPostSearchDocument(required.record) });
+      await this.search.upsert({ kernel: this.kernel, document: toPostSearchDocument(required.record) });
       return { applied: true };
     });
     if (result.applied) this.mediaAccessEvidence.invalidate({ owner: this });
@@ -263,7 +250,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
       );
       // Keyed on the post id alone (no workspace column on the projection), so it is dropped only
       // when the scoped delete above actually removed the row it projects.
-      if (removed.length > 0) await this.search.remove({ kernel: this.searchKernel, postId: required.id });
+      if (removed.length > 0) await this.search.remove({ kernel: this.kernel, postId: required.id });
     });
     this.mediaAccessEvidence.invalidate({ owner: this });
   }

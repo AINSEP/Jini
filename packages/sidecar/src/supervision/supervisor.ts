@@ -97,7 +97,6 @@ interface SupervisorContext {
   readyWork: Promise<void> | undefined;
   discoveryWork: Promise<void> | undefined;
   cancelReadiness: ((error?: Error) => void) | undefined;
-  supervisor: DaemonSupervisor | undefined;
 }
 
 function isCurrentLive(context: SupervisorContext, { candidate }: { candidate: ChildState | undefined }): boolean {
@@ -175,9 +174,9 @@ function ensureReady(context: SupervisorContext, _required: Record<string, never
   if (preflight !== undefined) return preflight;
   // A shared discovery may already exist; this demand still has to request replacement after
   // the retiring child exits. Reuse that discovery rather than canceling its current waiters.
-  if (context.current?.parking) context.supervisor!.ensureStarted();
+  if (context.current?.parking) ensureStarted(context);
   if (!context.readyWork) {
-    const start = context.supervisor!.ensureStarted();
+    const start = ensureStarted(context);
     if (!start.ok) return Promise.reject(new Error(start.reason));
     // A slow healthy child must keep being discovered after an HTTP caller gives up.
     // Share the monitor across subsequent demands; shutdown or parking cancels polling.
@@ -388,11 +387,8 @@ export function createDaemonSupervisor(deps: DaemonSupervisorRequired, options: 
     readyWork: undefined,
     discoveryWork: undefined,
     cancelReadiness: undefined,
-    supervisor: undefined,
   };
-  const supervisor = createSupervisorActions(context);
-  context.supervisor = supervisor;
-  return supervisor;
+  return createSupervisorActions(context);
 }
 
 /** Bound demand waits without cancelling shared discovery. O(1) timers and handlers per wait. */

@@ -3,7 +3,6 @@ import { ChildProcess, type SpawnOptions } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeLockHandoffContext, RuntimeLockHold } from '@jini-ai/core/contracts/agents';
 import * as executor from '../../index.js';
-import * as compatibilityEntry from '../../agent-executor.js';
 import * as splitEntry from '../index.js';
 import { armHandoffWatcher } from '../handoff.js';
 
@@ -24,13 +23,11 @@ describe('agent executor split parity', () => {
       'spawnAgentChildProcess', 'isStdinDrivenFormat', 'confirmChildSpawned', 'armHandoffWatcher',
       'runAcpDispatch', 'runPiRpcDispatch', 'createAgentExecutor', 'bridgePreflightEntry',
     ] as const;
-    expect(Object.keys(compatibilityEntry).sort()).toEqual([...publishedNames].sort());
+    expect(Object.keys(splitEntry).sort()).toEqual([...publishedNames].sort());
     for (const name of publishedNames) {
-      expect(compatibilityEntry[name]).toBe(splitEntry[name]);
       expect(executor[name]).toBe(splitEntry[name]);
     }
     const error = new executor.AgentExecutorError({ code: 'AGENT_NOT_FOUND', message: 'missing agent' });
-    expect(error).toBeInstanceOf(compatibilityEntry.AgentExecutorError);
     expect(error).toBeInstanceOf(splitEntry.AgentExecutorError);
   });
 

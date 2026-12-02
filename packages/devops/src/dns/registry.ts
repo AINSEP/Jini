@@ -8,7 +8,7 @@ import { createProviderRegistry, type ProviderDefinition, type ProviderRegistry 
 import type { AuthoritativeDnsPort, DnsProvider } from './contract.js';
 import { createManualDnsProvider, MANUAL_DNS_PROVIDER_ID } from './manual.js';
 
-export const DNS_PROVIDER_CONTRACT = 'dns';
+const DNS_PROVIDER_CONTRACT = 'dns';
 
 export type DnsProviderRegistry = ProviderRegistry<DnsProvider>;
 

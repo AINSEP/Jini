@@ -1,3 +1,4 @@
+import type { HostParsedRequest } from './principal-first-route.js';
 /**
  * @file The MCP-UI surface-callback endpoint as a server-neutral handler plus the one `ServerRoute`
  * that wraps it. A callback is one of three shapes (see `surface-callback-request.ts`): an exchange
@@ -20,13 +21,7 @@ import {
 } from './surface-callback-request.js';
 
 /** The slice of a request this handler reads — satisfiable by a web `Request` plus its parsed body, or any framework's request. */
-export interface SurfaceCallbackHttpRequest {
-  readonly headers: { get(name: string): string | null };
-  /** The parsed JSON body, or whatever the host's parser produced when the body was absent. */
-  readonly body: unknown;
-  /** Aborts when the caller goes away; a streamed restoration is cancelled with it. */
-  readonly signal: AbortSignal;
-}
+export type SurfaceCallbackHttpRequest = HostParsedRequest;
 
 /** What {@link answerSurfaceCallback} needs from the host. */
 export interface SurfaceCallbackRouteDeps {
@@ -86,20 +81,16 @@ function deliverTypedAnswer({ call }: { readonly call: CallbackCall }): Promise<
   return deliverIntoExchange({ call, exchangeId });
 }
 
-/** Shape 2: legacy two-call redemption through the same `ToolExecutor.execute` a model-issued call uses. */
-async function redeem({ call }: { readonly call: CallbackCall }): Promise<Response> {
+async function routeCallback({ call, callback, body }: { readonly call: CallbackCall; readonly callback: SurfaceCallbackRequest; readonly body: unknown }): Promise<Response> {
+  if (callback.exchangeId !== undefined) {
+    return deliverIntoExchange({ call, exchangeId: callback.exchangeId }, { restoreOnly: (body as { restore?: unknown }).restore === true, restoreOnMiss: true });
+  }
+  // Checked before legacy redemption, which executes the tool afresh.
+  if (isTypedSurfaceAnswer({ params: callback.params })) return deliverTypedAnswer({ call });
   const reply = await executeSurfaceRedemption({
     toolExecutor: call.deps.toolExecutor, idGenerator: call.deps.idGenerator, toolName: call.toolName, params: call.params, principalId: call.principalId,
   });
   return surfaceReplyResponse({ reply });
-}
-
-function routeCallback({ call, callback, body }: { readonly call: CallbackCall; readonly callback: SurfaceCallbackRequest; readonly body: unknown }): Promise<Response> {
-  if (callback.exchangeId !== undefined) {
-    return deliverIntoExchange({ call, exchangeId: callback.exchangeId }, { restoreOnly: (body as { restore?: unknown }).restore === true, restoreOnMiss: true });
-  }
-  // Checked before Shape 2 because Shape 2 would execute the tool afresh.
-  return isTypedSurfaceAnswer({ params: callback.params }) ? deliverTypedAnswer({ call }) : redeem({ call });
 }
 
 /**

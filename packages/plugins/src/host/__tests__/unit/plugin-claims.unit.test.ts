@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
+import { pluginSdkBinding } from "../support/fixture-bindings.js";
 import type { PluginActivationRecord } from "../../activation.js";
 import type { PluginDiscoveryRecord } from "../support/discovery.js";
 import type { PluginManifest } from "../support/manifest.js";
@@ -208,12 +209,12 @@ test("resolvePluginConflicts: an earlier enable wins over a later one regardless
   assert.equal(conflicts.get("third")?.[0]?.heldBy, "first");
 });
 
-test("resolvePluginConflicts: caller-supplied hook semantics override the SDK binding's", () => {
+test("resolvePluginConflicts: hook semantics come from the injected SDK binding", () => {
   const a = manifest("a", {}, { hooks: ["content.entry.beforeSave"] });
   const b = manifest("b", {}, { hooks: ["content.entry.beforeSave"] });
   const input = { workspaceId: WORKSPACE, discovery: [record(a), record(b)], activations: [enabledAt("a", "2026-10-01T00:00:00.000Z"), enabledAt("b", "2026-10-02T00:00:00.000Z")], coreClaims: [] };
   assert.equal(resolvePluginConflicts(input).size, 0, "beforeSave is shared by default");
-  const exclusive = resolvePluginConflicts(input, { hookSemantics: { "content.entry.beforeSave": "exclusive" } });
+  const exclusive = resolvePluginConflicts({ ...input, pluginSdkBinding: { ...pluginSdkBinding, hookSemantics: { "content.entry.beforeSave": "exclusive" } } });
   assert.deepEqual(exclusive.get("b"), [{ kind: "hook", key: "content.entry.beforeSave", heldBy: "a", heldByName: "Plugin a", heldKey: "content.entry.beforeSave" }]);
 });
 

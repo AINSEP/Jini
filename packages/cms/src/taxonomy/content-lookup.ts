@@ -5,7 +5,7 @@ import { isContentTypeOnAllowList } from "./assignment-service.js";
 /**
  * @file The `ContentLookupPort` adapter backed by a host's own post/page repository.
  *
- * `TAXONOMY_ALLOWED_CONTENT_TYPES` (write-service.ts) is exactly `{post, page}` today, and in the
+ * `isContentTypeOnAllowList` accepts exactly `post` and `page` today, and in the
  * CMS runtime this is ported from both live in the SAME `posts` table (a `kind` column
  * distinguishes them) — so this adapter only ever needs a by-id content lookup, never a separate
  * entries table. A future content type extending the allow-list would extend this adapter (or add
@@ -69,21 +69,6 @@ export interface EntryRecordLookupPort {
   findById(r: { workspaceId: string; id: string }): Promise<{ workspaceId: string; type: string } | null>;
 }
 
-/** `ContentLookupPort` adapter backed by a host's Collections entry repository — the entries-table
- * counterpart to `createPostBackedContentLookup` above, for every `contentType` that is a
- * Collection key rather than `post`/`page`. */
-export function createEntryBackedContentLookup(deps: {
-  entryRepo: EntryRecordLookupPort;
-  workspaceId: string;
-}): ContentLookupPort {
-  return {
-    async resolve({ contentId }) {
-      const entry = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: contentId });
-      return entry ? { workspaceId: entry.workspaceId, kind: entry.type } : null;
-    },
-  };
-}
-
 /**
  * Routes a `resolve()` call to the post repo for `post`/`page` (`isContentTypeOnAllowList`) and to
  * the entry repo for every other `contentType` — a Collection key. `assignTerms`/`unassignTerms`'s
@@ -96,11 +81,26 @@ export function createContentLookup(deps: {
   entryRepo: EntryRecordLookupPort;
   workspaceId: string;
 }): ContentLookupPort {
-  const postLookup = createPostBackedContentLookup({ postRepo: deps.postRepo, workspaceId: deps.workspaceId });
   const entryLookup = createEntryBackedContentLookup({ entryRepo: deps.entryRepo, workspaceId: deps.workspaceId });
+  const postLookup = createPostBackedContentLookup({ postRepo: deps.postRepo, workspaceId: deps.workspaceId });
   return {
     async resolve(params) {
       return isContentTypeOnAllowList({ contentType: params.contentType }) ? postLookup.resolve(params) : entryLookup.resolve(params);
+    },
+  };
+}
+
+/** `ContentLookupPort` adapter backed by a host's Collections entry repository — the entries-table
+ * counterpart to `createPostBackedContentLookup` above, for every `contentType` that is a
+ * Collection key rather than `post`/`page`. */
+export function createEntryBackedContentLookup(deps: {
+  entryRepo: EntryRecordLookupPort;
+  workspaceId: string;
+}, _optional: Record<string, never> = {}): ContentLookupPort {
+  return {
+    async resolve({ contentId }) {
+      const entry = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: contentId });
+      return entry ? { workspaceId: entry.workspaceId, kind: entry.type } : null;
     },
   };
 }

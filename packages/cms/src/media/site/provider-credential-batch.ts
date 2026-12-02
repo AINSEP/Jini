@@ -1,6 +1,6 @@
 import { nowIso } from "@jini-ai/core/primitives";
 import type { UUID } from "@jini-ai/core/primitives";
-import { resolveMediaCredentialIds } from "./provider-credential-vault.js";
+import { clearedIds } from "./provider-credential-vault.js";
 import {
   assertValidEntry, buildProviderUpsertRow, getMediaProviderCredentialsModel, mergedPatchEntry,
   MediaProviderCredentialValidationError, rethrowAsValidation, sealNewProviderKeys,
@@ -22,8 +22,7 @@ export async function applyMediaProviderChanges(
   const removedIds = removes.flatMap(providerId => {
     rethrowAsValidation({ credentialInputMessage: deps.credentialInputMessage,
       run: () => policy.assertCredentialFreeField({ value: providerId, field: "providerId" }) });
-    const { writeId, readIds } = resolveMediaCredentialIds({ providerId, policy: deps.vaultPolicy });
-    return providerId === writeId ? readIds : [providerId];
+    return clearedIds({ providerId, policy: deps.vaultPolicy });
   });
   const removed = new Set(removedIds);
   const patched = new Set(patches.map(({ providerId }) => providerId));

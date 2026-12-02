@@ -28,7 +28,6 @@ export interface FilesystemPort extends SourceReaderPort {
   writeText(args: { path: string; text: string }): void;
   createTempDirectory(args: { parent: string; prefix: string }): string;
   createDirectory(args: { path: string }): void;
-  ensureDirectory(args: { path: string }): void;
   copyDirectory(args: { source: string; destination: string }): void;
   removeDirectory(args: { path: string }): void;
 }

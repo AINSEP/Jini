@@ -4,6 +4,7 @@ import type { CommentRepoPort } from '../../ports.js';
 import type { CommentRecord, CommentsSettings } from '../../types.js';
 import { createBuiltinCommentsProvider, BUILTIN_COMMENTS_DEFINITION, type BuiltinCommentsDeps } from '../builtin-provider.js';
 import { ToolInputError } from '@jini-ai/core';
+import { commentsModerationQueueRoute } from '../../../admin-http/routes/comments/moderation-queue.js';
 import type { CommentsProviderBinding, CommentsProviderRegistry, CommentsSelectionStorePort } from '@jini-ai/core/contracts/site/comments-providers';
 import type { PrincipalRepoPort } from '@jini-ai/core/contracts/site/user-management';
 import { InMemorySettingsRepo } from '@jini-ai/core/settings';
@@ -88,6 +89,15 @@ test('submission preserves CMS ingress, hash and honeypot; moderation keeps engi
   assert.deepEqual(await f.provider.moderation.purge({ siteId: 's', id: 'c', actorPrincipalId: 'owner', note: null }), { ok: true }, 'erasure still works while disabled');
   await assert.rejects(f.provider.moderation.purge({ siteId: 'foreign', id: 'c', actorPrincipalId: 'owner', note: null }), /site mismatch/);
   assert.equal((await f.provider.moderation.listQueue({ siteId: 's', status: 'pending', limit: 20 })).items.length, 1, 'disabled queue remains readable');
+  await assert.rejects(f.provider.moderation.listQueue({ siteId: 'foreign', status: 'pending', limit: 20 }), /site mismatch/);
+  await assert.rejects(f.provider.moderation.get({ siteId: 'foreign', id: 'c' }), /site mismatch/);
+  // Admin reads use the repository route even while public rendering and moderation writes are disabled.
+  const queue = await commentsModerationQueueRoute.handle({
+    input: { query: { status: 'pending', limit: '20' } }, context: { id: 'owner' },
+    deps: { workspaceId: 's', commentRepo: f.deps.repo, outwardErrorMessage: ({ error }) => error.message },
+    authorize: async input => { assert.deepEqual(input, { permission: 'comments.read', entityType: 'comment' }); },
+  }, { signal: new AbortController().signal });
+  assert.deepEqual(queue, { ok: true, value: { items: [row()], nextCursor: null } }, 'disabled queue remains readable');
   createBuiltinCommentsProvider(f.deps, {});
 });
 
@@ -124,7 +134,6 @@ function registryFor(selections: CommentsSelectionStorePort): CommentsProviderRe
     register: (binding) => { bindings.set(binding.definition.id, binding); },
     get: ({ providerId }) => bindings.get(providerId)?.definition,
     has: ({ providerId }) => bindings.has(providerId),
-    list: () => [...bindings.values()].map(({ definition }) => definition),
     resolve,
     active: async ({ siteId }) => {
       const choice = await selections.read({ siteId });

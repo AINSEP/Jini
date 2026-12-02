@@ -14,4 +14,3 @@ export function SecurityPage({ useSecurityPageHook, ...props }: TabbedPageProps 
   const vm = useSecurityPageHook(props);
   return <section data-jini-part="security.page"><SecurityHeader vm={vm} />{vm.denied ? <Notice tone="danger">{vm.deniedLabel}</Notice> : <>{vm.ownerControls != null && <div data-jini-part="security.owner-controls">{vm.ownerControls}</div>}<TabBar ariaLabel={vm.tabsLabel} tabs={vm.tabs} activeId={vm.active} onChange={(value) => vm.onValueChange({ value })} containerHandle={SECURITY_TAB_BAR_HANDLE} /><Suspense fallback={<Spinner label={vm.loadingLabel} />}>{vm.ActiveTab && <vm.ActiveTab key={vm.active} params={vm.params} permissions={vm.permissions} />}</Suspense></>}</section>;
 }
-export default SecurityPage;

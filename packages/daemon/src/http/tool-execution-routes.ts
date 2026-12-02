@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module tool-execution-routes
  *
@@ -93,12 +94,9 @@ function callerGate({ env, host }: Pick<ToolExecutionRoutesRequired, 'env' | 'ho
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function hasStringId(value: unknown): boolean {
-  return isRecord(value) && typeof value.id === 'string' && value.id.length > 0;
+  const record = { value };
+  return isNonArrayRecord(record) && typeof record.value.id === 'string' && record.value.id.length > 0;
 }
 
 function nonEmptyString(value: unknown): value is string {
@@ -106,17 +104,17 @@ function nonEmptyString(value: unknown): value is string {
 }
 
 /** Validates the wire body; `null` → 400. The principal object is kept whole for the host's gate. */
-function parseExecutionRequest(body: unknown): ToolExecutionWireRequest | null {
-  if (!isRecord(body) || !nonEmptyString(body.executionId) || !nonEmptyString(body.toolId)) return null;
-  if (!hasStringId(body.principal) || !hasStringId(body.run)) return null;
-  const run = body.run as { id: string };
+function parseExecutionRequest(body: unknown): Omit<ToolExecutionWireRequest, 'executionId'> | null {
+  const bodyRecord = { value: body };
+  if (!isNonArrayRecord(bodyRecord) || !nonEmptyString(bodyRecord.value.executionId) || !nonEmptyString(bodyRecord.value.toolId)) return null;
+  if (!hasStringId(bodyRecord.value.principal) || !hasStringId(bodyRecord.value.run)) return null;
+  const run = bodyRecord.value.run as { id: string };
   return {
-    executionId: body.executionId,
-    principal: body.principal as unknown as Principal,
+    principal: bodyRecord.value.principal as unknown as Principal,
     run: { id: run.id },
-    toolId: body.toolId,
-    input: body.input,
-    ...(body.context === undefined ? {} : { context: body.context }),
+    toolId: bodyRecord.value.toolId,
+    input: bodyRecord.value.input,
+    ...(bodyRecord.value.context === undefined ? {} : { context: bodyRecord.value.context }),
   };
 }
 
@@ -142,7 +140,8 @@ function executionRoute(
     let body = read.value;
     const verdict = authorizeRun ? await authorizeRun({ kind: 'execute', body }, { signal: request.signal }) : undefined;
     if (verdict && !verdict.allowed) return verdict.response;
-    if (verdict?.principal !== undefined && isRecord(body)) body = { ...body, principal: verdict.principal };
+    const bodyRecord = { value: body };
+    if (verdict?.principal !== undefined && isNonArrayRecord(bodyRecord)) body = { ...bodyRecord.value, principal: verdict.principal };
     const call = parseExecutionRequest(body);
     if (call === null) {
       return refusal({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: 'body must be { executionId, principal: { id }, run: { id }, toolId, input, context? }' }) });

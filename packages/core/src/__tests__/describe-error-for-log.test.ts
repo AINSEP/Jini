@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { describeErrorForLog, describeErrorParts, LOGGABLE_ERROR_CODES, createErrorDescriber } from '../model-facing-tool-errors.js';
+import { describeErrorForLog, describeErrorParts, createErrorDescriber } from '../model-facing-tool-errors.js';
 import { ToolInputError } from '../tool-input-errors.js';
 
 class SqliteError extends Error {
@@ -86,8 +86,8 @@ test('logs only approved codes, on the error and on its cause', () => {
   assert.equal(describeErrorForLog({ err: withCode('API_KEY_ABCDEF0123456789') }), 'Error');
   assert.equal(describeErrorForLog({ err: new Error('x', { cause: withCode(SECRET) }) }), 'Error cause=Error');
   assert.equal(describeErrorForLog({ err: withCode('ENOENT') }), 'Error(ENOENT)');
-  assert.ok(LOGGABLE_ERROR_CODES.has('ECONNREFUSED'));
-  assert.equal(LOGGABLE_ERROR_CODES.has(SECRET), false);
+  assert.equal(describeErrorForLog({ err: withCode('ECONNREFUSED') }), 'Error(ECONNREFUSED)');
+  assert.deepEqual(describeErrorParts({ err: withCode(SECRET) }), { label: 'Error' });
 });
 
 // Each field is read once: a getter that answers differently on a second read cannot pass the
@@ -133,7 +133,7 @@ test('describers are isolated: a code or class added to one is not loggable thro
   assert.equal(other.describeErrorForLog({ err }), 'Error');
   assert.equal(describeErrorForLog({ err }), 'Error');
   assert.equal(describeErrorParts({ err }).code, undefined);
-  assert.equal(LOGGABLE_ERROR_CODES.has('ISOLATED_CODE'), false);
+  assert.equal(describeErrorForLog({ err: Object.assign(new Error('x'), { code: 'ISOLATED_CODE' }) }), 'Error');
 });
 
 // Telemetry needs one label, not a log line: a reader beats every caller parsing `Label(CODE) cause=…`.

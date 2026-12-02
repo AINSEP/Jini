@@ -38,8 +38,6 @@ export const RECOVERY_HU_FR_UK_TR_TH_IT_HI_UR_BN: Readonly<Record<string, Readon
   "Fast restore": "Gyors visszaállítás",
   "Costly restore": "Költséges visszaállítás",
   "Restore unavailable": "A visszaállítás nem érhető el",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "A visszaállítási pontok könnyű fájl-pillanatképek — rögzítésük vagy visszaállításuk gyors és kis terhelésű.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "A visszaállítási pontok teljes adatbázis-mentések — rögzítésük vagy visszaállításuk tovább tart, és több erőforrást igényel.",
   Operations: "Üzemeltetés",
   Recovery: "Helyreállítás",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -90,8 +88,6 @@ export const RECOVERY_HU_FR_UK_TR_TH_IT_HI_UR_BN: Readonly<Record<string, Readon
   "Fast restore": "Restauration rapide",
   "Costly restore": "Restauration coûteuse",
   "Restore unavailable": "Restauration indisponible",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "Les points de restauration sont des instantanés de fichiers légers — rapides et peu coûteux à capturer ou à restaurer.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "Les points de restauration sont des sauvegardes complètes de la base de données — leur capture ou leur restauration prend plus de temps et consomme plus de ressources.",
   Operations: "Opérations",
   Recovery: "Récupération",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -142,8 +138,6 @@ export const RECOVERY_HU_FR_UK_TR_TH_IT_HI_UR_BN: Readonly<Record<string, Readon
   "Fast restore": "Швидке відновлення",
   "Costly restore": "Затратне відновлення",
   "Restore unavailable": "Відновлення недоступне",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "Точки відновлення — це легкі файлові знімки: їх створення й відновлення відбувається швидко та з мінімальним навантаженням.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "Точки відновлення — це повні дампи бази даних: їх створення й відновлення займає більше часу та потребує більше ресурсів.",
   Operations: "Експлуатація",
   Recovery: "Відновлення",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -194,8 +188,6 @@ export const RECOVERY_HU_FR_UK_TR_TH_IT_HI_UR_BN: Readonly<Record<string, Readon
   "Fast restore": "Hızlı geri yükleme",
   "Costly restore": "Maliyetli geri yükleme",
   "Restore unavailable": "Geri yükleme kullanılamıyor",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "Geri yükleme noktaları hafif dosya anlık görüntüleridir — yakalamak veya geri yüklemek hızlı ve düşük etkilidir.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "Geri yükleme noktaları tam veritabanı dökümleridir — yakalamak veya geri yüklemek daha uzun sürer ve daha fazla kaynak kullanır.",
   Operations: "Operasyonlar",
   Recovery: "Kurtarma",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -246,8 +238,6 @@ export const RECOVERY_HU_FR_UK_TR_TH_IT_HI_UR_BN: Readonly<Record<string, Readon
   "Fast restore": "กู้คืนได้รวดเร็ว",
   "Costly restore": "กู้คืนที่มีค่าใช้จ่ายสูง",
   "Restore unavailable": "ไม่สามารถกู้คืนได้",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "จุดกู้คืนเป็นสแนปช็อตไฟล์ขนาดเบา — จับภาพหรือกู้คืนได้รวดเร็วและใช้ทรัพยากรน้อย",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "จุดกู้คืนเป็นการดัมพ์ฐานข้อมูลแบบเต็มรูปแบบ — การจับภาพหรือกู้คืนใช้เวลานานขึ้นและใช้ทรัพยากรมากขึ้น",
   Operations: "ปฏิบัติการ",
   Recovery: "การกู้คืน",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -298,8 +288,6 @@ export const RECOVERY_HU_FR_UK_TR_TH_IT_HI_UR_BN: Readonly<Record<string, Readon
   "Fast restore": "Ripristino rapido",
   "Costly restore": "Ripristino costoso",
   "Restore unavailable": "Ripristino non disponibile",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "I punti di ripristino sono snapshot di file leggeri — veloci e a basso impatto da acquisire o ripristinare.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "I punti di ripristino sono dump completi del database — acquisirli o ripristinarli richiede più tempo e utilizza più risorse.",
   Operations: "Operazioni",
   Recovery: "Ripristino",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -350,8 +338,6 @@ export const RECOVERY_HU_FR_UK_TR_TH_IT_HI_UR_BN: Readonly<Record<string, Readon
   "Fast restore": "तेज़ पुनर्स्थापना",
   "Costly restore": "महंगी पुनर्स्थापना",
   "Restore unavailable": "पुनर्स्थापना उपलब्ध नहीं",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "पुनर्स्थापना बिंदु हल्के फ़ाइल स्नैपशॉट होते हैं — इन्हें कैप्चर या पुनर्स्थापित करना तेज़ और कम प्रभाव वाला होता है।",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "पुनर्स्थापना बिंदु पूर्ण डेटाबेस डंप होते हैं — इन्हें कैप्चर या पुनर्स्थापित करने में अधिक समय लगता है और अधिक संसाधन उपयोग होते हैं।",
   Operations: "संचालन",
   Recovery: "रिकवरी",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -402,8 +388,6 @@ export const RECOVERY_HU_FR_UK_TR_TH_IT_HI_UR_BN: Readonly<Record<string, Readon
   "Fast restore": "تیز بحالی",
   "Costly restore": "مہنگی بحالی",
   "Restore unavailable": "بحالی دستیاب نہیں",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "بحالی پوائنٹس ہلکے فائل سنیپ شاٹس ہوتے ہیں — انہیں حاصل کرنا یا بحال کرنا تیز اور کم اثر والا ہوتا ہے۔",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "بحالی پوائنٹس مکمل ڈیٹا بیس ڈمپ ہوتے ہیں — انہیں حاصل کرنا یا بحال کرنا زیادہ وقت لیتا ہے اور زیادہ وسائل استعمال کرتا ہے۔",
   Operations: "کارروائیاں",
   Recovery: "بازیابی",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -454,8 +438,6 @@ export const RECOVERY_HU_FR_UK_TR_TH_IT_HI_UR_BN: Readonly<Record<string, Readon
   "Fast restore": "দ্রুত পুনরুদ্ধার",
   "Costly restore": "ব্যয়বহুল পুনরুদ্ধার",
   "Restore unavailable": "পুনরুদ্ধার উপলব্ধ নয়",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "পুনরুদ্ধার পয়েন্টগুলি হালকা ফাইল স্ন্যাপশট — এগুলি ধারণ বা পুনরুদ্ধার করা দ্রুত এবং কম প্রভাবযুক্ত।",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "পুনরুদ্ধার পয়েন্টগুলি সম্পূর্ণ ডেটাবেস ডাম্প — এগুলি ধারণ বা পুনরুদ্ধার করতে বেশি সময় লাগে এবং বেশি সম্পদ ব্যবহার হয়।",
   Operations: "অপারেশনস",
   Recovery: "পুনরুদ্ধার",
   "Restore this site to a previous point in time using a captured restore point.":

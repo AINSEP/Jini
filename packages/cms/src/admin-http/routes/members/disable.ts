@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { toAdminMemberResponse, type AdminMemberEnvelope, type AdminMemberSource } from "../../http/members.js";
+import { toAdminMemberResponse, type AdminMemberEnvelope, type AdminMemberResponse } from "../../http/members.js";
 import { authorizeMemberManage, memberIdParam, rejectMemberError, type MemberErrorClassifier, type MemberErrorStatuses, type MemberRoutePrincipal } from "./shared.js";
 
 /**
@@ -9,7 +9,7 @@ import { authorizeMemberManage, memberIdParam, rejectMemberError, type MemberErr
  * host's members library: it throws the library's not-found for a missing member and, defensively,
  * its validation error. Idempotent: disabling an already-disabled member returns it unchanged.
  */
-export type MemberDisableFn = (required: { workspaceId: string; memberId: string }) => Promise<{ member: AdminMemberSource }>;
+export type MemberDisableFn = (required: { workspaceId: string; memberId: string }) => Promise<{ member: AdminMemberResponse }>;
 
 /** The deps this route reads. */
 export interface MemberDisableRouteDeps {

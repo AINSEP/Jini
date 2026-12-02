@@ -6,9 +6,8 @@ import { FolderZipError } from "./core/folder-zip-error.js";
  * `application/zip`, so zipping here keeps one server path instead of adding a second upload format.
  *
  * Stored mode (no compression): the upload limit is on the archive, and a plugin folder is small
- * text, so deflate would add a dependency for little gain. `@jini-ai/ui` has a stored-mode
- * `buildZip`, but it is text-only (it would corrupt an image) and not exported, so this is the
- * binary-safe twin, extracted to Jini so browser and local-folder uploads use the same encoder.
+ * text, so deflate would add a dependency for little gain. This binary-safe encoder is shared
+ * by browser and local-folder uploads, including folders containing images.
  */
 
 /** Refusals, as dictionary keys the caller translates. */

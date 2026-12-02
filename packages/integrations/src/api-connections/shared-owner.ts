@@ -35,6 +35,7 @@ export async function readSharedOAuthContext(required: { vault: SecretsVaultServ
   const { apiConnectionVaultScope, contextId, unavailable, ownerWorkspaceId } = required;
   const found = await required.vault.get({ ...apiConnectionVaultScope({ workspaceId: ownerWorkspaceId }), id: contextId({ credentialId: required.credentialId }) });
   if (!found) return null;
+  // Keep the complete sealed context: MCP sign-in also stores fields beyond the base contract.
   const context = found.payload?.value as unknown as SharedOAuthIssuingContext | undefined;
   if (!context || context.credentialId !== required.credentialId) throw unavailable();
   assertIssuingContext(context, unavailable);

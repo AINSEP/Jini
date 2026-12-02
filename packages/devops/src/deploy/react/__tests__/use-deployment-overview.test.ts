@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { useDeploymentOverview, type DeploymentOverviewArgs } from "../index.js";
+import { useDeploymentOverview } from "../index.js";
+import type { DeploymentOverviewArgs } from "../use-deployment-overview.hooks.js";
 
 describe("useDeploymentOverview", () => {
   it("uses the exact query key and port read and returns the snapshot and bound translator", async () => {

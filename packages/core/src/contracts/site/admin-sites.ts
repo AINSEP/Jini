@@ -3,6 +3,7 @@
  * sites config, and the create/activate/token-plugin bodies. One owner, shared by the host's sites
  * routes and the admin client that reads them back, so neither side keeps a second copy. Types only.
  */
+import type { CreateSiteResult, SiteBinding } from "./platform-site-dir.js";
 
 /** One row of the admin Sites screen — mirrors the host's site-registry list entry. Only
  *  directories carrying a valid `.site-meta.json` commit marker appear; see
@@ -23,13 +24,7 @@ export interface AdminSiteListEntry {
 /** What the running server is actually serving — mirrors the host's site-registry binding, plus
  *  the route's own `listed`. Kept separate from the list because they can disagree, which is the
  *  whole reason this field exists. */
-export interface AdminSiteBinding {
-  dir: string;
-  name: string;
-  /** The host's site-directory environment override is set, which OUTRANKS the site-name line
-   *  Activate writes — so an activate would be ignored on the next boot. The screen must say so
-   *  rather than offer a dead button. */
-  dirOverridden: boolean;
+export interface AdminSiteBinding extends Pick<SiteBinding, "dir" | "name" | "dirOverridden"> {
   /** Whether `dir` appears in `sites[]` at all. `false` for a site created before the
    *  `.site-meta.json` marker existed (the host repo's own dev site folder), which is how the list
    *  can come back EMPTY on a server that is plainly serving something. */
@@ -77,11 +72,7 @@ export interface AdminSitesSnapshot {
 }
 
 /** The `201` body of `POST .../system/sites`. */
-export interface AdminCreatedSite {
-  name: string;
-  dir: string;
-  siteId: string;
-}
+export interface AdminCreatedSite extends CreateSiteResult {}
 
 /** What happened to the create request's `agentPluginTokens`: `saved` = sealed into the new site,
  *  connected on its first start; `failed` = the site exists but the tokens were not kept. */

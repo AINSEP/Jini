@@ -87,22 +87,16 @@ function fakeStorage(): ZoomStorage & { accesses: unknown[][] } {
 test('resolveZoomTarget: the active guest when it is mounted', () => {
   const guest = fakeGuest();
   const guests = new Map([['proj-1', guest]]);
-  const target = resolveZoomTarget({ activeGuestId: 'proj-1', guests, bridge: fakeBridge() });
+  const target = resolveZoomTarget({ activeGuestId: 'proj-1', guests });
   assert.deepEqual(target, { kind: 'guest', element: guest, projectId: 'proj-1' });
 });
 
 test('resolveZoomTarget: the top page when no guest is active, given a bridge', () => {
-  const bridge = fakeBridge();
-  assert.deepEqual(resolveZoomTarget({ activeGuestId: null, guests: new Map(), bridge }), { kind: 'top' });
+  assert.deepEqual(resolveZoomTarget({ activeGuestId: null, guests: new Map() }), { kind: 'top' });
 });
 
 test('resolveZoomTarget: the top page when the named guest never actually mounted', () => {
-  const bridge = fakeBridge();
-  assert.deepEqual(resolveZoomTarget({ activeGuestId: 'ghost', guests: new Map(), bridge }), { kind: 'top' });
-});
-
-test("resolveZoomTarget: 'none' outside a real desktop window", () => {
-  assert.deepEqual(resolveZoomTarget({ activeGuestId: null, guests: new Map(), bridge: undefined }), { kind: 'none' });
+  assert.deepEqual(resolveZoomTarget({ activeGuestId: 'ghost', guests: new Map() }), { kind: 'top' });
 });
 
 test('nextZoomLevel: in/out step by 0.5, reset returns to 0 outright', () => {
@@ -149,7 +143,7 @@ test('writeStoredZoom swallows a throwing store rather than breaking the caller'
 test('applyZoomCommand: a guest target zooms the guest and persists the new level', () => {
   const guest = fakeGuest(0);
   const storage = fakeStorage();
-  applyZoomCommand({ keyPrefix, target: { kind: 'guest', element: guest, projectId: 'proj-1' }, bridge: undefined, direction: 'in', storage });
+  applyZoomCommand({ keyPrefix, target: { kind: 'guest', element: guest, projectId: 'proj-1' }, bridge: fakeBridge(), direction: 'in', storage });
   assert.deepEqual(guest.calls, [['setZoomLevel', 0.5]]);
   assert.equal(readStoredZoom({ keyPrefix, storage, projectId: 'proj-1' }), 0.5);
 });
@@ -161,16 +155,6 @@ test('applyZoomCommand: a top target zooms the bridge and never touches storage'
   assert.deepEqual(bridge.calls, [['setZoomLevel', 0.5]]);
   assert.deepEqual(storage.accesses, [], 'top-page zoom performs no storage operations under any key');
   assert.equal(readStoredZoom({ keyPrefix, storage, projectId: '__any__' }), 0, 'the top target has no project id to key a persisted entry by');
-});
-
-test('applyZoomCommand: a top target with no bridge, or a none target, is an inert no-op', () => {
-  const storage = fakeStorage();
-  const bridge = fakeBridge();
-  assert.doesNotThrow(() => applyZoomCommand({ keyPrefix, target: { kind: 'top' }, bridge: undefined, direction: 'in', storage }));
-  assert.doesNotThrow(() => applyZoomCommand({ keyPrefix, target: { kind: 'none' }, bridge, direction: 'in', storage }));
-  assert.deepEqual(bridge.calls, []);
-  assert.equal(bridge.readCount(), 0);
-  assert.deepEqual(storage.accesses, []);
 });
 
 test('applyStoredZoom: an attached guest takes the stored level at once, with no listener left behind', () => {
@@ -206,7 +190,7 @@ test('applyStoredZoom: the stored level still lands once the guest reaches dom-r
 test('applyZoomCommand: a guest that is not attached yet is an inert no-op, not a throw', () => {
   const storage = fakeStorage();
   const guest = fakeGuest(0, false);
-  assert.doesNotThrow(() => applyZoomCommand({ keyPrefix, target: { kind: 'guest', element: guest, projectId: 'proj-1' }, bridge: undefined, direction: 'in', storage }));
+  assert.doesNotThrow(() => applyZoomCommand({ keyPrefix, target: { kind: 'guest', element: guest, projectId: 'proj-1' }, bridge: fakeBridge(), direction: 'in', storage }));
   assert.deepEqual(guest.calls, []);
   assert.equal(readStoredZoom({ keyPrefix, storage, projectId: 'proj-1' }), 0, 'a level the guest never took must not be remembered');
 });

@@ -1,6 +1,13 @@
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
-import { AuthInvalidCredentialsError } from '../../core/types.js';
-import { bodyRecord, refuse, requireAuthRequest, type AuthPrincipal, type AuthSessionOptions, type SignInAuth } from './auth-request.js';
+import { AuthInvalidCredentialsError } from '../../core/errors.js';
+import {
+  bodyRecord,
+  refuse,
+  requireAuthRequest,
+  type AuthPrincipal,
+  type AuthSessionOptions,
+  type SignInAuth,
+} from './auth-request.js';
 
 export type PasswordLoginOutcome =
   | { readonly mfaRequired: true; readonly [field: string]: unknown }
@@ -25,14 +32,6 @@ export interface PasswordLoginInput { readonly body: Readonly<Record<string, unk
  */
 function credentialFields({ body }: PasswordLoginInput): { username: string; password: string } {
   return { username: String(body.username ?? ''), password: String(body.password ?? '') };
-}
-
-/** Wrong credentials are a deliberate 401; every other failure is the host's to report. */
-async function refusingInvalidCredentials<T>(run: () => Promise<T>): Promise<T> {
-  try { return await run(); } catch (error) {
-    if (error instanceof AuthInvalidCredentialsError) refuse({ status: 401, body: { error: 'invalid username or password', code: 'UNAUTHENTICATED' } });
-    throw error;
-  }
 }
 
 async function passwordLogin({ input, deps, auth }: { input: PasswordLoginInput; deps: PasswordLoginRouteDeps; auth: SignInAuth }) {
@@ -62,5 +61,13 @@ export const passwordLoginRoute = defineJsonRoute<PasswordLoginInput, unknown, P
   path: '/api/admin/v1/auth/login',
   // Total: the body is carried through; coercion happens in the handler after the limiter.
   parse: raw => ok({ value: { body: bodyRecord({ body: raw.body }) } }),
-  handle: async ({ input, deps, context }) => ok({ value: await refusingInvalidCredentials(() => passwordLogin({ input, deps, auth: requireAuthRequest({ context }) })) }),
+  handle: async ({ input, deps, context }) => {
+    try {
+      return ok({ value: await passwordLogin({ input, deps, auth: requireAuthRequest({ context }) }) });
+    } catch (error) {
+      // Wrong credentials are a deliberate 401; every other failure is the host's to report.
+      if (error instanceof AuthInvalidCredentialsError) refuse({ status: 401, body: { error: 'invalid username or password', code: 'UNAUTHENTICATED' } });
+      throw error;
+    }
+  },
 });

@@ -2,11 +2,14 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider, useT } from '../context.js';
 import { ACCENT_SWATCH_PRESETS } from '../../appearance/constants.js';
-import {
-  SETTINGS_DIALOG_DICTIONARIES,
-  SETTINGS_DIALOG_EN,
-  SETTINGS_DIALOG_ES,
-} from '../dictionaries/index.js';
+import { SETTINGS_DIALOG_DICTIONARIES } from '../dictionaries/index.js';
+import { SETTINGS_DIALOG_EN } from '../dictionaries/settings-dialog.en.js';
+import { SETTINGS_DIALOG_ES } from '../dictionaries/settings-dialog.es.js';
+import { SETTINGS_DIALOG_KEYS } from './settings-dialog-keys.js';
+
+function placeholderTokens({ text }: { text: string }) {
+  return [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
+}
 
 /**
  * One parity test regardless of how many locales `SETTINGS_DIALOG_DICTIONARIES` grows to -- per-
@@ -47,7 +50,22 @@ describe('settings-dialog dictionaries: cross-locale key parity', () => {
       const dict = SETTINGS_DIALOG_DICTIONARIES[locale as keyof typeof SETTINGS_DIALOG_DICTIONARIES]!;
       for (const [key, value] of Object.entries(dict)) {
         expect(value.length, `${locale} value for ${JSON.stringify(key)} should not be empty`).toBeGreaterThan(0);
+        expect(placeholderTokens({ text: value }), `${locale}: ${key} placeholders`)
+          .toEqual(placeholderTokens({ text: SETTINGS_DIALOG_EN[key]! }));
       }
+    }
+  });
+
+  it('preserves the reviewed live key inventory and insertion order in every locale', () => {
+    for (const [locale, dictionary] of Object.entries(SETTINGS_DIALOG_DICTIONARIES)) {
+      expect(Object.keys(dictionary!), locale).toEqual(SETTINGS_DIALOG_KEYS);
+    }
+  });
+
+  it('keeps untranslated terms unchanged in every assembled locale map', () => {
+    const keys = ['BYOK', 'https://api.example.com', 'Claude Code', 'Codex', 'Cursor', 'VS Code', 'Antigravity', 'Zed', 'Windsurf'];
+    for (const [locale, dictionary] of Object.entries(SETTINGS_DIALOG_DICTIONARIES)) {
+      for (const key of keys) expect(dictionary?.[key], `${locale}: ${key}`).toBe(key);
     }
   });
 
@@ -58,6 +76,18 @@ describe('settings-dialog dictionaries: cross-locale key parity', () => {
   it('bundles every locale under SETTINGS_DIALOG_DICTIONARIES for direct I18nProvider use', () => {
     expect(SETTINGS_DIALOG_DICTIONARIES.en).toBe(SETTINGS_DIALOG_EN);
     expect(SETTINGS_DIALOG_DICTIONARIES.es).toBe(SETTINGS_DIALOG_ES);
+  });
+
+  it('keeps the authored English labels for notification sound IDs', () => {
+    expect(Object.fromEntries(Object.entries(SETTINGS_DIALOG_EN).filter(([key]) => key.startsWith('notifications.sound.')))).toEqual({
+      'notifications.sound.ding': 'Ding',
+      'notifications.sound.chime': 'Chime',
+      'notifications.sound.twoToneUp': 'Two-tone up',
+      'notifications.sound.pluck': 'Pluck',
+      'notifications.sound.buzz': 'Buzz',
+      'notifications.sound.twoToneDown': 'Two-tone down',
+      'notifications.sound.thud': 'Thud',
+    });
   });
 });
 

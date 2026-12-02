@@ -90,7 +90,8 @@ export function createFileBlobIndex({ maxEntries = FILE_BLOB_INDEX_MAX_ENTRIES }
   return {
     set({ sha256, entry }) {
       touch({ sha256, entry });
-      while (entries.size > maxEntries) {
+      // A set adds at most one key, and every previous set already enforced the cap.
+      if (entries.size > maxEntries) {
         const oldest = entries.keys().next().value!; // size > maxEntries >= 1.
         entries.delete(oldest);
       }

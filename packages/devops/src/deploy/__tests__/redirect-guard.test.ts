@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DeployError } from '../types.js';
-import { assertNotRedirected, redirectGuardInit } from '../redirect-guard.js';
+import { DeployError } from '../../core/deploy-types.js';
+import { assertNotRedirected, redirectGuardInit } from '../../core/redirect-guard.js';
 
 describe('redirectGuardInit', () => {
   it('adds redirect: manual without mutating the caller-supplied init object', () => {

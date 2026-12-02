@@ -108,18 +108,14 @@ export function combineObservabilityPorts({ ports }: { ports: readonly Observabi
  const failed = () => { try { onFailure?.(); } catch { /* Diagnostics never fail the caller. */ } };
  const live = ports.filter((port) => !isNoopObservabilityPort(port));
  if (live.length === 0) return createNoopObservabilityPort({});
- const activeTraceIds: NonNullable<ObservabilityPort['activeTraceIds']> = (_required = {}, _optional = {}) => {
+ const firstProviderValue = <T>({ read }: { read: (port: ObservabilityPort) => T | undefined }): T | undefined => {
   for (const port of live) {
-   try { const ids = port.activeTraceIds?.(); if (ids) return ids; } catch { failed(); }
+   try { const value = read(port); if (value) return value; } catch { failed(); }
   }
   return undefined;
  };
- const activeTraceparent: NonNullable<ObservabilityPort['activeTraceparent']> = () => {
-  for (const port of live) {
-   try { const traceparent = port.activeTraceparent?.(); if (traceparent) return traceparent; } catch { failed(); }
-  }
-  return undefined;
- };
+ const activeTraceIds: NonNullable<ObservabilityPort['activeTraceIds']> = (_required = {}, _optional = {}) => firstProviderValue({ read: port => port.activeTraceIds?.() });
+ const activeTraceparent: NonNullable<ObservabilityPort['activeTraceparent']> = () => firstProviderValue({ read: port => port.activeTraceparent?.() });
  return {
   activeTraceIds,
   activeTraceparent,

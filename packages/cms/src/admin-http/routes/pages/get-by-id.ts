@@ -14,7 +14,7 @@ export interface PageEmbedCatalogRow {
 }
 
 /** The host's plugin-export runtime, as far as this route reads it: one catalog load per request. */
-export interface PagePluginCatalogPort {
+interface PagePluginCatalogPort {
   catalog(required: { workspaceId: string }): Promise<ReadonlyMap<string, readonly PageEmbedCatalogRow[]>>;
 }
 

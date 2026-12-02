@@ -26,7 +26,7 @@ const dummyHashes = new WeakMap<PasswordHasherPort, Promise<string>>();
 export function dummyPasswordHash({ hasher }: { hasher: PasswordHasherPort }, _options: Record<string, never> = {}): Promise<string> {
   let hash = dummyHashes.get(hasher);
   if (!hash) {
-    hash = hasher.hash({ password: newRawToken() });
+    hash = hasher.hash({ password: memberSessionTokens.newToken({}) });
     dummyHashes.set(hasher, hash);
   }
   return hash;
@@ -35,10 +35,6 @@ export function dummyPasswordHash({ hasher }: { hasher: PasswordHasherPort }, _o
 /** High-entropy session/link digest; low-entropy codes use Jini's Argon2 helper instead. */
 export function hashToken({ rawToken }: { rawToken: string }, _optional: Record<string, never> = {}): string {
   return memberSessionTokens.hashToken({ rawToken });
-}
-
-function newRawToken(): string {
-  return memberSessionTokens.newToken({});
 }
 
 export function isoPlusMs({ nowIso, ms }: { nowIso: string; ms: number }, _optional: Record<string, never> = {}): string {
@@ -54,7 +50,7 @@ export async function issueMemberSession(required: {
   deps: MembersWriteServiceDeps; member: MemberRecord; nowIso: string;
 }, options: { userAgent?: string | undefined; ip?: string | undefined } = {}): Promise<MemberSignInResult> {
   const { deps, member, nowIso } = required;
-  const rawSessionToken = newRawToken();
+  const rawSessionToken = memberSessionTokens.newToken({});
   const session: MemberSessionRecord = {
     id: deps.ids.newId(),
     workspaceId: member.workspaceId,

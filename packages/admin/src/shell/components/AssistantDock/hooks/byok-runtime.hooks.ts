@@ -23,7 +23,7 @@ export function useByokModels(
   { executionConfig, createPort }: { executionConfig: ExecutionConfig; createPort: () => Pick<ExecutionPort, "listModels"> },
   _options: Record<string, never> = {},
 ) {
-  const executionPort = useRef(createPort());
+  const [executionPort] = useState(() => createPort());
   const [byokModels, setByokModels] = useState<readonly { id: string; label: string }[]>([]);
   const { apiKey: byokApiKey, baseUrl: byokBaseUrl, protocol: byokProtocol } = executionConfig.byok;
   const byokConfig = useRef(executionConfig.byok);
@@ -37,7 +37,7 @@ export function useByokModels(
       return undefined;
     }
     let cancelled = false;
-    const discovery = executionPort.current
+    const discovery = executionPort
       .listModels?.({ ...byokConfig.current, apiKey: byokApiKey, baseUrl: byokBaseUrl, protocol: byokProtocol });
     // Silent: a failed discovery must not put an error in a chat composer. The visible
     // consequence is only that the model row stays a plain value instead of a picker.
@@ -47,7 +47,7 @@ export function useByokModels(
     return () => {
       cancelled = true;
     };
-  }, [executionConfig.mode, byokApiKey, byokBaseUrl, byokProtocol]);
+  }, [executionPort, executionConfig.mode, byokApiKey, byokBaseUrl, byokProtocol]);
   return byokModels;
 }
 

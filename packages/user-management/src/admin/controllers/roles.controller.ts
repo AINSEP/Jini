@@ -2,7 +2,7 @@ import type { RolesApiPort } from '../ports.js';
 import type { RolesState, RolesDraft, RoleRecord, PolicyRecord, DestructiveTarget } from '../models.js';
 import { canManageRoles, mutableRole, mutablePolicy, describeRolesError } from '../rules.js';
 import { rolesMessagesEn as m } from '../messages.en.js';
-import { createControllerStore } from './controller-store.js';
+import { createControllerStore } from '@jini-ai/core/admin-runtime';
 const initial: RolesState = {
     roles: null, policies: null, error: null, rowError: null, roleError: null, policyError: null,
     roleName: '', policyName: '', policyDescription: '', roleSaving: false, policySaving: false, rowSavingId: null,
@@ -12,7 +12,8 @@ const initial: RolesState = {
 };
 function createRolesState(api: RolesApiPort, permissions: readonly string[]) {
     const grants = Object.freeze([...permissions]);
-    const store = createControllerStore<RolesState>({ initial });
+    const stateStore = createControllerStore<RolesState>({ initial: { ...initial } });
+  const store = { ...stateStore, active: (_required: Record<string, never> = {}) => !stateStore.signal.aborted, call: { signal: stateStore.signal } };
     const read = store.getSnapshot, call = store.call;
     const set = (patch: Partial<RolesState>) => store.set({ patch: patch.permissionRows ? { ...patch, permissionRows: Object.freeze([...patch.permissionRows]) } : patch });
     const report = (error: unknown, fallback: string) => describeRolesError({ error, fallback });

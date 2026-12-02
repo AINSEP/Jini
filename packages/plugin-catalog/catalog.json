@@ -330,26 +330,6 @@
     }
   },
   {
-    "kind": "provider",
-    "path": "plugins/fixture-provider/0.7.4",
-    "pluginVersion": "0.7.4",
-    "contract": {
-      "id": "fixture",
-      "version": 1
-    },
-    "id": "fixture-provider",
-    "publisherIdentity": "jini/fixture-provider",
-    "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.4",
-    "description": "Provider artifact fixture",
-    "expectedDigests": {
-      "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
-      "server/index.mjs": "sha256-644c4647ba4b20bf02f1e577b13cc33ffa84a8e6dce5159266bd83a4f6e76284"
-    }
-  },
-  {
     "kind": "agent",
     "path": "fly",
     "pluginVersion": "1.0.2",

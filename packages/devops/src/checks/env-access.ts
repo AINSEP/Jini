@@ -29,7 +29,7 @@ export interface EnvAccessSource {
 }
 
 /** An injected environment map, such as the one a process entry hands to its helpers. */
-export type DeclaredEnvMap = Readonly<Record<string, string | undefined>>;
+type DeclaredEnvMap = Readonly<Record<string, string | undefined>>;
 
 type HardwiringInspector = ReturnType<typeof createHardwiringInspector>;
 type AmbientEnv = 'process.env' | 'import.meta.env';
@@ -68,11 +68,12 @@ function createEnvAccessSyntax({ compiler: c, inspector }: { compiler: typeof ts
     return isImportMetaEnv({ node }) ? 'import.meta.env' : undefined;
   }
 
-  /** The static name read directly off the ambient object (`process.env.X`, `import.meta.env['X']`). */
-  function staticKey({ node }: { node: ts.Node }): string | undefined {
+  /** A direct member read: keep its diagnostic node even when the key is computed. */
+  function memberRead({ node }: { node: ts.Node }): EntryRead | undefined {
     const parent = node.parent;
-    if (c.isPropertyAccessExpression(parent) && parent.expression === node) return parent.name.text;
-    if (c.isElementAccessExpression(parent) && parent.expression === node && c.isStringLiteralLike(parent.argumentExpression)) return parent.argumentExpression.text;
+    if (c.isPropertyAccessExpression(parent) && parent.expression === node) return { node: parent, key: parent.name.text };
+    if (c.isElementAccessExpression(parent) && parent.expression === node) return { node: parent,
+      key: c.isStringLiteralLike(parent.argumentExpression) ? parent.argumentExpression.text : undefined };
     return undefined;
   }
 
@@ -83,22 +84,14 @@ function createEnvAccessSyntax({ compiler: c, inspector }: { compiler: typeof ts
     return undefined;
   }
 
-  return { ambientEnv, staticKey, entryReads: createEnvBindingReads({ compiler: c, staticKey, propertyNameKey }) };
+  return { ambientEnv, memberRead, entryReads: createEnvBindingReads({ compiler: c, memberRead, propertyNameKey }) };
 }
 
-function createEnvBindingReads({ compiler: c, staticKey, propertyNameKey }: {
+function createEnvBindingReads({ compiler: c, memberRead, propertyNameKey }: {
   compiler: typeof ts;
-  staticKey: (required: { node: ts.Node }) => string | undefined;
+  memberRead: (required: { node: ts.Node }) => EntryRead | undefined;
   propertyNameKey: (required: { name: ts.PropertyName }) => string | undefined;
 }) {
-  /** `process.env.A`, `process.env['A']`, or a computed `process.env[name]`; undefined when the object is not indexed. */
-  function memberReads({ node }: { node: ts.Node }): EntryRead[] | undefined {
-    const parent = node.parent;
-    if (c.isPropertyAccessExpression(parent) && parent.expression === node) return [{ node: parent, key: parent.name.text }];
-    if (c.isElementAccessExpression(parent) && parent.expression === node) return [{ node: parent, key: staticKey({ node }) }];
-    return undefined;
-  }
-
   /** The source key of `A` or `A: local`; a nested pattern always carries its source key as `propertyName`. */
   function bindingElementKey({ element }: { element: ts.BindingElement }): string | undefined {
     if (element.propertyName) return propertyNameKey({ name: element.propertyName });
@@ -126,7 +119,8 @@ function createEnvBindingReads({ compiler: c, staticKey, propertyNameKey }: {
   /** Forwarding the whole map (`{ env: process.env }`, `{ ...process.env }`) reads no key here; the
    * names its helpers read are inventoried in the entry's declaration instead. */
   return function entryReads({ node }: { node: ts.Node }): EntryRead[] {
-    return memberReads({ node }) ?? [...bindingReads({ node }), ...assignmentReads({ node })];
+    const member = memberRead({ node });
+    return member ? [member] : [...bindingReads({ node }), ...assignmentReads({ node })];
   };
 }
 
@@ -135,7 +129,7 @@ function createEnvBindingReads({ compiler: c, staticKey, propertyNameKey }: {
  * Only the env name (or the ambient object's own name) is hashed for debt identity.
  */
 export function createEnvAccessInspector({ compiler: c, inspector }: { compiler: typeof ts; inspector: HardwiringInspector }, _options: Record<string, never> = {}) {
-  const { ambientEnv, staticKey, entryReads } = createEnvAccessSyntax({ compiler: c, inspector });
+  const { ambientEnv, memberRead, entryReads } = createEnvAccessSyntax({ compiler: c, inspector });
 
   /** Only the exact expression is a define: `process.env`, `process.env[name]` and other keys stay reads. */
   function isBuildDefine({ input, owner, key }: { input: EnvAccessSource; owner: AmbientEnv; key: string | undefined }): boolean {
@@ -171,7 +165,7 @@ export function createEnvAccessInspector({ compiler: c, inspector }: { compiler:
     const found: HardwiringViolation[] = [];
     function visit(node: ts.Node): void {
       const owner = ambientEnv({ node });
-      const key = owner ? staticKey({ node }) : undefined;
+      const key = owner ? memberRead({ node })?.key : undefined;
       if (owner && !isBuildDefine({ input, owner, key })) {
         const identity = key ?? owner;
         found.push(inspector.violation({ tree, node, rule: 'HW9-env-access', reason: ACCESS_REASON, identity }));

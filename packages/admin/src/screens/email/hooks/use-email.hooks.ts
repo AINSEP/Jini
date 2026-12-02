@@ -7,10 +7,17 @@ import type { EmailLoadApiError } from "./email-load.hooks.js";
  * @file All of the Email screen's state (phase 1: configuration diagnostics only). `Email.tsx` is
  * markup only. Design: `ADS-memory/reports/2026-10-22-email-page-design-codex.md`.
  *
- * One read, `GET …/system/mail-status` — the same call `MailStatusBanner` makes. A failed read is
+ * One read, `GET …/system/mail-status`. A failed read is
  * "Status unavailable", never "Not set up": an outage must not read as a fact about the site.
  */
 
+/**
+ * @file All of the Email screen's state (phase 1: configuration diagnostics only). `Email.tsx` is
+ * markup only. Design: `ADS-memory/reports/2026-10-22-email-page-design-codex.md`.
+ *
+ * One read, `GET …/system/mail-status` — the same call `MailStatusBanner` makes. A failed read is
+ * "Status unavailable", never "Not set up": an outage must not read as a fact about the site.
+ */
 /** Where the status read stands. `forbidden` is a 403 (`admin.forms.manage` missing). */
 export type EmailStatusView =
   | { kind: "loading" }
@@ -41,11 +48,7 @@ export function emailSummary({ status }: { status: AdminMailStatus }): EmailSumm
   if (status.state === "unconfigured") return "not_set_up";
   if (status.lanes?.some((lane) => lane.state === "local_only")) return "no_external_delivery";
   if (status.state === undefined) return status.mailDeliveryAvailable ? "configured" : "no_external_delivery";
-  return status.state === "degraded" || hasWarnings(status) ? "needs_attention" : "configured";
-}
-
-function hasWarnings(status: AdminMailStatus): boolean {
-  return (status.warnings?.length ?? 0) > 0;
+  return status.state === "degraded" || (status.warnings?.length ?? 0) > 0 ? "needs_attention" : "configured";
 }
 
 /**
@@ -72,4 +75,3 @@ export function useEmail(required: { port: EmailPort; locale: string; ApiError: 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { view, locale, retry };
 }
-

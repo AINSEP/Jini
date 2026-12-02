@@ -2,17 +2,22 @@ import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import type { IdentityRepos } from "../../../core/ports.js";
-import type { PrincipalRecord } from "../../../core/types.js";
-import type { AuthServiceDeps } from "../../../server/auth-service.js";
+import type { IdentityRepos, PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import type { AdminUserResponse } from "../../http/users.js";
-import { adminUserWithGrants, userActorId, type IdentityServicesFn, type IsInTrashFn, type UserRoutePrincipal } from "./shared.js";
+import {
+  adminUserWithGrants,
+  userActorId,
+  type IdentityServicesFn,
+  type IsInTrashFn,
+  type UserRoutePrincipal,
+} from "./shared.js";
 
 /** The host's per-account protection flags the users screen shows (owner / protected admin account). */
-export interface UserAccountProtection { isOwner: boolean; isProtectedAccount: boolean }
+interface UserAccountProtection { isOwner: boolean; isProtectedAccount: boolean }
 
 /** The host's account-protection read; it owns which accounts are protected. */
-export type UserAccountProtectionFn = (
+type UserAccountProtectionFn = (
   required: { deps: AuthServiceDeps; workspaceId: string; principalId: string },
   optional?: Record<string, never>,
 ) => Promise<UserAccountProtection>;
@@ -31,7 +36,7 @@ export interface UserListRouteDeps {
 }
 
 /** One listed user: the host's protection flags, the rename affordance, then the admin user fields. */
-export type AdminUserListEntry = UserAccountProtection & { canRename: boolean } & AdminUserResponse;
+type AdminUserListEntry = UserAccountProtection & { canRename: boolean } & AdminUserResponse;
 
 type UserListRepos = Pick<IdentityRepos, "principals" | "users" | "principalRoles" | "principalPolicies">;
 
@@ -67,17 +72,17 @@ async function listedHumanPrincipals({ deps, repos }: { deps: UserListRouteDeps;
   const entries = await Promise.all(
     principals
       .filter((principal) => principal.kind === "user")
-      .map(async (principal) => ({
-        principal,
+      .map(async (principal) => {
         // OWNER DECISION 2026-09-24 (delete-user plan v2, decision 7's list side): a user
         // trashed via DELETE_USER is `status:'disabled'` plus a `trashed_items` row — this
         // screen must not list them as an ordinary disabled user, since restoring them here
         // means EnablePrincipal, not the Trash's own restore. An intentionally-disabled user
         // (never trashed) has no `trashed_items` row and stays listed.
-        trashed: principal.status === "disabled" && (await deps.isInTrash({ principalId: principal.id })),
-      })),
+        const trashed = principal.status === "disabled" && (await deps.isInTrash({ principalId: principal.id }));
+        return trashed ? null : principal;
+      }),
   );
-  return entries.filter((entry) => !entry.trashed).map((entry) => entry.principal);
+  return entries.filter((principal): principal is PrincipalRecord => principal !== null);
 }
 
 /** One roster row, or `null` for a principal without its paired users row. @complexity O(1) plus four reads. */

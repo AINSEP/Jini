@@ -38,7 +38,7 @@ export interface RenderBrowser {
   close(): Promise<void>;
 }
 /** Where ordinary work was when the soft deadline cut it short (see `RenderPageOptions.softDeadlineMs`). */
-export type TimedOutPhase = "dismiss" | "wait" | "load";
+type TimedOutPhase = "dismiss" | "wait" | "load";
 export interface RenderSession {
   page: RenderPage; context: RenderContext; response: RenderResponse | null;
   finalUrl: string; budget: PageWorkBudget;

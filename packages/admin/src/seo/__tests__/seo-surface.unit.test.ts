@@ -217,3 +217,11 @@ describe('seo public barrel', () => {
     expect(options.map(option => option.detail)).toEqual(['g1', 'landing-2']);
   });
 });
+
+it('keeps headless entry selection in the section controller', () => {
+  const section = seo.createSeoEntrySectionController();
+  expect(section.getSnapshot().entryId).toBe('');
+  section.setEntryId({ entryId: 'page-7' });
+  expect(section.getSnapshot().entryId).toBe('page-7');
+  section.dispose();
+});

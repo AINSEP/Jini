@@ -13,8 +13,10 @@ import {
   isShellPageUrl,
 } from "../electron/navigation-policy/index.js";
 
-import type { LegacyNavigableContents as NavigableContents, WindowOpenResponse } from "../electron/navigation-policy/index.js";
+import type { NavigableContents as PublishedNavigableContents, ElectronNavigableContents, WindowOpenResponse } from "../electron/navigation-policy/index.js";
 
+
+type NavigableContents = Exclude<PublishedNavigableContents, ElectronNavigableContents>;
 
 const APP_ORIGIN = "http://127.0.0.1:4567";
 
@@ -46,14 +48,14 @@ function installOnFake(
       assert.ok(openHandler, "expected a window-open handler to be registered");
       return openHandler({ url });
     },
-    
+
     navigate(url: string): boolean {
       assert.ok(navigateListener, "expected a will-navigate listener to be registered");
       let prevented = false;
       navigateListener({ event: { preventDefault: () => (prevented = true) }, url });
       return prevented;
     },
-    
+
     redirect(url: string, isMainFrame: boolean): boolean {
       assert.ok(redirectListener, "expected a will-redirect listener to be registered");
       let prevented = false;

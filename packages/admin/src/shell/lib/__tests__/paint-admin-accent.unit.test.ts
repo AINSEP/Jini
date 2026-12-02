@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
-import { paintAdminAccent } from "../paint-admin-accent.js";
+import { createAdminAccentPainter, paintAdminAccent } from "../paint-admin-accent.js";
 
 it("paints the fill and both ink variables, then clears the same overrides", () => {
   const root = document.createElement("div");
@@ -29,4 +29,22 @@ it("keeps a dark custom accent active without marking it as a light accent", () 
   expect(root.style.getPropertyValue("--jini-theme-dark-primary")).toBe("#111827");
   expect(root.style.getPropertyValue("--jini-theme-light-primary-ink")).toBe("#ffffff");
   expect(root.style.getPropertyValue("--jini-theme-dark-primary-ink")).toBe("#ffffff");
+});
+
+it("binds the hook painter to the injected contrast resolver without capturing a root", () => {
+  const root = document.createElement("main");
+  const otherRoot = document.createElement("aside");
+  const readableTextColor = vi.fn(() => "#ffffff");
+  const paintAccent = createAdminAccentPainter({ readableTextColor }, {});
+  paintAccent({ accentColor: "#111827", root }, {});
+  paintAccent({ accentColor: "#123456", root: otherRoot }, {});
+  expect(readableTextColor.mock.calls).toEqual([[{ hex: "#111827" }], [{ hex: "#123456" }]]);
+  expect(root.style.getPropertyValue("--jini-theme-light-primary")).toBe("#111827");
+  expect(otherRoot.style.getPropertyValue("--jini-theme-dark-primary")).toBe("#123456");
+  expect(otherRoot.style.getPropertyValue("--jini-theme-dark-primary-ink")).toBe("#ffffff");
+  paintAccent({ accentColor: undefined, root }, {});
+  expect(root.style.getPropertyValue("--jini-theme-light-primary")).toBe("");
+  expect(root.hasAttribute("data-admin-accent")).toBe(false);
+  expect(readableTextColor).toHaveBeenCalledTimes(2);
+  expect(otherRoot.style.getPropertyValue("--jini-theme-dark-primary")).toBe("#123456");
 });

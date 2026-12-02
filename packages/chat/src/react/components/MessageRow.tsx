@@ -151,8 +151,8 @@ function isRunInProgress(runStatus: ChatRunStatus | undefined): boolean {
 }
 
 /** Hooks UsageSummary calls; defaults to the real ones, a test hands in fakes. */
-export const defaultUsageSummaryHooks = { useT, useUsageSummary };
-export type UsageSummaryHooks = typeof defaultUsageSummaryHooks;
+const defaultUsageSummaryHooks = { useT, useUsageSummary };
+type UsageSummaryHooks = typeof defaultUsageSummaryHooks;
 
 /** One "Done · 6m 29s · $0.41 · total $2.50" line from reported usage, never estimated (the total is
  * left off when `showTotal` is false). Partial usage stays partial; output tokens are available to
@@ -394,14 +394,17 @@ function AssistantMessageRow({
   const footerUsage = showUsageLine ? usage.footer : undefined;
   const lastFinishedReply = lastFinishedReplyIndex({ runInProgress, usage });
 
-  const flatTools = flatToolGroups({ message, rows: timeline.rows, registry, displayBlocks }, { toolCallDisplay });
-  const flatExtGroups = extGroups.filter(group => group.name !== MID_RUN_USER_MESSAGE_EXT_EVENT_NAME);
+  // Only the flat layout consumes these projections; ordered blocks already own their rows.
+  const fallback = blocks === null ? {
+    tools: flatToolGroups({ message, rows: timeline.rows, registry, displayBlocks }, { toolCallDisplay }),
+    extGroups: extGroups.filter(group => group.name !== MID_RUN_USER_MESSAGE_EXT_EVENT_NAME),
+  } : undefined;
   const { renderBlock, renderExtGroup, renderAssistantSection } = hooks.useAssistantMessageRenderers({
     message, rows: timeline.rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile,
     toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive,
     questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal,
     lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel,
-    visibleContent, flatTools, flatExtGroups, UsageSummary, ThinkingBlock, AssistantMessageFooter,
+    visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter,
   }, { report });
   // The lossless fallback keeps the host's text intact; user receipts still own separate rows,
   // in their original receipt order, outside the assistant's actions and usage footer.

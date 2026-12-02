@@ -139,21 +139,13 @@ const UNWIRED_DATABASE_TOOL_IDS: ReadonlySet<string> = new Set([
 
 
     async function planDatabaseMigrateForward<G>(routeDeps: DatabaseToolDeps<G>, ctx: Parameters<ToolHandler>[0], mutationActor: DatabaseMutationActorBinding) {
-      const { buildMigrateForwardHooks, gatewayPlan } = routeDeps;
+      const { gatewayPlan } = routeDeps;
       requireNoInput({ input: ctx.input });
       // No explicit pre-check here: `gateway.ts`'s plan() calls authorize() unconditionally,
       // BEFORE hooks.computePlan() ever runs — verified directly against its body (see
       // `databaseDerivedRisk`'s comment for this tool). Adding a second check here would be the
       // duplicate evaluator ADR-021 §2 forbids.
-      const hooks = buildMigrateForwardHooks({
-        workspaceId: routeDeps.workspaceId,
-        actor: mutationActor({ principalId: ctx.principal.id }),
-        clock: routeDeps.clock,
-        idGen: routeDeps.idGen,
-        dbOps: routeDeps.dbOps,
-        restorePointsRepo: routeDeps.restorePointsRepo,
-        databaseLedgerRepo: routeDeps.databaseLedgerRepo,
-      });
+      const hooks = createMigrateHooks(routeDeps, mutationActor)({ actorId: ctx.principal.id });
 
       return gatewayPlan({
         deps: routeDeps.gatedMutations.gatewayDeps,
@@ -272,7 +264,7 @@ export function buildDatabaseRegistrations<G = GatewayDeps>(
  * Database drift logic belongs to the low-level database module, which must not value-import
  * this feature: that would close a runtime cycle through assistant tool discovery.
  */
-export function contributeDatabaseTools(): ToolContributor<DatabaseToolDeps, AssistantSurfaceDeps> {
+export function contributeDatabaseTools(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<DatabaseToolDeps, AssistantSurfaceDeps> {
   return { domain: "database", build: buildDatabaseRegistrations, risk: databaseDerivedRisk };
 }
 

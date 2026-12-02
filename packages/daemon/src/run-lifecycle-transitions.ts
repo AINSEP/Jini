@@ -54,150 +54,138 @@ function resolveTerminalWaiters(record: RunRecord): void {
 }
 
 export function createRunCancelMethod({ requireRun }: { requireRun: ReturnType<typeof createRunLookup> }): RunLifecycle["cancel"] {
-  return {
-    async cancel(request: RunCancelRequest): Promise<RunStatus> {
-      const record = requireRun(request.runId);
-      await record.startPromise;
-      if (record.finishPromise) {
-        return record.finishPromise;
-      }
-      if (isTerminalRunState({ state: record.status.state })) {
-        return toPublicStatus(record);
-      }
-      record.cancelRequested = true;
-      record.lastCancelRequest = request;
-      record.status.updatedAt = Date.now();
-      for (const listener of record.cancelListeners) {
-        listener(request);
-      }
+  return async function cancel(request: RunCancelRequest): Promise<RunStatus> {
+    const record = requireRun(request.runId);
+    await record.startPromise;
+    if (record.finishPromise) {
+      return record.finishPromise;
+    }
+    if (isTerminalRunState({ state: record.status.state })) {
       return toPublicStatus(record);
-    },
-  }.cancel;
+    }
+    record.lastCancelRequest = request;
+    record.status.updatedAt = Date.now();
+    for (const listener of record.cancelListeners) {
+      listener(request);
+    }
+    return toPublicStatus(record);
+  };
 }
 
 export function createRunOnCancelRequestedMethod({ requireRun }: { requireRun: ReturnType<typeof createRunLookup> }): RunLifecycle["onCancelRequested"] {
-  return {
-    /**
-     * Registers a cancel-intent listener. If `cancel()` was already called
-     * for this run before this subscription, the listener fires immediately
-     * with the original request (mirrors `AbortSignal`'s `aborted`+`addEventListener`
-     * pairing) — otherwise a driver that attaches after the cancel already
-     * happened would silently never learn about it, since a plain
-     * subscribe-for-future-events registry has no memory of past firings.
-     */
-    onCancelRequested({ runId, listener }: { readonly runId: string; readonly listener: (request: RunCancelRequest) => void }): Unsubscribe {
-      const record = requireRun(runId);
-      if (record.cancelRequested && record.lastCancelRequest) {
-        listener(record.lastCancelRequest);
-      }
-      record.cancelListeners.add(listener);
-      return () => record.cancelListeners.delete(listener);
-    },
-  }.onCancelRequested;
+  /**
+   * Registers a cancel-intent listener. If `cancel()` was already called
+   * for this run before this subscription, the listener fires immediately
+   * with the original request (mirrors `AbortSignal`'s `aborted`+`addEventListener`
+   * pairing) — otherwise a driver that attaches after the cancel already
+   * happened would silently never learn about it, since a plain
+   * subscribe-for-future-events registry has no memory of past firings.
+   */
+  return function onCancelRequested({ runId, listener }: { readonly runId: string; readonly listener: (request: RunCancelRequest) => void }): Unsubscribe {
+    const record = requireRun(runId);
+    if (record.lastCancelRequest) {
+      listener(record.lastCancelRequest);
+    }
+    record.cancelListeners.add(listener);
+    return () => record.cancelListeners.delete(listener);
+  };
 }
 
 export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun }: { requireRun: ReturnType<typeof createRunLookup>; eventLog: EventLog; trackTerminalRun: ReturnType<typeof createTerminalRunTracker> }): RunLifecycle["finish"] {
-  return {
-    async finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef"> = {}): Promise<RunStatus> {
-  const finishInput: FinishRunInput = { ...requiredArgs, ...optionalArgs };
-      const record = requireRun(finishInput.runId);
-      await record.startPromise;
-      if (record.finishPromise) {
-        return record.finishPromise;
-      }
-      if (isTerminalRunState({ state: record.status.state })) {
-        return toPublicStatus(record);
-      }
-      const finishing = (async (): Promise<RunStatus> => {
-        const endPayload: RunEndPayload = {
-          code: finishInput.code,
-          signal: finishInput.signal,
-          status: TERMINAL_OUTCOME_TO_END_STATUS[finishInput.status],
-          resumable: finishInput.resumable,
-          ...(finishInput.sessionRef !== undefined ? { sessionRef: finishInput.sessionRef } : {}),
-        };
-        const endEntry = await eventLog.append({ runId: finishInput.runId, event: 'end', data: endPayload });
+  return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef"> = {}): Promise<RunStatus> {
+    const finishInput: FinishRunInput = { ...requiredArgs, ...optionalArgs };
+    const record = requireRun(finishInput.runId);
+    await record.startPromise;
+    if (record.finishPromise) {
+      return record.finishPromise;
+    }
+    if (isTerminalRunState({ state: record.status.state })) {
+      return toPublicStatus(record);
+    }
+    const finishing = (async (): Promise<RunStatus> => {
+      const endPayload: RunEndPayload = {
+        code: finishInput.code,
+        signal: finishInput.signal,
+        status: TERMINAL_OUTCOME_TO_END_STATUS[finishInput.status],
+        resumable: finishInput.resumable,
+        ...(finishInput.sessionRef !== undefined ? { sessionRef: finishInput.sessionRef } : {}),
+      };
+      const endEntry = await eventLog.append({ runId: finishInput.runId, event: 'end', data: endPayload });
 
-        // Commit the in-memory terminal transition only after its durable end entry exists. Until
-        // then `finishPromise` reserves the transition and blocks emits/concurrent finishes.
-        record.watchdog?.cancel({});
-        record.slowRunWatchdog?.cancel({});
-        record.status.state = finishInput.status;
-        record.status.updatedAt = endEntry.recordedAt;
-        record.status.endedAt = endEntry.recordedAt;
-        record.resumable = finishInput.resumable;
-        record.terminalEndEntry = endEntry;
-        trackTerminalRun(finishInput.runId, record, endEntry.recordedAt);
-        const endEvent = toRunEvent({ runId: finishInput.runId, entry: endEntry });
-        notifySubscribers(record, endEvent);
+      // Commit the in-memory terminal transition only after its durable end entry exists. Until
+      // then `finishPromise` reserves the transition and blocks emits/concurrent finishes.
+      record.watchdog?.cancel({});
+      record.slowRunWatchdog?.cancel({});
+      record.status.state = finishInput.status;
+      record.status.updatedAt = endEntry.recordedAt;
+      record.status.endedAt = endEntry.recordedAt;
+      record.resumable = finishInput.resumable;
+      record.terminalEndEntry = endEntry;
+      trackTerminalRun(finishInput.runId, record, endEntry.recordedAt);
+      const endEvent = toRunEvent({ runId: finishInput.runId, entry: endEntry });
+      notifySubscribers(record, endEvent);
 
-        resolveTerminalWaiters(record);
-        return toPublicStatus(record);
-      })();
-      record.finishPromise = finishing;
-      try {
-        return await finishing;
-      } finally {
-        if (record.finishPromise === finishing) {
-          record.finishPromise = undefined;
-        }
+      resolveTerminalWaiters(record);
+      return toPublicStatus(record);
+    })();
+    record.finishPromise = finishing;
+    try {
+      return await finishing;
+    } finally {
+      if (record.finishPromise === finishing) {
+        record.finishPromise = undefined;
       }
-    },
-  }.finish;
+    }
+  };
 }
 
 export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }: { requireRun: ReturnType<typeof createRunLookup>; untrackTerminalRun: ReturnType<typeof createTerminalRunUntracker>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["resume"] {
-  return {
-    async resume({ runId }: { readonly runId: string }): Promise<ResumeRunResult> {
-      const record = requireRun(runId);
-      const eligible = isTerminalRunState({ state: record.status.state }) && record.resumable;
-      if (!eligible) {
-        return { run: toPublicStatus(record), resumed: false };
-      }
-      untrackTerminalRun(runId, record);
-      const now = Date.now();
-      record.status.state = 'running';
-      record.status.updatedAt = now;
-      record.status.endedAt = undefined;
-      record.resumable = false;
-      record.cancelRequested = false;
-      record.lastCancelRequest = undefined;
-      record.terminalEndEntry = undefined;
-      // Mirrors `start()`'s own arm call: a resumed run gets exactly the same fresh slow-run window a
-      // freshly-started one does. Without this, `finish()`'s `record.slowRunWatchdog?.cancel()` (which
-      // never fires again on its own — the underlying timer is one-shot) left the notice permanently
-      // dark for the rest of a resumed run's life, silently disabling a feature the run is otherwise
-      // still eligible for. Suspensions left open when the run ended can never be resumed (resume is a
-      // no-op on a terminal run), so they are dropped here or they would keep the notice dark forever.
-      record.slowRunSuspensions = 0;
-      armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
-        void handleSlowRunNotice(runId);
-      } });
-      // No protocol event is emitted here: none of RunProtocolEvent's six
-      // kinds represents "resumed" (extraction-plan scope decision — see
-      // archived provenance ledger). The event log's cursor sequence continues
-      // unbroken; only RunStatus.state changes.
-      return { run: toPublicStatus(record), resumed: true };
-    },
-  }.resume;
+  return async function resume({ runId }: { readonly runId: string }): Promise<ResumeRunResult> {
+    const record = requireRun(runId);
+    const eligible = isTerminalRunState({ state: record.status.state }) && record.resumable;
+    if (!eligible) {
+      return { run: toPublicStatus(record), resumed: false };
+    }
+    untrackTerminalRun(runId, record);
+    const now = Date.now();
+    record.status.state = 'running';
+    record.status.updatedAt = now;
+    record.status.endedAt = undefined;
+    record.resumable = false;
+    record.lastCancelRequest = undefined;
+    record.terminalEndEntry = undefined;
+    // Mirrors `start()`'s own arm call: a resumed run gets exactly the same fresh slow-run window a
+    // freshly-started one does. Without this, `finish()`'s `record.slowRunWatchdog?.cancel()` (which
+    // never fires again on its own — the underlying timer is one-shot) left the notice permanently
+    // dark for the rest of a resumed run's life, silently disabling a feature the run is otherwise
+    // still eligible for. Suspensions left open when the run ended can never be resumed (resume is a
+    // no-op on a terminal run), so they are dropped here or they would keep the notice dark forever.
+    record.slowRunSuspensions = 0;
+    armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
+      void handleSlowRunNotice(runId);
+    } });
+    // No protocol event is emitted here: none of RunProtocolEvent's six
+    // kinds represents "resumed" (extraction-plan scope decision — see
+    // archived provenance ledger). The event log's cursor sequence continues
+    // unbroken; only RunStatus.state changes.
+    return { run: toPublicStatus(record), resumed: true };
+  };
 }
 
 export function createRunWaitForTerminalMethod({ requireRun }: { requireRun: ReturnType<typeof createRunLookup> }): RunLifecycle["waitForTerminal"] {
-  return {
-    async waitForTerminal({ runId }: { readonly runId: string }, { signal }: { readonly signal?: AbortSignal } = {}): Promise<RunStatus> {
-      const record = requireRun(runId);
-      // Awaited (and *propagated*, unlike in `get`/`list`) before any waiter is registered. A run
-      // whose durable start append rejects is unwound, and nothing ever calls `finish()` for it — so
-      // a waiter parked inside that window would never be resolved by anyone. Failing the wait with
-      // the same error that failed the start is the only honest terminal answer, and awaiting first
-      // means `terminalWaiters` can only ever hold waiters for a run that really does exist.
-      // The abort signal is observed during that wait too: a stalled start append must not strand
-      // a caller that has already given up (a pre-aborted signal rejects at once).
-      await abortable({ promise: record.startPromise }, { signal });
-      if (isTerminalRunState({ state: record.status.state })) {
-        return toPublicStatus(record);
-      }
-      return parkTerminalWaiter({ record }, { signal });
-    },
-  }.waitForTerminal;
+  return async function waitForTerminal({ runId }: { readonly runId: string }, { signal }: { readonly signal?: AbortSignal } = {}): Promise<RunStatus> {
+    const record = requireRun(runId);
+    // Awaited (and *propagated*, unlike in `get`/`list`) before any waiter is registered. A run
+    // whose durable start append rejects is unwound, and nothing ever calls `finish()` for it — so
+    // a waiter parked inside that window would never be resolved by anyone. Failing the wait with
+    // the same error that failed the start is the only honest terminal answer, and awaiting first
+    // means `terminalWaiters` can only ever hold waiters for a run that really does exist.
+    // The abort signal is observed during that wait too: a stalled start append must not strand
+    // a caller that has already given up (a pre-aborted signal rejects at once).
+    await abortable({ promise: record.startPromise }, { signal });
+    if (isTerminalRunState({ state: record.status.state })) {
+      return toPublicStatus(record);
+    }
+    return parkTerminalWaiter({ record }, { signal });
+  };
 }

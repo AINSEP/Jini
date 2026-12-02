@@ -3,7 +3,7 @@ import type {
   ModelDiscoveryDeps,
   ModelProbeResult,
 } from '@jini-ai/core/contracts/agents';
-import { ModelProbeError, modelIdentityKind } from './model-discovery-shared.js';
+import { ModelProbeError, modelIdentityKind } from './core/model-discovery-shared.js';
 
 /** UNVERIFIED locally. Official Python SDK metadata bridge; no session/inference call.
  * SDK installation belongs to the host's Python environment.

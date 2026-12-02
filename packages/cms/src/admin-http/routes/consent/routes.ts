@@ -20,7 +20,7 @@ const BASE = "/api/admin/v1/workspaces/:workspaceId/consent";
 export const CONSENT_RESPONSE_HEADERS: Readonly<Record<string, string>> = Object.freeze({ "Cache-Control": "no-store" });
 
 /** The host's consent service, reduced to the five calls the routes make. */
-export interface ConsentRouteService {
+interface ConsentRouteService {
   read(required: { principalId: string }): Promise<unknown>;
   readiness(required: { principalId: string; path?: string | undefined; config?: unknown }): Promise<unknown>;
   preview(required: { principalId: string; path?: string | undefined; config?: unknown }): Promise<unknown>;
@@ -41,22 +41,17 @@ export interface ConsentRouteDeps {
 }
 
 /** Whatever the host's session resolves to; the routes read only its id. */
-export interface ConsentRoutePrincipal { id: string }
+interface ConsentRoutePrincipal { id: string }
 
 type ConsentRun = (required: { raw: RouteInputContext; deps: ConsentRouteDeps; principalId: string }) => Promise<unknown>;
 type ConsentRouteSpec = JsonRouteSpec<RouteInputContext, unknown, ConsentRouteDeps, ConsentRoutePrincipal> & { responseHeaders: Readonly<Record<string, string>> };
 
-/** Refusal with the consent body's own key order (`code` first), as the hand-written routes wrote it. */
-function consentRefusal({ status, code, error }: { status: number; code: string; error: string }, _optional: Record<string, never> = {}): RouteRefusalError {
-  return new RouteRefusalError({ status, body: { code, error } });
-}
-
 /** The hand-written catch ladder, in its order; `undefined` means "not mine" (rethrow to the host 503). */
 function mapConsentError({ error, deps }: { error: unknown; deps: ConsentRouteDeps }, _optional: Record<string, never> = {}): RouteRefusalError | undefined {
-  if (error instanceof ToolInputError) return consentRefusal({ status: 400, code: "CONSENT_VALIDATION_FAILED", error: error.message });
-  if (deps.isConsentConflict(error)) return consentRefusal({ status: 409, code: "CONSENT_REVISION_CONFLICT", error: (error as Error).message });
+  if (error instanceof ToolInputError) return new RouteRefusalError({ status: 400, body: { code: "CONSENT_VALIDATION_FAILED", error: error.message } });
+  if (deps.isConsentConflict(error)) return new RouteRefusalError({ status: 409, body: { code: "CONSENT_REVISION_CONFLICT", error: (error as Error).message } });
   // The service's own permission denial carries an internal reason; the operator sees fixed copy.
-  if (error instanceof ToolPermissionDeniedError) return consentRefusal({ status: 403, code: "FORBIDDEN", error: "Permission to access cookie consent was denied." });
+  if (error instanceof ToolPermissionDeniedError) return new RouteRefusalError({ status: 403, body: { code: "FORBIDDEN", error: "Permission to access cookie consent was denied." } });
   return undefined;
 }
 

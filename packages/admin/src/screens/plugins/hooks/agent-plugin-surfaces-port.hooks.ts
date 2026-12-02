@@ -1,4 +1,4 @@
-import type { AdminSurfaceAction, AdminSurfaceActionOutcome, AdminSurfaceBootstrap } from "@jini-ai/core/contracts/site/agent-plugins-admin-surfaces";
+import type { AdminSurfaceAction, AdminSurfaceActionOutcome, AdminSurfaceAuthorizationStart, AdminSurfaceBootstrap } from "@jini-ai/core/contracts/site/agent-plugins-admin-surfaces";
 
 /**
  * @file The admin's port onto the server's plugin admin-surface routes (`AGENT_PLUGIN_SURFACES`,
@@ -18,10 +18,7 @@ export interface AgentPluginSurfaceSummary {
 }
 
 /** A sign-in link the SERVER issued while running the action (never one the plugin returned). */
-export interface HostSignInLink {
-  readonly authorizationUrl: string;
-  readonly expiresAt: string;
-}
+export type HostSignInLink = Pick<AdminSurfaceAuthorizationStart, "authorizationUrl" | "expiresAt">;
 
 /** The action route's answer: the plugin's outcome, plus the host-issued sign-in links of that request. */
 export type AgentPluginSurfaceActionAnswer = AdminSurfaceActionOutcome & { readonly hostSignIns?: readonly HostSignInLink[] };

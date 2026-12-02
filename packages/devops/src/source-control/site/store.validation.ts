@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { SourceControlProviderId, SourceControlConnectionInput } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { UUID } from "@jini-ai/core/primitives";
 import type { SourceControlCredentialWriteDeps, SourceControlProviderDescriptor, SourceControlProviderRegistry } from "./store.js";
@@ -45,10 +46,11 @@ export function isEmptyTokenPatch({ value }: { value: Record<string, unknown> },
 
 /** Reject malformed connection shapes before either rotation or envelope preservation. */
 function connectionObject({ raw }: { raw: unknown }, _options = {}): Record<string, unknown> {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  const holder = { value: raw };
+  if (!isNonArrayRecord(holder)) {
     throw new SourceControlCredentialValidationError('connection must be an object');
   }
-  return raw as Record<string, unknown>;
+  return holder.value;
 }
 
 /** Forms and vault payloads use `token`; accept a declared form name at the store boundary too.

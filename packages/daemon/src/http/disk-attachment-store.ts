@@ -1,12 +1,12 @@
 import { chmod, lstat, mkdir, realpath, rm, rmdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
-import { AttachmentRejectedError, BATCH_ID_PATTERN, type StoredAttachment } from './attachment-types.js';
-import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
+import { AttachmentRejectedError, BATCH_ID_PATTERN } from './attachment-types.js';
+import type { StoredAttachment, AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import type { CreateDiskAttachmentStoreOptions } from './attachment-store-types.js';
 import { reserveAttachmentRecords, verifyClaimedAttachments, isUnclaimedOrClaimedBy, type AttachmentRecord } from './attachment-records.js';
 import { stagedPathsByAttachment } from './attachment-staging.js';
-import { formatByteLimit } from './attachment-body.js';
+import { formatByteLimit } from '@jini-ai/core/text';
 import { prepareAttachmentStorage, SIDECAR_DIRECTORY_NAME, attachmentSidecarFileName, writePersistedAttachment, type TimestampedAttachmentRecord } from './attachment-persistence.js';
 
 const removeEmptyBatch = async (batchDirectory: string): Promise<void> => {
@@ -120,189 +120,175 @@ function registerAttachmentRecord({ records, maxAttachments, maxBatchBytes, maxS
 }
 
 function createAttachmentCreateBatchDirectoryMethod({ resolveBatchDirectory }: { resolveBatchDirectory: ReturnType<typeof createBatchDirectoryResolver> }): AttachmentStore["createBatchDirectory"] {
-  return {
-    async createBatchDirectory({ batchId }: { readonly batchId: string }, _optional: Record<string, never> = {}) {
-      const directory = resolveBatchDirectory(batchId);
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      await chmod(directory, 0o700);
-      return directory;
-    },
-  }.createBatchDirectory;
+  return async function createBatchDirectory({ batchId }: { readonly batchId: string }, _optional: Record<string, never> = {}) {
+    const directory = resolveBatchDirectory(batchId);
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await chmod(directory, 0o700);
+    return directory;
+  };
 }
 
+/**
+ * Containment: the file's parent directory must be *exactly* the batch directory — stronger
+ * than a `path.relative`-based "is inside" test, which also admits nested subdirectories and
+ * the batch directory itself.
+ *
+ * Why parent-equality is sufficient: the returned method resolves `filePath` to an absolute,
+ * normalized path with no `..` left, so `dirname(filePath) === batchDirectory`
+ * implies `filePath` is `batchDirectory + sep + basename` with a real, non-traversing
+ * basename. This is *not* an unconditional path-algebra identity — without the `resolve`,
+ * `dirname('/a/..') === '/a'` is true while `/a/..` escapes `/a`. The normalization is what
+ * makes the argument hold; a differential fuzz of 6,000,000 `input.path` values against the
+ * previous two-part check found zero inputs this accepts that containment rejected.
+ *
+ * Deliberately OUTSIDE the `try` below, whose `catch` unlinks `filePath`. A path that failed
+ * containment must never reach that cleanup, or this port becomes an arbitrary-file-delete
+ * primitive for anything the daemon can unlink.
+ */
 function createAttachmentRegisterMethod({ resolveBatchDirectory, records, maxAttachments, maxBatchBytes, maxStoredAttachments, maxStoredBytes, persistRecord }: { resolveBatchDirectory: ReturnType<typeof createBatchDirectoryResolver>; records: Map<string, AttachmentRecord>; maxAttachments: number; maxBatchBytes: number; maxStoredAttachments: number; maxStoredBytes: number; persistRecord: ReturnType<typeof createAttachmentPersistence>["persistRecord"] }): AttachmentStore["register"] {
-  return {
-    async register({ input }: Parameters<AttachmentStore["register"]>[0]) {
-      const batchDirectory = resolveBatchDirectory(input.batchId);
-      // `resolve` is NOT redundant with the route's own `resolve`, and this line is the precondition
-      // the containment argument below depends on. Do not remove it or take a pre-resolved path from
-      // the caller: `register` is a public port method, so `input.path` is untrusted.
-      const filePath = resolve(input.path);
-      // Containment: the file's parent directory must be *exactly* the batch directory — stronger
-      // than a `path.relative`-based "is inside" test, which also admits nested subdirectories and
-      // the batch directory itself.
-      //
-      // Why parent-equality is sufficient: `resolve` above guarantees `filePath` is absolute and
-      // normalized with no `..` left in the path body, so `dirname(filePath) === batchDirectory`
-      // implies `filePath` is `batchDirectory + sep + basename` with a real, non-traversing
-      // basename. This is *not* an unconditional path-algebra identity — without the `resolve`,
-      // `dirname('/a/..') === '/a'` is true while `/a/..` escapes `/a`. The normalization is what
-      // makes the argument hold; a differential fuzz of 6,000,000 `input.path` values against the
-      // previous two-part check found zero inputs this accepts that containment rejected.
-      //
-      // Deliberately OUTSIDE the `try` below, whose `catch` unlinks `filePath`. A path that failed
-      // containment must never reach that cleanup, or this port becomes an arbitrary-file-delete
-      // primitive for anything the daemon can unlink.
-      if (dirname(filePath) !== batchDirectory) {
-        throw new AttachmentRejectedError({ reason: 'attachment-integrity', message: 'Attachment path is outside its batch' }
+  return async function register({ input }: Parameters<AttachmentStore["register"]>[0]) {
+    const batchDirectory = resolveBatchDirectory(input.batchId);
+    // `resolve` is NOT redundant with the route's own `resolve`, and this line is the precondition
+    // the containment argument below depends on. Do not remove it or take a pre-resolved path from
+    // the caller: `register` is a public port method, so `input.path` is untrusted.
+    const filePath = resolve(input.path);
+    if (dirname(filePath) !== batchDirectory) {
+      throw new AttachmentRejectedError({ reason: 'attachment-integrity', message: 'Attachment path is outside its batch' }
+      );
+    }
+    try {
+      const info = await lstat(filePath);
+      // `lstat` (not `stat`): a symlink must be seen as a symlink, not followed. `isFile()` is
+      // false for a symlink and for a directory, which is the whole check.
+      if (!info.isFile()) {
+        throw new AttachmentRejectedError({ reason: 'attachment-integrity', message: 'Attachment is not a regular file' }
         );
       }
-      try {
-        const info = await lstat(filePath);
-        // `lstat` (not `stat`): a symlink must be seen as a symlink, not followed. `isFile()` is
-        // false for a symlink and for a directory, which is the whole check.
-        if (!info.isFile()) {
-          throw new AttachmentRejectedError({ reason: 'attachment-integrity', message: 'Attachment is not a regular file' }
-          );
-        }
-        const canonical = await realpath(filePath);
-        if (canonical !== filePath) {
-          throw new AttachmentRejectedError({ reason: 'attachment-integrity', message: 'Attachment path is not canonical' }
-          );
-        }
-
-        const { id, record } = registerAttachmentRecord({ records, maxAttachments, maxBatchBytes, maxStoredAttachments, maxStoredBytes }, { input, info, filePath, batchDirectory });
-        // The first `await` after the synchronous quota window closes, so it cannot reopen the race
-        // the comment above guards. Rolls `records` back itself on failure — see `persistRecord`.
-        await persistRecord(record);
-        return { path: id, name: record.name, kind: record.kind, size: record.size };
-      } catch (error) {
-        // A file this store refused to take ownership of must not be left behind. `rm` is
-        // deliberately non-recursive (never recurse over an attacker-influenced path) and its own
-        // failure is swallowed, so the real rejection above always propagates instead of being
-        // masked by e.g. EISDIR from a directory sitting at `filePath`.
-        await rm(filePath, { force: true }).catch(() => undefined);
-        await removeEmptyBatch(batchDirectory);
-        throw error;
+      const canonical = await realpath(filePath);
+      if (canonical !== filePath) {
+        throw new AttachmentRejectedError({ reason: 'attachment-integrity', message: 'Attachment path is not canonical' }
+        );
       }
-    },
-  }.register;
+
+      const { id, record } = registerAttachmentRecord({ records, maxAttachments, maxBatchBytes, maxStoredAttachments, maxStoredBytes }, { input, info, filePath, batchDirectory });
+      // The first `await` after the synchronous quota window closes, so it cannot reopen the race
+      // the comment above guards. Rolls `records` back itself on failure — see `persistRecord`.
+      await persistRecord(record);
+      return { path: id, name: record.name, kind: record.kind, size: record.size };
+    } catch (error) {
+      // A file this store refused to take ownership of must not be left behind. `rm` is
+      // deliberately non-recursive (never recurse over an attacker-influenced path) and its own
+      // failure is swallowed, so the real rejection above always propagates instead of being
+      // masked by e.g. EISDIR from a directory sitting at `filePath`.
+      await rm(filePath, { force: true }).catch(() => undefined);
+      await removeEmptyBatch(batchDirectory);
+      throw error;
+    }
+  };
 }
 
 function createAttachmentClaimMethod({ records, maxAttachments, stagedPathsByRecord }: { records: Map<string, AttachmentRecord>; maxAttachments: number; stagedPathsByRecord: WeakMap<AttachmentRecord, Set<string>> }): AttachmentStore["claim"] {
-  return {
-    async claim({ attachments, runId }: { readonly attachments: readonly StoredAttachment[]; readonly runId: string }, _optional: Record<string, never> = {}) {
-      if (attachments.length === 0) return { attachments: [] };
-      // Phase 1 (`reserveAttachmentRecords`) reserves synchronously; Phase 2
-      // (`verifyClaimedAttachments`) re-validates what is now held exclusively. Any Phase 2 failure
-      // releases the whole reservation here, so a rejected claim still leaves nothing half-claimed
-      // and the caller can retry with a corrected set. Only reservations made by *this* call are
-      // released, so a concurrent winner's claim is never revoked by a loser's rollback.
-      const claimed = reserveAttachmentRecords({ attachments, records, runId, maxAttachments });
-      try {
-        const batchDirectory = await verifyClaimedAttachments({ claimed });
-        return {
-          attachments: claimed.map((record) => {
-            const attachment = { path: record.filePath, name: record.name, kind: record.kind, size: record.size };
-            const aliases = new Set<string>();
-            stagedPathsByAttachment.set(attachment, aliases);
-            stagedPathsByRecord.set(record, aliases);
-            return attachment;
-          }),
-          batchDirectory,
-        };
-      } catch (error) {
-        for (const record of claimed) delete record.claimedRunId;
-        throw error;
-      }
-    },
-  }.claim;
+  return async function claim({ attachments, runId }: { readonly attachments: readonly StoredAttachment[]; readonly runId: string }, _optional: Record<string, never> = {}) {
+    if (attachments.length === 0) return { attachments: [] };
+    // Phase 1 (`reserveAttachmentRecords`) reserves synchronously; Phase 2
+    // (`verifyClaimedAttachments`) re-validates what is now held exclusively. Any Phase 2 failure
+    // releases the whole reservation here, so a rejected claim still leaves nothing half-claimed
+    // and the caller can retry with a corrected set. Only reservations made by *this* call are
+    // released, so a concurrent winner's claim is never revoked by a loser's rollback.
+    const claimed = reserveAttachmentRecords({ attachments, records, runId, maxAttachments });
+    try {
+      const batchDirectory = await verifyClaimedAttachments({ claimed });
+      return {
+        attachments: claimed.map((record) => {
+          const attachment = { path: record.filePath, name: record.name, kind: record.kind, size: record.size };
+          const aliases = new Set<string>();
+          stagedPathsByAttachment.set(attachment, aliases);
+          stagedPathsByRecord.set(record, aliases);
+          return attachment;
+        }),
+        batchDirectory,
+      };
+    } catch (error) {
+      for (const record of claimed) delete record.claimedRunId;
+      throw error;
+    }
+  };
 }
 
 function createAttachmentResolveForRunMethod({ findRecord }: { findRecord: ({ ref }: { readonly ref: string }) => AttachmentRecord | undefined }): AttachmentStore["resolveForRun"] {
-  return {
-    async resolveForRun({ ref, runId }: { readonly ref: string; readonly runId: string }, _optional: Record<string, never> = {}) {
-      // Synchronous check-then-reserve, same reasoning as `reserveAttachmentRecords`: nothing may
-      // `await` between reading `claimedRunId` and writing it, or a concurrent call could observe
-      // the same unclaimed record and both believe they reserved it.
-      const record = findRecord({ ref });
-      if (!record) return undefined;
-      if (record.claimedRunId !== undefined && record.claimedRunId !== runId) {
-        throw new AttachmentRejectedError({ reason: 'attachment-unknown-or-claimed', message: 'Attachment is unknown or already claimed' });
-      }
-      const reservedNow = record.claimedRunId === undefined;
-      if (reservedNow) record.claimedRunId = runId;
-      try {
-        await verifyClaimedAttachments({ claimed: [record] });
-      } catch (error) {
-        // Mirrors `claim()`'s own rollback: a lookup that fails integrity must not leave a phantom
-        // reservation behind for a record that turned out to be unsafe to hand back.
-        if (reservedNow) delete record.claimedRunId;
-        throw error;
-      }
-      return { path: record.filePath, name: record.name, kind: record.kind, size: record.size };
-    },
-  }.resolveForRun;
+  return async function resolveForRun({ ref, runId }: { readonly ref: string; readonly runId: string }, _optional: Record<string, never> = {}) {
+    // Synchronous check-then-reserve, same reasoning as `reserveAttachmentRecords`: nothing may
+    // `await` between reading `claimedRunId` and writing it, or a concurrent call could observe
+    // the same unclaimed record and both believe they reserved it.
+    const record = findRecord({ ref });
+    if (!record) return undefined;
+    if (record.claimedRunId !== undefined && record.claimedRunId !== runId) {
+      throw new AttachmentRejectedError({ reason: 'attachment-unknown-or-claimed', message: 'Attachment is unknown or already claimed' });
+    }
+    const reservedNow = record.claimedRunId === undefined;
+    if (reservedNow) record.claimedRunId = runId;
+    try {
+      await verifyClaimedAttachments({ claimed: [record] });
+    } catch (error) {
+      // Mirrors `claim()`'s own rollback: a lookup that fails integrity must not leave a phantom
+      // reservation behind for a record that turned out to be unsafe to hand back.
+      if (reservedNow) delete record.claimedRunId;
+      throw error;
+    }
+    return { path: record.filePath, name: record.name, kind: record.kind, size: record.size };
+  };
 }
 
 function createAttachmentListPendingForOwnerMethod({ records }: { records: Map<string, AttachmentRecord> }): AttachmentStore["listPendingForOwner"] {
-  return {
-    async listPendingForOwner({ ownerId }: { readonly ownerId: string }, { runId }: { readonly runId?: string } = {}) {
-      return [...records.values()]
-        // `record.ownerId !== undefined` first, short-circuiting before the comparison: this is
-        // what makes an ownerless record excluded rather than accidentally matched by a falsy-ish
-        // `ownerId` argument — see this method's own doc on why that must never be a wildcard.
-        .filter((record) => record.ownerId !== undefined && record.ownerId === ownerId
-          && isUnclaimedOrClaimedBy({ claimedRunId: record.claimedRunId, runId }))
-        .sort((a, b) => a.createdAt - b.createdAt)
-        .map((record) => ({ ref: record.id, name: record.name, kind: record.kind, size: record.size, createdAt: record.createdAt }));
-    },
-  }.listPendingForOwner;
+  return async function listPendingForOwner({ ownerId }: { readonly ownerId: string }, { runId }: { readonly runId?: string } = {}) {
+    return [...records.values()]
+      // `record.ownerId !== undefined` first, short-circuiting before the comparison: this is
+      // what makes an ownerless record excluded rather than accidentally matched by a falsy-ish
+      // `ownerId` argument — see this method's own doc on why that must never be a wildcard.
+      .filter((record) => record.ownerId !== undefined && record.ownerId === ownerId
+        && isUnclaimedOrClaimedBy({ claimedRunId: record.claimedRunId, runId }))
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((record) => ({ ref: record.id, name: record.name, kind: record.kind, size: record.size, createdAt: record.createdAt }));
+  };
 }
 
 function createAttachmentDeleteUnclaimedMethod({ resolveBatchDirectory, records, deleteRecord }: { resolveBatchDirectory: ReturnType<typeof createBatchDirectoryResolver>; records: Map<string, AttachmentRecord>; deleteRecord: ReturnType<typeof createAttachmentRecordDeleter> }): AttachmentStore["deleteUnclaimed"] {
-  return {
-    async deleteUnclaimed({ batchId, paths }: { readonly batchId: string; readonly paths: readonly string[] }, _optional: Record<string, never> = {}) {
-      const batchDirectory = resolveBatchDirectory(batchId);
-      for (const attachmentId of new Set(paths)) {
-        const record = records.get(attachmentId);
-        if (record && record.batchId === batchId && record.claimedRunId === undefined) {
-          await deleteRecord(record);
-        }
+  return async function deleteUnclaimed({ batchId, paths }: { readonly batchId: string; readonly paths: readonly string[] }, _optional: Record<string, never> = {}) {
+    const batchDirectory = resolveBatchDirectory(batchId);
+    for (const attachmentId of new Set(paths)) {
+      const record = records.get(attachmentId);
+      if (record && record.batchId === batchId && record.claimedRunId === undefined) {
+        await deleteRecord(record);
       }
-      await removeEmptyBatch(batchDirectory);
-    },
-  }.deleteUnclaimed;
+    }
+    await removeEmptyBatch(batchDirectory);
+  };
 }
 
-function createAttachmentCleanupRunMethod({ records, deleteRecord }: { records: Map<string, AttachmentRecord>; deleteRecord: ReturnType<typeof createAttachmentRecordDeleter> }): AttachmentStore["cleanupRun"] {
+/** Each cleanup takes a snapshot before awaiting so newly added records do not join an in-flight sweep. */
+function createAttachmentCleanupMethods(
+  { records, deleteRecord, retentionMs }: {
+    readonly records: ReadonlyMap<string, AttachmentRecord>;
+    readonly deleteRecord: ReturnType<typeof createAttachmentRecordDeleter>;
+    readonly retentionMs: number;
+  },
+  _optional: Record<string, never> = {},
+): Pick<AttachmentStore, 'cleanupRun' | 'pruneExpired' | 'dispose'> {
   return {
-    async cleanupRun({ runId }: { readonly runId: string }, _optional: Record<string, never> = {}) {
+    async cleanupRun({ runId }) {
       for (const record of [...records.values()]) {
         if (record.claimedRunId === runId) await deleteRecord(record);
       }
     },
-  }.cleanupRun;
-}
-
-function createAttachmentPruneExpiredMethod({ records, deleteRecord, retentionMs }: { records: Map<string, AttachmentRecord>; deleteRecord: ReturnType<typeof createAttachmentRecordDeleter>; retentionMs: number }): AttachmentStore["pruneExpired"] {
-  return {
-    async pruneExpired(_required: Record<string, never>, { now = Date.now() }: { readonly now?: number | undefined } = {}) {
+    async pruneExpired(_required, { now = Date.now() } = {}) {
       for (const record of [...records.values()]) {
-        if (record.claimedRunId === undefined && now - record.createdAt >= retentionMs) {
-          await deleteRecord(record);
-        }
+        if (record.claimedRunId === undefined && now - record.createdAt >= retentionMs) await deleteRecord(record);
       }
     },
-  }.pruneExpired;
-}
-
-function createAttachmentDisposeMethod({ records, deleteRecord }: { records: Map<string, AttachmentRecord>; deleteRecord: ReturnType<typeof createAttachmentRecordDeleter> }): AttachmentStore["dispose"] {
-  return {
     async dispose() {
       for (const record of [...records.values()]) await deleteRecord(record);
     },
-  }.dispose;
+  };
 }
 
 /**
@@ -346,8 +332,6 @@ export async function createDiskAttachmentStore(requiredArgs: Omit<CreateDiskAtt
     resolveForRun: createAttachmentResolveForRunMethod({ findRecord }),
     listPendingForOwner: createAttachmentListPendingForOwnerMethod({ records }),
     deleteUnclaimed: createAttachmentDeleteUnclaimedMethod({ resolveBatchDirectory, records, deleteRecord }),
-    cleanupRun: createAttachmentCleanupRunMethod({ records, deleteRecord }),
-    pruneExpired: createAttachmentPruneExpiredMethod({ records, deleteRecord, retentionMs }),
-    dispose: createAttachmentDisposeMethod({ records, deleteRecord }),
+    ...createAttachmentCleanupMethods({ records, deleteRecord, retentionMs }),
   };
 }

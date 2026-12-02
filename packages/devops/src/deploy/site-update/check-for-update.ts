@@ -1,7 +1,7 @@
 import { compareSiteVersions, type CompareSiteVersionsOptions, type ReleaseFeedPort, type SiteUpdateAvailable, type SiteUpdateCallOptions } from './contracts.js';
 
 /** Options of {@link checkForUpdateFromFeed}. */
-export interface CheckForUpdateFromFeedOptions extends SiteUpdateCallOptions, CompareSiteVersionsOptions {}
+interface CheckForUpdateFromFeedOptions extends SiteUpdateCallOptions, CompareSiteVersionsOptions {}
 
 /**
  * The shared "Update available?" answer an adapter can delegate its `checkForUpdate` to: asks the

@@ -29,9 +29,9 @@ export interface BuildA2uiCatalogFromRegistryOptions {
  *
  * `kind` is deliberately always `'container'` — the closed `ComponentKind` union (text/button/
  * image/etc., see `catalog.ts`) is a rendering hint for the 18 basic-catalog primitives, not
- * something richer registry-sourced components map onto cleanly. `renderer.tsx` never reads
- * `kind` for these entries anyway — it resolves by matching `component.component` directly
- * against the registry, so this is a documented simplification, not a load-bearing choice.
+ * something richer registry-sourced components map onto cleanly. Chat resolves these entries by matching
+ * `component.component` directly against the registry, so this is a documented simplification,
+ * not a load-bearing choice.
  */
 export function buildA2uiCatalogFromRegistry(
   { registry, catalogId }: { registry: { list(): readonly A2uiCatalogSourceEntry[] }; catalogId: string },

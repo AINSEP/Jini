@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { SqlFormDeliveryRepo, SqlFormPullLeaseRepo, SqlFormSubmissionReceiptRepo } from '../forms/sql/index.js';
+import { bindPublishContentTools } from '../publish/content/tool-bindings.js';
+import { bindSiteInspectionTools } from '../site-inspection/tool-bindings.js';
 
 const packageRoot = new URL('../../', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8')) as {
@@ -12,15 +14,41 @@ const manifest = JSON.parse(readFileSync(new URL('package.json', packageRoot), '
   peerDependenciesMeta: Record<string, { optional: boolean }>;
 };
 
+it('publishes site operations host binding factories with universal runtime metadata', () => {
+  expect(typeof bindPublishContentTools).toBe('function');
+  expect(typeof bindSiteInspectionTools).toBe('function');
+  for (const entry of ['publish/content/tool-bindings', 'site-inspection/tool-bindings']) {
+    expect(manifest.jini.entries[`./${entry}`]).toBe('universal');
+    expect(manifest.exports[`./${entry}`]).toEqual({
+      types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js`,
+    });
+  }
+});
+
 it('keeps exports and entry runtime metadata synchronized', () => {
   expect(Object.keys(manifest.exports).sort()).toEqual(Object.keys(manifest.jini.entries).sort());
+  expect(manifest.jini.entries['./public-http/routes/members/route-binding']).toBe('universal');
+  expect(manifest.jini.entries['./public-http/routes/site/media-serving-binding']).toBe('node');
   expect(manifest.jini.entries['./presentation/html']).toBe('universal');
   expect(manifest.jini.entries['./presentation/page-head']).toBe('universal');
   expect(manifest.jini.entries['./forms/result-query']).toBe('universal');
   expect(manifest.jini.entries['./forms/result-flash']).toBe('universal');
+  expect(manifest.jini.entries['./public-http/routes/site/pages/response-markup']).toBe('universal');
+  expect(manifest.exports['./public-http/routes/site/pages/response-markup']).toEqual({
+    types: './dist/public-http/routes/site/pages/response-markup.d.ts',
+    import: './dist/public-http/routes/site/pages/response-markup.js',
+    default: './dist/public-http/routes/site/pages/response-markup.js',
+  });
   expect(manifest.jini.entries['./themes/preview/refresh']).toBe('node');
+  expect(manifest.exports['./core/tools']).toEqual({ types: './dist/core/tools/index.d.ts', import: './dist/core/tools/index.js', default: './dist/core/tools/index.js' });
   expect(manifest.jini.entries['./core/tools']).toBe('universal');
   expect(manifest.jini.entries['./media/import']).toBe('universal');
+  expect(manifest.jini.entries['./media/site-generation/bindings-contracts']).toBe('universal');
+  expect(manifest.exports['./media/site-generation/bindings-contracts']).toEqual({
+    types: './dist/media/site-generation/bindings-contracts.d.ts',
+    import: './dist/media/site-generation/bindings-contracts.js',
+    default: './dist/media/site-generation/bindings-contracts.js',
+  });
   expect(manifest.jini.entries['./media/cover-image']).toBe('node');
   // REGRESSION: fails if the removed server entry is restored in either manifest map.
   expect(Object.hasOwn(manifest.exports, './server')).toBe(false);
@@ -52,8 +80,8 @@ it('keeps the folded domain entries and optional adapter peers explicit', () => 
   expect(manifest.jini.entries["./comments/sql"]).toBe("node");
   expect(manifest.jini.entries["./comments/express"]).toBe("node");
   expect(manifest.exports["./comments"]).toEqual({types: "./dist/comments/index.d.ts", import: "./dist/comments/index.js", default: "./dist/comments/index.js"});
-  expect(manifest.exports["./comments/sql"]).toEqual({types: "./dist/comments/sql/index.d.ts", import: "./dist/comments/sql/index.js", default: "./dist/comments/sql/index.js"});
-  expect(manifest.exports["./comments/express"]).toEqual({types: "./dist/comments/express/index.d.ts", import: "./dist/comments/express/index.js", default: "./dist/comments/express/index.js"});
+  expect(manifest.exports["./comments/sql"]).toEqual({types: "./dist/comments/sql/repo.d.ts", import: "./dist/comments/sql/repo.js", default: "./dist/comments/sql/repo.js"});
+  expect(manifest.exports["./comments/express"]).toEqual({types: "./dist/comments/express/submit-handler.d.ts", import: "./dist/comments/express/submit-handler.js", default: "./dist/comments/express/submit-handler.js"});
   expect(manifest.jini.isolation.domains.comments).toEqual(["src/comments"]);
   assert.ok(manifest.peerDependenciesMeta["kysely"]);
   expect(manifest.peerDependenciesMeta["kysely"].optional).toBe(true);
@@ -61,22 +89,12 @@ it('keeps the folded domain entries and optional adapter peers explicit', () => 
   expect(manifest.peerDependenciesMeta["express"].optional).toBe(true);
   expect(manifest.jini.entries["./redirects"]).toBe("universal");
   expect(manifest.jini.entries["./redirects/sql"]).toBe("node");
-  expect(manifest.jini.entries["./redirects/spa"]).toBe("universal");
-  expect(manifest.jini.entries["./redirects/host-config"]).toBe("universal");
-  expect(manifest.jini.entries["./redirects/express"]).toBe("node");
   assert.ok(manifest.exports["./redirects"]);
   expect(manifest.exports["./redirects"].types).toBe("./dist/redirects/index.d.ts");
   assert.ok(manifest.exports["./redirects/sql"]);
   expect(manifest.exports["./redirects/sql"].types).toBe("./dist/redirects/sql/index.d.ts");
-  assert.ok(manifest.exports["./redirects/spa"]);
-  expect(manifest.exports["./redirects/spa"].types).toBe("./dist/redirects/spa/index.d.ts");
-  assert.ok(manifest.exports["./redirects/host-config"]);
-  expect(manifest.exports["./redirects/host-config"].types).toBe("./dist/redirects/host-config/index.d.ts");
-  assert.ok(manifest.exports["./redirects/express"]);
-  expect(manifest.exports["./redirects/express"].types).toBe("./dist/redirects/express/index.d.ts");
   expect(manifest.jini.isolation.domains.redirects).toEqual(["src/redirects"]);
   expect(manifest.jini.entries['./seo']).toBe('universal');
-  expect(manifest.jini.entries['./seo/dom']).toBe('browser');
   expect(manifest.jini.entries['./seo/cover-image']).toBe('node');
   expect(manifest.jini.entries['./widgets']).toBe('universal');
   expect(manifest.jini.entries['./widgets/markers']).toBe('universal');

@@ -7,9 +7,9 @@ import { test } from "vitest";
 /** Supplied explicitly because `SeedIdentityInput.ownerPassword` has no library default. */
 const SEED_OWNER_PASSWORD = "seed-owner-pw";
 
-import { assignRole, attachPolicy, createPolicy, createRole, createUser } from "../grant-service.js";
+import { authorizeDepsFrom, assignRole, attachPolicy, createPolicy, createRole, createUser } from "../grant-service.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";
-import type { IdentityRepos } from "../../core/ports.js";
+import type { IdentityRepos, PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
 import {
   InMemoryPolicyPermissionRepo,
   InMemoryPolicyRepo,
@@ -22,16 +22,8 @@ import {
   InMemoryUserRepo,
 } from "../repo.memory.js";
 import { seedIdentity } from "../seed.js";
-import {
-  GrantExceedsIssuerError,
-  IdentityConflictError,
-  IdentityForbiddenError,
-  IdentityNotFoundError,
-  IdentityValidationError,
-  type PrincipalRecord,
-} from "../../core/types.js";
-import type { AuthServiceDeps } from "../auth-service.js";
-
+import { GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError } from "../../core/errors.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 /**
  * @file Human grant-writing transitions (state.spec.md §3).
  *
@@ -68,7 +60,8 @@ async function buildSeededDeps(): Promise<{
     principalPolicies: new InMemoryPrincipalPolicyRepo({}),
   } });
   const deps: AuthServiceDeps = { repos, hasher: HASHER, clock: fixedClock, idGen: counterIdGen(), tokens: new NodeSessionTokens({}) };
-  const { ownerPrincipalId, systemPrincipalId } = await seedIdentity({ deps, input: { workspaceId: WORKSPACE, ownerPassword: SEED_OWNER_PASSWORD, ownerUsername: "admin" } });
+  const { ownerPrincipalId } = await seedIdentity({ deps, input: { workspaceId: WORKSPACE, ownerPassword: SEED_OWNER_PASSWORD, ownerUsername: "admin" } });
+  const systemPrincipalId = (await repos.principals.list({ workspaceId: WORKSPACE })).find(p => p.kind === "system" && p.id !== "user-local")!.id;
   return { deps, repos, ownerPrincipalId, systemPrincipalId };
 }
 
@@ -700,4 +693,18 @@ test("ASSIGN_ROLE/ATTACH_POLICY: a nonexistent role/policy id is rejected NOT_FO
       }),
     IdentityNotFoundError
   );
+});
+
+test("authorizeDepsFrom preserves the repositories used by the real authorization evaluator", async () => {
+  const { repos, ownerPrincipalId } = await buildSeededDeps();
+  const deps = authorizeDepsFrom(repos);
+  assert.deepEqual(Object.keys(deps).sort(), ["policyPermissions", "principalPolicies", "principalRoles", "principals", "rolePolicies"]);
+  assert.equal(deps.principals, repos.principals);
+  assert.equal(deps.principalRoles, repos.principalRoles);
+  assert.equal(deps.rolePolicies, repos.rolePolicies);
+  assert.equal(deps.principalPolicies, repos.principalPolicies);
+  assert.equal(deps.policyPermissions, repos.policyPermissions);
+  const { authorize } = await import("../authorize.js");
+  assert.equal((await authorize({ deps, principalId: ownerPrincipalId, context: { workspaceId: WORKSPACE }, permission: "user.manage" })).allowed, true);
+  assert.equal((await authorize({ deps, principalId: "missing", context: { workspaceId: WORKSPACE }, permission: "user.manage" })).allowed, false);
 });

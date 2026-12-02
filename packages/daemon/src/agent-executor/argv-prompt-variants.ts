@@ -1,3 +1,4 @@
+import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 /**
  * @module argv-prompt-variants
  *
@@ -7,7 +8,7 @@
  * binary, and the real argument vector, so the sizing has to happen here, against those.
  *
  * Why the argv is reused rather than rebuilt per candidate: `buildArgs` (and the staging around it)
- * can perform real effects — a `runtimeLock` def's builder writes process-global state its CLI reads
+ * can perform real effects — a builder may write state its CLI reads
  * back, and policy/staging phases run exactly once per run. Sizing must never repeat adapter effects,
  * so each candidate replaces only the verified last argument of the single built argv, and every
  * probe is a pure budget predicate. The effectful Windows guard still runs once, afterwards, on the
@@ -17,21 +18,7 @@ import type { RuntimeAgentDef, RuntimePromptBudgetError } from '@jini-ai/core/co
 import { applyImagePromptDelivery } from '../image-prompt-delivery.js';
 import type { AgentExecutorErrorCode, ArgvPromptVariant, ArgvPromptVariants } from './contracts.js';
 
-/** The pure runtime budget predicates (`AgentRuntimePort['launch']`) the probes reuse unchanged. */
-export type ArgvPromptBudget = {
-  readonly promptArgvBudget: (required: { def: RuntimeAgentDef; composed: unknown }) => RuntimePromptBudgetError | null;
-  readonly windowsCmdShimBudget: (required: { def: RuntimeAgentDef; resolvedBin: unknown; args: unknown }) => RuntimePromptBudgetError | null;
-  readonly windowsDirectExeBudget: (required: { def: RuntimeAgentDef; resolvedBin: unknown; args: unknown }) => RuntimePromptBudgetError | null;
-};
-
-/** The pure runtime budget predicates argv prompt variants are probed with (never the effectful guard). */
-export function createArgvPromptBudget({ launch }: { readonly launch: ArgvPromptBudget }, _optional = {}): ArgvPromptBudget {
-  return {
-    promptArgvBudget: (required) => launch.promptArgvBudget(required),
-    windowsCmdShimBudget: (required) => launch.windowsCmdShimBudget(required),
-    windowsDirectExeBudget: (required) => launch.windowsDirectExeBudget(required),
-  };
-}
+type ArgvPromptBudget = Pick<AgentRuntimePort['launch'], 'promptArgvBudget' | 'windowsCmdShimBudget' | 'windowsDirectExeBudget'>;
 
 /**
  * An argv prompt variant goes through the very same image-path and overlay transformations as the
@@ -46,7 +33,7 @@ export function createArgvPromptComposer({ def, imagePaths, extraAllowedDirs, de
   return (prompt) => deliverOverlay(applyImagePromptDelivery({ imageDelivery: def.imageDelivery, prompt, imagePaths, extraAllowedDirs }).prompt).prompt;
 }
 
-export type SelectedArgvPrompt = { readonly id: ArgvPromptVariant['id']; readonly prompt: string; readonly args: readonly string[] };
+type SelectedArgvPrompt = { readonly id: ArgvPromptVariant['id']; readonly args: readonly string[] };
 
 /** Optional guidance first, the unmodified base last. */
 const VARIANT_ORDER = ['full', 'catalog', 'pointer'] as const;
@@ -66,7 +53,7 @@ function probeBudget({ def, resolvedBin, composed, args, budget }: {
  * carrier does not hold, so no optional guidance is ever claimed and only the base is considered.
  * A `base` candidate is never substituted: the base is always the argv already built.
  */
-export function selectArgvPromptVariant({ def, resolvedBin, baseArgs, baseComposedPrompt, candidates, compose, budget }: {
+function selectArgvPromptVariant({ def, resolvedBin, baseArgs, baseComposedPrompt, candidates, compose, budget }: {
   readonly def: RuntimeAgentDef;
   readonly resolvedBin: string;
   readonly baseArgs: readonly string[];
@@ -83,20 +70,16 @@ export function selectArgvPromptVariant({ def, resolvedBin, baseArgs, baseCompos
       if (candidate === undefined) continue;
       const composed = compose(candidate.prompt);
       const args = [...head, composed];
-      if (probeBudget({ def, resolvedBin, composed, args, budget }) === null) return { id, prompt: composed, args };
+      if (probeBudget({ def, resolvedBin, composed, args, budget }) === null) return { id, args };
     }
   }
   return probeBudget({ def, resolvedBin, composed: baseComposedPrompt, args: baseArgs, budget })
-    ?? { id: 'base', prompt: baseComposedPrompt, args: baseArgs };
+    ?? { id: 'base', args: baseArgs };
 }
 
 /** Only a def that promises the last-argv carrier, and has no subagent settings hook, opts in. */
-export function acceptsArgvPromptVariants({ def }: { readonly def: RuntimeAgentDef }, _optional = {}): boolean {
+function acceptsArgvPromptVariants({ def }: { readonly def: RuntimeAgentDef }, _optional = {}): boolean {
   return def.argvPromptPosition === 'last' && def.promptViaStdin !== true && def.promptViaFile !== true && def.subagentStartHook === undefined;
-}
-
-function isBudgetError(value: SelectedArgvPrompt | RuntimePromptBudgetError): value is RuntimePromptBudgetError {
-  return !('args' in value);
 }
 
 /**
@@ -118,7 +101,7 @@ export async function fitArgvPromptVariant({ runId, def, resolvedBin, baseArgs, 
 }, _optional = {}): Promise<{ readonly args: string[]; readonly selectedId: ArgvPromptVariant['id'] | null }> {
   if (variants === undefined || !acceptsArgvPromptVariants({ def })) return { args: baseArgs, selectedId: null };
   const selected = selectArgvPromptVariant({ def, resolvedBin, baseArgs, baseComposedPrompt, candidates: variants.candidates, compose, budget });
-  if (isBudgetError(selected)) {
+  if (!('args' in selected)) {
     await releaseStagedResources();
     return failBeforeSpawn({ runId, code: 'AGENT_PROMPT_TOO_LARGE', message: selected.message });
   }

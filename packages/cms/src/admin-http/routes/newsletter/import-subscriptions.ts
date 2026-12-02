@@ -2,10 +2,10 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { NewsletterImportOutcome, NewsletterImportSubscriptionsFn } from "./subscriptions.js";
-import { admitNewsletterRequest, newsletterListIdParam, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
+import { admitNewsletterRequest, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the base newsletter deps and the host's bound `importSubscriptions`. */
-export interface NewsletterImportSubscriptionsRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterImportSubscriptionsRouteDeps extends NewsletterRouteBaseDeps {
   importSubscriptions: NewsletterImportSubscriptionsFn;
 }
 
@@ -30,7 +30,7 @@ export const newsletterImportSubscriptionsRoute = defineJsonRoute<{ listId: stri
     if (!Array.isArray(subscribers) || !subscribers.every(isSubscriberRow)) {
       rejectRoute({ status: 400, error: "subscribers must be an array of { subscriberId }", code: "VALIDATION_ERROR" });
     }
-    return ok({ value: { listId: newsletterListIdParam(raw.params), subscriberIds: subscribers.map((row) => row.subscriberId) } });
+    return ok({ value: { listId: String(raw.params.listId), subscriberIds: subscribers.map((row) => row.subscriberId) } });
   },
   handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });

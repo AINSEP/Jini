@@ -2,10 +2,10 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import { Dialog } from "../../../react/kit.js";
 
 import { useSeoCopy, useSeoOptions } from "../hooks/SeoPorts.hooks.js";
-import { actionLabel } from "../../rules.js";
-import { useWiredSitemapModal, type SitemapModalController } from "../hooks/use-sitemap-modal.hooks.js";
-import { useSitemapModalRegenerate, useSitemapPresentation, useSitemapTable, useSitemapViewToggle } from "../hooks/SitemapModal.hooks.js";
+import { useWiredSitemapModal } from "../hooks/use-sitemap-modal.hooks.js";
+import { useSitemapPresentation, useSitemapTable, useSitemapViewToggle } from "../hooks/SitemapModal.hooks.js";
 
+import type { SitemapModalController } from "../../models.js";
 import { formatTimestamp } from '@jini-ai/core/text';
 /**
  * `SitemapModal` — "View sitemap" (owner request, `react/pages/SeoPage.tsx`'s Sitemap card). Reads the exact same
@@ -21,7 +21,7 @@ import { formatTimestamp } from '@jini-ai/core/text';
  *
  * Domain state (fetch, parse, filter, view toggle) lives in `hooks/use-sitemap-modal
  * .hooks.ts`; this file is markup only. The outer `useSeo()` mutation owns regeneration and
- * cache invalidation; `react/hooks/SitemapModal.hooks.ts` forwards that action without another read.
+ * cache invalidation; the Regenerate button calls that action directly.
  *
  * ## Agent handles
  * Every interactive element carries its own `agentHandle` (grep `agentHandle(` in `react/pages/SeoPage.tsx` for
@@ -30,7 +30,7 @@ import { formatTimestamp } from '@jini-ai/core/text';
  * .tsx` uses), the footer Regenerate button, and the footer Close button.
  */
 
-export interface SitemapModalProps {
+interface SitemapModalProps {
   locale: string;
   /** `settings.sitemapEnabled` from `useSeo()` — when `false`, the modal shows why instead of a
    *  table (REQ 8: "disabled" and "on but zero URLs" are different facts, so this never fetches to
@@ -52,7 +52,6 @@ export interface SitemapModalProps {
   useModal?: typeof useWiredSitemapModal;
   useSeoCopyHook?: typeof useSeoCopy;
   useSitemapPresentationHook?: typeof useSitemapPresentation;
-  useSitemapModalRegenerateHook?: typeof useSitemapModalRegenerate;
 }
 
 /** The header's raw-XML link + table/raw toggle — only shown once there is a real response to
@@ -207,12 +206,10 @@ export function SitemapModal({
   useModal = useWiredSitemapModal,
   useSeoCopyHook = useSeoCopy,
   useSitemapPresentationHook = useSitemapPresentation,
-  useSitemapModalRegenerateHook = useSitemapModalRegenerate,
 }: SitemapModalProps, _optional: Record<string, never> = {}) {
   const t = useSeoCopyHook();
-  const modal = useModal({ enabled: sitemapEnabled, onClose });
+  const modal = useModal({ enabled: sitemapEnabled });
   const { title } = useSitemapPresentationHook({ locale, modal });
-  const { handleRegenerate } = useSitemapModalRegenerateHook({ onRegenerate });
   // Native modality keeps Tab from reaching the background, as MediaPickerDialog now does too.
 
   return (
@@ -231,14 +228,14 @@ export function SitemapModal({
             <button
               type="button"
               className="btn-secondary"
-              onClick={handleRegenerate}
+              onClick={onRegenerate}
               disabled={regenerating}
               {...agentHandle({ handle: "seo-sitemap-modal-regenerate" }, {
                 role: "button",
                 label: "Rebuild the cached sitemap and refresh this view",
               })}
             >
-              {actionLabel({ pending: regenerating, pendingLabel: t({ locale: locale, key: "Working…" }), idleLabel: t({ locale: locale, key: "Regenerate sitemap" }) })}
+              {t({ locale, key: regenerating ? "Working…" : "Regenerate sitemap" })}
             </button>
             <button
               type="button"

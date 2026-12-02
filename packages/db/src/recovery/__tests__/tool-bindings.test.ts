@@ -6,7 +6,7 @@ import type { GatewayDeps, plan as planGateway, confirm as confirmGateway, execu
 import type { buildRestoreHooks as restoreHooks } from "../restore-hooks.js";
 import { toRecoveryResult } from "../restore-hooks.js";
 import * as orchestrator from "../recovery-orchestrator.js";
-import { bindRecoveryTools, type RecoveryToolDeps, type RecoveryToolHost } from "../tool-registrations.js";
+import { bindRecoveryTools, type RecoveryToolDeps, type RecoveryToolBindingDeps, type RecoveryToolHost } from "../tool-registrations.js";
 
 const ctx: ToolExecutionContext = { executionId: "execution", principal: { id: "human" }, run: { id: "run" }, signal: new AbortController().signal, input: { restorePointId: "point" } };
 afterEach(() => vi.restoreAllMocks());
@@ -46,7 +46,7 @@ function fixture() {
   };
   const boundDeps = { ...deps, idGen: { newId: () => "id" }, databaseLedgerRepo: {} as never,
     migrationRunsRepo: {} as never, siteStatusRepo: { ...deps.siteStatusRepo, set: vi.fn() },
-    dbOps: { ...deps.dbOps, restoreFromArtifact: vi.fn() }, gatedMutations: { gatewayDeps: {} as GatewayDeps } };
+    dbOps: { ...deps.dbOps, restoreFromArtifact: vi.fn() }, gatedMutations: { gatewayDeps: {} as GatewayDeps } } satisfies RecoveryToolBindingDeps<GatewayDeps>;
   const gatewayPlan = vi.fn(async (input: Parameters<typeof planGateway>[0]) => { calls.push(`plan:${input.principalId}:${input.principalKind}`); return { domain: "backup.restore", planId: "plan", planHash: "hash", details: {} }; });
   const gatewayConfirm = vi.fn(async (input: Parameters<typeof confirmGateway>[0]) => { calls.push(`confirm:${input.principalId}:${input.principalKind}`); return { confirmationToken: "token" } as never; });
   const gatewayExecute = vi.fn(async (input: Parameters<typeof executeGateway>[0]) => { expect(held).toBe(true); calls.push(`execute:${input.principalId}`); return { restoreRunId: "restore", state: "RESTORED", restartRequired: false }; });

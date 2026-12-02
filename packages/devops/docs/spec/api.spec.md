@@ -24,9 +24,6 @@ The root is an empty domain marker (`export {}`); it exports no callable API. Im
 | `waitForReachableDeploymentUrl` | `({ urls: unknown[], fetch, now({}), sleep({ ms }) }, optional: ReachabilityWaitOptions = {}) => Promise<ReachabilityWaitResult>` |
 | `redirectGuardInit` | `({ init: RequestInit }) => RequestInit` |
 | `assertNotRedirected` | `({ resp: Response, providerLabel: string }) => void` |
-| `publishDeploy` | `({ targets: readonly DeployTarget[], targetId, files, projectName }, optional: DeployPublishOptions = {}) => Promise<DeployPublishResult>` |
-| `createRoleGatedDeployPublishPolicy` | `({}, optional: { allowedRoles?: readonly string[] } = {}) => ToolPolicy` |
-| `createDeployPublishToolRegistration` | `({ targets }, optional: { policy?: ToolPolicy; requiresConfirmation?: boolean; timeoutMs?: number } = {}) => ToolRegistration` |
 | `DeployError` | `new ({ message: string }, optional: { status?: number; details?: UnknownRecord | string; code?: string } = {})` |
 
 `DeployFile = { file: string; data: Buffer | Uint8Array | string; contentType?: string; sourcePath?: string }`. `DeployPublishInput = { files: DeployFile[]; projectName: string }`; `DeployPublishOptions = { metadata?: UnknownRecord; responseHeaders?: ResponseHeaderSet }`. `UnknownRecord = Record<string, unknown>`; `ResponseHeaderSet = Readonly<Record<string, string>>`. `DeployPublishResult` requires targetId/url/status and optionally deploymentId/statusMessage/reachableAt/providerMetadata. `DeployLinkStatus = 'ready' | 'protected' | 'failed' | 'link-delayed'`. `DeploymentUrlCheck` has reachable and optional status/statusCode/statusMessage; wait results require status/url/statusMessage and optional reachableAt.
@@ -35,17 +32,7 @@ Consumer `DeployTarget` requires id, `publish(required: DeployPublishInput, opti
 
 `DeployHostKit` is a consumer-supplied object: `fetch({ url, timeoutMs }, { init? }?)`, timeouts `{ QUICK, DEPLOY, UPLOAD }`, `sleep({ ms })`, the exported naming/reachability/redirect helpers, `DeployError`, and `createSigV4Client(options: SigV4ClientOptions)`. SigV4 options require accessKeyId/secretAccessKey/service/region; `SigV4Client.fetch({ input }, { init? }?) => Promise<Response>` and `sign({ input }, { init? }?) => Promise<Request>`. `DeployTargetModule.create({ credential, config, kit }) => DeployTarget`; optional module methods validateConfig({ config }), basePath({ config }), verifyCredential({ credential, kit }). `DeployTargetCredential` requires token and optional string fields. `DeployCredentialCheck` returns ok/accountLabel? or false/reason rejected|unreachable/statusCode?. Create/check contexts are exported types. No kit construction factory is exported.
 
-Public constants: `DeployTargetToken` (many-token id `jini.deployTarget`), `DEPLOY_PUBLISH_TOOL_ID = 'deploy.publish'`, `DEFAULT_DEPLOY_PUBLISH_ROLE = 'deploy:publish'`, `denyAllDeployPublishPolicy`. Tool input includes targetId/files/projectName/metadata?. Registration argument/options types are exported.
-
-Exported aliases for the shapes above: `DeployPublishToolInput` (tool input), `DeployErrorDetails` (UnknownRecord|string|undefined), `DeployFetchTimeouts` (QUICK/DEPLOY/UPLOAD), `DeployTargetCreateContext` (credential/config/kit), `DeployCredentialCheckContext` (credential/kit), `ReachabilityArgs` (url/fetch), `ReachabilityWaitArgs` (urls/fetch/now/sleep), `CreateDeployPublishToolRegistrationArgs` (targets) and `CreateDeployPublishToolRegistrationOptions` (policy/requiresConfirmation/timeoutMs).
-
-```ts
-import { createDeployPublishToolRegistration, createRoleGatedDeployPublishPolicy } from '@jini-ai/devops/deploy';
-const registration = createDeployPublishToolRegistration({ targets: [hostTarget] }, {
-  policy: createRoleGatedDeployPublishPolicy({}), requiresConfirmation: true,
-});
-// hostTarget implements DeployTarget; the host registers this with its tool registry/executor.
-```
+Exported aliases include `DeployErrorDetails` (UnknownRecord|string|undefined), `DeployFetchTimeouts` (QUICK/DEPLOY/UPLOAD), `DeployTargetCreateContext` (credential/config/kit), `DeployCredentialCheckContext` (credential/kit), `ReachabilityArgs` (url/fetch) and `ReachabilityWaitArgs` (urls/fetch/now/sleep).
 
 ## `./source-control`
 
@@ -54,13 +41,11 @@ const registration = createDeployPublishToolRegistration({ targets: [hostTarget]
 | `repositoryTargetError` | `({ owner, repo }, { validateTarget? } = {}) => string | null` |
 | `validateCommitTarget` | `({ owner, repo, commitMessage }, { validateTarget?, branch? } = {}) => string | null` |
 | `createSourceControlProviderKit` | `({ httpClient, fetch, describeTransportError }) => SourceControlProviderKit` |
-| `createSourceControlFetchAdapter` | `({ fetch: typeof fetch }) => SourceControlFetchPort` |
 | `parseSourceControlProvidersFile` | `({ raw: string, readExtensions }) => { ok: true; descriptors: SourceControlProviderDescriptor[] } | { ok: false; reason: string }` |
-| `loadSourceControlProviderRegistry` | `({ workspaceId, descriptorFileName, catalog, readExtensions, describeError }) => Promise<SourceControlProviderRegistry>` |
-| `buildLoadedSourceControlProvider` | `({ loaded, kit }) => SourceControlProvider` |
-| `buildSourceControlProvider` | `(required: BuildProviderArgs) => Promise<BuildSourceControlProviderResult>` |
-| `buildSourceControlProviders` | `(required: BuildProvidersArgs) => Promise<{ providers; refusals; noProviderMessage }>` |
-| `buildSourceControlProviderForApi` | `(required: BuildProvidersArgs & { baseUrl: string }) => Promise<BuildSourceControlProviderResult>` |
+| `buildLoadedSourceControlProvider` | `({ loaded, kit }) => Operations & SourceControlHostFacts & { supportsFolder; validateTarget? }` |
+| `buildSourceControlProvider` | `(required: SharedBuildProviderArgs) => Promise<{ ok: true; provider } | { ok: false; message; refusals }>` |
+| `buildSourceControlProviders` | `(required: SharedBuildProviderArgs) => Promise<{ providers; refusals; noProviderMessage }>` |
+| `buildSourceControlProviderForApi` | `(required: SharedBuildProviderArgs & { baseUrl: string }) => Promise<{ ok: true; provider } | { ok: false; message; refusals }>` |
 | `findReservedPath` | `({ folder }, { reservedPaths? } = {}) => string | undefined` |
 | `isUnderWorkflowPath` | `({ filePath }, { workflowPaths? } = {}) => boolean` |
 | `originOf` | `({ url: string }) => string | undefined` |
@@ -75,15 +60,11 @@ Consumer ports and shapes:
 - `CommitExportArgs` requires workspaceId/owner/repo/commitMessage/providerId, files `export({ outputDir }, { clean? }?) => Promise<ExportReport>`, layout `outputDirectory({ workspaceId, providerId, runId }) => string` and `cleanup({ outputDir }) => Promise<void>`, ids `next({}) => string`, safe `describeError({ error }) => string`. Orchestration adds credentials `resolve({ workspaceId, providerId }) => Promise<{ providerId; token } | null>` and adapter.commitSite. Options permit branch and validateTarget.
 - Preview returns fileCount/totalBytes/paths on success; commit returns owner/repo/branch/branchCreated/commitSha/commitUrl/filesChanged/filesDeleted/divergedPaths. Failures carry ok false/code/message (see errors contract).
 - Host facts require id/label/apiOrigin; optional maxFileBytes/reservedPaths/workflowPaths. A descriptor adds module and optional credential/i18n. These are metadata, not automatic provider enforcement.
-- `SourceControlProviderOperations`: commitSite({ token, owner, repo, commitMessage, files }, { branch? }?); readAccountLabel({ token }); planFileWrite({ baseUrl, authorization, owner, repo, branch, files }); commitFiles(same target plus branch/commitMessage/files/plan); inspectBackupRepository(target plus folder, { branch? }?); uploadBackupBlob({ target, file: { path, content: Uint8Array } }); commitBackupTree(target plus branch/folder/commitMessage/parentCommitSha/baseTreeSha/htmlUrl/blobs). All return Promises of their exported discriminated result types; readAccountLabel returns string|null.
-- `FileWritePlan` requires parentCommitSha/baseTreeSha/fileStates `{ path; exists }[]`; `WriteFile` has path/content. `BackupRepositoryState` adds branch/htmlUrl/folderExists; `UploadedBackupBlob` has path/blobSha/bytes/sha256. Credentialed target requires baseUrl/authorization/owner/repo. Provider call failures, file plan/commit/backup inspection result aliases and failure-code unions are exported.
 - `HttpClientPort` is imported and re-exported from `@jini-ai/core/primitives`: `send({ request: HttpRequest }, { redirect? }?) => Promise<HttpResponse>`. Import request/response types from core. Requests retain method/url/headers and require `timeoutMs` or `idleTimeoutMs`; optional body/signal/maxResponseBytes/totalDeadlineMs and bounded binary response fields use the kernel contract. `SourceControlFetchPort({ url }, { init? }?) => Promise<Response>`.
 - Kit exposes fetch({ url, init }), redirectGuardInit({ init }), assertNotRedirected({ response, hostName }), isRedirectRefusal({ error }), httpClient, describeTransportError({ error }) => `{ refusal: string | undefined; logDetail: string }`.
-- Catalog `list({ workspaceId, descriptorFileName }) => Promise<readonly CatalogPackage[]>`; entries are refused(reason), inactive(descriptorText), or trusted(descriptorText/importModule({ relativePath })). The catalog must verify activation/digest/realpath containment before permitting import. `DescriptorExtensionReader({ entry, at })` returns ok/extensions or false/reason.
-- Provider module `create({ kit })` returns operations plus optional validateTarget. Loaded provider pairs descriptor/pluginId/module. Registry exposes list({}), get({ providerId }), readonly refusals and switchedOff map.
-- `BuildProviderArgs` requires workspaceId/providerId/kit/load({ workspaceId })/noProviderMessage({ registry, providerId }); plural builder omits providerId and accepts noProviderMessage({ registry }). Build result is ok/provider or false/message/refusals.
+- `SharedBuildProviderArgs` requires workspaceId/providerId/kit/load({ workspaceId })/noProviderMessage({ registry, providerId }); plural builder omits providerId and accepts noProviderMessage({ registry }). Build result is ok/provider or false/message/refusals.
 
-Exported names for these structural ports: `RepositoryTarget`, `RepositoryTargetValidator`, `CredentialResolverPort`, `FileSourcePort`, `CommitLayoutPort`, `SourceControlHostFacts`, `SourceControlProviderModule`, `LoadedSourceControlProvider`, `ProviderCatalogPort`, `DescriptorExtensions`, `DescribedTransportError`. `CommitSiteInput` requires token/owner/repo/commitMessage/files; `CommitBackupTreeInput` extends `CredentialedRepositoryTarget` with branch/folder/commitMessage/parentCommitSha/baseTreeSha/htmlUrl/blobs. `FileWriteState` is path/exists. `SourceControlCommitResult` is provider success or repository-not-found/no-changes/diverged/network-unreachable/provider-error. `ProviderCallFailure` is provider-error/message or network-unreachable/message/logDetail; `FileWritePlanResult` adds success/plan or branch-not-found; `CommitFilesResult` adds success/commitSha/commitUrl or diverged. `InspectBackupRepositoryResult` adds success/state or `InspectBackupRepositoryFailureCode`: repo-not-found/repo-not-private/no-push-permission/repo-empty/branch-not-found/folder-is-file. `CommitFailureCode` is the uppercase orchestration failure union in [errors.spec.md](errors.spec.md).
+The root exports `RepositoryTarget`, `RepositoryTargetValidator`, `CredentialResolverPort`, `FileSourcePort`, `CommitLayoutPort`, `SourceControlHostFacts`, `SourceControlProviderDescriptor`, `DescriptorExtensions`, `DescribedTransportError`, and shared `BackupRepositoryState`. `CommitOrchestrationArgs.adapter` retains only its object-shaped `commitSite` port. Positional provider operations, file-write plans, and backup inputs remain on `@jini-ai/devops/source-control/site/provider-module`. The live Agent Plugin contribution loader owns activation, digest and contained-import authorization; the root retains descriptor parsing and generic provider builders.
 
 ```ts
 import { commitSiteToSourceControl } from '@jini-ai/devops/source-control';
@@ -99,7 +80,6 @@ const result = await commitSiteToSourceControl({
 | Entry point | Current signature and return |
 |---|---|
 | `exportSite` | `(required: ExportSiteArgs, optional: ExportSiteOptions = {}) => Promise<ExportReport>` |
-| `createExportFetchAdapter` | `({ fetch: typeof fetch }) => ExportFetchPort` |
 | `firstExportFailure` | `({ report }) => ExportFailureSummary | undefined` |
 | `normalizeBasePath` | `({ raw: string }) => string` |
 | `rewriteRouteBodyForBasePath` | `({ path, body, basePath }) => string` |
@@ -119,25 +99,13 @@ const result = await commitSiteToSourceControl({
 Record aliases: `ExportedRoute` is path/kind/outputFile/data: string/contentType?: string|null; `ExportedAsset` is url/outputFile/data: Buffer/contentType?: string|null; `FailedRoute` is path/kind/reason; `FailedAsset` is url/reason.
 
 ```ts
-import { exportSite, createExportFetchAdapter } from '@jini-ai/devops/static-export';
+import { exportSite } from '@jini-ai/devops/static-export';
 import { createNodeArtifactWriter, createNodeAssetSource, createNodeAppFactory } from '@jini-ai/devops/static-export/node';
 const report = await exportSite({ outputDir: '/srv/export/run-1', manifest,
   app: createNodeAppFactory({ createApp }), writer: createNodeArtifactWriter({}),
-  assetSource: createNodeAssetSource({}), fetch: createExportFetchAdapter({ fetch: hostFetch }),
+  assetSource: createNodeAssetSource({}), fetch: ({ url }, options = {}) => hostFetch(url, options.init),
   themeLayout, assetUrlPrefixes, requestHeaders, security, errorPage, describeError });
 // Supply host routing/layout/security policy and the actual application factory.
-```
-
-## `./agent-jobs`
-
-`parseCodexRun({ jsonl }, { decoder?: AgentEventDecoderPort } = {}) => ParsedCodexRun`; `buildCodexInvocation({ options: AgentJobOptions, prompt: string }) => CodexInvocation`; `runAgentJobs({ jobs: readonly AgentJob[], options, fs, runner }, { decoder? } = {}) => Promise<{ success: boolean; results: AgentJobResult[] }>`; `createNodeAgentCliRunner({ env: NodeJS.ProcessEnv }) => AgentCliRunnerPort`; `createNodeJobFilesystem({}) => JobFilesystemPort`; `readPromptJobs({ directory }) => Promise<AgentJob[]>`.
-
-`AgentJob = { id; prompt }`; options require repository/executable/model/effort/sandbox ('read-only'|'workspace-write')/addDirs/concurrency/dispatchPrefix/outputDirectory. Invocation requires executable/cwd/args/stdin. Filesystem mkdir/exists/read/write/remove take path objects; write also text; all async. Runner.run(invocation plus jsonlPath/stderrPath) returns Promise<{ exitCode: number | null }> after log closure. Decoder.decode({ line }) returns unknown. Parsed result is success/finalMessage/usage or false/reason; job results contain id/status skipped|succeeded|failed plus optional exitCode/reason.
-
-```ts
-import { runAgentJobs, createNodeAgentCliRunner, createNodeJobFilesystem } from '@jini-ai/devops/agent-jobs';
-const batch = await runAgentJobs({ jobs, options, fs: createNodeJobFilesystem({}), runner: createNodeAgentCliRunner({ env: approvedEnvironment }) });
-// jobs, validated absolute-path options and approvedEnvironment are supplied by the host.
 ```
 
 ## `./packaging/electron` and `./packaging/electron/typescript`
@@ -265,4 +233,4 @@ Evidence: current subpath barrels/implementations and their existing tests, read
 
 ## Current manifest boundary
 
-The current `package.json` exposes `./source-control`, `./static-export`, `./static-export/node`, `./packaging/electron`, `./packaging/electron/typescript`, `./agent-jobs`, `.`, `./deploy`, `./checks/published-types`, `./checks/coverage`, `./checks/node`, `./local-dev`, `./deploy/node`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `./source-control`, `./static-export`, `./static-export/node`, `./packaging/electron`, `./packaging/electron/typescript`, `.`, `./deploy`, `./checks/published-types`, `./checks/coverage`, `./checks/node`, `./local-dev`, `./deploy/node`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

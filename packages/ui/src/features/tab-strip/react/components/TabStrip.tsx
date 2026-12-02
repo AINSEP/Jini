@@ -6,7 +6,6 @@ import type { TabStripHapticsPort } from '../../ports.js';
 import type { TabStripDropEdge, TabStripReorderTiming, TabStripTab } from '../../types.js';
 import { useTabStripDragReorder } from '../hooks/useTabStripDragReorder.js';
 import { TabStripItem } from './TabStripItem.js';
-import { TabStripFrame } from './TabStripFrame.js';
 
 export interface TabStripProps extends AgentControlProps {
   useAgentHandleHook?: typeof useAgentHandle;
@@ -70,7 +69,7 @@ export function TabStrip({
   });
 
   return (
-    <TabStripFrame
+    <div
       className={['jini-tab-strip', className].filter(Boolean).join(' ')}
       role="tablist"
       aria-label={ariaLabel}
@@ -98,6 +97,6 @@ export function TabStrip({
         />
       ))}
       {trailing}
-    </TabStripFrame>
+    </div>
   );
 }

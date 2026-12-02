@@ -134,10 +134,6 @@ function createLastWindowQuitPrompt<W extends QuitPromptWindow>(
     openBox: null as AbortController | null,
   };
 
-  const keepRunning = createBackgroundWindowKeeper({ ports, released });
-
-  const ask = createAsk({ state, ports, keepRunning });
-
   function onClose({ window, event }: { window: W; event: { preventDefault(): void } }): void {
     if (state.quitStarted || released.delete(window)) return;
     // While the box is open the answer decides; the close that opened it is already held.
@@ -149,7 +145,7 @@ function createLastWindowQuitPrompt<W extends QuitPromptWindow>(
     const { stops, keeps } = quitChildCounts({ children: ports.openChildren() });
     if (stops === 0) return;
     event.preventDefault();
-    ask({ window, stops, keeps });
+    ask({ state, ports, released, window, stops, keeps });
   }
 
   return {
@@ -168,33 +164,36 @@ function createLastWindowQuitPrompt<W extends QuitPromptWindow>(
   };
 }
 
-function createAsk<W extends QuitPromptWindow>({ state, ports, keepRunning }: { state: { quitStarted: boolean; openBox: AbortController | null; }; ports: LastWindowQuitPorts<W>; keepRunning: ReturnType<typeof createBackgroundWindowKeeper<W>> }) {
-  return function ask({ window, stops, keeps }: { window: W; stops: number; keeps: number }): void {
-    const box = new AbortController();
-    state.openBox = box;
-    ports.showMessageBox({ window, options: { ...lastWindowQuitDialog({ ...ports.dialogCopy(), stops, keeps }), signal: box.signal } })
-      .then(({ response }) => {
-        state.openBox = null;
-        if (response === QUIT_BUTTON) ports.quit();
-        if (response === KEEP_RUNNING_BUTTON) keepRunning({ window });
-      })
-      .catch((error: unknown) => {
-        state.openBox = null;
-        ports.reportError({ error });
-      });
-  };
+/** Hold dialog state beside the prompt; only the response chooses quit or background work. */
+function ask<W extends QuitPromptWindow>({ state, ports, released, window, stops, keeps }: {
+  state: { quitStarted: boolean; openBox: AbortController | null };
+  ports: LastWindowQuitPorts<W>; released: WeakSet<W>; window: W; stops: number; keeps: number;
+}): void {
+  const box = new AbortController();
+  state.openBox = box;
+  ports.showMessageBox({ window, options: { ...lastWindowQuitDialog({ ...ports.dialogCopy(), stops, keeps }), signal: box.signal } })
+    .then(({ response }) => {
+      state.openBox = null;
+      if (response === QUIT_BUTTON) ports.quit();
+      if (response === KEEP_RUNNING_BUTTON) keepRunning({ ports, released, window });
+    })
+    .catch((error: unknown) => {
+      state.openBox = null;
+      ports.reportError({ error });
+    });
 }
 
-function createBackgroundWindowKeeper<W extends QuitPromptWindow>({ ports, released }: { ports: LastWindowQuitPorts<W>; released: WeakSet<W> }) {
-  return function keepRunning({ window }: { window: W }): void {
-    ports.keepChildrenRunning();
-    if (ports.platform !== "darwin") {
-      window.minimize();
-      return;
-    }
-    released.add(window);
-    window.close();
-  };
+/** Release macOS closure once; other platforms need a taskbar window to keep Quit reachable. */
+function keepRunning<W extends QuitPromptWindow>({ ports, released, window }: {
+  ports: LastWindowQuitPorts<W>; released: WeakSet<W>; window: W;
+}): void {
+  ports.keepChildrenRunning();
+  if (ports.platform !== "darwin") {
+    window.minimize();
+    return;
+  }
+  released.add(window);
+  window.close();
 }
 
 export { createLastWindowQuitPrompt, lastWindowQuitDialog, quitChildCounts };

@@ -105,6 +105,11 @@ test("the entire universal import graph excludes Node, React, and server modules
       if (specifier === "@jini-ai/core/primitives") {
         // Canonical primitives moved into core; inspect their graph rather than bypassing it.
         visit(resolve(sourceRoot, "../../core/src/primitives/index.ts"));
+      } else if (specifier === "@jini-ai/core/contracts/site/user-management" || specifier === "@jini-ai/core/contracts/site/user-management-server") {
+        // Follow canonical contracts after the cutover; moving a type must not bypass the boundary check.
+        expect(edge.typeOnly, file).toBe(true);
+        const contract = specifier.slice("@jini-ai/core/".length);
+        visit(resolve(sourceRoot, `../../core/src/${contract}.ts`));
       } else if (!isAllowedPasskeyTypeEdge(edge)) {
         expect(specifier, file).toMatch(/^\./);
         visit(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));

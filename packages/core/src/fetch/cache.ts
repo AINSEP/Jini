@@ -1,3 +1,4 @@
+import { observed } from '../errors/idioms.js';
 import type { Clock } from '../primitives/time.js';
 import type { QueryKey } from './types.js';
 
@@ -53,7 +54,6 @@ export interface CacheEntry {
   replacement: number;
   pending: Promise<unknown> | undefined;
   pendingRead: { fetch: () => Promise<unknown>; staleTime: number } | undefined;
-  refreshAfterPending: boolean;
   listeners: Set<() => void>;
   observers: Set<QueryObserver>;
   retention: number;
@@ -94,7 +94,7 @@ export class FetchQueryCache {
       entry = {
         key: [...key], state: { data: undefined, error: null, status: 'pending', isFetching: false },
         updatedAt: 0, invalidated: false, replacement: 0, pending: undefined, pendingRead: undefined,
-        refreshAfterPending: false, listeners: new Set(), observers: new Set(),
+        listeners: new Set(), observers: new Set(),
         retention: IDLE_RETENTION, eviction: undefined,
       };
       this.entries.set(hash, entry);
@@ -154,7 +154,7 @@ export class FetchQueryCache {
     entry.pending = pending;
     entry.pendingRead = { fetch: read, staleTime };
     // Mark handled even when a UI caller deliberately discards the promise.
-    void pending.catch(() => {});
+    observed({ promise: pending });
     // Like TanStack's background refetches, retain the last error until success clears it
     // or another failure replaces it. Extend that rule to retries without cached data:
     // starting a request is not evidence of recovery; isFetching reports its progress.
@@ -196,10 +196,6 @@ export class FetchQueryCache {
     if (entry.pending !== pending) return;
     entry.pending = undefined;
     entry.pendingRead = undefined;
-    if (entry.refreshAfterPending) {
-      entry.refreshAfterPending = false;
-      this.refresh(entry);
-    }
     this.scheduleEviction(entry);
   }
 
@@ -220,17 +216,14 @@ export class FetchQueryCache {
       const pendingRead = entry.pendingRead;
       entry.pending = undefined;
       entry.pendingRead = undefined;
-      this.reloadInvalidated(entry, pendingRead);
+      if (entry.observers.size) {
+        const observer = entry.observers.values().next().value as QueryObserver | undefined;
+        if (observer) void this.load({ entry, fetch: observer.fetch, staleTime: observer.staleTime }, { force: true });
+      } else if (pendingRead) {
+        // An awaiting loader still needs an answer even if no observer is mounted.
+        void this.load({ entry, ...pendingRead });
+      }
     }
-  }
-
-  private reloadInvalidated(entry: CacheEntry, pendingRead: CacheEntry['pendingRead']): void {
-    if (entry.observers.size) {
-      this.refresh(entry);
-      return;
-    }
-    // An awaiting loader still needs an answer even if no observer is mounted.
-    if (pendingRead) void this.load({ entry, ...pendingRead });
   }
 
   onFocus(): void {
@@ -288,11 +281,6 @@ export class FetchQueryCache {
     if (entry.pending) return entry.pending as Promise<T>;
     if (entry.state.data === undefined && entry.state.error !== null) throw entry.state.error;
     return entry.state.data as T;
-  }
-
-  private refresh(entry: CacheEntry): void {
-    const observer = entry.observers.values().next().value as QueryObserver | undefined;
-    if (observer) void this.load({ entry: entry, fetch: observer.fetch, staleTime: observer.staleTime }, { force: true });
   }
 
   private publish(entry: CacheEntry, state: QueryState): void {

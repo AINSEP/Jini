@@ -2,7 +2,7 @@ import type { Clock } from '@jini-ai/core/primitives';
 import assert from "node:assert/strict";
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import { OAuthError, type OAuthErrorCode } from "../src/errors.js";
-import type { OAuthClient, OAuthFetch, OAuthProviderDescriptor } from "../src/ports.js";
+import type { OAuthClient, OAuthFetch, OAuthProviderDescriptor } from '@jini-ai/core/contracts/oauth';
 /**
  * @file Shared doubles for the `src/platform/oauth/` tests.
  *

@@ -10,9 +10,11 @@ import { externalMcpDeleteRoute } from "../delete.js";
 import { externalMcpListRoute } from "../list.js";
 import { externalMcpOAuthDisconnectRoute } from "../oauth-disconnect.js";
 import { externalMcpPutRoute } from "../put.js";
-import { externalMcpParam, invalidServerMapping, rejectExternalMcpError, secretStoreMapping } from "../shared.js";
-import { externalMcpToolApprovalRevokeRoute, externalMcpToolApprovalsListRoute, type ExternalMcpToolApprovalsLister } from "../tool-approvals.js";
-import { FakeSecretStoreError, FakeValidationError, isSecretStoreUnconfiguredError, isValidationError, refusalOf } from "./helpers.js";
+import { externalMcpParam } from "../shared.js";
+import { externalMcpToolApprovalRevokeRoute, externalMcpToolApprovalsListRoute } from "../tool-approvals.js";
+import { FakeLoweringError, FakeSecretStoreError, FakeValidationError, instanceOf, isSecretStoreUnconfiguredError, isValidationError, PRINCIPAL, recordingAuthorize, refusalOf } from "./helpers.js";
+
+type ExternalMcpToolApprovalsLister = Parameters<typeof externalMcpToolApprovalsListRoute.handle>[0]["deps"]["listApprovals"];
 
 /**
  * @file rv1123e K1 migration: the external-MCP wire DTOs are declared once in neutral Core
@@ -39,17 +41,24 @@ describe("external-mcp wire DTOs", () => {
     expect(parity).toEqual([true, true, true, true, true, true, true, true]);
   });
 
-  it("reads params and maps errors through object arguments with the hand-written bodies", async () => {
+  it("reads params and maps errors through the live PUT handler with the hand-written bodies", async () => {
     expect(externalMcpParam({ params: {}, name: "serverId" })).toBe("");
     expect(externalMcpParam({ params: { serverId: "s1" }, name: "serverId" })).toBe("s1");
-    const mappings = [invalidServerMapping({ isValidationError }), secretStoreMapping({ isSecretStoreUnconfiguredError })];
-    expect(await refusalOf(() => rejectExternalMcpError({ err: new FakeValidationError("bad", "command"), mappings }))).toEqual({
+    const call = ({ error }: { error: Error }) => externalMcpPutRoute.handle({
+      input: { serverId: "s1", body: {} }, context: PRINCIPAL, authorize: recordingAuthorize().authorize,
+      deps: {
+        workspaceId: "ws-1", saveServer: async () => { throw error; }, notifyRosterChanged: async () => {},
+        describeOwnership: ({ server }) => ({ ...server, builtIn: false }),
+        isToolAccessLoweringError: instanceOf({ ErrorClass: FakeLoweringError }), isValidationError, isSecretStoreUnconfiguredError,
+      },
+    });
+    expect(await refusalOf(() => call({ error: new FakeValidationError("bad", "command") }))).toEqual({
       status: 400, body: { error: "bad", code: "INVALID_MCP_SERVER", details: { field: "command" } },
     });
-    expect(await refusalOf(() => rejectExternalMcpError({ err: new FakeSecretStoreError("no key"), mappings }))).toEqual({
+    expect(await refusalOf(() => call({ error: new FakeSecretStoreError("no key") }))).toEqual({
       status: 503, body: { error: "no key", code: "SECRET_STORE_UNCONFIGURED" },
     });
     const unmapped = new Error("boom");
-    expect(() => rejectExternalMcpError({ err: unmapped, mappings })).toThrow(unmapped);
+    await expect(call({ error: unmapped })).rejects.toThrow(unmapped);
   });
 });

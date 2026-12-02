@@ -6,10 +6,27 @@ import { ExternalMcpAdmissionsBanner } from "./ExternalMcpAdmissionsBanner.js";
 import { ExternalMcpSourcesSection } from "./ExternalMcpSourceRow.js";
 import { ExternalMcpAddFormSection, ExternalMcpRemoveConfirmSection, ExternalMcpSettingsHeader } from "./ExternalMcpPanelSections.js";
 
+/**
+ * Assemble a source roster with a reactive add form and injected host collaborators.
+ *
+ * The two-pass reactive field-spec sync follows the draft's effective transport and auth mode.
+ * The add-form hook owns the draft; its sync effect updates the last-known modes on the next
+ * render so validation and visible fields agree. Existing cards derive fields from saved values
+ * because their in-progress edit drafts remain private to the injected card component.
+ *
+ * Remove asks first: requesting removal stores only the source id, then resolves the current
+ * source before showing confirmation. Only Confirm calls the removal port; OAuth removal may
+ * discard credentials that the read API cannot return. Cancel leaves the connection intact.
+ *
+ * Per-server Tools modal: each row shows its saved tool count before any probe runs. The picker
+ * mounts only while its modal is open, deferring outbound discovery until the operator asks.
+ * The row owns the Tools action so each modal unambiguously targets one server.
+ */
+
 export interface ExternalMcpSettingsPanelProps {
   dependencies: { port: {
     fetchSources: () => Promise<SourceConfigItem[]>;
-    addSource: (input: { fields: Record<string, string>; trust?: string }) => Promise<{ ok: boolean; source?: SourceConfigItem; message?: string }>;
+    addSource: (input: { fields: Record<string, string> }) => Promise<{ ok: boolean; source?: SourceConfigItem; message?: string }>;
     removeSource: (id: string) => Promise<boolean>;
     updateSource?: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<SourceConfigItem | null>;
     testSource?: (id: string | undefined, draft?: Record<string, string>) => Promise<{ ok: boolean; message?: string; latencyMs?: number }>;
@@ -21,12 +38,11 @@ export interface ExternalMcpSettingsPanelProps {
     useExternalMcpDriftCopyHook: () => Translate;
     useWiredSourceConfigListHook: (required: { dependencies: ExternalMcpSettingsPanelProps["dependencies"] }) => {
       sources: SourceConfigItem[]; loading: boolean; error: string | null;
-      capabilities: { canRefresh: boolean; canSetTrust: boolean; canTest: boolean; canUpdate: boolean };
+      capabilities: { canTest: boolean; canUpdate: boolean };
       testResults: Record<string, { ok: boolean; message?: string; latencyMs?: number }>;
-      isPending: (id: string, kind: "add" | "remove" | "refresh" | "trust" | "test" | "update") => boolean;
+      isPending: (id: string, kind: "remove" | "test" | "update") => boolean;
       reload: () => Promise<void>; addSourceToList: (source: SourceConfigItem) => void;
-      remove: (id: string) => Promise<void>; refresh: (id: string) => Promise<void>;
-      setTrust: (id: string, trust: string) => Promise<void>;
+      remove: (id: string) => Promise<void>;
       test: (id: string | undefined, draft?: Record<string, string>) => Promise<void>;
       update: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<void>;
     };
@@ -72,8 +88,8 @@ export interface ExternalMcpSettingsPanelProps {
     SourceConfigItemCard: ComponentType<{
       source: SourceConfigItem; agentHandle: string; fieldSpecs: SourceFieldSpec[];
       capabilities: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWiredSourceConfigListHook"]>["capabilities"];
-      removing: boolean; refreshing: boolean; settingTrust: boolean; testing: boolean; updating: boolean;
-      onRefresh: () => void; onRemove: () => void; onTest: () => void;
+      removing: boolean; testing: boolean; updating: boolean;
+      onRemove: () => void; onTest: () => void;
       onUpdate: (patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => void;
       testResult?: { ok: boolean; message?: string; latencyMs?: number };
     }>;
@@ -147,7 +163,7 @@ type ToolPickerRow = {
   readonly writeDeclared: boolean; readonly destructiveDeclared: boolean; readonly hintsAbsent: boolean; readonly kind: "advertised" | "absent";
 };
 
-type SourceConfigItem = { id: string; label?: string; trust?: string; enabled?: boolean; fields: Record<string, string>; status?: "idle" | "testing" | "connected" | "error"; statusMessage?: string };
+type SourceConfigItem = { id: string; label?: string; trust?: string; enabled?: boolean; fields: Record<string, string>; statusMessage?: string };
 type SourceFieldSpec = { key: string; label: string; kind: "text" | "url" | "password" | "select" | "textarea" | "secret-textarea"; placeholder?: string; required?: boolean; options?: { value: string; label: string }[] };
 
 /**
@@ -220,7 +236,6 @@ function ExternalMcpSettingsPanelBody(props: ExternalMcpPanelView, _optional = {
         confirmRemoveId={confirmRemoveId}
         sources={list.sources}
         cardHandles={cardHandles}
-        t={t}
         tDrift={tDrift}
         onConfirm={(sourceId) => {
           setConfirmRemoveId(null);
@@ -245,7 +260,6 @@ function ExternalMcpPanelHead(props: ExternalMcpPanelView, _optional = {}) {
 
       <ExternalMcpAddFormSection
         kit={kit} deps={deps}
-        t={t}
         open={formOpen}
         fieldSpecs={addFormFieldSpecs}
         addForm={addForm}

@@ -3,12 +3,19 @@ import { DEFAULT_MAX_AGE_MS } from "../../contracts/policy.js";
 import type { ConsentRecord } from "../../server/receipt.js";
 import { JSDOM } from "jsdom";
 import { expect, it, vi } from "vitest";
-import { createSiteConsentHttp, analyticsProof, collectorDecision, matchConsentPluginHttp, readVisitorConsent, receiptAllowsAnalytics } from "../http.js";
-import { readConsent } from "../../server/index.js";
+import { createSiteConsentHttp } from "../http.js";
+import { analyticsProof, collectorDecision, matchConsentPluginHttp, readVisitorConsent, receiptAllowsAnalytics } from "../http-decisions.js";
+import { readConsent } from "../../server/receipt.js";
 import { CONSENT_COOKIE } from "../../contract.js";
-import type { ConsentConfig } from "@jini-ai/core/contracts/site/cookie-consent";
+import type { ConsentConfig, ConsentState } from "@jini-ai/core/contracts/site/cookie-consent";
 
 const config: ConsentConfig = { enabled: true, regionMode: "opt-in", policyVersion: "p", privacyPolicyUrl: "/privacy", title: "", message: "", acceptLabel: "", rejectLabel: "", preferencesLabel: "" };
+
+const deniedVisitor: ConsentState = {
+  contract: 1, policy: '', region: 'opt-in', gpc: false, status: 'pending', action: null, at: null, receipt: 'none', analyticsLevel: 'none',
+  choices: { necessary: true, functional: false, analytics: false, marketing: false },
+  allowed: { necessary: true, functional: false, analytics: false, marketing: false },
+};
 
 it("refuses a collector before rate or handler work and refuses a retired receipt at delivery", async () => {
   const rateAllowed = vi.fn(async () => true);
@@ -34,6 +41,14 @@ it("requires anonymous support when the published banner is off without reading 
 it("rejects invalid cookie encoding and stale policy before receipt I/O", async () => {
   const state = { ...readConsent({ cookieHeader: "", policy: "p", regionMode: "opt-in" }), analyticsLevel: "full" as const };
   expect(analyticsProof({ state, cookieHeader: `${CONSENT_COOKIE}=%E0%A4%A` })).toBeUndefined();
+  const receiptId = 'receipt-0000000001';
+  const stored = JSON.stringify({ v: 1, p: 'p=one', c: { functional: true, analytics: true, marketing: true }, t: 1000, a: 'accept', r: receiptId });
+  const valid = `${CONSENT_COOKIE}=${stored}`;
+  expect(analyticsProof({ state, cookieHeader: undefined })).toBeUndefined();
+  expect(analyticsProof({ state, cookieHeader: `other=${stored}` })).toBeUndefined();
+  expect(analyticsProof({ state, cookieHeader: `${CONSENT_COOKIE}=%E0%A4%A; ${valid}` })).toBeUndefined();
+  expect(analyticsProof({ state, cookieHeader: `${valid}; ${CONSENT_COOKIE}=%E0%A4%A` })).toEqual({ receiptId, policyVersion: state.policy });
+  expect(analyticsProof({ state, cookieHeader: `no-equals; ${valid}` })).toEqual({ receiptId, policyVersion: state.policy });
   const readReceipt = vi.fn(async () => null);
   expect(await receiptAllowsAnalytics({ proof: { receiptId: "id", policyVersion: "old" }, readSnapshot: async () => config, snapshotUnavailable: () => false, readPolicyVersion: async () => "p", readReceipt, nowMs: () => 0 })).toBe(false);
   expect(readReceipt).not.toHaveBeenCalled();
@@ -256,3 +271,115 @@ it('forwards theme declarations into the loader and returns no script on a corre
   expect(failure.report.mock.calls).toEqual([[problem]]);
   expect(failure.write.mock.calls).toEqual([['loader-7']]);
 });
+
+it.each([undefined, 'https://foreign.example'])('refuses collector origin %s before reading an otherwise allowed visitor', async origin => {
+  const state = readConsent({ cookieHeader: 'jini_region=us', policy: 'p', regionMode: 'auto' }, { nowMs: 1000 });
+  const siteOrigin = vi.fn(() => 'https://site.example');
+  const readState = vi.fn(async () => state);
+  const rateAllowed = vi.fn(async () => true);
+  expect(await collectorDecision({ origin, siteOrigin, adapter: { category: 'analytics' }, readState, rateAllowed }))
+    .toEqual({ status: 403, analyticsLevel: 'none' });
+  expect(siteOrigin.mock.calls).toEqual([[{}]]);
+  expect(readState).not.toHaveBeenCalled();
+  expect(rateAllowed).not.toHaveBeenCalled();
+});
+
+it.each([{ rate: true, status: null }, { rate: false, status: 429 }] as const)(
+  'returns collector status $status for an allowed visitor when rate allowance is $rate', async ({ rate, status }) => {
+    const readState = vi.fn(async () => readConsent({ cookieHeader: 'jini_region=us', policy: 'p', regionMode: 'auto' }, { nowMs: 1000 }));
+    const rateAllowed = vi.fn(async () => rate);
+    expect(await collectorDecision({ origin: 'https://site.example', siteOrigin: () => 'https://site.example', adapter: { category: 'analytics' }, readState, rateAllowed }))
+      .toEqual({ status, analyticsLevel: 'full' });
+    expect(readState.mock.calls).toEqual([[{}]]);
+    expect(rateAllowed.mock.calls).toEqual([[{}]]);
+  },
+);
+
+it('withholds visitor consent when the publication is unavailable without reading fallback policy or request facts', async () => {
+  const snapshot: ConsentConfig = { ...config, regionMode: 'auto' };
+  const readSnapshot = vi.fn(async () => snapshot);
+  const snapshotUnavailable = vi.fn(() => true);
+  const readPolicy = vi.fn(async () => ({ ...config, regionMode: 'opt-out' as const }));
+  const facts = vi.fn(() => ({ cookieHeader: 'jini_region=us', nowMs: 1000 }));
+  expect(await readVisitorConsent({ readSnapshot, snapshotUnavailable, readPolicy, facts })).toEqual(deniedVisitor);
+  expect(readSnapshot.mock.calls).toEqual([[{}]]);
+  expect(snapshotUnavailable.mock.calls).toEqual([[{ config: snapshot }]]);
+  expect(readPolicy).not.toHaveBeenCalled();
+  expect(facts).not.toHaveBeenCalled();
+});
+
+it('uses the published policy and request cookie for a confirmed visitor grant without reading fallback policy', async () => {
+  const cookieHeader = 'jini_choices=' + encodeURIComponent(JSON.stringify({
+    v: 1, p: 'p', c: { functional: false, analytics: true, marketing: false }, t: 1000, a: 'save', r: 'receipt-active-123',
+  }));
+  const readPolicy = vi.fn(async () => ({ ...config, policyVersion: 'unpublished' }));
+  const facts = vi.fn(() => ({ cookieHeader, nowMs: 2000 }));
+  expect(await readVisitorConsent({ readSnapshot: async () => config, snapshotUnavailable: () => false, readPolicy, facts })).toEqual({
+    contract: 1, policy: 'p', region: 'opt-in', gpc: false, status: 'set', action: 'save', at: 1000, receipt: 'stored', analyticsLevel: 'full',
+    choices: { necessary: true, functional: false, analytics: true, marketing: false },
+    allowed: { necessary: true, functional: false, analytics: true, marketing: false },
+  });
+  expect(facts.mock.calls).toEqual([[{}]]);
+  expect(readPolicy).not.toHaveBeenCalled();
+});
+
+it.each([
+  { regionMode: 'opt-in', cookieHeader: 'jini_region=us', region: 'opt-in', permitted: false },
+  { regionMode: 'auto', cookieHeader: 'jini_region=us', region: 'opt-out', permitted: true },
+  { regionMode: 'auto', cookieHeader: '', region: 'opt-in', permitted: false },
+  { regionMode: 'opt-out', cookieHeader: '', region: 'opt-in', permitted: false },
+] as const)('reads fallback policy $regionMode with cookie "$cookieHeader" as region $region', async ({ regionMode, cookieHeader, region, permitted }) => {
+  const readSnapshot = vi.fn(async () => null);
+  const snapshotUnavailable = vi.fn(() => false);
+  const readPolicy = vi.fn(async () => ({ ...config, regionMode, policyVersion: 'fallback' }));
+  const facts = vi.fn(() => ({ cookieHeader, nowMs: 1000 }));
+  expect(await readVisitorConsent({ readSnapshot, snapshotUnavailable, readPolicy, facts })).toEqual({
+    contract: 1, policy: 'fallback', region, gpc: false, status: 'pending', action: null, at: null, receipt: 'none',
+    analyticsLevel: permitted ? 'full' : 'none',
+    choices: { necessary: true, functional: permitted, analytics: permitted, marketing: permitted },
+    allowed: { necessary: true, functional: permitted, analytics: permitted, marketing: permitted },
+  });
+  expect(readSnapshot.mock.calls).toEqual([[{}]]);
+  expect(snapshotUnavailable.mock.calls).toEqual([[{ config: null }]]);
+  expect(readPolicy.mock.calls).toEqual([[{}]]);
+  expect(facts.mock.calls).toEqual([[{}]]);
+});
+
+it.each([
+  { signal: 'none', secGpc: null, dnt: null, gpc: false, analyticsLevel: 'anonymous' },
+  { signal: 'GPC', secGpc: '1', dnt: null, gpc: true, analyticsLevel: 'none' },
+  { signal: 'DNT', secGpc: null, dnt: '1', gpc: true, analyticsLevel: 'none' },
+] as const)('uses anonymous fallback policy under $signal and ignores a prior identity grant', async ({ secGpc, dnt, gpc, analyticsLevel }) => {
+  const cookieHeader = 'jini_region=us; jini_choices=' + encodeURIComponent(JSON.stringify({
+    v: 1, p: 'fallback-off', c: { functional: true, analytics: true, marketing: true }, t: 1000, a: 'accept', r: 'receipt-active-123',
+  }));
+  const readPolicy = vi.fn(async () => ({ ...config, policyVersion: 'fallback-off', bannerMode: 'off' as const }));
+  const facts = vi.fn(() => ({ cookieHeader, secGpc, dnt, nowMs: 2000 }));
+  expect(await readVisitorConsent({ readSnapshot: async () => null, snapshotUnavailable: () => false, readPolicy, facts })).toEqual({
+    ...deniedVisitor, policy: 'fallback-off', gpc, analyticsLevel,
+  });
+  expect(readPolicy.mock.calls).toEqual([[{}]]);
+  expect(facts.mock.calls).toEqual([[{}]]);
+});
+
+it.each(['readSnapshot', 'snapshotUnavailable', 'readPolicy', 'facts'] as const)(
+  'fails closed on a failed %s port and can use the policy on a later request', async failedPort => {
+    const readSnapshot = vi.fn<Parameters<typeof readVisitorConsent>[0]['readSnapshot']>(async () => null);
+    const snapshotUnavailable = vi.fn(() => false);
+    const readPolicy = vi.fn(async () => ({ ...config, policyVersion: 'recovered', regionMode: 'auto' as const }));
+    const facts = vi.fn(() => ({ cookieHeader: 'jini_region=us', nowMs: 1000 }));
+    const input = { readSnapshot, snapshotUnavailable, readPolicy, facts };
+    // Model async read failures as rejections, and synchronous host failures as thrown non-Errors.
+    if (failedPort === 'readSnapshot') readSnapshot.mockRejectedValueOnce(new Error('snapshot unavailable'));
+    if (failedPort === 'readPolicy') readPolicy.mockRejectedValueOnce(new Error('policy unavailable'));
+    if (failedPort === 'snapshotUnavailable') snapshotUnavailable.mockImplementationOnce(() => { throw 'availability unavailable'; });
+    if (failedPort === 'facts') facts.mockImplementationOnce(() => { throw 'request unavailable'; });
+    expect(await readVisitorConsent(input)).toEqual(deniedVisitor);
+
+    expect(await readVisitorConsent(input)).toEqual({
+      contract: 1, policy: 'recovered', region: 'opt-out', gpc: false, status: 'pending', action: null, at: null, receipt: 'none', analyticsLevel: 'full',
+      choices: { necessary: true, functional: true, analytics: true, marketing: true },
+      allowed: { necessary: true, functional: true, analytics: true, marketing: true },
+    });
+  },
+);

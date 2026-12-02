@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDiskAttachmentStore } from '../../disk-attachment-store.js';
+import { gatedJsonRoute } from '../../route-table.js';
+import { createRoutineRunsRoute } from '../../routines.js';
 import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { HARNESS_BEARER_TOKEN, startRouteHarness, type RouteHarness } from './harness.js';
 import { probe } from './probes.js';
@@ -72,7 +74,14 @@ describe('path matching', () => {
 
 describe('query shapes, per route that reads a query value', () => {
   let harness: RouteHarness;
-  beforeAll(async () => { harness = await startRouteHarness(); });
+  beforeAll(async () => {
+    const fail = async (): Promise<never> => { throw new Error('routine store unavailable'); };
+    // The standalone mount was retired. Exercise the route builder used by hosts.
+    const spec = createRoutineRunsRoute({ path: '/api/routines/:id/runs', copy: {} });
+    harness = await startRouteHarness({}, { additionalRoutes: host => [gatedJsonRoute({
+      spec, deps: { store: { get: fail, listRuns: fail } }, host,
+    })] });
+  });
   afterAll(async () => { await harness.close(); });
 
   // `reads`: the value was accepted and the route went on to its (throwing) dependency.
@@ -136,7 +145,7 @@ describe('state is per mount: two mounts of the same route group share nothing',
     const gate = new Promise<void>((resolve) => { letThrough = resolve; });
     let waiting = 0;
     const store: AttachmentStore = { ...disk, pruneExpired: async (...args: Parameters<AttachmentStore['pruneExpired']>) => { waiting += 1; if (waiting === 1) await gate; return disk.pruneExpired(...args); } };
-    const deps = { attachments: { store, maxConcurrentUploads: 1, maxAttachmentBytes: undefined, maxAttachmentBytesFor: undefined, maxCleanupPaths: undefined, requireSameOrigin: undefined, resolveOwnerId: undefined } };
+    const deps = { attachments: { store, maxConcurrentUploads: 1, maxAttachmentBytes: undefined, maxAttachmentBytesFor: undefined, requireSameOrigin: undefined, resolveOwnerId: undefined } };
     const first = await startRouteHarness({}, { familyDeps: deps });
     const second = await startRouteHarness({}, { familyDeps: deps });
     const upload = (harness: RouteHarness, name: string): Promise<Response> => harness.fetch(new Request(`http://harness.invalid/api/attachments?batch=batch-upload-1&name=${name}`, {

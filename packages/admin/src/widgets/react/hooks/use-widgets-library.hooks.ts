@@ -24,9 +24,6 @@ export interface WidgetsLibraryController {
   cancelTrash: () => void;
   /** Bound translator — `WidgetsLibrary.tsx`'s only source of UI copy; see this file's own header. */
   t: Translate;
-  /** The raw resolved locale — exposed only because `widgetTypeLabel` (`packages/admin/src/widgets/rules.ts`) genuinely
-   *  needs it, not `t`. */
-  locale: string;
 }
 import { useEffect, useRef } from 'react';
 import { useWidgetsController } from './WidgetsPorts.hooks.js';
@@ -35,7 +32,7 @@ import type { AdminWidgetsPort, WidgetsEventsPort } from '../../ports.js';
 import { widgetsEnglish } from '../../messages.en.js';
 import { WIDGETS_LIBRARY_RESOURCE } from '../../rules.js';
 import { useWidgetsPorts, useWidgetsOptions } from './WidgetsPorts.hooks.js';
-export function useWidgetsLibrary({ api }: { api: AdminWidgetsPort }, { t = widgetsEnglish, locale = 'en', events, useQuery = useWidgetsListQuery }: { useQuery?: typeof useWidgetsListQuery; t?: Translate | undefined; locale?: string | undefined; events?: WidgetsEventsPort | undefined } = {}): WidgetsLibraryController {
+export function useWidgetsLibrary({ api }: { api: AdminWidgetsPort }, { t = widgetsEnglish, events, useQuery = useWidgetsListQuery }: { useQuery?: typeof useWidgetsListQuery; t?: Translate | undefined; events?: WidgetsEventsPort | undefined } = {}): WidgetsLibraryController {
   const cached = useQuery({ api });
   const invalidate = useInvalidate();
   const latestT = useRef(t); latestT.current = t;
@@ -44,7 +41,7 @@ export function useWidgetsLibrary({ api }: { api: AdminWidgetsPort }, { t = widg
     return events?.subscribe({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: () => invalidate({ key: WIDGET_QUERY_KEYS.library }) }); }, [controller, events, invalidate]);
   return { ...mergeLibraryState({ snapshot, data: cached.query.data, queryError: cached.query.error }),
     setCreateType: type => controller?.setCreateType({ type }), requestTrash: widget => controller?.requestTrash({ widget }),
-    confirmTrash: async () => { await controller?.confirmTrash(); }, cancelTrash: () => controller?.cancelTrash(), t, locale };
+    confirmTrash: async () => { await controller?.confirmTrash(); }, cancelTrash: () => controller?.cancelTrash(), t };
 }
 const EMPTY_LIBRARY_STATE: WidgetsLibraryState = { widgets: null, error: null, skippedCount: 0, skippedIds: [], createType: 'text', pendingTrash: null, trashingId: null };
 /** Cached query data wins for the list and skipped rows; a controller error wins over a query error. */
@@ -58,6 +55,6 @@ function cachedListFields({ state, data }: { state: WidgetsLibraryState; data: L
 }
 export function useWiredWidgetsLibrary(): WidgetsLibraryController {
   const { widgetsApi: api, widgetsEvents: events } = useWidgetsPorts();
-  const { t, locale } = useWidgetsOptions();
-  return useWidgetsLibrary({ api }, { t, locale, events });
+  const { t } = useWidgetsOptions();
+  return useWidgetsLibrary({ api }, { t, events });
 }

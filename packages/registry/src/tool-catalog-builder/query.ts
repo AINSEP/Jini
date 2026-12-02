@@ -70,28 +70,6 @@ export function buildToolCatalogQuery(
   };
 }
 
-export interface LiveToolCatalogQuery {
-  readonly query: ToolCatalogQuery;
-  /** Resource retirement belongs to the host, independently of swapping this binding. */
-  rebind(required: { next: ToolCatalogQuery }): void;
-}
-
-/** Stable query identity delegates every request to the most recently bound snapshot.
- * Rebinding swaps subsequent requests without changing the object routes already hold.
- * Backend retirement is separate and host-owned; the live overview re-reads the descriptor
- * source each time rather than promising that a disposable search snapshot is automatically fresh. */
-export function createLiveToolCatalogQuery(required: { initial: ToolCatalogQuery }, _optional: Record<string, never> = {}): LiveToolCatalogQuery {
-  let current = required.initial;
-  return {
-    query: {
-      search: (required, optional) => current.search(required, optional),
-      describe: required => current.describe(required),
-    },
-    rebind({ next }) { current = next; },
-  };
-}
-
-/** A catalog that reseeds its disposable snapshot whenever the registry's revision moves. */
 export interface RefreshingToolCatalogQuery<S extends { readonly query: ToolCatalogQuery }> extends ToolCatalogQuery {
   /** The snapshot current requests must use, reseeded first if the registry revision advanced.
    * Hosts that answer from more than `query` (a namespace overview built from the same entries)

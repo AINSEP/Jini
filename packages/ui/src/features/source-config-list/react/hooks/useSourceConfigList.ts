@@ -1,26 +1,24 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { isActionPending, withPendingAction, withoutPendingAction } from '../../../../utils/pending-actions.js';
 import { DRAFT_TEST_SCOPE } from '../../constants.js';
 import type { SourceConfigDependencies, SourceConfigPort } from '../../ports.js';
 import {
-  isActionPending,
   removeSourceById,
   updateSourceById,
   upsertSourceById,
-  withoutPendingAction,
-  withPendingAction,
 } from '../../rules.js';
 import type {
   SourceActionKind,
   SourceConfigItem,
-  SourceFieldValues,
   SourceTestResult,
+  SourceFieldValues,
   SourceUpdateInput,
 } from '../../types.js';
 
 export interface SourceConfigListCapabilities {
+  canTest: boolean;
   canRefresh: boolean;
   canSetTrust: boolean;
-  canTest: boolean;
   canUpdate: boolean;
 }
 
@@ -112,8 +110,8 @@ async function runPending<T>({ setPendingKeys, key, kind, task }: {
 
 /** Source test runs (a saved item, or the add-form's unsaved draft) and their results. */
 function useSourceTester<TSource extends SourceConfigItem>(
-  port: SourceConfigPort<TSource>,
-  setPendingKeys: SetPendingKeys,
+  { port, setPendingKeys }: { port: SourceConfigPort<TSource>; setPendingKeys: SetPendingKeys },
+  _optional: Record<string, never> = {},
 ) {
   const [testResults, setTestResults] = useState<Record<string, SourceTestResult>>({});
 
@@ -126,7 +124,7 @@ function useSourceTester<TSource extends SourceConfigItem>(
         key,
         kind: 'test',
         task: async () => {
-        const result = await port.testSource!(id, draft);
+        const result = draft === undefined ? await port.testSource!(id) : await port.testSource!(id, draft);
         setTestResults((current) => ({ ...current, [key]: result }));
       },
       });
@@ -143,14 +141,35 @@ interface SourceMutationsDeps<TSource extends SourceConfigItem> {
   setPendingKeys: SetPendingKeys;
 }
 
-/** Per-item remove/refresh/trust/test/update actions, each tracked via `pendingKeys`. */
+/** Restore metadata mutations only for hosts implementing their optional port methods. */
+function useSourceMetadataMutations<TSource extends SourceConfigItem>({
+  port, setSources, setPendingKeys,
+}: SourceMutationsDeps<TSource>) {
+  const refresh = useCallback(async (id: string) => {
+    const refreshSource = port.refreshSource;
+    if (!refreshSource) return;
+    await runPending({ setPendingKeys, key: id, kind: 'refresh', task: async () => {
+      const refreshed = await refreshSource.call(port, id);
+      if (refreshed) setSources(current => updateSourceById({ list: current, id, patch: refreshed }));
+    } });
+  }, [port, setSources, setPendingKeys]);
+  const setTrust = useCallback(async (id: string, trust: string) => {
+    const updateTrust = port.setTrust;
+    if (!updateTrust) return;
+    await runPending({ setPendingKeys, key: id, kind: 'trust', task: async () => {
+      const updated = await updateTrust.call(port, id, trust);
+      if (updated) setSources(current => updateSourceById({ list: current, id, patch: updated }));
+    } });
+  }, [port, setSources, setPendingKeys]);
+  return { refresh, setTrust };
+}
+
+/** Per-item remove/update/metadata actions, each tracked via `pendingKeys`. */
 function useSourceMutations<TSource extends SourceConfigItem>({
   port,
   setSources,
   setPendingKeys,
 }: SourceMutationsDeps<TSource>) {
-  const { testResults, test } = useSourceTester(port, setPendingKeys);
-
   const remove = useCallback(
     async (id: string) => {
       await runPending({
@@ -166,48 +185,30 @@ function useSourceMutations<TSource extends SourceConfigItem>({
     [port, setSources, setPendingKeys],
   );
 
-  const patchWith = useCallback(
-    (kind: SourceActionKind, id: string, call: () => Promise<TSource | null | undefined>) =>
-      runPending({
-        setPendingKeys,
-        key: id,
-        kind,
-        task: async () => {
-        const updated = await call();
-        if (updated) setSources((current) => updateSourceById({ list: current, id, patch: updated }));
-      },
-      }),
-    [setSources, setPendingKeys],
-  );
-
-  const refresh = useCallback(
-    async (id: string) => {
-      if (port.refreshSource) await patchWith('refresh', id, () => port.refreshSource!(id));
-    },
-    [port, patchWith],
-  );
-
-  const setTrust = useCallback(
-    async (id: string, trust: string) => {
-      if (port.setTrust) await patchWith('trust', id, () => port.setTrust!(id, trust));
-    },
-    [port, patchWith],
-  );
-
   const update = useCallback(
     async (id: string, patch: SourceUpdateInput) => {
-      if (port.updateSource) await patchWith('update', id, () => port.updateSource!(id, patch));
+      if (!port.updateSource) return;
+      await runPending({
+        setPendingKeys,
+        key: id,
+        kind: 'update',
+        task: async () => {
+          const updated = await port.updateSource!(id, patch);
+          if (updated) setSources((current) => updateSourceById({ list: current, id, patch: updated }));
+        },
+      });
     },
-    [port, patchWith],
+    [port, setSources, setPendingKeys],
   );
 
-  return { testResults, remove, refresh, setTrust, test, update };
+  const metadata = useSourceMetadataMutations({ port, setSources, setPendingKeys });
+  return { remove, update, ...metadata };
 }
 
 /**
  * Loads a source list from the injected port and exposes per-item
- * refresh/remove/trust-change/test actions, each tracked independently via
- * `pendingKeys` (see `rules.ts`'s `pendingActionKey`) so one card's in-flight
+ * remove/update/test actions, each tracked independently via
+ * `pendingKeys` (see `utils/pending-actions.ts`) so one card's in-flight
  * action never disables an unrelated card. `capabilities` is derived from
  * which optional port methods the host actually implements — the React
  * layer never needs a separate set of boolean feature flags to keep in sync
@@ -219,7 +220,8 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
   const { port } = params;
   const { sources, setSources, loading, error, reload } = useSourceListLoader(port);
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set());
-  const { testResults, remove, refresh, setTrust, test, update } = useSourceMutations({
+  const { testResults, test } = useSourceTester({ port, setPendingKeys });
+  const { remove, update, refresh, setTrust } = useSourceMutations({
     port,
     setSources,
     setPendingKeys,
@@ -231,10 +233,10 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
 
   const capabilities = useMemo<SourceConfigListCapabilities>(
     () => ({
-      canRefresh: Boolean(port.refreshSource),
-      canSetTrust: Boolean(port.setTrust),
       canTest: Boolean(port.testSource),
       canUpdate: Boolean(port.updateSource),
+      canRefresh: Boolean(port.refreshSource),
+      canSetTrust: Boolean(port.setTrust),
     }),
     [port],
   );
@@ -251,9 +253,7 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
     isPending,
     reload,
     addSourceToList,
-    remove,
-    refresh,
-    setTrust,
+    remove, refresh, setTrust,
     test,
     update,
   };

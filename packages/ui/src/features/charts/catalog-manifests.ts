@@ -5,8 +5,9 @@ import { z } from 'zod/v3';
 import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
 import { chartSpecSchema } from './contract.js';
 import { type ChartKind } from '@jini-ai/core/contracts/charts';
-import { chartCapability, chartProvidersByKind, createChartProviderRegistry, type ChartProviderRegistry } from './registry.js';
-import { chartSpecPropsSchema, chartWireManifests } from './wire.js';
+import { orderChartProviders } from './provider-order.js';
+import { chartCapability } from './registry.js';
+import { chartSpecPropsSchema, chartWireManifests, LEGACY_CHART_KINDS } from './wire.js';
 
 /** What a catalog needs to know about an admitted provider: no code, no URLs. */
 export interface ChartCatalogProvider {
@@ -18,21 +19,6 @@ export interface ChartCatalogProvider {
 export const CHART_SPEC_COMPONENT_ID = 'chart.spec';
 /** Provider id the catalog reports when no admitted provider draws a kind. */
 export const CHART_TABLE_PROVIDER = 'core.table';
-const LEGACY_KINDS: readonly ChartKind[] = ['bar', 'line', 'pie'];
-
-/** Catalog entries carry no provider code; only the browser's provider registry can load it. */
-function rejectCatalogLoad(): Promise<never> {
-  return Promise.reject(new Error('Chart catalogs list providers; they never load them.'));
-}
-
-/** Catalog selection only needs ids and kinds; provider code always loads in the browser. */
-function catalogProviderRegistry(
-  { providers }: { providers: readonly ChartCatalogProvider[] }, _options: Record<string, never> = {},
-): ChartProviderRegistry {
-  return createChartProviderRegistry({ providers: providers.map(({ id, kinds }) => ({
-    id, kinds, enabled: true, load: rejectCatalogLoad,
-  })) });
-}
 
 type WireManifest = (typeof chartWireManifests)[number];
 
@@ -59,35 +45,29 @@ function specDescription({ kinds }: { kinds: readonly ChartKind[] }, _options: R
     + `Set spec.provider to prefer one provider. ${drawn}`;
 }
 
-/** The provider the generic entry reports: the site default when admitted, else the first admitted one. */
-function specProvider(
-  { providers }: { providers: readonly ChartCatalogProvider[] },
-  { siteProvider }: { siteProvider?: string | undefined } = {},
-): string {
-  return (providers.find(({ id }) => id === siteProvider) ?? providers[0])?.id ?? CHART_TABLE_PROVIDER;
-}
-
 /**
  * Build every chart entry for the current admitted providers:
  * - one `<provider>.<kind>-chart` entry per provider and kind it draws, in selection order;
  * - the legacy wire entries (unchanged ids, schemas and descriptions), reporting the selected provider;
  * - `chart.spec`, present even with no provider.
- * @complexity O(k * p) for k kinds and p providers.
+ * @complexity O(p² + k * p) for k kinds and p providers.
  * @example chartCatalogManifests({ providers: [{ id: 'plugin.charts', kinds: ['bar'] }] }, { siteProvider: 'plugin.charts' })
  */
 export function chartCatalogManifests(
   { providers }: { providers: readonly ChartCatalogProvider[] },
   { siteProvider }: { siteProvider?: string | undefined } = {},
 ): readonly InteractiveComponentManifest[] {
-  const registry = catalogProviderRegistry({ providers });
-  const admitted = registry.list();
-  const kinds = [...new Set([...LEGACY_KINDS, ...admitted.flatMap(({ kinds }) => kinds)])];
+  // Match registry replacement: each repeated ID takes its last registration's position.
+  const admitted = providers.filter((provider, index) => providers.findLastIndex(({ id }) => id === provider.id) === index);
+  const drawnKinds = [...new Set(admitted.flatMap(({ kinds }) => kinds))];
+  const kinds = new Set([...LEGACY_CHART_KINDS, ...drawnKinds]);
   const manifests: InteractiveComponentManifest[] = [];
   for (const kind of kinds) {
     const capability = chartCapability({ kind });
     const wire = chartWireManifests.find((manifest) => manifest.capabilities.includes(capability));
     const propsSchema = kindPropsSchema({ kind }, { wire });
-    const selected = chartProvidersByKind({ registry, kind }, { siteProvider });
+    const candidates = admitted.filter((provider) => provider.kinds.includes(kind));
+    const selected = orderChartProviders({ candidates }, { siteProvider });
     // A provider literally named like a legacy prefix would mint the wire id twice; the wire entry wins.
     for (const { id } of selected.filter((provider) => `${provider.id}.${capability}` !== wire?.id)) manifests.push({
       id: `${id}.${capability}`, provider: id, capabilities: ['chart', capability, 'graph'], propsSchema,
@@ -95,10 +75,11 @@ export function chartCatalogManifests(
     });
     if (wire) manifests.push({ ...wire, provider: selected[0]?.id ?? CHART_TABLE_PROVIDER });
   }
+  const preferred = admitted.find(({ id }) => id === siteProvider) ?? admitted[0];
   manifests.push({
-    id: CHART_SPEC_COMPONENT_ID, provider: specProvider({ providers: admitted }, { siteProvider }),
+    id: CHART_SPEC_COMPONENT_ID, provider: preferred?.id ?? CHART_TABLE_PROVIDER,
     capabilities: ['chart', 'chart-spec'], propsSchema: chartSpecPropsSchema,
-    description: specDescription({ kinds: [...new Set(admitted.flatMap(({ kinds }) => kinds))] }),
+    description: specDescription({ kinds: drawnKinds }),
   });
   return manifests;
 }

@@ -82,16 +82,28 @@ export interface RestoreFlowController {
  * and a bound `t`/`locale` — see this file's header for the full rationale.
  */
 export function useRestoreFlow(args: RestoreFlowArgs, _optional: Record<string, never> = {}): RestoreFlowController {
-  const { port, host } = args;
-  const props = { point: args.point };
+  const { port, host, point } = args;
   const {
     locale, boundT, disclosure, error, acknowledged, setAcknowledged, step, setStep, busy, setBusy, ceremonyError, setCeremonyError, plan, setPlan,
     confirmationToken, setConfirmationToken, result, setResult,
     describeError,
-  } = useRestoreFlowState({ port, host, props });
-  const { startPlan, doConfirm } = createRestorePlanningActions({ describeError, setBusy, setCeremonyError, port, props, setPlan, setStep, locale, plan, acknowledged, setConfirmationToken });
-  const { doExecute } = createRestoreExecuteAction({ describeError, confirmationToken, setBusy, setCeremonyError, port, props, setResult, setStep, locale });
+  } = useRestoreFlowState({ port, host, point });
+  const { startPlan, doConfirm } = createRestorePlanningActions({ describeError, setBusy, setCeremonyError, port, point, setPlan, setStep, locale, plan, acknowledged, setConfirmationToken });
 
+  async function doExecute() {
+    if (!confirmationToken) return;
+    setBusy(true);
+    setCeremonyError(null);
+    try {
+      const r = await port.executeRestore({ confirmationToken, restorePointId: point.id });
+      setResult({ restoreRunId: r.restoreRunId, state: r.state, restartRequired: r.restartRequired });
+      setStep("done");
+    } catch (e) {
+      setCeremonyError(describeError({ e, fallback: t({ locale: locale, key: "Failed to execute the restore" }) }));
+    } finally {
+      setBusy(false);
+    }
+  }
   return {
     disclosure,
     error,
@@ -111,39 +123,17 @@ export function useRestoreFlow(args: RestoreFlowArgs, _optional: Record<string, 
   };
 }
 
-function createRestoreExecuteAction(
-  { describeError, confirmationToken, setBusy, setCeremonyError, port, props, setResult, setStep, locale }:
-    Pick<ReturnType<typeof useRestoreFlowState>, "describeError" | "confirmationToken" | "setBusy" | "setCeremonyError" | "setResult" | "setStep" | "locale"> &
-    { port: RestoreFlowPort; props: { point: AdminRestorePoint } }
-) {
-  async function doExecute() {
-    if (!confirmationToken) return;
-    setBusy(true);
-    setCeremonyError(null);
-    try {
-      const r = await port.executeRestore({ confirmationToken, restorePointId: props.point.id });
-      setResult({ restoreRunId: r.restoreRunId, state: r.state, restartRequired: r.restartRequired });
-      setStep("done");
-    } catch (e) {
-      setCeremonyError(describeError({ e, fallback: t({ locale: locale, key: "Failed to execute the restore" }) }));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { doExecute };
-}
-
 function createRestorePlanningActions(
-  { describeError, setBusy, setCeremonyError, port, props, setPlan, setStep, locale, plan, acknowledged, setConfirmationToken }:
+  { describeError, setBusy, setCeremonyError, port, point, setPlan, setStep, locale, plan, acknowledged, setConfirmationToken }:
     Pick<ReturnType<typeof useRestoreFlowState>, "describeError" | "setBusy" | "setCeremonyError" | "setPlan" | "setStep" | "locale" | "plan" | "acknowledged"
     | "setConfirmationToken"> &
-    { port: RestoreFlowPort; props: { point: AdminRestorePoint } }
+    { port: RestoreFlowPort; point: AdminRestorePoint }
 ) {
   async function startPlan() {
     setBusy(true);
     setCeremonyError(null);
     try {
-      const r = await port.planRestore({ restorePointId: props.point.id });
+      const r = await port.planRestore({ restorePointId: point.id });
       setPlan({ planId: r.planId, planHash: r.planHash });
       setStep("planned");
     } catch (e) {
@@ -175,8 +165,8 @@ function createRestorePlanningActions(
 }
 
 function useRestoreFlowState(
-  { port, host, props }:
-    { port: RestoreFlowPort; host: RestoreFlowHost; props: { point: AdminRestorePoint } }
+  { port, host, point }:
+    { port: RestoreFlowPort; host: RestoreFlowHost; point: AdminRestorePoint }
 ) {
   const locale = host.useLocale();
   const { describeError } = host;
@@ -207,11 +197,11 @@ function useRestoreFlowState(
     // A late answer for a point the user already navigated away from must not land on the new point.
     let cancelled = false;
     port
-      .computeRecoveryDisclosure({ restorePointId: props.point.id })
+      .computeRecoveryDisclosure({ restorePointId: point.id })
       .then((next) => { if (!cancelled) setDisclosure(next); })
       .catch((e) => { if (!cancelled) setError(describeError({ e, fallback: t({ locale: locale, key: "Failed to compute the discarded-write-window disclosure" }) })); });
     return () => { cancelled = true; };
-  }, [props.point.id, port]);
+  }, [point.id, port]);
   return {
     locale, boundT, disclosure, error, acknowledged, setAcknowledged, step, setStep, busy, setBusy, ceremonyError, setCeremonyError, plan, setPlan,
     confirmationToken, setConfirmationToken, result, setResult, describeError,

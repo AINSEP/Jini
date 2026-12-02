@@ -1,9 +1,4 @@
-export interface SettingResolvedValue {
-  key: string;
-  value: unknown;
-  sourceLayer: "user" | "workspace" | "global" | "default";
-  defVersion: number;
-}
+import type { SettingResolvedValue } from "../../core/ports/settings.js";
 
 type EffectiveSettings = { data: SettingResolvedValue[] };
 
@@ -62,3 +57,5 @@ export function dropInFlightSettingsReads(
     refreshAllDispatching = false;
   });
 }
+
+export type { SettingResolvedValue } from "../../core/ports/settings.js";

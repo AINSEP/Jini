@@ -1,7 +1,7 @@
 import type { JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
-import type { WorkspaceRepoPort } from '../../../workspace/index.js';
+import { WorkspaceConflictError, WorkspaceValidationError, type WorkspaceRepoPort } from '../../../workspace/index.js';
 
 /**
  * @file What the workspace admin route specs read (the workspace admin routes' own small deps).
@@ -45,4 +45,12 @@ export function workspaceRefusal({ status, error, code, details }: { status: num
   if (code !== undefined) body.code = code;
   if (details !== undefined) body.details = details;
   return new RouteRefusalError({ status, body });
+}
+
+/** Common create/update refusals; update adds its own not-found mapping. Unknown errors pass
+ * through to the host's opaque failure mapping. @complexity O(1). */
+export function workspaceCreateFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
+  if (error instanceof WorkspaceValidationError) return workspaceRefusal({ status: 400, error: error.message, code: 'VALIDATION_ERROR' });
+  if (error instanceof WorkspaceConflictError) return workspaceRefusal({ status: 409, error: error.message, code: 'RESOURCE_CONFLICT', details: { field: 'slug' } });
+  return error;
 }

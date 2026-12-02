@@ -1,7 +1,8 @@
+import type { StoredAttachment } from "@jini-ai/core/contracts/site/daemon-http";
 /**
  * @file The chat library's shapes the admin kit restates (see `kit.tsx`'s file doc): messages, run
  * transport, chat-pane agents and the run posters' delivery types. Split out of `kit.tsx` only for
- * size; `./react/kit` re-states them as part of its own public types, nothing else imports this file.
+ * size; `./react/kit` exposes them as public types; the composer projector also reuses its discovery shapes.
  */
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 /** The chat library's translator (its own locale context). Never the UI translator in `hooks.useT`. */
@@ -17,7 +18,7 @@ export interface KitPosterRequestOptions { readonly timeoutMs?: number; readonly
 export type KitTypedAnswerDelivery = 'delivered' | 'not-pending' | 'failed';
 /** Delivers composer text to the question tool the agent waits on; `toolName` is that tool's id. */
 export type KitDeliverTypedAnswer = ((input: { text: string }) => Promise<KitTypedAnswerDelivery>) & { readonly toolName: string };
-export interface KitChatAttachment { path: string; name: string; kind: 'image' | 'file'; size?: number; order?: number }
+export type KitChatAttachment = StoredAttachment;
 export type KitMidRunMessageDelivery = 'delivered' | 'unsupported' | 'not-running' | 'failed' | { readonly delivery: 'delivered'; readonly id: string };
 export type KitDeliverMidRunMessage = (input: { runId: string; text: string; attachments?: readonly KitChatAttachment[] }) => Promise<KitMidRunMessageDelivery>;
 export type KitA2uiActionDeliveryOutcome = { readonly ok: true } | { readonly ok: false; readonly reason: string };
@@ -31,19 +32,8 @@ export type ChatAttachment = KitChatAttachment;
 export type SecretRedactionSignal = KitSecretRedactionSignal;
 export type ChatRole = 'user' | 'assistant';
 export type ChatRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled';
-export type ToolResultMediaBlock =
-  | { readonly type: 'text'; readonly text: string }
-  | { readonly type: 'image'; readonly mimeType: string; readonly data: string; readonly title?: string; readonly href?: string };
-/** One renderable item of a run's stream. */
-export type AgentEvent =
-  | { kind: 'status'; label: string; detail?: string; code?: string; data?: Readonly<Record<string, string | number>> }
-  | { kind: 'text'; text: string }
-  | { kind: 'thinking'; text: string }
-  | { kind: 'tool_use'; id: string; name: string; input: unknown; bridgeCall?: { name: string; input: unknown; buffered?: boolean }; toolOrigin?: 'bridge' }
-  | { kind: 'tool_result'; toolUseId: string; content: string; isError: boolean; media?: readonly ToolResultMediaBlock[]; outcome?: 'unknown' }
-  | { kind: 'usage'; inputTokens?: number; outputTokens?: number; costUsd?: number; cumulativeCostUsd?: number; costSessionId?: string; durationMs?: number; stopReason?: string }
-  | { kind: 'raw'; line: string }
-  | { kind: 'ext'; name: string; data: unknown };
+export type ToolResultMediaBlock = import("@jini-ai/core/contracts/site/chat-core").ToolResultMediaBlock;
+export type AgentEvent = import("@jini-ai/core/contracts/site/chat-core").AgentEvent;
 export interface ChatMessage {
   inputPending?: boolean; secretRedaction?: SecretRedactionSignal; id: string; role: ChatRole; content: string;
   agentId?: string; agentName?: string; events?: AgentEvent[]; createdAt?: number; runId?: string; runStatus?: ChatRunStatus;
@@ -211,6 +201,5 @@ export interface DurableSubscriptionPorts {
   readonly stream: (required: { runId: string; cursor: string; frame: (kind: string, data: string, cursor: string) => void; dropped: (reason?: string) => void }, optional: {}) => () => void;
   readonly schedule: (required: { work: () => void; delayMs: number }, optional: {}) => () => void;
 }
-export interface CreateA2uiActionPosterOptions { readonly path?: string; readonly timeoutMs?: number; readonly headers?: Readonly<Record<string, string>> }
 export type DeliverTypedAnswer = KitDeliverTypedAnswer;
 export type UserTextRedactionOptions = KitUserTextRedactionOptions;

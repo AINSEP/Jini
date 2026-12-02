@@ -4,13 +4,13 @@ import type { createRevisionThinning } from '../../../posts/revision-thinning.js
 type PreviewResult = Awaited<ReturnType<ReturnType<typeof createRevisionThinning>['preview']>>;
 type ApplyResult = Awaited<ReturnType<ReturnType<typeof createRevisionThinning>['apply']>>;
 
-export interface RevisionThinningPreviewDeps<Context> {
+interface RevisionThinningPreviewDeps<Context> {
   resolve: (required: { context: Context | undefined; selection: { postId: unknown; kind: unknown; params: Record<string, string> } }, optional: Record<string, never>) => Promise<{ principal: string; scope: { workspaceId: string; postId: string; kind: string } }>;
   refuse: (required: { error: unknown }, optional: Record<string, never>) => never;
   readOlderThan: (required: { body: unknown }) => number;
   preview: (required: { principal: string; scope: { workspaceId: string; postId: string; kind: string }; before: number }, optional: Record<string, never>) => Promise<PreviewResult>;
 }
-export interface RevisionThinningApplyDeps<Context> extends Pick<RevisionThinningPreviewDeps<Context>, 'resolve' | 'refuse'> {
+interface RevisionThinningApplyDeps<Context> extends Pick<RevisionThinningPreviewDeps<Context>, 'resolve' | 'refuse'> {
   readApply: (required: { body: unknown }) => { previewToken: string; confirm: unknown };
   missingTokenError: unknown;
   confirmationError: unknown;

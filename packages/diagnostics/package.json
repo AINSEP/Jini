@@ -12,6 +12,7 @@
     "domain": "tooling",
     "kind": "diagnostics",
     "entries": {
+      "./web-evidence/testing": "universal",
       "./redaction/repo-secret-scan": "universal",
       ".": "node",
       "./redaction/secrets-only": "universal",
@@ -23,7 +24,6 @@
       "./web-evidence/site-path-policy": "universal",
       "./web-evidence/published-page": "node",
       "./web-evidence/live-url": "node",
-      "./web-evidence/testing": "universal",
       "./web-evidence/capture-budget": "universal",
       "./web-evidence/capture-clock": "universal",
       "./web-evidence/playwright-page-capture": "node",
@@ -54,6 +54,11 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./web-evidence/testing": {
+      "types": "./dist/web-evidence/testing/fake-clock.d.ts",
+      "import": "./dist/web-evidence/testing/fake-clock.js",
+      "default": "./dist/web-evidence/testing/fake-clock.js"
+    },
     "./redaction/repo-secret-scan": {
       "types": "./dist/redaction/repo-secret-scan.d.ts",
       "import": "./dist/redaction/repo-secret-scan.js",
@@ -108,11 +113,6 @@
       "types": "./dist/web-evidence/live-url.d.ts",
       "import": "./dist/web-evidence/live-url.js",
       "default": "./dist/web-evidence/live-url.js"
-    },
-    "./web-evidence/testing": {
-      "types": "./dist/web-evidence/testing/fake-clock.d.ts",
-      "import": "./dist/web-evidence/testing/fake-clock.js",
-      "default": "./dist/web-evidence/testing/fake-clock.js"
     },
     "./web-evidence/capture-budget": {
       "types": "./dist/web-evidence/capture-budget.d.ts",

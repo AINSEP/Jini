@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { MarkdownRenderer, renderMarkdownToSafeHtml } from '../markdown.js';
+import { MarkdownRenderer } from '../markdown.js';
 import type { ArtifactFile } from '../../types.js';
+import { describe, expect, it } from 'vitest';
+import { renderMarkdownToSafeHtml } from '../markdown.js';
 
 describe('renderMarkdownToSafeHtml', () => {
   it('renders basic markdown to HTML', () => {

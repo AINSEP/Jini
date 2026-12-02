@@ -1,3 +1,5 @@
+import type { ManifestRoute as ExportManifestRoute, ManifestActiveTheme as ExportManifestActiveTheme, RouteManifest as ExportRouteManifest } from '../contracts.js';
+
 /**
  * @file Contracts for the static-site exporter's route enumeration step (2026-08-15).
  *
@@ -50,27 +52,15 @@ export type ManifestRouteKind =
  * the path with `redirect: "manual"` and writes whatever the live server actually answers with, the
  * same "boot the real app, trust its real response" rule every other route follows.
  */
-export interface ManifestRoute {
-  /** Site-relative request path, e.g. `"/"`, `"/about"`, `"/products/mug-01"`. Always a leading
-   *  slash; `"/"` is the only entry with no further segments. For `kind: "not-found"` this is a
-   *  collision-checked SENTINEL path chosen to trigger the live 404 branch, not a real content URL —
-   *  the writer maps its response to `404.html` at the export root rather than to this literal path. */
-  path: string;
+export interface ManifestRoute extends Omit<ExportManifestRoute, "kind"> {
   kind: ManifestRouteKind;
-  /** Human-readable label for reporting only (slug/title/product name) — never used for lookup. */
-  label: string;
-  redirectTarget?: string;
-  redirectStatusCode?: number;
 }
 
 /** Identifies the active theme a built manifest resolved against, so a caller (the exporter's
  *  unreferenced-file diff) can locate its on-disk folder without re-resolving "which theme is
  *  active" a third time (`route-manifest.ts` and `pages.ts`'s live route are the other two). Not
  *  the full `DiscoveredTheme` — only the fields a caller outside this port's own module needs. */
-export interface ManifestActiveTheme {
-  id: string;
-  /** Absolute path of the theme's own folder on disk (`DiscoveredTheme.dir`). */
-  dir: string;
+export interface ManifestActiveTheme extends Omit<ExportManifestActiveTheme, "apiVersion"> {
   /** `DiscoveredTheme.manifest.apiVersion` — `2` nests a static theme's files under `render/`
    *  (`theme-authoring-guide-v2.md` §3), `undefined` keeps the v1 theme-root layout. Threaded
    *  through so a caller outside this port's own module (the exporter's unreferenced-file diff)
@@ -82,14 +72,10 @@ export interface ManifestActiveTheme {
  *  the gap instead of silently under-counting routes (the brief's "never a silently missing file"
  *  rule, applied one step upstream of the writer). Today's only known source: `prefix`/`wildcard`/
  *  `regex` redirect rules, which match a family of paths rather than one enumerable path. */
-export interface ManifestSkip {
-  reason: string;
-  detail: string;
-}
+export type { ManifestSkip } from "../contracts.js";
 
-export interface RouteManifest {
+export interface RouteManifest extends Omit<ExportRouteManifest, "routes" | "activeTheme"> {
   routes: ManifestRoute[];
-  skipped: ManifestSkip[];
   /** Set only when a valid theme was resolved (absent in the `no-theme` `skipped` case). */
   activeTheme?: ManifestActiveTheme;
 }

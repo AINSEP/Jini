@@ -9,7 +9,7 @@ import {
   sanitizeCustomModel,
   validateRuntimeSelection,
 } from '../models.js';
-import { modelReasoningOptions } from '../model-discovery-shared.js';
+import { modelReasoningOptions } from '../core/model-discovery-shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 describe('validateRuntimeSelection', () => {

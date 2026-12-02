@@ -73,7 +73,7 @@ export type ExportEngine<TRouteDeps> = (options: {
 }, optional?: object) => Promise<ExportRunReportLike>;
 
 /** The optional half of `startExportRun`'s arguments. */
-export interface StartExportRunOptions {
+interface StartExportRunOptions {
   basePath?: string;
   productEvent?: { tracker: Tracker; userId: string; operationId: string; source: "admin" | "assistant" };
   onSettled?: (settled: { status: "completed" | "errored" }) => void;
@@ -96,7 +96,7 @@ export interface ExportRunner {
 }
 
 /** The "completed" fields of {@link ExportRunSnapshot}, as the diagnostic returns them. */
-export type ExportRunDiagnostics = Pick<
+type ExportRunDiagnostics = Pick<
   ExportRunSnapshot,
   "basePath" | "ok" | "counts" | "failedRoutes" | "failedAssets" | "skippedManifestEntries" | "unreferencedThemeFiles" | "droppedReferences" | "basePathRewriteWarning"
 >;
@@ -122,7 +122,7 @@ function summarizeCompletedReport(report: ExportRunReportLike): ExportRunDiagnos
 }
 
 /** Turns a failed run's caught value into the text the errored snapshot stores (host-owned wording). */
-export type DescribeExportError = (required: { error: unknown }) => string;
+type DescribeExportError = (required: { error: unknown }) => string;
 
 function observeExportRun({ task, routeDeps, startedAtIso, outputDir, optional, describeError, read, commit }: {
   task: Promise<ExportRunReportLike>;
@@ -170,15 +170,13 @@ function observeExportRun({ task, routeDeps, startedAtIso, outputDir, optional, 
  * @complexity O(1).
  */
 export function createExportRunner({ describeError }: { describeError: DescribeExportError }, _optional: Record<string, never> = {}): ExportRunner {
-  /** The idle snapshot this runner reports before its first run. */
-  const IDLE_RUN: ExportRunSnapshot = { status: "idle", startedAtIso: null, finishedAtIso: null, outputDir: null };
   /** The instance's mutable slot — every operation below reads and writes this one value. */
-  let currentRun: ExportRunSnapshot = IDLE_RUN;
+  let currentRun: ExportRunSnapshot = { status: "idle", startedAtIso: null, finishedAtIso: null, outputDir: null };
 
   /**
    * The current/most recent export run's status, exactly as the HTTP status-poll route reports it.
    *
-   * @returns `IDLE_RUN` if no run has ever started on this runner.
+   * @returns The idle snapshot if no run has ever started on this runner.
    * @complexity O(1).
    */
   function getExportRunSnapshot(): ExportRunSnapshot {

@@ -1,3 +1,5 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
+
 /**
  * Splits a tool handler's return value into the part the MODEL may see and the parts only a HUMAN
  * may see.
@@ -55,16 +57,16 @@
 export const MODEL_VISIBLE_BLOCK_TYPES: readonly string[] = ['text', 'image'];
 
 /** A record block whose string `type` is one the model may see. */
-function isModelVisibleBlock(block: unknown): block is Record<string, unknown> {
-  if (!isRecord(block)) return false;
-  const type = block['type'];
+function isModelVisibleBlock(block: { value: unknown }): block is { value: Record<string, unknown> } {
+  if (!isNonArrayRecord(block)) return false;
+  const type = block.value['type'];
   return typeof type === 'string' && MODEL_VISIBLE_BLOCK_TYPES.includes(type);
 }
 
 /** One entry of an MCP tool result's `content` array. Structure beyond `type` is not this module's business. */
-export type ToolResultBlock = Record<string, unknown>;
+type ToolResultBlock = Record<string, unknown>;
 
-export interface SplitToolResultSurfaces {
+interface SplitToolResultSurfaces {
   /**
    * What may be returned to the caller and therefore reach the model. Identical to the input
    * (same reference) when the value is not an MCP content envelope.
@@ -77,10 +79,6 @@ export interface SplitToolResultSurfaces {
   readonly surfaces: readonly ToolResultBlock[];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
  * Partitions an MCP content envelope into model-visible and human-only halves.
  *
@@ -90,9 +88,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @complexity O(n) in the number of content blocks.
  */
 export function splitToolResultSurfaces({ output }: { readonly output: unknown }): SplitToolResultSurfaces {
-  if (!isRecord(output)) return { modelOutput: output, surfaces: [] };
+  const candidate = { value: output };
+  if (!isNonArrayRecord(candidate)) return { modelOutput: output, surfaces: [] };
 
-  const content = output['content'];
+  const content = candidate.value['content'];
   if (!Array.isArray(content)) return { modelOutput: output, surfaces: [] };
 
   const modelBlocks: unknown[] = [];
@@ -101,11 +100,12 @@ export function splitToolResultSurfaces({ output }: { readonly output: unknown }
   for (const block of content) {
     // A non-record block carries no `type` to check, so it cannot be shown to be model-safe.
     // Withheld rather than passed through, per this module's fail-closed rule.
-    if (isModelVisibleBlock(block)) modelBlocks.push(block);
-    else surfaces.push(isRecord(block) ? block : { type: 'unknown', value: block });
+    const entry = { value: block };
+    if (isModelVisibleBlock(entry)) modelBlocks.push(entry.value);
+    else surfaces.push(isNonArrayRecord(entry) ? entry.value : { type: 'unknown', value: block });
   }
 
   if (surfaces.length === 0) return { modelOutput: output, surfaces: [] };
 
-  return { modelOutput: { ...output, content: modelBlocks }, surfaces };
+  return { modelOutput: { ...candidate.value, content: modelBlocks }, surfaces };
 }

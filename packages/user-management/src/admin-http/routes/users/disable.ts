@@ -4,7 +4,7 @@ import type { disablePrincipal } from "../../../server/admin-crud-service.js";
 import type { AdminUserResponse } from "../../http/users.js";
 import {
   adminUserForPrincipal, hostRung, principalIdParam, rejectUserError, USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED, USER_VALIDATION, userActorId,
-  type AssertUserAccountActionFn, type HostErrorPredicate, type IdentityServicesFn, type UserErrorRung, type UserRoutePrincipal,
+  type AssertUserAccountActionFn, type HostErrorPredicate, type IdentityServicesFn, type UserRoutePrincipal,
 } from "./shared.js";
 
 /** The deps this route reads. */
@@ -19,11 +19,6 @@ export interface UserDisableRouteDeps {
   assertUserAccountAction: AssertUserAccountActionFn;
   /** Matches the host's "you cannot disable your own account" error. */
   isSelfDeleteError: HostErrorPredicate;
-}
-
-/** This route's ladder, in the hand-written order; the self-target rung is the host's class. @complexity O(1). */
-function userDisableErrors({ deps }: { deps: UserDisableRouteDeps }, _optional: Record<string, never> = {}): readonly UserErrorRung[] {
-  return [hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_FORBIDDEN, USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND];
 }
 
 /**
@@ -52,7 +47,7 @@ export const userDisableRoute = defineJsonRoute<{ principalId: string }, { user:
       } });
       return ok({ value: { user: await adminUserForPrincipal({ repos: services.repos, workspaceId, principal }) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: userDisableErrors({ deps }) });
+      return rejectUserError({ err, rungs: [hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_FORBIDDEN, USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND] });
     }
   },
 });

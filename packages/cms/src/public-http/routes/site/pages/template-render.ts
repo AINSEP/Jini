@@ -132,10 +132,11 @@ export async function renderTemplateDocument<TMenu = StaticMenuContent, TAccess 
   // (invisible before `expandPartials` ran) or was authored directly in `post`'s own `body_html`
   // (the fixed live bug — `post-previews`/`menu` used to be scanned off `rawTemplate` alone, which
   // could never see either).
+  const currentPath = deps.postPublicPath({ slug: post.slug });
   const rendered = await deps.finishStaticTierDocument({ input: {
     pageId,
     html: bodyWithTerms,
-    currentPath: deps.postPublicPath({ slug: post.slug }),
+    currentPath,
     staticMenus,
     postPreviewsAccess,
     // Featured image (2026-10-05): the static tier's counterpart of the templated tiers'
@@ -146,6 +147,6 @@ export async function renderTemplateDocument<TMenu = StaticMenuContent, TAccess 
     postAuthor: post,
   } }, {});
   return deps.renderCommentsMarkers({ html: deps.injectSiteAssistantIntoStaticPage({ html: injectExtraHeadIntoStaticPage({ html: rendered, extraHead }), enabled: siteAssistantEnabled }),
-    entry: () => ({ id: post.id, slug: post.slug, title: post.title, status: post.status, canonicalUrl: deps.postPublicPath({ slug: post.slug }) }),
+    entry: () => ({ id: post.id, slug: post.slug, title: post.title, status: post.status, canonicalUrl: currentPath }),
   });
 }

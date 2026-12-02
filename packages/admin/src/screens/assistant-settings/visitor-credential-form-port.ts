@@ -1,4 +1,5 @@
-import type { ProviderPreset as CatalogProviderPreset } from "@jini-ai/core";
+import type { ByokConfig, ConnectionTestState, ExecutionPort as CoreExecutionPort, ModelDiscoveryState, ProviderPreset } from "@jini-ai/core/contracts/execution";
+export type { ApiProtocol, ProviderPreset, ByokProviderCredentials, ByokConfig, ConnectionTestState, ModelDiscoveryState } from "@jini-ai/core/contracts/execution";
 import type { SiteAssistantCredential, SiteAssistantCredentialPatch } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 
 /**
@@ -13,60 +14,8 @@ import type { SiteAssistantCredential, SiteAssistantCredentialPatch } from "@jin
  * so the hook depends on the two methods it uses instead of on an ambient singleton.
  */
 
-/* ---------- provider-form shapes (local; structurally equal to the host UI library's) ----------
- * Admin imports no UI package (see `react/kit.tsx`'s header): these are local copies of the BYOK
- * form shapes this screen reads and writes, so its published types pin no UI library. The host
- * proves compatibility where it binds `presetRules` and `createExecutionPort`, so a UI-library shape
- * change fails the host's typecheck at that binding. */
-
-/** Wire protocol a BYOK endpoint speaks. */
-export type ApiProtocol = "anthropic" | "openai" | "azure" | "google";
-
-/** One host-supplied endpoint preset — the shared catalog shape, over this form's protocols. */
-export type ProviderPreset = CatalogProviderPreset<ApiProtocol>;
-
-/** One provider's saved credential draft, kept per preset id while another preset is selected. */
-export interface ByokProviderCredentials {
-  apiKey: string;
-  baseUrl: string;
-  model: string;
-  maxTokens?: number | undefined;
-}
-
-/** The form's credential draft. `savedByProviderId` is written only by the injected
- *  `nextConfigForPresetSelect`; this screen carries it through untouched. */
-export interface ByokConfig {
-  protocol: ApiProtocol;
-  /** `null` selects the custom/manual endpoint rather than a preset. */
-  providerId: string | null;
-  apiKey: string;
-  baseUrl: string;
-  model: string;
-  maxTokens?: number | undefined;
-  savedByProviderId?: Readonly<Record<string, ByokProviderCredentials>>;
-}
-
-/** The probe transport — only the two calls this screen makes. */
-export interface ExecutionPort {
-  /** Resolves `ok: false` when the endpoint answered with a refusal; rejects when no answer came. */
-  testConnection(config: ByokConfig): Promise<{ ok: boolean; message?: string }>;
-  /** Optional live model discovery; rejects on any failure rather than resolving `[]`. */
-  listModels?(config: ByokConfig): Promise<readonly string[]>;
-}
-
-/** The connection-test line's state. */
-export type ConnectionTestState =
-  | { status: "idle" }
-  | { status: "testing" }
-  | { status: "ok"; message?: string | undefined }
-  | { status: "error"; message: string };
-
-/** The model-discovery hint's state; `error` is distinct from an empty `ok`. */
-export type ModelDiscoveryState =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "ok"; models: readonly string[] }
-  | { status: "error"; message: string };
+/** The injected probe needs only these two methods; core owns their refusal and discovery contracts. */
+export type ExecutionPort = Pick<CoreExecutionPort, "testConnection" | "listModels">;
 
 /** The provider-catalog rules the host's UI library owns, injected so this screen stays UI-free. */
 export interface VisitorPresetRules {

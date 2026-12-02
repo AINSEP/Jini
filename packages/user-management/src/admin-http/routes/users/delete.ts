@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import {
   hostRung, principalIdParam, rejectUserError, USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED, USER_VALIDATION, userActorId,
-  type HostErrorPredicate, type UserErrorRung, type UserRoutePrincipal,
+  type HostErrorPredicate, type UserRoutePrincipal,
 } from "./shared.js";
 
 /**
@@ -10,7 +10,7 @@ import {
  * Trash store, the self/owner/admin rules and the purge. It throws the identity errors the ladder
  * maps, plus the host's self-target and "no Trash wiring" errors (matched by injected predicates).
  */
-export type UserTrashFn = (required: {
+type UserTrashFn = (required: {
   workspaceId: string;
   callerPrincipalId: string;
   principalId: string;
@@ -26,14 +26,6 @@ export interface UserDeleteRouteDeps {
   isSelfDeleteError: HostErrorPredicate;
   /** Matches the host's error for a composition root with no Trash wiring (answered 501). */
   isUserDeleteUnsupportedError: HostErrorPredicate;
-}
-
-/** This route's ladder, in the hand-written order. @complexity O(1). */
-function userDeleteErrors({ deps }: { deps: UserDeleteRouteDeps }, _optional: Record<string, never> = {}): readonly UserErrorRung[] {
-  return [
-    USER_FORBIDDEN, hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND,
-    hostRung({ matches: deps.isUserDeleteUnsupportedError, status: 501, code: "NOT_SUPPORTED" }),
-  ];
 }
 
 /**
@@ -56,7 +48,10 @@ export const userDeleteRoute = defineJsonRoute<{ principalId: string }, undefine
       await deps.trashUser({ workspaceId: deps.workspaceId, callerPrincipalId, principalId: input.principalId, seededOwnerPrincipalId });
       return ok({ value: undefined });
     } catch (err) {
-      return rejectUserError({ err, rungs: userDeleteErrors({ deps }) });
+      return rejectUserError({ err, rungs: [
+        USER_FORBIDDEN, hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND,
+        hostRung({ matches: deps.isUserDeleteUnsupportedError, status: 501, code: "NOT_SUPPORTED" }),
+      ] });
     }
   },
 }, { successStatus: 204 });

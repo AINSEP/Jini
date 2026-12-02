@@ -6,6 +6,14 @@ describe('parseFlags', () => {
     expect(parseFlags({ argv: ['--json'] }, { boolean: new Set(['json']) })).toEqual({ json: true });
   });
 
+  it('accepts an inline flag without declarations and rejects it against declared flags', () => {
+    expect(parseFlags({ argv: ['--name=cards'] })).toEqual({ name: 'cards' });
+    const parse = () => parseFlags({ argv: ['--name=cards'] }, { boolean: new Set(['json']) });
+
+    expect(parse).toThrowError(Error);
+    expect(parse).toThrowError(/^unknown flag: --name\. Run with --help for the list of accepted flags\.$/);
+  });
+
   it('parses --flag=value', () => {
     expect(parseFlags({ argv: ['--name=cards'] }, { string: new Set(['name']) })).toEqual({ name: 'cards' });
   });

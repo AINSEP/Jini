@@ -21,13 +21,6 @@
     "value": 400
   },
   {
-    "file": "packages/chat/src/core/util/parser.ts",
-    "function": "createArtifactParser",
-    "line": 156,
-    "rule": "max-lines-per-function",
-    "value": 83
-  },
-  {
     "file": "packages/chat/src/embed-widget/browser/frontend-session-bridge.ts",
     "function": "createFrontendSessionBridge",
     "line": 199,
@@ -102,14 +95,14 @@
     "function": "useChatPane",
     "line": 404,
     "rule": "max-lines-per-function",
-    "value": 616
+    "value": 609
   },
   {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPane.hooks.ts",
     "function": "<file>",
     "line": 714,
     "rule": "max-lines",
-    "value": 944
+    "value": 937
   },
   {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneRuntimeInventory.hooks.ts",
@@ -149,9 +142,9 @@
   {
     "file": "packages/chat/src/react/hooks/useComposer.ts",
     "function": "useComposer",
-    "line": 239,
+    "line": 193,
     "rule": "max-lines-per-function",
-    "value": 208
+    "value": 167
   },
   {
     "file": "packages/chat/src/react/hooks/useComposerHistory.hooks.ts",
@@ -165,28 +158,14 @@
     "function": "useConversation",
     "line": 136,
     "rule": "max-lines-per-function",
-    "value": 144
+    "value": 139
   },
   {
     "file": "packages/chat/src/react/hooks/useRunStream.ts",
     "function": "useRunStream",
-    "line": 83,
+    "line": 78,
     "rule": "max-lines-per-function",
-    "value": 117
-  },
-  {
-    "file": "packages/chat/src/server/durable-runs/recover.ts",
-    "function": "createDurableRecovery",
-    "line": 140,
-    "rule": "max-lines-per-function",
-    "value": 122
-  },
-  {
-    "file": "packages/chat/src/server/run-finalizer/entry.ts",
-    "function": "createAssistantRunFinalizer",
-    "line": 77,
-    "rule": "max-lines-per-function",
-    "value": 132
+    "value": 104
   },
   {
     "file": "packages/chat/src/store/runtime/durable-run-store.ts",
@@ -252,20 +231,6 @@
     "value": 560
   },
   {
-    "file": "packages/sidecar/src/json-ipc.ts",
-    "function": "requestJsonIpc.<anonymous>",
-    "line": 402,
-    "rule": "max-lines-per-function",
-    "value": 124
-  },
-  {
-    "file": "packages/ui/src/features/connectors/components/ConnectorDetailDrawer.tsx",
-    "function": "ConnectorDetailDrawer",
-    "line": 400,
-    "rule": "max-lines-per-function",
-    "value": 97
-  },
-  {
     "file": "packages/ui/src/features/html-editor/react/hooks/useInteractiveHtmlEditor.ts",
     "function": "useInteractiveHtmlEditor.useEffect callback",
     "line": 288,
@@ -294,39 +259,11 @@
     "value": 81
   },
   {
-    "file": "packages/ui/src/features/skills/react/components/SkillRow.tsx",
-    "function": "SkillRow",
-    "line": 74,
-    "rule": "max-lines-per-function",
-    "value": 89
-  },
-  {
-    "file": "packages/ui/src/features/skills/react/hooks/useSkillsTab.ts",
-    "function": "useSkillsTab",
-    "line": 98,
-    "rule": "max-lines-per-function",
-    "value": 260
-  },
-  {
     "file": "packages/ui/src/react/components/CustomSelect.tsx",
     "function": "CustomSelect",
     "line": 494,
     "rule": "max-lines-per-function",
     "value": 100
-  },
-  {
-    "file": "packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts",
-    "function": "useAnnotationCanvas",
-    "line": 179,
-    "rule": "max-lines-per-function",
-    "value": 737
-  },
-  {
-    "file": "packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts",
-    "function": "<file>",
-    "line": 583,
-    "rule": "max-lines",
-    "value": 878
   },
   {
     "file": "packages/user-management/src/react/users/Users.tsx",
@@ -348,5 +285,61 @@
     "line": 26,
     "rule": "max-lines-per-function",
     "value": 133
+  },
+  {
+    "file": "packages/chat/src/core/util/parser.ts",
+    "function": "createArtifactParser",
+    "line": 156,
+    "rule": "max-lines-per-function",
+    "value": 83
+  },
+  {
+    "file": "packages/chat/src/server/run-finalizer/entry.ts",
+    "function": "createAssistantRunFinalizer",
+    "line": 77,
+    "rule": "max-lines-per-function",
+    "value": 132
+  },
+  {
+    "file": "packages/sidecar/src/json-ipc.ts",
+    "function": "requestJsonIpc.<anonymous>",
+    "line": 402,
+    "rule": "max-lines-per-function",
+    "value": 124
+  },
+  {
+    "file": "packages/ui/src/features/connectors/components/ConnectorDetailDrawer.tsx",
+    "function": "ConnectorDetailDrawer",
+    "line": 400,
+    "rule": "max-lines-per-function",
+    "value": 97
+  },
+  {
+    "file": "packages/ui/src/features/skills/react/components/SkillRow.tsx",
+    "function": "SkillRow",
+    "line": 74,
+    "rule": "max-lines-per-function",
+    "value": 89
+  },
+  {
+    "file": "packages/ui/src/features/skills/react/hooks/useSkillsTab.ts",
+    "function": "useSkillsTab",
+    "line": 98,
+    "rule": "max-lines-per-function",
+    "value": 260
+  },
+  {
+    "file": "packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts",
+    "function": "useAnnotationCanvas",
+    "line": 179,
+    "rule": "max-lines-per-function",
+    "value": 737
+  },
+  {
+    "file": "packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts",
+    "function": "<file>",
+    "line": 583,
+    "rule": "max-lines",
+    "value": 878
   }
 ]

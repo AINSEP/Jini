@@ -3,7 +3,7 @@ import type { UUID } from "@jini-ai/core/primitives";
 import type { VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import { externalMcpVaultRecord, persistExternalMcpVaultEnvelope } from "./index.js";
 import { deleteExternalMcpVaultEnvelope } from "./index.js";
-import type { ExternalMcpOAuthRuntimePatch, ExternalMcpReplacedSecrets, ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
+import type { ExternalMcpServerKey, ExternalMcpOAuthRuntimePatch, ExternalMcpReplacedSecrets, ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 import type { ExternalMcpServersTable, SqlExternalMcpServerRepo } from "./external-mcp-repo.js";
 
 /**
@@ -16,7 +16,6 @@ import type { ExternalMcpServersTable, SqlExternalMcpServerRepo } from "./extern
  * it staged; the entry points turn that into `false`.
  */
 
-export type ServerKey = { workspaceId: UUID; serverId: string };
 type Pointers = { env_secret_id: string | null; oauth_secret_id: string | null };
 type WriteDeps = ConstructorParameters<typeof SqlExternalMcpServerRepo>[0];
 
@@ -57,11 +56,11 @@ export function toRow({ record, pointers }: { record: ExternalMcpServerRecord; p
 
 
 /** The vault id an envelope the writer read points at, or `null` for no envelope. */
-function pointerOf({ sealed, key, kind, vaultErrors }: { vaultErrors: WriteDeps["vaultErrors"]; sealed: SealedSecret | null; key: ServerKey; kind: "mcp-env" | "mcp-auth" }): string | null {
+function pointerOf({ sealed, key, kind, vaultErrors }: { vaultErrors: WriteDeps["vaultErrors"]; sealed: SealedSecret | null; key: ExternalMcpServerKey; kind: "mcp-env" | "mcp-auth" }): string | null {
   return sealed ? externalMcpVaultRecord({ sealed, identity: key, kind, vaultErrors }).id : null;
 }
 
-async function readPointers({ kernel, key, tables }: { kernel: WriteDeps["kernel"]; key: ServerKey; tables: WriteDeps["tables"] }) {
+async function readPointers({ kernel, key, tables }: { kernel: WriteDeps["kernel"]; key: ExternalMcpServerKey; tables: WriteDeps["tables"] }) {
   return kernel.run(db => db.withTables<Record<string, ExternalMcpServersTable>>().selectFrom(tables.servers).select(["env_secret_id", "oauth_secret_id", "version", "created_at"])
     .where("workspace_id", "=", key.workspaceId).where("server_id", "=", key.serverId).executeTakeFirst());
 }
@@ -122,7 +121,7 @@ export async function updateRowIfVersion({ kernel, vaultRepo, tables, vaultError
 }
 
 /** The runtime write: OAuth pointer, status, expiry, lease only, while the credential is the one read. */
-export async function updateRuntime({ kernel, vaultRepo, tables, vaultErrors, key, expectedSealedOAuth, expectedConfig, patch }: WriteDeps & { key: ServerKey; expectedSealedOAuth: SealedSecret | null; expectedConfig?: Pick<ExternalMcpServerRecord, "createdAt" | "version">; patch: ExternalMcpOAuthRuntimePatch }, _optional = {}): Promise<boolean> {
+export async function updateRuntime({ kernel, vaultRepo, tables, vaultErrors, key, expectedSealedOAuth, expectedConfig, patch }: WriteDeps & { key: ExternalMcpServerKey; expectedSealedOAuth: SealedSecret | null; expectedConfig?: Pick<ExternalMcpServerRecord, "createdAt" | "version">; patch: ExternalMcpOAuthRuntimePatch }, _optional = {}): Promise<boolean> {
   const expectedAuth = pointerOf({ sealed: expectedSealedOAuth, key, kind: "mcp-auth", vaultErrors });
   return lockedWrite({ kernel, workspaceId: key.workspaceId, body: async () => {
     const previous = await readPointers({ kernel, tables, key });

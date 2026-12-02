@@ -10,7 +10,7 @@ import type { AgentDefinition, CredentialStatus, ModelCatalogOption, ModelProvid
 import { trimCharsEnd } from '@jini-ai/core/text';
 
 
-export interface AgentModelChoice {
+interface AgentModelChoice {
   model?: string;
   reasoning?: string;
 }
@@ -100,15 +100,3 @@ export function effectiveAgentModelChoice({ agent, choice }: { agent: Pick<Agent
 ): AgentModelChoice | undefined {
   return normalizeAgentModelChoice({ agent: agent, choice: choice }) ?? choice;
 }
-
-/**
- * Model/provider/agent catalogue vocabulary. Moved to `@jini-ai/protocol` on 2026-07-29 (see that
- * package's `agent-catalog.ts`) so a browser package can consume it without depending on this
- * Node-only runtime. Re-exported here so every existing import keeps working unchanged.
- */
-export type {
-  AgentDefinition,
-  CredentialStatus,
-  ModelCatalogOption,
-  ModelProvider,
-} from '@jini-ai/protocol';

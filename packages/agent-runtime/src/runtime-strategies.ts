@@ -1,3 +1,4 @@
+import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 /** @file The vendor behaviour a runtime hands the daemon for one definition, as `AgentRuntimePort['strategies']`.
  * The daemon asks for it by definition and never names a CLI: a dialect or a delivery strategy the definition already
  * declares (`eventParser`, `externalMcpInjection`) selects the implementation here, in the one package that owns vendors. */
@@ -12,7 +13,6 @@ import { prepareClaudeHttpMcpConfig } from './defs/claude/mcp-config.js';
 import { buildClaudeMcpDelivery, writeMcpJsonForRun } from './defs/claude/mcp-delivery.js';
 import { prepareClaudeSubagentStartSettings } from './defs/claude/subagent-start.js';
 import { AMR_OPENCODE_BIN_ENV } from './defs/amr/executable-env.js';
-import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 import { OPENCODE_CONFIG_ENV } from './defs/opencode/constants.js';
 import { openCodeToolCallReceipt } from './defs/opencode/tool-calls.js';
 import { MIMO_CONFIG_ENV } from './defs/mimo/constants.js';
@@ -49,12 +49,6 @@ const RECEIPT_BY_DIALECT: ReadonlyMap<string, ToolCallReceipt> = new Map([
   ['opencode', openCodeToolCallReceipt],
 ]);
 
-/** Keyed by the declared MCP delivery strategy; the daemon serialises one config document into the named variable. */
-const ENV_CONTENT_VAR_BY_STRATEGY: ReadonlyMap<string, string> = new Map([
-  ['opencode-env-content', OPENCODE_CONFIG_ENV],
-  ['mimo-env-content', MIMO_CONFIG_ENV],
-]);
-
 /** Keyed by definition id: the bridge preparation writes the one CLI's own settings file, so a shared
  * declared strategy (`env-passthrough`) is not enough to select it. */
 const MCP_BRIDGE_BY_ID: ReadonlyMap<string, McpBridgeSlot> = new Map([
@@ -73,10 +67,10 @@ const MCP_HOME_BY_STRATEGY: ReadonlyMap<string, McpHomeSlot> = new Map([
   }],
 ]);
 
-/** Keyed by the declared MCP delivery strategy, like the variable above: both CLIs read one OpenCode-schema document. */
-const ENV_CONTENT_BY_STRATEGY: ReadonlyMap<string, EnvContentSlot> = new Map([
-  ['opencode-env-content', { mergeMcp: mergeEnvContentMcpConfig }],
-  ['mimo-env-content', { mergeMcp: mergeEnvContentMcpConfig }],
+/** Each delivery declaration owns its environment variable and merge handler together. */
+const ENV_CONTENT_BY_STRATEGY: ReadonlyMap<string, { envContentVar: string; envContent: EnvContentSlot }> = new Map([
+  ['opencode-env-content', { envContentVar: OPENCODE_CONFIG_ENV, envContent: { mergeMcp: mergeEnvContentMcpConfig } }],
+  ['mimo-env-content', { envContentVar: MIMO_CONFIG_ENV, envContent: { mergeMcp: mergeEnvContentMcpConfig } }],
 ]);
 
 /** Keyed by the declared system-prompt delivery strategy: it is a def's own declaration, independent of how its MCP bridge is delivered. */
@@ -127,13 +121,11 @@ function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<strin
 
   const mcpBridgeMechanism = Object.hasOwn(MCP_BRIDGE_MECHANISM_BY_STRATEGY, strategy)
     ? MCP_BRIDGE_MECHANISM_BY_STRATEGY[strategy] : undefined;
-  const envContentVar = ENV_CONTENT_VAR_BY_STRATEGY.get(strategy);
   const envContent = ENV_CONTENT_BY_STRATEGY.get(strategy);
   const mcpHome = MCP_HOME_BY_STRATEGY.get(strategy);
   return {
     ...(mcpBridgeMechanism === undefined ? {} : { mcpBridgeMechanism }),
-    ...(envContentVar ? { mcpDelivery: { envContentVar } } : {}),
-    ...(envContent ? { envContent } : {}),
+    ...(envContent ? { mcpDelivery: { envContentVar: envContent.envContentVar }, envContent: envContent.envContent } : {}),
     ...(mcpHome ? { mcpHome } : {}),
   };
 }

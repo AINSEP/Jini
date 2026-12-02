@@ -118,7 +118,7 @@ export function useExternalMcpToolPicker(deps: {
   t: Translate;
   /** The host's request-error vocabulary handed to the generic probe-failure wording. */
   errors: ExternalMcpProbeErrors;
-}): ExternalMcpToolPickerController {
+}, _optional = {}): ExternalMcpToolPickerController {
   const { port, serverId, active, allowedToolNames, writeAllowedToolNames, t, errors } = deps;
 
   const probe = useFetchQuery({
@@ -130,44 +130,7 @@ export function useExternalMcpToolPicker(deps: {
   });
 
   const tools = useMemo(() => probe.data?.tools ?? [], [probe.data]);
-  const signature = toolSurfaceSignature({ tools, allowedToolNames, writeAllowedToolNames });
-
-  const [rows, setRows] = useState<ToolPickerRow[]>([]);
-  // Read through a ref so the re-seed effect depends on the SIGNATURE alone. Depending on `tools`
-  // or on the two field values directly would re-run it on every render that rebuilt the array,
-  // which is the draft-clobbering this hook's header describes.
-  const seedRef = useRef({ tools, allowedToolNames, writeAllowedToolNames });
-  seedRef.current = { tools, allowedToolNames, writeAllowedToolNames };
-
-  useEffect(() => {
-    const seed = seedRef.current;
-    setRows(seedToolPickerRows({ tools: seed.tools, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames }));
-  }, [signature]);
-
-  // A refresh that changes a tool's annotations but not its name leaves `signature` alone, so the
-  // draft is not re-seeded — but the rows must still pick up the new declarations, or a tool that
-  // turns destructive keeps a stale unlocked row (`refreshToolRowDeclarations`'s doc). Declared after
-  // the seed effect so, when both fire in one commit, this runs on the freshly seeded rows.
-  const declarations = toolDeclarationsSignature(tools);
-  useEffect(() => {
-    const seed = seedRef.current;
-    setRows((current) => refreshToolRowDeclarations({ rows: current, tools: seed.tools, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames }));
-  }, [declarations]);
-
-  const reset = useCallback(() => {
-    const seed = seedRef.current;
-    setRows(seedToolPickerRows({ tools: seed.tools, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames }));
-  }, []);
-
-  const setEnabled = useCallback((remoteName: string, enabled: boolean) => {
-    setRows((current) => setToolRowEnabled({ rows: current, remoteName, enabled }));
-  }, []);
-
-  const setMayWrite = useCallback((remoteName: string, mayWrite: boolean) => {
-    setRows((current) => setToolRowMayWrite({ rows: current, remoteName, mayWrite }));
-  }, []);
-
-  const fieldValues = useCallback(() => toolPickerFieldValues({ rows }), [rows]);
+  const { rows, setEnabled, setMayWrite, reset, fieldValues } = useToolPickerDraft({ tools, allowedToolNames, writeAllowedToolNames });
 
   return {
     loading: active && probe.status === "loading",
@@ -183,6 +146,46 @@ export function useExternalMcpToolPicker(deps: {
     refresh: probe.refetch,
     fieldValues,
   };
+}
+
+/** Draft state follows saved permissions and tool declarations, independently of the probe. */
+function useToolPickerDraft({ tools, allowedToolNames, writeAllowedToolNames }: {
+  tools: readonly AdminRemoteToolSurfaceEntry[];
+  allowedToolNames: string | undefined;
+  writeAllowedToolNames: string | undefined;
+}, _optional = {}) {
+  const signature = toolSurfaceSignature({ tools, allowedToolNames, writeAllowedToolNames });
+  const [rows, setRows] = useState<ToolPickerRow[]>([]);
+  // Read through a ref so the re-seed effect depends on the SIGNATURE alone. Depending on `tools`
+  // or on the two field values directly would re-run it on every render that rebuilt the array,
+  // which is the draft-clobbering this hook's header describes.
+  const seedRef = useRef({ tools, allowedToolNames, writeAllowedToolNames });
+  seedRef.current = { tools, allowedToolNames, writeAllowedToolNames };
+  useEffect(() => {
+    const seed = seedRef.current;
+    setRows(seedToolPickerRows({ tools: seed.tools, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames }));
+  }, [signature]);
+  // A refresh that changes a tool's annotations but not its name leaves `signature` alone, so the
+  // draft is not re-seeded — but the rows must still pick up the new declarations, or a tool that
+  // turns destructive keeps a stale unlocked row (`refreshToolRowDeclarations`'s doc). Declared after
+  // the seed effect so, when both fire in one commit, this runs on the freshly seeded rows.
+  const declarations = toolDeclarationsSignature(tools);
+  useEffect(() => {
+    const seed = seedRef.current;
+    setRows((current) => refreshToolRowDeclarations({ rows: current, tools: seed.tools, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames }));
+  }, [declarations]);
+  const reset = useCallback(() => {
+    const seed = seedRef.current;
+    setRows(seedToolPickerRows({ tools: seed.tools, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames }));
+  }, []);
+  const setEnabled = useCallback((remoteName: string, enabled: boolean) => {
+    setRows((current) => setToolRowEnabled({ rows: current, remoteName, enabled }));
+  }, []);
+  const setMayWrite = useCallback((remoteName: string, mayWrite: boolean) => {
+    setRows((current) => setToolRowMayWrite({ rows: current, remoteName, mayWrite }));
+  }, []);
+  const fieldValues = useCallback(() => toolPickerFieldValues({ rows }), [rows]);
+  return { rows, setEnabled, setMayWrite, reset, fieldValues };
 }
 
 /** The signature the picker component takes as a required prop; the host binds `port` and `errors`. */

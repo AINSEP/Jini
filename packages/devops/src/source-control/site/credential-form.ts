@@ -1,3 +1,6 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { descriptorHttpsUrl, MAX_DESCRIPTOR_HELP_LENGTH, parseDescriptorField, RESERVED_CREDENTIAL_FIELDS } from '../../core/descriptor-fields.js';
+
 /**
  * @file The saved-credential form a git-host plugin declares for its host, under `credential` in its
  * `jini-source-control.json` entry (`./provider-registry.ts`): what a person is asked for on the
@@ -27,12 +30,7 @@ export interface SourceControlCredentialForm {
   readonly fields: readonly SourceControlCredentialField[];
 }
 
-const FIELD_NAME_PATTERN = /^[a-z][A-Za-z0-9]{0,63}$/;
 const MAX_FIELDS = 10;
-const MAX_LABEL_LENGTH = 100;
-const MAX_HELP_LENGTH = 500;
-/** A saved connection's own discriminant, so a field of that name would be ambiguous. */
-const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set(["providerId"]);
 
 /**
  * A provider's `credential` block (absent = none declared), or the reason it is invalid.
@@ -41,12 +39,13 @@ const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set(["providerId"]);
  */
 export function parseSourceControlCredentialForm({ value, at }: { value: unknown; at: string }, _optional = {}): SourceControlCredentialForm | undefined | string {
   if (value === undefined) return undefined;
-  if (!isPlainObject(value)) return `${at} must be an object`;
-  const details = parseFormDetails({ value, at });
+  const holder = { value };
+  if (!isNonArrayRecord(holder)) return `${at} must be an object`;
+  const details = parseFormDetails({ value: holder.value, at });
   if (typeof details === "string") return details;
-  const parsed = parseFields({ fields: value.fields, at });
+  const parsed = parseFields({ fields: holder.value.fields, at });
   if (typeof parsed === "string") return parsed;
-  const { tokenField = "token" } = value;
+  const { tokenField = "token" } = holder.value;
   const token = parsed.find((field) => field.name === tokenField);
   if (token === undefined || token.secret !== true) return `${at}.tokenField must name a declared secret field`;
   return { ...details, tokenField: token.name, fields: parsed };
@@ -54,9 +53,10 @@ export function parseSourceControlCredentialForm({ value, at }: { value: unknown
 
 /** Validate optional form guidance before inspecting fields, preserving error precedence. @complexity O(1). */
 function parseFormDetails({ value, at }: { value: Readonly<Record<string, unknown>>; at: string }, _options = {}): Pick<SourceControlCredentialForm, "help" | "tokenPageUrl"> | string {
-  const { help, tokenPageUrl } = value;
-  if (help !== undefined && (typeof help !== "string" || help.length > MAX_HELP_LENGTH)) return `${at}.help must be a string of at most ${MAX_HELP_LENGTH} characters`;
-  if (tokenPageUrl !== undefined && !isHttpsUrl(tokenPageUrl)) return `${at}.tokenPageUrl must be an https URL`;
+  const { help, tokenPageUrl: rawTokenPageUrl } = value;
+  if (help !== undefined && (typeof help !== "string" || help.length > MAX_DESCRIPTOR_HELP_LENGTH)) return `${at}.help must be a string of at most ${MAX_DESCRIPTOR_HELP_LENGTH} characters`;
+  const tokenPageUrl = descriptorHttpsUrl({ value: rawTokenPageUrl });
+  if (rawTokenPageUrl !== undefined && tokenPageUrl === undefined) return `${at}.tokenPageUrl must be an https URL`;
   return {
     ...(help !== undefined ? { help: help as string } : {}),
     ...(tokenPageUrl !== undefined ? { tokenPageUrl } : {}),
@@ -77,32 +77,7 @@ function parseFields({ fields, at }: { fields: unknown; at: string }, _options =
 }
 
 function parseField({ entry, at }: { entry: unknown; at: string }, _optional = {}): SourceControlCredentialField | string {
-  if (!isPlainObject(entry)) return `${at} must be an object`;
-  const { name, label, required, secret } = entry;
-  if (typeof name !== "string" || !FIELD_NAME_PATTERN.test(name)) return `${at}.name must be a camelCase identifier`;
-  if (RESERVED_FIELD_NAMES.has(name)) return `${at}.name '${name}' is reserved`;
-  if (typeof label !== "string" || label.trim() === "" || label.length > MAX_LABEL_LENGTH) return `${at}.label must be a non-empty string`;
-  const flags = parseFieldFlags({ required, secret, at });
-  if (typeof flags === "string") return flags;
-  return { name, label, ...flags };
-}
-
-/** Optional booleans default to false; false secret flags stay omitted. @complexity O(1). */
-function parseFieldFlags({ required, secret, at }: { required: unknown; secret: unknown; at: string }, _options = {}): Pick<SourceControlCredentialField, "required" | "secret"> | string {
-  if (required !== undefined && typeof required !== "boolean") return `${at}.required must be a boolean`;
-  if (secret !== undefined && typeof secret !== "boolean") return `${at}.secret must be a boolean`;
-  return { required: required === true, ...(secret === true ? { secret: true as const } : {}) };
-}
-
-function isHttpsUrl(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 500) return false;
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  const holder = { value: entry };
+  if (!isNonArrayRecord(holder)) return `${at} must be an object`;
+  return parseDescriptorField({ record: holder.value, at, reserved: RESERVED_CREDENTIAL_FIELDS });
 }

@@ -36,6 +36,12 @@ export const AGENT_ELEMENT_ROLES: readonly AgentElementRole[] = [
   'button', 'checkbox', 'field', 'form', 'list', 'status', 'region', 'link',
 ];
 
+/** Narrow an untrusted DOM attribute or tool argument using the published role list. */
+export function isAgentElementRole(required: { value: unknown }): required is { value: AgentElementRole } {
+  const { value } = required;
+  return typeof value === 'string' && (AGENT_ELEMENT_ROLES as readonly string[]).includes(value);
+}
+
 /**
  * Lowercase, digits and single hyphens. Deliberately narrower than CSS allows: a handle that
  * cannot contain a quote, bracket, backslash or whitespace cannot break out of the attribute
@@ -56,6 +62,16 @@ export function isValidElementHandle({ handle }: { handle: string }, _optional: 
   return handle.length > 0 && handle.length <= MAX_HANDLE_LENGTH && HANDLE_PATTERN.test(handle);
 }
 
+/** Both markup and selector construction must reject the same invalid handle before publishing it. */
+export function assertElementHandle({ handle }: { handle: string }, _optional: Record<string, never> = {}): void {
+  if (!isValidElementHandle({ handle })) {
+    throw new Error(
+      `invalid element handle "${handle.slice(0, MAX_HANDLE_LENGTH)}": `
+      + 'handles are lowercase words joined by single hyphens, and are never CSS selectors',
+    );
+  }
+}
+
 /**
  * Builds the one selector shape this system will ever resolve.
  *
@@ -64,12 +80,7 @@ export function isValidElementHandle({ handle }: { handle: string }, _optional: 
  * @throws If the handle is not valid — never fall back to treating it as a raw selector.
  */
 export function resolveHandleSelector({ handle }: { handle: string }, _optional: Record<string, never> = {}): string {
-  if (!isValidElementHandle({ handle })) {
-    throw new Error(
-      `invalid element handle "${handle.slice(0, MAX_HANDLE_LENGTH)}": `
-      + 'handles are lowercase words joined by single hyphens, and are never CSS selectors',
-    );
-  }
+  assertElementHandle({ handle });
   return `[${AGENT_ELEMENT_ATTRIBUTE}="${handle}"]`;
 }
 

@@ -10,10 +10,8 @@ import { useMessageOverflowModal } from "./MessageOverflowModal.hooks.js";
  * 2026-08-30) — see `MessageOverflowModal.tsx`'s own doc for the owner's exact wording. Wraps
  * the admin kit's `McpUiSurfaceCard` without touching it, or the chat package at all: the same
  * `RoutedA2uiSurfaceCard.tsx` pattern one file over — `hooks/use-dock-renderer-registry.hooks.ts`
- * registers THIS component under `mcp-ui` in the dock's owned registry in place of the chat library's
- * `registerMcpUiSurfaceRenderer` convenience call (which would register `McpUiSurfaceCard` itself,
- * with no seam to wrap it), and it renders the real `McpUiSurfaceCard` unchanged plus the new
- * button around it. 
+ * registers this wrapper under `mcp-ui` in the dock's owned registry. The wrapper renders
+ * `McpUiSurfaceCard` and the expand button.
  *
  * Shown only when the rendered surface genuinely overflows its own box
  * (`useOverflowDetection`, `ResizeObserver`-driven) — a button on a surface that already fits the

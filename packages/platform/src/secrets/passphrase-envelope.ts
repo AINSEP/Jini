@@ -2,7 +2,7 @@ import { randomBytes, scrypt } from "node:crypto";
 
 import { FixedRootKeyKeyring } from "./keyring.env.js";
 import { AesGcmSecretSealer } from "./secret-sealer.aesgcm.js";
-import type { SealedSecret } from "./types.js";
+import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 
 const FORMAT = "jini-passphrase-envelope";
 const HKDF_SALT = "jini-passphrase-envelope-v1";
@@ -24,7 +24,7 @@ interface Envelope {
 }
 
 /** Optional randomness port for reproducible wire fixtures; production uses Node's CSPRNG. */
-export interface PassphraseEnvelopeOptions {
+interface PassphraseEnvelopeOptions {
   randomBytesFn?: (input: { byteLength: number }) => Uint8Array;
 }
 

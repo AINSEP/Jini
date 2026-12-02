@@ -1,28 +1,8 @@
-import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
+import { authorizeScopedVaultContext } from "@jini-ai/core/contracts/site/vault-context";
 import type { SecretsVaultService } from "@jini-ai/core/contracts/site/secrets-credential-sets";
 import { VaultError, type VaultRepoPort, type VaultRecord, type VaultContext, type VaultMetaParser } from "@jini-ai/core/contracts/vault";
-import type { TargetDescription } from "./postgres-target.js";
-
-export interface SavedDatabaseDestination {
-  readonly connectionString: string;
-  readonly tokenHint?: CredentialTokenHint;
-  readonly description: TargetDescription;
-  readonly savedAt: string;
-}
-
-/** What `database_transfer_status` reports about the last run. Never row data, never the address. */
-export type DatabaseTransferRunSummary =
-  | { readonly copied: true; readonly snapshotAt: string; readonly tableCount: number; readonly rowCount: number }
-  | { readonly copied: false; readonly snapshotAt: string; readonly code: string; readonly message: string };
-
-export interface DatabaseDestinationStorePort {
-  /** @throws {DestinationUnreadableError} When a saved address exists but cannot be opened. */
-  get(workspaceId: string): Promise<SavedDatabaseDestination | null>;
-  /** Replaces any earlier destination for the workspace, and forgets its last run. */
-  save(workspaceId: string, destination: SavedDatabaseDestination): Promise<void>;
-  lastRun(workspaceId: string): Promise<DatabaseTransferRunSummary | null>;
-  recordRun(workspaceId: string, summary: DatabaseTransferRunSummary): Promise<void>;
-}
+import type { DatabaseDestinationStorePort, DatabaseTransferRunSummary, SavedDatabaseDestination } from "../tools/destination-port.js";
+export type { DatabaseDestinationStorePort, DatabaseTransferRunSummary, SavedDatabaseDestination } from "../tools/destination-port.js";
 
 /** A saved address that no longer opens: another site key, or a row moved between workspaces. */
 export class DestinationUnreadableError extends Error {
@@ -44,7 +24,11 @@ export async function authorizeDestinationVaultContext(
   { context, scope }: { readonly context: { readonly kind: string; readonly ownerKey: string; readonly principalId: string | null }; readonly scope: { readonly kind: string; readonly ownerKey: string } },
   _options = {}
 ): Promise<void> {
-  if (context.kind !== scope.kind || context.ownerKey !== scope.ownerKey || context.principalId !== null) throw new VaultError({ code: "context" });
+  // Preserve this entry's original kind/owner/principal contract; the injected vault owns other fields.
+  return authorizeScopedVaultContext({
+    context: { kind: context.kind, ownerKey: context.ownerKey, principalId: context.principalId },
+    scope: { kind: scope.kind, ownerKey: scope.ownerKey },
+  });
 }
 
 export class SealedDatabaseDestinationStore implements DatabaseDestinationStorePort {
@@ -64,7 +48,7 @@ export class SealedDatabaseDestinationStore implements DatabaseDestinationStoreP
       if (typeof opened.payload?.connectionString !== "string") throw new VaultError({ code: "invalid-record" });
       const meta = opened.summary.meta;
       // An address is not a token: even its length or suffix can expose connection details.
-      return { connectionString: opened.payload.connectionString, description: meta.description as unknown as TargetDescription,
+      return { connectionString: opened.payload.connectionString, description: meta.description as unknown as SavedDatabaseDestination["description"],
         savedAt: (meta.savedAt ?? opened.summary.createdAt) as string };
     } catch {
       throw new DestinationUnreadableError();
@@ -114,4 +98,3 @@ export class SealedDatabaseDestinationStore implements DatabaseDestinationStoreP
 function isSameDestination({ existing, original }: { existing: VaultRecord; original: VaultRecord }, _options = {}): boolean {
   return existing.id === original.id && JSON.stringify(existing.sealed) === JSON.stringify(original.sealed);
 }
-

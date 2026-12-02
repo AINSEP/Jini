@@ -9,7 +9,7 @@
  * body — up to the host's body ceiling — only to answer 401 afterwards, or by answering an anonymous
  * malformed post with a 400/413 that tells the caller how its body was judged.
  */
-import { jsonResponse, readJsonBody, statusForError } from '@jini-ai/core/contracts/server';
+import { jsonErrorResponse, readJsonBody } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, type DaemonRoute } from './route-table.js';
 import { readSurfacePrincipalId, surfaceReplyResponse, unauthenticatedReply } from './surface-callback-request.js';
@@ -44,7 +44,7 @@ export function principalFirstJsonPost(
       handler: async ({ request }) => {
         if (!readSurfacePrincipalId({ headers: request.headers, principalHeader })) return surfaceReplyResponse({ reply: unauthenticatedReply({ principalHeader }) });
         const body = await readJsonBody({ request }, { maxBytes: host.jsonBodyMaxBytes });
-        if (!body.ok) return jsonResponse({ status: statusForError({ error: body.error }), body: { error: body.error } });
+        if (!body.ok) return jsonErrorResponse({ error: body.error });
         return answer({ headers: request.headers, body: body.value, signal: request.signal });
       },
     },

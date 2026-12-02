@@ -1,4 +1,5 @@
-import type { RequestTrackingOutcome, TraceIds } from '@jini-ai/core/contracts/observability';
+import type { RequestTrackingOutcome } from '@jini-ai/core/contracts/observability';
+import type { TraceIds } from '@jini-ai/core/contracts/observability';
 // The signal vocabulary (trackers, ObservabilityPort, ErrorReport, ...) lives in @jini-ai/core/contracts/observability;
 // what stays here is diagnostics' own request-logging and span SPI.
 export interface RequestObservation extends RequestTrackingOutcome {

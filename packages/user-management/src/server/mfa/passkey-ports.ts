@@ -1,6 +1,6 @@
 import type { MfaScope, OwnerMfaDeps } from './ports.js';
-import type { PasskeyOptions } from '../../core/types.js';
-export type { PasskeyOptions } from '../../core/types.js';
+import type { PasskeyOptions } from '@jini-ai/core/contracts/site/user-management-react';
+export type { PasskeyOptions } from '@jini-ai/core/contracts/site/user-management-react';
 
 export type PasskeyCredential = MfaScope & {
   id: string; publicKey: string; counter: number; rpId: string;

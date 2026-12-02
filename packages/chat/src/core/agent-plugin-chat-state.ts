@@ -41,10 +41,3 @@ export function writeAgentPluginChatState(
   });
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(AGENT_PLUGIN_STATE_CHANGED, { detail: { conversationId, state: next } }));
 }
-/** Called only for the protocol's structured plugin event, before delivering it to the transcript. */
-export function captureAgentPluginUsage({ event }: { event: { kind: string; name?: string; data?: unknown } }, _options = {}): void {
-  if (event.kind !== 'ext' || event.name !== 'agent_plugins') return;
-  const usage = event.data as AgentPluginUsage;
-  if (typeof usage?.conversationId !== 'string' || !usage.state || !Array.isArray(usage.state.excluded)) return;
-  writeAgentPluginChatState({ conversationId: usage.conversationId, state: usage.state });
-}

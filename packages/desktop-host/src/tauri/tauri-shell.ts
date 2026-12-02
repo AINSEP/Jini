@@ -13,7 +13,7 @@ function notImplemented(method: string): never {
   throw new NotImplementedError({ message: `ShellPort.${method} is not implemented by the Tauri adapter — Tauri has no recent-documents API equivalent to Electron's app.getRecentDocuments() (see shell.ts's module doc)` });
 }
 
-export function createTauriShellPort(surfaces: TauriShellSurfaces): ShellPort {
+export function createTauriShellPort(surfaces: TauriShellSurfaces): ShellPort & Required<Pick<ShellPort, 'openExternal' | 'openPath'>> {
   return {
     openExternal: ({ url }) => surfaces.shell.openUrl({ url }),
     openPath: ({ path }) => surfaces.shell.openPath({ path }),

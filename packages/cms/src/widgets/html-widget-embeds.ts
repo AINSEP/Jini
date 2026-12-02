@@ -1,56 +1,17 @@
+import { lookupWidgetSlugIds } from "./widget-slug-lookup.js";
 import { widgetReport } from "./resolver-contracts.js";
 import { isNonArrayRecord } from "@jini-ai/core";
 import type { JsonObject, UUID } from "@jini-ai/core/primitives";
 import type { PageHtmlEmbedRef } from "./html/html-embeds.js";
 import { resolveWidgetType } from "./resolvers/index.js";
-import { WIDGET_CONTENT_TYPE } from "./types.js";
 import type { WidgetRenderIR, WidgetResolveContext, WidgetResolveResult } from "./types.js";
 import type { ResolveHtmlPageEmbedsDeps } from "./resolver-contracts.js";
 import { toRenderIr, resolveWidgetInstances } from "./widget-instance-resolution.js";
 
-/**
- * Resolves every DISTINCT `slug` among `refs` (id-less refs only — {@link resolveWidgetTypeEmbeds}
- * never consults `slug` when `id` is present, see that function's own doc) to its widget entry's real
- * id, via one {@link EntryRepoPort.findBySlug} call per distinct slug, run concurrently
- * (`Promise.all`) — mirrors `resolveMediaTypeEmbeds`'s own per-ref fan-out for a lookup this port has
- * no batch primitive for. A slug with no matching widget warns and is simply absent from the returned
- * map — {@link resolveWidgetTypeEmbeds} degrades that exactly like a nonexistent `id` (REQ-27/28's
- * never-throws, degrade-to-placeholder discipline, unchanged for this new lookup path).
- *
- * `entries_workspace_type_slug_unique` (`workspaceId, type, slug`) makes "more than one match"
- * structurally impossible — unlike the dormant `name` fallback's own design, which had to hedge
- * against ambiguity because nothing backed it with a real unique index. That is why this function has
- * no "zero or >1 matches -> placeholder" branch: zero is the only failure shape a `findBySlug` call
- * against a UNIQUE-constrained column can produce.
- *
- * @complexity O(s) over the distinct slugs present, one `findBySlug` call each, run concurrently.
- */
-async function resolveWidgetSlugsToIds(
-  slugRefs: readonly PageHtmlEmbedRef[],
-  deps: ResolveHtmlPageEmbedsDeps,
-  context: WidgetResolveContext
-): Promise<ReadonlyMap<string, UUID>> {
-  const distinctSlugs = new Set(slugRefs.map((ref) => ref.slug as string));
-  const idBySlug = new Map<string, UUID>();
-
-  await Promise.all(
-    Array.from(distinctSlugs).map(async (slug) => {
-      const entry = await deps.entryRepo.findBySlug({ workspaceId: context.workspaceId, type: WIDGET_CONTENT_TYPE, slug });
-      if (!entry) {
-        widgetReport({ context }).warn({ message: 'resolveHtmlPageEmbeds: unresolved "widget" reference — no widget with that slug' }, { meta: { workspaceId: context.workspaceId, slug } });
-        return;
-      }
-      idBySlug.set(slug, entry.id);
-    })
-  );
-
-  return idBySlug;
-}
-
 /** `data-embed-type="widget"` batches through the same {@link resolveWidgetInstances}
  * `resolvePageWidgets` uses — any widget type, any placement context; no widget-embed-specific
  * resolver logic exists or is needed beyond this thin adapter (plus, as of 2026-08-31, the `slug`
- * lookup {@link resolveWidgetSlugsToIds} performs). Behavior for an `id`-carrying ref is carried over
+ * lookup {@link lookupWidgetSlugIds} performs). Behavior for an `id`-carrying ref is carried over
  * unchanged from the pre-restructuring `resolveHtmlPageEmbeds` widget path.
  *
  * **`id` is authoritative when present; `slug` is consulted only for a ref with no `id` at all** —
@@ -63,7 +24,7 @@ async function resolveWidgetSlugsToIds(
  * `renderHtmlPageBody` looks results up using that same marker-authored key (`ref.id ?? ref.slug`);
  * see that function's own doc.
  *
- * @complexity O(r) over `refs`, plus {@link resolveWidgetSlugsToIds}'s own O(s) slug-lookup cost, plus
+ * @complexity O(r) over `refs`, plus {@link lookupWidgetSlugIds}'s own O(s) slug-lookup cost, plus
  * {@link resolveWidgetInstances}'s one batched query and at most one `resolveWidgetType` call per
  * distinct widget type present (REQ-24) — unchanged from before this function gained `slug` support.
  */
@@ -84,10 +45,9 @@ function collectWidgetIdsToLoad(
       ids.add(ref.id);
     } else if (ref.slug === null) {
       widgetReport({ context }).warn({ message: 'resolveHtmlPageEmbeds: unresolved "widget" reference — missing or invalid "id"/"slug" in data-embed-config' }, { meta: { workspaceId: context.workspaceId } });
-    } else {
-      // Slug-addressed references are added from the shared batched lookup below.
     }
   }
+  // Slug-addressed references are added from the shared batched lookup below.
   for (const id of idBySlug.values()) ids.add(id);
   return ids;
 }
@@ -121,7 +81,9 @@ export async function resolveWidgetTypeEmbeds(
   _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   const slugRefs = refs.filter((ref) => ref.id === null && ref.slug !== null);
-  const idBySlug = await resolveWidgetSlugsToIds(slugRefs, deps, context);
+  const idBySlug = await lookupWidgetSlugIds({ entryRepo: deps.entryRepo, workspaceId: context.workspaceId, slugs: slugRefs.map(ref => ref.slug as string) }, {
+    onMissing: slug => widgetReport({ context }).warn({ message: 'resolveHtmlPageEmbeds: unresolved "widget" reference — no widget with that slug' }, { meta: { workspaceId: context.workspaceId, slug } }),
+  });
   const ids = collectWidgetIdsToLoad(refs, idBySlug, context);
   const overrides = refs.flatMap(ref => {
     const content = ref.config?.content;
@@ -141,7 +103,7 @@ export async function resolveWidgetTypeEmbeds(
 
 /** A form slug/id is a synthetic contact-form instance, resolved through the widget pipeline. */
 export async function resolveFormTypeEmbeds(
-  { refs, _deps, context }: { refs: readonly PageHtmlEmbedRef[]; _deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
+  { refs, context }: { refs: readonly PageHtmlEmbedRef[]; context: WidgetResolveContext },
   _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   const keys = [...new Set(refs.map((ref) => ref.id ?? ref.slug).filter((key): key is string => key !== null))];

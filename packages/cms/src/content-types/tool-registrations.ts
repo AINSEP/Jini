@@ -26,16 +26,13 @@ import type { Clock, Result } from "@jini-ai/core/primitives";
  * expectations from the catalog itself — so a future tool wired here whose handler does NOT
  * self-enforce fails rather than silently inheriting the pass-through.
  *
- * `collections_content_type_list` is the exception: `listContentTypes` (`list.ts`) is a pure
- * pass-through read with no `authorize()` call of its own — exactly like the host app's `src/server/inbound/admin-http/routes/content-types/list.ts`,
- * which checks `admin.collections.read` in the route BEFORE calling it. Its handler
- * below does the identical explicit `requireToolPermission` check, in the route's place, the same
- * pattern `comments/tool-registrations.ts` uses for `comments_list_moderation_queue`.
+ * The listing handler checks `admin.collections.read` before calling the injected read port,
+ * matching the HTTP listing route's authorization order.
  */
 import type { AuthorizeFn, OutboxPort } from "@jini-ai/core/contracts/events";
 import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, decorateWithSchema, fromResult, indexCatalogById, requireInputRecord, requireNoInput, requireNumber, requireString } from "@jini-ai/core/registration-kit";
 import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { contentTypesAgentToolCatalog } from "./agent-tools.js";
 import { parseContentTypeFieldDefs } from "./field-defs.js";
 import { listContentTypes, type ContentTypeListPort } from "./list.js";
@@ -76,7 +73,7 @@ const UNWIRED_CONTENT_TYPES_TOOL_IDS: ReadonlySet<string> = new Set(["collection
  * `sideEffects` field. See `DerivedRiskByToolId` in the kit for why that independence matters.
  */
 export const contentTypesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
-  // -> listContentTypes (list.ts): one repo.listByWorkspace read, no write of any kind.
+  // -> repo.listByWorkspace: one read, no write of any kind.
   ["collections_content_type_list", "none"],
   // -> registerContentType (write-service.ts): repo.save + appendRevision in one tx.
   ["collections_content_type_define", MUTATES_DURABLE_STATE],

@@ -3,7 +3,7 @@ import { handleSlugRouteError, classifySlugFailure, postNotFoundPage, handlePost
 import { PostNotFoundError } from '../../../../../../posts/post.js';
 import { ListingBatchNotFoundError } from '../../../../../../listing/request-state.js';
 
-it('redirects before rendering a 404 or recording not-found and classifies listing failures first', async () => {
+it('redirects before rendering a 404 or recording not-found', async () => {
   const order: string[] = [];
   expect(await postNotFoundPage({
     fallbackHtml: 'fallback', redirect: async () => { order.push('redirect'); return true; },
@@ -13,6 +13,15 @@ it('redirects before rendering a 404 or recording not-found and classifies listi
     recordNotFound: () => { order.push('metric'); },
   })).toEqual({ kind: 'handled' });
   expect(order).toEqual(['redirect']);
+  const failures: string[] = [];
+  const paths = {
+    listing: () => { failures.push('listing'); }, missing: async () => { failures.push('missing'); },
+    report: () => {}, sendFault: () => { failures.push('fault'); },
+  };
+  await handleSlugRouteError({ ...paths, err: Object.create(ListingBatchNotFoundError.prototype) });
+  await handleSlugRouteError({ ...paths, err: Object.create(PostNotFoundError.prototype) });
+  await handleSlugRouteError({ ...paths, err: new Error('fault') });
+  expect(failures).toEqual(['listing', 'missing', 'fault']);
   expect(classifySlugFailure({ err: Object.create(ListingBatchNotFoundError.prototype) })).toBe('listing');
   expect(classifySlugFailure({ err: Object.create(PostNotFoundError.prototype) })).toBe('missing');
   expect(classifySlugFailure({ err: new Error('fault') })).toBe('fault');

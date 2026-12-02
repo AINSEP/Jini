@@ -1,32 +1,13 @@
 import { useEffect, useRef, type MouseEvent, type SyntheticEvent } from "react";
 
-/**
- * @file `EditMediaModal`'s native `<dialog>` lifecycle — the metadata edit form used to render as
- * a full-width `.card` pushing the grid down (`Media.tsx`'s own header comment has the history);
- * owner ask (2026-09-07): reach it from an eye icon on the card instead, as a modal. This hook owns
- * exactly the open/close/backdrop/Escape mechanics, same shape as the host's `features/pages/ThemePageDetailsModal.hooks.tsx`'s
- * `useThemePageDetailsModal` and `shell/components/AssistantDock/MessageOverflowModal.hooks.tsx` — copied rather than
- * imported, same reasoning those two give each other: a future media-specific tweak (e.g. warning
- * on unsaved changes before backdrop-dismiss) should never silently change an unrelated table's
- * modal, and vice versa.
- *
- * The dialog helpers (`openLightboxDialog`/`closeLightboxDialog`) are required args: the host binds
- * them at its call site from its `AdminKitValues`, the same kit seam `MessageOverflowModal.hooks.tsx`
- * reads — this hook never reaches into the kit itself.
- *
- * Only one instance is ever mounted — the host `Media.tsx`'s `MediaLibraryPanel` renders exactly one
- * `<EditMediaModal>`, toggling only its `item` prop as the selection changes (`editingId`/
- * `editingItem` in `use-media.hooks.ts`), the same "controlled, never conditionally unmounted"
- * shape `ConfirmDialog`/`MediaLightbox`/`ThemePageDetailsModal` all use. The actual form content
- * (`EditMediaPanel`) still gets a `key={item.id}` from its caller so switching the edit target
- * remounts it and reseeds its draft — this hook has no opinion on that; it only opens and closes
- * the `<dialog>` box around whatever is currently keyed inside it.
- */
+/** Shared admin-native dialog lifecycle. The historic media export name is retained because hosts
+ * import it directly. Theme details and overflow adapters bind their kit helpers here too;
+ * the lifecycle is content-neutral, while each caller owns its markup and dismiss policy. */
 /** Native `<dialog>` open/close helpers the host binds from its kit (`AdminKitValues`). */
-export type EditMediaDialogHelper = (dialog: HTMLDialogElement) => void;
+type EditMediaDialogHelper = (dialog: HTMLDialogElement) => void;
 
 /** Required args of {@link useEditMediaModal}. */
-export interface EditMediaModalArgs {
+interface EditMediaModalArgs {
   /** Whether the dialog should be showing (`editingItem !== null` at the call site). */
   open: boolean;
   /** Called on any dismiss path (Cancel, Save, backdrop click, Escape). */
@@ -38,9 +19,9 @@ export interface EditMediaModalArgs {
 }
 
 /** Reserved optional args of {@link useEditMediaModal}; none yet. */
-export type EditMediaModalOptional = Record<string, never>;
+type EditMediaModalOptional = Record<string, never>;
 
-export interface EditMediaModalController {
+interface EditMediaModalController {
   dialogRef: React.RefObject<HTMLDialogElement | null>;
   /** Fires on the dialog's native `cancel` event (Escape). Prevented and routed through `onClose`
    *  rather than left to the browser's own close — the lifecycle effect below is the single source

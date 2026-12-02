@@ -1,5 +1,5 @@
 import { ToolInputError } from "@jini-ai/core";
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -8,7 +8,7 @@ import { EntityNotLiveError } from "../../../core/entity-liveness.js";
 import type { AdminPageRecord, PageRoutePrincipal } from "./shared.js";
 
 /** The parsed request: the `:pageId` segment and the two body fields, still unjudged (see `parse`). */
-export interface PageUpdateHtmlInput { pageId: string; html: unknown; expectedVersion?: unknown }
+interface PageUpdateHtmlInput { pageId: string; html: unknown; expectedVersion?: unknown }
 
 /** The host's bespoke-HTML document store for one Page, as far as this route drives it. */
 export interface PageHtmlStore {
@@ -20,12 +20,12 @@ export interface PageHtmlStore {
 }
 
 /** The host's plugin-export runtime, as far as this route reads it: one HTML validation per save. */
-export interface PageHtmlValidatorPort {
+interface PageHtmlValidatorPort {
   validateHtml(required: { workspaceId: string; html: string }): Promise<unknown>;
 }
 
 /** A host error recognizer: true when `err` is the host's error of that kind. */
-export type PageHtmlErrorPredicate = (required: { err: unknown }) => boolean;
+type PageHtmlErrorPredicate = (required: { err: unknown }) => boolean;
 
 /** The deps this route reads. */
 export interface PageUpdateHtmlRouteDeps {
@@ -70,34 +70,12 @@ const STORE_ERROR_LADDER: readonly StoreErrorRung[] = [
   { matches: ({ err, deps }) => deps.isPageConcurrentEdit({ err }), status: 409, code: "CONCURRENT_EDIT" },
 ];
 
-/** Map a store-layer failure onto its HTTP refusal, or return to let the caller rethrow it. @complexity O(rungs). */
-function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRouteDeps }, _optional: Record<string, never> = {}): void {
+/** Map a store-layer failure onto its HTTP refusal, or rethrow it unchanged. @complexity O(rungs). */
+function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRouteDeps }, _optional: Record<string, never> = {}): never {
   const rung = STORE_ERROR_LADDER.find((candidate) => candidate.matches({ err, deps }));
-  if (!rung) return;
+  if (!rung) throw err;
   const code = rung.code === "own" ? (err as EntityNotLiveError).code : rung.code;
   rejectRoute({ status: rung.status, error: err instanceof Error ? err.message : String(err), code });
-}
-
-/**
- * Run the permission gate: the host's HTML-authoring permission on posts, naming no entity (the
- * hand-written route sent none). No authorizer is a wiring bug, so it fails closed.
- * @complexity O(1) plus the injected authorizer.
- */
-async function authorizeHtmlWrite({ authorize, permission }: { authorize: JsonRouteAuthorize | undefined; permission: string }, _optional: Record<string, never> = {}): Promise<void> {
-  if (!authorize) throw new Error("pages update-html admin route has no authorizer");
-  await authorize({ permission, entityType: "post" });
-}
-
-/** The authenticated principal's id, which attributes the store's `post_revisions` rows. @complexity O(1). */
-function pageActorId({ context }: { context: PageRoutePrincipal | undefined }, _optional: Record<string, never> = {}): string {
-  if (!context) throw new Error("pages update-html admin route has no authenticated principal");
-  return context.id;
-}
-
-/** Attach safe editor warnings without changing ordinary saves' response shape. @complexity O(1). */
-function withEmbedWarnings({ response, store }: { response: object; store: PageHtmlStore }, _optional: Record<string, never> = {}): object {
-  const warnings = store.embedWarnings?.() ?? [];
-  return warnings.length ? { ...response, warnings } : response;
 }
 
 /**
@@ -128,10 +106,11 @@ async function writePageHtml(
     // The row was deleted between the write and this read. Nothing was lost that the caller still
     // owns, but it must not be told the write succeeded against a live page.
     if (!updated) rejectRoute({ status: 404, error: `page '${input.pageId}' was not found`, code: "ENTRY_NOT_FOUND" });
-    return withEmbedWarnings({ response: deps.toAdminPageResponse({ post: updated }), store });
+    const response = deps.toAdminPageResponse({ post: updated });
+    const warnings = store.embedWarnings?.() ?? [];
+    return warnings.length ? { ...response, warnings } : response;
   } catch (err) {
-    rejectStoreError({ err, deps });
-    throw err;
+    return rejectStoreError({ err, deps });
   }
 }
 
@@ -183,9 +162,12 @@ export const pageUpdateHtmlRoute = defineJsonRoute<PageUpdateHtmlInput, object, 
     return ok({ value: { pageId: String(raw.params.pageId ?? ""), html: body.html, expectedVersion: body.expectedVersion } });
   },
   handle: async ({ input, deps, authorize, context }) => {
-    await authorizeHtmlWrite({ authorize, permission: deps.editHtmlPermission });
+    const permission = deps.editHtmlPermission;
+    if (!authorize) throw new Error("pages update-html admin route has no authorizer");
+    await authorize({ permission, entityType: "post" });
     if (typeof input.html !== "string") rejectRoute({ status: 400, error: "'html' must be a string", code: "VALIDATION_ERROR" });
-    const actorId = pageActorId({ context });
+    if (!context) throw new Error("pages update-html admin route has no authenticated principal");
+    const actorId = context.id;
     return ok({ value: await writePageHtml({ input, html: input.html, deps, actorId }) });
   },
 });

@@ -1,3 +1,4 @@
+import { AGENT_WRITE_CONFIRMATION_SETTINGS } from "../agent-write-denylist.js";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 import { InMemorySettingsRepo } from "../repo.memory.js";
@@ -72,7 +73,7 @@ test("an alias retargeted to another setting during the card makes the confirmat
   const alias = definition({ settingId: "alias", ...target, status: "alias", aliasOfNamespace: "core.instructions", aliasOfKey: "custom" });
   const f = fixture([alias, definition({ settingId: "first", ...protectedTarget }), definition({ settingId: "second", namespace: "core.instructions", key: "other" })], {
     confirmWrite: async () => { await f.settingsRepo.saveDefinition({ ...alias, aliasOfKey: "other" }); return true; },
-    extraConfirmationSettings: [{ namespace: "core.instructions", reason: "Instructions" }],
+    confirmationSettings: [...AGENT_WRITE_CONFIRMATION_SETTINGS, { namespace: "core.instructions", reason: "Instructions" }],
   });
   await assert.rejects(() => f.call("settings_set_value", { ...target, value: "x" }), { name: "ToolInputError", message: "settings_set_value: this setting changed while the confirmation card was open. Read it again and request a new confirmation. Nothing was changed by this call." });
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "first" }), []);

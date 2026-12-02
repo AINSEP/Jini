@@ -4,11 +4,11 @@ import type { MediaWirePort } from '@jini-ai/core/contracts/site/media-provider-
 import type { PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
 import { createXaiMediaContribution, XAI_MEDIA_PROVIDER_ID } from './media/index.js';
 import { xaiRoutes } from './routes.js';
-import { XAI_OAUTH_PROVIDER_CONFIG, xaiOAuthRedirectUri } from './preset.js';
+import { XAI_OAUTH_PROVIDER_CONFIG, XAI_OAUTH_REDIRECT_HOST, XAI_OAUTH_REDIRECT_PORT, XAI_OAUTH_REDIRECT_PATH } from './preset.js';
 
 /** Builds a stateless resource: the route builder and the preset. Opens no listener and reads no credential; every effect arrives through `xaiRoutes`' injected deps. */
 export function createXaiRoutesProvider(_required: Readonly<Record<string, unknown>>, _optional: Readonly<Record<string, unknown>> = {}) {
-  return { port: { routes: xaiRoutes, providerConfig: XAI_OAUTH_PROVIDER_CONFIG, redirectUri: xaiOAuthRedirectUri }, dispose: (_required: Record<string, never>, _optional: Record<string, never> = {}) => {} };
+  return { port: { routes: xaiRoutes, providerConfig: XAI_OAUTH_PROVIDER_CONFIG, redirectUri: () => `http://${XAI_OAUTH_REDIRECT_HOST}:${XAI_OAUTH_REDIRECT_PORT}${XAI_OAUTH_REDIRECT_PATH}` }, dispose: (_required: Record<string, never>, _optional: Record<string, never> = {}) => {} };
 }
 
 const WIRE_METHODS = [

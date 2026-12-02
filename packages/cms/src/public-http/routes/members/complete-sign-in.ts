@@ -1,5 +1,5 @@
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
-import { memberClientAddress, memberRequestLimitReply, memberStringBody, refuseMemberAuthError, type MemberAuthRefusalFor, type MemberRequestLimiter, type PublicMemberRawRoute } from "./shared.js";
+import { memberJsonResponse, memberClientAddress, memberRequestLimitReply, memberStringBody, refuseMemberAuthError, type MemberSignInResult, type MemberAuthRefusalFor, type MemberRequestLimiter, type PublicMemberRawRoute } from "./shared.js";
 
 /**
  * @file `POST /api/members/v1/workspaces/:workspaceId/sign-in/complete` — the PUBLIC
@@ -16,26 +16,18 @@ import { memberClientAddress, memberRequestLimitReply, memberStringBody, refuseM
  */
 
 /** One credential form: a link token, or a challenge id plus its emailed code. */
-export type MemberCompletionCredential = { token: string } | { challengeId: string; code: string };
-
-/** What the host's completion service answers: the raw session token (only ever sent in the cookie),
- *  the session's expiry, and the member row the host projects to its public DTO. */
-export interface MemberCompleteSignInResult {
-  readonly rawSessionToken: string;
-  readonly session: { readonly expiresAt: string };
-  readonly member: unknown;
-}
+type MemberCompletionCredential = { token: string } | { challengeId: string; code: string };
 
 /** The deps this route reads. Cookie name and attributes, analytics, the member DTO and error copy are the host's. */
 export interface MemberCompleteSignInRouteDeps {
   workspaceId: string;
   /** The shared per-IP completion attempt counter. */
   attemptLimiter: MemberRequestLimiter;
-  completeSignIn: (required: { workspaceId: string; userAgent: string | undefined; ip: string } & MemberCompletionCredential) => Promise<MemberCompleteSignInResult>;
+  completeSignIn: (required: { workspaceId: string; userAgent: string | undefined; ip: string } & MemberCompletionCredential) => Promise<MemberSignInResult>;
   /** The `Set-Cookie` value that sets the host's member session cookie for this token until `expiresAtIso`. */
   sessionCookie: (required: { rawToken: string; expiresAtIso: string }) => string;
   /** Host analytics: one session outcome after its authoritative owner committed. */
-  signedIn: (required: { result: MemberCompleteSignInResult }) => void;
+  signedIn: (required: { result: MemberSignInResult }) => void;
   /** The host's public member DTO of `result.member`. */
   toPublicMember: (required: { member: unknown }) => unknown;
   refusalFor: MemberAuthRefusalFor;
@@ -54,11 +46,6 @@ export function memberCompletionCredential({ body }: { body: unknown }, _optiona
   return null;
 }
 
-/** A JSON answer as Express's `res.json` wrote it: the same content type and serialized bytes. O(n) body. */
-function jsonResponse({ status, body, headers }: { status: number; body: unknown; headers: Readonly<Record<string, string>> }, _optional: Record<string, never> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { ...headers, "content-type": "application/json; charset=utf-8" } });
-}
-
 /** Complete a purpose-bound link/code challenge and set only the member session cookie. A raw answer, so the
  *  cookie is APPENDED after any `Set-Cookie` an earlier handler wrote, never replacing it. Buffered, because the
  *  hand-written route answered through `res.json` (Content-Length and the app's ETag, never a chunked body). O(1) I/O. */
@@ -73,11 +60,11 @@ export const memberCompleteSignInRoute: PublicMemberRawRoute<MemberCompleteSignI
     const clientAddress = memberClientAddress({ raw });
     try {
       const limited = await memberRequestLimitReply({ clientAddress, ipLimiter: deps.attemptLimiter });
-      if (limited) return jsonResponse({ status: limited.status, body: limited.body, headers: limited.headers });
+      if (limited) return memberJsonResponse({ status: limited.status, body: limited.body, headers: limited.headers });
       const result = await deps.completeSignIn({ workspaceId: deps.workspaceId, ...credential, userAgent: raw.facts?.userAgent, ip: clientAddress });
       const cookie = deps.sessionCookie({ rawToken: result.rawSessionToken, expiresAtIso: result.session.expiresAt });
       deps.signedIn({ result });
-      return jsonResponse({ status: 200, body: { member: deps.toPublicMember({ member: result.member }) }, headers: { "set-cookie": cookie } });
+      return memberJsonResponse({ status: 200, body: { member: deps.toPublicMember({ member: result.member }) }, headers: { "set-cookie": cookie } });
     } catch (error) {
       return refuseMemberAuthError({ error, refusalFor: deps.refusalFor });
     }

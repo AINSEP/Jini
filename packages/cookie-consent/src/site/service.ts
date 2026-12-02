@@ -7,12 +7,12 @@ import type { SiteConsentState, SiteConsentStore } from './revisions.js';
 import { SiteConsentConflict } from './revisions.js';
 import { consentConfigProblems, parseConsentConfig } from './validation.js';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
-import { CATEGORIES as CONSENT_CATEGORIES } from '../contract.js';
-import { DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS } from '../contracts/policy.js';
+import { consentCategoryRows, DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS } from '../contracts/policy.js';
 import { CONSENT_MAX_CSS_LENGTH } from '../render/css.js';
 import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULT_CSS, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMENTS, SITE_CONSENT_TEXT_LIMITS, withSiteConsentDefaultCss } from './config.js';
 import { consentDeclarationReadiness, type ConsentDeclarationEvidence } from './readiness.js';
 import { renderSiteConsentPreview } from './cookie-consent.js';
+import { invalidConsentCopy } from './copy-validation.js';
 
 const CONSENT_CSS_SELECTORS = ['#jini-consent', '.jini-consent', '.jini-consent-reopen'];
 
@@ -55,15 +55,13 @@ export interface ConsentServicePorts {
   reportConsentFailure(required: { message: string; error: unknown }, optional?: Record<string, never>): void;
 }
 
-/** Missing declaration collection is failed evidence, never an empty protected source list. */
+/** Missing declaration collection leaves readiness blocked. */
 async function declarationDiagnostics({ ports, path, html }: { ports: ConsentServicePorts; path: string; html: string }) {
   if (!ports.declarationEvidence) return {
-    declarations: [], warnings: [], truncated: false,
-    categories: CONSENT_CATEGORIES.map(id => ({ id, required: id === 'necessary', editable: false })),
+    declarations: [], warnings: [], truncated: false, categories: consentCategoryRows({}),
     problems: [{ code: 'DECLARATIONS_UNAVAILABLE', message: 'Script declarations could not be collected. Readiness cannot be established.' }],
   };
-  const evidence = await ports.declarationEvidence({ path });
-  return consentDeclarationReadiness({ html, ...evidence });
+  return consentDeclarationReadiness({ html, ...await ports.declarationEvidence({ path }) });
 }
 
 /** Unsaved input takes precedence over the draft, then the effective published/legacy policy.
@@ -72,22 +70,13 @@ function sampleConsentConfig({ state, proposed, bannerModeRefusal }: { state: Si
   return withSiteConsentDefaultCss({ config: parseConsentConfig({ value: proposed === undefined ? state.draft?.config ?? state.effective : proposed, bannerModeRefusal }) });
 }
 
-/** Readiness requires complete bounded page evidence; banner preview is independent. */
-function isCompleteConsentPage({ page }: { page: { ok: boolean; truncated: boolean } }, _options = {}): boolean {
-  return page.ok && !page.truncated;
-}
-
 /** The legacy ledger allowed empty or longer copy; editor reads must let the owner repair it.
  * Defaults replace only out-of-range text in a copy; published policies and writes stay strict.
  * @complexity O(n) text length across seven bounded legacy fields; no storage writes. */
 function legacyEditorConsentConfig({ config }: { config: ConsentConfig }, _options = {}): ConsentConfig {
   const normalized = { ...config };
-  const limits = { ...SITE_CONSENT_TEXT_LIMITS, policyVersion: 64 };
-  for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
-    const text = normalized[key];
-    if (typeof text !== 'string') continue;
-    const emptyAllowed = key === 'secondaryLinkLabel' && text.length === 0;
-    if (text.length > limits[key] || (!emptyAllowed && !text.trim())) normalized[key] = SITE_CONSENT_DEFAULTS[key];
+  for (const { field } of invalidConsentCopy({ config: normalized })) {
+    if (typeof normalized[field] === 'string') normalized[field] = SITE_CONSENT_DEFAULTS[field];
   }
   return normalized;
 }
@@ -112,16 +101,16 @@ function createConsentReader(ports: ConsentServicePorts) {
       editor: { defaults: { ...SITE_CONSENT_DEFAULTS, customCss: SITE_CONSENT_DEFAULT_CSS }, placements: [...SITE_CONSENT_PLACEMENTS], textLimits: { ...SITE_CONSENT_TEXT_LIMITS },
         maxCssLength: CONSENT_MAX_CSS_LENGTH, cssSelectors: [...CONSENT_CSS_SELECTORS],
         regionModes: ['opt-in', 'auto'], bannerModes: [...SITE_CONSENT_BANNER_MODES],
-        categories: CONSENT_CATEGORIES.map(id => ({ id, required: id === 'necessary', editable: false })),
+        categories: consentCategoryRows({}),
         rules: { gpc: 'always-enforced', preferenceMaxAgeMs: CONSENT_MAX_AGE_MS, staticReceipts: false } } };
   };
   return { authorize, read };
 }
 
-function createConsentReadiness(ports: ConsentServicePorts, read: ReturnType<typeof createConsentReader>['read'], problems: (input: { config: ConsentConfig }) => Promise<ConsentProblem[]>) {
+function createConsentReadiness({ ports, read, problems }: { ports: ConsentServicePorts; read: ReturnType<typeof createConsentReader>['read']; problems: (input: { config: ConsentConfig }) => Promise<ConsentProblem[]> }) {
   /** Readiness needs writable proof storage as well as a safe local page sample.
    * Storage errors expose no private paths; render failure/truncation also blocks readiness. */
-  const readiness = async ({ principalId, path = '/', config: proposed }: { principalId: string; path?: string | undefined; config?: unknown }, _optional = {}) => {
+  return async function readiness({ principalId, path = '/', config: proposed }: { principalId: string; path?: string | undefined; config?: unknown }, _optional = {}) {
     const state = await read({ principalId });
     const config = sampleConsentConfig({ state, proposed, bannerModeRefusal: ports.bannerModeRefusal });
     path = ports.consentPagePath({ path });
@@ -135,7 +124,8 @@ function createConsentReadiness(ports: ConsentServicePorts, read: ReturnType<typ
     const metadata = { receipts, enabled: state.effective.enabled, placement: config.placement, regionMode: config.regionMode, delivery: 'live', staticSupported: true, sampledPaths: [path], sampleOnly: true, blockingProblems };
     try {
       const page = await ports.renderPage({ path });
-      if (!isCompleteConsentPage({ page })) blockingProblems.push({ code: 'PAGE_UNAVAILABLE', message: 'The rendered page is unavailable or exceeds the 1 MB audit limit.' });
+      const completePage = page.ok && !page.truncated;
+      if (!completePage) blockingProblems.push({ code: 'PAGE_UNAVAILABLE', message: 'The rendered page is unavailable or exceeds the 1 MB audit limit.' });
       const dryRun = await declarationDiagnostics({ ports, path, html: page.html });
       blockingProblems.push(...dryRun.problems);
       return { ...metadata, ready: blockingProblems.length === 0, categories: dryRun.categories, declarations: dryRun.declarations, warnings: dryRun.warnings, truncated: dryRun.truncated || page.truncated,
@@ -143,22 +133,15 @@ function createConsentReadiness(ports: ConsentServicePorts, read: ReturnType<typ
     } catch (error) {
       ports.reportConsentFailure({ message: 'The page could not be rendered; readiness remains unavailable.', error });
       blockingProblems.push({ code: 'RENDER_FAILED', message: 'The page could not be rendered safely. Readiness cannot be established.' });
-      return { ...metadata, ready: false, categories: CONSENT_CATEGORIES.map(id => ({ id, required: id === 'necessary', editable: false })), declarations: [], warnings: [], truncated: false, limitations: ['Rendered evidence unavailable.'] };
+      return { ...metadata, ready: false, categories: consentCategoryRows({}), declarations: [], warnings: [], truncated: false, limitations: ['Rendered evidence unavailable.'] };
     }
   };
-  return { readiness };
 }
 
-function createConsentDeploymentCheck(ports: ConsentServicePorts, problems: (input: { config: ConsentConfig }) => Promise<ConsentProblem[]>) {
-  const staticDeploymentRefusal = async ({ config }: { config: ConsentConfig }, _options = {}) => {
-    const blockingProblems = await problems({ config });
-    // The cookie-consent banner works on a static host (choices kept in the browser, labelled so).
-    return blockingProblems.length ? ports.deploymentRefusal({ problems: blockingProblems }) : null;
-  };
-
+function createConsentDeploymentCheck({ ports, problems }: { ports: ConsentServicePorts; problems: (input: { config: ConsentConfig }) => Promise<ConsentProblem[]> }) {
   /** Static publication uses browser-local evidence, with the same policy and privacy checks.
    * Unknown configuration remains blocking; explicit OFF remains a readable rollback. */
-  const deploymentCheck = async ({ principalId, permission }: { principalId: string; permission: 'system.publish' | 'deployments.publish' }, _optional = {}) => {
+  return async function deploymentCheck({ principalId, permission }: { principalId: string; permission: 'system.publish' | 'deployments.publish' }, _optional = {}) {
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: ports.authorize }), principalId, workspaceId: ports.workspaceId, permission }, { entityType: 'site-publish' });
     try {
       await ports.ready;
@@ -171,13 +154,14 @@ function createConsentDeploymentCheck(ports: ConsentServicePorts, problems: (inp
       // Explicit OFF remains a rollback even when saved legacy copy exceeds today's editor limits.
       if (effective.enabled === false) return null;
       const config = parseConsentConfig({ value: effective, bannerModeRefusal: ports.bannerModeRefusal });
-      return await staticDeploymentRefusal({ config });
+      const blockingProblems = await problems({ config });
+      // Await the host refusal as well so asynchronous failures retain the blocking fallback.
+      return blockingProblems.length ? await ports.deploymentRefusal({ problems: blockingProblems }) : null;
     } catch (error) {
       ports.reportConsentFailure({ message: 'The consent policy could not be verified; deployment remains blocked.', error });
       return ports.deploymentRefusal({ problems: [{ code: 'CONSENT_UNAVAILABLE', message: 'The published consent policy could not be verified. Deployment was not started.' }] });
     }
   };
-  return { deploymentCheck };
 }
 
 
@@ -193,7 +177,7 @@ export function createSiteConsentService({ ports }: { ports: ConsentServicePorts
     if (config.enabled && config.privacyPolicyUrl && !found.some(problem => problem.field === 'privacyPolicyUrl') && !await ports.privacyPageExists({ url: config.privacyPolicyUrl })) found.push({ code: 'PRIVACY_PAGE_MISSING', field: 'privacyPolicyUrl', message: 'Publish the linked privacy page before enabling consent.' });
     return found;
   };
-  const { readiness } = createConsentReadiness(ports, read, problems);
+  const readiness = createConsentReadiness({ ports, read, problems });
   /** A separate scriptless banner preview; no page content is parsed or represented as protected. */
   const preview = async ({ principalId, path = '/', config: proposed }: { principalId: string; path?: string; config?: unknown }, _optional = {}) => {
     const state = await read({ principalId });
@@ -226,7 +210,7 @@ export function createSiteConsentService({ ports }: { ports: ConsentServicePorts
     catch (error) { ports.reportConsentFailure({ message: 'Cookie preferences were published, but the public preview could not refresh. A later request will try again.', error }); }
     return { published: true, revisionId: draftId };
   };
-  const { deploymentCheck } = createConsentDeploymentCheck(ports, problems);
+  const deploymentCheck = createConsentDeploymentCheck({ ports, problems });
   return { read, readiness, preview, saveDraft, publish, deploymentCheck };
 }
 export type SiteConsentService = ReturnType<typeof createSiteConsentService>;

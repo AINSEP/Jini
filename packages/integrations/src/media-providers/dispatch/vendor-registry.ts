@@ -5,7 +5,7 @@ export { VendorAdapterRegistry } from './vendor-registry-core.js';
 import { registerBuiltinVendorAdapters } from './builtin-vendors.js';
 
 /** Creates a fresh, empty registry for host-owned registrations. */
-export function createVendorAdapterRegistry(): VendorAdapterRegistry {
+export function createVendorAdapterRegistry(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): VendorAdapterRegistry {
   return new VendorAdapterRegistry();
 }
 

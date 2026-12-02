@@ -2,7 +2,6 @@ import { useCallback } from "react";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
 
 import type { usePageEditorPreview } from "./page-editor-preview.hooks.js";
-import type { usePageEditorPreviewSubmit } from "./page-editor-preview.hooks.js";
 import type { usePageEditorFlush } from "./page-editor-workspace.hooks.js";
 export function usePageEditorRecovery(input: ReturnType<typeof usePageEditorPreview>, _optional = {}) {
   const { routeSlug, deps, navigate, t, locale, readPage, page, setError, title, slug, status, templateChoice, savedTemplateChoice, html, savedHtml, view, interactiveEditorRef, saving, saveSettlement, autosave, flushInteractiveSafely, applyExternalPage, dirty } = input;
@@ -60,7 +59,7 @@ export function usePageEditorRecovery(input: ReturnType<typeof usePageEditorPrev
   return { ...input, externalRefresh, confirmLeave, onBackLinkClick };
 }
 
-export function usePageEditorRestore(input: ReturnType<typeof usePageEditorPreviewSubmit>, _optional = {}) {
+export function usePageEditorRestore(input: ReturnType<typeof usePageEditorRecovery>, _optional = {}) {
   const { deps, t, locale, setError, setTitle, setSlug, setHtml, autosave, setDraftHtml, setContentRevision } = input;
   const { prettifyHtml } = deps;
 

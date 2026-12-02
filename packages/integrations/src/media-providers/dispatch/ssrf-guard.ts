@@ -42,7 +42,7 @@ import { promises as dnsPromises } from 'node:dns';
 import { isIpLiteralHostname } from '@jini-ai/core';
 import { trimCharsEnd } from '@jini-ai/core/primitives';
 import { defaultMediaOutboundMessages, fetchMediaOutbound, requireMediaGuardedFetch, requireMediaHttpClient } from './outbound.js';
-import type { MediaOutboundOptions } from './outbound.js';
+import type { MediaOutboundOptions, MediaOutboundRequestInit } from './outbound.js';
 
 export interface DnsLookupAddress {
   readonly address: string;
@@ -149,7 +149,7 @@ export async function assertExternalAssetUrl({ rawUrl }: { rawUrl: string }, { l
  * @throws URL/policy refusals, a missing client, and DNS/transport failures before unsafe I/O.
  * @complexity O(a + b) for a DNS answers and b bounded decoded asset bytes.
  */
-export async function assertAndFetchExternalAsset({ url }: { url: string }, { init = {}, lookup: _lookup, ...outbound }: MediaOutboundOptions & { init?: RequestInit | undefined; lookup?: DnsLookupFn | undefined } = {}): Promise<Response> {
+export async function assertAndFetchExternalAsset({ url }: { url: string }, { init = {}, lookup: _lookup, ...outbound }: MediaOutboundOptions & { init?: MediaOutboundRequestInit | undefined; lookup?: DnsLookupFn | undefined } = {}): Promise<Response> {
   // Preserve the early URL diagnostic. DNS vetting belongs to the client that pins the socket,
   // not an independent lookup followed by a fetch that resolves the hostname a second time.
   if (outbound.allowPrivateNetwork !== true && outbound.httpClient === undefined) {

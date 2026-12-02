@@ -1,5 +1,6 @@
+import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { expect, it } from "vitest";
-import { createObservabilityApi, type ObservabilityAdminRequest } from "../api/observability-api.js";
+import { createObservabilityApi } from "../api/observability-api.js";
 
 function setup() {
   const prefix = "/workspaces/ops-ws/system";
@@ -12,7 +13,7 @@ function setup() {
       entries: [], matched: 3, buffered: 12, truncated: true, capturing: true,
     }],
   ]);
-  const request: ObservabilityAdminRequest = async <T>({ path }: { path: string }, options?: { init?: RequestInit }) => {
+  const request: AdminRequestFn = async <T>({ path }: { path: string }, options?: { init?: RequestInit }) => {
     const key = `${options?.init?.method ?? "GET"} ${path}`;
     if (!responses.has(key) || options?.init?.body !== undefined) throw new Error(`Unexpected request: ${key}`);
     return responses.get(key) as T;

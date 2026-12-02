@@ -6,7 +6,7 @@ export function resolveCodexLaunch(
   { selectedPath, childPathPrepend }: { selectedPath: string; childPathPrepend: string[] },
   _optional: Record<string, never> = {},
 ): Pick<AgentLaunchResolution, 'launchPath' | 'launchKind' | 'childPathPrepend' | 'diagnostic'> {
-  const native = tryResolveCodexNativeBinary(selectedPath);
+  const native = tryResolveCodexNativeBinary({ wrapperPath: selectedPath });
   return {
     launchPath: native.path ?? selectedPath,
     launchKind: native.path ? 'codex-native' : 'selected',
@@ -15,17 +15,18 @@ export function resolveCodexLaunch(
   };
 }
 
-function tryResolveCodexNativeBinary(wrapperPath: string): {
+function tryResolveCodexNativeBinary({ wrapperPath }: { wrapperPath: string }): {
   path: string | null;
   childPathPrepend: string[];
   diagnostic: string | null;
 } {
-  const packageSuffix = codexNativePackageSuffix();
-  const targetTriple = codexNativeTargetTriple();
+  const packageSuffix = `${process.platform}-${process.arch}`;
+  // Unmapped platform/arch pairs use the npm package suffix itself.
+  const targetTriple = CODEX_NATIVE_TARGET_TRIPLES.get(packageSuffix) ?? packageSuffix;
   for (const root of codexSearchRoots(wrapperPath)) {
-    for (const candidate of codexNativeCandidates(root, packageSuffix, targetTriple)) {
+    for (const candidate of codexNativeCandidates({ root, packageSuffix, targetTriple })) {
       if (isExecutableFile(candidate.path)) {
-        return { path: candidate.path, childPathPrepend: existingDirectories(candidate.childPathPrepend), diagnostic: null };
+        return { path: candidate.path, childPathPrepend: existingDirectory({ dir: candidate.vendorPathDir }), diagnostic: null };
       }
     }
   }
@@ -52,10 +53,8 @@ function codexSearchRoots(wrapperPath: string): string[] {
 }
 
 function codexNativeCandidates(
-  root: string,
-  packageSuffix: string,
-  targetTriple: string,
-): Array<{ path: string; childPathPrepend: string[] }> {
+  { root, packageSuffix, targetTriple }: { root: string; packageSuffix: string; targetTriple: string },
+): Array<{ path: string; vendorPathDir: string }> {
   const scoped = path.join(root, 'node_modules', '@openai');
   const packageDirs = [path.join(scoped, `codex-${packageSuffix}`)];
   try {
@@ -67,21 +66,16 @@ function codexNativeCandidates(
   }
   return [...new Set(packageDirs)].flatMap((dir) => {
     const vendorPathDir = path.join(dir, 'vendor', targetTriple, 'path');
-    const childPathPrepend = [vendorPathDir];
     return [
-      { path: path.join(dir, 'vendor', targetTriple, 'codex', 'codex'), childPathPrepend },
-      { path: path.join(dir, 'vendor', targetTriple, 'codex', 'codex.exe'), childPathPrepend },
-      { path: path.join(dir, 'codex'), childPathPrepend },
-      { path: path.join(dir, 'bin', 'codex'), childPathPrepend },
-      { path: path.join(dir, 'vendor', 'codex'), childPathPrepend },
-      { path: path.join(dir, 'codex.exe'), childPathPrepend },
-      { path: path.join(dir, 'bin', 'codex.exe'), childPathPrepend },
+      { path: path.join(dir, 'vendor', targetTriple, 'codex', 'codex'), vendorPathDir },
+      { path: path.join(dir, 'vendor', targetTriple, 'codex', 'codex.exe'), vendorPathDir },
+      { path: path.join(dir, 'codex'), vendorPathDir },
+      { path: path.join(dir, 'bin', 'codex'), vendorPathDir },
+      { path: path.join(dir, 'vendor', 'codex'), vendorPathDir },
+      { path: path.join(dir, 'codex.exe'), vendorPathDir },
+      { path: path.join(dir, 'bin', 'codex.exe'), vendorPathDir },
     ];
   });
-}
-
-function codexNativePackageSuffix(): string {
-  return `${process.platform}-${process.arch}`;
 }
 
 const CODEX_NATIVE_TARGET_TRIPLES: ReadonlyMap<string, string> = new Map([
@@ -92,12 +86,6 @@ const CODEX_NATIVE_TARGET_TRIPLES: ReadonlyMap<string, string> = new Map([
   ['win32-arm64', 'aarch64-pc-windows-msvc'],
   ['win32-x64', 'x86_64-pc-windows-msvc'],
 ]);
-
-// Unmapped platform/arch pairs fall back to the npm package suffix itself.
-function codexNativeTargetTriple(): string {
-  const suffix = codexNativePackageSuffix();
-  return CODEX_NATIVE_TARGET_TRIPLES.get(suffix) ?? suffix;
-}
 
 function looksLikeCodexNodeWrapper(filePath: string): boolean {
   // Read only the first 64KB rather than slurping the whole file: the
@@ -144,14 +132,12 @@ function safeRealpath(filePath: string): string | null {
   }
 }
 
-function existingDirectories(dirs: string[]): string[] {
-  return dirs.filter((dir) => {
-    try {
-      return statSync(dir).isDirectory();
-    } catch {
-      return false;
-    }
-  });
+function existingDirectory({ dir }: { dir: string }): string[] {
+  try {
+    return statSync(dir).isDirectory() ? [dir] : [];
+  } catch {
+    return [];
+  }
 }
 
 function isExecutableFile(filePath: string): boolean {

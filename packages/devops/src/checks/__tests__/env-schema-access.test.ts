@@ -54,6 +54,7 @@ describe('HW13: a process entry reads only the environment names declared for it
     expect(dynamic).toMatchObject([{ rule: 'HW13-env-undeclared-entry', line: 1, fingerprint: fingerprint('dynamic-key') }]);
     expect(findings('const { PORT, ...rest } = process.env;', { declaredEnvNames: names })).toEqual([['HW13-env-undeclared-entry', 1]]);
     expect(findings('const key = "PORT"; const { [key]: port } = process.env;', { declaredEnvNames: names })).toEqual([['HW13-env-undeclared-entry', 1]]);
+    expect(findings('export function start() { return run({ env: process.env }); }', { declaredEnvNames: names })).toEqual([]);
     // The checked accessor is the one way to read a computed key from the injected map.
     expect(findings('export function read(name) { return readDeclaredEnvKey({ env: process.env, declaredNames, key: name }); }', { declaredEnvNames: names })).toEqual([]);
 

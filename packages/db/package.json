@@ -52,7 +52,6 @@
       "./core": "node",
       "./sqlite": "node",
       "./pglite": "node",
-      "./postgres": "node",
       "./kernel": "node",
       "./kernel/sqlite": "node",
       "./kernel/pglite": "node",
@@ -64,6 +63,7 @@
       "./tools": "node",
       "./kernel/store-copy": "node",
       "./recovery/*": "node",
+      "./recovery/tool-registrations": "node",
       "./recovery": "node",
       "./owner-store": "node",
       "./secrets-vault": "node",
@@ -77,7 +77,8 @@
       "./site/repo.memory": "node",
       "./transfer/confirmation-ui": "node",
       "./transfer/destination-store": "node",
-      "./site/tool-registrations": "node"
+      "./site/tool-registrations": "node",
+      "./postgres": "node"
     }
   },
   "type": "module",
@@ -102,11 +103,6 @@
       "types": "./dist/pglite/index.d.ts",
       "import": "./dist/pglite/index.js",
       "default": "./dist/pglite/index.js"
-    },
-    "./postgres": {
-      "types": "./dist/postgres/index.d.ts",
-      "import": "./dist/postgres/index.js",
-      "default": "./dist/postgres/index.js"
     },
     "./kernel": {
       "types": "./dist/kernel/index.d.ts",
@@ -154,6 +150,11 @@
       "import": "./dist/kernel/store-copy.js",
       "default": "./dist/kernel/store-copy.js"
     },
+    "./recovery/tool-registrations": {
+      "types": "./dist/recovery/tool-registrations.d.ts",
+      "import": "./dist/recovery/tool-registrations.js",
+      "default": "./dist/recovery/tool-registrations.js"
+    },
     "./recovery/*": {
       "types": "./dist/recovery/*.d.ts",
       "import": "./dist/recovery/*.js",
@@ -170,14 +171,14 @@
       "default": "./dist/owner-store/index.js"
     },
     "./secrets-vault": {
-      "types": "./dist/secrets-vault/index.d.ts",
-      "import": "./dist/secrets-vault/index.js",
-      "default": "./dist/secrets-vault/index.js"
+      "types": "./dist/secrets-vault/repo.sql.d.ts",
+      "import": "./dist/secrets-vault/repo.sql.js",
+      "default": "./dist/secrets-vault/repo.sql.js"
     },
     "./settings": {
-      "types": "./dist/settings/index.d.ts",
-      "import": "./dist/settings/index.js",
-      "default": "./dist/settings/index.js"
+      "types": "./dist/settings/repo.sql.d.ts",
+      "import": "./dist/settings/repo.sql.js",
+      "default": "./dist/settings/repo.sql.js"
     },
     "./events": {
       "types": "./dist/events/index.d.ts",
@@ -223,6 +224,11 @@
       "types": "./dist/react/recovery/Recovery.d.ts",
       "import": "./dist/react/recovery/Recovery.js",
       "default": "./dist/react/recovery/Recovery.js"
+    },
+    "./postgres": {
+      "types": "./dist/core/pg-types.d.ts",
+      "import": "./dist/core/pg-types.js",
+      "default": "./dist/core/pg-types.js"
     }
   },
   "typesVersions": {
@@ -235,9 +241,6 @@
       ],
       "pglite": [
         "./dist/pglite/index.d.ts"
-      ],
-      "postgres": [
-        "./dist/postgres/index.d.ts"
       ],
       "kernel": [
         "./dist/kernel/index.d.ts"
@@ -269,6 +272,9 @@
       "kernel/store-copy": [
         "./dist/kernel/store-copy.d.ts"
       ],
+      "recovery/tool-registrations": [
+        "./dist/recovery/tool-registrations.d.ts"
+      ],
       "recovery/*": [
         "./dist/recovery/*.d.ts"
       ],
@@ -279,10 +285,10 @@
         "./dist/owner-store/index.d.ts"
       ],
       "secrets-vault": [
-        "./dist/secrets-vault/index.d.ts"
+        "./dist/secrets-vault/repo.sql.d.ts"
       ],
       "settings": [
-        "./dist/settings/index.d.ts"
+        "./dist/settings/repo.sql.d.ts"
       ],
       "events": [
         "./dist/events/index.d.ts"
@@ -313,6 +319,9 @@
       ],
       "transfer/destination-store": [
         "./dist/transfer/destination-store.d.ts"
+      ],
+      "postgres": [
+        "./dist/core/pg-types.d.ts"
       ]
     }
   },

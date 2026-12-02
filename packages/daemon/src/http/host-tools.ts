@@ -17,6 +17,7 @@
  * directly, so every platform/found/missing branch is exercisable from a
  * single-OS test runner without touching the real filesystem.
  */
+import { isNonArrayRecord, withoutUndefined } from '@jini-ai/core/records';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { access as fsAccess, constants as fsConstants } from 'node:fs/promises';
 import { createCommandInvocation } from '@jini-ai/platform/command';
@@ -25,7 +26,7 @@ import { defineJsonRoute, validationError, err, ok, type Result, type RouteInput
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { denyAllWorkspaceRoots, type WorkspaceRootResolver } from './workspace-root.js';
-import { isRecord, readOptionalNonEmptyString, resolveResourceRoot, withoutUndefined } from './resource-request.js';
+import { readOptionalNonEmptyString, resolveResourceRoot } from './resource-request.js';
 
 export type RealPlatform = 'darwin' | 'win32' | 'linux';
 export type Platform = RealPlatform | 'unknown';
@@ -68,16 +69,7 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
 
 /** Maps Node's `process.platform` to this module's tri-state `Platform`; anything else (aix, freebsd, sunos, ...) is `'unknown'`. */
 export function currentPlatform(_required: Record<string, never>, { nodePlatform = process.platform }: { readonly nodePlatform?: NodeJS.Platform | undefined } = {}): Platform {
-  switch (nodePlatform) {
-    case 'darwin':
-      return 'darwin';
-    case 'win32':
-      return 'win32';
-    case 'linux':
-      return 'linux';
-    default:
-      return 'unknown';
-  }
+  return nodePlatform === 'darwin' || nodePlatform === 'win32' || nodePlatform === 'linux' ? nodePlatform : 'unknown';
 }
 
 export function applicableForPlatform({ entry, platform }: { readonly entry: CatalogueEntry; readonly platform: Platform }, _optional: Record<string, never> = {}): boolean {
@@ -199,7 +191,7 @@ async function resolveViaCommand({ entry, probeEnv }: { readonly entry: Catalogu
   const resolved = await probeCommandOnPath({ command: entry.command, probeEnv });
   if (!resolved) return null;
   const commandArgs = entry.commandArgs ?? (({ workingDir }: { workingDir: string }) => [workingDir]);
-  return { available: true, resolvedPath: resolved, launch: { command: resolved, argsForDir: ({ workingDir }) => commandArgs({ workingDir }) } };
+  return { available: true, resolvedPath: resolved, launch: { command: resolved, argsForDir: commandArgs } };
 }
 
 /**
@@ -325,20 +317,20 @@ export async function listAvailableEditors(_required: Record<string, never>, { p
 /** `GET /api/editors` — lists the host-tool catalogue applicable to this platform with live availability. */
 export const hostEditorsRoute = defineJsonRoute<void, HostEditorsResponse, Record<string, never>>({ method: 'get', path: '/api/editors', parse: () => ok({ value: undefined }), handle: async () => ok({ value: await listAvailableEditors({}) }) });
 
-export interface OpenResourceInEditorRequest {
+interface OpenResourceInEditorRequest {
   readonly resourceRef: string;
   readonly editorId: string;
   readonly detail?: string;
 }
 
-export interface OpenResourceInEditorResponse {
+interface OpenResourceInEditorResponse {
   readonly ok: true;
   readonly editorId: string;
   readonly path: string;
 }
 
 /** Everything `POST /api/resources/:resourceRef/open-in` needs from the host. */
-export interface HostToolsOpenInDeps {
+interface HostToolsOpenInDeps {
   /** Resolves a resource reference to a filesystem working directory. Defaults to {@link denyAllWorkspaceRoots} — a host that never wires a real resolver gets a 404 on every call, never a guessed path (see `workspace-root.ts`). */
   readonly resolveRoot?: WorkspaceRootResolver;
   readonly probeEnv?: HostToolProbeEnv;
@@ -350,14 +342,15 @@ function parseOpenResourceInEditor(input: RouteInputContext): Result<OpenResourc
   if (typeof resourceRef !== 'string' || resourceRef.length === 0) {
     return err({ error: validationError({ message: 'resourceRef must be a non-empty path parameter' }) });
   }
-  if (!isRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const editorId = (input.body as Record<string, unknown>).editorId;
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const editorId = bodyRecord.value.editorId;
   if (typeof editorId !== 'string' || editorId.length === 0) {
     return err({ error: validationError({ message: 'editorId is required' }, { issues: [{ path: 'editorId', message: 'required non-empty string' }] }) });
   }
-  const detail = readOptionalNonEmptyString({ body: input.body as Record<string, unknown>, field: 'detail' });
+  const detail = readOptionalNonEmptyString({ body: bodyRecord.value, field: 'detail' });
   if (!detail.ok) return detail;
-  return ok({ value: { resourceRef, editorId, ...withoutUndefined({ detail: detail.value }) } });
+  return ok({ value: { resourceRef, editorId, ...withoutUndefined({ source: { detail: detail.value } }) } });
 }
 
 /** Looks `editorId` up in {@link CATALOGUE} and checks it applies to `platform`; both refusals are `BAD_REQUEST`. */

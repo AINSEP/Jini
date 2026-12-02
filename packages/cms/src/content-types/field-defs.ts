@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
 /**
  * @file The single untrusted-input boundary for a content type's `fields` payload — used by BOTH
  * callers that accept one from outside the process: the admin HTTP routes
@@ -74,10 +75,6 @@ function describeType(value: unknown): string {
   return `${/^[aeiou]/.test(type) ? "an" : "a"} ${type}`;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Validates an untrusted value against the `ContentTypeFieldDef[]` contract, returning either the
  * verified array or the first structural violation found.
@@ -115,7 +112,7 @@ export function parseContentTypeFieldDefs(requiredArgs: { value: unknown }, opti
 
   const parsed: ContentTypeFieldDef[] = [];
   for (const [index, element] of value.entries()) {
-    const one = parseOneFieldDef(element, `fields[${index}]`);
+    const one = parseOneFieldDef({ element, at: `fields[${index}]` });
     if (!one.ok) return one;
     parsed.push(one.value);
   }
@@ -131,12 +128,14 @@ export function parseContentTypeFieldDefs(requiredArgs: { value: unknown }, opti
  *
  * @complexity O(k) with k = 4 fixed keys.
  */
-function parseOneFieldDef(element: unknown, at: string): Result<ContentTypeFieldDef, Error> {
-  if (!isPlainObject(element)) {
+function parseOneFieldDef({ element, at }: { element: unknown; at: string }): Result<ContentTypeFieldDef, Error> {
+  const candidate = { value: element };
+  if (!isNonArrayRecord(candidate)) {
     return { ok: false, error: new InvalidFieldShapeError({ path: at, expected: "an object", received: describeType(element) }) };
   }
 
-  const unrecognized = Object.keys(element).find((key) => !(FIELD_DEF_KEYS as readonly string[]).includes(key));
+  const field = candidate.value;
+  const unrecognized = Object.keys(field).find((key) => !(FIELD_DEF_KEYS as readonly string[]).includes(key));
   if (unrecognized !== undefined) {
     return {
       ok: false,
@@ -146,22 +145,22 @@ function parseOneFieldDef(element: unknown, at: string): Result<ContentTypeField
 
   // `name` is checked for string-ness only — its grammar belongs to guard 3. Checking it here is
   // what stops that guard from receiving a non-string and throwing inside `RegExp.test`.
-  if (typeof element.name !== "string") {
-    return { ok: false, error: new InvalidFieldShapeError({ path: `${at}.name`, expected: "a string", received: describeType(element.name) }) };
+  if (typeof field.name !== "string") {
+    return { ok: false, error: new InvalidFieldShapeError({ path: `${at}.name`, expected: "a string", received: describeType(field.name) }) };
   }
-  if (typeof element.required !== "boolean") {
-    return { ok: false, error: new InvalidFieldShapeError({ path: `${at}.required`, expected: "a boolean", received: describeType(element.required) }) };
+  if (typeof field.required !== "boolean") {
+    return { ok: false, error: new InvalidFieldShapeError({ path: `${at}.required`, expected: "a boolean", received: describeType(field.required) }) };
   }
-  if (typeof element.queryable !== "boolean") {
-    return { ok: false, error: new InvalidFieldShapeError({ path: `${at}.queryable`, expected: "a boolean", received: describeType(element.queryable) }) };
+  if (typeof field.queryable !== "boolean") {
+    return { ok: false, error: new InvalidFieldShapeError({ path: `${at}.queryable`, expected: "a boolean", received: describeType(field.queryable) }) };
   }
-  if (typeof element.kind !== "string") {
-    return { ok: false, error: new InvalidFieldShapeError({ path: `${at}.kind`, expected: "a string", received: describeType(element.kind) }) };
+  if (typeof field.kind !== "string") {
+    return { ok: false, error: new InvalidFieldShapeError({ path: `${at}.kind`, expected: "a string", received: describeType(field.kind) }) };
   }
-  const kind = { value: element.kind };
+  const kind = { value: field.kind };
   if (!isContentTypeFieldKind(kind)) {
-    return { ok: false, error: new InvalidFieldKindError({ message: `field '${element.name}' has kind '${element.kind}', not one of the closed field-kind enum` }) };
+    return { ok: false, error: new InvalidFieldKindError({ message: `field '${field.name}' has kind '${field.kind}', not one of the closed field-kind enum` }) };
   }
 
-  return { ok: true, value: { name: element.name, kind: kind.value, required: element.required, queryable: element.queryable } };
+  return { ok: true, value: { name: field.name, kind: kind.value, required: field.required, queryable: field.queryable } };
 }

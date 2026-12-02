@@ -5,7 +5,6 @@ describe('media-providers tab barrel', () => {
   it('exports the rules functions', () => {
     expect(typeof MediaProvidersBarrel.hasAnyConfiguredProvider).toBe('function');
     expect(typeof MediaProvidersBarrel.hasRecoverableFields).toBe('function');
-    expect(typeof MediaProvidersBarrel.isEntryEmpty).toBe('function');
     expect(typeof MediaProvidersBarrel.isEntryPresent).toBe('function');
     expect(typeof MediaProvidersBarrel.isMarkerOnlyEntry).toBe('function');
     expect(typeof MediaProvidersBarrel.maskedKeyLabel).toBe('function');

@@ -281,10 +281,8 @@ export const contributeMediaPublish = (required: { createRepoPublishHandler: typ
     undo: {
       // An update restores the prior record verbatim; a create removes its row. The blob row and bytes
       // stay: they are append-only and content-addressed, and an orphan is reclaimable by GC.
-      restore: ({ ctx: { ports, deps }, prior }, _optional = {}) => restoreImportedMedia({ deps: { createHash: ports.createHash, mediaRepo: ports.repo,
-        assetBlobRepo: ports.assetBlobRepo, blobStore: ports.blobStore, ...ports.createBlobWriteBindings({ blobStore: ports.blobStore, bytesMatchSha256: ports.sha256.bytesMatchSha256 }), idGen: deps.idGen,
-        clock: { nowIso: () => clockNowIso({ clock: deps.clock }) }, sha256: ports.sha256,
-        outwardErrorMessage: ({ error }) => error.message }, prior }),
+      restore: ({ ctx: { ports, deps }, prior }, _optional = {}) => restoreImportedMedia({
+        deps: { mediaRepo: ports.repo, assetBlobRepo: ports.assetBlobRepo, idGen: deps.idGen }, prior }),
       remove: ({ ports, workspaceId, id }) => ports.repo.remove({ workspaceId, id }),
       summary: async ({ ports, workspaceId, id, state }) => {
         const sha256 = (state as unknown as MediaRecord).source?.sha256 ?? "";
@@ -303,15 +301,29 @@ export const contributeMediaPublish = (required: { createRepoPublishHandler: typ
     }),
   });
 
-export function bindMediaPublishContributor(required: Pick<MediaPorts, "sha256" | "createHash" | "createBlobWriteBindings" | "uploadCaps"> & Parameters<typeof contributeMediaPublish>[0], _optional: Record<string, never> = {}) {
+/** Dependencies chosen by the host, kept separate from each publish operation's media ports. */
+export type MediaPublishBindings = Pick<MediaPorts, "sha256" | "createHash" | "createBlobWriteBindings" | "uploadCaps">
+  & Parameters<typeof contributeMediaPublish>[0];
+
+/**
+ * Build a contributor directly from host bindings. Keep missing media ports absent: an export-only
+ * host must not appear wired just because it supplied the hashing and blob-write adapters.
+ */
+export function createBoundMediaPublishContributor(
+  required: MediaPublishBindings,
+  _optional: Record<string, never> = {},
+): PublishContentContributor<Pick<CmsPublishPorts, "media">> {
   const { createRepoPublishHandler, ...bindings } = required;
-  return {
-    contributeMediaPublish: (): PublishContentContributor<Pick<CmsPublishPorts, "media">> => {
-      const contributor = contributeMediaPublish({ createRepoPublishHandler });
-      return { ...contributor, build: deps => {
-        const { media, ...ports } = deps.ports;
-        return contributor.build({ ...deps, ports: { ...ports, ...(media ? { media: { ...media, ...bindings } } : {}) } });
-      } };
-    },
-  };
+  const contributor = contributeMediaPublish({ createRepoPublishHandler });
+  return { ...contributor, build: deps => {
+    const { media, ...ports } = deps.ports;
+    return contributor.build({ ...deps, ports: { ...ports, ...(media ? { media: { ...media, ...bindings } } : {}) } });
+  } };
+}
+
+/** Compatibility for hosts that bind once and request fresh contributors at registration time. */
+export function bindMediaPublishContributor(required: MediaPublishBindings, _optional: Record<string, never> = {}) {
+  // Bind once: replacing a host's top-level dependency must not change later registrations.
+  const bindings = { ...required };
+  return { contributeMediaPublish: () => createBoundMediaPublishContributor(bindings) };
 }

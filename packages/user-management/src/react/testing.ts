@@ -1,4 +1,11 @@
-import type { AdminUser, AdminIdentityUser, AdminRole, AdminPolicy, AdminPolicyPermission, AdminMember } from "./models.js";
+import type {
+  AdminUser,
+  AdminIdentityUser,
+  AdminRole,
+  AdminPolicy,
+  AdminPolicyPermission,
+  AdminMember,
+} from "@jini-ai/core/contracts/site/user-management-react";
 import type { LoginPort, UsersPort, RolesPort, MembersPort } from "./ports.js";
 
 
@@ -336,22 +343,17 @@ export function createFakeRolesPort(_required: Record<string, never>, options: F
     return found;
   }
 
-  const roleOperations = fakeRoleOperations(roles, options, requireRole);
-  const policyOperations = fakePolicyOperations(policies, options, requirePolicy);
-  const permissionOperations = fakePermissionOperations(policyPermissions, options, requirePolicy);
+  const { listRoles, ...roleWrites } = fakeRoleOperations(roles, options, requireRole);
+  const { listPolicies, ...policyWrites } = fakePolicyOperations(policies, options, requirePolicy);
   return {
     roles,
     policies,
     policyPermissions,
-    listRoles: roleOperations.listRoles,
-    listPolicies: policyOperations.listPolicies,
-    createRole: roleOperations.createRole,
-    updateRole: roleOperations.updateRole,
-    deleteRole: roleOperations.deleteRole,
-    createPolicy: policyOperations.createPolicy,
-    updatePolicy: policyOperations.updatePolicy,
-    deletePolicy: policyOperations.deletePolicy,
-    ...permissionOperations,
+    listRoles,
+    listPolicies,
+    ...roleWrites,
+    ...policyWrites,
+    ...fakePermissionOperations(policyPermissions, options, requirePolicy),
   };
 }
 

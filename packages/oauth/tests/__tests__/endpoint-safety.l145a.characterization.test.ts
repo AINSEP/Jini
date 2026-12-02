@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createOAuthUrlGuard, assertSafeProviderEndpoint, assertSafeUserFacingUrl } from '../../src/endpoint-safety.js';
+import { createOAuthUrlGuard, assertSafeUserFacingUrl } from '../../src/endpoint-safety.js';
 import { OAuthError } from '../../src/errors.js';
 
 describe('OAuth URL guard characterization', () => {
@@ -35,7 +35,7 @@ describe('OAuth URL guard characterization', () => {
     const guard = createOAuthUrlGuard({ assertAllowed: ({ url, label }) => {
       calls.push(`${label} ${url.href}`); url.hostname = 'changed.example';
     } });
-    expect(assertSafeProviderEndpoint({ raw: ' https://AUTH.example:443/token ', label: 'token endpoint', guard }).href).toBe('https://auth.example/token');
+    expect(guard.assertSafeUrl({ raw: ' https://AUTH.example:443/token ', label: 'token endpoint' }).href).toBe('https://auth.example/token');
     expect(calls).toEqual(['token endpoint https://auth.example/token']);
   });
 

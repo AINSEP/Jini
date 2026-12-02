@@ -100,6 +100,10 @@ export function toAdminRedirectImportResponse(result: {
   return { created: result.created.map(toAdminRedirectDto), failed: result.failed };
 }
 
+export function toAdminRedirectHitStatsResponse(stats: RedirectHitStats): AdminRedirectHitStatsResponse {
+  return { data: toAdminRedirectHitStatsDto(stats) };
+}
+
 export function toAdminRedirectHitStatsDto(stats: RedirectHitStats): AdminRedirectHitStatsDto {
   return {
     redirectId: stats.redirectId,
@@ -107,8 +111,4 @@ export function toAdminRedirectHitStatsDto(stats: RedirectHitStats): AdminRedire
     hitCount: stats.hitCount,
     lastHitAt: stats.lastHitAt ?? null,
   };
-}
-
-export function toAdminRedirectHitStatsResponse(stats: RedirectHitStats): AdminRedirectHitStatsResponse {
-  return { data: toAdminRedirectHitStatsDto(stats) };
 }

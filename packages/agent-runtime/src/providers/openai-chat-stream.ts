@@ -1,12 +1,9 @@
 import { emitGuardedTextDelta } from '../role-marker-guard.js';
-import { parseSseJsonRecord } from './sse-decode.js';
+import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { type OpenAiStreamState, type OpenAiTurnEvent, type PendingToolCall, type OpenAiToolCall } from './openai-chat-types.js';
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-
-/** Parses one SSE frame's data as a JSON object, or `null` for a malformed/empty keep-alive frame or a non-object payload — both are tolerated by the caller as "nothing to do this frame". */
-export const parseOpenAiSseData = parseSseJsonRecord;
 
 export function applyOpenAiStreamUsage({ state, data, onEvent }: { state: OpenAiStreamState; data: Record<string, unknown>; onEvent: (event: OpenAiTurnEvent) => void }, _optional: Record<string, never> = {}): void {
   if (!isRecord(data.usage)) return;
@@ -19,15 +16,6 @@ export function firstOpenAiChoice({ data }: { data: Record<string, unknown> }, _
   const choices = Array.isArray(data.choices) ? data.choices : [];
   const choice = choices[0];
   return isRecord(choice) ? choice : null;
-}
-
-/**
- * Feeds one text delta through the role-marker guard and emits the safe portion. Returns
- * `'break'` once the guard flags contamination (the caller ends the turn immediately), otherwise
- * `'continue'` — same contract as `anthropic-messages.ts#handleAnthropicTextDelta`.
- */
-export function handleOpenAiTextContentDelta({ state, content, onEvent }: { state: OpenAiStreamState; content: string; onEvent: (event: OpenAiTurnEvent) => void }, _optional: Record<string, never> = {}): 'continue' | 'break' {
-  return emitGuardedTextDelta({ state, text: content, onEvent });
 }
 
 /** Builds a fresh `PendingToolCall` from the streaming chunk that first mentions a given tool-call index — OpenAI sends `id`/`function.name` once, on that first chunk, then dribbles `function.arguments` in across subsequent chunks (accumulated separately by the caller). */
@@ -61,7 +49,7 @@ export function handleOpenAiChoiceDelta({ state, choice, onEvent }: { state: Ope
   if (!delta) return 'continue';
 
   const text = openAiDeltaText(delta);
-  if (text !== null && handleOpenAiTextContentDelta({ state: state, content: text, onEvent: onEvent }) === 'break') return 'break';
+  if (text !== null && emitGuardedTextDelta({ state: state, text: text, onEvent: onEvent }) === 'break') return 'break';
   if (Array.isArray(delta.tool_calls)) {
     for (const rawCall of delta.tool_calls) {
       accumulateOpenAiToolCallDelta({ state: state, rawCall: rawCall });
@@ -73,20 +61,17 @@ export function handleOpenAiChoiceDelta({ state, choice, onEvent }: { state: Ope
 /** Parses one accumulated tool call's `argsJson`, falling back to `{}` for empty or malformed JSON — mirrors Anthropic's identical fallback for `input_json_delta` accumulation in `anthropic-messages.ts`. */
 export function resolveOpenAiToolCalls({ pending }: { pending: ReadonlyMap<number, PendingToolCall> }, _optional: Record<string, never> = {}): OpenAiToolCall[] {
   return Array.from(pending.values()).map((call) => {
-    let input: unknown = {};
-    if (call.argsJson.trim()) {
-      try {
-        input = JSON.parse(call.argsJson);
-      } catch {
-        input = {};
-      }
-    }
-    return { id: call.id, name: call.name, input };
+    const input: unknown = parseJsonOrUndef({ s: call.argsJson });
+    return { id: call.id, name: call.name, input: input === undefined ? {} : input };
   });
 }
 
-export function emitPendingOpenAiToolUseEvents({ toolCalls, onEvent }: { toolCalls: readonly OpenAiToolCall[]; onEvent: (event: OpenAiTurnEvent) => void }, _optional = {}): void {
-  for (const call of toolCalls) {
-    onEvent({ type: 'tool_use', id: call.id, name: call.name, input: call.input });
-  }
+export { parseSseJsonRecord as parseOpenAiSseData } from './sse-decode.js';
+/**
+ * Feeds one text delta through the role-marker guard and emits the safe portion. Returns
+ * `'break'` once the guard flags contamination (the caller ends the turn immediately), otherwise
+ * `'continue'` — same contract as `anthropic-messages.ts#handleAnthropicTextDelta`.
+ */
+export function handleOpenAiTextContentDelta({ state, content, onEvent }: { state: OpenAiStreamState; content: string; onEvent: (event: OpenAiTurnEvent) => void }, _optional: Record<string, never> = {}): 'continue' | 'break' {
+  return emitGuardedTextDelta({ state, text: content, onEvent });
 }

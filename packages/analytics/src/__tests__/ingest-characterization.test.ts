@@ -38,8 +38,7 @@ function fixture(_required: Record<string, never>, _optional: Record<string, nev
     deps,
     input: {
       beacon: { host: "example.test", path: "/article", referrer: null, kind: "pageview" },
-      context: { ip: "203.0.113.71", userAgent: "Safari/605.1", acceptLanguage: "en",
-        receivedAt: "2026-10-01T12:31:00.000Z" },
+      context: { ip: "203.0.113.71", userAgent: "Safari/605.1", receivedAt: "2026-10-01T12:31:00.000Z" },
     },
   };
   return { required, sink, calls, config };

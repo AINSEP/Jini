@@ -16,11 +16,14 @@ not in your bundle.
 | Subpath | Contains | Needs |
 |---|---|---|
 | `@jini-ai/admin/core` | contracts, panel registry, route matching, transport, ports | nothing |
+| `@jini-ai/admin/core/settings-tabs` | settings codecs, telemetry-off privacy defaults, empty instructions and injected consent adapter | host ledger, visual/locale defaults, accent validator and browser/event ports |
 | `@jini-ai/admin/browser` | `window`-bound navigation, link interception | a DOM |
-| `@jini-ai/admin/react` | Primitives, hooks, shell and entity screens | React and React DOM (optional peers) |
+| `@jini-ai/admin/react` | Primitives, hooks, shell screens | React and React DOM (optional peers) |
 | `@jini-ai/admin/react/shell` | Session gate, panel rendering and persistent assistant slot | React and injected session/navigation |
-| `@jini-ai/admin/react/entities` | Schema-driven index, list, detail and create/edit screens | React and injected registry/translation/navigation |
 | `@jini-ai/admin/browser/shell-navigation` | Query-preserving History API adapter for the shell | Injected browser window/document/location |
+| `@jini-ai/admin/screens/settings/settings-ui-bindings` | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` | Injected kit components, version, copy and translator props |
+| `@jini-ai/admin/shell/hooks/use-conversation-deep-link` | `createConversationLinkBuilder`, `createOwnedConversationLookup`, dock deep-link admission | Injected route/query key, authenticated list and dock ports |
+| `@jini-ai/admin/screens/storage/storage-screen-bindings` | `bindStorageScreen`, `createStorageReporter`, `createStorageDocumentTitle` | Injected clients, kit, logger, document and product title suffix |
 
 `/core` is the layer a panel author codes against: no React, no DOM, no I/O. That boundary is
 enforced at runtime — this package's vitest config runs `src/core/**` without a jsdom environment,
@@ -79,18 +82,18 @@ Route groups are host-owned factories taking `({ transport })`. The package ship
 contracts and an HTTP transport; it does not ship identity or media route factories.
 
 ```ts
-import { createAdminClient, createHttpTransport } from '@jini-ai/admin/core';
+import { createHttpTransport, type AdminTransport } from '@jini-ai/admin/core';
 
 const transport = createHttpTransport({
   baseUrl: '/api/admin/v1',
   fetch: ({ url }, init) => fetch(url, init),
 });
-const createStatusRoutes = ({ transport }) => ({
+const createStatusRoutes = ({ transport }: { transport: AdminTransport }) => ({
   read: ({}) => transport.request({ path: '/status' }),
 });
-const client = createAdminClient({ transport, groups: { status: createStatusRoutes } });
-await client.status.read({});
-await client.transport.request({ path: '/one-off' });
+const status = createStatusRoutes({ transport });
+await status.read({});
+await transport.request({ path: '/one-off' });
 ```
 
 `AdminTransport` also supports non-HTTP adapters. Hosts bind authentication,
@@ -107,7 +110,7 @@ stylesheet styles that class, so no bare host class names leak into the package.
 classification, JSON body parse and app-envelope rule in `core/transport/http.ts`:
 
 - `createHttpTransport` (`@jini-ai/admin/core`) is the route-group `AdminTransport`. Use it when a
-  host assembles route groups with `createAdminClient`: neutral copy, `AdminApiError`, no retry.
+  host builds its route groups directly: neutral copy, `AdminApiError`, no retry.
 - `createAdminHttp` (`@jini-ai/admin/shell/lib/admin-http/request`) is the host session client.
   Use it for the host's own screens when requests must ride out a server restart (one retry),
   report session invalidation (`401` + `UNAUTHENTICATED` only), and publish a final failure notice.
@@ -139,9 +142,9 @@ shell's chrome labels, so labelled screens mount the kit facade too.
 **Admin shell pieces (w4-admin-shell).** Every collaborator below is a required field the host
 passes; none of these modules imports a host module or ships a default hook.
 
-- `shell/components/AssistantDock/hooks/chat-package-kind`: `partitionChatPackages` /
-  `chatPackageKind` take `legacyManifestNames` (the host's legacy plugin-manifest file names). They
-  are routing hints only, matched exactly at the archive root or one folder deep.
+- `shell/components/AssistantDock/hooks/composer-files.hooks`: the attachment uploader takes
+  `legacyManifestNames` (the host's legacy plugin-manifest file names) for internal skill routing.
+  Marker names are routing hints only, matched exactly at the archive root or one folder deep.
 - `shell/components/AssistantDock/hooks/conversation-refresh.hooks`: `useConversationRefreshSignal`
   takes the host's `AssistantChatsPort` (`shell/hooks/assistant-chats-port.hooks`) as `port`.
 - `shell/components/AssistantDock/chat-agent-plugin-preferences` and the preference hooks
@@ -384,9 +387,6 @@ inputs; Jini never names one.
 - `AdminFailureNotice({ channel, ...errorNoticePorts })` — the host passes its failure channel
   (`subscribe`/`getSnapshot`/`reset`); renders the kit `ErrorNotice` (needs `AdminKitProvider`).
   Classes `jini-admin-failure-notice`, `jini-admin-failure-notice__dismiss`: the host stylesheet styles them.
-- `MailStatusBanner({ fetchStatus, labels, storage?, useMailStatusBannerHook })` — the banner state
-  hook is a REQUIRED prop (no default); generic over the host's status and storage types. Kit `Icon`.
-  Classes `jini-mail-status-banner{,-text,-link,-dismiss}`.
 - `SitesSidebarNav({ groups, locale, soonLabel?, options?, port, useSitesSnapshot, translateNavLabel,
   useSitesSidebarNavHook, SidebarNav, useSidebar })` — every host collaborator, the label hook and the
   admin `Sidebar.Nav`/`useSidebar` pair are required props (keeps this browser entry out of the react domain).

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { RowMenuItem } from "../kit.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 
-import type { AdminIdentityUser, AdminPolicy, AdminRole } from "../models.js";
+import type { AdminIdentityUser, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import { formatGrantLabel, userRowMenuItems } from "./rules.js";
 import type { UserRowActionsController } from "./UsersTable.js";
 
@@ -17,7 +17,7 @@ import { type Translate } from '@jini-ai/core/text';
 
 type ServerLabelRenderer = ((required: { value: string }) => ReactNode) | undefined;
 
-export interface UserNameCellProps {
+interface UserNameCellProps {
   user: AdminIdentityUser;
   isOwn: boolean | undefined;
   expanded: boolean;
@@ -56,7 +56,7 @@ export function UserNameCell({ user, isOwn, expanded, onToggle, agentBase, t }: 
   );
 }
 
-export interface UserStatusCellProps {
+interface UserStatusCellProps {
   status: AdminIdentityUser["status"];
   t: (key: string) => string;
   renderServerLabel: ServerLabelRenderer;
@@ -71,7 +71,7 @@ export function UserStatusCell({ status, t, renderServerLabel }: UserStatusCellP
   );
 }
 
-export interface UserGrantCellsProps {
+interface UserGrantCellsProps {
   user: AdminIdentityUser;
   roleById: ReadonlyMap<string, AdminRole>;
   policyById: ReadonlyMap<string, AdminPolicy>;

@@ -103,48 +103,6 @@ function resolveDotSegments(path: string): string {
 }
 
 /**
- * The actual per-segment rule, on a pathname string that is guaranteed to have come from a real
- * `URL` (see {@link checkSitePathname}, this function's only caller). Kept private: a bare
- * string carries no proof it was ever parsed — the query/fragment stripping, dot-segment removal
- * relative to a real origin, etc. are exactly what `new URL()` already did before that caller
- * reaches this. Do not export this directly.
- *
- * Check the undecoded first segment too: Express mounts `/admin/..%2fpublic` under `/admin`,
- * even though decoding and resolving dot segments produces `/public`.
- * Order is load-bearing for the decoded check: decode ONCE, then resolve dot segments, then compare
- * the first segment case-folded. Decoding first is what catches `/%61dmin` (over-refusal for Express
- * and browsers, a real match for a decoding proxy — see the module doc); resolving dot segments after the decode is
- * what catches `/blog/%2e%2e/admin`. Exactly one decode pass models one decoding intermediary:
- * `/%2561dmin` would need two, so it stays allowed.
- *
- * @param required.pathname - An already-parsed `URL`'s `.pathname` (no query, no fragment).
- * @param required.reservedSegments - First segments reserved by the host, stored case-folded.
- * @returns `{ kind: "ok" }` when it is ordinary site content; otherwise the arm naming the refusal.
- * @complexity O(n) in the pathname length.
- */
-function checkDecodedSitePathname(
-  { pathname, reservedSegments }: { pathname: string; reservedSegments: ReadonlySet<string> },
-  _optional: Record<string, never> = {},
-): SitePathCheck {
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return { kind: "malformed-encoding" };
-  }
-  if (decoded.includes("\\") || hasControlCharacter({ value: decoded }, {})) return { kind: "disallowed-character" };
-
-  const rawFirst = pathname.slice(1).split("/", 1).join("").toLowerCase();
-  if (reservedSegments.has(rawFirst)) return { kind: "reserved", surface: rawFirst };
-
-  // `resolveDotSegments` always returns a path with a leading "/", so the first segment is
-  // everything after it up to the next "/" — `split(..., 1)` yields exactly that one element.
-  const first = resolveDotSegments(decoded).slice(1).split("/", 1).join("").toLowerCase();
-  if (reservedSegments.has(first)) return { kind: "reserved", surface: first };
-  return { kind: "ok" };
-}
-
-/**
  * Classify an already-parsed URL's pathname against the admin application's URL space.
  *
  * Takes the {@link URL} itself, not a bare pathname string, so this cannot be handed a raw,
@@ -162,6 +120,14 @@ function checkDecodedSitePathname(
  * `site-inspection`'s `resolveWithinOrigin`, and `packages/cms/src/redirects/reserved-destination.ts` (the
  * origin oracle's `isSameOrigin`).
  *
+ * Check the undecoded first segment too: Express mounts `/admin/..%2fpublic` under `/admin`,
+ * even though decoding and resolving dot segments produces `/public`.
+ * Order is load-bearing for the decoded check: decode ONCE, then resolve dot segments, then compare
+ * the first segment case-folded. Decoding first is what catches `/%61dmin` (over-refusal for Express
+ * and browsers, a real match for a decoding proxy — see the module doc); resolving dot segments after the decode is
+ * what catches `/blog/%2e%2e/admin`. Exactly one decode pass models one decoding intermediary:
+ * `/%2561dmin` would need two, so it stays allowed.
+ *
  * @param required.url - An already-parsed `URL`; only `url.pathname` is read.
  * @param required.reservedSegments - First segments reserved by the host, stored case-folded.
  * @returns `{ kind: "ok" }` when it is ordinary site content; otherwise the arm naming the refusal.
@@ -173,7 +139,23 @@ export function checkSitePathname(
   { url, reservedSegments }: { url: URL; reservedSegments: ReadonlySet<string> },
   _optional: Record<string, never> = {},
 ): SitePathCheck {
-  return checkDecodedSitePathname({ pathname: url.pathname, reservedSegments }, {});
+  const pathname = url.pathname;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return { kind: "malformed-encoding" };
+  }
+  if (decoded.includes("\\") || hasControlCharacter({ value: decoded }, {})) return { kind: "disallowed-character" };
+
+  const rawFirst = pathname.slice(1).split("/", 1).join("").toLowerCase();
+  if (reservedSegments.has(rawFirst)) return { kind: "reserved", surface: rawFirst };
+
+  // `resolveDotSegments` always returns a path with a leading "/", so the first segment is
+  // everything after it up to the next "/" — `split(..., 1)` yields exactly that one element.
+  const first = resolveDotSegments(decoded).slice(1).split("/", 1).join("").toLowerCase();
+  if (reservedSegments.has(first)) return { kind: "reserved", surface: first };
+  return { kind: "ok" };
 }
 
 /**

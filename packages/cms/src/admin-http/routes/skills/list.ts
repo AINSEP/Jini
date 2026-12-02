@@ -1,5 +1,5 @@
 import { ToolInputError } from "@jini-ai/core";
-import { defineJsonRoute, ok, routeReply, type JsonRouteAuthorize, type JsonRouteSpec, type RouteReply } from "@jini-ai/core/contracts/server";
+import { ok, routeReply, type JsonRouteSpec, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { SkillRoutePrincipal } from "./shared.js";
@@ -17,7 +17,7 @@ import type { SkillRoutePrincipal } from "./shared.js";
  */
 
 /** The installed skills of the served workspace, projected by the host; the route serializes them as given. */
-export type ManagedSkillsListFn = (required?: Record<string, never>, optional?: Record<string, never>) => Promise<readonly unknown[]>;
+type ManagedSkillsListFn = (required?: Record<string, never>, optional?: Record<string, never>) => Promise<readonly unknown[]>;
 
 /** The deps this route reads. */
 export interface SkillListRouteDeps {
@@ -26,19 +26,12 @@ export interface SkillListRouteDeps {
 }
 
 /** The listing body. */
-export interface SkillListEnvelope { skills: readonly unknown[] }
+interface SkillListEnvelope { skills: readonly unknown[] }
 
 /** The one request header the route reads: the client's cached validators. */
-export interface SkillListInput { ifNoneMatch: string | undefined }
+interface SkillListInput { ifNoneMatch: string | undefined }
 
 type SkillListSpec = JsonRouteSpec<SkillListInput, RouteReply<SkillListEnvelope>, SkillListRouteDeps, SkillRoutePrincipal> & { readHeaders: readonly string[] };
-
-/** Base64url without padding, as Node's `digest("base64url")` writes it. @complexity O(n) in the byte count. */
-function base64Url({ bytes }: { bytes: Uint8Array }, _optional: Record<string, never> = {}): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
 
 /**
  * The weak validator over the exact body bytes: `W/"<sha256 base64url>"`, byte-identical to the
@@ -47,17 +40,9 @@ function base64Url({ bytes }: { bytes: Uint8Array }, _optional: Record<string, n
  */
 async function weakBodyEtag({ body }: { body: string }, _optional: Record<string, never> = {}): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
-  return `W/"${base64Url({ bytes: new Uint8Array(digest) })}"`;
-}
-
-/**
- * Asks for the assistant permission with no entity type and no entity id, exactly as the
- * hand-written route did (its siblings name `skill`; this one never did). Fails closed without an
- * authorizer — a wiring bug. @complexity O(1) plus the injected authorizer.
- */
-async function authorizeSkillList({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<void> {
-  if (!authorize) throw new Error("skills admin route has no authorizer");
-  await authorize({ permission: "admin.assistant.use" });
+  // SHA-256 is always 32 bytes, so spreading here has a fixed, small argument count.
+  const hash = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `W/"${hash}"`;
 }
 
 /** The host's listing; its `ToolInputError` (named duplicate folders) is safe to show verbatim. @complexity O(1) plus the listing. */
@@ -71,12 +56,16 @@ async function listSkills({ deps }: { deps: SkillListRouteDeps }, _optional: Rec
   }
 }
 
-const listSpec = defineJsonRoute<SkillListInput, RouteReply<SkillListEnvelope>, SkillListRouteDeps, SkillRoutePrincipal>({
+/** The listing spec, opted into the one request header it reads. */
+export const skillListRoute: SkillListSpec = {
+  readHeaders: ["if-none-match"],
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/skills",
   parse: (raw) => ok({ value: { ifNoneMatch: raw.headers?.["if-none-match"] } }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeSkillList({ authorize });
+    if (!authorize) throw new Error("skills admin route has no authorizer");
+    // The listing deliberately names neither an entity type nor an entity id.
+    await authorize({ permission: "admin.assistant.use" });
     const body = { skills: await listSkills({ deps }) };
     const etag = await weakBodyEtag({ body: JSON.stringify(body) });
     const headers = { "Cache-Control": "private, no-cache", ETag: etag, Vary: "Cookie" };
@@ -85,7 +74,4 @@ const listSpec = defineJsonRoute<SkillListInput, RouteReply<SkillListEnvelope>, 
     if (input.ifNoneMatch?.split(",").some((tag) => tag.trim() === etag)) return ok({ value: routeReply<SkillListEnvelope>({ status: 304, headers }) });
     return ok({ value: routeReply<SkillListEnvelope>({ status: 200, body, headers }) });
   },
-});
-
-/** The listing spec, opted into the one request header it reads. */
-export const skillListRoute: SkillListSpec = { ...listSpec, readHeaders: ["if-none-match"] };
+};

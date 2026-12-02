@@ -2,7 +2,7 @@ import type { Express, Request, RequestHandler, ErrorRequestHandler, Response, R
 import type { PluginContributionsSnapshot } from '@jini-ai/core/contracts/site/plugins-host';
 import type { PluginAuthContext, PluginRouteResult } from '@jini-ai/core/contracts/plugin-sdk';
 
-export type PluginHttpReply =
+type PluginHttpReply =
   | { kind: 'not-found'; status: 404; body: { code: 'NOT_FOUND' } }
   | { kind: 'failed'; status: 500; body: { code: 'PLUGIN_ROUTE_FAILED' } }
   | { kind: 'result'; cacheControl: 'no-store'; response: 'empty'; status: 204 }

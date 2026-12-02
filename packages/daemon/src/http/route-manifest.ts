@@ -69,7 +69,7 @@ interface RoutePathSpec {
  * @complexity O(n) in the number of specs.
  * @overallScore 100/100
  */
-function fromSpecs(...specs: readonly RoutePathSpec[]): readonly RouteRegistration[] {
+function fromSpecs({ specs }: { specs: readonly RoutePathSpec[] }, _optional: Record<string, never> = {}): readonly RouteRegistration[] {
   return specs.map((spec) => ({ method: spec.method.toUpperCase(), path: spec.path }));
 }
 
@@ -78,23 +78,23 @@ function fromSpecs(...specs: readonly RoutePathSpec[]): readonly RouteRegistrati
  * feature catalog uses — so a host that enables features by name can look routes up by that same name.
  */
 export const JINI_ROUTE_MANIFEST: Readonly<Record<string, readonly RouteRegistration[]>> = {
-  health: fromSpecs(
+  health: fromSpecs({ specs: [
     healthRoute,
     apiHealthRoute,
     readyRoute,
     apiReadyRoute,
     versionInfoRoute,
     apiVersionInfoRoute,
-  ),
+  ] }),
   runs: [
-    ...fromSpecs(runStartRoute, runListRoute, runStatusRoute, runCancelRoute, runMessageRoute),
+    ...fromSpecs({ specs: [runStartRoute, runListRoute, runStatusRoute, runCancelRoute, runMessageRoute] }),
     // Built as a plain route rather than a route spec (by `runRoutes` itself), so
     // it contributes its exported path constant instead of a copied literal.
     { method: 'GET', path: RUN_EVENTS_ROUTE_PATH },
   ],
-  agents: fromSpecs(agentListRoute, agentRescanRoute),
-  toolCatalog: fromSpecs(toolCatalogSearchRoute, toolCatalogDescribeRoute),
-  delegatedToolCalls: fromSpecs(delegatedToolExecuteRoute),
+  agents: fromSpecs({ specs: [agentListRoute, agentRescanRoute] }),
+  toolCatalog: fromSpecs({ specs: [toolCatalogSearchRoute, toolCatalogDescribeRoute] }),
+  delegatedToolCalls: fromSpecs({ specs: [delegatedToolExecuteRoute] }),
 };
 
 /**

@@ -16,7 +16,7 @@ import { useInteractiveHtmlEditor, type InteractiveEditorOptions } from '../hook
  * block shows GrapesJS's selection toolbar (move, copy, delete) and Delete removes it; the owner kept
  * these on purpose (2026-09-23). A text edit is saved as a byte-minimal splice of the original
  * `html`; a block move/copy/delete falls back to a cleaned full re-serialization, with a dev warning
- * naming the cause (see the hook's `serializeWithSplice`). No Style Manager, Layers panel or block
+ * naming the category (see `../../editor-serialization.ts`). No Style Manager, Layers panel or block
  * library is enabled (`panels: { defaults: [] }`, `blockManager: { blocks: [] }` in the hook).
  *
  * **`GJS_STYLE_VARS` below is a consequence of that same choice, not a separate styling decision.**
@@ -82,8 +82,8 @@ export interface InteractiveHtmlEditorProps extends InteractiveEditorOptions {
   className?: string;
   /** Identifies elements whose content must never be edited or dropped into inside the editor. Each
    *  one is selectable as a single block that can be deliberately moved, copied or deleted. Read once, at mount, same as `html`. Predicates that check attributes should use
-   *  `hasAttributeOnAnyNodeShape` (exported alongside this component) rather than `el.hasAttribute`
-   *  directly — see that helper's own doc for why. Omit for runtime/native blocks only. */
+   *  `hasAttributeOnAnyNodeShape` from `@jini-ai/core/primitives` rather than `el.hasAttribute`
+   *  directly: it reads attributes on both live DOM elements and parser node shapes. Omit for runtime/native blocks only. */
   isProtectedElement?: (el: Element) => boolean;
   /** CSS to render the edited document against inside the editing canvas, so the operator sees
    *  roughly what the document publishes as rather than browser defaults. Read once, at mount, same

@@ -113,7 +113,7 @@ export interface MediaContentEditorController {
 }
 
 /** Required inputs: the config being edited, where edits go, and which widget type owns it. */
-export interface MediaContentEditorInput {
+interface MediaContentEditorInput {
   useEffect: typeof UseEffect;
   useMemo: typeof UseMemo;
   useRef: typeof UseRef;
@@ -243,7 +243,7 @@ function mediaLayoutFields({ widgetType, state, emitMedia }: { widgetType: strin
 }
 
 /** A per-item edit: a present-but-`undefined` `alt`/`caption` clears that key (contract: omitted, not empty). */
-export type MediaItemPatch = { slug?: string; alt?: string | undefined; caption?: string | undefined };
+type MediaItemPatch = { slug?: string; alt?: string | undefined; caption?: string | undefined };
 
 /** Applies `patch` to `item`, dropping `alt`/`caption` when the patch clears them. */
 function applyMediaItemPatch(item: MediaItem, patch: MediaItemPatch): MediaItem {

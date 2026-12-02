@@ -1,5 +1,6 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveElectronAppDataRoot, resolveElectronUserDataDir } from "../app-data-root.js";
+import { resolveElectronUserDataDir } from "../app-data-root.js";
 
 const cases: {
   name: string;
@@ -30,8 +31,10 @@ describe("Electron application-data conventions", () => {
     expect(resolveElectronUserDataDir({ platform, env, homeDir, appName: "example-desktop" })).toBe(userData);
   });
 
-  it.each(cases)("resolves the root without an app name for $name", ({ platform, env, homeDir, root }) => {
-    expect(resolveElectronAppDataRoot({ platform, env, homeDir })).toBe(root);
+  it.each(cases)("keeps the platform root when appending an app name for $name", ({ platform, env, homeDir, root }) => {
+    const paths = platform === "win32" ? path.win32 : path.posix;
+    expect(resolveElectronUserDataDir({ platform, env, homeDir, appName: "probe" }))
+      .toBe(root === undefined ? undefined : paths.join(root, "probe"));
   });
 
   it("rejects an empty app name", () => {

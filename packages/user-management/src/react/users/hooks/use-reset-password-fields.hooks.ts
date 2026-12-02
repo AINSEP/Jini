@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { AdminIdentityUser } from "../../models.js";
-
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 /** Blocks the reset entirely when the two fields disagree — a mismatch never reaches
  *  `confirmResetPassword`/the server. The inline message below is driven by the same `mismatch`
  *  value, so it is already visible by the time a blocked click can happen; there is nothing

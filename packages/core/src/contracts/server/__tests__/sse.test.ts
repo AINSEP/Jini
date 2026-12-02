@@ -4,10 +4,10 @@ import { createSseStream, lastEventCursor, type SseEvent, type SseSchedulerPort 
 const event = (n: number): SseEvent => ({ opaqueCursor: String(n), kind: 'tick' });
 
 function fakeScheduler() {
-  const state = { tick: undefined as (() => void) | undefined, cancelled: 0 };
+  const state = { tick: undefined as (() => void) | undefined, cancelled: 0, cancellations: [] as { handle: unknown }[] };
   const scheduler: SseSchedulerPort = {
     every: ({ callback }) => { state.tick = callback; return 'h'; },
-    cancel: () => { state.cancelled += 1; },
+    cancel: required => { state.cancelled += 1; state.cancellations.push(required); },
   };
   return { state, scheduler };
 }
@@ -174,6 +174,65 @@ it('wakes a reader waiting on an idle stream for each later event and finally fo
     stream.end();
     expect(await pending).toEqual({ done: true, value: undefined });
     expect(stream.closed).toBe(true);
+  } finally {
+    await reader.cancel();
+  }
+});
+
+it('wakes an idle reader on abort and ignores later sends without closing twice', async () => {
+  const { scheduler, state } = fakeScheduler();
+  const controller = new AbortController();
+  let closes = 0;
+  const stream = createSseStream<SseEvent>({ scheduler }, {
+    signal: controller.signal, onClose: () => { closes += 1; },
+  });
+  const reader = stream.response.body!.getReader();
+  try {
+    const pending = reader.read();
+    // Let ReadableStream enter its idle pull before the real abort signal fires.
+    await Promise.resolve();
+    controller.abort();
+    stream.send({ event: event(9) });
+    stream.end();
+    expect(await pending).toEqual({ done: true, value: undefined });
+    expect(await reader.read()).toEqual({ done: true, value: undefined });
+    expect([stream.closed, closes, state.cancelled]).toEqual([true, 1, 1]);
+    expect(state.cancellations).toEqual([{ handle: 'h' }]);
+  } finally {
+    await reader.cancel();
+  }
+});
+
+it('drains queued frames after end but refuses frames sent while ending', async () => {
+  const { scheduler, state } = fakeScheduler();
+  let closes = 0;
+  const stream = createSseStream<SseEvent>({ scheduler }, { onClose: () => { closes += 1; } });
+  stream.send({ event: event(1) });
+  stream.end();
+  stream.send({ event: event(2) });
+  stream.end();
+  expect(await stream.response.text()).toBe('id: 1\nevent: tick\ndata: {"opaqueCursor":"1","kind":"tick"}\n\n');
+  expect([stream.closed, closes, state.cancelled]).toEqual([true, 1, 1]);
+  expect(state.cancellations).toEqual([{ handle: 'h' }]);
+});
+
+it('delivers a terminal event to an idle reader and then reaches EOF', async () => {
+  const { scheduler, state } = fakeScheduler();
+  const stream = createSseStream<SseEvent>({ scheduler }, {
+    isEndEvent: ({ event: current }) => current.kind === 'finished',
+  });
+  const reader = stream.response.body!.getReader();
+  try {
+    const pending = reader.read();
+    await Promise.resolve();
+    stream.send({ event: { opaqueCursor: 'last', kind: 'finished' } });
+    stream.send({ event: event(99) });
+    const first = await pending;
+    expect(first.done).toBe(false);
+    expect(new TextDecoder().decode(first.value)).toBe('id: last\nevent: finished\ndata: {"opaqueCursor":"last","kind":"finished"}\n\n');
+    expect(await reader.read()).toEqual({ done: true, value: undefined });
+    expect([stream.closed, state.cancelled]).toEqual([true, 1]);
+    expect(state.cancellations).toEqual([{ handle: 'h' }]);
   } finally {
     await reader.cancel();
   }

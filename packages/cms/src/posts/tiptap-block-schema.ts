@@ -2,6 +2,18 @@ import type { PostSchemaToolNames } from "./post-tool-schemas.js";
 
 export const BLOCK_NODE_REF = "#/$defs/blockNode" as const;
 
+/** Strict content-only containers differ only in their node name, child reference and help text. */
+function blockContainerNode<Name extends string, ItemRef extends string, Description extends string>(
+  { name, itemRef, description }: { name: Name; itemRef: ItemRef; description: Description },
+  _options: Record<string, never> = {},
+) {
+  return {
+    type: "object", additionalProperties: false, required: ["type", "content"],
+    properties: { type: { const: name }, content: { type: "array", items: { $ref: itemRef } } },
+    description,
+  } as const;
+}
+
 /** The block nodes whose copy names no host tool. */
 const PLAIN_BLOCK_NODES = [
   {
@@ -41,34 +53,22 @@ const PLAIN_BLOCK_NODES = [
     },
     description: "A heading. Renders as <h1>-<h6> per attrs.level.",
   },
-  {
-    type: "object",
-    additionalProperties: false,
-    required: ["type", "content"],
-    properties: { type: { const: "bulletList" }, content: { type: "array", items: { $ref: "#/$defs/listItemNode" } } },
+  blockContainerNode({
+    name: "bulletList", itemRef: "#/$defs/listItemNode",
     description: "An unordered list. Renders as <ul>; content must be listItem nodes only.",
-  },
-  {
-    type: "object",
-    additionalProperties: false,
-    required: ["type", "content"],
-    properties: { type: { const: "orderedList" }, content: { type: "array", items: { $ref: "#/$defs/listItemNode" } } },
+  }),
+  blockContainerNode({
+    name: "orderedList", itemRef: "#/$defs/listItemNode",
     description: "An ordered list. Renders as <ol>; content must be listItem nodes only.",
-  },
-  {
-    type: "object",
-    additionalProperties: false,
-    required: ["type", "content"],
-    properties: { type: { const: "taskList" }, content: { type: "array", items: { $ref: "#/$defs/taskItemNode" } } },
+  }),
+  blockContainerNode({
+    name: "taskList", itemRef: "#/$defs/taskItemNode",
     description: "A checklist. Renders as <ul data-type=\"taskList\">; content must be taskItem nodes only.",
-  },
-  {
-    type: "object",
-    additionalProperties: false,
-    required: ["type", "content"],
-    properties: { type: { const: "blockquote" }, content: { type: "array", items: { $ref: BLOCK_NODE_REF } } },
+  }),
+  blockContainerNode({
+    name: "blockquote", itemRef: BLOCK_NODE_REF,
     description: "A blockquote. Renders as <blockquote>, wrapping ordinary block content (typically paragraphs).",
-  },
+  }),
   {
     type: "object",
     additionalProperties: false,
@@ -101,15 +101,12 @@ const PLAIN_BLOCK_NODES = [
     properties: { type: { const: "horizontalRule" } },
     description: "A horizontal rule. Renders as <hr/>. Carries no content or attrs.",
   },
-  {
-    type: "object",
-    additionalProperties: false,
-    required: ["type", "content"],
-    properties: { type: { const: "table" }, content: { type: "array", items: { $ref: "#/$defs/tableRowNode" } } },
+  blockContainerNode({
+    name: "table", itemRef: "#/$defs/tableRowNode",
     description:
       "A table. Renders as <table>; content must be tableRow nodes only. No column-resize/width state is preserved — " +
       "every column renders at its natural width (plain table-layout: auto).",
-  },
+  }),
 ] as const;
 
 /** Media embed node; its copy points the model at the host's media tools. */

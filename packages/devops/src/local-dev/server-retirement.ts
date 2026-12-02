@@ -17,9 +17,7 @@ export function createDevServerRetirement({ hasWork }: { hasWork: () => Promise<
       if (fenced) throw new Error('Dev server intake is fenced');
       active++;
       let released = false;
-      // Retain the old response hint as an input compatibility shim. A response's status cannot
-      // prove a job still runs: hasWork owns completion, including operations returning 202.
-      return (_required: { background?: boolean } = {}, _options = {}) => {
+      return (_required = {}, _options = {}) => {
         if (released) return;
         released = true; active--;
       };

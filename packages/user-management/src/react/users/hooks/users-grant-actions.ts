@@ -1,5 +1,5 @@
 import type { Dispatch, FormEvent, SetStateAction } from "react";
-import type { AdminIdentityUser } from "../../models.js";
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import type { useUsersState } from "./use-users-state.hooks.js";
 
 /** The shape `onAssignRole`/`onAttachPolicy` both repeat: set the shared `grantSaving`/`grantError`
@@ -106,14 +106,13 @@ export function createUsersPanelActions({ state }: { state: ReturnType<typeof us
 
 export function createUsersGrantActions({ state }: { state: ReturnType<typeof useUsersState> }, _optional: Record<string, never> = {}) {
   const { pendingRoleId, pendingPolicyId, toggleGenerationRef, assignRoleMutation, attachPolicyMutation, setPendingRoleId, setPendingPolicyId, setGrantSaving, setGrantError, describeError, translate } = state;
+  const grantState = { toggleGenerationRef, setGrantSaving, setGrantError };
   async function onAssignRole({ principalId }: { principalId: string }) {
     if (!pendingRoleId) return;
     await runGrantMutation({
-      toggleGenerationRef,
+      ...grantState,
       mutate: () => assignRoleMutation.mutate({ input: { principalId, roleId: pendingRoleId } }),
       onSuccess: () => setPendingRoleId(""),
-      setGrantSaving,
-      setGrantError,
       describeError: (e) => describeError(e, translate("failed to assign role")),
     });
   }
@@ -121,11 +120,9 @@ export function createUsersGrantActions({ state }: { state: ReturnType<typeof us
   async function onAttachPolicy({ principalId }: { principalId: string }) {
     if (!pendingPolicyId) return;
     await runGrantMutation({
-      toggleGenerationRef,
+      ...grantState,
       mutate: () => attachPolicyMutation.mutate({ input: { principalId, policyId: pendingPolicyId } }),
       onSuccess: () => setPendingPolicyId(""),
-      setGrantSaving,
-      setGrantError,
       describeError: (e) => describeError(e, translate("failed to attach policy")),
     });
   }

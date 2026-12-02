@@ -1,5 +1,7 @@
-import type { ComponentProps, ReactNode, RefObject } from "react";
-import type { SettingsDialogTab, MemoryEntrySummary, MemoryExtractionRecord, MemoryConfigFlagKey, PrivacyConsentState } from "../../react/kit.js";
+import type { ComponentProps } from "react";
+import type { MemoryEntrySummary, MemoryExtractionRecord } from "../../react/kit.js";
+import type { ReactNode, RefObject } from "react";
+import type { SettingsDialogTab, MemoryConfigFlagKey, PrivacyConsentState } from "../../react/kit.js";
 import type { SettingsUiProps } from "./SettingsUi.js";
 import { interpolate, type Translate } from "@jini-ai/core/text";
 import type { createSettingsUiTranslators } from "./SettingsUi.hooks.js";
@@ -17,8 +19,6 @@ export type SettingsUiView = Pick<SettingsUiProps, "hooks" | "kit" | "deps"> & {
   settingsRootRef: RefObject<HTMLDivElement | null>;
   themeBoundary: ReturnType<SettingsUiProps["hooks"]["useAdminThemeBoundaryHook"]>;
 };
-
-type NotificationsPreferences = NonNullable<SettingsUiView["s"]["notifications"]["value"]>;
 
 /** Shared 16px icon frame, so a tab's glyph can be written as bare path data. */
 function TabIcon({ children }: { children: ReactNode }, _optional = {}) {
@@ -41,10 +41,7 @@ const MEMORY_HOOK_FLAGS: Record<MemoryConfigFlagKey, boolean> = {
   verifyEnabled: true,
 };
 
-/** Every action slot of the embedded Memory panel. That panel is display-only on this screen (no
- *  memory store is wired here: entries and extractions are always the empty constants), so a
- *  toggle, filter, refresh or clear changes nothing and calls nothing. One shared no-op instead of
- *  nine inline ones, so the read-only intent is stated once. */
+/** This embedded panel is display-only: toggles call no transport and change no saved data. */
 const READ_ONLY_MEMORY_ACTION = (): void => {};
 
 export function settingsUiTabs(props: SettingsUiView, _optional = {}): SettingsDialogTab[] {
@@ -116,13 +113,13 @@ function notificationsTab(props: SettingsUiView, _optional = {}): SettingsDialog
       ),
       panel: (
         <NotificationsTab
-          preferences={s.notifications.value as NotificationsPreferences}
+          preferences={s.notifications.value as NonNullable<typeof s.notifications.value>}
           // This tab emits a PATCH, not a whole object (unlike `PrivacyTab`
           // next door, which emits full state). Merging here rather than
           // teaching the slice about patches keeps the slice's diff base and
           // the stored shape the same type.
           onChange={(patch) =>
-            s.notifications.onChange({ ...(s.notifications.value as NotificationsPreferences), ...patch })
+            s.notifications.onChange({ ...(s.notifications.value as NonNullable<typeof s.notifications.value>), ...patch })
           }
           agentHandle="settings-notifications"
         />
@@ -162,7 +159,7 @@ function privacyTab(props: SettingsUiView, _optional = {}): SettingsDialogTab {
 
 function languageTab(props: SettingsUiView, _optional = {}): SettingsDialogTab {
   const { s, t, kit, deps } = props;
-  const { LanguageTab, I18nProvider } = kit;
+  const { LanguageTab } = kit;
   return ({
       id: "language",
       label: t("Language"),

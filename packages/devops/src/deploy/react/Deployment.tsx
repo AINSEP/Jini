@@ -35,15 +35,6 @@ import { HistoryIcon, LayersIcon, OverviewIcon, StaticSiteIcon } from "./deploym
 const DEPLOYMENT_TAB_IDS = ["overview", "static-site", "dockerfile", "history"] as const;
 type DeploymentTabId = (typeof DEPLOYMENT_TAB_IDS)[number];
 
-/** Falls back to the first tab for an absent or unrecognized `?tab=` value. Delegates to the
- *  shared `../../lib/resolve-active-tab-id` guard `Security.tsx`/`SourceControl.tsx`/
- *  `Database.tsx`/`Themes.tsx` all use — same reason `SettingsUi.tsx`'s `requestedTabId` and
- *  `WidgetInstanceEditor`'s `?type=` both apply their own guard (a stale link or a typo must not
- *  blank the panel). */
-function resolveDeploymentTabId({ tabId, resolveActiveTabId }: { tabId: string | null | undefined; resolveActiveTabId: DeploymentProps["resolveActiveTabId"] }, _options = {}): DeploymentTabId {
-  return resolveActiveTabId({ tabId: tabId, validIds: DEPLOYMENT_TAB_IDS, defaultId: "overview" });
-}
-
 /** Dispatches the one active tab's panel as a flat if-chain — same shape `ThemeExplore.tsx`'s
  *  `ThemeExploreMainPane`/`Database.tsx`'s `migrateForwardStep` use for the identical complexity-gate
  *  reason: a component's OWN cyclomatic/cognitive score counts a ternary or `&&` written directly in
@@ -69,7 +60,7 @@ export interface DeploymentProps {
   resolveActiveTabId: typeof resolveActiveTabId;
   lineIcon: { viewBox: string; fill: string; stroke: string; strokeWidth: number; strokeLinecap: "round"; strokeLinejoin: "round"; "aria-hidden": true };
   /** The `?tab=` query value from `panels.tsx`'s `deployment` route (`URLSearchParams.get` returns
-   *  `null` when the param is absent). See {@link resolveDeploymentTabId}. */
+   *  `null` when the param is absent). Unknown values fall back to Overview. */
   tabId?: string | null;
 }
 
@@ -78,7 +69,7 @@ export function Deployment(props: DeploymentProps) {
   // No hook file of its own — this shell owns no fetch/state (each tab owns its own), matching
   // `Database.tsx`'s own carve-out for a top-level screen with nothing to inject.
   const locale = useAdminLocaleHook();
-  const activeTabId = resolveDeploymentTabId({ tabId: props.tabId, resolveActiveTabId });
+  const activeTabId = resolveActiveTabId({ tabId: props.tabId, validIds: DEPLOYMENT_TAB_IDS, defaultId: "overview" });
 
   const tabs: SourceControlTabBarProps["tabs"] = [
     {

@@ -1,15 +1,10 @@
+import { trimCharsEnd } from '@jini-ai/core/primitives';
 // evaluateArea and formatArea in the preserved rationale below are now evaluateDiskArea and
 // formatDiskArea; scripts/check-coverage.ts and coverage-floors.json are host-owned consumers.
-import { pct, withoutTrailingSlashes } from './lcov.js';
+import { pct, sumCoverageCounters } from './lcov.js';
+import type { FileCoverage } from './lcov.js';
 
-export interface LcovCounters {
-  lf: number;
-  lh: number;
-  brf: number;
-  brh: number;
-  fnf: number;
-  fnh: number;
-}
+export interface LcovCounters extends Pick<FileCoverage, 'lf' | 'lh' | 'brf' | 'brh' | 'fnf' | 'fnh'> {}
 
 export type CoverageAxis = "line" | "branch" | "funcs";
 
@@ -60,7 +55,7 @@ export function isMeasurableSource({ file: relPath }: { file: string }, _optiona
  *  @complexity O(d) in excluded directories. */
 export function isInExcludedDir({ file: relPath, excludeDirs }: { file: string; excludeDirs: readonly string[] }, _optional: Record<string, never> = {}): boolean {
   return excludeDirs.some((dir) => {
-    const base = withoutTrailingSlashes({ path: dir });
+    const base = trimCharsEnd({ text: dir, chars: '/' });
     return relPath === base || relPath.startsWith(`${base}/`);
   });
 }
@@ -121,19 +116,6 @@ export function runnerSplitDrift({ passes, scriptPasses }: { passes: readonly Ru
   ];
 }
 
-function total(records: readonly LcovCounters[]): LcovCounters {
-  const sum = { lf: 0, lh: 0, brf: 0, brh: 0, fnf: 0, fnh: 0 };
-  for (const r of records) {
-    sum.lf += r.lf;
-    sum.lh += r.lh;
-    sum.brf += r.brf;
-    sum.brh += r.brh;
-    sum.fnf += r.fnf;
-    sum.fnh += r.fnh;
-  }
-  return sum;
-}
-
 /**
  * Which declared floors this area misses. Only the axes the area actually configures are checked:
  * an axis with no floor is still reported, but never fails.
@@ -165,7 +147,7 @@ export function evaluateDiskArea({ area, onDisk, coverage }: { area: CoverageAre
   const known = new Set(area.knownUnmeasured ?? []);
   const measuredPaths = diskPaths.filter((p) => coverage.has(p));
   const unmeasured = diskPaths.filter((p) => !coverage.has(p));
-  const measured = total(measuredPaths.map((p) => coverage.get(p)!));
+  const measured = sumCoverageCounters({ records: measuredPaths.map((p) => coverage.get(p)!) });
   const { actual, failures } = floorFailures(area, measured);
   // A file with no coverage record that nobody declared. This is the check the percentages cannot
   // make, and the reason this function takes `onDisk` at all.

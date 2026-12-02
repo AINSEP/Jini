@@ -1,13 +1,13 @@
 Spec ID: SPEC-JINI-DESKTOP-HOST-BEHAVIOR
-Version: 2.0.0
-Last Edited: 2026-10-03T04:10:53Z
-Hash: sha256:ab1e9e22c0359309a51bccb6580f6b4f3235a8685e6d32774b6c67caa66769a7
+Version: 3.0.0
+Last Edited: 2026-12-01T00:00:00Z
+Hash: sha256:ca08aff7a7e777ff6505b2832a7f317eecec267c0715ab08339c32de4396dac2
 spec_mode: reverse_spec
 
 
 # Behavior Rules: desktop-host
 
-## Port, bridge and path guards
+## Port, bridge and config guards
 
 WHEN a shared single-instance claim fails, the package shall quit the app and return false; successful claims register the supplied second-instance callback. Repeated claims are not deduplicated. Tauri claim always returns true and subscribes, relying on native enforcement before JS starts.
 
@@ -15,19 +15,15 @@ WHEN creating windows, tracking shall retain the latest successfully created han
 
 WHEN validating the renderer bridge, the package shall require version 1, recognized client type, string metadata when non-null, shell functions and a valid optional updater. Scope lookup shall prefer an existing direct `__jini__` property over `window.__jini__`, even if direct value is invalid. Invalid bridge returns null; client detection returns `web`. Action wrappers shall return `{ok:false,reason}` for missing host/extension or action rejection. They do not validate successful action result payloads.
 
-WHEN resolving path roots, the package shall append namespace to the supplied base and fixed cache/log/runtime/user-data/session subpaths. A nonblank data override shall expand a leading `~`, `$HOME` or `${HOME}`, require an absolute path, reject an already namespace-scoped data path naming another namespace, and otherwise append `namespaces/<namespace>/data`. Namespace/base themselves are not containment-validated and no directory is created.
-
 WHEN loading config, a nonempty explicit environment path shall take precedence; if absent/unreadable or parsed null it shall throw rather than try candidates. Otherwise the first accessible non-null parsed candidate shall win, with `{}` when none exists. Malformed accessible JSON rejects. Parsed object/schema is not runtime-validated. Default environment is `process.env`.
 
-## Protocol and rendering
+## Native URL capture and directory ports
 
-WHEN proxying a custom-scheme request, the package shall replace target pathname/query/hash with the incoming values and preserve target origin. Fetch/Request-construction failures inside the catch shall become JSON 502 with `JINI_PROTOCOL_PROXY_FAILED`, message, target and optional native code. URL parsing happens before that catch and can reject. This is a transport proxy, not an origin authorization policy.
+WHEN capturing a URL, Electron shall use a hidden window with isolated sandboxed settings, the host-owned two-session lease pool, own-origin GET-only request filtering, bounded dimensions/bytes and one shared capture deadline. Session reset must succeed before capture; cleanup destroys the window, removes request filtering and resets native credentials/storage/network state before returning the lease. URL-specific navigation and final-URL checks remain enforced.
 
-WHEN Electron renders, it shall use a hidden window, 1024×768 default viewport, JavaScript enabled by default and blocked navigation unless explicitly allowed. It shall load base64 HTML, wait for load events, render bytes and destroy the window on completion/error/deadline/abort. No default render deadline exists. PDF defaults are landscape=false and printBackground=true; page size applies only when both dimensions exist. `deviceScaleFactor` is ignored.
+WHEN racing render work, pre-abort shall reject before starting. Timeout and abort produce distinct typed errors; success and original rejection clear the timer and abort listener before settling. Late results cannot replace the first outcome.
 
-WHERE `allowedOrigins` is supplied, requests shall be restricted to matching parsed origins plus `data:`/`about:`. WHERE it is omitted, remote requests shall be blocked unless `allowUnrestrictedNetwork:true` is explicitly supplied. An explicit allowlist takes precedence over that opt-out. `isOriginAllowed` uses the same safe defaults. Request filters are installed on the supplied window's session; the adapter does not isolate the session or remove its request filter afterward.
-
-IF Electron artifact export is called, THEN it shall reject as not implemented. Tauri rendering/custom-protocol/recent-directory capabilities shall fail explicitly; consumers can override those ports. Shell open-path errors from Electron become `ShellError`; directory stat failures become false. Dialog cancellation/no selection becomes null; recent locations are returned as supplied by the host.
+Tauri recent-directory queries shall fail explicitly. Directory stat failures become false. Dialog cancellation/no selection becomes null; recent locations are returned as supplied by the host.
 
 ## Sidecar launch and shutdown
 
@@ -59,6 +55,6 @@ WHEN selecting transcription, unsupported platforms shall return an unavailable 
 
 ## Deliberate exclusions and evidence
 
-The package does not choose application identity, URLs, updater feeds, installer release policy, trust predicates, credentials, renderer UI, microphone capture or global lifecycle orchestration. Bridge updater availability is an optional consumer extension; the separate updates subpath does supply generic controller mechanics. Logging defaults to console echo, best-effort synchronous JSON-line append, no directory creation, rotation or secret redaction. Fatal handlers preserve process crash behavior rather than converting it into recoverable errors.
+The package does not choose application identity, URLs, updater feeds, installer release policy, trust predicates, credentials, renderer UI, microphone capture or global lifecycle orchestration. Bridge updater availability is an optional consumer extension; the separate updates subpath does supply generic controller mechanics.
 
-Evidence: [root tests](../../src/__tests__/index.test.ts), [render tests](../../src/electron/__tests__/electron-render-service.test.ts), [shutdown](../../src/__tests__/shutdown-tracker.test.ts), [update policy](../../src/__tests__/update-policy.test.ts), [speech IPC](../../src/speech/__tests__/speech-ipc.test.ts), [native adapter](../../src/speech/macos/__tests__/mac-on-device-transcriber.test.ts), [usability](../../src/electron/usability/__tests__/host-ports.test.ts). Tests were read, not executed.
+Evidence: [root tests](../../src/__tests__/index.test.ts), [capture tests](../../src/electron/__tests__/url-capture.characterization.test.ts), [shutdown](../../src/__tests__/shutdown-tracker.test.ts), [update policy](../../src/__tests__/update-policy.test.ts), [speech IPC](../../src/speech/__tests__/speech-ipc.test.ts), [native adapter](../../src/speech/macos/__tests__/mac-on-device-transcriber.test.ts), [usability](../../src/electron/usability/__tests__/host-ports.test.ts). Tests were read, not executed.

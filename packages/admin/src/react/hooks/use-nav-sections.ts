@@ -50,7 +50,7 @@ export type NavSectionState = Readonly<Record<string, boolean>>;
  * Non-boolean entries are dropped individually rather than rejecting the whole map, so one bad key
  * cannot discard a user's other sections.
  */
-function readPersisted(storageKey: string, storage: Pick<Storage, 'getItem'>): NavSectionState {
+function readPersisted({ storageKey, storage }: { storageKey: string; storage: Pick<Storage, 'getItem'> }): NavSectionState {
   try {
     const raw = storage.getItem(storageKey);
     if (raw === null) return {};
@@ -66,7 +66,7 @@ function readPersisted(storageKey: string, storage: Pick<Storage, 'getItem'>): N
   }
 }
 
-function writePersisted(storageKey: string, state: NavSectionState, storage: Pick<Storage, 'setItem'>): void {
+function writePersisted({ storageKey, state, storage }: { storageKey: string; state: NavSectionState; storage: Pick<Storage, 'setItem'> }): void {
   try {
     storage.setItem(storageKey, JSON.stringify(state));
   } catch {
@@ -95,7 +95,7 @@ export function useNavSections(
   { storage, events }: { readonly storage: Pick<Storage, 'getItem' | 'setItem'>; readonly events: Pick<Window, 'addEventListener' | 'removeEventListener'> },
   { storageKey = DEFAULT_NAV_SECTIONS_STORAGE_KEY }: { readonly storageKey?: string } = {},
 ): NavSections {
-  const [state, setState] = useState<NavSectionState>(() => readPersisted(storageKey, storage));
+  const [state, setState] = useState<NavSectionState>(() => readPersisted({ storageKey, storage }));
 
   const isOpen = useCallback(({ groupLabel }: { readonly groupLabel: string }) => state[groupLabel] ?? true, [state]);
 
@@ -106,7 +106,7 @@ export function useNavSections(
         // has to close it (it is currently rendered open), not open an already-open section — which
         // is what a bare `!current[label]` would do on the `undefined` first press.
         const next = { ...current, [groupLabel]: !(current[groupLabel] ?? true) };
-        writePersisted(storageKey, next, storage);
+        writePersisted({ storageKey, state: next, storage });
         return next;
       });
     },
@@ -120,7 +120,7 @@ export function useNavSections(
   useEffect(() => {
     function onStorage(event: StorageEvent) {
       if (event.key !== storageKey) return;
-      setState(event.newValue === null ? {} : readPersisted(storageKey, storage));
+      setState(event.newValue === null ? {} : readPersisted({ storageKey, storage }));
     }
     events.addEventListener('storage', onStorage);
     return () => events.removeEventListener('storage', onStorage);

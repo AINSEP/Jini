@@ -46,7 +46,7 @@ function drop({ entries = [], files = [] }: { entries?: Entry[]; files?: File[] 
   return { dispatch, proposeFiles, fallback, onError, bubble, capture };
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 it("leaves file-only ZIP drops for the normal attachment handler", () => {
   const h = drop({ files: [new File(["zip"], "skill.zip")] });
@@ -55,6 +55,80 @@ it("leaves file-only ZIP drops for the normal attachment handler", () => {
   expect(h.bubble).toHaveBeenCalledTimes(1);
   expect(h.proposeFiles).not.toHaveBeenCalled();
   expect(h.fallback).not.toHaveBeenCalled();
+});
+
+it("leaves files to the attachment handler when the browser supplies no item list", () => {
+  const proposeFiles = vi.fn<Drop["proposeFiles"]>();
+  const fallback = vi.fn<Drop["fallback"]>();
+  const capture = vi.fn<(captured: boolean) => void>();
+  const bubble = vi.fn();
+  const file = new File(["attachment"], "notes.txt");
+  render(<div onDrop={bubble}><div aria-label="Legacy drop target"
+    onDrop={event => capture(captureSkillDrop({ event, proposeFiles, fallback }))} /></div>);
+
+  expect(fireEvent.drop(screen.getByLabelText("Legacy drop target"), {
+    dataTransfer: { files: [file], types: ["Files"] },
+  })).toBe(true);
+  expect(capture.mock.calls).toEqual([[false]]);
+  expect(bubble).toHaveBeenCalledTimes(1);
+  expect(proposeFiles).not.toHaveBeenCalled();
+  expect(fallback).not.toHaveBeenCalled();
+});
+
+it("replays an ordinary folder with absent file/type lists without cancelling the native event twice", async () => {
+  const note = new File(["note"], "notes.txt");
+  const entry = folder("notes", [leaf(note, "/notes/notes.txt")]);
+  const proposeFiles = vi.fn<Drop["proposeFiles"]>();
+  const fallback = vi.fn<Drop["fallback"]>(event => {
+    // Host folder handlers may use the normal event methods again after the async walk.
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  const capture = vi.fn<(captured: boolean) => void>();
+  render(<div aria-label="Sparse folder target"
+    onDrop={event => capture(captureSkillDrop({ event, proposeFiles, fallback }))} />);
+  const native = new Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(native, "dataTransfer", { value: {
+    items: [{ kind: "file", getAsFile: () => null, webkitGetAsEntry: () => entry }],
+  } });
+  const prevent = vi.spyOn(native, "preventDefault");
+  const stop = vi.spyOn(native, "stopPropagation");
+
+  expect(fireEvent(screen.getByLabelText("Sparse folder target"), native)).toBe(false);
+  await waitFor(() => expect(fallback).toHaveBeenCalledTimes(1));
+  expect(capture.mock.calls).toEqual([[true]]);
+  const saved = fallback.mock.calls[0]![0];
+  expect(Array.from(saved.dataTransfer.files)).toEqual([]);
+  expect(Array.from(saved.dataTransfer.types)).toEqual([]);
+  expect(Array.from(saved.dataTransfer.items).map(item => ({
+    kind: item.kind, file: item.getAsFile(), entry: item.webkitGetAsEntry?.(),
+  }))).toEqual([{ kind: "file", file: null, entry }]);
+  expect(prevent).toHaveBeenCalledTimes(1);
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(proposeFiles).not.toHaveBeenCalled();
+});
+
+it("contains a failed proposal without an error callback and accepts a later drop", async () => {
+  const doc = new File(["instructions"], "SKILL.md");
+  const proposeFiles = vi.fn<Drop["proposeFiles"]>()
+    .mockRejectedValueOnce(new Error("installation refused")).mockResolvedValue(undefined);
+  const fallback = vi.fn<Drop["fallback"]>();
+  const capture = vi.fn<(captured: boolean) => void>();
+  render(<div aria-label="Default error handler target"
+    onDrop={event => capture(captureSkillDrop({ event, proposeFiles, fallback }))} />);
+  const transfer = { files: [], types: ["Files"], items: [{
+    kind: "file", getAsFile: () => null,
+    webkitGetAsEntry: () => folder("draft", [leaf(doc, "/draft/SKILL.md")]),
+  }] };
+  const target = screen.getByLabelText("Default error handler target");
+  expect(fireEvent.drop(target, { dataTransfer: transfer })).toBe(false);
+  await waitFor(() => expect(proposeFiles).toHaveBeenCalledTimes(1));
+  expect(fireEvent.drop(target, { dataTransfer: transfer })).toBe(false);
+  await waitFor(() => expect(proposeFiles.mock.calls).toEqual([
+    [[doc], ["draft/SKILL.md"]], [[doc], ["draft/SKILL.md"]],
+  ]));
+  expect(capture.mock.calls).toEqual([[true], [true]]);
+  expect(fallback).not.toHaveBeenCalled();
 });
 
 it("walks nested and later directory batches and preserves each browser-relative path", async () => {

@@ -10,11 +10,8 @@
  * registry and the teardown just as much as an HTTP one does. `mountPackHttp` stays where it is for
  * the same reason in reverse: it is the only one of the three that touches an `app`.
  */
-import type { Daemon } from './daemon.js';
-import type { Pack } from './pack.js';
+import type { AnyPack, Daemon } from './daemon.js';
 import type { ToolRegistration, ToolRegistry } from './tool-registry.js';
-
-type AnyPack = Pack<any, any, string>;
 
 /**
  * Registers `pack.tools({ services })` for every pack in `packs` that declares one, in pack order,
@@ -37,6 +34,7 @@ type AnyPack = Pack<any, any, string>;
  */
 export function registerPackTools<const Packs extends readonly AnyPack[]>(
   { registry, packs, daemon }: { registry: ToolRegistry; packs: Packs; daemon: Daemon<Packs> },
+  _optional: Record<string, never> = {},
 ): readonly ToolRegistration[] {
   const services = daemon.services as Record<string, unknown>;
   const registered: ToolRegistration[] = [];

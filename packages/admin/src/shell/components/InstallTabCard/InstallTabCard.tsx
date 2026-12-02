@@ -84,7 +84,7 @@ export function InstallTabFieldRow({
 
 /** A disclosure for a rarely needed way to install (Plugins' server path), closed by default so it
  *  does not compete with the upload. `hint` says what the field is in plain words. */
-export function InstallTabAdvanced({ summary, hint, children, summaryProps }: { summary: string; hint: string; children: ReactNode; summaryProps?: Record<string, unknown> }) {
+export function InstallTabAdvanced({ summary, hint, children, summaryProps }: { summary: string; hint: string; children: ReactNode; summaryProps?: Record<string, unknown> }, _optional: Record<string, never> = {}) {
   return (
     <details className="jini-install-tab-advanced">
       <summary {...summaryProps}>{summary}</summary>

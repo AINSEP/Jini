@@ -1,3 +1,4 @@
+import { isPlausibleMediaRefId } from "../../../widgets/markers/media-reference.js";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 
 /*
@@ -21,8 +22,6 @@ import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 export const MAX_MEDIA_ITEMS = 50;
 /** Contract cap on `html` in the Raw HTML mode. */
 export const MAX_MEDIA_HTML_LENGTH = 65_536;
-/** Contract bound on a library slug used as a lookup key. */
-const MAX_SLUG_LENGTH = 200;
 
 export type MediaContentMode = "media" | "html";
 export type MediaLayout = "single" | "grid" | "carousel" | "masonry";
@@ -256,7 +255,7 @@ export function slugCanShowEnd({ slug }: { slug: string }, _options: Record<stri
 
 /** The server's slug key rule: nonempty, at most 200 characters, no slash or whitespace. */
 export function isValidMediaSlug({ slug }: { slug: string }, _options: Record<string, never> = {}): boolean {
-  return slug.length > 0 && slug.length <= MAX_SLUG_LENGTH && !/[\s/]/.test(slug);
+  return isPlausibleMediaRefId({ value: slug });
 }
 
 /**

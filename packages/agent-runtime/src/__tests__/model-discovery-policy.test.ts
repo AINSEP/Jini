@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createAgentModelDiscovery, MODEL_CATALOG_TTL_MS, MODEL_NEGATIVE_TTL_MS, modelDiscoveryForDef, modelLaunchFingerprint, resolveModelForLaunch } from '../model-discovery.js';
-import { ModelProbeError } from '../model-discovery-shared.js';
+import { ModelProbeError } from '../core/model-discovery-shared.js';
 import { createAgentModelDiscovery as createNativeDiscovery } from '../model-discovery-native.js';
 import { createAgentModelDiscovery as createRootDiscovery, modelDiscoveryForDef as rootDiscoveryForDef,
   resolveModelForLaunch as rootResolveModelForLaunch } from '../index.js';

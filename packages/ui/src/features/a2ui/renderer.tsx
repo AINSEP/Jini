@@ -1,8 +1,9 @@
+import { type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
 import type { ReactNode } from 'react';
 import type { InteractiveUiRegistry } from '../interactive-ui/registry.js';
 import type { A2uiInterpreter, ComponentInstance } from '@jini-ai/protocol/a2ui';
 import { useA2uiSurfaceRoot } from './use-a2ui-surface.js';
-import { createA2uiActionHandler, createA2uiNodeHelpers } from './renderer.hooks.js';
+import { createA2uiActionHandler, createA2uiNodeHelpers, renderA2uiPrimitive } from './renderer.hooks.js';
 
 // Explicit provider contracts, not a guessed common callback. Display-only cards/charts
 // have no action callback; custom interactive entries can declare their own `actionProp`.
@@ -22,6 +23,7 @@ export interface A2uiSurfaceRendererProps {
   readonly registry: InteractiveUiRegistry;
   /** Rendered when the surface has no root component yet (still streaming in, or doesn't exist). */
   readonly fallback?: ReactNode;
+  readonly onDataModelChange?: (message: UpdateDataModelMessage) => void;
 }
 
 export interface NodeProps {
@@ -31,6 +33,7 @@ export interface NodeProps {
   readonly componentId: string;
   readonly ancestors: ReadonlySet<string>;
   readonly onAction: (componentId: string) => void;
+  readonly onDataModelChange?: (message: UpdateDataModelMessage) => void;
 }
 
 function renderRegistryComponent({ component, registry, componentId, onAction }: {
@@ -64,12 +67,12 @@ function renderRegistryComponent({ component, registry, componentId, onAction }:
  * to the "no renderer" placeholder — that's what lets a `native.data-table`/`shadcn.data-table`
  * sit inside a `Column` alongside `Text`/`Button`, which the basic-only renderer can't do.
  *
- * Basic-type coverage mirrors `A2uiSurfaceCard`'s own (Text/Column/Row/Button) plus `Card`, since
- * a single-child wrapper is needed to usefully contain one registry component. The remaining
- * basic types (List/Tabs/Modal/Divider/inputs) are not implemented here either — same honest
+ * Basic-type coverage mirrors `A2uiSurfaceCard` (Text/Column/Row/Button/Card and numeric TextField);
+ * Card wraps one registry component. The remaining
+ * basic types (List/Tabs/Modal/Divider/other inputs) are not implemented here either — same honest
  * "not done yet" as the component this one is modeled on, not a silent gap.
  */
-function RenderNode({ interpreter, surfaceId, registry, componentId, ancestors, onAction }: NodeProps): ReactNode {
+function RenderNode({ interpreter, surfaceId, registry, componentId, ancestors, onAction, onDataModelChange }: NodeProps): ReactNode {
   if (ancestors.has(componentId)) {
     return (
       <span className="a2ui-placeholder a2ui-placeholder-cycle" data-a2ui-status="cycle" data-a2ui-component-id={componentId}>
@@ -89,49 +92,15 @@ function RenderNode({ interpreter, surfaceId, registry, componentId, ancestors, 
 
   const nextAncestors = new Set(ancestors);
   nextAncestors.add(componentId);
-  const childProps = { interpreter, surfaceId, registry, ancestors: nextAncestors, onAction };
+  const childProps = { interpreter, surfaceId, registry, ancestors: nextAncestors, onAction, ...(onDataModelChange ? { onDataModelChange } : {}) };
 
   const { resolveText, renderChildList } = createA2uiNodeHelpers({ interpreter, surfaceId, childProps, renderNode: RenderNode });
 
-  switch (component.component) {
-    case 'Text':
-      return (
-        <span className={`a2ui-text a2ui-text-${String(component.props.variant)}`} data-a2ui-component-id={componentId}>
-          {resolveText(component.props.text)}
-        </span>
-      );
-    case 'Column':
-      return (
-        <div className="a2ui-column" data-a2ui-component-id={componentId}>
-          {renderChildList(component.props.children)}
-        </div>
-      );
-    case 'Row':
-      return (
-        <div className="a2ui-row" data-a2ui-component-id={componentId}>
-          {renderChildList(component.props.children)}
-        </div>
-      );
-    case 'Card':
-      return (
-        <div className="a2ui-card" data-a2ui-component-id={componentId}>
-          <RenderNode {...childProps} componentId={String(component.props.child)} />
-        </div>
-      );
-    case 'Button':
-      return (
-        <button
-          type="button"
-          className={`a2ui-button a2ui-button-${String(component.props.variant)}`}
-          data-a2ui-component-id={componentId}
-          onClick={() => onAction(componentId)}
-        >
-          <RenderNode {...childProps} componentId={String(component.props.child)} />
-        </button>
-      );
-    default:
-      return renderRegistryComponent({ component, registry, componentId, onAction });
-  }
+  const primitive = renderA2uiPrimitive({ component, componentId, interpreter, surfaceId, resolveText, renderChildList,
+    renderChild: id => <RenderNode {...childProps} componentId={id} />, onAction,
+    ...(onDataModelChange ? { onDataModelChange } : {}) });
+  if (primitive !== undefined) return primitive;
+  return renderRegistryComponent({ component, registry, componentId, onAction });
 }
 
 /**
@@ -139,7 +108,7 @@ function RenderNode({ interpreter, surfaceId, registry, componentId, ancestors, 
  * basic layout/text primitives with `registry`-sourced components. See `RenderNode`'s own doc
  * for coverage and the fallback resolution order.
  */
-export function A2uiSurfaceRenderer({ interpreter, surfaceId, registry, fallback, useA2uiSurfaceRootHook = useA2uiSurfaceRoot }: A2uiSurfaceRendererProps & { useA2uiSurfaceRootHook?: typeof useA2uiSurfaceRoot }) {
+export function A2uiSurfaceRenderer({ interpreter, surfaceId, registry, fallback, onDataModelChange, useA2uiSurfaceRootHook = useA2uiSurfaceRoot }: A2uiSurfaceRendererProps & { useA2uiSurfaceRootHook?: typeof useA2uiSurfaceRoot }) {
   const root = useA2uiSurfaceRootHook({ interpreter: interpreter, surfaceId: surfaceId });
   if (!root) return fallback ?? null;
 
@@ -152,6 +121,7 @@ export function A2uiSurfaceRenderer({ interpreter, surfaceId, registry, fallback
       registry={registry}
       componentId={root.id}
       ancestors={new Set()}
+      {...(onDataModelChange ? { onDataModelChange } : {})}
       onAction={onAction}
     />
   );

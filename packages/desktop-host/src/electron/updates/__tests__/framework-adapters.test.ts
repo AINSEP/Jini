@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createAutoUpdateController, createElectronUpdaterAdapter, createNodeUpdateTimers, defaultUpdateMessages } from '../index.js';
-import type { ElectronUpdater, LegacyUpdaterLike, UpdateTimersPort, UpdateTimer } from '../index.js';
+import type { ElectronUpdater, AutoUpdateControllerEffects, UpdateTimersPort, UpdateTimer } from '../index.js';
+
+type LegacyUpdaterLike = Exclude<AutoUpdateControllerEffects['updater'], ElectronUpdater>;
 
 afterEach(() => { vi.useRealTimers(); });
 

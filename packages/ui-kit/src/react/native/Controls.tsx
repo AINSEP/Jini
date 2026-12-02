@@ -1,6 +1,8 @@
+import type { ToastProps } from '../types.js';
+import { useNativeToast } from './Controls.hooks.js';
 import { forwardRef } from 'react';
-import type { ButtonProps, IconButtonProps, TextFieldProps, TextAreaProps, SelectProps, CheckboxProps, SwitchProps, ToastProps, NoticeProps, SpinnerProps, BadgeProps } from '../types.js';
-import { useNativeButton, useNativeIconButton, useNativeTextField, useNativeTextArea, useNativeSelect, useNativeCheckbox, useNativeToast, useNativeNotice, useNativeSpinner, useNativeBadge } from './Controls.hooks.js';
+import type { ButtonProps, IconButtonProps, TextFieldProps, TextAreaProps, SelectProps, CheckboxProps, SwitchProps, NoticeProps, SpinnerProps, BadgeProps } from '../types.js';
+import { useNativeButton, useNativeIconButton, useNativeTextField, useNativeTextArea, useNativeSelect, useNativeCheckbox, useNativeNotice, useNativeSpinner, useNativeBadge } from './Controls.hooks.js';
 // React's forwardRef callback is the framework-mandated positional exception; exported factories use two objects.
 export const NativeButton = forwardRef<HTMLButtonElement, ButtonProps & { useNativeButtonHook?: typeof useNativeButton }>(function NativeButton({ useNativeButtonHook = useNativeButton, ...props }, ref) {
   const vm = useNativeButtonHook({ ...props, ref });

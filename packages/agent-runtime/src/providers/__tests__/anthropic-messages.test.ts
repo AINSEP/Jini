@@ -1,13 +1,14 @@
+import { extractProviderErrorDetail } from '../response-text.js';
+import { parseSseJsonRecord } from '../sse-decode.js';
+import { providerToolLoopExitReason } from '../tool-loop-verdict.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   runAnthropicToolTurn,
   anthropicRequestUrl,
   anthropicHeaders,
   anthropicRequestBody,
-  extractAnthropicErrorDetail,
   invalidToolResultContentBlockReason,
   guardToolResult,
-  parseAnthropicSseData,
   handleContentBlockStart,
   handleAnthropicTextDelta,
   handleAnthropicInputJsonDelta,
@@ -17,7 +18,6 @@ import {
   handleMessageDelta,
   handleAnthropicErrorFrame,
   anthropicFrameKind,
-  anthropicLoopExitReason,
   buildAnthropicAssistantContent,
   executeAnthropicToolCalls,
   type AnthropicMessageParam,
@@ -698,22 +698,22 @@ describe('unit: anthropicRequestBody', () => {
   });
 });
 
-describe('unit: extractAnthropicErrorDetail', () => {
+describe('unit: extractProviderErrorDetail', () => {
   it('extracts error.message from a well-formed JSON error body', () => {
-    expect(extractAnthropicErrorDetail({ rawText: JSON.stringify({ error: { type: 'invalid_request_error', message: 'bad model id' } }) })).toBe('bad model id');
+    expect(extractProviderErrorDetail({ rawText: JSON.stringify({ error: { type: 'invalid_request_error', message: 'bad model id' } }) })).toBe('bad model id');
   });
 
   it('falls back to the raw trimmed text when the JSON body has no error.message', () => {
-    expect(extractAnthropicErrorDetail({ rawText: JSON.stringify({ foo: 'bar' }) })).toBe('{"foo":"bar"}');
+    expect(extractProviderErrorDetail({ rawText: JSON.stringify({ foo: 'bar' }) })).toBe('{"foo":"bar"}');
   });
 
   it('falls back to the raw trimmed text for a non-JSON body', () => {
-    expect(extractAnthropicErrorDetail({ rawText: '  <html>Bad Gateway</html>  ' })).toBe('<html>Bad Gateway</html>');
+    expect(extractProviderErrorDetail({ rawText: '  <html>Bad Gateway</html>  ' })).toBe('<html>Bad Gateway</html>');
   });
 
   it('truncates a very long raw body to 500 characters', () => {
     const huge = 'x'.repeat(10_000);
-    expect(extractAnthropicErrorDetail({ rawText: huge })).toHaveLength(500);
+    expect(extractProviderErrorDetail({ rawText: huge })).toHaveLength(500);
   });
 });
 
@@ -773,21 +773,21 @@ describe('unit: guardToolResult', () => {
   });
 });
 
-describe('unit: parseAnthropicSseData', () => {
+describe('unit: parseSseJsonRecord', () => {
   it('parses a valid JSON object', () => {
-    expect(parseAnthropicSseData({ raw: '{"type":"ping"}' })).toEqual({ type: 'ping' });
+    expect(parseSseJsonRecord({ raw: '{"type":"ping"}' })).toEqual({ type: 'ping' });
   });
 
   it('returns null for a JSON array (not a record)', () => {
-    expect(parseAnthropicSseData({ raw: '["a","b"]' })).toBeNull();
+    expect(parseSseJsonRecord({ raw: '["a","b"]' })).toBeNull();
   });
 
   it('returns null for a JSON primitive', () => {
-    expect(parseAnthropicSseData({ raw: '42' })).toBeNull();
+    expect(parseSseJsonRecord({ raw: '42' })).toBeNull();
   });
 
   it('returns null for malformed JSON', () => {
-    expect(parseAnthropicSseData({ raw: 'not-json' })).toBeNull();
+    expect(parseSseJsonRecord({ raw: 'not-json' })).toBeNull();
   });
 });
 
@@ -830,14 +830,13 @@ describe('unit: handleContentBlockStart', () => {
 });
 
 describe('unit: handleAnthropicTextDelta', () => {
-  it('appends safe text to fullText and to the tracked block, and emits a text_delta event', () => {
+  it('appends safe text to fullText, and emits a text_delta event', () => {
     const state = freshAnthropicState();
-    state.blocks.set(0, { type: 'text', text: '', inputJson: '' });
+    state.blocks.set(0, { type: 'text', inputJson: '' });
     const events: AnthropicTurnEvent[] = [];
     const result = handleAnthropicTextDelta({ state: state, index: 0, text: 'hello', onEvent: (e) => events.push(e) });
     expect(result).toBe('continue');
     expect(state.fullText).toBe('hello');
-    expect(state.blocks.get(0)?.text).toBe('hello');
     expect(events).toEqual([{ type: 'text_delta', delta: 'hello' }]);
   });
 
@@ -861,7 +860,7 @@ describe('unit: handleAnthropicTextDelta', () => {
 describe('unit: handleAnthropicInputJsonDelta', () => {
   it('appends partial JSON to the tracked block', () => {
     const state = freshAnthropicState();
-    state.blocks.set(0, { type: 'tool_use', text: '', toolId: 't1', toolName: 'f', inputJson: '{"a":' });
+    state.blocks.set(0, { type: 'tool_use', toolId: 't1', toolName: 'f', inputJson: '{"a":' });
     handleAnthropicInputJsonDelta({ state: state, index: 0, partialJson: '1}' });
     expect(state.blocks.get(0)?.inputJson).toBe('{"a":1}');
   });
@@ -884,7 +883,7 @@ describe('unit: handleContentBlockDelta', () => {
 
   it('dispatches an input_json_delta to accumulate onto the tracked block', () => {
     const state = freshAnthropicState();
-    state.blocks.set(0, { type: 'tool_use', text: '', toolId: 't1', toolName: 'f', inputJson: '' });
+    state.blocks.set(0, { type: 'tool_use', toolId: 't1', toolName: 'f', inputJson: '' });
     handleContentBlockDelta({ state: state, data: { index: 0, delta: { type: 'input_json_delta', partial_json: '{}' } }, onEvent: () => {} });
     expect(state.blocks.get(0)?.inputJson).toBe('{}');
   });
@@ -927,7 +926,7 @@ describe('unit: parseAccumulatedToolInputJson', () => {
 describe('unit: handleContentBlockStop', () => {
   it('closes a tool_use block: pushes a tool call, emits tool_use, and removes the block', () => {
     const state = freshAnthropicState();
-    state.blocks.set(0, { type: 'tool_use', text: '', toolId: 't1', toolName: 'get_weather', inputJson: '{"location":"SF"}' });
+    state.blocks.set(0, { type: 'tool_use', toolId: 't1', toolName: 'get_weather', inputJson: '{"location":"SF"}' });
     const events: AnthropicTurnEvent[] = [];
     handleContentBlockStop({ state: state, data: { index: 0 }, onEvent: (e) => events.push(e) });
     expect(state.toolCalls).toEqual([{ id: 't1', name: 'get_weather', input: { location: 'SF' } }]);
@@ -937,7 +936,7 @@ describe('unit: handleContentBlockStop', () => {
 
   it('closes a text block: no tool_use event, block still removed', () => {
     const state = freshAnthropicState();
-    state.blocks.set(0, { type: 'text', text: 'hi', inputJson: '' });
+    state.blocks.set(0, { type: 'text', inputJson: '' });
     const events: AnthropicTurnEvent[] = [];
     handleContentBlockStop({ state: state, data: { index: 0 }, onEvent: (e) => events.push(e) });
     expect(events).toEqual([]);
@@ -946,7 +945,7 @@ describe('unit: handleContentBlockStop', () => {
 
   it('is a no-op when index is not a number', () => {
     const state = freshAnthropicState();
-    state.blocks.set(0, { type: 'text', text: 'hi', inputJson: '' });
+    state.blocks.set(0, { type: 'text', inputJson: '' });
     handleContentBlockStop({ state: state, data: { index: 'zero' }, onEvent: () => {} });
     expect(state.blocks.has(0)).toBe(true);
   });
@@ -1023,25 +1022,25 @@ describe('unit: anthropicFrameKind', () => {
   });
 });
 
-describe('unit: anthropicLoopExitReason', () => {
+describe('unit: providerToolLoopExitReason (anthropic continuation)', () => {
   const outcome = (over: Partial<SingleRequestOutcome>): SingleRequestOutcome => ({ stopReason: null, toolCalls: [], text: '', ...over });
 
   it('returns "stop" when the model did not request tool use', () => {
-    expect(anthropicLoopExitReason({ outcome: outcome({ stopReason: 'end_turn' }), toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ stopReason: 'end_turn' })).stopReason === 'tool_use', toolCallCount: (outcome({ stopReason: 'end_turn' })).toolCalls.length, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "stop" when stopReason is tool_use but toolCalls is empty', () => {
-    expect(anthropicLoopExitReason({ outcome: outcome({ stopReason: 'tool_use', toolCalls: [] }), toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ stopReason: 'tool_use', toolCalls: [] })).stopReason === 'tool_use', toolCallCount: (outcome({ stopReason: 'tool_use', toolCalls: [] })).toolCalls.length, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "max_tool_turns" once the ceiling is reached', () => {
     const call: AnthropicToolCall = { id: 't1', name: 'f', input: {} };
-    expect(anthropicLoopExitReason({ outcome: outcome({ stopReason: 'tool_use', toolCalls: [call] }), toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ stopReason: 'tool_use', toolCalls: [call] })).stopReason === 'tool_use', toolCallCount: (outcome({ stopReason: 'tool_use', toolCalls: [call] })).toolCalls.length, toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
   });
 
   it('returns null (proceed to execute tools) when under the ceiling with pending tool calls', () => {
     const call: AnthropicToolCall = { id: 't1', name: 'f', input: {} };
-    expect(anthropicLoopExitReason({ outcome: outcome({ stopReason: 'tool_use', toolCalls: [call] }), toolTurns: 3, maxToolTurns: 8 })).toBeNull();
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ stopReason: 'tool_use', toolCalls: [call] })).stopReason === 'tool_use', toolCallCount: (outcome({ stopReason: 'tool_use', toolCalls: [call] })).toolCalls.length, toolTurns: 3, maxToolTurns: 8 })).toBeNull();
   });
 });
 

@@ -1,29 +1,23 @@
 import type { AdminTaxonomy, AdminTaxonomyWithTerms, AdminTerm, MergeTermPlanDetails } from "./taxonomy-api.types.js";
 import type { GatedConfirmResult, GatedPlanResult } from "@jini-ai/core/contracts/site/gated-results";
 
-/** The host's authenticated admin request — it owns the base URL, authentication, retries and
- *  error decoding, so this client only names paths, methods and bodies. */
-export type TaxonomyRequestFn = <T>(required: { path: string }, optional?: { init?: RequestInit }) => Promise<T>;
+import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 
-function createTermMergeCalls({ request }: { request: TaxonomyRequestFn }) {
+function createTermMergeCalls({ request }: { request: AdminRequestFn }) {
+  const post = <T>({ fromTermId, step, body }: { fromTermId: string; step: "plan" | "confirm" | "execute"; body: unknown }) =>
+    request<T>({ path: `/taxonomy/terms/${encodeURIComponent(fromTermId)}/merge/${step}` }, { init: { method: "POST", body: JSON.stringify(body) } });
   return {
     // Categories & Tags — merge-term ceremony (ADR-044, SPEC-018 C-207). 3-step plan/confirm/execute.
     planMergeTerm: (
       { fromTermId, intoTermId }: { fromTermId: string; intoTermId: string },
       _options: Record<string, never> = {}
     ) =>
-      request<GatedPlanResult<MergeTermPlanDetails>>({ path: `/taxonomy/terms/${encodeURIComponent(fromTermId)}/merge/plan` }, { init: {
-        method: "POST",
-        body: JSON.stringify({ intoTermId }),
-      } }),
+      post<GatedPlanResult<MergeTermPlanDetails>>({ fromTermId, step: "plan", body: { intoTermId } }),
     confirmMergeTerm: (
       { fromTermId, planId, planHash }: { fromTermId: string; planId: string; planHash: string },
       _options: Record<string, never> = {}
     ) =>
-      request<GatedConfirmResult>({ path: `/taxonomy/terms/${encodeURIComponent(fromTermId)}/merge/confirm` }, { init: {
-        method: "POST",
-        body: JSON.stringify({ planId, planHash }),
-      } }),
+      post<GatedConfirmResult>({ fromTermId, step: "confirm", body: { planId, planHash } }),
     executeMergeTerm: (
       {
         fromTermId,
@@ -32,16 +26,13 @@ function createTermMergeCalls({ request }: { request: TaxonomyRequestFn }) {
       }: { fromTermId: string; intoTermId: string; confirmationToken: string },
       _options: Record<string, never> = {}
     ) =>
-      request<{ mergedCount: number }>({ path: `/taxonomy/terms/${encodeURIComponent(fromTermId)}/merge/execute` }, { init: {
-        method: "POST",
-        body: JSON.stringify({ intoTermId, confirmationToken }),
-      } }),
+      post<{ mergedCount: number }>({ fromTermId, step: "execute", body: { intoTermId, confirmationToken } }),
   };
 }
 
 /** The admin API calls of the taxonomy feature, bound to the host's injected `request`.
  *  @example const taxonomyApi = createTaxonomyApi({ request }); */
-export function createTaxonomyApi({ request }: { request: TaxonomyRequestFn }, _optional: Record<string, never> = {}) {
+export function createTaxonomyApi({ request }: { request: AdminRequestFn }, _optional: Record<string, never> = {}) {
   return {
     // Categories & Tags (ADR-044) — taxonomies + terms.
     listTaxonomies: () => request<{ items: AdminTaxonomyWithTerms[] }>({ path: "/taxonomy" }),

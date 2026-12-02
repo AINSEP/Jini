@@ -10,12 +10,12 @@ import { errorMessage, useLoad, type LoadView, type EmailLoadApiError } from "./
  * **Check again** — neither changes DNS.
  */
 
-export interface SenderValues {
+interface SenderValues {
   name: string;
   email: string;
 }
 
-export type SaveState = "idle" | "saving" | "saved" | { error: string };
+type SaveState = "idle" | "saving" | "saved" | { error: string };
 
 export interface EmailSenderController {
   sender: LoadView<SenderValues>;
@@ -33,22 +33,17 @@ export interface EmailSenderController {
 /** One run of address characters: no whitespace, `@`, brackets, quotes or list separators. */
 const ADDRESS_CHARS = /^[^\s@<>()[\]",;:\\]+$/;
 
-/** `local@domain` where the domain has a dot with something on both sides. Same acceptance as
- *  `/^[^…]+@[^…]+\.[^…]+$/` over that character class, without its backtracking. */
-function isAddress({ value }: { value: string }, _options = {}): boolean {
-  const at = value.indexOf("@");
+/** A plain address or blank (blank = not configured). The character checks avoid regex backtracking. */
+export function isValidSenderEmail({ value }: { value: string }, _options = {}): boolean {
+  const trimmed = value.trim();
+  if (trimmed === "") return true;
+  const at = trimmed.indexOf("@");
   if (at === -1) return false;
-  const local = value.slice(0, at);
-  const domain = value.slice(at + 1);
+  const local = trimmed.slice(0, at);
+  const domain = trimmed.slice(at + 1);
   if (!ADDRESS_CHARS.test(local) || !ADDRESS_CHARS.test(domain)) return false;
   const dot = domain.indexOf(".", 1);
   return dot !== -1 && dot < domain.length - 1;
-}
-
-/** A plain address or blank (blank = not configured). Pure. */
-export function isValidSenderEmail({ value }: { value: string }, _options = {}): boolean {
-  const trimmed = value.trim();
-  return trimmed === "" || isAddress({ value: trimmed });
 }
 
 /** The sender from the effective-settings rows; anything non-string reads as blank. Pure. */

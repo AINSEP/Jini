@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ForbiddenError } from "../../../../core/index.js";
 import { FormFieldValidationError, FormSlugConflictError, FormSubmissionNotFoundError } from "../../../../forms/index.js";
 import { formsUpdateRoute, type FormsUpdateRouteDeps } from "../update.js";
-import { formsWriteErrorAnswer } from "../write-error.js";
+import { rejectFormsWriteError } from "../write-error.js";
 import { fakeDefinition, PRINCIPAL, raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./helpers.js";
 
 type Writes = { patches: unknown[]; statuses: unknown[]; options: unknown[] };
@@ -150,21 +150,22 @@ describe("formsUpdateRoute", () => {
 
 const plain = ({ error }: { error: Error }) => error.message;
 
-describe("formsWriteErrorAnswer", () => {
-  it("fills every recognized answer's copy from the host's outward message, keeping status, code and details", () => {
+describe("rejectFormsWriteError", () => {
+  it("fills every recognized answer's copy from the host's outward message, keeping status, code and details", async () => {
     const hosted = ({ error }: { error: Error }) => `host: ${error.message}`;
-    expect(formsWriteErrorAnswer({ outwardErrorMessage: hosted, err: new FormSlugConflictError({ message: "taken", slug: "contact" }) })).toEqual({ status: 409, body: { error: "host: taken", code: "FORMS_SLUG_CONFLICT", details: { slug: "contact" } } });
+    expect(await refusalOf(() => rejectFormsWriteError({ outwardErrorMessage: hosted, err: new FormSlugConflictError({ message: "taken", slug: "contact" }) }))).toEqual({ status: 409, body: { error: "host: taken", code: "FORMS_SLUG_CONFLICT", details: { slug: "contact" } } });
     const update = formsUpdateRoute.handle({ input: { formId: "nope", body: {} }, deps: { ...deps(), outwardErrorMessage: hosted }, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
     return expect(refusalOf(() => update)).resolves.toEqual({ status: 404, body: { error: "host: form definition 'nope' was not found", code: "FORMS_DEFINITION_NOT_FOUND" } });
   });
 
-  it("maps each recognized class to its status and body, and nothing else", () => {
-    expect(formsWriteErrorAnswer({ outwardErrorMessage: plain, err: new FormSlugConflictError({ message: "taken", slug: "contact" }) })).toEqual({ status: 409, body: { error: "taken", code: "FORMS_SLUG_CONFLICT", details: { slug: "contact" } } });
-    expect(formsWriteErrorAnswer({ outwardErrorMessage: plain, err: new FormSubmissionNotFoundError({ message: "gone" } as never) })).toMatchObject({ status: 404, body: { code: "FORMS_SUBMISSION_NOT_FOUND" } });
+  it("maps each recognized class to its status and body, and nothing else", async () => {
+    expect(await refusalOf(() => rejectFormsWriteError({ outwardErrorMessage: plain, err: new FormSlugConflictError({ message: "taken", slug: "contact" }) }))).toEqual({ status: 409, body: { error: "taken", code: "FORMS_SLUG_CONFLICT", details: { slug: "contact" } } });
+    expect(await refusalOf(() => rejectFormsWriteError({ outwardErrorMessage: plain, err: new FormSubmissionNotFoundError({ message: "gone" } as never) }))).toMatchObject({ status: 404, body: { code: "FORMS_SUBMISSION_NOT_FOUND" } });
     const forbidden = new ForbiddenError({ permission: "admin.forms.manage", reason: "no-role" } as never);
-    expect(formsWriteErrorAnswer({ outwardErrorMessage: plain, err: forbidden })).toEqual({ status: 403, body: { error: forbidden.message, code: "FORBIDDEN", details: { permission: forbidden.permission, reason: forbidden.reason } } });
+    expect(await refusalOf(() => rejectFormsWriteError({ outwardErrorMessage: plain, err: forbidden }))).toEqual({ status: 403, body: { error: forbidden.message, code: "FORBIDDEN", details: { permission: forbidden.permission, reason: forbidden.reason } } });
     const conflict = new RecordVersionConflictError({ recordKind: "form_definition", recordId: "form-1", expectedVersion: 1, currentVersion: 2 } as never);
-    expect(formsWriteErrorAnswer({ outwardErrorMessage: plain, err: conflict })).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT" } });
-    expect(formsWriteErrorAnswer({ outwardErrorMessage: plain, err: new Error("private db path") })).toBeUndefined();
+    expect(await refusalOf(() => rejectFormsWriteError({ outwardErrorMessage: plain, err: conflict }))).toMatchObject({ status: 409, body: { code: "VERSION_CONFLICT" } });
+    const unknown = new Error("private db path");
+    await expect(Promise.resolve().then(() => rejectFormsWriteError({ outwardErrorMessage: plain, err: unknown }))).rejects.toBe(unknown);
   });
 });

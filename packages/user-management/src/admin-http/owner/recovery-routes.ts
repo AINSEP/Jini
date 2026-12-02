@@ -7,13 +7,20 @@
  * type, site origin, client rate key, local transport) is a per-request host port; the desktop launch-proof
  * header name is a REQUIRED host literal; the service functions and the recovery composition are injected.
  */
-import type { JsonRouteAuthorize, RateLimitResult, RawRouteInputContext } from '@jini-ai/core/contracts/server';
-import { IdentityValidationError, OwnerRequiredError } from '../../core/types.js';
+import type { RateLimitResult, RawRouteInputContext } from '@jini-ai/core/contracts/server';
+import { bodyText } from '../body-text.js';
+import { acceptsOwnerRequest, jsonReply, OWNER_RESPONSE_HEADERS, type OwnerRawRoute } from './raw-route.js';
+import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
 // Type-only: the `./server` service is node code, so the host injects it.
-import type { issueRecoveryCodes, recoverOwner, resetOwnerPassword, OwnerRecoveryDeps } from '../../server/recovery-codes.js';
+import type {
+  issueRecoveryCodes,
+  recoverOwner,
+  resetOwnerPassword,
+  OwnerRecoveryDeps,
+} from '../../server/recovery-codes.js';
 
 /** The owner recovery service operations (`@jini-ai/user-management/server`), injected by the host. */
-export interface OwnerRecoveryServices {
+interface OwnerRecoveryServices {
   readonly issueRecoveryCodes: typeof issueRecoveryCodes;
   readonly recoverOwner: typeof recoverOwner;
   readonly resetOwnerPassword: typeof resetOwnerPassword;
@@ -44,37 +51,12 @@ export interface OwnerRecoveryRouteDeps {
   readonly services: OwnerRecoveryServices;
 }
 
-type HandleArgs = { readonly raw: RawRouteInputContext; readonly deps: OwnerRecoveryRouteDeps; readonly context: undefined; readonly authorize: JsonRouteAuthorize };
-
 /** The server-neutral raw route, structurally an http-kit `RawRouteSpec`. */
-export interface OwnerRecoveryRoute {
-  readonly method: 'get' | 'post';
-  readonly path: string;
-  readonly bufferedReply: true;
-  readonly responseHeaders: Readonly<Record<string, string>>;
-  readonly readHeaders: readonly string[];
-  handle(required: HandleArgs, optional: { readonly signal: AbortSignal }): Promise<Response>;
-}
+export type OwnerRecoveryRoute = OwnerRawRoute<OwnerRecoveryRouteDeps>;
 
 type Action = 'issue' | 'recover' | 'reset';
 type Scope = { readonly raw: RawRouteInputContext; readonly deps: OwnerRecoveryRouteDeps; readonly header: string };
 const ROOT = '/api/admin/v1/auth';
-/** Every outcome, including refusals and failures, is non-cacheable. */
-const RESPONSE_HEADERS: Readonly<Record<string, string>> = Object.freeze({ 'Cache-Control': 'no-store' });
-
-/** `res.json(body)`'s bytes and type. @complexity O(n) in the body. */
-function jsonReply({ status, body, headers = {} }: { status: number; body: unknown; headers?: Record<string, string> }, _optional: Record<string, never> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
-}
-
-/** Reject cross-site submissions and require a JSON body before touching secrets.
- * @complexity O(1), bounded request headers; no I/O.
- */
-function acceptsRecoveryRequest({ raw, deps }: Pick<Scope, 'raw' | 'deps'>, _optional: Record<string, never> = {}): boolean {
-  if (!deps.isJsonRequest() || raw.headers?.['sec-fetch-site'] === 'cross-site') return false;
-  const origin = raw.headers?.origin;
-  return !origin || origin === deps.siteOrigin();
-}
 
 /** Map only known safe validation messages; raw exception details may contain SQL or credentials.
  * @complexity O(1), one response; never logs request input.
@@ -110,18 +92,12 @@ async function admitOwner({ scope, action, ownerId }: { scope: Scope; action: Ac
   }
 }
 
-/** Read only scalar text from the JSON boundary; malformed values are refused by the service. */
-function bodyText({ body, key }: { body: unknown; key: 'password' | 'code' }, _optional: Record<string, never> = {}): string {
-  const value = (body as Record<string, unknown> | null | undefined)?.[key];
-  return typeof value === 'string' ? value : '';
-}
-
 /** One explicit mutation per request; shares LOGIN_STRICT with password login to bound guessing.
  * @complexity O(s) for reset's existing session revocation, otherwise ten fixed hash rows.
  */
 async function handleRecovery({ scope, action }: { scope: Scope; action: Action }, _optional: Record<string, never> = {}): Promise<Response> {
   const { raw, deps: routeDeps } = scope;
-  if (!acceptsRecoveryRequest(scope)) {
+  if (!acceptsOwnerRequest(scope)) {
     return jsonReply({ status: 403, body: { error: 'Recovery requires a same-origin JSON request. Open the site sign-in page and try again.', details: { operation: 'owner-recovery-origin' } } });
   }
   const rate = await routeDeps.checkRateLimit();
@@ -145,7 +121,7 @@ async function handleRecovery({ scope, action }: { scope: Scope; action: Action 
  */
 export function createOwnerRecoveryRoutes({ desktopCapabilityHeader }: { desktopCapabilityHeader: string }, _optional: Record<string, never> = {}): readonly OwnerRecoveryRoute[] {
   const header = desktopCapabilityHeader.toLowerCase();
-  const shape = { bufferedReply: true, responseHeaders: RESPONSE_HEADERS, readHeaders: Object.freeze(['sec-fetch-site', 'origin', header]) } as const;
+  const shape = { bufferedReply: true, responseHeaders: OWNER_RESPONSE_HEADERS, readHeaders: Object.freeze(['sec-fetch-site', 'origin', header]) } as const;
   const actions = ([['recovery-codes', 'issue'], ['recover-owner', 'recover'], ['reset-owner', 'reset']] as const).map(([path, action]): OwnerRecoveryRoute => ({
     ...shape, method: 'post', path: `${ROOT}/${path}`,
     handle: async ({ raw, deps }) => {

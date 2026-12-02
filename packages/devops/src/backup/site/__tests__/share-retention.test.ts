@@ -17,7 +17,6 @@ it("expires only proven local links and writes the tombstone before unlink under
     shareMutex: input => { calls.push(input.key); return mutex(input); },
     fs: { stat: async () => ({ size: 10 }), unlink: async file => { expect(rows.find(row => row.shareId === file)?.status).toBe("expired"); calls.push("unlink:" + file); } },
     clock: { now: () => Date.parse("2026-02-01") }, reportError: () => {}, signal: new AbortController().signal, isOwnShareFolder: ({ storage }) => storage.provider === "own" });
-  expect(retention.showExpired).toBe(true);
   expect(await retention.sweep({ now: Date.parse("2026-02-01") })).toEqual({ removed: 1, freedBytes: 10 });
   expect(calls).toEqual(["shares:expired", "reread", "tombstone", "unlink:expired"]);
   expect(rows.slice(1).map(row => row.status)).toEqual(["active", "active", "active"]);
@@ -42,8 +41,7 @@ it("measures only ZIPs still on disk and reclaims them after transient or report
       },
     }, clock: { now: () => now }, signal: new AbortController().signal, shareMutex: createShareMutex({}),
     isOwnShareFolder: () => false, reportError,
-  }, { showExpired: false });
-  expect(retention.showExpired).toBe(false);
+  });
   expect(await retention.measure()).toEqual({ bytes: 43, items: 2 });
   expect(await retention.sweep({ now })).toEqual({ removed: 0, freedBytes: 0 });
   expect(reportError.mock.calls).toEqual([[{ error: denied, shareId: "broken" }, {}]]);

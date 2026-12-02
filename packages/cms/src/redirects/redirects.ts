@@ -36,7 +36,7 @@ import { insertRedirectAndRevision, type RedirectDbHandle } from "./ports.intern
 import type { RedirectMatcher, RedirectMutatedEvent, RedirectRepoPort } from "./ports.js";
 import { isReferrerAliasLocation } from "./referrer-alias.js";
 import { checkSameOriginDestination } from "./reserved-destination.js";
-import { DYNAMIC_SET_LIMIT } from "./resolver.js";
+import { DYNAMIC_SET_LIMIT } from "../core/redirect-wildcard-cap.js";
 import {
   RedirectConflictError,
   RedirectLoopError,
@@ -437,14 +437,7 @@ async function validateWriteFields(
  * cost to `createRedirect`'s own validation pass, since this runs the exact same sequence.
  */
 export async function checkRedirectFieldsWouldWrite(
-  { deps, fields }: { deps: RedirectsWriteDeps; fields: {
-    workspaceId: string;
-    matchType: RedirectMatchType;
-    fromPattern: string;
-    toTarget: string;
-    statusCode: RedirectStatusCode;
-    priority: number;
-  } },
+  { deps, fields }: { deps: RedirectsWriteDeps; fields: WriteValidatedFields & { workspaceId: string } },
   { excludeId }: { excludeId?: string } = {},
 ): Promise<string | null> {
   try {
@@ -827,26 +820,18 @@ export interface ImportRedirectsFailure {
   message: string;
 }
 
-function errorToCode(err: unknown): string {
-  if (err instanceof RedirectValidationError) return "REDIRECT_VALIDATION_ERROR";
-  if (err instanceof RedirectTargetNotAllowedError) return "REDIRECT_TARGET_NOT_ALLOWED";
-  if (err instanceof RedirectConflictError) return "REDIRECT_CONFLICT";
-  if (err instanceof RedirectLoopError) return "REDIRECT_LOOP_DETECTED";
-  return "INTERNAL_ERROR";
-}
-
 /**
- * The classes whose message a per-rule import failure may carry verbatim — the same four
- * {@link errorToCode} names (wm S16, 2026-10-04). `failed[]` is a RETURNED result (the agent tool
+ * The classes whose message a per-rule import failure may carry verbatim, paired with their
+ * fixed failure codes (wm S16, 2026-10-04). `failed[]` is a RETURNED result (the agent tool
  * and the admin import route both hand it out as-is), so it bypasses the transport's
  * INTERNAL_ERROR redaction; before this, an infrastructure error (a driver failure quoting a file
  * path, say) put its raw message straight into the model's and the admin's view.
  */
-const IMPORT_FAILURE_SAFE_RULES: readonly CallerSafeErrorRule[] = [
-  { error: RedirectValidationError },
-  { error: RedirectTargetNotAllowedError },
-  { error: RedirectConflictError },
-  { error: RedirectLoopError },
+const IMPORT_FAILURE_SAFE_RULES: readonly (CallerSafeErrorRule & { readonly code: string })[] = [
+  { error: RedirectValidationError, code: "REDIRECT_VALIDATION_ERROR" },
+  { error: RedirectTargetNotAllowedError, code: "REDIRECT_TARGET_NOT_ALLOWED" },
+  { error: RedirectConflictError, code: "REDIRECT_CONFLICT" },
+  { error: RedirectLoopError, code: "REDIRECT_LOOP_DETECTED" },
 ];
 
 /**
@@ -881,7 +866,7 @@ export async function importRedirects(
     } catch (err) {
       failed.push({
         index,
-        code: errorToCode(err),
+        code: IMPORT_FAILURE_SAFE_RULES.find(rule => err instanceof rule.error)?.code ?? "INTERNAL_ERROR",
         message: callerSafeErrorMessage({ err, rules: IMPORT_FAILURE_SAFE_RULES, fallback: "an internal error occurred" }),
       });
     }

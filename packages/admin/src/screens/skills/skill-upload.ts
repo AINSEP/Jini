@@ -1,9 +1,9 @@
 import type { SkillInstallPayload } from "@jini-ai/core/contracts/site/skill-install";
-const MAX_BYTES = 8 * 1024 * 1024;
+import { MAX_SKILL_BYTES, MAX_SKILL_FILES, SKILL_UPLOAD_LIMIT_MESSAGE } from "./skill-upload-limits.js";
 
 /** Only these local validation/read keys may bypass the host's private-error fallback. */
-export type SkillUploadMessageKey =
-  | "Choose up to 256 files, 8 MiB total."
+type SkillUploadMessageKey =
+  | typeof SKILL_UPLOAD_LIMIT_MESSAGE
   | "Choose a skill folder, ZIP, or SKILL.md."
   | "Skill upload has no first file."
   | "Could not read skill files.";
@@ -30,7 +30,7 @@ async function base64({ file }: { file: File }, _optional = {}) {
 }
 
 function firstUploadFile({ files }: { files: readonly File[] }, _optional = {}): File {
-  if (!files.length || files.length > 256 || files.reduce((n, f) => n + f.size, 0) > MAX_BYTES) throw new SkillUploadFailure({ messageKey: "Choose up to 256 files, 8 MiB total." });
+  if (!files.length || files.length > MAX_SKILL_FILES || files.reduce((n, f) => n + f.size, 0) > MAX_SKILL_BYTES) throw new SkillUploadFailure({ messageKey: SKILL_UPLOAD_LIMIT_MESSAGE });
   const firstFile = files[0];
   if (!firstFile) throw new SkillUploadFailure({ messageKey: "Skill upload has no first file." });
   return firstFile;

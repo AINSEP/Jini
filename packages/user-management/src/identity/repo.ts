@@ -23,7 +23,12 @@ interface IdentityUsersTable {
 }
 
 import type { IdentityTransactionPort } from "../core/index.js";
-import type { PrincipalRepoPort, UserRepoPort, PrincipalRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
+import type {
+  PrincipalRepoPort,
+  UserRepoPort,
+  PrincipalRecord,
+  UserRecord,
+} from "@jini-ai/core/contracts/site/user-management";
 import type { PrincipalKind, PrincipalStatus } from "../core/index.js";
 import type { AssertVersionedWritePort } from "@jini-ai/core/optimistic-concurrency";
 
@@ -48,7 +53,7 @@ import type { AssertVersionedWritePort } from "@jini-ai/core/optimistic-concurre
  * join the active transaction. The workspace lock also covers ordinary saves below, so a grant
  * or status writer cannot insert a phantom owner/reference while a guarded mutation is deciding.
  * SQLite's BEGIN IMMEDIATE serializes writers; Postgres uses the kernel's advisory lock.
- * Shared transaction rationale lives in Jini user-management/src/core/ports.ts.
+ * Shared transaction rationale lives in core/contracts/site/user-management.ts.
  * @complexity O(1) binding; each run adds one transaction and one workspace-lock acquisition.
  */
 export function createIdentityTransactions(

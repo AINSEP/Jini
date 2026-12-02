@@ -96,11 +96,13 @@ describe('createRouteTable', () => {
 });
 
 
-it('decodes an exact path and refuses both a malformed capture and a literal mismatch', () => {
-  const pattern = '/files/:name/details';
-  expect(matchServerPath({ pattern, pathname: '/files/R%26D/details' })).toEqual({ name: 'R&D' });
-  expect(matchServerPath({ pattern, pathname: '/files/%ZZ/details' })).toBeNull();
-  expect(matchServerPath({ pattern, pathname: '/files/R%26D/Details' })).toBeNull();
+it('decodes paths and refuses malformed captures through the route table', () => {
+  const table = createRouteTable();
+  table.route({ method: 'GET', path: '/files/:name/details', handler: text('details') });
+  const found = table.match({ method: 'GET', pathname: '/files/R%26D/details' });
+  expect(found.kind === 'route' && found.params).toEqual({ name: 'R&D' });
+  expect(table.match({ method: 'GET', pathname: '/files/%ZZ/details' })).toEqual({ kind: 'not-found' });
+  expect(table.match({ method: 'GET', pathname: '/files/R%26D/Details' })).toEqual({ kind: 'not-found' });
 });
 
 it('prefers an explicit HEAD handler and advertises only registered methods plus implicit HEAD', () => {
@@ -123,5 +125,23 @@ it('does not report bad encoding if a later literal rules the route out', () => 
   expect(table.match({ method: 'GET', pathname: '/files/%ZZ/preview' })).toEqual({ kind: 'not-found' });
   expect(table.match({ method: 'GET', pathname: '/files/%ZZ/details' })).toEqual({
     kind: 'route', route: { method: 'GET', path: '/files/%ZZ/details', handler: literal }, params: {},
+  });
+});
+
+it('decodes an exact path and refuses both a malformed capture and a literal mismatch', () => {
+  const pattern = '/files/:name/details';
+  expect(matchServerPath({ pattern, pathname: '/files/R%26D/details' })).toEqual({ name: 'R&D' });
+  expect(matchServerPath({ pattern, pathname: '/files/%ZZ/details' })).toBeNull();
+  expect(matchServerPath({ pattern, pathname: '/files/R%26D/Details' })).toBeNull();
+});
+
+it.each([false, true])('prefers the first literal segment across competing patterns (reverse registration: %s)', (reverse) => {
+  const table = createRouteTable();
+  const preferred = { method: 'GET', path: '/public/:page', handler: text('public page') } as const;
+  const other = { method: 'GET', path: '/:workspace/settings', handler: text('workspace settings') } as const;
+  const routes = reverse ? [other, preferred] : [preferred, other];
+  for (const route of routes) table.route(route);
+  expect(table.match({ method: 'GET', pathname: '/public/settings' })).toEqual({
+    kind: 'route', route: preferred, params: { page: 'settings' },
   });
 });

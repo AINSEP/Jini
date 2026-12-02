@@ -121,8 +121,8 @@ export function analyzeContent(required: AnalyzeContentRequired, optional: Analy
     score: scoreChecks(checks),
     wordCount: prose.words,
     sentenceCount: prose.sentences,
-    // ceil() already yields >= 1 for any positive word count.
-    readingTimeMinutes: prose.words > 0 ? Math.ceil(prose.words / DEFAULT_WORDS_PER_MINUTE) : 0,
+    // Accepted word counts are nonnegative, so ceil also preserves zero.
+    readingTimeMinutes: Math.ceil(prose.words / DEFAULT_WORDS_PER_MINUTE),
     readability: readability(prose),
     toc: buildToc({ headings, slugify }),
     checks,
@@ -248,7 +248,8 @@ function checkSubheadings({ words, headings }: { words: number; headings: Readon
 function scoreChecks(checks: readonly ContentCheck[]): number {
   const penaltyByStatus: Record<CheckStatus, number> = { fail: FAIL_PENALTY, warn: WARN_PENALTY, pass: 0, skip: 0 };
   const penalty = checks.reduce((sum, check) => sum + penaltyByStatus[check.status], 0);
-  return Math.min(100, Math.max(0, 100 - penalty));
+  // Nonnegative penalties cannot raise the initial score above 100.
+  return Math.max(0, 100 - penalty);
 }
 
 /**

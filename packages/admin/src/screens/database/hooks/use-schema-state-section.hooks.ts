@@ -46,7 +46,7 @@ export interface SchemaStateSectionHost {
   useLocale: () => string;
 }
 
-export interface SchemaStateSectionDependencies {
+interface SchemaStateSectionDependencies {
   port: SchemaStateSectionPort;
   host: SchemaStateSectionHost;
 }

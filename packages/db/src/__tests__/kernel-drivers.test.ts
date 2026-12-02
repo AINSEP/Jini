@@ -6,7 +6,7 @@ import { Kysely, sql, SqliteDialect } from "kysely";
 import { PGlite } from "@electric-sql/pglite";
 
 import { buildKernel } from "../kernel/index.js";
-import { UnsupportedCapabilityError } from "@jini-ai/core/contracts/storage";
+import { UnsupportedCapabilityError, type SqliteClient } from "@jini-ai/core/contracts/storage";
 import { openPgliteKernel } from "../kernel/pglite/index.js";
 import { sqliteKernel } from "../kernel/sqlite/index.js";
 
@@ -63,4 +63,40 @@ test("a driver that claims backup but supplies none is refused explicitly, never
   } finally {
     await kernel.close();
   }
+});
+
+/** Preserve the raw-driver half of the retired checked-client test: native values and errors pass through. */
+function rawSqliteFixture(_required: Record<string, never>, _optional: Record<string, never> = {}) {
+  const exactModes: boolean[] = [];
+  const commitFailure = new Error("native commit failed");
+  const state = { transaction: false, refuseCommit: false };
+  const database = {
+    memory: true, name: ":memory:",
+    get inTransaction() { return state.transaction; },
+    exec(source: string) {
+      if (source === "BEGIN IMMEDIATE") state.transaction = true;
+      if (source === "COMMIT" && state.refuseCommit) throw commitFailure;
+      if (source === "COMMIT" || source === "ROLLBACK") state.transaction = false;
+    },
+    prepare(source: string) {
+      return {
+        reader: /^select/i.test(source),
+        safeIntegers(enabled: boolean) { exactModes.push(enabled); },
+        all: () => [{ value: 1n }],
+        run: () => ({ changes: 1n, lastInsertRowid: 1n }),
+        *iterate() { yield { value: 1n }; },
+      };
+    },
+    pragma() {}, backup: async () => {}, close() {},
+  } satisfies SqliteClient;
+  return { database, state, exactModes, commitFailure };
+}
+
+test("raw clients retain bigint results and original control failures", async () => {
+  const raw = rawSqliteFixture({});
+  const kernel = sqliteKernel({ source: raw.database });
+  assert.deepEqual(await kernel.query(sql`select value`), [{ value: 1n }]);
+  assert.deepEqual(raw.exactModes, []);
+  raw.state.refuseCommit = true;
+  await assert.rejects(kernel.transaction(async () => 1), (error) => error === raw.commitFailure);
 });

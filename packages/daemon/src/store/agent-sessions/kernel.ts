@@ -3,10 +3,8 @@ import type { Clock } from '@jini-ai/core/primitives';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Kysely } from 'kysely';
 import type { AgentSessionStore } from './ports.js';
-import type { AgentSessionDatabase } from './sql.js';
-import { createSqliteAgentSessionStore } from './sqlite.js';
-import { createPgliteAgentSessionStore } from './pglite.js';
-import { createPostgresAgentSessionStore } from './postgres.js';
+import { createSqlAgentSessionStore, validateSessionKernel, type AgentSessionDatabase } from './sql.js';
+export type { AgentSessionDatabase } from './sql.js';
 
 /**
  * Selects the simple session-id adapter by the borrowed kernel's transport, so a host that can open
@@ -21,9 +19,13 @@ export function createAgentSessionStoreForKernel<DB extends AgentSessionDatabase
   _optional = {},
 ): AgentSessionStore {
   switch (kernel.transport) {
-    case 'better-sqlite3': return createSqliteAgentSessionStore({ kernel, clock });
+    case 'better-sqlite3':
+      validateSessionKernel({ kernel, dialect: 'sqlite', transports: ['better-sqlite3'] }); break;
     case 'pglite':
-    case 'pglite-socket': return createPgliteAgentSessionStore({ kernel, clock });
-    default: return createPostgresAgentSessionStore({ kernel, clock });
+    case 'pglite-socket':
+      validateSessionKernel({ kernel, dialect: 'postgres', transports: ['pglite', 'pglite-socket'] }); break;
+    default:
+      validateSessionKernel({ kernel, dialect: 'postgres', transports: ['node-postgres'] });
   }
+  return createSqlAgentSessionStore({ kernel, clock });
 }

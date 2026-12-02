@@ -1,21 +1,27 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { pickDefined } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isTerminalRunState } from '@jini-ai/protocol';
-import type { AgentExecutor } from '../agent-executor.js';
+import type { AgentExecutor } from '../agent-executor/index.js';
 import type { RunScopedCredentials } from '../run-credentials.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
-import { assistantHostError, type AssistantHostRequired, type ApprovedAttachments, type Pad, type RunOptions, type TurnInput, type TurnOptions, type TurnPlan } from './ports.js';
+import { assistantHostError, type AssistantHostRequired, type Pad, type RunOptions, type TurnInput, type TurnOptions, type TurnPlan } from './ports.js';
+import type { RunToolViews } from './run-tools.js';
 import { createRunAudit, type RunAudit } from './tool-gaps.js';
 
 export interface HostRun<Scope> {
   id: string;
+  agentId: string;
   scope: Scope | null;
   visible: boolean;
   dispatched: boolean;
+  retired: boolean;
   audit?: RunAudit;
 }
 
 export interface TurnState<Scope> {
   accepting: boolean;
+  toolViews?: RunToolViews<Scope>;
+  reportToolReleaseError?: (error: unknown) => void;
   lifecycle: RunLifecycle;
   credentials: RunScopedCredentials;
   runs: Map<string, HostRun<Scope>>;
@@ -31,6 +37,11 @@ type TurnDependencies<Scope, Signals, Message> = {
 
 function assertOpen({ accepting }: { accepting: boolean }, _optional: Pad = {}): void {
   if (!accepting) throw assistantHostError({ message: 'The assistant host is closed.' });
+}
+
+function assertRunOpen<Scope>({ state, run }: { state: TurnState<Scope>; run: HostRun<Scope> }, _optional: Pad = {}): void {
+  assertOpen(state);
+  if (run.retired || state.runs.get(run.id) !== run) throw assistantHostError({ message: 'The assistant run ended before tools were ready.' });
 }
 
 async function preflight<Scope, Signals, Message>(
@@ -58,7 +69,7 @@ function beginRun<Scope>(
   const start = () => state.lifecycle.start({ contextRef }, { agentId });
   const pending: Promise<HostRun<Scope>> = Promise.resolve().then(start).then(({ run: { id } }) => {
     state.starting.delete(pending);
-    const run = { id, scope, visible: false, dispatched: false };
+    const run = { id, agentId, scope, visible: false, dispatched: false, retired: false };
     if (state.accepting) state.runs.set(id, run);
     return run;
   }, (error: unknown) => {
@@ -71,8 +82,10 @@ function beginRun<Scope>(
 
 function revokeRun<Scope>({ state, run }: { state: TurnState<Scope>; run: HostRun<Scope> }, _optional: Pad = {}): void {
   run.visible = false;
+  run.retired = true;
   run.scope = null;
   state.credentials.revoke({ runId: run.id });
+  void state.toolViews?.release({ runId: run.id }).catch(error => state.reportToolReleaseError?.(error));
 }
 
 export function forgetRun<Scope>({ state, run }: { state: TurnState<Scope>; run: HostRun<Scope> }, _optional: Pad = {}): void {
@@ -113,16 +126,6 @@ async function recoverStart<Scope>(
   void retireRun({ state, run });
 }
 
-function approvedFields({ imagePaths, imageContents, extraAllowedDirs, readOnlyExtraDirs, uploadRoot }: ApprovedAttachments, _optional: Pad = {}): ApprovedAttachments {
-  return {
-    ...(imagePaths === undefined ? {} : { imagePaths }),
-    ...(imageContents === undefined ? {} : { imageContents }),
-    ...(extraAllowedDirs === undefined ? {} : { extraAllowedDirs }),
-    ...(readOnlyExtraDirs === undefined ? {} : { readOnlyExtraDirs }),
-    ...(uploadRoot === undefined ? {} : { uploadRoot }),
-  };
-}
-
 async function dispatchTurn<Scope, Signals, Message>(
   { deps, run, input, plan }: { deps: TurnDependencies<Scope, Signals, Message>; run: HostRun<Scope>; input: TurnInput; plan: TurnPlan },
   { model, reasoning, attachments = {} }: TurnOptions<Scope> = {},
@@ -131,7 +134,7 @@ async function dispatchTurn<Scope, Signals, Message>(
     ...plan.runOptions,
     ...(model === undefined ? {} : { model }),
     ...(reasoning === undefined ? {} : { reasoning }),
-    ...approvedFields(attachments),
+    ...pickDefined({ source: attachments, keys: ['imagePaths', 'imageContents', 'extraAllowedDirs', 'readOnlyExtraDirs', 'uploadRoot'] }),
   };
   try {
     await deps.executor.run({ runId: run.id, agentId: input.agentId, prompt: plan.prompt, cwd: plan.cwd }, options);
@@ -161,6 +164,9 @@ export function bindStartTurn<Scope, Signals, Message>(
     run.audit = audit;
     try {
       await audit.subscribe({});
+      assertRunOpen({ state, run });
+      await state.toolViews?.prepare({ runId: run.id, scope, principal: required.identity.principal });
+      assertRunOpen({ state, run });
     } catch (error) {
       assertOpen(state);
       const message = required.diagnostics.startFailureMessage;

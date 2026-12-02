@@ -12,7 +12,7 @@ type SourceConfigList = ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWi
  *  presence-spread is not a conditional expression NESTED inside {@link ExternalMcpSourceRow}'s own
  *  JSX — `sonarjs/no-nested-conditional`'s complaint about the shape, not about anything the values
  *  do. */
-export function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
+function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
   hooks: ExternalMcpSettingsPanelProps["hooks"]; kit: ExternalMcpSettingsPanelProps["kit"]; deps: ExternalMcpSettingsPanelProps["deps"];
   source: SourceConfigItem;
   cardHandle: string;
@@ -36,11 +36,8 @@ export function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
       fieldSpecs={fieldSpecs}
       capabilities={list.capabilities}
       removing={list.isPending(source.id, "remove")}
-      refreshing={list.isPending(source.id, "refresh")}
-      settingTrust={list.isPending(source.id, "trust")}
       testing={list.isPending(source.id, "test")}
       updating={list.isPending(source.id, "update")}
-      onRefresh={() => void list.refresh(source.id)}
       onRemove={() => onRequestRemove(source.id)}
       onTest={() => void list.test(source.id)}
       onUpdate={(patch) => void list.update(source.id, patch)}
@@ -48,7 +45,6 @@ export function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
     />
   );
 }
-
 
 function ExternalMcpBuiltInCard({ source, cardHandle, fieldSpecs, list, tBuiltIn, kit, deps }: {
   source: SourceConfigItem; cardHandle: string; fieldSpecs: SourceFieldSpec[]; list: SourceConfigList; tBuiltIn: Translate;
@@ -179,7 +175,6 @@ function ExternalMcpSourceRow({ hooks, kit, deps, ...props }: {
   );
 }
 
-
 function ExternalMcpSourceActions({ cardHandle, rowLabel, enabledToolCount, showConnect, signIn, tDrift, setToolsOpen }: {
   cardHandle: string; rowLabel: string; enabledToolCount: number; showConnect: boolean;
   signIn: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useConnect"]>; tDrift: Translate; setToolsOpen: (open: boolean) => void;
@@ -223,6 +218,7 @@ function ExternalMcpSourceTools({ toolsOpen, setToolsOpen, rowLabel, cardHandle,
 }, _optional = {}) {
   const { ExternalMcpToolsModal } = kit;
   return <>
+      {/* Mount only on request: the picker probes the remote server when mounted. */}
       {toolsOpen ? (
         <ExternalMcpToolsModal
           name={rowLabel}

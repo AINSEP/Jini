@@ -17,7 +17,7 @@ export interface ElectronUpdater {
 }
 
 /** Existing object-shaped updater ABI retained until hosts delete their compatibility glue. */
-export interface LegacyUpdaterLike {
+interface LegacyUpdaterLike {
   autoDownload: boolean;
   autoInstallOnAppQuit: boolean;
   autoRunAppAfterInstall: boolean;
@@ -26,7 +26,7 @@ export interface LegacyUpdaterLike {
   on(required: { event: 'update-downloaded'; listener: (args: { payload: { version: string } }) => void }): unknown;
   on(required: { event: 'error'; listener: (args: { payload: unknown }) => void }): unknown;
 }
-export type UpdaterLike = ElectronUpdater | LegacyUpdaterLike;
+type UpdaterLike = ElectronUpdater | LegacyUpdaterLike;
 type UpdaterRegistration =
   | [event: 'update-downloaded', listener: (info: { version: string }) => void]
   | [event: 'error', listener: (error: Error) => void];
@@ -116,7 +116,7 @@ export function createNodeUpdateTimers(): UpdateTimersPort {
 /** Forward native methods and mutable configuration without importing electron-updater.
  * Both native event listener overloads retain their payload types and the updater receiver.
  */
-export function createElectronUpdaterAdapter({ updater }: { updater: ElectronUpdater }): ElectronUpdater {
+export function createElectronUpdaterAdapter({ updater }: { updater: ElectronUpdater }, _options = {}): ElectronUpdater {
   return {
     get autoDownload() { return updater.autoDownload; },
     set autoDownload(value) { updater.autoDownload = value; },
@@ -192,7 +192,7 @@ function requestRestart(ctx: UpdateCtx): void {
   state.restartRequested = true; deps.quit();
 }
 
-function onDownloaded(ctx: UpdateCtx, info: { version: string }): void {
+function onDownloaded({ ctx, info }: { ctx: UpdateCtx; info: { version: string } }): void {
   const { state, deps, messages } = ctx;
   if (state.stopped) return;
   state.readyVersion = info.version;
@@ -216,10 +216,10 @@ function onUpdaterError({ ctx, error }: { ctx: UpdateCtx; error: unknown }): voi
 function registerUpdaterListeners(ctx: UpdateCtx): void {
   const { updater } = ctx.deps;
   if (isNativeUpdater(updater)) {
-    updater.on('update-downloaded', (info: { version: string }) => onDownloaded(ctx, info));
+    updater.on('update-downloaded', (info: { version: string }) => onDownloaded({ ctx, info }));
     updater.on('error', (error: unknown) => onUpdaterError({ ctx, error }));
   } else {
-    updater.on({ event: 'update-downloaded', listener: ({ payload }) => onDownloaded(ctx, payload) });
+    updater.on({ event: 'update-downloaded', listener: ({ payload }) => onDownloaded({ ctx, info: payload }) });
     updater.on({ event: 'error', listener: ({ payload }) => onUpdaterError({ ctx, error: payload }) });
   }
 }
@@ -251,7 +251,7 @@ function tick(ctx: UpdateCtx): void {
 /** Hand off installation with native flags; false lets the current quit proceed on a sync failure.
  * Logs failures and cancels their fallback; successful handoffs retain it. @complexity O(1).
  */
-function startInstall(ctx: UpdateCtx, { silent, relaunch }: { silent: boolean; relaunch: boolean }): boolean {
+function startInstall({ ctx, silent, relaunch }: { ctx: UpdateCtx; silent: boolean; relaunch: boolean }): boolean {
   const { deps, handles, timers } = ctx;
   const { updater } = deps;
   ctx.state.installStarted = true;
@@ -287,8 +287,8 @@ function beforeFinalQuit(ctx: UpdateCtx): boolean {
     otherInstances: state.readyVersion !== null && !state.installStarted ? otherInstances(ctx) : 0,
     restartRequested: state.restartRequested, installStarted: state.installStarted });
   if (deps.platform === 'win32' && !state.installStarted) deps.updater.autoInstallOnAppQuit = action === 'install-on-quit';
-  if (action === 'stage-then-quit') return startInstall(ctx, { silent: false, relaunch: false });
-  if (action === 'install-and-relaunch') return startInstall(ctx, { silent: true, relaunch: true });
+  if (action === 'stage-then-quit') return startInstall({ ctx, silent: false, relaunch: false });
+  if (action === 'install-and-relaunch') return startInstall({ ctx, silent: true, relaunch: true });
   return false;
 }
 function willQuit(ctx: UpdateCtx): void {

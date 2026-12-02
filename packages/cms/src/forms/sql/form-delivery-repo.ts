@@ -1,9 +1,8 @@
+import type { FormDeliveryStatusRow } from "@jini-ai/core/contracts/headless/form-delivery-status";
 import type { DomainEvent, OutboxRecord } from "@jini-ai/core/contracts/events";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import {
-  type FormDeliveryQueuedJob, type FormDeliveryPlan, type FormDeliveryPlanPort,
-  type FormDeliveryJobStatus, formDeliveryStatusFromOutbox,
-} from "../delivery/index.js";
+import { type FormDeliveryQueuedJob, type FormDeliveryPlan, type FormDeliveryPlanPort } from "../delivery/types.js";
+import { type FormDeliveryJobStatus, formDeliveryStatusFromOutbox } from "../delivery/status.js";
 import { DELIVERY_STATUS_MAX_LIMIT } from "../delivery-status-limits.js";
 import type { Generated, Insertable, Kysely } from "kysely";
 
@@ -23,9 +22,6 @@ const JOB_SUBMISSION_ID = "j.submission_id";
  * just the ids a status read prints, so status reads never load answers.
  */
 
-type FormDeliveryStatusRow = {
-  bindingId: string; adapterId: string; formId: string; submissionId: string;
-} & FormDeliveryJobStatus;
 
 interface PlanRow {
   workspace_id: string;
@@ -100,10 +96,7 @@ function assertSameIdentity(required: { requested: { workspaceId: string; submis
 
 /** Plans (plan-once with child jobs) and per-binding status reads. */
 export class SqlFormDeliveryRepo implements FormDeliveryPlanPort {
-  private readonly required: { kernel: StorageKernel<Kysely<unknown>, unknown>; tables: { plans: string; jobs: string; outboxEvents: string }; outboxRow: (event: DomainEvent<object>) => Insertable<OutboxRow> };
-  constructor(required: { kernel: StorageKernel<Kysely<unknown>, unknown>; tables: { plans: string; jobs: string; outboxEvents: string }; outboxRow: (event: DomainEvent<object>) => Insertable<OutboxRow> }, _optional: Record<string, never> = {}) {
-    this.required = required;
-  }
+  constructor(private readonly required: { kernel: StorageKernel<Kysely<unknown>, unknown>; tables: { plans: string; jobs: string; outboxEvents: string }; outboxRow: (event: DomainEvent<object>) => Insertable<OutboxRow> }, _optional: Record<string, never> = {}) {}
 
   /**
    * Returns the stored plan, or runs `build` and stores the plan row, every child outbox job and
@@ -173,7 +166,7 @@ export class SqlFormDeliveryRepo implements FormDeliveryPlanPort {
     const jobs = await kernel.run(db => db.withTables<Record<string, JobRow & PlanRow & OutboxRow>>().selectFrom(`${this.required.tables.jobs} as j`)
       .innerJoin(`${this.required.tables.plans} as p`, join => join.onRef("p.workspace_id", "=", JOB_WORKSPACE_ID).onRef("p.submission_id", "=", JOB_SUBMISSION_ID))
       .innerJoin(`${this.required.tables.outboxEvents} as o`, "o.id", "j.job_id")
-      .select(["o.id", "o.event_json", "o.status"])
+      .select(["o.id", "o.event_json"])
       .where(JOB_WORKSPACE_ID, "=", workspaceId).where(column, "=", id).execute());
     for (const job of jobs) {
       await kernel.run(db => db.withTables<Record<string, OutboxRow>>().updateTable(this.required.tables.outboxEvents).set(purgedJobEvent(job)).where("id", "=", job.id).execute());

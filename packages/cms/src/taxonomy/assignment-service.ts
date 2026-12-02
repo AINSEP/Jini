@@ -1,5 +1,4 @@
 import type { MutationActor } from "@jini-ai/core/contracts/events";
-import { checkedMutationActor } from "../core/mutation-actor.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { validateContentJoin } from "./validation-chain.js";
 import type { EntryTermRepoPort, WriteServiceDeps } from "./write-contracts.js";
@@ -36,8 +35,7 @@ export interface AssignTermsRequired {
  * errors) so `unassignTerms` inherits the exact same content-join guarantees rather than a
  * re-derived copy that could drift.
  *
- * `post`/`page` keep today's behavior exactly: `isPostOrPage` short-circuits before
- * `contentTypeTaxonomyPolicy` is ever consulted. A non-post/page `contentType` is
+ * `post`/`page` allow every taxonomy without consulting `contentTypeTaxonomyPolicy`. A collection is
  * resolvable only when a policy is wired AND that policy doesn't return `null` (not applicable) —
  * an unknown `contentType` (no policy, or a policy returning `null`) stays unresolvable, so it
  * still fails at `validateContentJoin`'s allow-list check (`TaxonomyNotApplicableError`), not a
@@ -51,8 +49,8 @@ async function validateAssignmentTarget(required: {
   termIds: string[];
 }): Promise<void> {
   const { deps, contentType, contentId, termIds } = required;
-  const { isPostOrPage, policy } = await resolveTaxonomyPolicy({ deps, contentType });
-  const content = await resolveAssignmentContent({ deps, contentType, contentId, isResolvable: isPostOrPage || policy !== null });
+  const policy = await resolveTaxonomyPolicy({ deps, contentType });
+  const content = policy === null ? null : await resolveAssignmentContent({ deps, contentType, contentId });
 
   for (const termId of termIds) {
     const term = await deps.terms.findById({ id: termId });
@@ -61,7 +59,7 @@ async function validateAssignmentTarget(required: {
     }
     validateContentJoin({
       taxonomyId: term.taxonomyId,
-      isOnAllowList: isTaxonomyAllowedForTarget({ isPostOrPage, policy, taxonomyId: term.taxonomyId }),
+      isOnAllowList: policy === "all" || (policy instanceof Set && policy.has(term.taxonomyId)),
       callerWorkspaceId: deps.workspaceId,
       // `SqliteTermRepo`/`SqliteEntryTermRepo` are workspace-BOUND at construction (single
       // workspace per content.db) — a term/content row that resolves via those adapters at all
@@ -76,26 +74,21 @@ async function validateAssignmentTarget(required: {
 
 /** `post`/`page` short-circuit before `contentTypeTaxonomyPolicy` is ever consulted; any other
  * `contentType` gets the wired policy's answer, or `null` (not applicable) when none is wired. */
-async function resolveTaxonomyPolicy(required: {
+async function resolveTaxonomyPolicy({ deps, contentType }: {
   deps: WriteServiceDeps;
   contentType: string;
-}): Promise<{ isPostOrPage: boolean; policy: "all" | ReadonlySet<string> | null }> {
-  const { deps, contentType } = required;
-  const isPostOrPage = isContentTypeOnAllowList({ contentType: contentType });
-  if (isPostOrPage || !deps.contentTypeTaxonomyPolicy) return { isPostOrPage, policy: null };
-  return { isPostOrPage, policy: await deps.contentTypeTaxonomyPolicy.taxonomiesFor({ contentType }) };
+}, _optional = {}): Promise<"all" | ReadonlySet<string> | null> {
+  if (isContentTypeOnAllowList({ contentType })) return "all";
+  if (!deps.contentTypeTaxonomyPolicy) return null;
+  return deps.contentTypeTaxonomyPolicy.taxonomiesFor({ contentType });
 }
 
-/** Resolves the assignment target once per call. An unresolvable `contentType` is never looked up
- * (`null`) so it fails later at the allow-list check, not here; a resolvable one must exist. */
-async function resolveAssignmentContent(required: {
+/** An eligible content target must exist before its requested terms can be checked. */
+async function resolveAssignmentContent({ deps, contentType, contentId }: {
   deps: WriteServiceDeps;
   contentType: string;
   contentId: string;
-  isResolvable: boolean;
-}): Promise<{ workspaceId: string; kind: string } | null> {
-  const { deps, contentType, contentId, isResolvable } = required;
-  if (!isResolvable) return null;
+}, _optional = {}): Promise<{ workspaceId: string; kind: string }> {
   const content = await deps.contentLookup.resolve({ contentType, contentId });
   if (!content) {
     throw new ContentRecordNotFoundError({ message: `content '${contentType}:${contentId}' was not found` });
@@ -103,15 +96,12 @@ async function resolveAssignmentContent(required: {
   return content;
 }
 
-/** Whether a term's taxonomy is applicable to the target: always for `post`/`page`, else per the
- * policy (`"all"`, or membership in its Set). */
-function isTaxonomyAllowedForTarget(required: {
-  isPostOrPage: boolean;
-  policy: "all" | ReadonlySet<string> | null;
-  taxonomyId: string;
-}): boolean {
-  const { isPostOrPage, policy, taxonomyId } = required;
-  return isPostOrPage || policy === "all" || (policy instanceof Set && policy.has(taxonomyId));
+/** Attribution and authorization precede every target read in both assignment directions. */
+async function validateAssignment(required: AssignTermsRequired): Promise<MutationActor | undefined> {
+  const { deps, principalId, contentType, contentId, termIds } = required;
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
+  await validateAssignmentTarget({ deps, contentType, contentId, termIds });
+  return actor;
 }
 
 /** — upserts every `entry_terms` row (idempotent on-conflict per
@@ -133,12 +123,7 @@ export async function assignTerms(
   _optional: Record<string, never> = {}
 ): Promise<void> {
   const { deps, principalId, contentType, contentId, termIds } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
-
-  await validateAssignmentTarget({ deps, contentType, contentId, termIds });
+  const actor = await validateAssignment(required);
 
   const now = kernelNowIso({ clock: deps.clock });
   for (const termId of termIds) {
@@ -166,15 +151,8 @@ export interface UnassignableEntryTermRepoPort {
   remove(row: { contentType: string; contentId: string; termId: string }): Promise<number>;
 }
 
-export interface UnassignTermsRequired {
+export interface UnassignTermsRequired extends Omit<AssignTermsRequired, "deps"> {
   deps: Omit<WriteServiceDeps, "entryTerms"> & { entryTerms: EntryTermRepoPort & UnassignableEntryTermRepoPort };
-  principalId: string;
-  /** Trusted attribution from the caller's execution channel (admin route `user`, assistant tool
-   *  `agent`); its `id` must be `principalId`. Optional for now: omitted, the event records no actor. */
-  actor?: MutationActor | undefined;
-  contentType: string;
-  contentId: string;
-  termIds: string[];
 }
 
 /** — spec debt this codebase never built (the spec
@@ -192,12 +170,7 @@ export async function unassignTerms(
   _optional: Record<string, never> = {}
 ): Promise<{ removedTermIds: string[] }> {
   const { deps, principalId, contentType, contentId, termIds } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
-
-  await validateAssignmentTarget({ deps, contentType, contentId, termIds });
+  const actor = await validateAssignment(required);
 
   const removedTermIds: string[] = [];
   for (const termId of termIds) {

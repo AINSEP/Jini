@@ -3,10 +3,11 @@ import { test, vi, afterEach } from "vitest";
 
 import { InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "../../media/index.js";
 import type { AssetRenditionRecord, MediaRecord, TransformDefinitionRecord } from "../../media/index.js";
-import { resolveSeoImageRef } from "./support/legacy-api.fixture.js";
+import { mediaPort } from "./support/legacy-api.fixture.js";
+import { resolveSeoImageDetails } from "../media.js";
 
 /**
- * @file T023 — failing-first unit certification of `resolveSeoImageRef`
+ * @file T023 — failing-first unit certification of `resolveSeoImageDetails`
  * (ADR-PIPE-008 Decision §6, C-013, EC-07): valid ref -> composed URL; deleted
  * asset / unregistered transform -> `undefined` (never throws); already-
  * absolute URL -> pass-through unchanged.
@@ -64,75 +65,75 @@ function makeRendition(overrides: Partial<AssetRenditionRecord> = {}): AssetRend
   };
 }
 
-test("resolveSeoImageRef: an already-absolute URL passes through unchanged", async () => {
+test("resolveSeoImageDetails: an already-absolute URL passes through unchanged", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "https://cdn.example.com/x.jpg" });
-  assert.equal(result, "https://cdn.example.com/x.jpg");
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "https://cdn.example.com/x.jpg" } });
+  assert.equal(result?.url, "https://cdn.example.com/x.jpg");
 });
 
-test("resolveSeoImageRef: a valid {assetId}:{transformName} ref composes the frozen /m/ URL", async () => {
+test("resolveSeoImageDetails: a valid {assetId}:{transformName} ref composes the frozen /m/ URL", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [makeAsset()] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [makeRendition()] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [makeTransformDef()] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "asset-1:og" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "asset-1:og" } });
   assert.ok(result);
-  assert.equal(result, "/m/asset-1/og.v1/image.jpg");
+  assert.equal(result?.url, "/m/asset-1/og.v1/image.jpg");
 });
 
-test("resolveSeoImageRef: a deleted/missing asset resolves undefined, never throws", async () => {
+test("resolveSeoImageDetails: a deleted/missing asset resolves undefined, never throws", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [makeRendition()] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [makeTransformDef()] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "asset-1:og" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "asset-1:og" } });
   assert.equal(result, undefined);
 });
 
-test("resolveSeoImageRef: a trashed asset resolves undefined", async () => {
+test("resolveSeoImageDetails: a trashed asset resolves undefined", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [makeAsset({ status: "trashed" })] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [makeRendition()] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [makeTransformDef()] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "asset-1:og" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "asset-1:og" } });
   assert.equal(result, undefined);
 });
 
-test("resolveSeoImageRef: an unregistered transform name resolves undefined", async () => {
+test("resolveSeoImageDetails: an unregistered transform name resolves undefined", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [makeAsset()] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "asset-1:unregistered" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "asset-1:unregistered" } });
   assert.equal(result, undefined);
 });
 
-test("resolveSeoImageRef: a registered transform with no generated rendition yet STILL composes the URL (AMENDED 2026-09-05 — EC-07's 'never generates' clause overturned; the public /m/ route always lazily generates the latest registered version, so this URL is guaranteed servable)", async () => {
+test("resolveSeoImageDetails: a registered transform with no generated rendition yet STILL composes the URL (AMENDED 2026-09-05 — EC-07's 'never generates' clause overturned; the public /m/ route always lazily generates the latest registered version, so this URL is guaranteed servable)", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [makeAsset()] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [makeTransformDef()] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "asset-1:og" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "asset-1:og" } });
   assert.ok(result, "no rendition row yet must NOT block the URL from being emitted");
-  assert.equal(result, "/m/asset-1/og.v1/image.jpg");
+  assert.equal(result?.url, "/m/asset-1/og.v1/image.jpg");
 });
 
-test("resolveSeoImageRef: multiple registered versions of the same transform resolve to the HIGHEST version, regardless of registration order", async () => {
+test("resolveSeoImageDetails: multiple registered versions of the same transform resolve to the HIGHEST version, regardless of registration order", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [makeAsset()] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [makeRendition({ id: "rendition-3", version: 3 })] }),
@@ -143,54 +144,54 @@ test("resolveSeoImageRef: multiple registered versions of the same transform res
     ] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "asset-1:og" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "asset-1:og" } });
   assert.ok(result);
-  assert.equal(result, "/m/asset-1/og.v3/image.webp");
+  assert.equal(result?.url, "/m/asset-1/og.v3/image.webp");
 });
 
-test("resolveSeoImageRef: a ref built from the asset's SLUG (not its id) resolves the same way a ref built from its id does", async () => {
+test("resolveSeoImageDetails: a ref built from the asset's SLUG (not its id) resolves the same way a ref built from its id does", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [makeAsset({ slug: "a-photo" })] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [makeRendition()] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [makeTransformDef()] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "a-photo:og" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "a-photo:og" } });
   assert.ok(result, "a slug-keyed ref must resolve, the same as an id-keyed one");
-  assert.equal(result, "/m/a-photo/og.v1/image.jpg");
+  assert.equal(result?.url, "/m/a-photo/og.v1/image.jpg");
 });
 
-test("resolveSeoImageRef: a ref built from the asset's id emits the asset's CURRENT SLUG in the URL, not the id (readable-slugs S4)", async () => {
+test("resolveSeoImageDetails: a ref built from the asset's id emits the asset's CURRENT SLUG in the URL, not the id (readable-slugs S4)", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [makeAsset({ slug: "a-photo" })] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [makeRendition()] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [makeTransformDef()] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "asset-1:og" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "asset-1:og" } });
   assert.ok(result);
-  assert.equal(result, "/m/a-photo/og.v1/image.jpg");
+  assert.equal(result?.url, "/m/a-photo/og.v1/image.jpg");
 });
 
-test("resolveSeoImageRef: a trashed asset resolves undefined even when looked up by its slug", async () => {
+test("resolveSeoImageDetails: a trashed asset resolves undefined even when looked up by its slug", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [makeAsset({ slug: "a-photo", status: "trashed" })] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [makeRendition()] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [makeTransformDef()] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "a-photo:og" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "a-photo:og" } });
   assert.equal(result, undefined);
 });
 
-test("resolveSeoImageRef: a malformed ref (no colon) resolves undefined", async () => {
+test("resolveSeoImageDetails: a malformed ref (no colon) resolves undefined", async () => {
   const deps = {
     mediaRepo: new InMemoryMediaRepo({}, { initialRows: [makeAsset()] }),
     assetRenditionRepo: new InMemoryAssetRenditionRepo({}, { initialRows: [] }),
     transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [] }),
   };
 
-  const result = await resolveSeoImageRef(deps, { workspaceId: WORKSPACE, ref: "not-a-valid-ref" });
+  const result = await resolveSeoImageDetails({ deps: mediaPort(deps), input: { workspaceId: WORKSPACE, ref: "not-a-valid-ref" } });
   assert.equal(result, undefined);
 });
 

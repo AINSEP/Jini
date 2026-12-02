@@ -26,34 +26,24 @@ export function createUsersController(
   } = actions;
   return {
     users, roles, policies, canGrant, error,
-
     formOpen, setFormOpen, username, setUsername,
     email, setEmail, password, setPassword,
-    saving: createUser.saving,
-    formError: createUser.error,
-    onCreate,
-
+    saving: createUser.saving, formError: createUser.error, onCreate,
     expandedId, toggleExpanded, pendingRoleId, setPendingRoleId,
     pendingPolicyId, setPendingPolicyId, grantSaving, grantError,
     onAssignRole, onAttachPolicy,
-
     editEmail, setEditEmail, emailSaving, onSaveEmail,
-
     toggleSavingId, toggleError, notice,
-
     confirmingDisable, setConfirmingDisable, requestDisable, confirmDisable, onToggleStatus,
-
     resetPasswordFor, setResetPasswordFor, newPassword, setNewPassword,
     passwordSaving: resetPassword.saving,
     passwordError: resetPassword.error,
     setPasswordError: resetPassword.setError,
     openResetPassword, confirmResetPassword,
-
     canManageUserTrash, rowCapabilities, ownProfile, canRenameUser,
     canRenameOwnProfile, openOwnRename, renameUserHandler, changeUsername,
     confirmingDelete, setConfirmingDelete, requestDelete,
     deleteSaving: deleteUserMutation.status === "pending", confirmDelete,
-
     t: translate, translate,
   };
 }

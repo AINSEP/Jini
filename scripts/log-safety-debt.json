@@ -17,11 +17,6 @@
     "value": 1
   },
   {
-    "file": "packages/agent-runtime/src/anthropic-live-models.ts",
-    "rule": "console",
-    "value": 1
-  },
-  {
     "file": "packages/agent-runtime/src/providers/oauth-callback-server.ts",
     "rule": "console",
     "value": 1
@@ -124,11 +119,6 @@
     "value": 1
   },
   {
-    "file": "packages/daemon/src/legacy-data-migration.ts",
-    "rule": "console",
-    "value": 1
-  },
-  {
     "file": "packages/daemon/src/routines/scheduler.ts",
     "rule": "console",
     "value": 2
@@ -202,22 +192,6 @@
     "file": "packages/server/src/host-bootstrap.ts",
     "rule": "console-logger",
     "value": 1
-  },
-  {
-    "file": "packages/sidecar/src/json-ipc.ts",
-    "rule": "console",
-    "value": 1
-  },
-  {
-    "file": "packages/sidecar/src/json-ipc.ts",
-    "rule": "stored-error-text",
-    "value": 1
-  },
-  {
-    "file": "packages/user-management/src/admin/controllers/auth.controller.ts",
-    "rule": "stored-error-text",
-    "value": 1,
-    "reason": "KEEP: guarded PeopleApiError copy is the typed login API contract; unknown failures use login failed."
   },
   {
     "file": "packages/diagnostics/src/web-evidence/collect-page-evidence.ts",

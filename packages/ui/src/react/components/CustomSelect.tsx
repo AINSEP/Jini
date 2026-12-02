@@ -14,9 +14,9 @@ import { createPortal } from 'react-dom';
 import { useOverlayContainer } from '../kit.js';
 import { useSelectPopover, isSelectEventInside, openSelectOnKey, applySelectNavigationKey, resolveSelectPortalContainer, resolveSelectOriginPage } from './select-popover.js';
 import { Icon } from './Icon.js';
+import { useCustomSelectOptionRenderer } from './CustomSelect.hooks.js';
 import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { useAgentHandle, type AgentControlProps } from '../hooks/useAgentHandle.js';
-import { useCustomSelectOptionRenderer } from './CustomSelect.hooks.js';
 
 export interface CustomSelectOption {
   value: string;
@@ -69,12 +69,6 @@ export interface CustomSelectProps extends AgentControlProps {
   useCustomSelect?: typeof useCustomSelect;
 }
 
-/** A single option after grouped items are flattened; `group` records the
- * originating group label (absent for top-level options). */
-export interface CustomSelectFlatOption extends CustomSelectOption {
-  group?: string;
-}
-
 /** Portal-menu geometry, in viewport pixels. */
 export interface CustomSelectMenuPosition {
   top: number;
@@ -99,9 +93,8 @@ export function isCustomSelectGroup(item: CustomSelectItem): item is CustomSelec
   return 'options' in item;
 }
 
-/** Flatten grouped/ungrouped items into a single ordered list, tagging each
- * option that came from a group with its group label. */
-export function flattenCustomSelectOptions(items: CustomSelectItem[]): CustomSelectFlatOption[] {
+/** Flatten grouped/ungrouped items in order, retaining each originating group label. */
+export function flattenCustomSelectOptions(items: CustomSelectItem[], _optional: Record<string, never> = {}): (CustomSelectOption & { group?: string })[] {
   return items.flatMap((item) =>
     isCustomSelectGroup(item)
       ? item.options.map((option) => ({ ...option, group: item.label }))
@@ -140,7 +133,7 @@ export function computeCustomSelectMenuPosition(
  * user presses Down (`1`) or Up (`-1`), wrapping around the enabled options.
  * Returns `null` when there is nothing enabled to move to. */
 export function nextCustomSelectActiveValue(
-  enabledOptions: CustomSelectFlatOption[],
+  enabledOptions: CustomSelectOption[],
   activeValue: string,
   direction: 1 | -1,
 ): string | null {
@@ -156,8 +149,8 @@ export function nextCustomSelectActiveValue(
 /** Pure: which option should be active when the menu opens — the current value
  * if it maps to an enabled option, else the first enabled option, else none. */
 export function resolveInitialCustomSelectActiveValue(
-  flatOptions: CustomSelectFlatOption[],
-  enabledOptions: CustomSelectFlatOption[],
+  flatOptions: CustomSelectOption[],
+  enabledOptions: CustomSelectOption[],
   value: string,
 ): string {
   const selectedOption = flatOptions.find((option) => option.value === value && !option.disabled);
@@ -169,8 +162,8 @@ export interface CustomSelectActiveReconcileInput {
   value: string;
   wasOpen: boolean;
   activeSourceValue: string;
-  flatOptions: CustomSelectFlatOption[];
-  enabledOptions: CustomSelectFlatOption[];
+  flatOptions: CustomSelectOption[];
+  enabledOptions: CustomSelectOption[];
 }
 
 export interface CustomSelectActiveReconcileResult {
@@ -259,27 +252,34 @@ export interface UseCustomSelectResult {
  * logic is testable in isolation from the DOM; `CustomSelect` is the dumb
  * consumer.
  */
-export function useCustomSelect({
-  value,
-  options,
-  onChange,
-  portal,
-  placeholder,
-  onOpenChange,
-}: UseCustomSelectParams, _optional: Record<string, never> = {}): UseCustomSelectResult {
+export function useCustomSelect({ value, options, onChange, portal, placeholder, onOpenChange }: UseCustomSelectParams,
+  _optional: Record<string, never> = {},
+): UseCustomSelectResult {
   const reactId = useId();
   const idBase = reactId.replace(/:/g, '');
-  const wasOpenRef = useRef(false);
-  const activeSourceValueRef = useRef(value);
-  const [activeValue, setActiveValue] = useState(value);
   const popover = useSelectPopover({ measurePosition: ({ trigger }) => computeCustomSelectMenuPosition(
     trigger.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight },
   ) }, { portal, onOpenChange });
   const { open, position, triggerRef: buttonRef, panelRef: menuRef, updatePosition } = popover;
-
-  const flatOptions = useMemo(() => flattenCustomSelectOptions(options), [options]);
+  const active = useCustomSelectActiveState({ value, options, open, idBase });
+  const { activeValue, setActiveValue, optionIdByValue, activeOptionId, flatOptions } = active;
   const selected = flatOptions.find((option) => option.value === value);
   const selectedLabel = selected?.label ?? placeholder ?? value;
+  return {
+    idBase, buttonRef, menuRef, open, activeValue, position, selectedLabel, optionIdByValue,
+    activeOptionId, updatePosition, setActiveValue,
+    ...customSelectHandlers({ value, onChange, popover, active }),
+  };
+}
+
+/** Keep highlight reconciliation independent of option-only edits and preserve its open/value lifetime. */
+function useCustomSelectActiveState({ value, options, open, idBase }: {
+  value: string; options: CustomSelectItem[]; open: boolean; idBase: string;
+}, _optional: Record<string, never> = {}) {
+  const wasOpenRef = useRef(false);
+  const activeSourceValueRef = useRef(value);
+  const [activeValue, setActiveValue] = useState(value);
+  const flatOptions = useMemo(() => flattenCustomSelectOptions(options), [options]);
   const enabledOptions = useMemo(
     () => flatOptions.filter((option) => !option.disabled),
     [flatOptions],
@@ -308,6 +308,17 @@ export function useCustomSelect({
     if (result.nextActiveValue !== undefined) setActiveValue(result.nextActiveValue);
   }, [open, value]);
 
+  return { activeValue, setActiveValue, flatOptions, enabledOptions, optionIdByValue, activeOptionId };
+}
+
+/** Keyboard and choice handlers share the popover's existing dismissal and focus rules. */
+function customSelectHandlers({ value, onChange, popover, active }: {
+  value: string; onChange: UseCustomSelectParams['onChange'];
+  popover: ReturnType<typeof useSelectPopover<CustomSelectMenuPosition>>;
+  active: ReturnType<typeof useCustomSelectActiveState>;
+}, _optional: Record<string, never> = {}) {
+  const { open } = popover;
+  const { flatOptions, enabledOptions, activeValue, setActiveValue } = active;
   const choose = (nextValue: string) => {
     const next = flatOptions.find((option) => option.value === nextValue);
     if (!next || next.disabled) return;
@@ -344,23 +355,7 @@ export function useCustomSelect({
     popover.handleDismissKey(event);
   };
 
-  return {
-    idBase,
-    buttonRef,
-    menuRef,
-    open,
-    activeValue,
-    position,
-    selectedLabel,
-    optionIdByValue,
-    activeOptionId,
-    updatePosition,
-    choose,
-    setActiveValue,
-    toggleOpen,
-    onButtonKeyDown,
-    onMenuKeyDown,
-  };
+  return { choose, toggleOpen, onButtonKeyDown, onMenuKeyDown };
 }
 
 export interface CustomSelectOriginTheme {
@@ -492,107 +487,61 @@ function CustomSelectMenuOptions({ options, value, activeValue, optionIdByValue,
  * {@link useCustomSelect}; this component only wires the hook's state to the
  * trigger button and the listbox menu.
  */
-export function CustomSelect({
-  value, options, onChange,
-  ariaLabel,
-  labelledBy,
-  className,
-  triggerClassName,
-  menuClassName,
-  disabled = false,
-  placeholder,
-  portal = true,
-  portalContainer,
-  title,
-  onFocus,
-  menuHeader,
-  onOpenChange,
-  useCustomSelect: useCustomSelectHook = useCustomSelect, useAgentHandleHook = useAgentHandle,
-  useOverlayContainerHook = useOverlayContainer, useCustomSelectOriginThemeHook = useCustomSelectOriginTheme,
-  ...agentProps
-}: CustomSelectProps) {
+export function CustomSelect(props: CustomSelectProps) {
   const {
-    idBase,
-    buttonRef,
-    menuRef,
-    open,
-    activeValue,
-    position,
-    selectedLabel,
-    optionIdByValue,
-    activeOptionId,
-    choose,
-    setActiveValue,
-    toggleOpen,
-    onButtonKeyDown,
-    onMenuKeyDown,
-  } = useCustomSelectHook({ value, options, onChange, portal, placeholder, onOpenChange });
-
-  const base = useAgentHandleHook(agentProps);
+    value, options, onChange, className, disabled = false, placeholder, portal = true, portalContainer, onOpenChange,
+    useCustomSelect: useCustomSelectHook = useCustomSelect, useAgentHandleHook = useAgentHandle,
+    useOverlayContainerHook = useOverlayContainer, useCustomSelectOriginThemeHook = useCustomSelectOriginTheme,
+  } = props;
+  const control = useCustomSelectHook({ value, options, onChange, portal, placeholder, onOpenChange });
+  const base = useAgentHandleHook(props);
   const overlayContainer = useOverlayContainerHook({});
-  const originPage = agentProps['data-agent-page'] ?? resolveSelectOriginPage({ trigger: buttonRef.current });
-  const originTheme = useCustomSelectOriginThemeHook({ buttonRef, open, portal });
-
-  const menu = (
-    <div
-      ref={menuRef}
-      id={`${idBase}-menu`}
-      onKeyDown={onMenuKeyDown}
-      {...originTheme}
-      data-agent-page={originPage}
-      data-agent-private={agentProps['data-agent-private']}
-      className={[
-        'jini-select-menu',
-        portal ? 'portal' : 'inline',
-        menuClassName,
-      ].filter(Boolean).join(' ')}
-      role="listbox"
-      aria-label={ariaLabel}
-      style={customSelectMenuStyle({ portal, position })}
-    >
-      {menuHeader}
-      <CustomSelectMenuOptions
-        base={base}
-        options={options}
-        value={value}
-        activeValue={activeValue}
-        optionIdByValue={optionIdByValue}
-        onChoose={choose}
-        onActive={setActiveValue}
-      />
-    </div>
-  );
-
+  const originPage = props['data-agent-page'] ?? resolveSelectOriginPage({ trigger: control.buttonRef.current });
+  const originTheme = useCustomSelectOriginThemeHook({ buttonRef: control.buttonRef, open: control.open, portal });
+  const menu = <CustomSelectListbox props={props} control={control} base={base} portal={portal}
+    originPage={originPage} originTheme={originTheme} />;
   return (
     <div className={['jini-select', className].filter(Boolean).join(' ')}>
-      <button
-        ref={buttonRef}
-        {...agentHandleProps({}, { base, role: 'field', label: ariaLabel })}
-        data-agent-private={agentProps['data-agent-private']}
-        data-agent-page={agentProps['data-agent-page']}
-        type="button"
-        className={['jini-select-trigger', triggerClassName].filter(Boolean).join(' ')}
-        role="combobox"
-        value={value}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={`${idBase}-menu`}
-        aria-activedescendant={activeOptionId}
-        aria-describedby={labelledBy}
-        aria-label={`${ariaLabel}: ${selectedLabel}`}
-        disabled={disabled}
-        title={title}
-        onClick={toggleOpen}
-        onKeyDown={onButtonKeyDown}
-        onFocus={onFocus}
-      >
-        <span id={`${idBase}-value`} className="jini-select-value">
-          {selectedLabel}
-        </span>
-        <Icon name="chevron-down" size={14} />
-      </button>
-      {open ? mountCustomSelectMenu({ menu, portal, position, trigger: buttonRef.current }, { container: portalContainer, fallbackContainer: overlayContainer }) : null}
+      <CustomSelectTrigger props={props} control={control} base={base} disabled={disabled} />
+      {control.open ? mountCustomSelectMenu({ menu, portal, position: control.position, trigger: control.buttonRef.current },
+        { container: portalContainer, fallbackContainer: overlayContainer }) : null}
     </div>
+  );
+}
+
+type CustomSelectDisplayInput = { props: CustomSelectProps; control: UseCustomSelectResult; base: string | undefined };
+
+/** Listbox markup retains the trigger's theme, privacy and page context across portals. */
+function CustomSelectListbox({ props, control, base, portal, originPage, originTheme }: CustomSelectDisplayInput & {
+  portal: boolean; originPage: string | undefined; originTheme: CustomSelectOriginTheme;
+}) {
+  return (
+    <div ref={control.menuRef} id={`${control.idBase}-menu`} onKeyDown={control.onMenuKeyDown}
+      {...originTheme} data-agent-page={originPage} data-agent-private={props['data-agent-private']}
+      className={['jini-select-menu', portal ? 'portal' : 'inline', props.menuClassName].filter(Boolean).join(' ')}
+      role="listbox" aria-label={props.ariaLabel} style={customSelectMenuStyle({ portal, position: control.position })}>
+      {props.menuHeader}
+      <CustomSelectMenuOptions base={base} options={props.options} value={props.value}
+        activeValue={control.activeValue} optionIdByValue={control.optionIdByValue}
+        onChoose={control.choose} onActive={control.setActiveValue} />
+    </div>
+  );
+}
+
+/** The combobox trigger keeps its public focus, labeling and styling controls. */
+function CustomSelectTrigger({ props, control, base, disabled }: CustomSelectDisplayInput & { disabled: boolean }) {
+  return (
+    <button ref={control.buttonRef} {...agentHandleProps({}, { base, role: 'field', label: props.ariaLabel })}
+      data-agent-private={props['data-agent-private']} data-agent-page={props['data-agent-page']}
+      type="button" className={['jini-select-trigger', props.triggerClassName].filter(Boolean).join(' ')}
+      role="combobox" value={props.value} aria-haspopup="listbox" aria-expanded={control.open}
+      aria-controls={`${control.idBase}-menu`} aria-activedescendant={control.activeOptionId}
+      aria-describedby={props.labelledBy} aria-label={`${props.ariaLabel}: ${control.selectedLabel}`}
+      disabled={disabled} title={props.title} onClick={control.toggleOpen}
+      onKeyDown={control.onButtonKeyDown} onFocus={props.onFocus}>
+      <span id={`${control.idBase}-value`} className="jini-select-value">{control.selectedLabel}</span>
+      <Icon name="chevron-down" size={14} />
+    </button>
   );
 }
 

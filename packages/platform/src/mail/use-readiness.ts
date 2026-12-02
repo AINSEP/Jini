@@ -1,3 +1,5 @@
+import type { MailUseReadinessHostDeps, MailUseReadinessDeps, MailUseLaunchGateDeps, MailActivityOutcome, MailActivityUse, MailLaunchGatePrecondition } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailUseReadinessHostDeps, MailUseReadinessDeps, MailUseLaunchGateDeps } from "@jini-ai/core/contracts/site/platform-mail";
 /**
  * @file **What uses email** (email phase 4): one readiness row per use of the site's mail, built
  * from the checks each owning feature already runs, never a second copy of them.
@@ -17,19 +19,12 @@
  * projection) is separate: a ready row with a bounced last send is both, and a failed evidence read
  * leaves the state standing with `evidence: null`.
  */
-import { createMailSenderIdentityResolver, SenderIdentityNotConfiguredError, type MailSenderIdentityPort } from "./sender-identity.js";
-import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
-import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
+import { createMailSenderIdentityResolver, SenderIdentityNotConfiguredError } from "./sender-identity.js";
 import { isMailDeliveryAvailable } from "./delivery-availability.js";
 import { fromPositionalMailer } from "./plugin-abi.js";
-import type { PositionalMailer as MailerPort } from "@jini-ai/core/contracts/mail";
-import type { MailActivityOutcome, MailActivityUse } from "./activity/vocabulary.js";
-import type { MailActivityRepo } from "./activity/ports.js";
-import type { MailPurposeGateProbe } from "./purpose-gate-probe.js";
-import type { MailLaunchGatePrecondition, MailLaunchGateResult } from "@jini-ai/core/contracts/site/platform-mail";
 
-export type MailUseState = "ready" | "blocked" | "disabled" | "not_configured" | "unknown";
-export type MailUseId = "sign_in" | "newsletter_confirmation" | "form_notifications" | "newsletter";
+type MailUseState = "ready" | "blocked" | "disabled" | "not_configured" | "unknown";
+type MailUseId = "sign_in" | "newsletter_confirmation" | "form_notifications" | "newsletter";
 
 export interface MailUseRow {
   use: MailUseId;
@@ -50,56 +45,30 @@ export interface MailUseRow {
   evidence: { outcome: MailActivityOutcome; at: string } | null;
 }
 
-/** The structural slice of the host Newsletter gate's inputs that readiness builds and hands back to it. */
-export interface MailUseLaunchGateDeps {
-  isSendingEnabled(workspaceId: string): Promise<boolean>;
-  /** `null` = unbound; the host gate checks presence only. */
-  consentCapability: unknown;
-  originRegistry: OriginRegistryPort;
-  mailer: MailerPort;
-}
-
-export interface MailUseReadinessReport {
+interface MailUseReadinessReport {
   checkedAt: string;
   uses: MailUseRow[];
 }
 
-export interface MailUseReadinessDeps {
-  workspaceId: string;
-  mailer: MailerPort;
-  mailSenderIdentity?: MailSenderIdentityPort;
-  mailLaneReady?: (required: { lane: "transactional" | "bulk" }) => Promise<boolean>;
-  /** The live gate's probe; absent, gated rows report `purpose_gate_unavailable` as unknown. */
-  mailPurposeGate?: MailPurposeGateProbe;
-  formDefinitionRepo?: Pick<FormDefinitionRepoPort, "list">;
-  /** Present only when Newsletter is installed; absent, its two rows are omitted. */
-  newsletterLaunchGate?: MailUseLaunchGateDeps;
-  /** Host: Newsletter's launch gate evaluator (the one its send path runs); absent, Newsletter's rows are `newsletter_gate_unavailable` unknown. */
-  evaluateNewsletterLaunchGate?(required: { deps: MailUseLaunchGateDeps; workspaceId: string; isTestSend: boolean }): Promise<Pick<MailLaunchGateResult, "unmetPreconditions">>;
-  mailActivity?: Pick<MailActivityRepo, "list">;
-  nowIso?: () => string;
-}
-
 type Finding = { state: Exclude<MailUseState, "ready" | "unknown">; reason: string };
 type Check = { findings: Finding[]; sender: string | null; formsConfigured?: number };
-type UseSpec = Pick<MailUseRow, "use" | "label" | "sendLane" | "mailLane" | "owner"> & { activityUse: MailActivityUse };
+type UseSpec = Pick<MailUseRow, "label" | "sendLane" | "mailLane" | "owner"> & { activityUse: MailActivityUse };
 
 const RANK: readonly MailUseState[] = ["blocked", "not_configured", "disabled"];
 const SENDER_FALLBACK = { email: "no-reply@site.local" };
 
 const SPECS: Record<MailUseId, UseSpec> = {
-  sign_in: { use: "sign_in", label: "Sign-in links", sendLane: "interactive", mailLane: "transactional", owner: "members", activityUse: "sign_in" },
-  newsletter_confirmation: { use: "newsletter_confirmation", label: "Subscription confirmations", sendLane: "interactive", mailLane: "transactional", owner: "newsletter", activityUse: "newsletter_confirmation" },
-  form_notifications: { use: "form_notifications", label: "Form notifications", sendLane: "notification", mailLane: "transactional", owner: "forms", activityUse: "form_notification" },
-  newsletter: { use: "newsletter", label: "Newsletter", sendLane: "notification", mailLane: "bulk", owner: "newsletter", activityUse: "newsletter" },
+  sign_in: { label: "Sign-in links", sendLane: "interactive", mailLane: "transactional", owner: "members", activityUse: "sign_in" },
+  newsletter_confirmation: { label: "Subscription confirmations", sendLane: "interactive", mailLane: "transactional", owner: "newsletter", activityUse: "newsletter_confirmation" },
+  form_notifications: { label: "Form notifications", sendLane: "notification", mailLane: "transactional", owner: "forms", activityUse: "form_notification" },
+  newsletter: { label: "Newsletter", sendLane: "notification", mailLane: "bulk", owner: "newsletter", activityUse: "newsletter" },
 };
 
 /** Newsletter's own precondition codes; a switched-off sending setting is Disabled, not Blocked. */
-const LAUNCH_GATE_STATE: Record<MailLaunchGatePrecondition, Finding["state"]> = {
+const LAUNCH_GATE_STATE: Record<Exclude<MailLaunchGatePrecondition, "mailer_adapter_not_production">, Finding["state"]> = {
   sending_enabled_false: "disabled",
   consent_capability_unbound: "blocked",
   origin_not_verified: "blocked",
-  mailer_adapter_not_production: "not_configured",
 };
 
 async function senderFinding(deps: MailUseReadinessDeps, _options: Record<string, never> = {}): Promise<{ sender: string | null; findings: Finding[] }> {
@@ -132,13 +101,16 @@ async function launchGateFindings({ deps, isTestSend }: { deps: MailUseReadiness
   return result.unmetPreconditions.filter((code) => code !== "mailer_adapter_not_production").map((code) => ({ state: LAUNCH_GATE_STATE[code], reason: code }));
 }
 
+/** Run the Newsletter owner gate before shared checks so failures keep their precedence. */
+async function newsletterCheck({ deps, spec, isTestSend }: { deps: MailUseReadinessDeps; spec: UseSpec; isTestSend: boolean }): Promise<Check> {
+  const own = await launchGateFindings({ deps, isTestSend });
+  const shared = await sharedFindings(deps, spec);
+  return { ...shared, findings: [...own, ...shared.findings] };
+}
+
 const CHECKS: Record<MailUseId, (required: { deps: MailUseReadinessDeps }) => Promise<Check>> = {
   sign_in: ({ deps }) => sharedFindings(deps, SPECS.sign_in),
-  newsletter_confirmation: async ({ deps }) => {
-    const own = await launchGateFindings({ deps, isTestSend: true });
-    const shared = await sharedFindings(deps, SPECS.newsletter_confirmation);
-    return { ...shared, findings: [...own, ...shared.findings] };
-  },
+  newsletter_confirmation: ({ deps }) => newsletterCheck({ deps, spec: SPECS.newsletter_confirmation, isTestSend: true }),
   form_notifications: async ({ deps }) => {
     if (!deps.formDefinitionRepo) throw new Error("forms_unavailable");
     const forms = await deps.formDefinitionRepo.list({ workspaceId: deps.workspaceId });
@@ -146,11 +118,7 @@ const CHECKS: Record<MailUseId, (required: { deps: MailUseReadinessDeps }) => Pr
     if (formsConfigured === 0) return { findings: [{ state: "not_configured", reason: "no_form_notifications" }], sender: null, formsConfigured };
     return { ...(await sharedFindings(deps, SPECS.form_notifications)), formsConfigured };
   },
-  newsletter: async ({ deps }) => {
-    const own = await launchGateFindings({ deps, isTestSend: false });
-    const shared = await sharedFindings(deps, SPECS.newsletter);
-    return { ...shared, findings: [...own, ...shared.findings] };
-  },
+  newsletter: ({ deps }) => newsletterCheck({ deps, spec: SPECS.newsletter, isTestSend: false }),
 };
 
 function stateOf({ findings }: { findings: Finding[] }, _options: Record<string, never> = {}): MailUseState {
@@ -191,14 +159,6 @@ export async function readMailUseReadiness(deps: MailUseReadinessDeps, _options:
   const uses: MailUseId[] = deps.newsletterLaunchGate ? ["sign_in", "newsletter_confirmation", "form_notifications", "newsletter"] : ["sign_in", "form_notifications"];
   return { checkedAt: (deps.nowIso ?? (() => new Date().toISOString()))(), uses: await Promise.all(uses.map((use) => rowFor(deps, use))) };
 }
-
-/** The host fields readiness reads; Newsletter's are optional so a root without it omits its rows. */
-export type MailUseReadinessHostDeps = Omit<MailUseReadinessDeps, "newsletterLaunchGate"> & {
-  originRegistry?: MailUseLaunchGateDeps["originRegistry"];
-  newsletterCampaignRepo?: unknown;
-  membersConsentCapability?: MailUseLaunchGateDeps["consentCapability"];
-  newsletterSendingEnabled?: MailUseLaunchGateDeps["isSendingEnabled"];
-};
 
 /**
  * Readiness deps from route/tool deps. Newsletter's launch-gate inputs map exactly as

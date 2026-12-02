@@ -1,6 +1,8 @@
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
-import type { JsonObject, UUID } from "@jini-ai/core/primitives";
+import type { JsonObject } from "@jini-ai/core/primitives";
+import type { PostAutosaveSnapshot as DomainPostAutosaveSnapshot } from "../../../posts/post.js";
+import { resolveEntryId, type EntryIdLookupFn } from "./shared.js";
 
 /**
  * @file Standing-draft autosave for Posts AND Pages (2026-09-06 dispatch): the park (PUT), read
@@ -24,38 +26,20 @@ const REQUIRED_PERMISSION = "content.write";
 /** The principal the host authenticate port hands these routes; they read none of it (the host authorizes with it). */
 export interface PostAutosaveRoutePrincipal { id: string }
 
-/** The host's id-or-slug lookup: the post's stable id, or the host's not-found error for no match. */
-export type PostIdLookupFn = (required: { workspaceId: string; idOrSlug: string }) => Promise<string>;
-
 /** The deps the autosave read and clear routes read: the lookup, its not-found test, and the two store calls. */
 export interface PostAutosaveReadAndClearRouteDeps {
   workspaceId: string;
-  findPostId: PostIdLookupFn;
+  findPostId: EntryIdLookupFn;
   isPostNotFound: (required: { err: unknown }) => boolean;
   readAutosave: (required: { workspaceId: string; id: string }) => Promise<object | null>;
   clearAutosave: (required: { workspaceId: string; id: string }) => Promise<void>;
 }
 
-/** The two body formats a parked snapshot may carry (the host's `posts_body_format_shape` CHECK). */
-export type PostAutosaveBodyFormat = "doc" | "html";
+/** The editor payload before the server adds its two stamps; runtime validation stays here. */
+export type PostAutosaveBody = Omit<DomainPostAutosaveSnapshot, "savedAt" | "savedByPrincipalId">;
 
-/** A validated autosave body: what the editor sent, before the route stamps who saved it and when. */
-export interface PostAutosaveBody {
-  readonly bodyFormat: PostAutosaveBodyFormat;
-  readonly bodyJson?: JsonObject;
-  readonly bodyHtml?: string;
-  readonly title: string;
-  readonly slug: string;
-  readonly baseVersion: number;
-  readonly author?: string | null;
-  readonly showAuthor?: boolean;
-}
-
-/** The snapshot handed to the host's store: the body plus the stamp. */
-export interface PostAutosaveSnapshot extends PostAutosaveBody {
-  readonly savedAt: string;
-  readonly savedByPrincipalId: UUID;
-}
+/** The snapshot handed to the host's store. */
+export type PostAutosaveSnapshot = DomainPostAutosaveSnapshot;
 
 /** The deps the park route reads: the shared lookup, the host's byline normalizer, the clock and the store write. */
 export interface PostAutosavePutRouteDeps extends Pick<PostAutosaveReadAndClearRouteDeps, "workspaceId" | "findPostId" | "isPostNotFound"> {
@@ -83,27 +67,6 @@ async function authorizeAutosave({ authorize }: { authorize: JsonRouteAuthorize 
   await authorize({ permission: REQUIRED_PERMISSION, entityType: "post" });
 }
 
-/**
- * Resolves the URL's `:postId` segment to the row's real id — the admin's own Posts list links to
- * `/admin/posts/{slug}`, not `/admin/posts/{id}`, so this param is very often a slug, not the id the
- * autosave store keys off. Mirrors the post update's identical resolution exactly: falls back to the
- * raw param on no match, which the store already treats as a safe "no such row" no-op
- * (`readAutosave` → null, `clearAutosave` → nothing), so no separate 404 branch is needed here.
- * @complexity O(1) plus the injected lookup.
- */
-async function resolvePostId(
-  { deps, rawParam }: { deps: Pick<PostAutosaveReadAndClearRouteDeps, "workspaceId" | "findPostId" | "isPostNotFound">; rawParam: string },
-  _optional: Record<string, never> = {},
-): Promise<string> {
-  try {
-    return await deps.findPostId({ workspaceId: deps.workspaceId, idOrSlug: rawParam });
-  } catch (err) {
-    // A missing post is a safe no-op for the autosave store; other lookup failures are not.
-    if (deps.isPostNotFound({ err })) return rawParam;
-    throw err;
-  }
-}
-
 const AUTOSAVE_PATH = "/api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave";
 
 /** The `:postId` path segment; Express always fills it, the `?? ""` mirrors the host's own guard. @complexity O(1). */
@@ -119,7 +82,7 @@ export const postAutosaveGetRoute = defineJsonRoute<{ postId: string }, { autosa
   parse: parsePostId,
   handle: async ({ input, deps, authorize }) => {
     await authorizeAutosave({ authorize });
-    const postId = await resolvePostId({ deps, rawParam: input.postId });
+    const postId = await resolveEntryId({ workspaceId: deps.workspaceId, findPostId: (input) => deps.findPostId(input), isNotFound: (input) => deps.isPostNotFound(input), rawParam: input.postId });
     return ok({ value: { autosave: await deps.readAutosave({ workspaceId: deps.workspaceId, id: postId }) } });
   },
 });
@@ -135,7 +98,7 @@ export const postAutosaveDeleteRoute = defineJsonRoute<{ postId: string }, { ok:
   parse: parsePostId,
   handle: async ({ input, deps, authorize }) => {
     await authorizeAutosave({ authorize });
-    const postId = await resolvePostId({ deps, rawParam: input.postId });
+    const postId = await resolveEntryId({ workspaceId: deps.workspaceId, findPostId: (input) => deps.findPostId(input), isNotFound: (input) => deps.isPostNotFound(input), rawParam: input.postId });
     await deps.clearAutosave({ workspaceId: deps.workspaceId, id: postId });
     return ok({ value: { ok: true as const } });
   },
@@ -165,7 +128,7 @@ function parseAutosaveCommonFields({ body }: { body: Record<string, unknown> }, 
  * CHECK constraint would also reject, so the route can 400 before ever reaching the store.
  * @complexity O(1).
  */
-function parseAutosaveContent({ body, bodyFormat }: { body: Record<string, unknown>; bodyFormat: PostAutosaveBodyFormat }, _optional: Record<string, never> = {}): Pick<PostAutosaveBody, "bodyJson" | "bodyHtml"> | null {
+function parseAutosaveContent({ body, bodyFormat }: { body: Record<string, unknown>; bodyFormat: PostAutosaveSnapshot["bodyFormat"] }, _optional: Record<string, never> = {}): Pick<PostAutosaveBody, "bodyJson" | "bodyHtml"> | null {
   if (bodyFormat === "doc") {
     if (typeof body.bodyJson !== "object" || body.bodyJson === null) return null;
     return { bodyJson: body.bodyJson as JsonObject };
@@ -184,7 +147,7 @@ function parseAutosaveByline(
   if (body.showAuthor !== undefined && typeof body.showAuthor !== "boolean") return null;
   return {
     ...(body.author !== undefined ? { author: normalizeAuthor({ author: body.author }) } : {}),
-    ...(body.showAuthor !== undefined ? { showAuthor: body.showAuthor as boolean } : {}),
+    ...(body.showAuthor !== undefined ? { showAuthor: body.showAuthor } : {}),
   };
 }
 
@@ -251,7 +214,7 @@ export const postAutosavePutRoute = defineJsonRoute<{ postId: string; body: unkn
     await authorizeAutosave({ authorize });
     const parsed = readAutosaveBody({ rawBody: input.body, deps });
     const snapshot: PostAutosaveSnapshot = { ...parsed, savedAt: deps.nowIso(), savedByPrincipalId: autosaveActorId({ context }) };
-    const postId = await resolvePostId({ deps, rawParam: input.postId });
+    const postId = await resolveEntryId({ workspaceId: deps.workspaceId, findPostId: (input) => deps.findPostId(input), isNotFound: (input) => deps.isPostNotFound(input), rawParam: input.postId });
     return ok({ value: await deps.writeAutosave({ workspaceId: deps.workspaceId, id: postId, snapshot }) });
   },
 });

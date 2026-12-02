@@ -1,4 +1,4 @@
-import { createDictionaryTranslator, type LocaleDictionary } from '@jini-ai/core/text';
+import { createDictionaryTranslator, mergeLocaleOverlays, type LocaleDictionary } from '@jini-ai/core/text';
 /**
  * @file Spanish dictionary for `use-page-editor.hooks.ts`'s own notice/error strings
  * (`setMessage`/`setError` fallbacks) — NOT `PageEditor.tsx`'s JSX markup, which `pages-i18n.ts`'s
@@ -403,7 +403,6 @@ export const SCRIPT_BLOCK_DICT = {
   "bn": {"Animation · Kuinetic": "অ্যানিমেশন · Kuinetic", "Canvas": "ক্যানভাস", "Autoplay video": "স্বয়ংক্রিয় ভিডিও", "Scripted section": "স্ক্রিপ্ট অংশ", "Locked · Edit in HTML · Preview plays it": "লক · HTML-এ সম্পাদনা · প্রিভিউতে চালান", "Edit HTML": "HTML সম্পাদনা", "Can't edit this source visually. Use HTML.": "দৃশ্যমান সম্পাদনা সম্ভব নয়। HTML ব্যবহার করুন।"},
   "th": {"Animation · Kuinetic": "แอนิเมชัน · Kuinetic", "Canvas": "แคนวาส", "Autoplay video": "วิดีโออัตโนมัติ", "Scripted section": "ส่วนสคริปต์", "Locked · Edit in HTML · Preview plays it": "ล็อก · แก้ไขใน HTML · เล่นในตัวอย่าง", "Edit HTML": "แก้ไข HTML", "Can't edit this source visually. Use HTML.": "แก้ไขด้วยภาพไม่ได้ ใช้ HTML"},
 } satisfies Record<string, Record<string, string>>;
-const EDITOR_CONTROL_KEYS: readonly string[] = ["Move", "Desktop", "Tablet", "Mobile", "Interactive", "Preview"];
 
 /** The Page editor's locale-aware translator, as its call sites use it. */
 export type PageEditorTranslator = (required: { locale: string; key: string }, _options?: Record<string, never>) => string;
@@ -422,19 +421,13 @@ export function createPageEditorTranslator(
   { commonDictionary }: { commonDictionary: LocaleDictionary },
   { sharedEditorTranslator }: { sharedEditorTranslator?: PageEditorTranslator | undefined } = {},
 ): PageEditorTranslator {
-  const scriptBlockT = createDictionaryTranslator({ featureDictionary: SCRIPT_BLOCK_DICT }, { commonDictionary });
-  const hookT = createDictionaryTranslator({ featureDictionary: PAGE_EDITOR_DICT }, { commonDictionary });
-  const markupT = createDictionaryTranslator({ featureDictionary: pageEditorMarkupTranslations }, { commonDictionary });
-  const controlT = createDictionaryTranslator({ featureDictionary: pageEditorControlTranslations }, { commonDictionary });
-  const postT: PageEditorTranslator = sharedEditorTranslator ?? hookT;
+  const featureDictionary = mergeLocaleOverlays({ base: PAGE_EDITOR_DICT }, {
+    overlays: [pageEditorControlTranslations, pageEditorMarkupTranslations, SCRIPT_BLOCK_DICT],
+  });
+  const localT = createDictionaryTranslator({ featureDictionary }, { commonDictionary });
+  const postT = sharedEditorTranslator ?? localT;
   const sharedKeys = new Set(postEditorKeys);
-  const scriptBlockKeys = new Set(Object.keys(SCRIPT_BLOCK_DICT.es));
-  const markupKeys = new Set(Object.keys(pageEditorMarkupTranslations.es));
-  return ({ locale, key }, _options = {}) => {
-    if (scriptBlockKeys.has(key)) return scriptBlockT({ locale, key });
-    if (sharedKeys.has(key)) return postT({ locale: locale, key: key });
-    if (EDITOR_CONTROL_KEYS.includes(key)) return controlT({ locale: locale, key: key });
-    if (markupKeys.has(key)) return markupT({ locale: locale, key: key });
-    return hookT({ locale: locale, key: key });
-  };
+  return ({ locale, key }, _options = {}) => sharedKeys.has(key)
+    ? postT({ locale, key })
+    : localT({ locale, key });
 }

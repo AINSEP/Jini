@@ -16,11 +16,12 @@ import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { Icon, type IconName } from '../../../../react/components/Icon.js';
 import { useT } from '../../../i18n/index.js';
 
-export type MemoryHookKey = 'profileEnabled' | 'rewriteEnabled' | 'verifyEnabled' | 'chatExtractionEnabled';
+import type { MemoryConfigFlagKey } from '../../rules.js';
+export type { MemoryConfigFlagKey as MemoryHookKey } from '../../rules.js';
 
 interface HookDef {
-  key: MemoryHookKey;
-  /** Kebab-case action name for this hook's own agent handle — `MemoryHookKey` itself is
+  key: MemoryConfigFlagKey;
+  /** Kebab-case action name for this hook's own agent handle — `MemoryConfigFlagKey` itself is
    *  camelCase, which the `data-agent-*` grammar (lowercase + hyphens only) rejects. */
   action: string;
   icon: IconName;
@@ -68,8 +69,8 @@ export function MemoryHooksPanel({
 }: {
   /** Master memory switch — when off, every hook toggle is disabled. */
   enabled: boolean;
-  flags: Record<MemoryHookKey, boolean>;
-  onToggle: (key: MemoryHookKey, next: boolean) => void;
+  flags: Record<MemoryConfigFlagKey, boolean>;
+  onToggle: (key: MemoryConfigFlagKey, next: boolean) => void;
   /** This panel's own agent handle — one distinct sub-handle per hook toggle. */
   agentHandle?: string;
   useTHook?: typeof useT;

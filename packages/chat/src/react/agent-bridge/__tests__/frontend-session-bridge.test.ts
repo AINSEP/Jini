@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createFrontendSessionBridge } from '../frontend-session-bridge.js';
+import { createFrontendSessionBridge } from '../../../embed-widget/browser/frontend-session-bridge.js';
 import type { PageDriver } from '@jini-ai/agentic';
 import { createDriverPagePort } from '@jini-ai/agentic/dom';
 

@@ -4,13 +4,13 @@ export type { DeviceAuthorizationDeps, BeginDeviceAuthorizationInput, PollDevice
 import type { DeviceAuthorization } from '@jini-ai/core/contracts/oauth';
 export type { DeviceAuthorization } from '@jini-ai/core/contracts/oauth';
 import { nowIso as readNowIso, type Clock } from '@jini-ai/core/primitives';
-import type { OAuthRequiredArgs, OAuthOptionalArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 import { customFetch, initiateDeviceAuthorization, ResponseBodyError } from 'openid-client';
 /** Device authorization and one-shot polling (RFC 8628). The application owns polling cadence and keeps the device code secret. */
 import { applyResourceIndicators } from "./resource.js";
-import { assertSafeProviderEndpoint, assertSafeUserFacingUrl } from "./endpoint-safety.js";
+import { assertSafeUserFacingUrl } from "./endpoint-safety.js";
 import { adaptOAuthResponse, mapProviderErrorCode, OAuthError } from "./errors.js";
-import type { OAuthTokenSet, OAuthHttpPorts } from "./ports.js";
+import type { OAuthTokenSet, OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
 import { createOAuthClientConfiguration, DEFAULT_TOKEN_REQUEST_TIMEOUT_MS, requestOAuthToken, type TokenRequestDeps } from "./token-endpoint.js";
 import { createOAuthCustomFetch } from './guarded-transport.js';
 const DEFAULT_POLL_INTERVAL_SECONDS = 5;
@@ -27,7 +27,7 @@ export async function beginDeviceAuthorization(requiredArgs: OAuthRequiredArgs<D
         throw new OAuthError({ code: 'OAUTH_UNSUPPORTED_GRANT',
             message: `provider '${provider.providerId}' does not support the device grant`,
             operatorAction: 'Connect this provider from Settings using the browser redirect flow instead.' });
-    const endpoint = assertSafeProviderEndpoint({ raw: provider.deviceAuthorizationEndpoint, label: 'device authorization endpoint', guard });
+    const endpoint = guard.assertSafeUrl({ raw: provider.deviceAuthorizationEndpoint, label: 'device authorization endpoint' });
     const params = new URLSearchParams();
     const scopes = optionalArgs.scopes ?? provider.defaultScopes;
     if (scopes.length > 0) params.set('scope', scopes.join(' '));

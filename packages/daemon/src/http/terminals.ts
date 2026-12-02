@@ -1,3 +1,4 @@
+import { toolOperationDenied } from './tool-operation-denied.js';
 /**
  * @module terminals
  *
@@ -25,6 +26,7 @@
  * - Adapts `deps.manager.attach`'s push/end sink to core's SSE stream, the
  *   same way `runs.ts` adapts `RunLifecycle.stream`.
  */
+import { isNonArrayRecord, withoutUndefined } from '@jini-ai/core/records';
 import { randomUUID } from 'node:crypto';
 import type { Principal } from '@jini-ai/core';
 import type {
@@ -35,16 +37,16 @@ import type {
 import type { TerminalSseSink } from '@jini-ai/core/contracts/runtime';
 import { TERMINAL_CREATE_TOOL_ID } from '../index.js';
 import type { ToolExecutionResult, ToolExecutor } from '../index.js';
-import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/protocol';
 import {
+  withHostReporter,
   createSseStream,
   defineJsonRoute,
   err,
-  jsonResponse,
+  jsonErrorResponse,
   lastEventCursor,
   ok,
   sameOriginRefusal,
-  statusForError,
   validationError,
   type ReportRouteInternalError,
   type Result,
@@ -52,10 +54,10 @@ import {
   type SseEvent,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gated, gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { SSE_CHARSET_HEADERS } from './sse-wire.js';
 import { denyAllWorkspaceRoots, type WorkspaceRootResolver } from './workspace-root.js';
-import { isRecord, readOptionalNonEmptyString, readOptionalNumber, resolveResourceRoot, withoutUndefined } from './resource-request.js';
+import { parseIdParam, readOptionalNonEmptyString, readOptionalNumber, resolveResourceRoot } from './resource-request.js';
 
 /** Diagnostic detail for an internal-error response the public API deliberately does not disclose (SEC-005, matching `runs.ts`/`db-ops.ts`): a spawn failure (e.g. a missing/uncompiled native addon) can embed executable paths or host detail. */
 export interface TerminalsInternalErrorContext {
@@ -76,19 +78,13 @@ export interface TerminalsHttpDeps {
   readonly reportInternalError: ReportRouteInternalError;
 }
 
-/** Every one-off `terminal.create` tool call gets its own opaque `RunRef` — matching `db-ops.ts`'s `freshRun()`: these are single requests, not steps of a longer-lived agent run. */
-function freshRun(): { readonly id: string } {
-  return { id: randomUUID() };
-}
-
 function toolResultToApiResult(deps: TerminalsHttpDeps, result: ToolExecutionResult): Result<TerminalSessionInfo> {
   switch (result.status) {
     case 'completed':
       return ok({ value: result.output as TerminalSessionInfo });
     case 'denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied by policy' }) });
     case 'confirmation-denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied during confirmation' }) });
+      return toolOperationDenied({ status: result.status });
     case 'timed-out':
     case 'cancelled':
     case 'failed': {
@@ -114,7 +110,7 @@ export interface TerminalCreateRequest {
 
 function parseTerminalCreate(input: RouteInputContext): Result<TerminalCreateRequest> {
   const candidate = { value: input.body };
-  if (!isRecord(candidate)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  if (!isNonArrayRecord(candidate)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const body = candidate.value;
   const resourceRef = body.resourceRef;
   if (typeof resourceRef !== 'string' || resourceRef.length === 0) {
@@ -129,7 +125,7 @@ function parseTerminalCreate(input: RouteInputContext): Result<TerminalCreateReq
   if (!rows.ok) return rows;
   const shell = readOptionalNonEmptyString({ body, field: 'shell' });
   if (!shell.ok) return shell;
-  return ok({ value: { resourceRef, ...withoutUndefined({ detail: detail.value, cols: cols.value, rows: rows.value, shell: shell.value }) } });
+  return ok({ value: { resourceRef, ...withoutUndefined({ source: { detail: detail.value, cols: cols.value, rows: rows.value, shell: shell.value } }) } });
 }
 
 /**
@@ -142,8 +138,8 @@ export const terminalCreateRoute = defineJsonRoute<TerminalCreateRequest, Termin
   method: 'post', path: '/api/terminals', parse: parseTerminalCreate, handle: async ({ input, deps }) => {
     const root = await resolveResourceRoot({ resourceRef: input.resourceRef, detail: input.detail }, { resolver: deps.resolveRoot ?? denyAllWorkspaceRoots });
     if (!root.ok) return root;
-    const toolInput = { resourceRef: input.resourceRef, cwd: root.value, ...withoutUndefined({ cols: input.cols, rows: input.rows, shell: input.shell }) };
-    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: freshRun(), toolId: TERMINAL_CREATE_TOOL_ID, input: toolInput });
+    const toolInput = { resourceRef: input.resourceRef, cwd: root.value, ...withoutUndefined({ source: { cols: input.cols, rows: input.rows, shell: input.shell } }) };
+    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: { id: randomUUID() }, toolId: TERMINAL_CREATE_TOOL_ID, input: toolInput });
     return toolResultToApiResult(deps, result);
   }
 }, { requireSameOrigin: true, successStatus: 201 });
@@ -167,11 +163,6 @@ export const terminalListRoute = defineJsonRoute<{ resourceRef?: string }, Termi
     ok({ value: { terminals: deps.manager.list({ principal: deps.principal }, { filter: input.resourceRef === undefined ? {} : { resourceRef: input.resourceRef } }) } })
 });
 
-function parseTerminalId(input: RouteInputContext): Result<string> {
-  const id = input.params.id;
-  return typeof id === 'string' && id.length > 0 ? ok({ value: id }) : err({ error: validationError({ message: 'id must be a non-empty path parameter' }) });
-}
-
 export interface TerminalActionResponse {
   readonly ok: boolean;
   readonly terminal?: TerminalSessionInfo;
@@ -192,10 +183,11 @@ export function actionResultToApiResult({ result, notFoundMessage }: { readonly 
 }
 
 function parseStdinInput(input: RouteInputContext): Result<{ id: string; data: string }> {
-  const parsedId = parseTerminalId(input);
+  const parsedId = parseIdParam(input);
   if (!parsedId.ok) return parsedId;
-  if (!isRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const data = (input.body as Record<string, unknown>).data;
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const data = bodyRecord.value.data;
   if (typeof data !== 'string') {
     return err({ error: validationError({ message: 'data (string) is required' }, { issues: [{ path: 'data', message: 'required string' }] }) });
   }
@@ -211,11 +203,12 @@ export const terminalStdinRoute = defineJsonRoute<{ id: string; data: string }, 
 }, { requireSameOrigin: true });
 
 function parseResizeInput(input: RouteInputContext): Result<{ id: string; cols: number; rows: number }> {
-  const parsedId = parseTerminalId(input);
+  const parsedId = parseIdParam(input);
   if (!parsedId.ok) return parsedId;
-  if (!isRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const cols = Number((input.body as Record<string, unknown>).cols);
-  const rows = Number((input.body as Record<string, unknown>).rows);
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const cols = Number(bodyRecord.value.cols);
+  const rows = Number(bodyRecord.value.rows);
   if (!Number.isFinite(cols) || !Number.isFinite(rows)) {
     return err({ error: validationError({ message: 'cols and rows (numbers) are required' }) });
   }
@@ -235,10 +228,10 @@ function handleKill(id: string, deps: TerminalsHttpDeps): Promise<Result<Termina
 }
 
 /** `POST /api/terminals/:id/kill` — sends `SIGTERM` to the session's pty. */
-export const terminalKillRoute = defineJsonRoute<string, TerminalActionResponse, TerminalsHttpDeps>({ method: 'post', path: '/api/terminals/:id/kill', parse: parseTerminalId, handle: ({ input: id, deps }) => handleKill(id, deps) }, { requireSameOrigin: true });
+export const terminalKillRoute = defineJsonRoute<string, TerminalActionResponse, TerminalsHttpDeps>({ method: 'post', path: '/api/terminals/:id/kill', parse: parseIdParam, handle: ({ input: id, deps }) => handleKill(id, deps) }, { requireSameOrigin: true });
 
 /** `DELETE /api/terminals/:id` — alias for `kill`, matching OD's dual `POST .../kill` / `DELETE` routes. */
-export const terminalDeleteRoute = defineJsonRoute<string, TerminalActionResponse, TerminalsHttpDeps>({ method: 'delete', path: '/api/terminals/:id', parse: parseTerminalId, handle: ({ input: id, deps }) => handleKill(id, deps) }, { requireSameOrigin: true });
+export const terminalDeleteRoute = defineJsonRoute<string, TerminalActionResponse, TerminalsHttpDeps>({ method: 'delete', path: '/api/terminals/:id', parse: parseIdParam, handle: ({ input: id, deps }) => handleKill(id, deps) }, { requireSameOrigin: true });
 
 /** The wire shape the stream carries for a terminal — the underlying `@jini-ai/platform` event's `id`/`event`/`data` triple, reshaped to `SseEvent`'s `opaqueCursor`/`kind` naming. */
 interface TerminalWireEvent extends SseEvent {
@@ -247,8 +240,6 @@ interface TerminalWireEvent extends SseEvent {
 
 /** Path the terminal output stream is mounted at. */
 const TERMINAL_STREAM_ROUTE_PATH = '/api/terminals/:id/stream';
-
-const errorResponse = ({ error }: { readonly error: ApiError }): Response => jsonResponse({ status: statusForError({ error }), body: createApiErrorResponse({ error }) });
 
 /**
  * Opens `GET /api/terminals/:id/stream`: the session's output as SSE, with `Last-Event-ID`/`afterCursor` reconnect replay.
@@ -279,7 +270,7 @@ function openTerminalStream(
   attaching = false;
   if (result === 'not-found') {
     stream.end();
-    return errorResponse({ error: createApiError({ code: 'NOT_FOUND', message: `terminal "${id}" was not found` }) });
+    return jsonErrorResponse({ error: createApiError({ code: 'NOT_FOUND', message: `terminal "${id}" was not found` }) });
   }
   // The client may have left while `attach` ran: detach now instead of leaking the sink.
   if (result === 'attached') {

@@ -20,55 +20,9 @@ import * as actions from "./access-token-actions.js";
 import * as addActions from "./access-token-add-actions.js";
 import { replaceToken } from "./access-token-replace-actions.js";
 
-/**
- * @file The Access Tokens tab's controller — the ONE place that reads and writes BOTH
- * `publish_credential_sets` and `source_control_credential_sets`, merges them into one
- * `kind`-tagged row list, and exposes the multi-row Create/Replace/Remove/default-selection surface
- * neither origin store's own page ever built (`rules.ts`'s own header explains why: both origin
- * pages only ever created ONE — the default — row per provider; this hook is where "a second, third,
- * differently-scoped token" and "which saved token does a publish actually use" get a UI for the
- * first time).
- *
- * ## Two independent fetches, two independent seed-once effects
- *
- * Same `useFetchQuery` + one-time `seededRef` shape `usePublishCredentials`/
- * `useSourceControlCredentials` each already use — duplicated here (not factored into a shared
- * helper) because the two queries have different keys, different snapshot shapes
- * (`AdminPublishCredentialsSnapshot` carries `executionMode`, the source-control one does not), and
- * different failure modes to report independently in {@link AccessTokensController.loadError}.
- *
- * ## No write-on-load migration — the legacy label is display-only, computed fresh every render
- *
- * An earlier pass fired a best-effort `PUT .../:id` on load to rewrite every row still carrying the
- * sentinel label (`"default"`) either origin page ever wrote. That write was rejected before it
- * shipped, for four reasons: it mutates data on a plain page OPEN, which is a surprising thing for a
- * read to do; `(workspaceId, providerId, label)` is UNIQUE, so two tabs open at once (or a React
- * StrictMode double-invoke in dev) can race and one PUT loses to a 409 with nothing to show for it;
- * an install nobody ever opens this page on never migrates, so "v1 transfers the tokens" was never
- * actually true for every workspace; and a failed PUT during a page load has nowhere good to surface
- * an error for what the reader didn't even ask this screen to do. `rules.ts`'s `buildAccessTokenRows`
- * already computes {@link AccessTokenRow.name} correctly on every call — a legacy row reads with its
- * friendly computed name from the very first render, with zero writes, and a REAL label is only ever
- * persisted when a human renames, replaces, or creates a row through this page's own forms.
- *
- * ## The category filter narrows `groups`, not the search count
- *
- * `category`/`setCategory` gate which PROVIDERS even enter {@link groups} (a provider outside the
- * active category is dropped before the query filter ever runs, same as if it didn't exist this
- * render) — {@link AccessTokensController.totalCount}/`matchCount` stay a GLOBAL count across every
- * category on purpose: the search-count line answers "how many tokens does this install hold",
- * which should not silently change meaning depending on which category tab happens to be selected.
- *
- * ## Optimistic Create/Replace, refetch-on-write for Remove/Make-default
- *
- * Create/Replace splice their own known result into local state (one round trip), same pattern
- * `usePublishCredentials.save` uses. Remove and Make-default do NOT — both can change which OTHER row
- * in the same provider group is `isDefault` (delete promotes the most-recently-updated remaining row;
- * `store.ts`'s own invariant, not reimplemented here), so both re-fetch that ONE store's full list
- * after the write rather than duplicating the server's promotion rule client-side. This workspace's
- * saved-credential count is small (`VendorCredentialSetRepoPort.listByWorkspace`'s own doc), so the
- * extra round trip is cheap and correct beats fast-but-possibly-wrong here.
- */
+/** Three independent inventories keep unavailable and stale stores distinct.
+ * Legacy labels are display-only: opening the page never writes credentials.
+ * Category filters narrow groups; total and search counts remain global. */
 export interface DraftFields {
   readonly name: string;
   readonly token: string;
@@ -109,17 +63,9 @@ export interface CustomDraftFields {
   readonly worksForEdited?: boolean;
 }
 
-export interface AccessTokenFormFields {
-  readonly name: string;
-  readonly token: string;
-  /** The provider's extra descriptor fields, keyed by field name. */
-  readonly values: Readonly<Record<string, string>>;
-  readonly username: string;
-  readonly worksFor: string[];
-  /** Whether this form's Save may be pressed, from `rules.ts`'s readiness gates. */
+export interface AccessTokenFormFields extends Pick<DraftFields, "name" | "token" | "values" | "username" | "worksFor">, BusyState {
+  /** Whether this form's Save may be pressed, from the readiness gates. */
   readonly readyToSave: boolean;
-  readonly saving: boolean;
-  readonly error: string | null;
 }
 
 export interface AccessTokenExistingRowState extends AccessTokenFormFields {
@@ -143,18 +89,7 @@ export interface AccessTokenProviderGroupState {
  *  rather than a `ref`-keyed entry in {@link AccessTokenProviderGroupState.addForm}'s map, since a
  *  custom row is created with no existing provider group to attach the form to (this file's own
  *  header on why `"custom"` rows have no catalog entry at all). */
-export interface AccessTokenCustomAddFormState {
-  readonly scope?: "project" | "site";
-  readonly name: string;
-  readonly category: AccessTokenRowCategoryId;
-  readonly baseUrl: string;
-  readonly additionalHosts: string;
-  readonly token: string;
-  readonly username: string;
-  readonly worksFor: string[];
-  readonly saving: boolean;
-  readonly error: string | null;
-}
+export type AccessTokenCustomAddFormState = Omit<CustomDraftFields, "worksForEdited"> & BusyState;
 
 export interface AccessTokensController {
   /** One entry per {@link accessTokenProviders} provider plus one per saved custom credential,
@@ -269,22 +204,7 @@ export function useAccessTokens(args: AccessTokensArgs, _optional: Record<string
   };
 }
 
-/**
- * Binds the real port, and a `t` bound to the real resolved locale — the zero-argument half of the
- * `useX(dependencies)` / `useWiredX()` pair, same shape `useWiredPublishCredentials`/
- * `useWiredSourceControlCredentials` document.
- *
- * `boundT` is a `useCallback` (matching `useWiredSites`'s identical `const t = useCallback(...)`),
- * not a plain arrow function recreated every render (2026-09-05 Gemini audit, CONFIRMED): `t` flows
- * into `reloadAllStores`'s own `useCallback` dependency array above, which is correct — `t` is a
- * genuine dependency there (`accessTokensLoadErrorMessage`/`describeApiError` both call it) — but a
- * dependency that changes identity every render still defeats the surrounding `useCallback` just the
- * same. That in turn gave `triggerReload` a new identity every render, and `triggerReload` is exactly
- * what `useContentRefreshSubscription`'s own header warns changes identity every render (see this
- * hook's own `triggerReload` comment): its effect deps are `[resource, onRefresh]`, so an unstable
- * `onRefresh` tore down and rebuilt the SSE subscription on every single render for no benefit. Only
- * `locale` changing should ever produce a new `boundT`.
- */
+/** Bind the port and locale; stable translator identity keeps refresh subscriptions stable. */
 export function bindAccessTokens({ port, hooks, deps }: {
   port: AccessTokensPort;
   hooks: AccessTokensHooks & { useLocaleHook: () => string };

@@ -16,9 +16,10 @@ function fixture() {
     }, UnusableSiteKeyError: UnusableRootKeyError, SiteKeyFileAlreadyExistsError: RootKeyFileAlreadyExistsError,
     parseSiteKeyHex: parseRootKeyHex, fingerprintSiteKeyHex: fingerprintRootKeyHex,
     generateFileSiteKey: writer, prepareDirectory: () => { order.push('directory'); },
-    copy: { envVarName: 'KEY', fileWarningSubject: 'this file', envWarningSubject: 'this value',
+    copy: { envVarName: 'KEY',
       rejectionDetail: { empty: () => 'empty', 'not-hex': () => 'not hex', 'odd-length': ({ hexDigits }) => 'odd ' + hexDigits, 'too-short': ({ hexDigits }) => 'short ' + hexDigits },
-      refusal: ({ subject, detail }) => subject + ': ' + detail, sealedWarning: ({ subject }) => ' sealed with ' + subject,
+      refusal: ({ subject, detail }) => subject + ': ' + detail,
+      recoveryWarning: ({ source, reason }, _optional = {}) => source.kind !== 'env' ? ' sealed with this file' : reason === 'too-short' ? ' sealed with this value' : '',
       alreadyExists: ({ keyFilePath }) => 'exists: ' + keyFilePath, rootRefusal: 'The keyring refuses', siteRefusal: 'Site refuses',
     },
   };
@@ -109,4 +110,20 @@ it('explains invalid material without echoing it and shows recovery warnings onl
   await expect(new bound.EnvOrFileKeyring({ sources: [file] }).deriveSigningSecret(sign)).rejects.toMatchObject({
     name: 'UnusableSiteKeyError', source: 'file', reason: 'empty', message: 'the site key file at /keys/site.hex: empty sealed with this file',
   });
+});
+
+it('honors a strict recovery policy through both bound derivation methods', async () => {
+  const f = fixture();
+  const recoveryWarning = vi.fn((_required: Parameters<typeof f.required.copy.recoveryWarning>[0], _optional = {}) => '');
+  const bound = bindSiteKeyrings({
+    ...f.required, copy: { ...f.required.copy, recoveryWarning }, readSourceMaterial: () => ({ raw: 'aa' }),
+  });
+  for (const source of [{ kind: 'env' }, { kind: 'file', path: '/keys/site.hex' }]) {
+    const ring = new bound.EnvOrFileKeyring({ sources: [source] });
+    const message = source.kind === 'env' ? 'KEY: short 2' : 'the site key file at /keys/site.hex: short 2';
+    await expect(ring.derive({ workspaceId: 'ws', purpose: 'vault', info: 'v1' })).rejects.toMatchObject({ message });
+    await expect(ring.deriveSigningSecret({ workspaceId: 'ws', subscriptionId: 'sub', version: 1 })).rejects.toMatchObject({ message });
+    expect(recoveryWarning).toHaveBeenLastCalledWith({ source, reason: 'too-short' });
+  }
+  expect(recoveryWarning).toHaveBeenCalledTimes(4);
 });

@@ -29,26 +29,15 @@ import {
   buildSpellCheckMenuTemplate as buildTemplate, registerSpellCheckContextMenu as registerMenu,
   type SpellCheckContextMenuParams, type SpellCheckLabels, type MenuItemConstructorOptions as SpellCheckMenuItem,
 } from "../electron/usability/index.js";
-export type { SpellCheckContextMenuParams } from "../electron/usability/index.js";
-export interface SpellCheckMenuHandlers {
-  replace(required: { word: string }): void;
-  addToDictionary(required: { word: string }): void;
-  cut(): void; copy(): void; paste(): void; selectAll(): void;
-}
 /**
  * Build spelling suggestions followed by enabled edit commands with the host-supplied `labels`. Five matches
  * Chrome's cap: further alternatives add noise. An empty result means no popup, not an empty menu.
  * @complexity O(k) in suggestions, capped at five.
  */
 export function buildSpellCheckMenuTemplate({ labels, params, handlers }: {
-  labels: SpellCheckLabels; params: SpellCheckContextMenuParams; handlers: SpellCheckMenuHandlers;
-}): SpellCheckMenuItem[] {
-  return buildTemplate({ params, labels, handlers: {
-    replace: ({ word }) => handlers.replace({ word }),
-    addToDictionary: ({ word }) => handlers.addToDictionary({ word }),
-    cut: () => handlers.cut(), copy: () => handlers.copy(),
-    paste: () => handlers.paste(), selectAll: () => handlers.selectAll(),
-  } }, { maxSuggestions: 5 });
+  labels: SpellCheckLabels; params: SpellCheckContextMenuParams; handlers: import("../electron/usability/spellcheck-menu.js").SpellCheckMenuHandlers;
+}, _optional = {}): SpellCheckMenuItem[] {
+  return buildTemplate({ params, labels, handlers }, { maxSuggestions: 5 });
 }
 /** The slice of a `webContents` {@link registerSpellCheckContextMenu} drives — real or faked in
  *  tests. `replaceMisspelling`/`cut`/`copy`/`paste`/`selectAll` are Electron's own `WebContents`

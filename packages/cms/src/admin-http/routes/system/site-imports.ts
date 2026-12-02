@@ -10,9 +10,9 @@
 import { defineJsonRoute, err, ok, type Result } from '@jini-ai/core/contracts/server';
 import type { SiteImportPage, SiteImportPageInput, SiteImportSource, SiteImportView } from '@jini-ai/core/contracts/site/site-import-history';
 
-export type SiteImportListQuery = { cursor?: string };
-export interface SiteImportListPrincipal { principalId: string }
-export interface SiteImportListRouteDeps {
+type SiteImportListQuery = { cursor?: string };
+interface SiteImportListPrincipal { principalId: string }
+interface SiteImportListRouteDeps {
   listPage: (required: SiteImportPageInput, optional?: Record<string, never>) => Promise<SiteImportPage>;
 }
 
@@ -55,14 +55,6 @@ export interface SiteImportIncident {
   readonly field: "message";
 }
 
-const STEPS: Readonly<Record<string, string>> = {
-  "GET ": "Import history",
-  "POST ": "Archive verification",
-  "POST /uploads": "ZIP upload",
-  "GET /:importId/owner": "Import owner setup",
-  "POST /:importId/owner": "Imported site creation",
-};
-
 /** Body-parser refusals that are bad uploads (400), keyed by the parser's error `type`. */
 const PARSER_MESSAGES: ReadonlyMap<string, string> = new Map([
   ["encoding.unsupported", "send an uncompressed request body."],
@@ -72,18 +64,6 @@ const PARSER_MESSAGES: ReadonlyMap<string, string> = new Map([
 ]);
 
 const OWNER_BODY_KEYS: readonly string[] = ["adminPassword", "savedKeysPassword"];
-
-/**
- * Each import boundary reports its own step while keeping provider diagnostics private.
- *
- * @param method - the request's HTTP method.
- * @param routePath - the matched route's registered path (empty when none matched).
- * @complexity O(1).
- */
-export function importStep({ method, routePath }: { method: string; routePath: string }, _optional = {}): string {
-  const suffix = routePath.split("site-imports")[1] ?? "";
-  return STEPS[`${method} ${suffix}`] ?? "Site import";
-}
 
 /**
  * Maps a failed import step onto its HTTP answer: refusals and parser errors are 4xx. `undefined`
@@ -178,14 +158,6 @@ export async function importSiteBackup({ backend, body, parseInput, principalId,
   return backend.importBackup({ ...input, principalId: principal }, { signal: signal() });
 }
 
-export function readSiteImportOwner({ backend, principalId, importId }: {
-  backend: { get: (required: { principalId: string; importId: string }) => SiteImportView };
-  principalId: () => string; importId: () => string;
-}, _optional = {}) {
-  const imported = backend.get({ principalId: principalId(), importId: importId() });
-  return ownerSetupBody({ imported });
-}
-
 export async function completeSiteImportOwner({ body, backend: readBackend, principalId, importId, signal, refusal }: {
   body: () => unknown;
   backend: () => { completeOwner: (required: { principalId: string; importId: string; adminPassword: unknown; savedKeysPassword?: unknown }, optional?: { signal?: AbortSignal }) => Promise<SiteImportView> } | undefined;
@@ -214,9 +186,26 @@ export function createSiteImportUploadLane(required: { uploadDeadlineMs: number;
   };
 }
 
+/** Facts injected by the host for each import request. */
+interface SiteImportRequestFacts {
+  workspaceId: () => string; principalId: () => string;
+  authorize: (params: { principalId: string; workspaceId: string; permission: string; entityType: string }) => Promise<boolean>;
+  requireSession: (required: { message: string; permission: string }) => boolean;
+  noStore: (headers: Readonly<Record<string, string>>) => void;
+  json: (body: unknown, status: number) => void;
+  failure: (error: unknown, options: SiteImportIncident | { code: string; message: string; status: number; field: "message" }) => void;
+  body: () => unknown; query: () => Record<string, unknown>; importId: () => string;
+  origin: () => string | undefined; protocol: () => string; host: () => string | undefined;
+  parseZip: (options: { type: "application/zip"; limit: number; inflate: false }) => Promise<void>;
+  parseForm: (options: { extended: false; limit: "8kb" }) => Promise<void>;
+  isBuffer: (value: unknown) => value is Uint8Array;
+  onClose: (callback: () => void) => void; onAborted: (callback: () => void) => void; writableEnded: () => boolean;
+  destroy: () => void; setIdleTimeout: (milliseconds: number, callback: () => void) => void;
+}
+
 export function answerSiteImportFailure({ error: caught, step, request, required }: {
   error: unknown; step: string;
-  request: Parameters<Parameters<Parameters<typeof registerSiteImportRoutes>[0]["mount"]>[0]["handle"]>[0];
+  request: SiteImportRequestFacts;
   required: Parameters<typeof registerSiteImportRoutes>[0];
 }, _optional = {}): void {
   let error = caught;
@@ -233,22 +222,8 @@ export function answerSiteImportFailure({ error: caught, step, request, required
 
 export function registerSiteImportRoutes(required: {
   workspaceId: string;
-  mount(required: { method: "get" | "post"; path: string; handle: (request: {
-    workspaceId: () => string; principalId: () => string;
-    authorize: (params: { principalId: string; workspaceId: string; permission: string; entityType: string }) => Promise<boolean>;
-    requireSession: (required: { message: string; permission: string }) => boolean;
-    noStore: (headers: Readonly<Record<string, string>>) => void;
-    json: (body: unknown, status: number) => void;
-    failure: (error: unknown, options: SiteImportIncident | { code: string; message: string; status: number; field: "message" }) => void;
-    body: () => unknown; query: () => Record<string, unknown>; importId: () => string;
-    origin: () => string | undefined; protocol: () => string; host: () => string | undefined;
-    parseZip: (options: { type: "application/zip"; limit: number; inflate: false }) => Promise<void>;
-    parseForm: (options: { extended: false; limit: "8kb" }) => Promise<void>;
-    isBuffer: (value: unknown) => value is Uint8Array;
-    onClose: (callback: () => void) => void; onAborted: (callback: () => void) => void; writableEnded: () => boolean;
-    destroy: () => void; setIdleTimeout: (milliseconds: number, callback: () => void) => void;
-  }) => Promise<void> }): void;
-  backend: () => (Parameters<typeof importSiteBackup>[0]["backend"] & Parameters<typeof readSiteImportOwner>[0]["backend"] & NonNullable<ReturnType<Parameters<typeof completeSiteImportOwner>[0]["backend"]>> & SiteImportListRouteDeps & { upload(required: { principalId: string; archive: Uint8Array }): Promise<unknown> }) | undefined;
+  mount(required: { method: "get" | "post"; path: string; handle: (request: SiteImportRequestFacts) => Promise<void> }): void;
+  backend: () => (Parameters<typeof importSiteBackup>[0]["backend"] & { get: (required: { principalId: string; importId: string }) => SiteImportView } & NonNullable<ReturnType<Parameters<typeof completeSiteImportOwner>[0]["backend"]>> & SiteImportListRouteDeps & { upload(required: { principalId: string; archive: Uint8Array }): Promise<unknown> }) | undefined;
   parseInput: Parameters<typeof importSiteBackup>[0]["parseInput"];
   refusal: Parameters<typeof completeSiteImportOwner>[0]["refusal"];
   mapHistoryError: (error: unknown) => void;
@@ -268,7 +243,7 @@ export function registerSiteImportRoutes(required: {
 /** Common headers, workspace match, authorization and backend-availability gate; returns the backend or `false` after answering. */
 async function gateImport({ required, request, step, permission }: {
   required: Parameters<typeof registerSiteImportRoutes>[0];
-  request: Parameters<Parameters<Parameters<typeof registerSiteImportRoutes>[0]["mount"]>[0]["handle"]>[0];
+  request: SiteImportRequestFacts;
   step: string; permission: string;
 }, _optional = {}) {
   request.noStore({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer" });
@@ -289,7 +264,7 @@ async function gateImportOwner(input: Omit<Parameters<typeof gateImport>[0], "pe
   return backend;
 }
 
-function requestSignal(request: Parameters<Parameters<Parameters<typeof registerSiteImportRoutes>[0]["mount"]>[0]["handle"]>[0]) {
+function requestSignal(request: SiteImportRequestFacts) {
   const controller = new AbortController();
   request.onAborted(() => controller.abort());
   request.onClose(() => { if (!request.writableEnded()) controller.abort(); });
@@ -353,4 +328,32 @@ function registerOwnerRoutes(required: Parameters<typeof registerSiteImportRoute
       request.json(await completeSiteImportOwner({ body: request.body, backend: required.backend, principalId: request.principalId, importId: request.importId, signal: () => requestSignal(request), refusal: required.refusal }), 200);
     } catch (error) { answerSiteImportFailure({ required, request, error, step: required.steps.ownerPost }); }
   } });
+}
+
+const STEPS: Readonly<Record<string, string>> = {
+  "GET ": "Import history",
+  "POST ": "Archive verification",
+  "POST /uploads": "ZIP upload",
+  "GET /:importId/owner": "Import owner setup",
+  "POST /:importId/owner": "Imported site creation",
+};
+
+/**
+ * Each import boundary reports its own step while keeping provider diagnostics private.
+ *
+ * @param method - the request's HTTP method.
+ * @param routePath - the matched route's registered path (empty when none matched).
+ * @complexity O(1).
+ */
+export function importStep({ method, routePath }: { method: string; routePath: string }, _optional = {}): string {
+  const suffix = routePath.split("site-imports")[1] ?? "";
+  return STEPS[`${method} ${suffix}`] ?? "Site import";
+}
+
+export function readSiteImportOwner({ backend, principalId, importId }: {
+  backend: { get: (required: { principalId: string; importId: string }) => SiteImportView };
+  principalId: () => string; importId: () => string;
+}, _optional = {}) {
+  const imported = backend.get({ principalId: principalId(), importId: importId() });
+  return ownerSetupBody({ imported });
 }

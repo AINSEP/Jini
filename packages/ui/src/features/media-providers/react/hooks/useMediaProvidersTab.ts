@@ -1,9 +1,11 @@
+import { withoutUndefined } from '@jini-ai/core/records';
+import { errorMessageOf as saveErrorMessage } from '@jini-ai/core/primitives';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnyMediaProvidersPort, MediaProviderCatalogPolicy, MediaProviderFields } from '../../ports.js';
 import {
   hasAnyConfiguredProvider,
   hasRecoverableFields,
-  isEntryEmpty,
+  isEntryPresent,
   mergeDaemonProviders,
   shouldSyncLocalProvidersToDaemon,
 } from '../../rules.js';
@@ -19,7 +21,7 @@ import type {
  *  ever arrive FROM the daemon, never typed by the operator; see
  *  `MediaProviderCredentials`'s own doc comment for the recoverable-vs-marker
  *  distinction this narrows around. */
-export type MediaProviderEditPatch = Pick<MediaProviderCredentials, 'apiKey' | 'baseUrl' | 'model'>;
+export type MediaProviderEditPatch = MediaProviderFields;
 
 export interface UseMediaProvidersTabOptions {
   /** A whole-map `MediaProvidersPort`, or a per-provider `MediaProviderRowsPort` (see `sendProviders`). */
@@ -98,11 +100,7 @@ function overlayTouchedProviders({
 
 /** The operator-editable fields of one entry, without server markers; an absent field is left out, so the host keeps it. */
 function editableFields({ entry }: { entry: MediaProviderCredentials }): MediaProviderFields {
-  return {
-    ...(entry.apiKey === undefined ? {} : { apiKey: entry.apiKey }),
-    ...(entry.baseUrl === undefined ? {} : { baseUrl: entry.baseUrl }),
-    ...(entry.model === undefined ? {} : { model: entry.model }),
-  };
+  return withoutUndefined({ source: { apiKey: entry.apiKey, baseUrl: entry.baseUrl, model: entry.model } });
 }
 
 /**
@@ -131,11 +129,6 @@ async function sendProviders({ port, sent, clears, pending }: {
   // Nothing changed: the local map is already what the server holds for this write.
   if (clears.length === 0 && patches.length === 0) return sent;
   return port.applyProviderChanges({ removes: clears, patches });
-}
-
-/** A save rejection as display text; a non-`Error` rejection is stringified rather than read as `.message`. */
-function saveErrorMessage({ error }: { error: unknown }): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -392,7 +385,7 @@ export function useMediaProvidersTab({ port, catalogPolicy, initialProviders }: 
       const current = providersRef.current;
       const nextEntry: MediaProviderCredentials = { ...(current[providerId] ?? {}), ...patch };
       const nextMap = { ...current };
-      if (isEntryEmpty({ entry: nextEntry })) {
+      if (!isEntryPresent({ entry: nextEntry })) {
         delete nextMap[providerId];
       } else {
         nextMap[providerId] = nextEntry;

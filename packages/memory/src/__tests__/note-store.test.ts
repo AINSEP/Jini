@@ -72,6 +72,24 @@ describe('createNoteStore', () => {
     });
   });
 
+  describe('upsert ID generation', () => {
+    it('slugifies the name under the type prefix', async () => {
+      expect((await store.upsertEntry({ dataDir, input: { type: 'user', name: 'My Role!' } })).id).toBe('user_my_role');
+    });
+
+    it('hashes a purely non-ASCII name deterministically instead of an empty slug', async () => {
+      const id = (await store.upsertEntry({ dataDir, input: { type: 'user', name: '设计思路' } })).id;
+      expect(id).toMatch(/^user_n[0-9a-z]+$/);
+      expect((await store.upsertEntry({ dataDir, input: { type: 'user', name: '设计思路' } })).id).toBe(id);
+    });
+
+    it('produces different hash ids for different non-ASCII names', async () => {
+      const first = await store.upsertEntry({ dataDir, input: { type: 'user', name: '设计思路' } });
+      const second = await store.upsertEntry({ dataDir, input: { type: 'user', name: '视觉风格' } });
+      expect(first.id).not.toBe(second.id);
+    });
+  });
+
   describe('config', () => {
     it('defaults to enabled when no config file exists', async () => {
       await expect(store.readConfig({ dataDir: dataDir })).resolves.toEqual({ enabled: true });
@@ -151,6 +169,8 @@ describe('createNoteStore', () => {
 
       expect((await concurrentStore.listEntries({ dataDir })).map((entry) => entry.id).sort()).toEqual(['user_alpha', 'user_beta']);
       expect((await concurrentStore.listActiveEntries({ dataDir })).map((entry) => entry.id).sort()).toEqual(['user_alpha', 'user_beta']);
+      expect((await concurrentStore.readIndex({ dataDir })).split(/\r?\n/).filter(line => line.startsWith('- ')).sort())
+        .toEqual(['- [Alpha](user_alpha.md)', '- [Beta](user_beta.md)']);
     });
 
     it('upserts a new entry, deriving an id, and lists it', async () => {
@@ -549,9 +569,9 @@ describe('createNoteStore — filesystem safety hardening', () => {
       const rawLinkOpenings = index.match(/(?<!\\)\]\(/g) ?? [];
       expect(rawLinkOpenings).toHaveLength(1);
 
-      // The entry is still correctly recognized as linked/active despite
-      // the special characters (round-trips through the parser).
-      const active = await store.listActiveEntries({ dataDir: dataDir });
+      // The persisted escaped bullet still targets the entry, without injecting another link.
+      expect(bulletLines[0]).toContain('](user_evil_etc_passwd_injected.md)');
+      const active = await store.listActiveEntries({ dataDir });
       expect(active.map((e) => e.id)).toContain('user_evil_etc_passwd_injected');
     });
 

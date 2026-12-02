@@ -1,4 +1,4 @@
-import { assertRequestFactsPort, requestScopedDeps, routeRequestInput, routeBodyRefusal, writeBodyRefusal, applyAdmittedResponseHeaders, applyResponseHeaders } from './adapter-request.js';
+import { assertRequestFactsPort, bindRequestDeps, withResponseSignal, routeRequestInput, routeBodyRefusal, writeBodyRefusal, applyAdmittedResponseHeaders, applyResponseHeaders } from './adapter-request.js';
 /**
  * The module's top orchestration layer: wires request parsing, the same-origin guard, a route's
  * `handle`, and response serialization into a single Express route handler. This is the only
@@ -6,10 +6,11 @@ import { assertRequestFactsPort, requestScopedDeps, routeRequestInput, routeBody
  */
 import type { Express, Request, Response } from 'express';
 import { ClientFacingError, guardSameOrigin, httpFallbackCopy, internalErrorMessage, isRouteReply, statusForError, type JsonRouteAuthorize, type RouteReply, type Result, type RouteHostInternalErrorContext, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
-import { runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '@jini-ai/core/errors/reporter';
+import { UNAVAILABLE_ERROR_ID, type DescribedFailure, type OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { reportRouteInternalError } from './internal-error.js';
-import { sendApiError, sendJson } from './response.js';
-import { passesSameOriginGuard } from './origin.js';
+import { CLIENT_DISCONNECTED, httpRouteAttributes, recordHttpFailure, runHttpRoute } from './reporter-internal-error.js';
+import { sendApiError, type ApiErrorResponseWriter } from './response.js';
+import type { RequestWithOriginHeaders } from '@jini-ai/core';
 import type { JsonRoutePorts, JsonRouteSpec, RouteMountOptions, RouteRequestOptIns, RouteDepsSource } from './types.js';
 
 /**
@@ -38,8 +39,7 @@ export function defineJsonRoute<Input, Output, Deps, Context = undefined>(requir
 export function mountJsonRoute<Input, Output, Deps, Context = undefined>(required: { readonly app: Express; readonly spec: JsonRouteSpec<Input, Output, Deps, Context>; readonly adapter?: RouteHostContext } & RouteDepsSource<Deps>, optional: RouteMountOptions<Deps> = {}
 ): void {
   const { app, spec, adapter } = required;
-  const mountedDeps = required.deps;
-  const resolveDeps = required.depsForRequest ?? ((facts: { req: Request; res: Response }) => requestScopedDeps<Deps>({ ...facts, deps: mountedDeps! }, optional));
+  const resolveDeps = bindRequestDeps(required, optional);
   assertRequestFactsPort({ spec });
   // Read once at mount: the per-request callback stays within the complexity budget.
   const onReturnedError = spec.ports?.onReturnedError;
@@ -47,32 +47,12 @@ export function mountJsonRoute<Input, Output, Deps, Context = undefined>(require
   // never take different incident paths: reporter mode when the host passed `errors`, else legacy.
   const errors = adapter?.errors;
   // `optional.bodyParsers` run between the path and this handler, for this one route only.
-  app[spec.method](spec.path, ...(optional.bodyParsers ?? []), async (req: Request, res: Response) => {
-    // The client-disconnect signal a `handle` can opt into via optional arguments. Observed on `res`,
-    // not `req` — `sse.ts` already established why for this exact "detect a disconnect before
-    // ever writing a response" shape (its own doc: safe to register "before `open` is ever
-    // called"). `req`'s own `'close'` was tried first here and reverted: on a REAL socket, a
-    // POST's body is fully read by Express's body parser before this handler ever runs, and that
-    // finishes the *request* stream — firing `req`'s `'close'` immediately, long before any
-    // response is sent, with no disconnect having happened at all. `res`'s `'close'` isn't
-    // entangled with the request body's lifecycle, only with the response's own connection, so it
-    // doesn't share that false positive. Registered before anything awaits and unconditionally
-    // detached in `finally` below, so it never outlives one request. In reporter mode the same
-    // signal is what turns an abort-like throw into a cancelled operation with no write and no report.
-    const abortController = new AbortController();
-    const onResponseClose = () => abortController.abort();
-    // Optional-called rather than assumed present: a real Express `Response` always has `.on`, but
-    // several existing unit tests drive `mountJsonRoute` against a minimal `{status,json}` double
-    // that doesn't implement `EventEmitter` at all. Those callers simply never observe an abort,
-    // which is the correct behavior for a double that never fires `close` anyway.
-    res.on?.('close', onResponseClose);
-    const call: ExpressRouteCall<Input, Output, Deps, Context> = { req, res, spec, resolveDeps, mountOptions: optional, adapter, onReturnedError, signal: abortController.signal };
-    try {
-      await (errors ? reporterServe(call, { errors }) : legacyServe(call));
-    } finally {
-      res.off?.('close', onResponseClose);
-    }
-  });
+  app[spec.method](spec.path, ...(optional.bodyParsers ?? []), (req: Request, res: Response) =>
+    withResponseSignal({ res, serve: (signal) => {
+      const call: ExpressRouteCall<Input, Output, Deps, Context> = { req, res, spec, resolveDeps, mountOptions: optional, adapter, onReturnedError, signal };
+      return errors ? reporterServe(call, { errors }) : legacyServe(call);
+    } }),
+  );
 }
 
 /** One request through `mountJsonRoute`: everything a mode needs, gathered once by the callback. */
@@ -80,9 +60,8 @@ interface ExpressRouteCall<Input, Output, Deps, Context> {
   readonly req: Request;
   readonly res: Response;
   readonly spec: JsonRouteSpec<Input, Output, Deps, Context>;
-  /** The deps given at mount; `serveExpressRoute` binds them to the request through `mountOptions.requestDeps`. */
   readonly resolveDeps: (facts: { req: Request; res: Response }) => Deps;
-  readonly mountOptions: Pick<RouteMountOptions<Deps>, 'requestDeps' | 'preserveHostErrorRouting'>;
+  readonly mountOptions: Pick<RouteMountOptions, 'preserveHostErrorRouting'>;
   readonly adapter: RouteHostContext | undefined;
   readonly onReturnedError: JsonRoutePorts<Deps, Context>['onReturnedError'];
   readonly signal: AbortSignal;
@@ -102,8 +81,6 @@ interface ExpressAnswer {
 const COMPLETED: OperationVerdict = { outcome: 'completed', failed: false };
 const REFUSED: OperationVerdict = { outcome: 'refused', failed: false };
 const FAILED: OperationVerdict = { outcome: 'failed', failed: true };
-/** The non-standard "client closed request" sentinel, used only as the ended operation's status label. */
-const CLIENT_CLOSED_STATUS = 499;
 const noWrite = (): void => {};
 
 /** Stamps the status the write will send on the verdict, so the operation ends with `http.status_code`. */
@@ -137,16 +114,9 @@ async function legacyServe<Input, Output, Deps, Context>(call: ExpressRouteCall<
  * reporter (one ID, one host record, one tracker report); `onInternalError` is never called here.
  */
 async function reporterServe<Input, Output, Deps, Context>(call: ExpressRouteCall<Input, Output, Deps, Context>, { errors }: { readonly errors: RouteErrorPorts }): Promise<void> {
-  const method = call.spec.method.toUpperCase();
-  const run = await runOperation<ExpressAnswer>({
-    deps: errors, operation: 'http.route', scope: 'http', step: `Handle ${method} ${call.spec.path}`, fallback: httpFallbackCopy({ method }),
-    // The registered pattern (`/runs/:id`), never `req.originalUrl`: a URL carries ids, query strings
-    // and tokens, which would leak into telemetry and give every request its own unbounded group.
-    attributes: { 'http.method': method, 'http.route': call.spec.path },
-    work: () => tracedServe(call, { errors }),
-    classify: tagged => tagged.verdict,
-    settle: error => disconnectVerdict({ signal: call.signal, error }),
-  }, { audience: 'anonymous' });
+  const run = await runHttpRoute({
+    errors, signal: call.signal, attributes: httpRouteAttributes(call.spec), work: () => tracedServe(call, { errors }),
+  });
   if (run.ok && run.value.forwarded) throw run.value.forwarded.error;
   // A client that already went away gets nothing: a cancelled run, and equally a real failure
   // recorded after the disconnect, have nobody to answer.
@@ -185,30 +155,10 @@ function hostPolicyAnswer<Input, Output, Deps, Context>(
     onError({ res, error });
   } catch (policyError) {
     if (call.mountOptions.preserveHostErrorRouting) return { verdict: FAILED, write: noWrite, forwarded: { error: policyError } };
-    recordQuietly({ reporter: errors.reporter, error: policyError, step: 'Answer with host error policy' });
+    recordHttpFailure({ reporter: errors.reporter, error: policyError, step: 'Answer with host error policy' });
     throw error;
   }
   return answer({ verdict: res.statusCode >= 500 ? FAILED : REFUSED, status: res.statusCode, write: noWrite });
-}
-
-/** The reporter promises never to throw; this guard keeps a broken one from replacing the failure being answered. */
-function recordQuietly({ reporter, error, step }: { readonly reporter: ErrorReporter; readonly error: unknown; readonly step: string }): { readonly errorId?: string } {
-  try {
-    return reporter.record({ error, step, operation: 'http.route' });
-  } catch {
-    return {};
-  }
-}
-
-/**
- * Cancellation only when the client is gone AND the throw is the abort itself: an abort-like throw
- * after the response closed is the handler stopping because nobody is listening. Any other throw
- * after a disconnect is still a real failure and is recorded (and, with nobody listening, not written).
- */
-function disconnectVerdict({ signal, error }: { readonly signal: AbortSignal; readonly error: unknown }): OperationVerdict | undefined {
-  if (!signal.aborted) return undefined;
-  const abortLike = error === signal.reason || (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError');
-  return abortLike ? { outcome: 'cancelled', failed: false, attributes: { 'http.status_code': CLIENT_CLOSED_STATUS } } : undefined;
 }
 
 /**
@@ -228,7 +178,7 @@ function deliver<Input, Output, Deps, Context>({ call, write }: { readonly call:
       spec.ports.onError({ res, error: writeError });
       return;
     }
-    const { errorId } = recordQuietly({ reporter: errors.reporter, error: writeError, step: `Write ${spec.method.toUpperCase()} ${spec.path} response` });
+    const errorId = recordHttpFailure({ reporter: errors.reporter, error: writeError, step: `Write ${spec.method.toUpperCase()} ${spec.path} response` });
     const id = errorId ?? UNAVAILABLE_ERROR_ID;
     const fallback = httpFallbackCopy({ method: spec.method });
     const error: ServerApiError = { code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${id})`, requestId: id };
@@ -310,20 +260,20 @@ export function routeAuthorize<Deps, Context>({ ports, deps, context }: {
 }
 
 export function allowRouteOrigin({ req, res, spec, adapter }: {
-  readonly req: Request;
-  readonly res: Response;
+  readonly req: RequestWithOriginHeaders;
+  readonly res: ApiErrorResponseWriter;
   readonly spec: Pick<JsonRouteSpec<unknown, unknown, unknown>, 'requireSameOrigin'>;
   readonly adapter: RouteHostContext | undefined;
 }, _optional: Record<string, never> = {}): boolean {
-  if (!spec.requireSameOrigin) return true;
-  if (!adapter) throw new Error('same-origin adapter context is required');
-  return passesSameOriginGuard({ req, res, origin: adapter });
+  const error = routeOriginRefusal({ req, spec, adapter });
+  if (!error) return true;
+  sendApiError({ res, status: statusForError({ error }), error });
+  return false;
 }
 
-/** The same-origin decision without the write (`passesSameOriginGuard` writes the 403 itself), so
- *  the adapter owns that write and can make it after the operation ended. `undefined` admits. */
+/** Shared same-origin decision. Each mount owns its write timing; `undefined` admits. */
 function routeOriginRefusal({ req, spec, adapter }: {
-  readonly req: Request;
+  readonly req: RequestWithOriginHeaders;
   readonly spec: Pick<JsonRouteSpec<unknown, unknown, unknown>, 'requireSameOrigin'>;
   readonly adapter: RouteHostContext | undefined;
 }): ServerApiError | undefined {
@@ -344,7 +294,7 @@ function routeResultAnswer<Output>({ res, result, spec, signal }: {
   // unambiguously means the client was already gone before any response was sent. Writing one now
   // would be wasted work at best and, worse, would route a benign disconnect into the SEC-005
   // catch as a false internal error if the socket rejects the write.
-  if (signal.aborted) return answer({ verdict: { outcome: 'cancelled', failed: false }, status: CLIENT_CLOSED_STATUS, write: noWrite });
+  if (signal.aborted) return { verdict: CLIENT_DISCONNECTED, write: noWrite };
   if (!result.ok) return returnedFailureAnswer({ res, onReturnedError: spec.onReturnedError, error: result.error, phase: 'handle' });
   const value = result.value;
   const candidate = { value };
@@ -356,7 +306,7 @@ function routeResultAnswer<Output>({ res, result, spec, signal }: {
   // A no-content status forbids a body: end the response instead of serializing `result.value`
   // through `res.json`, matching hand-mounted handlers that answered `res.status(204).end()`.
   if (NO_CONTENT_STATUSES.has(status)) return answer({ verdict: COMPLETED, status, write: () => { res.status(status).end(); } });
-  return answer({ verdict: COMPLETED, status, write: () => sendJson({ res, status, body: value }) });
+  return answer({ verdict: COMPLETED, status, write: () => { res.status(status).json(value); } });
 }
 
 /**
@@ -370,7 +320,12 @@ function returnedFailureAnswer({ res, onReturnedError, error, phase }: {
   readonly error: ServerApiError;
   readonly phase: 'parse' | 'handle';
 }): ExpressAnswer {
-  return answer({ verdict: verdictFor({ apiError: error }), status: statusForError({ error }), write: () => sendReturnedFailure({ res, onReturnedError, error, phase }) });
+  const status = statusForError({ error });
+  return answer({ verdict: verdictFor({ apiError: error }), status, write: () => {
+    // The host shapes the reply after the operation ends; classification uses the original error.
+    if (onReturnedError) onReturnedError({ res, error, status, phase });
+    else sendApiError({ res, status, error });
+  } });
 }
 
 /**
@@ -383,27 +338,11 @@ function sendRouteReply({ res, reply }: { readonly res: Response; readonly reply
     res.status(reply.status).send();
     return;
   }
-  sendJson({ res, status: reply.status, body: reply.body });
+  res.status(reply.status).json(reply.body);
 }
 
 /** Success statuses that must carry no response body (RFC 9110 §15.3.5, §15.3.6, §15.4.5). */
 const NO_CONTENT_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
-
-function sendReturnedFailure({ res, onReturnedError, error, phase }: {
-  readonly res: Response;
-  readonly onReturnedError: JsonRoutePorts<unknown>['onReturnedError'];
-  readonly error: ServerApiError;
-  readonly phase: 'parse' | 'handle';
-}, _optional: Record<string, never> = {}): void {
-  const status = statusForError({ error });
-  // Returned and thrown failures share one wire shape only when the host asks for it; the core
-  // envelope stays the default so hosts that never opted in keep their pinned bodies.
-  if (onReturnedError) {
-    onReturnedError({ res, error, status, phase });
-    return;
-  }
-  sendApiError({ res, status, error });
-}
 
 export function sendRouteException<Deps, Context>({ res, spec, adapter, error: e }: {
   readonly res: Response;

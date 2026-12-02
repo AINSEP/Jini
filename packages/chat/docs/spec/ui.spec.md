@@ -13,9 +13,9 @@ Components are React calls with one props object, `Component(props: ComponentPro
 
 | Component / props type | Consumer inputs and behavior |
 |---|---|
-| `JiniChatProvider` / `JiniChatProviderProps` | Required transport and children; optional project, analytics, i18n, artifactRegistry, slots, onFeedback; publishes contexts |
+| `JiniChatProvider` / `JiniChatProviderProps` | Required transport and children; optional i18n and owned tool and extension-event registries |
 | `ChatPane` / `ChatPaneProps` | Required transport; optional agents/runtime/directory access, initialMessages/conversationId, upload callback, context builder, selection callbacks, agent control, accessories and composer handle; composed message/composer/runtime UI |
-| `AgentRuntimePicker` / `AgentRuntimePickerProps` | Agent inventory, selection and callback; availability/auth/model/reasoning UI; canonical `/react/chat-pane` export |
+| `AgentRuntimePicker` / `AgentRuntimePickerProps` | Agent inventory, selection and callback; availability/auth/model/reasoning UI; exported from `/react` |
 | `MessageList` / `MessageListProps` | Messages and stream/scroll state/callbacks; retains user scroll intent |
 | `MessageRow` / `MessageRowProps` | Message plus runtime/render context; ordered prose/tool/extension blocks |
 | `Composer` / `ComposerProps` | Controlled draft/send/cancel and optional attachments/slots; keyboard composition and upload state |
@@ -32,17 +32,17 @@ Components are React calls with one props object, `Component(props: ComponentPro
 | `McpUiSurfaceCard` / `McpUiSurfaceCardProps` | Extension events and required sandboxProxyUrl; optional onToolCall/onOpenLink/maxHeight and correlated call/runStreaming |
 | `ExtEventErrorBoundary` / `ExtEventErrorBoundaryProps` | Child renderer and fallback/reset information; contains renderer errors |
 
-Pane components/helpers are also compatibility-exported from `/react`; new pane composition imports use `/react/chat-pane`. No public embed widget or model-picker entry point exists in this manifest snapshot.
+Pane components and helpers are exported from `/react`. No public embed widget or model-picker entry point exists in this manifest snapshot.
 
 ## Slots and ports
 
-`JiniChatSlots` carries modelPicker, composer, filePreview, annotation and attachmentTray. Provider slots are available through useJiniChatSlots; presentational components receive their own slot props explicitly. A provider alone does not inject every slot into every component.
+Pass slot props directly to the components that render them.
 
-ComposerSlots carries plusMenuItems, discoveryGroups/onDiscoverySelect, mentionSources, leadingAccessories, footerAccessories, footerLeadingAccessory, onAttach and annotationAdapter. Mention sources supply search(query) and optional trigger; discovery items describe insertion/command/arguments and optional confirmation. Hosts supply the actual discovery actions.
+ComposerSlots carries discoveryGroups/onDiscoverySelect, mentionSources, leadingAccessories, footerAccessories, footerLeadingAccessory, onAttach and annotationAdapter. Mention sources supply search(query) and optional trigger; discovery items describe insertion/command/arguments and optional confirmation. Hosts supply the actual discovery actions.
 
 The model-picker slot receives value/onChange/agents; the file-preview slot renders a file and optional close callback. Annotation adapters convert host selections into attachments. ProjectContextValue supplies host file/context information. I18nAdapter supplies `{t(key, vars?), locale}`; absent i18n is passthrough and absent analytics is a no-op.
 
-ToolRenderer callbacks run during ToolCard render and must be hook-free; return a React component element when hooks are needed. Null/undefined/false defers to built-in fallback. Ext renderers receive grouped events and correlation/render context. registerMcpUiSurfaceRenderer requires sandboxProxyUrl and returns an unregister handle.
+ToolRenderer callbacks run during ToolCard render and must be hook-free; return a React component element when hooks are needed. Null/undefined/false defers to built-in fallback. Ext renderers receive grouped events and correlation/render context. Register `McpUiSurfaceCard` under `MCP_UI_EXT_EVENT_NAME` with `mcpUiSurfaceSlotKey` and the host’s sandbox proxy URL.
 
 ## Theming and accessibility
 
@@ -54,7 +54,7 @@ MCP UI content requires an explicitly supplied sandbox proxy URL; the host suppl
 
 ```tsx
 import { JiniChatProvider, ConversationList } from '@jini-ai/chat/react';
-import { ChatPane } from '@jini-ai/chat/react/chat-pane';
+import { ChatPane } from '@jini-ai/chat/react';
 <JiniChatProvider transport={transport} i18n={i18n}>
   <ChatPane transport={transport} agents={agents}
     leadingAccessory={<ConversationList {...hostConversationControls} />} />

@@ -20,85 +20,22 @@
  * Pure projection functions. No I/O, no business rules — those stay in the webhook feature.
  */
 
-/** A subscription's lifecycle state, as the admin list shows it. */
-export type WebhookSubscriptionRowStatus = "active" | "paused" | "disabled";
-
-/** A delivery's lifecycle state, as the delivery log shows it. */
-export type WebhookDeliveryRowStatus = "pending" | "delivering" | "delivered" | "failed" | "dead" | "canceled";
+import type {
+  AdminWebhookDeliveryResponse,
+  AdminWebhookDeliverySummary,
+  AdminWebhookSubscriptionResponse as SubscriptionWire,
+} from "@jini-ai/core/contracts/site/cms-integrations";
 
 /** The subscription fields the admin wire reads; a host record with more fields (owner, attribution) is assignable. */
-export interface WebhookSubscriptionRow {
-  id: string;
-  label: string;
-  targetUrl: string;
+export interface WebhookSubscriptionRow extends Omit<AdminWebhookSubscriptionResponse, "lastDelivery" | "topics"> {
   topics: readonly string[];
-  status: WebhookSubscriptionRowStatus;
-  secretVersion: number;
-  previousSecretVersion: number | null;
-  createdAt: string;
-  updatedAt: string;
-  disabledAt: string | null;
-  version: number;
 }
 
 /** The delivery fields the admin wire reads; a host record with more fields (the workspace id) is assignable. */
-export interface WebhookDeliveryRow {
-  id: string;
-  subscriptionId: string;
-  eventId: string;
-  topic: string;
-  status: WebhookDeliveryRowStatus;
-  attempts: number;
-  nextAttemptAt: string;
-  lastResponseStatus: number | null;
-  lastError: string | null;
-  signedWithVersion: number | null;
-  createdAt: string;
-  deliveredAt: string | null;
-  deadAt: string | null;
-}
+export type WebhookDeliveryRow = AdminWebhookDeliveryResponse;
 
-export interface AdminWebhookDeliverySummary {
-  id: string;
-  status: WebhookDeliveryRow["status"];
-  attempts: number;
-  lastResponseStatus: number | null;
-  lastError: string | null;
-  createdAt: string;
-  deliveredAt: string | null;
-}
-
-export interface AdminWebhookSubscriptionResponse {
-  id: string;
-  label: string;
-  targetUrl: string;
-  topics: string[];
-  status: WebhookSubscriptionRow["status"];
-  secretVersion: number;
-  previousSecretVersion: number | null;
-  createdAt: string;
-  updatedAt: string;
-  disabledAt: string | null;
-  version: number;
-  /** Most recent delivery attempt for this subscription, or `null` if none has fired yet. */
-  lastDelivery: AdminWebhookDeliverySummary | null;
-}
-
-export interface AdminWebhookDeliveryResponse {
-  id: string;
-  subscriptionId: string;
-  eventId: string;
-  topic: string;
-  status: WebhookDeliveryRow["status"];
-  attempts: number;
-  nextAttemptAt: string;
-  lastResponseStatus: number | null;
-  lastError: string | null;
-  signedWithVersion: number | null;
-  createdAt: string;
-  deliveredAt: string | null;
-  deadAt: string | null;
-}
+/** The producer always sends a version, even though client placeholders may omit it. */
+export type AdminWebhookSubscriptionResponse = SubscriptionWire & Required<Pick<SubscriptionWire, "version">>;
 
 /** The `{ subscription }` envelope create, pause and delete answer with. */
 export interface AdminWebhookSubscriptionEnvelope { subscription: AdminWebhookSubscriptionResponse }
@@ -175,3 +112,5 @@ export function toAdminDeliveryResponse(delivery: WebhookDeliveryRow): AdminWebh
     deadAt: delivery.deadAt,
   };
 }
+
+export type { AdminWebhookDeliverySummary, AdminWebhookDeliveryResponse };

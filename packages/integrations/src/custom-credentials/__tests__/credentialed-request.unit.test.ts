@@ -3,7 +3,7 @@ import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import { CredentialedRequestValidationError, type CredentialedRequestAuditEntry } from "../../credentialed-http/credentialed-request.js";
 import type { CredentialTarget, ResolvedCredential } from "../../credentialed-http/ports.js";
 import { CustomCredentialNotFoundError } from "../../credentialed-http/sets/store.js";
-import { bindCustomCredentialRequestOperations, type CustomCredentialRequestHostDeps } from "../credentialed-request.js";
+import { bindCustomCredentialRequestOperations } from "../credentialed-request.js";
 
 /** @file The host binding over the guarded request pipeline: store reads, positional send, egress identity, remedy wording. */
 
@@ -18,7 +18,8 @@ class HostEgressRefusedError extends Error {
 const target: CredentialTarget = { baseUrl: "https://api.example.test", additionalHosts: [] };
 const resolved: ResolvedCredential = { ...target, connection: { token: "tok-secret-1234" } };
 type Rows = Readonly<Record<string, ResolvedCredential>>;
-interface Deps extends CustomCredentialRequestHostDeps { readonly repo: Rows; readonly httpClient: PositionalClient }
+type HostDeps = Parameters<ReturnType<typeof bindCustomCredentialRequestOperations>["makeCredentialedRequest"]>[0];
+interface Deps extends HostDeps { readonly repo: Rows; readonly httpClient: PositionalClient }
 
 function setup(respond: (request: HttpRequest) => Promise<HttpResponse>) {
   const sent: { request: HttpRequest; options: unknown }[] = [];

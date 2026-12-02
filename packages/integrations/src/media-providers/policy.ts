@@ -54,23 +54,23 @@ export interface MediaPolicy {
 }
 
 /** A missing or empty allowlist means "no restriction on that dimension". */
-function isRestricted(allowlist: readonly string[] | undefined): allowlist is readonly string[] {
+function isRestricted({ allowlist }: { allowlist: readonly string[] | undefined }, _optional: Record<string, never> = {}): boolean {
   return allowlist !== undefined && allowlist.length > 0;
 }
 
-function surfaceDenial(policy: MediaExecutionPolicy, surface: MediaSurface): MediaPolicyDenial | null {
-  if (!isRestricted(policy.allowedSurfaces) || policy.allowedSurfaces.includes(surface)) return null;
+function surfaceDenial({ policy, surface }: { policy: MediaExecutionPolicy; surface: MediaSurface }, _optional: Record<string, never> = {}): MediaPolicyDenial | null {
+  if (!isRestricted({ allowlist: policy.allowedSurfaces }) || policy.allowedSurfaces?.includes(surface)) return null;
   return { code: 'MEDIA_SURFACE_DENIED', message: `media surface "${surface}" is not allowed for this run` };
 }
 
-function modelDenial(policy: MediaExecutionPolicy, model: string | undefined): MediaPolicyDenial | null {
+function modelDenial({ policy, model }: { policy: MediaExecutionPolicy; model: string | undefined }, _optional: Record<string, never> = {}): MediaPolicyDenial | null {
   // SEC-RB-010: a model allowlist must not be bypassable by omitting the
   // model field. If the host restricted models at all, an unspecified
   // (or blank-after-normalization) model can't be verified against that
   // allowlist and must be denied, not silently waved through.
   const normalizedModel = model?.trim();
-  if (!isRestricted(policy.allowedModels)) return null;
-  if (normalizedModel && policy.allowedModels.includes(normalizedModel)) return null;
+  if (!isRestricted({ allowlist: policy.allowedModels })) return null;
+  if (normalizedModel && policy.allowedModels?.includes(normalizedModel)) return null;
   return {
     code: 'MEDIA_MODEL_DENIED',
     message: `media model ${normalizedModel ? JSON.stringify(normalizedModel) : '(none specified)'} is not allowed for this run`,
@@ -91,7 +91,7 @@ export function createAllowlistMediaPolicy(_required: Record<string, never>, opt
       if (policy.mode === 'disabled') {
         return { code: 'MEDIA_EXECUTION_DISABLED', message: 'media generation is disabled for this run' };
       }
-      return surfaceDenial(policy, target.surface) ?? modelDenial(policy, target.model);
+      return surfaceDenial({ policy, surface: target.surface }) ?? modelDenial({ policy, model: target.model });
     },
   };
 }

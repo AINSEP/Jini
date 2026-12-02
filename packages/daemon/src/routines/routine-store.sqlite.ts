@@ -107,7 +107,7 @@ function prepareDueSlotClaim({ db, scope, list, statements }: { db: SqliteDb; sc
     if (routine.nextRunAt !== input.expectedNextRunAt) return 'slot-moved';
     return duplicate.get(scope, input.routineId, input.expectedNextRunAt) ? 'slot-moved' : null;
   };
-  const claimDueSlot = db.transaction((input: Parameters<RoutineDurablePersistence['claimDueSlot']>[0]): ClaimResult => {
+  return db.transaction((input: Parameters<RoutineDurablePersistence['claimDueSlot']>[0]): ClaimResult => {
     if (!lease.get(scope, input.holderId, input.now)) return { claimed: false, reason: 'lease-lost' };
     const routine = list().find((r) => r.id === input.routineId);
     const rejected = slotRejection(routine, input);
@@ -117,11 +117,10 @@ function prepareDueSlotClaim({ db, scope, list, statements }: { db: SqliteDb; sc
     insertRun(input.run);
     return { claimed: true };
   });
-  return claimDueSlot;
 }
 
 function prepareRoutineUpdate({ db, scope, list, now }: { db: SqliteDb; scope: string; list: RoutineReaders['list']; now: () => number }) {
-  const update = db.transaction(({ id, patch }: { id: string; patch: RoutineUpdateInput }, { expectedRevision }: { expectedRevision?: number }) => {
+  return db.transaction(({ id, patch }: { id: string; patch: RoutineUpdateInput }, { expectedRevision }: { expectedRevision?: number }) => {
     const row = list().find((r) => r.id === id);
     if (!row) return null;
     assertRevision(row, expectedRevision);
@@ -135,7 +134,6 @@ function prepareRoutineUpdate({ db, scope, list, now }: { db: SqliteDb; scope: s
       pick(patch.model, row.model), JSON.stringify(patch.context ?? row.context), Number(enabled), next, now(), scope, id);
     return list().find((r) => r.id === id)!;
   });
-  return update;
 }
 
 function createRoutineMutationMethods({ db, scope, list, now, newId, update }: {

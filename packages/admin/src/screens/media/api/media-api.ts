@@ -1,6 +1,10 @@
+import type { MediaGridOrder, MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
+type MediaGridView = { tab: MediaGridTab; orderBy: MediaGridOrder };
+type MediaGridPageRequest = { limit: number; cursor?: string; itemId?: string };
+import type { MediaMetadataPatch } from "../rules.js";
 import { BASE, WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
-import type { AdminMedia, MediaGridOrder, MediaGridPage, MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
+import type { AdminMedia, MediaGridPage } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { MediaProviderOption } from "@jini-ai/core";
 import type { MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import type { MediaProviderCredentials, MediaProviderEditPatch as MediaProviderFields } from "../../../react/kit-media-providers.js";
@@ -15,7 +19,7 @@ import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-c
  * is send-only: the operator types one and it goes up, but no response ever carries it back — a
  * stored key comes back as `apiKeyConfigured`/`apiKeyTail` instead.
  */
-export interface AdminMediaProviderCredentials extends MediaProviderCredentials {
+interface AdminMediaProviderCredentials extends MediaProviderCredentials {
   apiKeyHint?: CredentialTokenHint | null;
 }
 
@@ -26,7 +30,7 @@ export type AdminMediaProviderMap = Record<string, AdminMediaProviderCredentials
 export type MediaRequestFn = <T>(required: { path: string }, optional?: { init?: RequestInit }) => Promise<T>;
 
 /** What the host injects into {@link createMediaApi}. */
-export interface MediaApiDeps {
+interface MediaApiDeps {
   /** The host's authenticated admin request. */
   request: MediaRequestFn;
   /** Builds the host's public-site URL for a path (the public `/m/` route lives on the site origin,
@@ -74,22 +78,17 @@ function createMediaProviderCalls({ request }: Pick<MediaApiDeps, "request">, _o
   };
 }
 
-/** The paged library read, split out of {@link createMediaApi} so each stays short. */
-function createMediaGridCalls({ request }: Pick<MediaApiDeps, "request">, _optional: Record<string, never> = {}) {
-  return {
-    /** One bounded page of a tab in the server's order, or one exact asset (`itemId`, no cursor), with workspace-wide
-     *  counts. Never reads the whole library; `cursor` is the previous page's opaque `nextCursor`. */
-    listMediaGrid: (
-      view: { tab: MediaGridTab; orderBy: MediaGridOrder },
-      page: { limit?: number; cursor?: string; itemId?: string } = {},
-    ) => {
-      const query = new URLSearchParams({ tab: view.tab, orderBy: view.orderBy });
-      if (page.limit !== undefined) query.set("limit", String(page.limit));
-      if (page.cursor !== undefined) query.set("cursor", page.cursor);
-      if (page.itemId !== undefined) query.set("itemId", page.itemId);
-      return request<MediaGridPage>({ path: `/workspaces/${WORKSPACE_ID}/media/grid${querySuffix({ query: query.toString() })}` });
-    },
-  };
+/** Read a bounded grid page with the host's authenticated request.
+ * Paging fields are optional at the HTTP boundary, before the server supplies defaults. */
+function listMediaGrid({ request, view, page }: {
+  request: MediaRequestFn; view: MediaGridView;
+  page: Partial<MediaGridPageRequest>;
+}, _optional = {}) {
+  const query = new URLSearchParams({ tab: view.tab, orderBy: view.orderBy });
+  if (page.limit !== undefined) query.set("limit", String(page.limit));
+  if (page.cursor !== undefined) query.set("cursor", page.cursor);
+  if (page.itemId !== undefined) query.set("itemId", page.itemId);
+  return request<MediaGridPage>({ path: `/workspaces/${WORKSPACE_ID}/media/grid${querySuffix({ query: query.toString() })}` });
 }
 
 function createMediaWriteCalls({ request }: Pick<MediaApiDeps, "request">) {
@@ -112,17 +111,7 @@ function createMediaWriteCalls({ request }: Pick<MediaApiDeps, "request">) {
       } }),
     updateMedia: (
       { id }: { id: string },
-      options: {
-        title?: string;
-        slug?: string;
-        alt?: string;
-        caption?: string;
-        credit?: string;
-        width?: number | null;
-        height?: number | null;
-        cssClass?: string | null;
-        htmlAttributes?: string | null;
-      } = {}
+      options: Omit<MediaMetadataPatch, "description"> = {}
     ) =>
       request<{ media: AdminMedia }>({ path: `/workspaces/${WORKSPACE_ID}/media/${encodeURIComponent(id)}` }, { init: {
         method: "PATCH",
@@ -146,7 +135,9 @@ export function createMediaApi({ request, siteUrl }: MediaApiDeps, _optional: Re
   return {
     listMedia: () => request<{ media: AdminMedia[] }>({ path: `/workspaces/${WORKSPACE_ID}/media` }),
     ...createMediaProviderCalls({ request }),
-    ...createMediaGridCalls({ request }),
+    /** One bounded page of a tab in the server's order, or one exact asset (`itemId`, no cursor), with workspace-wide
+     *  counts. Never reads the whole library; `cursor` is the previous page's opaque `nextCursor`. */
+    listMediaGrid: (view: MediaGridView, page: Partial<MediaGridPageRequest> = {}) => listMediaGrid({ request, view, page }),
     /** Byte-serving URL for an asset's original file (MSG-05) — authenticated, same-origin, so a
      *  plain `<img src>`/`<video src>` sends the session cookie automatically with no `crossorigin`
      *  attribute needed. Not wrapped in `request()` like the rest of this file's methods: callers

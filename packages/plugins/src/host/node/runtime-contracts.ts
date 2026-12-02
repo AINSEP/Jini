@@ -9,7 +9,7 @@ import type { ArchiveReaderPort, BundledBrowserProviderApproval, DeclarativeCont
 import type { PluginSourcePolicyPort } from "../source-policy.js";
 import type { BuiltInPluginSource, PluginDiscoveryRecord } from "../discovery-types.js";
 import type { HookRegistry } from "../hook-registry.js";
-import type { PluginManifest } from "../manifest-types.js";
+import type { PluginManifest } from "@jini-ai/core/contracts/site/host-node";
 import type { ExtensionClaim } from "../claim-conflicts.js";
 import type { PluginConflict } from "../plugin-claims.js";
 import type { PluginInstallerPort } from "./install.js";
@@ -99,7 +99,6 @@ export interface PluginRuntimeCoreBindings {
    * `Jini/packages/plugins/src/host/plugin-claims.ts`'s `resolvePluginConflicts`. */
   readonly listPluginConflicts: () => Promise<ReadonlyMap<string, readonly PluginConflict[]>>;
 }
-
 
 /**
  * The host bag spread into discovery, conflicts, enable, load, the Tier-2 seam, install and the

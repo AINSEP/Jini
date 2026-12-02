@@ -1,9 +1,9 @@
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { Kysely } from "kysely";
-import type { FormPullClaim, FormPullLeasePort, FormPullRefusal } from "../delivery/index.js";
+import type { FormPullClaim, FormPullLeasePort, FormPullRefusal } from "../delivery/pull-lease.js";
 
-interface PullRow { lease_token: string | null; lease_expires_at: string | null; last_started_at: string }
-interface PullLeaseRow extends PullRow { workspace_id: string; receiver_key: string }
+interface PullRow { lease_expires_at: string | null; last_started_at: string }
+interface PullLeaseRow extends PullRow { workspace_id: string; receiver_key: string; lease_token: string | null }
 
 /** Why a claim at `nowMs` must wait, or null when it may start. An expired lease is free again,
  * which is how a pull that crashed mid-way recovers. `recentMs` 0 (manual) never refuses `recent`,
@@ -31,10 +31,7 @@ function leaseExpiresAt({ nowIso, leaseMs }: { nowIso: string; leaseMs: number }
  * bounds and must prove the lease outlasts the bounded pull (see `withFormPullLease`).
  */
 export class SqlFormPullLeaseRepo implements FormPullLeasePort {
-  private readonly required: { kernel: StorageKernel<Kysely<unknown>, unknown>; table: string };
-  constructor(required: { kernel: StorageKernel<Kysely<unknown>, unknown>; table: string }, _optional: Record<string, never> = {}) {
-    this.required = required;
-  }
+  constructor(private readonly required: { kernel: StorageKernel<Kysely<unknown>, unknown>; table: string }, _optional: Record<string, never> = {}) {}
 
   /**
    * Atomic admission: under `lockKey` (Postgres advisory lock; SQLite's write transaction), reads
@@ -51,7 +48,7 @@ export class SqlFormPullLeaseRepo implements FormPullLeasePort {
     const expiresAt = leaseExpiresAt({ nowIso, leaseMs: required.leaseMs });
     return kernel.transaction(async () => {
       await kernel.lockKey(JSON.stringify(["form-receiver-pull", workspaceId, receiverKey]));
-      const row = await kernel.run(db => db.withTables<Record<string, PullLeaseRow>>().selectFrom(this.required.table).select(["lease_token", "lease_expires_at", "last_started_at"])
+      const row = await kernel.run(db => db.withTables<Record<string, PullLeaseRow>>().selectFrom(this.required.table).select(["lease_expires_at", "last_started_at"])
         .where("workspace_id", "=", workspaceId).where("receiver_key", "=", receiverKey).executeTakeFirst());
       const reason = refusalOf({ row, nowMs: Date.parse(nowIso), recentMs: required.recentMs });
       if (reason) return { claimed: false, reason };

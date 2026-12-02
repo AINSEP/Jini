@@ -27,7 +27,7 @@ function eventForCapture({ event, mode }: { event: AiTraceEvent; mode: AiContent
 export const noopAiTraceSink: AiTraceSink = { record: () => {} };
 
 /** Calls `load` right away and settles with its result; a synchronous throw becomes a rejection. */
-function settleSync<T>(load: () => T | PromiseLike<T>): Promise<T> {
+function settleSync<T>({ load }: { load: () => T | PromiseLike<T> }, _optional = {}): Promise<T> {
   try {
     return Promise.resolve(load());
   } catch (error) {
@@ -73,7 +73,7 @@ export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink
   };
 }
 
-export const DEFAULT_LAZY_SINK_QUEUE = 1_000;
+const DEFAULT_LAZY_SINK_QUEUE = 1_000;
 
 /** Reporting is best effort too: a host logger must never turn a tracing failure into a run failure. */
 export function reportError({ error, onError }: { error: unknown; onError: ((error: unknown) => void) | undefined }, _options: Record<string, never> = {}): void {
@@ -98,7 +98,7 @@ export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSin
     try { target?.record(event); } catch (error) { reportError({ error, onError: onSinkError }); }
   }
   // Invoke load synchronously for existing hosts, but contain a synchronous throw as well as rejection.
-  const loading = settleSync(load);
+  const loading = settleSync({ load });
   const ready = loading.then(
     (sink) => {
       target = sink;

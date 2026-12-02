@@ -1,6 +1,4 @@
 import type { AgentCliEnvFieldSpec, ApiProtocol, ProviderPreset } from '@jini-ai/core/contracts/execution';
-import { claudeEnvFields } from './claude/env-fields.js';
-import { codexEnvFields } from './codex/env-fields.js';
 
 /** @deprecated Endpoints come from host presets. Blank means the operator must supply an endpoint. */
 export const DEFAULT_BASE_URL_BY_PROTOCOL: Readonly<Record<ApiProtocol, string>> = {
@@ -73,7 +71,7 @@ export const DEFAULT_PROVIDER_PRESETS: readonly ProviderPreset[] = [];
  *
  * These describe the CLI's own vendor ("Anthropic official CLI"), not the
  * product embedding it, which is why they are generic enough to ship here —
- * the same reasoning that puts `PROTOCOL_OPTIONS` in this file. A host with a
+ * the same product-neutral display policy. A host with a
  * different or larger agent catalog supplies `ExecutionCardAgent.description`
  * directly and never consults this map; it is a fallback, not a gate, so an
  * unknown agent id renders without a tagline rather than being hidden.
@@ -108,12 +106,62 @@ export const DEFAULT_AGENT_DESCRIPTIONS: Readonly<Record<string, string>> = {
  *
  * A host with a larger/different agent roster passes its own `fields` catalog
  * to `AgentCliEnvFields` rather than editing this one — same convention as
- * `DEFAULT_PROVIDER_PRESETS`. Only `codex`'s `CODEX_BIN` carries
+ * host-supplied provider presets. Only `codex`'s `CODEX_BIN` carries
  * `kind: 'binPath'`: the origin's path-repair affordance
  * (`agentExecutableRepairState`) is Codex-only in practice today, even though
  * the mechanism itself is generic to any agent a host tags this way.
  */
 export const DEFAULT_AGENT_CLI_ENV_FIELDS: readonly AgentCliEnvFieldSpec[] = [
-  ...claudeEnvFields,
-  ...codexEnvFields,
+  {
+    agentId: 'claude',
+    envKey: 'CLAUDE_CONFIG_DIR',
+    label: 'Config directory',
+    placeholder: '~/.claude-2',
+  },
+  {
+    agentId: 'claude',
+    envKey: 'ANTHROPIC_BASE_URL',
+    label: 'Base URL',
+    placeholder: 'https://your-proxy.example.com',
+  },
+  {
+    agentId: 'claude',
+    envKey: 'ANTHROPIC_API_KEY',
+    label: 'API key',
+    placeholder: 'Paste CLI API key',
+    secret: true,
+  },
+  {
+    agentId: 'codex',
+    envKey: 'CODEX_HOME',
+    label: 'Config directory',
+    placeholder: '~/.codex-alt',
+  },
+  {
+    agentId: 'codex',
+    envKey: 'CODEX_BIN',
+    label: 'Binary path',
+    placeholder: '/absolute/path/to/codex',
+    kind: 'binPath',
+  },
+  {
+    agentId: 'codex',
+    envKey: 'OPENAI_BASE_URL',
+    label: 'Base URL',
+    placeholder: 'https://your-proxy.example.com/v1',
+  },
+  {
+    agentId: 'codex',
+    envKey: 'CODEX_API_KEY',
+    label: 'API key (CODEX_API_KEY)',
+    placeholder: 'Paste CODEX_API_KEY',
+    secret: true,
+  },
+  {
+    agentId: 'codex',
+    envKey: 'OPENAI_API_KEY',
+    label: 'API key (OPENAI_API_KEY)',
+    placeholder: 'Paste OPENAI_API_KEY',
+    secret: true,
+  },
 ];

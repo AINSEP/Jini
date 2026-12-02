@@ -1,3 +1,5 @@
+import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { invalidServerAnswer, secretStoreAnswer } from "./error-answers.js";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
@@ -6,19 +8,19 @@ import { RecordVersionConflictError, versionConflictBody } from "@jini-ai/core/o
 
 import { parseExternalMcpPutBody } from "./put-body.js";
 import {
-  authorizeExternalMcp, externalMcpActorId, externalMcpParam, invalidServerMapping, rejectExternalMcpError, secretStoreMapping,
-  type ExternalMcpCodedError, type ExternalMcpDescribeOwnershipFn, type ExternalMcpErrorMapping, type ExternalMcpErrorPredicate,
+  authorizeExternalMcp, externalMcpActorId, externalMcpParam,
+  type ExternalMcpCodedError, type ExternalMcpDescribeOwnershipFn, type ExternalMcpErrorPredicate,
   type ExternalMcpFieldError, type ExternalMcpRoutePrincipal,
 } from "./shared.js";
 
 /** Host collaborator: validates, seals and stores one row (the host's store owns the secret sealer). */
-export type ExternalMcpSaveServerFn = (input: SaveExternalMcpServerInput & { principalId: string }) => Promise<ExternalMcpServerSummaryDto>;
+type ExternalMcpSaveServerFn = (input: SaveExternalMcpServerInput & { principalId: string }) => Promise<ExternalMcpServerSummaryDto>;
 
 /** Host collaborator: the federation hot-reload trigger; `lowered` names connections whose access drops now. */
-export type ExternalMcpRosterChangedFn = (optional?: { lowered: { serverIds: string[] } }) => Promise<unknown>;
+type ExternalMcpRosterChangedFn = (optional?: { lowered: { serverIds: string[] } }) => Promise<unknown>;
 
 /** The deps this route reads: the host's save + roster trigger, the ownership tagger and its error classifiers. */
-export interface ExternalMcpPutRouteDeps {
+interface ExternalMcpPutRouteDeps {
   workspaceId: string;
   saveServer: ExternalMcpSaveServerFn;
   notifyRosterChanged: ExternalMcpRosterChangedFn;
@@ -34,14 +36,14 @@ export interface ExternalMcpPutRouteDeps {
  * access or a missing secret store, 500 for anything else (rethrown to the host's failure port).
  * @complexity O(1).
  */
-function putErrorMappings({ deps }: { deps: ExternalMcpPutRouteDeps }, _optional: Record<string, never> = {}): readonly ExternalMcpErrorMapping[] {
-  return [
-    { matches: deps.isToolAccessLoweringError, status: () => 503, body: ({ err }) => ({ error: (err as ExternalMcpCodedError).message, code: (err as ExternalMcpCodedError).code }) },
-    { matches: ({ err }) => err instanceof RecordVersionConflictError, status: () => 409, body: ({ err }) => versionConflictBody({ error: err as RecordVersionConflictError }) },
-    { matches: ({ err }) => err instanceof ToolInputError, status: () => 400, body: ({ err }) => ({ error: (err as ToolInputError).message, code: "VALIDATION_ERROR" }) },
-    invalidServerMapping({ isValidationError: deps.isValidationError }),
-    secretStoreMapping({ isSecretStoreUnconfiguredError: deps.isSecretStoreUnconfiguredError }),
-  ];
+function rethrowPutError({ err, deps }: { err: unknown; deps: ExternalMcpPutRouteDeps }, _optional: Record<string, never> = {}): never {
+  const candidate = { err };
+  if (deps.isToolAccessLoweringError(candidate)) rejectRoute({ status: 503, error: candidate.err.message, code: candidate.err.code });
+  if (err instanceof RecordVersionConflictError) throw new RouteRefusalError({ status: 409, body: versionConflictBody({ error: err }) });
+  if (err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
+  if (deps.isValidationError(candidate)) throw new RouteRefusalError(invalidServerAnswer(candidate));
+  if (deps.isSecretStoreUnconfiguredError(candidate)) throw new RouteRefusalError(secretStoreAnswer(candidate));
+  throw err;
 }
 
 /**
@@ -97,7 +99,7 @@ export const externalMcpPutRoute = defineJsonRoute<{ serverId: string; body: unk
       else await deps.notifyRosterChanged({ lowered: { serverIds: [server.serverId] } });
       return ok({ value: { server: deps.describeOwnership({ server }), restartRequired: true } });
     } catch (err) {
-      return rejectExternalMcpError({ err, mappings: putErrorMappings({ deps }) });
+      return rethrowPutError({ err, deps });
     }
   },
 });

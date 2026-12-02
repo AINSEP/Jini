@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IdentityValidationError, OwnerRequiredError } from '../../../core/types.js';
+import { IdentityValidationError, OwnerRequiredError } from '../../../core/errors.js';
 import type { OwnerMfaDeps } from '../../../server/mfa/ports.js';
 import {
   ownerMfaConfirmRoute, ownerMfaEnrollRoute, ownerMfaRemoveRoute, ownerMfaStatusRoute,

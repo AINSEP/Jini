@@ -12,7 +12,7 @@ import { canRestoreMedia } from '../../rules.js';
 import type { MediaAsset, MediaContentTabId } from '../../models.js';
 import type { LibraryState } from '../../controllers/library.controller.js';
 import type { MediaApiPort } from '../../ports.js';
-import { omitKeys } from '../../../core/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 type LibraryController = ReturnType<typeof createLibraryController>;
 type Announce = (required: { message: string; focus: { id: string; index: number } }) => void;
 const EMPTY_LABELS: Readonly<Record<MediaContentTabId, string>> = {
@@ -60,7 +60,7 @@ function purgeDialogView({ snapshot }: { snapshot: LibraryState | null }, _optio
 function queryHandlers({ controller }: { controller: LibraryController | null }, _optional: Record<string, never> = {}) {
   return {
     onStatus: ({ value }: { value: string }) => {
-      const query = omitKeys(controller?.getSnapshot().query ?? {}, ['status']);
+      const query = omitKeys({ source: controller?.getSnapshot().query ?? {}, keys: ['status'] });
       void controller?.setQuery({ query: { ...query, ...(value === 'active' || value === 'trashed' ? { status: value } : {}) } });
     },
     onSearch: ({ value: search }: { value: string }) => {

@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core";
 import { embedMarkerTarget, scanEmbedMarkers } from "../../widgets/markers/marker.js";
 import { galleryMediaReferences } from "../../widgets/markers/gallery.js";
 
@@ -36,10 +37,6 @@ const MEDIA_URL_PATTERN = /\/(?:m|media)\/([^/"'\s?#<>]+)\//g;
 
 const SEO_IMAGE_FIELDS = ["ogImage", "twitterImage"] as const;
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Adds every media key a URL-bearing string names. @complexity O(n) in the string's length. */
 function addUrlKeys({ text, out }: { text: string; out: Set<string> }, _optional = {}): void {
   for (const match of text.matchAll(MEDIA_URL_PATTERN)) {
@@ -56,8 +53,11 @@ function addUrlKeys({ text, out }: { text: string; out: Set<string> }, _optional
 function addMarkKeys({ marks, out }: { marks: unknown; out: Set<string> }, _optional = {}): void {
   if (!Array.isArray(marks)) return;
   for (const mark of marks) {
-    if (!isPlainObject(mark) || !isPlainObject(mark.attrs)) continue;
-    for (const value of Object.values(mark.attrs)) if (typeof value === "string") addUrlKeys({ text: value, out });
+    const candidate = { value: mark };
+    if (!isNonArrayRecord(candidate)) continue;
+    const attrs = { value: candidate.value.attrs };
+    if (!isNonArrayRecord(attrs)) continue;
+    for (const value of Object.values(attrs.value)) if (typeof value === "string") addUrlKeys({ text: value, out });
   }
 }
 
@@ -73,19 +73,9 @@ export function collectMediaUrlKeys({ text }: { text: string }, _optional = {}):
 /** Shared authored-config reference scan, independent of layout/render validity. */
 export function collectMediaConfigKeys({ config }: { config: unknown }, _optional: Record<string, never> = {}): ReadonlySet<string> {
   const keys = new Set(galleryMediaReferences({ config }).map(ref => ref.mediaId));
-  if (isPlainObject(config) && typeof config.html === 'string') addUrlKeys({ text: config.html, out: keys });
+  const candidate = { value: config };
+  if (isNonArrayRecord(candidate) && typeof candidate.value.html === 'string') addUrlKeys({ text: candidate.value.html, out: keys });
   return keys;
-}
-
-/** Walks a TipTap tree collecting every `image`/`media` node's `assetId` and legacy `src` key, plus
- *  any media URL in a mark's attrs. @complexity O(n) in the tree's size. */
-function addDocKeys({ root, out }: { root: unknown; out: Set<string> }, _optional = {}): void {
-  walkDoc({
-    root, visit: ({ node }) => {
-      addNodeKeys({ node, out });
-      addMarkKeys({ marks: node.marks, out });
-    }
-  });
 }
 
 /** Saved widget media belongs to the same authored reference owner as inline content. Hosts
@@ -101,12 +91,15 @@ export function collectPlacedWidgetMediaKeys(
     if (!savedWidgets) { readable = false; return; }
     const config = savedWidgets.get(key);
     if (!config) return; // Missing/trashed widgets do not render; there is no served asset to gate.
-    const merged = isPlainObject(content) ? { ...config, ...content } : config;
+    const overlay = { value: content };
+    const merged = isNonArrayRecord(overlay) ? { ...config, ...overlay.value } : config;
     for (const ref of collectMediaConfigKeys({ config: activeWidgetConfig({ merged }) })) keys.add(ref);
   };
   walkDoc({
     root: bodyJson, visit: ({ node }) => {
-      if (node.type === 'widgetEmbed' && isPlainObject(node.attrs) && typeof node.attrs.widgetEntryId === 'string') collect({ key: node.attrs.widgetEntryId, content: node.attrs.content });
+      if (node.type !== 'widgetEmbed') return;
+      const attrs = { value: node.attrs };
+      if (isNonArrayRecord(attrs) && typeof attrs.value.widgetEntryId === 'string') collect({ key: attrs.value.widgetEntryId, content: attrs.value.content });
     }
   });
   if (typeof bodyHtml === 'string') for (const marker of scanEmbedMarkers({ html: bodyHtml }).markers) {
@@ -141,9 +134,10 @@ function addSeoKeys({ raw, out }: { raw: unknown; out: Set<string> }, _optional 
       return;
     }
   }
-  if (!isPlainObject(seo)) return;
+  const candidate = { value: seo };
+  if (!isNonArrayRecord(candidate)) return;
   for (const field of SEO_IMAGE_FIELDS) {
-    addSeoReference({ ref: seo[field], out });
+    addSeoReference({ ref: candidate.value[field], out });
   }
 }
 
@@ -156,32 +150,28 @@ function addSeoKeys({ raw, out }: { raw: unknown; out: Set<string> }, _optional 
  */
 export function collectReferencedMediaKeys({ state }: { state: Readonly<Record<string, unknown>> }, _optional = {}): ReadonlySet<string> {
   const keys = new Set<string>();
-  addDocKeys({ root: state.bodyJson, out: keys });
+  walkDoc({ root: state.bodyJson, visit: ({ node }) => {
+    addNodeKeys({ node, out: keys });
+    addMarkKeys({ marks: node.marks, out: keys });
+  } });
   if (typeof state.bodyHtml === "string") addHtmlKeys({ html: state.bodyHtml, out: keys });
   addSeoKeys({ raw: state.seoExtJson, out: keys });
   return keys;
 }
 
 function addNodeKeys({ node, out }: { node: Record<string, unknown>; out: Set<string> }, _optional: Record<string, never> = {}): void {
-  if (!isPlainObject(node.attrs)) return;
+  const attrs = { value: node.attrs };
+  if (!isNonArrayRecord(attrs)) return;
   if (node.type === 'widgetEmbed') {
-    for (const key of collectMediaConfigKeys({ config: node.attrs.content })) out.add(key);
+    for (const key of collectMediaConfigKeys({ config: attrs.value.content })) out.add(key);
     return;
   }
   if (node.type !== "image" && node.type !== "media") return;
-  if (typeof node.attrs.assetId === "string") {
-    out.add(node.attrs.assetId);
+  if (typeof attrs.value.assetId === "string") {
+    out.add(attrs.value.assetId);
     return;
   }
-  if (typeof node.attrs.src === "string") addUrlKeys({ text: node.attrs.src, out });
-}
-
-function visitDocNode(
-  { node, visit, stack }: { node: Record<string, unknown>; visit: (required: { node: Record<string, unknown> }, optional?: Record<string, never>) => void; stack: unknown[] },
-  _optional: Record<string, never> = {},
-): void {
-  visit({ node });
-  if (Array.isArray(node.content)) stack.push(node.content);
+  if (typeof attrs.value.src === "string") addUrlKeys({ text: attrs.value.src, out });
 }
 
 function walkDoc({ root, visit }: { root: unknown; visit: (required: { node: Record<string, unknown> }, optional?: Record<string, never>) => void }, _optional: Record<string, never> = {}): void {
@@ -192,7 +182,10 @@ function walkDoc({ root, visit }: { root: unknown; visit: (required: { node: Rec
       for (const child of node) stack.push(child);
       continue;
     }
-    if (isPlainObject(node)) visitDocNode({ node, visit, stack });
+    const candidate = { value: node };
+    if (!isNonArrayRecord(candidate)) continue;
+    visit({ node: candidate.value });
+    if (Array.isArray(candidate.value.content)) stack.push(candidate.value.content);
   }
 }
 
@@ -209,11 +202,11 @@ function activeWidgetConfig({ merged }: { merged: Record<string, unknown> }, _op
 
 function addGalleryKeys({ marker, out }: { marker: ReturnType<typeof scanEmbedMarkers>["markers"][number]; out: Set<string> }, _optional: Record<string, never> = {}): void {
   if (marker.type.toLowerCase() !== "gallery") return;
-  for (const image of galleryMediaReferences({ config: marker.config })) out.add(image.mediaId);
   // Read decoded config values too: a browser save entity-encodes JSON quotes in HTML.
   if (!Array.isArray(marker.config.images)) return;
   for (const image of marker.config.images) {
-    if (isPlainObject(image) && typeof image.src === "string") addUrlKeys({ text: image.src, out });
+    const candidate = { value: image };
+    if (isNonArrayRecord(candidate) && typeof candidate.value.src === "string") addUrlKeys({ text: candidate.value.src, out });
   }
 }
 

@@ -7,7 +7,7 @@
  * main process over {@link AttachmentStagingPort.saveChatAttachment}, which writes them into the
  * host's own ephemeral staging directory and returns the absolute path. `ChatPane` gates its
  * composer's `+` picker AND its drop target on `uploadAttachments` being defined at all
- * (`resolveComposerAttachmentPicker`, `resolveDropTargetProps` in `ChatPane.tsx`) — passing this is
+ * (the composer picker and drop-target upload-port gates) — passing this is
  * what makes both appear.
  *
  * Deliberately no client-side quota/concurrency machinery the way the daemon uploader has: those
@@ -23,17 +23,11 @@ import type { ChatAttachment } from '../../../core/messages.js';
 import type { ChatPaneAttachmentUploadOptions, ChatPaneProps } from '../chat-pane/types.js';
 import type { AttachmentStagingPort } from './types.js';
 
-/** `File.type` is the browser's own MIME sniff off the dropped/picked file — good enough to tell
- *  `ChatPane` how to render the attachment chip; not a security boundary either way. */
-function attachmentKind({ file }: { file: File }, _options = {}): ChatAttachment['kind'] {
-  return file.type.startsWith('image/') ? 'image' : 'file';
-}
-
 async function stageOne({ bridge, file, order }: { bridge: AttachmentStagingPort; file: File; order: number }, _options = {}
 ): Promise<ChatAttachment> {
   const data = await file.arrayBuffer();
   const { path } = await bridge.saveChatAttachment({ name: file.name, data });
-  return { path, name: file.name, kind: attachmentKind({ file }), size: file.size, order };
+  return { path, name: file.name, kind: file.type.startsWith('image/') ? 'image' : 'file', size: file.size, order };
 }
 
 /** Builds the uploader over the host's staging bridge. */

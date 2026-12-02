@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { unlinkMemberIdentity } from "../unlink-identity.js";
+import { unlinkMemberIdentity, createMemberIdentityUnlinkRequests } from "../unlink-identity.js";
 import type { MemberLoginLinkDeps } from "../link-service.js";
 import { issueMemberSession } from "../../members/member-credentials.js";
 import { prepareMemberChallenge } from "../../members/member-challenge-request.js";
@@ -10,6 +10,22 @@ vi.mock("../../members/member-challenge-request.js", () => ({ prepareMemberChall
 
 const member: MemberRecord = { id: "m", workspaceId: "w", email: "m@example.com", status: "active", emailVerifiedAt: "2026-01-01T00:00:00Z", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", version: 1 };
 const session: MemberSessionRecord = { id: "s", memberId: "m", workspaceId: "w", tokenHash: "h", createdAt: "2026-01-01T00:00:00Z", expiresAt: "2027-01-01T00:00:00Z" };
+
+it('revalidates the cookie after the rate-limit identity read and again under the unlink locks', async () => {
+  const readCurrent = vi.fn().mockResolvedValueOnce({ member, session }).mockResolvedValueOnce({ member, session }).mockResolvedValueOnce(null);
+  const lockKey = vi.fn(); const revokeSessions = vi.fn(); const saveMember = vi.fn();
+  const links = { transaction: async (work: () => Promise<unknown>) => work(), lockKey } as unknown as MemberLoginLinkDeps;
+  vi.mocked(issueMemberSession).mockClear();
+  const binding = createMemberIdentityUnlinkRequests({ workspaceId: () => 'w', readCurrent,
+    readProviderId: ({ providerId }) => providerId ?? '', readLinks: () => links,
+    readPasswordHash: async () => 'hash', revokeSessions, saveMember, nowIso: () => '2026-01-01T00:01:00Z' });
+  expect(await binding.currentMemberId({ cookieHeader: 'host=token' })).toBe('m');
+  await expect(binding.unlinkIdentity({ cookieHeader: 'host=token', providerId: 'p', userAgent: 'agent', ip: 'ip' })).rejects.toMatchObject({ code: 'LOGIN_INVALID' });
+  expect(readCurrent.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ cookieHeader: 'host=token' }]));
+  expect(lockKey.mock.calls).toEqual([['members:external-identities:w'], ['trash:member:w:m']]);
+  expect(revokeSessions).not.toHaveBeenCalled(); expect(saveMember).not.toHaveBeenCalled(); expect(issueMemberSession).not.toHaveBeenCalled();
+  expect(await binding.currentMemberId({ cookieHeader: undefined })).toBeNull();
+});
 
 it("re-reads the session after both locks and rolls back identity/session changes if issuance fails", async () => {
   const calls: string[] = [];

@@ -5,11 +5,11 @@ import type { McpUiHostProps } from '../../surfaces.js';
 import { MCP_UI_MIME_TYPE } from '@jini-ai/protocol/mcp-ui';
 import type { ChatMessage } from '../../../core/index.js';
 import { acceptedInputUserEvent } from '../../../core/accepted-input.js';
-import { clearExtEventRenderers } from '../../ext-event-renderer-registry.js';
+import { clearExtEventRenderers, registerExtEventRenderer } from '../../ext-event-renderer-registry.js';
 import { fakeChatSurfaces, renderWithChatSurfaces as renderWithSurfaces } from '../../__tests__/fake-chat-surfaces.js';
 import { MessageList } from '../MessageList.js';
 import { MessageRow } from '../MessageRow.js';
-import { registerMcpUiSurfaceRenderer } from '../McpUiSurfaceCard.js';
+import { MCP_UI_EXT_EVENT_NAME, McpUiSurfaceCard, mcpUiSurfaceSlotKey } from '../McpUiSurfaceCard.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 // The sandbox owns real form controls. Exercise its existing props boundary, with no DOM/HTML access.
@@ -39,7 +39,10 @@ function message(events: AgentEvent[], running = false): ChatMessage {
   return { id: 'assistant', role: 'assistant', content: '', runId: 'run', runStatus: running ? 'running' : 'succeeded', events };
 }
 function register(onToolCall = vi.fn().mockResolvedValue({ delivered: true })) {
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.example.test/proxy.html'), onToolCall });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.example.test/proxy.html')} onToolCall={onToolCall} />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   return onToolCall;
 }
 function bubbles(container: HTMLElement) {

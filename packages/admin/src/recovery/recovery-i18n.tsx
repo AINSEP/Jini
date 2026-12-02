@@ -114,22 +114,13 @@ const UNKNOWN_DISCARD_COUNT_PREFIX: Record<string, string> = {
 export interface DiscardCountLineClassNames { row: string; quantity: string; category: string }
 
 export function discardCountLine({ locale, count, categoryLabelText, classNames }: { locale: string; count: number | "unknown"; categoryLabelText: string; classNames: DiscardCountLineClassNames }, _options: Record<string, never> = {}): ReactNode {
-  if (count === "unknown") {
-    const prefix = localeEntry({ table: UNKNOWN_DISCARD_COUNT_PREFIX, locale });
-    return (
-      <span className={classNames.row}>
-        {/* Every locale's prefix already ends in its own trailing space, so the two spans still
-            render — and serialize — as the one sentence they were before. */}
-        <span className={classNames.quantity} data-unknown="true">
-          {prefix}
-        </span>
-        <span className={classNames.category}>{categoryLabelText}</span>
-      </span>
-    );
-  }
+  const unknown = count === "unknown";
+  const quantity = unknown ? localeEntry({ table: UNKNOWN_DISCARD_COUNT_PREFIX, locale }) : count;
   return (
     <span className={classNames.row}>
-      <span className={classNames.quantity}>{count}</span>{" "}
+      {/* Unknown prefixes include their trailing space; numeric counts need a separate space. */}
+      <span className={classNames.quantity} data-unknown={unknown ? "true" : undefined}>{quantity}</span>
+      {unknown ? null : " "}
       <span className={classNames.category}>{categoryLabelText}</span>
     </span>
   );

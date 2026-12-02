@@ -159,7 +159,8 @@ export function useExternalMcpAddForm<Source, Dependencies, FieldSpec, AddForm e
     if (addForm.values.authMode === "") addForm.setField("authMode", "static_env");
   }, [formOpen, addForm.values.transport, addForm.values.authMode, addForm.setField]);
 
-  // The lagged sync `ExternalMcpSettingsPanel.tsx`'s header describes.
+  // The form hook owns the draft but consumes field specs to validate it. Sync the last-known
+  // modes after a draft change so the next render updates visible fields and validation together.
   useEffect(() => {
     const nextTransport = resolveTransport(addForm.values);
     const nextAuthMode = resolveAuthMode(addForm.values);

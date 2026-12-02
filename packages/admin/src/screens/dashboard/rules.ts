@@ -101,6 +101,20 @@ export function shouldShowDefaultPasswordBanner({ usesDefault, dismissed }: { us
   return usesDefault === true && !dismissed;
 }
 
+const SITE_KEY_WARNINGS: ReadonlyMap<DashboardSiteKeyState, string> = new Map<DashboardSiteKeyState, string>([
+  ["missing-with-data", "This site has saved credentials, but no site key was found to open them."],
+  ["mismatch", "This site's key doesn't match the one its data was saved with. Saved credentials can't be opened."],
+  ["invalid", "This site's key isn't in a usable format. Saved credentials can't be opened."],
+]);
+
+/** Only confirmed credential-access problems interrupt the dashboard. Fresh sites, active keys
+ * and unknown/failed reads stay quiet. Presence is separate from translated text: an empty
+ * translation must never hide a confirmed warning. @complexity O(1). */
+export function siteKeyBanner({ state, t }: { state: DashboardSiteKeyState | undefined; t: Translate }, _options = {}): { showSiteKeyBanner: boolean; siteKeyBannerMessage: string } {
+  const key = state === undefined ? null : SITE_KEY_WARNINGS.get(state) ?? null;
+  return { showSiteKeyBanner: key !== null, siteKeyBannerMessage: key === null ? "" : t(key) };
+}
+
 /**
  * Site-key plan (2026-09-24) §A.6. Whether the dashboard should show the site-key warning banner.
  * Only 3 of the 5 {@link AdminSiteKeyState} values are urgent enough to interrupt the landing
@@ -117,27 +131,10 @@ export function shouldShowDefaultPasswordBanner({ usesDefault, dismissed }: { us
  * Now: the state type here is {@link DashboardSiteKeyState}.
  */
 export function shouldShowSiteKeyBanner({ state }: { state: DashboardSiteKeyState | undefined }, _options = {}): boolean {
-  return state === "missing-with-data" || state === "mismatch" || state === "invalid";
+  return state !== undefined && SITE_KEY_WARNINGS.has(state);
 }
 
-/**
- * The site-key banner's own copy (site-key plan §A.6) — one terse sentence per bannered state,
- * translated through the caller's own `t`. Only ever meaningful for a state
- * {@link shouldShowSiteKeyBanner} already said `true` for; every other state (including
- * `undefined`) returns `""` defensively — `Dashboard.tsx` never renders it for those, this just
- * avoids handing back `undefined` prose during a state transition mid-render.
- *
- * @complexity O(1).
- */
-export function siteKeyBannerCopy({ state, t }: { state: DashboardSiteKeyState | undefined; t: Translate }, _options = {}): string {
-  switch (state) {
-    case "missing-with-data":
-      return t("This site has saved credentials, but no site key was found to open them.");
-    case "mismatch":
-      return t("This site's key doesn't match the one its data was saved with. Saved credentials can't be opened.");
-    case "invalid":
-      return t("This site's key isn't in a usable format. Saved credentials can't be opened.");
-    default:
-      return "";
-  }
+/** The warning's translated copy; unknown states deliberately have no message. */
+export function siteKeyBannerCopy(required: { state: DashboardSiteKeyState | undefined; t: Translate }, _options = {}): string {
+  return siteKeyBanner(required).siteKeyBannerMessage;
 }

@@ -15,7 +15,6 @@
  */
 import { copyToClipboard } from '../../utils/copy-to-clipboard.js';
 import {
-  getViewportSize,
   subscribeOutsideClickOrEscape,
   subscribeWindowEvent,
 } from '../../utils/dom-subscriptions.js';
@@ -43,7 +42,7 @@ export function createBrowserAssetTreeDomBridgePort(): AssetTreeDomBridgePort {
       } });
     },
     getViewportHeight() {
-      return getViewportSize().height;
+      return window.innerHeight;
     },
   };
 }

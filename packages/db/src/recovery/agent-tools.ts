@@ -32,9 +32,8 @@ import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/
 
 const BACKUP_READ_PERMISSION = "backup.read" as const;
 
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "mints-token";
+export type AgentToolSideEffect = Exclude<SharedAgentToolDefinition["sideEffects"], "deletes-durable-state">;
 
-export type { AgentToolActorClassRule } from "@jini-ai/core";
 
 /**
  * JSON Schema for this tool's `input`, published via `ToolDescriptor.inputSchema` (the host's

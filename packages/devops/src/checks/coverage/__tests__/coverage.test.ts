@@ -3,7 +3,8 @@ import {
   parseLcov, loadLcov, pct, isIntegrationTestFile, isMeasurableSourceFile, toRepoRelative,
   evaluateFileTiers, evaluateFloor, evaluateArea, checkCoverageDiff, resolveBaseRef, mergeCoverage,
 } from '../index.js';
-import type { FileCoverage, SourceClassificationRules } from '../index.js';
+import type { FileCoverage } from '../index.js';
+type SourceClassificationRules = Parameters<typeof isMeasurableSourceFile>[0]['rules'];
 
 // Generalized route classifiers and two-tier regression cases from the original suites.
 const rules: SourceClassificationRules = {

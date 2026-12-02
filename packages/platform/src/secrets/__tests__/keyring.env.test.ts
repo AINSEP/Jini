@@ -484,5 +484,5 @@ test("a caller-chosen salt changes the derived secret with root key and labels h
 
 /** Characterization host injects its live environment instead of library ambient reads. */
 const inspectionEnv = { read: ({ name }: { name: string }) => process.env[name] };
-function inspectRootKeyMaterial(options: Omit<import("../keyring.env.js").InspectRootKeyMaterialOptions, "env">) { return inspectKeyMaterial({ ...options, env: inspectionEnv }); }
-function revealRootKeyMaterial(options: Omit<import("../keyring.env.js").InspectRootKeyMaterialOptions, "env">) { return revealKeyMaterial({ ...options, env: inspectionEnv }); }
+function inspectRootKeyMaterial(options: Omit<Parameters<typeof inspectKeyMaterial>[0], "env">) { return inspectKeyMaterial({ ...options, env: inspectionEnv }); }
+function revealRootKeyMaterial(options: Omit<Parameters<typeof inspectKeyMaterial>[0], "env">) { return revealKeyMaterial({ ...options, env: inspectionEnv }); }

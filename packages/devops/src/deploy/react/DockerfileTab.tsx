@@ -1,6 +1,4 @@
 import type { agentHandle } from "@jini-ai/core/agent-handles";
-import type { DockerfileSourceSnapshot } from "../site/dockerfile.js";
-
 import { LayersIcon } from "./deployment-visuals.js";
 import type { DockerfileSourceController } from "./hooks/use-dockerfile-source.hooks.js";
 
@@ -74,7 +72,7 @@ function countLines({ draft }: { draft: string }, _options = {}): number {
  *  second pass: still a composed block rather than the default `.empty-state`'s two centered grey
  *  sentences, because this remains a durable, truthful state of the product ("nothing here yet"),
  *  not a transient one. What changed is that this block no longer speaks for the whole empty case by
- *  itself — `dockerfileTabBody` now renders the editor card right below it, so the reader's very
+ *  itself — `DockerfileTab` renders the editor card right below it, so the reader's very
  *  next move can be "write one." */
 function DockerfileEmptyState({ t, agentHandle, lineIcon }: Pick<DockerfileTabProps, "agentHandle" | "lineIcon"> & { t: Translate }) {
   return (
@@ -155,7 +153,7 @@ function DockerfileConflictBanner({
  *  why the hook already resets that error state itself on a conflict, so in practice the two are
  *  never simultaneously set; this precedence is the belt to that suspenders). A flat dispatch
  *  function rather than a ternary chain inline in `DockerfileEditorCard`'s own JSX, same
- *  complexity-gate reasoning `dockerfileTabBody` already documents for its own two-shape dispatch. */
+ *  complexity-gate reasoning as the other status dispatchers in this screen. */
 function DockerfileSaveStatus({
   saveConflict,
   saveError,
@@ -185,45 +183,17 @@ function DockerfileSaveStatus({
   return null;
 }
 
-interface DockerfileEditorState extends Pick<DockerfileTabProps, "download" | "dockerfileLineCountLabel" | "agentHandle" | "lineIcon"> {
-  draft: string;
-  setDraft: (value: string) => void;
-  isDirty: boolean;
-  saving: boolean;
-  saveError: string | null;
-  saveConflict: { exists: boolean; contents: string | null } | null;
-  saved: boolean;
-  copied: boolean;
-  onCopy: () => void;
-  onSave: () => void;
-  onReloadAfterConflict: () => void;
-  t: Translate;
+interface DockerfileEditorState extends Pick<DockerfileTabProps, "download" | "dockerfileLineCountLabel" | "agentHandle"> {
+  controller: Pick<DockerfileSourceController, 'draft' | 'setDraft' | 'isDirty' | 'saving' | 'saveError' | 'saveConflict' | 'saved' | 'copied' | 'copy' | 'save' | 'reloadAfterConflict' | 't'>;
 }
 
 /** The editable Dockerfile card: Copy/Download/Save actions, the line count, an "unsaved changes"
  *  pill, and the textarea itself — the one card that renders in BOTH the "exists" and "doesn't exist
- *  yet" cases (see `dockerfileTabBody`), since the write route makes both cases the same underlying
+ *  yet" cases, since the write route makes both cases the same underlying
  *  action (replace the file's bytes with `draft`). */
-function DockerfileEditorCard({
-  exists,
-  draft,
-  setDraft,
-  isDirty,
-  saving,
-  saveError,
-  saveConflict,
-  saved,
-  copied,
-  onCopy,
-  onSave,
-  onReloadAfterConflict,
-  t,
-  download, dockerfileLineCountLabel, agentHandle,
-}: DockerfileEditorState & { exists: boolean }) {
-  // Copy/Download act on `draft` — see `use-dockerfile-source.hooks.ts`'s header for why the copy
-  // handler itself reads `draft` rather than the last-saved `snapshot`. There is nothing worth
-  // copying or downloading out of an empty, untouched box, so both are disabled on a blank draft
-  // rather than handing the operator an empty file with no feedback about why.
+function DockerfileEditorCard({ exists, controller, download, dockerfileLineCountLabel, agentHandle }: DockerfileEditorState & { exists: boolean }) {
+  const { draft, setDraft, saveConflict, saveError, reloadAfterConflict, t } = controller;
+  // Copy/Download use the current draft and stay disabled while it is empty.
   const hasContent = draft.length > 0;
 
   return (
@@ -236,13 +206,13 @@ function DockerfileEditorCard({
     >
       <div className="card-head">
         <h2 className="card-title">{t("Dockerfile")}</h2>
-        <DockerfileEditorActions draft={draft} hasContent={hasContent} isDirty={isDirty} saved={saved} copied={copied} saving={saving} onCopy={onCopy} onSave={onSave} t={t} download={download} dockerfileLineCountLabel={dockerfileLineCountLabel} agentHandle={agentHandle} />
+        <DockerfileEditorActions controller={controller} hasContent={hasContent} download={download} dockerfileLineCountLabel={dockerfileLineCountLabel} agentHandle={agentHandle} />
       </div>
       <div className="deployment-card-body">
         {!exists ? (
           <p className="deployment-action-reason">{t("No Dockerfile exists yet. Write one below, then save to create it.")}</p>
         ) : null}
-        <DockerfileSaveStatus saveConflict={saveConflict} saveError={saveError} onReloadAfterConflict={onReloadAfterConflict} t={t} agentHandle={agentHandle} />
+        <DockerfileSaveStatus saveConflict={saveConflict} saveError={saveError} onReloadAfterConflict={() => void reloadAfterConflict()} t={t} agentHandle={agentHandle} />
         <textarea
           className="deployment-dockerfile-editor"
           value={draft}
@@ -266,152 +236,66 @@ function DockerfileEditorCard({
   );
 }
 
-function DockerfileEditorActions({ draft, hasContent, isDirty, saved, copied, saving, onCopy, onSave, t, download, dockerfileLineCountLabel, agentHandle }: Pick<DockerfileEditorState, "draft" | "isDirty" | "saved" | "copied" | "saving" | "onCopy" | "onSave" | "t" | "download" | "dockerfileLineCountLabel" | "agentHandle"> & { hasContent: boolean }) {
+function DockerfileEditorActions({ controller, hasContent, download, dockerfileLineCountLabel, agentHandle }: Pick<DockerfileEditorState, "controller" | "download" | "dockerfileLineCountLabel" | "agentHandle"> & { hasContent: boolean }) {
+  const { draft, isDirty, saved, copied, saving, copy, save, t } = controller;
   return (
-        <div className="card-head-actions">
-          <span className="deployment-provider-cost">{dockerfileLineCountLabel({ translate: t, count: countLines({ draft }) })}</span>
-          {isDirty ? (
-            <span
-              className="status status-warning"
-              {...agentHandle({ handle: "deployment-dockerfile-unsaved" }, {
-                role: "status",
-                label: "Indicates the Dockerfile draft has unsaved changes",
-              })}
-            >
-              {t("Unsaved changes")}
-            </span>
-          ) : null}
-          {saved ? (
-            <span
-              className="save-ok"
-              {...agentHandle({ handle: "deployment-dockerfile-saved" }, {
-                role: "status",
-                label: "Confirms the Dockerfile was just saved successfully",
-              })}
-            >
-              {t("Saved")}
-            </span>
-          ) : null}
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={onCopy}
-            disabled={!hasContent}
-            {...agentHandle({ handle: "deployment-dockerfile-copy" }, {
-              role: "button",
-              label: "Copy the Dockerfile's current draft contents to the clipboard",
-            })}
-          >
-            {/* `aria-live="polite"` so the label's swap to "Copied!" is announced — an action whose
-                only feedback is a silent visual change is invisible to a screen-reader user. */}
-            <span aria-live="polite">{copied ? t("Copied!") : t("Copy")}</span>
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => download({ contents: draft })}
-            disabled={!hasContent}
-            {...agentHandle({ handle: "deployment-dockerfile-download" }, {
-              role: "button",
-              label: "Download the Dockerfile's current draft contents as a file named Dockerfile",
-            })}
-          >
-            {t("Download")}
-          </button>
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={saving}
-            {...agentHandle({ handle: "deployment-dockerfile-save" }, {
-              role: "button",
-              label:
-                "Save the Dockerfile's current draft — creates the file if it doesn't exist yet. " +
-                "Does not build or deploy anything.",
-            })}
-          >
-            {saving ? t("Saving…") : t("Save")}
-          </button>
-        </div>
+    <div className="card-head-actions">
+      <span className="deployment-provider-cost">{dockerfileLineCountLabel({ translate: t, count: countLines({ draft }) })}</span>
+      {isDirty ? (
+        <span className="status status-warning"
+          {...agentHandle({ handle: "deployment-dockerfile-unsaved" }, { role: "status", label: "Indicates the Dockerfile draft has unsaved changes" })}>
+          {t("Unsaved changes")}
+        </span>
+      ) : null}
+      {saved ? (
+        <span className="save-ok"
+          {...agentHandle({ handle: "deployment-dockerfile-saved" }, { role: "status", label: "Confirms the Dockerfile was just saved successfully" })}>
+          {t("Saved")}
+        </span>
+      ) : null}
+      <button type="button" className="btn-secondary" onClick={() => void copy()} disabled={!hasContent}
+        {...agentHandle({ handle: "deployment-dockerfile-copy" }, { role: "button", label: "Copy the Dockerfile's current draft contents to the clipboard" })}>
+        {/* Announce copy feedback to screen-reader users. */}
+        <span aria-live="polite">{copied ? t("Copied!") : t("Copy")}</span>
+      </button>
+      <button type="button" className="btn-secondary" onClick={() => download({ contents: draft })} disabled={!hasContent}
+        {...agentHandle({ handle: "deployment-dockerfile-download" }, { role: "button", label: "Download the Dockerfile's current draft contents as a file named Dockerfile" })}>
+        {t("Download")}
+      </button>
+      <button type="button" onClick={() => void save()} disabled={saving}
+        {...agentHandle({ handle: "deployment-dockerfile-save" }, {
+          role: "button",
+          label: "Save the Dockerfile's current draft — creates the file if it doesn't exist yet. " + "Does not build or deploy anything.",
+        })}>
+        {saving ? t("Saving…") : t("Save")}
+      </button>
+    </div>
   );
 }
 
 export function DockerfileTab(props: DockerfileTabProps) {
   const { useDockerfileSourceHook, download, dockerfileLineCountLabel, agentHandle, lineIcon } = props;
-  const {
-    snapshot,
-    draft,
-    setDraft,
-    isDirty,
-    error,
-    saving,
-    saveError,
-    saveConflict,
-    reloadAfterConflict,
-    saved,
-    copied,
-    copy,
-    save,
-    t,
-  } = useDockerfileSourceHook();
-
-  if (error && !snapshot)
-    return (
-      <div
-        className="notice error"
-        {...agentHandle({ handle: "deployment-dockerfile-load-error" }, {
-          role: "status",
-          label: "Shows the error message when loading the Dockerfile failed",
-        })}
-      >
-        {error}
-      </div>
-    );
+  const controller = useDockerfileSourceHook();
+  const { snapshot, error, t } = controller;
+  const errorNotice = error ? (
+    <div
+      className="notice error"
+      {...agentHandle({ handle: "deployment-dockerfile-load-error" }, {
+        role: "status",
+        label: "Shows the error message when loading the Dockerfile failed",
+      })}
+    >
+      {error}
+    </div>
+  ) : null;
+  if (error && !snapshot) return errorNotice;
   if (!snapshot) return <div className="notice">{t("Loading Dockerfile…")}</div>;
 
   return (
     <div className="deployment-tab">
-      {error ? (
-        <div
-          className="notice error"
-          {...agentHandle({ handle: "deployment-dockerfile-load-error" }, {
-            role: "status",
-            label: "Shows the error message when loading the Dockerfile failed",
-          })}
-        >
-          {error}
-        </div>
-      ) : null}
-      {dockerfileTabBody(snapshot, {
-        draft,
-        setDraft,
-        isDirty,
-        saving,
-        saveError,
-        saveConflict,
-        saved,
-        copied,
-        onCopy: () => void copy(),
-        onSave: () => void save(),
-        onReloadAfterConflict: () => void reloadAfterConflict(),
-        t,
-        download, dockerfileLineCountLabel, agentHandle, lineIcon,
-      })}
+      {errorNotice}
+      {!snapshot.exists ? <DockerfileEmptyState t={t} agentHandle={agentHandle} lineIcon={lineIcon} /> : null}
+      <DockerfileEditorCard exists={snapshot.exists} controller={controller} download={download} dockerfileLineCountLabel={dockerfileLineCountLabel} agentHandle={agentHandle} />
     </div>
-  );
-}
-
-/** Dispatches the loaded snapshot's two shapes (missing vs. present) as a flat function rather than
- *  a ternary inline in `DockerfileTab`'s own JSX — same complexity-gate reasoning
- *  `Deployment.tsx`'s `deploymentTabPanel` documents. The editor card renders in BOTH shapes now (see
- *  `DockerfileEditorCard`'s own doc); only the illustrated empty-state block is conditional. */
-function dockerfileTabBody(
-  snapshot: DockerfileSourceSnapshot,
-  editor: DockerfileEditorState
-) {
-  return (
-    <>
-      {!snapshot.exists ? <DockerfileEmptyState t={editor.t} agentHandle={editor.agentHandle} lineIcon={editor.lineIcon} /> : null}
-      <DockerfileEditorCard exists={snapshot.exists} {...editor} />
-    </>
   );
 }

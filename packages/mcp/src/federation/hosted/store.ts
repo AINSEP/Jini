@@ -50,7 +50,7 @@ import { resolveOAuthFields } from "./store-oauth-fields.js";
 import type { ResolvedOAuthFields } from "./store-oauth-fields.js";
 import { resolveExternalMcpSealedEnv, resolveSavedCredentialColumns } from "./store-credentials.js";
 import { toView } from "./store-view.js";
-import type { ExternalMcpIdentity } from "./vault.js";
+import type { Identity } from "./vault.js";
 
 /** `EXTERNAL_MCP_AUTH_MODES`/`ExternalMcpAuthMode` (how a server's credentials are obtained) and
  *  their two readers live in the shared `auth.ts` leaf, so every
@@ -58,7 +58,7 @@ import type { ExternalMcpIdentity } from "./vault.js";
 
 /** Per-call deps plus the host-bound store ports. */
 /** @agent-note `repo/sealer/keyring/clock` are per call; every other member is bound once by the host. `repo` must be the same repository object whose envelopes `./vault.js` built. */
-export type HostedMcpStoreDeps = ExternalMcpStoreDeps & HostedMcpStorePorts;
+type HostedMcpStoreDeps = ExternalMcpStoreDeps & HostedMcpStorePorts;
 
 const MAX_SERVERS_PER_WORKSPACE = 32;
 
@@ -214,7 +214,7 @@ async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcp
   const authMode = resolveSavedAuthMode(input, existing);
   const oauthFields = resolveOAuthFields({ authMode, transport, input, existing, credential: deps.credential });
   const runtime = carryOAuthRuntimeState(authMode, oauthFields, existing);
-  const aadIdentity: ExternalMcpIdentity = { workspaceId: input.workspaceId, serverId };
+  const aadIdentity: Identity = { workspaceId: input.workspaceId, serverId };
   const { sealedEnv, envNames, aadVersion } = await resolveExternalMcpSealedEnv({ deps, identity: aadIdentity, rawEnv: input.env, existing });
   const { sealedOAuth, oauthAadVersion, oauthTokenEnvName } = await resolveSavedCredentialColumns({ deps, identity: aadIdentity, context: { authMode, transport, input, oauthFields, keepToken: runtime.keepToken, existing } });
   const now = nowIso({ clock: deps.clock });

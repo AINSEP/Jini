@@ -68,7 +68,7 @@ const STATIC_DEPLOY_OPS_TOOL_METADATA = {
  * (`siteKeyEnvName`) and the package never names one. */
 export function createDeployOpsToolMetadata({ siteKeyEnvName }: { siteKeyEnvName: string }, _optional: Record<string, never> = {}) {
   return {
-    "deployment_ops_deploy": STATIC_DEPLOY_OPS_TOOL_METADATA.deployment_ops_deploy,
+    ...STATIC_DEPLOY_OPS_TOOL_METADATA,
   "deployment_ops_list_secrets": {
     search: {
       keywords: "list secrets environment variables env vars which secrets are set on my app server host names digests",
@@ -78,8 +78,6 @@ export function createDeployOpsToolMetadata({ siteKeyEnvName }: { siteKeyEnvName
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-    "deployment_ops_list_targets": STATIC_DEPLOY_OPS_TOOL_METADATA.deployment_ops_list_targets,
-    "deployment_ops_logs": STATIC_DEPLOY_OPS_TOOL_METADATA.deployment_ops_logs,
   "deployment_ops_set_secret": {
     title: 'Set this hosting secret',
     summary: 'This adds or replaces the selected secret on the hosted app.',
@@ -92,8 +90,5 @@ export function createDeployOpsToolMetadata({ siteKeyEnvName }: { siteKeyEnvName
     approval: { class: 'replace-secret', confirmation: 'plan' },
     mcpUi: { secretField: { secret: true } },
   },
-    "deployment_ops_status": STATIC_DEPLOY_OPS_TOOL_METADATA.deployment_ops_status,
-    "deployment_ops_unset_secret": STATIC_DEPLOY_OPS_TOOL_METADATA.deployment_ops_unset_secret,
-    "deployment_ops_wait": STATIC_DEPLOY_OPS_TOOL_METADATA.deployment_ops_wait,
   } as const satisfies ToolMetadataById<ToolApprovalPolicy>;
 }

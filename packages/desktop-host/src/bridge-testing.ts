@@ -4,12 +4,12 @@
  */
 import { JINI_HOST_CLIENT_TYPES, JINI_HOST_GLOBAL, JINI_HOST_VERSION, type JiniHostBridge, type JiniHostGlobalScope } from './bridge.js';
 
-export type MockJiniHost = Partial<Omit<JiniHostBridge, 'client' | 'shell'>> & {
+type MockJiniHost = Partial<Omit<JiniHostBridge, 'client' | 'shell'>> & {
   client?: Partial<JiniHostBridge['client']>;
   shell?: Partial<JiniHostBridge['shell']>;
 };
 
-export interface MockJiniHostOptions {
+interface MockJiniHostOptions {
   host?: MockJiniHost;
   scope?: JiniHostGlobalScope;
 }

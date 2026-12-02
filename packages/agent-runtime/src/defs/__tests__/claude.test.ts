@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAnthropicLiveModelCacheForTesting } from '../../anthropic-live-models.js';
-import { agentCapabilities } from '../../capabilities.js';
+import { agentCapabilities } from '../../runtime-state.js';
 import { setClaudeCodeModelIoForTesting, type ClaudeCodeModelIo } from '../../claude-code-models.js';
 import { claudeAgentDef } from '../claude/index.js';
 import { sanitizeCustomModel } from '../../models.js';

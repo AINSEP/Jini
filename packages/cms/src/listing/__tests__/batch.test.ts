@@ -1,5 +1,6 @@
+import { arrayListingSource } from "./fixtures.js";
 import { describe, expect, it } from 'vitest';
-import { LISTING_AFTER_MAX, arrayListingSource, readListingBatch, type ListingSource } from '../batch.js';
+import { LISTING_AFTER_MAX, readListingBatch, type ListingSource } from '../batch.js';
 
 const rows = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 
@@ -55,11 +56,5 @@ describe('readListingBatch source reads', () => {
     const { source, pages } = recordingSource(10);
     expect(await readListingBatch({ source, after: 0, size: 2 }, { isVisible: (n) => n !== 3 })).toEqual({ items: [1, 2], hasMore: true, next: 3 });
     expect(pages).toEqual([{ offset: 0, limit: 3 }, { offset: 3, limit: 3 }]);
-  });
-});
-
-describe('arrayListingSource', () => {
-  it('slices the requested page out of the array', async () => {
-    expect(await arrayListingSource({ rows: rows(10) })({ offset: 7, limit: 5 })).toEqual([8, 9, 10]);
   });
 });

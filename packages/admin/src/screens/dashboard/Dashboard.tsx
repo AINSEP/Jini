@@ -1,15 +1,14 @@
-import type { DashboardActivityRow } from "./dashboard-view.types.js";
-
-import { agentHandle } from "@jini-ai/core/agent-handles";
-import { Icon } from "../../react/kit.js";
-
-/** The recent-activity panel's persisted open/closed state, from the host's disclosure hook. */
 export interface PersistedDisclosure {
   open: boolean;
   toggle: () => void;
   /** DOM id for the collapsible body, so the header button can point `aria-controls` at it. */
   panelId: string;
 }
+import type { DashboardActivityRow } from "./dashboard-view.types.js";
+
+import { agentHandle } from "@jini-ai/core/agent-handles";
+import { Icon } from "../../react/kit.js";
+
 import type { DashboardController, StatState } from "./hooks/use-dashboard.hooks.js";
 import { commentsStatMeta, pagesStatMeta, postsStatMeta } from "./rules.js";
 

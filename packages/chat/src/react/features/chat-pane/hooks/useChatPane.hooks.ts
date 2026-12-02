@@ -1,3 +1,5 @@
+import { resolveChatPaneReadiness, type ChatPaneReadiness } from '../readiness.js';
+import { useQueuedMessages } from './useQueuedMessages.hooks.js';
 import { acceptedInputEvent, acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../../../core/accepted-input.js';
 import type { SurfaceEmission } from '@jini-ai/core';
 import type { UserTextRedaction, UserTextRedactionOptions } from '../../../../core/user-text-redaction.js';
@@ -49,7 +51,8 @@ import {
   type UseChatPaneWorkingDirectoryResult,
 } from './useChatPaneWorkingDirectory.hooks.js';
 
-export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report'> {
+export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report' | 'resolveRetryContext'> {
+  useQueuedMessagesHook?: typeof useQueuedMessages;
   transport: ChatTransport;
   agents: readonly ChatPaneAgent[];
   initialMessages?: ChatMessage[];
@@ -71,6 +74,7 @@ export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseCo
     options?: ChatPaneAttachmentUploadOptions,
   ) => Promise<ChatAttachment[]>;
   onActivityChange?: (activity: ChatPaneActivity) => void;
+  onReadinessChange?: (readiness: ChatPaneReadiness) => void;
   onMessagesChange?: (messages: ChatMessage[]) => void;
   subscribeToSurfaces?: (listener: (emission: SurfaceEmission) => void) => () => void;
   workingDirectory?: string | null;
@@ -109,6 +113,7 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
    */
   agents: readonly ChatPaneAgent[];
   activity: ChatPaneActivity;
+  readiness: ChatPaneReadiness;
   canSend: boolean;
   /**
    * Why a send would be refused, or `null` when the pane is ready. `canSend` additionally requires
@@ -144,6 +149,11 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
   queuedPrompt: string | null;
   /** Individual queued messages, in send order, with their own staged files. */
   queuedMessages: readonly AcceptedChatInput[];
+  /** Stops the current reply, then sends only this unsent local input. */
+  sendQueuedMessageNow: (input: { id: string }, options?: {}) => Promise<void>;
+  queuedMessageBusyId: string | null;
+  queuedMessageError: Error | null;
+  queuedMessageActionsDisabled: boolean;
   /** Drops only the named queued message. */
   cancelQueuedMessage: (input: { id: string }, options?: {}) => void;
   /** Drops the queued prompt without ever sending it. */
@@ -315,22 +325,20 @@ function waitingForLiveInput(
  * @complexity O(e) in the newest message's events.
  */
 function findMidRunTarget(
-  { deliver, blocker, attachmentCount, messages }: {
+  { deliver, blocker, messages }: {
     deliver: DeliverMidRunMessage | undefined;
     blocker: ChatPaneSendBlocker | null;
-    attachmentCount: number;
     messages: readonly ChatMessage[];
   },
 ): { deliver: DeliverMidRunMessage; runId: string } | null {
   if (deliver === undefined) return null;
-  const runId = findMidRunMessageRunId({ blocker, attachmentCount, messages });
+  const runId = findMidRunMessageRunId({ blocker, messages });
   return runId === null ? null : { deliver, runId };
 }
 
 /**
  * The host's typed-answer delivery and the id of the question it answers when this send answers
- * the question the run is waiting on, else `null`. The same test as `isTypedAnswerTurn` in
- * `rules.ts`, unfolded so the awaited question's id comes back with the deliverer — a typed answer
+ * the question the run is waiting on, else `null`. The awaited question's id comes back with the deliverer — a typed answer
  * therefore always carries the id of the question it answers.
  *
  * @complexity O(m) over the messages scanned for the open question.
@@ -459,8 +467,17 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     reasoning: resolvedSelection.reasoning,
   } }), [resolvedSelection.agentId, resolvedSelection.model, resolvedSelection.reasoning]);
   const selectedAgent = options.agents.find((agent) => agent.id === selection.agentId);
+  const resolvedReadiness = resolveChatPaneReadiness({ agent: selectedAgent, selection,
+    ...(options.apiModeConfigured === undefined ? {} : { apiModeConfigured: options.apiModeConfigured }),
+  });
+  const readiness = useMemo(() => resolvedReadiness, [resolvedReadiness.status, resolvedReadiness.reason, selection]);
+  useEffect(() => { options.onReadinessChange?.(readiness); }, [readiness, options.onReadinessChange]);
   const conversation = useConversationHook(definedProps({ source: {
     transport: options.transport, report: options.report,
+    resolveRetryContext: options.resolveRetryContext,
+    // Legacy transport-only hosts have no picker inventory. Pane sends still use sendBlocker;
+    // direct conversation sends retain the transport's runtime-default behavior.
+    turnReady: options.agents.length === 0 || readiness.status === 'ready',
     redactUserText: options.redactUserText,
     onSecretRedacted: guard.notifyRedaction,
     initialMessages: options.initialMessages,
@@ -562,6 +579,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
 
   const sendBlocker = resolvePaneSendBlocker({
     model: selection.model,
+    reasoning: selection.reasoning,
     selectedAgent,
     isStreaming: conversation.isStreaming,
     activeUploadCount,
@@ -571,14 +589,9 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   }, { apiModeConfigured: options.apiModeConfigured });
   const canSend = sendBlocker === null && composer.canSubmit;
   // Read after `await` in `answerWaitingQuestion`, where the render-time `composer.draft` is stale.
-  const latestComposerRef = useRef(composer);
-  latestComposerRef.current = composer;
-  const latestDraftRef = useRef(composer.draft);
-  latestDraftRef.current = composer.draft;
-  const latestFoldersRef = useRef(composer.folders ?? []);
-  latestFoldersRef.current = composer.folders ?? [];
-  const latestAttachmentsRef = useRef(composer.attachments);
-  latestAttachmentsRef.current = composer.attachments;
+  const latestComposer = { composer, draft: composer.draft, folders: composer.folders ?? [], attachments: composer.attachments };
+  const latestComposerRef = useRef(latestComposer);
+  latestComposerRef.current = latestComposer;
 
   // Removing an attachment is how the user makes room after a "total too large" failure, so the
   // failure notice goes with it instead of staying on screen (it still also clears on the next upload).
@@ -681,9 +694,9 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
 
   /** Both accepted send paths consume the sent files and rotate the same upload batch. */
   const consumeDeliveredAttachments = useCallback(({ attachments }: { attachments: ChatAttachment[] }, _options = {}) => {
-    for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
+    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
     if (deliveredEveryStagedAttachment({
-      sent: attachments, staged: latestAttachmentsRef.current, activeUploadCount: activeUploadsRef.current.size,
+      sent: attachments, staged: latestComposerRef.current.attachments, activeUploadCount: activeUploadsRef.current.size,
     })) attachmentBatchIdRef.current = createChatLocalId({});
   }, []);
 
@@ -692,11 +705,11 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     { inputs, text, attachments }: { inputs: AcceptedChatInput[] | undefined; text: string; attachments: ChatAttachment[] }, _options = {},
   ) => {
     if (inputs === undefined) return;
-    latestComposerRef.current.addFolders({ folders: inputs.flatMap(input => input.folders ?? []) });
-    latestComposerRef.current.setDraft([text, latestDraftRef.current].filter(Boolean).join('\n\n'));
-    const staged = new Set(latestAttachmentsRef.current.map(attachment => attachment.path));
+    latestComposerRef.current.composer.addFolders({ folders: inputs.flatMap(input => input.folders ?? []) });
+    latestComposerRef.current.composer.setDraft([text, latestComposerRef.current.draft].filter(Boolean).join('\n\n'));
+    const staged = new Set(latestComposerRef.current.attachments.map(attachment => attachment.path));
     for (const attachment of attachments) {
-      if (!staged.has(attachment.path)) latestComposerRef.current.addAttachment(attachment);
+      if (!staged.has(attachment.path)) latestComposerRef.current.composer.addAttachment(attachment);
     }
   }, []);
 
@@ -706,10 +719,10 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     { redaction, draft, attachments, folders = [] }: { redaction: UserTextRedaction; draft: string; attachments: ChatAttachment[]; folders?: string[] }, _options = {},
   ) => {
     refusedSendRef.current = { redaction, draft, attachments, folders };
-    latestComposerRef.current.addFolders({ folders });
-    if (latestDraftRef.current.trim() !== '' || latestAttachmentsRef.current.length > 0) return;
-    latestComposerRef.current.setDraft(draft);
-    for (const attachment of attachments) latestComposerRef.current.addAttachment(attachment);
+    latestComposerRef.current.composer.addFolders({ folders });
+    if (latestComposerRef.current.draft.trim() !== '' || latestComposerRef.current.attachments.length > 0) return;
+    latestComposerRef.current.composer.setDraft(draft);
+    for (const attachment of attachments) latestComposerRef.current.composer.addAttachment(attachment);
   }, []);
 
   const finishPromptSend = useCallback((
@@ -725,14 +738,14 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     }
     refusedSendRef.current = null;
     // A composer send emptied the composer when it started; what is there now was typed since.
-    if (composerDraft === undefined && inputs === undefined && latestDraftRef.current === submittedDraft) {
-      latestComposerRef.current.setDraft('');
-      latestComposerRef.current.closeMention();
+    if (composerDraft === undefined && inputs === undefined && latestComposerRef.current.draft === submittedDraft) {
+      latestComposerRef.current.composer.setDraft('');
+      latestComposerRef.current.composer.closeMention();
     }
     // Composer/queued sends already took these references. A later pick, even of the same path,
     // belongs to the next draft and must survive this send's asynchronous acceptance.
     if (composerDraft === undefined && inputs === undefined) {
-      for (const path of folders) latestComposerRef.current.removeFolder({ path });
+      for (const path of folders) latestComposerRef.current.composer.removeFolder({ path });
     }
     consumeDeliveredAttachments({ attachments });
   }, [consumeDeliveredAttachments, restoreQueuedDraft, restoreRefusedDraft]);
@@ -749,7 +762,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     if (startingPromptRef.current) return;
     startingPromptRef.current = true;
     const generation = typedAnswerGenerationRef.current;
-    const submittedDraft = latestDraftRef.current;
+    const submittedDraft = latestComposerRef.current.draft;
     try {
       const context = resolveRunContext({ context: options.runContext,
         input: { prompt: trimmed, selection, workingDirectory: workingDirectoryState.workingDirectory } });
@@ -774,21 +787,70 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   }, [composer, conversation, options.onActivityChange, options.runContext, recordAcceptedInput, finishPromptSend,
     selection, sendBlocker, workingDirectoryState.workingDirectory]);
 
+  /** Abort only uploads owned by the removed inputs; late completions must not refill the composer. */
+  const discardQueuedUploads = useCallback(({ id }: { id?: string }, _options = {}) => {
+    for (const [controller, owner] of queuedUploadOwnersRef.current) {
+      if (id !== undefined && owner !== id) continue;
+      controller.abort();
+      activeUploadsRef.current.delete(controller);
+      queuedUploadOwnersRef.current.delete(controller);
+    }
+    setActiveUploadCount(activeUploadsRef.current.size);
+  }, []);
+
+  const sendQueuedInput = useCallback(async ({ input }: { input: AcceptedChatInput }, _options = {}) => {
+    const blocker = isChatPaneQueueableBlocker({ blocker: sendBlocker }) ? null : sendBlocker;
+    assertPromptSendable({ trimmed: input.text.trim(), sendBlocker: blocker });
+    if (activeUploadsRef.current.size > 0) throw new Error('Attachments are still uploading. Retry Send now.');
+    if (startingPromptRef.current) throw new Error('Another message is still being sent. Retry Send now.');
+    startingPromptRef.current = true;
+    try {
+      const context = resolveRunContext({ context: options.runContext,
+        input: { prompt: input.text, selection, workingDirectory: workingDirectoryState.workingDirectory } });
+      let accepted = false;
+      options.onActivityChange?.('queued');
+      await conversation.sendMessage(input.text, definedProps({ source: {
+        acceptedInputs: [input], attachments: input.attachments, folders: input.folders,
+        secretRedaction: input.secretRedaction, agentId: selection.agentId, context,
+        onAccepted: () => { accepted = true; },
+      } }));
+      if (!accepted) throw new Error('Queued message was not accepted. Retry Send now.');
+    } finally { startingPromptRef.current = false; }
+  }, [conversation.sendMessage, options.onActivityChange, options.runContext, selection,
+    sendBlocker, workingDirectoryState.workingDirectory]);
+
+  /** Only unsent inputs own removable uploads; daemon-accepted fallback copies stay private. */
+  const removeQueuedInput = useCallback(({ id }: { id: string }, _options = {}) => {
+    discardQueuedUploads({ id });
+    setQueuedInputs(inputs => inputs.filter(input => input.id !== id));
+  }, [discardQueuedUploads]);
+  const useQueuedMessagesHook = options.useQueuedMessagesHook ?? useQueuedMessages;
+  const queueActions = useQueuedMessagesHook({ inputs: queuedInputs, conversationId: options.conversationId,
+    ready: () => activeUploadsRef.current.size === 0 && attachmentError === null
+      && !startingPromptRef.current && !deliveringTypedAnswerRef.current
+      && (sendBlocker === null || isChatPaneQueueableBlocker({ blocker: sendBlocker })),
+    stopCurrentReply: conversation.cancelAndWait, sendInput: sendQueuedInput, removeInput: removeQueuedInput });
+
   const sendPrompt = useCallback(async (prompt: string) => {
+    if (queueActions.isReserved()) throw new Error('A queued message action is pending. Retry when it settles.');
     await sendGuardedPrompt({ redaction: guard.redact({ text: prompt.trim() }, {}) });
-  }, [guard.redact, sendGuardedPrompt]);
+  }, [guard.redact, sendGuardedPrompt, queueActions]);
 
   // Owner, 2026-10-27: the sent text sat in the composer for seconds until the server accepted the
   // run. The composer empties on send; the text waits here until the start is accepted or refused.
   const sendComposerPrompt = useCallback(async (prompt: string) => {
     if (sendBlocker !== null || startingPromptRef.current) return;
-    const draft = latestDraftRef.current;
-    const attachments = latestAttachmentsRef.current;
-    const folders = latestFoldersRef.current;
-    for (const path of folders) latestComposerRef.current.removeFolder({ path });
-    latestComposerRef.current.setDraft('');
-    latestComposerRef.current.closeMention();
-    for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
+    const draft = latestComposerRef.current.draft;
+    const attachments = latestComposerRef.current.attachments;
+    const folders = latestComposerRef.current.folders;
+    for (const path of folders) latestComposerRef.current.composer.removeFolder({ path });
+    // A host may refuse before React commits the cleared composer. Keep the refs in step so
+    // refusal restoration sees the taken inputs, while a later render still owns new typing.
+    latestComposerRef.current.draft = '';
+    latestComposerRef.current.composer.setDraft('');
+    latestComposerRef.current.composer.closeMention();
+    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
+    latestComposerRef.current.attachments = [];
     const redaction = guard.redact({ text: prompt.trim() }, {});
     try {
       await sendGuardedPrompt({ redaction, attachments, folders, composerDraft: draft });
@@ -815,8 +877,8 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     recordAcceptedInput({ inputs: accepted });
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
     // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
-    for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
-    for (const path of composer.folders ?? []) latestComposerRef.current.removeFolder({ path });
+    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
+    for (const path of composer.folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
   }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput]);
 
   const answerWaitingQuestion = useCallback(async (
@@ -824,7 +886,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   ) => {
     const safeText = guard.redactText(text);
     const generation = typedAnswerGenerationRef.current;
-    const submittedDraft = latestDraftRef.current;
+    const submittedDraft = latestComposerRef.current.draft;
     deliveringTypedAnswerRef.current = true;
     const outcome = await deliverTypedAnswerSafely({ deliver, text: safeText });
     deliveringTypedAnswerRef.current = false;
@@ -843,13 +905,13 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     answeredQuestionIdRef.current = questionId;
     // The textarea stays editable during delivery: clear only the text that went out, never a
     // correction or next message typed while the host answered.
-    if (latestDraftRef.current === submittedDraft) latestComposerRef.current.setDraft('');
+    if (latestComposerRef.current.draft === submittedDraft) latestComposerRef.current.composer.setDraft('');
   }, [enqueueTurn, guard.redact, guard.redactText, recordAcceptedInput]);
 
   const clearDeliveredDraft = useCallback((
     { inputs, submittedDraft }: { inputs: AcceptedChatInput[] | undefined; submittedDraft: string }, _options = {},
   ) => {
-    if (inputs === undefined && latestDraftRef.current === submittedDraft) latestComposerRef.current.setDraft('');
+    if (inputs === undefined && latestComposerRef.current.draft === submittedDraft) latestComposerRef.current.composer.setDraft('');
   }, []);
 
   /** HTTP acceptance retains fallback ownership; only an actual consumption receipt removes it. */
@@ -905,7 +967,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     },
     _options = {},
   ) => {
-    const submittedDraft = latestDraftRef.current;
+    const submittedDraft = latestComposerRef.current.draft;
     const priorEvents = conversation.messages.at(-1)?.events ?? [];
     const afterInputId = projectAcceptedInputEvents({ events: priorEvents }).flatMap(event => {
       const input = acceptedInputEvent({ event });
@@ -967,7 +1029,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   const send = useCallback(async () => {
     const uploadingWhileStreaming = conversation.isStreaming && activeUploadsRef.current.size > 0;
     const prompt = composerPrompt(composer) || (uploadingWhileStreaming ? ATTACHMENTS_ONLY_PROMPT : '');
-    if (!prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
+    if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
     // Until upload completes, an empty attachment list is not evidence of a text-only answer.
@@ -996,54 +1058,42 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     options.deliverTypedAnswer,
     sendBlocker,
     sendOrdinaryTurn,
+    queueActions,
   ]);
 
   const retrySend = useCallback(async () => {
     const refused = refusedSendRef.current;
-    if (refused === null || latestDraftRef.current === refused.draft) {
+    if (refused === null || latestComposerRef.current.draft === refused.draft) {
       await send();
       return;
     }
-    if (sendBlocker !== null || startingPromptRef.current) return;
+    if (queueActions.isReserved() || sendBlocker !== null || startingPromptRef.current) return;
     await sendGuardedPrompt({ redaction: refused.redaction, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
-  }, [send, sendBlocker, sendGuardedPrompt]);
+  }, [send, sendBlocker, sendGuardedPrompt, queueActions]);
 
   const sendAsNewMessage = useCallback(async () => {
     const prompt = composerPrompt(composer);
-    if (!prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
+    if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
     await sendOrdinaryTurn(prompt);
-  }, [composer, guard.clearNotice, sendOrdinaryTurn]);
+  }, [composer, guard.clearNotice, sendOrdinaryTurn, queueActions]);
 
   // A send shortcut must honor the same mid-run delivery contract as the Send button.
-  // Unsupported agents wait behind the current reply; only the explicit Stop action cancels it.
+  // Unsupported agents wait behind the current reply; explicit Stop and queued Send now cancel it.
   const interruptSend = useCallback(() => { void send(); }, [send]);
 
-  /** Abort only uploads owned by the removed inputs; late completions must not refill the composer. */
-  const discardQueuedUploads = useCallback(({ id }: { id?: string }, _options = {}) => {
-    for (const [controller, owner] of queuedUploadOwnersRef.current) {
-      if (id !== undefined && owner !== id) continue;
-      controller.abort();
-      activeUploadsRef.current.delete(controller);
-      queuedUploadOwnersRef.current.delete(controller);
-    }
-    setActiveUploadCount(activeUploadsRef.current.size);
-  }, []);
 
   const cancelQueued = useCallback(() => {
+    queueActions.reset();
     submittedComposerRef.current = null;
     queuedForLiveDeliveryRef.current = false;
     queuedConversationIdRef.current = undefined;
     discardQueuedUploads({});
     setQueuedInputs([]);
-  }, [discardQueuedUploads]);
+  }, [discardQueuedUploads, queueActions.reset]);
 
-  const cancelQueuedMessage = useCallback(({ id }: { id: string }, _options = {}) => {
-    submittedComposerRef.current = null;
-    discardQueuedUploads({ id });
-    setQueuedInputs(inputs => inputs.filter(input => input.id !== id));
-  }, [discardQueuedUploads]);
+  const cancelQueuedMessage = queueActions.remove;
 
   // Upload-waiting sends can steer once the image arrives. Other queued turns wait for a fully
   // clear blocker. Clear the slot before awaiting so re-renders cannot send it twice.
@@ -1059,7 +1109,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
       cancelQueued();
       return;
     }
-    if (activeUploadCount > 0 || attachmentError !== null) return;
+    if (queueActions.isReserved() || startingPromptRef.current || activeUploadCount > 0 || attachmentError !== null) return;
     const target = queuedMidRunTarget({
       liveDelivery: queuedForLiveDeliveryRef.current,
       queuedInputs,
@@ -1068,19 +1118,22 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
       messages: conversation.messages,
     });
     if (target === null && (sendBlocker !== null || awaitingRunReceipts({ inputs: queuedInputs, messages: conversation.messages }))) return;
+    const releaseFlush = queueActions.beginFlush();
+    if (releaseFlush === null) return;
     queuedForLiveDeliveryRef.current = false;
     const inputs = queuedInputs;
     const attachments = inputs.flatMap(input => input.attachments);
     setQueuedInputs([]);
     if (target !== null) {
-      void sendIntoRunningTurn({ ...target, turn: queuedTurn, inputs, attachments });
+      void sendIntoRunningTurn({ ...target, turn: queuedTurn, inputs, attachments }).finally(releaseFlush);
       return;
     }
-    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments });
+    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments }).finally(releaseFlush);
   }, [activeUploadCount, attachmentError, cancelQueued, queuedInputs, conversation.messages,
-    options.conversationId, options.deliverMidRunMessage, queuedTurn, sendBlocker, sendGuardedPrompt, sendIntoRunningTurn]);
+    options.conversationId, options.deliverMidRunMessage, queuedTurn, sendBlocker, sendGuardedPrompt, sendIntoRunningTurn, queueActions]);
 
   const reset = useCallback(() => {
+    queueActions.reset();
     submittedComposerRef.current = null;
     attachmentGenerationRef.current += 1;
     attachmentBatchIdRef.current = createChatLocalId({});
@@ -1102,7 +1155,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     queuedUploadOwnersRef.current.clear();
     setQueuedInputs([]);
     refusedSendRef.current = null;
-  }, [composer, conversation, guard.clearNotice, options.initialMessages]);
+  }, [composer, conversation, guard.clearNotice, options.initialMessages, queueActions.reset]);
 
   return {
     secretRedacted: guard.secretRedacted,
@@ -1113,7 +1166,8 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     selectedAgent,
     agents: options.agents,
     activity,
-    canSend,
+    readiness,
+    canSend: canSend && !queueActions.isReserved(),
     sendBlocker,
     isUploadingAttachments: activeUploadCount > 0,
     attachmentError,
@@ -1127,6 +1181,11 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     // Accepted live messages already have queued bubbles in the transcript. Their private fallback
     // copy must not create a second composer row whose Cancel button cannot revoke daemon input.
     queuedMessages: queuedInputs.filter(input => input.liveMessageId === undefined),
+    sendQueuedMessageNow: queueActions.sendNow,
+    queuedMessageBusyId: queueActions.busyId,
+    queuedMessageError: queueActions.error,
+    queuedMessageActionsDisabled: !((sendBlocker === null || isChatPaneQueueableBlocker({ blocker: sendBlocker }))
+      && activeUploadCount === 0 && attachmentError === null) || queueActions.busyId !== null,
     cancelQueuedMessage,
     cancelQueued,
     typedAnswerNotice,
@@ -1138,11 +1197,12 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
 
 /** What blocks Send right now; optional sendability keys stay absent rather than `undefined`. */
 function resolvePaneSendBlocker(
-  { model, ...state }: Omit<ChatPaneSendability, 'model' | 'apiModeConfigured'> & { readonly model: string | undefined },
+  { model, reasoning, ...state }: Omit<ChatPaneSendability, 'model' | 'reasoning' | 'apiModeConfigured'> & { readonly model: string | undefined; readonly reasoning: string | undefined },
   { apiModeConfigured }: { readonly apiModeConfigured?: boolean | undefined } = {},
 ): ChatPaneSendBlocker | null {
   return findChatPaneSendBlocker({
     ...(model ? { model } : {}),
+    ...(reasoning ? { reasoning } : {}),
     ...state,
     // `exactOptionalPropertyTypes` rejects `apiModeConfigured: undefined` outright, so this stays a
     // ternary rather than routing through `definedProps` — that helper would also make
@@ -1191,7 +1251,6 @@ function steerableMidRunTarget(
   return uploadPending || composer.folders?.length || queuedInputs.some(input => input.liveMessageId === undefined) ? null : findMidRunTarget({
     deliver,
     blocker,
-    attachmentCount: composer.attachments.length,
     messages,
   });
 }
@@ -1229,7 +1288,7 @@ function queuedMidRunTarget(
 ): { deliver: DeliverMidRunMessage; runId: string } | null {
   return liveDelivery && !queuedInputs.some(input => input.folders?.length) ? findMidRunTarget({
     deliver,
-    blocker, attachmentCount: queuedInputs.flatMap(input => input.attachments).length, messages,
+    blocker, messages,
   }) : null;
 }
 

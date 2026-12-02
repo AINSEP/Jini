@@ -9,7 +9,7 @@ spec_mode: reverse_spec
 
 ## Purpose and evidence
 
-Source: `src/core/transport/{errors,http}.ts`, `src/core/entities/rules.ts`, `src/react/entities/contribution.tsx`, `src/react/components/Sidebar.tsx`, `src/react/shell/use-admin-theme.ts`; corresponding tests were read, not executed. Only AdminApiError is an exported package error class. There is no package-owned error-code enum.
+Source: `src/core/transport/{errors,http}.ts`, `src/core/entities/rules.ts`, `src/react/components/Sidebar.tsx`, `src/react/shell/use-admin-theme.ts`; corresponding tests were read, not executed. Only AdminApiError is an exported package error class. There is no package-owned error-code enum.
 
 ## Exported error class
 
@@ -39,12 +39,7 @@ The default HTTP transport throws this class only after fetch resolves a respons
 
 | Class / message | Trigger | Caller action |
 |---|---|---|
-| `Error`: `createAdminClient: "transport" is a reserved route-group name` | Factory map contains reserved key | Rename the group before composition; earlier factories might already have run |
 | `Error`: `createAdminEntityRegistry: invalid descriptors` plus all problems | Any descriptor violates registry constraints in behavior.spec | Correct all listed descriptor problems; no registry is returned |
-| `Error`: `Entity panelId must be one URL segment` | Entity routes factory panelId fails `^[a-zA-Z0-9_-]+$` | Use one nonempty allowed panel segment |
-| `Error`: `Entity adminBase must be an absolute pathname` | Base lacks leading slash, begins `//`, or includes `?`/`#` | Supply an absolute pathname; trailing slashes are removed |
-| `Error`: `Entity route segments must be non-empty` | Explicit entity/id argument is empty during href or navigation construction | Omit absent values or provide a nonempty identifier |
-| Native `URIError` | encodeURIComponent receives malformed surrogate text | Validate identifier text at the adapter boundary |
 | `Error`: `useSidebar ... must be rendered inside a <Sidebar>` | Context consumer lacks a root; Footer itself does not read context | Put context-dependent controls beneath Sidebar |
 | `TypeError`: `AdminShell theme requires a themeEnvironment port` | A theme is supplied without its environment; thrown in an effect | Supply target/document/matchMedia before mounting with a theme |
 | `TypeError`: `Invalid color scheme preference` | setPreference gets a value other than light/dark/system | Supply one of the three supported preferences |
@@ -56,9 +51,6 @@ None of these composition/input errors has a package code field. Do not parse me
 ## Failures represented as state or data
 
 - Session read/logout rejections become `{status: 'error', error}` and remove authenticated content. Controller refresh/logout promises absorb those adapter failures; subscription registration/cleanup failures are not caught by that path.
-- Entity screen read failures render generic translated alerts. Save/remove failures render `Operation failed`, retaining the draft and withholding navigation. Original mutation errors are not exposed by these screens.
-- Invalid entity route decoding renders a translated `Invalid route` alert; it does not throw through the panel renderer.
-- Unknown entity is null/alert; unknown row is null/status; neither is an exported not-found exception.
-- Row violations and draft validation return reports. No conformance checking runs without onViolation; a throwing onViolation callback can reject the wrapped operation, including after a write completed.
+- Row violations return reports. No conformance checking runs without onViolation; a throwing onViolation callback can reject the wrapped operation, including after a write completed.
 - Rail/section persistence get/set/JSON-parse failures are swallowed with usable local defaults/state. Theme preference store exceptions are not swallowed.
 - Redirect import item failures have `{index: number, code: string, message: string}` in a resolved result; inspect `failed` even when the batch promise resolves.

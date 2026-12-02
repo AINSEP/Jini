@@ -6,6 +6,7 @@ import {
   parseToolsProxyRequest,
   SYSTEM_CHECK,
   toolsOption,
+  TOOLS_CHECK,
   isArray,
   isNumber,
   isRecord,
@@ -31,6 +32,7 @@ describe('model-proxy-fields — primitive tests', () => {
     expect([isString({ value: 's' }), isString({ value: 1 })]).toEqual([true, false]);
     expect([isNumber({ value: Number.NaN }), isNumber({ value: '1' })]).toEqual([true, false]);
     expect([isArray({ value: [] }), isArray({ value: {} })]).toEqual([true, false]);
+    expect([TOOLS_CHECK[1]([]), TOOLS_CHECK[1]({})]).toEqual([true, false]);
   });
 });
 

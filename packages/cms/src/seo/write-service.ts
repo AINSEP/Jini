@@ -1,3 +1,4 @@
+import { boundedStringRefusal } from "./string-refusal.js";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
 import { type Clock as ClockPort } from "@jini-ai/core/primitives";
@@ -44,7 +45,7 @@ export const STRING_FIELD_MAX_LENGTH = 500;
 export const URL_FIELD_MAX_LENGTH = 2048;
 
 /** Fields whose value is a plain string, length-bounded at 500 chars (behavior.spec.md §4). */
-export const STRING_FIELDS: ReadonlyArray<keyof SeoExtFields> = [
+const STRING_FIELDS: ReadonlyArray<keyof SeoExtFields> = [
   "title",
   "description",
   "schemaType",
@@ -55,15 +56,15 @@ export const STRING_FIELDS: ReadonlyArray<keyof SeoExtFields> = [
 ];
 
 /** Fields whose value is a URL/media-ref, length-bounded at 2048 chars (behavior.spec.md §4). */
-export const URL_FIELDS: ReadonlyArray<keyof SeoExtFields> = ["canonical", "ogImage", "twitterImage"];
+const URL_FIELDS: ReadonlyArray<keyof SeoExtFields> = ["canonical", "ogImage", "twitterImage"];
 
-export const BOOLEAN_FIELDS: ReadonlyArray<keyof SeoExtFields> = ["noindex", "nofollow"];
+const BOOLEAN_FIELDS: ReadonlyArray<keyof SeoExtFields> = ["noindex", "nofollow"];
 
 export const OG_TYPE_VALUES = ["website", "article", "profile"] as const;
 export const TWITTER_CARD_VALUES = ["summary", "summary_large_image"] as const;
 
 /** Every registered `SeoExtFields` key — an unregistered patch key is rejected outright (INV-01). */
-export const REGISTERED_KEYS: ReadonlyArray<string> = [
+const REGISTERED_KEYS: ReadonlyArray<string> = [
   ...STRING_FIELDS,
   ...URL_FIELDS,
   ...BOOLEAN_FIELDS,
@@ -87,19 +88,11 @@ function validateRegisteredKeys(patch: Record<string, unknown>): void {
  *  `null` is the clear sentinel (see file header) — skipped here, same as `undefined`, since it
  *  never becomes a stored value for this key. */
 function validateStringLikeFields(
-  patch: Record<string, unknown>,
-  fields: ReadonlyArray<keyof SeoExtFields>,
-  maxLength: number
+  { patch, fields, maxLength }: { patch: Record<string, unknown>; fields: ReadonlyArray<keyof SeoExtFields>; maxLength: number }
 ): void {
   for (const key of fields) {
-    const value = patch[key];
-    if (value === undefined || value === null) continue;
-    if (typeof value !== "string") {
-      throw new SeoFieldValidationError(`'${key}' must be a string`);
-    }
-    if (value.length > maxLength) {
-      throw new SeoFieldValidationError(`'${key}' must be at most ${maxLength} characters`);
-    }
+    const refusal = boundedStringRefusal({ value: patch[key], fieldLabel: `'${key}'`, maxLength });
+    if (refusal) throw new SeoFieldValidationError(refusal);
   }
 }
 
@@ -157,8 +150,8 @@ async function validateShareImageRefs(media: FeaturedImageDeps, input: SetEntryS
  */
 function validateSeoExtFieldsPatch(patch: Record<string, unknown>): void {
   validateRegisteredKeys(patch);
-  validateStringLikeFields(patch, STRING_FIELDS, STRING_FIELD_MAX_LENGTH);
-  validateStringLikeFields(patch, URL_FIELDS, URL_FIELD_MAX_LENGTH);
+  validateStringLikeFields({ patch, fields: STRING_FIELDS, maxLength: STRING_FIELD_MAX_LENGTH });
+  validateStringLikeFields({ patch, fields: URL_FIELDS, maxLength: URL_FIELD_MAX_LENGTH });
   validateCanonicalScheme(patch);
   validateBooleanFields(patch);
   validateEnumFields(patch);
@@ -199,15 +192,13 @@ export interface SetEntrySeoOverridesInput {
 /** Applies `patch` onto `currentOverrides`: a `null` value REMOVES that key (clears the override
  *  back to absent, see file header); any other value sets/replaces it; `undefined` (an omitted
  *  key) is left untouched. Pure — never mutates `currentOverrides`. */
-function applyOverridesPatch(currentOverrides: SeoExtFields, patch: SeoExtFieldsPatch): SeoExtFields {
+function applyOverridesPatch({ currentOverrides, patch }: { currentOverrides: SeoExtFields; patch: SeoExtFieldsPatch }): SeoExtFields {
   const merged: Record<string, unknown> = { ...currentOverrides };
   for (const [key, value] of Object.entries(patch)) {
     if (value === null) {
       delete merged[key];
     } else if (value !== undefined) {
       merged[key] = value;
-    } else {
-      // An omitted patch field leaves the stored value unchanged.
     }
   }
   return merged as SeoExtFields;
@@ -233,7 +224,7 @@ type SeoPostRow = NonNullable<Awaited<ReturnType<PostRepoPort["findById"]>>>;
 function mergePatchIntoRow(required: { existing: SeoPostRow; patch: SeoExtFieldsPatch }): { mergedOverrides: SeoExtFields; updatedRecord: SeoPostRow } {
   const { existing, patch } = required;
   const currentOverrides: SeoExtFields = existing.seoExtJson ? JSON.parse(existing.seoExtJson) : {};
-  const mergedOverrides: SeoExtFields = applyOverridesPatch(currentOverrides, patch);
+  const mergedOverrides: SeoExtFields = applyOverridesPatch({ currentOverrides, patch });
   const updatedRecord = {
     ...existing,
     // Zero remaining keys returns the row to its true original state (`NULL`), not a leftover

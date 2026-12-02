@@ -22,24 +22,12 @@
  * state to accumulate partial tool_use input JSON and emit a single
  * `tool_use` event when that block stops.
  *
- * Module layout: functions above `createClaudeStreamHandler` are hoisted,
- * exported, unit-testable pure (or near-pure, dependency-injected) decision
- * logic — they take their inputs explicitly rather than reading them off a
- * closure. `createClaudeStreamHandler` itself, and everything declared
- * inside it, is the genuinely stateful part: per-message id/epoch
- * bookkeeping, the block-accumulation map, and the artifact-echo
- * dedup state machine all mutate several interdependent fields together
- * (see the inline comments on `anonymousMessageEpoch` and
- * `stripDuplicateArtifactText` for the specific invariants), so pulling
- * those out into standalone functions would mean designing an explicit
- * reducer over the whole stream state rather than extracting a helper —
- * a larger, riskier change than this pass makes. They stay as closures,
- * exercised only through `feed`/`flush` in the test suite.
+ * Event types stay here on a type-only path. The stateful implementation lives in
+ * `claude-stream-handler.ts`; frame helpers live in `claude-stream-frames.ts`.
  */
 
 import type { RoleMarkerWarningEvent } from './role-marker-guard.js';
-import type { EventSink, McpServerStatus } from './claude-stream-frames.js';
-import { createStreamHandlerImpl, type ClaudeStreamHandlerOptions } from './claude-stream-handler.js';
+import type { McpServerStatus } from './claude-stream-frames.js';
 
 /**
  * Every event `createClaudeStreamHandler` can emit, discriminated on `type`. Exported (via
@@ -71,9 +59,3 @@ export type ClaudeStreamEvent =
   | { type: 'error'; message: string; code: string }
   | { type: 'raw'; line: string }
   | RoleMarkerWarningEvent;
-
-
-export function createClaudeStreamHandler({ onEvent }: { onEvent: EventSink }, options: ClaudeStreamHandlerOptions = {}
-) {
-  return createStreamHandlerImpl({ onEvent, options });
-}

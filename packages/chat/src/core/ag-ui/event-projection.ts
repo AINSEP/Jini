@@ -66,7 +66,8 @@ function mintId({ state, prefix }: { state: AgUiTranslationState; prefix: string
   return state.ids.next({ prefix, ordinal: state.nextId });
 }
 
-function closeOpenMessages(state: AgUiTranslationState): AgUiEvent[] {
+/** Close open text/reasoning before the host emits RUN_FINISHED or RUN_ERROR. */
+export function closeAgUiRun({ state }: { state: AgUiTranslationState }): AgUiEvent[] {
   const events: AgUiEvent[] = [];
   if (state.openTextMessageId) {
     events.push({ type: EventType.TEXT_MESSAGE_END, messageId: state.openTextMessageId });
@@ -83,7 +84,7 @@ function closeOpenMessages(state: AgUiTranslationState): AgUiEvent[] {
 
 function handleTextAgentEvent(event: Extract<AgentEvent, { kind: "text" }>, state: AgUiTranslationState): AgUiEvent[] {
   const events: AgUiEvent[] = [];
-  if (state.openReasoningMessageId) events.push(...closeOpenMessages(state));
+  if (state.openReasoningMessageId) events.push(...closeAgUiRun({ state }));
   if (!state.openTextMessageId) {
     state.openTextMessageId = mintId({ state, prefix: "msg" });
     events.push({ type: EventType.TEXT_MESSAGE_START, messageId: state.openTextMessageId, role: "assistant" });
@@ -94,7 +95,7 @@ function handleTextAgentEvent(event: Extract<AgentEvent, { kind: "text" }>, stat
 
 function handleThinkingAgentEvent(event: Extract<AgentEvent, { kind: "thinking" }>, state: AgUiTranslationState): AgUiEvent[] {
   const events: AgUiEvent[] = [];
-  if (state.openTextMessageId) events.push(...closeOpenMessages(state));
+  if (state.openTextMessageId) events.push(...closeAgUiRun({ state }));
   if (!state.openReasoningMessageId) {
     state.openReasoningMessageId = mintId({ state, prefix: "reasoning" });
     events.push({ type: EventType.REASONING_START, messageId: state.openReasoningMessageId });
@@ -106,7 +107,7 @@ function handleThinkingAgentEvent(event: Extract<AgentEvent, { kind: "thinking" 
 
 function handleToolUseAgentEvent(event: Extract<AgentEvent, { kind: "tool_use" }>, state: AgUiTranslationState): AgUiEvent[] {
   const events: AgUiEvent[] = [];
-  if (state.openTextMessageId || state.openReasoningMessageId) events.push(...closeOpenMessages(state));
+  if (state.openTextMessageId || state.openReasoningMessageId) events.push(...closeAgUiRun({ state }));
   events.push({
     type: EventType.TOOL_CALL_START, toolCallId: event.id, toolCallName: event.name,
     // Which bridge call this row stands for: the transcript matches a repeated call by it, so
@@ -173,11 +174,6 @@ export function translateAgentEventToAgUi({ event, state }: { event: AgentEvent;
   }
 }
 
-/** Close open text/reasoning before the host emits RUN_FINISHED or RUN_ERROR. */
-export function closeAgUiRun({ state }: { state: AgUiTranslationState }): AgUiEvent[] {
-  return closeOpenMessages(state);
-}
-
 interface AgUiFrameContext {
   reader: ReadableStreamDefaultReader<Uint8Array>;
   threadId: string;
@@ -187,11 +183,10 @@ interface AgUiFrameContext {
   write: (event: AgUiEvent) => void;
 }
 
-/** Writes every event in `events` to `res`, in order — the repeated `for (const e of events)
- *  writeAgUiEvent(res, e)` pattern below, named once so each caller is a flat sequence of
- *  statements rather than its own loop. */
-function writeAllAgUiEvents({ write, events }: { write: (event: AgUiEvent) => void; events: AgUiEvent[] }, _optional = {}): void {
-  for (const event of events) write(event);
+/** Close open messages before emitting a terminal event, preserving synchronous write order. */
+function writeAllAgUiEvents({ ctx }: { ctx: AgUiFrameContext }, _optional = {}): void {
+  const { write, state } = ctx;
+  for (const event of closeAgUiRun({ state })) write(event);
 }
 
 type PauseOn = (required: { event: AgUiEvent; cursor: string | undefined }, optional: Record<string, never>) => Interrupt | undefined;
@@ -230,7 +225,7 @@ function writeFrameTerminal(
   _optional = {},
 ): "succeeded" | "failed" | "canceled" | null {
   if (!outcome.error && !outcome.terminal) return null;
-  writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
+  writeAllAgUiEvents({ ctx });
   if (outcome.error) {
     ctx.write({ type: EventType.RUN_ERROR, message: failureMessage });
     return "failed";
@@ -258,13 +253,13 @@ function handleFrame(
   // The existing daemon marker is control-only. New host parks deliver the ordinary card first.
   const interrupt = marked ?? writeFrameEvents({ frame, outcome, ctx, failureMessage, pauseOn });
   if (!interrupt) return writeFrameTerminal({ frame, outcome, ctx, failureMessage });
-  writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
+  writeAllAgUiEvents({ ctx });
   ctx.write(confirmationInterrupt({ threadId: ctx.threadId, runId: ctx.runId, interrupt }));
   return "succeeded";
 }
 
 function writeInterrupted({ ctx, message }: { ctx: AgUiFrameContext; message: string }): void {
-  writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
+  writeAllAgUiEvents({ ctx });
   ctx.write({ type: EventType.RUN_ERROR, message });
 }
 

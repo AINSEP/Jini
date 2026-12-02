@@ -1,3 +1,4 @@
+import type { CustomCredentialCategoryId } from "@jini-ai/core/contracts/site/core-custom-credential-categories";
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 
 /** A publish credential's provider id — the deploy target id it publishes with (see
@@ -91,13 +92,7 @@ export interface AdminPublishCredentialsSnapshot {
   executionMode: AdminPublishExecutionMode;
 }
 
-/**
- * The Access Tokens page's own category-filter ids, minus `"all"` — mirrors
- * the host's Access Tokens category rules exactly, and
- * the server's `CustomCredentialCategoryId` (server
- * code never imports from the admin app, so this is the client-side twin, not a re-export).
- */
-export type AdminCustomCredentialCategoryId = "source-control" | "hosting" | "media" | "ai" | "ops" | "general";
+export type AdminCustomCredentialCategoryId = CustomCredentialCategoryId;
 
 /**
  * One saved custom-provider credential's non-secret summary (the host's custom-credentials route) — never carries the token or username. Unlike

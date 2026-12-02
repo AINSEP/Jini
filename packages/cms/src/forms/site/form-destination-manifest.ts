@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { canonicalJson } from "@jini-ai/core/records";
 import { FIELD_TYPE_REGISTRY, submissionEvidenceSchema, type FormDefinitionRecord, type FormDeliveryForm, type HtmlFormDefinitionRecord } from "../index.js";
 import { type FormSubmissionEvidence } from "@jini-ai/core/contracts/forms";
-import { htmlSubmissionDefinition } from "../html/index.js";
 import { fieldMaxChars } from "../index.js";
 
 /**
@@ -24,8 +23,7 @@ export interface FormDestinationManifestForm {
  * @overallScore 98 — Minor: schema validity belongs to the authored-definition boundary.
  */
 export function buildFormDestinationManifest({ definitions }: { definitions: readonly HtmlFormDefinitionRecord[] }, _optional = {}): FormDestinationManifestForm[] {
-  return definitions.filter((definition) => definition.status === "active" && (!definition.provider || definition.provider.id === "builtin")).map((stored) => {
-    const definition = htmlSubmissionDefinition({ definition: stored, body: {} });
+  return definitions.filter((definition) => definition.status === "active" && (!definition.provider || definition.provider.id === "builtin")).map((definition) => {
     const schema = submissionEvidenceSchema({ definition });
     const evidence = { version: 1 as const, ...schema, schemaHash: createHash("sha256").update(canonicalJson({ value: schema })).digest("hex") };
     return { slug: definition.slug, evidence, fields: definition.fields.map((field) => ({ ...manifestField(field), ...submitCap(field), ...receiverValidation(field) })) };
@@ -46,8 +44,7 @@ function submitCap(field: FormDefinitionRecord["fields"][number]): { maxLength?:
  * planned, whatever the definition's status is now (the submission was accepted already).
  * @complexity O(total schema bytes) time/space; no I/O. @overallScore 100
  */
-export function buildFormDeliveryForm({ definition: stored }: { definition: FormDefinitionRecord }, _optional = {}): FormDeliveryForm {
-  const definition = htmlSubmissionDefinition({ definition: stored, body: {} });
+export function buildFormDeliveryForm({ definition }: { definition: FormDefinitionRecord }, _optional = {}): FormDeliveryForm {
   return { slug: definition.slug, fields: definition.fields.map((field) => ({ ...manifestField(field), label: field.label, type: field.type, ...(field.options ? { options: structuredClone(field.options) } : {}) })) };
 }
 

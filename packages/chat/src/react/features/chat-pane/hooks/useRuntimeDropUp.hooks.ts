@@ -3,7 +3,7 @@
  * outside-click and Escape dismissal, a viewport-fixed position anchored ABOVE the trigger, focus
  * on open and back to the trigger on close, and arrow-key roving between the items.
  *
- * Same idiom as `useAgentRuntimePicker` (whose pure `resolveRovingIndex` this reuses), minus what a
+ * Same idiom as `useAgentRuntimePicker` (sharing the pure roving-focus arithmetic), minus what a
  * flat list of choices does not need: no portal (the menu renders inline, so it inherits the
  * host's `data-theme` and the pane's scoped CSS; `position: fixed` still escapes the dock's
  * `overflow: hidden`, as `composerDiscoveryMenuPosition` documents) and no Tab trap (Tab simply
@@ -23,11 +23,6 @@ import {
 import { resolveRovingIndex } from './useAgentRuntimePicker.hooks.js';
 
 const MENU_ITEMS = '[role="menuitemradio"]';
-
-/** Only reveal a shortened-value tooltip when the menu is closed. */
-export function createRuntimeDropUpTipHandler({ tipVisible, tip }: { tipVisible: boolean; tip: { show: () => void } }, _options = {}) {
-  return () => { if (tipVisible) tip.show(); };
-}
 
 /**
  * Viewport-fixed geometry for a drop-up: right-aligned with the trigger, clamped into the

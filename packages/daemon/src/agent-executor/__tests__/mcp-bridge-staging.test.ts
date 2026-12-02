@@ -9,11 +9,7 @@ import { getAgentDef, type attachAcpSession } from '@jini-ai/agent-runtime';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { runAcpDispatch } from '../acp-events.js';
-import {
-  bridgeUnavailableMessage,
-  unavailableJiniBridgeStatus,
-  writeMcpJsonIfNeeded,
-} from '../mcp-bridge.js';
+import { bridgeUnavailableMessage, unavailableJiniBridgeStatus, writeMcpJsonIfNeeded } from '../mcp-bridge.js';
 import { prepareStagedConfigDirIfNeeded } from '../staged-config-dir.js';
 import { defaultRemoveMcpJsonFile } from '../mcp-json-file.js';
 import { prepareBoundRunHome } from './runtime-fixture.js';
@@ -140,7 +136,7 @@ it('runAcpDispatch omits permissionMode from the ACP attach when its caller supp
   const attached: Record<string, unknown>[] = [];
   const attach = ((required: Record<string, unknown>, optional: Record<string, unknown> = {}) => {
     attached.push({ ...required, ...optional });
-    return { hasFatalError: () => false, getDurableSessionId: () => null, completedSuccessfully: () => true, abort: () => {} };
+    return { getDurableSessionId: () => null, completedSuccessfully: () => true, abort: () => {} };
   }) as unknown as typeof attachAcpSession;
   await runAcpDispatch({
     input: { runId: run.id, agentId: 'acp-agent', child: child as unknown as ChildProcess, prompt: 'go', cwd: '/work',

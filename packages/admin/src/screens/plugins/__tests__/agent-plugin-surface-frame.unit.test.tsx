@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -142,6 +142,30 @@ it("reports bootstrap failure without posting and never answers messages before 
   await mounted.message("request-1");
   expect(action).not.toHaveBeenCalled();
   expect(mounted.post).not.toHaveBeenCalled();
+});
+
+it("does not post bootstrap credentials after React detaches the iframe", async () => {
+  const pending = deferred<typeof bootstrapData>();
+  const bootstrap = vi.fn<AgentPluginSurfacesPort["bootstrap"]>(() => pending.promise);
+  const port = unusedPort({ bootstrap });
+  const kit = protocolKit();
+  let controller!: AdminSurfaceFrameController;
+  function Host() {
+    controller = useAdminSurfaceFrame({ pluginId, surface, port, themeSources: sources });
+    return <iframe ref={controller.frameRef} title={surface.title} />;
+  }
+  const view = render(<AdminKitProvider kit={kit}><Host /></AdminKitProvider>);
+  const iframe = screen.getByTitle<HTMLIFrameElement>(surface.title);
+  const post = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+  const hostPost = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  act(() => controller.onLoad());
+  expect(bootstrap).toHaveBeenCalledExactlyOnceWith(target);
+  expect(controller.frameRef.current).toBe(iframe);
+  view.unmount();
+  expect(controller.frameRef.current).toBeNull();
+  await act(async () => pending.resolve(bootstrapData));
+  expect(post.mock.calls).toEqual([]);
+  expect(hostPost.mock.calls).toEqual([]);
 });
 
 it("routes resize and checked links separately and passes only action outcomes back to the frame", async () => {

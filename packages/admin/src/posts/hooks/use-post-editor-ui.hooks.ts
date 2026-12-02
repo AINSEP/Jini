@@ -27,7 +27,7 @@ import type { unchangedSaveHandlers as UnchangedSaveHandlers } from "../../shell
  * identity (`ctrl.setView`/`ctrl.setOverridesThemePage`) and rerouting them through this hook would
  * require the test fixture to re-derive the exact same wiring a second time for no behavioral gain.
  */
-export interface PostEditorUiDependencies {
+interface PostEditorUiDependencies {
   save: (input: Record<string, never>, options?: { statusOverride?: "draft" | "published" }) => Promise<void>;
   setConfirmingDelete: (open: boolean) => void;
   setShowTemplateModal: (open: boolean) => void;
@@ -110,7 +110,7 @@ export function usePostSettingsDialog(): PostSettingsDialogController {
 export const TOOLBAR_PRIMARY_RANKS = 6;
 
 /** Attributes for a promotable toolbar control: its rank, plus `data-tb="primary"` while it fits. */
-export interface ToolbarSlotProps {
+interface ToolbarSlotProps {
   "data-tb-rank": number;
   "data-tb": "primary" | undefined;
 }

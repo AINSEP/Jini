@@ -1,13 +1,12 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import {
-  authorizeEmailTemplates, emailTemplateActorId, emailTemplateBody, emailTemplateIdParam, EMAIL_TEMPLATES_BASE, rejectEmailTemplateError,
+  authorizeEmailTemplates, emailTemplateActorId, emailTemplateBody, emailTemplateIdParam, EMAIL_TEMPLATES_BASE, runEmailTemplateOperation,
   type EmailTemplateErrorDeps, type EmailTemplateRoutePrincipal,
 } from "./shared.js";
 
 /** The deps this route reads. `editHtmlPermission` is the host's raw-HTML page permission; `editTemplate` its edit operation bound to its template store. */
-export interface EmailTemplateEditHtmlRouteDeps extends EmailTemplateErrorDeps {
-  workspaceId: string;
+interface EmailTemplateEditHtmlRouteDeps extends EmailTemplateErrorDeps {
   editHtmlPermission: string;
   editTemplate: (required: { input: Record<string, unknown>; actorId: string }) => Promise<object>;
 }
@@ -24,10 +23,6 @@ export const emailTemplateEditHtmlRoute = defineJsonRoute<{ templateId: string; 
   handle: async ({ input, deps, context, authorize }) => {
     const actorId = emailTemplateActorId({ context });
     await authorizeEmailTemplates({ authorize, permission: deps.editHtmlPermission });
-    try {
-      return ok({ value: await deps.editTemplate({ input: { ...input.body, id: input.templateId }, actorId }) });
-    } catch (err) {
-      return rejectEmailTemplateError({ err, deps });
-    }
+    return runEmailTemplateOperation({ deps, operation: () => deps.editTemplate({ input: { ...input.body, id: input.templateId }, actorId }) });
   },
 });

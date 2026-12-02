@@ -47,8 +47,6 @@ export interface ErrorScope {
   readonly scope: string;
   readonly bindings: readonly ErrorBinding[];
 }
-/** Options of {@link defineErrorScope}. None yet; named so one can be added without changing the signature. */
-export interface ErrorScopeOptions {}
 
 const SCOPE_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const CLASS_LABEL = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
@@ -84,7 +82,7 @@ function bindingProblem({ binding }: { binding: ErrorBinding }): string | undefi
  * @example defineErrorScope({ scope: 'members', bindings: [{ error: MemberNotFoundError, code: 'MEMBERS_NOT_FOUND', text: { mode: 'own-message' } }] })
  * @complexity O(bindings).
  */
-export function defineErrorScope(required: { scope: string; bindings: readonly ErrorBinding[] }, _optional: ErrorScopeOptions = {}): ErrorScope {
+export function defineErrorScope(required: { scope: string; bindings: readonly ErrorBinding[] }, _optional: Record<string, never> = {}): ErrorScope {
   const { scope, bindings } = required;
   if (typeof scope !== 'string' || !SCOPE_NAME.test(scope)) throw new TypeError(`Error scope: the name "${String(scope)}" must be lower-case words joined by hyphens, like "content-post".`);
   bindings.forEach((binding, index) => {

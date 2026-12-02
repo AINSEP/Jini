@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { navigate } from "../../../shell/lib/router.js";
-import type { MediaTabId } from "./use-media-tabs.hooks.js";
+import { mediaItemPath as buildMediaItemPath, type MediaTabId } from "./use-media-tabs.hooks.js";
 
 /**
  * @file `/admin/media?id=<mediaId>` — a link to ONE media item (open-bugs 10-31). The item's
@@ -16,7 +16,7 @@ import type { MediaTabId } from "./use-media-tabs.hooks.js";
  * should not grow the back-button history one entry per click.
  */
 
-export interface MediaItemLinkInput {
+interface MediaItemLinkInput {
   /** The `?id=` query value (`null`/absent when the URL names no item). */
   itemId: string | null | undefined;
   activeTab: MediaTabId;
@@ -26,16 +26,16 @@ export interface MediaItemLinkInput {
   setEditingId: (id: string | null) => void;
 }
 
-/** `/media?tab=<tab>[&id=<id>]` — `tab` is always written, the same shape `useMediaTabs` writes. */
-export function mediaItemPath({ activeTab, id }: { activeTab: MediaTabId; id: string | null }, _optional: Record<string, never> = {}): string {
-  return id ? `/media?tab=${activeTab}&id=${encodeURIComponent(id)}` : `/media?tab=${activeTab}`;
-}
-
 /**
  * @returns `notFound` — the URL names an id the loaded library does not hold (deleted, purged, or
  * mistyped). The screen keeps the normal grid and shows a short notice; no dialog opens.
  * @complexity O(n) over `media` for the not-found check, once per render.
  */
+/** Keep the original host entry point over the shared route builder. */
+export function mediaItemPath(required: Parameters<typeof buildMediaItemPath>[0], _optional = {}): string {
+  return buildMediaItemPath(required);
+}
+
 export function useMediaItemLink(input: MediaItemLinkInput): { notFound: boolean } {
   const { itemId, activeTab, media, editingId, setEditingId } = input;
   const urlId = itemId || null;

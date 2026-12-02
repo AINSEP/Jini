@@ -1,1 +1,1 @@
-export { FindBar, type FindBarLabels, type FindBarModel, type FindBarProps } from './FindBar.js';
+export { FindBar, type FindBarLabels } from './FindBar.js';

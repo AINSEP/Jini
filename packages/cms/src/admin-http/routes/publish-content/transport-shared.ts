@@ -4,8 +4,8 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 /**
  * @file Shared guards and error mapping for the publish-content TRANSPORT route specs (peers,
  * destination). One copy, so a route cannot drift from the others on the exact refusal body.
- * The import/export half keeps its own `import-shared.ts`; the two halves share no helper. The
- * wire bodies these routes answer with are Core's (`@jini-ai/core/contracts/site/cms-publish-content`).
+ * Import, backstop and blob routes also reuse the permission and principal checks here. The wire
+ * bodies these routes answer with are Core's (`@jini-ai/core/contracts/site/cms-publish-content`).
  */
 
 /** The principal fields these routes read: none beyond the host's own authorization (typed so the
@@ -40,11 +40,11 @@ export function rejectPublishError({ err, mappings }: { err: unknown; mappings: 
  * @complexity O(1) plus the injected authorizer.
  */
 export async function authorizePublishContent(
-  { authorize, permission, entityType }: { authorize: JsonRouteAuthorize | undefined; permission: string; entityType: string },
+  { authorize, permission, entityType }: { authorize: JsonRouteAuthorize | undefined; permission: string; entityType?: string },
   _optional: Record<string, never> = {},
 ): Promise<void> {
   if (!authorize) throw new Error("publish-content admin route has no authorizer");
-  await authorize({ permission, entityType });
+  await authorize({ permission, ...(entityType === undefined ? {} : { entityType }) });
 }
 
 /** A request body as a field bag; an absent body reads as empty. @complexity O(1). */
@@ -55,4 +55,10 @@ export function bodyRecord({ body }: { body: unknown }, _optional: Record<string
 /** A path segment; Express always fills it, the `?? ""` mirrors the host's own `readRouteParam`. @complexity O(1). */
 export function routeParam({ params, name }: { params: Record<string, string | undefined>; name: string }, _optional: Record<string, never> = {}): string {
   return String(params[name] ?? "");
+}
+
+/** The principal, or a fail-closed wiring error. */
+export function principalOf({ context }: { context: PublishRoutePrincipal | undefined }, _optional: Record<string, never> = {}): PublishRoutePrincipal {
+  if (!context) throw new Error("publish-content admin route has no authenticated principal");
+  return context;
 }

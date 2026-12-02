@@ -1,6 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { redactOAuthUrls } from '@jini-ai/core/text';
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type {
   RuntimeAgentDef,
   RuntimeBuildOptions,
@@ -30,8 +29,8 @@ import type {
 // (verified live), rather than the old settings.json path's silent `availableModels` cache miss +
 // empty print-mode output. Kept `false` anyway: nothing here validates a typed id before spawn, so
 // letting a UI send arbitrary text would just move that same failure into production instead of
-// preventing it — `isKnownModel` (`packages/agent-runtime/src/models.ts`) is what actually gates a caller-supplied id
-// against this list before it ever reaches `buildArgs`.
+// preventing it — validateRuntimeSelection checks a supplied id against the detected catalog
+// before it reaches `buildArgs`.
 //
 // The 14 slugs/labels below are `agy models`' full live output as of agy v1.1.24 (2026-09-02), not
 // a hand-maintained guess — re-run `agy models` to refresh if upstream's catalog changes.
@@ -90,7 +89,7 @@ const OAUTH_URL_PLACEHOLDER = '[redacted sign-in URL]';
  * @overallScore 100/100
  */
 export function redactAntigravityAuthUrls({ fullText }: { fullText: string }, _optional: Record<string, never> = {}): string {
-  return redactOAuthUrls({ text: fullText, pattern: OAUTH_URL_PATTERN, replacement: OAUTH_URL_PLACEHOLDER });
+  return fullText.replace(OAUTH_URL_PATTERN, () => OAUTH_URL_PLACEHOLDER);
 }
 
 /** Redact JSON string values before parsing/delivery, preserving escaped quotes and line framing.
@@ -119,22 +118,16 @@ export function sanitizeAntigravityWireLine({ fullText }: { fullText: string }, 
  * @param stdout - Raw stdout from `agy models`.
  * @returns The synthetic default option prepended to every parsed entry, or
  * `null` when no real entry was found (empty stdout, or only the progress
- * line survives filtering) — mirrors `parseCursorAgentModels`'s same-shape
+ * line survives filtering) — mirrors Cursor's registered listing parser's same-shape
  * null contract, which `detection.ts#fetchModels` already treats the same
  * as an empty array: fall back to `fallbackModels`.
  * @complexity O(n) in the stdout length.
  */
 export function parseAgyModels({ stdout }: { stdout: string }): RuntimeModelOption[] | null {
-  const lines = String(stdout || '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  if (lines.length === 0) return null;
-
   const out = [DEFAULT_MODEL_OPTION];
   const seen = new Set<string>([DEFAULT_MODEL_OPTION.id]);
-  for (const line of lines) {
-    const row = antigravityModelRow(line);
+  for (const line of String(stdout || '').split('\n')) {
+    const row = antigravityModelRow(line.trim());
     if (!row || seen.has(row.id)) continue;
     seen.add(row.id);
     out.push(row);
@@ -150,25 +143,13 @@ export function parseAgyModels({ stdout }: { stdout: string }): RuntimeModelOpti
 // (`detection.ts#fetchModels` falls back to `fallbackModels` on timeout).
 // It runs within the outer 10s discovery budget: Antigravity has no disk
 // fallback, so `probeAgentCatalog` reserves no recovery time for it.
-const AGY_MODELS_TIMEOUT_MS = 10_000;
+const AGY_MODEL_LISTING = { args: ['models'], parse: parseAgyModels, timeoutMs: 10_000 };
 
 // Match the owner's existing Full CLI grant; never infer approval from headless mode.
 function skipPermissionsArgs({ options }: { options: RuntimeBuildOptions }): string[] {
   return options.cliParity === true && options.permissionMode === 'bypass' && options.nativeToolAccess !== false
     ? ['--dangerously-skip-permissions']
     : [];
-}
-
-// `--model` is the same kind of Go flag as `--log-file`/`-p`: its value is
-// whatever argv token immediately follows it, so it too must be pushed
-// before `-p` (always last — see `buildArgs`). Verified live against agy
-// v1.1.24: `agy --model <slug> -p '<prompt>'` runs that one print-mode
-// turn on the named model, and combining it with `--log-file` works the
-// same way — relative order between `--model` and `--log-file` doesn't
-// matter (each independently consumes exactly the one token after it),
-// only that both precede `-p`.
-function modelArgs({ options }: { options: RuntimeBuildOptions }): string[] {
-  return options.model && options.model !== DEFAULT_MODEL_OPTION.id ? ['--model', options.model] : [];
 }
 
 // Always opt into `--log-file` when the daemon supplied a path so
@@ -182,17 +163,13 @@ function logFileArgs({ runtimeContext }: { runtimeContext: RuntimeContext }): st
 }
 
 export const antigravityAgentDef = {
-  ...createAgentModelDiscovery('antigravity', { fallbackModels: (): readonly RuntimeModelOption[] => antigravityAgentDef.fallbackModels, args: ['models'], parse: parseAgyModels, timeoutMs: AGY_MODELS_TIMEOUT_MS }),
+  ...createAgentModelDiscovery('antigravity', { fallbackModels: (): readonly RuntimeModelOption[] => antigravityAgentDef.fallbackModels, ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] }),
   id: 'antigravity',
   name: 'Antigravity',
   bin: 'agy',
   versionArgs: ['--version'],
-  // Budget rationale: see `AGY_MODELS_TIMEOUT_MS`.
-  listModels: {
-    args: ['models'],
-    parse: parseAgyModels,
-    timeoutMs: AGY_MODELS_TIMEOUT_MS,
-  },
+  // Keep separate mutable arrays for the public release probe and discovery.
+  listModels: { ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] },
   // Checked against agy 1.4.2 and https://antigravity.google/docs/cli/headless/.
   fallbackModelsAssertedAt: '2026-10-24',
   fallbackModels: [
@@ -267,7 +244,15 @@ export const antigravityAgentDef = {
     //   - `agy -p '<prompt>'`      -> the prompt actually lands.
     // So the prompt rides argv as `-p`'s value. That is also why this def is
     // argv-budgeted (`maxPromptArgBytes` below) rather than `promptViaStdin`.
-    return ['--output-format', 'stream-json', ...skipPermissionsArgs({ options }), ...modelArgs({ options }), ...logFileArgs({ runtimeContext }), '-p', prompt];
+    // `--model` is the same kind of Go flag as `--log-file`/`-p`: its value is
+    // whatever argv token immediately follows it, so it too must be pushed
+    // before `-p` (always last — see `buildArgs`). Verified live against agy
+    // v1.1.24: `agy --model <slug> -p '<prompt>'` runs that one print-mode
+    // turn on the named model, and combining it with `--log-file` works the
+    // same way — relative order between `--model` and `--log-file` doesn't
+    // matter (each independently consumes exactly the one token after it),
+    // only that both precede `-p`.
+    return ['--output-format', 'stream-json', ...skipPermissionsArgs({ options }), ...nonDefaultFlag({ flag: '--model', value: options.model }), ...logFileArgs({ runtimeContext }), '-p', prompt];
   },
   // agy takes its prompt on argv (see `buildArgs`), so this def is
   // argv-budgeted like the other plain-stream argv adapters (aider,
@@ -368,7 +353,6 @@ export const antigravityAgentDef = {
 
 /** One `id<TAB>label` row of `agy models`, or `null` for the progress banner and tab-less lines. */
 function antigravityModelRow(line: string): { id: string; label: string } | null {
-  if (/^fetching available models\.\.\.$/i.test(line)) return null;
   const tabIndex = line.indexOf('\t');
   if (tabIndex === -1) return null;
   // `line` is already trimmed, so a tab inside it always has a non-blank character on each

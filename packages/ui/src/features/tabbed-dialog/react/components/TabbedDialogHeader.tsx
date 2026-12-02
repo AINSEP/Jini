@@ -1,7 +1,7 @@
 import type { TabbedDialogTabMeta } from '../../types.js';
 import type { ResolvedTabbedDialogLabels } from './tabbedDialogView.js';
 
-export interface TabbedDialogHeaderProps {
+interface TabbedDialogHeaderProps {
   /** Element id the dialog root's `aria-labelledby` points at. */
   id: string;
   welcome: boolean;

@@ -44,9 +44,6 @@ export interface LiveModelCredential {
 export interface LiveModelSummary { readonly id: string; readonly label: string }
 /** The tenant tuple a credential (and therefore a cache slot) belongs to. */
 export interface LiveModelKey { workspaceId: string; principalId: string }
-interface DiscoveryOutcome {
-  readonly models: readonly ProviderModelOption[];
-}
 export interface LiveModelDiscovery {
   /**
    * Resolves the admin's stored execution credential for `(workspaceId, principalId)` and, only
@@ -74,7 +71,7 @@ export interface LiveModelDiscovery {
  * A host may be multi-workspace: delimiter-joined `${workspaceId}:${principalId}` keys would alias
  * tenants if either ID contained `:`. The package encodes the full tuple structurally, including
  * credential and endpoint scope. SHA-256 fingerprints invalidate rotation without retaining a raw key
- * in cache keys. A result wrapper preserves the distinction between a successful empty catalog and failure.
+ * in cache keys. A one-element list preserves the distinction between a successful empty catalog and failure.
  * The host injects `resolveCredential` (its own credential store read + decrypt) and
  * `defaultBaseUrl` (its provider catalog's Anthropic endpoint).
  */
@@ -87,7 +84,7 @@ export function createLiveModelDiscovery(
   },
   { ttlMs = LIVE_MODEL_CACHE_TTL_MS }: { ttlMs?: number } = {},
 ): LiveModelDiscovery {
-  const cache = new ModelCatalogCache<DiscoveryOutcome>({
+  const cache = new ModelCatalogCache<readonly ProviderModelOption[]>({
     clock,
     // Each get supplies a discovery closure AFTER resolving that principal's credential. This
     // required default is fail-closed if a future caller forgets that closure; it never does I/O.
@@ -106,10 +103,10 @@ export function createLiveModelDiscovery(
       }, {
         discover: async () => {
           const models = await discover({ apiKey: stored.apiKey, baseUrl });
-          return models === null ? null : [{ models }];
+          return models === null ? null : [models];
         },
       });
-      return outcomes[0]?.models ?? null;
+      return outcomes[0] ?? null;
     },
   };
 }

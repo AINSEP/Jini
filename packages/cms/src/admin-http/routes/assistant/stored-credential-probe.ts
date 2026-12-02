@@ -63,16 +63,15 @@
  * the credential-write route with an explicit policy, not smuggled in here.
  */
 
+import { trimCharsEnd } from "@jini-ai/core/primitives";
+
 /** Mirrors `connection-guard.ts`'s own `validateBaseUrl` normalization (`trim()` then strip trailing
  *  slashes) so this comparison agrees with the string the guard would actually parse — a stored
  *  `"https://x/"` and a requested `"https://x"` are the same endpoint and must not read as a
  *  mismatch. Deliberately does NOT lowercase: a URL's host is case-insensitive but its path is not,
  *  and folding case here would let `/V1` and `/v1` compare equal. */
 function normalizeEndpoint({ baseUrl }: { baseUrl: string }, _optional = {}): string {
-  const value = String(baseUrl).trim();
-  let end = value.length;
-  while (end > 0 && value[end - 1] === "/") end -= 1;
-  return value.slice(0, end);
+  return trimCharsEnd({ text: String(baseUrl).trim(), chars: "/" });
 }
 
 export interface ProbeCredentialRejection {
@@ -176,7 +175,7 @@ export async function resolveProbeCredential(
  *   endpoint string, not the caller's, so the bytes sent are the ones the server approved.
  * @complexity O(1) — two string normalizations and one comparison.
  */
-function resolveStoredCredentialAgainstItsOwnEndpoint({ stored, requestedBaseUrl, subject }: { stored: { apiKey: string; baseUrl: string | null } | null; requestedBaseUrl: string; subject: string }, _optional = {}): ProbeCredentialResolution {
+function resolveStoredCredentialAgainstItsOwnEndpoint({ stored, requestedBaseUrl, subject }: { stored: StoredProbeCredential | null; requestedBaseUrl: string; subject: string }, _optional = {}): ProbeCredentialResolution {
   if (!stored) {
     return { ok: true, apiKey: "", baseUrl: requestedBaseUrl };
   }

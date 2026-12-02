@@ -1,18 +1,18 @@
+import type { MutationActor } from "@jini-ai/core/contracts/events";
+import { checkedMutationActor } from "../core/mutation-actor.js";
 import { ForbiddenError } from "../core/commands/command.js";
 import type { TaxonomyRepoPort, TermRepoPort, WriteServiceDeps } from "./write-contracts.js";
 
 export class TaxonomyRecordNotFoundError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TaxonomyRecordNotFoundError";
   }
 }
 
 export class TermRecordNotFoundError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TermRecordNotFoundError";
   }
 }
@@ -20,8 +20,7 @@ export class TermRecordNotFoundError extends Error {
 /** Finding 1 fix — the target of an `assignTerms` call does not resolve to any real content row. */
 export class ContentRecordNotFoundError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "ContentRecordNotFoundError";
   }
 }
@@ -36,15 +35,16 @@ export class ContentRecordNotFoundError extends Error {
  */
 export class TaxonomyVersionConflictError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TaxonomyVersionConflictError";
   }
 }
 
 /** `admin.taxonomy.manage` (the flat-string permission convention) — must run before any other
  * side effect of every write-service export in this file. */
-export async function authorizeTaxonomyManage({ deps, principalId }: { deps: WriteServiceDeps; principalId: string }, _optional: Record<string, never> = {}): Promise<void> {
+export async function authorizeTaxonomyManage({ deps, principalId, actor }: { deps: WriteServiceDeps; principalId: string; actor?: MutationActor | undefined }, _optional: Record<string, never> = {}): Promise<MutationActor | undefined> {
+  // Refuse mismatched attribution before authorization or any write.
+  const checkedActor = checkedMutationActor({ principalId, actor });
   const result = await deps.authorize({ principalId, permission: "admin.taxonomy.manage" });
   if (!result.allowed) {
     throw new ForbiddenError({
@@ -53,6 +53,7 @@ export async function authorizeTaxonomyManage({ deps, principalId }: { deps: Wri
       reason: result.reason,
     });
   }
+  return checkedActor;
 }
 
 /** The owning-taxonomy lookup `createTerm`/`importTerm` both run before touching any term. */
@@ -65,14 +66,13 @@ export async function requireTaxonomy(required: { taxonomies: TaxonomyRepoPort; 
   return taxonomy;
 }
 
-/** `validateHierarchyAssignment`'s `resolvedParent` input: `"not-applicable"` when no parent was
- * requested, `null` when the requested parent does not exist, else its id + taxonomy. */
+/** Parent taxonomy for the hierarchy check; null when no parent is requested or found. */
 export async function resolveCandidateParent(required: {
   terms: TermRepoPort;
   candidateParentId: string | null;
-}): Promise<{ id: string; taxonomyId: string } | null | "not-applicable"> {
+}): Promise<string | null> {
   const { terms, candidateParentId } = required;
-  if (candidateParentId === null) return "not-applicable";
+  if (candidateParentId === null) return null;
   const parentTerm = await terms.findById({ id: candidateParentId });
-  return parentTerm ? { id: parentTerm.id, taxonomyId: parentTerm.taxonomyId } : null;
+  return parentTerm ? parentTerm.taxonomyId : null;
 }

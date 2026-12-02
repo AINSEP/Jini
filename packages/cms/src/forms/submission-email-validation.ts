@@ -2,7 +2,7 @@ import { FormSubmissionValidationError } from "./errors.js";
 import { isHoneypotTripped, validateSubmissionPayload, type FieldError } from "./forms.js";
 import type { FormDefinitionRecord } from "./types.js";
 
-import { isValidFormEmail } from "./email-format.js";
+import { isValidFormEmail } from "./portable-validation.js";
 
 /** Compatibility guard until Jini validates email fields itself. Lookup remains the first step;
  * disabled forms and honeypots retain the package's response before any validation or writes. */

@@ -1,33 +1,12 @@
-// Local disk cache + same-origin proxy for external images/videos referenced
-// by sandboxed HTML (an iframe preview, an embedded document, etc.) that a
-// host application renders on cross-origin CDNs.
-//
-// Two problems this solves for that sandboxed content:
-//   1. A CSP like `img-src 'self' data: blob:; media-src 'self' ...` blocks
-//      absolute third-party URLs outright inside the sandbox.
-//   2. Even when reachable, those hosts have no nearby edge for many users,
-//      so each render re-pays multi-second cross-border latency per asset.
-//
-// A caller rewrites matching URLs (via `assetCacheRewriteUrl`) to a
-// same-origin route it serves from this cache: fetched once, validated,
-// stored content-addressably on disk, and replayed instantly afterwards.
-//
-// SSRF is the load-bearing risk here: the route fetches a caller-supplied URL.
-// `assertSafePublicUrl` rejects non-http(s) schemes, embedded credentials,
-// localhost, and literal private IPs up-front. The authoritative guard against
-// DNS rebinding / TOCTOU is `createValidatingLookup`: it is installed as the
-// undici Agent's connection-time `lookup`, so the address that is *validated*
-// is the exact address the socket *connects to* — there is no separate
-// validation lookup a rebinding resolver could diverge from.
-
 import { createHash } from 'node:crypto';
-import { lookup as dnsLookupCb } from 'node:dns';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { isIP, type LookupFunction } from 'node:net';
+import { type LookupFunction } from 'node:net';
 import path from 'node:path';
-
 import type { Agent, Dispatcher } from 'undici';
 import { createUndiciAssetCacheDispatcher } from './asset-cache.adapter.js';
+/** Public URL and connection-time DNS guards for hosts opening outbound sockets. */
+import { lookup as dnsLookupCb } from 'node:dns';
+import { isIP } from 'node:net';
 import { isPrivateAddress } from './net/address.js';
 
 /** Media extensions we are willing to cache + proxy. Anything else (HTML,

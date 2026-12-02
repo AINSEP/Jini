@@ -1,4 +1,4 @@
-import type { AdminAuthenticatedRequestFn, AdminRequestFn } from "../../contracts/admin-request.js";
+import type { AdminAuthenticatedRequestFn, AdminAuthenticatedRequestOptions, AdminRequestFn } from "../../contracts/admin-request.js";
 import type { AdminDeploymentOverview, AdminDockerfileSource, AdminPublishRunSnapshot, AdminPublishTargetDescriptor, AdminStaticPublishConfig, AdminStaticPublishPreview } from "./deployment-api.types.js";
 
 /** What the host injects into {@link createDeploymentApi}. */
@@ -11,11 +11,22 @@ export interface DeploymentApiDeps {
   workspaceId: string;
 }
 
-
-
 /** The admin API calls of the deployment feature. */
 export function createDeploymentApi(deps: DeploymentApiDeps, _optional: Record<string, never> = {}) {
   const { request, authenticatedRequest, workspaceId } = deps;
+  const dockerfilePath = `/workspaces/${workspaceId}/system/dockerfile`;
+  function requestDockerfile(
+    input: Pick<Parameters<AdminAuthenticatedRequestFn>[0], "method" | "body">,
+    options: Pick<AdminAuthenticatedRequestOptions, "headers"> = {},
+  ): Promise<AdminDockerfileSource> {
+    let etag = "";
+    return authenticatedRequest<Omit<AdminDockerfileSource, "etag">>({ ...input, path: dockerfilePath }, {
+      ...options,
+      onOk: ({ response }, _optional = {}) => {
+        etag = response.headers.get("ETag") ?? "";
+      },
+    }).then((body) => ({ ...body, etag }));
+  }
   return {
   // Deployment panel (the host's route /
   // `dockerfile-source.ts`) — `system.read`-gated, same shape as `getModuleStatus` just above.
@@ -26,15 +37,7 @@ export function createDeploymentApi(deps: DeploymentApiDeps, _optional: Record<s
   /** The repo-root `Dockerfile`'s current contents, or `{ exists: false }` when none has been
    *  generated yet, plus its `etag` merged in from the response's own `ETag` header (never the JSON
    *  body — see {@link AdminDockerfileSource.etag}'s own doc). */
-  getDockerfileSource: (): Promise<AdminDockerfileSource> => {
-    let etag = "";
-    return authenticatedRequest<{ exists: boolean; contents: string | null }>(
-      { method: "GET", path: `/workspaces/${workspaceId}/system/dockerfile` },
-      { onOk: ({ response }, _optional = {}) => {
-        etag = response.headers.get("ETag") ?? "";
-      } }
-    ).then((body) => ({ ...body, etag }));
-  },
+  getDockerfileSource: (): Promise<AdminDockerfileSource> => requestDockerfile({ method: "GET" }),
   /** 2026-08-15 — `PUT` half of the Dockerfile tab, `system.write`-gated (distinct from the `GET`
    *  above's `system.read`, mirroring `triggerSiteExport`'s own `system.export` vs `system.read`
    *  split below). Overwrites the repo-root Dockerfile with `contents` and returns the snapshot it
@@ -44,15 +47,8 @@ export function createDeploymentApi(deps: DeploymentApiDeps, _optional: Record<s
    *  as the `If-Match` request header and REQUIRED by the server — a stale value rejects with a
    *  `412` `ApiError` whose `.body.current` carries the real `{exists, contents}` currently on disk,
    *  a missing/empty one with `400`; see {@link AdminDockerfileSource.etag}'s own doc for why. */
-  setDockerfileSource: ({ contents, ifMatch }: { contents: string; ifMatch: string }, _optional: Record<string, never> = {}): Promise<AdminDockerfileSource> => {
-    let etag = "";
-    return authenticatedRequest<{ exists: boolean; contents: string | null }>(
-      { method: "PUT", path: `/workspaces/${workspaceId}/system/dockerfile`, body: { contents } },
-      { headers: { "If-Match": ifMatch }, onOk: ({ response }, _optional = {}) => {
-        etag = response.headers.get("ETag") ?? "";
-      } }
-    ).then((body) => ({ ...body, etag }));
-  },
+  setDockerfileSource: ({ contents, ifMatch }: { contents: string; ifMatch: string }, _optional: Record<string, never> = {}): Promise<AdminDockerfileSource> =>
+    requestDockerfile({ method: "PUT", body: { contents } }, { headers: { "If-Match": ifMatch } }),
 
   // Static Site tab "Getting it online" card (the host's route) —
   // publishing the current export straight to an installed static host plugin's target.

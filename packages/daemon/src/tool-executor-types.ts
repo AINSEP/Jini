@@ -1,16 +1,12 @@
+import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+export type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+import type { ToolAuthorizationContext } from '@jini-ai/core';
 import type { Principal, RunRef, ToolDescriptor, AuthorizationDecision, SurfaceEmitter, ToolRegistry, ToolHandler, ToolOutputValidator, ToolOutputMismatchReporter } from '@jini-ai/core';
 import type { ToolInvocationAuthorization } from '@jini-ai/core/composition';
 import type { PrepareToolGuidance } from "@jini-ai/core/contracts/site/daemon";
 
 
 export type ConfirmationDecision = 'confirm' | 'deny';
-
-export interface ToolAuthorizationRequest {
-  readonly principal: Principal;
-  readonly run: RunRef;
-  readonly tool: ToolDescriptor;
-  readonly input: unknown;
-}
 
 export interface ToolConfirmationRequest {
   readonly executionId: string;
@@ -35,7 +31,7 @@ export interface ExecutionDelegate {
    * to `'deny'`) overrides an `'allow'` from the policy; omitting
    * `onAuthorize` entirely leaves the policy's decision as final.
    */
-  onAuthorize?(request: ToolAuthorizationRequest): AuthorizationDecision | Promise<AuthorizationDecision>;
+  onAuthorize?(request: ToolAuthorizationContext): AuthorizationDecision | Promise<AuthorizationDecision>;
   /**
    * Notified when a tool requiring confirmation is about to run. Return a
    * decision (sync value or Promise) to supply it inline; return/resolve
@@ -50,19 +46,6 @@ export interface ExecutionDelegate {
   onConfirm?(request: ToolConfirmationRequest): ConfirmationDecision | Promise<ConfirmationDecision> | void;
 }
 
-export type ToolExecutionPhase =
-  | 'requested'
-  | 'authorized'
-  | 'denied'
-  | 'confirmed'
-  | 'approval-recorded'
-  | 'confirmation-denied'
-  | 'started'
-  | 'completed'
-  | 'failed'
-  | 'timed-out'
-  | 'cancelled';
-
 export interface ToolExecutionAuditEvent {
   readonly phase: ToolExecutionPhase;
   readonly at: number;
@@ -76,14 +59,6 @@ export interface ToolExecutionAuditRecord {
   readonly runId: string;
   readonly events: readonly ToolExecutionAuditEvent[];
 }
-
-export type ToolExecutionStatus =
-  | 'completed'
-  | 'denied'
-  | 'confirmation-denied'
-  | 'timed-out'
-  | 'cancelled'
-  | 'failed';
 
 /**
  * Distinguishes a `'failed'` execution's cause, for a transport-facing status mapping that needs to
@@ -174,3 +149,6 @@ export interface AdmittedCall {
 }
 
 export type ExecutorExecute = (required: Parameters<ToolExecutor['execute']>[0], optional?: NonNullable<Parameters<ToolExecutor['execute']>[1]> & { invocationRegistry?: ToolRegistry }) => Promise<ToolExecutionResult>;
+
+/** Compatibility name for Core's canonical executor authorization context. */
+export type ToolAuthorizationRequest = ToolAuthorizationContext;

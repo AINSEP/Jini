@@ -1,8 +1,8 @@
 import type { Request, Response } from 'express';
 import { payloadTooLargeError, statusForError, type RouteInputContext, type ServerApiError } from '@jini-ai/core/contracts/server';
-import { rawInput } from './request.js';
+import { parsedRequestBody, rawInput } from './request.js';
 import { sendApiError } from './response.js';
-import type { JsonRoutePorts, JsonRouteSpec, RouteMountOptions, RouteRequestOptIns } from './types.js';
+import type { JsonRoutePorts, JsonRouteSpec, RouteDepsSource, RouteMountOptions, RouteRequestOptIns } from './types.js';
 
 /**
  * A spec that opts into request facts needs the host's resolver: refusing at mount means a missing
@@ -14,12 +14,29 @@ export function assertRequestFactsPort({ spec }: { readonly spec: Pick<RouteRequ
 }
 
 /**
- * The deps one request runs with: the host's `requestDeps` binding (`RouteMountOptions`) evaluated for
- * this request, or the mounted deps unchanged when the mount declared none.
+ * Choose the dependency resolver at mount. The optional host binding runs inside the request,
+ * after static headers and before any gate.
  * @complexity O(1) plus the host binding.
  */
-export function requestScopedDeps<Deps>({ req, res, deps }: { readonly req: Request; readonly res: Response; readonly deps: Deps }, { requestDeps }: Pick<RouteMountOptions<Deps>, 'requestDeps'> = {}): Deps {
-  return requestDeps ? requestDeps({ req, res, deps }) : deps;
+export function bindRequestDeps<Deps>(source: RouteDepsSource<Deps>, options: Pick<RouteMountOptions<Deps>, 'requestDeps'> = {}): (request: { req: Request; res: Response }) => Deps {
+  const { deps, depsForRequest } = source;
+  return depsForRequest ?? (({ req, res }) => {
+    const { requestDeps } = options;
+    return requestDeps ? requestDeps({ req, res, deps: deps! }) : deps!;
+  });
+}
+
+/** Observe the response's close: the request stream can close as soon as body parsing ends. */
+export async function withResponseSignal({ res, serve }: { res: Response; serve: (signal: AbortSignal) => Promise<void> }, _optional: Record<string, never> = {}): Promise<void> {
+  const controller = new AbortController();
+  const close = () => controller.abort();
+  // Minimal JSON response doubles have no event methods.
+  res.on?.('close', close);
+  try {
+    await serve(controller.signal);
+  } finally {
+    res.off?.('close', close);
+  }
 }
 
 /**
@@ -61,13 +78,16 @@ export function routeRequestInput<Deps, Context>({ req, spec, deps }: {
 
 /** UTF-8 size of a body the host's parser already read: the bytes themselves, or its JSON re-serialization. */
 function parsedBodyBytes(body: unknown): number {
-  if (body === undefined || body === null) return 0;
-  if (body instanceof Uint8Array) return body.byteLength;
-  return new TextEncoder().encode(typeof body === 'string' ? body : JSON.stringify(body)).byteLength;
+  const parsed = parsedRequestBody({ body });
+  if (parsed === null) return 0;
+  return parsed instanceof Uint8Array ? parsed.byteLength : new TextEncoder().encode(parsed).byteLength;
 }
 
+/** A body over the spec's cap: the ceiling it broke and core's refusal for it. */
+interface BodyRefusal { readonly maxBytes: number; readonly error: ServerApiError }
+
 /**
- * Enforces the spec's `maxBodyBytes`, answering 413 with core's plain-words refusal when exceeded.
+ * Returns a 413 refusal for a body above the spec's `maxBodyBytes`, or `undefined` if it fits.
  * Why here and not in the parser: the host's `express.json()` already read the body with its own,
  * usually larger, limit, and a second parser skips a parsed body — so without this check the
  * route's declared ceiling was silently lost. The body is measured re-serialized, the same bytes
@@ -75,25 +95,9 @@ function parsedBodyBytes(body: unknown): number {
  * cap above the host parser's limit is effectively clamped to it: the parser refuses first.
  * GET/HEAD are exempt, as in core.
  * The host's `ports.payloadTooLarge`, when mounted, writes the 413 instead of core's envelope.
- * @returns `false` when the refusal was written and the route must stop.
- * @complexity O(n) in the body size for the re-serialization; only when a cap is declared.
+ * Separating the decision from the write lets the JSON reporter finish the operation before the 413.
+ * @complexity O(n) in the body size for the re-serialization, only when a cap is declared.
  */
-export function allowRouteBody({ req, res, spec }: {
-  readonly req: Request;
-  readonly res: Response;
-  readonly spec: Pick<JsonRouteSpec<unknown, unknown, unknown>, 'maxBodyBytes'> & { readonly ports?: { readonly payloadTooLarge?: JsonRoutePorts<unknown>['payloadTooLarge'] } | undefined };
-}, _optional: Record<string, never> = {}): boolean {
-  const refusal = routeBodyRefusal({ req, spec });
-  if (!refusal) return true;
-  writeBodyRefusal({ res, spec, refusal });
-  return false;
-}
-
-/** A body over the spec's cap: the ceiling it broke and core's refusal for it. */
-interface BodyRefusal { readonly maxBytes: number; readonly error: ServerApiError }
-
-/** The body-cap decision of {@link allowRouteBody} without the write, so reporter mode can end the
- *  operation before the 413 goes out. `undefined` admits the request. */
 export function routeBodyRefusal({ req, spec }: { readonly req: Request; readonly spec: Pick<JsonRouteSpec<unknown, unknown, unknown>, 'maxBodyBytes'> }): BodyRefusal | undefined {
   const maxBytes = spec.maxBodyBytes;
   if (maxBytes === undefined || req.method === 'GET' || req.method === 'HEAD') return undefined;

@@ -88,6 +88,7 @@ export interface FrontendSessionBridgeArgs {
   readonly endpointPrefix?: string;
   readonly headers?: () => Record<string, string>;
   readonly openStream: (args: { url: string; headers?: Record<string, string> }) => Pick<EventSource, 'addEventListener' | 'close'>;
+  /** Overrides the browser fetch default; request takes precedence over fetch. */
   readonly fetch?: typeof globalThis.fetch;
   readonly request?: (args: { url: string; init: RequestInit; timeoutMs: number }) => Promise<Response>;
 }

@@ -1,15 +1,30 @@
 import { expect, test, vi } from 'vitest';
 import { EventType, type RunAgentInput } from '@ag-ui/core';
 import { EventSchemas } from '@ag-ui/core/schemas';
-import { confirmationInterrupt, readConfirmationResume, createAgUiPauseStore } from '../event-projection.js';
+import { confirmationInterrupt } from '../event-projection.js';
+import { createAgUiResumeRegistry } from '../resume.js';
 import { createAgUiRunClient, type AgUiClient } from '../../assistant-client/ag-ui-transport.js';
 
-const handoff = { owner: 'owner', threadId: 'thread', runId: 'original', interruptId: 'approval', state: { cursor: 7 }, scopeKey: 'guest', abandonAtMs: 100 };
+const handoff = { ownerKey: 'owner', threadId: 'thread', parentRunId: 'original', interruptId: 'approval', state: { cursor: 7 }, scopeKey: 'guest', expiresAtMs: 100 };
 const resume: RunAgentInput = { threadId: 'thread', runId: 'fresh', parentRunId: 'original', state: null, messages: [], tools: [], context: [], forwardedProps: {},
   resume: [{ interruptId: 'approval', status: 'resolved', payload: 'allow' }] };
 
-test.each(['allow', 'deny', 'dismissed'])('reads one matching %s confirmation and treats dismissal as denial', decision => {
-  expect(readConfirmationResume({ input: { ...resume, resume: [{ interruptId: 'approval', status: 'resolved', payload: decision }] }, ...handoff }))
+function registry({ caps = { global: 3, perScope: 3 }, nowMs = () => 0 }: {
+  caps?: { global: number; perScope: number }; nowMs?: () => number;
+} = {}) {
+  return createAgUiResumeRegistry<{ cursor: number }>({ caps, nowMs,
+    schedule: () => () => {}, onAbandon: () => {} });
+}
+
+function claimDecision({ input }: { input: unknown }) {
+  const store = registry();
+  store.park(handoff);
+  const claimed = store.claim({ input, ownerKey: handoff.ownerKey });
+  return claimed ? { decision: claimed.decision } : undefined;
+}
+
+test.each(['allow', 'deny', 'dismissed'])('reads one matching %s confirmation and treats dismissal as denial through the timed registry', decision => {
+  expect(claimDecision({ input: { ...resume, resume: [{ interruptId: 'approval', status: 'resolved', payload: decision }] } }))
     .toEqual({ decision: decision === 'allow' ? 'allow' : 'deny' });
 });
 
@@ -19,52 +34,52 @@ test('rejects wrong thread, parent, interrupt, repeated settlement and forwarded
     { ...resume, resume: [{ interruptId: 'other', status: 'resolved', payload: 'allow' }] },
     { ...resume, resume: [...resume.resume!, ...resume.resume!] },
     { ...resume, resume: [], forwardedProps: { decision: 'allow', interruptId: 'approval' } },
-  ]) expect(readConfirmationResume({ input, ...handoff })).toBeUndefined();
-  expect(readConfirmationResume({ input: { ...resume, resume: [{ interruptId: 'approval', status: 'cancelled' }] }, ...handoff })).toEqual({ decision: 'deny' });
+  ]) expect(claimDecision({ input })).toBeUndefined();
+  expect(claimDecision({ input: { ...resume, resume: [{ interruptId: 'approval', status: 'cancelled' }] } })).toEqual({ decision: 'cancelled' });
 });
 
 test('rejects a matching resume with an unrecognized resolved payload', () => {
   for (const payload of ['approve', 'ALLOW', { decision: 'allow' }, true, undefined]) {
-    expect(readConfirmationResume({ input: { ...resume, resume: [{ interruptId: 'approval', status: 'resolved', payload }] }, ...handoff })).toBeUndefined();
+    expect(claimDecision({ input: { ...resume, resume: [{ interruptId: 'approval', status: 'resolved', payload }] } })).toBeUndefined();
   }
-  expect(readConfirmationResume({ input: resume, ...handoff })).toEqual({ decision: 'allow' });
+  expect(claimDecision({ input: resume })).toEqual({ decision: 'allow' });
 });
 
 test.each([['a string', 'resume me'], ['null', null], ['a matching answer whose run input fails the schema', { ...resume, messages: 'not-a-list' }]])('decides nothing for an input that is not a run input (%s)', (_label, input) => {
-  expect(readConfirmationResume({ input, ...handoff })).toBeUndefined();
+  expect(claimDecision({ input })).toBeUndefined();
 });
 
 test('refuses to park a second handoff under an interrupt id already parked', () => {
-  const store = createAgUiPauseStore({ caps: { global: 3, perScope: 3 }, nowMs: () => 0 });
+  const store = registry({ caps: { global: 3, perScope: 3 }, nowMs: () => 0 });
   expect(store.park(handoff)).toBe(true);
-  expect(store.park({ ...handoff, owner: 'other', state: { cursor: 9 } })).toBe(false);
-  expect(store.claim(handoff)).toEqual(handoff);
+  expect(store.park({ ...handoff, ownerKey: 'other', state: { cursor: 9 } })).toBe(false);
+  expect(store.claim({ input: resume, ownerKey: handoff.ownerKey })).toEqual({ entry: handoff, runId: 'fresh', decision: 'allow' });
 });
 
 test('claims the retained handoff once for its owner and thread', () => {
-  const store = createAgUiPauseStore({ caps: { global: 3, perScope: 2 }, nowMs: () => 0 });
+  const store = registry({ caps: { global: 3, perScope: 2 }, nowMs: () => 0 });
   expect(store.park(handoff)).toBe(true);
-  expect(store.claim({ ...handoff, owner: 'foreign' })).toBeUndefined();
-  expect(store.claim({ ...handoff, threadId: 'foreign' })).toBeUndefined();
-  expect(store.claim({ ...handoff, runId: 'foreign' })).toBeUndefined();
-  expect(store.claim({ ...handoff, interruptId: 'foreign' })).toBeUndefined();
-  expect(store.claim(handoff)).toEqual(handoff);
-  expect(store.claim(handoff)).toBeUndefined();
-  expect(store.remove({ interruptId: 'approval' })).toBe(false);
+  expect(store.claim({ input: resume, ownerKey: 'foreign' })).toBeUndefined();
+  expect(store.claim({ input: { ...resume, threadId: 'foreign' }, ownerKey: handoff.ownerKey })).toBeUndefined();
+  expect(store.claim({ input: { ...resume, parentRunId: 'foreign' }, ownerKey: handoff.ownerKey })).toBeUndefined();
+  expect(store.claim({ input: { ...resume, resume: [{ interruptId: 'foreign', status: 'resolved', payload: 'allow' }] }, ownerKey: handoff.ownerKey })).toBeUndefined();
+  expect(store.claim({ input: resume, ownerKey: handoff.ownerKey })).toEqual({ entry: handoff, runId: 'fresh', decision: 'allow' });
+  expect(store.claim({ input: resume, ownerKey: handoff.ownerKey })).toBeUndefined();
+  expect(store.abandon({ interruptId: 'approval', reason: 'stopped' })).toBe(false);
 });
 
 test('applies global and host scope caps atomically and releases removed or abandoned handoffs', () => {
   let now = 0;
-  const store = createAgUiPauseStore({ caps: { global: 2, perScope: 1 }, nowMs: () => now });
+  const store = registry({ caps: { global: 2, perScope: 1 }, nowMs: () => now });
   expect(store.park(handoff)).toBe(true);
   expect(store.park({ ...handoff, interruptId: 'same-scope' })).toBe(false);
   expect(store.park({ ...handoff, interruptId: 'other-scope', scopeKey: 'other' })).toBe(true);
   expect(store.park({ ...handoff, interruptId: 'third', scopeKey: 'third' })).toBe(false);
-  expect(store.remove({ interruptId: 'other-scope' })).toBe(true);
+  expect(store.abandon({ interruptId: 'other-scope', reason: 'stopped' })).toBe(true);
   expect(store.park({ ...handoff, interruptId: 'third', scopeKey: 'third' })).toBe(true);
   now = 100;
-  expect(store.claim(handoff)).toBeUndefined();
-  expect(store.park({ ...handoff, interruptId: 'replacement', abandonAtMs: 200 })).toBe(true);
+  expect(store.claim({ input: resume, ownerKey: handoff.ownerKey })).toBeUndefined();
+  expect(store.park({ ...handoff, interruptId: 'replacement', expiresAtMs: 200 })).toBe(true);
 });
 
 test('hands an interrupt to the live consumer before finish and resumes on the same thread with a fresh run', async () => {
@@ -73,7 +88,8 @@ test('hands an interrupt to the live consumer before finish and resumes on the s
   let id = 0;
   const order: string[] = [];
   const client = createAgUiRunClient({ ports: { endpoint: '/agent', runIdPrefix: 'ag-', customEventNames: { usage: 'usage', status: 'status', extensionPrefix: 'ext.' },
-    mintId: () => String(++id), onLiveEvent: ({ event }) => {
+    mintId: () => String(++id), observe: ({ event: raw }) => {
+      const event = EventSchemas.parse(raw);
       if (event.type !== EventType.RUN_FINISHED || event.outcome?.type !== 'interrupt') return false;
       expect(EventSchemas.parse(event)).toMatchObject({ outcome: { type: 'interrupt' } });
       order.push('interrupt');

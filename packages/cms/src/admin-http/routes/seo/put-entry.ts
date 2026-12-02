@@ -1,6 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminSeoEntryMetaEnvelope } from "@jini-ai/core/contracts/site/cms-seo";
-import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
+import { RecordVersionConflictError, parseExpectedVersion, versionConflictBody } from "@jini-ai/core/optimistic-concurrency";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { getEntryMeta, type GetEntryMetaDeps } from "../../../seo/seo.js";
@@ -13,7 +14,7 @@ import {
 } from "./shared.js";
 
 /** The deps this route reads: the write chokepoint's collaborators plus the cover-aware read deps. */
-export interface SeoPutEntryRouteDeps extends Pick<SetEntrySeoOverridesDeps, "clock" | "invalidateSitemapCache"> {
+interface SeoPutEntryRouteDeps extends Pick<SetEntrySeoOverridesDeps, "clock" | "invalidateSitemapCache"> {
   workspaceId: string;
   seoReady: PromiseLike<unknown>;
   /** Words a classified refusal (trashed entry, invalid field, unknown entry, lost write) for the caller (see {@link OutwardErrorMessage}). */
@@ -28,11 +29,10 @@ export interface SeoPutEntryRouteDeps extends Pick<SetEntrySeoOverridesDeps, "cl
 }
 
 /** The PUT body: an optional `expectedVersion` beside the partial override patch. */
-export interface SeoPutEntryInput { entryId: string; rawExpectedVersion: unknown; patch: SeoExtFieldsPatch }
+interface SeoPutEntryInput { entryId: string; rawExpectedVersion: unknown; patch: SeoExtFieldsPatch }
 
 /**
- * The ladder, in the hand-written order. A version conflict answers right after the generic
- * `ToolInputError` rung (`versionConflictAfter`), before the SEO-specific 400s.
+ * Ordered domain refusals; the distinct Core version conflict is handled in this route's catch.
  */
 const SEO_PUT_ENTRY_ERRORS = [SEO_NOT_LIVE, SEO_TOOL_INPUT, SEO_FIELD_VALIDATION, SEO_INVALID_CANONICAL, SEO_ENTRY_NOT_FOUND, SEO_CONCURRENT_WRITE] as const;
 
@@ -62,7 +62,9 @@ export const seoPutEntryRoute = defineJsonRoute<SeoPutEntryInput, AdminSeoEntryM
       const meta = await getEntryMeta({ deps: read.deps, input: { workspaceId: deps.workspaceId, entryId: input.entryId } }, {});
       return ok({ value: { data: withContentImageSource({ meta, rawPost: read.rawPost }) } });
     } catch (err) {
-      return rejectSeoError({ err, mappings: SEO_PUT_ENTRY_ERRORS, outwardErrorMessage: deps.outwardErrorMessage }, { versionConflictAfter: SEO_TOOL_INPUT });
+      // This Core class is separate from ToolInputError and every SEO error rung.
+      if (err instanceof RecordVersionConflictError) throw new RouteRefusalError({ status: 409, body: versionConflictBody({ error: err }) });
+      return rejectSeoError({ err, mappings: SEO_PUT_ENTRY_ERRORS, outwardErrorMessage: deps.outwardErrorMessage });
     }
   },
 });

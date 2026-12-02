@@ -35,9 +35,13 @@ it("keeps parser, archive and lifecycle refusal bodies stable without exposing w
 });
 
 it("builds the installed row from named fields only", () => {
-  const candidate = { pluginId: "p", keywords: ["k"], enabled: true, skills: [], mcpServerIds: ["m"], displayName: "P", hostPath: "/srv/secret", origin: "uploaded" };
+  const candidate = { pluginId: "p", keywords: ["k"], enabled: true, skills: [], mcpServerIds: ["m"], displayName: "P", hostPath: "/srv/secret", id: "p@1", provides: ["cap:a"], maturity: "stable" as const, origin: "uploaded" as const };
   const row = installedAgentPluginRow({ candidate });
-  expect(row).toMatchObject({ pluginId: "p", displayName: "P", summary: null, version: null, description: null, keywords: ["k"], enabled: true, mcpServerIds: ["m"], origin: "uploaded" });
+  expect(row).toEqual({ pluginId: "p", displayName: "P", summary: null, version: null, description: null, keywords: ["k"], enabled: true,
+    mcpServerIds: ["m"], skills: [], maturity: "stable", origin: "uploaded", hostOk: undefined, missingRequires: [], requiredBy: [], archiveDigest: undefined });
+  const origin: "uploaded" | undefined = row?.origin;
+  const maturity: "stable" | undefined = row?.maturity;
+  expect([origin, maturity]).toEqual(["uploaded", "stable"]);
   expect(JSON.stringify(row)).not.toContain("/srv/secret");
   expect(installedAgentPluginRow({ candidate: undefined })).toBeNull();
 });

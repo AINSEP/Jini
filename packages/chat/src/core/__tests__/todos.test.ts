@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isTodoWriteToolName,
   latestTodosFromEvents,
-  latestTodoWriteInput,
+  latestTodoWriteInputFromMessages,
   latestTodoWriteInputForPinnedCard,
   parseTodoWriteInput,
   unfinishedTodosFromEvents,
@@ -75,11 +75,11 @@ describe('todos: latest-plan derivation', () => {
     expect(unfinished[0]?.content).toBe('second');
   });
 
-  it('latestTodoWriteInput (alias for latestTodoWriteInputFromMessages) scans messages newest-first across a conversation', () => {
+  it('latestTodoWriteInputFromMessages scans messages newest-first across a conversation', () => {
     const messages = [{ events: planEvents.slice(0, 1) }, { events: planEvents.slice(1) }];
     const secondEvent = planEvents[1];
     const expectedInput = secondEvent?.kind === 'tool_use' ? secondEvent.input : undefined;
-    expect(latestTodoWriteInput({ messages: messages })).toEqual(expectedInput);
+    expect(latestTodoWriteInputFromMessages({ messages: messages })).toEqual(expectedInput);
   });
 
   it('latestTodoWriteInputForPinnedCard leaves an active run untouched but flips a stuck in_progress item to "stopped" once the run is terminal', () => {
@@ -109,11 +109,11 @@ describe('todos: latest-plan derivation', () => {
   });
 
   it('latestTodoWriteInputFromMessages returns null for undefined/empty messages, messages with no events, and no matching tool_use', () => {
-    expect(latestTodoWriteInput({ messages: undefined })).toBeNull();
-    expect(latestTodoWriteInput({ messages: [] })).toBeNull();
-    expect(latestTodoWriteInput({ messages: [{ events: [] }, { events: undefined }] })).toBeNull();
+    expect(latestTodoWriteInputFromMessages({ messages: undefined })).toBeNull();
+    expect(latestTodoWriteInputFromMessages({ messages: [] })).toBeNull();
+    expect(latestTodoWriteInputFromMessages({ messages: [{ events: [] }, { events: undefined }] })).toBeNull();
     expect(
-      latestTodoWriteInput({ messages: [{ events: [{ kind: 'text', text: 'hi' }, { kind: 'tool_use', id: 't', name: 'Read', input: {} }] }] }),
+      latestTodoWriteInputFromMessages({ messages: [{ events: [{ kind: 'text', text: 'hi' }, { kind: 'tool_use', id: 't', name: 'Read', input: {} }] }] }),
     ).toBeNull();
   });
 

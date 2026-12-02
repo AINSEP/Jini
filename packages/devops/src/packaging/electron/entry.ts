@@ -1,7 +1,26 @@
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/packaging-electron`; removed at the next major. */
-export type { AsarHeaderNode, AsarMismatch, AsarVerification } from "@jini-ai/core/contracts/site/packaging-electron";
-export * from './ports.js';
-export * from './policies.js';
+export type {
+  FileInfo,
+  PackagingFilesystemPort,
+  PackageResolverPort,
+  ArchiveReaderPort,
+  ImportReaderPort,
+  RuntimeResolverPort,
+  ImportAliasPort,
+  WorkspacePackagePackerPort,
+  SnapshotPort,
+  SleepPort,
+} from './ports.js';
+export type { Target, StalenessShell, TreeQuietFormatters } from './policies.js';
+export {
+  treeQuietProblems,
+  isBundleInput,
+  shellStalenessFailure,
+  parseNpmLsPaths,
+  prebuildTarget,
+  resolveTargets,
+  resolveNpmLsCommand,
+  strippableReason,
+} from './policies.js';
 export * from './archive.js';
 export * from './staging.js';
 export * from './imports.js';

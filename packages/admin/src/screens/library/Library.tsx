@@ -35,7 +35,7 @@ import { VIEWER_TIME_ZONE } from "../../shell/lib/viewer-time-zone.js";
  * network-blocked frame; text is React-escaped; PDF opens in the browser's PDF viewer from a blob
  * typed `application/pdf`; Office/iWork/RTF documents download.
  */
-export interface LibraryProps {
+interface LibraryProps {
   /** The `?tab=` query value; guarded by `resolveLibraryTabId`. */
   tabId?: string | null;
   /** The host's controller binding (a test passes a controller over a fake port). */

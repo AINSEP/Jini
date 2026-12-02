@@ -3,6 +3,7 @@ import { hasForbiddenRawUrlCharacter } from "@jini-ai/core/contracts/server/veri
 import type { PublishContentPeerView, PublishDestinationView } from "@jini-ai/core/contracts/site/cms-publish-content";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
+import { siteLabelFor } from "../../../publish/content/publish-readiness.js";
 import { normalizePeerBaseUrl } from "../../../publish/content/peer-url.js";
 import {
   authorizePublishContent, bodyRecord, rejectPublishError,
@@ -45,14 +46,6 @@ export interface DestinationReadRouteDeps extends DestinationBaseDeps { findConn
 export interface DestinationConnectRouteDeps extends DestinationBaseDeps { listPublishableTypes: PublishableTypesFn; connectDestination: PublishDestinationConnectFn }
 export interface DestinationDisconnectRouteDeps extends DestinationBaseDeps { disconnectDestination: PublishDestinationDisconnectFn }
 
-/** Every message passed through is already written for a person (the handshake client's own rule). */
-function destinationErrorMappings({ classes }: { classes: PublishDestinationErrorClasses }, _optional: Record<string, never> = {}): readonly PublishErrorMapping[] {
-  return [
-    { errorClass: classes.handshake, status: 502, code: "PUBLISH_TRUST_HANDSHAKE_FAILED" },
-    { errorClass: classes.notSaved, status: 500, code: "PUBLISH_TRUST_NOT_SAVED" },
-  ];
-}
-
 /** Authorizes, runs `run`, and maps the destination's typed errors; refusals and unknowns pass through. */
 async function guardedDestination<T>(
   { authorize, deps, run }: { authorize: Parameters<typeof authorizePublishContent>[0]["authorize"]; deps: DestinationBaseDeps; run: () => Promise<T> },
@@ -62,17 +55,13 @@ async function guardedDestination<T>(
     await authorizePublishContent({ authorize, permission: "publish_content.apply", entityType: DESTINATION_ENTITY_TYPE });
     return await run();
   } catch (err) {
-    return rejectPublishError({ err, mappings: destinationErrorMappings({ classes: deps.destinationErrors }) });
-  }
-}
-
-/** The site host, as a label a person recognises. The address is the identity; this is the name.
- *  @complexity O(n) in the URL length. */
-function siteLabelFor({ baseUrl }: { baseUrl: string }, _options: Record<string, never> = {}): string {
-  try {
-    return new URL(baseUrl).host;
-  } catch {
-    return baseUrl;
+    const classes = deps.destinationErrors;
+    // Handshake messages are already written for a person.
+    const mappings: readonly PublishErrorMapping[] = [
+      { errorClass: classes.handshake, status: 502, code: "PUBLISH_TRUST_HANDSHAKE_FAILED" },
+      { errorClass: classes.notSaved, status: 500, code: "PUBLISH_TRUST_NOT_SAVED" },
+    ];
+    return rejectPublishError({ err, mappings });
   }
 }
 
@@ -101,7 +90,7 @@ async function readDestination({ deps }: { deps: DestinationReadRouteDeps }, _o:
 async function connect({ siteUrl, deps }: { siteUrl: string | null; deps: DestinationConnectRouteDeps }, _o: Record<string, never> = {}): Promise<PublishDestinationView> {
   const raw = siteUrl ?? (await deps.findCandidate());
   if (raw === null) rejectRoute({ status: 400, error: NO_DESTINATION, code: "NO_DESTINATION" });
-  const normalized = normalizePeerBaseUrl({ raw: String(raw), hasForbiddenRawUrlCharacter });
+  const normalized = normalizePeerBaseUrl({ raw, hasForbiddenRawUrlCharacter });
   if ("error" in normalized) rejectRoute({ status: 400, error: "That does not look like a website address.", code: "VALIDATION_ERROR" });
   // What this source may publish is its OWN registered types, not a list anyone chooses. An empty
   // grant can do nothing, so an install with no registered contributors is refused here rather

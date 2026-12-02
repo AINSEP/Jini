@@ -50,7 +50,7 @@ type FullWriteOpening = { readonly basis: number | null } | { readonly madeAmbig
  * @complexity O(n + r log r) for the stored HTML scan, plus one indexed read and (on the conversion
  * path) one indexed lookup and one indexed update. The proposed HTML scan is supplied by the caller.
  */
-export async function openForFullWrite(
+async function openForFullWrite(
   { store, seedHtml, scan, guard, regions }: {
     regions: PageHtmlRegionPorts;
     store: PagesHtmlDocumentStorePort;
@@ -100,7 +100,7 @@ export async function openForFullWrite(
           // Returned, not thrown, like the region writer's collision refusal: the fix is in the model's own input.
           if ("madeAmbiguous" in opening) return { changed: false, version: null, value: { written: false as const, reason: describeFullWriteHandleCollision({ id, collisions: opening.madeAmbiguous }) } };
           if (opening.basis !== null) assertExpectedVersion({ id, expectedVersion, basis: opening.basis });
-          return { ...(await writeOnBasis({ store, html, basis: opening.basis })), value: null };
+          return writeOnBasis({ store, html, basis: opening.basis });
         } });
         if (recorded.value) return recorded.value;
         changeSetId = recorded.changeSetId;

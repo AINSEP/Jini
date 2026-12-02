@@ -7,27 +7,21 @@
  */
 
 /** Resolves once, with the first answer offered. */
-export interface CommitLatch {
+interface CommitLatch {
   /** The answer the route returns. */
   readonly response: Promise<Response>;
-  /** Offers `response`. Returns true when it became the answer, false when an earlier offer already had. */
-  commit(required: { readonly response: Response }, optional?: Record<string, never>): boolean;
-  readonly committed: boolean;
+  /** Offers an answer; the first resolution wins. */
+  commit(required: { readonly response: Response }, optional?: Record<string, never>): void;
 }
 
 export function createCommitLatch(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): CommitLatch {
-  let committed = false;
   // Promise executors run synchronously, before this latch can be returned or committed.
   let resolveResponse!: (response: Response) => void;
   const response = new Promise<Response>((resolve) => { resolveResponse = resolve; });
   return {
     response,
     commit: ({ response: offered }) => {
-      if (committed) return false;
-      committed = true;
       resolveResponse(offered);
-      return true;
     },
-    get committed() { return committed; },
   };
 }

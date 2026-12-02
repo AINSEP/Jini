@@ -2,12 +2,12 @@ import type { SecretsVaultService } from "./vault.service.js";
 import {
   VaultError,
   isInVaultQueryScope,
+  type VaultQuery,
+  type VaultRepoPort,
   type VaultKind,
   type VaultMeta,
   type VaultOptions,
   type VaultPutRecord,
-  type VaultQuery,
-  type VaultRepoPort,
 } from "@jini-ai/core/contracts/vault";
 
 /** Logical transport only: source workspace, root keys, envelopes and revision history never travel. */
@@ -49,18 +49,18 @@ export async function captureVaultArchive(
       try {
         assertArchiveQueryScope({ record: row, query });
         const found = await vault.get(row);
-        appendVaultArchiveEntry(entries, found);
+        appendVaultArchiveEntry({ entries, found });
       } catch { omitted++; }
     }
   }
   return { entries, notices: omitted ? [`${omitted} saved credential(s) could not be opened and were left out.`] : [] };
 }
 
-function assertArchiveQueryScope(scope: Parameters<typeof isInVaultQueryScope>[0]): void {
+function assertArchiveQueryScope(scope: Parameters<typeof isInVaultQueryScope>[0], _optional: VaultOptions = {}): void {
   if (!isInVaultQueryScope(scope)) throw new VaultError({ code: "context" });
 }
 
-function appendVaultArchiveEntry(entries: VaultArchiveEntry[], found: Awaited<ReturnType<SecretsVaultService["get"]>>): void {
+function appendVaultArchiveEntry({ entries, found }: { entries: VaultArchiveEntry[]; found: Awaited<ReturnType<SecretsVaultService["get"]>> }, _optional: VaultOptions = {}): void {
   if (!found) throw new VaultError({ code: "conflict" });
   const s = found.summary;
   entries.push({ id: s.id, kind: s.kind, ownerKey: s.ownerKey, binding: s.binding, provider: s.provider,

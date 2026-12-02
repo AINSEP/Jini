@@ -2,12 +2,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '../../../../__t
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  AgentRuntimePicker,
-  runtimeOptionLabel,
-  runtimePopoverPosition,
-} from '../../components/AgentRuntimePicker.js';
-import { RuntimeRescanFooter, runtimeAgentStatus } from '../../components/RuntimePickerSections.js';
+import { AgentRuntimePicker } from '../../components/AgentRuntimePicker.js';
+import { runtimePopoverPosition } from '../../hooks/useAgentRuntimePicker.hooks.js';
+import { runtimeAgentStatus } from '../../components/RuntimePickerSections.js';
 import { runtimeDropUpPosition } from '../../hooks/useRuntimeDropUp.hooks.js';
 import { I18nContext } from '../../../../hooks/context.js';
 import type { ChatPaneAgent, ChatPaneAgentSelection } from '../../types.js';
@@ -59,8 +56,8 @@ function PickerHarness({
       agents={agents}
       value={value}
       onChange={vi.fn()}
-      {...(onRescan === undefined ? {} : { onRescan })}
       placement={placement}
+      {...(onRescan === undefined ? {} : { onRescan })}
     />
   );
 }
@@ -146,11 +143,6 @@ describe('AgentRuntimePicker', () => {
       .toBe('1.2.3');
     expect(runtimeAgentStatus({ agent: { id: 'installed', name: 'Installed' } })).toBe('Installed');
 
-    const options = [{ id: 'high', label: 'High' }];
-    expect(runtimeOptionLabel({ options: options, value: undefined, fallback: 'Default' })).toBe('Default');
-    expect(runtimeOptionLabel({ options: options, value: 'default', fallback: 'Default' })).toBe('Default');
-    expect(runtimeOptionLabel({ options: options, value: 'high', fallback: 'Default' })).toBe('High');
-    expect(runtimeOptionLabel({ options: undefined, value: 'custom', fallback: 'Default' })).toBe('custom');
   });
 
   it('calculates bounded upward and downward portal geometry', () => {
@@ -191,6 +183,8 @@ describe('AgentRuntimePicker', () => {
       .toMatchObject({ left: 553, width: 320 });
     // A composer narrower than the popover narrows it to the composer's width.
     expect(runtimePopoverPosition({ trigger: icon, placement: 'down' }, { bounds: { left: 553, right: 843 } }))
+      .toMatchObject({ left: 553, width: 290 });
+    expect(runtimePopoverPosition({ trigger: icon, placement: 'up' }, { bounds: { left: 553, right: 843 } }))
       .toMatchObject({ left: 553, width: 290 });
   });
 
@@ -872,13 +866,4 @@ it('offers the selected model effort levels with the advertised Default and norm
   expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-b', reasoning: 'default' });
   rerender(<AgentRuntimePicker agents={[{ ...agent, reasoningInModelId: { levels: [{ id: 'high', label: 'High' }] } }]} value={{ agentId: 'codex', model: 'gpt-a' }} onChange={onChange} />);
   expect(screen.queryByRole('button', { name: /^Reasoning:/ })).not.toBeInTheDocument();
-});
-
-it('shows a pending scan even when the host cannot trigger one, then removes the notice', () => {
-  const label = (key: string) => key;
-  const view = render(<RuntimeRescanFooter base="runtime" onRescan={undefined} scanning t={label} />);
-  expect(screen.getByText('Scanning PATH…')).toBeInTheDocument();
-  expect(screen.queryByRole('button')).toBeNull();
-  view.rerender(<RuntimeRescanFooter base="runtime" onRescan={undefined} scanning={false} t={label} />);
-  expect(screen.queryByText('Scanning PATH…')).toBeNull();
 });

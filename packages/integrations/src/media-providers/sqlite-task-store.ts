@@ -140,9 +140,9 @@ export async function createSqliteMediaTaskStore(
   initializeMediaTaskSchema(db);
   const statements = prepareMediaTaskStatements(db);
   const writeRow = createMediaTaskRowWriter(statements);
-  const transactions = createMediaTaskWriteTransactions(db, statements, writeRow);
-  const reconcileTxn = createMediaTaskReconcileTransaction(db, statements, writeRow);
-  return createMediaTaskMethods(db, statements, { ...transactions, reconcileTxn });
+  const transactions = createMediaTaskWriteTransactions({ db, statements, writeRow });
+  const reconcileTxn = createMediaTaskReconcileTransaction({ db, statements, writeRow });
+  return createMediaTaskMethods({ db, statements, transactions: { ...transactions, reconcileTxn } });
 }
 
 function initializeMediaTaskSchema(db: ReturnType<SqliteSyncOpener>) {
@@ -225,8 +225,9 @@ function createMediaTaskRowWriter(statements: ReturnType<typeof prepareMediaTask
 }
 
 function createMediaTaskWriteTransactions(
-  db: ReturnType<SqliteSyncOpener>, statements: ReturnType<typeof prepareMediaTaskStatements>,
-  writeRow: ReturnType<typeof createMediaTaskRowWriter>,
+  { db, statements, writeRow }: { db: ReturnType<SqliteSyncOpener>; statements: ReturnType<typeof prepareMediaTaskStatements>;
+    writeRow: ReturnType<typeof createMediaTaskRowWriter> },
+  _optional: Record<string, never> = {},
 ) {
   const { getStmt } = statements;
   const createTxn = db.transaction((input: MediaTaskCreateInput): MediaTask => {
@@ -249,8 +250,9 @@ function createMediaTaskWriteTransactions(
 }
 
 function createMediaTaskReconcileTransaction(
-  db: ReturnType<SqliteSyncOpener>, statements: ReturnType<typeof prepareMediaTaskStatements>,
-  writeRow: ReturnType<typeof createMediaTaskRowWriter>,
+  { db, statements, writeRow }: { db: ReturnType<SqliteSyncOpener>; statements: ReturnType<typeof prepareMediaTaskStatements>;
+    writeRow: ReturnType<typeof createMediaTaskRowWriter> },
+  _optional: Record<string, never> = {},
 ) {
   const { selectAllStmt, deleteStmt } = statements;
   const reconcileTxn = db.transaction((options: MediaTaskReconcileOptions): MediaTaskReconcileResult => {
@@ -281,8 +283,9 @@ function createMediaTaskReconcileTransaction(
 }
 
 function createMediaTaskMethods(
-  db: ReturnType<SqliteSyncOpener>, statements: ReturnType<typeof prepareMediaTaskStatements>,
-  transactions: ReturnType<typeof createMediaTaskWriteTransactions> & { reconcileTxn: ReturnType<typeof createMediaTaskReconcileTransaction> },
+  { db, statements, transactions }: { db: ReturnType<SqliteSyncOpener>; statements: ReturnType<typeof prepareMediaTaskStatements>;
+    transactions: ReturnType<typeof createMediaTaskWriteTransactions> & { reconcileTxn: ReturnType<typeof createMediaTaskReconcileTransaction> } },
+  _optional: Record<string, never> = {},
 ): SqliteMediaTaskStore {
   const { getStmt, listAllForOwnerStmt, listInFlightForOwnerStmt, deleteStmt } = statements;
   const { createTxn, updateTxn, reconcileTxn } = transactions;

@@ -4,7 +4,6 @@ export type { AnyMediaProvidersPort, MediaProviderFields, MediaProviderRowsPort,
 export {
   hasAnyConfiguredProvider,
   hasRecoverableFields,
-  isEntryEmpty,
   isEntryPresent,
   isMarkerOnlyEntry,
   maskedKeyLabel,

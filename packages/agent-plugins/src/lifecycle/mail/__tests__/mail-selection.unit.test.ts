@@ -161,3 +161,46 @@ test('a refused settings write propagates without changing the live choice or re
   expect(f.invalidate.mock.calls).toEqual([[]]);
   expect(f.readActive()).toEqual({ transactional: 'relay', bulk: 'bulk' });
 });
+
+test('clears an owned bulk lane while preserving an explicitly unselected transactional lane', async () => {
+  const f = fixture({ setting: { transactional: null, bulk: 'relay' } });
+  await f.setAgentPluginEnabled(input);
+  expect(f.selection.writeSelection.mock.calls).toEqual([[{
+    principalId: 'admin-41', value: { transactional: null, bulk: null }, expectedRevisionSeq: 17,
+  }]]);
+  expect(f.readActive()).toEqual({ transactional: null, bulk: null });
+});
+
+test('a retained disable snapshot cannot clear a provider claimed by a new owner on retry', async () => {
+  const f = fixture();
+  f.selection.writeSelection.mockRejectedValueOnce(unauthorized);
+  await expect(f.setAgentPluginEnabled(input)).rejects.toBe(unauthorized);
+  f.revisionEdit({ transactional: 'relay', bulk: 'bulk' }, 'new-owner');
+  await f.setAgentPluginEnabled(input);
+  expect(f.selection.writeSelection.mock.calls).toEqual([[{
+    principalId: 'admin-41', value: { transactional: null, bulk: 'bulk' }, expectedRevisionSeq: 17,
+  }]]);
+  expect(f.selection.installedProviderIds.mock.calls).toEqual([]);
+  expect(f.readActive()).toEqual({ transactional: 'relay', bulk: 'bulk' });
+});
+
+test('an unselected plugin can be disabled without writing either null lane', async () => {
+  const f = fixture({ setting: { transactional: null, bulk: null } });
+  await f.setAgentPluginEnabled(input);
+  expect(f.selection.writeSelection.mock.calls).toEqual([]);
+  expect(f.readActive()).toEqual({ transactional: null, bulk: null });
+  expect(f.isEnabled()).toBe(false);
+});
+
+test('a retained ownership snapshot remains valid when the same plugin is active again', async () => {
+  const f = fixture();
+  f.selection.writeSelection.mockRejectedValueOnce(unauthorized);
+  await expect(f.setAgentPluginEnabled(input)).rejects.toBe(unauthorized);
+  f.revisionEdit({ transactional: 'relay', bulk: null }, 'dispatch');
+  await f.setAgentPluginEnabled(input);
+  expect(f.selection.writeSelection.mock.calls).toEqual([
+    [{ principalId: 'admin-41', value: { transactional: null, bulk: 'bulk' }, expectedRevisionSeq: 17 }],
+    [{ principalId: 'admin-41', value: { transactional: null, bulk: null }, expectedRevisionSeq: 18 }],
+  ]);
+  expect(f.readActive()).toEqual({ transactional: null, bulk: null });
+});

@@ -2,8 +2,8 @@ import type { ImportHistoryPolicy } from '@jini-ai/core/contracts/site/site-impo
 import type { JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
 import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
 import type { BackfillResult } from './backfill.js';
-import { ImportHistoryUnavailable, importHistoryMissing, mapSqliteError } from './errors.js';
-import type { ImportPayloadFs } from './payload-namespace.js';
+import { ImportHistoryUnavailable, importHistoryMissing, mapSqliteError, SQLITE_MESSAGES } from './errors.js';
+import { IMPORT_ID, type ImportPayloadFs } from './payload-namespace.js';
 
 /**
  * Import-history authority: which store (legacy JSON snapshot or the SQLite index) owns the
@@ -14,8 +14,8 @@ import type { ImportPayloadFs } from './payload-namespace.js';
  */
 
 export const IMPORT_INDEX_STATE_SCHEMA = 'site-import-index-state/1' as const;
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const HISTORY_FILE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/;
+// Keep the start anchor and replace only the ID pattern’s end anchor with the exact suffix.
+const HISTORY_FILE = new RegExp(`${IMPORT_ID.source.slice(0, -1)}\\.json$`);
 const STATE_KEYS = ['cutoverAt', 'dbId', 'firstIndexedWriteAt', 'legacyRetiredAt', 'mode', 'schema'].join();
 const RETIRE_BATCH = 200;
 
@@ -37,13 +37,11 @@ const isTime = (value: unknown): value is number => Number.isSafeInteger(value) 
 
 // Each mode's invariant as one list of checks, so every field is judged and nothing is inferred from another.
 function modeChecks({ state }: { state: Record<string, unknown> }): boolean[] {
-  const recordedCutover = [typeof state.dbId === 'string' && UUID.test(state.dbId), (state.cutoverAt as number) > 0];
+  const recordedCutover = [typeof state.dbId === 'string' && IMPORT_ID.test(state.dbId), (state.cutoverAt as number) > 0];
   if (state.mode === 'legacy') return [state.dbId === null, state.cutoverAt === 0, state.firstIndexedWriteAt === 0, state.legacyRetiredAt === 0];
   if (state.mode === 'cutover') return [...recordedCutover, state.firstIndexedWriteAt === 0, state.legacyRetiredAt === 0];
   return [state.mode === 'indexed', ...recordedCutover, (state.firstIndexedWriteAt as number) > 0];
 }
-
-const modeFieldsValid = ({ state }: { state: Record<string, unknown> }): boolean => modeChecks({ state }).every(Boolean);
 
 /** Strict shape check: an exact key set and per-mode invariants. Nothing is salvaged from a near miss. */
 export function parseIndexState({ value }: { value: unknown }, _optional: Record<string, never> = {}): ImportIndexState | undefined {
@@ -51,7 +49,7 @@ export function parseIndexState({ value }: { value: unknown }, _optional: Record
   const state = value as Record<string, unknown>;
   if (Object.keys(state).sort().join() !== STATE_KEYS || state.schema !== IMPORT_INDEX_STATE_SCHEMA) return undefined;
   if (![state.cutoverAt, state.firstIndexedWriteAt, state.legacyRetiredAt].every(isTime)) return undefined;
-  return modeFieldsValid({ state }) ? state as ImportIndexState : undefined;
+  return modeChecks({ state }).every(Boolean) ? state as ImportIndexState : undefined;
 }
 
 export function readIndexState({ file, readJson }: {
@@ -104,11 +102,6 @@ export type ResolvedMode<H extends ImportIndexModeHandle> =
 
 type Opened<H> = { kind: 'ok'; handle: H } | { kind: 'untrusted'; reason: RetryReason; error?: ImportHistoryUnavailable } | { kind: 'refused'; error: ImportHistoryUnavailable };
 const LEGACY = { mode: 'legacy' } as const;
-const SQLITE_MESSAGES = {
-  busy: 'Import history is busy. Try again in a moment.',
-  storage: 'There is not enough free disk space to record the import. Free up space and try again.',
-  damaged: 'Import history could not be read. Imports are paused and nothing was changed. Contact support with this error ID.',
-};
 
 function classifyOpenError<H>({ error }: { error: unknown }): Opened<H> {
   if ((error as { code?: string } | null)?.code === 'ENOENT') return { kind: 'untrusted', reason: 'missing' };

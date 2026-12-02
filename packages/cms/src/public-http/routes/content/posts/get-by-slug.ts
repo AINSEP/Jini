@@ -1,4 +1,4 @@
-import { defineJsonRoute, ok, routeReply } from "@jini-ai/core/contracts/server";
+import { ok, routeReply, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { PostNotFoundError, type PublicPostRecord } from "../../../../posts/post.js";
@@ -12,7 +12,7 @@ import { toContentPostResponse } from "../../../http/content/posts.js";
  */
 
 /** The host's member access gate for one request: the caller's context, then the decision on one post. */
-export interface ContentPostMemberAccess<MemberContext> {
+interface ContentPostMemberAccess<MemberContext> {
   resolveContext(required: { workspaceId: string; sessionToken: string | undefined; nowIso: string }): Promise<MemberContext>;
   /** `memberAccessJson` is the post's raw column; the host parses it with its own access rules. */
   decide(required: { memberAccessJson: PublicPostRecord["memberAccessJson"]; context: MemberContext }): { allowed: boolean };
@@ -45,7 +45,7 @@ async function readPostView({ deps, slug }: { deps: ContentPostGetRouteDeps; slu
 }
 
 /** Public post read. Not-found answers are `{ error }` 404s; anything else is the host's failure. @complexity O(1) reads. */
-export const contentPostGetRoute = defineJsonRoute<{ slug: string }, unknown, ContentPostGetRouteDeps>({
+export const contentPostGetRoute: JsonRouteSpec<{ slug: string }, unknown, ContentPostGetRouteDeps> = {
   method: "get",
   path: "/api/content/v1/workspaces/:workspaceId/posts/:slug",
   parse: (raw) => ok({ value: { slug: String(raw.params.slug ?? "") } }),
@@ -72,4 +72,4 @@ export const contentPostGetRoute = defineJsonRoute<{ slug: string }, unknown, Co
       throw err;
     }
   },
-});
+};

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { VaultRecord } from "@jini-ai/core/contracts/vault";
+import { VaultError, type VaultRecord } from "@jini-ai/core/contracts/vault";
 import {
   buildPublishContentPeerAad,
   legacyVaultAad,
@@ -58,6 +58,16 @@ describe("legacy vault codecs", () => {
     expect(() => legacyVaultAad({ record: row, legacy: context, formerCustomOwnerKey: "another-host" })).toThrow();
     expect(legacyVaultAad({ record: { ...row, ownerKey: "another-host" }, legacy: context, formerCustomOwnerKey: "another-host" }))
       .toBe('secrets-vault:v1:["ws","id","custom","another-host",null,null]');
+  });
+
+  it.each(["provider", "principalId", "serverId"] as const)("former custom vault AAD refuses a legacy %s even when the recipient identity is valid", field => {
+    const row = { ...record, meta: { credentialType: "custom" } };
+    const context = { ...legacy, table: "secrets_vault_custom_v1" };
+    expect(aadOf({ record: row, legacy: context })).toBe('secrets-vault:v1:["ws","id","custom","host",null,null]');
+    const read = () => aadOf({ record: row, legacy: { ...context, [field]: "foreign-identity" } });
+    expect(read).toThrow(VaultError);
+    expect(read).toThrow(new VaultError({ code: "context" }));
+    expect(read).toThrow(expect.objectContaining({ code: "context" }));
   });
 
   it("legacy codec checks versions, personal/MCP identity and exact peer version format", () => {

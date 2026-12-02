@@ -16,7 +16,6 @@ import {
   handleSystemMessage,
   handleUserMessage,
   isFileWriteToolUse,
-  isHtmlWriteToolInput,
   isRedundantWrittenArtifact,
   isUnstreamedTextBlock,
   isUnstreamedThinkingBlock,
@@ -28,7 +27,6 @@ import {
 } from './claude-stream-frames.js';
 
 export interface ClaudeStreamHandlerOptions {
-  suppressHtmlArtifactsAfterFileWrite?: boolean;
   /** Clock used only when an interrupted segment omits its duration. */
   nowMs?: () => number;
   /** Claude's results span a session; compatible CLIs can retain per-run cost semantics. */
@@ -42,7 +40,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Mutable per-stream scratch shared by the handler functions below. */
 interface StreamCtx {
   onEvent: EventSink;
-  options: ClaudeStreamHandlerOptions;
   lines: ReturnType<typeof createBoundedLineStream>;
   segmentUsage: ReturnType<typeof createClaudeSegmentUsage>;
   // Per-content-block scratch, keyed by `${messageId}:${blockIndex}`.
@@ -86,12 +83,9 @@ interface StreamCtx {
   roleGuards: Map<string, RoleMarkerGuard>;
   taskRegistry: TaskRegistry;
   suppressNextArtifactText: boolean;
-  suppressDuplicateArtifactText: boolean;
   artifactOpenCandidate: string;
-  pendingArtifactText: string;
   duplicateArtifactCandidate: string;
   recentWriteContents: string[];
-  wroteHtmlFileThisTurn: boolean;
 }
 
 function createStreamCtx({ onEvent, options }: {
@@ -100,15 +94,11 @@ function createStreamCtx({ onEvent, options }: {
 }): StreamCtx {
   const s: StreamCtx = {
     onEvent,
-    options,
     lines: createBoundedLineStream({
       onLine: line => { const trimmed = line.trim(); if (trimmed) feedLine(s, { line: trimmed }); },
       onOverflow: error => onEvent({ type: 'error', message: error.message, code: 'STREAM_LINE_TOO_LARGE' }),
     }),
-    segmentUsage: createClaudeSegmentUsage({}, {
-      ...(options.nowMs === undefined ? {} : { nowMs: options.nowMs }),
-      ...(options.costBasis === undefined ? {} : { costBasis: options.costBasis }),
-    }),
+    segmentUsage: createClaudeSegmentUsage({}, options),
     blocks: new Map<string, BlockState>(),
     streamedToolUseIds: new Set<string>(),
     currentMessageId: null,
@@ -122,27 +112,20 @@ function createStreamCtx({ onEvent, options }: {
     taskRegistry: {
       tasks: new Map<string, RuntimeTask>(),
       counter: { next: 1 },
-      seenToolUseIds: new Set<string>(),
     },
     suppressNextArtifactText: false,
-    suppressDuplicateArtifactText: false,
     artifactOpenCandidate: '',
-    pendingArtifactText: '',
     duplicateArtifactCandidate: '',
     recentWriteContents: [],
-    wroteHtmlFileThisTurn: false,
   };
   return s;
 }
 
 /** Builds the `{ feed, flush }` handler `createClaudeStreamHandler` returns. */
-export function createStreamHandlerImpl({ onEvent, options }: {
-  onEvent: EventSink;
-  options: ClaudeStreamHandlerOptions;
-}, _optional: Record<string, never> = {}) {
+export function createClaudeStreamHandler({ onEvent }: { onEvent: EventSink }, options: ClaudeStreamHandlerOptions = {}) {
   const s = createStreamCtx({ onEvent, options });
   return {
-    feed: ({ chunk }: { chunk: string }) => feed(s, { chunk }),
+    feed: ({ chunk }: { chunk: string }) => s.lines.feed({ chunk }),
     flush: () => flush(s),
   };
 }
@@ -157,7 +140,6 @@ function emitTurnEnd(s: StreamCtx, { stopReason }: { stopReason: string }): void
   s.turnEndSignature = signature;
   if (stopReason !== 'tool_use') {
     s.recentWriteContents.length = 0;
-    s.wroteHtmlFileThisTurn = false;
   }
 }
 
@@ -171,7 +153,6 @@ function emitToolUse(s: StreamCtx, { id, name, input }: { id: unknown; name: unk
     s.suppressNextArtifactText = true;
     const content = fileWriteContent({ input });
     if (content) {
-      s.wroteHtmlFileThisTurn = s.wroteHtmlFileThisTurn || isHtmlWriteToolInput({ input });
       s.recentWriteContents.push(normalizeArtifactEchoContent({ value: content }));
       if (s.recentWriteContents.length > 5) s.recentWriteContents.shift();
     }
@@ -249,19 +230,12 @@ function resolveDuplicateArtifactCandidate(s: StreamCtx, { current }: { current:
   const candidate = s.duplicateArtifactCandidate.slice(0, closeEnd);
   const rest = s.duplicateArtifactCandidate.slice(closeEnd);
   s.duplicateArtifactCandidate = '';
-  s.suppressDuplicateArtifactText = false;
   s.suppressNextArtifactText = false;
   const duplicate = isRedundantWrittenArtifact({
     candidate,
-    ctx: {
-      suppressHtmlArtifactsAfterFileWrite: s.options.suppressHtmlArtifactsAfterFileWrite === true,
-      wroteHtmlFileThisTurn: s.wroteHtmlFileThisTurn,
-      recentWriteContents: s.recentWriteContents,
-    },
+    recentWriteContents: s.recentWriteContents,
   });
-  if (s.options.suppressHtmlArtifactsAfterFileWrite !== true) {
-    s.recentWriteContents.length = 0;
-  }
+  s.recentWriteContents.length = 0;
   return `${duplicate ? '' : candidate}${stripDuplicateArtifactText(s, { text: rest })}`;
 }
 
@@ -280,18 +254,16 @@ function bufferPartialArtifactOpenTag(s: StreamCtx, { current, openTag }: { curr
 // An `<artifact` open tag just arrived: start accumulating it as a
 // duplicate-write candidate and flush whatever text preceded it.
 function startDuplicateArtifactCandidate(s: StreamCtx, { current, openIndex }: { current: string; openIndex: number }): string {
-  s.suppressDuplicateArtifactText = true;
   s.suppressNextArtifactText = false;
   s.duplicateArtifactCandidate = current.slice(openIndex);
-  const prefix = `${s.pendingArtifactText}${current.slice(0, openIndex)}`;
-  s.pendingArtifactText = '';
+  const prefix = current.slice(0, openIndex);
   return `${prefix}${stripDuplicateArtifactText(s, { text: '' })}`;
 }
 
 function stripDuplicateArtifactText(s: StreamCtx, { text }: { text: string }): string {
   if (
     !s.suppressNextArtifactText &&
-    !s.suppressDuplicateArtifactText &&
+    s.duplicateArtifactCandidate.length === 0 &&
     s.artifactOpenCandidate.length === 0 &&
     s.recentWriteContents.length === 0
   ) {
@@ -300,7 +272,7 @@ function stripDuplicateArtifactText(s: StreamCtx, { text }: { text: string }): s
   const openTag = '<artifact';
   const current = `${s.artifactOpenCandidate}${text}`;
   s.artifactOpenCandidate = '';
-  if (s.suppressDuplicateArtifactText) {
+  if (s.duplicateArtifactCandidate.length > 0) {
     return resolveDuplicateArtifactCandidate(s, { current });
   }
   const openIndex = current.indexOf(openTag);
@@ -308,10 +280,6 @@ function stripDuplicateArtifactText(s: StreamCtx, { text }: { text: string }): s
     return bufferPartialArtifactOpenTag(s, { current, openTag });
   }
   return startDuplicateArtifactCandidate(s, { current, openIndex });
-}
-
-function feed(s: StreamCtx, { chunk }: { chunk: string }) {
-  s.lines.feed({ chunk: chunk });
 }
 
 /** One complete, non-blank line: a JSON object is handled, anything else passes through raw. */
@@ -333,11 +301,6 @@ function flush(s: StreamCtx) {
   if (s.segmentUsage.hasObserved()) s.onEvent({ type: 'usage', ...s.segmentUsage.finish({ result: {}, interrupted: true }), stopReason: null });
 }
 
-function handleToolUseBlock(s: StreamCtx, { block }: { block: Record<string, unknown> }): void {
-  if (typeof block.id === 'string' && s.streamedToolUseIds.has(block.id)) return;
-  emitToolUse(s, { id: block.id, name: block.name, input: block.input ?? null });
-}
-
 function handleAssistantContentBlock(s: StreamCtx, { block, ctx }: {
   block: unknown;
   ctx: {
@@ -349,7 +312,7 @@ function handleAssistantContentBlock(s: StreamCtx, { block, ctx }: {
 }): void {
   if (!isRecord(block)) return;
   if (block.type === 'tool_use') {
-    handleToolUseBlock(s, { block });
+    emitToolUse(s, { id: block.id, name: block.name, input: block.input ?? null });
     return;
   }
   if (isUnstreamedTextBlock(block, { alreadyStreamed: ctx.textAlreadyStreamed })) {
@@ -400,8 +363,7 @@ function handleAssistantMessage(s: StreamCtx, { obj }: { obj: Record<string, unk
   const message = obj.message;
   if (!isRecord(message) || !Array.isArray(message.content)) return;
   if (typeof message.model === 'string') s.onEvent({ type: 'status', label: 'model', model: message.model });
-  const { textMsgId, thinkingMsgId, textAlreadyStreamed, thinkingAlreadyStreamed } =
-    resolveAssistantMessageIds(s, { message });
+  const ctx = resolveAssistantMessageIds(s, { message });
   s.segmentUsage.observe({ messageId: usageMessageKey(s), usage: message.usage });
   // Per-turn `stop_reason` is emitted as `turn_end` AFTER the content
   // blocks have been processed (see below). When `--include-partial-
@@ -413,7 +375,7 @@ function handleAssistantMessage(s: StreamCtx, { obj }: { obj: Record<string, unk
   const stopReason = typeof message.stop_reason === 'string' ? message.stop_reason : null;
 
   for (const block of message.content) {
-    handleAssistantContentBlock(s, { block, ctx: { textMsgId, thinkingMsgId, textAlreadyStreamed, thinkingAlreadyStreamed } });
+    handleAssistantContentBlock(s, { block, ctx });
   }
 
   // Surface the turn_end signal now that every tool_use in this
@@ -523,7 +485,6 @@ function emitFinishedToolBlock(s: StreamCtx, { state, id }: { state: BlockState;
   if (state.input.trim()) {
     try {
       emitToolUse(s, { id, name: state.name, input: JSON.parse(state.input) });
-      s.streamedToolUseIds.add(id);
     } catch {
       // Fall through to the final assistant wrapper's input if the
       // streamed JSON is malformed or incomplete.
@@ -532,7 +493,6 @@ function emitFinishedToolBlock(s: StreamCtx, { state, id }: { state: BlockState;
   }
   if (state.inputValue === undefined) return;
   emitToolUse(s, { id, name: state.name, input: state.inputValue });
-  s.streamedToolUseIds.add(id);
 }
 
 function handleContentBlockStop(s: StreamCtx, { ev }: { ev: Record<string, unknown> }): void {
@@ -548,12 +508,9 @@ function usageMessageKey(s: StreamCtx): string {
 }
 
 function handleMessageDeltaStreamEvent(s: StreamCtx, { ev }: { ev: Record<string, unknown> }): void {
-  s.segmentUsage.observe({ messageId: usageMessageKey(s), usage: ev.usage ?? (isRecord(ev.delta) ? ev.delta.usage : undefined) });
-  if (isRecord(ev.delta)) handleMessageDeltaEvent(s, { delta: ev.delta });
-}
-
-function handleMessageDeltaEvent(s: StreamCtx, { delta }: { delta: Record<string, unknown> }): void {
-  const stopReason = typeof delta.stop_reason === 'string' ? delta.stop_reason : null;
+  const delta = isRecord(ev.delta) ? ev.delta : undefined;
+  s.segmentUsage.observe({ messageId: usageMessageKey(s), usage: ev.usage ?? delta?.usage });
+  const stopReason = typeof delta?.stop_reason === 'string' ? delta.stop_reason : null;
   if (stopReason) emitTurnEnd(s, { stopReason });
 }
 
@@ -578,14 +535,11 @@ function handleStreamEvent(s: StreamCtx, { ev }: { ev: Record<string, unknown> }
 }
 
 function flushPendingArtifactText(s: StreamCtx) {
-  const text = `${s.pendingArtifactText}${s.artifactOpenCandidate}${s.duplicateArtifactCandidate}`;
+  const text = `${s.artifactOpenCandidate}${s.duplicateArtifactCandidate}`;
   if (!text) return;
-  s.pendingArtifactText = '';
   s.artifactOpenCandidate = '';
   s.duplicateArtifactCandidate = '';
   s.suppressNextArtifactText = false;
-  s.suppressDuplicateArtifactText = false;
   s.recentWriteContents.length = 0;
-  s.wroteHtmlFileThisTurn = false;
   emitSafeText({ s, msgId: s.currentMessageId, text, eventType: 'text_delta' });
 }

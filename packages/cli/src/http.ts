@@ -9,26 +9,15 @@
  * contract from `errors.ts`.
  */
 
-import { DEFAULT_CLI_EXIT_CODES, exitWithStructuredError, structuredErrorData, type ExitCodeTable } from './errors.js';
+import { DEFAULT_CLI_EXIT_CODES, exitWithStructuredError, structuredErrorData, type StructuredErrorOptions, type ExitCodeTable } from './errors.js';
+import { defaultWriteErr } from './daemon-call-deps.js';
 import { sanitizeDaemonUrlForDisplay } from './daemon-url.js';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 
 export interface SurfaceFetchErrorOptions {
   /** Defaults to `process.stderr.write`; inject for tests. */
   write?: (requiredArgs: { text: string }) => void;
-}
-
-function writeToStderr({ text }: { text: string }): void {
-  process.stderr.write(text);
-}
-
-function exitProcess({ code }: { code: number }): never {
-  return process.exit(code);
-}
-
-/** `err.message` for an `Error`, `String(err)` for anything else. */
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /** `value[key]` when `value` is an object whose `key` field is a string; `null` otherwise. */
@@ -45,7 +34,7 @@ function describeFetchFailure(err: unknown): { code: string | null; detail: stri
   const causeMessage = stringField(cause, 'message') ?? '';
   // Stringified up front, before the cause-based choice below, exactly as the original did — so a
   // value whose String() throws still throws even when a cause code is present.
-  const ownText = errorText(err);
+  const ownText = errorMessageOf({ error: err });
   if (code !== null) return { code, detail: causeMessage.length > 0 ? `${code} — ${causeMessage}` : code };
   return { code, detail: causeMessage.length > 0 ? causeMessage : ownText };
 }
@@ -63,7 +52,7 @@ const SANDBOX_DENIAL_CODES: ReadonlySet<string> = new Set(['EPERM', 'ENETUNREACH
  * printed verbatim.
  */
 export function surfaceFetchError({ err, daemonUrl }: { err: unknown; daemonUrl: string }, options: SurfaceFetchErrorOptions = {}): void {
-  const write = options.write ?? writeToStderr;
+  const write = options.write ?? defaultWriteErr;
   const { code, detail } = describeFetchFailure(err);
   write({ text: `failed to reach daemon at ${sanitizeDaemonUrlForDisplay({ url: daemonUrl })}: ${sanitizeUntrustedText({ text: detail })}\n` });
   if (code !== null && SANDBOX_DENIAL_CODES.has(code)) {
@@ -179,16 +168,12 @@ interface DaemonRequestInit {
 }
 
 /** The `{write, exit, exitCodes?}` options every structured exit in this module shares. */
-interface StructuredExitOptions {
-  readonly write: (requiredArgs: { text: string }) => void;
-  readonly exit: (requiredArgs: { code: number }) => never;
-  readonly exitCodes?: ExitCodeTable;
-}
+type StructuredExitOptions = Pick<StructuredErrorOptions, 'write' | 'exit' | 'exitCodes'>;
 
 function structuredExitOptions(options: PostJsonToDaemonOptions): StructuredExitOptions {
   return {
-    write: options.write ?? writeToStderr,
-    exit: options.exit ?? exitProcess,
+    ...(options.write !== undefined ? { write: options.write } : {}),
+    ...(options.exit !== undefined ? { exit: options.exit } : {}),
     ...(options.exitCodes !== undefined ? { exitCodes: options.exitCodes } : {}),
   };
 }
@@ -236,7 +221,7 @@ function exitForReadFailure({ err, base, route, controller }: { err: unknown; ba
     controller.abort(err);
     return exitWithStructuredError({ code: 'response-too-large', message: `response from ${sanitizeDaemonUrlForDisplay({ url: base })}${route} exceeded the ${err.limitBytes}-byte limit; aborting.` }, structured);
   }
-  return exitWithStructuredError({ code: 'request-failed', message: sanitizeUntrustedText({ text: errorText(err) }) }, structured);
+  return exitWithStructuredError({ code: 'request-failed', message: sanitizeUntrustedText({ text: errorMessageOf({ error: err }) }) }, structured);
 }
 
 /**

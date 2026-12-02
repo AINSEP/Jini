@@ -13,6 +13,7 @@ import type {
 
 export function createFakeElectronApp(_requiredArgs: Record<string, never>, options: { lockGranted?: boolean; recentDocuments?: string[] } = {}): ElectronAppLike & {
   quitCalled: boolean;
+  addRecentDocument({ path }: { path: string }): void;
   emitSecondInstance(): void;
 } {
   let secondInstanceListener: (() => void) | null = null;
@@ -52,7 +53,7 @@ export function createFakeElectronDialog(_requiredArgs: Record<string, never>, s
   return fake;
 }
 
-export interface FakeWindowScript {
+interface FakeWindowScript {
   failLoad?: { errorCode: number; errorDescription: string };
   hang?: boolean;
   pdfResult?: Buffer;
@@ -65,14 +66,14 @@ export function createFakeBrowserWindowFactory(_requiredArgs: Record<string, nev
 } {
   const windows: ElectronBrowserWindowLike[] = [];
 
-  const factory = (_requiredArgs: Record<string, never>, _options: ElectronBrowserWindowOptions = {}): ElectronBrowserWindowLike => createFakeBrowserWindow(script, windows);
+  const factory = (_requiredArgs: Record<string, never>, _options: ElectronBrowserWindowOptions = {}): ElectronBrowserWindowLike => createFakeBrowserWindow({ windows }, script);
   return { factory, windows };
 }
 
-function createFakeBrowserWindow(script: FakeWindowScript, windows: ElectronBrowserWindowLike[]): ElectronBrowserWindowLike {
+function createFakeBrowserWindow({ windows }: { windows: ElectronBrowserWindowLike[] }, script: FakeWindowScript = {}): ElectronBrowserWindowLike {
   let destroyed = false;
   const closedListeners: Array<() => void> = [];
-  const { webContents, loadURL, triggerBeforeRequest, triggerWillNavigate } = createFakeWindowContents(script);
+  const { webContents, loadURL, triggerBeforeRequest, triggerWillNavigate } = createFakeWindowContents({ script });
 
   const win: ElectronBrowserWindowLike & { triggerBeforeRequest(url: string): { cancel: boolean }; triggerWillNavigate(url: string): boolean } = {
     webContents,
@@ -100,7 +101,7 @@ function createFakeBrowserWindow(script: FakeWindowScript, windows: ElectronBrow
   return win;
 }
 
-function createFakeWindowContents(script: FakeWindowScript) {
+function createFakeWindowContents({ script }: { script: FakeWindowScript }, _options = {}) {
   let didFinishLoad: (() => void) | null = null;
   let didFailLoad: ((args: { event: unknown; errorCode: number; errorDescription: string }) => void) | null = null;
   const navigation = createFakeWindowNavigation();
@@ -164,7 +165,7 @@ function createFakeWindowNavigation() {
   };
 }
 
-export function createFakeElectronProtocol(_requiredArgs: Record<string, never>): ElectronProtocolLike & { handlers: Map<string, (args: { request: Request }) => Promise<Response>> } {
+export function createFakeElectronProtocol(_requiredArgs: Record<string, never>, _options = {}): ElectronProtocolLike & { handlers: Map<string, (args: { request: Request }) => Promise<Response>> } {
   const handlers = new Map<string, (args: { request: Request }) => Promise<Response>>();
   return {
     handlers,

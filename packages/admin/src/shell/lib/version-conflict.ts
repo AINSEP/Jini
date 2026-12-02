@@ -1,5 +1,5 @@
 import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
-import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
+import { VERSION_CONFLICT_CODE, type SaveConflict } from "@jini-ai/core/optimistic-concurrency";
 
 import type { CreateAdminHttpPorts } from "./admin-http/request.js";
 
@@ -25,18 +25,6 @@ export type RequestErrorGuard<E extends AdminHttpError> = CreateAdminHttpPorts<E
  */
 export const VERSION_CONFLICT_MESSAGE =
   "Someone else changed this while you were editing. Your changes were not saved. Copy anything you want to keep, then reload to see their version.";
-
-/** A rejected save whose basis version had already been superseded. */
-export interface SaveConflict {
-  /** The version the editor believed it was editing. `null` only if the server omitted it. */
-  expectedVersion: number | null;
-  /** The version actually stored now — what the other operator's save produced. `null` only if the
-   *  server omitted it. */
-  currentVersion: number | null;
-  /** The `statusOverride` (called `nextStatus` by the page editor) the rejected save was attempting, carried so an explicit retry re-runs the
-   *  SAME intent. Without it a rejected Publish would silently retry as an ordinary draft save. */
-  attemptedStatus: "draft" | "published" | undefined;
-}
 
 /** The two classifiers, bound to one host request-error class. */
 export interface VersionConflict<E extends AdminHttpError> {

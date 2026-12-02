@@ -17,10 +17,10 @@ beforeAll(() => { audit = auditSubpathIsolation({ repoRoot }); }, 120_000);
 
 describe('platform OS helper import isolation', () => {
   // Local scanner/Windows hardening refactors reuse Core; pin their exact closures too.
-  const primitives = ['creator-kind', 'errors', 'http', 'ids', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
+  const primitives = ['byte-limit', 'creator-kind', 'errors', 'http', 'ids', 'image-signatures', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
     'paths', 'result', 'sse', 'tasks', 'time', 'trim-chars'].map(name => `packages/core/src/primitives/${name}.ts`);
   // 5f12a2970 moved command planning down into Core's runtime contracts; command.ts loads that barrel.
-  const runtimeContracts = ['command', 'environment', 'file-lock', 'fs', 'http', 'platform', 'process', 'reader', 'terminal']
+  const runtimeContracts = ['command', 'environment', 'file-lock', 'fs', 'http', 'platform', 'process', 'terminal']
     .map(name => `packages/core/src/contracts/runtime/${name}.ts`).concat('packages/core/src/contracts/runtime.ts');
   // 9a2bcb954 made the primitives logger describe errors via model-facing-tool-errors, which labels ToolInputError.
   const errorLabels = ['model-facing-tool-errors', 'records', 'tool-input-envelope', 'tool-input-errors',
@@ -32,7 +32,7 @@ describe('platform OS helper import isolation', () => {
     'sanitize-untrusted-text', 'tagged-text-suppression', 'template-i18n', 'upload-limit-message']
     .map(name => `packages/core/src/text/${name}.ts`)
     .concat(['redact', 'redaction-collectors', 'redaction-exact-secrets', 'redaction-labels', 'redaction-patterns',
-      'redaction-spans', 'secret-shapes', 'primitives/trim-chars'].map(name => `packages/core/src/${name}.ts`));
+      'redaction-spans', 'secret-shapes', 'primitives/byte-limit', 'primitives/trim-chars'].map(name => `packages/core/src/${name}.ts`));
   it.each(['command', 'process', 'toolchain', 'proxy-env', 'shell', 'child-environment'])('%s reaches only its existing OS owners', name => {
     const entry = audit.closures.find(closure => closure.package === '@jini-ai/platform' && closure.subpath === `./${name}`);
     // Exact closure checks catch indirect barrel loads, including services without external deps.
@@ -109,7 +109,6 @@ describe('verified shared leaves retain their existing owners', () => {
       expect(closure.dependencies.filter(name => htmlPeers.includes(name)).sort(), closure.subpath).toEqual(expected);
     }
     expect(platform.find(closure => closure.subpath === '.')?.dependencies).toContain('undici');
-    // 5f12a2970 moved address classification to @jini-ai/core/net, which the asset cache's SSRF check uses.
     expect(platform.find(closure => closure.subpath === './asset-cache')?.dependencies).toEqual(['@jini-ai/core', 'undici']);
   });
 

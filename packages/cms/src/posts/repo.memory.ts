@@ -1,3 +1,4 @@
+import { matchesRecordFields, upsertRecord } from "@jini-ai/core/records";
 import type { MediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 
 import {
@@ -44,18 +45,11 @@ class InMemoryPostRepo implements PostRepoPort, GoLiveCandidatesPort {
   }
 
   async findById(required: { workspaceId: string; id: string }): Promise<PostRecord | null> {
-    return (
-      this.rows.find((row) => row.workspaceId === required.workspaceId && row.id === required.id) ??
-      null
-    );
+    return this.rows.find(record => matchesRecordFields({ record, fields: { workspaceId: required.workspaceId, id: required.id } })) ?? null;
   }
 
   async findBySlug(required: { workspaceId: string; slug: string }): Promise<PostRecord | null> {
-    return (
-      this.rows.find(
-        (row) => row.workspaceId === required.workspaceId && row.slug === required.slug
-      ) ?? null
-    );
+    return this.rows.find(record => matchesRecordFields({ record, fields: { workspaceId: required.workspaceId, slug: required.slug } })) ?? null;
   }
 
   async list(required: { workspaceId: string }): Promise<PostRecord[]> {
@@ -94,13 +88,7 @@ class InMemoryPostRepo implements PostRepoPort, GoLiveCandidatesPort {
 
   async save(record: PostRecord): Promise<void> {
     this.mediaAccessEvidence.invalidate({ owner: this });
-    const index = this.rows.findIndex((row) => row.id === record.id);
-    if (index === -1) {
-      this.rows.push(record);
-      return;
-    }
-
-    this.rows[index] = record;
+    upsertRecord({ records: this.rows, record, identity: { id: record.id } });
   }
 
   /** See `PostRepoPort.saveIfVersion`'s own doc for the contract this mirrors from
@@ -234,7 +222,6 @@ class InMemoryPostRepo implements PostRepoPort, GoLiveCandidatesPort {
   async listRevisions(required: { workspaceId: string; postId: string }): Promise<PostRevisionRecord[]> {
     return this.revisions
       .filter((row) => row.workspaceId === required.workspaceId && row.postId === required.postId)
-      .slice()
       .sort((a, b) => a.seq - b.seq);
   }
 

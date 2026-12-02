@@ -77,6 +77,14 @@ describe('useNavSections', () => {
     expect(result.current.isOpen({ groupLabel: 'People' })).toBe(false);
   });
 
+  it('persists under the package key without changing unrelated host preferences', () => {
+    localStorage.setItem('host-sections-key', '{"Studio":false}');
+    const { result } = renderHook(() => useNavSections({ storage: localStorage, events: window }));
+    act(() => result.current.toggle({ groupLabel: 'People' }));
+    expect(localStorage.getItem(DEFAULT_NAV_SECTIONS_STORAGE_KEY)).toBe('{"People":false}');
+    expect(localStorage.getItem('host-sections-key')).toBe('{"Studio":false}');
+  });
+
   it('uses a host-supplied key instead of the package default', () => {
     const { result } = renderHook(() => useNavSections({ storage: localStorage, events: window }, { storageKey: 'host-sections-key' }));
     act(() => result.current.toggle({ groupLabel: 'People' }));

@@ -1,3 +1,5 @@
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+
 /** The status-and-body pair a refusal or a mapped error answers with. */
 export interface RouteRefusal {
   status: number;
@@ -27,6 +29,21 @@ export function mappedErrorResponse({ err, table, incident, operation, method, r
   const known = knownMappedErrorResponse({ err, table });
   if (known) return known;
   return incident(err, { operation, message, method, route, discloseDetails });
+}
+
+/** Runs inside the caller's original catch boundary; existing refusals keep their identity. */
+export async function mapRouteErrors<T>(
+  { work, classify }: { work: () => Promise<T>; classify: (required: { error: unknown }) => RouteRefusal | undefined },
+  _optional: Record<string, never> = {},
+): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof RouteRefusalError) throw error;
+    const refusal = classify({ error });
+    if (refusal) throw new RouteRefusalError(refusal);
+    throw error;
+  }
 }
 
 export function createMappedErrorResponse(required: Pick<Parameters<typeof mappedErrorResponse>[0], 'incident' | 'operation'>, _optional = {}) {

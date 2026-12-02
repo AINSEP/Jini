@@ -105,7 +105,7 @@ export function AgentPluginDetailsModal({ plugin, t, onClose, useDetails, useAge
       handlePrefix="agent-plugin-file"
       t={t}
       additionalViews={[{ id: "plugin-memory", label: memory.t("Memory"), custom: <AgentPluginMemoryPanel controller={memory} /> }, ...surfaceViews]}
-      onClose={onClose}
+      onClose={() => onClose()}
     />
   );
 }

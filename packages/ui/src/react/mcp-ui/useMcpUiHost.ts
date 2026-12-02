@@ -59,10 +59,9 @@ import type { AppRendererHandle, AppRendererProps } from '@mcp-ui/client';
 import type { McpUiToolCall, McpUiToolCallHandler } from '@jini-ai/protocol/mcp-ui';
 
 /**
- * Vestigial after this swap — `@mcp-ui/client` owns the sandbox-proxy-ready handshake internally on
- * a fixed, non-configurable 10s timeout this package cannot change. Kept exported (existing
- * consumers/tests reference it) and repurposed below as this hook's OWN ready-watchdog timeout,
- * which is a real, still-enforced behavior — see {@link McpUiHostOptions.initializedTimeoutMs}.
+ * Exported compatibility data, not an enforced deadline: `@mcp-ui/client` owns the teardown
+ * handshake and exposes no acknowledgement signal (see {@link McpUiHostResult.teardownAcknowledged}).
+ * Kept exported because existing consumers and the barrel test reference it.
  */
 export const DEFAULT_TEARDOWN_TIMEOUT_MS = 3_000;
 /** How long {@link useMcpUiHost} waits for the View's first size report before giving up — see {@link McpUiHostState}. */
@@ -150,13 +149,13 @@ function errorMessage(error: unknown): string {
  * @returns See {@link McpUiHostResult}.
  */
 export function useMcpUiHost(options: McpUiHostOptions): McpUiHostResult {
-  const { html, sandboxProxyUrl, sessionKey, initializedTimeoutMs = DEFAULT_INITIALIZED_TIMEOUT_MS } = options;
+  const { html, sandboxProxyUrl } = options;
 
-  const session = useMcpUiHostSession(options, { html, sessionKey, initializedTimeoutMs });
+  const session = useMcpUiHostSession(options);
   const { state, size, teardownAcknowledged, optionsRef, handleRef, emit } = session;
   const { handleSizeChanged, handleError } = useMcpUiRendererStatus(session);
-  const handleCallTool = useMcpUiCallTool(optionsRef, emit);
-  const handleOpenLink = useMcpUiOpenLink(optionsRef, emit);
+  const handleCallTool = useMcpUiCallTool({ optionsRef, emit });
+  const handleOpenLink = useMcpUiOpenLink({ optionsRef, emit });
   const requestTeardown = useMcpUiTeardown(session);
 
   const rendererProps = useMemo<AppRendererProps>(
@@ -179,10 +178,8 @@ export function useMcpUiHost(options: McpUiHostOptions): McpUiHostResult {
   return { state, size, requestTeardown, teardownAcknowledged, rendererProps, rendererRef: handleRef };
 }
 
-function useMcpUiHostSession(
-  options: McpUiHostOptions,
-  { html, sessionKey, initializedTimeoutMs }: { html: string; sessionKey: string | number | undefined; initializedTimeoutMs: number },
-) {
+function useMcpUiHostSession(options: McpUiHostOptions) {
+  const { html, sessionKey, initializedTimeoutMs = DEFAULT_INITIALIZED_TIMEOUT_MS } = options;
   const [state, setState] = useState<McpUiHostState>('awaiting-ready');
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [teardownAcknowledged] = useState<boolean | null>(null);
@@ -211,13 +208,14 @@ function useMcpUiHostSession(
 
   const effectiveSessionKey = sessionKey ?? html;
 
-  useMcpUiReadyWatchdog({ settledRef, setStateBoth, setSize, emit }, { effectiveSessionKey, initializedTimeoutMs });
+  useMcpUiReadyWatchdog({ settledRef, setStateBoth, setSize, emit, effectiveSessionKey, initializedTimeoutMs });
   return { state, size, teardownAcknowledged, stateRef, settledRef, handleRef, optionsRef, setStateBoth, setSize, emit };
 }
 
 function useMcpUiReadyWatchdog(
-  { settledRef, setStateBoth, setSize, emit }: Pick<ReturnType<typeof useMcpUiHostSession>, 'settledRef' | 'setStateBoth' | 'setSize' | 'emit'>,
-  { effectiveSessionKey, initializedTimeoutMs }: { effectiveSessionKey: string | number; initializedTimeoutMs: number },
+  { settledRef, setStateBoth, setSize, emit, effectiveSessionKey, initializedTimeoutMs }: Pick<ReturnType<typeof useMcpUiHostSession>, 'settledRef' | 'setStateBoth' | 'setSize' | 'emit'> & {
+    effectiveSessionKey: string | number; initializedTimeoutMs: number;
+  },
 ) {
   // The ready-watchdog. See `McpUiHostState`'s own doc for why "first size report" stands in for
   // "handshake complete" here, and this hook's module doc for why `@mcp-ui/client` itself gives us
@@ -270,10 +268,7 @@ function useMcpUiRendererStatus(
   return { handleSizeChanged, handleError };
 }
 
-function useMcpUiCallTool(
-  optionsRef: ReturnType<typeof useMcpUiHostSession>['optionsRef'],
-  emit: ReturnType<typeof useMcpUiHostSession>['emit'],
-) {
+function useMcpUiCallTool({ optionsRef, emit }: Pick<ReturnType<typeof useMcpUiHostSession>, 'optionsRef' | 'emit'>) {
   const handleCallTool = useCallback<NonNullable<AppRendererProps['onCallTool']>>(
     async (params) => {
       const handler = optionsRef.current.onToolCall;
@@ -305,10 +300,7 @@ function useMcpUiCallTool(
   return handleCallTool;
 }
 
-function useMcpUiOpenLink(
-  optionsRef: ReturnType<typeof useMcpUiHostSession>['optionsRef'],
-  emit: ReturnType<typeof useMcpUiHostSession>['emit'],
-) {
+function useMcpUiOpenLink({ optionsRef, emit }: Pick<ReturnType<typeof useMcpUiHostSession>, 'optionsRef' | 'emit'>) {
   const handleOpenLink = useCallback<NonNullable<AppRendererProps['onOpenLink']>>(
     async ({ url }) => {
       const handler = optionsRef.current.onOpenLink;
@@ -341,4 +333,3 @@ function useMcpUiTeardown(
 
   return requestTeardown;
 }
-

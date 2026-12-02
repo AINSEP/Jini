@@ -47,19 +47,11 @@ function StaticPublishTargetFields({ controller, t: translate , deps }: { contro
   );
 }
 
-/** The Preview action — its own component (not inlined in {@link StaticPublishForm}) purely for the
- *  complexity gate: every conditional in this file that renders on `controller.preview*` state used
- *  to accumulate directly in `StaticPublishForm`'s own cyclomatic count, which is what pushed that
- *  function over this repo's complexity convention once `pollError` (below) added one more branch on
- *  top of an already-over-budget function — splitting each `.deployment-action` block out the same
- *  way `PublishPreviewFacts`/`PublishRunResult` already are moves each block's branches into ITS OWN
- *  score instead. No behavior moved, only where the branches are counted. */
+/** Preview readiness, progress, errors and facts for the selected target. */
 function PublishPreviewAction({
-  canPreview,
   controller,
   t: translate,
 }: {
-  canPreview: boolean;
   controller: StaticPublishController;
   t: Translate;
 }, _optional = {}) {
@@ -68,7 +60,7 @@ function PublishPreviewAction({
       <button
         type="button"
         className="btn-secondary"
-        disabled={!canPreview || controller.previewLoading}
+        disabled={!controller.canPreview || controller.previewLoading}
         onClick={() => void controller.checkPreview()}
         {...agentHandle({ handle: "deployment-static-site-publish-preview" }, { role: "button", label: "Preview what publishing to this target would do, without publishing anything" })}
       >
@@ -84,45 +76,32 @@ function PublishPreviewAction({
   );
 }
 
-/** The Publish action — status pill, the button itself (gated by {@link busy}), and every terminal
- *  state a publish attempt can end in: a rejected trigger, a poll that gave up ({@link
- *  StaticPublishController.pollError} — see this file's header for why this pass added it here at
- *  all), and a settled run's own result. Split out of {@link StaticPublishForm} for the same
- *  complexity-gate reason {@link PublishPreviewAction} documents. `busy` and `runTone` are passed in
- *  rather than recomputed here — `busy` is `StaticPublishForm`'s own value, read by BOTH the disabled
- *  check below and the button's own label, and computing it twice would let the two drift; `runTone`
- *  is `runStatusTone({ status: controller.run?.status ?? "idle" }, ...)`, whose own optional-chaining/`??`
- *  operators each count as a branch for this repo's `complexity` rule same as a ternary does — kept
- *  in the parent (mirrors `BuildExportCard` keeping its own `tone` outside `ExportTriggerAction`)
- *  rather than pushing this function back over the 9/9 gate the same way computing it here once did. */
+/** Publish progress and outcomes. Keep POST-in-flight and server-running states busy so the
+ * button disables before the first response; the hook also guards same-tick duplicate submits. */
 function PublishTriggerAction({
-  canPublish,
-  busy,
   credentialChangePending,
   chosenCredentialId,
-  runTone,
   controller,
   t: translate,
  deps, kit }: {
-  canPublish: boolean;
-  busy: boolean;
   /** Disables Publish (without relabelling it "Publishing…") while a token switch or replacement is
    *  still in flight — the server would otherwise publish with the token being replaced. */
   credentialChangePending: boolean;
   /** {@link chosenCredentialIdForTarget}'s result — sent with the publish so the SERVER uses this
    *  exact connection rather than resolving its own default. */
   chosenCredentialId: string | undefined;
-  runTone: string;
   controller: StaticPublishController;
   t: Translate;
 } & Pick<StaticSiteTabProps, "deps" | "kit">, _optional = {}) {
   const { PUBLISH_RUN_RESULT_CLASSES } = deps;
+  const busy = controller.isPublishing || controller.publishing;
+  const runTone = runStatusTone({ status: controller.run?.status ?? "idle" }, controller.run?.result);
   return (
     <div className="deployment-action">
       <span className={`status status-${runTone}`}>{translate(publishRunStatusLabelKey({ run: controller.run }))}</span>
       <button
         type="button"
-        disabled={!canPublish || busy || credentialChangePending}
+        disabled={!controller.canPublish || busy || credentialChangePending}
         onClick={() => void controller.publish(chosenCredentialId !== undefined ? { credentialId: chosenCredentialId } : {})}
         {...agentHandle({ handle: "deployment-static-site-publish-trigger" }, { role: "button", label: "Publish the current site export to this target right now — live on the public internet immediately" })}
       >
@@ -151,31 +130,19 @@ export function StaticPublishForm({
   chosenCredentialId: string | undefined;
   t: Translate;
 } & Pick<StaticSiteTabProps, "deps" | "kit">, _optional = {}) {
-  const { canPreview, canPublish, projectNameCopy } = controller;
-  const runTone = runStatusTone({ status: controller.run?.status ?? "idle" }, { ok: controller.run?.result?.ok });
-  // `publishing` (the POST-in-flight flag) is included alongside `isPublishing` (the server-confirmed
-  // "running" state) on purpose — without it, the window between clicking Publish and the response
-  // supplying a "running" run left the button enabled, which is exactly how a double-click could send
-  // two POSTs (see `use-static-publish.hooks.ts`'s own `publish()` for the matching in-hook guard —
-  // this is the UI half of that same C4 fix, belt-and-suspenders rather than either alone).
-  const busy = controller.isPublishing || controller.publishing;
-
   return (
     <div className="deployment-route">
       <StaticPublishHeading t={translate} />
 
       <div className="field-row field-row-top">
         <StaticPublishTargetFields deps={deps} controller={controller} t={translate} />
-        <PublishProjectNameField projectNameCopy={projectNameCopy} controller={controller} t={translate} />
+        <PublishProjectNameField controller={controller} t={translate} />
       </div>
 
-      <PublishPreviewAction canPreview={canPreview} controller={controller} t={translate} />
+      <PublishPreviewAction controller={controller} t={translate} />
       <PublishTriggerAction deps={deps} kit={kit}
-        canPublish={canPublish}
-        busy={busy}
         credentialChangePending={credentialChangePending}
         chosenCredentialId={chosenCredentialId}
-        runTone={runTone}
         controller={controller}
         t={translate}
       />
@@ -240,48 +207,41 @@ function StaticPublishHeading({ t: translate }: { t: Translate }, _optional = {}
   );
 }
 
-function PublishProjectNameField({ projectNameCopy, controller, t: translate }: { projectNameCopy: StaticPublishController["projectNameCopy"]; controller: StaticPublishController; t: Translate }, _optional = {}) {
-  return (
-    <>
-        {projectNameCopy ? (
-          <div className="field">
-            <label className="field-label" htmlFor="deployment-static-site-publish-project-name">
-              {translate(projectNameCopy.labelKey)}
-            </label>
-            <input
-              id="deployment-static-site-publish-project-name"
-              type="text"
-              value={controller.projectName}
-              onChange={(e) => controller.setProjectName(e.target.value)}
-              {...agentHandle({ handle: "deployment-static-site-publish-project-name" }, {
-                role: "field",
-                label: `Human-facing label for this publish — ${projectNameCopy.helpKey ?? projectNameCopy.labelKey}`,
-              })}
-            />
-            {projectNameCopy.helpKey ? (
-              <p className="deployment-action-reason">{translate(projectNameCopy.helpKey)}</p>
-            ) : null}
-          </div>
-        ) : null}
-    </>
-  );
+function PublishProjectNameField({ controller, t: translate }: { controller: StaticPublishController; t: Translate }, _optional = {}) {
+  const { projectNameCopy } = controller;
+  return projectNameCopy ? (
+    <div className="field">
+      <label className="field-label" htmlFor="deployment-static-site-publish-project-name">
+        {translate(projectNameCopy.labelKey)}
+      </label>
+      <input
+        id="deployment-static-site-publish-project-name"
+        type="text"
+        value={controller.projectName}
+        onChange={(e) => controller.setProjectName(e.target.value)}
+        {...agentHandle({ handle: "deployment-static-site-publish-project-name" }, {
+          role: "field",
+          label: `Human-facing label for this publish — ${projectNameCopy.helpKey ?? projectNameCopy.labelKey}`,
+        })}
+      />
+      {projectNameCopy.helpKey ? (
+        <p className="deployment-action-reason">{translate(projectNameCopy.helpKey)}</p>
+      ) : null}
+    </div>
+  ) : null;
 }
 
 function PublishPollNotice({ controller }: { controller: StaticPublishController }, _optional = {}) {
-  return (
-    <>
-      {controller.pollError ? (
-        <p
-          className="notice warning"
-          role="status"
-          {...agentHandle({ handle: "deployment-static-site-publish-poll-error" }, {
-            role: "status",
-            label: "States that this publish's status could no longer be checked, so the button re-enabled even though the run may still be in progress",
-          })}
-        >
-          {controller.pollError}
-        </p>
-      ) : null}
-    </>
-  );
+  return controller.pollError ? (
+    <p
+      className="notice warning"
+      role="status"
+      {...agentHandle({ handle: "deployment-static-site-publish-poll-error" }, {
+        role: "status",
+        label: "States that this publish's status could no longer be checked, so the button re-enabled even though the run may still be in progress",
+      })}
+    >
+      {controller.pollError}
+    </p>
+  ) : null;
 }

@@ -2,7 +2,7 @@ import type { KeyringPort, SecretSealerPort, VaultContext, VaultErrorCode, Vault
 
 /** Display hint for a stored token: its length and, for tokens of 12+ characters, the last four. */
 /** @agent-note Same shape as the platform credential hint; the host's `credential.hint` produces it from an unsealed value, server-side only. */
-export type HostedMcpTokenHint = { length: number; last4: string | null };
+export type HostedMcpTokenHint = import("@jini-ai/core/contracts/site/secrets-credential-token").CredentialTokenHint;
 
 /** The vault service operations the hosted store calls: one `put` when sealing, one `get` when opening. */
 /** @agent-note Fulfilled by the host's vault service (usually `SecretsVaultService` from `@jini-ai/platform`) built by `vault.createService`. It must check `authorize` before any read or write, build AAD from the record context itself, and open with no legacy-AAD fallback. */

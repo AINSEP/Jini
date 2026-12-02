@@ -1,3 +1,4 @@
+import { fakeChatSurfaces } from '../../__tests__/fake-chat-surfaces.js';
 // @vitest-environment jsdom
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,13 +22,14 @@ import { AgentPluginUsage } from '../../features/chat-pane/components/AgentPlugi
 const useQuotingT: typeof useT = () => (key, vars) => `«${key}${vars ? JSON.stringify(vars) : ''}»`;
 
 describe('FolderChips', () => {
-  it('renders the injected translator and the list builder of the injected hook', () => {
-    const list = vi.fn(() => <ul data-testid="fake-list" />);
+  it('renders the injected translator and the disclosure from the injected hook', () => {
     const setExpanded = vi.fn();
-    const useFolderChips = vi.fn(() => ({ expanded: true, setExpanded, id: 'fake-id', list }));
+    const useFolderChips = vi.fn(() => ({ expanded: true, setExpanded, id: 'fake-id' }));
     render(<FolderChips folders={['/a/one', '/a/two']} hooks={{ useT: useQuotingT, useFolderChips: useFolderChips as never }} />);
     expect(screen.getByRole('button', { name: '«Folders ({count}){"count":2}»' })).toBeInTheDocument();
-    expect(screen.getByTestId('fake-list')).toBeInTheDocument();
+    expect(screen.getByRole('list')).toHaveAttribute('id', 'fake-id');
+    expect(screen.getByRole('button', { name: /Folders/ })).toHaveAttribute('aria-controls', 'fake-id');
+    expect(screen.getByRole('list')).toHaveTextContent('onetwo');
     fireEvent.click(screen.getByRole('button', { name: /Folders/ }));
     expect(setExpanded).toHaveBeenCalledTimes(1);
   });
@@ -123,7 +125,7 @@ describe('AttachmentTray and the surfaces facade', () => {
     const useGallery = vi.fn(() => ({ open, close: vi.fn(), opened: undefined, navigation: undefined }));
     const attachment = { name: 'doc.pdf', path: 'doc.pdf', kind: 'file' } as never;
     render(
-      <AttachmentTray attachments={[attachment]} onRemove={vi.fn()} renderItem={() => <i>chip</i>} hooks={{ useT: useQuotingT, useAttachmentGallery: useGallery as never }} />,
+      <AttachmentTray attachments={[attachment]} onRemove={vi.fn()} hooks={{ useT: useQuotingT, useAttachmentGallery: useGallery as never }} />,
     );
     expect(useGallery).toHaveBeenCalledWith({ attachments: [attachment] });
     expect(document.querySelector('[aria-label^="«Remove {name}"]')).not.toBeNull();
@@ -137,7 +139,7 @@ describe('AttachmentTray and the surfaces facade', () => {
 });
 
 describe('A2uiSurfaceCard', () => {
-  const surfaces = { interactiveUi: { defaultRegistry: { list: () => [], resolveById: () => undefined } } };
+  const surfaces = fakeChatSurfaces();
   const card = (view: Record<string, unknown>) => render(
     <A2uiSurfaceCard
       name="a2ui"
@@ -146,7 +148,7 @@ describe('A2uiSurfaceCard', () => {
       runStreaming={false}
       runSucceeded
       clock={{ now: () => 0 } as never}
-      hooks={{ useT: useQuotingT, useChatSurfaces: (() => surfaces) as never, useA2uiSurfaceCard: (() => ({ root: undefined, ...view })) as never }}
+      hooks={{ useT: useQuotingT, useChatSurfaces: () => surfaces, useA2uiSurfaceCard: (() => ({ root: undefined, ...view })) as never }}
     />,
   );
 

@@ -53,7 +53,7 @@ export function replySegments({ events }: { events: readonly AgentEvent[] | unde
 
 /** Usage, status and raw lines are bookkeeping; anything else means the reply has produced output. */
 function producesReplyOutput({ event }: { event: AgentEvent }, _optional = {}): boolean {
-  return !['usage', 'status', 'raw'].includes(event.kind) && !isReplyBoundary({ event });
+  return !['usage', 'status', 'raw'].includes(event.kind);
 }
 
 /** Resolve one charge against this agent/session's last snapshot. State is local to an
@@ -91,13 +91,9 @@ export function turnUsage({ events }: { events: readonly AgentEvent[] | undefine
     addReportedCounts({ total, event });
     if (event.stopReason !== undefined) total.stopReason = event.stopReason;
     const cost = usageCost({ event, agentId, sessions });
-    addReportedCost({ total, cost });
+    if (cost !== undefined) total.costUsd = (total.costUsd ?? 0) + cost;
   }
   return total;
-}
-
-function addReportedCost({ total, cost }: { total: UsageEvent; cost: number | undefined }, _options = {}): void {
-  if (cost !== undefined) total.costUsd = (total.costUsd ?? 0) + cost;
 }
 
 /** Add an event's well-formed token and duration counts into `total`, in place. */

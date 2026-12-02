@@ -22,7 +22,7 @@ spec_mode: reverse_spec
 
 The EventLog interface shall describe ordered per-run replay and optional producer deduplication; the host's adapter shall implement those promises. Registry interfaces shall use asynchronous returns for every operation. This package shall supply neither adapter.
 
-The package shall not start runs, enforce valid run transitions, cancel subprocesses, emit/replay events, perform signature verification, resolve version ranges, access storage/network, refresh credentials, or render UI. Types shall not validate their own runtime values. `BoundedJsonConstraints` shall describe limits without enforcing them.
+The package shall not start runs, enforce valid run transitions, cancel subprocesses, emit/replay events, perform signature verification, resolve version ranges, access storage/network, refresh credentials, or render UI. Types shall not validate their own runtime values.
 
 `RunState` uses `cancelled`; `RunEndPayload.status` uses `canceled`. Consumers shall map those spellings explicitly when crossing the two shapes. Journal trust/provenance consistency remains a host responsibility. Resolved registry schemas reject verification identity metadata unless `verified` is explicitly true; cryptographic verification remains the backend's responsibility.
 

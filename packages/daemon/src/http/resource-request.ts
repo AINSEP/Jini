@@ -7,27 +7,10 @@
  * same "resolve the root, map a {@link WorkspaceRootDeniedError} to `NOT_FOUND`, rethrow anything
  * else" block; this file is that one copy. Not re-exported from the package barrel.
  */
+import { withoutUndefined } from '@jini-ai/core/records';
 import { createApiError } from '@jini-ai/protocol';
-import { err, ok, validationError, type Result } from '@jini-ai/core/contracts/server';
+import { err, ok, validationError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 import { resolveWorkspaceRoot, WorkspaceRootDeniedError, type WorkspaceRootResolver } from './workspace-root.js';
-
-/** A plain JSON object body (not `null`, not an array). */
-export function isRecord(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: Record<string, unknown> } {
-  const { value } = required;
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Defined-only view of `T`: every key optional, and present only when its value is not `undefined`. */
-export type DefinedFields<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
-
-/**
- * Copies `fields` without its `undefined`-valued keys, keeping key order — the
- * `...(x === undefined ? {} : { x })` spread pattern for many fields at once, so an absent
- * optional field is omitted from the result rather than carried as `undefined`.
- */
-export function withoutUndefined<T extends Record<string, unknown>>(fields: T): DefinedFields<T> {
-  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as DefinedFields<T>;
-}
 
 /** Reads an optional body field that, when present, must be a non-empty string; refuses with `<field> must be a non-empty string when provided`. */
 export function readOptionalNonEmptyString({ body, field }: { readonly body: Readonly<Record<string, unknown>>; readonly field: string }): Result<string | undefined> {
@@ -57,11 +40,17 @@ export async function resolveResourceRoot(
   { resolver }: { readonly resolver: WorkspaceRootResolver },
 ): Promise<Result<string>> {
   try {
-    return ok({ value: await resolveWorkspaceRoot({ request: { resourceRef, ...withoutUndefined({ detail }) } }, { resolver }) });
+    return ok({ value: await resolveWorkspaceRoot({ request: { resourceRef, ...withoutUndefined({ source: { detail } }) } }, { resolver }) });
   } catch (error) {
     if (error instanceof WorkspaceRootDeniedError) {
       return err({ error: createApiError({ code: 'NOT_FOUND', message: `resource "${resourceRef}" was not found` }) });
     }
     throw error;
   }
+}
+
+/** The raw id path value; whitespace is accepted to preserve the route contract. */
+export function parseIdParam({ params }: RouteInputContext, _optional: Record<string, never> = {}): Result<string> {
+  const id = params.id;
+  return typeof id === 'string' && id.length > 0 ? ok({ value: id }) : err({ error: validationError({ message: 'id must be a non-empty path parameter' }) });
 }

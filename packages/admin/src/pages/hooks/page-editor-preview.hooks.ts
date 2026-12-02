@@ -50,13 +50,6 @@ function schedulePendingHtmlPreviewSubmit(input: { active: boolean; form: HTMLFo
  */
 /** Where an old id/slug bookmark should land: the root page on its alias, any other page (except a
  *  real `home` page, which keeps its id) on its canonical slug. `null` when already canonical. */
-/** Whether the editor shows exactly the live page: published, nothing dirty, same template. */
-function isPublishedUnchanged({ status, contentDirty, templateChoice, savedTemplateChoice }: {
-  status: string; contentDirty: boolean; templateChoice: string | null; savedTemplateChoice: string | null;
-}): boolean {
-  return status === "published" && !contentDirty && templateChoice === savedTemplateChoice;
-}
-
 export function usePageEditorPreviewWorkspace(input: ReturnType<typeof usePageEditorHtmlWorkspace>, _optional = {}) {
   const { deps, html, view, previewExpanded, setPreviewExpanded, setDraftHtml, consumeJumpFormatting } = input;
   const { usePreviewPaneWidth } = deps.hooks;
@@ -99,7 +92,7 @@ export function usePageEditorPreviewWorkspace(input: ReturnType<typeof usePageEd
   // `PagePreview`'s frame element and its live-measured width — see `usePreviewPaneWidth`'s own doc
   // for why this is a callback ref keyed off the node (the late-mount bug it fixed was found here).
   const { frameRef, paneWidth } = usePreviewPaneWidth();
-  return { ...input, prevViewRef, togglePreviewExpanded, frameRef, paneWidth };
+  return { ...input, togglePreviewExpanded, frameRef, paneWidth };
 }
 
 export function usePageEditorPreview(input: ReturnType<typeof usePageEditorActions>, _optional = {}) {
@@ -144,11 +137,11 @@ export function usePageEditorPreview(input: ReturnType<typeof usePageEditorActio
   // previously inlined at the return statement) so `useExternalEntryRefresh`'s `isDirty` below reads
   // the SAME value `dirty` reports, rather than a second copy of this expression that could drift.
   const dirty = contentDirty || templateChoice !== savedTemplateChoice;
-  return { ...input, previewForm, previewFormRef, previewFormTarget, previewScrollYRef, onPreviewFrameLoad, contentDirty, dirty };
+  return { ...input, previewForm, previewFormRef, previewFormTarget, onPreviewFrameLoad, contentDirty, dirty };
 }
 
-export function usePageEditorPreviewSubmit(input: ReturnType<typeof usePageEditorRecovery>, _optional = {}) {
-  const { deps, page, title, slug, status, templateChoice, savedTemplateChoice, html, view, autosave, contentRevision, previewForm, contentDirty } = input;
+export function usePageEditorPreviewSubmit(input: ReturnType<typeof usePageEditorRecovery>, _optional = {}): void {
+  const { deps, page, title, slug, status, templateChoice, savedTemplateChoice, html, view, autosave, contentRevision, previewForm, contentDirty, dirty } = input;
   const { buildPageAutosaveDraft } = deps;
 
   // Standing-draft autosave scheduling — fires a debounced write whenever the working copy actually
@@ -162,22 +155,11 @@ export function usePageEditorPreviewSubmit(input: ReturnType<typeof usePageEdito
     autosave.scheduleAutosave(buildPageAutosaveDraft({ page, form: { title, slug, html } }));
   }, [page, contentDirty, title, slug, html, autosave.scheduleAutosave, buildPageAutosaveDraft]);
 
-  const previewMatchesLive = isPublishedUnchanged({ status, contentDirty, templateChoice, savedTemplateChoice });
-  // Pending-html preview's debounced auto-submit (2026-09-09) — see `PageEditorController
-  // .previewFormRef`'s own doc. `active` mirrors the negation of `PagePreview`'s own
-  // `canShowLiveSite` (see that function's doc): true whenever the operator isn't looking at the
-  // live site, regardless of
-  // `status` or `contentDirty` — a draft, or a published-but-dirty Page, both need their pending
-  // `html` POSTed into the preview iframe the same way. Computed inline here (not read off a
-  // `dirty`/`canShowLiveSite` controller field) because none exists — `PagePreview` recomputes the
-  // identical condition itself from `status`/`dirty`, the same duplication
-  // `use-post-editor.hooks.ts`'s own `canShowPendingContentPreview` already accepts between the hook
-  // and its view for the same reason (cheap, O(1), and keeps the controller's own field surface
-  // unchanged).
+  // Match the view's published-and-clean live preview; drafts and dirty pages submit pending HTML.
   useEffect(
     () =>
       schedulePendingHtmlPreviewSubmit({
-        active: view === "preview" && page !== null && !previewMatchesLive,
+        active: view === "preview" && page !== null && !(status === "published" && !dirty),
         form: previewForm,
         deps,
       }),
@@ -189,7 +171,6 @@ export function usePageEditorPreviewSubmit(input: ReturnType<typeof usePageEdito
     // some unrelated field also happened to change.
     // `previewForm` (2026-10-05): a newly mounted form + iframe pair is empty until submitted into,
     // so a remount alone must re-arm — see `PageEditorController.previewFormRef`'s own doc.
-    [view, page?.id, status, contentDirty, templateChoice, savedTemplateChoice, html, contentRevision, previewForm]
+    [view, page?.id, status, contentDirty, templateChoice, savedTemplateChoice, html, contentRevision, previewForm, dirty]
   );
-  return { ...input, previewMatchesLive };
 }

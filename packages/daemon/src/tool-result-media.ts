@@ -1,3 +1,5 @@
+import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import { batchOutcomeFor } from '@jini-ai/core';
 import type { ToolExecutionResult } from "./tool-executor-types.js";
 
@@ -29,34 +31,7 @@ import type { ToolExecutionResult } from "./tool-executor-types.js";
  * `serializeDelegatedToolOutput` already takes on a non-serializable output.
  */
 
-/** One MCP-style text content block. Part of the recognized envelope shape but never collected —
- *  see this module's doc for why `text` blocks stay out of `media`. Exported so a caller narrowing
- *  `ToolResultMediaBlock.type` has both arms of the union in scope. */
-export interface ToolResultTextBlock {
-  readonly type: 'text';
-  readonly text: string;
-}
-
-/** One MCP-style image content block — the one block type this slice proves end to end.
- *  `mimeType`/`data` mirror MCP's own `ImageContent` field names deliberately, so a block copied
- *  verbatim out of an MCP tool result already matches this shape with no field renaming. */
-export interface ToolResultImageBlock {
-  readonly type: 'image';
-  /** IANA media type, e.g. `"image/png"`. */
-  readonly mimeType: string;
-  /** Base64-encoded image bytes. */
-  readonly data: string;
-  /** Optional caption and alt text for a chat renderer. Not an MCP field; MCP clients ignore it. */
-  readonly title?: string;
-  /** Optional link the chat opens on click (e.g. the full-size file). The renderer still checks it. */
-  readonly href?: string;
-}
-
-/** A tool result content block `media` may carry. Modeled on MCP's own content-block vocabulary —
- *  see this module's doc for why that vocabulary is reused rather than a fourth one invented. */
-export type ToolResultMediaBlock = ToolResultTextBlock | ToolResultImageBlock;
-
-export interface ExtractResultMedia {
+interface ExtractResultMedia {
   /**
    * `output` with every recognized image block removed from its `content` array. Identical
    * reference to the input when nothing was extracted (not an envelope, no `content` array, or no
@@ -68,16 +43,12 @@ export interface ExtractResultMedia {
   readonly media: readonly ToolResultMediaBlock[];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Narrows one loosely-typed content-array entry to a well-formed {@link ToolResultImageBlock}, or
+/** Narrows one loosely-typed content-array entry to a well-formed image arm of {@link ToolResultMediaBlock}, or
  *  `undefined` for anything else (wrong `type`, or a `type: 'image'` block missing/mistyping
  *  `mimeType`/`data`). */
-function asImageBlock(block: unknown): ToolResultImageBlock | undefined {
-  if (!isRecord(block) || block['type'] !== 'image') return undefined;
-  const { mimeType, data, title, href } = block;
+function asImageBlock(block: { value: unknown }): Extract<ToolResultMediaBlock, { type: 'image' }> | undefined {
+  if (!isNonArrayRecord(block) || block.value['type'] !== 'image') return undefined;
+  const { mimeType, data, title, href } = block.value;
   if (typeof mimeType !== 'string' || typeof data !== 'string') return undefined;
   // Untrusted extras are kept only as strings, so a caption or link can never smuggle an object.
   return { type: 'image', mimeType, data, ...(typeof title === 'string' ? { title } : {}), ...(typeof href === 'string' ? { href } : {}) };
@@ -93,20 +64,21 @@ function asImageBlock(block: unknown): ToolResultImageBlock | undefined {
  * @complexity O(n) in the number of content blocks.
  */
 export function extractResultMedia({ output }: { readonly output: unknown }): ExtractResultMedia {
-  if (!isRecord(output)) return { remainder: output, media: [] };
-  const content = output['content'];
+  const candidate = { value: output };
+  if (!isNonArrayRecord(candidate)) return { remainder: output, media: [] };
+  const content = candidate.value['content'];
   if (!Array.isArray(content)) return { remainder: output, media: [] };
 
   const media: ToolResultMediaBlock[] = [];
   const kept: unknown[] = [];
   for (const entry of content) {
-    const image = asImageBlock(entry);
+    const image = asImageBlock({ value: entry });
     if (image) media.push(image);
     else kept.push(entry);
   }
 
   if (media.length === 0) return { remainder: output, media: [] };
-  return { remainder: { ...output, content: kept }, media };
+  return { remainder: { ...candidate.value, content: kept }, media };
 }
 
 /** Converts arbitrary registered-tool output into the string-bearing run protocol. */
@@ -122,9 +94,8 @@ export function serializeDelegatedToolOutput({ output }: { readonly output: unkn
 }
 
 /**
- * Maps a `ToolExecutionResult`'s status to the string a delegated-tool caller (this bridge, or
- * gap 3's stdin-tool-result injector in `agent-executor.ts`) reports back as the tool's visible
- * output/failure reason. Exported so both real callers share one mapping rather than drifting.
+ * Maps a `ToolExecutionResult`'s status to the visible output or failure reason returned
+ * by the delegated-tool bridge.
  */
 export function resultContent({ result }: { readonly result: ToolExecutionResult }): string {
   switch (result.status) {
@@ -150,7 +121,8 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
  * @complexity O(n) output bytes, with O(n) transient serialization space. */
 export function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): { content: string; isError?: true; media?: readonly ToolResultMediaBlock[] } {
   const { remainder, media } = extractResultMedia({ output: result.output });
-  const outputFlagsError = isRecord(result.output) && result.output.isError === true;
+  const output = { value: result.output };
+  const outputFlagsError = isNonArrayRecord(output) && output.value.isError === true;
   const isError = result.status !== 'completed'
     || (batchOutcomeFor({ output: result.output }) ?? 'completed') !== 'completed'
     || outputFlagsError;

@@ -1,10 +1,11 @@
+import { toMediaToolSummary } from "../tool-summary.js";
 import { captureMediaUploaded } from "../site/analytics.js";
 import { withChatPreview } from "../site/chat-preview.js";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { ImageCodecPort, MediaProvenance, MediaRecord, StagedMediaFile, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import type { ImportedMediaView, MediaImportRefusalPorts, MediaImportSourcePorts, MediaLocalImportStoragePorts, MediaToolStoragePorts, MediaToolUploadInput } from "@jini-ai/core/contracts/site/media-tool-ports";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/media-import";
-import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, type AgentToolDefinition, type AgentToolSideEffect, type ToolContributor, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
 // Leaf modules, not the media barrel (see media/site/blob-write-bindings.ts).
 import { sniffContentType } from "../content-type-sniffer.js";
 import { MediaValidationError } from "../types.js";
@@ -133,11 +134,7 @@ async function formatImportedMedia({ storage, media, workspaceId, contentType, b
   const urls = await storage.resolvePublicUrls({ assets: [media] }, {});
   return {
     media: {
-      id: media.id, slug: media.slug, title: media.title, alt: media.alt, caption: media.caption,
-      createdBy: media.createdBy ?? null,
-      credit: media.credit, sha256: media.source.sha256, status: media.status, version: media.version,
-      // Use saved metadata, preserving a deliberate clear and the absence of legacy provenance.
-      ...(media.description === undefined ? {} : { description: media.description }),
+      ...toMediaToolSummary({ record: media }),
       ...(media.source.provenance === undefined ? {} : { source: media.source.provenance }),
       publicUrl: urls.get(media.id) ?? null, sourceUrl,
     },

@@ -261,65 +261,61 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-message-error { color: var(--danger); font-size: 13px; }
 .jini-chat-pane .jini-message-pending { color: var(--jini-chat-muted); font-size: 13px; font-style: italic; }
-/*
- * Queue receipts stay in the transcript beside the messages they will follow. The explicit queued
- * label and the row's status/aria-label distinguish them from sent messages; the text retains the
- * transcript's bubble geometry and this theme's own tokens. Cancel sits on a separate line so it
- * remains secondary to the receipt rather than competing with the text.
- */
-.jini-chat-pane__queued {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+/* Local queue entries share the user bubble; their internal tag carries delivery state. */
+.jini-chat-pane .jini-message-user--queued {
   margin: 4px 0 0;
 }
-.jini-chat-pane__queued-text {
+.jini-chat-pane .jini-message-queue-tag {
+  display: block;
   width: fit-content;
-  max-width: 88%;
-  padding: 10px 13px;
-  color: var(--jini-chat-text);
-  background: var(--jini-chat-subtle);
-  border: 1px dashed var(--jini-chat-border);
-  border-radius: 12px 12px 3px 12px;
-  opacity: .68;
-  overflow-wrap: break-word;
+  margin-bottom: 6px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  opacity: .75;
 }
-.jini-chat-pane__queued-actions {
+.jini-chat-pane .jini-message-queue-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 2px;
+  margin-top: 4px;
 }
-/*
- * A plain-text cancel affordance below the pending bubble, not a primary action — without this
- * reset a host's own global 'button' styling (background, border, padding, border-radius, bold
- * text) paints it as a full pill-shaped button that visually competes with (and can overlap) the
- * transcript around it — the exact failure an operator hit live in one host. '.jini-chat-pane
- * button { font: inherit }' near the top of this file already resets font-family/line-height/etc
- * to this pane's own ambient values; font-size/font-weight are redeclared here (not just left at
- * that inherited ambient size) to size this specific control down to a caption scale, well under
- * the bubble's own 14px text.
- * NOTE: this comment avoids backtick quoting on purpose (see this file's own precedent further
- * down) — the whole stylesheet lives inside a JS template literal, so a literal backtick here
- * would terminate the string, not just this comment.
- */
-.jini-chat-pane__queued-cancel {
+/* Reset host button chrome while retaining visible keyboard focus and touch targets. */
+.jini-chat-pane .jini-message-queue-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 32px;
-  padding: 6px 12px;
+  min-width: 32px;
+  padding: 0;
   color: var(--jini-chat-muted);
   background: none;
   border: 0;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 20px;
+  line-height: 1;
   font-weight: 400;
   cursor: pointer;
 }
-@media (pointer: coarse) {
-  .jini-chat-pane__queued-cancel { min-height: 44px; min-width: 44px; }
+.jini-chat-pane .jini-message-queue-action--text {
+  padding: 6px 12px;
+  font-size: 13px;
 }
-.jini-chat-pane__queued-cancel:hover {
+@media (pointer: coarse) {
+  .jini-chat-pane .jini-message-queue-action { min-height: 44px; min-width: 44px; }
+}
+.jini-chat-pane .jini-message-queue-action:hover:not(:disabled) {
   color: var(--jini-chat-text-strong);
   background: var(--jini-chat-border);
 }
+.jini-chat-pane .jini-message-queue-action:focus-visible {
+  outline: 2px solid var(--jini-chat-accent);
+  outline-offset: 2px;
+}
+.jini-chat-pane .jini-message-queue-action:disabled { opacity: .45; cursor: default; }
 /*
  * Per-message action row (MessageRow.tsx's 'CopyMessageButton', Icon.tsx's 'copy' glyph): quiet,
  * icon-only, always present rather than a hover-only reveal, so keyboard and touch users get the
@@ -358,7 +354,8 @@ export const CHAT_PANE_STYLES = `
 /* Visually hidden but present in the DOM (never display:none) so the polite live region beside
    each copy button still gets announced — same clip-rect technique this package already uses for
    its other visually-hidden-but-functional controls. */
-.jini-chat-pane .jini-message-copy-status {
+.jini-chat-pane .jini-message-copy-status,
+.jini-chat-pane .jini-md-code-copy-status {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -759,7 +756,7 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-composer-attachment-picker { display: inline-flex; }
 /* Host controls slotted at the start of the footer row, right after the attach/discovery "+"
    trigger above -- see ComposerSlots.footerLeadingAccessory's own doc (slots.ts) for why this
-   exists as a third footer slot alongside footerAccessories/plusMenuItems. */
+   sits separately from the trailing footer accessories. */
 /* Basis 0, so a line break is decided on the slot's min-content, not its full width: a chip in it
    truncates before the trailing group wraps. It grows back to its content, never past it. */
 .jini-chat-pane .jini-composer-footer-leading {
@@ -1418,13 +1415,6 @@ export const CHAT_PANE_STYLES = `
   min-width: 0;
 }
 .jini-runtime-agent__copy strong { font-size: 13.5px; font-weight: 500; }
-.jini-runtime-agent__copy small {
-  overflow: hidden;
-  color: #8b857e;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* An agent's full-access note (FullAccessNoteTip): a danger-tinted warning icon whose InfoTip holds
    the text, in place of the paragraph that squeezed the composer row. 24px hit target; flex: none
    so it never shrinks or wraps the row. The popover is portalled out of .jini-chat-pane, hence the
@@ -1460,16 +1450,6 @@ export const CHAT_PANE_STYLES = `
   gap: 5px;
   color: var(--jini-chat-muted);
   font-size: 13px;
-}
-.jini-runtime-select select {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 40px;
-  padding: 7px 10px;
-  color: var(--jini-chat-text);
-  background: var(--jini-chat-panel);
-  border: 1px solid var(--jini-chat-border);
-  border-radius: 8px;
 }
 /*
  * The BYOK model, rendered as a value rather than a control — see RuntimeByokDetails for why it
@@ -1727,16 +1707,6 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-md-code-copy:hover { color: var(--jini-chat-muted); background: var(--jini-chat-border); }
 .jini-chat-pane .jini-md-code-copy:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
-/* Visually hidden but present in the DOM (never display:none) so this polite live region still
-   gets announced — same clip-rect technique 'jini-message-copy-status' above already uses. */
-.jini-chat-pane .jini-md-code-copy-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-}
 /* The small arrow after a link to the owner's own site/admin ('MarkdownLink.tsx'): the link text
    navigates this tab, the arrow opens a new one. Kept faint so it reads as an aside to the link, not
    a second link; 'currentColor' on the glyph follows it. */
@@ -1821,18 +1791,22 @@ export const CHAT_PANE_STYLES = `
   cursor: pointer;
 }
 .jini-md-table-expand:hover { color: var(--jini-chat-text-strong); }
-.jini-md-table-modal {
-  max-width: min(90vw, 900px);
-  max-height: 80vh;
-  overflow: auto;
-  padding: 20px;
+.jini-md-table-modal,
+.jini-attachment-preview-dialog {
   color: var(--jini-chat-text);
   background: var(--jini-chat-panel);
   border: 1px solid var(--jini-chat-border);
   border-radius: 12px;
   box-shadow: var(--jini-chat-popover-shadow, 0 18px 46px rgba(13, 12, 10, .15), 0 2px 8px rgba(13, 12, 10, .06));
 }
-.jini-md-table-modal::backdrop {
+.jini-md-table-modal {
+  max-width: min(90vw, 900px);
+  max-height: 80vh;
+  overflow: auto;
+  padding: 20px;
+}
+.jini-md-table-modal::backdrop,
+.jini-attachment-preview-dialog::backdrop {
   background: rgba(0, 0, 0, .4);
 }
 .jini-md-table-modal-close {
@@ -1871,14 +1845,6 @@ export const CHAT_PANE_STYLES = `
   width: min(90vw, 720px);
   max-height: 80vh;
   padding: 0;
-  color: var(--jini-chat-text);
-  background: var(--jini-chat-panel);
-  border: 1px solid var(--jini-chat-border);
-  border-radius: 12px;
-  box-shadow: var(--jini-chat-popover-shadow, 0 18px 46px rgba(13, 12, 10, .15), 0 2px 8px rgba(13, 12, 10, .06));
-}
-.jini-attachment-preview-dialog::backdrop {
-  background: rgba(0, 0, 0, .4);
 }
 .jini-attachment-preview-header {
   display: flex;

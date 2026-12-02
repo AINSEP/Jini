@@ -1,6 +1,6 @@
 /**
  * `@jini-ai/devops/dns` — the generic DNS kernel: RRset contract, pure planner + fingerprint,
- * NS delegation check, authoritative propagation verification, approval binding and the built-in
+ * NS delegation check, authoritative propagation verification and the built-in
  * `manual` provider. Applying changes (D4) and vendor providers live elsewhere.
  */
 export * from './contract.js';

@@ -1,8 +1,8 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { withCredentialStoreErrors, type CredentialRouteInput } from "../credential-routes-shared.js";
+import { credentialRouteInput, defaultCredentialRows, withCredentialStoreErrors, type CredentialRouteInput } from "../credential-routes-shared.js";
 import {
-  authorizePublishCredentials, parsePublishCredential, publishCredentialRows, PUBLISH_CREDENTIALS_BASE_PATH,
+  authorizePublishCredentials, PUBLISH_CREDENTIALS_BASE_PATH,
   type DescribePublishCredential, type PreparePublishCredentialInvalidation, type PublishCredentialBaseDeps,
 } from "./shared.js";
 
@@ -18,13 +18,13 @@ export interface PublishCredentialDeleteRouteDeps extends PublishCredentialBaseD
 export const publishCredentialDeleteRoute = defineJsonRoute<CredentialRouteInput, undefined, PublishCredentialDeleteRouteDeps, unknown>({
   method: "delete",
   path: `${PUBLISH_CREDENTIALS_BASE_PATH}/:id`,
-  parse: parsePublishCredential,
+  parse: credentialRouteInput,
   handle: async ({ input, deps, authorize }) => {
     await authorizePublishCredentials({ authorize });
     const target = { workspaceId: deps.workspaceId, id: input.id };
     // Idempotent: a missing row answers 204. A THROWN error (the repo itself unreachable) is a
     // different case and still needs an answer, not a silent no-op.
-    await withCredentialStoreErrors({ rows: publishCredentialRows({ deps }), run: async () => {
+    await withCredentialStoreErrors({ rows: defaultCredentialRows({ deps }), run: async () => {
       const invalidate = await deps.prepareInvalidation();
       const before = await deps.describeCredential(target);
       await deps.deleteCredential(target);

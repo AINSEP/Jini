@@ -82,7 +82,10 @@ function scanPriorRunTelemetry(
   return { highestInputTokens, largeToolResults };
 }
 
-function scopeHistoryToAgent(history: ChatMessage[], targetAgentId: string | undefined, isSameAgentFamily: (agentId: string, targetAgentId: string) => boolean): ChatMessage[] {
+function scopeHistoryToAgent(
+  { history, targetAgentId, isSameAgentFamily }: { history: ChatMessage[]; targetAgentId: string | undefined; isSameAgentFamily: (agentId: string, targetAgentId: string) => boolean },
+  _options = {},
+): ChatMessage[] {
   if (!targetAgentId) return history;
   for (let i = history.length - 1; i >= 0; i -= 1) {
     const message = history[i];
@@ -219,7 +222,7 @@ export function buildTranscript({ history }: { history: ChatMessage[] }, options
   const isSameAgentFamily = options.isSameAgentFamily ?? ((agentId: string, targetAgentId: string) => agentId === targetAgentId);
   const resolvePersistedArtifactFiles = options.resolvePersistedArtifactFiles ?? (() => [] as ReadonlyArray<PersistedArtifactFileRef>);
 
-  const scopedHistory = scopeHistoryToAgent(history, options.targetAgentId, isSameAgentFamily);
+  const scopedHistory = scopeHistoryToAgent({ history, targetAgentId: options.targetAgentId, isSameAgentFamily });
   const transcript = scopedHistory
     .map((m) => {
       const trimmed = redactUserMessage({ message: m }, options).message.content.trim();

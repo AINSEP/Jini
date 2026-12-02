@@ -60,17 +60,6 @@ export function readSiteKeySourceMaterial(
   return source.path !== undefined && fs.existsSync(source.path) ? { raw: fs.readFileSync(source.path, "utf8") } : undefined;
 }
 
-
-/** The first source in `sources` that has ANY material — present-but-invalid still counts and
- *  stops the scan (site-key plan §A.2: adopting silently past a broken source would still be
- *  wrong, the same reasoning `keyring.env.ts`'s own env-then-file resolution already follows). */
-export function findFirstPresentMaterial({ sources, env, readRawSiteKeyMaterial }: { sources: readonly SiteKeySource[]; env: Record<string, string | undefined>; readRawSiteKeyMaterial: (source: SiteKeySource, env: Record<string, string | undefined>) => string | undefined }, _optional = {}): string | undefined {
-  for (const source of sources) {
-    const raw = readRawSiteKeyMaterial(source, env);
-    if (raw !== undefined) return raw;
-  }
-  return undefined;
-}
 /** The first source in the list holding ANY material, with that material's verdict. */
 interface PresentSiteKey {
   readonly source: SiteKeySource;

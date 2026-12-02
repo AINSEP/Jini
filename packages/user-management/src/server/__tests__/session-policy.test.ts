@@ -1,12 +1,13 @@
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { expect, test } from "vitest";
-import { createSessionForPrincipal, login, validateSession, type AuthServiceDeps } from "../auth-service.js";
+import { createSessionForPrincipal, login, validateSession } from "../auth-service.js";
 import { defaultUserManagementMessages } from "../messages.js";
 import { createTransactionalInMemoryIdentityRepos } from "../repo.memory-transactions.js";
 import { InMemoryPrincipalRepo, InMemoryUserRepo, InMemorySessionRepo, InMemoryRoleRepo,
   InMemoryPolicyRepo, InMemoryPolicyPermissionRepo, InMemoryRolePolicyRepo,
   InMemoryPrincipalRoleRepo, InMemoryPrincipalPolicyRepo } from "../repo.memory.js";
-import { AuthInvalidCredentialsError } from "../../core/types.js";
+import { AuthInvalidCredentialsError } from "../../core/errors.js";
 
 const epochMs = Date.parse("2026-10-02T00:00:00.000Z");
 function fixture(): AuthServiceDeps {

@@ -70,7 +70,7 @@ function ConnectorDrawerHead({
   const statusTone = isAuthorizationPending ? 'pending' : connector.status;
   return (
     <header className="jini-ui-connector-drawer-head">
-      <ConnectorLogo connectorId={connector.id} connectorName={connector.name} logoUrl={connector.logoUrl} size="lg" />
+      <ConnectorLogo connectorId={connector.id} connectorName={connector.name} logoUrl={connector.logoUrl} />
       <div className="jini-ui-connector-drawer-titles">
         <div className="jini-ui-connector-drawer-eyebrow">
           <span>{categoryLabel}</span>

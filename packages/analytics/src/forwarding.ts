@@ -105,22 +105,6 @@ export function createAnalyticsForwarderRegistry(
   });
 }
 
-/**
- * Resolves the per-site `sink` setting to a registered forwarder. `"local"` (or empty) means the
- * built-in sink only. An unknown id fails toward NOT sending data and says why.
- * @complexity O(1).
- */
-export function selectAnalyticsForwarder(
-  required: { registry: ProviderRegistry<AnalyticsForwarderModule>; sinkId: string },
-  _optional: Record<string, never> = {},
-): { entry?: RegisteredProvider<AnalyticsForwarderModule>; warning?: string } {
-  const { registry, sinkId } = required;
-  if (sinkId === "" || sinkId === LOCAL_ANALYTICS_SINK_ID) return {};
-  const entry = registry.get({ id: sinkId });
-  if (entry) return { entry };
-  return { warning: `analytics sink '${sinkId}' is not installed; hits stay in the built-in sink only` };
-}
-
 /** One forwarder bound for a request, plus the id used in log-safe reports. */
 export interface BoundAnalyticsForwarder {
   readonly id: string;
@@ -281,4 +265,20 @@ export function cacheAnalyticsProviderLoad<T>(
     value.catch(() => { if (cached?.value === value) cached = undefined; });
     return value;
   };
+}
+
+/**
+ * Resolves the per-site `sink` setting to a registered forwarder. `"local"` (or empty) means the
+ * built-in sink only. An unknown id fails toward NOT sending data and says why.
+ * @complexity O(1).
+ */
+export function selectAnalyticsForwarder(
+  required: { registry: ProviderRegistry<AnalyticsForwarderModule>; sinkId: string },
+  _optional: Record<string, never> = {},
+): { entry?: RegisteredProvider<AnalyticsForwarderModule>; warning?: string } {
+  const { registry, sinkId } = required;
+  if (sinkId === "" || sinkId === LOCAL_ANALYTICS_SINK_ID) return {};
+  const entry = registry.get({ id: sinkId });
+  if (entry) return { entry };
+  return { warning: `analytics sink '${sinkId}' is not installed; hits stay in the built-in sink only` };
 }

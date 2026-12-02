@@ -79,3 +79,24 @@ it('loads each requested startup descriptor once from the same authenticated dae
   expect(await host.required.resolveBaseUrl()).toBe('http://daemon.invalid');
   expect(resolveBaseUrl).toHaveBeenCalledOnce();
 });
+
+it('startup discovery defaults to the host fetch when no fetch port is supplied', async () => {
+  const descriptor = { id: 'catalog.status', description: 'Status', readOnly: true, inputSchema: { type: 'object' } };
+  const fetchImpl = vi.fn<typeof fetch>(async (url, init) => {
+    if (String(url) !== 'http://daemon.invalid/api/tools/catalog.status' || init?.method !== 'GET') {
+      throw new Error('unexpected startup discovery request');
+    }
+    return Response.json(descriptor);
+  });
+  vi.stubGlobal('fetch', fetchImpl);
+  try {
+    const host = await assembleRunToolHost({ runId: 'run-default-fetch', resolveBaseUrl: () => 'http://daemon.invalid' },
+      { startupToolIds: ['catalog.status'], credential: 'callback-default' });
+    expect(host.options.delegatedTools?.initialTools).toEqual([descriptor]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe('http://daemon.invalid/api/tools/catalog.status');
+    expect(init?.method).toBe('GET');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer callback-default');
+  } finally { vi.unstubAllGlobals(); }
+});

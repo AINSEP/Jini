@@ -53,7 +53,7 @@ export type FileTreeKind = "theme-files" | "agent-skill" | "agent-plugin" | "sit
  *  site-root file name contains a `/`. `idSegmentCount` is how many further, tree-address-choosing
  *  segments follow (theme-files: tier + id; agent-skill: workspace + id; site-plugin: id + version).
  *  `allowedExtensions` is `null` for a code-class kind (§2: "Code-class kinds allow any extension"). */
-export interface FileTreeKindSpec {
+interface FileTreeKindSpec {
   readonly baseDir: string;
   readonly idSegmentCount: number;
   readonly allowedExtensions: readonly string[] | null;
@@ -216,7 +216,7 @@ const TEXT_LIKE_SCAN_EXTENSIONS: ReadonlySet<string> = new Set([
 
 /** @complexity O(1). */
 function extensionOf({ relPath }: { relPath: string }, _optional = {}): string {
-  const base = relPath.slice(relPath.lastIndexOf("/") + 1);
+  const base = baseNameOf({ relPath });
   const dot = base.lastIndexOf(".");
   return dot <= 0 ? "" : base.slice(dot + 1).toLowerCase();
 }
@@ -467,7 +467,7 @@ function treeFileReason({ file, spec, seenLowercase, scanTextForSecrets, maxFile
   // A walker skips OS junk before this runs (`isIgnoredTreeFileName`), so one reaching here came
   // from a sender that did not — on the destination, every listed file is written. Refused, never
   // filtered: filtering would let it skip every check below and still be staged.
-  if (isIgnoredTreeFileName({ name: file.path.slice(file.path.lastIndexOf("/") + 1) })) {
+  if (isIgnoredTreeFileName({ name: baseNameOf({ relPath: file.path }) })) {
     return `"${file.path}" is a system file that is never published`;
   }
 

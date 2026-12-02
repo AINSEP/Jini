@@ -1,5 +1,5 @@
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
-import type { ChatMessage } from "../messages.js";
+import { isTerminalRunStatus, type ChatMessage } from "../messages.js";
 import type { RunHandlers } from "../transport.js";
 import { translateRunFrame } from "../run-events/entry.js";
 import type { RunNotices } from "../run-events/entry.js";
@@ -13,8 +13,6 @@ export interface DurableSubscriptionPorts {
   readonly stream: (required: { runId: string; cursor: string; frame: (kind: string, data: string, cursor: string) => void; dropped: (reason?: string) => void }, optional: {}) => () => void;
   readonly schedule: (required: { work: () => void; delayMs: number }, optional: {}) => () => void;
 }
-
-type CheckpointHandlers = RunHandlers & { onCheckpoint?: (message: ChatMessage) => void };
 
 /** Mutable state of one followed run; every helper below reads and writes this one object. */
 interface FollowState {
@@ -35,7 +33,7 @@ interface FollowState {
 
 /** Injected collaborators of one followed run; never mutated. */
 interface FollowEnv {
-  readonly handlers: CheckpointHandlers;
+  readonly handlers: RunHandlers;
   readonly signal: AbortSignal | undefined;
   readonly binding: DurableRunBinding | undefined;
   readonly ports: DurableSubscriptionPorts;
@@ -64,9 +62,15 @@ function stopFollowing(ctx: FollowCtx) {
 
 function finish(ctx: FollowCtx, message: ChatMessage) {
   const { handlers } = ctx.env;
-  stopFollowing(ctx);
-  handlers.onCheckpoint?.(message);
-  if (message.runStatus === "failed" && !handlers.onCheckpoint) handlers.onError(new Error("The assistant could not finish this answer. Saved work is above."));
+  const status = message.runStatus;
+  // The durable row proves logical completion. Notify before any stream/process cleanup.
+  try {
+    handlers.onCheckpoint?.(message);
+    if (status === 'succeeded' || status === 'failed' || status === 'canceled') {
+      handlers.onTerminal?.({ status, runId: message.runId ?? ctx.s.runId, events: message.events ?? [] });
+    }
+  } finally { stopFollowing(ctx); }
+  if (status === 'failed' && !handlers.onCheckpoint) handlers.onError(new Error('The assistant could not finish this answer. Saved work is above.'));
   handlers.onDone(message.events ?? []);
 }
 
@@ -149,7 +153,7 @@ async function readSaved(ctx: FollowCtx) {
 function applySavedMessage(ctx: FollowCtx, message: ChatMessage) {
   const { s, env } = ctx;
   s.messageId = message.id;
-  if (["succeeded", "failed", "canceled"].includes(message.runStatus ?? "")) { finish(ctx, message); return; }
+  if (isTerminalRunStatus({ status: message.runStatus })) { finish(ctx, message); return; }
   env.handlers.onCheckpoint?.(message);
   if (message.runId && message.runId !== s.runId) {
     s.runId = message.runId;
@@ -165,21 +169,19 @@ function applySavedMessage(ctx: FollowCtx, message: ChatMessage) {
  * attempt after recovery; neither a browser 404 nor a closed stream may fail the logical run.
  * An explicit "gone" result ends observation and releases the caller's streaming state. */
 export function followDurableRun(
-  { runId: initialRunId, handlers, signal, binding, ports, notices, bindings }: { runId: string; handlers: CheckpointHandlers; signal?: AbortSignal; binding?: DurableRunBinding; ports: DurableSubscriptionPorts; notices: RunNotices; bindings: Map<string, DurableRunBinding> }, { report = createConsoleLogger({ prefix: '' }) }: { report?: Pick<Logger, "info"> } = {},
+  { runId: initialRunId, handlers, signal, binding, ports, notices, bindings }: { runId: string; handlers: RunHandlers; signal?: AbortSignal; binding?: DurableRunBinding; ports: DurableSubscriptionPorts; notices: RunNotices; bindings: Map<string, DurableRunBinding> }, { report = createConsoleLogger({ prefix: '' }) }: { report?: Pick<Logger, "info"> } = {},
 ): () => void {
   const s: FollowState = {
     streamEpoch: 0, runId: initialRunId, cursor: "", stopped: false, reading: false, recoveryPending: true,
     dropped: false, reconnectDelayMs: 0, stopStream: undefined, stopTimer: undefined, messageId: binding?.messageId,
-    abortListener: () => {},
+    abortListener: () => stopFollowing(ctx),
   };
   const ctx: FollowCtx = { s, env: { handlers, signal, binding, ports, notices, bindings, report } };
-  const stop = () => stopFollowing(ctx);
-  s.abortListener = stop;
   if (!signal?.aborted) {
-    signal?.addEventListener("abort", stop);
+    signal?.addEventListener("abort", s.abortListener);
     openStream(ctx);
     // Polling also covers an attempt that dies before a first frame/connection error arrives.
     s.stopTimer = ports.schedule({ work: () => void readSaved(ctx).catch(() => undefined), delayMs: 1_000 }, {});
   }
-  return stop;
+  return s.abortListener;
 }

@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import type { ToolCatalogEntry, ToolCatalogHit, ToolCatalogQuery } from "../ports.js";
-import {
-  createScopedToolCatalog,
-  type ScopedToolCatalogCache,
-  type ScopedToolCatalogResult,
-  type ToolCatalogScope,
-} from "../scoped-query.js";
+import { createScopedToolCatalog } from "../scoped-query.js";
+
+// Exercise the factory's structural contracts without reviving unused named type exports.
+type ScopedToolCatalogCache = NonNullable<NonNullable<Parameters<typeof createScopedToolCatalog>[1]>['cache']>;
+type ScopedToolCatalogResult = NonNullable<ReturnType<ScopedToolCatalogCache['get']>>;
+type ToolCatalogScope = Parameters<Parameters<typeof createScopedToolCatalog>[0]['entityTypesFor']>[0]['scope'];
 
 /**
  * @file `createScopedToolCatalog` — one shared, identity-neutral index served per principal: the

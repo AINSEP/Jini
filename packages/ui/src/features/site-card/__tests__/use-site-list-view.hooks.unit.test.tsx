@@ -8,6 +8,7 @@ import { useSiteListView } from "../use-site-list-view.hooks.js";
 const items: SiteListItem[] = [
   { id: "a", name: "a", createdAt: "2026-01-01T00:00:00.000Z" },
   { id: "b", name: "b", createdAt: "2026-01-02T00:00:00.000Z" },
+  { id: "running", name: "Running", createdAt: "2025-12-31T00:00:00.000Z", running: true },
 ];
 
 function setup(initial: Partial<SiteListPrefs> = {}) {
@@ -44,6 +45,18 @@ describe("useSiteListView", () => {
     expect(result.current.visible.map((item) => item.id)).toEqual(["a"]);
     act(() => result.current.toggleHidden("a"));
     expect(result.current.filter).toBe("pinned-recent");
-    expect(result.current.visible.map((item) => item.id)).toEqual(["b", "a"]);
+    expect(result.current.visible.map((item) => item.id)).toEqual(["b", "a", "running"]);
+  });
+
+  it("falls back for stale and running hidden IDs, then reopens Hidden when a site can be shown there", () => {
+    const { result } = setup({ hidden: ["running", "missing"] });
+    act(() => result.current.setFilter("hidden"));
+    expect(result.current.hiddenCount).toBe(0);
+    expect(result.current.filter).toBe("pinned-recent");
+    expect(result.current.visible.map((item) => item.id)).toContain("running");
+
+    act(() => result.current.toggleHidden("b"));
+    expect(result.current.filter).toBe("hidden");
+    expect(result.current.visible.map((item) => item.id)).toEqual(["b"]);
   });
 });

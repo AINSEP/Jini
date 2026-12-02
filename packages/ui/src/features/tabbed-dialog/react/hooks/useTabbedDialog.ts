@@ -49,7 +49,7 @@ export function useTabbedDialog<T extends TabbedDialogTabMeta>({
   onClose,
   defaultSidebarCollapsed = false,
   defaultFullscreen = false,
-}: UseTabbedDialogParams<T>): TabbedDialogController {
+}: UseTabbedDialogParams<T>, _optional: Record<string, never> = {}): TabbedDialogController {
   const [uncontrolledActiveTabId, setUncontrolledActiveTabId] = useState<string | null>(() =>
     resolveInitialActiveTabId({ tabs }, { initialTabId: initialActiveTabId }),
   );
@@ -85,13 +85,6 @@ export function useTabbedDialog<T extends TabbedDialogTabMeta>({
   // hook's own doc comment names for this exact hook.
   useDismissOnOutsideOrEscape({ onDismiss: () => onClose?.() }, { enabled: Boolean(onClose) });
 
-  return {
-    activeTabId,
-    setActiveTabId,
-    sidebarCollapsed,
-    toggleSidebarCollapsed,
-    fullscreen,
-    toggleFullscreen,
-    contentRef,
-  };
+  return { activeTabId, setActiveTabId, sidebarCollapsed, toggleSidebarCollapsed,
+    fullscreen, toggleFullscreen, contentRef };
 }

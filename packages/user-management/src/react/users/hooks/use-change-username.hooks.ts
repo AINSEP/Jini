@@ -1,6 +1,6 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useFetchMutation } from "../../kit.js";
-import type { AdminIdentityUser } from "../../models.js";
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import type { UsersPort } from "../../ports.js";
 import { describeApiError, KEYS } from "../rules.js";
 

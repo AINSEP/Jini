@@ -14,7 +14,7 @@ import type { ChatAttachment } from '../../core/index.js';
 import { looksLikeImageAttachment, useAttachmentPreviewModal, type AttachmentPreviewController } from './AttachmentPreviewModal.hooks.js';
 import type { AttachmentPreviewNavigation } from './AttachmentGallery.hooks.js';
 
-export interface AttachmentPreviewModalProps {
+interface AttachmentPreviewModalProps {
   attachment: ChatAttachment;
   onClose: () => void;
   /** Previous/next over the surrounding images; omitted for a lone attachment. */
@@ -23,7 +23,7 @@ export interface AttachmentPreviewModalProps {
 
 /** Hooks AttachmentPreviewModal calls; defaults to the real ones, a test hands in fakes. */
 export const defaultAttachmentPreviewModalHooks = { useT, useAttachmentPreviewModal };
-export type AttachmentPreviewModalHooks = typeof defaultAttachmentPreviewModalHooks;
+type AttachmentPreviewModalHooks = typeof defaultAttachmentPreviewModalHooks;
 
 export function AttachmentPreviewModal({ attachment, onClose, navigation, hooks = defaultAttachmentPreviewModalHooks }: AttachmentPreviewModalProps & { hooks?: AttachmentPreviewModalHooks | undefined }) {
   const t = hooks.useT();

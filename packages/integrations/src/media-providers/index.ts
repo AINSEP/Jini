@@ -9,15 +9,16 @@
  * deferred, and this package's not-yet-locked status.
  */
 export * from './types.js';
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/media-providers-catalog`; removed at the next major. */
-export type { MediaModel, MediaProvider } from '@jini-ai/core/contracts/site/media-providers-catalog';
 export * from './providers.js';
-export * from './capability-registry.js';
-export * from './seed.js';
-export * from './video-request.js';
-export * from './task-store.js';
-export * from './policy.js';
-export * from './staging.js';
-export * from './tokens.js';
+export { createInMemoryMediaTaskStore } from './task-store.js';
+export type { MediaTaskStatus, MediaTaskError, MediaTask, MediaTaskCreateInput, MediaTaskPatch, MediaTaskListOptions, MediaTaskStore } from './task-store.js';
 export * from './dispatch/index.js';
 export * from './sqlite-task-store.js';
+
+export * from './video-request.js';
+export * from './staging.js';
+
+export { createCapabilityRegistry, normalizeModelId } from './capability-registry.js';
+export { MEDIA_CAPABILITY_SEED } from './seed.js';
+export { createAllowlistMediaPolicy, DEFAULT_MEDIA_EXECUTION_POLICY } from './policy.js';
+export * from './tokens.js';

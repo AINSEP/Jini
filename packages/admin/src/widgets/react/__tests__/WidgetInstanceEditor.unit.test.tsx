@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen } from '../../../__tests__/fetch-query-support.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WidgetInstanceEditor, widgetInstanceGuard } from "./fixtures/pages.js";
+import { WidgetInstanceEditor, widgetEditorGate } from "./fixtures/pages.js";
 import type { WidgetInstanceEditorController } from "./fixtures/use-widget-instance-editor.js";
 import type { AdminWidget } from "./fixtures/api.js";
 
@@ -72,15 +72,7 @@ describe("a known widget type on /widgets/new", () => {
 });
 
 describe("WidgetConfigFields wiring (Batch D2 i18n — components/shared-components-i18n.ts)", () => {
-  it("threads a Spanish locale into the nested WidgetConfigFields via a SECOND t bound to shared-components-i18n, not this screen's own widgets-i18n t", () => {
-    // This screen's own `t` (from `use-widget-instance-editor.hooks.ts`) is bound to
-    // `widgets-i18n.ts`'s `WIDGETS_DICT` — a DIFFERENT dictionary from `WidgetConfigFields`'s own
-    // `shared-components-i18n.ts`. Left as an untranslated passthrough here on purpose: this test
-    // only needs to prove `locale` reaches `WidgetInstanceEditor.tsx`'s own `sharedT` (built off
-    // `shared-components-i18n.ts`'s real, exported `t`), not that every string on the page is
-    // Spanish. "Texto" below is that real dictionary's actual `es` value for `WidgetConfigFields`'s
-    // "Text" key (`SHARED_COMPONENTS_DICT.es.Text`) — not a fake stand-in string — so this fails if
-    // `WidgetInstanceEditor.tsx` ever stops building `sharedT` or passes the wrong `locale` into it.
+  it("binds the config slot to the host's Spanish translator independently of screen copy", () => {
     function useFakeEditor() {
       return {
         isNew: true,
@@ -99,11 +91,10 @@ describe("WidgetConfigFields wiring (Batch D2 i18n — components/shared-compone
         save: vi.fn(),
         confirmLeave: vi.fn(() => true),
         t: (key: string) => key,
-        locale: "es",
       };
     }
 
-    render(<WidgetInstanceEditor widgetId={null} widgetType="text" useWidgetInstanceEditorHook={useFakeEditor} />);
+    render(<WidgetInstanceEditor widgetId={null} widgetType="text" locale="es" useWidgetInstanceEditorHook={useFakeEditor} />);
 
     expect(screen.getByLabelText("Texto")).toBeInTheDocument();
     expect(screen.queryByLabelText("Text")).not.toBeInTheDocument();
@@ -111,7 +102,7 @@ describe("WidgetConfigFields wiring (Batch D2 i18n — components/shared-compone
 });
 
 function editorController(overrides: Partial<WidgetInstanceEditorController> = {}): WidgetInstanceEditorController {
-  return { isNew: true, widget: null, whereUsed: { count: 0, references: [] }, title: "", setTitle: vi.fn(), config: {}, setConfig: vi.fn(), message: null, error: null, fieldErrors: [], loading: false, saving: false, widgetType: "text", save: vi.fn(), confirmLeave: vi.fn(() => true), t: (key) => key, locale: "en", ...overrides };
+  return { isNew: true, widget: null, whereUsed: { count: 0, references: [] }, title: "", setTitle: vi.fn(), config: {}, setConfig: vi.fn(), message: null, error: null, fieldErrors: [], loading: false, saving: false, widgetType: "text", save: vi.fn(), confirmLeave: vi.fn(() => true), t: (key) => key, ...overrides };
 }
 
 describe("editor controls", () => {
@@ -156,9 +147,9 @@ const FAKE_WIDGET = {
   version: 1,
 } satisfies AdminWidget;
 
-describe("widgetInstanceGuard", () => {
+describe("widgetEditorGate", () => {
   it("returns fetch-error when loading a widget failed and none is already loaded", () => {
-    expect(widgetInstanceGuard({ error: "boom", isNew: false, widget: null, loading: false, widgetType: "text" })).toEqual({
+    expect(widgetEditorGate({ error: "boom", isNew: false, widget: null, loading: false, widgetType: "text" }).guard).toEqual({
       kind: "fetch-error",
       message: "boom",
     });
@@ -167,23 +158,23 @@ describe("widgetInstanceGuard", () => {
   it("does NOT return fetch-error once a widget is loaded, even if a stale error is still set", () => {
     // Mirrors the original inline guard's `!widget` condition: an error from a prior failed save
     // must not blank out an already-rendered editor.
-    expect(widgetInstanceGuard({ error: "stale save error", isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "text" })).toBeNull();
+    expect(widgetEditorGate({ error: "stale save error", isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "text" }).guard).toBeNull();
   });
 
   it("does NOT return fetch-error on the new-widget screen, even with an error set", () => {
-    expect(widgetInstanceGuard({ error: "save failed", isNew: true, widget: null, loading: false, widgetType: "text" })).toBeNull();
+    expect(widgetEditorGate({ error: "save failed", isNew: true, widget: null, loading: false, widgetType: "text" }).guard).toBeNull();
   });
 
   it("returns loading whenever loading is true, ahead of the no-type/unknown-type checks", () => {
-    expect(widgetInstanceGuard({ error: null, isNew: false, widget: null, loading: true, widgetType: null })).toEqual({ kind: "loading" });
+    expect(widgetEditorGate({ error: null, isNew: false, widget: null, loading: true, widgetType: null }).guard).toEqual({ kind: "loading" });
   });
 
   it("returns no-type when widgetType is null and not loading", () => {
-    expect(widgetInstanceGuard({ error: null, isNew: true, widget: null, loading: false, widgetType: null })).toEqual({ kind: "no-type" });
+    expect(widgetEditorGate({ error: null, isNew: true, widget: null, loading: false, widgetType: null }).guard).toEqual({ kind: "no-type" });
   });
 
   it("returns unknown-type for a garbage type on the NEW-widget screen only", () => {
-    expect(widgetInstanceGuard({ error: null, isNew: true, widget: null, loading: false, widgetType: "garbage-nonsense" })).toEqual({
+    expect(widgetEditorGate({ error: null, isNew: true, widget: null, loading: false, widgetType: "garbage-nonsense" }).guard).toEqual({
       kind: "unknown-type",
       widgetType: "garbage-nonsense",
     });
@@ -191,12 +182,12 @@ describe("widgetInstanceGuard", () => {
 
   it("does NOT check unknown-type for an already-loaded widget (server validated it at creation)", () => {
     expect(
-      widgetInstanceGuard({ error: null, isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "garbage-nonsense" }),
+      widgetEditorGate({ error: null, isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "garbage-nonsense" }).guard,
     ).toBeNull();
   });
 
   it("returns null (no guard) once everything is ready to render the full editor shell", () => {
-    expect(widgetInstanceGuard({ error: null, isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "text" })).toBeNull();
-    expect(widgetInstanceGuard({ error: null, isNew: true, widget: null, loading: false, widgetType: "text" })).toBeNull();
+    expect(widgetEditorGate({ error: null, isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "text" }).guard).toBeNull();
+    expect(widgetEditorGate({ error: null, isNew: true, widget: null, loading: false, widgetType: "text" }).guard).toBeNull();
   });
 });

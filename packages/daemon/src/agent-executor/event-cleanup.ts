@@ -1,9 +1,6 @@
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
-import type {
-  TerminateChildTreeDeps, AgentCleanupFailurePhase, AgentCleanupFailureContext,
-  ClassifyFailure, FailureClassificationContext,
-} from './contracts.js';
+import type { TerminateChildTreeDeps, AgentCleanupFailurePhase, AgentCleanupFailureContext, ClassifyFailure, FailureClassificationContext } from './contracts.js';
 
 /**
  * Enumerates `child`'s full descendant process tree and stops it (SIGTERM →
@@ -123,7 +120,7 @@ export function terminateChildTreeBestEffort(
     // its own `child.pid == null` guard has already passed, and a real ChildProcess's `pid` is
     // never unset after being assigned — so `child.pid` is provably a number here. The non-null
     // assertion documents that invariant instead of a `?? null` fallback that could never
-    // actually be exercised (same pattern as `pi-rpc/session.ts`'s `resolveSessionPathChangedSince`).
+    // actually be exercised once the collection length is known.
     onCleanupFailure({ runId, phase, pid: child.pid!, error });
     try {
       if (child.pid != null && !child.killed) child.kill('SIGKILL');

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError, OwnerRequiredError } from "../../../../core/types.js";
+import {
+  GrantExceedsIssuerError,
+  IdentityConflictError,
+  IdentityForbiddenError,
+  IdentityNotFoundError,
+  IdentityValidationError,
+  OwnerRequiredError,
+} from "../../../../core/errors.js";
 import {
   adminUserForPrincipal, hostRung, principalIdParam, rejectUserError, USER_CONFLICT_OWN_CODE, USER_FORBIDDEN, USER_GRANT_EXCEEDS_ISSUER, USER_NOT_FOUND,
   USER_NOT_FOUND_CODELESS, USER_OWNER_REQUIRED, USER_USERNAME_CONFLICT, USER_VALIDATION, userActorId,

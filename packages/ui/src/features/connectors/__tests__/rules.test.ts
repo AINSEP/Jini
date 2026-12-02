@@ -737,4 +737,3 @@ describe('connectorActionFlags', () => {
     expect([flags.isAuthorizationPending, flags.redirectUrl, flags.canDisconnect]).toEqual([false, undefined, true]);
   });
 });
-

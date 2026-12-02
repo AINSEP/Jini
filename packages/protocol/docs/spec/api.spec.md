@@ -88,8 +88,7 @@ interface EventLog {
 | Exports | Consumer contract |
 |---|---|
 | JSON values | Import `JsonPrimitive`/`JsonValue` from `@jini-ai/core/primitives`; protocol owns the recursive Zod schema, not these type exports |
-| `BoundedJsonConstraints` | maxDepth/maxObjectKeys/maxArrayLength/maxStringLength/maxSerializedBytes numeric policy; declarations only |
-| `OkResponse`, `IdResponse`, `EntityResponse`, `EntityListResponse`, `Nullable` | `{ok:true}`, `{id:string}`, keyed entity/list records, `T \| null` |
+| `OkResponse` | `{ok:true}` |
 | `RunState`, `RunStatus`, `RunCancelRequest` | State tuple member; status has id/state and optional label/detail/startedAt/updatedAt/endedAt; cancellation is runId/reason? |
 | `RunEvent`, `RunEventName`, `RunEventPayload`, `RunProtocolEvent` | Envelope `{runId,eventId,opaqueCursor,protocolVersion:1,ts,kind,payload,durability}`; kind is start/agent/stdout/stderr/error/end; utility types select kind and payload |
 | `RunStartPayload`, `RunChunkPayload`, `RunEndPayload` | `{runId,contextRef,agentId?,idempotencyKey?}`, `{chunk}`, `{code:number\|null,signal?,status?,resumable?,sessionRef?}`; end status uses `canceled`, whereas RunState uses `cancelled` |
@@ -99,7 +98,7 @@ interface EventLog {
 | `AgentDefinition` | id/name/available, optional version/models/reasoningOptions/diagnostics/installUrl/docsUrl/supportsCustomModel |
 | `AgentFixIntent` | openDocs/openInstall/rescan/setEnv(envKey)/clearEnv(envKey)/launchOAuth(agentId) |
 | `AgentDiagnosticReason`, `AgentDiagnosticSeverity`, `AgentDiagnostic` | Reason: not-on-path/not-executable/shim-broken/configured-bin-invalid/auth-missing/auth-unknown; severity error/warning/info; reason/severity/message and optional detail/searchedDirs/fixActions |
-| Error types | `GenericErrorCode`, `ApiErrorCode`, `ApiError`, `ApiErrorResponse`, `ApiValidationIssue`, `ApiValidationErrorDetails`, `LegacyErrorResponse`, `CompatibleErrorResponse`, `RunErrorPayload`; [errors.spec.md](errors.spec.md) |
+| Error types | `GenericErrorCode`, `ApiErrorCode`, `ApiError`, `ApiErrorResponse`, `RunErrorPayload`; [errors.spec.md](errors.spec.md) |
 
 Event payloads with `unknown` fields (tool input, media, surface payload/value, a2ui message, mcp-ui resource) require host-side structural validation. The package implements no renderer or delivery transport.
 

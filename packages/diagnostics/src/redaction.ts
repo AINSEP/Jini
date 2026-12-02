@@ -74,7 +74,7 @@ export function redactText({ text }: { text: string }, opts: RedactionOptions = 
   let out = text.replace(HTTP_AUTH_SCHEME_RE, (_match, scheme) => `${scheme} ${REDACTED}`);
   out = out.replace(URL_QUERY_SECRET_RE, (_match, sep, name, eq) => `${sep}${name}${eq}${REDACTED}`);
   out = out.replace(BARE_SECRET_RE, (_match, lead, name, sep) => `${lead}${name}${sep}${REDACTED}`);
-  // Bundle redaction shares only the credential catalog; diagnostic IDs and paths must remain
+  // Text redaction shares only the credential catalog; diagnostic IDs and paths must remain
   // readable, so the kernel's general-purpose redaction policy is deliberately not invoked.
   for (const { pattern } of SECRET_SHAPE_PATTERNS) out = replaceAll({ text: out, pattern });
   for (const { regex } of opts.extraPatterns ?? []) out = replaceAll({ text: out, pattern: regex });

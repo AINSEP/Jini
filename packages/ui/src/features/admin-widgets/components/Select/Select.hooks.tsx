@@ -5,8 +5,7 @@
  * React hook ordering. Extracting the live DOM key handling from pure highlight decisions
  * reduces the review burden without changing focus or event-order contracts.
  */
-import { useSelectPopover, useSelectPopoverPosition, repositionSelectPopover, openSelectOnKey, applySelectNavigationKey } from '../../../../react/components/select-popover.js';
-export { focusableInDomOrder, resolveTabTarget } from '../../../../react/components/select-popover.js';
+import { useSelectPopover, useSelectPopoverPosition, openSelectOnKey, applySelectNavigationKey } from '../../../../react/components/select-popover.js';
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 // Below eight options, a search field adds clutter to a list that is already easy to scan.
@@ -48,7 +47,7 @@ export interface PanelPosition {
  * without coupling to their layout. maxHeight uses actual remaining space, not the estimate,
  * so the panel scroll area clips options before the viewport edge does.
  */
-export function computePosition({ trigger }: { trigger: HTMLElement }): PanelPosition {
+export function computePosition({ trigger }: { trigger: HTMLElement }, _optional: Record<string, never> = {}): PanelPosition {
   const rect = trigger.getBoundingClientRect();
   const gap = 4;
   const viewportHeight = window.innerHeight;
@@ -79,7 +78,7 @@ export function scrollPaneTop({ trigger }: { trigger: HTMLElement }, _optional: 
   return 0;
 }
 
-export function buildOptionId({ listboxId, index }: { listboxId: string; index: number }): string {
+export function buildOptionId({ listboxId, index }: { listboxId: string; index: number }, _optional: Record<string, never> = {}): string {
   return `${listboxId}-option-${index}`;
 }
 
@@ -113,11 +112,6 @@ export function usePanelPosition({
   return useSelectPopoverPosition({ open, triggerRef, panelRef, measurePosition: computePosition }, {
     focusInitial: ({ panel }) => (showSearch ? searchInputRef.current : panel)?.focus(), onOutOfView,
   });
-}
-
-/** Compatibility geometry seam; lifecycle decisions are owned by the shared popover. */
-export function repositionOrClose({ trigger, onOutOfView, setPosition }: { trigger: HTMLElement; onOutOfView: () => void; setPosition: (position: PanelPosition) => void }, _optional: Record<string, never> = {}) {
-  repositionSelectPopover({ trigger, measurePosition: computePosition, setPosition }, { onOutOfView });
 }
 
 // A search can remove the previously highlighted option; re-anchor to the first match
@@ -166,12 +160,12 @@ function useScrollHighlightedIntoView({
   }, [open, highlightedIndex]);
 }
 
-export function edgeHighlightIndex({ filteredLength, edge }: { filteredLength: number; edge: "first" | "last" }): number {
+export function edgeHighlightIndex({ filteredLength, edge }: { filteredLength: number; edge: "first" | "last" }, _optional: Record<string, never> = {}): number {
   if (filteredLength === 0) return -1;
   return edge === "first" ? 0 : filteredLength - 1;
 }
 
-export function highlightedOptionOrNull({ filtered, highlightedIndex }: { filtered: SelectOption[]; highlightedIndex: number }): SelectOption | null {
+export function highlightedOptionOrNull({ filtered, highlightedIndex }: { filtered: SelectOption[]; highlightedIndex: number }, _optional: Record<string, never> = {}): SelectOption | null {
   return highlightedIndex >= 0 ? (filtered[highlightedIndex] ?? null) : null;
 }
 
@@ -180,7 +174,7 @@ export function applyHighlightKey({ key, filtered, highlightedIndex, actions }: 
     moveHighlight: (delta: 1 | -1) => void;
     setHighlightedIndex: (index: number) => void;
     selectOption: (option: SelectOption) => void;
-  } }
+  } }, _optional: Record<string, never> = {}
 ): boolean {
   return applySelectNavigationKey({ key, actions: {
     preventDefault: actions.preventDefault, move: actions.moveHighlight,

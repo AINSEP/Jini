@@ -88,8 +88,7 @@ export function createPgFixture(
    */
   function recreateDatabase(required: { database: string }, _optional: Record<string, never> = {}): void {
     const { database } = required;
-    const drop = psql({ database: ADMIN_DATABASE, sql: `DROP DATABASE IF EXISTS ${database};` });
-    if (!drop.ok) throw new Error(`failed to drop fixture database "${database}": ${drop.stderr}`);
+    dropDatabase({ database });
     const create = psql({ database: ADMIN_DATABASE, sql: `CREATE DATABASE ${database};` });
     if (!create.ok) throw new Error(`failed to create fixture database "${database}": ${create.stderr}`);
   }

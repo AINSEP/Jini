@@ -1,5 +1,5 @@
 import type { ProviderToolDescriptor } from './tool-turn-types.js';
-function inputSchemaOf(descriptor: ProviderToolDescriptor): Record<string, unknown> {
+function inputSchemaOf({ descriptor }: { descriptor: ProviderToolDescriptor }): Record<string, unknown> {
   return descriptor.inputSchema && typeof descriptor.inputSchema === "object"
     ? (descriptor.inputSchema as Record<string, unknown>)
     : { type: "object", additionalProperties: false, required: [], properties: {} };
@@ -75,9 +75,6 @@ function enforceGoogleSchemaShape(node: Record<string, unknown>): Record<string,
   }
   return node;
 }
-function isGoogleIgnoredSchemaKey(key: string): boolean {
-  return key === "$defs" || key === "$ref" || key === "oneOf";
-}
 function isGoogleTypeArrayKey(key: string, value: unknown): boolean {
   return key === "type" && Array.isArray(value);
 }
@@ -93,46 +90,40 @@ function isGooglePropertiesKey(key: string, value: unknown): boolean {
 function isGoogleSchemaPositionKey(key: string): boolean {
   return key === "items" || key === "anyOf";
 }
-function applyGoogleSchemaTypeArray(result: Record<string, unknown>, value: readonly unknown[]): GoogleSchemaEntryEffect {
-  const collapsed = collapseGoogleTypeArray(value);
-  result.type = collapsed.type;
-  return collapsed.nullable ? { inferredNullable: true } : {};
-}
 function sanitizeGoogleSchemaValuePositionValue(value: unknown, defs: Readonly<Record<string, unknown>>, remainingRefDepth: number): unknown {
   return Array.isArray(value)
     ? value.map((member) => sanitizeGoogleSubschema(member, defs, remainingRefDepth))
     : sanitizeGoogleSubschema(value, defs, remainingRefDepth);
 }
-interface GoogleSchemaEntryEffect {
-  readonly constValue?: unknown;
-  readonly hasConst?: boolean;
-  readonly inferredNullable?: boolean;
-}
-function applyGoogleSchemaEntry(result: Record<string, unknown>, key: string, value: unknown, localDefs: Readonly<Record<string, unknown>>, remainingRefDepth: number): GoogleSchemaEntryEffect {
-  if (isGoogleIgnoredSchemaKey(key))
-    return {};
+function applyGoogleSchemaEntry({ build, key, value, localDefs, remainingRefDepth }: { build: GoogleSchemaBuildResult; key: string; value: unknown; localDefs: Readonly<Record<string, unknown>>; remainingRefDepth: number }, _options = {}): void {
+  const { result } = build;
   if (key === "const") {
     result.enum = [value];
-    return { hasConst: true, constValue: value };
+    build.hasConst = true;
+    build.constValue = value;
+    return;
   }
-  if (isGoogleTypeArrayKey(key, value))
-    return applyGoogleSchemaTypeArray(result, value as readonly unknown[]);
+  if (isGoogleTypeArrayKey(key, value)) {
+    const collapsed = collapseGoogleTypeArray(value as readonly unknown[]);
+    result.type = collapsed.type;
+    if (collapsed.nullable) build.inferredNullable = true;
+    return;
+  }
   if (isGoogleNullableEnumKey(key, value)) {
     applyGoogleSchemaEnum(result, value as readonly unknown[]);
-    return {};
+    return;
   }
   if (!GOOGLE_SUPPORTED_SCHEMA_KEYS.has(key))
-    return {};
+    return;
   if (isGooglePropertiesKey(key, value)) {
     result.properties = Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([name, propSchema]) => [name, sanitizeGoogleSubschema(propSchema, localDefs, remainingRefDepth)]));
-    return {};
+    return;
   }
   if (isGoogleSchemaPositionKey(key)) {
     result[key] = sanitizeGoogleSchemaValuePositionValue(value, localDefs, remainingRefDepth);
-    return {};
+    return;
   }
   result[key] = sanitizeGoogleSchemaValue(value, localDefs, remainingRefDepth);
-  return {};
 }
 function mergeGoogleOneOf(schema: Record<string, unknown>, result: Record<string, unknown>, defs: Readonly<Record<string, unknown>>, remainingRefDepth: number): unknown[] | undefined {
   if (!Array.isArray(schema.oneOf))
@@ -142,28 +133,20 @@ function mergeGoogleOneOf(schema: Record<string, unknown>, result: Record<string
 }
 interface GoogleSchemaBuildResult {
   readonly result: Record<string, unknown>;
-  readonly hasConst: boolean;
-  readonly constValue: unknown;
-  readonly inferredNullable: boolean;
+  hasConst: boolean;
+  constValue: unknown;
+  inferredNullable: boolean;
 }
-function buildGoogleSchemaResult(schema: Record<string, unknown>, localDefs: Readonly<Record<string, unknown>>, remainingRefDepth: number): GoogleSchemaBuildResult {
-  const result: Record<string, unknown> = {};
-  let constValue: unknown;
-  let hasConst = false;
-  let inferredNullable = false;
+function buildGoogleSchemaResult({ schema, localDefs, remainingRefDepth }: { schema: Record<string, unknown>; localDefs: Readonly<Record<string, unknown>>; remainingRefDepth: number }, _options = {}): GoogleSchemaBuildResult {
+  // One local accumulator preserves entry order without allocating an effect for every key.
+  const build: GoogleSchemaBuildResult = { result: {}, hasConst: false, constValue: undefined, inferredNullable: false };
   for (const [key, value] of Object.entries(schema)) {
-    const effect = applyGoogleSchemaEntry(result, key, value, localDefs, remainingRefDepth);
-    if (effect.hasConst) {
-      hasConst = true;
-      constValue = effect.constValue;
-    }
-    if (effect.inferredNullable)
-      inferredNullable = true;
+    applyGoogleSchemaEntry({ build, key, value, localDefs, remainingRefDepth });
   }
-  const mergedOneOf = mergeGoogleOneOf(schema, result, localDefs, remainingRefDepth);
+  const mergedOneOf = mergeGoogleOneOf(schema, build.result, localDefs, remainingRefDepth);
   if (mergedOneOf)
-    result.anyOf = mergedOneOf;
-  return { result, hasConst, constValue, inferredNullable };
+    build.result.anyOf = mergedOneOf;
+  return build;
 }
 function sanitizeGoogleSchemaValueRef(ref: string, localDefs: Readonly<Record<string, unknown>>, remainingRefDepth: number): unknown {
   const resolved = resolveGoogleRef(ref, localDefs);
@@ -204,7 +187,7 @@ function sanitizeGoogleSchemaValue(schema: unknown, defs: Readonly<Record<string
   const localDefs = isRecord(schema.$defs) ? { ...defs, ...schema.$defs } : defs;
   if (typeof schema.$ref === "string")
     return sanitizeGoogleSchemaValueRef(schema.$ref, localDefs, remainingRefDepth);
-  const { result, hasConst, constValue, inferredNullable } = buildGoogleSchemaResult(schema, localDefs, remainingRefDepth);
+  const { result, hasConst, constValue, inferredNullable } = buildGoogleSchemaResult({ schema, localDefs, remainingRefDepth });
   if (inferredNullable)
     result.nullable = true;
   applyGoogleConstTypeInference(result, hasConst, constValue);
@@ -216,9 +199,7 @@ function sanitizeGoogleSubschema(value: unknown, defs: Readonly<Record<string, u
   const sanitized = sanitizeGoogleSchemaValue(value, defs, depth);
   return isRecord(sanitized) ? enforceGoogleSchemaShape(sanitized) : sanitized;
 }
-function googleParametersOfValue(descriptor: ProviderToolDescriptor, maxRefDepth: number = MAX_GOOGLE_REF_DEPTH): Record<string, unknown> {
-  return enforceGoogleSchemaShape(sanitizeGoogleSchemaValue(inputSchemaOf(descriptor), {}, maxRefDepth) as Record<string, unknown>);
-}
+
 function isGoogleNumericEnumSchema(schema: Record<string, unknown>): boolean {
   return (schema.type === "integer" || schema.type === "number") && hasGoogleNumericEnumValues(schema);
 }
@@ -253,15 +234,6 @@ function coerceAtGooglePath(node: unknown, segments: readonly string[]): unknown
   const coerced = coerceAtGooglePath(child, rest);
   return coerced === child ? node : { ...node, [head]: coerced };
 }
-function coerceNumericEnumStringsToNumbersValue(input: unknown, paths: readonly string[]): unknown {
-  if (paths.length === 0 || !isRecord(input))
-    return input;
-  let result: unknown = input;
-  for (const path of paths) {
-    result = coerceAtGooglePath(result, path.split("."));
-  }
-  return result;
-}
 
 /** Converts JSON Schema into Gemini's restricted schema dialect. Unsupported constraints are guidance only; hosts must still validate tool input. Reference expansion defaults to four hops. Time and space are proportional to the expanded schema tree; this bound limits reference hops, not ordinary object nesting. */
 export function sanitizeGoogleSchema({ schema }: { schema: unknown }, { defs = {}, maxRefDepth = MAX_GOOGLE_REF_DEPTH }: { defs?: Readonly<Record<string, unknown>>; maxRefDepth?: number } = {}): unknown {
@@ -269,7 +241,7 @@ export function sanitizeGoogleSchema({ schema }: { schema: unknown }, { defs = {
 }
 /** Produces the schema actually placed on a Gemini function declaration, including required node types and array items. */
 export function googleParametersOf({ descriptor }: { descriptor: ProviderToolDescriptor }, { maxRefDepth = MAX_GOOGLE_REF_DEPTH }: { maxRefDepth?: number } = {}): Record<string, unknown> {
-  return googleParametersOfValue(descriptor, maxRefDepth);
+  return enforceGoogleSchemaShape(sanitizeGoogleSchemaValue(inputSchemaOf({ descriptor }), {}, maxRefDepth) as Record<string, unknown>);
 }
 /** Finds numeric enum fields through object properties. Array, union and reference traversal are outside this conversion's current scope. */
 export function findNumericEnumPaths({ schema }: { schema: unknown }, { prefix = [] }: { prefix?: readonly string[] } = {}): string[] {
@@ -277,5 +249,11 @@ export function findNumericEnumPaths({ schema }: { schema: unknown }, { prefix =
 }
 /** Reverses Gemini's numeric enum stringification without mutating the incoming tool argument. Paths use dot-separated property names. */
 export function coerceNumericEnumStringsToNumbers({ input, paths }: { input: unknown; paths: readonly string[] }, _optional: Record<string, never> = {}): unknown {
-  return coerceNumericEnumStringsToNumbersValue(input, paths);
+  if (paths.length === 0 || !isRecord(input))
+    return input;
+  let result: unknown = input;
+  for (const path of paths) {
+    result = coerceAtGooglePath(result, path.split("."));
+  }
+  return result;
 }

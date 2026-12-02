@@ -1,8 +1,17 @@
 import type { UUID } from "@jini-ai/core/primitives";
 import type { MediaRecord } from "../media/types.js";
 import type { TransformDefinitionRecord, TransformParams } from "../media/transform-types.js";
-import { mimeForTransformFormat, type TransformFormat } from "../core/transform-format.js";
+import { EXT_BY_TRANSFORM_FORMAT, mimeForTransformFormat } from "../core/transform-format.js";
 import type { SeoMediaPort, SeoFeaturedImagePort } from "./ports.js";
+// Read injected versions without loading the media registry, locks or validators.
+async function getLatestTransformDefinition({ deps, input }: {
+  deps: { transformRepo: SeoMediaPort["transformDefinitionRepo"] };
+  input: { workspaceId: UUID; name: string };
+}): Promise<TransformDefinitionRecord | null> {
+  const versions = await deps.transformRepo.listByName(input);
+  return versions.length === 0 ? null : versions.reduce((a, b) => b.version > a.version ? b : a);
+}
+import { isAbsoluteUrl } from "./url-kind.js";
 
 /**
  * @file `resolveSeoImageRef` (ADR-PIPE-008 Decision §6, C-013, EC-07;
@@ -21,30 +30,9 @@ import type { SeoMediaPort, SeoFeaturedImagePort } from "./ports.js";
  * `isLatestTransformVersion`) always allows anonymous lazy generation for a
  * not-yet-generated rendition of the latest registered version — the same
  * "latest" this function selects — so every URL this function emits is
- * guaranteed servable on first fetch. `assetRenditionRepo` stays on
- * {@link ResolveSeoImageRefDeps} unused by this function today (kept for
- * shape stability / potential future consumers, e.g. an admin preview that
- * wants to know whether a rendition already exists) rather than removed as
- * part of this change.
+ * guaranteed servable on first fetch. Rendition storage stays a host concern;
+ * {@link SeoMediaPort} binds the existing featured-image and transform reads.
  */
-
-// The host featured-image port replaces the historical helper/repo bindings described above.
-// The unused assetRenditionRepo is no longer required: resolution still checks no rendition row.
-const ABSOLUTE_URL_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
-
-function isAbsoluteUrl(value: string): boolean {
-  return ABSOLUTE_URL_PATTERN.test(value) || value.startsWith("//");
-}
-
-/** Cosmetic only (never participates in the rendition lookup itself). */
-const EXT_BY_TRANSFORM_FORMAT: Record<TransformFormat, string> = {
-  jpeg: "jpg",
-  png: "png",
-  webp: "webp",
-  gif: "gif",
-};
-
-export type ResolveSeoImageRefDeps = SeoMediaPort;
 
 export interface ResolveSeoImageRefInput {
   workspaceId: UUID;
@@ -64,55 +52,19 @@ function parseMediaRefParts(ref: string): { idOrSlug: string; transformName: str
  *  {@link findMediaByIdOrSlug}) slug, or `null` when it does not exist or is trashed (EC-07
  *  fail-soft miss). Readable-slugs S4: a stored `<slug>:transform` ref must resolve exactly like a
  *  `<uuid>:transform` one always has. */
-async function resolveVisibleAsset(deps: ResolveSeoImageRefDeps, workspaceId: UUID, idOrSlug: string): Promise<MediaRecord | null> {
+async function resolveVisibleAsset({ deps, workspaceId, idOrSlug }: { deps: SeoMediaPort; workspaceId: UUID; idOrSlug: string }): Promise<MediaRecord | null> {
   const asset = await deps.featuredImage.findMediaByIdOrSlug({ workspaceId, idOrSlug });
   if (!asset || asset.status === "trashed") return null;
   return asset;
 }
 
-/** The highest-`version` registered definition for `transformName`, or `null` when none is registered. */
-async function resolveLatestTransformVersion(
-  deps: ResolveSeoImageRefDeps,
-  workspaceId: UUID,
-  transformName: string
-): Promise<TransformDefinitionRecord | null> {
-  const versions = await deps.transformDefinitionRepo.listByName({ workspaceId, name: transformName });
-  if (versions.length === 0) return null;
-  return versions.reduce((a, b) => (b.version > a.version ? b : a));
-}
-
 /** The `/m/{key}/{transformName}.v{version}/image.{ext}` URL contract, keyed by the
  *  asset's current slug when it has a valid one (readable-slugs S4), otherwise its id. */
-function buildSeoImageUrl(deps: ResolveSeoImageRefDeps, asset: MediaRecord, transformName: string, latest: TransformDefinitionRecord): string {
+function buildSeoImageUrl({ deps, asset, transformName, latest }: { deps: SeoMediaPort; asset: MediaRecord; transformName: string; latest: TransformDefinitionRecord }): string {
   // No fallback for an unknown format: `params.format` is a `TransformFormat`, and the transform
   // registry (`assertValidTransformParams`, the only insert path) refuses any other value.
   const ext = EXT_BY_TRANSFORM_FORMAT[latest.params.format];
   return deps.featuredImage.mediaPublicPath({ key: deps.featuredImage.mediaUrlKey({ asset }), sha256: asset.source.sha256, variant: { kind: "transform", name: transformName, version: latest.version, ext } });
-}
-
-/**
- * Resolves an `ogImage`/`twitterImage` field to a URL, or `undefined` on any
- * miss. Returns `ref` unchanged when it is already an absolute URL; otherwise
- * returns the site-relative `/m/{key}/...` URL contract, keyed by the asset's current
- * slug when it has a valid one (readable-slugs S4), otherwise its id —
- * NOT necessarily absolute (this function has no origin to join, by design;
- * `seo.ts`'s `resolveShareImages` is the one caller and absolutizes the
- * result via `toAbsoluteUrl`, since `og:image`/`twitter:image` must be
- * absolute for crawlers, same as `og:url`).
- *
- * Does not check whether a rendition row already exists (AMENDED 2026-09-05
- * — see this file's header doc for the safety argument): the emitted URL
- * always targets the latest registered transform version, which the public
- * `/m/` route always lazily generates on first anonymous fetch.
- *
- * @complexity O(1) — bounded repo lookups (one asset read, one transform-
- * version listing).
- */
-export async function resolveSeoImageRef(
-  required: { deps: ResolveSeoImageRefDeps; input: ResolveSeoImageRefInput },
-  _optional: Record<string, never> = {}
-): Promise<string | undefined> {
-  return (await resolveSeoImageDetails(required))?.url;
 }
 
 /** Metadata belongs to the selected transform, never the asset's editable display-size fields. */
@@ -134,35 +86,35 @@ export interface SeoImageDetails {
  * @complexity O(v) in registered transform versions; up to three bounded repository reads.
  */
 export async function resolveSeoImageDetails(
-  required: { deps: ResolveSeoImageRefDeps; input: ResolveSeoImageRefInput },
+  required: { deps: SeoMediaPort; input: ResolveSeoImageRefInput },
   optional: { transformName?: string | undefined } = {},
 ): Promise<SeoImageDetails | undefined> {
   const { deps, input } = required;
   const ref = input.ref?.trim();
   if (!ref) return undefined;
   const provenance = optional.transformName === undefined ? {} : { ref };
-  if (isAbsoluteUrl(ref)) return { url: ref, ...provenance };
+  if (isAbsoluteUrl({ value: ref })) return { url: ref, ...provenance };
   const parts = parseMediaRefParts(ref);
   if (!parts) return undefined;
-  const asset = await resolveVisibleAsset(deps, input.workspaceId, parts.idOrSlug);
+  const asset = await resolveVisibleAsset({ deps, workspaceId: input.workspaceId, idOrSlug: parts.idOrSlug });
   if (!asset) return undefined;
   const selected = await selectTransform({ deps, workspaceId: input.workspaceId, preferred: optional.transformName ?? parts.transformName, own: parts.transformName });
   if (!selected) return undefined;
-  return { url: buildSeoImageUrl(deps, asset, selected.transformName, selected.latest), ...provenance, ...transformOutputMetadata({ params: selected.latest.params }) };
+  return { url: buildSeoImageUrl({ deps, asset, transformName: selected.transformName, latest: selected.latest }), ...provenance, ...transformOutputMetadata({ params: selected.latest.params }) };
 }
 
 /** The latest definition of `preferred`, else of the ref's `own` transform, with the name chosen.
  * @complexity O(v) in registered versions; at most two repository reads. */
 async function selectTransform(required: {
-  deps: ResolveSeoImageRefDeps; workspaceId: UUID; preferred: string; own: string;
+  deps: SeoMediaPort; workspaceId: UUID; preferred: string; own: string;
 }): Promise<{ transformName: string; latest: TransformDefinitionRecord } | null> {
   const { deps, workspaceId, preferred, own } = required;
-  const latest = await resolveLatestTransformVersion(deps, workspaceId, preferred);
+  const latest = await getLatestTransformDefinition({ deps: { transformRepo: deps.transformDefinitionRepo }, input: { workspaceId, name: preferred } });
   if (latest) return { transformName: preferred, latest };
   // Share-transform registration may still be in flight at boot. Keep the persisted reference
   // servable through its own transform rather than dropping the image from both social cards.
   if (preferred === own) return null;
-  const ownLatest = await resolveLatestTransformVersion(deps, workspaceId, own);
+  const ownLatest = await getLatestTransformDefinition({ deps: { transformRepo: deps.transformDefinitionRepo }, input: { workspaceId, name: own } });
   return ownLatest ? { transformName: own, latest: ownLatest } : null;
 }
 
@@ -183,7 +135,7 @@ function transformOutputMetadata(required: { params: TransformParams }): Pick<Se
  * The check itself is the post featured image's ({@link resolveFeaturedImageRef}), run on the
  * ref's `{idOrSlug}` half — one content-type rule for every "this must be an image" media field.
  * Only a KNOWN non-image is refused. A missing or trashed asset is accepted, as before: the head
- * render already drops such a ref fail-soft (EC-07, {@link resolveSeoImageRef}), and refusing it
+ * render already drops such a ref fail-soft (EC-07, {@link resolveSeoImageDetails}), and refusing it
  * here would be a new rule this fix was not asked for. An absolute URL, a non-ref string and
  * `null`/`undefined` (clear/omitted) are accepted untouched.
  *
@@ -196,10 +148,35 @@ export async function seoImageRefRefusal(required: {
   const { deps, input } = required;
   if (typeof input.ref !== "string") return null;
   const ref = input.ref.trim();
-  if (!ref || isAbsoluteUrl(ref)) return null;
+  if (!ref || isAbsoluteUrl({ value: ref })) return null;
   const parts = parseMediaRefParts(ref);
   if (!parts) return null;
   const resolution = await deps.featuredImage.resolveFeaturedImageRef({ workspaceId: input.workspaceId, ref: parts.idOrSlug });
   if (resolution.ok || resolution.reason !== "not-image") return null;
   return `${input.field}: media asset '${parts.idOrSlug}' is ${resolution.contentType}, not an image. A social share image must be an image.`;
+}
+
+/**
+ * Resolves an `ogImage`/`twitterImage` field to a URL, or `undefined` on any
+ * miss. Returns `ref` unchanged when it is already an absolute URL; otherwise
+ * returns the site-relative `/m/{key}/...` URL contract, keyed by the asset's current
+ * slug when it has a valid one (readable-slugs S4), otherwise its id —
+ * NOT necessarily absolute (this function has no origin to join, by design;
+ * `seo.ts`'s `resolveShareImages` is the one caller and absolutizes the
+ * result via `toAbsoluteUrl`, since `og:image`/`twitter:image` must be
+ * absolute for crawlers, same as `og:url`).
+ *
+ * Does not check whether a rendition row already exists (AMENDED 2026-09-05
+ * — see this file's header doc for the safety argument): the emitted URL
+ * always targets the latest registered transform version, which the public
+ * `/m/` route always lazily generates on first anonymous fetch.
+ *
+ * @complexity O(1) — bounded repo lookups (one asset read, one transform-
+ * version listing).
+ */
+export async function resolveSeoImageRef(
+  required: { deps: SeoMediaPort; input: ResolveSeoImageRefInput },
+  _optional: Record<string, never> = {}
+): Promise<string | undefined> {
+  return (await resolveSeoImageDetails(required))?.url;
 }

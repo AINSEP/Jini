@@ -196,6 +196,32 @@ const Bubble = ({
   );
 };
 
+const SceneHeader = ({chatSpec, theme, headerOpacity}: {chatSpec: ChatSpec; theme: (typeof CONTAINER_THEME)[Container]; headerOpacity: number}) => (
+  <>
+    <div
+      style={{
+        height: 132,
+        background: theme.headerBg,
+        borderBottom: "1px solid rgba(0,0,0,0.06)",
+        display: "flex",
+        alignItems: "flex-end",
+        padding: "0 22px 14px",
+        opacity: headerOpacity,
+        flexShrink: 0,
+      }}
+    >
+      <div style={{fontSize: 40, color: "#1F1F1F", fontWeight: 300, width: 32}}>‹</div>
+      <div style={{flex: 1, textAlign: "center", fontSize: 28, fontWeight: 700, color: "#1F1F1F"}}>{chatSpec.title}</div>
+      <div style={{fontSize: 36, color: "#1F1F1F", letterSpacing: 3, width: 32, textAlign: "right"}}>···</div>
+    </div>
+    {chatSpec.sceneConfig.showTimestamp ? (
+      <div style={{textAlign: "center", marginTop: 18, marginBottom: 20, color: theme.subtitle, fontSize: 22, fontWeight: 500, opacity: headerOpacity}}>
+        {chatSpec.timestamp}
+      </div>
+    ) : null}
+  </>
+);
+
 export const BubbleScene = ({chatSpec, useCurrentFrameHook = useCurrentFrame, useVideoConfigHook = useVideoConfig}: {chatSpec: ChatSpec} & BubbleHooks) => {
   const frame = useCurrentFrameHook();
   const theme = CONTAINER_THEME[chatSpec.sceneConfig.container];
@@ -206,29 +232,7 @@ export const BubbleScene = ({chatSpec, useCurrentFrameHook = useCurrentFrame, us
   const inner = (
     <>
       {showContainer ? (
-        <>
-          <div
-            style={{
-              height: 132,
-              background: theme.headerBg,
-              borderBottom: "1px solid rgba(0,0,0,0.06)",
-              display: "flex",
-              alignItems: "flex-end",
-              padding: "0 22px 14px",
-              opacity: headerOpacity,
-              flexShrink: 0,
-            }}
-          >
-            <div style={{fontSize: 40, color: "#1F1F1F", fontWeight: 300, width: 32}}>‹</div>
-            <div style={{flex: 1, textAlign: "center", fontSize: 28, fontWeight: 700, color: "#1F1F1F"}}>{chatSpec.title}</div>
-            <div style={{fontSize: 36, color: "#1F1F1F", letterSpacing: 3, width: 32, textAlign: "right"}}>···</div>
-          </div>
-          {chatSpec.sceneConfig.showTimestamp ? (
-            <div style={{textAlign: "center", marginTop: 18, marginBottom: 20, color: theme.subtitle, fontSize: 22, fontWeight: 500, opacity: headerOpacity}}>
-              {chatSpec.timestamp}
-            </div>
-          ) : null}
-        </>
+        <SceneHeader chatSpec={chatSpec} theme={theme} headerOpacity={headerOpacity} />
       ) : null}
       <div style={{padding: showContainer ? "0 22px" : "180px 92px", flex: 1, width: "100%"}}>
         {chatSpec.messages.map((message) => {
@@ -241,32 +245,16 @@ export const BubbleScene = ({chatSpec, useCurrentFrameHook = useCurrentFrame, us
       </div>
     </>
   );
-  if (!showContainer) {
-    return (
-      <div
-        style={{
-          width: 1080,
-          height: 1920,
-          display: "flex",
-          flexDirection: "column",
-          background: "transparent",
-        }}
-      >
-        {inner}
-      </div>
-    );
-  }
   return (
     <div
-      style={{
-        width: "100%",
-        height: "100%",
-        background: theme.screenBg,
-        display: "flex",
-        flexDirection: "column",
-        fontFamily: FONT_FAMILY,
-        overflow: "hidden",
-      }}
+      style={showContainer ? {
+          width: "100%", height: "100%", background: theme.screenBg,
+          display: "flex", flexDirection: "column",
+          fontFamily: FONT_FAMILY, overflow: "hidden",
+        } : {
+          width: 1080, height: 1920, display: "flex", flexDirection: "column",
+          background: "transparent",
+        }}
     >
       {inner}
     </div>

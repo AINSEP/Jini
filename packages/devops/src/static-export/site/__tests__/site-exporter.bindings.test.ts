@@ -8,6 +8,14 @@ const runner = vi.hoisted(() => ({ run: vi.fn(async (_args: ExportSiteArgs, _opt
 })) }));
 vi.mock("../../entry.js", () => ({ exportSite: runner.run }));
 
+// The runner contract accepts an array or a deferred function since restore job-17; the site
+// exporter must pass the deferred form (declarations are read after the app opens), so these
+// tests fail loudly on the array form instead of silently accepting it.
+async function deferredAssetUrls(args: ExportSiteArgs): Promise<readonly string[]> {
+  if (typeof args.assetUrls !== "function") throw new Error("Expected the site exporter to pass asset URLs as a deferred function.");
+  return args.assetUrls();
+}
+
 test("only the active theme's single-slash root-relative scripts are selected", () => {
   const themes = [{ manifest: { id: "active", scripts: [
     { src: "/theme-assets/active.js" }, { src: "//external.example/script.js" },
@@ -61,4 +69,77 @@ test("an explicit theme suppresses previews and is passed only to the fresh app"
   await exportHostSite({ routeDeps, outputDir: "/unused-export", themeId: "selected", includeThemePreviews: true });
   expect(buildPreviewExportManifest.mock.calls.at(-1)?.[1]).toEqual({ includeThemePreviews: false });
   expect(routeDeps.createSiteApp).toHaveBeenCalledWith({ themeId: "selected" });
+});
+
+test("an explicit theme is resolved by the manifest builder and the fresh app serves that theme", async () => {
+  const { routeDeps, buildPreviewExportManifest } = fixture();
+  const resolved: string[] = [];
+  buildPreviewExportManifest.mockImplementation(async ({ routeDeps: manifestDeps }) => {
+    const id = await manifestDeps.resolveActiveThemeId!();
+    resolved.push(id);
+    return { manifest: { routes: [], skipped: [], activeTheme: { id } }, themeCount: 1 };
+  });
+  const createSiteApp = vi.fn<ExportSiteRouteDeps["createSiteApp"]>(options => (_request, response) => {
+    response.writeHead(200, { "content-type": "text/plain" });
+    response.end(`theme:${options?.themeId}`);
+  });
+  await exportHostSite({ routeDeps: { ...routeDeps, createSiteApp }, outputDir: "/unused-export", themeId: "selected" });
+  expect(resolved).toEqual(["selected"]);
+  expect(createSiteApp.mock.calls).toEqual([[{ themeId: "selected" }]]);
+  const [args] = runner.run.mock.calls.at(-1)!;
+  const session = await args.app.open({});
+  try {
+    const response = await globalThis.fetch(session.baseUrl, { signal: AbortSignal.timeout(2000) });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("theme:selected");
+    expect(createSiteApp.mock.calls).toEqual([[{ themeId: "selected" }]]);
+  } finally { await session.close({}); }
+});
+
+test.each([
+  ["https://destination.example:8443", "https://destination.example:8443", "/"],
+  ["https://destination.example:8443/copy", "https://destination.example:8443", "/copy"],
+])("destination %s preserves its port and owns the output prefix", async (publicUrl, publicOrigin, basePath) => {
+  const { routeDeps } = fixture();
+  const exportHtml = vi.fn<ExportSiteRouteDeps["exportHtml"]>(({ html }) => html);
+  const withoutNativeFormTools: ExportSiteRouteDeps["withoutNativeFormTools"] = ({ html }) => html;
+  const result = await exportHostSite({ routeDeps: { ...routeDeps, exportHtml, withoutNativeFormTools, publicPageSecurityHeaders: () => ({}) },
+    outputDir: "/unused-export", publicUrl,
+  });
+  const [args, options] = runner.run.mock.calls.at(-1)!;
+  args.security.transformHtml({ html: "<html><head></head><body>copy</body></html>" });
+  expect(result.publicOrigin).toBe(publicOrigin);
+  expect(options).toEqual({ basePath });
+  expect(exportHtml.mock.calls).toEqual([[{ html: "<html><head></head><body>copy</body></html>",
+    publicOrigin: publicUrl, stripNativeFormTools: withoutNativeFormTools,
+  }]]);
+});
+
+test.each([false, true])("clean=%s and missing consent assets preserve the explicit export options", async clean => {
+  const { routeDeps } = fixture();
+  const { cookieConsent: _consent, ...withoutConsent } = routeDeps;
+  await exportHostSite({ routeDeps: withoutConsent, outputDir: "/unused-export", clean });
+  const [args, options] = runner.run.mock.calls.at(-1)!;
+  expect(options).toEqual({ clean });
+  expect(await deferredAssetUrls(args)).toEqual(["/theme-assets/active.js"]);
+});
+
+test("a consent provider without an exportAssets hook still exports the declared theme assets", async () => {
+  const { routeDeps } = fixture();
+  const { exportAssets: _assets, ...cookieConsent } = routeDeps.cookieConsent!;
+  await exportHostSite({ routeDeps: { ...routeDeps, cookieConsent }, outputDir: "/unused-export" });
+  const [args] = runner.run.mock.calls.at(-1)!;
+  expect(await deferredAssetUrls(args)).toEqual(["/theme-assets/active.js"]);
+});
+
+test("404 policy accepts only 4xx statuses and describes rejected probes and thrown values exactly", async () => {
+  const { routeDeps } = fixture();
+  await exportHostSite({ routeDeps, outputDir: "/unused-export" });
+  const [args] = runner.run.mock.calls.at(-1)!;
+  expect(args.errorPage.outputFile).toBe("404.html");
+  expect([399, 400, 404, 499, 500].map(status => args.errorPage.acceptStatus({ status }))).toEqual([false, true, true, true, false]);
+  expect(args.errorPage.rejectionReason!({ status: 503 })).toBe("expected a 4xx response for the 404 probe, got 503");
+  expect(args.describeError({ error: new Error("renderer offline") })).toBe("renderer offline");
+  expect(args.describeError({ error: "connection reset" })).toBe("connection reset");
+  expect(args.describeError({ error: null })).toBe("null");
 });

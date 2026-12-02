@@ -38,7 +38,7 @@ async function storedFiles(directory = root): Promise<{ path: string; bytes: Buf
 /** The uploaded files only: the store keeps a small JSON description beside each one. */
 const uploadsOnDisk = async (): Promise<Buffer[]> => (await storedFiles()).filter((file) => !file.path.endsWith('.json')).map((file) => file.bytes);
 
-function upload({ name = 'file.bin', batch = 'batch-upload-1', body = ALL_BYTES, contentType = 'application/octet-stream', origin }: { name?: string; batch?: string; body?: Uint8Array | string; contentType?: string; origin?: string } = {}): Promise<Response> {
+function upload({ name = 'file.bin', batch = 'batch-upload-1', body = ALL_BYTES, contentType = 'application/octet-stream', origin }: { name?: string; batch?: string; body?: Uint8Array<ArrayBuffer> | string; contentType?: string; origin?: string } = {}): Promise<Response> {
   return harness.fetch(new Request(`http://harness.invalid/api/attachments?${new URLSearchParams({ batch, name }).toString()}`, {
     method: 'POST',
     headers: { 'content-type': contentType, ...(origin ? { origin } : {}) },

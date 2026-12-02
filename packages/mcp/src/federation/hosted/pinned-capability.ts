@@ -25,8 +25,6 @@ export interface PinnedCapabilityRuntime {
   readonly handoffToken: string | undefined;
   /** True once this process was handed a capability or the authority to receive one. */
   readonly owned: boolean;
-  /** The names this runtime deleted from the `env` object it was given, so a host can assert on them. */
-  readonly scrubbed: readonly string[];
   /** Answers only for the exact pinned endpoint; anything else gets no token. */
   readonly bearerToken: McpBearerTokenSupplier;
   /** The pinned endpoint URL, or `null` while none is pinned. Never the token and never the pin itself. */
@@ -56,11 +54,10 @@ function detached({ value }: { value: unknown }, _optional: Record<string, never
   return Object.freeze({ url, token });
 }
 
-/** Deletes the three contract keys from `env`, valid or not, and reports which ones were present. */
-function scrub({ env, names }: Pick<PinnedCapabilityRequired, "env" | "names">, _optional: Record<string, never> = {}): readonly string[] {
+/** Deletes the three contract keys from `env`, valid or not. */
+function scrub({ env, names }: Pick<PinnedCapabilityRequired, "env" | "names">, _optional: Record<string, never> = {}): void {
   const present = [names.url, names.token, names.handoff].filter(key => key in env);
   for (const key of present) delete env[key];
-  return Object.freeze(present);
 }
 
 /** Capture and scrub the spawn contract before any child can inherit it. An initial bind failure
@@ -78,11 +75,10 @@ export function createPinnedCapabilityRuntime(
   let capability: PinnedCapability | undefined = isCapability(candidate) ? candidate : undefined;
   const suppliedHandoff = env[names.handoff];
   const handoffToken = suppliedHandoff && HANDOFF_PATTERN.test(suppliedHandoff) ? suppliedHandoff : undefined;
-  const scrubbed = scrub({ env, names });
+  scrub({ env, names });
   return {
     handoffToken,
     owned: capability !== undefined || handoffToken !== undefined,
-    scrubbed,
     bearerToken: ({ url }) => (capability && url === capability.url ? capability.token : undefined),
     endpointUrl: (_required, _optional = {}) => capability?.url ?? null,
     accept(input, _optional = {}) {

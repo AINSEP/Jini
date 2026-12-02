@@ -237,3 +237,14 @@ it('requires a declared origin for remote scripts but not for contained package 
     ok: false, errors: ['exports.sign-in: scripts must be contained .js paths or https URLs on externalHosts.script'],
   });
 });
+
+it.each(['https://[', 'https://user@assets.vendor.test/loader.js', 'https://:password@assets.vendor.test/loader.js'])
+('refuses malformed or credential-bearing remote script %s', script => {
+  expect(parse({ ...definition, scripts: [script], externalHosts: { script: ['https://assets.vendor.test'] } }))
+    .toEqual({ ok: false, errors: ['exports.sign-in: scripts must be contained .js paths or https URLs on externalHosts.script'] });
+});
+
+it.each([null, false, {}, { type: 'object' }, { properties: [] }])('refuses URL props without a declared property map %j', props => {
+  expect(parse({ ...definition, props, urlProps: ['url'], externalHosts: { frame: ['https://book.vendor.test'] } }))
+    .toEqual({ ok: false, errors: ['exports.sign-in: urlProps must name declared props and needs externalHosts.frame'] });
+});

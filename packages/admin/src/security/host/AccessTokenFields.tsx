@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
 import type { AdminPublishTargetField } from "../../deployment/api/deployment-api.types.js";
@@ -42,12 +43,16 @@ export function TokenInputFields({ bindings,
   const extraFields = extraFieldsAroundToken({ info });
   return (
     <div className="access-tokens-row-fields">
-      <TokenNameField idPrefix={idPrefix} name={name} onNameChange={onNameChange} translate={translate} />
+      <TokenTextField id={`${idPrefix}-name`} label={translate("Name")} value={name} onChange={onNameChange}
+        hint={translate("A short label so you can tell this token apart from others for the same provider.")}
+        handle={`${idPrefix}-name`} handleLabel="This token's display name" />
       <ExtraFieldInputs bindings={bindings} fields={extraFields.before} idPrefix={idPrefix} values={values} onFieldChange={onFieldChange} t={translate} />
       <TokenSecretField bindings={bindings} idPrefix={idPrefix} info={info} token={token} onTokenChange={onTokenChange} connected={connected} translate={translate} />
       <ExtraFieldInputs bindings={bindings} fields={extraFields.after} idPrefix={idPrefix} values={values} onFieldChange={onFieldChange} t={translate} />
       {needsUsername ? (
-        <TokenUsernameField idPrefix={idPrefix} username={username} onUsernameChange={onUsernameChange} translate={translate} />
+        <TokenTextField id={`${idPrefix}-username`} label={translate("Username")} value={username} onChange={onUsernameChange}
+          hint={translate("Optional — only needed if this provider authenticates a token against a username.")}
+          handle={`${idPrefix}-username`} handleLabel="The username this token authenticates against, when this provider needs one" />
       ) : null}
     </div>
   );
@@ -102,6 +107,7 @@ function ExtraFieldInput({ bindings,
 }) {
   const { fieldHelpText } = bindings.deps;
   const { SecretInput } = bindings.kit;
+  const helpText = fieldHelpText({ field });
 
   return (
     <div className="field">
@@ -118,7 +124,7 @@ function ExtraFieldInput({ bindings,
         onChange={(e) => onChange(e.target.value)}
         {...agentHandle({ handle: id }, { role: "field", label: `This provider's ${field.label}` })}
       />
-      {fieldHelpText({ field }) ? <p className="field-hint">{fieldHelpText({ field })}</p> : null}
+      {helpText ? <p className="field-hint">{helpText}</p> : null}
     </div>
   );
 }
@@ -141,21 +147,19 @@ export function WorksForField({ bindings, value = [], options = [], onChange, t 
   </div>;
 }
 
-function TokenNameField({ idPrefix, name, onNameChange, translate }: Pick<Parameters<typeof TokenInputFields>[0], "idPrefix" | "name" | "onNameChange"> & { translate: Translate }, _optional: Record<string, never> = {}) {
+/** The name and username inputs shared by catalog forms and the custom-provider dialog.
+ * Callers retain their own label, hint, required marker and agent identity. */
+export function TokenTextField({ id, label, value, onChange, hint, handle, handleLabel }: {
+  id: string; label: ReactNode; value: string; onChange: (value: string) => void;
+  hint: string; handle: string; handleLabel: string;
+}, _optional: Record<string, never> = {}): ReactNode {
   return (
-<div className="field">
-        <label className="field-label" htmlFor={`${idPrefix}-name`}>
-          {translate("Name")}
-        </label>
-        <input
-          id={`${idPrefix}-name`}
-          type="text"
-          value={name}
-          onChange={(e) => onNameChange(e.target.value)}
-          {...agentHandle({ handle: `${idPrefix}-name` }, { role: "field", label: "This token's display name" })}
-        />
-        <p className="field-hint">{translate("A short label so you can tell this token apart from others for the same provider.")}</p>
-      </div>
+    <div className="field">
+      <label className="field-label" htmlFor={id}>{label}</label>
+      <input id={id} type="text" value={value} onChange={e => onChange(e.target.value)}
+        {...agentHandle({ handle }, { role: "field", label: handleLabel })} />
+      <p className="field-hint">{hint}</p>
+    </div>
   );
 }
 
@@ -222,23 +226,5 @@ function TokenScopeGuidance({ bindings, idPrefix, info, translate }: Pick<Parame
               ) : null}
             </p>
           </details>
-  );
-}
-
-function TokenUsernameField({ idPrefix, username, onUsernameChange, translate }: Pick<Parameters<typeof TokenInputFields>[0], "idPrefix" | "username" | "onUsernameChange"> & { translate: Translate }, _optional: Record<string, never> = {}) {
-  return (
-<div className="field">
-          <label className="field-label" htmlFor={`${idPrefix}-username`}>
-            {translate("Username")}
-          </label>
-          <input
-            id={`${idPrefix}-username`}
-            type="text"
-            value={username}
-            onChange={(e) => onUsernameChange(e.target.value)}
-            {...agentHandle({ handle: `${idPrefix}-username` }, { role: "field", label: "The username this token authenticates against, when this provider needs one" })}
-          />
-          <p className="field-hint">{translate("Optional — only needed if this provider authenticates a token against a username.")}</p>
-        </div>
   );
 }

@@ -73,4 +73,3 @@ function createAgentInventory(ports: AgentRuntimePorts, _optional = {}): (requir
 }
 
 export { createAgentInventory, summarizeAgent };
-export type { AgentRuntimePorts, OrFallback };

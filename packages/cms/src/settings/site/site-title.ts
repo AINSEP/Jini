@@ -1,3 +1,4 @@
+import { errorClassOf } from "./error-class.js";
 import type { JsonValue, nowIso, UUID } from "@jini-ai/core/primitives";
 // The ledger's functions arrive through the deps (`EnsureSettingDefinitionsPort`, `GetEffectivePort`,
 // `PreserveLegacySiteTitlesDeps.set`/`resolveDefinitionRaw`), never through a module import, so the
@@ -143,13 +144,7 @@ export type SiteTitleFailureReporter = (event: SiteTitleFailureEvent) => void;
 /** Host-bound sink for one {@link preserveLegacySiteTitles} run's counts. Should not throw. */
 export type SiteTitlePreservationSummaryReporter = (result: PreserveLegacySiteTitlesResult) => void;
 
-const IDENTIFIER = /^[A-Za-z_$][\w$]{0,63}$/;
 
-/** A thrown value's class name, only when it is a plain identifier (never the error's message). */
-function errorClassOf({ err }: { err: unknown }, _optional: Record<string, never> = {}): string {
-  const name: unknown = err instanceof Error ? err.constructor.name : undefined;
-  return typeof name === "string" && IDENTIFIER.test(name) ? name : "Unknown";
-}
 
 export interface PreserveLegacySiteTitlesDeps extends EnsureSettingDefinitionsDeps {
   preservationStore: SiteTitlePreservationStorePort;

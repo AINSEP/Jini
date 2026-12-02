@@ -1,5 +1,5 @@
 import { CATEGORY, GENERATED_MARKER, MASK_AWARE_LABELED_SECRET_RE, URL_SECRET_PARAM_RE } from './redaction-patterns.js';
-import { collectMatches, mergeSpans, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
+import { collectMatches, mergeSpans, startsSeparateSpan, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 
 /** Each usable secret plus its JSON-escaped spelling (`ab"cd` echoed inside JSON as `ab\"cd`). */
 function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literalOnly = false): Set<string> {
@@ -27,14 +27,14 @@ export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets
     const insideSyntax = syntaxContainment({ ranges: protectedSyntax });
     let runStart = -1;
     let runEnd = -1;
-    forEachOccurrence(text, needle, (at) => {
+    forEachOccurrence({ text, needle, visit: (at) => {
       if (insideSyntax(at, at + needle.length)) return;
-      if (beginsSecretRun({ at, runEnd, literalOnly: options.literalOnly === true })) {
+      if (startsSeparateSpan({ start: at, end: runEnd, keepAdjacent: options.literalOnly === true })) {
         add(runStart, runEnd, CATEGORY.exactSecret);
         runStart = at;
       }
       runEnd = at + needle.length;
-    });
+    } });
     add(runStart, runEnd, CATEGORY.exactSecret);
   }
 }
@@ -64,17 +64,12 @@ function syntaxContainment({ ranges }: { ranges: readonly Span[] }, _options = {
   };
 }
 
-/** Heuristic union joins adjacent hits; exact-only retains one marker for each adjacent occurrence. */
-function beginsSecretRun({ at, runEnd, literalOnly }: { at: number; runEnd: number; literalOnly: boolean }, _options = {}): boolean {
-  return literalOnly ? at >= runEnd : at > runEnd;
-}
-
 /** Calls `visit` with the start of every occurrence of `needle` in order, overlapping ones included.
  * Knuth-Morris-Pratt: after a hit the scan keeps the needle's longest border instead of retrying one
  * character later (which cost Θ(n·m) on long overlapping needles), so no text character is read
  * twice; while no partial match is pending, native indexOf skips to the next occurrence.
  * @complexity O(n + m) time, O(m) space for n text and m needle chars. */
-function forEachOccurrence(text: string, needle: string, visit: (start: number) => void): void {
+function forEachOccurrence({ text, needle, visit }: { text: string; needle: string; visit: (start: number) => void }, _options = {}): void {
   const border = borderTable(needle);
   let matched = 0;
   let at = text.indexOf(needle);
@@ -86,15 +81,10 @@ function forEachOccurrence(text: string, needle: string, visit: (start: number) 
       visit(at + 1 - needle.length);
       matched = border[matched - 1] ?? 0;
     }
-    at = nextSearchOffset({ text, needle, at, matched });
+    const next = at + 1;
+    if (next >= text.length) break;
+    at = matched === 0 ? text.indexOf(needle, next) : next;
   }
-}
-
-/** Keep partial KMP matches moving one character at a time; native indexOf skips unmatched runs. */
-function nextSearchOffset({ text, needle, at, matched }: { text: string; needle: string; at: number; matched: number }, _options = {}): number {
-  const next = at + 1;
-  if (next >= text.length) return -1;
-  return matched === 0 ? text.indexOf(needle, next) : next;
 }
 
 /** KMP failure table: `border[i]` is the length of the longest proper prefix of `needle[0..i]` that

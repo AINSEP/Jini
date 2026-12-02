@@ -22,7 +22,7 @@ export interface CapabilityRegistry {
  * package's one ported reference seed (`seed.ts`) — a different aggregator's
  * prefix is the caller's own normalization to apply before `register`/`get`.
  */
-export function normalizeModelId({ id }: { id: string }): string {
+export function normalizeModelId({ id }: { id: string }, _optional: Record<string, never> = {}): string {
   return (id || '').trim().replace(/^aihubmix-/, '');
 }
 

@@ -12,7 +12,6 @@ export default defineConfig({
     { find: /^@jini-ai\/agent-runtime$/, replacement: `${jini}agent-runtime/src/index.ts` },
     { find: /^@jini-ai\/db\/(.*)$/, replacement: `${jini}db/dist/$1/index.js` },
     { find: /^@jini-ai\/daemon\/store\/(.*)$/, replacement: `${jini}daemon/src/store/$1.ts` },
-    { find: '@jini-ai/chat/store/legacy/sqlite', replacement: `${jini}chat/src/store/legacy/sqlite/index.ts` },
     { find: '@jini-ai/chat/store/sqlite', replacement: `${jini}chat/dist/store/sqlite/index.js` },
     // The bridge → durable-run repeat-guard regression must run chat's current source, not a stale dist.
     { find: '@jini-ai/chat/server/durable-runs', replacement: `${jini}chat/src/server/durable-runs/entry.ts` },
@@ -36,12 +35,6 @@ export default defineConfig({
       // expanded run-lifecycle/event-log/agent-executor/delegated-tool-bridge
       // coverage (see
       // ADS-memory/reports/code-review/CR-backend-coverage-push-2026-07-20.md, R4).
-      // `src/run/core/failure-taxonomy.ts` is a genuinely zero-executable-
-      // statement file (`export type`/`export interface` only, verified via
-      // `grep -nE '^(export )?(const|function|class|let|var) '` finding no
-      // runtime declarations) — left in `include` rather than excluded so a
-      // future non-type addition to that file is still gated, same
-      // reasoning as packages/core/vitest.config.ts's principal.ts carve-out.
       include: ['src/**'],
       exclude: ['src/**/*.test.ts'],
       thresholds: {

@@ -7,9 +7,9 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import type { RuntimeAgentDef } from "@jini-ai/core/contracts/agents";
 import { orFallback } from "@jini-ai/core/errors/idioms";
-import { modelReasoningOptions } from "../../model-discovery-shared.js";
+import { modelReasoningOptions } from "../../core/model-discovery-shared.js";
 
-import { createAgentInventory, summarizeAgent, type AgentRuntimePorts } from "../index.js";
+import { createAgentInventory } from "../index.js";
 
 function def(id: string, extra: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
   return {
@@ -23,6 +23,8 @@ function def(id: string, extra: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef 
     ...extra,
   };
 }
+
+type AgentRuntimePorts = Parameters<typeof createAgentInventory>[0];
 
 function ports(overrides: Partial<AgentRuntimePorts> = {}): AgentRuntimePorts & { probes: string[] } {
   const probes: string[] = [];
@@ -42,10 +44,10 @@ function ports(overrides: Partial<AgentRuntimePorts> = {}): AgentRuntimePorts & 
 
 test("an installed CLI is summarized with its probed models, reasoning options and custom-model flag", async () => {
   const p = ports();
-  const summary = await summarizeAgent({ def: def("claude", {
+  const summary = await createAgentInventory({ ...p, defs: [def("claude", {
     reasoningOptions: [{ id: "high", label: "High" }],
     supportsCustomModel: true,
-  }), ports: p });
+  })] })({ rescan: false }).then(rows => rows[0]!);
   assert.deepEqual(summary, {
     id: "claude",
     name: "claude CLI",
@@ -74,7 +76,7 @@ test("inventory preserves explicit false capability flags as well as true flags"
 
 test("a failed model probe falls back to the def's own models rather than failing the list", async () => {
   const p = ports({ probeModels: async () => { throw new Error("probe timed out"); } });
-  const summary = await summarizeAgent({ def: def("codex"), ports: p });
+  const summary = await createAgentInventory({ ...p, defs: [def("codex")] })({ rescan: false }).then(rows => rows[0]!);
   assert.equal(summary.available, true);
   assert.deepEqual(summary.models, [{ id: "codex-default", label: "codex default" }]);
   assert.deepEqual(summary.reasoningOptions, []);
@@ -87,18 +89,18 @@ test("a failed probe falls back through the host's injected orFallback, labelled
     probeModels: async () => { throw new Error("probe timed out"); },
     orFallback: (required) => { steps.push(required.step); return orFallback(required); },
   });
-  const summary = await summarizeAgent({ def: def("codex"), ports: p });
+  const summary = await createAgentInventory({ ...p, defs: [def("codex")] })({ rescan: false }).then(rows => rows[0]!);
   assert.deepEqual(steps, ["Probe inventory agent models"]);
   assert.deepEqual(summary.models, [{ id: "codex-default", label: "codex default" }]);
 });
 
 test("an absent CLI is never probed, shows its fallbacks, and says why it is unavailable", async () => {
   const p = ports({ resolveLaunch: ({ def: d }) => (d.id === "named" ? { launchPath: null, diagnostic: "named: blocked by policy" } : {}) });
-  const named = await summarizeAgent({ def: def("named"), ports: p });
+  const named = await createAgentInventory({ ...p, defs: [def("named")] })({ rescan: false }).then(rows => rows[0]!);
   assert.equal(named.available, false);
   assert.equal(named.diagnostic, "named: blocked by policy");
   assert.deepEqual(named.models, [{ id: "named-default", label: "named default" }]);
-  const bare = await summarizeAgent({ def: def("bare"), ports: p });
+  const bare = await createAgentInventory({ ...p, defs: [def("bare")] })({ rescan: false }).then(rows => rows[0]!);
   assert.equal(bare.diagnostic, "bare CLI CLI not found on PATH");
   assert.deepEqual(p.probes, []);
 });
@@ -166,8 +168,7 @@ test("inventory metadata preserves model effort choices and suffix ownership for
     { id: "empty", label: "Empty", reasoning: [] },
     { id: "inherited", label: "Inherited" },
   ];
-  const summary = await summarizeAgent({ def: def("effort", { reasoningOptions: advertised }),
-    ports: ports({ probeModels: async () => ({ models }) }) });
+  const summary = await createAgentInventory({ ...ports({ probeModels: async () => ({ models }) }), defs: [def("effort", { reasoningOptions: advertised })] })({ rescan: false }).then(rows => rows[0]!);
   assert.deepEqual(summary.models, [
     { id: "narrowed", label: "Narrowed", reasoning: high },
     { id: "empty", label: "Empty", reasoning: [] },
@@ -179,8 +180,7 @@ test("inventory metadata preserves model effort choices and suffix ownership for
   assert.deepEqual(modelReasoningOptions({ agent: summary, model: summary.models[1] }), [advertised[0]]);
   assert.deepEqual(modelReasoningOptions({ agent: summary, model: summary.models[2] }), advertised);
 
-  const suffix = await summarizeAgent({ def: def("suffix", { reasoningInModelId: { levels: high } }),
-    ports: ports({ probeModels: async () => ({ models: [models[0]!] }) }) });
+  const suffix = await createAgentInventory({ ...ports({ probeModels: async () => ({ models: [models[0]!] }) }), defs: [def("suffix", { reasoningInModelId: { levels: high } })] })({ rescan: false }).then(rows => rows[0]!);
   assert.deepEqual(suffix.reasoningInModelId, { levels: high });
   assert.deepEqual(modelReasoningOptions({ agent: suffix, model: suffix.models[0] }), []);
 });

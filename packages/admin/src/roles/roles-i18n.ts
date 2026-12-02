@@ -1,3 +1,4 @@
+import { PEOPLE_TRANSLATIONS } from "../core/i18n-people.js";
 import { ADMIN_COMMON_I18N } from "../core/i18n-common.js";
 import { mergeLocaleOverlays, createDictionaryTranslator } from '@jini-ai/core/text';
 import { ROLES_TRANSLATIONS_A } from "./i18n/roles-translations-a.js";
@@ -40,7 +41,7 @@ const ROLES_AUDIT_STRINGS: Record<string, Record<string, string>> = {
   bn: { Custom: "কাস্টম", Permission: "অনুমতি", Add: "যোগ করুন" },
 };
 
-const ROLES_DICT: Record<string, Record<string, string>> = mergeLocaleOverlays({ base: ROLES_TRANSLATIONS }, { overlays: [ROLES_AUDIT_STRINGS] });
+const ROLES_DICT: Record<string, Record<string, string>> = mergeLocaleOverlays({ base: ROLES_TRANSLATIONS }, { overlays: [PEOPLE_TRANSLATIONS, ROLES_AUDIT_STRINGS] });
 
 export const t = createDictionaryTranslator({ featureDictionary: ROLES_DICT }, { commonDictionary: ADMIN_COMMON_I18N });
 

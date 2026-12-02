@@ -7,7 +7,6 @@ import {
   hasRecoverableFields,
   invalidBaseUrlProviderIds,
   isProviderBaseUrlInvalid,
-  isEntryEmpty,
   isEntryPresent,
   isMarkerOnlyEntry,
   maskedKeyLabel,
@@ -50,7 +49,7 @@ describe('hasRecoverableFields', () => {
   });
 });
 
-describe('isEntryPresent / isEntryEmpty', () => {
+describe('isEntryPresent', () => {
   it('counts real data as present', () => {
     expect(isEntryPresent({ entry: { apiKey: 'sk-1' } })).toBe(true);
   });
@@ -71,12 +70,6 @@ describe('isEntryPresent / isEntryEmpty', () => {
   it('is empty for nothing at all', () => {
     expect(isEntryPresent({ entry: {} })).toBe(false);
     expect(isEntryPresent({ entry: null })).toBe(false);
-  });
-
-  it('isEntryEmpty is the exact inverse', () => {
-    for (const entry of [{ apiKey: 'k' }, { apiKeyConfigured: true }, {}, null]) {
-      expect(isEntryEmpty({ entry })).toBe(!isEntryPresent({ entry }));
-    }
   });
 });
 

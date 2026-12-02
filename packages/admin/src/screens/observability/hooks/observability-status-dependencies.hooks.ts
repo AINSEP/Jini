@@ -25,7 +25,7 @@ export function createObservabilityStatusPort(
 }
 
 /** Seed state for {@link createFakeObservabilityStatusPort}. */
-export interface FakeObservabilityStatusPortOptions {
+interface FakeObservabilityStatusPortOptions {
   status?: AdminObservabilityStatus;
   /** Makes `getObservabilityStatus` reject with this instead of resolving — for the hook's own
    *  failure-path test. */

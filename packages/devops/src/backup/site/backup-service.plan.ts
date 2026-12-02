@@ -1,3 +1,4 @@
+import type { PushFailure } from "../upload.node.js";
 import { requireInputRecord } from "@jini-ai/core";
 
 
@@ -9,7 +10,7 @@ import { SiteShareRefusal } from "./share-refusal.js";
 import type { SiteBackupScope, SiteBackupSources, SiteBackupHostLimit, SiteBackupInclude } from "./sources.js";
 import type { CredentialWarning } from "./credential-warnings.js";
 
-import type { SiteBackupCall, SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps, SiteBackupPlan, Refusal } from "./backup-service.js";
+import type { SiteBackupCall, SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps, SiteBackupPlan } from "./backup-service.js";
 import { PLAN_TOOL_ID, logFailureDetail } from "./backup-service.shared.js";
 
 /** The restore-point name the database snapshot is captured under, so an orphan is recognizable. */
@@ -67,13 +68,6 @@ function readIncludeSwitches(required: { deps: SiteBackupToolDeps["deps"]; raw: 
   return include;
 }
 
-/** The backup folder: repository-relative, never `.git`. The host's own reserved folders
- *  ({@link requireUnreservedFolder}) are checked once the credential names the host. */
-function parseFolder({ raw, deps }: { deps: SiteBackupToolDeps["deps"]; raw: string | undefined }, _optional: Record<string, never> = {}): string | undefined {
-  if (raw === undefined) return undefined;
-  return deps.normalizeWriteFilePath({ rawPath: raw });
-}
-
 /**
  * Refuses a backup folder inside one the host reserves (`SourceControlHostFacts.reservedPaths`; the
  * `github` plugin declares `.github`, where GitHub runs workflows from). Before any network call.
@@ -92,12 +86,16 @@ export function parsePlanInput({ rawInput, SITE_BACKUP_SCOPES, deps }: { deps: S
   const raw = requireInputRecord({ input: rawInput });
   const branch = optionalString({ deps, raw, field: "branch" });
   const commitMessage = optionalString({ deps, raw, field: "commitMessage" });
-  return {
+  const target = {
     credential: optionalString({ deps, raw, field: "credential" }),
     owner: raw.owner,
     repo: raw.repo,
     branch: branch === undefined ? undefined : deps.validateBranch({ value: branch }),
-    folder: parseFolder({ deps, raw: optionalString({ deps, raw, field: "folder" }) }),
+  };
+  const folder = optionalString({ deps, raw, field: "folder" });
+  return {
+    ...target,
+    folder: folder === undefined ? undefined : deps.normalizeWriteFilePath({ rawPath: folder }),
     include: parseInclude({ deps, value: raw.include, SITE_BACKUP_SCOPES }),
     commitMessage: commitMessage === undefined ? undefined : deps.validateCommitMessage({ value: commitMessage }),
   };
@@ -194,7 +192,7 @@ type PreparedContent = Pick<SiteBackupPlan, "database" | "files" | "skipped" | "
  *
  * @complexity O(database size).
  */
-async function captureBackupDatabase<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(required: { deps: SiteBackupToolDeps<TSource, TContent, TRequest> }): Promise<{ ok: true; database: NonNullable<PreparedContent["database"]>; credentialWarnings: readonly CredentialWarning[] } | Refusal> {
+async function captureBackupDatabase<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(required: { deps: SiteBackupToolDeps<TSource, TContent, TRequest> }): Promise<{ ok: true; database: NonNullable<PreparedContent["database"]>; credentialWarnings: readonly CredentialWarning[] } | PushFailure> {
   const { deps } = required;
   const snapshot = await deps.captureDatabaseSnapshot({ dbOps: deps.request.dbOps, scopeId: SNAPSHOT_SCOPE_ID });
   if (!snapshot.ok) {
@@ -216,7 +214,7 @@ async function captureBackupDatabase<TSource extends SiteBackupSources, TContent
  *
  * @complexity O(database size + site files).
  */
-export async function prepareContent<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, sources, include, host }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; sources: TSource; include: SiteBackupInclude; host: SiteBackupHostLimit }, _options = {}): Promise<{ ok: true; content: PreparedContent } | Refusal> {
+export async function prepareContent<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, sources, include, host }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; sources: TSource; include: SiteBackupInclude; host: SiteBackupHostLimit }, _options = {}): Promise<{ ok: true; content: PreparedContent } | PushFailure> {
   let database: PreparedContent["database"] = null;
   const credentialWarnings: CredentialWarning[] = [];
   if (include.database) {

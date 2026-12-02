@@ -2,8 +2,8 @@ import { messages as federationMessages, testPermissionGate } from "./fixtures.j
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { InMemoryMcpSession } from "../testing/adapter.memory.js";
-import { createFederatedConnectionRevocationGate } from "../approvals/index.js";
-import type { ConnectionRosterSnapshot } from "../approvals/index.js";
+import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
+import { hostedGate, hostedRow, hostedOrigin } from "./hosted-gate.fixture.js";
 import { federateSession, type FederationDeps } from "../registrations.js";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest, FederatedCallTarget, RemoteToolDescriptor } from "../ports.js";
 import {
@@ -18,7 +18,7 @@ import {
 // 2. Host policy may ADD a confirmation card, never remove one Jini requires.
 // 3. A revocation, lost permission or cancelled run while a card is parked stops the call.
 
-const ROSTER = { kind: "roster" as const, admissionRevision: "revision-1" };
+const ROSTER = hostedOrigin;
 
 type Harness = {
   tool: RemoteToolDescriptor;
@@ -124,35 +124,32 @@ test("fed-security 1: the handler hands the gate its write classification, made 
   assert.deepEqual(seen, [{ remoteName: "models_explore", declaredAnnotations: undefined, origin: ROSTER, requiresWriteGrant: false }]);
 });
 
-const roster = (writeAllowedToolNames: string[]): ConnectionRosterSnapshot => ({
-  label: "Service", enabled: true, admissionRevision: "revision-1", disconnected: false,
-  grants: { allowedToolNames: ["create_project", "list_tables"], writeAllowedToolNames },
+const roster = (writeAllowedToolNames: string[]): ExternalMcpServerRecord => ({
+  ...hostedRow, writeAllowedToolNames: JSON.stringify(writeAllowedToolNames),
 });
 
-function revocationGate(record: () => ConnectionRosterSnapshot | null) {
-  return createFederatedConnectionRevocationGate({
-    roster: { findByServerId: async () => record() },
-    errorFactory: { create: ({ reason }) => Object.assign(new Error(`refused:${reason}`), { reason }) },
-  }, { scope: "workspace" });
+function revocationGate({ record }: { record: () => ExternalMcpServerRecord | null }) {
+  const gate = hostedGate({ read: async () => record() });
+  return ({ connectionId, call }: Parameters<NonNullable<FederationDeps["assertConnectionUsable"]>>[0]) => gate(connectionId, call);
 }
 
 test("fed-security 1: through the revocation gate, a write tool without 'may write' is refused and never sent", async () => {
   const h = await run({ tool: { name: "create_project", inputSchema: schema, annotations: { readOnlyHint: false } },
-    assertConnectionUsable: revocationGate(() => roster([])) });
+    assertConnectionUsable: revocationGate({ record: () => roster([]) }) });
   await assert.rejects(h.result, /refused:write-not-allowed/);
   assert.deepEqual(h.session.calls, []);
 });
 
 test("fed-security 1: through the revocation gate, the same write tool runs once 'may write' is granted", async () => {
   const h = await run({ tool: { name: "create_project", inputSchema: schema, annotations: { readOnlyHint: false } },
-    writeAllowed: ["create_project"], assertConnectionUsable: revocationGate(() => roster(["create_project"])) });
+    writeAllowed: ["create_project"], assertConnectionUsable: revocationGate({ record: () => roster(["create_project"]) }) });
   await h.result;
   assert.deepEqual(h.session.calls, [{ name: "create_project", arguments: { id: "one" } }]);
 });
 
 test("fed-security 1: a write grant added after boot takes effect on the next call, without a restart", async () => {
   const h = await run({ tool: { name: "create_project", inputSchema: schema, annotations: { readOnlyHint: false } },
-    writeAllowed: [], assertConnectionUsable: revocationGate(() => roster(["create_project"])) });
+    writeAllowed: [], assertConnectionUsable: revocationGate({ record: () => roster(["create_project"]) }) });
   await h.result;
   assert.deepEqual(h.session.calls, [{ name: "create_project", arguments: { id: "one" } }]);
 });
@@ -171,7 +168,7 @@ test("fed-security 1: with no host gate to read current grants, a roster write t
 });
 
 test("fed-security 1: through the revocation gate, a read tool runs with no write grant", async () => {
-  const h = await run({ tool: { name: "list_tables", inputSchema: schema }, assertConnectionUsable: revocationGate(() => roster([])) });
+  const h = await run({ tool: { name: "list_tables", inputSchema: schema }, assertConnectionUsable: revocationGate({ record: () => roster([]) }) });
   await h.result;
   assert.deepEqual(h.session.calls, [{ name: "list_tables", arguments: { id: "one" } }]);
 });
@@ -233,7 +230,7 @@ test("fed-security 3: a connection revoked while the card is parked refuses the 
 test("fed-security 3: a write grant withdrawn while the card is parked refuses the approved call", async () => {
   let current = roster(["create_project"]);
   const h = await run({ tool: { name: "create_project", inputSchema: schema, annotations: { readOnlyHint: false, destructiveHint: true } },
-    writeAllowed: ["create_project"], assertConnectionUsable: revocationGate(() => current),
+    writeAllowed: ["create_project"], assertConnectionUsable: revocationGate({ record: () => current }),
     confirm: async () => { current = roster([]); return { confirmed: true }; } });
   await assert.rejects(h.result, /refused:write-not-allowed/);
   assert.equal(h.cards.length, 1);

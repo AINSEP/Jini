@@ -40,3 +40,11 @@ export interface AdminMailProviderRefusalDto {
   error: string;
   code: string;
 }
+
+/** A provider key save; all parts are optional when rotating an existing key. */
+export interface MailProviderCredentialInput { token?: string; username?: string; baseUrl?: string }
+
+/** Caller-safe refusal codes shared by provider operations and their HTTP adapter. */
+export type MailProviderOperationCode =
+  | "MAIL_PROVIDER_CONTROL_UNAVAILABLE" | "MAIL_PROVIDER_NOT_FOUND" | "MAIL_PROVIDER_KEYLESS"
+  | "MAIL_PROVIDER_REFUSED" | "MAIL_PROVIDER_INPUT" | "MAIL_PROVIDER_CHANGED";

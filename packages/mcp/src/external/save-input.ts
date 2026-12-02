@@ -1,7 +1,8 @@
 import { requireString, ToolInputError } from '@jini-ai/core';
 import type { UUID } from '@jini-ai/core/primitives';
-import type { SaveExternalMcpOAuthInput, SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
+import { readExternalMcpOAuthFields, type SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
 import type { ExternalMcpSaveInput } from './save-form.js';
+import { SAVE_MODEL_OPTIONAL_FIELDS } from './save-schema.js';
 import type { ExternalMcpToolDeps } from './tool-registrations.js';
 
 /** Reads `input[key]` as a string, or `undefined` for anything else — the same tri-state reading
@@ -11,7 +12,7 @@ export function optionalStringField({ input, key }: { input: Record<string, unkn
   return typeof input[key] === "string" ? (input[key] as string) : undefined;
 }
 
-/** Reads `input[key]` as a string, treating a blank (empty-after-trim) value the same as absent:
+/** Reads `input[key]` as a string, treating an empty string the same as absent:
  *  `undefined`. For the handful of fields this form never prefills back with the stored secret —
  *  `env` (`save-form.ts:164`) and the OAuth client secret (`save-form.ts:212`) — the field hint tells
  *  the human "leave blank to keep the stored value", so a blank submission must carry forward what is
@@ -24,28 +25,6 @@ function optionalSecretField({ input, key }: { input: Record<string, unknown>; k
   const value = optionalStringField({ input, key });
   return value === undefined || value === "" ? undefined : value;
 }
-
-/** The model's own {@link ExternalMcpSaveInput} fields beyond `id`/`transport` — every one of
- *  `SAVE_INPUT_SCHEMA`'s optional string properties (`agent-tools.ts`), read the same tri-state way
- *  the submitted form's own params are read below. */
-const SAVE_MODEL_OPTIONAL_FIELDS = [
-  "label",
-  "command",
-  "args",
-  "url",
-  "allowedToolNames",
-  "writeAllowedToolNames",
-  "authMode",
-  "accessTokenEnvName",
-  "oauthProviderId",
-  "oauthGrant",
-  "oauthClientId",
-  "oauthScopes",
-  "oauthTokenEnvName",
-  "oauthAuthorizationEndpoint",
-  "oauthTokenEndpoint",
-  "oauthDeviceAuthorizationEndpoint",
-] as const satisfies readonly (keyof ExternalMcpSaveInput)[];
 
 /** Narrows the model's OWN `external_mcp_save` call input into {@link ExternalMcpSaveInput} — the
  *  shape `mergeExternalMcpSavePrefill`/`buildExternalMcpSaveForm` take to generate the form the
@@ -65,37 +44,6 @@ export function buildModelSaveInput(input: Record<string, unknown>, { assertCred
     if (value !== undefined) { assertCredentialFreeField({ value, field: key }); save = { ...save, [key]: value }; }
   }
   return save;
-}
-
-/** The submitted form field name -> {@link SaveExternalMcpOAuthInput} field name pairs —
- *  `save-form.ts`'s `buildOAuthCoreFields`/`buildOAuthTokenEnvField`/`buildOAuthEndpointFields` own
- *  the field NAMES on the rendered side; this is the one place that maps them back. */
-const OAUTH_FORM_FIELD_MAP = [
-  ["oauthProviderId", "providerId"],
-  ["oauthGrant", "grant"],
-  ["oauthClientId", "clientId"],
-  ["oauthClientSecret", "clientSecret"],
-  ["oauthScopes", "scopes"],
-  ["oauthTokenEnvName", "tokenEnvName"],
-  ["oauthAuthorizationEndpoint", "authorizationEndpoint"],
-  ["oauthTokenEndpoint", "tokenEndpoint"],
-  ["oauthDeviceAuthorizationEndpoint", "deviceAuthorizationEndpoint"],
-] as const;
-
-/** Builds the OAuth half of a save from the submitted form's params — only rendered fields are ever
- *  present (see this file's header), so an absent key here means the form never showed that field,
- *  not that the human left it blank. `undefined` when nothing OAuth-shaped was submitted.
- *  @complexity O(1) — a fixed field list. */
-function buildOAuthSaveInputFromFormParams(params: Record<string, unknown>): SaveExternalMcpOAuthInput | undefined {
-  let oauth: SaveExternalMcpOAuthInput = {};
-  for (const [formKey, oauthKey] of OAUTH_FORM_FIELD_MAP) {
-    // `oauthClientSecret` is the one OAuth field this form never prefills back with the stored value
-    // (`save-form.ts:212`'s hint: "Leave blank to keep the stored secret") — every other OAuth field
-    // IS prefilled from the existing row, so a blank one there is a genuine, intentional clear.
-    const value = formKey === "oauthClientSecret" ? optionalSecretField({ input: params, key: formKey }) : optionalStringField({ input: params, key: formKey });
-    if (value !== undefined) oauth = { ...oauth, [oauthKey]: value };
-  }
-  return Object.keys(oauth).length === 0 ? undefined : oauth;
 }
 
 /**
@@ -153,7 +101,11 @@ function readOptionalSecretInputs(
 ): Pick<SaveExternalMcpServerInput, "env" | "accessToken" | "oauth"> {
   const env = optionalSecretField({ input: params, key: "env" });
   const accessToken = optionalSecretField({ input: params, key: "accessToken" });
-  const oauth = buildOAuthSaveInputFromFormParams(params);
+  const oauth = readExternalMcpOAuthFields({ read: field => {
+    const key = `oauth${field.charAt(0).toUpperCase()}${field.slice(1)}`;
+    // A blank form secret keeps the stored value. Other OAuth fields can be explicitly cleared.
+    return field === "clientSecret" ? optionalSecretField({ input: params, key }) : params[key];
+  } });
   return {
     ...(env !== undefined ? { env } : {}),
     ...(accessToken !== undefined ? { accessToken } : {}),

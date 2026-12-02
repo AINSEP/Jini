@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/registry",
   "version": "0.7.4",
-  "description": "Pluggable content-registry backends (static, GitHub, database) and semver specifier resolution over @jini-ai/protocol’s registry wire types.",
+  "description": "Tool catalog construction, host-defined search enrichment, and SQLite or in-memory catalog storage.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -13,11 +13,10 @@
     "kind": "registry",
     "runtime": "node",
     "entries": {
-      ".": "node",
-      "./tool-catalog": "universal",
       "./tool-catalog/sqlite": "node",
       "./tool-catalog-builder": "universal",
-      "./tool-catalog-builder/sqlite": "node"
+      "./tool-catalog-builder/sqlite": "node",
+      ".": "node"
     },
     "isolation": {
       "entries": {
@@ -26,24 +25,12 @@
       }
     },
     "optionalPeers": {
-      "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries."
+      "better-sqlite3": "opt-in: sqlite storage \u2014 SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",
   "sideEffects": false,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
-    },
-    "./tool-catalog": {
-      "types": "./dist/tool-catalog/index.d.ts",
-      "import": "./dist/tool-catalog/index.js",
-      "default": "./dist/tool-catalog/index.js"
-    },
     "./tool-catalog/sqlite": {
       "types": "./dist/tool-catalog/sqlite.d.ts",
       "import": "./dist/tool-catalog/sqlite.js",
@@ -58,6 +45,11 @@
       "types": "./dist/tool-catalog-builder/sqlite.d.ts",
       "import": "./dist/tool-catalog-builder/sqlite.js",
       "default": "./dist/tool-catalog-builder/sqlite.js"
+    },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "files": [

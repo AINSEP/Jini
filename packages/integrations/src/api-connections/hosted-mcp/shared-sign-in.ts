@@ -1,9 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { ApiConnectionError, assertSharedOAuthCompatibility, createSharedOAuthConsumer, deriveApiConnectionKey, type ApiConnectionClientKind, type ApiConnectionDescriptor,
+import { ApiConnectionError, assertSharedOAuthCompatibility, createSharedOAuthConsumer, deriveApiConnectionKey,
   type ApiConnectionRecord, type ApiConnectionRecordStore, type ApiConnectionTokenStore, type SharedOAuthConnection } from '../index.js';
 import type { OAuthClient, OAuthProviderDescriptor, OAuthTokenSet } from '@jini-ai/core/contracts/oauth';
 import type { VaultRecord } from '@jini-ai/core/contracts/vault';
 import type { ExternalMcpConnectStart, ExternalMcpServerRecord } from '@jini-ai/core/contracts/hosted-mcp';
+import type { SharedOAuthIssuingContext } from '../shared-owner.js';
+import { CONNECT_TIMEOUT_MS, resourceOption } from './sign-in-flow.js';
 import type { HostedMcpSignInPorts } from './contracts.js';
 import type { ExternalMcpOAuthDeps, ExternalMcpOAuthService } from '@jini-ai/core/contracts/site/api-connections-hosted-mcp';
 
@@ -12,13 +14,7 @@ import type { ExternalMcpOAuthDeps, ExternalMcpOAuthService } from '@jini-ai/cor
  * In particular, shared MCP sign-in persists `mcp: { provider: OAuthProviderDescriptor, scopes: readonly string[], url: string | null, grant: string | null }`.
  * `saveContext` must seal those fields and `readContext` must return them unchanged after restart; projecting only the five declared fields breaks device polls and callbacks.
  */
-export interface SharedSignInIssuingContext {
-  readonly credentialId: string;
-  readonly identity: SharedOAuthConnection['identity'];
-  readonly client: OAuthClient;
-  readonly clientKind: ApiConnectionClientKind;
-  readonly descriptor: ApiConnectionDescriptor;
-}
+export type SharedSignInIssuingContext = SharedOAuthIssuingContext;
 /** @agent-note Fulfilled by the host's shared-owner storage over the owner vault: `records` and `tokensFor` use the SAME vault/record store, `saveContext` refuses a changed issuing identity, `readConnection` checks the record against its context. */
 export interface SharedSignInOwner {
   readonly records: Pick<ApiConnectionRecordStore, 'read' | 'compareAndSet'>;
@@ -88,14 +84,14 @@ export function createSharedExternalMcpOAuth(required: {
   const target = createSharedMcpTarget(access);
   const consumer = createSharedMcpConsumer(access);
   const selection = createSharedMcpSelection(access, target);
-  const attempts = createSharedMcpAttempts(access);
+  const attempts = createSharedMcpAttempts({ access, selection });
   return {
-    ...createSharedMcpInventory(access),
+    list: createSharedMcpInventory(access),
     ...createSharedMcpAccessMethods(selection, consumer, access.bindingFor),
     ...createSharedMcpBindingMethods(access, selection, consumer),
-    ...createSharedMcpConnectMethod(access, selection, attempts),
-    ...createSharedMcpCallbackMethod(access, selection, attempts),
-    ...createSharedMcpPollingMethod(access, selection, attempts),
+    beginConnect: createSharedMcpConnectMethod({ access, selection, attempts }),
+    completeAuthorizationCallback: createSharedMcpCallbackMethod({ access, attempts }),
+    pollDeviceAuthorization: createSharedMcpPollingMethod({ access, attempts }),
     ...createSharedMcpDisconnectMethods(access, selection),
   };
 }
@@ -116,8 +112,12 @@ function createSharedSignInAccess(required: Parameters<typeof createSharedExtern
   async function assertOwner(actorId: string | undefined) {
     if (actorId !== await shared.ownerPrincipalId) throw new ApiConnectionError({ code: 'access-denied', message: ports.copy.sharedOwnerOnly });
   }
+  async function markReconnectRequired(input: { key: string; record: ApiConnectionRecord }) {
+    await owner.records.compareAndSet({ key: input.key, expectedRevision: input.record.revision,
+      record: { ...input.record, status: 'reconnect-required', revision: input.record.revision + 1 } });
+  }
   return { deps, shared, configure, resolveProvider, ports, owner, bindings, attachments, siteId,
-    unavailable, invalidState, refreshers, deviceKeyFor, bindingFor, contextFor, assertOwner };
+    unavailable, invalidState, refreshers, deviceKeyFor, bindingFor, contextFor, assertOwner, markReconnectRequired };
 }
 
 function createSharedMcpTarget(access: ReturnType<typeof createSharedSignInAccess>) {
@@ -147,7 +147,7 @@ function createSharedMcpTarget(access: ReturnType<typeof createSharedSignInAcces
 }
 
 function createSharedMcpConsumer(access: ReturnType<typeof createSharedSignInAccess>) {
-  const { deps, ports, owner, bindings, attachments, unavailable, refreshers, contextFor } = access;
+  const { deps, ports, owner, bindings, attachments, unavailable, refreshers, contextFor, markReconnectRequired } = access;
   async function refreshFor(credentialId: string) {
     const cached = refreshers.get(credentialId);
     if (cached) return cached;
@@ -156,7 +156,7 @@ function createSharedMcpConsumer(access: ReturnType<typeof createSharedSignInAcc
     const refresher = ports.flow.createTokenRefresher({ clock: deps.clock, sleep: ({ ms }) => new Promise(resolve => setTimeout(resolve, ms)), port: {
       ...tokens,
       refresh: ({ refreshToken }) => ports.flow.refreshAccessToken({ ...deps.httpPorts, clock: deps.clock, tokenEndpoint: context.identity.tokenEndpoint,
-        client: context.client, refreshToken }, { scopes: context.mcp.scopes, ...(context.identity.resource === undefined ? {} : { resource: context.identity.resource }), timeoutMs: 15_000 }),
+        client: context.client, refreshToken }, { scopes: context.mcp.scopes, ...resourceOption({ resource: context.identity.resource }), timeoutMs: CONNECT_TIMEOUT_MS }),
     } });
     refreshers.set(credentialId, refresher);
     return refresher;
@@ -170,8 +170,7 @@ function createSharedMcpConsumer(access: ReturnType<typeof createSharedSignInAcc
       try { return await (await refreshFor(credentialId)).getAccessToken({ key: credentialId }); }
       catch (error) {
         if (ports.errors.isOAuthError(error) && error.code === 'OAUTH_INVALID_GRANT') {
-          await owner.records.compareAndSet({ key: credentialId, expectedRevision: record.revision,
-            record: { ...record, status: 'reconnect-required', revision: record.revision + 1 } });
+          await markReconnectRequired({ key: credentialId, record });
         }
         throw error;
       }
@@ -216,13 +215,24 @@ function createSharedMcpSelection(
   return { selected, createSelection, target };
 }
 
-function createSharedMcpAttempts(access: ReturnType<typeof createSharedSignInAccess>) {
+function createSharedMcpAttempts({ access, selection }: {
+  access: ReturnType<typeof createSharedSignInAccess>; selection: ReturnType<typeof createSharedMcpSelection>;
+}) {
   const { deps, ports, owner, attachments, siteId, invalidState, unavailable, bindingFor } = access;
   async function assertAttempt(serverId: string, credentialId: string, generation: number) {
     const [binding, record, granted] = await Promise.all([bindingFor({ serverId }), owner.records.read({ key: credentialId }), attachments.isAttached({ siteId, keyId: credentialId })]);
     if (binding?.credentialId !== credentialId || !granted || !record) throw invalidState();
     if (record.generation !== generation || record.status === 'revocation-pending') throw invalidState();
     return record;
+  }
+  async function loadSelectedAttempt(input: { serverId: string }) {
+    const found = await selection.selected(input.serverId);
+    if (!found) throw invalidState();
+    const record = await owner.records.read({ key: found.binding.credentialId });
+    if (!record) throw invalidState();
+    // Keep the second live read: selection can be replaced while the first read is pending.
+    await assertAttempt(input.serverId, found.binding.credentialId, record.generation);
+    return { ...found, record };
   }
   function stateFor(input: { serverId: string; credentialId: string; generation: number; browserBinding?: string }) {
     const aad = ports.aad.format({ kind: 'oauth-redirect-state', version: 'v1', parts: [JSON.stringify(['shared', siteId, input.serverId, input.credentialId, input.generation, input.browserBinding])] });
@@ -242,7 +252,7 @@ function createSharedMcpAttempts(access: ReturnType<typeof createSharedSignInAcc
     await owner.tokensFor({ context }).install({ key: record.key, tokens: { ...tokens, scopes: [...grantedScopes] }, generation: next.generation });
     await assertAttempt(serverId, context.credentialId, next.generation);
   }
-  return { assertAttempt, stateFor, install };
+  return { assertAttempt, loadSelectedAttempt, stateFor, install };
 }
 
 function createSharedMcpInventory(access: ReturnType<typeof createSharedSignInAccess>) {
@@ -259,19 +269,17 @@ function createSharedMcpInventory(access: ReturnType<typeof createSharedSignInAc
     const connection = await owner.readConnection(current);
     return { ...current, status: connection?.status ?? 'disconnected', granted: await attachments.isAttached({ siteId, keyId: current.credentialId }) };
   }
-  return {
-    async list(input: { serverId: string; actorId: string }) {
-      await assertOwner(input.actorId);
-      const rows = await shared.inventory?.() ?? [];
-      const candidates = rows.filter(row => row.meta.credentialFormat === 'oauth-token-set').slice(0, 50);
-      const record = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: input.serverId });
-      const connections: { credentialId: string; label: string }[] = [];
-      for (const row of candidates) {
-        const option = await connectionOption(row.id, record);
-        if (option) connections.push(option);
-      }
-      return { available: true, connections, current: await currentSelection(input) };
-    },
+  return async function list(input: { serverId: string; actorId: string }) {
+    await assertOwner(input.actorId);
+    const rows = await shared.inventory?.() ?? [];
+    const candidates = rows.filter(row => row.meta.credentialFormat === 'oauth-token-set').slice(0, 50);
+    const record = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: input.serverId });
+    const connections: { credentialId: string; label: string }[] = [];
+    for (const row of candidates) {
+      const option = await connectionOption(row.id, record);
+      if (option) connections.push(option);
+    }
+    return { available: true, connections, current: await currentSelection(input) };
   };
 }
 
@@ -328,102 +336,82 @@ function createSharedMcpBindingMethods(
   };
 }
 
-function createSharedMcpConnectMethod(
-  access: ReturnType<typeof createSharedSignInAccess>, selection: ReturnType<typeof createSharedMcpSelection>,
-  attempts: ReturnType<typeof createSharedMcpAttempts>,
-) {
+function createSharedMcpConnectMethod({ access, selection, attempts }: {
+  access: ReturnType<typeof createSharedSignInAccess>; selection: ReturnType<typeof createSharedMcpSelection>;
+  attempts: ReturnType<typeof createSharedMcpAttempts>;
+}) {
   const { deps, ports, owner, siteId, unavailable, assertOwner, deviceKeyFor } = access;
   const { selected, createSelection } = selection;
   const { assertAttempt, stateFor } = attempts;
-  return {
-    async beginConnect(input: { serverId: string; redirectUri?: string; delivery?: 'hosted'; browserBinding?: string; actorId?: string; destination?: 'shared' }): Promise<ExternalMcpConnectStart> {
-      await assertOwner(input.actorId);
-      const found = input.destination === 'shared' ? await createSelection(input) : await selected(input.serverId) ?? await createSelection(input);
-      const { context, binding } = found;
-      const record = await owner.records.read({ key: binding.credentialId });
-      if (!record) throw unavailable();
+  return async function beginConnect(input: { serverId: string; redirectUri?: string; delivery?: 'hosted'; browserBinding?: string; actorId?: string; destination?: 'shared' }): Promise<ExternalMcpConnectStart> {
+    await assertOwner(input.actorId);
+    const found = input.destination === 'shared' ? await createSelection(input) : await selected(input.serverId) ?? await createSelection(input);
+    const { context, binding } = found;
+    const record = await owner.records.read({ key: binding.credentialId });
+    if (!record) throw unavailable();
+    await assertAttempt(input.serverId, binding.credentialId, record.generation);
+    const provider = context.mcp.provider;
+    if (context.mcp.grant === 'device_code') {
+      const authorization = await ports.flow.beginDeviceAuthorization({ ...deps.httpPorts, provider, clock: deps.clock, client: context.client },
+        { scopes: context.mcp.scopes, ...resourceOption({ resource: context.identity.resource }), timeoutMs: CONNECT_TIMEOUT_MS });
       await assertAttempt(input.serverId, binding.credentialId, record.generation);
-      const provider = context.mcp.provider;
-      if (context.mcp.grant === 'device_code') {
-        const authorization = await ports.flow.beginDeviceAuthorization({ ...deps.httpPorts, provider, clock: deps.clock, client: context.client },
-          { scopes: context.mcp.scopes, ...(context.identity.resource === undefined ? {} : { resource: context.identity.resource }), timeoutMs: 15_000 });
-        await assertAttempt(input.serverId, binding.credentialId, record.generation);
-        await deps.devices.put(deviceKeyFor(input.serverId, binding.credentialId, record.generation), authorization);
-        return { kind: 'device_code', userCode: authorization.userCode, verificationUri: authorization.verificationUri,
-          verificationUriComplete: authorization.verificationUriComplete, expiresAt: authorization.expiresAt, intervalSeconds: authorization.intervalSeconds };
-      }
-      if (!input.redirectUri) throw unavailable();
-      if (input.delivery === 'hosted') return { kind: 'redirect_required', authorizationUrl: ports.signInLink({ callbackUrl: input.redirectUri,
-        workspaceId: deps.workspaceId, serverId: input.serverId }), expiresAt: new Date(deps.clock.nowMs() + 600_000).toISOString() };
-      const started = await ports.flow.beginAuthorizationCode({ provider, guard: deps.httpPorts.guard, randomBytesFn: ({ byteLength }) => randomBytes(byteLength),
-        stateless: stateFor({ ...input, credentialId: binding.credentialId, generation: record.generation }), ownerKey: JSON.stringify([siteId, input.serverId, binding.credentialId]),
-        client: context.client, redirectUri: input.redirectUri, options: { clientDisplayName: ports.registrationIdentity.sharedClientName, softwareId: ports.registrationIdentity.softwareId, redirectUris: [input.redirectUri] } },
-      { scopes: context.mcp.scopes, ...(context.identity.resource === undefined ? {} : { resource: context.identity.resource }) });
-      return { kind: 'redirect_required', authorizationUrl: started.authorizationUrl, expiresAt: started.expiresAt };
-    },
+      await deps.devices.put(deviceKeyFor(input.serverId, binding.credentialId, record.generation), authorization);
+      return { kind: 'device_code', userCode: authorization.userCode, verificationUri: authorization.verificationUri,
+        verificationUriComplete: authorization.verificationUriComplete, expiresAt: authorization.expiresAt, intervalSeconds: authorization.intervalSeconds };
+    }
+    if (!input.redirectUri) throw unavailable();
+    if (input.delivery === 'hosted') return { kind: 'redirect_required', authorizationUrl: ports.signInLink({ callbackUrl: input.redirectUri,
+      workspaceId: deps.workspaceId, serverId: input.serverId }), expiresAt: new Date(deps.clock.nowMs() + 600_000).toISOString() };
+    const started = await ports.flow.beginAuthorizationCode({ provider, guard: deps.httpPorts.guard, randomBytesFn: ({ byteLength }) => randomBytes(byteLength),
+      stateless: stateFor({ ...input, credentialId: binding.credentialId, generation: record.generation }), ownerKey: JSON.stringify([siteId, input.serverId, binding.credentialId]),
+      client: context.client, redirectUri: input.redirectUri, options: { clientDisplayName: ports.registrationIdentity.sharedClientName, softwareId: ports.registrationIdentity.softwareId, redirectUris: [input.redirectUri] } },
+    { scopes: context.mcp.scopes, ...resourceOption({ resource: context.identity.resource }) });
+    return { kind: 'redirect_required', authorizationUrl: started.authorizationUrl, expiresAt: started.expiresAt };
   };
 }
 
-function createSharedMcpCallbackMethod(
-  access: ReturnType<typeof createSharedSignInAccess>, selection: ReturnType<typeof createSharedMcpSelection>,
-  attempts: ReturnType<typeof createSharedMcpAttempts>,
-) {
-  const { deps, ports, owner, siteId, invalidState } = access;
-  const { selected } = selection;
-  const { assertAttempt, stateFor, install } = attempts;
-  return {
-    async completeAuthorizationCallback(input: Parameters<ExternalMcpOAuthService['completeAuthorizationCallback']>[0]) {
-      const found = await selected(input.serverId);
-      if (!found) throw invalidState();
-      const { context, binding } = found;
-      const record = await owner.records.read({ key: binding.credentialId });
-      if (!record) throw invalidState();
-      await assertAttempt(input.serverId, binding.credentialId, record.generation);
-      const tokens = await ports.flow.completeAuthorizationCode({ ...deps.httpPorts, provider: context.mcp.provider, clock: deps.clock,
-        stateless: stateFor({ ...input, credentialId: binding.credentialId, generation: record.generation }), redirectUri: input.redirectUri,
-        ownerKey: JSON.stringify([siteId, input.serverId, binding.credentialId]), client: context.client, params: input.params }, { timeoutMs: 15_000 });
+function createSharedMcpCallbackMethod({ access, attempts }: {
+  access: ReturnType<typeof createSharedSignInAccess>; attempts: ReturnType<typeof createSharedMcpAttempts>;
+}) {
+  const { deps, ports, siteId } = access;
+  const { loadSelectedAttempt, stateFor, install } = attempts;
+  return async function completeAuthorizationCallback(input: Parameters<ExternalMcpOAuthService['completeAuthorizationCallback']>[0]) {
+    const { context, binding, record } = await loadSelectedAttempt(input);
+    const tokens = await ports.flow.completeAuthorizationCode({ ...deps.httpPorts, provider: context.mcp.provider, clock: deps.clock,
+      stateless: stateFor({ ...input, credentialId: binding.credentialId, generation: record.generation }), redirectUri: input.redirectUri,
+      ownerKey: JSON.stringify([siteId, input.serverId, binding.credentialId]), client: context.client, params: input.params }, { timeoutMs: CONNECT_TIMEOUT_MS });
+    await install(input.serverId, context, { generation: record.generation, tokens });
+  };
+}
+
+function createSharedMcpPollingMethod({ access, attempts }: {
+  access: ReturnType<typeof createSharedSignInAccess>; attempts: ReturnType<typeof createSharedMcpAttempts>;
+}) {
+  const { deps, ports, invalidState, deviceKeyFor } = access;
+  const { loadSelectedAttempt, install } = attempts;
+  return async function pollDeviceAuthorization(input: { serverId: string }) {
+    const { context, binding, record } = await loadSelectedAttempt(input);
+    const deviceKey = deviceKeyFor(input.serverId, binding.credentialId, record.generation);
+    const authorization = await deps.devices.get(deviceKey);
+    if (!authorization) throw invalidState();
+    try {
+      const tokens = await ports.flow.pollDeviceAuthorizationOnce({ ...deps.httpPorts, provider: context.mcp.provider, clock: deps.clock,
+        client: context.client, deviceCode: authorization.deviceCode, expiresAt: authorization.expiresAt }, { ...resourceOption({ resource: context.identity.resource }), timeoutMs: CONNECT_TIMEOUT_MS });
+      await deps.devices.delete(deviceKey);
       await install(input.serverId, context, { generation: record.generation, tokens });
-    },
-  };
-}
-
-function createSharedMcpPollingMethod(
-  access: ReturnType<typeof createSharedSignInAccess>, selection: ReturnType<typeof createSharedMcpSelection>,
-  attempts: ReturnType<typeof createSharedMcpAttempts>,
-) {
-  const { deps, ports, owner, invalidState, deviceKeyFor } = access;
-  const { selected } = selection;
-  const { assertAttempt, install } = attempts;
-  return {
-    async pollDeviceAuthorization(input: { serverId: string }) {
-      const found = await selected(input.serverId);
-      if (!found) throw invalidState();
-      const { context, binding } = found;
-      const record = await owner.records.read({ key: binding.credentialId });
-      if (!record) throw invalidState();
-      await assertAttempt(input.serverId, binding.credentialId, record.generation);
-      const deviceKey = deviceKeyFor(input.serverId, binding.credentialId, record.generation);
-      const authorization = await deps.devices.get(deviceKey);
-      if (!authorization) throw invalidState();
-      try {
-        const tokens = await ports.flow.pollDeviceAuthorizationOnce({ ...deps.httpPorts, provider: context.mcp.provider, clock: deps.clock,
-          client: context.client, deviceCode: authorization.deviceCode, expiresAt: authorization.expiresAt }, { ...(context.identity.resource === undefined ? {} : { resource: context.identity.resource }), timeoutMs: 15_000 });
-        await deps.devices.delete(deviceKey);
-        await install(input.serverId, context, { generation: record.generation, tokens });
-        return { status: 'connected' as const };
-      } catch (error) {
-        if (ports.errors.isOAuthError(error) && error.retryable) return { status: 'pending' as const, retryAfterSeconds: error.retryAfterSeconds ?? authorization.intervalSeconds };
-        await deps.devices.delete(deviceKey);
-        throw error;
-      }
-    },
+      return { status: 'connected' as const };
+    } catch (error) {
+      if (ports.errors.isOAuthError(error) && error.retryable) return { status: 'pending' as const, retryAfterSeconds: error.retryAfterSeconds ?? authorization.intervalSeconds };
+      await deps.devices.delete(deviceKey);
+      throw error;
+    }
   };
 }
 
 function createSharedMcpDisconnectMethods(
   access: ReturnType<typeof createSharedSignInAccess>, selection: ReturnType<typeof createSharedMcpSelection>,
 ) {
-  const { shared, owner, attachments, siteId, bindingFor } = access;
+  const { shared, owner, attachments, siteId, bindingFor, markReconnectRequired } = access;
   const { selected } = selection;
   return {
     async markNeedsReauth(input: { serverId: string }) {
@@ -431,8 +419,7 @@ function createSharedMcpDisconnectMethods(
       if (!found || !await attachments.isAttached({ siteId, keyId: found.binding.credentialId })) return;
       const record = await owner.records.read({ key: found.binding.credentialId });
       if (record?.status !== 'connected') return;
-      await owner.records.compareAndSet({ key: record.key, expectedRevision: record.revision,
-        record: { ...record, status: 'reconnect-required', revision: record.revision + 1 } });
+      await markReconnectRequired({ key: record.key, record });
     },
     async disconnect(input: { serverId: string }) {
       await shared.transaction({ run: async () => {

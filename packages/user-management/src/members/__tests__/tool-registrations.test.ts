@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { requestSignInLink } from "@jini-ai/user-management/members/member-challenge-request";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { membersAgentToolCatalog } from "../agent-tools.js";
-import { buildMembersRegistrations, type MembersToolDeps } from "../tool-registrations.js";
+import { buildMembersRegistrations, createMembersToolContributor, membersDerivedRisk, type MembersToolDeps, type MembersToolRuntimeDeps } from "../tool-registrations.js";
 
 // The unit imports the challenge module through its package specifier, so the mock must name that specifier.
 vi.mock("@jini-ai/user-management/members/member-challenge-request", () => ({ requestSignInLink: vi.fn(async () => ({ delivered: true, token: "private-challenge-token" })) }));
@@ -47,4 +47,39 @@ it("magic-link settles the mailer first and forwards the email and a string redi
   expect(vi.mocked(requestSignInLink).mock.calls[0]?.[0].input).toEqual({ workspaceId: "w", email: "person@example.test", redirectPath: "/account" });
   await tool.handler({ ...ctx, input: { email: "person@example.test", redirectPath: 7 } });
   expect(vi.mocked(requestSignInLink).mock.calls[1]?.[0].input).toEqual({ workspaceId: "w", email: "person@example.test" });
+});
+
+it("bound contributors keep host vocabulary and transport when the runtime bag has conflicting fields", async () => {
+  const mailTransport = { isDeliveryAvailable: vi.fn(), senderIdentityFor: vi.fn(), renderEmailForSend: vi.fn() };
+  const contributor = createMembersToolContributor({
+    catalog: membersAgentToolCatalog, hostReads: { readRef: () => "records_read.member" }, mailTransport,
+  }, {});
+  const runtime = { catalog: [], hostReads: { readRef: () => "wrong_read" }, mailTransport: undefined,
+    workspaceId: "w", authorize: async () => ({ allowed: true, reason: "grant" }),
+    magicLinkPerEmailLimiter: { check: async () => ({ allowed: true }) } } as unknown as MembersToolDeps;
+  const registrations = contributor.build(runtime, undefined);
+  expect(contributor.domain).toBe("members");
+  expect(contributor.risk).toBe(membersDerivedRisk);
+  const read = registrations.find(item => item.descriptor.id === "members_get_by_id")!;
+  expect(JSON.stringify(read.descriptor.inputSchema)).toContain("records_read.member");
+  const challenge = registrations.find(item => item.descriptor.id === "members_request_magic_link")!;
+  vi.mocked(requestSignInLink).mockClear();
+  expect(await challenge.handler({ ...ctx, input: { email: "person@example.test" } }))
+    .toEqual({ delivered: true, mailDeliveryAvailable: true });
+  expect(vi.mocked(requestSignInLink).mock.calls[0]?.[0].deps.mailTransport).toBe(mailTransport);
+});
+
+it("separate hosts resolve their own vocabulary without changing the shared catalog", () => {
+  const runtime = {} as MembersToolRuntimeDeps;
+  const snapshots = ["first_read.member", "second_read.member"].map(readRef => {
+    const contributor = createMembersToolContributor({
+      catalog: membersAgentToolCatalog, hostReads: { readRef: () => readRef }, mailTransport: undefined,
+    });
+    return JSON.stringify(contributor.build(runtime, undefined).map(item => item.descriptor));
+  });
+  expect(snapshots[0]).toContain("first_read.member");
+  expect(snapshots[0]).not.toContain("second_read.member");
+  expect(snapshots[1]).toContain("second_read.member");
+  expect(snapshots[1]).not.toContain("first_read.member");
+  expect(JSON.stringify(membersAgentToolCatalog)).toContain("{{read:member}}");
 });

@@ -5,12 +5,12 @@ import type { ThemeExploreFileEntry } from "./explore-detail.js";
 import type { ThemeFileIdentityLockDeps } from "./explore-file-delete.js";
 import type { ThemeFileWriteDeps } from "./explore-file-put.js";
 import {
-  authorizeThemeExplore, findExploreTheme, rejectMissingThemeFile, rejectThemeFileError, themePathInput,
+  findExploreTheme, rejectMissingThemeFile, rejectThemeFileError, themePathInput,
   type ExploreTheme, type ExploreThemeLookupDeps, type ThemeExplorePrincipal, type ThemeFileErrorDeps,
 } from "./explore-shared.js";
 
 /** Describes one file as a detail-listing entry (the copy/rename responses skip the content-collision lookup). */
-export interface ThemeFileDescribeDeps {
+interface ThemeFileDescribeDeps {
   describeThemeFile(required: { theme: ExploreTheme; path: string }): ThemeExploreFileEntry;
 }
 
@@ -49,13 +49,12 @@ export const themeFileCopyRoute = defineJsonRoute<{ themeId: string; path: strin
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId/file/copy",
   parse: (raw) => ok({ value: themePathInput(raw) }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeThemeExplore({ authorize });
-    const theme = findExploreTheme({ deps, themeId: input.themeId });
+    const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     const sourcePath = input.path;
     try {
       rejectUncopyable({ deps, theme, path: sourcePath });
       const existingPaths = new Set(deps.listThemeFiles({ theme }));
-      rejectMissingThemeFile({ existingPaths, path: sourcePath });
+      rejectMissingThemeFile({ exists: existingPaths.has(sourcePath), path: sourcePath });
       const destPath = deps.nextAvailableFileName({ desiredPath: sourcePath, existingPaths });
       deps.copyThemeFile({ theme, sourcePath, destPath });
       deps.reloadTheme({ themeId: theme.manifest.id });

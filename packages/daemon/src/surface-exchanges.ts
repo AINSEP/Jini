@@ -101,14 +101,6 @@ class SurfaceExchangeEndedError extends Error {
   readonly terminal: SurfaceMessage;
 }
 
-/** Run-bound cards use cancellation instead of a date; other callers retain both timed budgets. */
-function initialSurfaceDeadlines({ leased, nowMs, idleTtlMs, maxLifetimeMs }: {
-  leased: boolean; nowMs: number; idleTtlMs: number; maxLifetimeMs: number;
-}) {
-  if (leased) return { idle: Number.POSITIVE_INFINITY, lifetime: Number.POSITIVE_INFINITY };
-  return { idle: nowMs + idleTtlMs, lifetime: nowMs + maxLifetimeMs };
-}
-
 interface SurfaceStoreContext {
   deps: Parameters<typeof createSurfaceExchangeStore>[0];
   openExchanges: Map<string, Registered>;
@@ -177,15 +169,12 @@ function createSurfaceConversationState(context: SurfaceStoreContext, { binding,
     runId: lifetime?.runId ?? '', principalId: binding.principalId });
   const inbox: Record<string, unknown>[] = [];
   const waiters: ((message: SurfaceMessage) => void)[] = [];
-  let terminal: SurfaceMessage | undefined;
-  let cancelIdle: (() => void) | undefined;
-  let cancelLifetime: (() => void) | undefined;
-  const deadlines = initialSurfaceDeadlines({ leased, nowMs: deps.clock.nowMs(), idleTtlMs, maxLifetimeMs });
-  const lifetimeDeadline = deadlines.lifetime;
-  let idleDeadline = deadlines.idle;
-  return { id, lifetime, leased, recovery, receipts, inbox, waiters, terminal: terminal as SurfaceMessage | undefined,
-    cancelIdle: cancelIdle as (() => void) | undefined, cancelLifetime: cancelLifetime as (() => void) | undefined,
-    lifetimeDeadline, idleDeadline, binding, emit };
+  const nowMs = deps.clock.nowMs();
+  // Run-bound cards end with cancellation; plain emitters retain both timed budgets.
+  const lifetimeDeadline = leased ? Number.POSITIVE_INFINITY : nowMs + maxLifetimeMs;
+  return { id, lifetime, leased, recovery, receipts, inbox, waiters, terminal: undefined as SurfaceMessage | undefined,
+    cancelIdle: undefined as (() => void) | undefined, cancelLifetime: undefined as (() => void) | undefined,
+    lifetimeDeadline, idleDeadline: leased ? Number.POSITIVE_INFINITY : nowMs + idleTtlMs, binding, emit };
 }
 
 function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state: ReturnType<typeof createSurfaceConversationState>) {

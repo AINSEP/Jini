@@ -46,6 +46,23 @@ function setup(overrides: Partial<CreateFederationRuntimeRequired> = {}) {
 }
 
 describe("createFederationRuntime", () => {
+  test("connect failures expose boot accounting and replace only retried connections on reload", async () => {
+    const bootFailures = [{ connectionId: "roster-a", reason: "offline" }, { connectionId: "roster-b", reason: "denied" }];
+    const { required, reloadResults } = setup({ boot: async () => ({ ...empty, connectFailures: bootFailures }) });
+    const runtime = createFederationRuntime(required);
+    expect(runtime.connectFailures()).toEqual([]);
+    await runtime.start();
+    expect(runtime.connectFailures()).toEqual(bootFailures);
+    reloadResults.push({ newlyAdmittedConnectionIds: [], reports: [],
+      connectFailures: [{ connectionId: "roster-a", reason: "still offline" }] });
+    await runtime.reload();
+    expect(runtime.connectFailures()).toEqual([
+      { connectionId: "roster-b", reason: "denied" }, { connectionId: "roster-a", reason: "still offline" },
+    ]);
+    reloadResults.push({ newlyAdmittedConnectionIds: ["roster-a"], reports: [], connectFailures: [] });
+    await runtime.reload();
+    expect(runtime.connectFailures()).toEqual([{ connectionId: "roster-b", reason: "denied" }]);
+  });
   test("start is single-flight and hands the roster to boot as extraConnections", async () => {
     const { required } = setup();
     const runtime = createFederationRuntime(required);

@@ -44,9 +44,8 @@ import {
  * required: {
  * childTaxonomyId: string; taxonomyIsHierarchical: boolean;
  * candidateParentId: string | null;
- * resolvedParent: { id: string; taxonomyId: string } | null | "not-applicable";
+ * resolvedParent: string | null;
  * wouldCreateCycle: (candidateParentId: string) => boolean;
- * termId: string;
  * },
  * optional?: {}
  * ): void; throws the first-failing check's typed error, in fixed order
@@ -174,7 +173,6 @@ test("U-001-B2 / U-001-ORD3 / AC-13 / EC-04: hierarchical-mode check runs first 
         candidateParentId: "term-x",
         resolvedParent: null, // ALSO would fail same-taxonomy (not-found) if reached
         wouldCreateCycle: () => true, // ALSO would fail cycle check if reached
-        termId: "term-1",
       }),
     (err: unknown) => err instanceof TaxonomyNotHierarchicalError
   );
@@ -187,9 +185,8 @@ test("U-001-B2 / U-001-ORD3 / AC-13 (RT-001 regression, compound case): flat tax
         childTaxonomyId: "tax-tags",
         taxonomyIsHierarchical: false,
         candidateParentId: "term-x",
-        resolvedParent: { id: "term-x", taxonomyId: "tax-categories" }, // exists, but wrong taxonomy AND flat mode
+        resolvedParent: "tax-categories", // exists, but wrong taxonomy AND flat mode
         wouldCreateCycle: () => false,
-        termId: "term-1",
       }),
     (err: unknown) => {
       assert.ok(err instanceof TaxonomyNotHierarchicalError, "must be TAXONOMY_NOT_HIERARCHICAL, never PARENT_CROSS_TAXONOMY, for the compound case");
@@ -208,7 +205,6 @@ test("U-001-B3 / AC-12b / EC-03b: same-taxonomy check distinguishes not-found fr
         candidateParentId: "term-ghost",
         resolvedParent: null,
         wouldCreateCycle: () => false,
-        termId: "term-1",
       }),
     (err: unknown) => err instanceof TermNotFoundError
   );
@@ -221,9 +217,8 @@ test("AC-12 / AC-12a / EC-03 / EC-03a: same-taxonomy check rejects a parent that
         childTaxonomyId: "tax-categories",
         taxonomyIsHierarchical: true,
         candidateParentId: "term-x",
-        resolvedParent: { id: "term-x", taxonomyId: "tax-other-hierarchical" },
+        resolvedParent: "tax-other-hierarchical",
         wouldCreateCycle: () => false,
-        termId: "term-1",
       }),
     (err: unknown) => {
       assert.ok(err instanceof ParentCrossTaxonomyError);
@@ -240,9 +235,8 @@ test("U-001-ORD3: cycle check runs last — only reached after hierarchical-mode
         childTaxonomyId: "tax-categories",
         taxonomyIsHierarchical: true,
         candidateParentId: "term-x",
-        resolvedParent: { id: "term-x", taxonomyId: "tax-categories" },
+        resolvedParent: "tax-categories",
         wouldCreateCycle: () => true,
-        termId: "term-1",
       }),
     (err: unknown) => err instanceof HierarchyCycleDetectedError
   );
@@ -254,9 +248,8 @@ test("a fully valid hierarchy assignment (hierarchical taxonomy, same-taxonomy p
       childTaxonomyId: "tax-categories",
       taxonomyIsHierarchical: true,
       candidateParentId: "term-x",
-      resolvedParent: { id: "term-x", taxonomyId: "tax-categories" },
+      resolvedParent: "tax-categories",
       wouldCreateCycle: () => false,
-      termId: "term-1",
     })
   );
 });
@@ -267,9 +260,8 @@ test("null parentId (no parent assignment attempted) never throws, regardless of
       childTaxonomyId: "tax-tags",
       taxonomyIsHierarchical: false,
       candidateParentId: null,
-      resolvedParent: "not-applicable",
+      resolvedParent: null,
       wouldCreateCycle: () => false,
-      termId: "term-1",
     })
   );
 });

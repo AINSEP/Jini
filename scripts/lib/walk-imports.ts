@@ -133,9 +133,13 @@ export function stripComments({ source }: { source: string }, _optional: Record<
   return out;
 }
 
-/** Shared maintained AST reader; includes deferred loads so lazy imports cannot hide required peers. */
-export function extractImports({ absFilePath }: { absFilePath: string }, _optional: Record<string, never> = {}): ImportRef[] {
-  return runtimeImportReferences({ compiler: ts, file: absFilePath, source: readFileSync(absFilePath, 'utf8') })
+/** Shared maintained AST reader; includes deferred loads so lazy imports cannot hide required peers.
+ * Auditors that also inspect initialization can reuse the same source and parsed tree. */
+export function extractImports(
+  { absFilePath }: { absFilePath: string },
+  optional: { tree?: ts.SourceFile } = {},
+): ImportRef[] {
+  return runtimeImportReferences({ compiler: ts, file: absFilePath, source: optional.tree?.text ?? readFileSync(absFilePath, 'utf8') }, optional)
     .map(ref => ({ ...ref, file: toRepoRelative(absFilePath), typeOnly: ref.typeOnly ?? false }));
 }
 

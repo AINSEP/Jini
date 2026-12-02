@@ -20,8 +20,6 @@ import type { DeployTargetInspection as PluginDeployTargetInspection, DeployTarg
 export type {
   DeployCredentialCheck,
   DeployFetchTimeouts,
-  ResponseHeaderSet,
-  SigV4ClientOptions,
 } from "../../index.js";
 
 /** The installed plugin ABI and descriptor shapes live in `@jini-ai/devops/deploy`; the colliding
@@ -29,13 +27,10 @@ export type {
 export type {
   PluginSigV4Client as SigV4Client,
   PluginDeployTargetCreateContext as DeployTargetCreateContext,
-  PluginDeployCredentialCheckContext as DeployCredentialCheckContext,
   HostDeployPublishInput,
   HostDeployTarget,
-  DeployHostingSetup,
   DeployTargetDescriptor,
   DeployTargetCredentialSpec,
-  DeployTargetProjectNameCopy,
   DeployTargetFieldSpec,
   DeployTargetEnvFallback,
   InstalledDeployTarget,

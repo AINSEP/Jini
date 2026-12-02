@@ -1,17 +1,7 @@
 /**
- * @file The admin `seo` settings and sitemap wire DTOs (ADR-029): the JSON bodies the SEO settings
- * and sitemap-regenerate admin routes answer with and an admin client reads. Declared here, once, so
- * the CMS route specs and any client mirror read the same shapes without the client depending on CMS.
- *
- * Core cannot import CMS, so `SeoSettings`/`RobotsRule` are restated structurally here. CMS's
- * `admin-http/http/__tests__/seo.test.ts` pins them in both directions; keep the two sides identical.
- *
- * The per-entry bodies (`{ data: SeoMeta }`, `{ data: SeoAnalysis }`) were first left out: `SeoMeta`
- * is a large CMS resolution type (Open Graph, Twitter card, JSON-LD, robots, field sources), and
- * restating it looked like duplicating the SEO model rather than a wire shape. They are here now
- * (rv1123i) because an admin client mirrored them by hand anyway, and that mirror had already
- * drifted (it lacked the image provenance fields). Only the resolved, answered shapes are restated;
- * the stored override bag and its patch stay CMS-owned, and the same parity test pins these too.
+ * @file Shared resolved SEO contracts for CMS rendering, serialization and admin clients.
+ * Stored overrides and resolution stay CMS-owned. Optional image provenance and metadata preserve
+ * older responses; route and projection tests continue to check the wire boundary.
  */
 
 import type { JsonObject } from "../../primitives/json.js";

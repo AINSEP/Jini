@@ -6,7 +6,7 @@ import { ToolInputError } from "@jini-ai/core";
 import { describeEachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
 import type { CommentRepoPort } from "../ports.js";
-import { commentRepoFor } from "../sql/index.js";
+import { commentRepoFor } from "../sql/repo.js";
 import type { CommentRecord } from "../types.js";
 
 /**
@@ -101,6 +101,7 @@ describeEachDialect<CommentRepoPort>({
         ["c0", "c1", "c2", "c3", "c4", "same-time", "same-time-2", "same-time-3"]);
       assert.equal(await repo.countByStatus({ workspaceId: WS, status: "pending" }), 8);
       assert.equal(await repo.countByStatus({ workspaceId: WS, status: "pending", entryId: "e1" }), 3);
+      assert.equal((await repo.listModerationQueue({ workspaceId: WS, status: "pending", entryId: "e1", limit: 10 })).items.length, 3);
     });
 
     test("a moderation-queue page resumes after its cursor comment was purged by another moderator", async () => {

@@ -1,4 +1,4 @@
-import type { ClientRegistrationCache } from './ports.js';
+import type { ClientRegistrationCache } from '@jini-ai/core/contracts/oauth';
 import type { RegisteredOAuthClient } from './registration.js';
 /** File I/O seam. Writes must be atomic and owner-only because registrations can contain secrets. */
 export interface RegistrationCacheFilePort {

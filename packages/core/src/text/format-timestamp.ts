@@ -44,7 +44,6 @@ function formatInZone({ iso, timeZone }: { iso: string; timeZone: string }, _opt
   const part = Object.fromEntries(parts.map(({ type, value }) => [type, value])) as Record<'year' | 'month' | 'day' | 'hour' | 'minute', string>;
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
-
 /** Inject 'now' to keep relative-time display deterministic. The fallback wording uses simple
  * English singular/plural templates; hosts can translate them, but this is not full locale pluralization. */
 export function formatRelativeMinutesAgo({ iso, nowMs }: { iso: string; nowMs: number }, { translate = (key) => key }: { translate?: ((key: string) => string) | undefined } = {}): string {
@@ -53,4 +52,3 @@ export function formatRelativeMinutesAgo({ iso, nowMs }: { iso: string; nowMs: n
   if (minutes === 1) return translate("1 minute ago");
   return translate("{minutes} minutes ago").replace(/\{minutes\}/g, String(minutes));
 }
-

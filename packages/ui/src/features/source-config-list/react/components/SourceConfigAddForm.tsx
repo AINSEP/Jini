@@ -1,6 +1,5 @@
+import { agentHandleProps, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
-import { sourceConfigActionHandle, sourceConfigAgentProps, sourceConfigFieldHandle } from '../../agent-handles.js';
-import { issueForField } from '../../rules.js';
 import type {
   SourceDraftValidation,
   SourceFieldSpec,
@@ -8,15 +7,15 @@ import type {
   SourceTestResult,
   SourceTrustSelectorProps,
 } from '../../types.js';
-import { SourceConfigField } from './SourceConfigField.js';
-import { SourceConfigTestControl } from './SourceConfigTestControl.js';
+import { renderSourceConfigDraftFields } from './SourceConfigField.js';
 import { SourceConfigTrustOptions } from './SourceConfigTrustOptions.js';
+import { SourceConfigTestControl } from './SourceConfigTestControl.js';
 
-/** Every add-form prop except the trust selector's pair (see {@link SourceTrustSelectorProps}). */
+/** Every add-form prop except the paired trust options and change handler. */
 export interface SourceConfigAddFormBaseProps {
   fieldSpecs: readonly SourceFieldSpec[];
-  values: SourceFieldValues;
   trust?: string | undefined;
+  values: SourceFieldValues;
   validation: SourceDraftValidation;
   submitAttempted: boolean;
   submitting: boolean;
@@ -53,18 +52,16 @@ export interface SourceConfigAddFormBaseProps {
    * the form); omit it and no button renders, byte-identical to before.
    */
   onCancel?: () => void;
-  /** Cancel button copy, translated. Defaults to `'Cancel'`. */
+  /** Cancel button copy, translated. Defaults to `Cancel`. */
   cancelLabel?: string;
 }
 
-/** `onTrustChange` is required only together with `trustOptions` — see {@link SourceTrustSelectorProps}. */
 export type SourceConfigAddFormProps = SourceConfigAddFormBaseProps & SourceTrustSelectorProps;
 
 /**
  * The "add a source" form: one `SourceConfigField` per host-supplied field
- * spec, an optional trust selector (rendered only when `trustOptions` is
- * given — the origin MCP-server shape has no trust concept at all), an
- * optional test-before-save control, and a submit button. Dumb/
+ * spec, an optional trust selector (when options are supplied), an optional
+ * test-before-save control, and a submit button. Dumb/
  * presentational — the draft state lives in `useSourceConfigAddForm`. Field
  * errors only render once a submit has been attempted, matching the origin
  * sources' "don't yell at the user before they've tried to submit" UX.
@@ -95,50 +92,47 @@ export function SourceConfigAddForm({ useTHook = useT, ...props }: SourceConfigA
   return (
     <form
       className="jini-ui-source-config-add-form"
-      {...sourceConfigAgentProps({ base: agentHandle, role: 'form', label: submitLabel })}
+      {...agentHandleProps({}, { base: agentHandle, role: 'form', label: submitLabel })}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
-      <AddFormFields {...props} />
-      <AddFormTrustSelect {...props} />
-      <AddFormTestControl {...props} />
-      {submitError ? (
-        <div className="jini-source-config-add-form-error" role="alert">
-          {t(submitError)}
-        </div>
-      ) : null}
-      <AddFormActions {...props} submitLabel={submitLabel} />
+      <AddFormContent {...props} submitLabel={submitLabel} submitErrorText={submitError ? t(submitError) : undefined} />
     </form>
   );
 }
 
-/** One `SourceConfigField` per spec; a field's error only shows once a submit has been attempted. */
-function AddFormFields({ fieldSpecs, values, validation, submitAttempted, submitting, onFieldChange, agentHandle, useTHook = useT }: SourceConfigAddFormProps & { useTHook?: typeof useT }) {
+/** Field errors and action copy use the provider. The form's injected translator owns the submit label and error. */
+function AddFormContent({ useTHook = useT, ...props }: SourceConfigAddFormProps & {
+  submitLabel: string;
+  submitErrorText: string | undefined;
+  useTHook?: typeof useT;
+}) {
+  const { fieldSpecs, values, validation, submitAttempted, submitting, onFieldChange, agentHandle, submitErrorText } = props;
   const t = useTHook();
-  return fieldSpecs.map((spec) => {
-    const issue = submitAttempted ? issueForField({ validation, fieldKey: spec.key }) : undefined;
-    return (
-      <SourceConfigField
-        key={spec.key}
-        spec={spec}
-        value={values[spec.key] ?? ''}
-        disabled={submitting}
-        onChange={(value) => onFieldChange(spec.key, value)}
-        {...(issue ? { error: t(issue.message, { label: t(spec.label) }) } : {})}
-        {...(agentHandle ? { agentHandle: sourceConfigFieldHandle({ base: agentHandle, fieldKey: spec.key }) } : {})}
-      />
-    );
-  });
+  return (
+    <>
+      {renderSourceConfigDraftFields(
+        { fieldSpecs, values, validation: submitAttempted ? validation : undefined, agentHandle, onFieldChange, t },
+        { disabled: submitting },
+      )}
+      <AddFormTrustSelect {...props} />
+      <AddFormTestControl {...props} />
+      {submitErrorText !== undefined ? (
+        <div className="jini-source-config-add-form-error" role="alert">
+          {submitErrorText}
+        </div>
+      ) : null}
+      <AddFormActions {...props} t={t} />
+    </>
+  );
 }
 
 /** Rendered only when `trustOptions` is non-empty — the origin MCP-server shape has no trust concept at all. */
 function AddFormTrustSelect({ useTHook = useT, ...props }: SourceConfigAddFormProps & { useTHook?: typeof useT }) {
   const t = useTHook();
-  // Narrow on `props` itself (not a destructured copy) so the non-empty `trustOptions` check also
-  // proves `onTrustChange` present — the `SourceTrustSelectorProps` union binds the two.
-  if (!props.trustOptions || props.trustOptions.length === 0) return null;
+  if (!props.trustOptions?.length || !props.onTrustChange) return null;
   const { trustOptions, trust, submitting, onTrustChange, agentHandle } = props;
   const trustLabel = t('Trust level');
   return (
@@ -149,7 +143,7 @@ function AddFormTrustSelect({ useTHook = useT, ...props }: SourceConfigAddFormPr
         value={trust ?? ''}
         disabled={submitting}
         aria-label={trustLabel}
-        {...sourceConfigAgentProps({ base: agentHandle, role: 'field', label: trustLabel, action: 'trust' })}
+        {...agentHandleProps({}, { base: agentHandle, role: 'field', label: trustLabel, action: 'trust' })}
         onChange={(event) => onTrustChange(event.target.value)}
       >
         <SourceConfigTrustOptions trust={trust} trustOptions={trustOptions} />
@@ -167,20 +161,19 @@ function AddFormTestControl({ canTest = false, onTest, testing = false, submitti
       disabled={submitting || !validation.ok}
       onTest={onTest}
       {...(testResult ? { result: testResult } : {})}
-      {...(agentHandle ? { agentHandle: sourceConfigActionHandle({ base: agentHandle, action: 'test' }) } : {})}
+      {...(agentHandle ? { agentHandle: agentSubHandle({ base: agentHandle, action: 'test' }) } : {})}
     />
   );
 }
 
 /** The submit button alone, or wrapped beside a Cancel button when `onCancel` is given. */
-function AddFormActions({ submitting, agentHandle, onCancel, cancelLabel, submitLabel, useTHook = useT }: SourceConfigAddFormProps & { submitLabel: string } & { useTHook?: typeof useT }) {
-  const t = useTHook();
+function AddFormActions({ submitting, agentHandle, onCancel, cancelLabel, submitLabel, t }: SourceConfigAddFormProps & { submitLabel: string; t: ReturnType<typeof useT> }) {
   const submitButton = (
     <button
       type="submit"
       className="jini-source-config-add-form-submit"
       disabled={submitting}
-      {...sourceConfigAgentProps({ base: agentHandle, role: 'button', label: submitLabel, action: 'submit' })}
+      {...agentHandleProps({}, { base: agentHandle, role: 'button', label: submitLabel, action: 'submit' })}
     >
       {submitting ? t('Adding…') : submitLabel}
     </button>
@@ -194,7 +187,7 @@ function AddFormActions({ submitting, agentHandle, onCancel, cancelLabel, submit
         type="button"
         className="jini-source-config-add-form-cancel"
         disabled={submitting}
-        {...sourceConfigAgentProps({ base: agentHandle, role: 'button', label: resolvedCancelLabel, action: 'cancel' })}
+        {...agentHandleProps({}, { base: agentHandle, role: 'button', label: resolvedCancelLabel, action: 'cancel' })}
         onClick={onCancel}
       >
         {resolvedCancelLabel}

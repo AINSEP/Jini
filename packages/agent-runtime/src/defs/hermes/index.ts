@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { detectAcpModels, DEFAULT_MODEL_OPTION } from '../shared.js';
+import { ACP_NATIVE_DELIVERY, DEFAULT_MODEL_OPTION } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const hermesAgentDef = {
@@ -9,17 +9,7 @@ export const hermesAgentDef = {
     name: 'Hermes',
     bin: 'hermes',
     versionArgs: ['--version'],
-    fetchModels: async ({ resolvedBin, env }, { acpModelProbe } = {}) =>
-      (({ bin, args, ...optionalArgs }: Parameters<typeof detectAcpModels>[0] & NonNullable<Parameters<typeof detectAcpModels>[1]>) => detectAcpModels({ bin, args }, optionalArgs))({
-        ...(acpModelProbe ? { probe: acpModelProbe } : {}),
-        bin: resolvedBin,
-        args: ['acp', '--accept-hooks'],
-        env,
-        timeoutMs: 15_000,
-        defaultModelOption: DEFAULT_MODEL_OPTION,
-      }),
-    // Used only when `fetchModels` (which calls `hermes acp` to enumerate
-    // the user's actually-installed providers) fails — e.g. Hermes isn't on
+    // Used when native discovery of the user's providers fails — e.g. Hermes isn't on
     // PATH yet. The list doubles as discovery hints in the model picker so a
     // user who hasn't installed Hermes still sees what becomes available
     // after `hermes auth add xai-oauth` (xAI · SuperGrok subscription) or
@@ -51,9 +41,5 @@ export const hermesAgentDef = {
     ],
     buildArgs: () => ['acp', '--accept-hooks'],
     streamFormat: 'acp-json-rpc',
-    mcpDiscovery: 'mature-acp',
-    externalMcpInjection: 'acp-merge',
-    // ACP's `resource_link` prompt blocks carry images natively for every
-    // `acp-json-rpc` def — see `types.ts#RuntimeAgentDef.imageDelivery`'s doc.
-    imageDelivery: 'native',
+    ...ACP_NATIVE_DELIVERY,
 } satisfies RuntimeAgentDef;

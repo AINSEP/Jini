@@ -1,3 +1,4 @@
+import type { ToolContributor } from "@jini-ai/core";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { trashMember } from "@jini-ai/user-management/members/trash-member";
@@ -20,7 +21,6 @@ import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { ToolInputError } from "@jini-ai/core";
 import { encodeListCursor, listPageForModel } from "@jini-ai/core/list-page";
 
-import type { ToolContributor } from "@jini-ai/core";
 import { ToolPermissionDeniedError as ForbiddenError } from "@jini-ai/core";
 import { forbiddenRule } from "@jini-ai/core/model-facing-tool-errors";
 import { withModelFacingErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
@@ -44,57 +44,6 @@ const MEMBER_MANAGE_PERMISSION = "member.manage" as const;
 
 const DURABLE_MUTATION = "mutates-durable-state" as const;
 
-/**
- * @file The Members agent-tool catalog (ADR-030/ADR-PIPE-013), instantiating SPEC-016 REQ-22's
- * naming/callability convention for this domain — the same shape `forms/agent-tools.ts` and
- * `Jini packages/user-management/src/server/agent-tools.ts` use, including the `inputSchema` contract.
- *
- * Purpose:
- * A static, in-process catalog describing every agent-callable tool this domain exposes and the
- * permission each carries. Every entry maps 1:1 onto a real operation the admin HTTP surface
- * (`server/routes/admin/members/*.ts`) already exposes to a human operator — not merely onto a
- * `write-service.ts` export. That distinction matters here specifically: see the deliberate
- * absences below.
- *
- * Deliberate absences (the point of a catalog, not an oversight):
- * Owner 2026-10-09 supersedes the profile/create exclusion below for this CRUD pass;
- * billing and authentication exclusions remain binding. Historical rationale is retained.
- * - `updateProfile`, `compSubscription`, `setSubscriptionStatus` (`write-service.ts`) have NO
- *   admin HTTP route at all today — `host src/server/runtime/composition/modules/members.ts` wires exactly 4 admin registrars
- *   (list/get/disable/request-magic-link) plus 2 public sign-in routes, nothing else. Wiring an
- *   agent tool for a write-service function the admin UI does not yet expose would give the
- *   assistant MORE capability than a human clicking through the admin screens has today — the
- *   opposite of this pattern's own premise (the tool is gated by "the SAME gate the human admin
- *   routes use," which presupposes a human admin route exists to share a gate with). Promoting
- *   these three to tools is a decision for whoever ships their admin routes, not this pass.
- * - `requestConsent`/`confirmConsent`/`revokeConsent`/`checkConsent` (`consent-service.ts`) are
- *   excluded for the same "no admin route" reason, with extra weight: these are the INV-NEW-02
- *   consent-ledger chokepoint (the ONLY path that may ever assert `status: 'granted'`), and the
- *   dispatch directive for this pass explicitly calls out consent/unsubscribe operations in
- *   Members as deserving "the same scrutiny as Identity's password reset." No admin surface
- *   reviews or exposes them today, so an agent must not gain a capability with no human-reachable
- *   equivalent to compare it against.
- * - `completeSignIn` is the MEMBER's own self-service session-mint (consumes a magic-link token,
- *   authenticates as that member) — never an operator action, and has no admin route. A tool that
- *   let an assistant complete a sign-in "on behalf of" a member would let it authenticate as an
- *   arbitrary member, which is an account-access primitive in the same family Identity's
- *   `resetUserPassword` exclusion warns about, just reached from the other side (session-minting
- *   instead of password-setting).
- * - No `members_comp_subscription`/`members_set_subscription_status`: see the write-service
- *   bullet above — these two also touch billing/entitlement state with no admin UI review path.
- *
- * How it relates to the project:
- * `assistant/tool-registrations.ts` maps these entries into `@jini-ai/core` `ToolRegistration`s.
- * Members' own `write-service.ts` does NOT call `authorize()` internally — `MembersWriteServiceDeps`
- * has no `authorize` field at all, and every admin route (`disable.ts`/`list.ts`/`get-by-id.ts`/
- * `request-magic-link.ts`) calls `deps.authorize()` itself, directly, before calling into the
- * write-service or repo. `tool-registrations.ts`'s handlers mirror that exact sequence rather than
- * relying on a self-enforcing domain function the way Forms/Identity do — see that file's Members
- * section header for the full disclosure.
- *
- * Architectural role:
- * `members` domain declaration. Performs no I/O and no enforcement itself.
- */
 // Now: the catalog lives in `@jini-ai/user-management/members/agent-tools`; its model-facing text names the
 // member read as `{{read:member}}`, and the host binds `contentReadVocabulary` here so the model keeps seeing
 // `content_read.member` (pinned by `__tests__/host-read-wording.test.ts`).
@@ -150,6 +99,22 @@ export interface MembersToolDeps {
   magicLinkPerEmailLimiter: MagicLinkRateLimiter;
 }
 
+/** Host-owned vocabulary and mail delivery are bound once at composition time. */
+export type MembersToolHostBindings = Pick<MembersToolDeps, "catalog" | "hostReads" | "mailTransport">;
+export type MembersToolRuntimeDeps = Omit<MembersToolDeps, keyof MembersToolHostBindings>;
+
+/** Keep host vocabulary and delivery out of the shared assistant dependency bag. */
+export function createMembersToolContributor(
+  requiredArgs: MembersToolHostBindings,
+  _optionalArgs: Record<string, never> = {},
+): ToolContributor<MembersToolRuntimeDeps, unknown> {
+  return {
+    domain: "members",
+    build: (deps) => buildMembersRegistrations({ ...deps, ...requiredArgs }),
+    risk: membersDerivedRisk,
+  };
+}
+
 /**
  * This wiring layer's OWN risk classification, authored from what each handler below actually
  * calls. See `DerivedRiskByToolId` in the kit for why it is independent of the catalog's own
@@ -183,26 +148,16 @@ export const membersDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new 
  * @overallScore 100
  */
 function toMemberToolView(member: MemberRecord) {
-  const view: {
-    id: string;
-    email: string;
-    status: MemberRecord["status"];
-    name?: string;
-    emailVerifiedAt?: string;
-    createdAt: string;
-    updatedAt: string;
-    version: number;
-  } = {
+  return {
     id: member.id,
     email: member.email,
     status: member.status,
     createdAt: member.createdAt,
     updatedAt: member.updatedAt,
     version: member.version,
+    ...(member.name ? { name: member.name } : {}),
+    ...(member.emailVerifiedAt ? { emailVerifiedAt: member.emailVerifiedAt } : {}),
   };
-  if (member.name) view.name = member.name;
-  if (member.emailVerifiedAt) view.emailVerifiedAt = member.emailVerifiedAt;
-  return view;
 }
 
 /**
@@ -340,8 +295,8 @@ function memberSignInHandlers(deps: MembersToolDeps): Record<string, ToolHandler
         // precisely the reason a model needs in order to back off instead of hammering the same
         // call. Thrown directly rather than routed through `MEMBERS_MODEL_FACING_ERRORS` because
         // this is THIS wiring layer's own check against an injected limiter, not a domain error
-        // class `write-service.ts` raises — the same shape `features/forms/tool-registrations.ts`'s
-        // `requireSubmissionsLimit` uses for its own ad-hoc check.
+        // class `write-service.ts` raises — the same shape the Forms submission tools use
+        // for their own strict limit check.
         throw new ToolInputError({ message: `MEMBERS_RATE_LIMITED: too many sign-in requests for '${email}' — retry after ${rateLimitResult.retryAfterSeconds}s` });
       }
 

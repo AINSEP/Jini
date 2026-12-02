@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** forms registration declarations; shared placement rationale lives in the host aggregator. */
 export const toolMetadata = {
   "forms_list_providers": {
     search: {
@@ -62,7 +61,6 @@ export const toolMetadata = {
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-  // --- forms ----------------------------------------------------------------------------------
   "forms_list_submissions": {
     search: {
       keywords: "form submitted submissions contact responses replies entries messages people sent enquiries",

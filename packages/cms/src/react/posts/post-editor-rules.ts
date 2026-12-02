@@ -35,16 +35,16 @@ export const POST_VERSION_CONFLICT_CODE = VERSION_CONFLICT_CODE;
 /** A rejected save whose basis version had already been superseded — {@link readVersionConflict}'s
  *  output, and the editor's own conflict state. */
 export interface PostSaveConflict {
-  /** The version the editor believed it was editing. `null` only if the server omitted it. */
+  /** The editor's basis; null if omitted by the server. */
   expectedVersion: number | null;
-  /** The version actually stored now. `null` only if the server omitted it. */
+  /** The version stored now; null if omitted by the server. */
   currentVersion: number | null;
-  /** The status the rejected save was attempting, so an explicit retry re-runs the same intent. */
+  /** Preserve the rejected save's intent for an explicit retry. */
   attemptedStatus: "draft" | "published" | undefined;
 }
 
 /** The admin post-row fields slug-following reads (structural, so this module needs no host types). */
-export interface PostSlugState {
+interface PostSlugState {
   kind: "post" | "page";
   status: "draft" | "published";
   title: string;
@@ -99,7 +99,7 @@ export function postAutosaveStaleBasisMessage(staleBasis: StandingDraftStaleBasi
 }
 
 /** The Preview tab's three mutually exclusive surfaces — see {@link resolvePostPreviewBranches}. */
-export interface PostPreviewBranches {
+interface PostPreviewBranches {
   canShowLiveSite: boolean;
   canShowTemplatePreview: boolean;
   canShowPendingContentPreview: boolean;

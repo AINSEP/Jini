@@ -107,13 +107,12 @@ export function topologicalTableCopyOrder(
 
   const ready = [...allExportNames].filter((name) => inDegree.get(name) === 0).sort();
   const order: string[] = [];
-  const remaining = new Map(inDegree);
   while (ready.length) {
     const next = ready.shift()!; // Nonempty and sorted; shifting keeps output deterministic.
     order.push(next);
     for (const dependent of dependents.get(next) ?? []) {
-      const updated = (remaining.get(dependent) ?? 0) - 1;
-      remaining.set(dependent, updated);
+      const updated = (inDegree.get(dependent) ?? 0) - 1;
+      inDegree.set(dependent, updated);
       if (updated === 0) insertIntoReadyQueue({ ready, name: dependent });
     }
   }

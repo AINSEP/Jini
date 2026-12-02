@@ -17,8 +17,6 @@ export interface ApprovedCause {
   readonly cause: unknown;
   readonly [approvedCauseBrand]: true;
 }
-/** Options of {@link approveCause} and {@link isApprovedCause}. None yet; named so one can be added without changing the signature. */
-export interface ApproveCauseOptions {}
 
 /** Every approval this module issued. An object of the same shape built elsewhere (a cast, parsed JSON) is not in it. */
 const issued = new WeakSet<object>();
@@ -28,13 +26,13 @@ const issued = new WeakSet<object>();
  * failure's redacted cause.
  * @complexity O(1).
  */
-export function approveCause(required: { step: string; cause: unknown }, _optional: ApproveCauseOptions = {}): ApprovedCause {
+export function approveCause(required: { step: string; cause: unknown }, _optional: Record<string, never> = {}): ApprovedCause {
   const approval = Object.freeze({ step: required.step, cause: required.cause }) as ApprovedCause;
   issued.add(approval);
   return approval;
 }
 
 /** True only for a value {@link approveCause} returned. */
-export function isApprovedCause(required: { value: unknown }, _optional: ApproveCauseOptions = {}): boolean {
+export function isApprovedCause(required: { value: unknown }, _optional: Record<string, never> = {}): boolean {
   return typeof required.value === 'object' && required.value !== null && issued.has(required.value);
 }

@@ -31,7 +31,6 @@ export function FieldAttributesDialog({
   const controller = useFieldAttributesDialogHook({
     field,
     onSave,
-    onCancel,
   });
   // One dialog is ever open at a time (`editingAttrsIndex` gates a single instance below), so this
   // needs no per-instance disambiguation — unlike the attribute rows inside it, which are a real

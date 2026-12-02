@@ -4,7 +4,7 @@ import { orFallbackSync } from '@jini-ai/core/errors/idioms';
  * Validate meaningful overlap against the current display list on every launch, not the saved one. */
 export interface WindowBounds { x: number; y: number; width: number; height: number }
 export interface DisplayLike { bounds: WindowBounds }
-export interface DisplayPort { getAllDisplays(): readonly DisplayLike[] }
+interface DisplayPort { getAllDisplays(): readonly DisplayLike[] }
 export interface BoundsStorePort {
   read(args: { key: string }): unknown;
   write(args: { key: string; bounds: WindowBounds }): void;

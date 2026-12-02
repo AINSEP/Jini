@@ -16,8 +16,8 @@ import type {
  *
  * `@jini-ai/platform/secrets/credential-sets` declares `SecretsVaultService` as a class (the runtime
  * implementation). This is its public method surface, signature for signature, plus the three input
- * shapes copied verbatim, so a consumer that only holds a vault can name it without the runtime
- * package. The class satisfies this interface structurally; its injected deps stay private to it.
+ * shapes owned here, so a consumer that only holds a vault can name it without the runtime
+ * package. Platform imports these inputs and satisfies this interface structurally; its injected deps stay private.
  */
 
 export interface VaultPutInput extends VaultContext {

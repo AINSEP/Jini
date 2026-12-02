@@ -1,3 +1,4 @@
+import { upsertRecord } from "../records.js";
 import type { SettingsRepoPort } from "./ports.js";
 import type { SettingDefinitionRecord, SettingRevisionRecord, SettingValueRecord } from "./types.js";
 
@@ -95,14 +96,7 @@ export class InMemorySettingsRepo implements SettingsRepoPort {
   }
 
   async saveDefinition(record: SettingDefinitionRecord): Promise<void> {
-    const index = this.definitions.findIndex(
-      (d) => d.settingId === record.settingId && d.version === record.version
-    );
-    if (index === -1) {
-      this.definitions.push(record);
-      return;
-    }
-    this.definitions[index] = record;
+    upsertRecord({ records: this.definitions, record, identity: { settingId: record.settingId, version: record.version } });
   }
 
   async getGlobalValue(settingId: string): Promise<SettingValueRecord | null> {
@@ -136,37 +130,15 @@ export class InMemorySettingsRepo implements SettingsRepoPort {
   }
 
   async saveGlobalValue(record: SettingValueRecord): Promise<void> {
-    const index = this.globalValues.findIndex((v) => v.settingId === record.settingId);
-    if (index === -1) {
-      this.globalValues.push(record);
-      return;
-    }
-    this.globalValues[index] = record;
+    upsertRecord({ records: this.globalValues, record, identity: { settingId: record.settingId } });
   }
 
   async saveWorkspaceValue(record: SettingValueRecord): Promise<void> {
-    const index = this.workspaceValues.findIndex(
-      (v) => v.workspaceId === record.workspaceId && v.settingId === record.settingId
-    );
-    if (index === -1) {
-      this.workspaceValues.push(record);
-      return;
-    }
-    this.workspaceValues[index] = record;
+    upsertRecord({ records: this.workspaceValues, record, identity: { workspaceId: record.workspaceId, settingId: record.settingId } });
   }
 
   async saveUserValue(record: SettingValueRecord): Promise<void> {
-    const index = this.userValues.findIndex(
-      (v) =>
-        v.workspaceId === record.workspaceId &&
-        v.principalId === record.principalId &&
-        v.settingId === record.settingId
-    );
-    if (index === -1) {
-      this.userValues.push(record);
-      return;
-    }
-    this.userValues[index] = record;
+    upsertRecord({ records: this.userValues, record, identity: { workspaceId: record.workspaceId, principalId: record.principalId, settingId: record.settingId } });
   }
 
   async listWorkspaceValues(required: { workspaceId: string }): Promise<SettingValueRecord[]> {
@@ -278,12 +250,7 @@ export class InMemorySettingsRepo implements SettingsRepoPort {
     try {
       result = await fn();
     } catch (error) {
-      this.definitions = snapshot.definitions;
-      this.globalValues = snapshot.globalValues;
-      this.workspaceValues = snapshot.workspaceValues;
-      this.userValues = snapshot.userValues;
-      this.revisions = snapshot.revisions;
-      this.nextSeq = snapshot.nextSeq;
+      Object.assign(this, snapshot);
       this.inTransaction = false;
       throw error;
     }

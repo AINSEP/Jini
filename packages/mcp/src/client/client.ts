@@ -1,18 +1,5 @@
 import { cssUrlRefs } from './css-url-refs.js';
-/**
- * @module @jini-ai/mcp/client/client
- * Product-neutral runtime primitives for a stdio MCP server: an idle-exit
- * controller that auto-closes an idle server process, a relative-reference
- * extractor that walks HTML/CSS/JS text to find sibling files to bundle, and a
- * textual-MIME classifier. Dependency-free (node stdlib only); imports no
- * sibling MCP subdirectory.
- */
-// These are the generic, product-agnostic building blocks that back a stdio
-// MCP server's lifecycle and its "pull an entry file plus everything it
-// references" bundling. They hold no state beyond the idle controller's own
-// timer and never touch the network or filesystem, so they unit-test against
-// plain values.
-
+/** Stdio MCP server idle lifecycle with injected timers and no filesystem or network I/O. */
 /** Scheduling boundary for hosts that manage their own timer lifecycle. */
 export interface McpIdleTimerPort {
   schedule(args: { callback: () => void; delayMs: number }): ReturnType<typeof setTimeout>;

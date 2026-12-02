@@ -2,7 +2,7 @@ import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
 import { classifyRunCloseStatus } from '../close-status.js';
-import { createRunEventQueue, receivedJournalEntry } from './event-io.js';
+import { createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { reportPostCloseFailure, cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort } from './event-cleanup.js';
 import { createStdoutDiagnostics, createChildStdout } from './child-stdout.js';
 import { createChildInput } from './child-input.js';
@@ -47,7 +47,7 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   /** Gap 1's byte-journal (see `continuation/journal.ts`). `undefined` when a caller configured none — every journal call site below is then a no-op. */
   readonly journal: RunByteJournal | undefined;
   /** Gap 3's stdin-tool-result injection config. `undefined` means every `turn_end` closes stdin unconditionally — see `ContinuationOptions`'s own doc. */
-  readonly continuation: ContinuationOptions | undefined;
+  readonly continuation?: ContinuationOptions | undefined;
   /** Gap 4's failure classifier. `undefined` means every `'failed'` outcome stays `resumable: false` — byte-identical to pre-gap-4 behavior. See `ClassifyFailure`'s own doc. */
   readonly classifyFailure: ClassifyFailure | undefined;
   /** Ceiling on the `'until-close'` stdout accumulator — see {@link DEFAULT_BUFFERED_STDOUT_MAX_BYTES}. Always resolved by `run()`, never left to this function to default. */
@@ -208,11 +208,7 @@ function registerChildLifecycle({ ctx, signals, enqueueEmit }: {
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}) {
   const { runId, child, lifecycle, journal } = ctx;
-  child.stderr?.on('data', (chunk: Buffer | string) => {
-    const text = chunk.toString('utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry({ channel: 'stderr', content: text }) }));
-    enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'stderr', data: { chunk: text } } }));
-  });
+  child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
 
   // EPIPE-tolerant: a fast-exiting child that closes its stdin read end
   // before every queued write lands must not crash the host process with
@@ -290,4 +286,3 @@ async function resolveChildResumable(
       } })
     : false;
 }
-

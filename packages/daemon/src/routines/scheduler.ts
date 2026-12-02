@@ -20,6 +20,7 @@
  * faithful port, not a redesign, per the proposal's own warning against "casually reinventing"
  * the race-safe scheduled-slot claim below.
  */
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { describeErrorForLog, redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
@@ -38,26 +39,12 @@ import type {
 } from './types.js';
 
 interface ScheduledTimer {
-  routineId: string;
   timer: () => void;
   fireAt: Date;
 }
 
 function clearRoutinePlaceholderId(value: string): string {
   return value.startsWith('routine-pending-') ? '' : value;
-}
-
-/** Preserve the underlying failure (including its code) for the redacted log diagnostic. */
-function scheduledRunFailureDetail(error: unknown): unknown {
-  const cause = error instanceof ScheduledRunPersistenceError ? error.originalError : error;
-  return cause;
-}
-function isScheduledRunPersistenceError(error: unknown): error is ScheduledRunPersistenceError {
-  return error instanceof ScheduledRunPersistenceError;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 interface RoutineServiceOptions {
@@ -68,13 +55,9 @@ interface RoutineServiceOptions {
   onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
 
-interface ResolvedServiceOptions {
-  now: () => number; monotonicNow: () => number; newId: () => string; timers: SchedulerPort; holderId: string | undefined;
-  graceMs: number; maxArmMs: number; leaseTtlMs: number;
-  policy: { activeSlotVisibility?: 'diagnostic-only'; catchUpOnAssistantEnable?: boolean };
-  log: (code: string, detail: unknown) => void;
-  onInterrupted: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
-}
+type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId'>> & {
+  holderId: string | undefined;
+};
 
 /** Default `log` sink. Callers pass a constant code and an already-described detail; both still go
  *  through the shared redactor, since an injected caller may pass anything. */
@@ -243,16 +226,16 @@ export class RoutineService {
           if (error instanceof RoutinePausedError) { this.retryScheduledSlot(routine.id, fireAt); return; }
           console.error(
             `[@jini-ai/daemon] routine ${routine.id} scheduled run failed:`,
-            describeErrorForLog({ err: scheduledRunFailureDetail(error) }),
+            describeErrorForLog({ err: error instanceof ScheduledRunPersistenceError ? error.originalError : error }),
           );
-          if (isScheduledRunPersistenceError(error)) {
+          if (error instanceof ScheduledRunPersistenceError) {
             this.retryScheduledSlot(routine.id, fireAt);
           } else {
             this.rescheduleOne({ routineId: routine.id });
           }
         });
     } });
-    this.timers.set(routine.id, { routineId: routine.id, timer, fireAt });
+    this.timers.set(routine.id, { timer, fireAt });
   }
 
   nextRunAt({ routineId }: { readonly routineId: string }): Date | null {
@@ -389,7 +372,7 @@ export class RoutineService {
       status: 'failed',
       completedAt: this.now(),
       summary: null,
-      error: errorMessage(error),
+      error: errorMessageOf({ error }),
       errorCode: null,
       projectId: run.projectId,
       conversationId: run.conversationId,
@@ -417,7 +400,7 @@ export class RoutineService {
           status: 'failed',
           completedAt: this.now(),
           summary: null,
-          error: errorMessage(error),
+          error: errorMessageOf({ error }),
           errorCode: null,
         } });
       })
@@ -436,7 +419,7 @@ export class RoutineService {
         status: 'failed',
         completedAt: this.now(),
         summary: null,
-        error: errorMessage(error),
+        error: errorMessageOf({ error }),
         errorCode: null,
       } });
       if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id);
@@ -449,7 +432,7 @@ export class RoutineService {
     const handler = this.runHandler;
     if (!handler) throw new Error('Routine run handler is not configured');
     // Admission precedes even handle creation, which may itself perform external work.
-    if (routine.createdByKind === 'agent') await this.admitRoutine({ routine });
+    if (routine.createdByKind === 'agent') await this.admitRoutine({});
     const handlerStart = await handler({ routine, trigger, startedAt, runId,
       ...(this.durable ? { catchUp: options.catchUp ?? false, slotAt: options.scheduledSlotAt ?? null } : {}),
     });
@@ -472,8 +455,7 @@ export class RoutineService {
   }
 
   /** Missing/unavailable gates fail closed for agent provenance; no native diagnostic escapes. */
-  private async admitRoutine({ routine }: { routine: Routine }, _optional = {}): Promise<void> {
-    if (routine.createdByKind !== 'agent') return;
+  private async admitRoutine(_required: Record<string, never>, _optional = {}): Promise<void> {
     try {
       if (await this.agentPauseGate?.agentWorkAllowed({}, {})) return;
     } catch { /* A gate outage must not release held work. */ }

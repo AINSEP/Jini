@@ -1,9 +1,9 @@
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute, RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "../../../publish/transfer/artifact-format.js";
 import { stageBundle, type StageBundleDeps } from "../../../publish/transfer/bundle-staging.js";
-import type { PublishRoutePrincipal } from "./transport-shared.js";
+import { authorizePublishContent, principalOf, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * @file Task 6 of the publish-content (Publish Content) feature —
@@ -217,32 +217,21 @@ async function refuseBundle(
   if (refusal) throw new RouteRefusalError(refusal);
 }
 
-/** `publish_content.apply` (no entity type: the hand-written check named none), then the principal id.
- * A mount without an authorizer or a principal is a wiring bug: fail closed. @complexity O(1). */
-async function authorizedPrincipalId(
-  { authorize, context }: { authorize: JsonRouteAuthorize | undefined; context: PublishRoutePrincipal | undefined },
-  _optional: Record<string, never> = {},
-): Promise<string> {
-  if (!authorize) throw new Error("publish-content admin route has no authorizer");
-  await authorize({ permission: "publish_content.apply" });
-  if (!context) throw new Error("publish-content admin route has no authenticated principal");
-  return context.id;
-}
-
 /** `POST .../publish-content/bundles` — authorize, validate, the door checks, then stage (201). */
 export const bundleCreateRoute = defineJsonRoute<{ body: unknown; host: string | undefined }, { bundleId: string; expiresAt: string }, BundleCreateRouteDeps, PublishRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/publish-content/bundles",
   parse: (raw) => ok({ value: { body: raw.body, host: raw.facts?.host } }),
   handle: async ({ input, deps, context, authorize }) => {
-    const principalId = await authorizedPrincipalId({ authorize, context });
+    await authorizePublishContent({ authorize, permission: "publish_content.apply" });
+    const principalId = principalOf({ context }).id;
     const validated = validateBundleBody({ rawBody: input.body });
     if ("error" in validated) rejectRoute({ status: 400, error: validated.error });
     await refuseBundle({ deps, context, host: input.host, entities: validated.entities });
     const { bundleId, expiresAt } = await stageBundle({
       input: {
         workspaceId: deps.workspaceId, sourcePrincipalId: principalId, artifactFormatVersion: validated.artifactFormatVersion,
-        hashVersion: validated.hashVersion, ...(validated.sourceLabel === undefined ? {} : { sourceLabel: validated.sourceLabel }), entities: validated.entities, blobManifest: validated.blobManifest,
+        hashVersion: validated.hashVersion, entities: validated.entities, blobManifest: validated.blobManifest,
       },
       deps: { repo: deps.bundleRepo, clock: deps.clock, idGen: deps.idGen },
     });

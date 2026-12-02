@@ -14,8 +14,8 @@ import {
 } from "@jini-ai/core/contracts/storage";
 import type { DbTransport } from "./port.js";
 import { TurnLock } from "./turn-lock.js";
-import { registerOwnedTransaction } from "./owned-transaction.js";
-import { registerIdleTurn, type IdleTurnControl } from "./idle-turn.js";
+import { registerKernelControls } from "./owned-transaction.js";
+import type { IdleTurnControl } from "./idle-turn.js";
 
 /** An owned transaction's hook that runs before its turn is released. */
 interface OwnedTurn { onSettled?: () => void }
@@ -189,11 +189,10 @@ export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, _optio
     backupTo: (destPath) => kernelBackup({ rt, destPath }),
     close: () => driver.close(),
   };
-  registerOwnedTransaction({ kernel: kernel as KyselyKernel<unknown>, control: {
+  registerKernelControls({ kernel: kernel as KyselyKernel<unknown>, ownedTransaction: {
     assertAvailable: () => assertOwnedAvailable({ rt }),
     transaction: (work, optional = {}) => transaction(work, optional),
-  } });
-  registerIdleTurn({ kernel: kernel as KyselyKernel<unknown>, control: idleTurnControl({ rt }) });
+  }, idleTurn: idleTurnControl({ rt }) });
   registerKernelSessionDatabase({ kernel: kernel as KyselyKernel<unknown>, database: driver.base as Kysely<unknown>, ...(driver.poolMax === undefined ? {} : { poolMax: driver.poolMax }) });
   return kernel;
 }

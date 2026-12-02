@@ -23,12 +23,12 @@ through the kit (`I18nProvider`, `SettingsDialogShell`, `useFetchQuery`, `SETTIN
 - `readToolGaps` (`ToolGapsRead`) — the host-bound `api.getToolGaps`.
 - `useAdminThemeBoundaryHook`, `useObservabilityTabHook` — the host's theme boundary and tab/URL adapter.
 - `useAdminKitValuesHook` — the host's `useAdminKitValues` (the screen reads `SETTINGS_DIALOG_DICTIONARIES`).
-- `layoutClassNames` (`ObservabilityLayoutClassNames`: `page`, `header`, `headerText`, `kicker`, `title`,
+- `layoutClassNames` (`ObservabilityProps["layoutClassNames"]`: `page`, `header`, `headerText`, `kicker`, `title`,
   `description`, `section`) — the host's page-layout classes; the screen's own markup uses only `jini-*`.
 - Server-log wire shapes are `ServerLogFilters` / `ServerLogsResult` / `ServerLogEntry` from
   `@jini-ai/core/contracts/site/platform-server-logs` (shared with the reader and the admin route).
 - `api` = `createObservabilityApi({ request, workspaceId })`: `request` is the host's authenticated
-  admin request (`ObservabilityAdminRequest`).
+  admin request (`AdminRequestFn` from `@jini-ai/admin/contracts/admin-request`).
 - CSS: the host imports `recent-errors.css` (and its settings-dialog stylesheet) once.
 
 **It provides:** the `Observability` component, the API factory, the ports and their in-memory fakes

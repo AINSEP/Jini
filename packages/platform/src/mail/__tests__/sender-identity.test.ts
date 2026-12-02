@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { createMailSenderIdentityResolver, NON_DELIVERING_MAIL_DRIVERS, SenderIdentityNotConfiguredError } from "../index.js";
+import { createMailSenderIdentityResolver, SenderIdentityNotConfiguredError } from "../index.js";
 
 /**
  * @file The sender-identity decision order: a configured sender wins, a non-delivering driver keeps
@@ -24,9 +24,8 @@ test("a configured sender wins on any driver, borrowing the fallback name when i
 });
 
 test("with nothing configured, console and memory keep the placeholder; the driver is read after settle", async () => {
-  assert.deepEqual([...NON_DELIVERING_MAIL_DRIVERS], ["console", "memory"]);
   const order: string[] = [];
-  for (const driver of NON_DELIVERING_MAIL_DRIVERS) {
+  for (const driver of ["console", "memory"]) {
     const resolver = createMailSenderIdentityResolver({ readDriver: () => { order.push(`driver:${driver}`); return driver; } }, {
       readConfiguredSender: async () => null,
       settle: async () => { order.push("settle"); },

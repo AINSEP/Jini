@@ -53,8 +53,7 @@ export interface ConversationChatPaneHooks {
 }
 
 /**
- * The capture-phase folder-drop rule, injected by the host (`@jini-ai/ui/core`'s
- * `captureFolderPathDrop` fits): a drop carrying a FOLDER is swallowed and its path written into
+ * The capture-phase folder-drop rule, injected by the host: a drop carrying a FOLDER is swallowed and its path written into
  * `composer` as text; any other drop, or any drop without a `port`, passes through untouched.
  */
 export type ConversationChatPaneFolderDrop = (input: {

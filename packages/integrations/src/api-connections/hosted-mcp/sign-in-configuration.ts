@@ -72,8 +72,8 @@ export async function selfConfigureConnection({ deps, record, redirectUri, optio
   const stored = readStoredEndpoints(record);
   const mustDiscover = needsEndpointDiscovery(record, stored);
   const mustResolveGrant = record.oauthGrant === null;
-  const keepClient = record.oauthClientId !== null && !isStaleSelfRegisteredClient({ record, endpoints: stored, redirectUri });
-  if (!mustDiscover && !mustResolveGrant && keepClient) return record;
+  const reusableClientId = record.oauthClientId !== null && !isStaleSelfRegisteredClient({ record, endpoints: stored, redirectUri }) ? record.oauthClientId : null;
+  if (!mustDiscover && !mustResolveGrant && reusableClientId !== null) return record;
 
   const discovered = await discoverConnectionAuthorizationServer(deps, record);
   const discoveredEndpoints = toStoredEndpoints(discovered);
@@ -81,10 +81,8 @@ export async function selfConfigureConnection({ deps, record, redirectUri, optio
   const grant = selfConfiguredGrant({ record, discovered, ports: deps.ports });
   const scopes = selfConfiguredScopes({ record, discovered });
 
-  // Narrowed on the field rather than on `mustRegister`, so there is no fallback that could write an
-  // empty client id if the two ever disagreed.
-  if (keepClient && record.oauthClientId !== null) {
-    return persistSelfConfiguration(deps, record, { endpoints, scopes, grant, clientId: record.oauthClientId, clientSecret: undefined }, options);
+  if (reusableClientId !== null) {
+    return persistSelfConfiguration(deps, record, { endpoints, scopes, grant, clientId: reusableClientId, clientSecret: undefined }, options);
   }
 
   const minted = await mintClientForConnection({ deps, record, discovered, input: { redirectUri, scopes, grant } });

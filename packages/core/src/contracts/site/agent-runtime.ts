@@ -1,12 +1,8 @@
 /**
- * @file The registry-facing view of a probed coding-agent CLI.
- *
- * Additive verbatim copy of `DetectedAgent` from `@jini-ai/agent-runtime` (`types.ts`) and of its
- * structural closure from `@jini-ai/protocol` (`agent-catalog.ts`: `AgentDiagnostic` and the
- * vocabulary it names); both owning packages keep their identical declarations and exports until
- * the paired cutover. The runtime functions that produce these values (`detectAgents`,
- * `listProviderModels`, `testProviderConnection`) stay in `@jini-ai/agent-runtime`: a contract
- * carries no runtime values.
+ * @file The shared registry-facing view of a probed coding-agent CLI.
+ * Detection and function stripping stay in Agent Runtime. This module owns the diagnostic
+ * vocabulary shared with Core execution and keeps mutable registry diagnostic arrays.
+ * Core execution re-exports the vocabulary with readonly diagnostic arrays.
  */
 import type { DefaultModelResolution, ModelCatalogSnapshot, RuntimeAgentDef, RuntimeModelOption, RuntimeModelSource } from "../agents/index.js";
 
@@ -114,16 +110,14 @@ export type DetectedAgent = Omit<
   // the registry payload stays unchanged.
   | 'inactivityTimeoutMs'
   | 'authProbe'
-  // All three of the spawn-orchestration fields are stripped for the same
+  // Both spawn-orchestration fields are stripped for the same
   // reason `inactivityTimeoutMs` is: they instruct whoever *spawns* the CLI
   // and mean nothing to a registry consumer picking an agent from a list.
-  // `stdoutPolicy` and `runtimeLock` additionally carry closures, which a
+  // `stdoutPolicy` additionally carries closures, which a
   // JSON response would silently flatten into a misleading half-object
-  // (`{"buffering":"until-close"}` with the sanitizer gone, `{}` for the
-  // lock) rather than omit — see `detection.ts#stripFns`.
+  // (`{"buffering":"line"}` with the sanitizer gone) rather than omit — see `detection.ts#stripFns`.
   | 'needsAgentLogFile'
   | 'stdoutPolicy'
-  | 'runtimeLock'
 > & {
   models: RuntimeModelOption[];
   modelsSource: RuntimeModelSource;

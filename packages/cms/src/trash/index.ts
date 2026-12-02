@@ -19,4 +19,5 @@ export type {
 } from "./registry-types.js";
 export { trashEntityLockKey } from "./lock-keys.js";
 export * from "./trash-item-tool.js";
+
 export { bindTrashItemTool } from "./trash-item-tool.js";

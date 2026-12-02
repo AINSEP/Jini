@@ -24,27 +24,6 @@
     },
     {
       "rule": "HW3-module-state",
-      "file": "packages/agent-runtime/src/acp-model-probe.ts",
-      "line": 35,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "cea5044d0cacb17ae414dc02fd6b411dc75d8f33a57b0d9c67d38251db3950d8"
-    },
-    {
-      "rule": "HW8-provider-url",
-      "file": "packages/agent-runtime/src/anthropic-live-models.ts",
-      "line": 31,
-      "reason": "Vendor API URL belongs in a provider, adapter or catalog.",
-      "fingerprint": "85f13dfe69cdbb330d13438aeb5c3242dfa646d8a5e4e28ac81e7056b6ee2fb4"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/agent-runtime/src/anthropic-live-models.ts",
-      "line": 51,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "5e1ecee06a7fc06f305ae5c12acfe7a7f67b8ece7af76932ed3afab00c3c6921"
-    },
-    {
-      "rule": "HW3-module-state",
       "file": "packages/agent-runtime/src/claude-code-models.ts",
       "line": 221,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
@@ -178,13 +157,6 @@
     },
     {
       "rule": "HW3-module-state",
-      "file": "packages/desktop-host/src/tauri/tauri-window-lifecycle.ts",
-      "line": 4,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "017537ee02048ec78d0cc0e8f31de581b841d063485901ba13b31777d81ff890"
-    },
-    {
-      "rule": "HW3-module-state",
       "file": "packages/mcp/src/core/config.ts",
       "line": 264,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
@@ -196,48 +168,6 @@
       "line": 218,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
       "fingerprint": "e82ec02788704bf000fedd833b4525e7705586fc8930b0630d58aac1d94c3b9b"
-    },
-    {
-      "rule": "HW2-vendor-adapter",
-      "file": "packages/platform/src/asset-cache.ts",
-      "line": 29,
-      "reason": "Driver/vendor dependency belongs in an adapter, kernel or provider.",
-      "fingerprint": "9043402da0ddf12f45b1a71e6925019336c448f3e11e5601d1bfdde8f338a463"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/platform/src/download.ts",
-      "line": 228,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "496779ecb5a1223eeb542784d6f189e71e17cf167879a3b78f6639d8c93c87ba"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/platform/src/download.ts",
-      "line": 230,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "3bc10be06d08501eef60546e2fda57771271b9d08f2bad8efbacc7c3600b9122"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/platform/src/resource-paths.ts",
-      "line": 116,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/platform/src/resource-paths.ts",
-      "line": 197,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "92b7b421992ef490f3b75898ec0e511f1a5c02422819d89719b20362b023ee4f"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/platform/src/resource-paths.ts",
-      "line": 197,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "42b2ada5446160d1b82ef9aa9bbfc3fa10ddffc2b4a62b2ce4cb1ccad056026c"
     },
     {
       "rule": "HW1-env-default",
@@ -273,20 +203,6 @@
       "line": 367,
       "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
       "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/sidecar/src/json-ipc.ts",
-      "line": 35,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "55d0aba3152a91d7005c1eb7ed416f860d459aeb206e7a8bf8a776a5fe8f8d30"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/sidecar/src/json-ipc.ts",
-      "line": 41,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "4be69a2b18c33ce906a4945f4749d1c8b9b8bf2e5b56bc75a49bc93e6e44138b"
     },
     {
       "rule": "HW1-env-default",
@@ -605,41 +521,6 @@
     },
     {
       "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/boot-timing.ts",
-      "line": 26,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "b737815f5ca9697f685dfe2b5fe1f7b12a180562f97da5a72e90eaedd9890876"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/install.ts",
-      "line": 33,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "a51a6c19a1ffc7416827e89adf20749d23ad42452c396cf7e627409f2896922c"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/long-task.ts",
-      "line": 23,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "e41f1d834710df8c7bc2befedb7b92339973a92288d8581b3696604c0d04c5f7"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/resource-error.ts",
-      "line": 19,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "a51a6c19a1ffc7416827e89adf20749d23ad42452c396cf7e627409f2896922c"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/visibility.ts",
-      "line": 21,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "a51a6c19a1ffc7416827e89adf20749d23ad42452c396cf7e627409f2896922c"
-    },
-    {
-      "rule": "HW3-module-state",
       "file": "packages/ui/src/react/components/RemixIcon.stylesheet.ts",
       "line": 38,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
@@ -651,20 +532,6 @@
       "line": 39,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
       "fingerprint": "da0e6487d4b4061217d83eda6cfad73d08393082c7602e80014e8322e635cdcc"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/renderers/shiki.ts",
-      "line": 8,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "5f92825aedd6375f6d0c78028845e55a5bee64317c5bbf697ea50cbf33a0c446"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/renderers/shiki.ts",
-      "line": 10,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "5e1ecee06a7fc06f305ae5c12acfe7a7f67b8ece7af76932ed3afab00c3c6921"
     },
     {
       "rule": "HW3-module-state",
@@ -693,13 +560,6 @@
       "line": 68,
       "reason": "Reviewed module singleton keyed by globally unique conversationId (see the module @tradeoffs); folder drafts share the text drafts' tier.",
       "fingerprint": "1935bfc4622e27eff505b8516510e08dabaec23d8b7f5cc72f6d6a29a6dc3aef"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/platform/src/download-target.ts",
-      "line": 6,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "713b59583c84b68deb1e56dabc40b03dd0cc54546bd206e89a9528c80c60d88a"
     },
     {
       "rule": "HW3-module-state",

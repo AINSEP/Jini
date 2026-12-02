@@ -18,30 +18,19 @@
  *  `RemoveEntity` result shape without importing it. WIDE (carries `"blocked"`): the `term`
  *  registry entry declares a blocker (`TERM_HAS_CHILDREN`), unlike every `RemoveEntity` binding
  *  before it in this codebase. */
-export type RemoveTermFn = (required: {
+interface TaxonomyRemovalInput {
   workspaceId: string;
   id: string;
   display: { title: string; subtitle?: string | null };
   at: string;
   expectedVersion: number | null;
   actor: { principalId: string; pluginId?: string | null };
-}) => Promise<
-  | { ok: true; version: number | null }
-  | { ok: false; reason: "not-found" | "version-changed" }
-  | { ok: false; reason: "blocked"; code: string; count: number }
->;
+}
 
-/** Same shape, NARROWED: the `taxonomy` registry entry declares no blocker, so this can never see
- *  `"blocked"` — mirrors `features/trash`'s `removeEntityWithoutBlocker`
- *  narrowing for `redirect`/`comment`/`form_submission`. */
-export type RemoveTaxonomyFn = (required: {
-  workspaceId: string;
-  id: string;
-  display: { title: string; subtitle?: string | null };
-  at: string;
-  expectedVersion: number | null;
-  actor: { principalId: string; pluginId?: string | null };
-}) => Promise<{ ok: true; version: number | null } | { ok: false; reason: "not-found" | "version-changed" }>;
+export type RemoveTermFn = (required: TaxonomyRemovalInput) => Promise<TrashTermOutcome>;
+
+/** The taxonomy registry has no blocker, so its removal cannot return a blocked outcome. */
+export type RemoveTaxonomyFn = (required: TaxonomyRemovalInput) => Promise<TrashTaxonomyOutcome>;
 
 /** The read `trashTerm` needs before it can call `remove` — `SqliteTermRepo.findForTrash`'s exact
  *  shape (`repo.sqlite.ts`), declared here rather than imported from there, so a future in-memory
@@ -56,8 +45,7 @@ export interface TaxonomyTrashReadPort {
 }
 
 export type TrashTermOutcome =
-  | { ok: true; version: number | null }
-  | { ok: false; reason: "not-found" | "version-changed" }
+  | TrashTaxonomyOutcome
   | { ok: false; reason: "blocked"; code: string; count: number };
 
 export type TrashTaxonomyOutcome = { ok: true; version: number | null } | { ok: false; reason: "not-found" | "version-changed" };

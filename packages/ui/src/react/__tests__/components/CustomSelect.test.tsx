@@ -10,16 +10,17 @@ import {
   CUSTOM_SELECT_MAX_MENU_HEIGHT,
   CUSTOM_SELECT_MIN_MENU_HEIGHT,
   flattenCustomSelectOptions,
-  isCustomSelectEventInside,
   isCustomSelectGroup,
+  isCustomSelectEventInside,
   nextCustomSelectActiveValue,
   reconcileCustomSelectActiveValue,
   resolveInitialCustomSelectActiveValue,
   resolveCustomSelectOriginTheme,
   useCustomSelect,
-  type CustomSelectFlatOption,
+  type CustomSelectOption,
   type CustomSelectItem,
 } from '../../components/CustomSelect.js';
+import { isSelectEventInside, useSelectPopover } from '../../components/select-popover.js';
 
 const OPTIONS = [
   { value: 'a', label: 'Alpha' },
@@ -407,6 +408,7 @@ describe('CustomSelect pure helpers', () => {
     ];
     const flat = flattenCustomSelectOptions(items);
     expect(flat.map((o) => o.value)).toEqual(['a', 'b', 'c']);
+    expect(flat).toEqual([{ value: 'a', label: 'A', group: 'Group' }, { value: 'b', label: 'B', group: 'Group' }, { value: 'c', label: 'C' }]);
     expect(flat[0]?.group).toBe('Group');
     expect(flat[2]?.group).toBeUndefined();
   });
@@ -451,7 +453,7 @@ describe('CustomSelect pure helpers', () => {
   });
 
   it('nextCustomSelectActiveValue wraps forward and backward', () => {
-    const enabled: CustomSelectFlatOption[] = OPTIONS3;
+    const enabled: CustomSelectOption[] = OPTIONS3;
     expect(nextCustomSelectActiveValue(enabled, 'c', 1)).toBe('a'); // wrap forward
     expect(nextCustomSelectActiveValue(enabled, 'a', -1)).toBe('c'); // wrap backward
   });
@@ -465,7 +467,7 @@ describe('CustomSelect pure helpers', () => {
   });
 
   it('resolveInitialCustomSelectActiveValue falls back to the first enabled option', () => {
-    const flat: CustomSelectFlatOption[] = [
+    const flat: CustomSelectOption[] = [
       { value: 'a', label: 'A', disabled: true },
       { value: 'b', label: 'B' },
     ];
@@ -474,11 +476,11 @@ describe('CustomSelect pure helpers', () => {
   });
 
   it('resolveInitialCustomSelectActiveValue returns empty string when nothing is selectable', () => {
-    const flat: CustomSelectFlatOption[] = [{ value: 'a', label: 'A', disabled: true }];
+    const flat: CustomSelectOption[] = [{ value: 'a', label: 'A', disabled: true }];
     expect(resolveInitialCustomSelectActiveValue(flat, [], 'x')).toBe('');
   });
 
-  it('isCustomSelectEventInside detects the trigger, the menu, and outside targets', () => {
+  it('isSelectEventInside detects the trigger, the menu, and outside targets', () => {
     const button = document.createElement('button');
     const inButton = document.createElement('span');
     button.appendChild(inButton);
@@ -487,16 +489,16 @@ describe('CustomSelect pure helpers', () => {
     menu.appendChild(inMenu);
     const outside = document.createElement('div');
 
-    expect(isCustomSelectEventInside({ target: inButton, button, menu })).toBe(true); // in trigger
-    expect(isCustomSelectEventInside({ target: inMenu, button: null, menu })).toBe(true); // trigger absent, in menu
-    expect(isCustomSelectEventInside({ target: outside, button, menu })).toBe(false); // neither
-    expect(isCustomSelectEventInside({ target: outside, button: null, menu: null })).toBe(false); // both absent
+    expect(isSelectEventInside({ target: inButton, trigger: button, panel: menu })).toBe(true); // in trigger
+    expect(isSelectEventInside({ target: inMenu, trigger: null, panel: menu })).toBe(true); // trigger absent, in menu
+    expect(isSelectEventInside({ target: outside, trigger: button, panel: menu })).toBe(false); // neither
+    expect(isSelectEventInside({ target: outside, trigger: null, panel: null })).toBe(false); // both absent
   });
 });
 
 // The pure reconciler — covers the guard the effect's [open, value] flow can't reach.
 describe('reconcileCustomSelectActiveValue', () => {
-  const flat: CustomSelectFlatOption[] = OPTIONS3;
+  const flat: CustomSelectOption[] = OPTIONS3;
   const enabled = flat;
 
   it('resets tracking refs and leaves the active value alone while closed', () => {
@@ -550,6 +552,14 @@ describe('useCustomSelect', () => {
     );
     act(() => { result.current.updatePosition(); });
     expect(result.current.position).toBeNull();
+  });
+
+  it('shared popover measurement is a no-op when the trigger ref is not mounted', () => {
+    const measurePosition = vi.fn(() => ({ top: 10 }));
+    const { result } = renderHook(() => useSelectPopover({ measurePosition }));
+    act(() => { result.current.updatePosition(); });
+    expect(result.current.position).toBeNull();
+    expect(measurePosition).not.toHaveBeenCalled();
   });
 
   it('choose commits an enabled value even with no mounted trigger to refocus', () => {
@@ -802,7 +812,6 @@ describe('CustomSelect with hook override prop', () => {
   });
 });
 
-
 describe('CustomSelect shared popover lifecycle', () => {
   it('portals to the nearest native dialog and consumes only the dropdown Escape', () => {
     const onHostKeyDown = vi.fn(), onChange = vi.fn();
@@ -948,5 +957,22 @@ describe('CustomSelect portal origin theme and scheme', () => {
     expect(resolveCustomSelectOriginTheme({ trigger })).toEqual({});
     trigger.setAttribute('data-theme', 'custom');
     expect(resolveCustomSelectOriginTheme({ trigger })).toEqual({ 'data-theme': 'custom' });
+  });
+});
+
+describe('CustomSelect compatibility hit testing', () => {
+  it('isCustomSelectEventInside detects the trigger, the menu, and outside targets', () => {
+    const button = document.createElement('button');
+    const inButton = document.createElement('span');
+    button.appendChild(inButton);
+    const menu = document.createElement('div');
+    const inMenu = document.createElement('span');
+    menu.appendChild(inMenu);
+    const outside = document.createElement('div');
+
+    expect(isCustomSelectEventInside({ target: inButton, button, menu })).toBe(true); // in trigger
+    expect(isCustomSelectEventInside({ target: inMenu, button: null, menu })).toBe(true); // trigger absent, in menu
+    expect(isCustomSelectEventInside({ target: outside, button, menu })).toBe(false); // neither
+    expect(isCustomSelectEventInside({ target: outside, button: null, menu: null })).toBe(false); // both absent
   });
 });

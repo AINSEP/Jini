@@ -1,3 +1,4 @@
+import { withoutUndefined } from '@jini-ai/core/records';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConsentFieldProblem, ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 
@@ -39,14 +40,6 @@ export interface ConsentPageController {
 }
 
 interface Heads { draftId: string | null; publishedId: string | null }
-
-function withDraftId({ draftId }: { draftId: string }, _optional = {}): (current: Heads) => Heads {
-  return (current) => ({ ...current, draftId });
-}
-
-function withPreviewError({ error }: { error: string }, _optional = {}): (current: ConsentPreviewState) => ConsentPreviewState {
-  return (current) => ({ ...current, error });
-}
 
 /** Loads the revisions, autosaves edits as a draft and publishes it on request.
  * @complexity O(1) per edit; one request in flight at a time. */
@@ -141,13 +134,14 @@ function useConsentDraftLoad(
       autosave.current = createConsentAutosave({ port, draftId, isConflict: errors.isConflict, events: {
         onSaving: () => setSaveState('saving'),
         onSaved: ({ result, settled: done }) => {
-          setHeads(withDraftId({ draftId: result.revision.id }));
+          const savedDraftId = result.revision.id;
+          setHeads(current => ({ ...current, draftId: savedDraftId }));
           setProblems(result.blockingProblems);
           if (done) { setSaveState('saved'); setSettled(true); }
         },
         onConflict: () => setSaveState('conflict'),
         onError: ({ error }) => { setSaveState('error'); setSaveError(errors.describe({ error, fallback: t("Couldn't save.") })); },
-      } }, consentAutosaveOptions({ delayMs, timers }));
+      } }, withoutUndefined({ source: { delayMs, ...(timers ? { timers } : {}) } }));
     }, error => { if (alive && currentLoadNonce.current === loadNonce) setLoadError(errors.describe({ error, fallback: t("Couldn't load cookie consent.") })); });
     return () => { alive = false; autosave.current?.stop(); };
   }, [port, loadNonce]); // Reload restarts the load; t/errors/delay/timers must not reset a draft.
@@ -189,7 +183,6 @@ export type ConsentPreviewScale = (required: { paneWidth: number }) => number;
 
 export interface ConsentPreviewState {
   html: string | null;
-  problems: ConsentFieldProblem[];
   warnings: ConsentFieldProblem[];
   error: string | null;
 }
@@ -198,7 +191,7 @@ export interface ConsentPreviewState {
  * arrives after a newer request was sent is dropped. CSS warnings travel with the preview, never
  * into the saved draft's publish blockers. @complexity O(1) requests per settle. */
 export function useConsentPreview({ port, config, t, errors }: { port: ConsentRevisionsPort; config: ConsentSettingsView | null; t: Translate; errors: ConsentErrors }, { delayMs = 500 }: { delayMs?: number } = {}): ConsentPreviewState {
-  const [state, setState] = useState<ConsentPreviewState>({ html: null, problems: [], warnings: [], error: null });
+  const [state, setState] = useState<ConsentPreviewState>({ html: null, warnings: [], error: null });
   const sequence = useRef(0);
   const translator = useRef({ t, errors });
   translator.current = { t, errors };
@@ -209,8 +202,12 @@ export function useConsentPreview({ port, config, t, errors }: { port: ConsentRe
     const ticket = sequence.current;
     const timer = setTimeout(() => {
       port.preview({ config }).then(
-        result => { if (ticket === sequence.current) setState({ html: result.html, problems: result.blockingProblems, warnings: result.warnings ?? [], error: null }); },
-        error => { if (ticket === sequence.current) setState(withPreviewError({ error: errors.describe({ error, fallback: t("Couldn't render the preview.") }) })); },
+        result => { if (ticket === sequence.current) setState({ html: result.html, warnings: result.warnings ?? [], error: null }); },
+        error => {
+          if (ticket !== sequence.current) return;
+          const message = errors.describe({ error, fallback: t("Couldn't render the preview.") });
+          setState(current => ({ ...current, error: message }));
+        },
       );
     }, delayMs);
     return () => clearTimeout(timer);
@@ -255,9 +252,4 @@ export function useConsentReadiness({ port, refresh, t, errors }: { port: Consen
     return () => { alive = false; };
   }, [port, refresh]); // Refresh triggers the read; translation and error-reader changes must not restart it.
   return state;
-}
-
-/** Preserve omitted autosave options so the autosave owner supplies its browser defaults. */
-function consentAutosaveOptions({ delayMs, timers }: { delayMs: number | undefined; timers: ConsentTimers | undefined }) {
-  return { ...(delayMs === undefined ? {} : { delayMs }), ...(timers ? { timers } : {}) };
 }

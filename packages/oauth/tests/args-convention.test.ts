@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest';
 import {
   OAuthError, createOAuthUrlGuard, createOAuthProviderRegistry, buildOperatorOAuthProvider,
-  createOAuthClientRegistrar, createFileClientRegistrationCache, createTokenRefresher,
+  createTokenRefresher,
   beginAuthorizationCode, completeAuthorizationCode, invalidPendingAuthorizationState,
 } from '../src/index.js';
-import { createPendingAuthorizationStore, createMemoryClientRegistrationCache, createMemoryTokenStore } from '../src/testing/index.js';
+import { createPendingAuthorizationStore } from '../src/pending-authorizations.js';
+import { createMemoryTokenStore } from '../src/testing/index.js';
 import { createFetchDouble, createTestClock, TEST_PROVIDER, TEST_CLIENT } from './helpers.js';
-import type { OAuthTokenSet, TokenRefreshPort, RegistrationCacheFilePort } from '../src/index.js';
+import type { OAuthTokenSet, TokenRefreshPort } from '../src/index.js';
 
 const identity = { clientDisplayName: 'Example Client', softwareId: 'example.client', redirectUris: ['https://app.example.com/callback'] };
 const entropyCalls: number[] = [];
@@ -53,36 +54,6 @@ test('provider registry methods and optional operator endpoints use objects', ()
   registry.register({ descriptor });
   expect(registry.get({ providerId: 'example' })).toEqual(descriptor);
   expect(registry.list({})).toEqual([descriptor]);
-});
-
-test('registrar options participate in cache identity and invalidate the matching registration only', async () => {
-  const http = createFetchDouble([{ status: 201, json: { client_id: 'read' } }, { status: 201, json: { client_id: 'device' } }, { status: 201, json: { client_id: 'replacement' } }]);
-  const cache = createMemoryClientRegistrationCache({});
-  const registrar = createOAuthClientRegistrar({ cache, clock: createTestClock(), fetchFn: http.fetchFn, guard, options: identity });
-  const input = { issuer: 'https://auth.example.com', registrationEndpoint: 'https://auth.example.com/register', scopes: ['read'] };
-  const deviceOptions = { grantTypes: ['urn:ietf:params:oauth:grant-type:device_code'], responseTypes: [] };
-  expect((await registrar.getOrRegister(input)).clientId).toBe('read');
-  expect((await registrar.getOrRegister(input, deviceOptions)).clientId).toBe('device');
-  await registrar.invalidate(input, deviceOptions);
-  expect((await registrar.getOrRegister(input, deviceOptions)).clientId).toBe('replacement');
-  expect((await registrar.getOrRegister(input)).clientId).toBe('read');
-  expect(http.requests).toHaveLength(3);
-});
-
-test('file I/O and cache operations pass paths, keys and secrets by named fields', async () => {
-  let content: string | null = null;
-  const calls: unknown[] = [];
-  const fileIO: RegistrationCacheFilePort = {
-    async read(args) { calls.push(args); return content; },
-    async writeAtomic(args) { calls.push(args); content = args.content; },
-  };
-  const cache = createFileClientRegistrationCache({ filePath: '/application/clients.json', fileIO });
-  const client = { clientId: 'id', clientSecret: 'secret', tokenEndpointAuthMethod: 'none' as const, registrationClientUri: null, clientIdIssuedAt: null, clientSecretExpiresAt: null };
-  await cache.set({ key: 'connection', client });
-  expect(await cache.get({ key: 'connection' })).toEqual(client);
-  await cache.delete({ key: 'connection' });
-  expect(await cache.get({ key: 'connection' })).toBeNull();
-  expect(calls).toContainEqual({ filePath: '/application/clients.json', content: JSON.stringify([['connection', client]]) });
 });
 
 test('refresh ports receive objects and persistence finishes before a rotated token is exposed', async () => {

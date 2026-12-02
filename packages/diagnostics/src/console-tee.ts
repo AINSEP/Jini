@@ -18,13 +18,13 @@ type ConsoleMethod = "debug" | "log" | "info" | "warn" | "error";
  * was being redacted, so a reporter must treat it like the raw output: count it or log its class,
  * never print its message to an unredacted sink.
  */
-export interface CaptureFailure {
+interface CaptureFailure {
   readonly stage: "redact" | "format" | "append";
   readonly error: unknown;
 }
 
 /** Receives each {@link CaptureFailure}; must not throw. Defaults to ignoring them (the output still degrades safely). */
-export type CaptureFailureReporter = (failure: CaptureFailure) => void;
+type CaptureFailureReporter = (failure: CaptureFailure) => void;
 
 const ignoreFailure: CaptureFailureReporter = () => undefined;
 

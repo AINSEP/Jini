@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createRevisionThinningRoutes, type RevisionThinningApplyDeps, type RevisionThinningPreviewDeps } from '../revision-thinning.js';
+import { createRevisionThinningRoutes } from '../revision-thinning.js';
 
 type Context = { owner: string; workspaceId: string };
+type Routes<C> = ReturnType<typeof createRevisionThinningRoutes<C>>;
+type RevisionThinningPreviewDeps<C> = Parameters<Routes<C>['preview']['handle']>[0]['deps'];
+type RevisionThinningApplyDeps<C> = Parameters<Routes<C>['apply']['handle']>[0]['deps'];
 const paths = { preview: '/revisions/preview', apply: '/revisions/apply' };
 
 describe('revision thinning routes', () => {

@@ -4,13 +4,15 @@ import { readFileSync } from "node:fs";
 import { ToolPermissionDeniedError, adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import * as legacySettings from "../settings/index.js";
 import { ForbiddenError } from "../core/commands/command.js";
-import * as legacyPermissions from "../core/tools/args.js";
+import * as legacyPermissions from "@jini-ai/core/tool-permissions";
 
 it("keeps every settings compatibility export identical to its core owner", () => {
   // Identity matters for caches, error instanceof checks and revision/write service wiring.
   expect(Object.keys(legacySettings).sort()).toEqual(Object.keys(settings).sort());
   for (const key of Object.keys(settings)) expect(Reflect.get(legacySettings, key)).toBe(Reflect.get(settings, key));
   const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  expect(manifest.exports["./settings"]).toEqual({ types: "./dist/settings/index.d.ts", import: "./dist/settings/index.js", default: "./dist/settings/index.js" });
+  expect(manifest.jini.entries["./settings"]).toBe("universal");
   expect(Object.hasOwn(manifest.exports, "./settings/express")).toBe(false);
   expect(Object.hasOwn(manifest.jini.entries, "./settings/express")).toBe(false);
 });

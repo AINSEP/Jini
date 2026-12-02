@@ -1,9 +1,9 @@
-import { IdentityValidationError, MfaProofRefusedError, OwnerRequiredError } from '../../core/types.js';
+import { defaultUserManagementMessages } from "../messages.js";
+import { IdentityValidationError, MfaProofRefusedError, OwnerRequiredError } from '../../core/errors.js';
 import { createSessionForPrincipal, verifyCredentials } from '../auth-service.js';
-import { defaultUserManagementMessages } from '../messages.js';
 import { inIdentityTransaction } from '../identity-transaction.js';
-import type { MfaFactor, MfaPending, MfaScope, OwnerMfaDeps } from './ports.js';
-
+import type { MfaFactor, MfaPending, MfaScope } from "@jini-ai/core/contracts/site/user-management-server";
+import type { OwnerMfaDeps } from './ports.js';
 type Required<T> = { deps: OwnerMfaDeps; input: T };
 type Options = Record<string, never>;
 type SessionOptions = { ip?: string | undefined; userAgent?: string | undefined; sessionTtlMs?: number | undefined };

@@ -58,7 +58,7 @@ export function formatSaveErrorMessage({ error, statusOverride, t, isUnexpectedS
 }
 
 /** The editor's inline line when a post could not be opened. Also the dictionary key. */
-export const POST_LOAD_FAILED = "This post didn't finish loading. Reload the page; nothing was changed.";
+const POST_LOAD_FAILED = "This post didn't finish loading. Reload the page; nothing was changed.";
 
 /** The refusal when Save/Publish is pressed before the loaded body is in the editor. Also the dictionary key. */
 export const POST_NOT_LOADED_SAVE_REFUSED = "This post hasn't finished loading, so nothing was saved. Wait a moment, then try again.";

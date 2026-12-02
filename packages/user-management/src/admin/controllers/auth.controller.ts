@@ -2,10 +2,11 @@ import { describeApiError } from '@jini-ai/core/admin-runtime';
 import { PeopleApiError } from '../ports.js';
 import type { AuthApiPort } from '../ports.js';
 import type { AdminAccount, AuthState } from '../models.js';
-import { createControllerStore } from './controller-store.js';
+import { createControllerStore } from '@jini-ai/core/admin-runtime';
 /** The host owns session cookies and shell switching; the form owns only credentials and errors. */
 export function createAuthController({ api, onLogin }: { api: AuthApiPort; onLogin: (required: { user: AdminAccount }, optional?: Record<string, never>) => void }, { initialUsername = 'admin' }: { initialUsername?: string } = {}) {
-  const store = createControllerStore<AuthState>({ initial: { username: initialUsername, password: '', error: null, busy: false } });
+  const stateStore = createControllerStore<AuthState>({ initial: { username: initialUsername, password: '', error: null, busy: false } });
+  const store = { ...stateStore, active: (_required: Record<string, never> = {}) => !stateStore.signal.aborted, call: { signal: stateStore.signal } };
   const set = (patch: Partial<AuthState>) => store.set({ patch });
   return {
     getSnapshot: store.getSnapshot, subscribe: store.subscribe,

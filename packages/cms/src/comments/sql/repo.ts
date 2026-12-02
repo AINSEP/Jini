@@ -1,8 +1,10 @@
+import { buildCommentThread } from "../thread.js";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
+import { createModerationLogEntry } from "../moderation-log.js";
 import type { CommentRepoPort } from "../ports.js";
 import { type CommentTables, type ModerationLogTables, toLogEntry, toLogRow, toRecord, toRow } from "./repo.rows.js";
-import type { CommentRecord, CommentStatus, CommentThreadNode, ModerationAction, ModerationLogEntry, ModerationQueuePage } from "../types.js";
+import type { CommentRecord, CommentStatus, CommentThreadNode, ModerationLogEntry, ModerationQueuePage } from "../types.js";
 import type { Kysely } from "kysely";
 
 /**
@@ -14,11 +16,6 @@ import type { Kysely } from "kysely";
  * its moderation-log row runs in `kernel.transaction`, and a read-then-write (moderate, purge)
  * takes `lockKey` on the comment first so two moderators cannot interleave on Postgres.
  */
-
-const buildThread = (comments: readonly CommentRecord[], parentId: string | null): CommentThreadNode[] =>
-  comments
-    .filter((c) => c.parentId === parentId)
-    .map((comment) => ({ comment, replies: buildThread(comments, comment.id) }));
 
 /** Host-supplied identifiers, quoted by Kysely; no product table defaults. */
 export interface CommentSqlTables { comments: string; moderationLog: string }
@@ -47,6 +44,12 @@ export class SqlCommentRepo implements CommentRepoPort {
     return row ? toRecord(row) : null;
   }
 
+  private selectByStatus({ db, scope }: { db: Kysely<unknown>; scope: { workspaceId: string; status: CommentStatus } }) {
+    return db.withTables<CommentTables>().selectFrom(this.tables.comments)
+      .where("workspace_id", "=", scope.workspaceId)
+      .where("status", "=", scope.status);
+  }
+
   async listThreadForEntry(required: {
     workspaceId: string;
     entryId: string;
@@ -65,7 +68,7 @@ export class SqlCommentRepo implements CommentRepoPort {
         .orderBy("created_at", "asc")
         .execute()
     );
-    return buildThread(rows.map((row) => toRecord(row)), null);
+    return buildCommentThread({ comments: rows.map((row) => toRecord(row)), parentId: null });
   }
 
   /** Keyset page over `(created_at, id)`, fetching `limit + 1` rows to learn whether more follow.
@@ -82,12 +85,7 @@ export class SqlCommentRepo implements CommentRepoPort {
   }, _optional: Record<string, never> = {}): Promise<ModerationQueuePage> {
     const marker = required.cursor ? decodeKeysetCursor({ cursor: required.cursor }) : undefined;
     const rows = await this.kernel.run(async (db) => {
-      let query = db
-        .withTables<CommentTables>()
-        .selectFrom(this.tables.comments)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("status", "=", required.status);
+      let query = this.selectByStatus({ db, scope: required }).selectAll();
       if (required.entryId !== undefined) query = query.where("entry_id", "=", required.entryId);
       if (marker) {
         // `(created_at, id) > (?, ?)` spelled out, so no dialect's row-value support is assumed.
@@ -109,12 +107,7 @@ export class SqlCommentRepo implements CommentRepoPort {
 
   async countByStatus(required: { workspaceId: string; entryId?: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
     const row = await this.kernel.run((db) => {
-      let query = db
-        .withTables<CommentTables>()
-        .selectFrom(this.tables.comments)
-        .select((eb) => eb.fn.countAll().as("n"))
-        .where("workspace_id", "=", required.workspaceId)
-        .where("status", "=", required.status);
+      let query = this.selectByStatus({ db, scope: required }).select((eb) => eb.fn.countAll().as("n"));
       if (required.entryId !== undefined) query = query.where("entry_id", "=", required.entryId);
       return query.executeTakeFirst();
     });
@@ -158,16 +151,7 @@ export class SqlCommentRepo implements CommentRepoPort {
     return rows.map((row) => toLogEntry(row));
   }
 
-  async applyModeration(required: {
-    workspaceId: string;
-    id: string;
-    expectedVersion: number;
-    action: ModerationAction;
-    toStatus: CommentStatus;
-    actorPrincipalId: string;
-    note: string | null;
-    at: string;
-  }, _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["applyModeration"]> {
+  async applyModeration(required: Parameters<CommentRepoPort["applyModeration"]>[0], _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["applyModeration"]> {
     return this.kernel.transaction(async () => {
       await this.kernel.lockKey(`comments:${required.workspaceId}:${required.id}`);
       const current = await this.findById({ workspaceId: required.workspaceId, id: required.id });
@@ -193,46 +177,26 @@ export class SqlCommentRepo implements CommentRepoPort {
         return { ok: false, reason: "conflict", currentVersion: latest?.version } as const;
       }
 
-      const log: ModerationLogEntry = {
-        id: logId,
-        workspaceId: required.workspaceId,
-        commentId: required.id,
-        actorPrincipalId: required.actorPrincipalId,
-        action: required.action,
-        fromStatus: current.status,
-        toStatus: required.toStatus,
-        at: required.at,
-        note: required.note,
-      };
+      const log = createModerationLogEntry({
+        id: logId, input: required, action: required.action,
+        fromStatus: current.status, toStatus: required.toStatus,
+      });
       await this.kernel.run((db) => db.withTables<ModerationLogTables>().insertInto(this.tables.moderationLog).values(toLogRow(log)).execute());
       const record = await this.findById({ workspaceId: required.workspaceId, id: required.id });
       return { ok: true, record: record!, log } as const;
     });
   }
 
-  async purge(required: {
-    workspaceId: string;
-    id: string;
-    actorPrincipalId: string;
-    note: string | null;
-    at: string;
-  }, _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["purge"]> {
+  async purge(required: Parameters<CommentRepoPort["purge"]>[0], _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["purge"]> {
     return this.kernel.transaction(async () => {
       await this.kernel.lockKey(`comments:${required.workspaceId}:${required.id}`);
       const current = await this.findById({ workspaceId: required.workspaceId, id: required.id });
       if (!current) return { ok: false, reason: "not-found" } as const;
 
-      const log: ModerationLogEntry = {
-        id: `${required.id}-${required.at}-purge`,
-        workspaceId: required.workspaceId,
-        commentId: required.id,
-        actorPrincipalId: required.actorPrincipalId,
-        action: "purge",
-        fromStatus: current.status,
-        toStatus: current.status,
-        at: required.at,
-        note: required.note,
-      };
+      const log = createModerationLogEntry({
+        id: `${required.id}-${required.at}-purge`, input: required, action: "purge",
+        fromStatus: current.status, toStatus: current.status,
+      });
       await this.kernel.run((db) =>
         db
           .withTables<CommentTables>()
@@ -251,3 +215,5 @@ export class SqlCommentRepo implements CommentRepoPort {
 export function commentRepoFor(required: CommentSqlRequired, optional: Record<string, never> = {}): SqlCommentRepo {
   return new SqlCommentRepo(required, optional);
 }
+
+export { toLogEntry, toLogRow, toRecord, toRow } from "./repo.rows.js";

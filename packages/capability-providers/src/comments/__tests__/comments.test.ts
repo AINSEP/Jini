@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { bindings } from '@jini-ai/core';
 import type { CommentsProviderDefinition, CommentsProviderAdapter, CommentsSelection, CommentsSelectionStorePort } from '@jini-ai/core/contracts/site/comments-providers';
-import { createCommentsProviderRegistry, freezeCommentsDefinition, CommentsProviderRegistryToken, CommentThreadRendererToken,
-  CommentModerationToken, CommentSubmissionToken, CommentsSelectionStoreToken } from '../index.js';
+import { createCommentsProviderRegistry } from '../index.js';
+import { freezeCommentsDefinition } from '../definitions.js';
 
 const definition: CommentsProviderDefinition = { id: 'local', label: 'Local', kind: 'stored', consentCategory: 'functional',
   implementation: 'adapter', csp: { scriptSrc: [], styleSrc: [], frameSrc: [], connectSrc: [] },
@@ -42,8 +41,6 @@ describe('comments provider contract', () => {
     expect(registry.has({ providerId: 'missing' }, {})).toBe(false);
     expect(registry.get({ providerId: 'local' }, {})).toEqual(definition);
     expect(registry.get({ providerId: 'missing' })).toBeUndefined();
-    expect(Object.isFrozen(registry.list({}))).toBe(true);
-    expect(registry.list({}, {})).toHaveLength(2);
     expect(() => registry.register({ definition, resolve: async () => adapter }, {})).toThrow(/Duplicate/);
     expect(await registry.resolve({ siteId: 'a', providerId: 'local' })).toBe(adapter);
     expect(await registry.resolve({ siteId: 'b', providerId: 'local' })).toBeUndefined();
@@ -64,16 +61,5 @@ describe('comments provider contract', () => {
     expect(await registry.active({ siteId: 'b' }, {})).toEqual({ providerId: null, revision: 0, adapter: undefined });
     await registry.select({ siteId: 'a', providerId: null, expectedRevision: 1, actorPrincipalId: 'owner' }, {});
     expect((await registry.active({ siteId: 'a' })).adapter).toBeUndefined();
-    const empty = createCommentsProviderRegistry({ selections: harness().selections }, {});
-    expect(empty.list({})).toEqual([]);
-  });
-  it('exports independent typed DI tokens that bind through core', () => {
-    const { registry, selections } = harness();
-    const tokens = [CommentsProviderRegistryToken, CommentThreadRendererToken, CommentModerationToken, CommentSubmissionToken, CommentsSelectionStoreToken];
-    expect(new Set(tokens.map(token => token.id)).size).toBe(5);
-    const bound = bindings({}).bind({ token: CommentsProviderRegistryToken, impl: registry })
-      .bind({ token: CommentsSelectionStoreToken, impl: selections }).bind({ token: CommentThreadRendererToken, impl: adapter.renderer });
-    expect(bound.resolveOne({ token: CommentsProviderRegistryToken })).toBe(registry);
-    expect(bound.resolveOne({ token: CommentThreadRendererToken })).toBe(adapter.renderer);
   });
 });

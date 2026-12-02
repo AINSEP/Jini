@@ -5,10 +5,10 @@
  * Jini 6ab1d818) so a consumer can depend on the operations through an injected value without
  * importing the OAuth runtime. `@jini-ai/oauth` re-exports every name it exported before.
  */
-import type { Clock, ISODateTime } from '../../primitives/index.js';
+import type { Clock, ISODateTime } from '../../primitives/time.js';
 import type { DeviceAuthorization, DiscoveredOAuthConfiguration, OAuthEmptyArgs, OAuthProviderRegistry, AuthorizationCallbackParams } from './details.js';
 import type { OAuthAppOptions, OAuthClient, OAuthClientAuthMethod, OAuthHttpPorts, OAuthProviderDescriptor, OAuthRandomBytes, OAuthResource,
-  OAuthSleep, OAuthTokenSet, OAuthUrlGuard, RegisteredOAuthClient, TokenRefreshPort } from '../oauth.js';
+  OAuthSleep, OAuthTokenSet, OAuthUrlGuard, RegisteredOAuthClient, TokenRefreshPort } from './ports.js';
 
 /**
  * Host-replaceable neutral OAuth copy; `@jini-ai/oauth` `defaultOAuthMessages` is the stock value.
@@ -138,10 +138,8 @@ export interface OAuthDiscoveryDeps extends OAuthHttpPorts {}
 export interface DiscoverAuthorizationServerInput {
     readonly resourceUrl: string;
     readonly wwwAuthenticate?: string;
-    /** Origin-wide fallback is opt-in so a tenant cannot silently select another issuer. */
-    readonly allowOriginFallback?: boolean;
     readonly timeoutMs?: number;
-    readonly metadataPolicy?: OAuthDiscoveryPolicy | 'none';
+    readonly metadataPolicy?: OAuthDiscoveryPolicy;
 }
 /** @agent-note Moved from `@jini-ai/oauth` unchanged (it re-exports this name); part of the `OAuthFlowOperations` signature closure, fulfilled by `@jini-ai/oauth` or a conforming host implementation. */
 export interface TokenRefresherDeps {

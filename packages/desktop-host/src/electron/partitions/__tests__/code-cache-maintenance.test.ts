@@ -60,6 +60,89 @@ function setup(names: string[], over: { holders?: StrictRead<HolderRecord[]>; ro
 }
 
 describe('clearCodeCacheOnUpdate', () => {
+  it.each(['absent', 'unknown', 'unreadable-list'] as const)('handles %s roots before mutating caches', async state => {
+    const w = setup([A]);
+    const required = { ...w.required, interlock: { ...w.required.interlock,
+      withPartitionWriter: async <T>({ run }: { run: (c: PartitionWriterContext) => Promise<T> }) => ({
+        state: 'ran' as const, value: await run({
+          assertHeld: async () => {}, setTarget: async () => {},
+          readClaims: async () => ({ state: 'ok', claimed: [], otherInstances: [] }),
+          resolveRoot: async () => state === 'absent' ? { state: 'absent' }
+            : state === 'unknown' ? { state: 'unknown', reason: 'offline' } : { state: 'ok', root: ROOT },
+        }),
+      }),
+    } };
+    if (state === 'unreadable-list') w.fs.readdir = async () => { throw new Error('offline'); };
+    expect(await clearCodeCacheOnUpdate(required)).toEqual(state === 'absent'
+      ? { state: 'ran', update: true, cleared: [], kept: [] } : { state: 'skipped', reason: 'root-unknown' });
+    expect(w.fs.renamed).toEqual([]);
+    expect(w.order).toEqual(state === 'absent' ? ['pending', 'version'] : []);
+  });
+
+  it.each(['pending', 'version'] as const)('does not clear caches when writing %s fails', async failure => {
+    const w = setup([A]);
+    const marker = { ...w.required.marker };
+    if (failure === 'pending') marker.writeCodeCachePending = async () => { throw new Error('read-only'); };
+    else marker.writeLaunchVersion = async () => { throw new Error('read-only'); };
+    expect(await clearCodeCacheOnUpdate({ ...w.required, marker })).toEqual({ state: 'skipped', reason: 'marker-failed' });
+    expect(w.fs.renamed).toEqual([]);
+    expect(await w.store.readCodeCache()).toEqual(failure === 'pending'
+      ? { state: 'ok', lastLaunchVersion: null, forVersion: null, pending: [] }
+      : { state: 'ok', lastLaunchVersion: null, forVersion: '2.0.0', pending: [A] });
+  });
+
+  it('restarts an unreadable marker as an update and preserves failed settlements for retry', async () => {
+    const w = setup([A]);
+    const marker = { ...w.required.marker,
+      readCodeCache: async () => ({ state: 'unknown' as const, reason: 'corrupt' }),
+      settleCodeCache: async () => { throw new Error('read-only'); },
+    };
+    expect(await clearCodeCacheOnUpdate({ ...w.required, marker, isUpdate: false }))
+      .toEqual({ state: 'ran', update: true, cleared: [A], kept: [] });
+    expect(w.fs.renamed).toEqual([`${ROOT}/${A}/Code Cache`]);
+    expect(await w.store.readCodeCache()).toEqual({ state: 'ok', lastLaunchVersion: '2.0.0', forVersion: '2.0.0', pending: [A] });
+  });
+
+  it('settles vanished partitions and missing code caches without reporting them as busy', async () => {
+    const w = setup([A]);
+    await w.store.writeCodeCachePending({ forVersion: '2.0.0', pending: [B, A] });
+    await w.store.writeLaunchVersion({ version: '2.0.0' });
+    w.fs.fail.set(`${ROOT}/${A}/Code Cache`, ['ENOENT']);
+    expect(await clearCodeCacheOnUpdate({ ...w.required, isUpdate: false }))
+      .toEqual({ state: 'ran', update: false, cleared: [A], kept: [] });
+    expect(await w.store.readCodeCache()).toEqual({ state: 'ok', lastLaunchVersion: '2.0.0', forVersion: '2.0.0', pending: [] });
+    expect(w.fs.renamed).toEqual([]);
+  });
+
+  it('keeps a vanished pending partition durable when settlement fails', async () => {
+    const w = setup([]);
+    await w.store.writeCodeCachePending({ forVersion: '2.0.0', pending: [B] });
+    await w.store.writeLaunchVersion({ version: '2.0.0' });
+    const marker = { ...w.required.marker, settleCodeCache: async () => { throw new Error('read-only'); } };
+    expect(await clearCodeCacheOnUpdate({ ...w.required, marker, isUpdate: false }))
+      .toEqual({ state: 'ran', update: false, cleared: [], kept: [] });
+    expect(await w.store.readCodeCache()).toEqual({ state: 'ok', lastLaunchVersion: '2.0.0', forVersion: '2.0.0', pending: [B] });
+  });
+
+  it('reports a refused writer without reading the marker', async () => {
+    const w = setup([A]), reads: string[] = [];
+    const interlock = { ...w.required.interlock,
+      withPartitionWriter: async () => ({ state: 'skipped' as const, reason: 'writer-busy' as const }),
+    };
+    const marker = { ...w.required.marker, readCodeCache: async () => { reads.push('read'); return w.store.readCodeCache(); } };
+    expect(await clearCodeCacheOnUpdate({ ...w.required, interlock, marker })).toEqual({ state: 'skipped', reason: 'writer-busy' });
+    expect(reads).toEqual([]);
+    expect(w.fs.renamed).toEqual([]);
+  });
+
+  it('maps a writer rejection to writer-busy', async () => {
+    const w = setup([A]);
+    const interlock = { ...w.required.interlock, withPartitionWriter: async (): Promise<never> => { throw new Error('lock failed'); } };
+    expect(await clearCodeCacheOnUpdate({ ...w.required, interlock })).toEqual({ state: 'skipped', reason: 'writer-busy' });
+    expect(w.order).toEqual([]);
+    expect(w.fs.renamed).toEqual([]);
+  });
+
   it('T-3.1 update launch clears code cache of unheld partitions', async () => {
     const w = setup([A, B]);
     expect(await clearCodeCacheOnUpdate(w.required)).toMatchObject({ state: 'ran', cleared: [A, B], kept: [] });
@@ -135,6 +218,21 @@ describe('real profile folder', () => {
 });
 
 describe('maybeClearCodeCacheAtOpen through acquireSiteSession', () => {
+  it('does not clear when measurement rejects and tolerates settlement failure after native success', async () => {
+    const calls: unknown[] = [];
+    const required = {
+      session: { clearCodeCaches: async (options: Record<string, never>) => { calls.push(options); } },
+      measure: async () => ({ state: 'measured' as const, bytes: 71 }), evidence: GO,
+      marker: { settle: async () => { calls.push('settle'); throw new Error('read-only'); } },
+      clock: { sleep: () => new Promise<void>(() => {}) },
+    };
+    expect(await maybeClearCodeCacheAtOpen({ ...required, measure: async () => { throw new Error('walk failed'); } }))
+      .toEqual({ state: 'skipped', reason: 'unmeasured' });
+    expect(calls).toEqual([]);
+    expect(await maybeClearCodeCacheAtOpen(required, { maxBytes: 70 })).toEqual({ state: 'cleared', bytes: 71 });
+    expect(calls).toEqual([{}, 'settle']);
+  });
+
   function site(bytes: number) {
     const clock = new FakeClock(), scheduler = new FakeScheduler(clock), fs = new MemoryFs();
     const events: string[] = [];

@@ -1,3 +1,4 @@
+import type { LegacyGoogleStreamState } from './defs/gemini/event-stream.js';
 /** @module json-event-stream-shared
  * Shared types and pure helpers of the multi-CLI JSON event parser: what `json-event-stream.ts`
  * (the dispatcher) and each agent's `defs/<agent>/event-stream.ts` handler both use. Internal to
@@ -7,10 +8,10 @@
  * and the dispatcher imports the handlers. The per-agent state types below are therefore
  * statement-level `import type`. Under `verbatimModuleSyntax` an inline `import { type X }` is
  * emitted as `import {} from` and still loads the module, which would close the cycle again. */
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { AntigravityStreamState } from './defs/antigravity/event-stream.js';
 import type { CodexStreamState } from './defs/codex/event-stream.js';
 import type { CursorStreamState } from './defs/cursor-agent/event-stream.js';
-import type { LegacyGoogleStreamState } from './defs/gemini/event-stream.js';
 import type { OpenCodeStreamState } from './defs/opencode/event-stream.js';
 
 export type JsonObject = Record<string, unknown>;
@@ -39,14 +40,9 @@ export type FrameHandler = (obj: JsonObject, onEvent: StreamEventHandler, state:
 /** `[vendor field, Usage field]` pairs, in the emitted key order. */
 export type UsageFields = ReadonlyArray<readonly [string, keyof Usage]>;
 
-export function isRecord(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: JsonObject } {
-  const { value } = required;
-  return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
 /** Read a validated record without losing the type when the value is passed inline. */
 export function getRecord(required: { value: unknown }, _optional: Record<string, never> = {}): JsonObject | undefined {
-  return isRecord(required) ? required.value : undefined;
+  return isNonArrayRecord(required) ? required.value : undefined;
 }
 
 export function nonEmptyString({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | null {
@@ -56,10 +52,6 @@ export function nonEmptyString({ value }: { value: unknown }, _optional: Record<
 export function trimmedNonBlank({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | null {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   return trimmed || null;
-}
-
-export function optionalString({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  return typeof value === 'string' ? value : undefined;
 }
 
 export function optionalNumber({ value }: { value: unknown }, _optional: Record<string, never> = {}): number | undefined {
@@ -142,7 +134,7 @@ function extractRecordErrorMessage({ value, fallback }: { value: JsonObject; fal
 }
 
 export function initializingStatus({ obj }: { obj: JsonObject }, _optional: Record<string, never> = {}): StreamEvent {
-  return { type: 'status', label: 'initializing', model: optionalString({ value: obj.model }) };
+  return { type: 'status', label: 'initializing', model: typeof obj.model === 'string' ? obj.model : undefined };
 }
 
 /** Ordered status buckets: the first rule whose exact alias or prefix matches wins; else `pending`. */
@@ -180,8 +172,7 @@ function todoFromItem(value: unknown): JsonObject | null {
 }
 
 // Takes `unknown[]`, not `unknown`: every real call site
-// (`todoWriteInputFromParsedValue`'s three call sites and
-// `codexTodoListInput`) already runs `Array.isArray(...)` before calling in,
+// (`emitCodexTodoList`) already runs `Array.isArray(...)` before calling in,
 // so a runtime `!Array.isArray` guard here was dead code for every real
 // caller. Narrowed the parameter type to remove the branch instead of
 // padding a test around unreachable data.

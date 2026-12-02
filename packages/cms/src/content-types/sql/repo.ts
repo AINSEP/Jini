@@ -10,6 +10,7 @@ import {
   type ContentTypeTables,
   type ContentTypeTableViews,
   contentTypeRowMapper,
+  toRevisionRow,
 } from "./repo.rows.js";
 
 /**
@@ -38,19 +39,20 @@ export class SqlContentTypeRepo implements ContentTypeRepoPort, ContentTypeListP
    */
   async save(record: ContentTypeRecord): Promise<void> {
     const row = this.rows.toRow(record);
+    const { id: _id, ...updates } = row;
     await this.kernel.run((db) =>
       db
         .withTables<ContentTypeTableViews>()
         .insertInto(this.tables.contentTypes)
         .values(row)
-        .onConflict((oc) => oc.column("id").doUpdateSet(this.rows.updatableColumns(row)))
+        .onConflict((oc) => oc.column("id").doUpdateSet(updates))
         .execute()
     );
   }
 
   async appendRevision(revision: ContentTypeRevisionInput): Promise<void> {
     await this.kernel.run((db) =>
-      db.withTables<ContentTypeRevisionTableViews>().insertInto(this.tables.revisions).values(this.rows.toRevisionRow(revision)).execute()
+      db.withTables<ContentTypeRevisionTableViews>().insertInto(this.tables.revisions).values(toRevisionRow(revision)).execute()
     );
   }
 

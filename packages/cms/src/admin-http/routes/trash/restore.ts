@@ -20,7 +20,7 @@ type SelectionItem = { entityType: string; entityId: string };
 type RestoreResult = SelectionItem & { outcome: RestoreOutcome | "forbidden" };
 
 /** The success envelope: how many rows came back, and one outcome per requested item. */
-export interface AdminTrashRestoreEnvelope { restored: number; results: RestoreResult[] }
+interface AdminTrashRestoreEnvelope { restored: number; results: RestoreResult[] }
 
 /** Validate one selection entry without normalizing the caller's identifiers. @complexity O(1). */
 function readItem({ entry }: { entry: unknown }, _optional: Record<string, never> = {}): SelectionItem | null {

@@ -1,3 +1,5 @@
+import { isRecord } from './is-record.js';
+
 /**
  * @module mcp-ui
  *
@@ -140,19 +142,19 @@ export interface JsonRpcRequest {
   readonly params?: Record<string, unknown> | undefined;
 }
 
-export interface JsonRpcNotification {
+interface JsonRpcNotification {
   readonly jsonrpc: '2.0';
   readonly method: string;
   readonly params?: Record<string, unknown> | undefined;
 }
 
-export interface JsonRpcError {
+interface JsonRpcError {
   readonly code: number;
   readonly message: string;
   readonly data?: unknown;
 }
 
-export interface JsonRpcResponse {
+interface JsonRpcResponse {
   readonly jsonrpc: '2.0';
   readonly id: number | string;
   readonly result?: unknown;
@@ -170,14 +172,6 @@ export const JSON_RPC_ERROR_CODES = {
   internalError: -32603,
 } as const;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  // Arrays excluded deliberately: `typeof [] === 'object'`, and an array carrying the right
-  // properties would otherwise pass as a message. An array IS meaningful JSON-RPC — it is a
-  // *batch* — but this transport does not send or accept batches, so one arriving is either a
-  // mistake or a probe, and either way is not the single message every caller here expects.
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** `params`, per §4.2, is "Array or Object" — a primitive there is not an under-specified call, it is a malformed one. */
 function hasValidParams(value: Record<string, unknown>): boolean {
   if (!('params' in value)) return true;
@@ -186,8 +180,8 @@ function hasValidParams(value: Record<string, unknown>): boolean {
 }
 
 /** The §5.1 error object: a Number `code` and a String `message` (plus optional `data`). */
-function isJsonRpcErrorObject(value: unknown): value is JsonRpcError {
-  return isRecord(value) && typeof value['code'] === 'number' && typeof value['message'] === 'string';
+function isJsonRpcErrorObject(required: { value: unknown }, _optional: Record<string, never> = {}): boolean {
+  return isRecord(required) && typeof required.value['code'] === 'number' && typeof required.value['message'] === 'string';
 }
 
 /**
@@ -230,8 +224,10 @@ function isJsonRpcErrorObject(value: unknown): value is JsonRpcError {
  * @returns True when the value is a well-formed JSON-RPC message.
  */
 export function isJsonRpcMessage(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: JsonRpcMessage } {
-  const { value } = required;
-  if (!isRecord(value) || value['jsonrpc'] !== '2.0') return false;
+  const candidate = { value: required.value };
+  if (!isRecord(candidate)) return false;
+  const { value } = candidate;
+  if (value['jsonrpc'] !== '2.0') return false;
   if (!hasValidJsonRpcId({ value })) return false;
 
   if ('method' in value) {
@@ -243,7 +239,7 @@ export function isJsonRpcMessage(required: { value: unknown }, _optional: Record
   const hasResult = 'result' in value;
   const hasError = 'error' in value;
   if (hasResult === hasError) return false;
-  return hasResult || isJsonRpcErrorObject(value['error']);
+  return hasResult || isJsonRpcErrorObject({ value: value['error'] });
 }
 
 function hasValidJsonRpcId(

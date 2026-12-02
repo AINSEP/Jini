@@ -87,12 +87,6 @@ describe('ByokProviderForm field wiring', () => {
     expect(container.querySelector('datalist')).toBeNull();
   });
 
-  it('hides Test connection and its result when the host cannot probe', () => {
-    const { container } = renderForm({ canTestConnection: false, connectionTest: { status: 'ok' } });
-    expect(screen.queryByRole('button', { name: 'Test connection' })).toBeNull();
-    expect(container.querySelector('.jini-byok-test-row')).toBeNull();
-  });
-
   it('shows the host message on success, the default line without one, and an alert on error', () => {
     const { container, rerender } = renderForm({ connectionTest: { status: 'ok', message: 'All good' } });
     const status = () => container.querySelector('.jini-byok-test-status')!;

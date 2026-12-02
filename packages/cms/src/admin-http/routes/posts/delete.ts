@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import {
-  DUPLICATE_RUNG, FORBIDDEN_RUNG, contentWriteActorId, idempotencyKeyOf, messageRung, pathParam, rejectContentWriteError, resolveEntryId, runContentCommand,
+  contentDeleteRungs, contentWriteActorId, idempotencyKeyOf, pathParam, rejectContentWriteError, resolveEntryId, runContentCommand,
   type ContentEntry, type ContentErrorTest, type ContentWriteBaseDeps, type ContentWriteRoutePrincipal, type EntryIdLookupFn,
 } from "./shared.js";
 
@@ -15,17 +15,6 @@ export interface PostDeleteRouteDeps extends ContentWriteBaseDeps {
   restoreEntry(required: { prior: ContentEntry; actorId: string }): Promise<void>;
   postErrors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest };
 }
-
-/**
- * Not found, then the lost compare-and-set (2026-09-20: the trash write can lose a race with another
- * save; the version-conflict subclass answers here too). This route is a NEW endpoint, so its codes
- * follow errors.spec.md §1. No plugin hook runs on a delete.
- */
-const postDeleteRungs = ({ errors }: { errors: PostDeleteRouteDeps["postErrors"] }) => [
-  FORBIDDEN_RUNG, DUPLICATE_RUNG,
-  messageRung({ matches: errors.isNotFound, status: 404 }, { code: "ENTRY_NOT_FOUND" }),
-  messageRung({ matches: errors.isConflict, status: 409 }, { code: "ENTRY_CONFLICT" }),
-];
 
 /**
  * Trashes the post as one `delete` command (the operation that routes a revert to the delete
@@ -63,12 +52,12 @@ export const postDeleteRoute = defineJsonRoute<{ postId: string; idempotencyKey:
   handle: async ({ input, deps, context }) => {
     const actorId = contentWriteActorId({ context, family: "posts" });
     try {
-      const postId = await resolveEntryId({ deps, rawParam: input.postId });
+      const postId = await resolveEntryId({ workspaceId: deps.workspaceId, findPostId: (input) => deps.findPostId(input), isNotFound: (input) => deps.postErrors.isNotFound(input), rawParam: input.postId });
       const result = await trashPostCommand({ deps, postId, actorId, idempotencyKey: input.idempotencyKey });
       await deps.drainOutbox();
       return ok({ value: deps.toAdminPostResponse({ post: result.post }) });
     } catch (err) {
-      return rejectContentWriteError({ err, rungs: postDeleteRungs({ errors: deps.postErrors }) });
+      return rejectContentWriteError({ err, rungs: contentDeleteRungs({ errors: deps.postErrors }) });
     }
   },
 });

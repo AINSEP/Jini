@@ -9,12 +9,9 @@
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import type { ModulePanelHook } from '../module-panel.js';
 
-/** The host's module-panel hook (shared shape: `../module-panel.ts`). */
-export type RedirectsModulePanelHook = ModulePanelHook;
-
 /** Mount the existing redirects route through the host's Jini module scope. */
 export function Redirects(
-  { useModulePanel, ModuleLoading }: { useModulePanel: RedirectsModulePanelHook; ModuleLoading: ComponentType },
+  { useModulePanel, ModuleLoading }: { useModulePanel: ModulePanelHook; ModuleLoading: ComponentType },
   _optional: Record<string, never> = {},
 ): ReactNode {
   return useModulePanel({ moduleId: 'redirects', pageId: 'list', route: { view: null, params: {}, query: new URLSearchParams() } },

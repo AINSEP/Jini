@@ -9,7 +9,7 @@ import type { ToolExecutionWireError, ToolExecutionWireRequest } from '../remote
 import type { LineStream } from './line-stream.js';
 
 /** An error as the caller sees it: name, message and an optional string `code`. Never the stack. */
-export function wireError({ error }: { error: unknown }, _optional: Record<string, never> = {}): ToolExecutionWireError {
+function wireError({ error }: { error: unknown }, _optional: Record<string, never> = {}): ToolExecutionWireError {
   if (!(error instanceof Error)) return { name: 'Error', message: String(error) };
   const code = (error as { code?: unknown }).code;
   return { name: error.name, message: error.message, ...(typeof code === 'string' ? { code } : {}) };
@@ -24,7 +24,7 @@ export type RunWithToolContext = <T>(required: { readonly context: unknown; read
  * Never rejects: a throw from the executor is the terminal `throw` line.
  */
 export async function writeToolExecution(
-  { stream, call, executor }: { readonly stream: LineStream; readonly call: ToolExecutionWireRequest; readonly executor: Pick<ToolExecutor, 'execute'> },
+  { stream, call, executor }: { readonly stream: LineStream; readonly call: Omit<ToolExecutionWireRequest, 'executionId'>; readonly executor: Pick<ToolExecutor, 'execute'> },
   { runWithContext }: { readonly runWithContext?: RunWithToolContext } = {},
 ): Promise<void> {
   let settled = false;

@@ -22,13 +22,15 @@ export function canonicalizePluginManifest<T>(
 ): Map<string, T> {
   const files = new Map(required.files);
   const filenames = pluginManifestFilenames({}, optional);
-  const selected = filenames.map(name => [...files].find(([key]) => key === name)).find(entry => entry !== undefined);
+  const selected = filenames.find(name => files.has(name));
+  // Presence is separate from the value: an entry containing undefined is still selected.
+  const value = selected === undefined ? undefined : files.get(selected);
   for (const name of filenames) files.delete(name);
-  if (selected !== undefined) files.set(PLUGIN_MANIFEST_FILENAME, selected[1]);
+  if (selected !== undefined) files.set(PLUGIN_MANIFEST_FILENAME, value as T);
   return files;
 }
 
-/** The owner id the claim system gives the host core (`plugin-claims.ts` re-exports it). Conflict
+/** The owner id the claim system gives the host core. Conflict
  * detection never compares an owner with itself, so a plugin with this id would never conflict with
  * core's reserved routes, tools or permissions — it is refused as an id instead. */
 export const CORE_OWNER_ID = "core";

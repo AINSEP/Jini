@@ -6,7 +6,7 @@
  * table in the host DB), which provider/generation each site uses ({@link SearchTargetPort}) and
  * the final word on whether a hit may be shown ({@link SearchAccessPort}).
  */
-import type { SearchDocument, SearchDocumentKey } from './contract.js';
+import type { SearchDocument, SearchDocumentKey } from '@jini-ai/core/contracts/site/search';
 
 /** The minimum of a host domain event the indexer reads (structurally a CMS `DomainEvent`). */
 export interface SearchSourceEvent {

@@ -34,7 +34,7 @@ export interface VerifySignatureInput {
 
 /** Verify the raw body and replay window using caller-supplied time; malformed signatures return false. */
 export function verifySignature(input: VerifySignatureInput): boolean {
-  const parsed = parseSignatureHeader(input.header, input.vocabulary);
+  const parsed = parseSignatureHeader({ header: input.header, vocabulary: input.vocabulary });
   if (!parsed) return false;
 
   const nowSeconds = input.nowSeconds;
@@ -56,50 +56,32 @@ export function verifySignature(input: VerifySignatureInput): boolean {
   });
 }
 
-interface SignatureHeaderPart {
-  readonly key: string;
-  readonly value: string;
-}
-
-function parseHeaderParts(header: string): SignatureHeaderPart[] {
-  const parts: SignatureHeaderPart[] = [];
+/** Parse in wire order: malformed timestamps refuse the header; the last valid timestamp wins. */
+function parseSignatureHeader(
+  { header, vocabulary }: { header: string; vocabulary: SignatureVocabulary },
+  _optional = {},
+): { timestamp: number; signatures: string[] } | null {
+  let timestamp: number | undefined;
+  const signatures: string[] = [];
   for (const rawPart of header.split(",")) {
     const part = rawPart.trim();
     const eq = part.indexOf("=");
     if (eq === -1) continue;
-    parts.push({ key: part.slice(0, eq).trim(), value: part.slice(eq + 1).trim() });
+    const key = part.slice(0, eq).trim();
+    const value = part.slice(eq + 1).trim();
+    // A malformed timestamp fails immediately, regardless of part order; repeated valid timestamps
+    // intentionally let the last one win to preserve the receiver's parsing contract.
+    if (key === vocabulary.timestampField) {
+      const parsedTimestamp = Number(value);
+      if (!Number.isFinite(parsedTimestamp)) return null;
+      timestamp = parsedTimestamp;
+    } else if (key === vocabulary.signatureField) {
+      signatures.push(value);
+    }
+    // Unknown keys are ignored.
   }
-  return parts;
-}
-
-interface SignatureHeaderAccumulator {
-  timestamp?: number;
-  signatures: string[];
-}
-
-function applyHeaderPart(acc: SignatureHeaderAccumulator, part: SignatureHeaderPart, vocabulary: SignatureVocabulary): boolean {
-  // A malformed timestamp fails immediately, regardless of part order; repeated valid timestamps
-  // intentionally let the last one win to preserve the receiver's parsing contract.
-  if (part.key === vocabulary.timestampField) {
-    const parsedTimestamp = Number(part.value);
-    if (!Number.isFinite(parsedTimestamp)) return false;
-    acc.timestamp = parsedTimestamp;
-    return true;
-  }
-  // Unknown keys are ignored.
-  if (part.key === vocabulary.signatureField) acc.signatures.push(part.value);
-  return true;
-}
-
-function parseSignatureHeader(header: string, vocabulary: SignatureVocabulary): { timestamp: number; signatures: string[] } | null {
-  const acc: SignatureHeaderAccumulator = { signatures: [] };
-
-  for (const part of parseHeaderParts(header)) {
-    if (!applyHeaderPart(acc, part, vocabulary)) return null;
-  }
-
-  if (acc.timestamp === undefined || acc.signatures.length === 0) return null;
-  return { timestamp: acc.timestamp, signatures: acc.signatures };
+  if (timestamp === undefined || signatures.length === 0) return null;
+  return { timestamp, signatures };
 }
 
 export interface WebhookSigner {

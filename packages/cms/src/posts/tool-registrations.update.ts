@@ -1,6 +1,5 @@
 import { withoutUndefined } from "@jini-ai/core/records";
 import { updatePost } from "./post-update.js";
-import { restorePostForward } from "./post-trash.js";
 
 import { AGENT_TOOL_PRINCIPAL_KIND, requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
 import { type JsonObject } from "@jini-ai/core/primitives";
@@ -10,7 +9,7 @@ import { type PostStatus } from "@jini-ai/cms/core";
 import { type PostRecord } from "@jini-ai/cms/posts/post";
 import { parseExpectedVersion } from "@jini-ai/cms/posts/expected-version";
 
-import { assistantPostAttribution, postCommandDeps } from "./post-tool-policy.js";
+import { assistantPostAttribution, postCommandDeps, restorePostToolWrite } from "./post-tool-policy.js";
 import { isPostShapeRejection } from "@jini-ai/cms/posts/post-tool-errors";
 import { requirePostKind, resolveFeaturedImageInput } from "./post-tool-input.js";
 import { toPostWriteResultView } from "@jini-ai/cms/posts/post-tool-views";
@@ -18,11 +17,11 @@ import { toPostWriteResultView } from "@jini-ai/cms/posts/post-tool-views";
 import { parseUpdatePatch, assertPatchNotEmpty, loadUpdateTarget, assertTemplateAvailable, mergeUpdatePatch, isPartialPatch, assertHtmlBodyUnchanged, updateInverse } from "./post-tool-update.js";
 import type { PostToolDeps } from "./post-tool-deps.js";
 
-function executePostToolUpdate({ routeDeps, ctx, id, merged, publishAt, featuredMediaId, author, showAuthor, basisVersion, templateChoice }: {
+function executePostToolUpdate({ routeDeps, ctx, id, merged, patch, featuredMediaId, basisVersion }: {
   routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0]; id: string; merged: { title: string; slug: string; bodyJson: JsonObject; status: PostStatus };
-  publishAt: ReturnType<typeof parseUpdatePatch>["publishAt"]; featuredMediaId: Awaited<ReturnType<typeof resolveFeaturedImageInput>>;
-  author: ReturnType<typeof parseUpdatePatch>["author"]; showAuthor: ReturnType<typeof parseUpdatePatch>["showAuthor"]; basisVersion: ReturnType<typeof parseExpectedVersion>; templateChoice: ReturnType<typeof parseUpdatePatch>["templateChoice"];
+  patch: ReturnType<typeof parseUpdatePatch>; featuredMediaId: Awaited<ReturnType<typeof resolveFeaturedImageInput>>; basisVersion: ReturnType<typeof parseExpectedVersion>;
 }) {
+  const { publishAt, author, showAuthor, templateChoice } = patch;
   // `captureInverse` above always runs first (per `core/commands`'s own contract) and
   // either throws or sets `merged` — see the declarations above.
   return updatePost({
@@ -60,24 +59,6 @@ function executePostToolUpdate({ routeDeps, ctx, id, merged, publishAt, featured
   });
 }
 
-async function restorePostToolUpdate({ routeDeps, ctx, priorPost }: { routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0]; priorPost: PostRecord }) {
-  await restorePostForward({
-    deps: {
-      repo: routeDeps.postRepo,
-      clock: routeDeps.clock,
-      outbox: routeDeps.outbox,
-      forgetRemoved: routeDeps.forgetRemovedPost,
-    },
-    input: {
-      prior: priorPost,
-      ...assistantPostAttribution({ principalId: ctx.principal.id }),
-      // Same delegatedBy* attribution the forward write above records.
-      delegatedByWorkspaceId: routeDeps.workspaceId,
-      delegatedById: ctx.principal.id,
-    },
-  });
-}
-
 export async function updatePostToolPost({ routeDeps, ctx }: { routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0] }) {
   const input = requireInputRecord({ input: ctx.input });
   return withSchemaOnRejection({ toolId: "content_post_update", catalog: routeDeps.catalog, isShapeRejection: ({ error }) => isPostShapeRejection({ error }), fn: async () => {
@@ -88,7 +69,6 @@ export async function updatePostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
     // `captureInverse` below (the one place this handler already reads `existing`), not here —
     // a present-but-invalid value still rejects with the exact same message it always did.
     const patch = parseUpdatePatch(input);
-    const { author, showAuthor, templateChoice, publishAt } = patch;
     const featuredMediaId = await resolveFeaturedImageInput(routeDeps, input);
     assertPatchNotEmpty({ patch, featuredMediaId });
     // Validated, not cast — see `expected-version.ts`. `expectedVersion` is optional on
@@ -98,7 +78,7 @@ export async function updatePostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
     // schema-decorated `ToolInputError` — a 400 the model can act on, not a silent downgrade.
     const expectedVersion = parseExpectedVersion({ raw: input.expectedVersion });
 
-    const { result } = await executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, publishAt, featuredMediaId, author, showAuthor, expectedVersion, templateChoice });
+    const { result } = await executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, featuredMediaId, expectedVersion });
 
     // Mirrors posts/update.ts's/pages/update.ts's identical inline processOutbox call — drains
     // updatePost's entry.published/entry.updated/entry.unpublished event (if any) to SEO's
@@ -110,29 +90,17 @@ export async function updatePostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
     return { post: toPostWriteResultView({ deps: routeDeps.postToolViewDeps({ routeDeps }), post: result.post }) };
   } });
 }
-async function executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, publishAt, featuredMediaId, author, showAuthor, expectedVersion, templateChoice }: {
+async function executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, featuredMediaId, expectedVersion }: {
   routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0]; id: string; kind: ReturnType<typeof requirePostKind> | undefined; patch: ReturnType<typeof parseUpdatePatch>;
-  publishAt: ReturnType<typeof parseUpdatePatch>["publishAt"]; featuredMediaId: Awaited<ReturnType<typeof resolveFeaturedImageInput>>; author: ReturnType<typeof parseUpdatePatch>["author"]; showAuthor: ReturnType<typeof parseUpdatePatch>["showAuthor"];
-  expectedVersion: ReturnType<typeof parseExpectedVersion>; templateChoice: ReturnType<typeof parseUpdatePatch>["templateChoice"];
+  featuredMediaId: Awaited<ReturnType<typeof resolveFeaturedImageInput>>; expectedVersion: ReturnType<typeof parseExpectedVersion>;
 }, _optional = {}) {
-  // Captured by `captureInverse` below, reused verbatim by `rollback` — mirrors
-  // `posts/update.ts`/`pages/update.ts`'s identical unit-of-work compensation.
-  // `priorPost` and `merged` are declared without an initializer, so neither reader needs a
-  // null guard: `core/commands`'s `executeCommand` always awaits `captureInverse` first and
-  // calls `execute` only once it returned, and calls `rollback` only after `execute`
-  // succeeded — so both are always set by the time `execute`/`rollback` read them.
+  // The gateway awaits captureInverse before execute, and rolls back only a successful execute.
   let priorPost: PostRecord;
-  // The merged, fully-populated values `execute` below actually sends to `updatePost` — set
-  // inside `captureInverse`, the only place `existing` (the fill-in source for an omitted
-  // field) is available. `basisVersion` starts as whatever the caller sent and is upgraded to
-  // `existing.version` there too, but ONLY for a partial patch with no caller-sent
-  // `expectedVersion` — see that comment for why a full four-field call must NOT gain a basis
-  // it never asked for.
   let merged: { title: string; slug: string; bodyJson: JsonObject; status: PostStatus };
   let basisVersion = expectedVersion;
 
   ctx.signal.throwIfAborted();
-  const { result } = await routeDeps.executeCommand<{ post: PostRecord }>({
+  return routeDeps.executeCommand<{ post: PostRecord }>({
     deps: postCommandDeps(routeDeps),
     command: {
       workspaceId: routeDeps.workspaceId,
@@ -146,36 +114,21 @@ async function executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, p
       operation: "update",
       captureInverse: async () => {
         const existing = await loadUpdateTarget({ routeDeps, id, kind });
-        await assertTemplateAvailable({ routeDeps, templateChoice, kind: existing.kind });
-        // S7 — fill every field the caller omitted from the stored row. This runs BEFORE the
-        // html-body guard just below on purpose: an omitted `bodyJson` must merge in as
-        // `existing.bodyJson` itself, so a title-only patch on an html Page compares equal
-        // to itself and sails through that guard rather than being misread as a body change
-        // it never made.
+        await assertTemplateAvailable({ routeDeps, templateChoice: patch.templateChoice, kind: existing.kind });
+        // Merge before the HTML guard so an omitted body retains existing.bodyJson's identity.
         merged = mergeUpdatePatch({ patch, existing });
-        // A partial patch (any of the four omitted) is a read-then-write on a basis the
-        // caller did NOT necessarily pin with its own `expectedVersion`. Filling the gap from
-        // `existing` and then writing unconditionally would silently clobber a human's save
-        // landing between this read and `updatePost`'s write — so pin it to the row's own
-        // version instead, exactly as if the caller had sent it. `updatePost`'s own
-        // `assertExpectedVersion`/`saveIfVersion` CAS (already wired) does the actual
-        // enforcement; this only supplies the basis for a caller who left it out. A FULL
-        // four-field call is unaffected: `basisVersion` stays whatever the caller sent (or
-        // `undefined`), the same opt-in last-write-wins behavior as before this slice.
+        // Pin an unversioned partial merge to its source row; a full call stays opt-in/last-write-wins.
         if (isPartialPatch(patch) && expectedVersion === undefined) {
           basisVersion = existing.version;
         }
-        // S3 — see assertHtmlBodyUnchanged's doc for why an html Page refuses a changed bodyJson.
         assertHtmlBodyUnchanged({ id, existing, bodyJson: merged.bodyJson, isDeepStrictEqual: routeDeps.isDeepStrictEqual, contentPostReadToolId: routeDeps.contentPostReadToolId });
         priorPost = existing;
-        return updateInverse({ existing, templateChoice });
+        return updateInverse({ existing, templateChoice: patch.templateChoice });
       },
-      execute: () => executePostToolUpdate({ routeDeps, ctx, id, merged, publishAt, featuredMediaId, author, showAuthor, basisVersion, templateChoice }),
+      execute: () => executePostToolUpdate({ routeDeps, ctx, id, merged, patch, featuredMediaId, basisVersion }),
       captureEntityVersion: ({ result }) => result.post.version,
-      rollback: async () => restorePostToolUpdate({ routeDeps, ctx, priorPost }),
+      rollback: async () => restorePostToolWrite({ routeDeps, ctx, priorPost }),
     },
   });
-
-  return { result };
 }
 

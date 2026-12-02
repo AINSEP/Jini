@@ -7,12 +7,13 @@
 import type { Express, Request, Response } from 'express';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
 import { httpFallbackCopy, type RouteErrorPorts, type RouteHostContext } from '@jini-ai/core/contracts/server';
-import { runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '@jini-ai/core/errors/reporter';
+import type { DescribedFailure, ErrorReporter, OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { allowRouteOrigin, routeAuthorize, sendRouteException } from './adapter.js';
-import { allowRouteBody, applyAdmittedResponseHeaders, applyResponseHeaders, assertRequestFactsPort, requestScopedDeps, routeRequestInput } from './adapter-request.js';
+import { applyAdmittedResponseHeaders, applyResponseHeaders, assertRequestFactsPort, bindRequestDeps, routeBodyRefusal, routeRequestInput, withResponseSignal, writeBodyRefusal } from './adapter-request.js';
 import { deferredBodyReader } from './deferred-body.js';
 import { sendWebResponse } from './node-bridge.js';
 import { sendApiError } from './response.js';
+import { CLIENT_DISCONNECTED, disconnectVerdict, httpRouteAttributes, recordHttpFailure, runHttpRoute } from './reporter-internal-error.js';
 import type { JsonRoutePorts, RawRouteSpec, RouteMountOptions, RouteDepsSource } from './types.js';
 
 /** The optional fields of a raw spec, settable in `defineRawRoute`'s second argument. */
@@ -40,33 +41,23 @@ export function defineRawRoute<Deps, Context = undefined>(requiredArgs: Omit<Raw
  */
 export function mountRawRoute<Deps, Context = undefined>(required: { readonly app: Express; readonly spec: RawRouteSpec<Deps, Context>; readonly adapter?: RouteHostContext } & RouteDepsSource<Deps>, optional: RouteMountOptions<Deps> = {}): void {
   const { app, spec, adapter } = required;
-  const mountedDeps = required.deps;
-  const resolveDeps = required.depsForRequest ?? ((facts: { req: Request; res: Response }) => requestScopedDeps<Deps>({ ...facts, deps: mountedDeps! }, optional));
+  const resolveDeps = bindRequestDeps(required, optional);
   assertRequestFactsPort({ spec });
   // The mode is chosen once, at mount: with `errors`, every request of this route uses the same
   // mounted reporter for its execution, its exception and its write failures.
   const errors = adapter?.errors;
-  app[spec.method](spec.path, ...(optional.bodyParsers ?? []), async (req: Request, res: Response) => {
-    // Observed on `res`, not `req`, for the reason `mountJsonRoute` documents: a parsed request
-    // body has already ended the request stream, so `req`'s `close` is not a disconnect. This abort
-    // is also how reporter mode tells a client that left (cancelled, nothing reported) from a failure.
-    const abortController = new AbortController();
-    const onResponseClose = () => abortController.abort();
-    res.on('close', onResponseClose);
-    const call: RawCall<Deps, Context> = { req, res, spec, resolveDeps, mountOptions: optional, adapter, signal: abortController.signal };
-    try {
-      await (errors ? reporterRawRoute(call, { errors }) : legacyRawRoute(call));
-    } finally {
-      res.off('close', onResponseClose);
-    }
-  });
+  app[spec.method](spec.path, ...(optional.bodyParsers ?? []), (req: Request, res: Response) =>
+    withResponseSignal({ res, serve: (signal) => {
+      const call: RawCall<Deps, Context> = { req, res, spec, resolveDeps, mountOptions: optional, adapter, signal };
+      return errors ? reporterRawRoute(call, { errors }) : legacyRawRoute(call);
+    } }),
+  );
 }
 
-/** One request of one raw route: what the gates, `handle` and the writers need. `deps` are the
- *  mounted ones; `executeRawRoute` binds them to the request through `mountOptions.requestDeps`. */
+/** One request of one raw route: what the gates, `handle` and the writers need. */
 interface RawCall<Deps, Context> {
   readonly req: Request; readonly res: Response; readonly spec: RawRouteSpec<Deps, Context>;
-  readonly resolveDeps: (facts: { req: Request; res: Response }) => Deps; readonly mountOptions: Pick<RouteMountOptions<Deps>, 'requestDeps' | 'preserveHostErrorRouting'>;
+  readonly resolveDeps: (facts: { req: Request; res: Response }) => Deps; readonly mountOptions: Pick<RouteMountOptions, 'preserveHostErrorRouting'>;
   readonly adapter: RouteHostContext | undefined; readonly signal: AbortSignal;
 }
 
@@ -94,7 +85,11 @@ async function executeRawRoute<Deps, Context>({ req, res, spec, resolveDeps, ada
   const deps = resolveDeps({ req, res });
   // `readBody` reads nothing until `handle` calls it, after every gate below (`deferred-body.ts`).
   const raw = { ...routeRequestInput({ req, spec, deps }), readBody: deferredBodyReader({ req, res }) };
-  if (!allowRouteBody({ req, res, spec })) return undefined;
+  const tooLarge = routeBodyRefusal({ req, spec });
+  if (tooLarge) {
+    writeBodyRefusal({ res, spec, refusal: tooLarge });
+    return undefined;
+  }
   if (spec.ports?.workspace) await spec.ports.workspace({ raw, deps });
   applyAdmittedResponseHeaders({ res, raw, spec });
   if (!allowRouteOrigin({ req, res, spec, adapter })) return undefined;
@@ -117,10 +112,6 @@ async function writeRawResponse({ req, res, spec, response, signal }: Pick<RawCa
   else await sendWebResponse({ response, res }, { headOnly: req.method === 'HEAD' });
 }
 
-/** What a client that hung up is logged as (nginx's convention); nobody receives it. */
-const CLIENT_CLOSED_STATUS = 499;
-const CANCELLED: OperationVerdict = { outcome: 'cancelled', failed: false, attributes: { 'http.status_code': CLIENT_CLOSED_STATUS } };
-
 /** The work's result: `handle`'s `Response` (absent when a gate or `onError` already answered) and its verdict. */
 interface RawTagged { readonly response: globalThis.Response | undefined; readonly verdict: OperationVerdict; readonly forwarded?: { readonly error: unknown } }
 
@@ -130,15 +121,8 @@ interface RawTagged { readonly response: globalThis.Response | undefined; readon
  * the request by minutes (SSE), so it is transport-owned and never held inside the operation.
  */
 async function reporterRawRoute<Deps, Context>(call: RawCall<Deps, Context>, { errors }: { readonly errors: RouteErrorPorts }): Promise<void> {
-  const method = call.spec.method.toUpperCase();
-  // The registered pattern (`/files/:id`), never `req.url`: a URL carries ids, query strings and tokens.
-  const attributes = { 'http.method': method, 'http.route': call.spec.path };
-  const run = await runOperation<RawTagged>({
-    deps: errors, operation: 'http.route', scope: 'http', step: `Handle ${method} ${call.spec.path}`, fallback: httpFallbackCopy({ method }), attributes,
-    work: () => tracedRawRoute(call, { errors }),
-    classify: (tagged) => tagged.verdict,
-    settle: (error) => disconnectVerdict({ signal: call.signal, error }),
-  }, { audience: 'anonymous' });
+  const attributes = httpRouteAttributes(call.spec);
+  const run = await runHttpRoute({ errors, signal: call.signal, attributes, work: () => tracedRawRoute(call, { errors }) });
   // The operation has ended. Every write below is the transport's, so a failure in it is recorded on
   // its own and never reopens or re-ends the route operation.
   if (run.ok) {
@@ -177,7 +161,7 @@ function hostPolicyAnswer({ res, error, onError }: { readonly res: Response; rea
     onError({ res, error });
   } catch (policyError) {
     if (mountOptions.preserveHostErrorRouting) return { response: undefined, verdict: { outcome: 'failed', failed: true }, forwarded: { error: policyError } };
-    recordOnce({ reporter, error: policyError, step: 'Answer with host error policy' });
+    recordHttpFailure({ reporter, error: policyError, step: 'Answer with host error policy' }, {});
     throw error;
   }
   return { response: undefined, verdict: answeredVerdict({ status: res.statusCode, aborted: false }) };
@@ -185,37 +169,15 @@ function hostPolicyAnswer({ res, error, onError }: { readonly res: Response; rea
 
 /** A route's own answer: a 5xx it built is `failed` (its producer owns any report), a 4xx `refused`. */
 function answeredVerdict({ status, aborted }: { readonly status: number; readonly aborted: boolean }): OperationVerdict {
-  if (aborted) return CANCELLED;
+  if (aborted) return CLIENT_DISCONNECTED;
   const outcome = status >= 500 ? 'failed' : status >= 400 ? 'refused' : 'completed';
   return { outcome, failed: outcome === 'failed', attributes: { 'http.status_code': status } };
-}
-
-function isAbortLike({ signal, error }: { readonly signal: AbortSignal; readonly error: unknown }): boolean {
-  return error === signal.reason || (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError');
-}
-
-/**
- * Cancellation only when the client is gone (the response's `close` aborted `signal`) AND the throw
- * is that abort: the handler stopped because nobody is listening. Any other throw after a disconnect
- * is a real failure and is recorded.
- */
-function disconnectVerdict({ signal, error }: { readonly signal: AbortSignal; readonly error: unknown }): OperationVerdict | undefined {
-  return signal.aborted && isAbortLike({ signal, error }) ? CANCELLED : undefined;
 }
 
 /** The reporter's answer, written after the operation ended; a head already sent means the connection is cut instead. */
 function writeFailure({ res, failure }: { readonly res: Response; readonly failure: DescribedFailure }): void {
   if (res.headersSent) res.destroy();
   else sendApiError({ res, status: failure.status, error: failure.error });
-}
-
-/** Records a failure the reporter owns no operation for; a broken reporter still yields the stand-in ID. */
-function recordOnce({ reporter, error, step, attributes }: { readonly reporter: Pick<ErrorReporter, 'record'>; readonly error: unknown; readonly step: string; readonly attributes?: OperationAttributes }): string {
-  try {
-    return reporter.record({ error, step, operation: 'http.route' }, attributes ? { attributes } : {}).errorId;
-  } catch {
-    return UNAVAILABLE_ERROR_ID;
-  }
 }
 
 /**
@@ -239,7 +201,7 @@ async function writeTracedResponse<Deps, Context>(call: RawCall<Deps, Context>, 
       call.spec.ports.onError({ res, error });
       return;
     }
-    const errorId = recordOnce({ reporter, error, step: 'Write response', attributes });
+    const errorId = recordHttpFailure({ reporter, error, step: 'Write response' }, { attributes });
     const fallback = httpFallbackCopy({ method: call.spec.method });
     if (res.headersSent) res.destroy();
     else sendApiError({ res, status: 500, error: { code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${errorId})`, requestId: errorId } });

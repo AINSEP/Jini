@@ -1,4 +1,4 @@
-import type { MailRateLimit, MailProviderCapabilities, MailFeedbackParser, MailProviderCallContext, MailDomainState, MailProviderModule, MailProviderRegistry, MailProviderSetting, MailLaneState, MailLaneStatus, MailStatusWarning, MailStatus } from '@jini-ai/core/contracts/mail';
+import type { MailDomainState, MailProviderModule, MailProviderRegistry, MailProviderSetting, MailLaneStatus, MailStatusWarning, MailStatus } from '@jini-ai/core/contracts/mail';
 export type { MailRateLimit, MailProviderCapabilities, MailFeedbackParser, MailProviderCallContext, MailDomainState, MailProviderModule, MailProviderRegistry, MailProviderSetting, MailLaneState, MailLaneStatus, MailStatusWarning, MailStatus } from '@jini-ai/core/contracts/mail';
 /**
  * @file Mail provider contract + keyed registry (email provider contract v1, 2026-10-21).
@@ -10,16 +10,10 @@ export type { MailRateLimit, MailProviderCapabilities, MailFeedbackParser, MailP
  */
 import {
   createProviderRegistry,
-  type DomainRequirement,
-  type ProviderContext,
   type ProviderDefinition,
-  type ProviderRegistry,
-  type ProviderResult,
 } from "@jini-ai/core/provider-registry";
-import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { MailAdapterCredential, MailAdapterModule } from "./adapter-module.js";
-import type { MailDeliveryLane } from "./ports.js";
-import type { MailerFeedbackEvent } from "./types.js";
+import type { MailDeliveryLane } from "@jini-ai/core/contracts/mail";
+import type { MailAdapterModule } from "@jini-ai/core/contracts/mail";
 
 /** Shape check run by the registry for core and plugin registrations. @complexity O(k) keys. */
 export function validateMailProvider({ provider }: { provider: MailProviderModule }): string | undefined {

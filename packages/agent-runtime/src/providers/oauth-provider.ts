@@ -15,16 +15,12 @@
  * generic-provider-material classification this task asked for — so the
  * dance is now a config-driven `beginOAuthPkce`/`completeOAuthPkce`/
  * `refreshOAuthPkceToken` triad taking an {@link OAuthPkceProviderConfig},
- * (the concrete xAI preset now lives in `@jini-ai/provider-plugins/xai/preset`).
+ * (the concrete xAI preset now lives in `packages/provider-plugins/src/xai/preset.ts` (internal to its routes)).
  */
 import {
-  buildAuthorizeUrl,
-  deriveCodeChallenge,
-  exchangeCodeForToken,
-  generateCodeVerifier,
+  buildAuthorizeUrl, generateCodeVerifier, deriveCodeChallenge, exchangeCodeForToken,
   generateState,
   refreshAccessToken,
-  type AuthorizationServerMetadata,
   type OAuthTokenResponse,
   type PendingAuthCache,
   type PendingAuthState,
@@ -51,14 +47,6 @@ export interface BeginOAuthPkceResult {
   state: string;
 }
 
-function authServerMetadata(config: OAuthPkceProviderConfig): AuthorizationServerMetadata {
-  return {
-    issuer: config.issuer,
-    authorization_endpoint: config.authorizationEndpoint,
-    token_endpoint: config.tokenEndpoint,
-  };
-}
-
 /**
  * Pre-redirect half of the OAuth dance. Mints a PKCE verifier/challenge,
  * builds the authorize URL, and stashes the pending state in `pending`.
@@ -73,16 +61,14 @@ export function beginOAuthPkce(input: BeginOAuthPkceInput, _optional: Record<str
   const codeChallenge = deriveCodeChallenge({ verifier: codeVerifier });
   const state = generateState();
 
-  const authorizeUrl = buildAuthorizeUrl({ authServer: authServerMetadata(config), clientId: config.clientId, redirectUri, state, codeChallenge }, { scope: config.scope });
+  const authorizeUrl = buildAuthorizeUrl({ authServer: { issuer: config.issuer, authorization_endpoint: config.authorizationEndpoint, token_endpoint: config.tokenEndpoint }, clientId: config.clientId, redirectUri, state, codeChallenge }, { scope: config.scope });
 
   const pendingState: PendingAuthState = {
     serverId: config.providerId,
-    authServerIssuer: config.issuer,
     tokenEndpoint: config.tokenEndpoint,
     clientId: config.clientId,
     redirectUri,
     codeVerifier,
-    scope: config.scope,
     createdAt: Date.now(),
   };
 

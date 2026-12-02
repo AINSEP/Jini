@@ -2,10 +2,10 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { cleanup, fireEvent, render, screen } from "../../../__tests__/fetch-query-support.js";
 import type { useWidgetsOptions } from "../hooks/WidgetsPorts.hooks.js";
 import type { useWidgetInstanceEditorView, useWidgetRegionEditorView, useWidgetRegionsView, useWidgetsLibraryView } from "../hooks/page-views.hooks.js";
-import { WidgetInstanceEditor } from "../pages/WidgetInstanceEditor.js";
-import { WidgetRegionEditor } from "../pages/WidgetRegionEditor.js";
-import { WidgetRegions } from "../pages/WidgetRegions.js";
-import { WidgetsLibrary } from "../pages/WidgetsLibrary.js";
+import WidgetInstanceEditor from "../pages/WidgetInstanceEditor.js";
+import WidgetRegionEditor from "../pages/WidgetRegionEditor.js";
+import WidgetRegions from "../pages/WidgetRegions.js";
+import WidgetsLibrary from "../pages/WidgetsLibrary.js";
 
 /**
  * @file One fake-hook output test per widgets page (hook-injection rule). Every fake translator

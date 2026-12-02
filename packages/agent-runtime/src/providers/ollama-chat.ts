@@ -109,7 +109,8 @@ import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetc
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict } from './tool-loop-verdict.js';
+import { toolLoopVerdict, providerToolLoopExitReason, emitPendingToolUseEvents } from './tool-loop-verdict.js';
+import { openAiHeaders } from './openai-chat.js';
 
 export interface OllamaFunctionToolDef {
   readonly type: 'function';
@@ -231,14 +232,6 @@ function ollamaRequestUrl(baseUrl: string | undefined): string {
   return `${trimmed}/api/chat`;
 }
 
-function ollamaHeaders(options: OllamaTurnOptions): Record<string, string> {
-  return {
-    'content-type': 'application/json',
-    authorization: `Bearer ${options.apiKey}`,
-    ...(options.extraHeaders ?? {}),
-  };
-}
-
 function ollamaRequestBody(options: OllamaTurnOptions, messages: readonly OllamaMessageParam[]): Record<string, unknown> {
   const modelOptions: Record<string, unknown> = {};
   if (options.temperature !== undefined) modelOptions.temperature = options.temperature;
@@ -358,14 +351,7 @@ export function handleOllamaToolCallsField({ state, message }: { state: OllamaSt
   if (state.toolCalls.length > 0) state.finishReason = 'tool_calls';
 }
 
-/**
- * Feeds one `message.content` delta through the role-marker guard and emits the safe portion.
- * Returns `'break'` once the guard flags contamination, otherwise `'continue'` — same contract as
- * `anthropic-messages.ts#handleAnthropicTextDelta`/`openai-chat.ts#handleOpenAiTextContentDelta`.
- */
-export function handleOllamaTextContent({ state, content, onEvent }: { state: OllamaStreamState; content: string; onEvent: (event: OllamaTurnEvent) => void }, _optional: Record<string, never> = {}): 'continue' | 'break' {
-  return emitGuardedTextDelta({ state, text: content, onEvent });
-}
+
 
 /**
  * Reduces one already-parsed NDJSON line into `state`, reporting whether the caller's line loop
@@ -384,7 +370,7 @@ export function processOllamaLine({ state, line, onEvent, emitEnd }: { state: Ol
 ): 'continue' | 'break' | 'done' {
   const message = isRecord(line.message) ? line.message : null;
   const text = nonEmptyContent(message);
-  if (text !== null && handleOllamaTextContent({ state: state, content: text, onEvent: onEvent }) === 'break') {
+  if (text !== null && emitGuardedTextDelta({ state: state, text: text, onEvent: onEvent }) === 'break') {
     state.finishReason = 'contaminated';
     emitEnd('contaminated');
     return 'break';
@@ -396,13 +382,6 @@ export function processOllamaLine({ state, line, onEvent, emitEnd }: { state: Ol
     return 'done';
   }
   return 'continue';
-}
-
-/** Emitted for every resolved call as soon as the stream ends, independent of whether the caller actually supplied an `executeTool` — see fix note in the module doc. See docs/decisions/DR-001-provider-native-tool-lifecycle.md. */
-function emitPendingOllamaToolUseEvents(toolCalls: readonly OllamaToolCall[], onEvent: (event: OllamaTurnEvent) => void): void {
-  for (const call of toolCalls) {
-    onEvent({ type: 'tool_use', id: call.id, name: call.name, input: call.input });
-  }
 }
 
 /**
@@ -430,7 +409,7 @@ async function openOllamaResponseStream(
   try {
     response = await (options.fetchImpl ?? pinnedFetch)({ url: ollamaRequestUrl(options.baseUrl), init: {
         method: 'POST',
-        headers: ollamaHeaders(options),
+        headers: openAiHeaders({ apiKey: options.apiKey }, options),
         body: JSON.stringify(ollamaRequestBody(options, messages)),
         // Unlike the other three providers, this call never set `redirect: 'error'` even before
         // this pinning change — the reviewer's redirect-rebinding finding was only reported (and
@@ -478,14 +457,10 @@ export function parseNdjsonLine({ line }: { line: string }, _optional: Record<st
 
 /** Splits already-accumulated buffer content into complete newline-terminated lines (newline stripped) plus the remaining partial-line `remainder`. Pure — no I/O — so this buffering/splitting logic is exercised as plain value-in/value-out assertions instead of through the full streaming generator. */
 export function splitNdjsonLines({ buffer }: { buffer: string }, _optional: Record<string, never> = {}): { readonly lines: readonly string[]; readonly remainder: string } {
-  const lines: string[] = [];
-  let rest = buffer;
-  let newlineIndex: number;
-  while ((newlineIndex = rest.indexOf('\n')) >= 0) {
-    lines.push(rest.slice(0, newlineIndex));
-    rest = rest.slice(newlineIndex + 1);
-  }
-  return { lines, remainder: rest };
+  const lines = buffer.split('\n');
+  // A string split always has a final member, including an empty tail after a newline.
+  const remainder = lines.pop()!;
+  return { lines, remainder };
 }
 
 /** Trims and parses each complete line in `rawLines`, yielding only the ones that parsed to something other than `undefined` — a plain (non-async) generator so `decodeNdjsonStream` below can delegate to it with `yield*` instead of nesting a `for`/`if`/`if` inside its own `for await` loop. */
@@ -515,10 +490,7 @@ async function* decodeNdjsonStream(body: AsyncIterable<Uint8Array | string>): As
     buffer = remainder;
     yield* parseNdjsonLines({ rawLines: lines });
   }
-  const trailing = buffer.trim();
-  if (!trailing) return;
-  const parsed = parseNdjsonLine({ line: trailing });
-  if (parsed !== undefined) yield parsed; // else: final partial line was never completed — nothing usable to yield
+  yield* parseNdjsonLines({ rawLines: [buffer] });
 }
 
 /** Runs exactly one Ollama `/api/chat` NDJSON streaming request and reduces it into a single outcome. Mirrors `anthropic-messages.ts#runSingleAnthropicRequest`'s `emitEnd` contract — see that function's doc. */
@@ -549,22 +521,13 @@ async function runSingleOllamaRequest(
   }
 
   if (state.finishReason === 'tool_calls') {
-    emitPendingOllamaToolUseEvents(state.toolCalls, onEvent);
+    emitPendingToolUseEvents({ toolCalls: state.toolCalls, onEvent });
   }
 
   return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText };
 }
 
-/**
- * Decides why the tool loop should stop after one request, or returns `null` when it should
- * instead proceed to execute the pending tool calls — mirrors
- * `anthropic-messages.ts#anthropicLoopExitReason`'s pure decision/effect split.
- */
-export function ollamaLoopExitReason({ outcome, toolTurns, maxToolTurns }: { outcome: SingleRequestOutcome; toolTurns: number; maxToolTurns: number }, _optional: Record<string, never> = {}): OllamaTurnEndReason | null {
-  if (outcome.finishReason !== 'tool_calls' || outcome.toolCalls.length === 0) return 'stop';
-  if (toolTurns >= maxToolTurns) return 'max_tool_turns';
-  return null;
-}
+
 
 /** Builds the assistant continuation's `tool_calls` field — Ollama's native shape has no `id`/`type` on the wire (see `OllamaToolCallParam`'s doc). */
 export function buildOllamaAssistantToolCalls({ toolCalls }: { toolCalls: readonly OllamaToolCall[] }, _optional: Record<string, never> = {}): OllamaToolCallParam[] {
@@ -622,7 +585,7 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
     const outcome = await runSingleOllamaRequest(options, messages, emitEnd);
     lastFinishReason = outcome.finishReason;
 
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => ollamaLoopExitReason({ outcome: outcome, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {
       if (verdict.emit) emitEnd(verdict.emit);
       break;

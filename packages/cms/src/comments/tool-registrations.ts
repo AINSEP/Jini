@@ -1,3 +1,4 @@
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 /**
  * @file Comments' tool-registration wiring: maps `agent-tools.ts`'s
  * seven catalog entries onto the moderation queue, the four moderation transitions, and the two
@@ -16,18 +17,18 @@
  * the unexpected-key refusal as ports (`CommentsPackageToolDeps`), and adds its own search
  * vocabulary and approval policy around the registrations this file builds.
  */
-import { buildDomainRegistrations, indexCatalogById, optionalOneOf, optionalString, readToolLimit, requireInputRecord, requireNumber, requireString, type AgentToolSideEffect, type SurfaceExchangeStore, type ToolExecutionContext, type ToolHandler, type ToolRegistration, resolveHostReadRefs, type HostReadVocabulary } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalOneOf, optionalString, readToolLimit, requireInputRecord, requireNumber, requireString, type AgentToolSideEffect, type ToolExecutionContext, type ToolHandler, type ToolRegistration, resolveHostReadRefs, type HostReadVocabulary } from "@jini-ai/core";
 // `ToolInputError` specifically: it is the marker the daemon's tool executor reads to classify a
 // rejection 400 rather than redacting it into a message-stripped 500.
 import { ToolInputError } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { forbiddenRule, withModelFacingErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
 import { ForbiddenError } from "../core/commands/command.js";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { commentsAgentToolCatalog } from "./agent-tools.js";
 import { CommentNotFoundError, CommentsSettingsValidationError, CommentVersionConflictError } from "./errors.js";
 import type { CommentRepoPort } from "./ports.js";
-import { COMMENT_STATUSES, type CommentsSettings, type CommentStatus, type ModerationAction, type ModerationQueuePage } from "./types.js";
+import { COMMENT_STATUSES, type CommentsSettings, type CommentStatus, type ModerationAction } from "./types.js";
 import type { CommentWriteService } from "./write-service.js";
 
 
@@ -90,11 +91,6 @@ function toCommentModerationView(record: {
   };
 }
 
-/** Projects a `ModerationQueuePage` into the model-facing shape — `workspaceId`/internal fields (threadRootId, depth, authorIpHash, spamProvider, updatedAt) dropped, same discipline as content-types' `toContentTypeView`. */
-function toModerationQueueToolView(page: ModerationQueuePage): { items: ReturnType<typeof toCommentModerationView>[]; nextCursor: string | null } {
-  return { items: page.items.map(toCommentModerationView), nextCursor: page.nextCursor };
-}
-
 /**
  * The Comments refusals safe to show the model verbatim (wm S16). Without this list every one of
  * them — a permission denial, a stale `expectedVersion`, an unknown id — reached the model as the
@@ -140,22 +136,21 @@ function moderationFailureError(required: { commentId: string; result: { reason:
  * @overallScore 100
  */
 function buildCommentsModerationHandler(
-  routeDeps: CommentsPackageToolDeps,
-  spec: { permission: string; action: ModerationAction; toStatus: CommentStatus },
+  { routeDeps, action, toStatus }: { routeDeps: CommentsPackageToolDeps; action: ModerationAction; toStatus: CommentStatus },
 ): ToolHandler {
   return async (ctx) => {
     const input = requireInputRecord({ input: ctx.input });
     const commentId = requireString({ input: input, key: "commentId" });
 
-    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: spec.permission }, { entityType: "comment", entityId: commentId });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "comments.moderate" }, { entityType: "comment", entityId: commentId });
 
     await routeDeps.commentsReady;
     const result = await routeDeps.commentWriteService.applyModeration({
       workspaceId: routeDeps.workspaceId,
       id: commentId,
       expectedVersion: requireNumber({ input, key: "expectedVersion" }),
-      action: spec.action,
-      toStatus: spec.toStatus,
+      action,
+      toStatus,
       actorPrincipalId: ctx.principal.id,
       note: typeof input.note === "string" ? input.note : null,
     });
@@ -163,11 +158,9 @@ function buildCommentsModerationHandler(
       throw moderationFailureError({ commentId, result });
     }
 
-    return { moderated: { commentId, toStatus: spec.toStatus } };
+    return { moderated: { commentId, toStatus } };
   };
 }
-
-const COMMENTS_TRASH_TOOL_ID = "comments_trash_comment";
 
 /** See `trash/trash-item-tool.ts`'s identical constant's doc — duplicated here rather than
  *  imported, the same "structurally typed, no `features/trash` import" convention this file's own
@@ -190,9 +183,7 @@ function requireCommentsSettingsPatch(input: Record<string, unknown>): Partial<C
 }
 
 /** A host-free view of the surfaces the approval-gated tool needs: the store the confirmation opens on. */
-export interface CommentsPackageSurfaces {
-  readonly surfaceExchanges: SurfaceExchangeStore;
-}
+export type CommentsPackageSurfaces = AssistantSurfaceDeps;
 
 /** The comments settings operations the tools call; the host binds them to its settings ledger. */
 export interface CommentsSettingsPort {
@@ -332,7 +323,7 @@ const commentsListModerationQueueHandler = ({ deps }: CommentsHandlerArgs): Tool
   // A non-string cursor is refused, not read as "no cursor" and page 1.
   const cursor = optionalString({ input, key: "cursor" }) ?? null;
   const page = await deps.commentRepo.listModerationQueue({ workspaceId: deps.workspaceId, status, limit, cursor });
-  return toModerationQueueToolView(page);
+  return { items: page.items.map(toCommentModerationView), nextCursor: page.nextCursor };
 };
 
 const commentsGetSettingsHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => async (ctx) => {
@@ -363,10 +354,6 @@ const commentsUpdateSettingsHandler = ({ deps }: CommentsHandlerArgs): ToolHandl
   });
   return { settings };
 };
-
-const commentsApproveCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => buildCommentsModerationHandler(deps, { permission: "comments.moderate", action: "approve", toStatus: "approved" });
-
-const commentsMarkCommentSpamHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => buildCommentsModerationHandler(deps, { permission: "comments.moderate", action: "mark_spam", toStatus: "spam" });
 
 /** Reversibly trashes a comment through the existing moderation and version checks. */
 const commentsTrashCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => async (ctx) => {
@@ -400,8 +387,6 @@ const commentsTrashCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler
 
 };
 
-const commentsRestoreCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => buildCommentsModerationHandler(deps, { permission: "comments.moderate", action: "restore", toStatus: "approved" });
-
 /**
  * The package-side builder: the id -> handler table over the comments catalog. It takes no host
  * metadata (search vocabulary, approval policy) and no default surfaces; the host binding adds both.
@@ -418,10 +403,10 @@ export function buildCommentsToolRegistrations(
     comments_list_moderation_queue: commentsListModerationQueueHandler(args),
     comments_get_settings: commentsGetSettingsHandler(args),
     comments_update_settings: commentsUpdateSettingsHandler(args),
-    comments_approve_comment: commentsApproveCommentHandler(args),
-    comments_mark_comment_spam: commentsMarkCommentSpamHandler(args),
+    comments_approve_comment: buildCommentsModerationHandler({ routeDeps: deps, action: "approve", toStatus: "approved" }),
+    comments_mark_comment_spam: buildCommentsModerationHandler({ routeDeps: deps, action: "mark_spam", toStatus: "spam" }),
     comments_trash_comment: commentsTrashCommentHandler(args),
-    comments_restore_comment: commentsRestoreCommentHandler(args),
+    comments_restore_comment: buildCommentsModerationHandler({ routeDeps: deps, action: "restore", toStatus: "approved" }),
   };
 
   // No `unwiredToolIds`: Comments wires its ENTIRE catalog, same tripwire discipline as Forms.

@@ -10,16 +10,13 @@ import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
  * the session principal come from the host ports.
  */
 
-/** What this route reads: the same deps the owner-only `tool_gaps_list` tool registration gets. */
-export type AdminToolGapsRouteDeps = ToolGapsToolDeps;
-
 /** The fields of the authenticated principal this route reads. */
 export interface ToolGapsPrincipal { id: string }
 
 /** `GET .../system/tool-gaps`: the owner's tool-gap entries, 503 when no audit store is wired.
  * @complexity O(1) plus the injected audit read.
  */
-export const toolGapsRoute = defineJsonRoute<Record<string, never>, { entries: readonly ToolGapEntry[] }, AdminToolGapsRouteDeps, ToolGapsPrincipal>({
+export const toolGapsRoute = defineJsonRoute<Record<string, never>, { entries: readonly ToolGapEntry[] }, ToolGapsToolDeps, ToolGapsPrincipal>({
   method: 'get',
   path: '/api/admin/v1/workspaces/:workspaceId/system/tool-gaps',
   parse: () => ok({ value: {} }),

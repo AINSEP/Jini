@@ -1,5 +1,5 @@
 import type { DocNodeHandlerRequired, DocNodeRenderDeps } from "./doc-render-contract.js";
-import { isObject } from "../value-readers.js";
+import { isObject } from "../../../../../core/value-readers.js";
 import { tryRenderRefImage, mediaNodeStyleOverride } from "./media-ref.js";
 import { mediaPlaceholder } from "../media-placeholder.js";
 import { escapeHtml } from "@jini-ai/core/text";
@@ -39,7 +39,6 @@ export function renderDocImage({ node, deps }: DocNodeHandlerRequired, _optional
   const refImage = tryRenderRefImage({ attrs, alt, deps });
   if (refImage) return refImage;
   // A managed ref must not publish its editor preview when its transform cannot resolve.
-  if (attrs.assetId) return mediaPlaceholder({ props: { label: alt || "Image" }, classes: classes.mediaPlaceholder });
   // LEGACY `src`-only node (the toolbar's "Img by URL", and anything authored before refs
   // existed). Historically this fell straight through to the placeholder — `src` was never read
   // at all. The owner reversed that on 2026-08-12: refusing every `src` is a blunt instrument,
@@ -47,7 +46,7 @@ export function renderDocImage({ node, deps }: DocNodeHandlerRequired, _optional
   // not refuse link hrefs but validates their scheme. {@link safeImageSrc} is that same
   // discipline for an image URL: an allowlist, not a ban. Anything it rejects still degrades to
   // the identical placeholder below, so invariant I2 (never silently empty) is unchanged.
-  const legacySrc = safeUrl.safeImageSrc({ value: attrs.src });
+  const legacySrc = attrs.assetId ? null : safeUrl.safeImageSrc({ value: attrs.src });
   if (legacySrc !== null) {
     return `<img src="${escapeHtml({ text: legacySrc })}" alt="${escapeHtml({ text: alt })}"${attributes.formatHtmlAttributes({ attributes: legacyImageExtras(attrs) })} loading="lazy" />`;
   }

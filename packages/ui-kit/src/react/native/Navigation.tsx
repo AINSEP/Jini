@@ -11,6 +11,7 @@ export function NativeMenu({ useNativeMenuHook = useNativeMenu, ...props }: Menu
     <svg className="jini-icon" width="16" height="16" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><circle className="jini-icon-circle" cx="9" cy="4.5" r="1.5" /><circle className="jini-icon-circle" cx="9" cy="9" r="1.5" /><circle className="jini-icon-circle" cx="9" cy="13.5" r="1.5" /></svg>
   </button>{vm.popup}</div>;
 }
+
 export function NativeTooltip({ useNativeTooltipHook = useNativeTooltip, ...props }: TooltipProps & { useNativeTooltipHook?: typeof useNativeTooltip }) {
   const vm = useNativeTooltipHook(props);
   return <span className="jini-tooltip-container"><span {...vm.triggerProps}>{vm.children}</span><span {...vm.tooltipProps}>{vm.content}</span></span>;

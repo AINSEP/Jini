@@ -11,7 +11,7 @@
  * belong here; a host adds its names to its own entries' declarations.
  */
 
-/** Read-only by construction: the scan and any entry using `readDeclaredEnvKey` share these rows. */
+/** Read-only by construction: the scan uses these rows to check declared process-entry names. */
 export const JINI_ENTRY_ENV_NAMES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   // `main()` forwards the map to `dispatchArgv` -> `buildResolveBaseUrl` -> `resolveDaemonUrl`,
   // whose env step reads only the name it is given. Local discovery receives the map and reads no key.

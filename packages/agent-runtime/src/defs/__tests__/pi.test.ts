@@ -11,17 +11,17 @@ const mockState = vi.hoisted(() => ({
   parseImpl: undefined as ((stdout: unknown) => RuntimeModelOption[] | null) | undefined,
 }));
 
-vi.mock('../shared.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../shared.js')>();
-  return {
-    ...actual,
-    execAgentFile: ({ command: bin, args }: Parameters<typeof actual.execAgentFile>[0], { options: opts }: NonNullable<Parameters<typeof actual.execAgentFile>[1]> = {}) => {
-      mockState.execCalls.push({ bin, args, opts });
-      return mockState.execImpl(bin, args, opts);
-    },
-    parsePiModels: ({ stdout }: Parameters<typeof actual.parsePiModels>[0]) =>
-      mockState.parseImpl ? mockState.parseImpl(stdout) : actual.parsePiModels({ stdout }),
-  };
+vi.mock('../../invocation.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../invocation.js')>();
+  return { ...actual, execAgentFile: ({ command: bin, args }: Parameters<typeof actual.execAgentFile>[0], { options: opts }: NonNullable<Parameters<typeof actual.execAgentFile>[1]> = {}) => {
+    mockState.execCalls.push({ bin, args, opts });
+    return mockState.execImpl(bin, args, opts);
+  } };
+});
+vi.mock('../../pi-models.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../pi-models.js')>();
+  return { ...actual, parsePiModels: ({ stdout }: Parameters<typeof actual.parsePiModels>[0]) =>
+    mockState.parseImpl ? mockState.parseImpl(stdout) : actual.parsePiModels({ stdout }) };
 });
 
 import { piAgentDef } from '../pi/index.js';

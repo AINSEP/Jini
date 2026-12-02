@@ -1,9 +1,7 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** redirects registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
-  // --- redirects ---------------------------------------------------------------------------
   "redirects_create": {
     search: {
       keywords: "url urls link links redirect forward point moved old new address route vanity short redirect blog url path forward 301 302 moved",
@@ -43,8 +41,6 @@ export const toolMetadata = {
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-  // Deliberately UNWIRED (never agent-callable, bulk write — see file header); entry added for
-    // consistency, same reasoning as backup_execute_restore above.
   "redirects_import": {
     search: {
       keywords: "url urls link links redirect redirects import bulk upload csv batch add many rules all at once migrate old urls",

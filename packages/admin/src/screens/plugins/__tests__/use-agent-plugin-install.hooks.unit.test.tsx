@@ -151,6 +151,32 @@ it("opens and closes update, sends the installed digest, and distinguishes uncha
 
 const unpackedLimit = "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.";
 
+it.each([{ label: "null", files: null }, { label: "empty list", files: [] }])(
+  "clears the previous archive and replacement when the picker has no files ($label)", async ({ files }) => {
+    const sha256 = vi.fn<AgentPluginInstallPort["sha256"]>();
+    const installZip = vi.fn<AgentPluginInstallPort["installZip"]>();
+    const port = { sha256, installZip };
+    const onInstalled = vi.fn();
+    function Panel() {
+      return <AddAgentPluginPanel controller={useAgentPluginInstall({ ...baseHost, port, onInstalled })} />;
+    }
+    render(<Panel />);
+    choose(zip());
+    expect(screen.getByText("notes.ZIP")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Replace existing version" }));
+    expect(screen.getByRole("checkbox", { name: "Replace existing version" })).toBeChecked();
+    // jsdom has no native file picker; exercise its empty change payload through the bound input.
+    fireEvent.change(screen.getByLabelText("Upload a .zip"), { target: { files } });
+    expect(screen.queryByText("notes.ZIP")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Replace existing version" })).not.toBeChecked();
+    const install = screen.getByRole("button", { name: "Install (stays off)" });
+    expect(install).toBeDisabled();
+    await userEvent.click(install);
+    expect(sha256.mock.calls).toEqual([]);
+    expect(installZip.mock.calls).toEqual([]);
+    expect(onInstalled.mock.calls).toEqual([]);
+  });
+
 it.each([
   [new InstallRefusal(409, "AGENT_PLUGIN_ARCHIVE_TOO_LARGE"), false, "The .zip is larger than the 32 MiB limit."],
   [new InstallRefusal(409, "AGENT_PLUGIN_DIGEST_MISMATCH"), false, "The upload arrived damaged. Try again."],

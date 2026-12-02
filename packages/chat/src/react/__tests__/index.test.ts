@@ -57,13 +57,7 @@ describe('index barrel', () => {
 
   it('re-exports the tool-renderer registry functions', () => {
     expect(typeof barrel.registerToolRenderer).toBe('function');
-    expect(typeof barrel.getToolRenderer).toBe('function');
     expect(typeof barrel.clearToolRenderers).toBe('function');
-  });
-
-  it('re-exports the RendererRegistry class', () => {
-    expect(typeof barrel.RendererRegistry).toBe('function');
-    expect(new barrel.RendererRegistry().list()).toEqual([]);
   });
 
   it('does NOT re-export the model-picker feature (REF-001 Step B, 2026-08-05)', () => {

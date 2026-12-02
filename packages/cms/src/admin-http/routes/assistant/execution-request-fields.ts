@@ -4,8 +4,8 @@
  * untyped body and validate the same provider allowlist. Factored out once both needed it.
  */
 
-export const SUPPORTED_EXECUTION_PROTOCOLS = ["anthropic", "openai", "azure", "google"] as const;
-export type SupportedExecutionProtocol = (typeof SUPPORTED_EXECUTION_PROTOCOLS)[number];
+const SUPPORTED_EXECUTION_PROTOCOLS = ["anthropic", "openai", "azure", "google"] as const;
+type SupportedExecutionProtocol = (typeof SUPPORTED_EXECUTION_PROTOCOLS)[number];
 
 /**
  * Reads a body field as a string, or `fallback` if it isn't one — the routes' shared

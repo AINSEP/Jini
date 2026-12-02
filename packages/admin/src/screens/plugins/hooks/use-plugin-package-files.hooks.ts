@@ -15,7 +15,7 @@ import { type Translate } from '@jini-ai/core/text';
  * locale and dictionary), so this file carries none of them.
  */
 
-export interface PluginPackageFilesDependencies {
+interface PluginPackageFilesDependencies {
   readonly pluginId: string;
   /** CMS and agent packages have different endpoints even when their identifiers match. */
   readonly queryRoot?: "plugins" | "agent-plugins";

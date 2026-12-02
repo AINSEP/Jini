@@ -21,8 +21,6 @@ import {
 /** Everything one store instance needs, injected once by `createSqlChatStore`. */
 export interface SqlStoreContext {
   readonly kernel: StorageKernel<Kysely<ChatDatabase>, ChatDatabase>;
-  /** The single subset boundary: runs `body` on the borrowed kernel through the table-subset projection. */
-  readonly run: <T>(body: (db: Kysely<ChatDatabase>) => T | Promise<T>) => Promise<T>;
   readonly scope: ChatOwnerScope;
   readonly clock: Clock;
   /** Projects a stored row to its public shape (owned by `store.ts`, which also exports it). */
@@ -42,7 +40,7 @@ const MID_RUN_NEEDLE = `"name":"${MID_RUN_USER_MESSAGE_EVENT_NAME}"`;
 const MID_RUN_COUNT = sql<number>`((length(coalesce(m.events_json, '')) - length(replace(coalesce(m.events_json, ''), ${sql.lit(MID_RUN_NEEDLE)}, ''))) / ${sql.lit(MID_RUN_NEEDLE.length)})`;
 
 /** This scope's conversations, projected as {@link ConversationRow}s with their message count. */
-export function ownedConversations({ ctx, db }: { ctx: SqlStoreContext; db: Kysely<ChatDatabase> }) {
+function ownedConversations({ ctx, db }: { ctx: SqlStoreContext; db: Kysely<ChatDatabase> }) {
   const { scopeId, ownerKind, ownerId } = ctx.scope;
   return db
     .selectFrom("ai_chats as c")
@@ -67,13 +65,13 @@ export function ownedConversations({ ctx, db }: { ctx: SqlStoreContext; db: Kyse
 
 /** One owner-filtered indexed lookup; missing and foreign IDs both return null. */
 export async function getConversation({ ctx, id }: { ctx: SqlStoreContext; id: string }): Promise<ChatConversation | null> {
-  const row = await ctx.run((db) => ownedConversations({ ctx, db }).where("c.id", "=", id).executeTakeFirst());
+  const row = await ctx.kernel.run((db) => ownedConversations({ ctx, db }).where("c.id", "=", id).executeTakeFirst());
   return row ? toConversation(row as ConversationRow) : null;
 }
 
 /** All owned conversations, most recently active first. */
 export async function listConversations({ ctx }: { ctx: SqlStoreContext }): Promise<ChatConversation[]> {
-  const rows = await ctx.run((db) => ownedConversations({ ctx, db }).orderBy(CONVERSATION_UPDATED_AT, "desc").execute());
+  const rows = await ctx.kernel.run((db) => ownedConversations({ ctx, db }).orderBy(CONVERSATION_UPDATED_AT, "desc").execute());
   return rows.map((row) => toConversation(row as ConversationRow));
 }
 
@@ -111,13 +109,13 @@ export async function listMessages(
   { ctx, conversationId }: { ctx: SqlStoreContext } & ChatMessagePageInput,
   { includeEvents = true }: MessageReadOptions = {},
 ): Promise<ChatMessage[]> {
-  const rows = await ctx.run(db => ownedMessages({ ctx, db, conversationId }, { includeEvents }).orderBy(MESSAGE_POSITION).execute());
+  const rows = await ctx.kernel.run(db => ownedMessages({ ctx, db, conversationId }, { includeEvents }).orderBy(MESSAGE_POSITION).execute());
   return rows.map(ctx.toMessage);
 }
 
 /** One indexed, owner-scoped row; browser save fences do not need the conversation's history. */
 export async function messageById({ ctx, conversationId, messageId }: { ctx: SqlStoreContext; conversationId: string; messageId: string }) {
-  const row = await ctx.run(db => ownedMessages({ ctx, db, conversationId }).where('m.id', '=', messageId).executeTakeFirst());
+  const row = await ctx.kernel.run(db => ownedMessages({ ctx, db, conversationId }).where('m.id', '=', messageId).executeTakeFirst());
   return row ? ctx.toMessage(row) : null;
 }
 
@@ -128,7 +126,7 @@ export async function messageById({ ctx, conversationId, messageId }: { ctx: Sql
 export async function messagesVersion({ ctx, conversationId }: { ctx: SqlStoreContext; conversationId: string }) {
   const { kernel } = ctx;
   const { scopeId, ownerKind, ownerId } = ctx.scope;
-  const row = await ctx.run(db => db.selectFrom('ai_chats as c').select(eb => {
+  const row = await ctx.kernel.run(db => db.selectFrom('ai_chats as c').select(eb => {
     const version = kernel.dialect === 'sqlite' ? sqliteReadVersion({ kernel })
       : sql<string>`md5(coalesce(${eb.selectFrom('ai_chat_messages as m')
         .select(sql<string>`string_agg(m.id || ':' || cast(m.xmin as text), ',' order by m.position)`.as('versions'))
@@ -143,7 +141,7 @@ export async function messagesVersion({ ctx, conversationId }: { ctx: SqlStoreCo
 /** Owned message rows in position order, each with SQLite's `json_valid` verdict on its events column. */
 export async function messageRowsWithValidity({ ctx, conversationId }: { ctx: SqlStoreContext; conversationId: string }) {
   const valid = ctx.kernel.dialect === 'sqlite' ? sql<number | null>`json_valid(m.events_json)` : sql<number | null>`null`;
-  return ctx.run(db => ownedMessages({ ctx, db, conversationId }).select(valid.as('events_json_valid')).orderBy(MESSAGE_POSITION).execute());
+  return ctx.kernel.run(db => ownedMessages({ ctx, db, conversationId }).select(valid.as('events_json_valid')).orderBy(MESSAGE_POSITION).execute());
 }
 
 /** Search + continuation filters for the history list, before ordering and the page limit. */
@@ -182,7 +180,7 @@ export async function historyList({ ctx, options }: { ctx: SqlStoreContext; opti
   const { scope } = ctx;
   const anchor = decodeCursor({ cursor: cursor ?? undefined, kind: 'conversations', scope, conversation: null });
   const id = ordinalId({ dialect: ctx.kernel.dialect, column: 'c.id' });
-  const rows = await ctx.run(db => historyConversationFilter({ ctx, db, query, anchor })
+  const rows = await ctx.kernel.run(db => historyConversationFilter({ ctx, db, query, anchor })
     .orderBy(CONVERSATION_UPDATED_AT, 'desc').orderBy(id, 'asc').limit(limit + 1).execute());
   const items = rows.slice(0, limit).map(row => ({ ...toConversation(row as ConversationRow), firstUserLine: row.first_user_line ?? '' }));
   const last = items.at(-1);
@@ -196,7 +194,7 @@ export async function historyList({ ctx, options }: { ctx: SqlStoreContext; opti
 export async function historyRead({ ctx, chatId, options }: { ctx: SqlStoreContext; chatId: string; options: HistoryReadOptions }) {
   const { fromPosition, limit = 50, includeToolEvents = false } = options;
   assertHistoryReadBounds({ limit, fromPosition });
-  const rows = await ctx.run(db => {
+  const rows = await ctx.kernel.run(db => {
     let statement = ownedMessages({ ctx, db, conversationId: chatId }).clearSelect().select([
       'm.id', 'm.role', 'm.content', MESSAGE_POSITION, 'm.created_at',
     ]);
@@ -215,7 +213,7 @@ export async function pageConversations({ ctx, options }: { ctx: SqlStoreContext
   const limit = pageLimit({ options: options });
   const anchor = decodeCursor({ cursor: options?.cursor, kind: 'conversations', scope: scope, conversation: null });
   const id = ordinalId({ dialect: ctx.kernel.dialect, column: 'c.id' });
-  const rows = await ctx.run(db => {
+  const rows = await ctx.kernel.run(db => {
     let query = ownedConversations({ ctx, db });
     if (anchor) query = query.where(eb => eb.or([
       eb(CONVERSATION_UPDATED_AT, '<', anchor[0]),
@@ -237,7 +235,7 @@ export async function pageMessages({ ctx, input, options }: { ctx: SqlStoreConte
   const anchor = decodeCursor({ cursor: options?.cursor, kind: 'messages', scope: scope, conversation: input.conversationId });
   const id = ordinalId({ dialect: ctx.kernel.dialect, column: 'm.id' });
   // One join, at most limit+1 rows, including the ownership check; no parent pre-read.
-  const rows = await ctx.run(db => {
+  const rows = await ctx.kernel.run(db => {
     let query = ownedMessages({ ctx, db, conversationId: input.conversationId }).select(MESSAGE_POSITION);
     if (anchor) query = query.where(eb => eb.or([
       eb(MESSAGE_POSITION, '>', anchor[0]),

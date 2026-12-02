@@ -1,9 +1,5 @@
 /**
- * @file The admin deployment-overview wire DTOs: the JSON body `GET .../system/deployment-overview`
- * answers and an admin client reads. Declared here, once, so the server spec
- * (`@jini-ai/cms/admin-http/routes/system/deployment-overview`) and any client mirror read the same
- * shape without the client depending on CMS. The owner-password rule stays in CMS and every
- * process-state read stays in the host; only the declarations sit in Core.
+ * @file Shared data shapes for the deployment overview and Dockerfile endpoints.
  */
 
 /** One required-for-production env var's presence, never its value. */
@@ -32,4 +28,14 @@ export interface DeploymentOverviewSnapshot {
   uploadsDir: string;
   /** Presence only, per required env var — never a value. */
   envVars: DeploymentEnvVarStatus[];
+}
+
+/** A Dockerfile read or successful write. The HTTP body holds the file state. */
+export interface DockerfileSourceSnapshot {
+  exists: boolean;
+  /** Null when the Dockerfile is missing. An empty file has empty string contents. */
+  contents: string | null;
+  /** The content-derived validator travels in the ETag header. Pass it back in If-Match on
+   * the next write. A stale validator returns 412 with the current file state. */
+  etag: string;
 }

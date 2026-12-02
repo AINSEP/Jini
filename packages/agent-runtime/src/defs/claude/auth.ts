@@ -40,10 +40,8 @@ export function isClaudeAuthFailureText({ text }: { text: string }): boolean {
   return claudeJsonAuthFailure({ value }) ?? claudeTextAuthFailure({ value });
 }
 
-export const claudeAuthApiKeyEnv = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'] as const;
-
 export const claudeAuthProfile = {
   isFailure: isClaudeAuthFailureText,
   guidance: ({ hostName }: { hostName: string }) => claudeAuthGuidance({}, { hostName }),
-  apiKeyEnv: claudeAuthApiKeyEnv,
+  apiKeyEnv: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'] as const,
 };

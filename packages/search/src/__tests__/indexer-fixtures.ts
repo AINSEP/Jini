@@ -1,6 +1,7 @@
 import { createProviderRegistry, providerOk } from '@jini-ai/core/provider-registry';
-import { SEARCH_CONTRACT, type SearchProvider, type SearchProviderContext, type SearchWriteResult } from '../contract.js';
-import { createSearchIndexer, type SearchIndexerOptional } from '../indexer.js';
+import { SEARCH_CONTRACT } from '../contract.js';
+import type { SearchProvider, SearchProviderContext, SearchWriteResult } from '@jini-ai/core/contracts/site/search';
+import { createSearchIndexer } from '../indexer.js';
 import type { SearchDocumentSource, SearchIndexStateRow, SearchSiteTargets, SearchSourceEvent, SearchTarget } from '../ports.js';
 import { contextFor, key, makeProvider, makeSource, makeState, makeTargets, SITE, WS, type FakeProvider } from './fakes/index.js';
 
@@ -17,7 +18,7 @@ interface SetupOptions {
   targets?: Partial<SearchSiteTargets>;
   sources?: SearchDocumentSource[];
   noContextFor?: string[];
-  optional?: SearchIndexerOptional;
+  optional?: Parameters<typeof createSearchIndexer>[1];
 }
 
 export function setup(options: SetupOptions = {}) {

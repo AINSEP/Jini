@@ -1,3 +1,4 @@
+import { acpModelFetcher } from '../shared.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 /**
  * @module defs/auggie
@@ -7,7 +8,7 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  * (<https://github.com/agentclientprotocol/registry>, `auggie/agent.json`). Sign-in is
  * `auggie login` in a terminal.
  */
-import { acpModelFetcher, DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const auggieAgentDef = {
@@ -16,8 +17,8 @@ export const auggieAgentDef = {
     id: 'auggie',
     name: 'Auggie CLI',
     bin: 'auggie',
-    versionArgs: ['--version'],
     fetchModels: acpModelFetcher({ args: ['--acp'] }),
+    versionArgs: ['--version'],
     fallbackModels: [DEFAULT_MODEL_OPTION],
     buildArgs: () => ['--acp'],
     streamFormat: 'acp-json-rpc',

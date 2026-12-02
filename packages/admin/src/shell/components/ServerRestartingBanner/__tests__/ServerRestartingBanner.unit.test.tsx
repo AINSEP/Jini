@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { ServerRestartingBanner } from "../ServerRestartingBanner.js";
 import { useServerConnectionBanner } from "../hooks/use-server-connection-status.hooks.js";
-import type { ServerConnectionBannerText, ServerConnectionStatus, ServerConnectionStatusPort } from "../hooks/use-server-connection-status.hooks.js";
+import type { ServerConnectionStatus } from "../../../../browser/server-reconnect.js";
+import type { ServerConnectionBannerText, ServerConnectionStatusPort } from "../hooks/use-server-connection-status.hooks.js";
 
 /** @file The restart banner follows the reconnect store: hidden online, shown while reconnecting. */
 

@@ -15,26 +15,21 @@ export interface ImportPayloadFs {
 }
 
 const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
-const ID = new RegExp(`^${UUID}$`);
+export const IMPORT_ID = new RegExp(`^${UUID}$`);
 const PAYLOAD = new RegExp(`^(${UUID})(\\.upload\\.zip|\\.upload\\.json|\\.stage)$`);
 const UNMOVABLE = 'Imports are paused because the app could not move its import files. Check that the app can write to its data folder, then try again.';
 
 export function payloadPaths({ root }: { root: string }, _optional: Record<string, never> = {}) {
   const dir = `${root}/payloads`;
+  const file = ({ id, suffix }: { id: string; suffix: string }, _optional: Record<string, never> = {}): string => {
+    if (!IMPORT_ID.test(id)) throw new SiteShareRefusal({ code: 'INVALID_INPUT', message: 'Invalid import or upload id.' });
+    return `${dir}/${id}${suffix}`;
+  };
   return {
     dir, marker: `${dir}/.namespace-v1`,
-    upload: ({ uploadId }: { uploadId: string }, _optional: Record<string, never> = {}) => {
-      if (!ID.test(uploadId)) throw new SiteShareRefusal({ code: 'INVALID_INPUT', message: 'Invalid import or upload id.' });
-      return `${dir}/${uploadId}.upload.zip`;
-    },
-    uploadMeta: ({ uploadId }: { uploadId: string }, _optional: Record<string, never> = {}) => {
-      if (!ID.test(uploadId)) throw new SiteShareRefusal({ code: 'INVALID_INPUT', message: 'Invalid import or upload id.' });
-      return `${dir}/${uploadId}.upload.json`;
-    },
-    stage: ({ importId }: { importId: string }, _optional: Record<string, never> = {}) => {
-      if (!ID.test(importId)) throw new SiteShareRefusal({ code: 'INVALID_INPUT', message: 'Invalid import or upload id.' });
-      return `${dir}/${importId}.stage`;
-    },
+    upload: ({ uploadId }: { uploadId: string }, _optional: Record<string, never> = {}) => file({ id: uploadId, suffix: '.upload.zip' }),
+    uploadMeta: ({ uploadId }: { uploadId: string }, _optional: Record<string, never> = {}) => file({ id: uploadId, suffix: '.upload.json' }),
+    stage: ({ importId }: { importId: string }, _optional: Record<string, never> = {}) => file({ id: importId, suffix: '.stage' }),
   };
 }
 

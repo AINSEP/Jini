@@ -171,18 +171,10 @@ async function reconcileStamp(
     return { action, fingerprint };
   }
   const stamped = stamp.fingerprint;
-  if (stamped === undefined) {
-    stamp.write({ fingerprint });
-    return { action, fingerprint };
-  }
-  if (stamped === fingerprint) {
-    return { action, fingerprint };
-  }
-  if (await mayRestamp()) {
-    stamp.write({ fingerprint });
-    return { action, fingerprint };
-  }
-  return { action: "mismatch", fingerprint };
+  if (stamped === fingerprint) return { action, fingerprint };
+  if (stamped !== undefined && !(await mayRestamp())) return { action: "mismatch", fingerprint };
+  stamp.write({ fingerprint });
+  return { action, fingerprint };
 }
 
 /** The (trimmed) key of the first source in `sources` holding a valid key whose fingerprint is

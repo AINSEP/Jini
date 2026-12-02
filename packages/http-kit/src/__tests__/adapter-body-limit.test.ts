@@ -72,6 +72,13 @@ describe("mountJsonRoute honours a spec's maxBodyBytes", () => {
     expect([response.status, await response.json(), host.handled()]).toEqual([200, { echoed: true }, 1]);
   });
 
+  it('counts parsed JSON primitives according to the route body contract', async () => {
+    const host = await hostWith(3, { parser: express.json({ strict: false }) });
+    const bodies = ['null', '123', 'true', '"éa"', '"éé"'];
+    const statuses = await Promise.all(bodies.map(async (body) => (await host.post(body)).status));
+    expect([statuses, host.handled()]).toEqual([[200, 200, 413, 200, 413], 3]);
+  });
+
   it('keeps the host default when the spec declares no cap', async () => {
     const host = await hostWith(undefined);
     const under = await host.post(jsonOfBytes(HOST_PARSER_LIMIT_BYTES - 24));

@@ -233,3 +233,20 @@ test("remember events retain approval duration separately from the host partitio
     fingerprint: federatedToolApprovalFingerprint({ identity: request, fingerprintDomain: "host-v2" }), scope: "always", grantedAt: "1970-01-01T00:00:00.000Z" },
     optional: { scope: "tenant:/opaque" } }]);
 });
+
+// The storage partition remains opaque and separate from the approval duration.
+test("remembered approval writes retain the host partition", async () => {
+  const always = new InMemoryExternalMcpToolApprovalRepo({});
+  const confirm = createFederatedCallConfirmer({ fingerprintDomain: "host-v2", errorCode: "HOST_APPROVAL",
+    messages: defaultFederationMessages, surfaceExchanges: {}, humanConfirm: { ask: async () => ({ confirmed: true, choice: "always" }) } }, {
+    scope: "tenant:/opaque", approvals: { always, clock: { nowMs: () => 0 },
+      mayAlwaysAllow: async (input, optional) => { assert.deepEqual(input, { principalId: "person" });
+        assert.deepEqual(optional, { scope: "tenant:/opaque" }); return true; } },
+  });
+  await confirm({ context, request });
+  assert.deepEqual(await always.listByScope({}, { scope: "tenant:/opaque" }), [{
+    scope: "tenant:/opaque", serverId: "service", toolName: "send", grantedByPrincipalId: "person", grantedAt: "1970-01-01T00:00:00.000Z",
+    fingerprint: federatedToolApprovalFingerprint({ identity: request, fingerprintDomain: "host-v2" }),
+  }]);
+  assert.deepEqual(await always.listByScope({}, { scope: "another-partition" }), []);
+});

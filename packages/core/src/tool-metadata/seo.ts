@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** seo registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   "seo_analyze_entry": {
     search: {
@@ -42,7 +41,6 @@ export const toolMetadata = {
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-  // --- seo ---------------------------------------------------------------------------------------
   "seo_regenerate_sitemap": {
     search: {
       keywords: "sitemap google search engine index rebuild regenerate crawl submit",

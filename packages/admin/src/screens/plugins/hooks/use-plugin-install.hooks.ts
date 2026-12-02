@@ -26,7 +26,7 @@ const ERROR_STATUS_KEYS: Readonly<Record<number, string>> = {
 };
 
 /** The slice of the host's API error class this hook reads: the server's refusal code and the HTTP status. */
-export interface InstallApiError { readonly code?: string | undefined; readonly status: number }
+interface InstallApiError { readonly code?: string | undefined; readonly status: number }
 
 /** The host's own error-class test (an `instanceof` over its request layer's error), injected because this package never imports the host's request layer. */
 export type IsInstallApiError = (error: unknown) => error is InstallApiError;
@@ -34,11 +34,6 @@ export type IsInstallApiError = (error: unknown) => error is InstallApiError;
 function errorKey({ error, fallback, isApiError }: { error: unknown; fallback: string; isApiError: IsInstallApiError }, _optional = {}): string {
   if (!isApiError(error)) return fallback;
   return (error.code && Object.hasOwn(ERROR_CODE_KEYS, error.code) ? ERROR_CODE_KEYS[error.code] : undefined) ?? ERROR_STATUS_KEYS[error.status] ?? fallback;
-}
-
-/** The sentence key for a failed preview or install: the error's own when it has one, else a generic one. */
-function installFailureKey({ error, install, isApiError }: { error: unknown; install: boolean; isApiError: IsInstallApiError }, _optional = {}): string {
-  return errorKey({ error, isApiError, fallback: install ? "Failed to install plugin." : "Failed to preview plugin." });
 }
 
 /**
@@ -70,28 +65,25 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
   function chooseReplace({ value }: { value: boolean }, _optional = {}) { invalidate(); setReplace(value); }
   function hasSource() { return folder.trim() !== "" || zipFile !== null; }
   function canRun({ install }: { install: boolean }, _optional = {}) { return !locked.current && hasSource() && (!install || preview !== null); }
-  function currentSource(): PluginInstallSource {
-    return { source: zipFile ? { kind: "zip", file: zipFile } : { kind: "folder", path: folder.trim() }, replace };
-  }
   /** Runs one preview or install under the lock; a result is dropped if the inputs changed meanwhile. */
   async function perform({ install }: { install: boolean }, _optional = {}) {
     if (!canRun({ install })) return;
     locked.current = true; setBusy(true); setError(null); setInstalledName(null);
     sequence.current += 1;
     const generation = sequence.current;
-    const source = currentSource();
+    const source: PluginInstallSource = { source: zipFile ? { kind: "zip", file: zipFile } : { kind: "folder", path: folder.trim() }, replace };
     try {
-      await runSource({ install, source, generation });
+      if (!install) await reviewSource({ source, generation });
+      else {
+        if (!preview) throw new Error("plugin install has no reviewed preview");
+        await installReviewed({ source, reviewed: preview, generation });
+      }
     } catch (e) {
       // A failure of a superseded run is dropped; the current run clears its preview and says why.
       if (generation !== sequence.current) return;
-      setPreview(null); setError(required.t(installFailureKey({ error: e, install, isApiError: required.isApiError })));
+      const fallback = install ? "Failed to install plugin." : "Failed to preview plugin.";
+      setPreview(null); setError(required.t(errorKey({ error: e, fallback, isApiError: required.isApiError })));
     } finally { locked.current = false; setBusy(false); }
-  }
-  async function runSource({ install, source, generation }: { install: boolean; source: PluginInstallSource; generation: number }, _optional = {}) {
-    if (!install) { await reviewSource({ source, generation }); return; }
-    if (!preview) throw new Error("plugin install has no reviewed preview");
-    await installReviewed({ source, reviewed: preview, generation });
   }
   async function reviewSource({ source, generation }: { source: PluginInstallSource; generation: number }, _optional = {}) {
     const result = await required.port.preview(source);

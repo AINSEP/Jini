@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const deepseekAgentDef = {
@@ -32,14 +32,9 @@ export const deepseekAgentDef = {
     // hang the run. Streaming is plain text on stdout (tool calls go to
     // stderr); skipping `--json` keeps deltas streaming live instead of
     // batched into one trailing summary object at end-of-turn.
-    buildArgs: ({ prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra, options = {} } = {}) => {
-      const args = ['exec', '--auto'];
-      if (options.model && options.model !== 'default') {
-        args.push('--model', options.model);
-      }
-      args.push(prompt);
-      return args;
-    },
+    buildArgs: ({ prompt }, { options = {} } = {}) => [
+      'exec', '--auto', ...nonDefaultFlag({ flag: '--model', value: options.model }), prompt,
+    ],
     // Guard against prompts that would blow Windows' ~32 KB CreateProcess
     // limit (or Linux MAX_ARG_STRLEN on extreme edges) before spawn. Every
     // other argv-sensitive adapter sets `promptViaStdin: true` to dodge

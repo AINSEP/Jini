@@ -1,5 +1,5 @@
 /** @module note-upsert
- * Pure decisions behind `NoteStore.upsertEntry` (input validity, id resolution, change-event shape), testable
+ * Pure decisions for a host-defined note taxonomy behind `NoteStore.upsertEntry` (input validity, id resolution, change-event shape), testable
  * without the filesystem-backed store. Split out of `note-store.ts` to keep that file under the size limit.
  */
 import type { NoteChangeEvent, NoteEntrySummary } from './note-store.js';

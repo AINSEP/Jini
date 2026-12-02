@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { AdminKitHooks, AdminKitValues, SettingsDialogTab } from "../../../react/kit.js";
 
 /** The host's route navigation, injected so this hook never imports a shell router. */
-export type ObservabilityTabNavigate = (required: { routePath: string }, optional: { replace?: boolean }) => void;
+type ObservabilityTabNavigate = (required: { routePath: string }, optional: { replace?: boolean }) => void;
 
 /** Everything the page's tab adapter needs from its host; none of it is imported here. */
 export interface ObservabilityTabArgs {

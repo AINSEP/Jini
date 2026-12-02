@@ -204,12 +204,12 @@ async function defaultReadStream({ input }: { input: NodeJS.ReadableStream }, li
   });
 }
 
-export interface BodyFlags {
+interface BodyFlags {
   body?: string;
   'body-file'?: string;
 }
 
-export interface ReadBodyFromFlagsOptions {
+interface ReadBodyFromFlagsOptions {
   /** Defaults to a bounded, cancellable `node:fs` stream read; inject for tests. */
   readFile?: (requiredArgs: { path: string }) => Promise<string>;
   /** Defaults to a bounded, cancellable drain of `process.stdin`'s async iterator as utf8; inject for tests. */

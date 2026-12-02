@@ -7,7 +7,7 @@ import { InMemoryVaultRepo, SecretsVaultService, createVaultMetaParsers } from "
 import { type VaultPutRecord } from "@jini-ai/core/contracts/vault";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "@jini-ai/platform/secrets/testing";
-import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "../secrets-vault/index.js";
+import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "../secrets-vault/repo.sql.js";
 import { sqliteKernel } from "../kernel/sqlite/index.js";
 import { openPgliteKernel } from "../kernel/pglite/index.js";
 import type { KyselyKernel } from "../kernel/port.js";
@@ -162,7 +162,7 @@ for (const { name, kernel } of cases) describe(`secrets vault contract [${name}]
     assert.doesNotMatch(statements[0]!, /where.*"(provider|is_default)"/);
     statements.length = 0;
     await measured.delete({ workspaceId: "ws", id: "a", expectedRevision: 1 });
-    const promotion = statements.find(q => q.startsWith('select "id", "updated_at"'));
+    const promotion = statements.find(q => q.startsWith('select "id" from') && /order by "updated_at"/.test(q));
     assert.ok(promotion);
     assert.match(promotion, /order by "updated_at" desc, id COLLATE (BINARY|"C") desc limit/);
     assert.equal((await measured.findDefault(query))?.id, "b");

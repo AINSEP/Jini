@@ -1,5 +1,5 @@
 import type { DescriptorI18n } from '@jini-ai/core/text';
-import type { ArtifactStorePort } from '../core/artifact-store.js';
+import type { ArtifactStorePort } from '@jini-ai/core/contracts/site/devops-deploy';
 import type { DeployPublishInput, DeployPublishOptions, DeployTarget, DeployPublishResult, DeployError, UnknownRecord } from '../core/deploy-types.js';
 import type { DeployTargetModule as DevopsDeployTargetModule, DeployHostKit as DevopsDeployHostKit, DeployTargetCreateContext as DevopsCreateContext, DeployCredentialCheckContext as DevopsCheckContext, SigV4ClientOptions } from './host-kit.js';
 
@@ -82,9 +82,6 @@ export interface PluginDeployTargetModule<TForm = unknown, TFormSubmissions = un
   validateConfig?(config: UnknownRecord): string | null;
   basePath?(config: UnknownRecord): string | undefined;
   verifyCredential?(context: PluginDeployCredentialCheckContext): ReturnType<NonNullable<DevopsDeployTargetModule["verifyCredential"]>>;
-  /** The confirmation/outcome card rows for `config`, when the host reads better than one row per
-   *  config field (a repository as `owner/repo`, for example). */
-  summarize?(config: UnknownRecord): readonly { readonly label: string; readonly value: string }[];
   /** Steps the person applies in their own host console before the site is reachable (making a
    *  storage bucket public, for example). Pure: no request, no credential. `fields` are the non-secret
    *  credential fields the agent passed. Throws a plain `Error` with a person-facing message for a

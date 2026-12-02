@@ -52,7 +52,7 @@ function SiteCardSubtitle({ site, policy }: { site: SitesScreenSite; policy: All
   return subtitle === null ? null : <p className="jini-site-card-display-name">{subtitle}</p>;
 }
 
-export interface SiteCardViewProps<TList extends SitesListView> {
+interface SiteCardViewProps<TList extends SitesListView> {
   site: SitesScreenSite;
   snapshot: SitesScreenSnapshot;
   handle: string;

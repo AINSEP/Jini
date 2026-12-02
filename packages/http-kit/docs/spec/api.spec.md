@@ -37,8 +37,6 @@ type JsonRouteSpec<I, O, D> = {
 | `defineJsonRoute<I,O,D>` | `{method, path, parse, handle}`; `{requireSameOrigin?, successStatus?}` → `JsonRouteSpec<I,O,D>` |
 | `mountJsonRoute<I,O,D>` | `{app: Express, spec, deps: D, adapter: RouteHostContext}` → `void` |
 | `ClientFacingError` | `new ClientFacingError({apiError}, {})` → `Error` with `apiError` |
-| `createCompatApiError` | `{code, message}`; `Omit<ApiError, 'code' \| 'message'>` → `ApiError` |
-| `createCompatApiErrorResponse` | Same input → `{error: ApiError}` |
 | `mountPackHttp<Packs>` | `{app: unknown, packs: Packs, daemon: Daemon<Packs>}` → `void`; delegates each pack's HTTP extension against the composed daemon services |
 
 ```ts
@@ -63,7 +61,6 @@ mountJsonRoute({ app, spec, deps: {}, adapter });
 | `registerApiBearerAuthMiddleware` | `({app, tokenConfig, env}, {trustLoopbackPeers?} = {}) => void` |
 | `requireStrictBearerToken` | `({tokenEnvVar: string, env}, {exemptPaths?: readonly string[]} = {}) => RequestHandler` |
 | `registerApiOriginGuardMiddleware` | `({app, deps: {host, getResolvedPort, extraAllowedOrigins?, env?}}, {}) => void` |
-| `normalizeLocalAuthority` | `({value: unknown}, {}) => {hostname, port} \| null` |
 | `isLoopbackHostname`, `isLoopbackPeerAddress` | `({hostname: unknown}, {})` / `({address: unknown}, {}) => boolean` |
 | `localOriginFromHeader` | `({value: unknown}, {}) => string \| null` |
 | `validateLocalDaemonRequest` | `({req: Request}, {}) => {ok: true, origin: string \| null} \| {ok: false, message, details: Record<string,string>}` |
@@ -74,15 +71,10 @@ mountJsonRoute({ app, spec, deps: {}, adapter });
 
 Core origin configuration names the host environment keys explicitly. Api bearer middleware requires tokenConfig and env; strict bearer middleware requires tokenEnvVar and env. Origin middleware dependencies extend core OriginValidationEnvConfig.
 
-## Root streaming and workspace operations
+## Streaming
 
-| Export | Current signature/result and dependencies |
-|---|---|
-| `createSseChannel<E extends SseEvent>` | `({res: ServerResponse}, {maxQueuedEvents?, isEndEvent?: ({event}) => boolean, formatEvent?: ({event}) => string, onWriteError?: ({error}) => void} = {}) => SseChannel<E>` |
-| `requestedAfterCursor` | **One object:** `(req: {get(name: string): string \| undefined; query: Record<string,unknown>}) => string \| null` |
-| `sendRawApiError` | `({res: ServerResponse, status, error: ApiError}, {}) => void` |
-
-`SseEvent = {opaqueCursor: string, kind: string}`. `SseChannel` methods: `enqueue({event}, {})`, `onClose({callback}, {})`, `open()`, `end()`, `abandon()`, all void; `isClosed() => boolean`. `DEFAULT_MAX_QUEUED_SSE_EVENTS = 1000` is public at root.
+SSE streams and reconnect cursor parsing are supplied by `createSseStream` and
+`lastEventCursor` from `@jini-ai/core/contracts/server`. The Node bridge writes their responses.
 
 ## `/rate-limit`
 
@@ -124,22 +116,17 @@ const allowed = await registry.isAllowedRedirectTarget({ context: { workspaceId 
 
 ## `/observability`
 
-**One-object** `createRequestTrackingMiddleware({observability:Pick<ObservabilityPort,'trackRequest'>}) => RequestHandler`, `applyRequestTracking({app:Express,observability}) => void`. Core `ObservabilityPort`; the slice used is `trackRequest({method,path}) => {end({statusCode,routePattern}):void}`. Mount first so refusals/unmatched requests are recorded.
-
-```ts
-import { applyRequestTracking } from '@jini-ai/http-kit/observability';
-applyRequestTracking({ app, observability: hostRequestMetrics });
-```
+`logCompletedRequest({requestId, method, routePattern, statusCode, durationMs}, {logger?, logRequests?, slowRequestMs?} = {}) => void`. The host owns tracking and supplies a bounded route pattern and elapsed time. Logging is opt-in; slow logging requires duration strictly above a finite non-negative threshold.
 
 ## Public request/response primitives
 
-Root also exports `rawInput`, parser helpers, `sendJson`, `sendApiError`, `statusForError`, and `guardSameOrigin({ req, origin }, {} = {}): Result<void>` through their source barrels. RouteHostContext extends required OriginContext. Root SSE defaults remain 1000 queued events; shared origin, response and error rules operate without domain store or runtime dependencies. See `src/request.ts` and `src/response.ts` for the concrete parser and status exports.
+Root also exports `rawInput`, parser helpers, `sendApiError`, `statusForError`, and `guardSameOrigin({ req, origin }, {} = {}): Result<void>` through their source barrels. RouteHostContext extends required OriginContext. Shared origin, response and error rules operate without domain store or runtime dependencies. See `src/request.ts` and `src/response.ts` for the concrete parser and status exports.
 
 Source: the five package export targets and `src/index.ts`. This is source-level verification; distribution and runtime behavior were not executed.
 
 ## Request normalization and core-origin re-exports
 
-`rawInput({req}, {})` returns body/query/params. `validationError({message}, {issues = []} = {})` returns BAD_REQUEST with validation details only when issues are nonempty. `sendJson({res,status,body}, {})`, `sendApiError({res,status,error}, {})` write one JSON response; `statusForError({error}, {})` uses the declared code map or 500. `guardSameOrigin({req,origin}, {})` returns Result<void>. Root re-exports core `normalizedLocalOrigin`, `configuredAllowedOrigins`, `assertValidAllowedOrigins`, `isLocalSameOrigin`, `OriginValidationEnvConfig` and related origin types with the same required config/env contracts.
+`rawInput({req}, {})` returns body/query/params. `validationError({message}, {issues = []} = {})` returns BAD_REQUEST with validation details only when issues are nonempty. `sendApiError({res,status,error}, {})` write one JSON response; `statusForError({error}, {})` uses the declared code map or 500. `guardSameOrigin({req,origin}, {})` returns Result<void>. Root re-exports core `normalizedLocalOrigin`, `configuredAllowedOrigins`, `assertValidAllowedOrigins`, `isLocalSameOrigin`, `OriginValidationEnvConfig` and related origin types with the same required config/env contracts.
 
 ## Supplementary public contracts
 
@@ -160,7 +147,6 @@ These names are also reachable through the current export map. Parameter declara
 |---|---|
 | `ApiBearerAuthMiddlewareDeps`, `ApiOriginGuardMiddlewareDeps`, `StrictBearerTokenDeps` | type; [api-security-middleware.ts](../../src/api-security-middleware.ts) |
 | `ConfiguredOriginRequired`, `OriginBootPlan`, `OriginBootRequired` | type; [configured-origin.ts](../../src/verified-origin/configured-origin.ts) |
-| `CreateSseChannelOptions` | type; [sse.ts](../../src/sse.ts) |
 | `EgressTargetContext`, `OriginRegistryPort`, `RedirectTargetContext`, `VerifiedOriginRequestContext` | type; [ports.ts](../../src/verified-origin/ports.ts) |
 | `InstallRouteRegistrationGuardOptions` | type; [route-registration-guard.ts](../../src/route-registration-guard.ts) |
 | `NormalizedTarget`, `OriginRegistryDeps` | type; [origin.ts](../../src/verified-origin/origin.ts) |

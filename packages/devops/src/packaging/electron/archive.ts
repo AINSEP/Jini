@@ -88,10 +88,11 @@ export function verifyAsarAgainstSource(required: VerifyRequired, optional: Veri
   const { archivePath, prefixes, archive } = required;
   if (!prefixes.length) return { checkedCount: 0, mismatches: [{ relPath: '', reason: 'no checked archive prefixes supplied' }] };
   const { files: headerFiles } = archive.header({ archivePath });
-  const relPaths = filesUnderPrefixes({ headerFiles, prefixes });
+  const inventories = prefixes.map(prefix => ({ prefix, files: filesUnderPrefixes({ headerFiles, prefixes: [prefix] }) }));
+  const relPaths = [...new Set(inventories.flatMap(inventory => inventory.files))];
   // Per prefix, not just in total: a whole missing `bin/` hides behind a non-zero count from `src`.
-  const mismatches: AsarMismatch[] = prefixes.filter(prefix => !filesUnderPrefixes({ headerFiles, prefixes: [prefix] }).length)
-    .map(relPath => ({ relPath, reason: 'nothing under this checked prefix is in app.asar' }));
+  const mismatches: AsarMismatch[] = inventories.filter(inventory => !inventory.files.length)
+    .map(({ prefix: relPath }) => ({ relPath, reason: 'nothing under this checked prefix is in app.asar' }));
   for (const relPath of relPaths) {
     const reason = entryMismatch({ ...required, relPath }, optional);
     if (reason !== undefined) mismatches.push({ relPath, reason });

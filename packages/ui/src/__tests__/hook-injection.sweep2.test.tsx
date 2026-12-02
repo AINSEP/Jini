@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from './ui-kit-render-support.js';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, useT, type useT as UseT } from '../features/i18n/index.js';
+import { I18nProvider, useT } from '../features/i18n/index.js';
 import type { I18nContextValue } from '../features/i18n/index.js';
-import { ProgressCard } from '../features/progress-card/components/ProgressCard.js';
-import { SrcDocSandbox } from '../renderers/react/components/SrcDocSandbox.js';
 import { ErrorNotice } from '../features/panel-kit/ErrorNotice.js';
 import { SeeMore } from '../features/admin-widgets/components/SeeMore/SeeMore.js';
 import { InfoTip } from '../features/admin-widgets/components/InfoTip.js';
@@ -12,29 +10,10 @@ import { ImagePreviewModal } from '../features/admin-widgets/components/ImagePre
 import { Select, defaultSelectHooks } from '../features/admin-widgets/components/Select/Select.js';
 import { SuggestInput, defaultSuggestInputHooks } from '../features/admin-widgets/components/SuggestInput/SuggestInput.js';
 import { Lightbox } from '../features/admin-widgets/components/Lightbox/Lightbox.js';
-import { ArtifactView } from '../renderers/react/components/ArtifactView.js';
 import { McpUiHost } from '../react/mcp-ui/McpUiHost.js';
-import { A2uiSurfaceRenderer } from '../features/a2ui/renderer.js';
-import { IframeKeepAliveProvider } from '../features/iframe-pool/react/components/IframeKeepAliveProvider.js';
-import { PooledIframe } from '../features/iframe-pool/react/components/PooledIframe.js';
 import type { useErrorNotice } from '../features/panel-kit/ErrorNotice.hooks.js';
-import type { useA2uiSurfaceRoot } from '../features/a2ui/use-a2ui-surface.js';
 
-/** A translator that is visibly not the key, so a test proves the injected hook (not the passthrough) ran. */
-const useQuotingT: typeof UseT = () => (key) => `«${key}»`;
 const fakeHandle = () => 'fake-handle';
-
-describe('translator-only components', () => {
-  it('ProgressCard renders the injected translator', () => {
-    const { container } = render(<ProgressCard data={{ id: 'p', status: 'running', steps: [], progress: 'indeterminate' }} useTHook={useQuotingT} />);
-    expect(container.textContent).toContain('«');
-  });
-
-  it('SrcDocSandbox titles its frame with the injected translator', () => {
-    render(<SrcDocSandbox html="<p>x</p>" useTHook={useQuotingT} />);
-    expect(screen.getByTitle('«Artifact preview»')).toBeInTheDocument();
-  });
-});
 
 describe('ErrorNotice', () => {
   const failure = { message: 'It broke', action: 'Retry later', copyText: 'detail-text' } as never;
@@ -65,14 +44,6 @@ describe('agent-handle hook of the admin widgets', () => {
   });
 });
 
-describe('A2uiSurfaceRenderer', () => {
-  it('renders the fallback when the injected surface-root hook reports no root', () => {
-    const useNoRoot = (() => undefined) as unknown as typeof useA2uiSurfaceRoot;
-    render(<A2uiSurfaceRenderer interpreter={{} as never} surfaceId="s" registry={{} as never} fallback={<p>no root</p>} useA2uiSurfaceRootHook={useNoRoot} />);
-    expect(screen.getByText('no root')).toBeInTheDocument();
-  });
-});
-
 describe('I18nProvider', () => {
   it('publishes the value of the injected provider hook', () => {
     const value = { locale: 'xx', t: (key: string) => `fake:${key}` } as unknown as I18nContextValue;
@@ -85,20 +56,6 @@ describe('I18nProvider', () => {
       </I18nProvider>,
     );
     expect(screen.getByText('fake:hello')).toBeInTheDocument();
-  });
-});
-
-describe('iframe pool', () => {
-  it('IframeKeepAliveProvider publishes the pool of the injected hook', () => {
-    const useFakeProvider = vi.fn(() => ({ pool: { marker: 'fake' }, host: null }));
-    const { container } = render(<IframeKeepAliveProvider useIframeKeepAliveProviderHook={useFakeProvider as never}><b>child</b></IframeKeepAliveProvider>);
-    expect(useFakeProvider).toHaveBeenCalledWith(expect.objectContaining({ maxMounted: expect.any(Number) }));
-    expect(container.textContent).toContain('child');
-  });
-
-  it('PooledIframe renders a plain iframe when the injected server-render hook says so', () => {
-    render(<PooledIframe cacheKey="k" src="about:blank" title="plain" useIsServerRenderHook={() => true} />);
-    expect(screen.getByTitle('plain').tagName).toBe('IFRAME');
   });
 });
 
@@ -127,15 +84,6 @@ describe('Lightbox', () => {
     render(<Lightbox open title="Fake title" onClose={vi.fn()} useLightboxHook={useFakeLightbox as never}><img alt="shown" /></Lightbox>);
     expect(useFakeLightbox).toHaveBeenCalledWith(expect.objectContaining({ open: true }));
     expect(document.querySelector('dialog')).not.toBeNull();
-  });
-});
-
-describe('ArtifactView', () => {
-  it('shows the injected translator copy when the injected view hook finds no renderer', () => {
-    const useNoMatch = vi.fn(() => ({ match: undefined, wrap: (node: React.ReactNode) => <section data-testid="wrapped">{node}</section> }));
-    render(<ArtifactView file={{ path: 'a.xyz', content: '' } as never} registry={{} as never} hooks={{ useT: useQuotingT, useArtifactView: useNoMatch as never }} />);
-    expect(screen.getByTestId('wrapped')).toHaveTextContent('«No renderer is registered for this artifact.»');
-    expect(useNoMatch).toHaveBeenCalledWith(expect.objectContaining({ file: expect.anything() }));
   });
 });
 

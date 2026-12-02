@@ -8,7 +8,7 @@ export type { SelectOption } from '@jini-ai/core/contracts/cards';
  * carries keyboard navigation, mobile pickers, and screen-reader semantics that a hand-rolled
  * div-with-role would have to re-earn.
  */
-import { escapeHtml } from '../escape.js';
+import { escapeHtml } from '@jini-ai/core/text';
 import { fieldDescribedBy, fieldElementId, renderFieldLabel } from './document.js';
 
 export interface SelectProps {
@@ -45,17 +45,17 @@ export function renderSelect(props: SelectProps): string {
   const placeholderSelected = props.value === undefined ? 'selected ' : '';
   const placeholderOption =
     props.required === true
-      ? `\n  <option value="" ${placeholderSelected}disabled>${escapeHtml({ value: props.placeholder ?? '—' })}</option>`
+      ? `\n  <option value="" ${placeholderSelected}disabled>${escapeHtml({ text: props.placeholder ?? '—' })}</option>`
       : '';
   const options = props.options
     .map((option) => {
       const selected = option.value === props.value ? ' selected' : '';
       const disabled = option.disabled === true ? ' disabled' : '';
-      return `  <option value="${escapeHtml({ value: option.value })}"${selected}${disabled}>${escapeHtml({ value: option.label ?? option.value })}</option>`;
+      return `  <option value="${escapeHtml({ text: option.value })}"${selected}${disabled}>${escapeHtml({ text: option.label ?? option.value })}</option>`;
     })
     .join('\n');
   const attributes =
-    ` id="${escapeHtml({ value: id })}" name="${escapeHtml({ value: props.name })}"` +
+    ` id="${escapeHtml({ text: id })}" name="${escapeHtml({ text: props.name })}"` +
     (props.required === true ? ' required' : '') +
     (props.disabled === true ? ' disabled' : '') +
     fieldDescribedBy(props);

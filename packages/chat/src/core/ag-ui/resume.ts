@@ -93,7 +93,7 @@ function createPauseTable<Entry extends Pick<AgUiResumeRecord<unknown>, 'scopeKe
 
 type AbandonReason = 'expired' | 'stopped' | 'shutdown';
 type Abandoned<State> = { entry: AgUiResumeRecord<State>; reason: AbandonReason };
-export interface AgUiResumeRegistry<State> {
+interface AgUiResumeRegistry<State> {
   park(required: AgUiResumeRecord<State>, optional?: Empty): boolean;
   claim(required: { input: unknown; ownerKey: string }, optional?: Empty):
     { entry: AgUiResumeRecord<State>; runId: string; decision: ResumeDecision } | undefined;

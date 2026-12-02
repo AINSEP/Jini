@@ -85,6 +85,7 @@ export interface CreateRunScopedContextStoreOptions {
  */
 export function createRunScopedContextStore<T>(
   options: CreateRunScopedContextStoreOptions,
+  _optional: Record<string, never> = {},
 ): RunScopedContextStore<T> {
   const values = new Map<string, T>();
 

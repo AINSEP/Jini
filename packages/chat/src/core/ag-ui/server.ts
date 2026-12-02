@@ -4,7 +4,7 @@ import { closeAgUiRun, createAgUiTranslationState, translateAgentEventToAgUi,
   type AgUiEvent, type CustomEventNames, type EventIdGenerator } from './event-projection.js';
 import { confirmationInterrupt } from './resume.js';
 
-export interface AgUiSseEncoder {
+interface AgUiSseEncoder {
   getContentType(): string;
   encodeSSE(event: AGUIEvent): string;
 }
@@ -25,8 +25,8 @@ export function createAgUiSseWriter(
   };
 }
 
-export type AgUiSegmentOutcome = { kind: 'ok'; reason: string } | { kind: 'error'; message: string; code?: string };
-export interface AgUiTextSegment {
+type AgUiSegmentOutcome = { kind: 'ok'; reason: string } | { kind: 'error'; message: string; code?: string };
+interface AgUiTextSegment {
   start(required: Record<string, never>, optional?: Record<string, never>): void;
   text(required: { delta: string }, optional?: Record<string, never>): void;
   custom(required: { name: string; value: unknown }, optional?: Record<string, never>): void;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activeThemeName, activityRowHref, commentsStatMeta, mergeRecent, pagesStatMeta, postsStatMeta, shouldShowDefaultPasswordBanner, shouldShowSiteKeyBanner, siteKeyBannerCopy } from "../rules.js";
+import { activeThemeName, activityRowHref, commentsStatMeta, mergeRecent, pagesStatMeta, postsStatMeta, shouldShowDefaultPasswordBanner, shouldShowSiteKeyBanner, siteKeyBannerCopy, siteKeyBanner } from "../rules.js";
 import type { DashboardActivityRow } from "../dashboard-view.types.js";
 
 /**
@@ -169,4 +169,8 @@ describe("activityRowHref", () => {
     expect(activityRowHref(row({ id: "p1", kind: "post", slug: "post-one" }))).toBe("/admin/posts/post-one");
     expect(activityRowHref(row({ id: "pg1", kind: "page", slug: "page-one" }))).toBe("/admin/pages");
   });
+});
+
+  it.each(["missing-with-data", "mismatch", "invalid"] as const)("keeps %s visible when translation is empty", state => {
+  expect(siteKeyBanner({ state, t: () => "" })).toEqual({ showSiteKeyBanner: true, siteKeyBannerMessage: "" });
 });

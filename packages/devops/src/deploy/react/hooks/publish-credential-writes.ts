@@ -27,8 +27,8 @@ function publishCredentialSubmitErrorMessage({ err, t, locale, deps }: { err: un
   /** Validate the draft before checking the in-flight guard, so even a duplicate click reports
    *  invalid edits made while the original request is pending. */
 function canSaveCredential(
-    { providerId, spec, values, credentials, savingRef, deps, locale, setFormStates }: Pick<Parameters<typeof usePublishCredentials>[0], "locale" | "deps"> & {
-  credentials: AdminPublishCredentialSummary[] | undefined;
+    { providerId, spec, values, existing, savingRef, deps, locale, setFormStates }: Pick<Parameters<typeof usePublishCredentials>[0], "locale" | "deps"> & {
+  existing: AdminPublishCredentialSummary | undefined;
   setFormStates: Dispatch<SetStateAction<Record<AdminPublishCredentialProviderId, RowFormState>>>;
   savingRef: RefObject<Set<AdminPublishCredentialProviderId>>;
 } & {
@@ -39,7 +39,7 @@ function canSaveCredential(
     _options = {}
   ): boolean {
     if (spec) {
-      const error = deps.credentialDraftError({ value: values[spec.tokenField] ?? '' }, { locale, required: !defaultCredentialForProvider({ credentials: credentials ?? [], providerId }) });
+      const error = deps.credentialDraftError({ value: values[spec.tokenField] ?? '' }, { locale, required: !existing });
       if (error) { patchRow({ setFormStates, providerId, patch: current => ({ ...current, error }) }); return false; }
     }
     return spec !== undefined && credentialFormReadyToSave({ spec: spec, values: values }) && !savingRef.current.has(providerId);
@@ -55,10 +55,10 @@ export async function save(state: Pick<Parameters<typeof usePublishCredentials>[
     const { providerId, targets, formStates, credentials, savingRef, port, setCredentials, setFormStates, t, locale, deps } = state;
     const spec = targets?.find((target) => target.id === providerId)?.credential;
     const values = rowFormStateFor(formStates, providerId).values;
-    if (!canSaveCredential({ ...state, providerId, spec, values }) || spec === undefined) return;
+    const existing = defaultCredentialForProvider({ credentials: credentials ?? [], providerId });
+    if (!canSaveCredential({ ...state, providerId, spec, values, existing }) || spec === undefined) return;
     savingRef.current.add(providerId);
 
-    const existing = defaultCredentialForProvider({ credentials: credentials ?? [], providerId });
     patchRow({ setFormStates, providerId, patch: (current) => ({ ...current, saving: true, error: null }) });
     try {
       const connection = buildCredentialConnectionInput({ providerId, spec, values });
@@ -114,7 +114,7 @@ export async function verify({ providerId, credentials, port, setCredentials, se
     }
   }
 
-/** Verification may heal the saved account label without erasing an absent finding. */
+/** Save results may lack verification or its label; explicit verify already guards its label. */
 function verifiedCredentialSummary({ saved, verification }: {
   saved: AdminPublishCredentialSummary; verification: AdminPublishCredentialVerification | undefined;
 }): AdminPublishCredentialSummary {

@@ -7,15 +7,10 @@
  * imports those factories and injects the results.
  */
 import type { Result } from '../server.js';
-import type { DnsLookupFn } from './model-catalog.js';
-import type { PinnedFetch, ProviderToolTurnPort, ProviderTurnEventRecord } from './provider-ports.js';
+import type { ProviderToolTurnPort, ProviderTurnEventRecord } from './provider-ports.js';
 
 /** The options every turn-runner call takes beyond its provider fields; the daemon fills each only when it has one (transport test seams, host-owned tool execution). */
-export interface ProxyRunSharedOptions {
-  readonly fetchImpl?: PinnedFetch;
-  readonly dnsLookup?: DnsLookupFn;
-  executeTool?(call: unknown): Promise<unknown>;
-}
+export type ProxyRunSharedOptions = Pick<NonNullable<Parameters<ProviderToolTurnPort['openai']>[1]>, 'fetchImpl' | 'dnsLookup' | 'executeTool'>;
 
 /** What the daemon hands a registration's `run`: the host-bound runners, the event sink for the open stream, and the shared options to spread into the runner's optional bag. */
 export interface ProxyRunContext {

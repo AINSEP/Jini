@@ -16,7 +16,7 @@
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { requireExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, requireNoInput, requireString, ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { getWorkspaceAgentToolCatalog } from "./agent-tools.js";
 import { updateWorkspace } from "./update.js";
 import { WorkspaceNotFoundError, type WorkspaceRecord, type WorkspaceRepoPort } from "./create.js";
@@ -67,13 +67,12 @@ const UNWIRED_WORKSPACE_TOOL_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The one current-workspace read every read tool shares: refuses input, checks `workspace.manage`,
+ * The one current-workspace read every read tool shares: checks `workspace.manage`,
  * then reads the boot-wired row. Only the missing-row refusal becomes the domain's
  * `WorkspaceNotFoundError`, so arbitrary repository errors keep the transport's redaction.
  */
-async function readCurrentWorkspace({ routeDeps, ctx }: { routeDeps: WorkspaceToolDeps; ctx: ToolExecutionContext }): Promise<{ workspace: WorkspaceRecord }> {
-  requireNoInput({ input: ctx.input });
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "workspace.manage" }, { entityType: "workspace" });
+async function readCurrentWorkspace({ routeDeps, principalId }: { routeDeps: WorkspaceToolDeps; principalId: string }): Promise<{ workspace: WorkspaceRecord }> {
+  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId, permission: "workspace.manage" }, { entityType: "workspace" });
 
   const workspace = await routeDeps.workspaceRepo.findById({ id: routeDeps.workspaceId });
   if (!workspace) {
@@ -89,11 +88,14 @@ async function readCurrentWorkspace({ routeDeps, ctx }: { routeDeps: WorkspaceTo
  * (so a denial or a missing row still wins) and then refuses any id but the boot-wired one.
  */
 async function getWorkspace({ routeDeps, ctx }: { routeDeps: WorkspaceToolDeps; ctx: ToolExecutionContext }): Promise<{ workspace: WorkspaceRecord }> {
-  if (ctx.input === undefined) return readCurrentWorkspace({ routeDeps, ctx });
+  if (ctx.input === undefined) return readCurrentWorkspace({ routeDeps, principalId: ctx.principal.id });
   const input = requireInputRecord({ input: ctx.input });
-  if (input.workspaceId === undefined) return readCurrentWorkspace({ routeDeps, ctx });
+  if (input.workspaceId === undefined) {
+    requireNoInput({ input: ctx.input });
+    return readCurrentWorkspace({ routeDeps, principalId: ctx.principal.id });
+  }
   const workspaceId = requireString({ input, key: "workspaceId" });
-  const result = await readCurrentWorkspace({ routeDeps, ctx: { ...ctx, input: {} } });
+  const result = await readCurrentWorkspace({ routeDeps, principalId: ctx.principal.id });
   if (workspaceId !== routeDeps.workspaceId) throw new ToolInputError({ message: `workspace '${workspaceId}' is not addressable — only '${routeDeps.workspaceId}' is available in this server` });
   return result;
 }
@@ -124,7 +126,8 @@ export function buildWorkspaceRegistrations(routeDeps: WorkspaceToolDeps, option
     },
 
     workspace_list: async (ctx) => {
-      const { workspace } = await readCurrentWorkspace({ routeDeps, ctx });
+      requireNoInput({ input: ctx.input });
+      const { workspace } = await readCurrentWorkspace({ routeDeps, principalId: ctx.principal.id });
       return { workspaces: [workspace] };
     },
   };

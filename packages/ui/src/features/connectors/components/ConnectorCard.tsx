@@ -235,7 +235,7 @@ export function ConnectorCard({
       {...agentHandleProps({}, { base: agentHandle, role: 'button', label: connector.name })}
     >
       <div className="jini-ui-connector-card-top">
-        <ConnectorLogo connectorId={connector.id} connectorName={connector.name} logoUrl={connector.logoUrl} size="sm" />
+        <ConnectorLogo connectorId={connector.id} connectorName={connector.name} logoUrl={connector.logoUrl} />
         <div className="jini-ui-connector-card-head">
           <h3 className="jini-ui-connector-card-title">
             <span className="jini-ui-connector-card-title-name">{connector.name}</span>

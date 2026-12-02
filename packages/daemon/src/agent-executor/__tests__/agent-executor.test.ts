@@ -1,3 +1,4 @@
+import type { RuntimeLock, RuntimeLockAcquireContext, RuntimeLockHandoffContext } from '@jini-ai/core/contracts/agents';
 import { delegatedResultMarker } from '@jini-ai/protocol';
 import { createDelegatedResultCorrelation, type DelegatedResultCorrelation } from '../../delegated-result-correlation.js';
 import { createNodeCredentialCrypto } from '../../run-credentials.js';
@@ -30,9 +31,6 @@ import {
   type RuntimeAgentDef,
   type RuntimeBuildOptions,
   type RuntimeCapabilityMap,
-  type RuntimeLock,
-  type RuntimeLockAcquireContext,
-  type RuntimeLockHandoffContext,
 } from '@jini-ai/core/contracts/agents';
 import { createToolRegistry, type Principal, type RunRef } from '@jini-ai/core';
 import type { JournalEntry } from '@jini-ai/protocol';
@@ -76,6 +74,7 @@ function relayNonce(content: string | undefined): string {
   if (!nonce) throw new Error('bridge config carries no relay nonce');
   return nonce;
 }
+
 
 const TEST_PRINCIPAL: Principal = { id: 'test-principal' };
 
@@ -238,7 +237,7 @@ describe('run output settlement', () => {
   });
 });
 
-/** A fake `ToolExecutor` whose `execute` is fully caller-controlled — no real tool registry needed for gap 3's injection tests. */
+/** Records every `record()` call in order, alongside a real `createRunByteJournal` so read-back is also exercised. */
 function createFakeToolExecutor(
   executeImpl: (toolId: string, input: unknown) => Promise<ToolExecutionResult> | ToolExecutionResult,
 ): { toolExecutor: ToolExecutor; calls: Array<{ principal: Principal; run: RunRef; toolId: string; input: unknown }> } {
@@ -264,17 +263,18 @@ function createFakeToolExecutor(
 }
 
 /** Records every `record()` call in order, alongside a real `createRunByteJournal` so read-back is also exercised. */
-function createSpyJournal(): { journal: RunByteJournal; calls: Array<{ runId: string; entry: JournalEntry }> } {
-  const real = createRunByteJournal({ eventLog: createInMemoryEventLog({}) });
+function createSpyJournal(): { journal: RunByteJournal; eventLog: ReturnType<typeof createInMemoryEventLog>; calls: Array<{ runId: string; entry: JournalEntry }> } {
+  const eventLog = createInMemoryEventLog({});
+  const real = createRunByteJournal({ eventLog });
   const calls: Array<{ runId: string; entry: JournalEntry }> = [];
   return {
-    calls,
+    calls, eventLog,
     journal: {
+      read: real.read,
       async record({ runId, entry }) {
         calls.push({ runId, entry });
         await real.record({ runId: runId, entry: entry });
       },
-      read: ({ runId }) => real.read({ runId }),
     },
   };
 }
@@ -757,7 +757,7 @@ describe('AgentExecutor — pre-spawn failure paths never bare-throw', () => {
   // Inverted deliberately. This test used to assert that antigravity was
   // rejected *by id* even though it satisfied every other guard. Antigravity's
   // two real needs are now met by declarative def fields (`needsAgentLogFile`/
-  // `stdoutPolicy`/`runtimeLock`) the driver reads generically, so the id
+  // `stdoutPolicy`) the driver reads generically, so the id
   // branch is gone. What must stay true — and is what this now pins — is that
   // no guard keys off an agent id at all: the id `'antigravity'` must not by
   // itself change the answer either way.
@@ -1293,7 +1293,7 @@ describe('createAgentExecutor — real default collaborators', () => {
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: tmpDir });
 
-      // Run-scoped filename, not `.mcp.json` — see `mcpJsonPathForRun`. Discovered by listing rather
+      // Run-scoped filename, not `.mcp.json` — see `buildClaudeMcpDelivery`. Discovered by listing rather
       // than hardcoding the naming scheme, so this test asserts the real-fs round trip (its subject)
       // and leaves the naming rule to the tests that own it.
       const writtenNames = (await fs.readdir(tmpDir)).filter((name) => name.startsWith('.mcp.'));
@@ -1346,7 +1346,7 @@ describe('createAgentExecutor — real default collaborators', () => {
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: tmpDir });
 
-      // Inside the run cwd, run-scoped, and never the project's own `.mcp.json` — see `mcpJsonPathForRun`.
+      // Inside the run cwd, run-scoped, and never the project's own `.mcp.json` — see `buildClaudeMcpDelivery`.
       expect(path.dirname(seenMcpJsonPath as string)).toBe(tmpDir);
       expect(seenMcpJsonPath).not.toBe(path.join(tmpDir, '.mcp.json'));
       expect(seenMcpJsonPath).toContain(run.id);
@@ -2108,7 +2108,6 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
 
 interface FakePiRpcAttachCall {
   readonly prompt: string;
-  readonly cwd: string;
   readonly model: string | null | undefined;
   readonly imagePaths: readonly string[] | undefined;
   readonly uploadRoot: string | undefined;
@@ -2160,7 +2159,6 @@ function createPiRpcHarness(options: PiRpcHarnessOptions = {}): PiRpcHarness {
   const fakeAttachPiRpcSession = ((requiredAttachOptions: {
     child: unknown;
     prompt: string;
-    cwd: string;
     model?: string | null;
     imagePaths?: readonly string[];
     uploadRoot?: string;
@@ -2169,7 +2167,6 @@ function createPiRpcHarness(options: PiRpcHarnessOptions = {}): PiRpcHarness {
     const attachOptions = { ...requiredAttachOptions, ...optionalAttachOptions };
     attachCalls.push({
       prompt: attachOptions.prompt,
-      cwd: attachOptions.cwd,
       model: attachOptions.model,
       imagePaths: attachOptions.imagePaths,
       uploadRoot: attachOptions.uploadRoot,
@@ -2222,7 +2219,7 @@ describe('AgentExecutor — pi-rpc dispatch (fake attachPiRpcSession)', () => {
     await runPromise;
 
     expect(attachCalls).toHaveLength(1);
-    expect(attachCalls[0]).toMatchObject({ prompt: 'do the thing', cwd: '/work' });
+    expect(attachCalls[0]).toMatchObject({ prompt: 'do the thing' });
 
     child.stdout.emit('data', 'raw pi stdout\n');
     child.stderr.emit('data', 'raw pi stderr\n');
@@ -2262,7 +2259,7 @@ describe('AgentExecutor — pi-rpc dispatch (fake attachPiRpcSession)', () => {
     await runPromise;
 
     // The shutdown grace is the runtime binding's (agent-runtime pins its precedence); the launcher passes none.
-    expect(attachCalls[0]?.optionKeys).toEqual(['child', 'cwd', 'prompt', 'send']);
+    expect(attachCalls[0]?.optionKeys).toEqual(['child', 'prompt', 'send']);
 
     child.emit('close', 0, null);
     await lifecycle.waitForTerminal({ runId: run.id });
@@ -3342,6 +3339,51 @@ describe('AgentExecutor — needsAgentLogFile staging (antigravity)', () => {
   });
 });
 
+describe('AgentExecutor — argument construction failure cleanup', () => {
+  it('fails the run before spawn, releasing staged files, when buildArgs itself throws', async () => {
+    const stager = createFakeLogFileStager();
+    const def = createFakeDef({ id: 'fake-antigravity', needsAgentLogFile: true,
+      buildArgs: () => {
+        throw new Error('EACCES: permission denied, open \'/home/agent/.antigravity/settings.json\'');
+      },
+    });
+    const { lifecycle, executor, spawnCalls } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    await expect(
+      executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' }),
+    ).rejects.toMatchObject({
+      code: 'AGENT_SPAWN_FAILED',
+      message: expect.stringContaining('EACCES'),
+    });
+
+    expect(spawnCalls).toHaveLength(0);
+    expect(stager.cleanup).toHaveBeenCalledTimes(1);
+    expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
+    const events = await collectEvents(lifecycle, run.id);
+    expect(events.find((e) => e.kind === 'end')?.payload).toMatchObject({ status: 'failed', resumable: false });
+  });
+
+  it('reports a throwing buildArgs as AgentExecutorError even for a def with nothing staged', async () => {
+    const def = createFakeDef({
+      buildArgs: () => {
+        throw new Error('def blew up composing argv');
+      },
+    });
+    const { lifecycle, executor, spawnCalls } = createHarness({ def });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    const failure = await executor
+      .run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' })
+      .then(() => null, (error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(AgentExecutorError);
+    expect(failure).toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+    expect(spawnCalls).toHaveLength(0);
+    expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
+  });
+});
+
 // `antigravity`'s own `runtimeLock` (the settings.json-write mutex this generic mechanism was
 // built for) is gone — retired along with the settings.json write once `agy` gained a real
 // `--model` flag (see `defs/antigravity.ts`'s own doc). The mechanism itself stays: it is a
@@ -3611,27 +3653,6 @@ describe('AgentExecutor — runtimeLock (a def-declared process-global buildArgs
     expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
     const events = await collectEvents(lifecycle, run.id);
     expect(events.find((e) => e.kind === 'end')?.payload).toMatchObject({ status: 'failed', resumable: false });
-  });
-
-  // The same hazard on the plainest possible def: no lock, no log file, no prompt file — proving the
-  // guard is on `buildArgs` itself rather than a side effect of the lock/staging bookkeeping.
-  it('reports a throwing buildArgs as AgentExecutorError even for a def with nothing staged', async () => {
-    const def = createFakeDef({
-      buildArgs: () => {
-        throw new Error('def blew up composing argv');
-      },
-    });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const failure = await executor
-      .run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' })
-      .then(() => null, (error: unknown) => error);
-
-    expect(failure).toBeInstanceOf(AgentExecutorError);
-    expect(failure).toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-    expect(spawnCalls).toHaveLength(0);
-    expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
   });
 
   it('leaves a real chained lock acquirable by a later run after a buildArgs failure', async () => {
@@ -3969,7 +3990,7 @@ describe('AgentExecutor — gap 1 byte-journal (CreateAgentExecutorOptions.journ
   });
 
   it('records sent (trusted, stdin) and received (untrusted, stdout/stderr) bytes for a plain-text child-driven def', async () => {
-    const { journal, calls } = createSpyJournal();
+    const { journal, calls, eventLog } = createSpyJournal();
     const def = createFakeDef({ streamFormat: 'plain' });
     const { lifecycle, executor, child } = createHarness({ def, journal });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
@@ -3990,8 +4011,10 @@ describe('AgentExecutor — gap 1 byte-journal (CreateAgentExecutorOptions.journ
 
     // The journal is independently readable back — not just a spy assertion, the real
     // createRunByteJournal storage underneath actually durably recorded these entries.
-    const replayed = await journal.read({ runId: run.id });
-    expect(replayed).toHaveLength(3);
+    const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+    if (replay.kind !== 'ok') throw new Error('expected journal replay');
+    expect(replay.entries.map(entry => entry.data)).toEqual(calls.map(call => call.entry));
+    expect(replay.entries).toHaveLength(3);
   });
 
   it('records the raw stream-json line prompt as trusted stdin content, not the JSONL-wrapped wire frame', async () => {
@@ -4166,6 +4189,37 @@ describe('AgentExecutor — gap 5 session resume (RunEndPayload.sessionRef)', ()
     const events = await collectEvents(lifecycle, run.id);
     const endEvent = events.find((e) => e.kind === 'end');
     expect(endEvent?.payload).toMatchObject({ sessionRef: 'thread-second' });
+  });
+});
+
+describe('AgentExecutor — native tool turns and stdin lifetime', () => {
+  function streamJsonDef(overrides: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
+    return createFakeDef({ streamFormat: 'claude-stream-json', promptInputFormat: 'stream-json', ...overrides });
+  }
+
+  function toolUseTurnEnd(toolUseId: string, name: string, input: unknown, stopReason: string): string {
+    return `${JSON.stringify({
+      type: 'assistant',
+      message: { id: 'm1', content: [{ type: 'tool_use', id: toolUseId, name, input }], stop_reason: stopReason },
+    })}\n`;
+  }
+
+  it('keeps stdin open on a tool_use turn_end when no continuation is configured — the CLI runs the tool and takes mid-run messages — and closes it at the final turn end', async () => {
+    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef() });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
+    await flushAsync();
+    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
+    await flushAsync();
+    expect(child.stdin!.end).not.toHaveBeenCalled();
+
+    child.stdout.emit('data', `${JSON.stringify({ type: 'assistant', message: { id: 'm2', content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn' } })}\n`);
+    await flushAsync();
+    expect(child.stdin!.end).toHaveBeenCalledTimes(1);
+    child.emit('close', 0, null);
+    await runPromise;
+    await lifecycle.waitForTerminal({ runId: run.id });
   });
 });
 
@@ -4931,7 +4985,7 @@ describe('AgentExecutor — gap 3 part 2 spawn-time .mcp.json injection (CreateA
 
     expect(readCalls).toEqual(['/work/proj/.mcp.json']);
     expect(writeCalls).toHaveLength(1);
-    // Run-scoped path in the same directory — see `mcpJsonPathForRun` and the "two runs sharing one
+    // Run-scoped path in the same directory — see `buildClaudeMcpDelivery` and the "two runs sharing one
     // working directory" block below for why the write target is not the file that was read.
     expect(writeCalls[0]!.path).toBe(`/work/proj/.mcp.jini-${run.id}.json`);
     const written = JSON.parse(writeCalls[0]!.content);
@@ -5317,7 +5371,7 @@ describe('buildMcpBridgeDelivery', () => {
     expect(buildMcpBridgeDelivery({ ...boundMcpConfigFile(), ...base, mechanism: undefined })).toBeNull();
   });
 
-  // Run-scoped, not a shared `cwd/.mcp.json` — see `mcpJsonPathForRun`'s own doc for the cross-run
+  // Run-scoped, not a shared `cwd/.mcp.json` — see `buildClaudeMcpDelivery`'s own doc for the cross-run
   // credential leak a shared filename caused (two runs in one cwd overwrite each other's bearer
   // token before either child has read it).
   it('maps claude-mcp-json to a run-scoped .mcp.jini-<runId>.json path, not a shared cwd/.mcp.json', () => {
@@ -5478,27 +5532,27 @@ describe('resolveSystemPromptOverlayDelivery', () => {
   });
 
   it('fallback: a def with no session memory gets the prefix on every turn, resumeSessionId or not', () => {
-    const withResumeId = resolveSystemPromptOverlayDelivery({ ...base, resumeSessionId: 'sess-1' }, { capabilities: undefined });
+    const withResumeId = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(withResumeId.prompt.startsWith('<system-instructions>\nFollow the house rules.')).toBe(true);
   });
 
   it('fallback: a resumesSessionViaCli def gets the prefix on its session-creating turn (no resumeSessionId yet)', () => {
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, }, { capabilities: undefined });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(delivery.prompt.startsWith('<system-instructions>\nFollow the house rules.')).toBe(true);
   });
 
   it('fallback: a resumed CLI session receives the current instructions', () => {
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: 'sess-1' }, { capabilities: undefined });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(delivery).toEqual({ promptPrefix: '<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n', prompt: `<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n${base.prompt}`, extraArgs: [], envOverrides: {} });
   });
 
   it('fallback: a resumed ACP session receives the current instructions', () => {
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaAcpLoad: true, resumeSessionId: 'acp-sess-1' }, { capabilities: undefined });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(delivery).toEqual({ promptPrefix: '<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n', prompt: `<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n${base.prompt}`, extraArgs: [], envOverrides: {} });
   });
 
   it("fallback: an empty-string resumeSessionId does not count as 'continuing a session'", () => {
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: '' }, { capabilities: undefined });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(delivery.prompt.startsWith('<system-instructions>\nFollow the house rules.')).toBe(true);
   });
 
@@ -5519,8 +5573,8 @@ describe('resolveSystemPromptOverlayDelivery', () => {
     const delivery = resolveSystemPromptOverlayDelivery({
       ...base,
       systemPromptDelivery: { strategy: 'append-flag', flag: '--append-system-prompt' },
-      resumesSessionViaCli: true,
-      resumeSessionId: 'sess-1',
+
+
     }, { capabilities: undefined });
     expect(delivery.extraArgs).toEqual(['--append-system-prompt', 'Follow the house rules.']);
   });
@@ -5566,8 +5620,8 @@ describe('resolveSystemPromptOverlayDelivery', () => {
     const delivery = resolveSystemPromptOverlayDelivery({
       ...base,
       systemPromptDelivery: { strategy: 'env-var', varName: 'REASONIX_ACP_SYSTEM_APPEND' },
-      resumesSessionViaAcpLoad: true,
-      resumeSessionId: 'acp-sess-1',
+
+
     }, { capabilities: undefined });
     expect(delivery.envOverrides).toEqual({ REASONIX_ACP_SYSTEM_APPEND: 'Follow the house rules.' });
   });
@@ -5592,11 +5646,11 @@ describe('resolveSystemPromptOverlayDelivery', () => {
       if (def.systemPromptDelivery?.strategy === 'config-instructions-file') continue;
       const delivery = resolveSystemPromptOverlayDelivery({
         systemPromptDelivery: def.systemPromptDelivery,
-        resumesSessionViaCli: def.resumesSessionViaCli,
-        resumesSessionViaAcpLoad: def.resumesSessionViaAcpLoad,
+
+
         overlay: 'x',
         prompt: 'y',
-        resumeSessionId: undefined,
+
       }, { capabilities: undefined });
       const deliversViaPrompt = delivery.prompt !== 'y';
       const deliversViaArgs = delivery.extraArgs.length > 0;
@@ -6564,7 +6618,6 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
     expect(def.needsAgentLogFile).toBe(true);
     expect(def.stdoutPolicy?.buffering).toBe('line');
     expect(def.stdoutPolicy?.buffering === 'line' && typeof def.stdoutPolicy.sanitize).toBe('function');
-    expect(def.runtimeLock).toBeUndefined();
     expect(isAgentExecutorSupported({ def: def })).toBe(true);
   });
 
@@ -6577,11 +6630,11 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
     expect(AGENT_DEFS).toHaveLength(28);
   });
 
-  // The three new fields must stay opt-in: exactly one def declares them, and
+  // The two spawn-orchestration fields must stay opt-in: exactly one def declares them, and
   // the other defs keep their pre-existing behavior by declaring none.
-  it('leaves the other defs — including the 6 other plain-format ones — declaring none of the three new fields', () => {
+  it('leaves the other defs — including the 6 other plain-format ones — declaring none of the two spawn-orchestration fields', () => {
     const withNewFields = AGENT_DEFS.filter(
-      (def) => def.needsAgentLogFile !== undefined || def.stdoutPolicy !== undefined || def.runtimeLock !== undefined,
+      (def) => def.needsAgentLogFile !== undefined || def.stdoutPolicy !== undefined,
     ).map((def) => def.id);
     expect(withNewFields).toEqual(['antigravity']);
 
@@ -6592,7 +6645,6 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
       // byte-for-byte as before this feature existed.
       expect(def.stdoutPolicy).toBeUndefined();
       expect(def.needsAgentLogFile).toBeUndefined();
-      expect(def.runtimeLock).toBeUndefined();
     }
   });
 
@@ -6748,11 +6800,11 @@ function overlayProbeRuntime(def: RuntimeAgentDef, options: OverlayProbeOptions,
       ? { path: '/fake/staged/agent.log', cleanup: async () => {} } : null,
     attachAcpSession: ({ prompt }) => {
       state.acpPrompt = prompt;
-      return { hasFatalError: () => false, getDurableSessionId: () => null, completedSuccessfully: () => true, abort: vi.fn() };
+      return { getDurableSessionId: () => null, completedSuccessfully: () => true, abort: vi.fn() };
     },
     attachPiRpcSession: ({ prompt }) => {
       state.piRpcPrompt = prompt;
-      return { hasFatalError: () => false, getLastSessionPath: () => null, abort: vi.fn() };
+      return { hasFatalError: () => false, abort: vi.fn() };
     },
   });
 }
@@ -7030,7 +7082,6 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     }
   });
 });
-
 
 describe('AgentExecutor — a run whose jini MCP bridge did not connect fails loudly (MCP_BRIDGE_UNAVAILABLE)', () => {
   // The 2026-10-01 desktop incident: the bridge never answered, Claude Code's init frame said

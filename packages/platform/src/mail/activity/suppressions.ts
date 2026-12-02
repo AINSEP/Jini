@@ -1,3 +1,5 @@
+import type { MailSuppressionRemovalPlan, MailSuppressionRemovalInput, MailSuppressionQuery, MailSuppressionDeps, MailSuppressionAdminRepo, MailSuppressionEntry, MailSuppressionReason, MailSuppressionRemoval } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailSuppressionRemovalPlan, MailSuppressionRemovalInput, MailSuppressionQuery, MailSuppressionDeps } from "@jini-ai/core/contracts/site/platform-mail";
 /**
  * @file The suppression operations behind a host's list/remove tools and admin routes.
  *
@@ -10,19 +12,8 @@
  * and the plan says so before the person confirms.
  */
 import { ToolInputError } from "@jini-ai/core";
-import type { MailSuppressionScope } from "../ports.js";
-import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import type { MailActivityPosition, MailSuppressionAdminRepo, MailSuppressionEntry, MailSuppressionReason, MailSuppressionRemoval } from "./ports.js";
-import { MailActivityForbiddenError, nextMailCursor, readMailCursor, readMailPageLimit, type MailPermissionIds } from "./activity.js";
-
-export interface MailSuppressionDeps {
-  workspaceId: string;
-  authorize: AuthorizeFn;
-  permissions: MailPermissionIds;
-  ownerPrincipalId?: Promise<string>;
-  /** Absent in hermetic roots: every call refuses with {@link MailSuppressionsUnavailableError}. */
-  mailSuppressionAdmin?: MailSuppressionAdminRepo;
-}
+import type { MailSuppressionScope } from "@jini-ai/core/contracts/mail";
+import { MailActivityForbiddenError, oneOf, nextMailCursor, readMailCursor, readMailPageLimit } from "./activity.js";
 
 export class MailSuppressionsUnavailableError extends Error {
   constructor() {
@@ -36,22 +27,10 @@ const REASONS = ["bounced", "complained", "manual"] as const satisfies readonly 
 const MIN_REASON = 3;
 const MAX_REASON = 500;
 
-export interface MailSuppressionQuery {
-  limit: number;
-  before?: MailActivityPosition;
-  filter: { search?: string; scope?: MailSuppressionScope; reason?: MailSuppressionReason };
-}
-
 export interface MailSuppressionPage {
   items: MailSuppressionEntry[];
   nextCursor: string | null;
   empty: "none_recorded" | "no_matches" | null;
-}
-
-function pick<T extends string>(required: { value: unknown; allowed: readonly T[]; field: string; optional: boolean }, _options: Record<string, never> = {}): T | undefined {
-  if (required.optional && (required.value === undefined || required.value === "")) return undefined;
-  if (typeof required.value === "string" && (required.allowed as readonly string[]).includes(required.value)) return required.value as T;
-  throw new ToolInputError({ message: `${required.field} must be one of ${required.allowed.join(", ")}.` });
 }
 
 function readSearch({ value }: { value: unknown }, _options: Record<string, never> = {}): string | undefined {
@@ -62,8 +41,8 @@ function readSearch({ value }: { value: unknown }, _options: Record<string, neve
 
 /** Parses list input from a tool's arguments or a route's query string. @throws {ToolInputError} */
 export function readMailSuppressionQuery({ input }: { input: Record<string, unknown> }, _options: Record<string, never> = {}): MailSuppressionQuery {
-  const scope = pick({ value: input.scope, allowed: SCOPES, field: "scope", optional: true });
-  const reason = pick({ value: input.reason, allowed: REASONS, field: "reason", optional: true });
+  const scope = oneOf({ value: input.scope, allowed: SCOPES, field: "scope" });
+  const reason = oneOf({ value: input.reason, allowed: REASONS, field: "reason" });
   const search = readSearch({ value: input.search });
   const before = readMailCursor({ value: input.cursor });
   return { limit: readMailPageLimit({ value: input.limit }), ...(before ? { before } : {}), filter: { ...(search ? { search } : {}), ...(scope ? { scope } : {}), ...(reason ? { reason } : {}) } };
@@ -99,30 +78,16 @@ export async function listMailSuppressions(required: { principalId: string; quer
   };
 }
 
-export interface MailSuppressionRemovalInput {
-  address: string;
-  scope: MailSuppressionScope;
-  reason: string;
-}
-
 /** Address, scope and the required reason. @throws {ToolInputError} Nothing is changed. */
 export function readMailSuppressionRemoval({ input }: { input: Record<string, unknown> }, _options: Record<string, never> = {}): MailSuppressionRemovalInput {
   const address = typeof input.address === "string" ? input.address.trim().toLowerCase() : "";
   if (!address.includes("@") || address.length > 254) throw new ToolInputError({ message: "address must be the suppressed email address. Nothing was changed." });
-  const scope = pick({ value: input.scope, allowed: SCOPES, field: "scope", optional: false }) as MailSuppressionScope;
+  const scope = oneOf({ value: input.scope, allowed: SCOPES, field: "scope" }, { mode: "required" }) as MailSuppressionScope;
   const reason = typeof input.reason === "string" ? input.reason.trim() : "";
   if (reason.length < MIN_REASON || reason.length > MAX_REASON) {
     throw new ToolInputError({ message: `reason is required: say why this address may be mailed again (${MIN_REASON}-${MAX_REASON} characters). It is recorded. Nothing was changed.` });
   }
   return { address, scope, reason };
-}
-
-export interface MailSuppressionRemovalPlan extends MailSuppressionRemovalInput {
-  suppressionReason: MailSuppressionReason;
-  suppressedAt: string;
-  revision: string;
-  /** What removal does and does not mean, shown before the person confirms. */
-  warnings: string[];
 }
 
 const NO_CONSENT = "Removal only lifts the do-not-send block. It does not subscribe this address or restore newsletter consent.";

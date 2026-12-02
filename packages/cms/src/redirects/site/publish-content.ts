@@ -130,34 +130,6 @@ function redirectFields({ workspaceId, state }: { workspaceId: string; state: Re
   };
 }
 
-/** `transferred` = what `CreateRedirectInput`/`UpdateRedirectInput` accept, plus `status` (always
- * "active" on a packed row). `provenance` fields cannot round-trip: `createdAt` comes from the
- * destination clock, `source` is always "import" on write, and the `auto_slug_change` capture fields
- * are written only by `capture.ts`. Hashing them would be a permanent false conflict. */
-function redirectPublishFields(_optional = {}): RedirectRepoPublishConfig["fields"] {
-  return {
-    matchType: "transferred",
-    fromPattern: "transferred",
-    toTarget: "transferred",
-    statusCode: "transferred",
-    status: "transferred",
-    override: "transferred",
-    priority: "transferred",
-    createdAt: "provenance",
-    source: "provenance",
-    sourceEntryId: "provenance",
-    fromPathAtCapture: "provenance",
-    toPathAtCapture: "provenance",
-    title: "provenance",
-    id: "local",
-    workspaceId: "local",
-    createdByPrincipal: "local",
-    createdByPluginId: "local",
-    updatedAt: "local",
-    version: "local",
-  };
-}
-
 /** The same ruleset `createRedirect`/`updateRedirect` run, so preview and apply cannot drift. */
 async function validateRedirectEntity(
   { ports, workspaceId, entity, existing }: Parameters<RedirectRepoPublishConfig["validate"]>[0],
@@ -206,7 +178,31 @@ export function contributeRedirectPublish<TContributor>(
     find: ({ ports: p, workspaceId, id }) => findByNaturalKey({ repo: p.repo, workspaceId, id }),
     idOf: ({ row }, _optional = {}) => redirectNaturalKey({ matchType: row.matchType, fromPattern: row.fromPattern }),
     include: ({ row }, _optional = {}) => row.status === "active",
-    fields: redirectPublishFields(),
+    /** `transferred` = what `CreateRedirectInput`/`UpdateRedirectInput` accept, plus `status` (always
+     * "active" on a packed row). `provenance` fields cannot round-trip: `createdAt` comes from the
+     * destination clock, `source` is always "import" on write, and the `auto_slug_change` capture fields
+     * are written only by `capture.ts`. Hashing them would be a permanent false conflict. */
+    fields: {
+      matchType: "transferred",
+      fromPattern: "transferred",
+      toTarget: "transferred",
+      statusCode: "transferred",
+      status: "transferred",
+      override: "transferred",
+      priority: "transferred",
+      createdAt: "provenance",
+      source: "provenance",
+      sourceEntryId: "provenance",
+      fromPathAtCapture: "provenance",
+      toPathAtCapture: "provenance",
+      title: "provenance",
+      id: "local",
+      workspaceId: "local",
+      createdByPrincipal: "local",
+      createdByPluginId: "local",
+      updatedAt: "local",
+      version: "local",
+    },
     validate: validateRedirectEntity,
     write: applyRedirectEntity,
     // `EntityNotLiveError` is `updateRedirect`'s refusal to edit a rule in the Trash: that one row is

@@ -10,12 +10,8 @@
 import {
   providerOk, providerRejected, providerUnknown, type ProviderResult,
 } from '@jini-ai/core/provider-registry';
-import {
-  encodeSearchKey,
-  type SearchCapabilities, type SearchDocument, type SearchDocumentKey, type SearchHighlight, type SearchHit,
-  type SearchPage, type SearchProvider, type SearchProviderContext, type SearchQuery, type SearchRevisionState,
-  type SearchTaskState, type SearchTombstone, type SearchWriteOutcome, type SearchWriteResult,
-} from '../contract.js';
+import { encodeSearchKey } from '../contract.js';
+import type { SearchCapabilities, SearchDocument, SearchDocumentKey, SearchHighlight, SearchHit, SearchPage, SearchProvider, SearchProviderContext, SearchQuery, SearchRevisionState, SearchTaskState, SearchTombstone, SearchWriteOutcome, SearchWriteResult } from '@jini-ai/core/contracts/site/search';
 
 interface Entry {
   readonly key: SearchDocumentKey;
@@ -192,12 +188,9 @@ function outcomeOf({ state, index, entry, pending }: {
   const base = { key: entry.key, revision: entry.revision };
   const refusal = isRevision(entry.revision) ? restrictedRefusal(state, entry) : 'revision must be a non-negative safe integer';
   if (refusal !== undefined) return { ...base, status: 'rejected', message: refusal };
+  if (!state.opts.asyncIndexing) return { ...base, status: storeEntry(index, entry) ? 'applied' : 'stale' };
   const current = index.get(encodeSearchKey({ key: entry.key }));
   if (current !== undefined && current.revision >= entry.revision) return { ...base, status: 'stale' };
-  if (!state.opts.asyncIndexing) {
-    storeEntry(index, entry);
-    return { ...base, status: 'applied' };
-  }
   pending.push(entry);
   return { ...base, status: 'pending' };
 }

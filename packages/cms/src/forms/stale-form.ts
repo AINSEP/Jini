@@ -4,7 +4,7 @@ import { FORM_SCHEMA_HASH_FIELD, matchesFormSchemaHash, resolvePortableFormField
 import { submissionEvidenceSchema } from './submission-evidence.js';
 import type { FieldDescriptor, FormDefinitionRecord } from './types.js';
 
-export type FormRetryAnswer = string | boolean | number | string[];
+type FormRetryAnswer = string | boolean | number | string[];
 export interface FormRetryDraft { answers: Record<string, FormRetryAnswer>; truncated: boolean; truncatedFields: string[] }
 const RESERVED: ReadonlySet<string> = new Set([FORM_SCHEMA_HASH_FIELD, '_hp', '_attempt']);
 // Leave room for names repeated in the copy-only list; the entire draft stays below 64 KiB.
@@ -34,12 +34,9 @@ function prepareRetryAnswer({ name, value }: { name: string; value: unknown }): 
   if (!isDraftAnswer(value)) return undefined;
   const encoded = JSON.stringify(value);
   const fits = encoded.length <= 5000;
-  const kept = fits ? value : shortenedDraftValue({ value, encoded });
+  const kept = fits ? value : (typeof value === 'string' ? value : encoded).slice(0, 5000);
   const key = name.slice(0, 200);
   return { key, value: kept, cost: utf8Bytes(JSON.stringify([key, kept])), truncated: !fits || name.length > 200 };
-}
-function shortenedDraftValue({ value, encoded }: { value: FormRetryAnswer; encoded: string }): string {
-  return (typeof value === 'string' ? value : encoded).slice(0, 5000);
 }
 function isDraftAnswer(value: unknown): value is FormRetryAnswer {
   if (typeof value === 'string' || typeof value === 'boolean') return true;

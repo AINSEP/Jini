@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { SearchDocumentKey } from '../../contract.js';
+import type { SearchDocumentKey } from '@jini-ai/core/contracts/site/search';
 import type { SearchIndexStateRow, SearchTarget } from '../../ports.js';
 import {
   createFakeHttpClient, createInMemorySearchState, createPredicateAccessPort, createStaticAccessPort, createUnavailableHttpClient,
@@ -100,6 +100,7 @@ test('targets: building, compare-and-swap promote, clear', async () => {
   const third = { ...other, generation: 3 };
   expect(await targets.promote({ siteId: 's1', expected: third })).toBe(false);
   expect(await targets.promote({ siteId: 's1', expected: { ...other } })).toEqual({ replaced: target });
+  expect(await targets.listRetired({ siteId: 's1' })).toEqual([target]);
   expect(await targets.get({ siteId: 's1' })).toEqual({ active: other, building: null });
   await targets.setBuilding({ target: third });
   await targets.clearBuilding({ siteId: 's1' });

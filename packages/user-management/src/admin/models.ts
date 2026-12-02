@@ -1,4 +1,4 @@
-import type { RoleRecord, PolicyRecord, PolicyPermissionRecord } from '../core/types.js';
+import type { RoleRecord, PolicyRecord, PolicyPermissionRecord } from '@jini-ai/core/contracts/site/user-management';
 /** Reuse domain records without importing browser or server DTO implementations. */
 export interface RolesState {
     readonly roles: readonly RoleRecord[] | null;
@@ -39,7 +39,7 @@ export type DestructiveTarget = {
     readonly row: PolicyPermissionRecord;
 };
 export type RolesDraft = Pick<RolesState, 'roleName' | 'policyName' | 'policyDescription' | 'editingRoleName' | 'editingPolicyName' | 'editingPolicyDescription' | 'permissionInput' | 'resourceTypeInput'>;
-export type { RoleRecord, PolicyRecord, PolicyPermissionRecord } from '../core/types.js';
+export type { RoleRecord, PolicyRecord, PolicyPermissionRecord } from '@jini-ai/core/contracts/site/user-management';
 
 /** Safe administration projections: credentials and session tokens never enter snapshots. */
 export interface AdminAccount {
@@ -57,17 +57,8 @@ export interface AdminOperator {
   roleIds: readonly string[];
   policyIds: readonly string[];
 }
-export interface AdminMember {
-  id: string;
-  workspaceId: string;
-  email: string;
-  name?: string | undefined;
-  status: 'pending' | 'active' | 'disabled';
-  emailVerifiedAt?: string | undefined;
-  createdAt: string;
-  updatedAt: string;
-  version: number;
-}
+export type { AdminMember } from '@jini-ai/core/contracts/site/user-management-react';
+import type { AdminMember } from '@jini-ai/core/contracts/site/user-management-react';
 export interface CallerInfo {
   user: AdminAccount;
   effectivePermissions?: readonly string[];

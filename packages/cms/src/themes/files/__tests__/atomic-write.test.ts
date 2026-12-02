@@ -189,3 +189,75 @@ test("a disappearing revision root reports ENOENT and leaves the live file and s
   assert.deepEqual(readdirSync(f.themeDir).sort(), [".trash", "first.css", "second.css"]);
   assert.deepEqual(f.failures, []);
 });
+
+test("a new theme file has a null reviewed version and commits without inventing a revision", () => {
+  const f = fixture();
+  const file = { ...f.file, relativePath: "new.css" };
+  const target = join(f.themeDir, "new.css");
+  assert.deepEqual(readThemeFileVersion({ ...file, ports: f.ports }), { target, version: null });
+  assert.equal(writeFileAtomically({ ports: f.ports, target, relativePathForError: file.relativePath,
+    fillTemp: temp => writeFileSync(temp, "new stylesheet") }, { revisionFile: file, options: { now: () => 100 } }), undefined);
+  assert.equal(readFileSync(target, "utf8"), "new stylesheet");
+  assert.deepEqual(readdirSync(f.themeDir).sort(), ["first.css", "new.css", "second.css"]);
+  assert.deepEqual(f.failures, []);
+});
+
+test("reviewing a directory refuses with the host path error before reading a digest", () => {
+  const f = fixture();
+  mkdirSync(join(f.themeDir, "assets"));
+  const requests: unknown[] = [];
+  const refusal = new Error("host requires a regular theme file");
+  const ports: ThemeFileWritePorts = { ...f.ports,
+    digest: () => { throw new Error("a directory must not be digested"); },
+    pathError: required => { requests.push(required); return refusal; },
+  };
+  assert.throws(() => readThemeFileVersion({ ...f.file, relativePath: "assets", ports }), error => error === refusal);
+  assert.deepEqual(requests, [{ reason: "not-regular-file", relativePath: "assets" }]);
+  assert.equal(statSync(join(f.themeDir, "assets")).isDirectory(), true);
+});
+
+test("editing a manually trashed file replaces its bytes without creating nested replacement history", () => {
+  const f = fixture();
+  const file = { ...f.file, relativePath: ".trash/25/first.css" };
+  const target = join(f.themeDir, file.relativePath);
+  mkdirSync(join(f.themeDir, ".trash", "25"), { recursive: true });
+  writeFileSync(target, "manual trash bytes");
+  assert.equal(writeFileAtomically({ ports: f.ports, target, relativePathForError: file.relativePath,
+    fillTemp: temp => writeFileSync(temp, "edited trash bytes") }, { revisionFile: file, options: { now: () => 100 } }), undefined);
+  assert.equal(readFileSync(target, "utf8"), "edited trash bytes");
+  assert.equal(readFileSync(f.target, "utf8"), "first-0");
+  assert.deepEqual(readdirSync(join(f.themeDir, ".trash")), ["25"]);
+  assert.deepEqual(f.failures, []);
+});
+
+test("exhausted revision sequences refuse before replacement and preserve the last saved revision", () => {
+  const f = fixture();
+  const last = join(f.themeDir, ".trash", "revisions", String(Number.MAX_SAFE_INTEGER));
+  mkdirSync(last, { recursive: true });
+  writeFileSync(join(last, "first.css"), "last revision");
+  assert.throws(() => writeFileAtomically({ ports: f.ports, target: f.target, relativePathForError: f.file.relativePath,
+    fillTemp: temp => writeFileSync(temp, "unpublished") }, { revisionFile: f.file, options: { now: () => 100 } }), {
+    name: "Error", message: "revision-sequence-exhausted: ",
+  });
+  assert.equal(readFileSync(f.target, "utf8"), "first-0");
+  assert.equal(readFileSync(join(last, "first.css"), "utf8"), "last revision");
+  assert.deepEqual(readdirSync(f.themeDir).sort(), [".trash", "first.css", "second.css"]);
+  assert.deepEqual(readdirSync(join(f.themeDir, ".trash", "revisions")), [String(Number.MAX_SAFE_INTEGER)]);
+});
+
+test("a staged file lost before rename removes the saved revision and preserves the live bytes", () => {
+  const f = fixture();
+  let staged = "";
+  const ports: ThemeFileWritePorts = { ...f.ports, resolvePath: address => {
+    // Simulate an external cleaner at the injected I/O boundary after staging, before commit.
+    if (address.relativePath === ".trash/revisions/100/first.css") rmSync(staged);
+    return f.ports.resolvePath(address);
+  } };
+  assert.throws(() => writeFileAtomically({ ports, target: f.target, relativePathForError: f.file.relativePath,
+    fillTemp: temp => { staged = temp; writeFileSync(temp, "unpublished"); } },
+  { revisionFile: f.file, options: { now: () => 100 } }), { code: "ENOENT", syscall: "rename" });
+  assert.equal(readFileSync(f.target, "utf8"), "first-0");
+  assert.deepEqual(readdirSync(join(f.themeDir, ".trash", "revisions")), []);
+  assert.deepEqual(readdirSync(f.themeDir).sort(), [".trash", "first.css", "second.css"]);
+  assert.deepEqual(f.failures, []);
+});

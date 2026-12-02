@@ -1,3 +1,5 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
+
 /** Audit writers must store exact chunks in blobs and retain resolvable references separately.
  * This port deliberately cannot masquerade as the inline RunByteJournal contract. */
 export interface StdoutJournalBlobPort {
@@ -21,8 +23,9 @@ function imageSummary(value: Record<string, unknown>): Record<string, unknown> |
  * @complexity O(n) frame bytes, bounded by the framing limit before parsing. */
 function summarizeImages(_key: string, value: unknown): unknown {
   if (_key === 'content' && typeof value === 'string') return projectDiagnosticFrame({ line: value });
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
-  return imageSummary(value as Record<string, unknown>) ?? value;
+  const candidate = { value };
+  if (!isNonArrayRecord(candidate)) return value;
+  return imageSummary(candidate.value) ?? value;
 }
 
 /** Projects one complete diagnostic frame; ordinary non-JSON output remains byte-identical. */
@@ -38,16 +41,16 @@ export function createToolResultDiagnosticProjection(_input: Record<string, neve
   if (!Number.isSafeInteger(maxFrameChars) || maxFrameChars < 1) throw new Error('diagnostic frame limit must be a positive integer');
   let parts: string[] = [];
   let size = 0;
-  let dropping = false;
+  // Once size exceeds the cap, retain no fragments until finish resets the line.
   function append(part: string): void {
-    if (dropping || part.length === 0) return;
+    if (size > maxFrameChars || part.length === 0) return;
     size += part.length;
-    if (size > maxFrameChars) { parts = []; dropping = true; return; }
+    if (size > maxFrameChars) { parts = []; return; }
     parts.push(part);
   }
   function finish(): string {
-    const line = dropping ? '[diagnostic frame exceeded image projection limit]' : projectDiagnosticFrame({ line: parts.join('') }, { maxFrameChars });
-    parts = []; size = 0; dropping = false;
+    const line = size > maxFrameChars ? '[diagnostic frame exceeded image projection limit]' : projectDiagnosticFrame({ line: parts.join('') }, { maxFrameChars });
+    parts = []; size = 0;
     return line;
   }
   return {
@@ -60,6 +63,6 @@ export function createToolResultDiagnosticProjection(_input: Record<string, neve
       append(chunk.slice(start));
       return completed.join('');
     },
-    flush(_input: Record<string, never>, _options = {}): string { return size > 0 || dropping ? finish() : ''; },
+    flush(_input: Record<string, never>, _options = {}): string { return size > 0 ? finish() : ''; },
   };
 }

@@ -1,3 +1,5 @@
+import type { ChatDatabase } from '../sql/tables.js';
+import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 /**
  * Owner isolation for `ai_chats` / `ai_chat_messages`.
  *

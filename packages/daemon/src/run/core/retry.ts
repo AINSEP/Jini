@@ -33,7 +33,7 @@ export const RETRY_BACKOFF_MULTIPLIER = 2;
 /** Maximum backoff delay in milliseconds after exponential growth and before jitter is applied. */
 export const MAX_RETRY_BACKOFF_DELAY_MS = 8_000;
 
-function backoffBaseDelayMs(category: RunFailureCategory | undefined): number {
+function backoffBaseDelayMs({ category }: { category: RunFailureCategory | undefined }, _optional: Record<string, never> = {}): number {
   return category === 'rate_limit'
     ? RATE_LIMIT_RETRY_BASE_DELAY_MS
     : TRANSIENT_RETRY_BASE_DELAY_MS;
@@ -53,7 +53,7 @@ function backoffBaseDelayMs(category: RunFailureCategory | undefined): number {
 export function computeRetryBackoffMs({ attemptIndex, category }: { readonly attemptIndex: number; readonly category: RunFailureCategory | undefined }, { random = Math.random }: { readonly random?: () => number } = {}
 ): number {
   const exponent = Math.max(0, Math.floor(attemptIndex) - 1);
-  const raw = backoffBaseDelayMs(category) * RETRY_BACKOFF_MULTIPLIER ** exponent;
+  const raw = backoffBaseDelayMs({ category }) * RETRY_BACKOFF_MULTIPLIER ** exponent;
   const capped = Math.min(raw, MAX_RETRY_BACKOFF_DELAY_MS);
   const half = capped / 2;
   const sample = random();
@@ -118,7 +118,7 @@ export type RunRetryPolicyDecision =
  * @returns A `RunRetryFailureSignal` suitable for {@link decideSafeRunRetry}.
  * @complexity O(1).
  */
-export function classifyProcessExitFailure({ code, signal }: { readonly code: number | null; readonly signal: string | null }): RunRetryFailureSignal {
+export function classifyProcessExitFailure({ code, signal }: { readonly code: number | null; readonly signal: string | null }, _optional: Record<string, never> = {}): RunRetryFailureSignal {
   if (signal !== null) {
     return { failure_category: 'process_exit', failure_detail: 'signal_killed', retryable: true };
   }
@@ -158,12 +158,12 @@ export function resumableFromProcessExit({ code, signal }: { readonly code: numb
   return decision.shouldRetry;
 }
 
-function normalizeAttemptCount(attemptCount: number): number {
+function normalizeAttemptCount({ attemptCount }: { attemptCount: number }, _optional: Record<string, never> = {}): number {
   if (!Number.isFinite(attemptCount) || attemptCount < 0) return 0;
   return Math.floor(attemptCount);
 }
 
-function normalizeMaxAttempts(maxAttempts: number | undefined): number {
+function normalizeMaxAttempts({ maxAttempts }: { maxAttempts: number | undefined }, _optional: Record<string, never> = {}): number {
   if (maxAttempts === undefined) return DEFAULT_SAFE_RUN_RETRY_MAX_ATTEMPTS;
   if (!Number.isFinite(maxAttempts) || maxAttempts < 0) return 0;
   return Math.floor(maxAttempts);
@@ -216,11 +216,11 @@ const SAFE_STAGES_BY_CATEGORY: Partial<
   timeout: new Set(['first_token_wait']),
 };
 
-function transientSuppressedReason(
-  category: RunFailureCategory | undefined,
-  detail: RunFailureDetail | undefined,
-  stage: RunFailureStage | undefined,
-): RunRetrySuppressedReason | null {
+function transientSuppressedReason({ category, detail, stage }: {
+  category: RunFailureCategory | undefined;
+  detail: RunFailureDetail | undefined;
+  stage: RunFailureStage | undefined;
+}, _optional: Record<string, never> = {}): RunRetrySuppressedReason | null {
   if (category === undefined) return 'missing_failure_signal';
   const transientDetails = TRANSIENT_DETAILS_BY_CATEGORY[category];
   if (transientDetails !== undefined) {
@@ -245,21 +245,21 @@ const SIDE_EFFECT_SUPPRESSIONS: ReadonlyArray<
   ['liveArtifactSeen', 'live_artifact_seen'],
 ];
 
-function sideEffectSuppressedReason(sideEffects: RunRetrySideEffectState): RunRetrySuppressedReason | null {
+function sideEffectSuppressedReason({ sideEffects }: { sideEffects: RunRetrySideEffectState }, _optional: Record<string, never> = {}): RunRetrySuppressedReason | null {
   const observed = SIDE_EFFECT_SUPPRESSIONS.find(([flag]) => Boolean(sideEffects[flag]));
   return observed === undefined ? null : observed[1];
 }
 
 // A non-retryable category is reported ahead of the `retryable` flag, while the other transient
 // reasons (an unknown category, an unsafe stage) are reported only after it.
-function failureSuppressedReason(failure: RunRetryFailureSignal | undefined): RunRetrySuppressedReason | null {
+function failureSuppressedReason({ failure }: { failure: RunRetryFailureSignal | undefined }, _optional: Record<string, never> = {}): RunRetrySuppressedReason | null {
   if (!failure) return 'missing_failure_signal';
   if (failure.failure_detail === 'hard_quota') return 'hard_quota';
-  const transientReason = transientSuppressedReason(
-    failure.failure_category,
-    failure.failure_detail,
-    failure.failure_stage,
-  );
+  const transientReason = transientSuppressedReason({
+    category: failure.failure_category,
+    detail: failure.failure_detail,
+    stage: failure.failure_stage,
+  });
   if (transientReason === 'non_retryable_category') return transientReason;
   if (!failure.retryable) return 'not_retryable';
   return transientReason;
@@ -272,13 +272,13 @@ function retrySuppressedReason(input: {
   readonly sideEffects: RunRetrySideEffectState;
   readonly attemptCount: number;
   readonly retryMaxAttempts: number;
-}): RunRetrySuppressedReason | null {
+}, _optional: Record<string, never> = {}): RunRetrySuppressedReason | null {
   if (input.result !== 'failed') return 'not_failed';
   if (input.sideEffects.cancelRequested) return 'cancel_requested';
-  const failureReason = failureSuppressedReason(input.failure);
+  const failureReason = failureSuppressedReason({ failure: input.failure });
   if (failureReason !== null) return failureReason;
   if (input.attemptCount >= input.retryMaxAttempts) return 'attempt_limit_reached';
-  return sideEffectSuppressedReason(input.sideEffects);
+  return sideEffectSuppressedReason({ sideEffects: input.sideEffects });
 }
 
 /**
@@ -289,8 +289,8 @@ function retrySuppressedReason(input: {
  */
 export function decideSafeRunRetry(requiredArgs: Pick<RunRetryPolicyInput, "result" | "attemptCount">, optionalArgs: Pick<RunRetryPolicyInput, "failure" | "maxAttempts" | "sideEffects" | "random"> = {}
 ): RunRetryPolicyDecision {
-  const attemptCount = normalizeAttemptCount(requiredArgs.attemptCount);
-  const retryMaxAttempts = normalizeMaxAttempts(optionalArgs.maxAttempts);
+  const attemptCount = normalizeAttemptCount({ attemptCount: requiredArgs.attemptCount });
+  const retryMaxAttempts = normalizeMaxAttempts({ maxAttempts: optionalArgs.maxAttempts });
   const retryAttemptIndex = attemptCount + 1;
   const base = {
     retryAttemptIndex,

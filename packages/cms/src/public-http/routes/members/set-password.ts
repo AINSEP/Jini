@@ -1,4 +1,4 @@
-import { defineJsonRoute, ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
+import { ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { memberClientAddress, memberRequestLimitReply, memberStringBody, refuseMemberAuthError, type MemberAuthRefusalFor, type MemberRequestLimiter } from "./shared.js";
 
@@ -30,26 +30,24 @@ interface SetPasswordInput { password: string; currentPassword: string | undefin
  * @complexity O(n + s) in password size n and affected sessions s; service owns the write lifecycle.
  */
 export const memberSetPasswordRoute: JsonRouteSpec<SetPasswordInput, unknown, MemberSetPasswordRouteDeps> & { readonly readHeaders: readonly string[]; readonly requestFacts: true } = {
-  ...defineJsonRoute<SetPasswordInput, unknown, MemberSetPasswordRouteDeps>({
-    method: "post",
-    path: "/api/members/v1/workspaces/:workspaceId/password/set",
-    parse: (raw) => {
-      const body = memberStringBody({ body: raw.body, fields: ["password"], optionalFields: ["currentPassword"] });
-      if (!body) rejectRoute({ status: 400, error: "expected password and optional currentPassword strings" });
-      return ok({ value: { password: body.password, currentPassword: body.currentPassword, cookieHeader: raw.headers?.cookie, clientAddress: memberClientAddress({ raw }) } });
-    },
-    handle: async ({ input, deps }) => {
-      try {
-        const sessionToken = deps.readSessionToken({ cookieHeader: input.cookieHeader });
-        const memberId = await deps.requireSessionMemberId({ sessionToken });
-        const limited = await memberRequestLimitReply({ clientAddress: input.clientAddress, ipLimiter: deps.ipLimiter, identity: { key: memberId, limiter: deps.perMemberLimiter } });
-        if (limited) return ok({ value: limited });
-        return ok({ value: await deps.setPassword({ workspaceId: deps.workspaceId, sessionToken, password: input.password, currentPassword: input.currentPassword }) });
-      } catch (error) {
-        return refuseMemberAuthError({ error, refusalFor: deps.refusalFor });
-      }
-    },
-  }),
+  method: "post",
+  path: "/api/members/v1/workspaces/:workspaceId/password/set",
+  parse: (raw) => {
+    const body = memberStringBody({ body: raw.body, fields: ["password"], optionalFields: ["currentPassword"] });
+    if (!body) rejectRoute({ status: 400, error: "expected password and optional currentPassword strings" });
+    return ok({ value: { password: body.password, currentPassword: body.currentPassword, cookieHeader: raw.headers?.cookie, clientAddress: memberClientAddress({ raw }) } });
+  },
+  handle: async ({ input, deps }) => {
+    try {
+      const sessionToken = deps.readSessionToken({ cookieHeader: input.cookieHeader });
+      const memberId = await deps.requireSessionMemberId({ sessionToken });
+      const limited = await memberRequestLimitReply({ clientAddress: input.clientAddress, ipLimiter: deps.ipLimiter, identity: { key: memberId, limiter: deps.perMemberLimiter } });
+      if (limited) return ok({ value: limited });
+      return ok({ value: await deps.setPassword({ workspaceId: deps.workspaceId, sessionToken, password: input.password, currentPassword: input.currentPassword }) });
+    } catch (error) {
+      return refuseMemberAuthError({ error, refusalFor: deps.refusalFor });
+    }
+  },
   readHeaders: ["cookie"],
   requestFacts: true,
 };

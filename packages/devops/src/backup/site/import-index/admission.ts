@@ -5,7 +5,7 @@ import { minimalOutcome, replayFenceFor, toRowParams } from './rows.js';
 
 export function lookupFence({ db, policy, principalId, requestId, now }: { db: SqliteSyncClient; policy: ImportHistoryPolicy; principalId: string; requestId: string; now: number }, _optional: Record<string, never> = {}) {
   // A fence outlives detail.
-  return db.prepare<[string, string, number], { principal_id: string; request_id: string; fence_kind: 'sha256' | 'upload' | 'origin'; fence_value: string; import_id: string; accepted_ms: number; outcome_json: string }>('SELECT principal_id, request_id, fence_kind, fence_value, import_id, accepted_ms, outcome_json FROM replay WHERE principal_id = ? AND request_id = ? AND accepted_ms > ?').get(principalId, requestId, now - policy.replayFenceMs);
+  return db.prepare<[string, string, number], { fence_kind: 'sha256' | 'upload' | 'origin'; fence_value: string; import_id: string; outcome_json: string }>('SELECT fence_kind, fence_value, import_id, outcome_json FROM replay WHERE principal_id = ? AND request_id = ? AND accepted_ms > ?').get(principalId, requestId, now - policy.replayFenceMs);
 }
 
 export function sameFence({ fence, source, digestSource }: {

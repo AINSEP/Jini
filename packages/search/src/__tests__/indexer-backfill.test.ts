@@ -71,7 +71,7 @@ describe('createSearchIndexer — backfill', () => {
     const { indexer, fresh, source, state, targets } = setup({ providers: [makeProvider({ id: 'vendor' }), builtin], targets: { active: ACTIVE, building: BUILDING }, optional: { scanPageSize: 2 } });
     seed(source, 5);
     expect(await indexer.backfill({ siteId: SITE, workspaceId: WS }, { pageBudget: 1 })).toEqual({ done: false, written: 2, promoted: false });
-    expect(state.marks.get(`${SITE}|builtin|2#post`)).toEqual({ cursor: 'd1', done: false });
+    expect(await state.getWatermark({ target: BUILDING, collection: 'post' })).toEqual({ cursor: 'd1', done: false });
     // A fresh indexer = a restarted process; only the stored watermark carries over.
     expect(await fresh().backfill({ siteId: SITE, workspaceId: WS }, { pageBudget: 1 })).toEqual({ done: false, written: 2, promoted: false });
     expect(await fresh().backfill({ siteId: SITE, workspaceId: WS }, { pageBudget: 1 })).toEqual({ done: true, written: 1, promoted: true });
@@ -209,4 +209,21 @@ describe('createSearchIndexer — startRebuild', () => {
     const result = await both.indexer.startRebuild({ siteId: SITE, workspaceId: WS, providerId: 'vendor' });
     expect(result).toEqual({ active: ACTIVE, building: { siteId: SITE, providerId: 'vendor', generation: 6 } });
   });
+  it('uses the default 100-record scan pages across restarts and promotion', async () => {
+    const builtin = makeProvider({ id: 'builtin', acceptsRestricted: true });
+    const { indexer, fresh, source, state, targets } = setup({ providers: [makeProvider({ id: 'vendor' }), builtin], targets: { active: ACTIVE, building: BUILDING } });
+    for (let i = 0; i < 201; i += 1) {
+      const id = String(i).padStart(3, '0');
+      source.records.set(id, record(id, 1));
+    }
+    expect(await indexer.backfill({ siteId: SITE, workspaceId: WS }, { pageBudget: 1 })).toEqual({ done: false, written: 100, promoted: false });
+    expect(await state.getWatermark({ target: BUILDING, collection: 'post' })).toEqual({ cursor: '099', done: false });
+    // A fresh indexer = a restarted process; only the stored watermark carries over.
+    expect(await fresh().backfill({ siteId: SITE, workspaceId: WS }, { pageBudget: 1 })).toEqual({ done: false, written: 100, promoted: false });
+    expect(await fresh().backfill({ siteId: SITE, workspaceId: WS }, { pageBudget: 1 })).toEqual({ done: true, written: 1, promoted: true });
+    expect(source.scans).toEqual([undefined, '099', '199']);
+    expect(builtin.calls.filter(c => c.method === 'ensureIndex')).toHaveLength(1);
+    expect(targets.current).toEqual({ active: BUILDING, building: null });
+  });
+
 });

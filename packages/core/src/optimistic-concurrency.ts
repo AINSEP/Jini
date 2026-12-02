@@ -117,13 +117,7 @@ export type AssertVersionedWritePort = (required: {
  * @complexity O(1) plus one read on a miss.
  */
 export async function assertVersionedWrite(
-  required: {
-    changedRows: number | bigint;
-    recordKind: string;
-    recordId: string;
-    expectedVersion: number;
-    readCurrentVersion: () => Promise<number | null>;
-  },
+  required: Parameters<AssertVersionedWritePort>[0],
   _optional: Record<string, never> = {},
 ): Promise<void> {
   if (Number(required.changedRows) > 0) return;

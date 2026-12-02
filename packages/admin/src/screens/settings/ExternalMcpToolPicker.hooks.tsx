@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
 
@@ -48,7 +48,7 @@ export function useToolRowHandles({ base, rows }: { base: string; rows: readonly
  *  used to be the same alarm-red pill, so a plain "Writes" — true of most of a vendor's tools, and
  *  already answered by the row's own "Allow changes" control — shouted as loudly as "Destructive".
  *  `neutral` is a fact, `warning` is something unknown, `danger` is a refusal. */
-export interface ToolRowBadge {
+interface ToolRowBadge {
   label: string;
   tone: "neutral" | "warning" | "danger";
 }
@@ -143,12 +143,9 @@ export function useToolPickerFilter(
   );
   const selectable = visible.filter(({ row }) => !isToolRowLocked(row));
 
-  const selectVisible = useCallback(
-    (enabled: boolean) => {
-      for (const { row } of selectable) if (row.enabled !== enabled) setEnabled(row.remoteName, enabled);
-    },
-    [selectable, setEnabled],
-  );
+  const selectVisible = (enabled: boolean) => {
+    for (const { row } of selectable) if (row.enabled !== enabled) setEnabled(row.remoteName, enabled);
+  };
 
   return {
     query,

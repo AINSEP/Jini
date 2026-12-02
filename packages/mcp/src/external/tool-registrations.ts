@@ -1,21 +1,19 @@
 import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
 import { toolMetadata } from '@jini-ai/core/tool-metadata/external-mcp';
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireNoInput, requireString, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions, type HumanConfirmer } from '@jini-ai/core';
-import { adaptLegacyAuthorize } from '@jini-ai/core';
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireNoInput, requireString, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type ToolExecutionContext, type ToolContributor } from '@jini-ai/core';
 import type { requireToolPermission } from '@jini-ai/core';
 import { resolveOperatorLocale } from '@jini-ai/core/operator-locale';
 import type { ExternalMcpToolDeps as BaseExternalMcpToolDeps } from '@jini-ai/core/contracts/site/external-mcp-tool-ports';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
-import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
+import type { HumanConfirmToolSteps } from '@jini-ai/core/contracts/site/human-confirm';
 import type { SurfaceCardsPort, SurfaceCardSecretRun as SecretCardRun, SurfaceCardSecretDeps, SurfaceCardSecretOptions } from '@jini-ai/core/contracts/cards';
 import type { ToolFailureDiagnostic } from '@jini-ai/core/contracts/site/daemon-tool-recovery';
 import type { ExternalMcpAccessSnapshot, ExternalMcpStoreDeps, ExternalMcpServerView, SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
 import type { externalMcpAccessSnapshot, ExternalMcpValidationError, applyExternalMcpAccess, parseArgs, parseAllowedToolNames, parseWriteAllowedToolNames, readExternalMcpToolGrants } from '../federation/hosted/index.js';
 import type { HostedMcpTokenHint } from '../federation/hosted/store-ports.js';
-import { EXTERNAL_MCP_MANAGE_PERMISSION } from './agent-tools.js';
 import { buildExternalMcpSaveForm, mergeExternalMcpSavePrefill, EXTERNAL_MCP_SAVE_TOOL_ID, type ExternalMcpSaveInput } from './save-form.js';
 import { buildModelSaveInput, buildSaveExternalMcpServerInputFromFormParams } from './save-input.js';
-import { isExternalMcpAccessInput, externalMcpAccessHandler, requireMcpSaveApprover, requireKnownMcpSave, currentMcpSaveRecord, ExternalMcpSaveBasisChangedError } from './access-review.js';
+import { isExternalMcpAccessInput, externalMcpAccessHandler, authorizeMcpAccess, requireMcpSaveApprover, requireKnownMcpSave, currentMcpSaveRecord, ExternalMcpSaveBasisChangedError } from './access-review.js';
 
 export interface ExternalMcpToolDeps extends BaseExternalMcpToolDeps {
   externalMcpAccessSnapshot: typeof externalMcpAccessSnapshot;
@@ -49,15 +47,8 @@ export interface ExternalMcpToolDeps extends BaseExternalMcpToolDeps {
   formatCredentialHints(required: { hints: Record<string, HostedMcpTokenHint> | undefined; locale: string }): string;
   translateCredentialMessage(required: { message: string; locale: string }): string;
   issueCredentialSetup(required: { setupToolId: string; prefill: Readonly<Record<string, string | number | boolean | null>> }, optional: Record<string, never>): ToolFailureDiagnostic;
-  approvalToolHandler: <TPrepared>(steps: {
-    surfaces: ChatDeleteSurfaceDeps;
-    prepare(input: { ctx: ToolExecutionContext }, optional: ToolExecutionOptions): Promise<TPrepared>;
-    describe(input: { ctx: ToolExecutionContext; prepared: TPrepared }): HumanConfirmSpec | Promise<HumanConfirmSpec>;
-    run(input: { ctx: ToolExecutionContext; prepared: TPrepared; confirmer: HumanConfirmer; choice?: string }, optional: ToolExecutionOptions): Promise<unknown>;
-  }, optional: { flag: string }) => ToolHandler;
+  approvalToolHandler: <TPrepared>(steps: HumanConfirmToolSteps<TPrepared>, optional: { flag: string }) => ToolHandler;
 }
-
-const EXTERNAL_MCP_ENTITY_TYPE = "external-mcp-server" as const;
 
 /**
  * `external_mcp_save`'s domain save port — kept separate from the engine's exchange lifecycle so
@@ -149,20 +140,14 @@ function externalMcpSaveResult({ run, locale, routeDeps }: { routeDeps: Pick<Ext
     : "The connection form was closed because the run ended. Nothing was saved." };
 }
 
-async function prepareExternalMcpSaveInput({ routeDeps, surfaces, ctx }: { routeDeps: ExternalMcpToolDeps; surfaces: ChatDeleteSurfaceDeps; ctx: Parameters<ToolHandler>[0] }) {
-  const input = requireInputRecord({ input: ctx.input });
-  const modelInput = buildModelSaveInput(input, routeDeps);
-  await requireMcpSaveApprover({ routeDeps, surfaces, principalId: ctx.principal.id, id: modelInput.id });
-  return modelInput;
-}
-
 /** Bind the domain form/save ports to Jini's one lifecycle owner.
  * @complexity O(s + f) during preparation in server views and fixed form fields, plus store/probe I/O.
  */
 function externalMcpSaveHandler({ routeDeps, surfaces }: { routeDeps: ExternalMcpToolDeps; surfaces: ChatDeleteSurfaceDeps }, _optional = {}): ToolHandler {
   const accessHandler = externalMcpAccessHandler({ routeDeps, surfaces });
   return async (ctx, optional = {}) => {
-    if (isExternalMcpAccessInput(requireInputRecord({ input: ctx.input }))) return accessHandler(ctx, optional);
+    const input = requireInputRecord({ input: ctx.input });
+    if (isExternalMcpAccessInput(input)) return accessHandler(ctx, optional);
     // Per-call metadata only: concurrent cards must not share a locale or validation field.
     // The engine owns redaction; this allowlist retains the domain's documented invalid/error shape.
     let validationField: string | undefined;
@@ -172,7 +157,8 @@ function externalMcpSaveHandler({ routeDeps, surfaces }: { routeDeps: ExternalMc
     }, Record<string, unknown>, Record<string, unknown>>({
       toolId: EXTERNAL_MCP_SAVE_TOOL_ID,
       prepare: async ({ ctx }) => {
-        const modelInput = await prepareExternalMcpSaveInput({ routeDeps, surfaces, ctx });
+        const modelInput = buildModelSaveInput(input, routeDeps);
+        await requireMcpSaveApprover({ routeDeps, surfaces, principalId: ctx.principal.id, id: modelInput.id });
         const locale = await routeDeps.resolveOperatorLocale({ deps: routeDeps, workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id });
         errorLocale = locale;
         const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: modelInput.id });
@@ -225,9 +211,7 @@ async function testExternalMcpConnection(
 ): Promise<unknown> {
   const input = requireInputRecord({ input: ctx.input });
   const id = requireString({ input, key: "id" });
-  await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
-    workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: EXTERNAL_MCP_MANAGE_PERMISSION },
-  { entityType: EXTERNAL_MCP_ENTITY_TYPE, entityId: id });
+  await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id }, { id });
   const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: id });
   if (!record) return { ok: false, reason: `no external MCP server is configured as '${id}'` };
   if (!record.enabled) return { ok: false, reason: "this server is disabled" };
@@ -267,9 +251,7 @@ export const externalMcpDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = 
 async function connectExternalMcpOAuth({ routeDeps, ctx }: { routeDeps: ExternalMcpToolDeps; ctx: Parameters<ToolHandler>[0] }) {
   const input = requireInputRecord({ input: ctx.input });
   const id = requireString({ input, key: "id" });
-  await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
-    workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: EXTERNAL_MCP_MANAGE_PERMISSION }, { entityType: EXTERNAL_MCP_ENTITY_TYPE,
-    entityId: id });
+  await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id }, { id });
 
   if (!routeDeps.externalMcpOAuth) {
     throw new Error(
@@ -294,8 +276,7 @@ async function connectExternalMcpOAuth({ routeDeps, ctx }: { routeDeps: External
 
 async function listExternalMcpConnections({ routeDeps, ctx }: { routeDeps: ExternalMcpToolDeps; ctx: Parameters<ToolHandler>[0] }) {
   requireNoInput({ input: ctx.input });
-  await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
-    workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: EXTERNAL_MCP_MANAGE_PERMISSION }, { entityType: EXTERNAL_MCP_ENTITY_TYPE });
+  await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id });
 
   const servers = await routeDeps.listExternalMcpServerViews({ deps: { repo: routeDeps.externalMcpServerRepo, sealer: routeDeps.siteAssistantSecretSealer }, workspaceId: routeDeps.workspaceId });
   return { servers };
@@ -306,9 +287,7 @@ async function pollExternalMcpDeviceAuthorization(
 ) {
   const input = requireInputRecord({ input: ctx.input });
   const id = requireString({ input, key: "id" });
-  await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
-    workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: EXTERNAL_MCP_MANAGE_PERMISSION },
-  { entityType: EXTERNAL_MCP_ENTITY_TYPE, entityId: id });
+  await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id }, { id });
   if (!routeDeps.externalMcpOAuth) {
     throw new Error("external_mcp_oauth_poll_device: this execution context has no OAuth service wired, so this device authorization cannot be polled here.");
   }

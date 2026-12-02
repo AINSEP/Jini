@@ -13,6 +13,23 @@ const event: ProductEvent = { name: "post_created", userId: "principal-1" };
 
 /** DI fakes only: exercise facade behavior through the existing provider contracts. */
 describe("one tracker facade", () => {
+  it("contains failing context getters, warns once and still reports the next healthy incident", () => {
+    const reports: ErrorReport[] = [], warnings: string[] = [];
+    const tracker = createTracker({ observability: {
+      ...createNoopObservabilityPort({}), reportError(report) { reports.push(report); },
+    } }, { warn(message) { warnings.push(message); } });
+    const context = { get route(): string { throw new Error("private context detail"); } };
+    tracker.error({ error: new Error("first incident") }, { context });
+    tracker.error({ error: new Error("second incident") }, { context });
+    expect(reports).toEqual([]);
+    expect(warnings).toEqual([WARNING]);
+    tracker.error({ error: new Error("healthy incident") }, { context: { operation: "publish.retry" } });
+    expect(reports.map(report => ({ message: (report.error as Error).message, context: report.context }))).toEqual([
+      { message: "healthy incident", context: { operation: "publish.retry" } },
+    ]);
+    expect(warnings).toEqual([WARNING]);
+  });
+
   it("omits unset reporting options and forwards explicitly configured secrets and severity", () => {
     const report = vi.spyOn(errorReporting, "reportErrorOnce");
     try {

@@ -223,3 +223,27 @@ it("answers a withdrawn ZIP backend as an incident after parse instead of callin
     operation: "site-import:upload", code: "IMPORT_FAILED", message: "upload failed. No existing site was changed.", field: "message",
   }]]);
 });
+
+// These cases exercise the mounted history contract formerly reached through an unused standalone spec.
+it("fails closed for an empty principal after authorization and query interpretation", async () => {
+  const f = fixture();
+  const order: string[] = [];
+  const run = f.mounted.get(`get ${ROOT}`)!;
+  f.request.authorize.mockImplementation(async () => { order.push("authorize"); return true; });
+  const request = { ...f.request, principalId: () => "", query: () => { order.push("query"); return {}; } };
+  await run(request);
+  expect(order).toEqual(["authorize", "query"]);
+  expect(f.backend.listPage.mock.calls).toEqual([]);
+  expect(f.request.json.mock.calls).toEqual([[{ code: "INVALID_CURSOR", message: "Import history failed: This list of imports changed. Reload it to see the newest imports." }, 400]]);
+});
+
+it("registers history at its fixed path and dispatches with the authenticated principal", async () => {
+  const f = fixture();
+  const run = f.mounted.get("get /api/admin/v1/workspaces/:workspaceId/site-imports")!;
+  f.request.authorize.mockResolvedValue(true);
+  const page = { imports: [], nextCursor: "next" };
+  f.backend.listPage.mockResolvedValue(page);
+  await run({ ...f.request, principalId: () => "authenticated", query: () => ({ cursor: "position" }) });
+  expect(f.backend.listPage.mock.calls).toEqual([[{ principalId: "authenticated", cursor: "position" }]]);
+  expect(f.request.json.mock.calls).toEqual([[page, 200]]);
+});

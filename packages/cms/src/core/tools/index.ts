@@ -1,2 +1,2 @@
-/** CMS authorization helpers; generic tool-registration wiring is exported by the kernel. */
-export * from './args.js';
+/** CMS authorization compatibility entry; Core owns permission checks and evaluator adaptation. */
+export { requireToolPermission, adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";

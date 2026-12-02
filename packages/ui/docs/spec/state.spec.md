@@ -46,16 +46,6 @@ Dirty guard derives state from current/original JSON on each render. It register
 
 Evidence: `src/features/panel-kit/hooks/` source and tests.
 
-## Confirmation store and early messages
-
-Confirmation factory owns a Map for its lifetime. Mint lazily sweeps expired entries, copies the binding and stores summary/expiry under digest(raw token). Redeem deletes a found entry before checking expiry/binding; failure consumes it. size lazily sweeps and returns pending unexpired count. Default TTL is 300000ms. No background sweep, size cap, durable storage or shutdown method exists. Loss of the store requires fresh confirmation. Default storage holds raw tokens; digest adapter may substitute a hash.
-
-Random-token collision is not checked; injected token/digest sources must avoid collisions. TTL is not range-validated. Expiry is `expiresAtMs <= now()`, so equality is expired. The returned successful PendingConfirmation is an object reference, not a frozen copy.
-
-Early buffer owns backlog and a subscriber Set. With no subscribers push appends and trims one oldest item past the default 200 cap; with subscribers push broadcasts without backlogging. First subscriber drains backlog, later subscribers see future messages only. Its disposer removes that handler. It has no persistence or TTL; callback exceptions propagate and can interrupt delivery.
-
-Evidence: `src/features/mcp-ui/{confirmation-store.ts,early-message-buffer.ts}` and tests.
-
 ## MCP host session
 
 The hook starts awaiting-ready with null size and null teardownAcknowledged. Session identity is sessionKey or HTML. Changing that identity or ready deadline restarts the watchdog; component wrapper keys AppRenderer by sessionKey or HTML.
@@ -72,16 +62,6 @@ The hook starts awaiting-ready with null size and null teardownAcknowledged. Ses
 Default ready deadline is 4000ms. DEFAULT_TEARDOWN_TIMEOUT_MS is exported compatibility data, not an enforced acknowledgment deadline. Teardown acknowledgment always remains null. Session effects clear watchdog timers on cleanup; there is no persisted handshake or tool transaction ledger.
 
 Evidence: `src/react/mcp-ui/{useMcpUiHost.ts,McpUiHost.tsx}` and tests.
-
-## Iframe keep-alive pool
-
-Provider owns entries keyed by caller string and a set of active keys. Attach creates or reuses the iframe, records last-use time and appends to active host. Release marks inactive and moves the iframe into a hidden parking container that remains mounted in the provider DOM. Park/unpark preserve the node identity; the pool does not promise that arbitrary iframe scripts cannot notice reparenting.
-
-Default maxMounted is 5. Limit enforcement on release chooses least-recently-used parked entries; active entries are never evicted by LRU. More than five active entries may therefore exist. Explicit evict can remove active entries; predicate eviction defaults parked-only unless includeActive. Unknown release/evict is harmless. Provider cleanup removes all entries.
-
-Without provider, each hook gets a fallback pool: release destroys instead of parking, no LRU cap is enforced, and matching eviction includes active entries. The generic fallback attach method can hold multiple keys despite comments describing a single-entry pool. No state survives provider lifetime.
-
-Evidence: `src/features/iframe-pool/{types.ts,rules.ts,react/components/IframeKeepAliveProvider.tsx,react/hooks/useIframeKeepAlivePool.ts}`.
 
 ## Registries and A2UI
 
@@ -107,4 +87,4 @@ Theme application leases font links per injected document and captures target va
 
 Web observability has a module-level installed flag: repeated install returns a no-op disposer, first disposer best-effort tears down observers and permits a later install. Individual browser observers no-op when unsupported. Stuck-run watch map uses runId; start replaces prior timer/state, progress reschedules until stuck, terminal clears and may report recovery. Default stuck threshold is 300000ms. There is no persisted run registry.
 
-Editor state lives in mounted peers: HTML editor loads initial content/protection/canvas styling once, flush commits current RTE session before caller save/unmount; SketchEditor reports scene/save/export through host callbacks. None is a persistence store.
+Editor state lives in mounted peers: HTML editor loads initial content/protection/canvas styling once, flush commits current RTE session before caller save/unmount. It is not a persistence store.

@@ -10,13 +10,10 @@
  * answers `pending` is settled through `awaitTask` (bounded by `maxAwaitPolls`) before anything is
  * read, so the same cases hold for synchronous and task-based backends.
  */
+import { chunks } from '../indexer-write.js';
 import type { ProviderResult } from '@jini-ai/core/provider-registry';
-import {
-  encodeSearchKey,
-  type SearchDocument, type SearchDocumentKey, type SearchPage, type SearchProvider, type SearchProviderContext,
-  type SearchQuery, type SearchRevisionState, type SearchTombstone, type SearchVisibility, type SearchWriteOutcome,
-  type SearchWriteResult, type SearchWriteStatus,
-} from '../contract.js';
+import { encodeSearchKey } from '../contract.js';
+import type { SearchDocument, SearchDocumentKey, SearchPage, SearchProvider, SearchProviderContext, SearchQuery, SearchRevisionState, SearchTombstone, SearchVisibility, SearchWriteOutcome, SearchWriteResult, SearchWriteStatus } from '@jini-ai/core/contracts/site/search';
 import { validateSearchProvider } from '../registry.js';
 import { check, SearchConformanceError } from './assert.js';
 
@@ -141,12 +138,6 @@ function checkStatus(outcomes: readonly SearchWriteOutcome[], allowed: readonly 
 const hitKeys = (page: SearchPage): readonly string[] => page.hits.map(hit => keyText(hit.key));
 const hitFor = (page: SearchPage, key: SearchDocumentKey) => page.hits.find(hit => keyText(hit.key) === keyText(key));
 
-function chunks<T>(items: readonly T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let start = 0; start < items.length; start += size) out.push(items.slice(start, start + size));
-  return out;
-}
-
 function createSession(required: SearchProviderConformanceRequired & { readonly caseId: string; readonly maxAwaitPolls: number }): Session {
   const provider = required.makeProvider();
   const { asyncIndexing, maxBatch } = provider.capabilities;
@@ -210,7 +201,7 @@ function createSessionWrites(provider: SearchProvider, required: { readonly maxA
     { ctx, items, label }: { ctx: SearchProviderContext; items: readonly I[]; label: string }, send: (chunk: readonly I[]) => Promise<ProviderResult<SearchWriteResult>>,
   ): Promise<readonly SearchWriteOutcome[]> {
     const outcomes: SearchWriteOutcome[] = [];
-    for (const chunk of chunks(items, maxBatch)) {
+    for (const chunk of chunks({ items, size: maxBatch })) {
       const value = expectOk(await attempt(label, () => send(chunk)), label);
       checkOutcomes(value.outcomes, chunk, label);
       await settle(ctx, value, label);

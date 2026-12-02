@@ -5,7 +5,7 @@ import { type AliasedExpression, sql } from "kysely";
 
 import type { TrashEntry, TrashMarkerSpec } from "../registry-types.js";
 import { entryWhere, loose, qualified } from "./entry-sql.js";
-import { type MarkerRow, runOn, type TableTrashContext } from "./table-adapter.context.js";
+import type { MarkerRow, TableTrashContext } from "./table-adapter.context.js";
 
 /**
  * Whether a marker's raw column VALUE (already read from a row) currently means "live". The scalar
@@ -18,11 +18,6 @@ export function isMarkerValueLive({ marker, value }: { marker: TrashMarkerSpec; 
   return marker.kind === "timestamp" ? value === null : value !== marker.trashed;
 }
 
-/** A row count off a write result: Kysely reports `bigint` on some drivers. @complexity O(1). */
-export function affected({ value }: { value: bigint | number }, _optional = {}): number {
-  return Number(value);
-}
-
 /** All table operations skip version comparison only for an unversioned entry or a null expectation. */
 export function hasVersionChanged(required: { entry: TrashEntry; row: MarkerRow; expectedVersion: number | null }, _options: Record<string, never> = {}): boolean {
   return Boolean(required.entry.versionColumn && required.expectedVersion !== null && required.row.version !== required.expectedVersion);
@@ -31,7 +26,7 @@ export function hasVersionChanged(required: { entry: TrashEntry; row: MarkerRow;
 /** @complexity O(1) plus whatever index the entry's `where` matches. */
 export async function readMarkerRow({ ctx, workspaceId, entityId }: { ctx: TableTrashContext; workspaceId: string; entityId: string }, _optional = {}): Promise<MarkerRow | null> {
   const { entry } = ctx;
-  const row = await runOn({ ctx, fn: (db) =>
+  const row = await ctx.kernel().run((db) =>
     loose(db)
       .selectFrom(entry.table)
       .select((eb) => {
@@ -41,7 +36,7 @@ export async function readMarkerRow({ ctx, workspaceId, entityId }: { ctx: Table
       })
       .where((eb) => entryWhere({ eb, entry, workspaceId, entityId }))
       .limit(1)
-      .executeTakeFirst() }
+      .executeTakeFirst()
   );
   return (row as MarkerRow | undefined) ?? null;
 }
@@ -70,7 +65,7 @@ export async function writeMarker({ ctx, workspaceId, entityId, markerValue, at,
   if (entry.touchColumn) set[entry.touchColumn] = at;
   if (entry.versionColumn) set[entry.versionColumn] = sql`${sql.ref(entry.versionColumn)} + 1`;
   const versionColumn = entry.versionColumn;
-  const result = await runOn({ ctx, fn: (db) =>
+  const result = await ctx.kernel().run((db) =>
     loose(db)
       .updateTable(entry.table)
       .set(set)
@@ -85,7 +80,7 @@ export async function writeMarker({ ctx, workspaceId, entityId, markerValue, at,
         }
         return eb.and(guards);
       })
-      .executeTakeFirst() }
+      .executeTakeFirst()
   );
-  return affected({ value: result.numUpdatedRows }) > 0;
+  return Number(result.numUpdatedRows) > 0;
 }

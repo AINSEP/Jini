@@ -1,5 +1,7 @@
+import { escapeHtml } from "@jini-ai/core/text";
 import { parse, serialize, type DefaultTreeAdapterMap } from "parse5";
-import { htmlToText, stripActiveHtml } from "../web/html-document.js";
+import { attr, htmlToText, stripActiveHtml } from "../web/html-document.js";
+import { isElement } from "../web/html-resource.js";
 
 /**
  * @file Email templates as plain HTML documents: `{{field}}` fill-ins, the template's own
@@ -63,11 +65,6 @@ export function placeholdersIn({ text }: { text: string }, _optional: Record<str
   return [...new Set(names)];
 }
 
-/** Escapes a value for HTML text AND quoted-attribute context. */
-export function escapeHtml({ value }: { value: string }, _optional: Record<string, never> = {}): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
 /**
  * Replaces every `{{field}}` with its value. An unknown field renders empty — never the literal
  * braces a recipient would see — and is reported so the caller can refuse or warn.
@@ -114,28 +111,16 @@ export function formatFieldDeclarations({ fields }: { fields: readonly EmailTemp
   return fields.map((field) => (field.sample === undefined ? field.name : `${field.name}=${field.sample}`)).join(", ");
 }
 
-function isElement(node: ChildNode | ParentNode): node is Element {
-  return "tagName" in node;
-}
-
-function attribute({ element, name }: { element: Element; name: string }, _options: Record<string, never> = {}): string | undefined {
-  return element.attrs.find((attr) => attr.name === name)?.value;
-}
-
 /** Every element under `root`, in document order (so "the first `<title>`" means the first one written). */
 function* elementsIn(root: ParentNode, _options: Record<string, never> = {}): Generator<Element> {
   const pending: ParentNode[] = [root];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (isElement(node)) yield node;
-    queueChildParents({ node, pending });
-  }
-}
-
-/** Reverse insertion preserves document order on the traversal's stack. */
-function queueChildParents({ node, pending }: { node: ParentNode; pending: ParentNode[] }, _options = {}): void {
-  for (let i = node.childNodes.length - 1; i >= 0; i--) {
-    const child = node.childNodes[i];
-    if (child !== undefined && "childNodes" in child) pending.push(child);
+    // Read children after yielding: the mail sanitizer can remove them during traversal.
+    for (let i = node.childNodes.length - 1; i >= 0; i--) {
+      const child = node.childNodes[i];
+      if (child !== undefined && "childNodes" in child) pending.push(child);
+    }
   }
 }
 
@@ -144,7 +129,7 @@ function textOf(element: Element, _options: Record<string, never> = {}): string 
 }
 
 function isFieldsMeta(element: Element, _options: Record<string, never> = {}): boolean {
-  return element.tagName === "meta" && attribute({ element: element, name: "name" })?.toLowerCase() === EMAIL_FIELDS_META_NAME;
+  return element.tagName === "meta" && attr({ element: element, name: "name" })?.toLowerCase() === EMAIL_FIELDS_META_NAME;
 }
 
 /**
@@ -160,7 +145,7 @@ export function readTemplateDeclarations({ html }: { html: string }, _optional: 
     if (element.tagName === "title" && element.namespaceURI === HTML_NAMESPACE && subject === undefined) subject = textOf(element).trim();
     if (isFieldsMeta(element) && !fieldsDeclared) {
       fieldsDeclared = true;
-      fields = parseFieldDeclarations({ content: attribute({ element: element, name: "content" }) ?? "" });
+      fields = parseFieldDeclarations({ content: attr({ element: element, name: "content" }) ?? "" });
     }
   }
   return { subject: subject ?? "", fields };
@@ -185,7 +170,7 @@ function isActiveUrl({ value }: { value: string }, _options: Record<string, neve
 function stripMailElement({ child }: { child: ChildNode }, _optional: Record<string, never> = {}): boolean {
   if (!isElement(child)) return false;
   if (SEND_STRIPPED_TAGS.has(child.tagName) || isFieldsMeta(child)) return true;
-  return child.tagName === "meta" && attribute({ element: child, name: "http-equiv" }) !== undefined;
+  return child.tagName === "meta" && attr({ element: child, name: "http-equiv" }) !== undefined;
 }
 
 /** Second, email-specific pass after `stripActiveHtml`: embeds, obfuscated script URLs, the fields meta. */
@@ -215,7 +200,7 @@ export function sanitizeEmailHtml({ html }: { html: string }, _optional: Record<
 /** A visible ` (url)` after a link whose text is not already its URL, so the text part keeps links. */
 function annotateLinks(root: ParentNode, _options: Record<string, never> = {}): void {
   for (const element of elementsIn(root)) {
-    const href = element.tagName === "a" ? attribute({ element: element, name: "href" })?.trim() : undefined;
+    const href = element.tagName === "a" ? attr({ element: element, name: "href" })?.trim() : undefined;
     if (!href || !/^(?:https?:|mailto:)/i.test(href) || textOf(element).trim() === href) continue;
     element.childNodes.push({ nodeName: "#text", value: ` (${href.replace(/^mailto:/i, "")})`, parentNode: element } as ChildNode);
   }
@@ -245,10 +230,9 @@ export interface RenderedEmail {
   missingFields: string[];
 }
 
-function renderWith({ html, values }: { html: string; values: EmailFieldValues }, _options: Record<string, never> = {}): RenderedEmail {
-  const declarations = readTemplateDeclarations({ html });
+function renderWith({ html, values, declarations }: { html: string; values: EmailFieldValues; declarations: EmailTemplateDeclarations }, _options: Record<string, never> = {}): RenderedEmail {
   const subject = renderSubject({ subject: declarations.subject, values: values });
-  const body = fillPlaceholders({ text: html, values, escape: escapeHtml });
+  const body = fillPlaceholders({ text: html, values, escape: ({ value }) => escapeHtml({ text: value }) });
   return { subject: subject.text, html: body.text, missingFields: [...new Set([...subject.missingFields, ...body.missingFields])] };
 }
 
@@ -268,7 +252,7 @@ export function previewValues(
  */
 export function renderEmailPreview({ html, values }: { html: string; values: EmailFieldValues }, _optional: Record<string, never> = {}): RenderedEmail {
   const declarations = readTemplateDeclarations({ html });
-  return renderWith({ html: html, values: previewValues({ declarations, values }) });
+  return renderWith({ html, declarations, values: previewValues({ declarations, values }) });
 }
 
 export interface SendableEmail extends RenderedEmail {
@@ -283,7 +267,7 @@ export interface SendableEmail extends RenderedEmail {
  * @complexity O(n) in the template length.
  */
 export function renderEmailForSend({ html, values }: { html: string; values: EmailFieldValues }, _optional: Record<string, never> = {}): SendableEmail {
-  const rendered = renderWith({ html: html, values: values });
+  const rendered = renderWith({ html, values, declarations: readTemplateDeclarations({ html }) });
   const safeHtml = sanitizeEmailHtml({ html: rendered.html });
   return { subject: rendered.subject, html: safeHtml, text: emailHtmlToText({ html: safeHtml }), missingFields: rendered.missingFields };
 }
@@ -293,7 +277,7 @@ export function emailTemplateSkeleton(
   { subject, fields }: { subject: string; fields: readonly EmailTemplateField[] },
   _optional: Record<string, never> = {},
 ): string {
-  const meta = fields.length > 0 ? `\n<meta name="${EMAIL_FIELDS_META_NAME}" content="${escapeHtml({ value: formatFieldDeclarations({ fields }) })}">` : "";
+  const meta = fields.length > 0 ? `\n<meta name="${EMAIL_FIELDS_META_NAME}" content="${escapeHtml({ text: formatFieldDeclarations({ fields }) })}">` : "";
   // Guard the first field itself so an empty list keeps its plain greeting.
   const firstField = fields[0];
   const greeting = firstField === undefined ? "Hello," : `Hello {{${firstField.name}}},`;
@@ -302,7 +286,7 @@ export function emailTemplateSkeleton(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">${meta}
-<title>${escapeHtml({ value: subject })}</title>
+<title>${escapeHtml({ text: subject })}</title>
 </head>
 <body style="margin:0;padding:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;">

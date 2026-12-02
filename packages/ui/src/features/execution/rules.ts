@@ -47,27 +47,6 @@ export function isValidApiBaseUrl({ raw }: { raw: string }, _optional: Record<st
   return isAllowedEndpointUrl({ raw });
 }
 
-/** The synthetic "Custom" preset, so the picker always has a manual escape
- *  hatch even when a host supplies zero presets. */
-export function customPreset({ protocol }: { protocol: ByokConfig['protocol'] }, { title = 'Custom' }: { title?: string | undefined } = {}): ProviderPreset {
-  return {
-    id: CUSTOM_PRESET_ID,
-    title,
-    protocol,
-    baseUrl: '',
-    preferredModels: [],
-    custom: true,
-  };
-}
-
-/** Presets that speak the given protocol, excluding the custom entry. */
-export function presetsForProtocol(
-  { presets, protocol }: { presets: readonly ProviderPreset[]; protocol: ByokConfig['protocol'] },
-  _optional: Record<string, never> = {},
-): readonly ProviderPreset[] {
-  return presets.filter((preset) => !preset.custom && preset.protocol === protocol);
-}
-
 /** Splits a catalog into the two chip rows the origin rendered. Presets with
  *  no `kind` fall into `protocols` so a host that ignores the distinction
  *  still gets one populated row rather than two empty ones. */
@@ -121,7 +100,7 @@ export function showsBaseUrlField({ preset }: { preset: ProviderPreset | null },
  * so a caller can surface the first offender without re-sorting.
  */
 export function missingRequiredFields(
-  { config, preset }: { config: ByokConfig; preset: ProviderPreset | null },
+  { config, preset }: { config: Pick<ByokConfig, 'apiKey' | 'baseUrl' | 'model'>; preset: ProviderPreset | null },
   _optional: Record<string, never> = {},
 ): readonly ByokRequiredField[] {
   const missing: ByokRequiredField[] = [];
@@ -247,12 +226,7 @@ export function credentialsForPreset(
  *  see `credentialsForPreset`. */
 export function isProviderConfigured({ config, preset }: { config: ByokConfig; preset: ProviderPreset | null }, _optional: Record<string, never> = {}): boolean {
   if (!preset) return false;
-  const credentials = credentialsForPreset({ config, preset });
-  const requiresApiKey = presetRequiresApiKey({ preset });
-  const hasApiKey = !requiresApiKey || Boolean(credentials.apiKey.trim());
-  const hasBaseUrl = !showsBaseUrlField({ preset }) || isValidApiBaseUrl({ raw: credentials.baseUrl });
-  const hasModel = Boolean(credentials.model.trim());
-  return hasApiKey && hasBaseUrl && hasModel;
+  return missingRequiredFields({ config: credentialsForPreset({ config, preset }), preset }).length === 0;
 }
 
 /** True when the operator typed something into Base URL that isn't a URL —
@@ -306,22 +280,6 @@ function presetCredentials(saved: ByokProviderCredentials | undefined, preset: P
   };
 }
 
-/** Switching protocol by hand drops the preset selection (the old preset no
- *  longer speaks this protocol) and keeps operator-entered endpoints. Hosts
- *  seed endpoints through presets; protocol selection never chooses a vendor. */
-export function nextConfigForProtocolSelect(
-  { config, protocol }: { config: ByokConfig; protocol: ByokConfig['protocol'] },
-  _optional: Record<string, never> = {},
-): ByokConfig {
-  if (config.protocol === protocol) return config;
-  return {
-    ...config,
-    protocol,
-    providerId: null,
-    baseUrl: config.baseUrl.trim() ? config.baseUrl : '',
-  };
-}
-
 /** Mode changes never discard BYOK credentials — flipping to Local CLI and
  *  back must not make the operator retype their key. */
 export function nextConfigForModeChange(
@@ -335,10 +293,9 @@ export function nextConfigForModeChange(
  *  (`undefined`); anything non-positive or non-numeric is rejected as
  *  `undefined` rather than silently stored as 0. */
 export function parseMaxTokens({ raw }: { raw: string }, _optional: Record<string, never> = {}): number | undefined {
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed <= 0) return undefined;
+  // Blank becomes zero; the integer check also rejects NaN and infinities.
+  const parsed = Number(raw.trim());
+  if (!Number.isInteger(parsed) || parsed <= 0) return undefined;
   return parsed;
 }
 
@@ -801,4 +758,41 @@ export function modelIdForReasoningLevel({ group, level }: { group: ReasoningMod
   if (group.bareModelId !== undefined) return group.bareModelId;
   const first = group.levels[0];
   return first ? (group.modelIdByLevel[first.id] ?? group.baseId) : group.baseId;
+}
+
+/** The synthetic "Custom" preset, so the picker always has a manual escape
+ *  hatch even when a host supplies zero presets. */
+export function customPreset({ protocol }: { protocol: ByokConfig['protocol'] }, { title = 'Custom' }: { title?: string | undefined } = {}): ProviderPreset {
+  return {
+    id: CUSTOM_PRESET_ID,
+    title,
+    protocol,
+    baseUrl: '',
+    preferredModels: [],
+    custom: true,
+  };
+}
+
+/** Presets that speak the given protocol, excluding the custom entry. */
+export function presetsForProtocol(
+  { presets, protocol }: { presets: readonly ProviderPreset[]; protocol: ByokConfig['protocol'] },
+  _optional: Record<string, never> = {},
+): readonly ProviderPreset[] {
+  return presets.filter((preset) => !preset.custom && preset.protocol === protocol);
+}
+
+/** Switching protocol by hand drops the preset selection (the old preset no
+ *  longer speaks this protocol) and keeps operator-entered endpoints. Hosts
+ *  seed endpoints through presets; protocol selection never chooses a vendor. */
+export function nextConfigForProtocolSelect(
+  { config, protocol }: { config: ByokConfig; protocol: ByokConfig['protocol'] },
+  _optional: Record<string, never> = {},
+): ByokConfig {
+  if (config.protocol === protocol) return config;
+  return {
+    ...config,
+    protocol,
+    providerId: null,
+    baseUrl: config.baseUrl.trim() ? config.baseUrl : '',
+  };
 }

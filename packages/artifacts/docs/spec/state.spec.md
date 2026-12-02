@@ -1,7 +1,7 @@
 Spec ID: SPEC-JINI-ARTIFACTS-STATE
-Version: 2.0.0
-Last Edited: 2026-10-03T04:10:53Z
-Hash: sha256:7e7c41d16a7085ccfcf4d5ddc694b9c2553d83a92164769b00f80a0e7da4c7fa
+Version: 3.0.0
+Last Edited: 2026-12-01
+Hash: sha256:cc96ad8e934e7b95ec3744653215cfda519d0b46a3f6a485f2aa0caffcdcfc52
 spec_mode: reverse_spec
 
 
@@ -15,14 +15,6 @@ Manifest lifecycle labels `streaming`, `complete`, `error` are accepted data, no
 
 Records, manifests and byte arrays are returned by reference; TypeScript readonly annotations do not freeze runtime values. A consumer that needs snapshot isolation must copy them. Process exit loses all records.
 
-## Text suppressor
+Retired stream/scanner state is recorded in [w2-042](../../../../development/cut-log/w2-042.md).
 
-Fresh instance: suppression false, empty candidate, zero counters. `strip` either emits ordinary text, retains a possible partial tag or consumes hidden text. Matching open/close delimiters transitions suppression. `flush` clears the candidate only; it does not reset suppression or cumulative counters. No reset or persistence exists; discard after one stream.
-
-Current recursive argument mismatch prevents promising the complete open → hidden → close lifecycle; see `behavior.spec.md`. Do not share an instance across unrelated streams.
-
-## Disk observations
-
-The Node stub scanner reads files and optional `<filename>.artifact.json` sidecars on demand. It owns no persistent cache and writes nothing. The consumer must scan prior content before replacing it and coordinate concurrent writers itself.
-
-Evidence: `src/store.ts`, `src/text-suppression.ts`, `src/node/stub-guard.ts` and source tests.
+Evidence: `src/store.ts` and retained source tests, read without execution.

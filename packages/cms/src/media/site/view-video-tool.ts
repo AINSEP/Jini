@@ -1,7 +1,7 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
 import { adaptLegacyAuthorize, requireToolPermission } from '../../core/index.js';
-import { VIDEO_MAX_FRAMES, VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_INPUT_BYTES, VIDEO_MAX_OUTPUT_BYTES, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_SHEETS, type VideoFrameExtractor } from '../video-frames.js';
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolRegistration } from '@jini-ai/core';
+import { isFiniteNumber, VIDEO_MAX_FRAMES, VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_INPUT_BYTES, VIDEO_MAX_OUTPUT_BYTES, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_SHEETS, type VideoFrameExtractor } from '../video-frames.js';
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolRegistration } from '@jini-ai/core';
 import type { ToolContributor } from '@jini-ai/core';
 import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
 import { sniffContentType } from '../content-type-sniffer.js';
@@ -60,18 +60,13 @@ function refusal(required: { message: string }, _optional: Record<string, never>
 const INPUT_KEYS = ['mediaId', 'attachmentRef', 'frames', 'at', 'every', 'start', 'layout'];
 type VideoToolInput = ReturnType<typeof readInput>;
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
 /** Exactly one owned source id, never anything path-shaped. */
 function readSource({ record }: { record: Record<string, unknown> }, _optional: Record<string, never> = {}) {
   const refs = ['mediaId', 'attachmentRef'].filter(key => record[key] !== undefined);
   const key = refs.length === 1 ? refs[0]! : '';
   const value = record[key];
-  if (!key || typeof value !== 'string' || !value) {
-    throw refusal({ message: 'pass exactly one mediaId or attachmentRef (attachment:<uuid>); filesystem paths are refused.' });
-  }
-  if (/[/\\\0]/u.test(value) || (key === 'attachmentRef' && !CHAT_ATTACHMENT_REF_PATTERN.test(value))) {
+  if (!key || typeof value !== 'string' || !value ||
+    /[/\\\0]/u.test(value) || (key === 'attachmentRef' && !CHAT_ATTACHMENT_REF_PATTERN.test(value))) {
     throw refusal({ message: 'pass exactly one mediaId or attachmentRef (attachment:<uuid>); filesystem paths are refused.' });
   }
   return { key, value };

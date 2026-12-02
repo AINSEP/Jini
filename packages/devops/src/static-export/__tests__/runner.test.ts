@@ -6,7 +6,7 @@ import { test } from 'vitest';
 import { exportSite } from '../runner.js';
 import { createNodeArtifactWriter } from '../node-adapters.js';
 import { extractAssetUrls, outputFileForUrl, redirectOutcomeFor, renderRedirectStub, rewriteRouteBodyForBasePath } from '../transforms.js';
-import { firstExportFailure } from '../failure-summary.js';
+import { firstExportFailure } from '../../core/export-failure-summary.js';
 import type { ExportSiteArgs, RouteManifest } from '../contracts.js';
 
 function fixture() {
@@ -447,10 +447,11 @@ test('explicit manifest assets invisible in JSON are fetched once with ordinary 
 
 test('explicit asset paths cannot fetch external origins or escape the output directory', async () => {
   const f = fixture();
-  f.args.assetUrls = ['https://outside.example/tracker.js', '/../private.js'];
+  const assetUrls = ['https://outside.example/tracker.js', '/../private.js'];
+  f.args.assetUrls = assetUrls;
   const report = await exportSite(f.args);
   assert.equal(report.assets.failed.length, 2);
-  assert.deepEqual(report.assets.failed.map(asset => asset.url), f.args.assetUrls);
+  assert.deepEqual(report.assets.failed.map(asset => asset.url), assetUrls);
   assert.equal(f.fetched.some(url => url.includes('tracker.js') || url.includes('private.js')), false);
 });
 

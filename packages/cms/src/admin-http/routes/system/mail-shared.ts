@@ -1,3 +1,4 @@
+import { requireAdminAuthorize } from "../../authorize.js";
 import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 
 /**
@@ -18,12 +19,16 @@ export async function authorizeMail(
   { authorize, permission, entityType }: { authorize: JsonRouteAuthorize | undefined; permission: string; entityType: string },
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  if (!authorize) throw new Error("mail admin route has no authorizer");
-  await authorize({ permission, entityType });
+  await requireAdminAuthorize({ authorize, message: "mail admin route has no authorizer" })({ permission, entityType });
 }
 
 /** The authenticated principal's id. A mount that authenticated nobody is a wiring bug, so it fails closed. @complexity O(1). */
 export function mailActorId({ context }: { context: MailRoutePrincipal | undefined }, _optional: Record<string, never> = {}): string {
   if (!context) throw new Error("mail admin route has no authenticated principal");
   return context.id;
+}
+
+/** Non-object bodies, including arrays and null, provide no mail input fields. */
+export function bodyRecord({ body }: { body: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> {
+  return (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
 }

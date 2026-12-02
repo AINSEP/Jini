@@ -45,13 +45,9 @@ Core needs no optional peers. `@jini-ai/agentic` is a regular dependency, pulled
   `latestTodosFromEvents`, `unfinishedTodosFromEvents`, `latestTodoWriteInputFromMessages`
   (aliased as `latestTodoWriteInput`), `latestTodoWriteInputForPinnedCard`.
 - **Question forms** — `QuestionForm`/`FormQuestion`/`FormOption`/`DirectionCard`/`QuestionType`,
-  `parseQuestionForm`, `parsePartialQuestionForm` (streaming-safe), `splitOnQuestionForms`,
-  `findFirstQuestionForm`, `stripTrailingOpenQuestionForm`, `hasUnterminatedQuestionForm`,
-  `formatFormAnswers`, `formOptionLabelForValue`/`formOptionValueForLabel`.
+  `splitOnQuestionForms`, `formatFormAnswers`, `formOptionValueForLabel`.
 - **Transcript projection** — `buildTranscript`, `latestUserPromptFromHistory`,
   `sanitizePriorAssistantTurn`.
-- **Partial-JSON decoding** — `repairJsonPrefix`, `parsePartialJson`, for rendering a tool call's
-  arguments while they are still streaming in.
 - **Artifact-markdown utilities** (`util/`) — the streaming `<artifact>`-tag parser
   (`ArtifactEvent`), post-stream stripping/summarization, pre-write HTML structural validation,
   recovery of an artifact a model emitted outside the `<artifact>` protocol, pointer-reply
@@ -66,7 +62,6 @@ Core needs no optional peers. `@jini-ai/agentic` is a regular dependency, pulled
 ```ts
 import {
   buildTranscript,
-  parsePartialJson,
   dedupeToolUsesById,
   isTerminalRunStatus,
   type ChatMessage,
@@ -94,7 +89,7 @@ declare const myTransport: ChatTransport;
 `ChatTransport` is the whole point of this package's port: bind any implementation (SSE, fetch,
 WebSocket, an in-memory fake) that satisfies its `startRun`/`reattachRun`/`fetchRunStatus`/
 `stopRun`/`reportFeedback?` shape, and every consumer built on it (this package's own helpers,
-`@jini-ai/chat-react`'s hooks) works unchanged. The parsers (`buildTranscript`, `parsePartialJson`,
+`@jini-ai/chat-react`'s hooks) works unchanged. The parsers (`buildTranscript`, `splitOnQuestionForms`,
 the artifact-markdown suite) are pure functions with no injected seam — they are fixed logic, not
 configuration points.
 
@@ -154,8 +149,8 @@ and can cost O(N); new consumers should page.
 
 Message upserts keep the original parent, position, role, agent identity and creation time.
 They only persist existing ai_* columns; `resumable` and `lastRunEventId` remain absent.
-Malformed optional JSON leaves text readable and the damaged value absent. No search
-implementation is shipped: the optional capability is absent on every SQL adapter.
+Malformed optional JSON leaves text readable and the damaged value absent. History search
+is supplied by the bounded history reader.
 
 Appends join transactions on the exact injected kernel and acquire the conversation lock
 before position allocation. A host ledger must share that kernel and take its run lock
@@ -165,22 +160,13 @@ Separate privileged `createSqliteChatMaintenance` / PGlite / Postgres factories 
 most 500 expired conversations per call (limits 1..500). The host schema supplies cascades;
 SQLite borrowers must have foreign keys enabled. Stores never expose cross-owner maintenance.
 
-SQLite also retains positional `createChatHistoryStore(db, scope, now?)` and
-`createChatHistoryMaintenance(db)` wrappers over db's memoized borrowed kernel. The explicit
-`ensureChatHistoryTables(db)` helper uses the unchanged DDL and is never called by a factory.
-The temporary sqlite-chat entry delegates here; its richer local legacy model stays separate.
+SQLite retains `createChatHistoryStore({ db, scope, clock })` over db's memoized borrowed
+kernel for downstream compatibility. Maintenance callers supply that kernel directly to
+`createSqliteChatMaintenance({ kernel })`. Fixtures execute the shared `CHAT_HISTORY_DDL` themselves.
 
 Postgres contract tests require `JINI_CHAT_TEST_POSTGRES_URL` naming a disposable
 `jini_chat_test_*` database and fail if it is unavailable; use `pnpm run test:postgres`.
 PGlite socket tests bind a local socket and must run on a host permitting that operation.
-
-## Legacy local-project SQLite API
-
-`@jini-ai/chat/store/legacy` exports the old `ChatSessionMode` vocabulary. `./store/legacy/sqlite`
-exports the unchanged synchronous conversation/message CRUD and `LEGACY_CHAT_DDL`, receiving a
-borrowed structural `SqliteDb`. This is the local single-user `conversations`/`messages` model,
-separate from the owner-scoped `ai_chats`/`ai_chat_messages` ChatStore. Server storage composes its
-schema with projects and rich daemon sessions. No chat constructor opens a driver or migrates a host DB.
 
 ## Design decisions
 
@@ -197,7 +183,7 @@ required argument objects: e.g. `isTerminalRunStatus({ status })`,
 `registerExtEventRenderer({ name, renderer }, { slotKey })`. A slot-key callback receives `{ data }`.
 `interleaveMessageBlocks({ events, content, rows }, { slotOf })` retains its reconstruction checks.
 The isolated `core/run-events`, `core/ag-ui`, `server/run-finalizer`, `react/embed`,
-`transports/fetch-sse`, `browser/session-store`, `browser/agent-inventory` (last-known agent list as a fail-soft placeholder) and `browser/frontend-session-bridge` subpaths are published. Page control uses the shared frontend bridge and page executor; the retired directive executor and cross-page action queue have been removed.
+`browser/session-store`, `browser/agent-inventory` (last-known agent list as a fail-soft placeholder) and `browser/frontend-session-bridge` subpaths are published. Page control uses the shared frontend bridge and page executor; the retired directive executor and cross-page action queue have been removed.
 `FrontendSessionBridgeArgs` is exported from `react`; hosts pass baseUrl and openStream, optionally request or native fetch.
 The SSE transport takes an injected decoder; browser hosts must supply a browser-safe module.
 
@@ -275,12 +261,12 @@ from core.
 
 ### Chat principals (`@jini-ai/chat/store/runtime`)
 
-`ChatPrincipal` (`AdminChatPrincipal | GuestChatPrincipal`), `ChatStoreFactory`, `hashSessionKey`,
-`chatExpiryFor` and `GUEST_CHAT_TTL_MS` describe whose history a store holds. The host binds a
+`ChatPrincipal` (`AdminChatPrincipal | GuestChatPrincipal`), `ChatStoreFactory` and `hashSessionKey`
+describe whose history a store holds. The host binds a
 principal to `createChatHistoryStore`'s scope (`scopeId` = `workspaceId`, `ownerKind` = `kind`,
 `ownerId` = `userId` or `hashSessionKey({ sessionKey })`), wraps it with `createRunGuardedChatStore`
-and its own run-id policy and ledger, and hands routes only the resulting `ChatStoreFactory`. Guest
-conversations get `chatExpiryFor({ principal })` as their expiry; admin conversations never expire.
+and its own run-id policy and ledger, and hands routes only the resulting `ChatStoreFactory`.
+The host supplies conversation expiry policy; the persisted expiry sweep remains independent.
 
 ### Chat maintenance and lazy run ledger (`@jini-ai/chat/store/runtime`)
 
@@ -350,3 +336,96 @@ or bind `DockCleanupHeader`'s optional `creationActions` prop in their existing 
 The latter retains the shared cleanup controls. The admin dock's existing chat i18n adapter
 translates all four labels in its 21 supported non-English locales. Button styling reuses
 `jini-conv-new`; the ownership marker exposes `jini-conv-item-kind` for host styling.
+
+## Turn readiness and completion
+
+`useChatPane` exposes `readiness: { status, reason, selection }`; `ChatPane` and the hook
+accept `onReadinessChange`. The selection contains the normalized model and reasoning effort.
+Readiness becomes `resolving` during `discoveryPending` or when catalog/default-resolution
+launch fingerprints disagree, and returns to `ready` when the active selection resolves.
+The existing send blocker also gates queue flushes and Send now; transcript Retry uses the same
+readiness gate. Legacy inventories without model metadata retain native runtime defaults.
+Configured API mode retains its existing host-owned configuration check.
+
+A transport can call `handlers.onTerminal?.({ runId, status, events, error? })` as soon as the
+logical turn's outcome is saved, **before awaiting CLI disposal**. Status is `succeeded`, `failed`
+or `canceled`; events are the full saved log. Include the accepted `runId` when `startRun` is
+still pending, so acceptance can release the sending lock too. The receipt releases React and
+vanilla composers and fences late callbacks. A pending Send now can proceed on this authoritative
+receipt while its stop request finishes cleanup. Legacy `onDone` remains supported.
+The durable subscription emits the receipt from the saved terminal row before closing its stream.
+Process cleanup and its deadline remain the host's responsibility.
+
+Retries keep the original `userMessageId` and attachments, with a fresh `attemptId` for each
+explicit Retry. The conversation keeps the original opaque run context in memory. Hosts restoring
+a transcript after reload can inject `resolveRetryContext({ userMessageId }, {})` into the pane or
+conversation hook to resolve currently authorized attachment grants. This port replaces cached
+context, including an undefined result after revocation. Context is never added to persisted
+message rows; the host continues to enforce grant scope and expiry at admission.
+
+
+## Default AG-UI transport
+
+`@ag-ui/core` **1.0.4** is a regular dependency; hosts no longer install or enable an optional
+peer. `createAssistantTransportClient({ ports }).createAssistantTransport({})` dispatches local
+assistant turns through `ports.agUi` by default. Explicit BYOK execution still uses its configured
+provider turn endpoint. Host routes, credentials, cancellation and durable run ownership remain
+injected ports.
+
+Build `ports.agUi` using `createAgUiRunClient` from `@jini-ai/chat/transports/ag-ui`:
+
+```ts
+const agUi = createAgUiRunClient({ ports: {
+  endpoint: hostAgUiUrl,
+  runIdPrefix: hostAgUiRunPrefix,
+  customEventNames: hostCustomEventNames,
+  mintId: hostMintId,
+  fetch: authenticatedFetch,
+} });
+```
+
+Omit `createAgent` to use the built-in fetch agent (POST JSON, same-origin credentials,
+`Accept: text/event-stream`, official event validation). `fetch` defaults to native fetch;
+provide it for authentication headers or custom HTTP policy. An injected `createAgent` takes
+precedence. For durable chats also supply `durableLocalCli` so canonical acceptance, checkpoint
+following and cancellation keep their existing ownership.
+
+`ChatPane` can build the assistant transport from stable host ports:
+
+```tsx
+<ChatPane assistantTransportPorts={ports} assistantTransportOptions={options} />
+```
+
+Here `ports` is `AssistantTransportPorts`, including the `agUi` client above and the existing
+run/BYOK/durable I/O ports; `options` is optional. Keep these objects stable between renders so
+in-flight runs retain their client. `transport={customTransport}` remains an explicit override.
+`useChatPaneTransportHook` injects the pane's transport hook for host composition and testing.
+
+Serve the stream using the framework-neutral helpers implemented in `core/ag-ui`:
+
+1. Parse and bound the request with `resolveAgUiRunInput` from
+   `@jini-ai/chat/server/ag-ui/run-input`; the host authenticates and authorizes it.
+2. Bind an official AG-UI SSE encoder and your response sink using `createAgUiSseWriter` from
+   `@jini-ai/chat/server/ag-ui`. Set the HTTP content type to `writer.contentType`, disable
+   response buffering as appropriate to your host, and forward `write({ chunk })` to the sink.
+3. For text/tool delivery, call `createAgUiTextSegment` with the request's thread/run IDs,
+   host ID generator, custom event names, copy and `writer.writeEvent`. Call `start({})`, then
+   `text({ delta })` / `toolCall(...)` / `custom(...)`, then `finish({ outcome })`. Call
+   `settle({})` on interruption; the host owns disconnects and response lifetime.
+4. For full daemon event projection, use `createAgUiTranslationState`,
+   `translateAgentEventToAgUi` and `closeAgUiRun` from `@jini-ai/chat/core/ag-ui` and write
+   each projected frame through the writer. Emit run boundaries and close open messages before
+   the terminal frame. Use `server/ag-ui/resume` for one-use confirmation resume rights.
+
+Reference host: **Tovu**,
+`apps/website/src/server/runtime/composition/modules/assistant-ag-ui.ts`. Its composition shows
+where HTTP, identity, daemon acceptance and response lifetime belong; those remain outside Jini.
+
+The process-local admission guard in `src/server/turn-dedupe.ts` was extracted from
+Tovu's `visitor-turn-dedupe.ts`. Consumer provenance lives here so the reusable source
+remains neutral; hosts still own validation and scope policy.
+
+For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explicitly selects the
+**deprecated** legacy daemon stream. It remains available so hosts can migrate stream endpoints.
+`getAgUiEnabled: () => false` also preserves the old host switch during that window; the explicit
+`transport` option takes precedence. Remove the legacy option once your AG-UI endpoint is mounted.

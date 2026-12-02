@@ -1,7 +1,7 @@
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { Clock } from "@jini-ai/core/primitives";
 import { ContentTypeLifecycleError, ContentTypeNotFoundError, VersionConflictError } from "./errors.js";
-import { authorizeContentTypeManage } from "./write-service.js";
+import { authorizeContentTypeManage, persistWithRevision } from "./write-service.js";
 import type { AuthorizeFn, ContentTypeRepoPort, OutboxPort } from "./write-service.js";
 import type { Result } from "@jini-ai/core/primitives";
 import type { ActorPrincipalKind, ContentTypeRecord } from "./types.js";
@@ -46,17 +46,10 @@ async function persistLifecycleTransition(
   _optional: Record<string, never> = {},
 ): Promise<void> {
   await deps.repo.transaction({ fn: async () => {
-    await deps.repo.save(updated);
-    await deps.repo.appendRevision({
-      contentTypeKey: input.key,
-      workspaceId: input.workspaceId,
-      op: "field-change",
-      stateJson: updated,
-      actorId: input.actorId,
-      principalKind: input.principalKind ?? null,
-      delegatedByWorkspaceId: null,
-      delegatedById: null,
-      recordedAt,
+    await persistWithRevision({
+      deps: { repo: deps.repo },
+      input: { workspaceId: input.workspaceId, key: input.key, actorId: input.actorId, ...(input.principalKind !== undefined ? { principalKind: input.principalKind } : {}) },
+      op: "field-change", row: updated, recordedAt,
     });
   } });
 }
@@ -73,7 +66,36 @@ async function resolveActiveOrDeprecated(
   return { ok: true, value: current };
 }
 
-export interface DeprecateContentTypeRequired {
+/** Reversible transitions share checks; terminal-state refusal precedes version refusal. */
+async function transitionReversible(required: ReactivateContentTypeRequired & {
+  action: "deprecate" | "reactivate"; status: "deprecated" | "active";
+}): Promise<Result<{ contentType: ContentTypeRecord }, Error>> {
+  const { deps, input, action, status } = required;
+
+  const authError = await authorizeContentTypeManage({ deps, input, action: `${action} content type '${input.key}'` });
+  if (authError) return { ok: false, error: authError };
+
+  const resolved = await resolveActiveOrDeprecated(deps.repo, input.workspaceId, input.key);
+  if (!resolved.ok) return resolved;
+  const current = resolved.value;
+
+  if (current.status === "tombstone") {
+    // See docs/decisions/DR-002-content-lifecycle-and-cleanup.md for the invariant behind this refusal; keep external identifiers out of caller-facing messages.
+    return { ok: false, error: new ContentTypeLifecycleError({ message: `content type '${input.key}' is tombstoned; no transition out of tombstone is allowed` }) };
+  }
+  if (input.expectedVersion !== current.version) {
+    return { ok: false, error: new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${current.version}` }) };
+  }
+
+  const now = kernelNowIso({ clock: deps.clock });
+  const updated: ContentTypeRecord = { ...current, status, version: current.version + 1 };
+
+  await persistLifecycleTransition({ deps, input, updated, recordedAt: now });
+
+  return { ok: true, value: { contentType: updated } };
+}
+
+interface DeprecateContentTypeRequired {
   deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn; outbox: OutboxPort };
   input: LifecycleTransitionInput;
 }
@@ -91,33 +113,15 @@ export async function deprecateContentType(
   required: DeprecateContentTypeRequired
 ): Promise<Result<{ contentType: ContentTypeRecord }, Error>> {
   const { deps, input } = required;
-
-  const authError = await authorizeContentTypeManage({ deps, input, action: `deprecate content type '${input.key}'` });
-  if (authError) return { ok: false, error: authError };
-
-  const resolved = await resolveActiveOrDeprecated(deps.repo, input.workspaceId, input.key);
-  if (!resolved.ok) return resolved;
-  const current = resolved.value;
-
-  if (current.status === "tombstone") {
-    // See docs/decisions/DR-002-content-lifecycle-and-cleanup.md for the invariant behind this refusal; keep external identifiers out of caller-facing messages.
-    return { ok: false, error: new ContentTypeLifecycleError({ message: `content type '${input.key}' is tombstoned; no transition out of tombstone is allowed` }) };
-  }
-  if (input.expectedVersion !== current.version) {
-    return { ok: false, error: new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${current.version}` }) };
-  }
-
-  const now = kernelNowIso({ clock: deps.clock });
-  const updated: ContentTypeRecord = { ...current, status: "deprecated", version: current.version + 1 };
-
-  await persistLifecycleTransition({ deps, input, updated, recordedAt: now });
+  const result = await transitionReversible({ ...required, action: "deprecate", status: "deprecated" });
+  if (!result.ok) return result;
 
   await deps.outbox.enqueue({ name: "content_type.deprecated", payload: { workspaceId: input.workspaceId, key: input.key } });
 
-  return { ok: true, value: { contentType: updated } };
+  return result;
 }
 
-export interface ReactivateContentTypeRequired {
+interface ReactivateContentTypeRequired {
   deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn };
   input: LifecycleTransitionInput;
 }
@@ -133,29 +137,7 @@ export interface ReactivateContentTypeRequired {
 export async function reactivateContentType(
   required: ReactivateContentTypeRequired
 ): Promise<Result<{ contentType: ContentTypeRecord }, Error>> {
-  const { deps, input } = required;
-
-  const authError = await authorizeContentTypeManage({ deps, input, action: `reactivate content type '${input.key}'` });
-  if (authError) return { ok: false, error: authError };
-
-  const resolved = await resolveActiveOrDeprecated(deps.repo, input.workspaceId, input.key);
-  if (!resolved.ok) return resolved;
-  const current = resolved.value;
-
-  if (current.status === "tombstone") {
-    // See docs/decisions/DR-002-content-lifecycle-and-cleanup.md for the invariant behind this refusal; keep external identifiers out of caller-facing messages.
-    return { ok: false, error: new ContentTypeLifecycleError({ message: `content type '${input.key}' is tombstoned; no transition out of tombstone is allowed` }) };
-  }
-  if (input.expectedVersion !== current.version) {
-    return { ok: false, error: new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${current.version}` }) };
-  }
-
-  const now = kernelNowIso({ clock: deps.clock });
-  const updated: ContentTypeRecord = { ...current, status: "active", version: current.version + 1 };
-
-  await persistLifecycleTransition({ deps, input, updated, recordedAt: now });
-
-  return { ok: true, value: { contentType: updated } };
+  return transitionReversible({ ...required, action: "reactivate", status: "active" });
 }
 
 /** The one index-provisioner method the tombstone transition needs — a narrower port than `write-service.ts`'s registration-time `IndexProvisionerPort`. */
@@ -163,7 +145,7 @@ export interface TeardownIndexProvisionerPort {
   tearDownAllIndexesForContentType(input: { workspaceId: string; contentTypeKey: string }): Promise<void>;
 }
 
-export interface TombstoneContentTypeRequired {
+interface TombstoneContentTypeRequired {
   deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn; outbox: OutboxPort; indexProvisioner: TeardownIndexProvisionerPort };
   input: LifecycleTransitionInput;
 }

@@ -3,7 +3,7 @@
  * `runCopy`'s COPY text encoding and batching, against a scripted in-memory Postgres target.
  */
 import { expect, it } from "vitest";
-import { inspectTarget, runCopy, siteSchemaName, type PostgresTargetPort, type TargetResult, type TransferNaming, type TransferSource, type TransferTable } from "../../transfer/index.js";
+import { inspectTarget, runCopy, type PostgresTargetPort, type TargetResult, type TransferNaming, type TransferSource, type TransferTable } from "../../transfer/index.js";
 
 const naming: TransferNaming = { defaultSchema: "app", schemaPrefix: "app_", markerTable: "_app_copy", unvalidatedTable: "pg_temp._app_unvalidated" };
 const ok = (value: string[][]): TargetResult<string[][]> => ({ ok: true, value });
@@ -56,7 +56,7 @@ it("never claims a marker that is mixed, empty, unreadable, unnamed or missing a
     markers: { mixed: ok([["site", "2026-01-01", "t"]]), empty: ok([]), broken: { ok: false, error: "undefined column" }, partial: ok([["site"]]) },
     existing: ok([["app"]]),
   });
-  expect(result).toEqual({ ok: true, serverVersionNum: 160000, canCreateSchema: true, schemaState: "absent", schema: siteSchemaName({ site: "site", naming }), lastCopy: null });
+  expect(result).toEqual({ ok: true, serverVersionNum: 160000, canCreateSchema: true, schemaState: "absent", schema: "app_site", lastCopy: null });
 });
 
 it("reports every candidate schema taken as foreign, with no schema", async () => {

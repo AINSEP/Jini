@@ -1,4 +1,4 @@
-import { ForbiddenError } from "@jini-ai/core/tool-permissions";
+import { ForbiddenError, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { JsonObject, UUID } from "@jini-ai/core/primitives";
 import type {
@@ -158,17 +158,12 @@ async function authorizeCommand(
     );
   }
   if (!deps.authorize || !command.permission) return;
-  const authResult = await deps.authorize({
+  await requireToolPermission({
+    authorize: (request, scope) => deps.authorize!({ ...request, ...scope }),
     principalId: command.actor.id,
     permission: command.permission,
     workspaceId: command.workspaceId,
-    entityType: mutation.entityType,
-    entityId: mutation.entityId,
-  });
-  if (!authResult.allowed) {
-    throw new ForbiddenError({ message: `principal '${command.actor.id}' is not authorized for '${command.permission}' (${authResult.reason})`, permission: command.permission, reason: authResult.reason }
-    );
-  }
+  }, { entityType: mutation.entityType, entityId: mutation.entityId });
 }
 
 /**

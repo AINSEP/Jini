@@ -42,7 +42,7 @@ export function buildPostHandlers({ routeDeps, listPostToolPosts, createPostTool
         const status = optionalPostStatus(input);
         const limit = optionalNumber({ input: input, key: "limit" });
 
-        const { hits } = await searchAdminPosts({
+        return searchAdminPosts({
           deps: { search: routeDeps.postSearch },
           input: {
             workspaceId: routeDeps.workspaceId,
@@ -52,11 +52,6 @@ export function buildPostHandlers({ routeDeps, listPostToolPosts, createPostTool
             ...(limit !== undefined ? { limit } : {}),
           },
         });
-
-        // `hits` is already the model-facing shape (`PostSearchHit`), so unlike every other handler
-        // here there is no `toPostToolView` projection to apply — and deliberately no `bodyJson` to
-        // drop, because the search layer never loads one. See `search.ts`'s `PostSearchHit` doc.
-        return { hits };
       } });
     },
 

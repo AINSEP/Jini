@@ -14,6 +14,7 @@ import {
 } from "../../../forms/index.js";
 import { toAdminFormDefinitionResponse, type AdminFormDefinitionDto } from "../../http/forms.js";
 import { authorizeForms, formsActorId, FORMS_MANAGE, routeParam, type FormsRoutePrincipal } from "./shared.js";
+import { buildFormPatch } from "./patch.js";
 import { rejectFormsWriteError } from "./write-error.js";
 
 const VALID_STATUSES: readonly FormDefinitionStatus[] = ["active", "disabled"];
@@ -47,16 +48,6 @@ export interface FormsUpdateRouteDeps {
 /** The `:formId` param plus the untyped PUT body. */
 export interface FormsUpdateInput { formId: string; body: Record<string, unknown> }
 
-/** Picks the recognized field-patch keys out of the PUT body; an empty result means "no field patch". */
-function buildFormPatch({ body }: { body: Record<string, unknown> }, _optional = {}): FormsUpdatePatch {
-  const patch: FormsUpdatePatch = {};
-  if (typeof body.name === "string") patch.name = body.name;
-  if (Array.isArray(body.fields)) patch.fields = body.fields as FieldDescriptor[];
-  if (body.notify !== undefined) patch.notify = body.notify as NotifyConfig;
-  if (body.provider !== undefined) patch.provider = body.provider as FormAuthoring["provider"];
-  return patch;
-}
-
 /**
  * Applies the PATCH body's field patch and/or status change (each optional, either or both may
  * apply), then falls back to a plain read when neither ran — a request with no recognized fields is
@@ -65,10 +56,9 @@ function buildFormPatch({ body }: { body: Record<string, unknown> }, _optional =
  * @throws {FormDefinitionNotFoundError} if neither write ran and the form id doesn't exist either.
  * @complexity O(1) — at most two writes and one read.
  */
-async function resolveFormUpdateResult({ deps, target, body, expectedVersion }: { deps: FormsUpdateRouteDeps; target: FormsUpdateWriteTarget; body: Record<string, unknown>; expectedVersion: number | undefined }, _optional = {}): Promise<FormDefinitionRecord> {
-  const patch = buildFormPatch({ body });
+async function resolveFormUpdateResult({ deps, target, body, patch, hasPatch, expectedVersion }: { deps: FormsUpdateRouteDeps; target: FormsUpdateWriteTarget; body: Record<string, unknown>; patch: FormsUpdatePatch; hasPatch: boolean; expectedVersion: number | undefined }, _optional = {}): Promise<FormDefinitionRecord> {
   let definition: FormDefinitionRecord | undefined;
-  if (Object.keys(patch).length > 0) {
+  if (hasPatch) {
     ({ definition } = expectedVersion === undefined
       ? await deps.updateFormDefinition({ input: { ...target, patch } })
       : await deps.updateFormDefinition({ input: { ...target, patch } }, { expectedVersion }));
@@ -110,11 +100,13 @@ export const formsUpdateRoute = defineJsonRoute<FormsUpdateInput, { data: AdminF
       if (expectedVersion !== undefined && Object.prototype.hasOwnProperty.call(body, "status")) {
         rejectRoute({ status: 400, error: deps.versionedUpdateMessages.mixedStatus, code: "VALIDATION_ERROR" });
       }
-      if (expectedVersion !== undefined && Object.keys(buildFormPatch({ body })).length === 0) {
+      const patch = buildFormPatch({ body });
+      const hasPatch = Object.keys(patch).length > 0;
+      if (expectedVersion !== undefined && !hasPatch) {
         rejectRoute({ status: 400, error: deps.versionedUpdateMessages.missingDefinition, code: "VALIDATION_ERROR" });
       }
       const target = { workspaceId: deps.workspaceId, actor: { id: actorId, kind: "user" as const }, formId };
-      const definition = await resolveFormUpdateResult({ deps, target, body, expectedVersion });
+      const definition = await resolveFormUpdateResult({ deps, target, body, patch, hasPatch, expectedVersion });
       return ok({ value: toAdminFormDefinitionResponse({ definition }) });
     } catch (err) {
       if (err instanceof RecordVersionConflictError && expectedVersion !== undefined) {

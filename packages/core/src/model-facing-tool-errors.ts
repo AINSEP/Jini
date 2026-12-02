@@ -142,18 +142,9 @@ export function withModelFacingErrors(
   required: { handlers: Readonly<Record<string, ToolHandler>>; rules: readonly ModelFacingErrorRule[] }
 ): Record<string, ToolHandler> {
   const { handlers, rules } = required;
-  return Object.fromEntries(
-    Object.entries(handlers).map(([toolId, handler]) => [
-      toolId,
-      async (ctx: Parameters<ToolHandler>[0], optional: Parameters<ToolHandler>[1] = {}) => {
-        try {
-          return await handler(ctx, optional);
-        } catch (err) {
-          throw reclassifyToolError({ err, rules });
-        }
-      },
-    ])
-  );
+  return Object.fromEntries(Object.entries(handlers).map(([toolId, handler]) => [
+    toolId, wrapModelFacingHandler({ handler, rules }),
+  ]));
 }
 
 // Registration-array builders need the same blanket coverage as handler maps. Preserve descriptor,
@@ -182,14 +173,16 @@ export function withModelFacingRegistrationErrors(
   const { registrations, rules } = required;
   return registrations.map((registration) => ({
     ...registration,
-    handler: (async (ctx: Parameters<ToolHandler>[0], optional: Parameters<ToolHandler>[1] = {}) => {
-      try {
-        return await registration.handler(ctx, optional);
-      } catch (err) {
-        throw reclassifyToolError({ err, rules });
-      }
-    }) as ToolHandler,
+    // Read the handler at call time and preserve its registration receiver.
+    handler: wrapModelFacingHandler({ handler: (ctx, optional) => registration.handler(ctx, optional), rules }),
   }));
+}
+
+function wrapModelFacingHandler({ handler, rules }: { handler: ToolHandler; rules: readonly ModelFacingErrorRule[] }): ToolHandler {
+  return async (ctx, optional = {}) => {
+    try { return await handler(ctx, optional); }
+    catch (err) { throw reclassifyToolError({ err, rules }); }
+  };
 }
 
 // Returned failure objects bypass transport throw-redaction, so they require the same explicit
@@ -264,9 +257,6 @@ const LOGGABLE_CODES: ReadonlySet<string> = new Set<string>([
   "SQLITE_BUSY", "SQLITE_CANTOPEN", "SQLITE_CONSTRAINT", "SQLITE_CONSTRAINT_UNIQUE", "SQLITE_CORRUPT",
   "SQLITE_FULL", "SQLITE_IOERR", "SQLITE_LOCKED", "SQLITE_READONLY",
 ]);
-
-/** The built-in approved codes `describeErrorForLog` may print. Never written after load. */
-export const LOGGABLE_ERROR_CODES: ReadonlySet<string> = LOGGABLE_CODES;
 
 type ErrorClass = abstract new (...args: never[]) => Error;
 
@@ -380,12 +370,7 @@ function describeValueForLog({ value, vocabulary }: { readonly value: unknown; r
  * @complexity O(registered classes).
  */
 export function describeErrorParts(required: { err: unknown }, _optional: Record<string, never> = {}): ErrorLogParts {
-  return partsFor({ err: required.err, vocabulary: BUILT_IN_VOCABULARY });
-}
-
-function partsFor({ err, vocabulary }: { readonly err: unknown; readonly vocabulary: ErrorVocabulary }): ErrorLogParts {
-  const { label, code } = readErrorParts({ value: err, vocabulary });
-  return code === undefined ? { label } : { label, code };
+  return readErrorParts({ value: required.err, vocabulary: BUILT_IN_VOCABULARY });
 }
 
 /**
@@ -435,7 +420,7 @@ export function createErrorDescriber(required: ErrorDescriberVocabulary, _option
   if (classes.some(entry => !CLASS_LABEL.test(entry.label))) throw new TypeError("createErrorDescriber: a class label must be an identifier.");
   const vocabulary: ErrorVocabulary = { codes: new Set([...LOGGABLE_CODES, ...codes]), classes: [...classes] };
   return {
-    describeErrorParts: (args, _optional = {}) => partsFor({ err: args.err, vocabulary }),
+    describeErrorParts: (args, _optional = {}) => readErrorParts({ value: args.err, vocabulary }),
     describeErrorForLog: (args, _optional = {}) => lineFor({ err: args.err, vocabulary }),
   };
 }

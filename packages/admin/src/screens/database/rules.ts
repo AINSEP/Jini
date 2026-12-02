@@ -31,7 +31,6 @@ const TIMELINE_ROOT: QueryKey = ["database", "timeline"];
 
 export const KEYS = {
   schemaState: ["database", "schema-state"] as QueryKey,
-  restorePoints: ["database", "restore-points"] as QueryKey,
   /** Prefix of every `timeline(filters)` key below — Jini invalidation matches by prefix
    *  (`@jini-ai/ui/fetch-query`'s `QueryKey` doc), so invalidating this one key refreshes whichever
    *  filter set the Timeline currently has cached. Must stay a prefix of `timeline(filters)`'s
@@ -56,10 +55,9 @@ export const KEYS = {
  *  no agent tool can execute; the timeline is a pure read of the same ledger a restore-point create
  *  also writes to, but re-querying it on every unrelated assistant run for a filtered, paginated
  *  view a human is actively scrolling is a worse trade than leaving it on its existing reload). */
-
 /** How loudly the Database screen's drift warning presents itself. Maps onto the two `.notice`
  *  variants `styles.css` already ships (`.notice.error` / `.notice.warning`) — no new CSS. */
-export type SchemaStateWarningTone = "error" | "warning";
+type SchemaStateWarningTone = "error" | "warning";
 
 /**
  * One drift warning, as untranslated English copy. `title`/`body` are the raw dictionary KEYS

@@ -49,7 +49,7 @@ const FORBIDDEN_TOP_LEVEL_DIRS = ['foundry', 'examples', 'AI-Dev-Shop'];
 
 /** Approved db entry points only: private implementation paths remain forbidden by R2. */
 const DB_PUBLIC_IMPORTS = new Set([
-  '@jini-ai/db/core', '@jini-ai/db/sqlite', '@jini-ai/db/pglite', '@jini-ai/db/postgres',
+  '@jini-ai/db/core', '@jini-ai/db/sqlite', '@jini-ai/db/pglite',
   '@jini-ai/db/kernel', '@jini-ai/db/kernel/sqlite', '@jini-ai/db/kernel/pglite',
   '@jini-ai/db/kernel/postgres', '@jini-ai/db/migrate', '@jini-ai/db/package.json',
 ]);
@@ -60,10 +60,11 @@ const STORAGE_PUBLIC_IMPORTS = new Set([
   '@jini-ai/chat/store/pglite', '@jini-ai/chat/store/postgres',
   '@jini-ai/chat/store/legacy', '@jini-ai/chat/store/legacy/sqlite',
   '@jini-ai/daemon/store/event-log/sqlite', '@jini-ai/daemon/store/agent-sessions',
+  '@jini-ai/daemon/store/agent-sessions/kernel',
   '@jini-ai/daemon/store/agent-sessions/sqlite', '@jini-ai/daemon/store/agent-sessions/pglite',
   '@jini-ai/daemon/store/agent-sessions/postgres',
   '@jini-ai/registry/tool-catalog', '@jini-ai/registry/tool-catalog/sqlite',
-  '@jini-ai/server/storage', '@jini-ai/server/storage/legacy/sqlite',
+  '@jini-ai/server/storage',
   '@jini-ai/server/store/projects/sqlite',
 ]);
 
@@ -132,9 +133,7 @@ const EXACT_PUBLIC_IMPORTS = new Set([
   // barrel, regardless of which export is actually used. `vite build` (this repo's real prod
   // bundler) succeeds and tree-shakes the barrel import down to just fetch-with-timeout.js
   // (5.92kB, zero node:* code) — but "works after tree-shaking in prod" does not help a dev
-  // server that never bundles. The five real browser consumers (packages/chat's
-  // frontend-session-bridge.ts and create-daemon-attachment-uploader.ts, packages/ui's
-  // memory/dependencies.ts, ExportDiagnosticsButton.tsx, useBrandFonts.ts) all need the dev
+  // server that never bundles. Browser consumers in chat and memory need the dev
   // server to work, so they originally imported this subpath; they now inject browser fetch. Gated
   // to this exact literal — no other @jini-ai/platform subpath is exempted by this branch.
   '@jini-ai/platform/fetch-with-timeout',

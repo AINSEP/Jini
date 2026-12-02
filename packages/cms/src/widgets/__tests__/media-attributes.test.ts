@@ -24,6 +24,9 @@ test("class contributions keep asset, marker, then extra order", () => {
   assert.equal(foldHtmlAttributesClass({ classAttr, extraClass: "extra & bold" }), ' class="rounded &amp; wide hero &amp; framed extra &amp; bold"');
   assert.equal(foldHtmlAttributesClass({ classAttr: "", extraClass: "extra" }), ' class="extra"');
   assert.equal(foldHtmlAttributesClass({ classAttr, extraClass: undefined }), classAttr);
+  assert.equal(mergeMediaClassAttr({ assetClass: "rounded & wide", markerAttributes: [{ name: "class", value: "hero &amp; framed" }], extraClass: "extra & bold" }), ' class="rounded &amp; wide hero &amp; framed extra &amp; bold"');
+  assert.equal(mergeMediaClassAttr({ assetClass: null, markerAttributes: [], extraClass: "extra" }), ' class="extra"');
+  assert.equal(mergeMediaClassAttr({ assetClass: "rounded & wide", markerAttributes: [{ name: "class", value: "hero &amp; framed" }], extraClass: undefined }), classAttr);
 });
 
 test("marker extras win in place and new extras append in authored order with fixed names filtered", () => {

@@ -52,10 +52,8 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
 - **Agent executor** — `createAgentExecutor`, `AgentExecutorError` — wires
   `@jini-ai/agent-runtime`'s registry/launch/stream-parsers into a real `node:child_process` spawn
   that drives `RunLifecycle.emit()`/`finish()`.
-- **Delegated & remote tool bridges** — `createDelegatedToolBridge` (an agent's own protocol
-  asking Jini to run a registered tool on its behalf, through `ToolExecutor`) and
-  `createRemoteToolEventRecorder` (lets a tool that executed in a different process still record
-  its `tool_use`/`tool_result` events into a run's log).
+- **Delegated tool bridge** — `createDelegatedToolBridge` lets an agent's protocol ask Jini to run
+  a registered tool on its behalf, through `ToolExecutor`.
 - **Frontend capability routing** — `createFrontendSessionRegistry` (addresses a run's attached
   browser surface) and `createFrontendCapabilityRegistrations` (projects a frontend capability
   manifest into `ToolRegistry` registrations — the only door into it).
@@ -110,53 +108,66 @@ types its bindings without importing daemon). Each has a DI fake under `src/port
 Node-only.
 ESM only — ships `"type": "module"` with no CommonJS `require` build.
 
+## Assistant host tool visibility
+
+`createAssistantHost` from `@jini-ai/daemon/host` accepts optional
+`tools.catalogFor({ runId, principal, scope, registry }, optionalArgs)`. The exported
+`RunToolCatalogFor<Scope>` port returns a `ToolCatalogQuery` or a promise for one. It runs once
+during run preparation, before agent dispatch, using the host's trusted run identity and captured
+scope. Its registry contains immutable local descriptors plus any descriptors supplied by
+`tools.prepareRun`.
+
+When supplied, `catalogFor` replaces `tools.catalog` for that run. Return `null` from `describe`
+to omit a tool: search, describe, MCP concrete publication, and the run's execution view all
+respect the omission. A returned catalog cannot add tools outside the captured registry. Guidance
+entries are exposed only when all their targets are visible. A rejected catalog preparation fails
+the turn closed and releases prepared tools; it never falls back to the default catalog.
+
+Without `catalogFor`, the existing `tools.catalog` enrichment behavior remains, including
+descriptor fallback for prepared remote tools. Visibility is captured for the lifetime of the run;
+ongoing authorization remains the owning executor's responsibility. Discovering a tool never
+grants permission to execute it. The bridge resolves both discovery routes from the live run
+bearer and releases the shared view when the run ends or the host closes.
+
+`tools.reviewFederatedApproval({ runId, principal, scope, tool }, optionalArgs)` optionally
+classifies each remote descriptor from `prepareRun`, before `catalogFor` sees it. The exported
+`ReviewFederatedToolApproval<Scope>` port returns the existing `ToolApprovalMetadata['class']`
+union (or a promise): `edit` for a generic external write, or a specific class such as `delete`,
+`publish`, `restore-over-existing`, `replace-secret`, or `escalation`. Classification tables and
+review decisions belong to the host; Jini does not infer them from remote hints or descriptions.
+
+With this port supplied, Jini replaces remote approval metadata with the reviewed class and
+`confirmation: 'policy'` in the immutable run descriptor. Search and describe preserve that same
+class, including ranked and fallback search results. Undefined leaves the tool unclassified and
+refuses its calls before forwarding, even if it claims to be read-only. An invalid class or a
+rejected review fails preparation closed and releases the prepared tools. A reviewed write also
+vetoes the remote descriptor's read-only marker. Local registrations retain their own policies.
+
+Omitting the port preserves existing hosts. Positive review is classification, not authorization
+or a human decision: the owning executor still applies permissions and its input-sensitive
+approval policy. Review is captured for this run; changed policy requires a new run or revocation
+by the owning executor. This uses the existing run view and catalog, with no second registry.
+
+The same host accepts optional `componentCatalog: ComponentCatalogQuery` (also exported from
+`@jini-ai/daemon/host`). Supply a query over the manifests the renderer actually mounts, with
+`propsSchema` already converted to JSON Schema. The bridge mounts the existing
+`/api/components/search` and `/api/components/:id` routes behind its live-run bearer and
+same-origin guards. Search returns manifest summaries; describe preserves the injected full
+schema. Catalog errors use the route reporter without falling back to another catalog.
+
+Without `componentCatalog`, neither component route is mounted and the host sets
+`mcpJsonInjection.componentCatalog` to `false`. The existing launch-entry builder carries this
+as `JINI_COMPONENT_CATALOG=0`, so the MCP child omits `search_components` and
+`describe_component`. With a catalog the flag is `1`. Generic executor hosts may also set the
+optional injection flag themselves; HTTP preparation receives it alongside the existing startup
+metadata and should pass it to `assembleRunToolHost`. Omitting the flag on those older hosts
+preserves their existing MCP surface. Tool discovery and execution still use the run tool view.
+
 ## Provenance
 
 See the archived provenance ledger for per-file provenance and scope decisions. Apache-2.0.
 
 ## Storage concern subpaths
-
-`./host/store/sqlite` exports `createSqliteConversationStore`, an implementation of the host's
-existing `ConversationStorePort<Message>` over an injected SQLite kernel. It stores complete message
-JSON (including resume/event fields and host extensions), preserves message order on upsert, and
-keeps the latest 1,000 tool-gap audit entries by append order. Audit revisions move to the end;
-listing returns newest first with the JSON adapter's default 100 and bounds of 1–200. Removing a
-conversation retains its audit history. No SQLite driver is imported, opened, configured or closed.
-
-The host must run `SQLITE_CONVERSATION_MIGRATIONS` through the TS runner using
-`SQLITE_CONVERSATION_LEDGER_TABLE` before constructing the adapter. Opening verifies that history
-and the required columns without performing DDL. The exported `SqliteConversationDatabase` type is
-the table subset; hosts may extend it with their own tables.
-
-```ts
-import { runMigrations } from '@jini-ai/db/migrate';
-import {
-  createSqliteConversationStore, SQLITE_CONVERSATION_MIGRATIONS, SQLITE_CONVERSATION_LEDGER_TABLE,
-} from '@jini-ai/daemon/host/store/sqlite';
-
-// kernel, now, newId and readSnapshot are host-owned bindings; the host opens the chosen file.
-await runMigrations(kernel, SQLITE_CONVERSATION_MIGRATIONS, {
-  ledgerTable: SQLITE_CONVERSATION_LEDGER_TABLE, historyCheck: 'ordered-prefix',
-});
-const conversations = await createSqliteConversationStore<ChatMessage>({ kernel, now, newId });
-await conversations.importLegacySnapshot({ sourceId: 'daemon-json-v1', readSnapshot });
-```
-
-`readSnapshot({})` returns the durable JSON `JsonFileRead` contract and must only read the source.
-Stop legacy writers before import and expose the SQL store only after import succeeds. Import owns
-one kernel transaction, so call it outside host transactions. It accepts the existing
-`{ conversations: [{ id, title, createdAt, updatedAt, messages }], toolGaps? }` snapshot. It validates
-the entire snapshot and rejects malformed rows, duplicate conversation/message IDs, and overlapping
-conversation IDs rather than replacing history. Tool gaps use the existing decoder, including the
-default type on older entries, and the same upsert/retention policy as live writes.
-
-The successful import receipt commits with all rows, keyed by the stable `sourceId`. Subsequent
-calls return `already-imported` without reading the source, even after conversations are deleted.
-An empty valid snapshot also records a receipt. `missing` returns without a receipt, allowing a
-later attempt; unreadable sources and read/SQL failures abort without a receipt. Keep the source
-identifier unchanged across boots and file archival. Result counts describe snapshot rows, including
-audit revisions before deduplication/retention. The adapter never writes or deletes source bytes.
-The host owns source archival, failed-boot cleanup, shutdown, and database file routing.
 
 The root remains driver-free. `./store/event-log/sqlite` exports the unchanged cursor/dedupe/replay
 adapter. `createSqliteEventLog({ db, clock }, { maxEntriesPerRun })` borrows the host handle, ensures
@@ -264,3 +275,122 @@ See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/daemon/API.md) fo
 ## Wiring (tool-access-lowering)
 
 - `stopRunsForToolAccessChange` takes the host's `revoke`/`cancel`/`waitForCleanup`/`notice` ports; a host that cannot confirm the affected answers stopped throws `ToolAccessLoweringError` (from `@jini-ai/core/tool-access-change`) so its routes map it to `TOOL_ACCESS_STOP_FAILED`.
+
+### Simplified host attempt audit
+
+`createAssistantHost` from `@jini-ai/daemon/host` accepts optional
+`tools.attemptAudit: HostToolAttemptAudit`. Supply a durable `sink` implementing
+`ToolAttemptAuditSink` (also available from
+`@jini-ai/core/contracts/site/daemon-tool-audit`), `now(): string`,
+`newAttemptId(): string`, `readErrorId({ result })` and `onSinkError(error)`.
+Return `undefined` from `readErrorId` when no diagnostic ID is attached.
+The host supplies `identity.auditWorkspaceId`; run IDs and principal IDs come from
+its existing run tool views and authenticated bridge, never request identity headers.
+
+The binding uses the shared `@jini-ai/daemon/tool-audit` wrappers over the final
+scoped catalog and executor. It records search results, describe hits/misses, and
+requested/settled local and prepared remote execution attempts, including policy
+refusals. Snapshot construction does not create discovery rows. Input details
+retain keys/array sizes; search details retain query length and result IDs.
+Raw input values, queries, output and error messages are omitted. Tool IDs,
+input key names and host-provided error IDs must themselves be safe to persist.
+
+Sink failures go to the injected reporter and do not change discovery, authorization
+or execution results. This is diagnostic history, not an external effect receipt.
+Catalog writes use the shared synchronous catalog wrapper's asynchronous append;
+the host owns draining its sink before closing storage. Requests rejected before
+catalog/executor invocation (such as invalid credentials, malformed requests or
+unknown tools rejected by the HTTP route) remain transport diagnostics. Existing
+conversation tool-gap persistence remains independent. Omit the port to preserve
+existing behavior and storage requirements.
+
+### Engine capability queries
+
+`@jini-ai/daemon/host` exports `describeEngineCapabilities` and the
+`EngineCapabilities`, `EngineToolCapability`, and `EngineCapabilityToolIds` types.
+Every assistant host also exposes `host.capabilities({ agentId }, { runId? })`.
+The definition supplies native image delivery and the existing MCP delivery strategy.
+Missing image declarations remain `unknown`; no model-name inference is applied.
+
+Classify the host's existing feature entry points with
+`tools.capabilityToolIds: { attachments?, dataCards?, externalWebTools? }`.
+Each value is a list of alternative tool IDs that supply that feature. A live-run query
+intersects these IDs with the same authoritative run view used by search, describe,
+publication, and execution. Hidden tools are never reported as available. Metadata
+does not grant authority or replace execution policy/approval checks.
+
+```ts
+const engine = host.capabilities({ agentId: selectedEngine });
+// Show image delivery and any personal MCP setup requirement before sending.
+const scoped = host.capabilities({ agentId: selectedEngine }, { runId });
+// Scoped host features now have available/unavailable states and visible tool IDs.
+```
+
+Without a run, declared host features remain `unknown` until scope preparation.
+An explicit empty feature list means `unavailable`; omitting a classification means
+`unknown`. Unknown engines, missing/retired runs, engine/run mismatches, and closed
+hosts return `null`. Metadata describes delivery/discovery support, not a CLI
+connection-health receipt. For a host that already owns a scoped descriptor snapshot,
+the pure `describeEngineCapabilities({ def }, { toolIds, visibleToolIds })` helper
+provides the same projection without creating a run or another catalog.
+
+### Opt-in pending review contribution
+
+`buildReviewQueueTools` from `@jini-ai/daemon/host` adds a read-only list tool only
+when `enabled: true`. Supply a host-selected tool ID, current authorization and a
+read-only provider scoped by `{ principal, run, signal }`. The provider returns
+pending items with a source link and explicit nullable owner/date; the result adds
+`state: 'pending'`. Register with `tools.build` and let the existing `catalogFor`
+hide it outside the selected review scope. Calls use the usual ToolExecutor,
+run cancellation and attempt audit. The contribution cannot approve or create tasks.
+Authorization is rechecked after the provider returns, before disclosure.
+
+## Conversation references and one-chat grants
+
+`@jini-ai/daemon/conversation-references` supplies framework-neutral references to existing
+Library files (`library-file`), source notes (`source-note`) and generated drafts
+(`generated-draft`). Each reference has an opaque host ID and a revision. A saved
+`ReferenceCitation` contains that reference plus its `grantId`; a review card resolves it through
+`references.resolve({ scope, citation })` using the viewer's authenticated conversation scope.
+Render the returned `source` only for `status: 'resolved'`. `unavailable` covers missing, revoked,
+foreign, deleted and revision-changed references without returning source metadata or content.
+
+Construct `createConversationReferences` with a `ReferenceGrantStore`, `verifySelection`, `read`,
+`mintId` and `now`. All host hooks are injected. The host's picker calls
+`issue({ scope: { principalId, conversationId }, selectionId })` only after user selection;
+`verifySelection` must verify the selection receipt against that exact owner/chat and current
+source access. Notes created by the current chat also require a verified selection. Creating a
+note, knowing its ID, or holding another chat's citation does not grant access.
+
+Register the read tools through the existing host composition, with `Scope = ReferenceScope`
+(or adapt the host's richer scope to these two fields):
+
+```ts
+import { buildConversationReferenceTools } from '@jini-ai/daemon/conversation-references';
+
+// Inside createAssistantHost's tools configuration:
+build: ({ scopeOf }) => [
+  ...buildConversationReferenceTools({ references, scopeOfRun: scopeOf }),
+  ...otherLocalTools,
+],
+```
+
+Admit `chat_references_list` and `chat_reference_resolve` through the host's existing
+`tools.catalogFor` policy. The normal run view, ToolExecutor, delegated tool bridge and per-engine
+MCP delivery remain the only discovery/execution path. Tool input contains neither principal nor
+conversation claims. Grant issuance and revocation are host APIs and are never model tools.
+
+Use `revoke({ scope, grantId })` for Stop sharing; it removes the grant from subsequent listings
+and resolution, including already prepared run views. Resolution checks the grant again after an
+asynchronous source read. The host reader must recheck source access/revision and return bounded
+text plus safe, authenticated display links. Keep file bytes and CLI directory permissions on the
+existing attachment delivery path: copying content into a model or granting filesystem access
+cannot be undone by revoking a reference.
+
+Grants survive turns because they belong to a conversation, not a run. For persistence across
+host restarts, inject a durable `ReferenceGrantStore`. The included
+`createInMemoryReferenceGrantStore({})` is a reference adapter, not durable storage. Durable
+adapters must preserve unique immutable grant IDs and revoked tombstones, and atomically scope
+reads/revocation by both principal and conversation. A changed revision requires a new user
+selection and grant. Host UI/routes, authenticated Library readers, storage adapters and review
+card rendering remain host wiring.

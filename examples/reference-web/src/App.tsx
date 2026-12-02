@@ -168,7 +168,6 @@ export function App() {
           uploadAttachments={PLAYGROUND_ATTACHMENT_UPLOADER}
           initialWorkingDirectory={`examples/sample-projects/${selectedProject.id}`}
           {...(desktopBridge === undefined ? {} : { workingDirectoryAccess: desktopBridge })}
-          projectFileNames={new Set(selectedProject.files)}
           runContext={({ selection, workingDirectory }) => ({
             project: selectedProject.id,
             workingDirectory,

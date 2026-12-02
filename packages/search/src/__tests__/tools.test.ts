@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ToolInputError, type ApprovalAnswer, type RememberedApprovalPort, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { createProviderRegistry } from '@jini-ai/core/provider-registry';
-import { SEARCH_CONTRACT, type SearchProvider } from '../contract.js';
+import { SEARCH_CONTRACT } from '../contract.js';
+import type { SearchProvider } from '@jini-ai/core/contracts/site/search';
 import type { SearchService, SearchStatus } from '../api.js';
 import type { SearchSiteTargets, SearchTarget } from '../ports.js';
 import { buildSearchToolRegistrations, catalog, SEARCH_MANAGE_PERMISSION, SEARCH_READ_PERMISSION, type SearchApprovalDescription } from '../tools.js';

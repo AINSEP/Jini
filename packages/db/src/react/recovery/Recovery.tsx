@@ -1,30 +1,21 @@
 import type { ComponentProps, ComponentType, ReactNode } from "react";
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle, buildAgentListHandleMap } from "@jini-ai/core/agent-handles";
 import type { AdminRecoveryStatusEnvelope as AdminRecoveryStatus } from "@jini-ai/core/contracts/site/cms-recovery";
 import { formatTimestamp, type Translate } from "@jini-ai/core/text";
-import { RestoreFlowBody } from "./Recovery.restore-steps.js";
+import { RestoreFlow } from "./Recovery.restore-steps.js";
+import type { RestorePointRecord } from "../../tools/restore-points.js";
+import type { DisclosureResult } from "../../recovery/disclosure.js";
 
 type Empty = Record<string, never>;
 
-interface AdminRestorePoint {
-  readonly id: string;
-  /** What caused this point to be captured (e.g. `"manual"`, `"pre-migration"`) — host-defined. */
-  readonly trigger: string;
-  readonly costClass: string;
-  readonly kind: string;
-  /** Null when the host has no watermark concept or none was available at capture time. */
-  readonly watermarkAtCapture: number | null;
-  readonly createdAt: string;
-}
+/** Display fields only; the artifact location stays server-side. A missing watermark remains null. */
+type AdminRestorePoint = Readonly<Pick<RestorePointRecord,
+  "id" | "trigger" | "costClass" | "kind" | "watermarkAtCapture" | "createdAt">>;
 
-interface AdminDisclosureResult {
-  readonly partial: true;
-  /** `false` means the disclosure could not establish a watermark baseline to diff against — the
-   *  `counts` below may be less trustworthy than usual, and a panel should say so rather than
-   *  present them with the same confidence as a normal disclosure. */
-  readonly watermarkBaselineAvailable: boolean;
-  readonly counts: Readonly<Record<string, number | "unknown">>;
-}
+/** Keep counts read-only as well as the envelope; an unavailable baseline still requires the alarm. */
+type AdminDisclosureResult = Readonly<Pick<DisclosureResult, "partial" | "watermarkBaselineAvailable">> & {
+  readonly counts: Readonly<DisclosureResult["counts"]>;
+};
 
 interface RecoveryController {
   /** `null` until the initial load settles — the caller renders a loading state. */
@@ -129,17 +120,6 @@ export interface RecoveryProps {
   };
 }
 
-export interface RestoreFlowProps {
-  point: AdminRestorePoint;
-  onBack: () => void;
-  /** Dependency injection seam for tests — see `PostsProps.usePostsHook` for the convention.
-   *  The host supplies its wired restore hook. */
-  useRestoreFlowHook: RecoveryProps["useRestoreFlowHook"];
-  copy: RecoveryProps["copy"];
-  ServerLabel: RecoveryProps["ServerLabel"];
-  viewerTimeZone: string;
-}
-
 /**
  * @file Recovery screen (design-spec.md §4, ADR-045) — the `/admin/recovery` route.
  *
@@ -238,6 +218,33 @@ function DegradedBannerView(props: { locale: string; status: AdminRecoveryStatus
   );
 }
 
+function RestorePointAction({ point, onSelect, locale, copy, viewerTimeZone, handle }: {
+  point: AdminRestorePoint;
+  onSelect: (point: AdminRestorePoint) => void;
+  locale: string;
+  copy: RecoveryProps["copy"];
+  viewerTimeZone: string;
+  handle: string | undefined;
+}) {
+  const { t, restoreButtonAccessibleName } = copy;
+  if (point.costClass === "unavailable") {
+    return <span className="muted-cell">{t({ locale, key: "No restore-point mechanism available — see the runbook." })}</span>;
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(point)}
+      // Every row's visible text is the identical "Restore…" — see rules.ts's
+      // restoreButtonAccessibleName comment for why this is ambiguous to callers resolving
+      // elements by accessible name rather than table position, especially during recovery.
+      aria-label={restoreButtonAccessibleName({ locale, point, viewerTimeZone })}
+      {...agentHandle({ handle: `${handle}-restore` }, { role: "button", label: "Begin the restore ceremony for this restore point" })}
+    >
+      {t({ locale, key: "Restore…" })}
+    </button>
+  );
+}
+
 function RestorePointsList(props: {
   locale: string;
   points: AdminRestorePoint[];
@@ -246,13 +253,10 @@ function RestorePointsList(props: {
   copy: RecoveryProps["copy"];
   viewerTimeZone: string;
 }) {
-  const { locale, kit: { DataTable }, copy: { t, costClassLabel, restoreButtonAccessibleName }, viewerTimeZone: VIEWER_TIME_ZONE } = props;
-  // Restore-point ids are stable and unique, same per-row-handle derivation every other list on
-  // this workstream uses (`buildAgentListHandles`) — needed because `DataTable`'s `cell` callback
-  // only receives the row, not its index.
-  const rowHandles = buildAgentListHandles({ prefix: "recovery-row", ids: props.points.map((p) => p.id) }
-  );
-  const rowHandleById = new Map(props.points.map((p, index) => [p.id, rowHandles[index]]));
+  const { locale, kit: { DataTable }, copy: { t, costClassLabel }, viewerTimeZone: VIEWER_TIME_ZONE } = props;
+  // Restore-point ids are stable and unique. DataTable's cell callback only receives the row,
+  // not its index, so derive the same per-row handles before rendering the cells.
+  const rowHandleById = buildAgentListHandleMap({ prefix: "recovery-row", ids: props.points.map((p) => p.id) });
   return (
     <DataTable
       rows={props.points}
@@ -274,23 +278,8 @@ function RestorePointsList(props: {
         },
         {
           key: "restore",
-          cell: (p) =>
-            p.costClass === "unavailable" ? (
-              <span className="muted-cell">{t({ locale: locale, key: "No restore-point mechanism available — see the runbook." })}</span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => props.onSelect(p)}
-                // Every row's visible text is the identical "Restore…" — see
-                // `rules.ts`'s `restoreButtonAccessibleName` doc comment for why that is ambiguous
-                // to anything resolving elements by accessible name rather than table position, and
-                // why this is the one screen where that ambiguity matters most.
-                aria-label={restoreButtonAccessibleName({ locale: locale, point: p, viewerTimeZone: VIEWER_TIME_ZONE })}
-                {...agentHandle({ handle: `${rowHandleById.get(p.id)}-restore` }, { role: "button", label: "Begin the restore ceremony for this restore point" })}
-              >
-                {t({ locale: locale, key: "Restore…" })}
-              </button>
-            ),
+          cell: (point) => <RestorePointAction point={point} onSelect={props.onSelect} locale={locale}
+            copy={props.copy} viewerTimeZone={VIEWER_TIME_ZONE} handle={rowHandleById.get(point.id)} />,
         },
       ]}
     />
@@ -331,11 +320,6 @@ function RestorePointsPanel(props: {
       <RestorePointsList locale={locale} points={props.points} onSelect={props.onSelect} kit={kit} copy={copy} viewerTimeZone={viewerTimeZone} />
     </div>
   );
-}
-
-function RestoreFlow({ point, onBack, useRestoreFlowHook, copy, ServerLabel, viewerTimeZone }: RestoreFlowProps) {
-  const controller = useRestoreFlowHook({ point });
-  return <RestoreFlowBody point={point} onBack={onBack} controller={controller} copy={copy} ServerLabel={ServerLabel} viewerTimeZone={viewerTimeZone} />;
 }
 
 /** The "Restore" tab's own panel — `RestoreFlow` for whichever point is selected, or a prompt back

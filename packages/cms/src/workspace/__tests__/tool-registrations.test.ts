@@ -202,7 +202,7 @@ test("the barrel publishes the domain's functions, errors and adapters as the sa
   const update = await import("../update.js");
   const remove = await import("../delete.js");
   assert.equal(workspaceBarrel.createWorkspace, create.createWorkspace);
-  assert.equal(workspaceBarrel.validateWorkspaceNameAndSlug, create.validateWorkspaceNameAndSlug);
+  assert.equal("validateWorkspaceNameAndSlug" in workspaceBarrel, false);
   assert.equal(workspaceBarrel.WorkspaceConflictError, create.WorkspaceConflictError);
   assert.equal(workspaceBarrel.WorkspaceLastRemainingError, create.WorkspaceLastRemainingError);
   assert.equal(workspaceBarrel.WorkspaceNotFoundError, create.WorkspaceNotFoundError);

@@ -211,6 +211,13 @@ describe("installSkill and the installed-skill registry", () => {
     await registerInstalledSkillTools({ registry: liveRegistry, ctx });
     expect(liveRegistry.refreshInstalledSkills).toBe(refresh);
     expect(registry.list({}).map(tool => tool.id)).toContain("skill_notes");
+    const statePath = path.join(skillDir, ".skill-install.json");
+    await writeFile(statePath, "invalid JSON");
+    await expect(liveRegistry.refreshInstalledSkills!()).rejects.toThrow(SyntaxError);
+    expect(registry.has({ toolId: "skill_notes" })).toBe(true);
+    await rm(statePath);
+    expect(await liveRegistry.refreshInstalledSkills!()).toBe(false);
+    expect(registry.has({ toolId: "skill_notes" })).toBe(true);
   });
 
   it("a registry whose host removed the installed refresh is refused by name on re-registration, not re-wired", async () => {

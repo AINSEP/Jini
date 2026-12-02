@@ -1,7 +1,7 @@
+import type { CaptureFolderPathDropInput } from './types.js';
 /**
  * Pure logic for the folder-path-drop feature: recover the absolute OS path of every FOLDER in a raw
- * drop and write those paths into a text target, instead of letting the drop upload the folder's
- * contents. No React, no DOM globals — every DOM-shaped value arrives as a parameter.
+ * drop before any upload expansion. No React, no DOM globals — every DOM-shaped value arrives as a parameter.
  *
  * Why the read has to happen in the capture phase: a bubble-phase drop handler that expands folders
  * (this package's `useFileDropTarget`, via `filesFromDataTransfer`) turns each dropped folder into
@@ -13,7 +13,6 @@
  * Consolidated from two identical host copies (a desktop chat pane and a web admin chat dock).
  */
 import type { FolderPathDropPort } from './ports.js';
-import type { CaptureFolderPathDropInput } from './types.js';
 
 /** `webkitGetAsEntry` is non-standard, so a drag item may not define it at all. */
 type DataTransferItemWithEntry = DataTransferItem & { webkitGetAsEntry?: () => FileSystemEntry | null };
@@ -65,7 +64,13 @@ export function folderPathsFromDataTransfer({ dataTransfer, port }: { dataTransf
   const items = Array.from(dataTransfer.items ?? []);
   const files = Array.from(dataTransfer.files ?? []);
   const paths: string[] = [];
-  for (const { item, file } of pairFileItemsWithFiles(items, files)) {
+  // Finder includes string items alongside files; only file items advance the file index.
+  let fileIndex = 0;
+  for (const item of items) {
+    if (item.kind !== 'file') continue;
+    const file = files[fileIndex];
+    fileIndex += 1;
+    if (file === undefined) continue;
     const path = folderPathForItem(item, file, port);
     if (path !== undefined) paths.push(path);
   }

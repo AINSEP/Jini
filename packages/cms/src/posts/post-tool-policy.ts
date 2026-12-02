@@ -1,6 +1,8 @@
 import type { MutationActor } from "@jini-ai/core/contracts/events";
-import { type AgentToolSideEffect } from "@jini-ai/core";
+import { type AgentToolSideEffect, type ToolHandler } from "@jini-ai/core";
 import type { PostToolDeps } from "./post-tool-deps.js";
+import type { PostRecord } from "./post.js";
+import { restorePostForward } from "./post-trash.js";
 
 /**
  * @file Posts + Pages' half of ADR-049 Decision 4: maps `agent-tools.ts`'s 6 catalog entries onto
@@ -103,6 +105,20 @@ export const postDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map
  */
 export function assistantPostAttribution(required: { principalId: string }, _optional: Record<string, never> = {}): { actorId: string; actor: MutationActor & { kind: "agent" } } {
   return { actorId: required.principalId, actor: { id: required.principalId, kind: "agent" } };
+}
+
+/** Both command rollbacks restore the captured pre-image with the forward write's attribution. */
+export async function restorePostToolWrite({ routeDeps, ctx, priorPost }: { routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0]; priorPost: PostRecord }): Promise<void> {
+  await restorePostForward({
+    deps: { repo: routeDeps.postRepo, clock: routeDeps.clock, outbox: routeDeps.outbox, forgetRemoved: routeDeps.forgetRemovedPost },
+    input: {
+      prior: priorPost,
+      ...assistantPostAttribution({ principalId: ctx.principal.id }),
+      // Same delegatedBy* attribution as the forward write.
+      delegatedByWorkspaceId: routeDeps.workspaceId,
+      delegatedById: ctx.principal.id,
+    },
+  });
 }
 
 /** Shared dependency bag for `core/commands`'s `executeCommand` — identical shape to the one

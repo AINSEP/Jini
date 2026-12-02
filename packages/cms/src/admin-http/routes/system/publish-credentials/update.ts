@@ -1,8 +1,8 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { presentFields, withCredentialStoreErrors, type CredentialRouteInput } from "../credential-routes-shared.js";
+import { credentialRouteInput, defaultCredentialRows, presentFields, withCredentialStoreErrors, type CredentialRouteInput } from "../credential-routes-shared.js";
 import {
-  authorizePublishCredentials, parsePublishCredential, publishCredentialRows, PUBLISH_CREDENTIALS_BASE_PATH, verifyIfConnectionChanged,
+  authorizePublishCredentials, PUBLISH_CREDENTIALS_BASE_PATH, verifyIfConnectionChanged,
   type DescribePublishCredential, type PreparePublishCredentialInvalidation, type PublishCredentialBaseDeps,
   type PublishCredentialVerification, type PublishCredentialView, type VerifyPublishCredential,
 } from "./shared.js";
@@ -22,11 +22,11 @@ const UPDATE_FIELDS = ["label", "connection", "isDefault", "worksFor"] as const;
 export const publishCredentialUpdateRoute = defineJsonRoute<CredentialRouteInput, { credential: PublishCredentialView; verification?: PublishCredentialVerification }, PublishCredentialUpdateRouteDeps, unknown>({
   method: "put",
   path: `${PUBLISH_CREDENTIALS_BASE_PATH}/:id`,
-  parse: parsePublishCredential,
+  parse: credentialRouteInput,
   handle: async ({ input, deps, authorize }) => {
     await authorizePublishCredentials({ authorize });
     const target = { workspaceId: deps.workspaceId, id: input.id };
-    const value = await withCredentialStoreErrors({ rows: publishCredentialRows({ deps }), run: async () => {
+    const value = await withCredentialStoreErrors({ rows: defaultCredentialRows({ deps }), run: async () => {
       const invalidate = await deps.prepareInvalidation();
       const before = await deps.describeCredential(target);
       const credential = await deps.updateCredential({ ...target, ...presentFields({ body: input.body, keys: UPDATE_FIELDS }) });

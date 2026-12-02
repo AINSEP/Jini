@@ -16,12 +16,6 @@ export interface ServerApiError {
   requestId?: string;
 }
 
-/** The `{ error }` envelope a failed route answers with. */
-export interface ServerApiErrorResponse { error: ServerApiError }
-
-/** Wraps an error in the standard `{ error }` envelope. */
-export const apiErrorBody = ({ error }: { readonly error: ServerApiError }, _optional: Record<string, never> = {}): ServerApiErrorResponse => ({ error });
-
 /**
  * @internal
  * Default HTTP status per generic error code. Codes not listed here fall back to 500 in
@@ -39,7 +33,6 @@ const ERROR_STATUS_BY_CODE: Partial<Record<string, number>> = {
   UNSUPPORTED_MEDIA_TYPE: 415,
   VALIDATION_FAILED: 422,
   RATE_LIMITED: 429,
-  INTERNAL_ERROR: 500,
   UPSTREAM_UNAVAILABLE: 502,
   SERVICE_UNAVAILABLE: 503,
   NOT_CONFIGURED: 503,

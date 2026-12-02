@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  isAllowedEndpointUrl,
-  isBlockedEndpointHost,
-  isLoopbackEndpointHost,
-} from '../../utils/endpoint-policy.js';
+import { isAllowedEndpointUrl } from '../../utils/endpoint-policy.js';
+import { isBlockedExternalApiHostname, isLoopbackApiHost } from '@jini-ai/core/net';
 import { isValidApiBaseUrl } from '../../features/execution/rules.js';
 import { isProviderBaseUrlInvalid } from '../../features/media-providers/rules.js';
 import { validateSourceDraft } from '../../features/source-config-list/rules.js';
@@ -80,20 +77,20 @@ describe('isAllowedEndpointUrl', () => {
 
 describe('host predicates', () => {
   it('treats loopback as loopback, not as blocked private space', () => {
-    expect(isLoopbackEndpointHost({ hostname: '127.0.0.1' })).toBe(true);
-    expect(isLoopbackEndpointHost({ hostname: '127.9.9.9' })).toBe(true);
-    expect(isLoopbackEndpointHost({ hostname: 'localhost' })).toBe(true);
-    expect(isLoopbackEndpointHost({ hostname: 'LOCALHOST.' })).toBe(true);
-    expect(isLoopbackEndpointHost({ hostname: '::1' })).toBe(true);
-    expect(isLoopbackEndpointHost({ hostname: 'example.com' })).toBe(false);
+    expect(isLoopbackApiHost({ hostname: '127.0.0.1' })).toBe(true);
+    expect(isLoopbackApiHost({ hostname: '127.9.9.9' })).toBe(true);
+    expect(isLoopbackApiHost({ hostname: 'localhost' })).toBe(true);
+    expect(isLoopbackApiHost({ hostname: 'LOCALHOST.' })).toBe(true);
+    expect(isLoopbackApiHost({ hostname: '::1' })).toBe(true);
+    expect(isLoopbackApiHost({ hostname: 'example.com' })).toBe(false);
   });
 
   it('flags private address space', () => {
-    expect(isBlockedEndpointHost({ hostname: '169.254.169.254' })).toBe(true);
-    expect(isBlockedEndpointHost({ hostname: '10.1.2.3' })).toBe(true);
-    expect(isBlockedEndpointHost({ hostname: '172.15.0.1' })).toBe(false); // just below the /12
-    expect(isBlockedEndpointHost({ hostname: '172.32.0.1' })).toBe(false); // just above the /12
-    expect(isBlockedEndpointHost({ hostname: 'example.com' })).toBe(false);
+    expect(isBlockedExternalApiHostname({ hostname: '169.254.169.254' })).toBe(true);
+    expect(isBlockedExternalApiHostname({ hostname: '10.1.2.3' })).toBe(true);
+    expect(isBlockedExternalApiHostname({ hostname: '172.15.0.1' })).toBe(false); // just below the /12
+    expect(isBlockedExternalApiHostname({ hostname: '172.32.0.1' })).toBe(false); // just above the /12
+    expect(isBlockedExternalApiHostname({ hostname: 'example.com' })).toBe(false);
   });
 });
 

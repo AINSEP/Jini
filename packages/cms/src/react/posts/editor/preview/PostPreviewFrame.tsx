@@ -47,25 +47,14 @@ export function PostPreviewFrame({
     templateUrl: templatePreviewUrl,
     canShowLiveSite,
   }, { navigation: "entry" });
-  if (fresh.canShowLiveSite) {
+  if (fresh.canShowLiveSite || canShowTemplatePreview) {
+    const src = fresh.canShowLiveSite ? fresh.liveUrl : fresh.templateUrl;
+    const key = fresh.canShowLiveSite ? `${fresh.liveUrl}-${slug}` : fresh.templateUrl;
     return (
       <iframe
         ref={iframeRef}
-        key={`${fresh.liveUrl}-${slug}`}
-        src={fresh.liveUrl}
-        title={t("Post preview")}
-        className="page-preview-iframe"
-        sandbox={sandbox}
-        referrerPolicy="no-referrer"
-      />
-    );
-  }
-  if (canShowTemplatePreview) {
-    return (
-      <iframe
-        ref={iframeRef}
-        key={fresh.templateUrl}
-        src={fresh.templateUrl}
+        key={key}
+        src={src}
         title={t("Post preview")}
         className="page-preview-iframe"
         sandbox={sandbox}

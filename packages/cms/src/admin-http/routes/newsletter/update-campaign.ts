@@ -1,12 +1,12 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { toDataResponse, type NewsletterCampaign } from "../../http/newsletter.js";
+import type { NewsletterCampaign } from "../../http/newsletter.js";
 import { rejectCampaignNotFound, type NewsletterCampaignFields, type NewsletterCampaignReader, type NewsletterSaveCampaignFn } from "./campaigns.js";
-import { admitNewsletterRequest, newsletterActorId, newsletterIdParam, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
+import { admitNewsletterRequest, newsletterActorId, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the base newsletter deps, the existing-campaign read and the host's bound `saveCampaign`. */
-export interface NewsletterUpdateCampaignRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterUpdateCampaignRouteDeps extends NewsletterRouteBaseDeps {
   newsletterCampaignRepo: NewsletterCampaignReader;
   saveCampaign: NewsletterSaveCampaignFn;
 }
@@ -30,43 +30,19 @@ function findInvalidStringField(body: Record<string, unknown>): string | null {
   return null;
 }
 
-/**
- * Checks that `bodyJson` (persisted in editorial revision JSON) is a non-null object when present.
- *
- * @complexity O(1).
- */
-function validateBodyJsonField(body: Record<string, unknown>): string | null {
+/** Every patch field is optional; report the first invalid field in wire order. */
+function validateCampaignPatchBody({ body }: { body: Record<string, unknown> }): string | null {
+  const invalidString = findInvalidStringField(body);
+  if (invalidString) return invalidString;
   if (body.bodyJson !== undefined && (typeof body.bodyJson !== "object" || body.bodyJson === null || Array.isArray(body.bodyJson))) {
     return "bodyJson must be an object when provided";
   }
-  return null;
-}
-
-/**
- * Checks that `expectedVersion` (EC-06) is a non-negative integer when present.
- * `expectedVersion`'s absence specifically means "skip the optimistic-concurrency check" per
- * `saveCampaign`'s own contract.
- *
- * @complexity O(1).
- */
-function validateExpectedVersionField(body: Record<string, unknown>): string | null {
-  if (
-    body.expectedVersion !== undefined &&
-    (typeof body.expectedVersion !== "number" || !Number.isInteger(body.expectedVersion) || body.expectedVersion < 0)
-  ) {
+  // Omission skips optimistic concurrency; zero remains a valid supplied version.
+  if (body.expectedVersion !== undefined &&
+    (typeof body.expectedVersion !== "number" || !Number.isInteger(body.expectedVersion) || body.expectedVersion < 0)) {
     return "expectedVersion must be a non-negative integer when provided";
   }
   return null;
-}
-
-/**
- * Validates the PATCH body by running the field validators in order and returning the first
- * violation's message, or `null`. Every field is optional — this is a partial update.
- *
- * @complexity O(1) — delegates to three fixed-cost validators.
- */
-function validateCampaignPatchBody(body: Record<string, unknown>): string | null {
-  return findInvalidStringField(body) ?? validateBodyJsonField(body) ?? validateExpectedVersionField(body);
 }
 
 /**
@@ -122,9 +98,9 @@ export const newsletterUpdateCampaignRoute = defineJsonRoute<{ id: string; body:
   // Validated before the permission check (a 400 wins over a 403), as the hand-written route did.
   parse: (raw) => {
     const body = (raw.body ?? {}) as Record<string, unknown>;
-    const validationError = validateCampaignPatchBody(body);
+    const validationError = validateCampaignPatchBody({ body });
     if (validationError) rejectRoute({ status: 400, error: validationError, code: "VALIDATION_ERROR" });
-    return ok({ value: { id: newsletterIdParam(raw.params), body } });
+    return ok({ value: { id: String(raw.params.id), body } });
   },
   handle: ({ input, deps, context, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.campaign.compose", entityType: "newsletter_campaign" });
@@ -137,6 +113,6 @@ export const newsletterUpdateCampaignRoute = defineJsonRoute<{ id: string; body:
       expectedVersion: typeof input.body.expectedVersion === "number" ? input.body.expectedVersion : undefined,
       fields: mergeCampaignPatchFields(input.body, existing),
     });
-    return ok({ value: toDataResponse({ data: campaign }) });
+    return ok({ value: { data: campaign } });
   } }),
 });

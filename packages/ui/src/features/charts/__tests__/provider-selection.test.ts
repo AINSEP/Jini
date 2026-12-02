@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createChartProviderRegistry, selectChartProviders } from '../index.js';
+import { createChartProviderRegistry, selectChartProviders, type RegisteredChartProvider } from '../index.js';
 import { type ChartProviderEntry, type ChartSpec } from '@jini-ai/core/contracts/charts';
 import { loadChartProvider, mountChart } from '../browser.js';
+import { InteractiveUiRegistry } from '../../interactive-ui/registry.js';
 
 const spec: ChartSpec = { kind: 'bar', data: [{ name: '<script>oops</script>', value: 2 }], categoryKey: 'name', series: [{ key: 'value' }] };
 function provider(id: string, kinds = ['bar'], enabled = true): ChartProviderEntry<HTMLElement> {
@@ -14,6 +15,15 @@ describe('registry-owned chart preference and browser fallback', () => {
     expect(selectChartProviders({ registry, spec: { ...spec, provider: 'c' } }, { siteProvider: 'b' }).map(({ id }) => id)).toEqual(['c', 'b', 'a']);
     expect(selectChartProviders({ registry, spec: { ...spec, provider: 'disabled' } }, { siteProvider: 'pie' }).map(({ id }) => id)).toEqual(['a', 'b', 'c']);
     expect(selectChartProviders({ registry, spec: { ...spec, kind: 'heatmap' } })).toEqual([]);
+  });
+
+  it('uses capabilities rather than kinds for directly constructed runtime entries', () => {
+    const registry = createChartProviderRegistry({ providers: [provider('first'), provider('structural')] });
+    const [first, structural] = registry.list();
+    const direct = new InteractiveUiRegistry<RegisteredChartProvider>({ entries: [first!, { ...structural!, capabilities: ['pie-chart'] }] });
+    expect(selectChartProviders({ registry: direct, spec: { ...spec, provider: 'structural' } })).toEqual([first]);
+    expect(selectChartProviders({ registry: direct, spec: { ...spec, kind: 'pie' } }).map(({ id }) => id))
+      .toEqual(['structural']);
   });
 
   it('keeps a safe table visible during loading, advances after failure and destroys the successful mount', async () => {

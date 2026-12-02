@@ -4,7 +4,7 @@
  */
 import { PluginConflictError, resolvePluginConflicts, type PluginConflict } from "../plugin-claims.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
-import type { PluginManifest } from "../manifest-types.js";
+import type { PluginManifest } from "@jini-ai/core/contracts/site/host-node";
 import { discoverPlugins as discoverPluginRuntimePlugins } from "./discovery.js";
 import type { RuntimeState } from "./runtime-state.js";
 

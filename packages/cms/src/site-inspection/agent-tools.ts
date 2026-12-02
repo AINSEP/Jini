@@ -6,18 +6,22 @@ export type AgentToolSideEffect = "none" | "mutates-durable-state" | "mints-toke
 
 export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
 
+function sectionSelectorSchema({ vocabulary, description }: { vocabulary: readonly string[]; description: string }) {
+  return {
+    type: "array", minItems: 1, uniqueItems: true,
+    items: { type: "string", enum: [...vocabulary] },
+    description,
+  } as const;
+}
+
 const SITE_PROFILE_INPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
-    sections: {
-      type: "array",
-      minItems: 1,
-      uniqueItems: true,
-      items: { type: "string", enum: [...SITE_PROFILE_SECTION_NAMES] },
-      description:
-        "Which sections to collect. Omit to collect all of them. Ask for only what you need — the cost of this call is the context tokens the answer occupies, not database time.",
-    },
+    sections: sectionSelectorSchema({
+      vocabulary: SITE_PROFILE_SECTION_NAMES,
+      description: "Which sections to collect. Omit to collect all of them. Ask for only what you need — the cost of this call is the context tokens the answer occupies, not database time.",
+    }),
     pageLimit: {
       type: "integer",
       minimum: 1,
@@ -31,14 +35,10 @@ const SITE_CAPABILITIES_INPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
-    sections: {
-      type: "array",
-      minItems: 1,
-      uniqueItems: true,
-      items: { type: "string", enum: [...SITE_CAPABILITIES_SECTION_NAMES] },
-      description:
-        "Which sections to return. Omit for all three. The tools section is the large one; ask for only 'adminScreens' or 'contentTypes' when that is all you need.",
-    },
+    sections: sectionSelectorSchema({
+      vocabulary: SITE_CAPABILITIES_SECTION_NAMES,
+      description: "Which sections to return. Omit for all three. The tools section is the large one; ask for only 'adminScreens' or 'contentTypes' when that is all you need.",
+    }),
   },
 } as const;
 

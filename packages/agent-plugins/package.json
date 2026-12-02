@@ -41,8 +41,6 @@
       "./ffmpeg-transcode/*": "universal",
       "./admin-surfaces": "universal",
       "./admin-surfaces/client": "universal",
-      "./charts-echarts": "universal",
-      "./charts-echarts/*": "universal",
       "./charts-recharts": "universal",
       "./charts-recharts/*": "universal",
       "./calendly": "universal",
@@ -147,7 +145,10 @@
       "./react/AgentPluginDetailsModal": "browser",
       "./site/automatic-agent-plugins": "node",
       "./connect/host-deps": "universal",
-      "./connect/installed-plugin": "universal"
+      "./connect/installed-plugin": "universal",
+      "./charts-echarts": "universal",
+      "./charts-echarts/*": "universal",
+      "./site/tool-catalog": "universal"
     },
     "isolation": {
       "entries": {
@@ -182,10 +183,10 @@
       ]
     },
     "optionalPeers": {
-      "yauzl": "opt-in: plugin zip import — Plugin ZIP import could not load yauzl. Install yauzl to enable this feature, or check its installed version and native binaries.",
-      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/agent-plugins/lifecycle/tools, import @jini-ai/agent-plugins/connect/executable — JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries.",
-      "semver": "opt-in: plugin version compatibility; import @jini-ai/agent-plugins/lifecycle, import @jini-ai/agent-plugins/lifecycle/host-tools — Plugin version compatibility could not load semver. Install semver to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
+      "yauzl": "opt-in: plugin zip import \u2014 Plugin ZIP import could not load yauzl. Install yauzl to enable this feature, or check its installed version and native binaries.",
+      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/agent-plugins/lifecycle/tools, import @jini-ai/agent-plugins/connect/executable \u2014 JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries.",
+      "semver": "opt-in: plugin version compatibility; import @jini-ai/agent-plugins/lifecycle, import @jini-ai/agent-plugins/lifecycle/host-tools \u2014 Plugin version compatibility could not load semver. Install semver to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/use-agent-plugins.hooks \u2014 React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",
@@ -323,8 +324,6 @@
       "default": "./dist/ffmpeg-transcode/adapter.js"
     },
     "./ffmpeg-transcode/*": "./ffmpeg-transcode/*",
-    "./charts-echarts": "./charts-echarts/plugin.json",
-    "./charts-echarts/*": "./charts-echarts/*",
     "./charts-recharts": "./charts-recharts/plugin.json",
     "./charts-recharts/*": "./charts-recharts/*",
     "./cloudflare": "./cloudflare/plugin.json",
@@ -561,6 +560,13 @@
       "types": "./dist/connect/installed-plugin.d.ts",
       "import": "./dist/connect/installed-plugin.js",
       "default": "./dist/connect/installed-plugin.js"
+    },
+    "./charts-echarts": "./charts-echarts/plugin.json",
+    "./charts-echarts/*": "./charts-echarts/*",
+    "./site/tool-catalog": {
+      "types": "./dist/site/tool-catalog.d.ts",
+      "import": "./dist/site/tool-catalog.js",
+      "default": "./dist/site/tool-catalog.js"
     }
   },
   "files": [

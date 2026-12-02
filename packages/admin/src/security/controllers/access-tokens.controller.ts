@@ -2,8 +2,8 @@ import { createControllerStore } from '@jini-ai/core/admin-runtime';
 import type { SecurityApiPort } from '../ports.js';
 import type { CredentialSummary, CredentialProvider, CredentialDraft, CredentialKind, CredentialCategory, CredentialInput, CredentialStoreSnapshot } from '../models.js';
 import type { AdminPublishCredentialVerification, AdminPublishExecutionMode } from '@jini-ai/core/contracts/site/api-security-api-types';
-import { credentialFailureText, redactSecrets, type CredentialDraftError, type DescribeCredentialError } from '../credential-failure.js';
-import type { SecurityRefreshSignal } from '../ports.js';
+import { credentialFailureText, redactSecrets, type DescribeCredentialError } from '../credential-failure.js';
+import type { CredentialControllerOptions } from '../ports.js';
 import type { SavedCredentialFacts } from '../credential-forms.rules.js';
 import { blankCredentialDraft, buildCredentialPatch, credentialCategory, credentialStore, validateCredentialDraft, writePermission, credentialLabel } from '../rules.js';
 /** An edit draft never carries the saved secret: token and extra values start blank. */
@@ -114,9 +114,7 @@ function createCredentialMutations({ api, store, allowed, load, describeError }:
   return { write, verify, attachKey, mutate };
 }
 
-/** Host collaborators (SEC-14): the content-refresh subscription, the failure describer and the draft token check. */
-export interface AccessTokensControllerOptions { readonly refreshSignal?: SecurityRefreshSignal | undefined; readonly describeError?: DescribeCredentialError | undefined; readonly draftError?: CredentialDraftError | undefined }
-export function createAccessTokensController({ api, permissions = [] }: { api: SecurityApiPort; permissions?: readonly string[] }, { refreshSignal, describeError, draftError }: AccessTokensControllerOptions = {}) {
+export function createAccessTokensController({ api, permissions = [] }: { api: SecurityApiPort; permissions?: readonly string[] }, { refreshSignal, describeError, draftError }: CredentialControllerOptions = {}) {
   const grants = new Set(permissions);
   const store = createAccessTokenStore();
   let generation = 0;

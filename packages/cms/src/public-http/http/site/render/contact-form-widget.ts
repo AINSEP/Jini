@@ -3,19 +3,18 @@ import type { FormCollectionPlan } from "@jini-ai/core/contracts/forms";
 import { escapeHtml } from "@jini-ai/core/text";
 import type { FieldDescriptor } from "../../../../forms/index.js";
 import { FORM_SUCCESS_CLASS } from "../form-presentation-assets.js";
-import { str, arr } from "./value-readers.js";
+import { str, arr } from "../../../../core/value-readers.js";
 import { renderWidgetPlaceholder } from "./widgets/placeholder.js";
-import type { ContactFormWidgetHost } from "./widgets/widget-render-contract.js";
+import type { WidgetRenderHost } from "./widgets/widget-render-contract.js";
 
 /** Everything one render pass threads between the mode helpers below: the resolved props, the
  *  host, this occurrence's id prefix and the field descriptors (read once). */
 interface ContactFormPass {
   readonly props: JsonObject;
-  readonly host: ContactFormWidgetHost;
+  readonly host: WidgetRenderHost["contactForm"];
   readonly slug: string;
   readonly idPrefix: string;
   readonly fieldDescriptors: FieldDescriptor[];
-  readonly rangeReadout: string;
 }
 
 /** Renders a `contact-form` widget: Forms' own declared field vocabulary (REQ-37 — never a
@@ -51,19 +50,19 @@ function collectionHtmlOptions({ props, formClass }: { props: JsonObject; formCl
 
 /** A native collection plan: the registry renderer's collection form, in the host's presentation names.
  * @complexity O(fields + HTML bytes) time/space, no I/O. */
-function renderCollectionMode({ props, host, slug, idPrefix, fieldDescriptors, rangeReadout }: ContactFormPass, _optional = {}): string {
+function renderCollectionMode({ props, host, slug, idPrefix, fieldDescriptors }: ContactFormPass, _optional = {}): string {
   const { presentation } = host;
-  return presentation.baselineStyle + host.forms.renderFormCollection({
+  return host.forms.renderFormCollection({
     slug, fields: fieldDescriptors, plan: props.collectionPlan as unknown as FormCollectionPlan,
     hooks: presentation.hooks,
-  }, { ...collectionHtmlOptions({ props, formClass: presentation.formClass }), idPrefix, consentOff: props.collectionConsentOff === true, ...presentation.fieldClasses }) + rangeReadout;
+  }, { ...collectionHtmlOptions({ props, formClass: presentation.formClass }), idPrefix, consentOff: props.collectionConsentOff === true, ...presentation.fieldClasses });
 }
 
 /** HTML mode: Builder's look plus author refinements, with the length caps the submit route enforces.
  * @complexity O(fields + HTML bytes) time/space, no I/O. */
-function renderHtmlMode({ props, host, slug, idPrefix, fieldDescriptors, rangeReadout }: ContactFormPass, _optional = {}): string {
+function renderHtmlMode({ props, host, slug, idPrefix, fieldDescriptors }: ContactFormPass, _optional = {}): string {
   const { presentation, forms } = host;
-  return presentation.baselineStyle + forms.stampFormFieldMaxLengths({ html: forms.renderHtmlForm({
+  return forms.stampFormFieldMaxLengths({ html: forms.renderHtmlForm({
     slug, action: `/forms/${encodeURIComponent(slug)}/submit`,
     hooks: presentation.hooks,
     fields: fieldDescriptors,
@@ -74,12 +73,12 @@ function renderHtmlMode({ props, host, slug, idPrefix, fieldDescriptors, rangeRe
     successMessage: str({ value: props.successMessage }) || presentation.successMessageFallback,
     className: presentation.formClass,
     ...presentation.fieldClasses,
-  }), fields: fieldDescriptors, fieldMaxChars: forms.fieldMaxChars }) + rangeReadout;
+  }), fields: fieldDescriptors, fieldMaxChars: forms.fieldMaxChars });
 }
 
 /** The existing built-in form shell (legacy built-in Builder shell, kept separate for compatibility).
  * @complexity O(fields) time/space, no I/O. @overallScore 95 — Low. */
-function renderBuiltinMode({ props, host, slug, idPrefix, fieldDescriptors, rangeReadout }: ContactFormPass, _optional = {}): string {
+function renderBuiltinMode({ props, host, slug, idPrefix, fieldDescriptors }: ContactFormPass, _optional = {}): string {
   const { presentation, forms } = host;
   const escapedSlug = escapeHtml({ text: slug });
   const fieldOptions = { submitLabel: presentation.submitLabel, idPrefix, ...presentation.fieldClasses };
@@ -89,18 +88,16 @@ function renderBuiltinMode({ props, host, slug, idPrefix, fieldDescriptors, rang
   const successSlot = forms.renderFormSuccessSlot({ slug: escapedSlug, message: successMessage, className: FORM_SUCCESS_CLASS }, { extraClasses: presentation.successExtraClass, extraAttrs: legacyAttrs });
   const errorSlot = forms.renderFormErrorSlot({ slug: escapedSlug, className: presentation.errorClass }, { extraClasses: presentation.errorExtraClass, extraAttrs: legacyAttrs });
   return (
-    presentation.baselineStyle +
     successSlot +
     `<form class="${presentation.widgetClass} ${presentation.formClass} ${presentation.contactFormClass}" toolname="form_${escapeHtml({ text: slug.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 123) })}" tooldescription="${escapedSlug}" method="post"${fieldDescriptors.some(field => field && String(field.type) === "file") ? ' enctype="multipart/form-data"' : ""} action="/forms/${escapedSlug}/submit" data-form-slug="${escapedSlug}" ${legacyAttrs}>` +
     errorSlot +
     fields + forms.renderFormSchemaHash(formSchemaOptions({ props })) +
     `<div hidden aria-hidden="true"><input type="text" name="_hp" tabindex="-1" autocomplete="off"></div>` +
-    `</form>` +
-    rangeReadout
+    `</form>`
   );
 }
 
-export function renderWidgetContactForm({ props, host }: { props: JsonObject; host: ContactFormWidgetHost }, _optional = {}): string {
+export function renderWidgetContactForm({ props, host }: { props: JsonObject; host: WidgetRenderHost["contactForm"] }, _optional = {}): string {
   const slug = str({ value: props.slug });
   if (!slug) return renderWidgetPlaceholder();
   // Allocate at the occurrence boundary: the same resolved IR can appear in several embeds or
@@ -109,11 +106,11 @@ export function renderWidgetContactForm({ props, host }: { props: JsonObject; ho
   // HTML mode is Builder's look plus author refinements, not "unstyled": the same baseline and
   // host form-class hook let the active theme's form rules apply, and author CSS still wins over both.
   // The slider value readout ships only with forms that have a range field.
-  const rangeReadout = arr({ value: props.fields }).some(field => typeof field === "object" && field !== null && !Array.isArray(field) && field.type === "range") ? host.presentation.rangeReadoutScript : "";
-  const fieldDescriptors = arr({ value: props.fields }) as unknown as FieldDescriptor[];
-  const pass: ContactFormPass = { props, host, slug, idPrefix, fieldDescriptors, rangeReadout };
-  if (props.collectionPlan) return renderCollectionMode(pass);
-  // Both modes show the length caps the submit route enforces (owner 2026-10-25, spam protection).
-  if (props.mode === "html") return renderHtmlMode(pass);
-  return renderBuiltinMode(pass);
+  const fields = arr({ value: props.fields });
+  const rangeReadout = fields.some(field => typeof field === "object" && field !== null && !Array.isArray(field) && field.type === "range") ? host.presentation.rangeReadoutScript : "";
+  const fieldDescriptors = fields as unknown as FieldDescriptor[];
+  const pass: ContactFormPass = { props, host, slug, idPrefix, fieldDescriptors };
+  // Collection plans take precedence over HTML mode; every mode retains the submit route caps.
+  const renderMode = props.collectionPlan ? renderCollectionMode : props.mode === "html" ? renderHtmlMode : renderBuiltinMode;
+  return host.presentation.baselineStyle + renderMode(pass) + rangeReadout;
 }

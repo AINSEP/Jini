@@ -4,13 +4,9 @@ import type { YamlReaderPort } from "./ports.js";
 import { hasUnsafePathCharacter } from "./unsafe-chars.js";
 import type { SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 
-export type SkillYamlPort = YamlReaderPort;
 export class SkillInputError extends Error {
-  constructor(required: { message: string }, optional?: { cause?: unknown });
-  /** Published host adapters may still use the native Error call shape during migration. */
-  constructor(message: string, optional?: { cause?: unknown });
-  constructor(required: { message: string } | string, optional: { cause?: unknown } = {}) {
-    super(typeof required === "string" ? required : required.message, optional);
+  constructor(required: { message: string }, optional: { cause?: unknown } = {}) {
+    super(required.message, optional);
   }
 }
 export const MAX_SKILL_BYTES = 8 * 1024 * 1024;

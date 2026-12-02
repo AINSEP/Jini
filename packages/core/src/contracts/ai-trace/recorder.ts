@@ -19,7 +19,9 @@ import { captureText, stringifyForCapture, type CaptureTextOptions } from './cap
 import { classifyToolError } from './classify.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
-import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiTraceEvent, AiTraceSink } from './types.js';
+import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiTraceEvent, AiTraceSink, AiTraceTotals } from './types.js';
+
+type Totals = { -readonly [K in keyof AiTraceTotals]: AiTraceTotals[K] };
 
 type AgentEvent = Record<string, unknown>;
 
@@ -48,15 +50,6 @@ interface PendingTool {
   readonly input: unknown;
   readonly startedAt: number;
   readonly turnId: string;
-}
-
-interface Totals {
-  turns: number;
-  toolCalls: number;
-  toolErrors: number;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  costUsd: number | null;
 }
 
 export interface AiTraceRecorderOptions {
@@ -101,7 +94,6 @@ interface RecorderCtx {
   now: () => number;
   traceId: string;
   captureOptions: { mode: NonNullable<AiTraceRecorderOptions['capture']>; maxChars: AiTraceRecorderOptions['maxCapturedChars']; exactSecrets: AiTraceRecorderOptions['exactSecrets'] };
-  keepText: boolean;
   pending: Map<string, PendingTool[]>;
   seenTools: Set<string>;
   totals: Totals;
@@ -126,7 +118,7 @@ function capture({ c, text }: { c: RecorderCtx; text: string | null | undefined 
 /** Streamed text: `full` redacts the kept text; other modes report the count without having kept it. */
 function captureStreamed({ c, text, chars }: { c: RecorderCtx; text: string; chars: number }) {
   if (chars === 0 || c.captureOptions.mode === 'off') return null;
-  return c.keepText ? capture({ c, text }) : { chars };
+  return c.captureOptions.mode === 'full' ? capture({ c, text }) : { chars };
 }
 
 function record(c: RecorderCtx, event: AiTraceEvent): void {
@@ -156,7 +148,7 @@ function ensureTurn(c: RecorderCtx): OpenTurn {
   return c.turn;
 }
 
-function resolveCost(c: RecorderCtx, { usage, reported }: { usage: AiTokenUsage | null; reported: unknown }): { costUsd: number | null; costSource: AiCostSource | null } {
+function resolveCost({ c, usage, reported }: { c: RecorderCtx; usage: AiTokenUsage | null; reported: unknown }, _optional = {}): { costUsd: number | null; costSource: AiCostSource | null } {
   const provided = num(reported);
   if (provided !== null) return { costUsd: provided, costSource: 'provider' };
   let estimated: number | null = null;
@@ -211,7 +203,7 @@ function closeTurn(c: RecorderCtx): void {
   const open = c.turn;
   const endedAt = c.now();
   const usage = open.usage;
-  const { costUsd, costSource } = resolveCost(c, { usage, reported: open.reportedCost });
+  const { costUsd, costSource } = resolveCost({ c, usage, reported: open.reportedCost });
   const errorContent = capture({ c, text: open.error });
   record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
   addToTotals({ c, usage, costUsd });
@@ -244,7 +236,7 @@ function onTextDelta(c: RecorderCtx, event: AgentEvent): void {
   const open = ensureTurn(c);
   const delta = typeof event.delta === 'string' ? event.delta : '';
   open.outputChars += delta.length;
-  if (c.keepText) open.output += delta;
+  if (c.captureOptions.mode === 'full') open.output += delta;
   open.firstTokenAt ??= c.now();
 }
 
@@ -252,7 +244,7 @@ function onThinkingDelta(c: RecorderCtx, event: AgentEvent): void {
   const open = ensureTurn(c);
   const delta = typeof event.delta === 'string' ? event.delta : '';
   open.reasoningChars += delta.length;
-  if (c.keepText) open.reasoning += delta;
+  if (c.captureOptions.mode === 'full') open.reasoning += delta;
 }
 
 function onToolUse(c: RecorderCtx, event: AgentEvent): void {
@@ -355,7 +347,6 @@ function createRecorderCtx(
     sink, runId, agentId, options, now,
     traceId: options.traceId ?? runId,
     captureOptions: { mode, maxChars: options.maxCapturedChars, exactSecrets: options.exactSecrets },
-    keepText: mode === 'full',
     pending: new Map<string, PendingTool[]>(),
     seenTools: new Set<string>(),
     totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null },

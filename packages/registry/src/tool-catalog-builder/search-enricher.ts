@@ -1,4 +1,4 @@
-import type { SearchEnricher, SourceClassifier } from './ports.js';
+import type { SearchEnricher } from './ports.js';
 
 /** Host vocabulary and boundary marker are required; no product dictionary ships here.
  * Registered search metadata takes precedence over legacy dictionaries. The marker and question
@@ -29,10 +29,4 @@ export function createSearchEnricher(required: {
 /** Own-property lookup: inherited object keys (`toString`, `__proto__`) never count as host vocabulary. */
 function ownValue<T>(record: Readonly<Record<string, T>>, id: string): T | undefined {
   return Object.hasOwn(record, id) ? record[id] : undefined;
-}
-
-/** Source naming conventions are supplied by the host, including the orphan-ID fallback. */
-export function createPrefixSourceClassifier(required: { separator: string; fallbackSource: string }, _optional: Record<string, never> = {}): SourceClassifier {
-  if (!required.separator || !required.fallbackSource) throw new Error('source separator and fallback must not be empty');
-  return { classify({ id }) { return id.split(required.separator)[0] || required.fallbackSource; } };
 }

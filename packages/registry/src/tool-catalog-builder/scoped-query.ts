@@ -1,8 +1,9 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { ToolCatalogEntry, ToolCatalogHit, ToolCatalogQuery } from './ports.js';
 import { inputSignature } from './input-signature.js';
 
 /** Server-derived identity of one discovery request; never read off the wire by this module. */
-export interface ToolCatalogScope {
+interface ToolCatalogScope {
   readonly workspaceId: string;
   readonly principalId: string;
   /** Absent when the host cannot name a current version: the view is then built anew and never cached. */
@@ -13,24 +14,24 @@ export interface ToolCatalogScope {
 }
 
 /** The entity types one principal may target through one tool's discriminator property. */
-export interface EntityTypeProjection {
+interface EntityTypeProjection {
   /** Top-level input-schema property that discriminates the entity kind. */
   readonly property: string;
   readonly types: readonly string[];
 }
 
 /** A personalized result; it never holds a credential or the request it was resolved from. */
-export type ScopedToolCatalogResult =
+type ScopedToolCatalogResult =
   | { readonly kind: 'search'; readonly hits: readonly ToolCatalogHit[] }
   | { readonly kind: 'describe'; readonly entry: ToolCatalogEntry | null };
 
 /** Host-owned bounded cache; eviction and size limits belong to the host. */
-export interface ScopedToolCatalogCache {
+interface ScopedToolCatalogCache {
   get(required: { key: string }): ScopedToolCatalogResult | undefined;
   set(required: { key: string; value: ScopedToolCatalogResult }): void;
 }
 
-export interface ScopedToolCatalogArgs<R> {
+interface ScopedToolCatalogArgs<R> {
   /** The shared, identity-neutral index; consulted only after a scope resolved. */
   readonly catalog: ToolCatalogQuery;
   /** Returns null/undefined for a request whose scope is unknown; such a request discovers nothing. */
@@ -43,21 +44,17 @@ export interface ScopedToolCatalogArgs<R> {
 
 /** A catalog query whose limit also accepts an explicit undefined, so it satisfies HTTP route ports
  * declared under exactOptionalPropertyTypes as well as this package's `ToolCatalogQuery`. */
-export interface ScopedToolCatalogView {
+interface ScopedToolCatalogView {
   search(required: { readonly query: string }, optional?: { readonly limit?: number | undefined }): ToolCatalogHit[];
   describe(required: { readonly id: string }): ToolCatalogEntry | null;
 }
 
-export interface ScopedToolCatalog<R> {
+interface ScopedToolCatalog<R> {
   /** Shaped like the daemon catalog routes' per-request host port. */
   catalogFor(required: { request: R }): Promise<ScopedToolCatalogView>;
 }
 
 type Schema = Record<string, unknown>;
-
-function isSchema(value: unknown): value is Schema {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 const EMPTY_VIEW: ScopedToolCatalogView = {
   search: () => [],
@@ -75,11 +72,13 @@ export function projectEntityDiscriminator(
   required: { inputSchema: unknown; projection: EntityTypeProjection }, _optional: Record<string, never> = {},
 ): Schema | null {
   const permitted = [...new Set(required.projection.types)];
-  if (permitted.length === 0 || !isSchema(required.inputSchema)) return null;
-  const clone = structuredClone(required.inputSchema);
-  const properties: Schema = isSchema(clone.properties) ? clone.properties : {};
-  const current = properties[required.projection.property];
-  const field: Schema = isSchema(current) ? current : { type: 'string' };
+  const candidate = { value: required.inputSchema };
+  if (permitted.length === 0 || !isNonArrayRecord(candidate)) return null;
+  const clone = structuredClone(candidate.value);
+  const propertiesCandidate = { value: clone.properties };
+  const properties: Schema = isNonArrayRecord(propertiesCandidate) ? propertiesCandidate.value : {};
+  const current = { value: properties[required.projection.property] };
+  const field: Schema = isNonArrayRecord(current) ? current.value : { type: 'string' };
   const declared: unknown[] | undefined = Array.isArray(field.enum) ? field.enum : undefined;
   // A permission never widens what the tool itself declares it accepts.
   const allowed = declared === undefined ? permitted : permitted.filter(type => declared.includes(type));
@@ -95,7 +94,7 @@ interface ViewArgs {
 }
 
 /** The entry this scope may see, projected; null when the tool is hidden or offers no entity type. */
-function offerEntry({ entry, view }: { entry: ToolCatalogEntry; view: ViewArgs }): ToolCatalogEntry | null {
+function offerEntry({ entry, view }: { entry: ToolCatalogEntry; view: ViewArgs }, _optional: Record<string, never> = {}): ToolCatalogEntry | null {
   if (!view.scope.allowedToolIds.has(entry.id)) return null;
   const projection = view.entityTypesFor({ toolId: entry.id, scope: view.scope });
   if (projection === undefined) return entry;
@@ -104,7 +103,7 @@ function offerEntry({ entry, view }: { entry: ToolCatalogEntry; view: ViewArgs }
 }
 
 /** A hit carries a signature built from the shared schema, so a projected tool's signature is rebuilt. */
-function offerHit({ hit, view }: { hit: ToolCatalogHit; view: ViewArgs }): ToolCatalogHit | null {
+function offerHit({ hit, view }: { hit: ToolCatalogHit; view: ViewArgs }, _optional: Record<string, never> = {}): ToolCatalogHit | null {
   if (!view.scope.allowedToolIds.has(hit.id)) return null;
   const projection = view.entityTypesFor({ toolId: hit.id, scope: view.scope });
   if (projection === undefined) return hit;
@@ -122,7 +121,7 @@ function offerHit({ hit, view }: { hit: ToolCatalogHit; view: ViewArgs }): ToolC
  * @complexity O(n log n) shared-index reads in the worst case for an index of n tools; per-hit
  * offers are memoized so each tool is projected at most once per search.
  */
-function searchVisible({ query, limit, view }: { query: string; limit: number; view: ViewArgs }): ToolCatalogHit[] {
+function searchVisible({ query, limit, view }: { query: string; limit: number; view: ViewArgs }, _optional: Record<string, never> = {}): ToolCatalogHit[] {
   if (limit === 0) return [];
   const offers = new Map<string, ToolCatalogHit | null>();
   for (let window = limit; ; window *= 2) {
@@ -135,6 +134,7 @@ function searchVisible({ query, limit, view }: { query: string; limit: number; v
 /** One fetch window's visible hits, in rank order, reusing offers already computed for this search. */
 function visibleHits(
   { hits, offers, view }: { hits: readonly ToolCatalogHit[]; offers: Map<string, ToolCatalogHit | null>; view: ViewArgs },
+  _optional: Record<string, never> = {},
 ): ToolCatalogHit[] {
   const visible: ToolCatalogHit[] = [];
   for (const hit of hits) {
@@ -146,40 +146,40 @@ function visibleHits(
 }
 
 /** Collapses whitespace so equivalent queries share one key and reach the index identically. */
-function normalizeQuery(query: string): string {
+function normalizeQuery({ query }: { query: string }, _optional: Record<string, never> = {}): string {
   return query.trim().replace(/\s+/g, ' ');
 }
 
 /** The cache key for this scope, or undefined when this request must not be cached. */
-function scopeKey({ scope, cache }: { scope: ToolCatalogScope; cache: ScopedToolCatalogCache | undefined }): ((parts: readonly unknown[]) => string) | undefined {
+function scopeKey({ scope, cache }: { scope: ToolCatalogScope; cache: ScopedToolCatalogCache | undefined }, _optional: Record<string, never> = {}): ((required: { parts: readonly unknown[] }, optional?: Record<string, never>) => string) | undefined {
   if (cache === undefined || scope.permissionVersion === undefined) return undefined;
   // Why-comment — registry revision tracks available tools, not who may see the tools or entity variants.
   const identity = [scope.workspaceId, scope.principalId, scope.permissionVersion, scope.registryRevision ?? null];
-  return parts => JSON.stringify([...identity, ...parts]);
+  return ({ parts }, _optional: Record<string, never> = {}) => JSON.stringify([...identity, ...parts]);
 }
 
-function scopedView({ view, cache }: { view: ViewArgs; cache: ScopedToolCatalogCache | undefined }): ScopedToolCatalogView {
+function scopedView({ view, cache }: { view: ViewArgs; cache: ScopedToolCatalogCache | undefined }, _optional: Record<string, never> = {}): ScopedToolCatalogView {
   const keyFor = scopeKey({ scope: view.scope, cache });
-  const read = (key: string | undefined) => (key === undefined ? undefined : cache?.get({ key }));
-  const write = (key: string | undefined, value: ScopedToolCatalogResult) => { if (key !== undefined) cache?.set({ key, value }); };
+  const read = ({ key }: { key: string | undefined }, _optional: Record<string, never> = {}) => (key === undefined ? undefined : cache?.get({ key }));
+  const write = ({ key, value }: { key: string | undefined; value: ScopedToolCatalogResult }, _optional: Record<string, never> = {}) => { if (key !== undefined) cache?.set({ key, value }); };
   return {
     search({ query }, { limit = 10 } = {}) {
       if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');
-      const normalized = normalizeQuery(query);
-      const key = keyFor?.(['search', normalized, limit]);
-      const stored = read(key);
+      const normalized = normalizeQuery({ query });
+      const key = keyFor?.({ parts: ['search', normalized, limit] });
+      const stored = read({ key });
       if (stored?.kind === 'search') return [...stored.hits];
       const hits = searchVisible({ query: normalized, limit, view });
-      write(key, { kind: 'search', hits });
+      write({ key, value: { kind: 'search', hits } });
       return hits;
     },
     describe({ id }) {
-      const key = keyFor?.(['describe', id]);
-      const stored = read(key);
+      const key = keyFor?.({ parts: ['describe', id] });
+      const stored = read({ key });
       if (stored?.kind === 'describe') return stored.entry;
       const entry = view.catalog.describe({ id });
       const offered = entry === null ? null : offerEntry({ entry, view });
-      write(key, { kind: 'describe', entry: offered });
+      write({ key, value: { kind: 'describe', entry: offered } });
       return offered;
     },
   };

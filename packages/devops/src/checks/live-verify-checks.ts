@@ -35,5 +35,3 @@ export function createCheckLog({ log }: { log: (input: { line: string }, options
     },
   };
 }
-
-export type { CheckLog };

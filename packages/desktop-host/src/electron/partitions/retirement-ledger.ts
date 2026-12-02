@@ -141,7 +141,7 @@ function transition(ctx: LedgerContext, input: TransitionInput): RetirementTrans
  * only authority to delete that folder, and without it the next pass must treat the folder as
  * unproven and restore it, bringing a deleted website's sign-ins back as an unowned partition.
  */
-function pruneTerminal(ctx: LedgerContext, { unresolvedAsideIds }: { unresolvedAsideIds: readonly string[] }): { pruned: number } {
+function pruneTerminal({ ctx, unresolvedAsideIds }: { ctx: LedgerContext; unresolvedAsideIds: readonly string[] }): { pruned: number } {
   const unresolved = new Set(unresolvedAsideIds);
   const cutoff = ctx.clock.now() - ctx.retentionMs;
   const expired = (r: RetirementRecord) => r.state !== 'pending' && r.closedAt !== undefined && Date.parse(r.closedAt) <= cutoff
@@ -171,7 +171,7 @@ export function createRetirementLedger(
     invalidate: (input: { partition: string; reason: string }, _optional: Record<string, never> = {}) => invalidate(ctx, input),
     transition: (input: TransitionInput, _optional: Record<string, never> = {}) => transition(ctx, input),
     readStrict: (_required: Record<string, never> = {}, _optional: Record<string, never> = {}) => parse(required.durableJson.read({}), required.profile),
-    pruneTerminal: (input: { unresolvedAsideIds: readonly string[] }, _optional: Record<string, never> = {}) => pruneTerminal(ctx, input),
+    pruneTerminal: (input: { unresolvedAsideIds: readonly string[] }, _optional: Record<string, never> = {}) => pruneTerminal({ ctx, ...input }),
   };
 }
 export type RetirementLedger = ReturnType<typeof createRetirementLedger>;

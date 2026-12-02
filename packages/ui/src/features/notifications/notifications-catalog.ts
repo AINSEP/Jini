@@ -8,7 +8,7 @@
  * Keeping the catalog here is what lets this package stay `runtime: universal`
  * while the player stays where the Web Audio API is available.
  *
- * `utils/notifications.ts` re-exports every symbol below, so existing imports
+ * `utils/notifications.ts` re-exports the public catalog, so existing imports
  * of it keep resolving unchanged.
  */
 
@@ -21,18 +21,54 @@ export interface SoundOption {
   labelKey: string;
 }
 
-export const SUCCESS_SOUNDS: SoundOption[] = [
-  { id: 'ding', labelKey: 'notifications.sound.ding' },
-  { id: 'chime', labelKey: 'notifications.sound.chime' },
-  { id: 'two-tone-up', labelKey: 'notifications.sound.twoToneUp' },
-  { id: 'pluck', labelKey: 'notifications.sound.pluck' },
-];
+/** Plain tone data shared by the universal catalog and browser player. */
+export interface ToneSpec {
+  freq: number;
+  type: 'sine' | 'triangle' | 'square' | 'sawtooth';
+  start: number;
+  duration: number;
+  gain: number;
+  lowpass?: number;
+}
 
-export const FAILURE_SOUNDS: SoundOption[] = [
-  { id: 'buzz', labelKey: 'notifications.sound.buzz' },
-  { id: 'two-tone-down', labelKey: 'notifications.sound.twoToneDown' },
-  { id: 'thud', labelKey: 'notifications.sound.thud' },
-];
+// Insertion order preserves the picker order within each group. The browser imports
+// this data; the universal entry never imports browser notification APIs.
+export const SOUND_DEFINITIONS: Record<string, { labelKey: string; group: 'success' | 'failure'; tones: ToneSpec[] }> = {
+  ding: { labelKey: 'notifications.sound.ding', group: 'success', tones: [
+    { freq: 880, type: 'sine', start: 0, duration: 0.25, gain: 0.22 },
+  ] },
+  chime: { labelKey: 'notifications.sound.chime', group: 'success', tones: [
+    { freq: 880, type: 'triangle', start: 0, duration: 0.4, gain: 0.18 },
+    { freq: 1320, type: 'triangle', start: 0, duration: 0.4, gain: 0.12 },
+  ] },
+  'two-tone-up': { labelKey: 'notifications.sound.twoToneUp', group: 'success', tones: [
+    { freq: 660, type: 'square', start: 0, duration: 0.08, gain: 0.16 },
+    { freq: 990, type: 'square', start: 0.09, duration: 0.08, gain: 0.16 },
+  ] },
+  pluck: { labelKey: 'notifications.sound.pluck', group: 'success', tones: [
+    { freq: 220, type: 'sawtooth', start: 0, duration: 0.15, gain: 0.22, lowpass: 1200 },
+  ] },
+  buzz: { labelKey: 'notifications.sound.buzz', group: 'failure', tones: [
+    { freq: 165, type: 'square', start: 0, duration: 0.06, gain: 0.2 },
+    { freq: 165, type: 'square', start: 0.1, duration: 0.06, gain: 0.2 },
+    { freq: 165, type: 'square', start: 0.2, duration: 0.06, gain: 0.2 },
+  ] },
+  'two-tone-down': { labelKey: 'notifications.sound.twoToneDown', group: 'failure', tones: [
+    { freq: 880, type: 'sine', start: 0, duration: 0.12, gain: 0.2 },
+    { freq: 440, type: 'sine', start: 0.13, duration: 0.12, gain: 0.2 },
+  ] },
+  thud: { labelKey: 'notifications.sound.thud', group: 'failure', tones: [
+    { freq: 80, type: 'sine', start: 0, duration: 0.12, gain: 0.32 },
+  ] },
+};
+
+export const SUCCESS_SOUNDS: SoundOption[] = Object.entries(SOUND_DEFINITIONS)
+  .filter(([, sound]) => sound.group === 'success')
+  .map(([id, { labelKey }]) => ({ id, labelKey }));
+
+export const FAILURE_SOUNDS: SoundOption[] = Object.entries(SOUND_DEFINITIONS)
+  .filter(([, sound]) => sound.group === 'failure')
+  .map(([id, { labelKey }]) => ({ id, labelKey }));
 
 export const DEFAULT_SUCCESS_SOUND_ID: SoundId = 'ding';
 export const DEFAULT_FAILURE_SOUND_ID: SoundId = 'buzz';

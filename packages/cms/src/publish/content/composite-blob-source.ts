@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../transfer/blob-staging.js";
 import { readFile } from "node:fs/promises";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 
@@ -46,8 +46,8 @@ import type { FileBlobIndexPort } from "../transfer/file-blob-index.js";
 
 /** The narrow blob-read seam the peer push driver and the blob-GET route consume — `BlobStorePort`'s
  *  read half, widened with `sha256` so this module can fall back to a {@link FileBlobIndexPort} lookup.
- *  Declared here (structurally) because the host's peer transport owns the driver; its own
- *  `PeerBlobSource` has this exact shape, so the two are mutually assignable. */
+ *  A storageKey-only blob store also satisfies this port; the composite implementation uses
+ *  sha256 to verify file-index bytes before returning them. */
 export interface PeerBlobSource {
   exists(input: { sha256: string; storageKey: string }, optional?: {}): Promise<boolean>;
   get(input: { sha256: string; storageKey: string }, optional?: {}): Promise<Uint8Array>;
@@ -74,10 +74,10 @@ export interface CompositeBlobStoreRead {
 }
 
 /** @complexity O(bytes) — one file read plus one sha256 digest. */
-async function readAndVerify({ entry, sha256 }: { entry: { absPath: string; size: number }; sha256: string }, _optional = {}): Promise<Uint8Array | null> {
+async function readAndVerify({ entry, sha256 }: { entry: { absPath: string }; sha256: string }, _optional = {}): Promise<Uint8Array | null> {
   const bytes = await orFallback({ work: () => readFile(entry.absPath), fallback: null, step: "Read indexed publish blob" });
   if (bytes === null) return null; // moved, deleted, or otherwise unreadable since it was packed.
-  const actual = createHash("sha256").update(bytes).digest("hex");
+  const actual = sha256Hex({ bytes });
   return actual === sha256 ? bytes : null;
 }
 

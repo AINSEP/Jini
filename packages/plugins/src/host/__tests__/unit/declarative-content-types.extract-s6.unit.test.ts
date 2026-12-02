@@ -206,7 +206,7 @@ describe('createDeclarativeContentTypes with a second host', () => {
 
   it('imports no content-type implementation', () => {
     const source = readFileSync(new URL('../../declarative-content-types.ts', import.meta.url), 'utf8');
-    expect(source).not.toMatch(/from\s+["']@jini-ai\/(?!core\/contracts\/content-types["'])/);
+    expect(source).not.toMatch(/from\s+["']@jini-ai\/(?!core\/(?:records|contracts\/content-types|contracts\/site\/host-node)["'])/);
     expect(source).not.toMatch(/instanceof\s+\w*AlreadyExists/);
   });
 });

@@ -1,7 +1,7 @@
 /** Legacy owner database schema history and its read-only row queries; decryption lives in @jini-ai/platform/secrets/legacy-owner, the file wiring in @jini-ai/server/owner-store. */
 import type { VaultKind } from "@jini-ai/core/contracts/vault";
 import type { KyselyKernel } from "../kernel/port.js";
-import type { SecretsVaultDatabase } from "../secrets-vault/index.js";
+import type { SecretsVaultDatabase } from "../secrets-vault/repo.sql.js";
 
 // No runtime kysely import here: this entry must load without the optional kysely peer, so the reads
 // below use the kernel's own query builder (db.selectFrom, db.introspection) rather than the `sql` tag.

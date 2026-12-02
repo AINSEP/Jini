@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentCapabilities } from '../../capabilities.js';
+import { agentCapabilities } from '../../runtime-state.js';
 import { cursorAgentDef, parseCursorAgentModels } from '../cursor-agent/index.js';
 import { cliOutputDiscoveryDeps, discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 

@@ -16,7 +16,6 @@
     "entries": {
       "./package.json": "node",
       "./catalog": "node",
-      "./charts-echarts/*": "node",
       "./charts-recharts/*": "node",
       "./plugins/*": "node",
       "./ai-trace-langfuse": "node",
@@ -32,22 +31,21 @@
       "./observability-sentry/*": "node",
       "./payments-stripe": "node",
       "./payments-stripe/*": "node",
-      "./fixture-provider/*": "node",
       "./formspree": "node",
       "./formspree/*": "node",
       "./google-forms": "node",
       "./google-forms/*": "node",
-      "./xai": "node",
       "./xai/routes": "node",
-      "./xai/preset": "node",
       "./xai/oauth-port": "node",
+      "./charts-echarts/*": "node",
+      "./xai": "node",
+      "./xai/preset": "node",
       "./xai/*": "node"
     }
   },
   "exports": {
     "./package.json": "./package.json",
     "./catalog": "./catalog.json",
-    "./charts-echarts/*": "./plugins/charts-echarts/*",
     "./charts-recharts/*": "./plugins/charts-recharts/*",
     "./plugins/*": "./plugins/*",
     "./ai-trace-langfuse": "./plugins/ai-trace-langfuse/0.7.4/jini.plugin.json",
@@ -72,23 +70,23 @@
     "./observability-sentry/*": "./plugins/observability-sentry/*",
     "./payments-stripe": "./plugins/payments-stripe/0.7.4/jini.plugin.json",
     "./payments-stripe/*": "./plugins/payments-stripe/*",
-    "./fixture-provider/*": "./plugins/fixture-provider/*",
     "./formspree": "./plugins/formspree/0.7.4/jini.plugin.json",
     "./formspree/*": "./plugins/formspree/*",
     "./google-forms": "./plugins/google-forms/0.7.4/jini.plugin.json",
     "./google-forms/*": "./plugins/google-forms/*",
-    "./xai": "./plugins/xai/0.7.4/jini.plugin.json",
     "./xai/routes": {
       "types": "./dist/xai/routes.d.ts",
       "import": "./dist/xai/routes.js"
     },
-    "./xai/preset": {
-      "types": "./dist/xai/preset.d.ts",
-      "import": "./dist/xai/preset.js"
-    },
     "./xai/oauth-port": {
       "types": "./dist/xai/oauth-port.d.ts",
       "import": "./dist/xai/oauth-port.js"
+    },
+    "./charts-echarts/*": "./plugins/charts-echarts/*",
+    "./xai": "./plugins/xai/0.7.4/jini.plugin.json",
+    "./xai/preset": {
+      "types": "./dist/xai/preset.d.ts",
+      "import": "./dist/xai/preset.js"
     },
     "./xai/*": "./plugins/xai/*"
   },
@@ -109,7 +107,6 @@
     "plugins/analytics-posthog",
     "plugins/charts-echarts",
     "plugins/charts-recharts",
-    "plugins/fixture-provider",
     "plugins/formspree",
     "plugins/google-forms",
     "plugins/observability-opentelemetry",
@@ -118,7 +115,7 @@
     "plugins/xai"
   ],
   "scripts": {
-    "build": "pnpm run typecheck && tsc -p tsconfig.lib.json && node --import tsx scripts/build.ts charts-recharts . && node --import tsx scripts/build.ts charts-echarts . && node --import tsx scripts/build.ts ai-trace-langfuse . && node --import tsx scripts/build.ts analytics-posthog . && node --import tsx scripts/build.ts observability-opentelemetry . && node --import tsx scripts/build.ts observability-sentry . && node --import tsx scripts/build.ts payments-stripe . && node --import tsx scripts/build.ts fixture-provider . && node --import tsx scripts/build.ts formspree . && node --import tsx scripts/build.ts google-forms . && node --import tsx scripts/build.ts xai .",
+    "build": "pnpm run typecheck && tsc -p tsconfig.lib.json && node --import tsx scripts/build.ts charts-recharts . && node --import tsx scripts/build.ts charts-echarts . && node --import tsx scripts/build.ts ai-trace-langfuse . && node --import tsx scripts/build.ts analytics-posthog . && node --import tsx scripts/build.ts observability-opentelemetry . && node --import tsx scripts/build.ts observability-sentry . && node --import tsx scripts/build.ts payments-stripe . && node --import tsx scripts/build.ts formspree . && node --import tsx scripts/build.ts google-forms . && node --import tsx scripts/build.ts xai .",
     "prepack": "pnpm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.charts.json --noEmit",
     "test": "vitest run",

@@ -1,8 +1,8 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/skills';
-import { buildSkillToolRegistrations as buildRegistrations, loadInstalledSkillToolSources as loadSources, type InstalledSkillToolPorts, type InstalledSkillToolSource, type SkillToolRegistrationHost } from "../tools/index.js";
+import { buildSkillToolRegistrations as buildRegistrations, loadInstalledSkillToolSources as loadSources, type InstalledSkillToolPorts, type InstalledSkillToolSource, type SkillToolRegistrationHost } from "../tools/installed-skill-tools.js";
 import type { ToolRegistration } from "@jini-ai/core";
 
-import { readSkillState, SKILL_STATE_FILE_NAME } from "../install/index.js";
+import { createSkillRefresher, readSkillState, SKILL_STATE_FILE_NAME } from "../install/index.js";
 import { createLiveSkillRegistration, type SkillsRefreshRegistry } from "./live-registration.js";
 import type { SkillLayout, SkillSiteHost } from "./layout.js";
 
@@ -124,7 +124,7 @@ export function buildSkillToolRegistrations(
  * call `agent-daemon-server.ts`'s own top-level loops make for every other domain, just awaited
  * first. Mirrors `agent-plugins/tool-registrations.ts`'s own `registerInstalledAgentPluginTools`.
  */
-const liveRegistrations = new WeakMap<object, (tools: readonly ToolRegistration[]) => boolean>();
+const liveRegistrations = new WeakSet<object>();
 
 export async function registerInstalledSkillTools(
   { registry, ctx }: {
@@ -137,19 +137,15 @@ export async function registerInstalledSkillTools(
     for (const registration of buildSkillToolRegistrations({ sources: await loadInstalledSkillToolSources(ctx), withExtensionApprovalPolicy: ctx.withExtensionApprovalPolicy })) registry.register(registration);
     return;
   }
-  let replace = liveRegistrations.get(registry);
-  if (!replace) {
-    replace = createLiveSkillRegistration(registry as SkillsRefreshRegistry);
-    liveRegistrations.set(registry, replace);
-    // Single-flight disk reads prevent an older snapshot from overwriting a newer one.
-    let pending: Promise<boolean> | undefined;
-    const apply = replace;
-    registry.refreshInstalledSkills = () => {
-      if (!pending) pending = loadInstalledSkillToolSources(ctx)
-        .then(sources => apply(buildSkillToolRegistrations({ sources, withExtensionApprovalPolicy: ctx.withExtensionApprovalPolicy })))
-        .finally(() => { pending = undefined; });
-      return pending;
-    };
+  if (!liveRegistrations.has(registry)) {
+    const replace = createLiveSkillRegistration(registry as SkillsRefreshRegistry);
+    liveRegistrations.add(registry);
+    // Share the same pending load until replacement succeeds or fails.
+    const refresher = createSkillRefresher({
+      load: () => loadInstalledSkillToolSources(ctx),
+      replace: ({ tools }) => replace(buildSkillToolRegistrations({ sources: tools, withExtensionApprovalPolicy: ctx.withExtensionApprovalPolicy })),
+    });
+    registry.refreshInstalledSkills = () => refresher.refreshInstalledSkills({});
   }
   if (!registry.refreshInstalledSkills) throw new Error("Skill registry has no refresh operation");
   await registry.refreshInstalledSkills();

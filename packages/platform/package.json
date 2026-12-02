@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/platform",
   "version": "0.7.4",
-  "description": "Generic OS/platform primitives: process exec and lifecycle, filesystem containment, HTTP readiness polling, toolchain discovery, blob storage, AWS signing, and an SSRF-safe asset cache.",
+  "description": "Generic OS/platform primitives: process exec and lifecycle, filesystem containment, HTTP readiness polling, toolchain discovery, and public URL and DNS guards.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -64,7 +64,8 @@
       "./secrets/root-key/material": "node",
       "./secrets/root-key/ordered-keyring": "node",
       "./secrets/root-key/sources": "node",
-      "./secrets/root-key/ensure": "node"
+      "./secrets/root-key/ensure": "node",
+      "./secrets/root-key/site-keyring-copy": "node"
     },
     "isolation": {
       "entries": {
@@ -357,6 +358,11 @@
       "types": "./dist/secrets/root-key/ensure.d.ts",
       "import": "./dist/secrets/root-key/ensure.js",
       "default": "./dist/secrets/root-key/ensure.js"
+    },
+    "./secrets/root-key/site-keyring-copy": {
+      "types": "./dist/secrets/root-key/site-keyring-copy.d.ts",
+      "import": "./dist/secrets/root-key/site-keyring-copy.js",
+      "default": "./dist/secrets/root-key/site-keyring-copy.js"
     }
   },
   "files": [

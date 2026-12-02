@@ -1,3 +1,5 @@
+import type { AdminNavEntry } from "@jini-ai/core/contracts/site/nav";
+export type { AdminNavEntry };
 /**
  * @file What an admin panel *is* — the contract a panel author codes against.
  *
@@ -74,31 +76,6 @@ export interface AdminRoutePattern {
    * An agent's only correction for that is to navigate again.
    */
   readonly agentPageId?: string;
-}
-
-/** Sidebar presence. Optional on a panel — absence means routable but not listed. */
-export interface AdminNavEntry {
-  readonly label: string;
-  /** Inner SVG markup for an 18x18 stroked icon (`viewBox="0 0 18 18"`, `stroke="currentColor"`),
-   *  matching the convention already used across the reference implementation's `nav.ts`. Optional so a panel can be
-   *  listed before anyone has drawn it an icon. */
-  readonly icon?: string;
-  /** Group heading. Panels sharing a value are rendered together; omitted means the ungrouped
-   *  top row. */
-  readonly group?: string;
-  /** Ascending sort within a group. Ties fall back to registration order, which is stable. */
-  readonly order?: number;
-  /** Renders as a disabled row — announced but not yet built. */
-  readonly soon?: boolean;
-  /**
-   * When `soon` is set, renders the row as a REAL link (not a disabled non-link) while still
-   * showing the `soon` badge, so an operator can click through and preview the unfinished screen
-   * instead of the row being inert. Ignored when `soon` is falsy — there is nothing to opt into on
-   * a shipped row. Opt-in rather than a `soon` behavior change: the existing "disabled non-link"
-   * shape stays the default for a panel author who has not deliberately decided the in-progress
-   * screen is safe to preview.
-   */
-  readonly soonPreviewable?: boolean;
 }
 
 /**

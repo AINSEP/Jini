@@ -26,7 +26,8 @@ import { AttachmentTray } from './AttachmentTray.js';
 import type { UseComposerResult } from '../hooks/useComposer.js';
 import type { ComposerPlusItem, ComposerSlots } from '../slots.js';
 import { ComposerDiscoveryMenu, ComposerSlashMenu } from './ComposerDiscovery.js';
-import { runComposerHostEffect, useComposerView } from './Composer.hooks.js';
+import { useComposerView } from './Composer.hooks.js';
+import { runChatHostEffect } from '../hooks/run-chat-host-effect.js';
 
 export interface ComposerProps {
   report?: Pick<Logger, 'error'> | undefined;
@@ -176,7 +177,7 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
   onChangeWorkingDirectory: ComposerProps['onChangeWorkingDirectory']; onPickWorkingDirectory: ComposerProps['onPickWorkingDirectory'];
 }) {
   const { hasDiscoveryItems, attachmentInputRef, handleAttachmentChange, discoveryGroups, discoveryMenuOpen, setDiscoveryMenuOpen,
-    selectPlusItem, discoveryMenuPosition, footerLeadingAccessory, workdirOpen, workdirDraft, workdirPosition,
+    selectPlusItem, pickerMenuPosition, footerLeadingAccessory, workdirOpen, workdirDraft,
     toggleWorkdir, setWorkdirDraft, confirmWorkdir, setWorkdirOpen } = view;
   return <>
         <ComposerAttachButton base={base} attachmentPicker={attachmentPicker} hidden={hasDiscoveryItems} disabled={disabled} inputRef={attachmentInputRef} onChange={handleAttachmentChange} t={t} />
@@ -191,12 +192,12 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
           onClose={() => setDiscoveryMenuOpen(false)}
           onSelect={selectPlusItem}
           onAttachmentChange={handleAttachmentChange}
-          style={discoveryMenuPosition}
+          style={pickerMenuPosition}
           t={t}
         />
         <AccessorySlot className="jini-composer-footer-leading">{footerLeadingAccessory}</AccessorySlot>
         <ComposerWorkdirControl base={base} workingDirectory={workingDirectory} onChangeWorkingDirectory={onChangeWorkingDirectory}
-          onPickWorkingDirectory={onPickWorkingDirectory} disabled={disabled} open={workdirOpen} draft={workdirDraft} position={workdirPosition}
+          onPickWorkingDirectory={onPickWorkingDirectory} disabled={disabled} open={workdirOpen} draft={workdirDraft} position={pickerMenuPosition}
           onToggle={toggleWorkdir} onDraftChange={setWorkdirDraft} onConfirm={confirmWorkdir} onClose={() => setWorkdirOpen(false)} t={t} />
   </>;
 }
@@ -348,7 +349,7 @@ function ComposerPlusMenu({ base, items, t, report }: { base: string | undefined
           type="button"
           {...agentHandleProps({}, { base, action: `extra-${agentHandleSegment({ value: item.id })}`, role: 'button', label: t(item.label) })}
           className="jini-composer-plus-item"
-          onClick={() => runComposerHostEffect({ effectName: 'plusMenuItems.onSelect', effect: () => item.onSelect() }, { report })}
+          onClick={() => runChatHostEffect({ message: '[@jini-ai/chat] Composer plusMenuItems.onSelect host effect failed:', effect: () => item.onSelect() }, { report })}
           title={t(item.label)}
         >
           {item.icon ?? null}

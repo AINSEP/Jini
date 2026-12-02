@@ -1,11 +1,7 @@
 export { seoModule } from './seo.module.js';
 export { seoApiToken, seoEventsToken } from './ports.js';
-export type { AdminSeoPort, SeoEventsPort } from './ports.js';
-export type { AdminSeoOverridesPatch, AdminSeoSettingsPatch, AdminSeoEntryChoice } from '../core/ports/seo.js';
 export { describeSeoError, initialEntryPickerState, initialSeoEntryState, initialSeoState } from './models.js';
-export type { AdminMedia, AdminPost, EntryPickerController, MediaRefFieldController, SeoController, SeoEntryAnalysis, SeoEntryMeta, SeoEntryOverridesPatch, SeoEntryPanelController, SeoEntryPanelOptions, SeoEntrySectionController, SeoEntryState, SeoErrorFormatter, SeoIssue, SeoMediaSelection, SeoSettings, SeoSettingsPatch, SeoState, SeoTranslator, SitemapModalController, SitemapModalInputs, SitemapModalStatus, SitemapModalView, SitemapState } from './models.js';
-export { SEO_TAB_IDS, actionLabel, buildMediaRef, buildSeoSettingsPatch, describeMediaRef, entryPickerOptions, filterSitemapEntries, inheritedXFor, isStoredMediaRef, ogImageInherited, orEmpty, overrideOrClear, parseSitemapXml, resolveMediaRefPreviewUrl, resolveSeoTabId, scoreTone, shareImageWarning, sortIssuesBySeverity, xIsCustomized, xResolvedValue } from './rules.js';
-export type { SeoEntryPickerOption, SeoTabId, SeoXFieldKey, SitemapUrlEntry } from './rules.js';
+export { actionLabel, buildMediaRef, buildSeoSettingsPatch, describeMediaRef, entryPickerOptions, filterSitemapEntries, inheritedXFor, isStoredMediaRef, ogImageInherited, orEmpty, overrideOrClear, parseSitemapXml, resolveMediaRefPreviewUrl, resolveSeoTabId, scoreTone, shareImageWarning, sortIssuesBySeverity, xIsCustomized, xResolvedValue } from './rules.js';
 export { seoMessagesEn } from './messages.en.js';
 export { createSeoController } from './controllers/seo.controller.js';
 export { createSeoEntryController } from './controllers/seo-entry.controller.js';
@@ -13,3 +9,5 @@ export { createEntryPickerController } from './controllers/entry-picker.controll
 export { createSeoEntrySectionController } from './controllers/entry-section.controller.js';
 export { createSitemapController } from './controllers/sitemap.controller.js';
 export { createMediaRefController } from './controllers/media-ref.controller.js';
+export type { AdminSeoPort, SeoEventsPort } from './ports.js';
+export type { SeoTranslator, SeoErrorFormatter } from './models.js';

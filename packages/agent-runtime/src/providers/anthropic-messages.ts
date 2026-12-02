@@ -1,4 +1,3 @@
-import { redactSecrets } from '@jini-ai/core/redaction';
 /**
  * @module providers/anthropic-messages
  *
@@ -74,18 +73,20 @@ import { redactSecrets } from '@jini-ai/core/redaction';
  *    `__tests__/anthropic-messages.test.ts`'s "never emits end twice" case
  *    for the integration-level regression proof.
  */
+import { redactSecrets } from '@jini-ai/core/redaction';
 import { createRoleMarkerGuard, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { extractProviderErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
-import { decodeSseStream, parseSseJsonRecord, type DecodedSseEvent } from './sse-decode.js';
+import { parseSseJsonRecord } from './sse-decode.js';
+import { decodeSseStream, type DecodedSseEvent } from '@jini-ai/core/primitives';
 import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
 import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict } from './tool-loop-verdict.js';
-import { omitKeys } from '../core/omit-keys.js';
+import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 export interface AnthropicTextBlockParam {
   readonly type: 'text';
@@ -261,8 +262,6 @@ export function anthropicRequestBody({ options, messages }: { options: Anthropic
   };
 }
 
-export const extractAnthropicErrorDetail = extractProviderErrorDetail;
-
 const ANTHROPIC_ALLOWED_IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set([
   'image/jpeg',
   'image/png',
@@ -334,7 +333,6 @@ export function guardToolResult({ result }: { result: AnthropicToolResult }, _op
 
 export interface AnthropicBlockState {
   readonly type: 'text' | 'tool_use' | 'other';
-  text: string;
   toolId?: string;
   toolName?: string;
   inputJson: string;
@@ -356,18 +354,15 @@ export interface AnthropicStreamState {
   usage: Record<string, unknown> | null;
 }
 
-/** Parses one SSE frame's data as a JSON object, or `null` for a malformed/empty keep-alive frame or a non-object payload — both are tolerated by the caller as "nothing to do this frame". */
-export const parseAnthropicSseData = parseSseJsonRecord;
-
 export function handleContentBlockStart({ state, data }: { state: AnthropicStreamState; data: Record<string, unknown> }, _optional: Record<string, never> = {}): void {
   if (!isRecord(data.content_block) || typeof data.index !== 'number') return;
   const block = data.content_block;
   if (block.type === 'text') {
-    state.blocks.set(data.index, { type: 'text', text: '', inputJson: '' });
+    state.blocks.set(data.index, { type: 'text', inputJson: '' });
   } else if (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string') {
-    state.blocks.set(data.index, { type: 'tool_use', text: '', toolId: block.id, toolName: block.name, inputJson: '' });
+    state.blocks.set(data.index, { type: 'tool_use', toolId: block.id, toolName: block.name, inputJson: '' });
   } else {
-    state.blocks.set(data.index, { type: 'other', text: '', inputJson: '' });
+    state.blocks.set(data.index, { type: 'other', inputJson: '' });
   }
 }
 
@@ -376,10 +371,8 @@ export function handleContentBlockStart({ state, data }: { state: AnthropicStrea
  * `'break'` once the guard flags contamination (the caller ends the turn immediately), otherwise
  * `'continue'`.
  */
-export function handleAnthropicTextDelta({ state, index, text, onEvent }: { state: AnthropicStreamState; index: number; text: string; onEvent: (event: AnthropicTurnEvent) => void }, _optional: Record<string, never> = {}
+export function handleAnthropicTextDelta({ state, text, onEvent }: { state: AnthropicStreamState; index: number; text: string; onEvent: (event: AnthropicTurnEvent) => void }, _optional: Record<string, never> = {}
 ): 'continue' | 'break' {
-  const blockState = state.blocks.get(index);
-  if (blockState) blockState.text += text;
   // No `guard.contaminated` pre-check here: the only way it can become true is the `'break'`
   // this function returns, which the caller turns into an immediate loop `break` — a later text
   // delta in the same request can never reach this point already contaminated. (`feedText` itself
@@ -399,7 +392,7 @@ export function handleContentBlockDelta({ state, data, onEvent }: { state: Anthr
   if (!isRecord(data.delta) || typeof data.index !== 'number') return 'continue';
   const { delta, index } = data as { delta: Record<string, unknown>; index: number };
   if (delta.type === 'text_delta' && typeof delta.text === 'string') {
-    return handleAnthropicTextDelta({ state: state, index: index, text: delta.text, onEvent: onEvent });
+    return handleAnthropicTextDelta({ state: state, index, text: delta.text, onEvent: onEvent });
   }
   if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
     handleAnthropicInputJsonDelta({ state: state, index: index, partialJson: delta.partial_json });
@@ -518,7 +511,7 @@ async function resolveAnthropicResponse(
     }
     onEvent({
       type: 'error',
-      message: redactSecrets({ input: extractAnthropicErrorDetail({ rawText: rawText }) }, { exactSecrets: [options.apiKey] }),
+      message: redactSecrets({ input: extractProviderErrorDetail({ rawText: rawText }) }, { exactSecrets: [options.apiKey] }),
       code: String(response.status),
     });
     emitEnd('error');
@@ -606,7 +599,7 @@ async function runSingleAnthropicRequest(
 
   /** The handler's verdict for one frame, or `null` when the frame carries nothing to act on. */
   const handleFrame = (frame: DecodedSseEvent) => {
-    const data = parseAnthropicSseData({ raw: frame.data });
+    const data = parseSseJsonRecord({ raw: frame.data });
     if (!data) return null; // malformed/empty keep-alive frame, or a non-object payload
     const kind = anthropicFrameKind({ data: data, frameEvent: frame.event });
     const handler = Object.hasOwn(ANTHROPIC_FRAME_HANDLERS, kind) ? ANTHROPIC_FRAME_HANDLERS[kind] : undefined;
@@ -643,17 +636,7 @@ async function runSingleAnthropicRequest(
  * request/stream error) triggers it — the fix for OD's confirmed duplicate-
  * `end`-event bug (see module doc).
  */
-/**
- * Decides why the tool loop should stop after one request, or returns `null` when it should
- * instead proceed to execute the pending tool calls. Pure — no events, no I/O — so the three
- * "stop" conditions (no/empty tool_use, no executor, turn ceiling reached) are exercised as plain
- * value-in/value-out assertions rather than through the full request/event-emission machinery.
- */
-export function anthropicLoopExitReason({ outcome, toolTurns, maxToolTurns }: { outcome: SingleRequestOutcome; toolTurns: number; maxToolTurns: number }, _optional: Record<string, never> = {}): AnthropicTurnEndReason | null {
-  if (outcome.stopReason !== 'tool_use' || outcome.toolCalls.length === 0) return 'stop';
-  if (toolTurns >= maxToolTurns) return 'max_tool_turns';
-  return null;
-}
+
 
 export function buildAnthropicAssistantContent({ text, toolCalls }: { text: string; toolCalls: readonly AnthropicToolCall[] }, _optional: Record<string, never> = {}): AnthropicContentBlockParam[] {
   return [
@@ -696,7 +679,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   while (true) {
     const outcome = await runSingleAnthropicRequest(options, messages, emitEnd, retry);
     lastStopReason = outcome.stopReason;
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => anthropicLoopExitReason({ outcome: outcome, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {
       if (verdict.emit) emitEnd(verdict.emit);
       break;

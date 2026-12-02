@@ -18,6 +18,8 @@ export interface ToolMetadata<A extends ToolApprovalMetadata = ToolApprovalMetad
   /** Installed guidance capabilities needed by a writer; independent of permission and risk. */
   readonly guidanceCapabilities?: readonly string[];
   readonly search?: { readonly keywords?: string; readonly queries?: readonly string[] };
+  /** Host-verified connector discovery state; descriptive only, never an execution grant. */
+  readonly connector?: { readonly id: string; readonly status: 'stale' | 'verified'; readonly verifiedAt: string };
   readonly approval?: A;
   readonly mcpUi?: { readonly redeemable?: boolean; readonly exchangeOnly?: boolean; readonly secretField?: { readonly secret: true } };
 }

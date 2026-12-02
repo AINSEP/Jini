@@ -270,32 +270,25 @@ export interface ToolRegistry {
   list(_required: Record<string, never>): readonly ToolDescriptor[];
 }
 
-const registrationsByRegistry = new WeakMap<ToolRegistry, Map<string, ToolRegistration>>();
+const registryState = new WeakMap<object, { registrations: Map<string, ToolRegistration>; revision: number }>();
 /** Refuse malformed runtime contributions before either registration path changes the registry. */
 function assertAuthorizationPolicy({ registration }: { registration: ToolRegistration }, _optional: Record<string, never> = {}): void {
   if (typeof registration.policy?.authorize !== 'function') {
     throw new Error(`ToolRegistry: tool "${registration.descriptor.id}" must declare an authorization policy`);
   }
 }
-// Static register() remains append-only; scoped host contributions below explicitly own removal.
-const registryRevisions = new WeakMap<object, number>();
-/** Advance a core registry's revision. `createToolRegistry` seeds 0 together with the registry's
- * `registrationsByRegistry` entry, and only such registries reach `register()` or a scope's
- * `replace()` (a scope refuses any other registry), so the seeded entry is always present. */
-function bumpRegistryRevision(registry: object): void {
-  registryRevisions.set(registry, registryRevisions.get(registry)! + 1);
-}
 /** A host can invalidate its disposable discovery snapshot without exposing handlers. */
 export function toolRegistryRevision(required: { registry: object }, _optional: Record<string, never> = {}): number | undefined {
-  return registryRevisions.get(required.registry);
+  return registryState.get(required.registry)?.revision;
 }
 /** Revocable registration scope on the SAME registry the executor owns. Collision validation
  * completes before mutation, so a failed replacement cannot lose the working generation.
  * Only this closure may remove its own registrations; native and other scopes remain protected.
  * Already-authorized closures are revoked too: confirmation can await a human across disable. */
 export function createToolRegistrationScope(required: { registry: ToolRegistry }, _optional: Record<string, never> = {}) {
-  const registrations = registrationsByRegistry.get(required.registry);
-  if (!registrations) throw new Error('registration scopes require a core ToolRegistry');
+  const state = registryState.get(required.registry);
+  if (!state) throw new Error('registration scopes require a core ToolRegistry');
+  const { registrations } = state;
   let owned = new Set<string>();
   let generation = 0;
   return {
@@ -317,7 +310,7 @@ export function createToolRegistrationScope(required: { registry: ToolRegistry }
         },
       });
       owned = ids;
-      bumpRegistryRevision(required.registry);
+      state.revision++;
     },
   };
 }
@@ -334,7 +327,8 @@ export function createToolRegistrationScope(required: { registry: ToolRegistry }
  * @overallScore 100/100
  */
 export function createToolRegistry(_required: Record<string, never>): ToolRegistry {
-  const registrations = new Map<string, ToolRegistration>();
+  const state = { registrations: new Map<string, ToolRegistration>(), revision: 0 };
+  const { registrations } = state;
 
   const registry: ToolRegistry = {
     register(registration: ToolRegistration): void {
@@ -343,7 +337,7 @@ export function createToolRegistry(_required: Record<string, never>): ToolRegist
         throw new Error(`ToolRegistry: tool "${registration.descriptor.id}" is already registered`);
       }
       registrations.set(registration.descriptor.id, registration);
-      bumpRegistryRevision(registry);
+      state.revision++;
     },
     has({ toolId }: { toolId: string }): boolean {
       return registrations.has(toolId);
@@ -353,8 +347,7 @@ export function createToolRegistry(_required: Record<string, never>): ToolRegist
     },
   };
 
-  registrationsByRegistry.set(registry, registrations);
-  registryRevisions.set(registry, 0);
+  registryState.set(registry, state);
   return registry;
 }
 
@@ -408,7 +401,7 @@ export async function authorizeToolInvocation(
   },
   { delegate }: { delegate?: ToolAuthorizationDelegate } = {},
 ): Promise<ToolInvocationAuthorization | undefined> {
-  const registration = registrationsByRegistry.get(registry)?.get(toolId);
+  const registration = registryState.get(registry)?.registrations.get(toolId);
   if (!registration) {
     return undefined;
   }

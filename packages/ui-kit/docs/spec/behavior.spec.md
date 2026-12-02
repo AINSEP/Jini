@@ -8,7 +8,7 @@ spec_mode: implementation_spec
 
 ## Resolution and requirements
 
-Every implemented component resolves to an injected override or its native default. Missing providers use native defaults. Partial kit creation ignores explicit undefined and preserves defaults. Strict kit creation requires all 16 components. Extension carries forward base overrides; unrelated components keep their native implementation. Requirements validate contract compatibility and implemented status before rendering provider children.
+Every implemented component resolves to an injected override or its native default. Missing providers use native defaults. Partial kit creation ignores explicit undefined and preserves defaults. Requirements validate contract compatibility and implemented status before rendering provider children.
 
 Duplicate package copies share the actual React context object through `Symbol.for('@jini-ai/ui-kit/react/context@1')` on globalThis. Development version skew produces a warning. The host supplies a compatible React runtime.
 
@@ -16,7 +16,7 @@ Duplicate package copies share the actual React context object through `Symbol.f
 
 Opaque attrs are forwarded to the declared focus target, preserving host agent metadata, labels, and part identity. Core control state still governs disabled/value behavior. Button pending or disabled suppresses presses. Text and checked controls are controlled and notify changes through their supplied ports. Select preserves native select semantics through an HTMLSelectElement; a custom adapter may keep a synchronized native select.
 
-Tabs use roving tab focus, skip disabled tabs, and implement left/right/Home/End navigation with labelled panels. Menu uses enabled items for up/down/Home/End navigation; Escape restores trigger focus, Tab closes, and pointer interaction outside closes. Tooltip opens on focus/hover, closes on blur/leave/Escape, and associates its content with the trigger. Notices and toasts expose status/alert roles according to tone. Spinners have an accessible loading label.
+Tabs use roving tab focus, skip disabled tabs, and implement left/right/Home/End navigation with labelled panels. Menu uses enabled items for up/down/Home/End navigation; Escape restores trigger focus, Tab closes, and pointer interaction outside closes. Notices expose status/alert roles according to tone. Spinners have an accessible loading label.
 
 ## Dialog and confirmation
 
@@ -34,11 +34,9 @@ When a ConfirmDialog or Button override is used, the development guard inspects 
 
 The guard observes the mounted implementation; a shape-compatible TypeScript component is insufficient evidence of conformance. jsdom cannot prove top-layer, layout, or native browser focus trapping.
 
-## Overlays and toast lifetime
+## Overlays
 
-A provider uses its supplied overlayContainer or creates an owned body child and removes it on unmount. Dialog, ConfirmDialog, and ToastRegion render into the resolved overlay. Before a container exists, Overlay renders inline.
-
-A toast service owns a queue, stable snapshots between updates, subscribers, and dismissal timers. Pushing an existing id replaces its prior message/timer. The default duration is 5000 ms; zero or negative duration disables auto-dismissal. Dismissal removes the message and timer. Disposal cancels all timers, clears messages, emits the cleared snapshot, then clears listeners. Services never share a global queue. Providers dispose only services they created. Hosts mount ToastRegion explicitly.
+A provider uses its supplied overlayContainer or creates an owned body child and removes it on unmount. Dialog and ConfirmDialog render into the resolved overlay. Before a container exists, they render inline.
 
 ## Conformance evidence
 
@@ -46,4 +44,4 @@ Conformance scenarios are data with a React driver. Default execution skips tagg
 
 ## Handoff
 
-Inputs: root controller/toast rules and React/native implementation. Output: v1 resolution, safety, navigation, overlay, and lifetime behavior. Risks: custom library adapters and browser modal behavior require host/browser validation. Next assignee: consumer migration owner, then browser validation owner.
+Inputs: root controller rules and React/native implementation. Output: v1 resolution, safety, navigation, overlay, and lifetime behavior. Risks: custom library adapters and browser modal behavior require host/browser validation. Next assignee: consumer migration owner, then browser validation owner.

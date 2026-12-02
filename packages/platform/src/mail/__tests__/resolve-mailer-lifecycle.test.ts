@@ -1,7 +1,7 @@
 /** Ported cached-provider lifecycle cases. Host persistence is replaced only at its public ports. */
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import type { MailCredentialFact } from "../engine-contracts.js";
+import type { MailCredentialFact } from "@jini-ai/core/contracts/mail";
 import { createResolvedMailer, type ResolveMailerDeps } from "../resolve-mailer.js";
 import { ACCEPTED, BATCH, deferred, DELIVERY, domainProvider, FAILED, fixture, LABEL, MESSAGE, SEND } from "./resolver-fixtures.js";
 
@@ -15,6 +15,22 @@ test("a key replaced in the store is used by the very next send, with no invalid
   assert.equal((await mailer.send(SEND)).ok, true);
   assert.deepEqual(host.keys, ["key-one", "key-two"]);
   assert.deepEqual(host.sends, ["key-one", "key-one", "key-two"]);
+});
+
+test("revisionless credential facts reuse a mailer but revision zero rotates it immediately", async () => {
+  const host = fixture();
+  const row = host.rows.get(LABEL)!;
+  const fact: MailCredentialFact = { id: row.fact.id, label: row.fact.label, updatedAt: row.fact.updatedAt };
+  host.rows.set(LABEL, { fact, credential: row.credential });
+  const resolved = host.create();
+  await resolved.ready;
+  assert.deepEqual(await resolved.mailer.send(SEND), ACCEPTED);
+  assert.deepEqual(await resolved.mailer.send(SEND), ACCEPTED);
+  assert.deepEqual(host.keys, ["key-one"]);
+  host.rows.set(LABEL, { fact: { ...fact, vaultRevision: 0 }, credential: { token: "revision-zero" } });
+  assert.deepEqual(await resolved.mailer.send(SEND), ACCEPTED);
+  assert.deepEqual(host.keys, ["key-one", "revision-zero"]);
+  assert.deepEqual(host.sends, ["key-one", "key-one", "revision-zero"]);
 });
 
 test("a deleted key makes the next send refuse instead of using the stale provider", async () => {

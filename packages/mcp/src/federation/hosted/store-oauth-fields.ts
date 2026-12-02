@@ -224,33 +224,20 @@ function resolveOAuthProviderIdentity(
   };
 }
 
-/**
- * Resolves which child-process environment variable receives the access token.
- *
- * `null` for every non-`stdio` transport: only `stdio` hands credentials to a child process, so only
- * `stdio` needs a name for one.
- *
- * @throws {ExternalMcpValidationError} When a stdio+OAuth row names none, or names an invalid one.
- * @complexity O(n) in the name length.
- */
-function resolveOAuthTokenEnvName(
-  transport: ExternalMcpTransport,
-  oauth: SaveExternalMcpOAuthInput,
-  existing: ExternalMcpServerRecord | null,
+/** Resolve a stdio token's submitted/stored name; callers own whether a name is required and its error field. */
+export function resolveTokenEnvName(
+  { candidates, field, missingMessage }: { candidates: readonly (string | null | undefined)[]; field: string; missingMessage: string },
+  { required = true }: { required?: boolean } = {},
 ): string | null {
-  if (transport !== "stdio") return null;
-
-  const tokenEnvName = firstTrimmed({ candidates: [oauth.tokenEnvName, existing?.oauthTokenEnvName] });
+  const tokenEnvName = firstTrimmed({ candidates });
   if (tokenEnvName === "") {
-    throw new ExternalMcpValidationError(
-      "a stdio server authenticated with OAuth needs the name of the environment variable that receives its access token",
-      "oauth.tokenEnvName",
-    );
+    if (!required) return null;
+    throw new ExternalMcpValidationError(missingMessage, field);
   }
   if (!ENV_NAME_PATTERN.test(tokenEnvName)) {
     throw new ExternalMcpValidationError(
       `'${tokenEnvName}' is not a valid environment variable name (letters, digits and underscore, not starting with a digit)`,
-      "oauth.tokenEnvName",
+      field,
     );
   }
   return tokenEnvName;
@@ -286,14 +273,17 @@ export function resolveOAuthFields(
     oauthGrant: assertOAuthGrant(firstTrimmed({ candidates: [oauth.grant, existing?.oauthGrant] }), selfConfigurable),
     oauthClientId: assertOAuthClientId(firstTrimmed({ candidates: [oauth.clientId, existing?.oauthClientId] }), selfConfigurable),
     oauthScopesJson: JSON.stringify(resolveSavedOAuthScopes(oauth, existing)),
-    oauthTokenEnvName: resolveOAuthTokenEnvName(transport, oauth, existing),
-    clientSecret: oauth.clientSecret === '' || oauth.clientSecret === undefined ? undefined : normalizeOAuthClientSecret({ value: oauth.clientSecret, credential }),
+    oauthTokenEnvName: transport !== "stdio" ? null : resolveTokenEnvName({ candidates: [oauth.tokenEnvName, existing?.oauthTokenEnvName], field: "oauth.tokenEnvName",
+      missingMessage: "a stdio server authenticated with OAuth needs the name of the environment variable that receives its access token" }),
+    clientSecret: oauth.clientSecret === '' || oauth.clientSecret === undefined ? undefined : normalizeStoreCredential({ input: { value: oauth.clientSecret, field: 'oauth.clientSecret' }, credential }),
   };
 }
 
 /** Host error adapter for the shared token policy. The store alone normalizes the value. */
-function normalizeOAuthClientSecret({ value, credential }: { value: string; credential: HostedMcpStorePorts["credential"] }): string {
-  try { return credential.normalize({ value, field: 'oauth.clientSecret' }); }
+export function normalizeStoreCredential(
+  { input, credential }: { input: Parameters<HostedMcpStorePorts["credential"]["normalize"]>[0]; credential: HostedMcpStorePorts["credential"] }, _optional = {},
+): string {
+  try { return credential.normalize(input); }
   catch (err) {
     if (err instanceof credential.InputError) throw new ExternalMcpValidationError(err.message, err.field);
     throw err;

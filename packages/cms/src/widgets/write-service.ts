@@ -1,3 +1,4 @@
+import { entriesWriteDeps } from "./entries-write-deps.js";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 /**
  * @file Widget-instance CRUD through the existing entries chokepoint.
@@ -31,7 +32,6 @@ import type { EntryRefsRepoPort } from "./ports.js";
 import type { ContentTypeRepoPort } from "../content-types/index.js";
 import type { EntryListPort, EntryRecord, EntryRepoPort } from "../entries/index.js";
 import {
-  PRE_AUTHORIZED,
   requireWidgetPermission,
   type WidgetsAuthorizeFn,
 } from "./authorize-helper.js";
@@ -82,38 +82,12 @@ async function extractAndStoreInstanceRefs(deps: WidgetWriteServiceDeps, workspa
   await deps.entryRefsRepo.replaceForSource({ workspaceId, sourceEntryId: entry.id, refs });
 }
 
-/**
- * The one shared shape every `createEntry`/`updateEntry` call in this file needs — mirrors
- * `region-area-service.ts`'s identical `entriesWriteDeps` helper. Bridges `deps.outbox` (the raw,
- * full-`DomainEvent` infra port — see `WidgetWriteServiceDeps.outbox`) through `toEntryOutbox` into
- * the narrower `{enqueue({name,payload})}` shape `createEntry`/`updateEntry` declare locally.
- * Previously each of the four call sites below passed `deps.outbox` straight through unwrapped —
- * compiled fine (`packages/cms/src/entries/write-service.ts`'s own narrow `OutboxPort` accepted it via a
- * structural/bivariance loophole), but threw `NOT NULL constraint failed: outbox_events.id` against
- * the real SQLite outbox in production on every widget create/update/trash/purge, invisible against
- * the in-memory test double (which accepts any shape). One composer means the bridge can't be
- * missed at a fifth call site later — see `ADS-memory/.local-artifacts/agent-reports/
- * 20260803-widget-delete-outbox-bug.md` and `20260803-jini-outbox-contract.md` for the full
- * investigation. `onWritten` is deliberately NOT included — it differs per call site (or is absent
- * entirely, as in `trashWidgetInstance`), so each caller still supplies its own.
- */
-function entriesWriteDeps(deps: WidgetWriteServiceDeps, workspaceId: UUID) {
-  return {
-    entryRepo: deps.entryRepo,
-    contentTypeRepo: deps.contentTypeRepo,
-    clock: deps.clock,
-    ids: deps.ids,
-    authorize: PRE_AUTHORIZED,
-    outbox: deps.host.entries.toEntryOutbox({ outbox: deps.outbox, clock: deps.clock, idGen: deps.ids, workspaceId }),
-  };
-}
-
 /** Adds instance reference extraction to the shared entry write dependencies. */
 function instanceEntriesWriteDeps(
   { deps, workspaceId }: { deps: WidgetWriteServiceDeps; workspaceId: UUID },
   _optional: Record<string, never> = {},
 ) {
-  return { ...entriesWriteDeps(deps, workspaceId), onWritten: (entry: EntryRecord) => extractAndStoreInstanceRefs(deps, workspaceId, entry) };
+  return { ...entriesWriteDeps({ deps, workspaceId }), onWritten: (entry: EntryRecord) => extractAndStoreInstanceRefs(deps, workspaceId, entry) };
 }
 
 /**
@@ -149,7 +123,7 @@ function assertValidWidgetConfig(
   if (!validation.valid) throw widgetConfigValidationError({ registration, fieldErrors: validation.fieldErrors });
 }
 
-export interface CreateWidgetInstanceInput {
+interface CreateWidgetInstanceInput {
   readonly workspaceId: UUID;
   readonly actor: WidgetWriteActor;
   readonly widgetType: WidgetTypeKey;
@@ -158,7 +132,7 @@ export interface CreateWidgetInstanceInput {
   readonly slug?: string;
 }
 
-export interface CreateWidgetInstanceRequired {
+interface CreateWidgetInstanceRequired {
   deps: WidgetWriteServiceDeps;
   input: CreateWidgetInstanceInput;
 }
@@ -214,7 +188,7 @@ export interface UpdateWidgetInstanceInput {
   readonly title?: string;
 }
 
-export interface UpdateWidgetInstanceRequired {
+interface UpdateWidgetInstanceRequired {
   deps: WidgetWriteServiceDeps;
   input: UpdateWidgetInstanceInput;
 }
@@ -269,7 +243,7 @@ export async function updateWidgetInstance(required: UpdateWidgetInstanceRequire
   }, deps.entryLocks ? { locks: deps.entryLocks } : {});
 }
 
-export interface ImportWidgetInstanceInput {
+interface ImportWidgetInstanceInput {
   readonly workspaceId: UUID;
   readonly actor: WidgetWriteActor;
   /** The source's own id, kept so a publish round trip lands on the same row (and placements that
@@ -283,7 +257,7 @@ export interface ImportWidgetInstanceInput {
   readonly expectedVersion: number | undefined;
 }
 
-export interface ImportWidgetInstanceRequired {
+interface ImportWidgetInstanceRequired {
   deps: WidgetWriteServiceDeps;
   input: ImportWidgetInstanceInput;
 }
@@ -332,7 +306,7 @@ export async function importWidgetInstance(required: ImportWidgetInstanceRequire
   }, deps.entryLocks ? { locks: deps.entryLocks } : {});
 }
 
-export interface TrashWidgetInstanceInput {
+interface TrashWidgetInstanceInput {
   readonly workspaceId: UUID;
   readonly actor: {
     readonly principalId: UUID;
@@ -419,7 +393,7 @@ const ADOPTION_MUTATION_ACTOR: MutationActor = { id: ADOPTION_ACTOR.principalId,
 /** The status a restore brings an adopted widget back to — recorded as its Trash row's prior marker. */
 const ADOPTED_WIDGET_PRIOR_STATUS = "active" satisfies WidgetInstanceStatus;
 
-export interface AdoptLegacyTrashedWidgetsRequired {
+interface AdoptLegacyTrashedWidgetsRequired {
   deps: Pick<WidgetTrashDeps, "entryRepo" | "clock" | "remove">;
   input: { readonly workspaceId: UUID };
 }
@@ -474,7 +448,7 @@ export async function adoptLegacyTrashedWidgets(
   return { adopted };
 }
 
-export interface RestoreWidgetPriorStatusRequired {
+interface RestoreWidgetPriorStatusRequired {
   deps: WidgetWriteServiceDeps;
   input: { readonly workspaceId: UUID; readonly widgetInstanceId: UUID; readonly priorStatus: string };
 }
@@ -510,10 +484,7 @@ export async function restoreWidgetPriorStatus(required: RestoreWidgetPriorStatu
   if (!LEGACY_DELETED_STATUSES.has(payload.status)) return;
 
   const updated = await deps.host.entries.updateEntry({
-    deps: {
-      ...entriesWriteDeps(deps, input.workspaceId),
-      onWritten: (entry) => extractAndStoreInstanceRefs(deps, input.workspaceId, entry),
-    },
+    deps: instanceEntriesWriteDeps({ deps, workspaceId: input.workspaceId }),
     input: {
       actorId: ADOPTION_ACTOR.principalId,
       actor: ADOPTION_MUTATION_ACTOR,

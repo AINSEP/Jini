@@ -51,11 +51,6 @@ function Lanes<P extends EmailProviderView, Ch extends EmailProviderChoice, S ex
   );
 }
 
-/** The input type for a declared non-secret field. Pure. */
-function inputType(field: EmailProviderField): string {
-  return field.type === 'text' ? 'text' : field.type;
-}
-
 type CardProps<P extends EmailProviderView, Ch extends EmailProviderChoice, S extends EmailStatusShape> = Deps<P, Ch, S> & { provider: P; controller: EmailProviderControl<P, Ch>; locale: string };
 
 function KeyField<P extends EmailProviderView, Ch extends EmailProviderChoice, S extends EmailStatusShape>(props: CardProps<P, Ch, S> & { field: EmailProviderField }) {
@@ -83,7 +78,7 @@ function KeyField<P extends EmailProviderView, Ch extends EmailProviderChoice, S
           // sign-in into these fields (the same reason as the host's access-token input).
           <SecretInput label={field.label} autoComplete="new-password" {...inputProps} />
         ) : (
-          <input type={inputType(field)} autoComplete="off" {...inputProps} />
+          <input type={field.type} autoComplete="off" {...inputProps} />
         )}
       </div>
       {field.help ? <span className="jini-field-hint">{field.help}</span> : null}
@@ -170,23 +165,14 @@ export function shownProviderId<P extends Pick<EmailProviderView, 'id' | 'lanes'
   return pick?.id;
 }
 
-/** `label` minus one trailing `(…)` group (no nested parentheses) and the whitespace around it;
- *  `label` unchanged when it does not end in one. Same result as
- *  `label.replace(/\s*\([^()]*\)\s*$/, "")`, in one linear pass. */
-function withoutTrailingParenthetical({ label }: { label: string }, _options: Record<string, never> = {}): string {
+/** A provider segment's label without a trailing `(…)` aside (no nested parentheses).
+ * The card keeps the full label; an empty shortened name falls back to it. One linear pass. */
+export function segmentLabel({ label }: { label: string }, _options: Record<string, never> = {}): string {
   const body = label.trimEnd();
   if (!body.endsWith(')')) return label;
   const open = body.lastIndexOf('(');
   if (open === -1 || body.slice(open + 1, -1).includes(')')) return label;
-  return body.slice(0, open).trimEnd();
-}
-
-/**
- * A segment's name: the provider's label without a trailing "(…)" aside — "Console (local
- * development, sends nothing)" reads as "Console"; the card keeps the full label. Pure.
- */
-export function segmentLabel({ label }: { label: string }, _options: Record<string, never> = {}): string {
-  return withoutTrailingParenthetical({ label }) || label;
+  return body.slice(0, open).trimEnd() || label;
 }
 
 export const ADD_PROVIDER_PART = '_add-provider';

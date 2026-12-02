@@ -1,6 +1,6 @@
 import type { AdminSeoPort } from '../ports.js';
 import type { SeoEntryMeta, SeoEntryAnalysis, SeoEntryOverridesPatch, SeoSettings, SeoSettingsPatch, AdminPost } from '../models.js';
-import { omitKeys } from '../../core/omit-keys.js';
+import { omitKeys, withoutUndefined } from '@jini-ai/core/records';
 export interface SeoEntrySeed { meta: SeoEntryMeta; analysis: SeoEntryAnalysis }
 export interface MemorySeoOptions { settings?: SeoSettings; entries?: Record<string, SeoEntrySeed>; posts?: readonly AdminPost[]; pages?: readonly AdminPost[]; sitemapText?: string; sitemapError?: string; mediaOriginalUrl?: (required: { id: string }, optional?: Record<string, never>) => string }
 const defaultSettings = (): SeoSettings => ({ titleTemplate: '%s', defaultRobots: { noindex: false, nofollow: false }, sitemapEnabled: true, robotsRules: [] });
@@ -24,16 +24,11 @@ function orMeta<T>(patchValue: T | null | undefined, metaValue: T): T {
  *  a fake's own tests plausibly touch are merged (title/description/canonical directly, robots and
  *  the OG/Twitter card objects field-by-field); this mirrors the server's `SeoExtFields` -> `SeoMeta`
  *  merge closely enough for hook-level tests without re-implementing the real resolution rules. */
-// Optional read fields are absent when unresolved; write-only null never reaches the read shape.
-function optionalString<K extends string>(key: K, value: string | undefined): Partial<Record<K, string>> {
-  return value === undefined ? {} : { [key]: value } as Record<K, string>;
-}
-
 function applySeoPatch(meta: SeoEntryMeta, patch: SeoEntryOverridesPatch): SeoEntryMeta {
   return {
     ...meta,
     title: orMeta(patch.title, meta.title),
-    ...optionalString('description', orMeta(patch.description, meta.description)),
+    ...withoutUndefined({ source: { description: orMeta(patch.description, meta.description) } }),
     canonical: orMeta(patch.canonical, meta.canonical),
     robots: {
       noindex: orMeta(patch.noindex, meta.robots.noindex),
@@ -42,16 +37,16 @@ function applySeoPatch(meta: SeoEntryMeta, patch: SeoEntryOverridesPatch): SeoEn
     openGraph: {
       ...meta.openGraph,
       title: orMeta(patch.ogTitle, meta.openGraph.title),
-      ...optionalString('description', orMeta(patch.ogDescription, meta.openGraph.description)),
-      ...optionalString('image', orMeta(patch.ogImage, meta.openGraph.image)),
+      ...withoutUndefined({ source: { description: orMeta(patch.ogDescription, meta.openGraph.description) } }),
+      ...withoutUndefined({ source: { image: orMeta(patch.ogImage, meta.openGraph.image) } }),
       type: orMeta(patch.ogType, meta.openGraph.type),
     },
     twitter: {
       ...meta.twitter,
       card: orMeta(patch.twitterCard, meta.twitter.card),
       title: orMeta(patch.twitterTitle, meta.twitter.title),
-      ...optionalString('description', orMeta(patch.twitterDescription, meta.twitter.description)),
-      ...optionalString('image', orMeta(patch.twitterImage, meta.twitter.image)),
+      ...withoutUndefined({ source: { description: orMeta(patch.twitterDescription, meta.twitter.description) } }),
+      ...withoutUndefined({ source: { image: orMeta(patch.twitterImage, meta.twitter.image) } }),
     },
   };
 }
@@ -74,13 +69,13 @@ function settingOrCleared(patchValue: string | null | undefined, currentValue: s
  *  @complexity O(1) — three fixed field reads, no iteration. */
 function applySettingsPatch(current: SeoSettings, patch: SeoSettingsPatch): SeoSettings {
   const { defaultDescription, defaultOgImage, twitterSite, ...rest } = patch;
-  const retained = omitKeys(current, ['defaultDescription', 'defaultOgImage', 'twitterSite']);
+  const retained = omitKeys({ source: current, keys: ['defaultDescription', 'defaultOgImage', 'twitterSite'] });
   return {
     ...retained,
     ...rest,
-    ...optionalString('defaultDescription', settingOrCleared(defaultDescription, current.defaultDescription)),
-    ...optionalString('defaultOgImage', settingOrCleared(defaultOgImage, current.defaultOgImage)),
-    ...optionalString('twitterSite', settingOrCleared(twitterSite, current.twitterSite)),
+    ...withoutUndefined({ source: { defaultDescription: settingOrCleared(defaultDescription, current.defaultDescription) } }),
+    ...withoutUndefined({ source: { defaultOgImage: settingOrCleared(defaultOgImage, current.defaultOgImage) } }),
+    ...withoutUndefined({ source: { twitterSite: settingOrCleared(twitterSite, current.twitterSite) } }),
   };
 }
 

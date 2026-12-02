@@ -11,7 +11,8 @@ function manifest(directory: string, fs: PackagingFilesystemPort): Manifest {
   return fs.exists({ path: file }) ? JSON.parse(Buffer.from(fs.read({ path: file })).toString('utf8')) as Manifest : {};
 }
 function safePackageName(name: string): void {
-  if (!/^(?:@[a-zA-Z0-9._-]+\/)?[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name) || name === '..') throw new Error(`Invalid package name: ${name}`);
+  // The bare segment starts alphanumerically, so dot-only names and traversal already fail here.
+  if (!/^(?:@[a-zA-Z0-9._-]+\/)?[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name)) throw new Error(`Invalid package name: ${name}`);
 }
 export function isExcluded({ name, excluded }: { name: string; excluded: ReadonlySet<string> }, _optional: Record<string, never> = {}): boolean {
   return excluded.has(name) || excluded.has(name.replace(/\\/g, '/').split('/')[0]!);
@@ -180,7 +181,7 @@ export function stageTransitiveDependencies(required: {
   // Insertion order puts every dependent before the packages nested under it.
   for (const [destination, entry] of plan.staged) {
     if (fs.exists({ path: destination })) continue;
-    stageDir({ source: entry.directory, destination, fs }, { dropNestedModules: true });
+    fs.copy({ from: entry.directory, to: destination }, { dropNestedModules: true });
     count++;
   }
   return count;
@@ -268,7 +269,7 @@ export function diskBytes({ absolutePath, fs }: { absolutePath: string; fs: Pack
   const info = fs.stat({ path: absolutePath });
   return info.kind === 'directory' ? fs.entries({ path: absolutePath }).reduce((sum, name) => sum + diskBytes({ absolutePath: path.join(absolutePath, name), fs }), 0) : info.diskBytes;
 }
-export interface StripTally { declaration: number; sourceMap: number; coverage: number; bytes: number }
+interface StripTally { declaration: number; sourceMap: number; coverage: number; bytes: number }
 /** Only staged roots are accepted; the caller must keep them separate from its source dependency tree. */
 export function stripNonRuntimeFiles(required: { outDir: string; keepScopes: ReadonlySet<string>; fs: PackagingFilesystemPort }, _optional: Record<string, never> = {}): StripTally {
   const { outDir, keepScopes, fs } = required;
@@ -296,7 +297,7 @@ export function stripNonRuntimeFiles(required: { outDir: string; keepScopes: Rea
   walk(modulesDir);
   return tally;
 }
-export interface PruneTally { prebuilds: number; buildInputs: number; bytes: number }
+interface PruneTally { prebuilds: number; buildInputs: number; bytes: number }
 type PruneRemoval = { full: string; reason: 'prebuilds' | 'buildInputs' };
 function serves(built: PrebuildBuilt, target: Target): boolean {
   return built.architectures.includes(target.arch) && (target.platform === built.platform || (target.platform === 'linux' && built.platform === 'linuxmusl'));

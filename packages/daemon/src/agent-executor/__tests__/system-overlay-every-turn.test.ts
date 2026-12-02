@@ -33,14 +33,14 @@ describe('system overlays on every turn', () => {
   it.each(['claude', 'pi'])('%s prefers its native system flag on cold and resumed turns', id => {
     const def = definition(id);
     for (const resumeSessionId of [undefined, 'prior-session']) {
-      const delivery = resolveSystemPromptOverlayDelivery({ ...base, ...def, resumeSessionId }, { capabilities: { appendSystemPrompt: true } });
+      const delivery = resolveSystemPromptOverlayDelivery({ ...base, ...def, }, { capabilities: { appendSystemPrompt: true } });
       expect(delivery).toEqual({ promptPrefix: '', prompt, extraArgs: ['--append-system-prompt', overlay], envOverrides: {} });
     }
   });
 
   it.each([undefined, 'prior-session'])('a failed Claude probe preserves instructions and requests one warning (session %s)', resumeSessionId => {
     const def = definition('claude');
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, ...def, resumeSessionId }, { capabilities: { appendSystemPrompt: false } });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, ...def, }, { capabilities: { appendSystemPrompt: false } });
     expect(delivery).toEqual({
       promptPrefix: prefix, prompt: prefix + prompt, extraArgs: [], envOverrides: {},
       warning: 'The agent cannot accept its system prompt flag; sending system instructions before the user message instead.',
@@ -50,7 +50,7 @@ describe('system overlays on every turn', () => {
   it.each([undefined, 'prior-session'])('Codex uses native developer instructions (session %s)', resumeSessionId => {
     const def = definition('codex');
     const instructions = 'Keep "quoted" rules.\nUse C:\\work.\tThen continue.';
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, ...def, overlay: instructions, resumeSessionId }, { capabilities: undefined });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, ...def, overlay: instructions, }, { capabilities: undefined });
     expect(def.systemPromptDelivery).toEqual({ strategy: 'config-override', flag: '-c', key: 'developer_instructions' });
     const encoded = String.raw`developer_instructions="Keep \"quoted\" rules.\nUse C:\\work.\tThen continue."`;
     expect(delivery).toEqual({ promptPrefix: '', prompt, extraArgs: ['-c', encoded], envOverrides: {} });
@@ -60,7 +60,7 @@ describe('system overlays on every turn', () => {
     // A runtime may compact away prior prompt text; the current turn still carries fresh rules.
     const summary = 'Conversation summary: the user is working on a project.';
     const delivery = resolveSystemPromptOverlayDelivery({
-      ...base, prompt: summary, resumesSessionViaCli: true, resumeSessionId: 'prior-session',
+      ...base, prompt: summary,
     }, { capabilities: undefined });
     expect(delivery).toEqual({ promptPrefix: prefix, prompt: prefix + summary, extraArgs: [], envOverrides: {} });
   });

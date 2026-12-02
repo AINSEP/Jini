@@ -37,7 +37,7 @@ function KitScope({ children }: { children: ReactNode }) {
 function modalController(overrides: Partial<SitemapModalController> = {}): SitemapModalController {
   return {
     status: "ready", error: null, xmlText: "<urlset />", entries: [], filteredEntries: [],
-    filter: "", setFilter: vi.fn(), view: "table", setView: vi.fn(), refetch: vi.fn(), ...overrides,
+    filter: "", setFilter: vi.fn(), view: "table", setView: vi.fn(), ...overrides,
   };
 }
 
@@ -48,7 +48,7 @@ describe("JM2-pre leftover components use injected hooks", () => {
     const realPicker = vi.spyOn(pickerHooks, "useWiredEntryPicker");
     const realCopy = vi.spyOn(copyHooks, "useSeoCopy");
     const hook = vi.fn<typeof pickerHooks.useWiredEntryPicker>(() => ({
-      entries: [{ id: "fake-entry", title: "Fake entry", status: "published" }], error: null,
+      error: null,
       options: [{ value: "fake-entry", label: "FAKE OPTION", group: "Posts" }],
     }));
     const change = vi.fn();
@@ -101,7 +101,7 @@ describe("JM2-pre leftover components use injected hooks", () => {
       previewUrl: "https://fake.test/preview.png", file: { name: "FAKE FILE", size: "12 × 34" }, accept: ["image/*"],
     }));
     const Picker = ({ onCancel }: SeoMediaPickerSlotProps) => <button onClick={onCancel}>FAKE PICKER</button>;
-    const presentation = vi.fn<typeof mediaHooks.useMediaRefPresentation>(() => ({ Picker, storedReference: true }));
+    const presentation = vi.fn<typeof mediaHooks.useMediaRefPresentation>(() => ({ Picker }));
     render(<MediaRefField locale="en" id="fake-image" label="Social image" value="asset:public" onChange={onChange}
       useField={hook} useSeoCopyHook={fakeCopy} useMediaRefPresentationHook={presentation} />);
     expect(screen.getByText("FAKE FILE")).toBeInTheDocument();
@@ -117,38 +117,31 @@ describe("JM2-pre leftover components use injected hooks", () => {
     expect(hook).toHaveBeenCalledOnce();
     expect(hook).toHaveBeenCalledWith({ value: "asset:public", onChange });
     expect(presentation).toHaveBeenCalledOnce();
-    expect(presentation).toHaveBeenCalledWith({ value: "asset:public" });
+    expect(presentation).toHaveBeenCalledWith({});
     expect(realField).not.toHaveBeenCalled();
     expect(realPresentation).not.toHaveBeenCalled();
     expect(realCopy).not.toHaveBeenCalled();
   });
 
-  it("SitemapModal renders fake state and title and routes regeneration through the fake action hook", () => {
+  it("SitemapModal renders fake state and title and calls the injected regeneration callback", () => {
     const realModal = vi.spyOn(modalHooks, "useWiredSitemapModal");
-    const realRegenerate = vi.spyOn(sitemapHooks, "useSitemapModalRegenerate");
     const modal = modalController({ view: "raw", xmlText: "<urlset>FAKE XML</urlset>" });
     const hook = vi.fn<typeof modalHooks.useWiredSitemapModal>(() => modal);
     const presentation = vi.fn<typeof sitemapHooks.useSitemapPresentation>(() => ({ title: "FAKE TITLE", sourceUrl: "https://fake.test/sitemap.xml" }));
-    const handleRegenerate = vi.fn(async () => true), onRegenerate = vi.fn(async () => false), onClose = vi.fn();
-    const regenerate = vi.fn<typeof sitemapHooks.useSitemapModalRegenerate>(() => ({ handleRegenerate }));
+    const onRegenerate = vi.fn(async () => false), onClose = vi.fn();
     render(<SitemapModal locale="en" sitemapEnabled regenerating={false} onRegenerate={onRegenerate} onClose={onClose}
-      useModal={hook} useSeoCopyHook={fakeCopy} useSitemapPresentationHook={presentation}
-      useSitemapModalRegenerateHook={regenerate} />, { wrapper: KitScope });
+      useModal={hook} useSeoCopyHook={fakeCopy} useSitemapPresentationHook={presentation} />, { wrapper: KitScope });
     expect(screen.getByRole("dialog", { name: "FAKE TITLE" })).toBeInTheDocument();
     expect(screen.getByText("<urlset>FAKE XML</urlset>")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "FAKE:Regenerate sitemap" }));
     fireEvent.click(screen.getByRole("button", { name: "FAKE:Close" }));
-    expect(handleRegenerate).toHaveBeenCalledOnce();
-    expect(onRegenerate).not.toHaveBeenCalled();
+    expect(onRegenerate).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
     expect(hook).toHaveBeenCalledOnce();
-    expect(hook).toHaveBeenCalledWith({ enabled: true, onClose });
+    expect(hook).toHaveBeenCalledWith({ enabled: true });
     expect(presentation).toHaveBeenCalledOnce();
     expect(presentation).toHaveBeenCalledWith({ locale: "en", modal });
-    expect(regenerate).toHaveBeenCalledOnce();
-    expect(regenerate).toHaveBeenCalledWith({ onRegenerate });
     expect(realModal).not.toHaveBeenCalled();
-    expect(realRegenerate).not.toHaveBeenCalled();
   });
 
   it("SitemapModalHeaderActions uses the fake source, copy and toggle without real hooks", () => {

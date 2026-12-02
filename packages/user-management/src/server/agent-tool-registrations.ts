@@ -20,11 +20,26 @@ import {
   type ToolHandler,
   type ToolRegistration,
 } from "@jini-ai/core";
-import { parseIdentityToolInput } from "./agent-tool-input.js";
+import { identityToolInputMessage, parseIdentityToolInput } from "./agent-tool-input.js";
 import { identityAgentToolCatalog, type IdentityAgentToolDefinition } from "./agent-tools.js";
-import type { AuthServiceDeps } from "./auth-service.js";
-import { assertCallerHasAnyPermission, assignRole, attachPolicy, createPolicy, createRole, createUser } from "./grant-service.js";
-import { deletePolicy, deleteRole, disablePrincipal, enablePrincipal, updatePolicy, updateRole, updateUser } from "./admin-crud-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import {
+  assertCallerHasAnyPermission,
+  assignRole,
+  attachPolicy,
+  createPolicy,
+  createRole,
+  createUser,
+} from "./grant-service.js";
+import {
+  deletePolicy,
+  deleteRole,
+  disablePrincipal,
+  enablePrincipal,
+  updatePolicy,
+  updateRole,
+  updateUser,
+} from "./admin-crud-service.js";
 import type {
   IdentityRepos,
   PasswordHasherPort,
@@ -196,7 +211,7 @@ export function requireIdentityCatalogEntry({ toolId }: { toolId: string }): Ide
  * handler states which fields it is relying on, and a schema/handler disagreement throws at the
  * boundary naming the field.
  */
-export interface ValidatedIdentityInput {
+interface ValidatedIdentityInput {
   /** A field the tool's published `inputSchema` marks `required`. @throws {Error} If absent. */
   req(field: string): string;
   /** A field the schema leaves optional. `undefined` means the caller omitted it. */
@@ -214,8 +229,7 @@ export function identityInput({ toolId, input }: { toolId: string; input: unknow
   const entry = requireIdentityCatalogEntry({ toolId });
   const parsed = parseIdentityToolInput({ schema: entry.inputSchema, input });
   if (!parsed.ok) {
-    const recovery = "Fix the input and retry — this will not resolve on retry without an input change.";
-    throw new Error(`${parsed.error.message}. ${recovery} Schema for '${toolId}': ${JSON.stringify(entry.inputSchema)}`);
+    throw new Error(identityToolInputMessage({ message: parsed.error.message, toolId, schema: entry.inputSchema }));
   }
   const { value, integers } = parsed;
   return {
@@ -474,6 +488,13 @@ function createIdentityUserCreateHandler(routeDeps: IdentityToolDeps, serviceDep
     };
 }
 
+/** Keep the post-edit lookup before reading grants; a missing principal keeps its original refusal. */
+async function updatedUserReply({ routeDeps, principalId, user }: { routeDeps: IdentityToolDeps; principalId: string; user: UserRecord }): Promise<{ user: IdentityUserToolView }> {
+  const principal = await routeDeps.principalRepo.findById({ workspaceId: routeDeps.workspaceId, id: principalId });
+  if (!principal) throw new Error(`principal '${principalId}' was not found`);
+  return { user: toIdentityUserView({ principal, user, roleIds: await roleIdsFor(routeDeps, principal.id) }) };
+}
+
 function createIdentityUserUpdateEmailHandler(routeDeps: IdentityToolDeps, serviceDeps: () => AuthServiceDeps): ToolHandler {
   return async (ctx) => {
       requireEditorBasis({ toolId: "identity_user_update_email", readTool: "identity_user_list", input: ctx.input });
@@ -488,9 +509,7 @@ function createIdentityUserUpdateEmailHandler(routeDeps: IdentityToolDeps, servi
           // what this tool's description tells the model omitting it does.
         },
       }, { email: input.opt("email"), expectedVersion: input.int("expectedVersion") });
-      const principal = await routeDeps.principalRepo.findById({ workspaceId: routeDeps.workspaceId, id: input.req("principalId") });
-      if (!principal) throw new Error(`principal '${input.req("principalId")}' was not found`);
-      return { user: toIdentityUserView({ principal, user, roleIds: await roleIdsFor(routeDeps, principal.id) }) };
+      return updatedUserReply({ routeDeps, principalId: input.req("principalId"), user });
     };
 }
 
@@ -504,9 +523,7 @@ function createIdentityUserChangeUsernameHandler(routeDeps: IdentityToolDeps, se
           workspaceId: routeDeps.workspaceId, callerPrincipalId: ctx.principal.id, principalId,
         }
       }, { username: input.req("username"), expectedVersion: input.int("expectedVersion") });
-      const principal = await routeDeps.principalRepo.findById({ workspaceId: routeDeps.workspaceId, id: principalId });
-      if (!principal) throw new Error(`principal '${principalId}' was not found`);
-      return { user: toIdentityUserView({ principal, user, roleIds: await roleIdsFor(routeDeps, principalId) }) };
+      return updatedUserReply({ routeDeps, principalId, user });
     };
 }
 

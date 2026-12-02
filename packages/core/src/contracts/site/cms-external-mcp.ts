@@ -1,3 +1,4 @@
+import type { SaveExternalMcpOAuthInput } from "../hosted-mcp/config.js";
 /**
  * @file The admin `external-mcp` wire DTOs (ADR-029): the JSON bodies the external-MCP admin routes
  * (`@jini-ai/cms/admin-http/routes/external-mcp/*`) answer with and an admin client reads. Declared
@@ -126,21 +127,11 @@ export interface AdminExternalMcpServer {
 /**
  * The OAuth half of {@link AdminExternalMcpServerInput}. Every member is tri-state exactly as the
  * store's own `SaveExternalMcpOAuthInput` is: an absent key keeps whatever is stored, a string
- * replaces it. `clientSecret` is the one member that is ALSO write-only — no read model in this
- * subsystem ever returns it, so the form can only ever send a new one or say nothing.
+ * replaces it, and an empty string clears it. `clientSecret` is the one member that is ALSO
+ * write-only — no read model in this subsystem ever returns it, so the form can only ever send
+ * a new one or say nothing.
  */
-export interface AdminExternalMcpOAuthInput {
-  providerId?: string;
-  grant?: string;
-  clientId?: string;
-  clientSecret?: string;
-  /** Raw operator input, comma- or space-separated. */
-  scopes?: string;
-  tokenEnvName?: string;
-  authorizationEndpoint?: string;
-  tokenEndpoint?: string;
-  deviceAuthorizationEndpoint?: string;
-}
+export type AdminExternalMcpOAuthInput = SaveExternalMcpOAuthInput;
 
 /**
  * Write shape for one external MCP server. `args`/`allowedToolNames`/`env` are the operator's raw

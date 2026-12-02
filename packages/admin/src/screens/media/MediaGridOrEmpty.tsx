@@ -16,20 +16,7 @@ import { MediaCard } from "./MediaCards.js";
  */
 export function MediaGridOrEmpty({ useMediaCardDetailsHook, useMediaPreviewHook, useMediaCardMetadataHook, activeTab, visibleMedia, mediaExpandHandles, gridSize, editingId, locale, viewerTimeZone, t, onExpand, onToggleEdit, onTrash, onRestore, rowSavingId, onRequestPurge, kit, deps }: { useMediaCardDetailsHook: typeof useMediaCardDetails; useMediaPreviewHook: MediaProps["hooks"]["useMediaPreviewHook"]; useMediaCardMetadataHook: typeof useMediaCardMetadata; gridSize: MediaGridSize; activeTab: MediaContentTabId; visibleMedia: AdminMedia[]; mediaExpandHandles: string[]; editingId: string | null; locale: string; viewerTimeZone: string; t: (key: string) => string; onExpand: (index: number) => void; onToggleEdit: (item: AdminMedia) => void; onTrash: (item: AdminMedia) => void; onRestore: (item: AdminMedia) => void; rowSavingId: string | null; onRequestPurge: (item: AdminMedia | null) => void; } & Pick<MediaProps, "kit" | "deps">, _optional = {}) {
   const { isPhone, openDetails } = useMediaCardDetailsHook({ onToggleEdit });
-  if (visibleMedia.length === 0) {
-    if (activeTab === "all") {
-      return (
-        <div className="card">
-          <div className="empty-state">
-            <p>{t("No media uploaded yet.")}</p>
-            <p className="page-description">{t("Use Upload image above to add your first file.")}</p>
-          </div>
-        </div>
-      );
-    }
-    if (activeTab === "trash") return <MediaTrashEmptyState t={t} />;
-    return <MediaTypeEmptyState kind={activeTab} t={t} />;
-  }
+  if (visibleMedia.length === 0) return <MediaEmptyState tab={activeTab} t={t} />;
 
   return (
     <div className="media-grid" data-size={gridSize}>
@@ -50,40 +37,20 @@ export function MediaGridOrEmpty({ useMediaCardDetailsHook, useMediaPreviewHook,
   );
 }
 
-/**
- * The empty state for a tab whose filter matched nothing — distinct from the All tab's "No media
- * uploaded yet.", which would be a lie on a filtered tab holding a library full of other types.
- *
- * NOTE (2026-09-07, fixed): this comment used to explain why the Videos tab was normally empty —
- * first "the server allowlist rejects video" (false since 2026-08-24), then, after that was
- * corrected, "this screen's own file-input `accept` filter lists only the image types" (Agent H's
- * finding, `MediaToolbar`'s `accept` above — that gap was real and is now fixed too). With both the
- * server ceiling AND this screen's own file picker accepting `video/mp4`/`video/webm`, a video is a
- * completely ordinary upload now — the Videos tab's copy below matches the Images tab's own
- * "appears here once you add them" phrasing instead of claiming videos aren't supported.
- */
-function MediaTypeEmptyState({ kind, t }: { kind: "images" | "videos"; t: (key: string) => string }, _optional = {}) {
+/** Every content tab uses the same empty card, with its own translated explanation. */
+function MediaEmptyState({ tab, t }: { tab: MediaContentTabId; t: (key: string) => string }, _optional = {}) {
+  const messages = {
+    all: ["No media uploaded yet.", "Use Upload image above to add your first file."],
+    images: ["No images yet.", "Uploaded images appear here once you add them."],
+    videos: ["No videos yet.", "Uploaded videos appear here once you add them."],
+    trash: ["Trash is empty.", "Media you trash appears here."],
+  } as const;
+  const [heading, description] = messages[tab];
   return (
     <div className="card">
       <div className="empty-state">
-        <p>{kind === "images" ? t("No images yet.") : t("No videos yet.")}</p>
-        <p className="page-description">
-          {kind === "images"
-            ? t("Uploaded images appear here once you add them.")
-            : t("Uploaded videos appear here once you add them.")}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/** The Trash tab's empty state (owner, 2026-10-23) — same card as the type tabs' own. */
-function MediaTrashEmptyState({ t }: { t: (key: string) => string }, _optional = {}) {
-  return (
-    <div className="card">
-      <div className="empty-state">
-        <p>{t("Trash is empty.")}</p>
-        <p className="page-description">{t("Media you trash appears here.")}</p>
+        <p>{t(heading)}</p>
+        <p className="page-description">{t(description)}</p>
       </div>
     </div>
   );

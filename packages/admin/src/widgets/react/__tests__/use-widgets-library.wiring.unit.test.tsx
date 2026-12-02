@@ -4,9 +4,11 @@ import { AdminApiError } from '@jini-ai/core/admin-runtime';
 import { createMemoryWidgetsApi } from '../../adapters/memory.js';
 import { useWidgetsLibrary, type WidgetsLibraryController } from '../hooks/use-widgets-library.hooks.js';
 import type { AdminWidget } from '../../models.js';
+import { createWidgetsDictionary } from '../widgets-i18n/create-widgets-dictionary.js';
 import type { AdminWidgetsPort, WidgetsEventsPort } from '../../ports.js';
 
 /** @file The pre-controller first render and the cached-query/controller state merge. */
+const widgetsDictionary = createWidgetsDictionary({ commonDictionary: {} });
 const W1: AdminWidget = { id: 'w1', workspaceId: 'ws', slug: 'w1-slug', title: 'One', status: 'active', widgetType: 'text', config: {}, updatedAt: 'then', version: 1 };
 
 describe('useWidgetsLibrary before the controller exists', () => {
@@ -14,9 +16,10 @@ describe('useWidgetsLibrary before the controller exists', () => {
     const api = createMemoryWidgetsApi({ widgets: [W1] });
     const trash = vi.spyOn(api, 'trashWidget');
     const renders: WidgetsLibraryController[] = [];
-    const { result } = renderHook(() => { const view = useWidgetsLibrary({ api }, { locale: 'fr' }); renders.push(view); return view; });
+    const { result } = renderHook(() => { const view = useWidgetsLibrary({ api }, { t: key => widgetsDictionary.t({ locale: 'fr', key }) }); renders.push(view); return view; });
     const first = renders[0]!;
-    expect(first).toMatchObject({ widgets: null, error: null, skippedCount: 0, skippedIds: [], createType: 'text', pendingTrash: null, trashing: false, locale: 'fr' });
+    expect(first).toMatchObject({ widgets: null, error: null, skippedCount: 0, skippedIds: [], createType: 'text', pendingTrash: null, trashing: false });
+    expect(first.t('New widget')).toBe('Nouveau widget');
     first.setCreateType('social-links');
     first.requestTrash(W1);
     first.cancelTrash();
@@ -32,7 +35,8 @@ describe('useWidgetsLibrary state merge', () => {
     const api = createMemoryWidgetsApi({ skippedCount: 1, skippedIds: ['bad'] });
     const { result } = renderHook(() => useWidgetsLibrary({ api }));
     await waitFor(() => expect(result.current.skippedIds).toEqual(['bad']));
-    expect(result.current).toMatchObject({ skippedCount: 1, widgets: [], locale: 'en' });
+    expect(result.current).toMatchObject({ skippedCount: 1, widgets: [] });
+    expect(result.current.t('Save')).toBe('Save');
   });
 
   it('shows the refreshed cached list after a host refresh event', async () => {

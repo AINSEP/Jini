@@ -9,8 +9,7 @@ import type { CmsPublishPorts } from "@jini-ai/cms/publish/content/publish-ports
 import type { EntityReplacement, ReferenceHolder, RepointResult } from "@jini-ai/cms/publish/content/type-registry";
 
 import { importMenuEntity } from "@jini-ai/cms/navigation/site/import-menu";
-import { menuHoldersReferencing, repointMenuItems } from "@jini-ai/cms/navigation/site/repoint-menu-refs";
-import type { MenuRepointReplacement } from "@jini-ai/cms/navigation/site/repoint-menu-refs";
+import { type MenuRepointReplacement, menuHoldersReferencing, repointMenuItems } from "@jini-ai/cms/navigation/site/repoint-menu-refs";
 import { MenuConflictError, MenuNotFoundError, MenuValidationError, validateAndCloneTree } from "@jini-ai/cms/navigation";
 import type { updateMenuTree } from "@jini-ai/cms/navigation/node";
 import type { MenuRepoPort, MenuStatus, NavMenuDoc, NavMenuEntry } from "@jini-ai/cms/navigation";

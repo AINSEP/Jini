@@ -166,3 +166,13 @@ describe('createLazyAiTraceSink', () => {
     expect(() => runScenario(lazy)).not.toThrow();
   });
 });
+
+it('keeps missing cost null and labels reported provider cost', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { model: 'm' });
+  recorder.observe({ type: 'usage', usage: { prompt_tokens: 1000, completion_tokens: 5 } });
+  recorder.observe({ type: 'usage', usage: { input_tokens: 1 }, costUsd: 0.5 });
+  recorder.finish({ outcome: 'succeeded' });
+  const turns = sink.events.filter((e) => e.kind === 'model_turn');
+  expect(turns.map((t) => [t.costUsd, t.costSource])).toEqual([[null, null], [0.5, 'provider']]);
+});

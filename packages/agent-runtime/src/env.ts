@@ -29,13 +29,6 @@ export interface SpawnEnvHooks {
   sandboxOverlay?: (requiredArgs: { env: NodeJS.ProcessEnv }) => NodeJS.ProcessEnv;
 }
 
-function stripKeysCaseInsensitive(env: NodeJS.ProcessEnv, keysToStrip: readonly string[]): void {
-  const keysUpper = new Set(keysToStrip.map((key) => key.toUpperCase()));
-  for (const key of Object.keys(env)) {
-    if (keysUpper.has(key.toUpperCase())) delete env[key];
-  }
-}
-
 /**
  * AMR housekeeping. `execAgentFile` REPLACES the child environment (execFile with `env`
  * set), so anything missing here is genuinely absent for the AMR CLI.
@@ -60,7 +53,10 @@ function backfillAmrEnv({ env }: { env: NodeJS.ProcessEnv }): void {
  * caller already set the disable flag to a non-blank value.
  */
 function isolateProjectConfig({ env, identityKeys, disableKey }: { env: NodeJS.ProcessEnv; identityKeys: readonly string[]; disableKey: string }): void {
-  stripKeysCaseInsensitive(env, identityKeys);
+  const keysUpper = new Set(identityKeys.map(key => key.toUpperCase()));
+  for (const key of Object.keys(env)) {
+    if (keysUpper.has(key.toUpperCase())) delete env[key];
+  }
   if (!env[disableKey]?.trim()) {
     env[disableKey] = 'true';
   }

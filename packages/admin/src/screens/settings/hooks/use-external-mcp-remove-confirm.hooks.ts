@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from "react";
 
 import type { AdminKitHooks } from "../../../react/kit.js";
 
+import type { ExternalMcpRemoveConfirmCopy } from "../rules.js";
 import { type Translate } from '@jini-ai/core/text';
 /**
  * @file `ExternalMcpRemoveConfirmDialog`'s only two behaviours — Escape-to-cancel and the
@@ -27,12 +28,12 @@ import { type Translate } from '@jini-ai/core/text';
  */
 
 /** The host's name/auth-mode → dialog copy builder (title + body, or whatever shape it returns). */
-export type ExternalMcpRemoveConfirmCopyBuilder<TCopy> = (
+export type ExternalMcpRemoveConfirmCopyBuilder<TCopy = ExternalMcpRemoveConfirmCopy> = (
   params: { name: string; isOAuth: boolean },
   options: { t?: Translate },
 ) => TCopy;
 
-export interface ExternalMcpRemoveConfirmController<TCopy> {
+export interface ExternalMcpRemoveConfirmController<TCopy = ExternalMcpRemoveConfirmCopy> {
   copy: TCopy;
   /** Attach to the dialog's own `aria-modal` root — see this file's header. */
   dialogRef: RefObject<HTMLDivElement | null>;
@@ -46,7 +47,7 @@ export function useExternalMcpRemoveConfirm<TCopy>(props: {
   buildCopy: ExternalMcpRemoveConfirmCopyBuilder<TCopy>;
   /** The kit's focus-trap hook, injected by the host. */
   useFocusTrapHook: AdminKitHooks['useFocusTrap'];
-}): ExternalMcpRemoveConfirmController<TCopy> {
+}, _optional = {}): ExternalMcpRemoveConfirmController<TCopy> {
   const { onCancel } = props;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   props.useFocusTrapHook({ containerRef: dialogRef });

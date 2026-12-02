@@ -32,7 +32,6 @@
       "./contracts/server/verified-origin": "universal",
       "./contracts/server/security-headers": "universal",
       "./contracts/server/testing": "universal",
-      "./contracts/server/conformance": "universal",
       "./naming": "universal",
       "./extension-capability-vocabulary": "universal",
       "./records": "universal",
@@ -117,7 +116,6 @@
       "./contracts/site/secrets-credential-sets": "universal",
       "./contracts/site/user-management-react": "universal",
       "./contracts/site/user-management-server": "universal",
-      "./contracts/site/agent-plugins-connect": "universal",
       "./contracts/site/analytics": "universal",
       "./contracts/site/core-consent-refusal": "universal",
       "./contracts/site/core-public-page-security-headers": "universal",
@@ -141,26 +139,19 @@
       "./contracts/site/http-kit-rate-limit": "universal",
       "./contracts/site/lifecycle-boot-lifecycle": "universal",
       "./contracts/site/platform-server-logs": "universal",
-      "./contracts/site/plugin-directory": "universal",
       "./contracts/site/recovery-operation-lock": "universal",
       "./contracts/site/recovery-reconcile-interrupted-migration": "universal",
-      "./contracts/site/sandbox-node-worker": "universal",
       "./contracts/site/diagnostics-observability": "universal",
       "./errors/sentences": "universal",
       "./errors/bindings": "universal",
       "./errors/catalog": "universal",
       "./errors/reporter": "universal",
-      "./errors/approved-cause": "universal",
       "./errors/disclosure": "universal",
       "./errors/idioms": "universal",
       "./errors/error-id": "universal",
       "./errors/testing": "universal",
       "./errors/route-refusal": "universal",
-      "./contracts/env": "universal",
-      "./env/parse-env": "universal",
       "./config/env-schema": "universal",
-      "./env/format-env-issue": "universal",
-      "./env/describe-env-for-diagnostics": "universal",
       "./contracts/headless/form-delivery-status": "universal",
       "./contracts/headless/operator-locale": "universal",
       "./contracts/headless/plugin-export-catalog": "universal",
@@ -234,7 +225,6 @@
       "./contracts/site/skill-install": "universal",
       "./contracts/site/human-confirm": "universal",
       "./tool-metadata/skills": "universal",
-      "./contracts/site/hooks-sites-port-hooks": "universal",
       "./contracts/site/contracts-resources": "universal",
       "./contracts/site/agentic-dom": "universal",
       "./contracts/site/api-security-api-types": "universal",
@@ -243,7 +233,6 @@
       "./contracts/site/legacy-owner-store": "universal",
       "./contracts/site/composition-provider-config-source": "universal",
       "./contracts/site/seo-content-analysis": "universal",
-      "./contracts/site/ui-sections": "universal",
       "./contracts/site/admin-surfaces-connections": "universal",
       "./contracts/site/api-connections-hosted-mcp": "universal",
       "./contracts/site/media-providers-catalog": "universal",
@@ -308,7 +297,13 @@
       "./host-read-vocabulary": "universal",
       "./redaction": "universal",
       "./origin-validation": "universal",
-      "./tool-exposure": "universal"
+      "./tool-exposure": "universal",
+      "./contracts/env": "universal",
+      "./env/parse-env": "universal",
+      "./env/format-env-issue": "universal",
+      "./env/describe-env-for-diagnostics": "universal",
+      "./contracts/server/conformance": "universal",
+      "./errors/approved-cause": "universal"
     },
     "isolation": {
       "entries": {
@@ -487,11 +482,6 @@
       "import": "./dist/contracts/server/testing.js",
       "default": "./dist/contracts/server/testing.js"
     },
-    "./contracts/server/conformance": {
-      "types": "./dist/contracts/server/conformance.d.ts",
-      "import": "./dist/contracts/server/conformance.js",
-      "default": "./dist/contracts/server/conformance.js"
-    },
     "./naming": {
       "types": "./dist/naming.d.ts",
       "import": "./dist/naming.js",
@@ -567,30 +557,10 @@
       "import": "./dist/filesystem.js",
       "default": "./dist/filesystem.js"
     },
-    "./contracts/env": {
-      "types": "./dist/contracts/env.d.ts",
-      "import": "./dist/contracts/env.js",
-      "default": "./dist/contracts/env.js"
-    },
-    "./env/parse-env": {
-      "types": "./dist/env/parse-env.d.ts",
-      "import": "./dist/env/parse-env.js",
-      "default": "./dist/env/parse-env.js"
-    },
     "./config/env-schema": {
       "types": "./dist/config/env-schema.d.ts",
       "import": "./dist/config/env-schema.js",
       "default": "./dist/config/env-schema.js"
-    },
-    "./env/format-env-issue": {
-      "types": "./dist/env/format-env-issue.d.ts",
-      "import": "./dist/env/format-env-issue.js",
-      "default": "./dist/env/format-env-issue.js"
-    },
-    "./env/describe-env-for-diagnostics": {
-      "types": "./dist/env/describe-env-for-diagnostics.d.ts",
-      "import": "./dist/env/describe-env-for-diagnostics.js",
-      "default": "./dist/env/describe-env-for-diagnostics.js"
     },
     "./optional-peer": {
       "types": "./dist/optional-peer.d.ts",
@@ -932,11 +902,6 @@
       "import": "./dist/contracts/site/user-management-server.js",
       "default": "./dist/contracts/site/user-management-server.js"
     },
-    "./contracts/site/agent-plugins-connect": {
-      "types": "./dist/contracts/site/agent-plugins-connect.d.ts",
-      "import": "./dist/contracts/site/agent-plugins-connect.js",
-      "default": "./dist/contracts/site/agent-plugins-connect.js"
-    },
     "./contracts/site/analytics": {
       "types": "./dist/contracts/site/analytics.d.ts",
       "import": "./dist/contracts/site/analytics.js",
@@ -1047,11 +1012,6 @@
       "import": "./dist/contracts/site/platform-server-logs.js",
       "default": "./dist/contracts/site/platform-server-logs.js"
     },
-    "./contracts/site/plugin-directory": {
-      "types": "./dist/contracts/site/plugin-directory.d.ts",
-      "import": "./dist/contracts/site/plugin-directory.js",
-      "default": "./dist/contracts/site/plugin-directory.js"
-    },
     "./contracts/site/recovery-operation-lock": {
       "types": "./dist/contracts/site/recovery-operation-lock.d.ts",
       "import": "./dist/contracts/site/recovery-operation-lock.js",
@@ -1061,11 +1021,6 @@
       "types": "./dist/contracts/site/recovery-reconcile-interrupted-migration.d.ts",
       "import": "./dist/contracts/site/recovery-reconcile-interrupted-migration.js",
       "default": "./dist/contracts/site/recovery-reconcile-interrupted-migration.js"
-    },
-    "./contracts/site/sandbox-node-worker": {
-      "types": "./dist/contracts/site/sandbox-node-worker.d.ts",
-      "import": "./dist/contracts/site/sandbox-node-worker.js",
-      "default": "./dist/contracts/site/sandbox-node-worker.js"
     },
     "./contracts/site/diagnostics-observability": {
       "types": "./dist/contracts/site/diagnostics-observability.d.ts",
@@ -1091,11 +1046,6 @@
       "types": "./dist/errors/reporter.d.ts",
       "import": "./dist/errors/reporter.js",
       "default": "./dist/errors/reporter.js"
-    },
-    "./errors/approved-cause": {
-      "types": "./dist/errors/approved-cause.d.ts",
-      "import": "./dist/errors/approved-cause.js",
-      "default": "./dist/errors/approved-cause.js"
     },
     "./errors/disclosure": {
       "types": "./dist/errors/disclosure.d.ts",
@@ -1487,11 +1437,6 @@
       "import": "./dist/tool-metadata/skills.js",
       "default": "./dist/tool-metadata/skills.js"
     },
-    "./contracts/site/hooks-sites-port-hooks": {
-      "types": "./dist/contracts/site/hooks-sites-port-hooks.d.ts",
-      "import": "./dist/contracts/site/hooks-sites-port-hooks.js",
-      "default": "./dist/contracts/site/hooks-sites-port-hooks.js"
-    },
     "./contracts/site/contracts-resources": {
       "types": "./dist/contracts/site/contracts-resources.d.ts",
       "import": "./dist/contracts/site/contracts-resources.js",
@@ -1531,11 +1476,6 @@
       "types": "./dist/contracts/site/seo-content-analysis.d.ts",
       "import": "./dist/contracts/site/seo-content-analysis.js",
       "default": "./dist/contracts/site/seo-content-analysis.js"
-    },
-    "./contracts/site/ui-sections": {
-      "types": "./dist/contracts/site/ui-sections.d.ts",
-      "import": "./dist/contracts/site/ui-sections.js",
-      "default": "./dist/contracts/site/ui-sections.js"
     },
     "./contracts/site/admin-surfaces-connections": {
       "types": "./dist/contracts/site/admin-surfaces-connections.d.ts",
@@ -1861,6 +1801,36 @@
       "types": "./dist/tool-exposure.d.ts",
       "import": "./dist/tool-exposure.js",
       "default": "./dist/tool-exposure.js"
+    },
+    "./contracts/env": {
+      "types": "./dist/contracts/env.d.ts",
+      "import": "./dist/contracts/env.js",
+      "default": "./dist/contracts/env.js"
+    },
+    "./env/parse-env": {
+      "types": "./dist/env/parse-env.d.ts",
+      "import": "./dist/env/parse-env.js",
+      "default": "./dist/env/parse-env.js"
+    },
+    "./env/format-env-issue": {
+      "types": "./dist/env/format-env-issue.d.ts",
+      "import": "./dist/env/format-env-issue.js",
+      "default": "./dist/env/format-env-issue.js"
+    },
+    "./env/describe-env-for-diagnostics": {
+      "types": "./dist/env/describe-env-for-diagnostics.d.ts",
+      "import": "./dist/env/describe-env-for-diagnostics.js",
+      "default": "./dist/env/describe-env-for-diagnostics.js"
+    },
+    "./contracts/server/conformance": {
+      "types": "./dist/contracts/server/conformance.d.ts",
+      "import": "./dist/contracts/server/conformance.js",
+      "default": "./dist/contracts/server/conformance.js"
+    },
+    "./errors/approved-cause": {
+      "types": "./dist/errors/approved-cause.d.ts",
+      "import": "./dist/errors/approved-cause.js",
+      "default": "./dist/errors/approved-cause.js"
     }
   },
   "files": [

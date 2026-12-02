@@ -1,12 +1,13 @@
+import { escapeHtml } from '@jini-ai/core/text';
 import { declaredScriptDelivery } from './scripts.js';
 /** @file Pure strings: no DOM, no Node. The same output feeds live pages, the static export and the admin
  * preview iframe, so preview and live cannot drift. The markup is identical for every visitor: region and GPC
  * variants are toggled by CSS from <html> attributes the client sets, so pages stay cacheable. */
 import { BANNER_MODES, CONFIG_ID, type BannerMode, type Category, type ClientConfig, type Evidence, type RegionMode } from '../contract.js';
+import { CONSENT_PLACEMENTS } from '../contracts/placements.js';
 import { BASE_CSS } from './base-css.js';
 import { compileConsentCss, type ConsentAppearanceTokens, type ConsentCssProblem } from './css.js';
 
-export const CONSENT_PLACEMENTS = ['bottom-bar', 'bottom-left', 'bottom-right', 'top-bar'] as const;
 export type ConsentPlacement = typeof CONSENT_PLACEMENTS[number];
 
 /** Every visible string is owner copy; DEFAULT_COPY fills only what the host leaves out. */
@@ -39,8 +40,6 @@ export interface RenderBannerOptions {
 }
 export interface RenderedBanner { head: string; body: string; htmlAttrs: string; problems: ConsentCssProblem[] }
 
-const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const esc = (s: string) => String(s).replace(/[&<>"']/g, ch => ESC[ch]!);
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 const EMPTY: RenderedBanner = Object.freeze({ head: '', body: '', htmlAttrs: '', problems: [] }) as RenderedBanner;
 
@@ -70,7 +69,7 @@ export function renderBanner({ mode, client, copy }: RenderBannerConfig, options
   if (!BANNER_MODES.includes(mode)) return EMPTY;
   const evidence = options.evidence ?? { mode: 'local' };
   const delivery = clientAssets({ client, preview: Boolean(options.preview) });
-  const n = options.nonce ? ` nonce="${esc(options.nonce)}"` : '';
+  const n = options.nonce ? ` nonce="${escapeHtml({ text: String(options.nonce) })}"` : '';
   const head = delivery.head + `<script type="application/json" id="${CONFIG_ID}">${json({ ...delivery.client, banner: mode, evidence })}</script>${clientScript(options, n)}`;
   const htmlAttrs = previewAttrs(options.preview);
   if (mode !== 'jini') return { head, body: '', htmlAttrs, problems: [] };
@@ -82,8 +81,8 @@ export function renderBanner({ mode, client, copy }: RenderBannerConfig, options
 /** A preview is scriptless: the admin iframe shows the markup, never runs the client. */
 function clientScript({ preview, clientSrc, extensionSrc }: RenderBannerOptions, nonceAttr: string): string {
   if (preview || !clientSrc) return '';
-  const core = `<script src="${esc(clientSrc)}" defer${nonceAttr}></script>`;
-  return core + (extensionSrc ? `<script src="${esc(extensionSrc)}" defer${nonceAttr}></script>` : '');
+  const core = `<script src="${escapeHtml({ text: String(clientSrc) })}" defer${nonceAttr}></script>`;
+  return core + (extensionSrc ? `<script src="${escapeHtml({ text: String(extensionSrc) })}" defer${nonceAttr}></script>` : '');
 }
 
 /** Attributes for the preview iframe's <html>, standing in for what the client sets on a live page. */
@@ -95,26 +94,26 @@ function previewAttrs(preview: RenderBannerOptions['preview']): string {
 function links(copy: BannerCopy): string {
   const privacy = safeHref({ url: copy.privacyPolicyUrl });
   const second = safeHref({ url: copy.secondaryLinkUrl });
-  const items = [privacy ? `<a href="${esc(privacy)}">${esc(copy.privacyLabel)}</a>` : '',
-    second && copy.secondaryLinkLabel ? `<a href="${esc(second)}">${esc(copy.secondaryLinkLabel)}</a>` : ''].filter(Boolean);
+  const items = [privacy ? `<a href="${escapeHtml({ text: String(privacy) })}">${escapeHtml({ text: String(copy.privacyLabel) })}</a>` : '',
+    second && copy.secondaryLinkLabel ? `<a href="${escapeHtml({ text: String(second) })}">${escapeHtml({ text: String(copy.secondaryLinkLabel) })}</a>` : ''].filter(Boolean);
   return items.length ? `<p class="jini-consent-links">${items.join(' · ')}</p>` : '';
 }
 
 function categories(copy: BannerCopy): string {
-  const box = (name: Category, attrs: string) => `<label><input type="checkbox" name="${name}"${attrs}>${esc(copy.categoryLabels[name])}</label>`;
+  const box = (name: Category, attrs: string) => `<label><input type="checkbox" name="${name}"${attrs}>${escapeHtml({ text: String(copy.categoryLabels[name]) })}</label>`;
   return box('necessary', ' checked disabled') + box('functional', '') + box('analytics', '') + box('marketing', '');
 }
 
 function markup({ copy, options, evidence }: { copy: BannerCopy; options: RenderBannerOptions; evidence: Evidence }): string {
-  const b = (action: string, label: string, extra = '') => `<button type="button" data-consent-action="${action}"${extra}>${esc(label)}</button>`;
+  const b = (action: string, label: string, extra = '') => `<button type="button" data-consent-action="${action}"${extra}>${escapeHtml({ text: String(label) })}</button>`;
   const placement = CONSENT_PLACEMENTS.includes(options.placement!) ? options.placement! : 'bottom-bar';
-  const reopen = options.reopen === 'link' ? '' : `<button type="button" class="jini-consent-reopen" data-consent-open>${esc(copy.reopenLabel)}</button>`;
+  const reopen = options.reopen === 'link' ? '' : `<button type="button" class="jini-consent-reopen" data-consent-open>${escapeHtml({ text: String(copy.reopenLabel) })}</button>`;
   return `<section id="jini-consent" class="jini-consent" role="dialog" aria-modal="false" aria-labelledby="jini-consent-title" data-placement="${placement}" data-evidence="${evidence.mode}"${options.preview ? ' data-preview' : ' hidden'}>
-<h2 id="jini-consent-title">${esc(copy.title)}</h2><p>${esc(copy.message)}</p>${links(copy)}
-<p data-consent-gpc>${esc(copy.gpcNote)}</p><p role="alert" data-consent-error hidden>${esc(copy.errorMessage)}</p>
+<h2 id="jini-consent-title">${escapeHtml({ text: String(copy.title) })}</h2><p>${escapeHtml({ text: String(copy.message) })}</p>${links(copy)}
+<p data-consent-gpc>${escapeHtml({ text: String(copy.gpcNote) })}</p><p role="alert" data-consent-error hidden>${escapeHtml({ text: String(copy.errorMessage) })}</p>
 <div class="jini-consent-actions">${b('reject', copy.rejectLabel, ' data-consent-only="opt-in"')}${b('accept', copy.acceptLabel)}</div>
 ${b('do-not-sell', copy.doNotSellLabel, ' class="jini-consent-link" data-consent-only="opt-out"')}
-<details${options.preview?.panel ? ' open' : ''}><summary>${esc(copy.preferencesLabel)}</summary><fieldset><legend>${esc(copy.categoriesLegend)}</legend>${categories(copy)}</fieldset>
+<details${options.preview?.panel ? ' open' : ''}><summary>${escapeHtml({ text: String(copy.preferencesLabel) })}</summary><fieldset><legend>${escapeHtml({ text: String(copy.categoriesLegend) })}</legend>${categories(copy)}</fieldset>
 <div class="jini-consent-actions">${b('save', copy.saveLabel)}${b('reject', copy.rejectLabel)}</div></details>
 </section>${options.preview ? '' : reopen}`;
 }

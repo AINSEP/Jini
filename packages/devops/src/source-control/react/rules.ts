@@ -1,3 +1,4 @@
+import { credentialsForProvider, defaultCredentialForProvider } from "../../deploy/react/rules.js";
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import type { AdminPublishTargetField, PublishCredentialSubmitFailure } from "../../deploy/react/rules.js";
 
@@ -117,24 +118,13 @@ export const SOURCE_CONTROL_CREDENTIAL_ROW_LABEL = "default";
  * Every saved credential for one provider, in the order the server returned them.
  * @complexity O(n) in this workspace's total saved-credential count (small).
  */
-export function sourceControlCredentialsForProvider(
-  { credentials, providerId }: { credentials: readonly AdminSourceControlCredentialSummary[]; providerId: AdminSourceControlProviderId },
-  _optional: Record<string, never> = {},
-): AdminSourceControlCredentialSummary[] {
-  return credentials.filter((credential) => credential.providerId === providerId);
-}
+export const sourceControlCredentialsForProvider = credentialsForProvider<AdminSourceControlCredentialSummary>;
 
 /** Which saved connection (if any) a provider's flat row should treat as "connected" — the group's
  *  DEFAULT row. Falls back to the first saved row only as a defensive read; mirrors
  *  `defaultCredentialForProvider`'s exact reasoning in `deployment/rules.ts`.
  *  @complexity O(n) in this provider's own (small) saved-connection count. */
-export function defaultSourceControlCredentialForProvider(
-  { credentials, providerId }: { credentials: readonly AdminSourceControlCredentialSummary[]; providerId: AdminSourceControlProviderId },
-  _optional: Record<string, never> = {},
-): AdminSourceControlCredentialSummary | undefined {
-  const forProvider = sourceControlCredentialsForProvider({ credentials, providerId });
-  return forProvider.find((credential) => credential.isDefault) ?? forProvider[0];
-}
+export const defaultSourceControlCredentialForProvider = defaultCredentialForProvider<AdminSourceControlCredentialSummary>;
 
 /**
  * Whether one host's row has enough typed to save: a token, and every required declared field. A

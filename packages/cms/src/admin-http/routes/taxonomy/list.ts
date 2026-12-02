@@ -4,7 +4,7 @@ import { listTaxonomiesWithTerms, type TaxonomyListPort, type TaxonomyWithTerms,
 import { authorizeTaxonomyManage, type TaxonomyRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. */
-export interface TaxonomyListRouteDeps {
+interface TaxonomyListRouteDeps {
   taxonomyRepo: TaxonomyListPort;
   termRepo: TermListPort;
 }

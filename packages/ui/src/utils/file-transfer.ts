@@ -7,8 +7,7 @@
  * moved here so `features/file-dropzone/` (the second consumer, ported from
  * OD's `DesignSystemAssetDropzone.tsx`/`DesignSystemFlow.tsx`'s `DropZone`)
  * reuses the exact same directory-walking algorithm instead of a third
- * near-duplicate. `asset-tree-browser/rules.ts` re-exports these names
- * unchanged for its own existing callers/tests.
+ * near-duplicate. File dropzone and browser drop targets import this module directly.
  *
  * `filesFromFileSystemEntry`'s recursive directory walk returns a flat `File[]` — a `File` carries
  * no writable path of its own, so without extra work every file dropped as part of a folder comes
@@ -77,15 +76,6 @@ export function shouldIgnoreClipboardFilePaste({ target }: { target: EventTarget
 type FileSystemEntryWithReader = FileSystemEntry & {
   createReader?: () => FileSystemDirectoryReader;
 };
-type FileSystemFileEntryWithFile = FileSystemFileEntry & {
-  file: (
-    successCallback: (file: File) => void,
-    errorCallback?: (error: DOMException) => void,
-  ) => void;
-};
-type DataTransferItemWithEntry = DataTransferItem & {
-  webkitGetAsEntry?: () => FileSystemEntry | null;
-};
 
 /** Resolves a drop's `DataTransfer` into a flat `File[]`, recursively expanding any dropped folders via the `FileSystemEntry` API. Falls back to `dataTransfer.files` when the browser exposes no entry API, or when every item's entry read fails. */
 export async function filesFromDataTransfer(dataTransfer: DataTransfer): Promise<File[]> {
@@ -109,7 +99,7 @@ export async function filesFromDataTransfer(dataTransfer: DataTransfer): Promise
 }
 
 async function filesFromDataTransferItem(item: DataTransferItem): Promise<File[]> {
-  const entry = (item as DataTransferItemWithEntry).webkitGetAsEntry?.();
+  const entry = item.webkitGetAsEntry?.();
   if (!entry) {
     const file = item.kind === 'file' ? item.getAsFile() : null;
     return file ? [file] : [];
@@ -118,7 +108,7 @@ async function filesFromDataTransferItem(item: DataTransferItem): Promise<File[]
 }
 
 export async function filesFromFileSystemEntry(entry: FileSystemEntry): Promise<File[]> {
-  if (entry.isFile) return [await fileFromEntry(entry as FileSystemFileEntryWithFile)];
+  if (entry.isFile) return [await fileFromEntry(entry as FileSystemFileEntry)];
   if (!entry.isDirectory) return [];
 
   const reader = (entry as FileSystemEntryWithReader).createReader?.();
@@ -134,17 +124,11 @@ export async function filesFromFileSystemEntry(entry: FileSystemEntry): Promise<
   return files;
 }
 
-/** Strips `FileSystemEntry.fullPath`'s leading slash (e.g. `/sub/a.txt` -> `sub/a.txt`) — the
- * browser already roots this path at the dropped entry, so no manual joining across recursive
- * `filesFromFileSystemEntry` calls is needed to make it relative to the drop root. */
-function relativePathFromEntry(entry: FileSystemEntry): string {
-  return entry.fullPath.replace(/^\/+/u, '');
-}
-
-function fileFromEntry(entry: FileSystemFileEntryWithFile): Promise<FileWithRelativePath> {
+function fileFromEntry(entry: FileSystemFileEntry): Promise<FileWithRelativePath> {
   return new Promise((resolve, reject) => {
     entry.file(
-      (file) => resolve(Object.assign(file, { relativePath: relativePathFromEntry(entry) })),
+      // fullPath already includes nesting; only remove the browser's root slash.
+      (file) => resolve(Object.assign(file, { relativePath: entry.fullPath.replace(/^\/+/u, '') })),
       (error) => {
         reject(createFileSystemReadError({ action: 'Could not read dropped file', error }));
       },

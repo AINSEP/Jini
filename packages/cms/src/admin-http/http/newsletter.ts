@@ -8,7 +8,7 @@
  * Unlike `widgets`, none of Newsletter's domain functions call `authorize()` themselves
  * (api.spec.md's Purpose section: "principal resolved from the authenticated dev-session ...
  * permission checked directly via `deps.authorize()` — not a Bearer-JWT profile"). Every admin
- * route therefore asks for its own permission as its first step (`authorizeNewsletter` in
+ * route therefore asks for its own permission as its first step (`admitNewsletterRequest` in
  * `routes/newsletter/shared.ts`), and the host mounts every newsletter spec `"direct"`.
  */
 

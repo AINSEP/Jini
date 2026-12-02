@@ -1,7 +1,33 @@
+import type { UUID } from "@jini-ai/core/primitives";
+import type { LegacyToolAuthorizeFn as AuthorizeFn } from "@jini-ai/core";
+import type { ResolvedAgentPluginForConnect } from "./installed-plugin.js";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import type { ConnectDeps } from "./contracts.js";
 import type { AgentPluginMcpProjectionPorts } from "./ports.js";
-import type { AgentPluginMcpContext } from "../site/service-ports.js";
+import type { AgentPluginMcpPort, AgentPluginOAuthPort, AgentPluginApiConnectionsPort, PluginCredentialsPort, AgentPluginSignInPort, AgentPluginMcpContext } from "../site/service-ports.js";
+
+/** Consumer-owned services; composition binds persistence, secret custody and sign-in providers.
+ * OAuth remains optional so token-only declarations work without an OAuth service. */
+export interface AgentPluginConnectHostDeps<Connection> {
+  readonly ownerPrincipalId?: Promise<string>;
+  /** Fresh activation owner; injected so OFF-plugin refusal needs no filesystem in unit tests. */
+  readonly isPluginEnabled?: (pluginId: string) => Promise<boolean>;
+  readonly credentials: Pick<PluginCredentialsPort, "loadSafe">;
+  readonly agentPluginLayout: AgentPluginLayout;
+  readonly workspaceId: UUID;
+  readonly authorize: AuthorizeFn;
+  readonly mcp: AgentPluginMcpContext & Pick<AgentPluginMcpPort, "repo" | "saveServer" | "applyAccess"> & Partial<Pick<AgentPluginMcpPort, "notifyRosterChanged">>;
+  readonly externalMcpOAuth?: AgentPluginOAuthPort | AgentPluginSignInPort;
+  readonly derivedPublicOrigin?: string;
+  /** Injectable for tests; a real composition root omits both and gets the production cadence. */
+  readonly pollIntervalMs?: number;
+  readonly waitTimeoutMs?: number;
+  /** Injectable for tests, so a fixture plugin needs no real install on disk. A real composition
+   *  root omits this and gets {@link createAgentPluginConnectDeps}. */
+  readonly resolveInstalledPlugin?: (pluginId: string) => Promise<ResolvedAgentPluginForConnect | null>;
+  /** Plugin-declared OAuth API connections (`jini-connections.json`). Absent: only MCP servers connect. */
+  readonly apiConnections?: AgentPluginApiConnectionsPort<Connection>;
+}
 
 export function resolveAgentPluginConnectRedirectUri({ configuredOrigin, derivedOrigin, serverId, callbackPath }: { configuredOrigin: string | undefined; derivedOrigin: string | undefined; serverId: string; callbackPath: string }, _optional = {}): string | undefined {
   const configured = configuredOrigin?.trim();

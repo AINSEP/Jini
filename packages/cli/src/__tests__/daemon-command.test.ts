@@ -1,3 +1,4 @@
+import type { DaemonCallDeps } from '../daemon-call-deps.js';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CLI_EXIT_CODES } from '../errors.js';
 import { CommandRegistry } from '../command-registry.js';
@@ -5,7 +6,6 @@ import {
   daemonStatusCommand,
   daemonStopCommand,
   registerDaemonCommands,
-  type DaemonCommandDeps,
 } from '../daemon-command.js';
 
 class ExitSentinel extends Error {
@@ -18,7 +18,7 @@ function jsonResponse(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) } as unknown as Response;
 }
 
-function makeDeps(overrides: Partial<DaemonCommandDeps> = {}): DaemonCommandDeps & { written: string[]; errWritten: string[] } {
+function makeDeps(overrides: Partial<DaemonCallDeps> = {}): DaemonCallDeps & { written: string[]; errWritten: string[] } {
   const written: string[] = [];
   const errWritten: string[] = [];
   return {
@@ -31,7 +31,7 @@ function makeDeps(overrides: Partial<DaemonCommandDeps> = {}): DaemonCommandDeps
   };
 }
 
-function exitingDeps(overrides: Partial<DaemonCommandDeps> = {}) {
+function exitingDeps(overrides: Partial<DaemonCallDeps> = {}) {
   const deps = makeDeps(overrides);
   const exit = vi.fn(({ code }: { code: number }): never => { throw new ExitSentinel(code); });
   return { ...deps, exit };

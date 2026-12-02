@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { captureElectronUrl, createElectronUrlCapturePool } from '../electron-url-capture.js';
 import { createFakeBrowserWindowFactory } from '../testing.js';
 import type { ElectronBrowserWindowFactory } from '../electron-surfaces.js';
-import { URL_CAPTURE_MAX_BYTES, type UrlCaptureRequest } from '../../url-capture.js';
+import { URL_CAPTURE_MAX_BYTES, URL_CAPTURE_TIMEOUT_MS, type UrlCaptureRequest } from '../../url-capture.js';
 
 const request: UrlCaptureRequest = {
   url: 'https://site.example/page', viewport: { width: 375, height: 812 },
@@ -48,6 +48,52 @@ function fixture(_required: Record<string, never>, options: {
 }
 
 describe('URL capture height and refusal behavior before extraction', () => {
+  it('refuses a lease delivered at the deadline and releases it without allocating a window', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
+    const f = fixture({}), deadlines: number[] = [], released: unknown[] = [];
+    const capturePool = {
+      acquire: async ({ deadline }: { deadline: number }) => {
+        deadlines.push(deadline); vi.setSystemTime(deadline); return 1;
+      },
+      release: (input: { slot: number }) => { released.push(input); },
+    };
+    try {
+      await expect(captureElectronUrl({ createBrowserWindow: f.factory, capturePool, request }, { allowedOrigins }))
+        .rejects.toMatchObject({ code: 'timeout', message: `render timed out after ${URL_CAPTURE_TIMEOUT_MS}ms` });
+      expect(deadlines).toEqual([Date.parse('2030-01-01T00:00:00Z') + URL_CAPTURE_TIMEOUT_MS]);
+      expect(f.windows).toEqual([]);
+      expect(released).toEqual([{ slot: 1 }]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each(['reset', 'blank-load'] as const)('stops native preparation if the window closes during %s', async stage => {
+    const f = fixture({}), loads: string[] = [];
+    const factory: ElectronBrowserWindowFactory = (required, options) => {
+      const win = f.factory(required, options), loadURL = win.loadURL.bind(win);
+      if (stage === 'reset') win.webContents.session.clearStorageData = async () => { win.destroy(); };
+      win.loadURL = async ({ url }) => {
+        loads.push(url);
+        await loadURL({ url });
+        if (stage === 'blank-load' && url === 'about:blank') win.destroy();
+      };
+      return win;
+    };
+    await expect(captureElectronUrl({ createBrowserWindow: factory, capturePool: createElectronUrlCapturePool({}), request }, { allowedOrigins }))
+      .rejects.toMatchObject({ code: 'aborted', message: 'render aborted during preparation' });
+    expect(loads).toEqual(stage === 'reset' ? [] : ['about:blank']);
+    expect(f.commands).toEqual([]);
+    expect(f.windows[0]!.isDestroyed()).toBe(true);
+  });
+
+  it('returns a lease after native window allocation fails', async () => {
+    const released: unknown[] = [];
+    const capturePool = { acquire: async () => 0, release: (input: { slot: number }) => { released.push(input); } };
+    await expect(captureElectronUrl({ capturePool, request, createBrowserWindow: () => { throw new Error('native allocation failed'); } }, { allowedOrigins }))
+      .rejects.toMatchObject({ code: 'load-failed', message: 'native page capture failed' });
+    expect(released).toEqual([{ slot: 0 }]);
+  });
+
   it.each([
     [undefined, 812, 812], ['9000', 812, 812], [NaN, 812, 812], [Infinity, 812, 812],
     [-Infinity, 812, 812], [-3, 1, 1], [0, 1, 1], [1024.2, 1025, 1025], [9000, 9000, 2000],

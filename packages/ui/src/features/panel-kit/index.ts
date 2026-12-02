@@ -1,11 +1,9 @@
 export * from './fetch-query/index.js';
 export { ErrorNotice } from './ErrorNotice.js';
-export type { ErrorNoticeProps } from './ErrorNotice.js';
 export { useFocusTrap } from './hooks/use-focus-trap.hooks.js';
 export { useDirtyGuard } from './hooks/use-dirty-guard.hooks.js';
 export type { DirtyGuard } from './hooks/use-dirty-guard.hooks.js';
 export { useAsyncAction } from './hooks/use-async-action.hooks.js';
-export type { AsyncActionState } from './hooks/use-async-action.hooks.js';
 export { useSerialWrites } from './hooks/use-serial-writes.hooks.js';
 export type { SerialWrites } from './hooks/use-serial-writes.hooks.js';
 export { useBoundedStatusPoll } from './hooks/use-bounded-status-poll.hooks.js';
@@ -14,17 +12,19 @@ export { useOptimisticStoredValue } from './hooks/use-optimistic-stored-value.ho
 export type { StoredValuePort, OptimisticStoredValueInput, OptimisticStoredValue } from './hooks/use-optimistic-stored-value.hooks.js';
 export { useSettlementGeneration } from './hooks/use-settlement-generation.hooks.js';
 export type { SettlementGeneration } from './hooks/use-settlement-generation.hooks.js';
-export { hasPermission } from './helpers/permissions.js';
+export { hasPermission } from '@jini-ai/core/admin-runtime';
 export { retryWhileUnreachable, UNREACHABLE_RETRY_DELAYS_MS } from './helpers/retry-unreachable.js';
-export type { DirtyGuardHostPort } from './hooks/use-dirty-guard.hooks.js';
 
 export { useSettingsSlice } from './hooks/use-settings-slice.hooks.js';
 export { mergeSaveStates, commitQueuedSave, canAcceptRefresh, SAVE_DEBOUNCE_MS } from './hooks/settings-slice.helpers.js';
-export type { SaveState, SettingsSlice, SettingsSliceOptions, SettingsSliceRefreshPort, SettingsRefreshScope } from './hooks/settings-slice.helpers.js';
 export { useStandingDraftAutosave } from './hooks/use-standing-draft-autosave.hooks.js';
 export type { StandingDraftAutosavePort, StandingDraftAutosaveController, StandingDraftAutosaveOptions } from './hooks/use-standing-draft-autosave.hooks.js';
 export type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
 export { createStandingDraftLocalBackup, LOCAL_BACKUP_PRINCIPAL_ID } from './helpers/standing-draft-local-backup.js';
 export { standingDraftRecoveryMessage } from './helpers/standing-draft-recovery-message.js';
 export { createFailureChannel } from './failure-channel.js';
+export type { ErrorNoticeProps } from './ErrorNotice.js';
+export type { AsyncActionState } from './hooks/use-async-action.hooks.js';
+export type { DirtyGuardHostPort } from './hooks/use-dirty-guard.hooks.js';
+export type { SaveState, SettingsSlice, SettingsSliceOptions, SettingsSliceRefreshPort, SettingsRefreshScope } from './hooks/settings-slice.helpers.js';
 export type { FailureChannel } from './failure-channel.js';

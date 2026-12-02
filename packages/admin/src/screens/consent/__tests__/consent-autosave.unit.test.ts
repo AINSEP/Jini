@@ -51,7 +51,12 @@ describe('createConsentAutosave', () => {
     calls[1]!.settle.resolve(saved('d2'));
     await tick();
     expect(events).toEqual(['saving', 'saved:d1:settled', 'saving', 'saved:d2:settled']);
-    expect(autosave.draftId()).toBe('d2');
+    autosave.change({ config: { ...CONSENT_CONFIG, title: 'ABCD' } });
+    fire();
+    expect(calls[2]).toMatchObject({ config: { title: 'ABCD' }, expectedDraftId: 'd2' });
+    calls[2]!.settle.resolve(saved('d3'));
+    await tick();
+    expect(events.at(-1)).toBe('saved:d3:settled');
   });
 
   it('never runs two saves at once: edits during a save go out after it, with its new draft id', async () => {
@@ -160,5 +165,8 @@ it('drops an already-queued edit when the autosave is stopped during the precedi
   expect(calls.map(call => [call.config.title, call.expectedDraftId])).toEqual([['first', 'd0']]);
   await pending;
   expect(events).toEqual(['saving', 'saved:d1:more']);
-  expect(autosave.draftId()).toBe('d1');
+  autosave.change({ config: { ...CONSENT_CONFIG, title: 'still stopped' } });
+  fire();
+  await autosave.flush();
+  expect(calls).toHaveLength(1);
 });

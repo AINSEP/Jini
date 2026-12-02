@@ -1,31 +1,16 @@
+import type { ToolAttemptPhase, ToolAttemptEvent, ToolAttemptAuditSink } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+export type { ToolAttemptPhase, ToolAttemptEvent, ToolAttemptAuditSink } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+import { isUnknownToolError } from '../tool-executor-authorization.js';
 import type { Principal, RunRef, SurfaceEmitter } from '@jini-ai/core';
 import type {
-  ConfirmationDecision, ToolExecutionAuditRecord, ToolExecutionPhase,
-  ToolExecutionResult, ToolExecutionStatus, ToolExecutor,
+  ConfirmationDecision, ToolExecutionAuditRecord,
+  ToolExecutionResult, ToolExecutor,
 } from "../tool-executor-types.js";
 
-/** The daemon vocabulary, plus attempts that never acquired an execution ID. */
-/** Execution telemetry never proves a mutation occurred; domain revisions own write provenance. */
-export type ToolAttemptPhase = Extract<ToolExecutionPhase, 'requested' | ToolExecutionStatus> | 'unknown-tool';
 export const TOOL_ATTEMPT_PHASES = [
   'requested', 'completed', 'denied', 'confirmation-denied', 'timed-out', 'cancelled', 'failed', 'unknown-tool',
 ] as const satisfies readonly ToolAttemptPhase[];
 
-export interface ToolAttemptEvent {
-  readonly attemptId: string;
-  readonly executionId: string | null;
-  readonly workspaceId: string;
-  readonly runId: string;
-  readonly toolId: string;
-  readonly principalId: string;
-  readonly phase: ToolAttemptPhase;
-  readonly at: string;
-  /** Value-free metadata; never raw input, query, output or error text.
-   * Reserved native_tool_gap rows instead carry redacted command/path metadata (ToolGapEntry).
-   * They never carry file bodies, tool output or full edit patches. */
-  readonly detail?: string | null;
-}
-export interface ToolAttemptAuditSink { append(requiredArgs: Pick<ToolAttemptEvent, "attemptId" | "executionId" | "workspaceId" | "runId" | "toolId" | "principalId" | "phase" | "at">, optionalArgs?: Pick<ToolAttemptEvent, "detail">): Promise<void> }
 export interface ToolAuditDependencies {
   readonly sink: ToolAttemptAuditSink;
   readonly now: () => string;
@@ -55,11 +40,12 @@ export function describeInput({ input }: { readonly input: unknown }, _optional:
 
 /** Forward only the channels the caller supplied; an explicit undefined key is never forwarded. */
 function forwardedOptions(
-  { signal, emitSurface }: { readonly signal?: AbortSignal | undefined; readonly emitSurface?: SurfaceEmitter | undefined },
+  { signal, emitSurface, requireConfirmation }: { readonly signal?: AbortSignal | undefined; readonly emitSurface?: SurfaceEmitter | undefined; readonly requireConfirmation?: true | undefined },
   _optional: Record<string, never> = {},
-): { signal?: AbortSignal; emitSurface?: SurfaceEmitter } {
+): { signal?: AbortSignal; emitSurface?: SurfaceEmitter; requireConfirmation?: true } {
   return {
     ...(signal === undefined ? {} : { signal }),
+    ...(requireConfirmation === undefined ? {} : { requireConfirmation }),
     ...(emitSurface === undefined ? {} : { emitSurface }),
   };
 }
@@ -69,7 +55,7 @@ function thrownAttempt({ error }: { readonly error: unknown }, _optional: Record
   if (!(error instanceof Error)) return { phase: 'failed', detail: typeof error };
   // The boundary exposes no typed unknown-tool error. Wording drift loses only label
   // precision, never the row or execution behavior; retain the error class, not its message.
-  return { phase: /unknown tool/i.test(error.message) ? 'unknown-tool' : 'failed', detail: error.name };
+  return { phase: isUnknownToolError({ error }) ? 'unknown-tool' : 'failed', detail: error.name };
 }
 
 /** Settled details retain truncation or an errorId link, never error text or operator content. */
@@ -93,7 +79,7 @@ function settledDetail(
 }
 
 export interface AuditedToolExecutor {
-  execute(args: { principal: Principal; run: RunRef; toolId: string; input: unknown }, options?: { signal?: AbortSignal; emitSurface?: SurfaceEmitter }): Promise<ToolExecutionResult>;
+  execute(args: { principal: Principal; run: RunRef; toolId: string; input: unknown }, options?: { signal?: AbortSignal; emitSurface?: SurfaceEmitter; requireConfirmation?: true }): Promise<ToolExecutionResult>;
   resumeConfirmation(args: { executionId: string; decision: ConfirmationDecision }, optional?: Record<string, never>): void;
   cancel(args: { executionId: string }, optional?: Record<string, never>): void;
   getAuditRecord(args: { executionId: string }, optional?: Record<string, never>): ToolExecutionAuditRecord | null;
@@ -111,11 +97,11 @@ export function withToolAttemptAudit(
   options: ToolAuditOptions = {},
 ): AuditedToolExecutor {
   return {
-    async execute({ principal, run, toolId, input }, { signal, emitSurface } = {}) {
+    async execute({ principal, run, toolId, input }, { signal, emitSurface, requireConfirmation } = {}) {
       const base = { attemptId: deps.newAttemptId(), workspaceId: deps.workspaceId, runId: run.id, toolId, principalId: principal.id };
       await appendSafely({ ...base, executionId: null, phase: 'requested', at: deps.now(), detail: describeInput({ input }) }, deps, options);
       let result: ToolExecutionResult;
-      try { result = await deps.inner.execute({ principal, run, toolId, input }, forwardedOptions({ signal, emitSurface })); }
+      try { result = await deps.inner.execute({ principal, run, toolId, input }, forwardedOptions({ signal, emitSurface, requireConfirmation })); }
       catch (error) {
         const { phase, detail } = thrownAttempt({ error });
         await appendSafely({ ...base, executionId: null, phase, at: deps.now(), detail }, deps, options);
@@ -163,7 +149,7 @@ export function withToolCatalogAudit<Hit extends { id: string }, Entry>(
   options: ToolAuditOptions = {},
 ) {
   return {
-    search({ query }: { query: string }, { limit }: { limit?: number } = {}): readonly Hit[] {
+    search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}): readonly Hit[] {
       const hits = deps.catalog.search({ query }, limit === undefined ? {} : { limit });
       appendToolCatalogAttempt({ ...deps, event: { ...deps.identity, toolId: deps.searchToolId, detail: searchToolsAuditDetail({ query, limit: limit ?? null, hits }) } }, options);
       return hits;

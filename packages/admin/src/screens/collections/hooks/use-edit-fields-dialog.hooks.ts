@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 
 import type { AdminContentType } from "../api/collections-api.types.js";
 import { useFetchMutation } from "../../../react/kit.js";
-import { addDraftField, describeEditFieldsError, draftFieldsFromContentType, KEYS, removeDraftField, stripDraftFieldRowIds, updateDraftField, validateEditFieldsDraft, type DraftField } from "../rules.js";
+import { describeEditFieldsError, draftFieldsFromContentType, KEYS, stripDraftFieldRowIds, validateEditFieldsDraft } from "../rules.js";
+import { useDraftFields, type DraftFieldsEditor } from "./use-draft-fields.hooks.js";
 import type { CollectionsHostKit } from "../collections-host-kit.js";
 import type { EditFieldsDialogPort } from "./edit-fields-dialog-port.hooks.js";
 
@@ -31,11 +32,7 @@ import { type Translate } from '@jini-ai/core/text';
  * (`Collections.tsx`, via `load`) used to refresh by hand.
  */
 
-export interface EditFieldsDialogController {
-  fields: DraftField[];
-  updateField: (required: { rowId: number; patch: Partial<DraftField> }, optional?: Record<string, never>) => void;
-  removeField: (required: { rowId: number }, optional?: Record<string, never>) => void;
-  addField: () => void;
+export interface EditFieldsDialogController extends DraftFieldsEditor {
   error: string | null;
   saving: boolean;
   submit: (e: React.FormEvent) => void;
@@ -55,44 +52,26 @@ export function useEditFieldsDialog(
   options: { t?: Translate } = {},
 ): EditFieldsDialogController {
   const t = options.t ?? ((key: string) => key);
-  const [fields, setFields] = useState<DraftField[]>(() => draftFieldsFromContentType({ fields: props.contentType.fields, kit }));
+  const { fields, updateField, removeField, addField } = useDraftFields({ initialize: () => draftFieldsFromContentType({ fields: props.contentType.fields, kit }), kit });
   const [validationError, setValidationError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
-
   function cancel() {
     if (inFlightRef.current) return;
     props.onCancel();
   }
-
   const updateFieldsMutation = useFetchMutation({
     run: ({ input }: { input: { key: string; fields: ReturnType<typeof stripDraftFieldRowIds>; expectedVersion: number } }) =>
       port.updateContentTypeFields(input),
-  }, {
-    invalidates: [KEYS.list],
-  });
-
-  function updateField({ rowId, patch }: { rowId: number; patch: Partial<DraftField> }, _optional = {}) {
-    setFields((current) => updateDraftField({ fields: current, rowId, patch }));
-  }
-
-  function removeField({ rowId }: { rowId: number }, _optional = {}) {
-    setFields((current) => removeDraftField({ fields: current, rowId }));
-  }
-
-  function addField() {
-    setFields((current) => addDraftField({ fields: current, kit }));
-  }
+  }, { invalidates: [KEYS.list] });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setValidationError(null);
-
     const draftError = validateEditFieldsDraft({ fields, kit }, { localeOrTranslate: t });
     if (draftError) {
       setValidationError(draftError);
       return;
     }
-
     inFlightRef.current = true;
     try {
       await updateFieldsMutation.mutate({ input: {
@@ -107,10 +86,8 @@ export function useEditFieldsDialog(
       inFlightRef.current = false;
     }
   }
-
   const saving = updateFieldsMutation.status === "pending";
   const error = validationError ?? (updateFieldsMutation.error ? describeEditFieldsError({ e: updateFieldsMutation.error, kit }, { localeOrTranslate: t }) : null);
-
   return { fields, updateField, removeField, addField, error, saving, submit, cancel };
 }
 

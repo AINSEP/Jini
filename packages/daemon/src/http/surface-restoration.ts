@@ -1,13 +1,10 @@
 import type { SurfaceExchangeStore } from '@jini-ai/core';
 import { jsonResponse, type SseSchedulerPort } from '@jini-ai/core/contracts/server';
 import { createCommitLatch } from './sse-commit.js';
-import { createLineStream, type LineStream } from './line-stream.js';
+import { HUMAN_WAIT_KEEPALIVE_MS, createLineStream, type LineStream } from './line-stream.js';
 
 /** `handled: false` means nothing was written or decided: the caller may fall back (another process may own the exchange). */
 export type SurfaceHttpResult = { readonly handled: false } | { readonly handled: true; readonly response: Response };
-
-/** Keepalive interval for a restored card: a legitimate human wait must not expire at the proxy hop's idle-body limit. */
-const KEEPALIVE_MS = 15_000;
 
 /** Stream a restored card through the existing authenticated callback route. Only the exchange
  * handle is accepted: tool identity, principal and original arguments come from the shared store.
@@ -27,7 +24,7 @@ export async function restoreSurface({ store, exchangeId, principalId, toolId, s
   const write = (value: unknown): void => {
     if (!lines) {
       // The first frame commits the answer; the line stream's keepalive cannot start before it.
-      lines = createLineStream({ scheduler, signal }, { keepAliveMs: KEEPALIVE_MS });
+      lines = createLineStream({ scheduler, signal }, { keepAliveMs: HUMAN_WAIT_KEEPALIVE_MS });
       opened.commit({ response: lines.response });
     }
     lines.write({ line: value });

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { IdentityRepos, IdentityTransactionPort } from '../core/ports.js';
+import type { IdentityRepos, IdentityTransactionPort } from "@jini-ai/core/contracts/site/user-management";
 import { InMemoryIdentityRows } from './repo.memory.js';
 
 /**
@@ -14,7 +14,6 @@ export function createTransactionalInMemoryIdentityRepos(required: {
 }): IdentityRepos & { transactions: IdentityTransactionPort } {
   if (required.repos.transactions) throw new Error('identity repositories are already bound to a transaction port');
   const context = new AsyncLocalStorage<{ active: boolean }>();
-  let tail = Promise.resolve();
 
   const stores = Object.entries(required.repos).filter(([key]) => key !== 'transactions').map(([, repo]) => {
     if (!(repo instanceof InMemoryIdentityRows)) {
@@ -24,17 +23,17 @@ export function createTransactionalInMemoryIdentityRepos(required: {
   });
 
   /** Preserve queue progress after rejection; descendants of a completed body cannot bypass it. */
-  const exclusive = createIdentityQueue(context, { get tail() { return tail; }, set tail(value: Promise<void>) { tail = value; } });
+  const exclusive = createIdentityQueue({ context });
 
 
   const transactions: IdentityTransactionPort = {
     run: ({ execute }) => exclusive(async () => {
       // Every store was checked to be InMemoryIdentityRows when the bag was bound above.
-      const snapshots = stores.map(snapshot);
+      const snapshots = stores.map(repo => ({ repo, rows: repo.snapshotRows({}) }));
       try {
         return await execute();
       } catch (error) {
-        for (const snapshot of snapshots) snapshot.restore();
+        for (const { repo, rows } of snapshots) repo.restoreRows({ rows });
         throw error;
       }
     }),
@@ -65,17 +64,13 @@ export function createTransactionalInMemoryIdentityRepos(required: {
   return { ...repos, transactions };
 }
 
-function snapshot(repo: InMemoryIdentityRows<unknown>) {
-  const rows = repo.snapshotRows({});
-  return { restore: () => repo.restoreRows({ rows }) };
-}
-
-function createIdentityQueue(context: AsyncLocalStorage<{ active: boolean }>, queue: { tail: Promise<void> }) {
+function createIdentityQueue({ context }: { context: AsyncLocalStorage<{ active: boolean }> }) {
+  let tail = Promise.resolve();
   async function exclusive<T>(execute: () => Promise<T>): Promise<T> {
     if (context.getStore()?.active) return execute();
-    const previous = queue.tail;
+    const previous = tail;
     let release!: () => void;
-    queue.tail = new Promise<void>(resolve => { release = resolve; });
+    tail = new Promise<void>(resolve => { release = resolve; });
     await previous;
     const scope = { active: true };
     try {

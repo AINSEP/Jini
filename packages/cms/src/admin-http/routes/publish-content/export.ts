@@ -3,8 +3,7 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { CONTENT_HASH_VERSION } from "../../../publish/content/content-hash.js";
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "../../../publish/transfer/index.js";
-import { authorizePublishContentPermission } from "./blob-shared.js";
-import type { PublishRoutePrincipal } from "./transport-shared.js";
+import { authorizePublishContent, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * @file Task 4 of the publish-content (Publish Content) feature —
@@ -131,7 +130,7 @@ export const exportRoute: PublishContentRawRoute<ExportRouteDeps> = {
         details: { permission: "publish_content.read", reason: "publish_trust_export_not_wired" },
       });
     }
-    await authorizePublishContentPermission({ authorize, permission: "publish_content.read" });
+    await authorizePublishContent({ authorize, permission: "publish_content.read" });
     if (!context) throw new Error("publish-content export has no authenticated principal");
     const workspace = await deps.workspaceRepo.findById({ id: deps.workspaceId });
     const sourceLabel = workspace?.name ?? deps.workspaceId;

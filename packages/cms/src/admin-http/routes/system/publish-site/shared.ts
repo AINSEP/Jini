@@ -1,3 +1,4 @@
+import { requireAdminAuthorize } from "../../../authorize.js";
 import type { JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
 
 /**
@@ -15,6 +16,5 @@ export interface PublishSitePrincipal { id: string }
  * @complexity O(1) plus the injected authorizer.
  */
 export async function authorizePublish({ authorize, permission }: { authorize: JsonRouteAuthorize | undefined; permission: string }, _optional: Record<string, never> = {}): Promise<void> {
-  if (!authorize) throw new Error('publish-site route has no authorizer');
-  await authorize({ permission, entityType: 'site-publish' });
+  await requireAdminAuthorize({ authorize, message: "publish-site route has no authorizer" })({ permission, entityType: 'site-publish' });
 }

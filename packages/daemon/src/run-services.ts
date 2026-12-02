@@ -1,5 +1,5 @@
 import { createToolRegistry, type ToolRegistry } from '@jini-ai/core';
-import { createAgentExecutor, type AgentExecutor } from './agent-executor.js';
+import { createAgentExecutor, type AgentExecutor } from './agent-executor/index.js';
 import type { RunLifecycle } from './run-lifecycle.js';
 import { createToolExecutor } from './tool-executor.js';
 import type { ToolExecutor } from './tool-executor-types.js';
@@ -22,13 +22,16 @@ export interface DaemonRunServices {
  */
 export function createDaemonRunServices(
   { lifecycle }: { readonly lifecycle: RunLifecycle },
-  { toolExecutorOptions = {}, makeAgentExecutor = createAgentExecutor }: {
+  { toolExecutorOptions = {}, makeAgentExecutor = createAgentExecutor, routeToolExecutor }: {
     readonly toolExecutorOptions?: ToolExecutorOptions;
+    /** Wrap the local gate with run-scoped routing; remote descriptors never enter this registry. */
+    readonly routeToolExecutor?: (required: { local: ToolExecutor; registry: ToolRegistry }) => ToolExecutor;
     readonly makeAgentExecutor?: typeof createAgentExecutor;
   } = {},
 ): DaemonRunServices {
   const registry = createToolRegistry({});
-  const toolExecutor = createToolExecutor({ registry }, toolExecutorOptions);
+  const local = createToolExecutor({ registry }, toolExecutorOptions);
+  const toolExecutor = routeToolExecutor ? routeToolExecutor({ local, registry }) : local;
   return {
     registry,
     toolExecutor,

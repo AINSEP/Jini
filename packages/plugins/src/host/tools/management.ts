@@ -44,14 +44,6 @@ interface AgentPluginListRow {
 }
 
 
-function toAgentPluginListRow(required: {
-  plugin: InstalledPluginRevision;
-  exports: readonly PluginExportRow[] }, _options = {}): AgentPluginListRow {
-  const p = required.plugin;
-  return { pluginId: p.pluginId, version: p.version ?? null, archiveDigest: p.archiveDigest, skills: p.skills.map((s) => s.name), exports: required.exports };
-}
-
-
 /** Isolates the complete agent-plugin read so its failure cannot break the runtime-plugin list. */
 async function listAgentPluginsForResponse<Description>(routeDeps: PluginManagementToolsRequired<Description>): Promise<readonly (AgentPluginListRow | Pick<ReturnType<PluginLifecycleToolsPort['searchCandidate']>, 'pluginId' | 'enabled' | 'description'>)[]> {
   try {
@@ -59,7 +51,10 @@ async function listAgentPluginsForResponse<Description>(routeDeps: PluginManagem
     const inactive = await routeDeps.agentPlugins.inactivePluginIds?.({ strict: false }, {}) ?? new Set<string>();
     const exports = await routeDeps.pluginExports?.catalog({ workspaceId: routeDeps.workspaceId }).catch(() => new Map());
     return installed.map(plugin => {
-      if (!inactive.has(plugin.pluginId)) return toAgentPluginListRow({ plugin, exports: exports?.get(plugin.pluginId) ?? [] });
+      if (!inactive.has(plugin.pluginId)) {
+        const pluginExports = exports?.get(plugin.pluginId) ?? [];
+        return { pluginId: plugin.pluginId, version: plugin.version ?? null, archiveDigest: plugin.archiveDigest, skills: plugin.skills.map((s) => s.name), exports: pluginExports };
+      }
       const visible = routeDeps.agentPlugins.searchCandidate({ candidate: { ...plugin, enabled: false, keywords: [], skills: [], mcpServerIds: [] } });
       return { pluginId: visible.pluginId, enabled: false, description: visible.description };
     });
@@ -254,7 +249,7 @@ async function applyAgentPluginDecision<Description>(routeDeps: PluginManagement
     const linkedError = routeDeps.providerFaces.describeLinkedError({ error });
     if (linkedError !== undefined) return linkedFaceResult({ request, error: linkedError });
     // Nothing changed, so return the actionable refusal rather than an opaque failure.
-    const refusal = activationsRefusalResult(routeDeps, request, classified);
+    const refusal = activationsRefusalResult({ routeDeps, request, error: classified });
     if (refusal !== undefined) return refusal;
     throw error;
   }
@@ -279,7 +274,7 @@ async function unwritableAgentPluginActivationsResult<Description>(routeDeps: Pl
     await routeDeps.agentPlugins.assertWritable({}, {});
     return undefined;
   } catch (error) {
-    const refusal = activationsRefusalResult(routeDeps, request, routeDeps.agentPlugins.classifyError({ error }));
+    const refusal = activationsRefusalResult({ routeDeps, request, error: routeDeps.agentPlugins.classifyError({ error }) });
     if (refusal !== undefined) return refusal;
     throw error;
   }
@@ -299,19 +294,25 @@ async function unwritableAgentPluginActivationsResult<Description>(routeDeps: Pl
 async function hostIncompatibleEnableResult<Description>(routeDeps: PluginManagementToolsRequired<Description>, request: SetEnabledRequest): Promise<unknown> {
   const revisions = (await routeDeps.agentPlugins.listInstalled({}, {})).filter(plugin => plugin.pluginId === request.pluginId);
   const incompatible = routeDeps.agentPlugins.compatibility({ pluginId: request.pluginId, revisions });
-  return incompatible ? hostIncompatibleResult(routeDeps, request, incompatible) : undefined;
+  return incompatible ? hostIncompatibleResult({ routeDeps, request, error: incompatible }) : undefined;
 }
 
 
-/** A provider plugin's assistant face has no switch of its own (the provider lifecycle owns it):
- *  nothing changed, and the note names the provider plugin to switch instead. @complexity O(1). */
-function linkedFaceResult({ request, error }: {
+/** Shared not-changed fields for lifecycle refusals; details stay with each refusal owner. */
+function refusalResult({ request, details }: {
+  request: SetEnabledRequest;
+  details: { reason: string; note: string; code?: string; providerPluginId?: string };
+}): unknown {
+  return { changed: false, cancelled: false, family: request.family, pluginId: request.pluginId, restartRequired: false, ...details };
+}
 
+/** The provider lifecycle owns its assistant face's switch. */
+function linkedFaceResult({ request, error }: {
   request: SetEnabledRequest;
   error: ReturnType<PluginManagementToolsRequired<unknown>['providerFaces']["describeLinkedFace"]>;
 }, _optional = {}): unknown {
-  return { changed: false, cancelled: false, family: request.family, pluginId: request.pluginId, restartRequired: false,
-    reason: "linked", code: error.code, providerPluginId: error.providerPluginId, note: `Nothing changed. ${error.message}` };
+  return refusalResult({ request, details: { reason: "linked", code: error.code,
+    providerPluginId: error.providerPluginId, note: `Nothing changed. ${error.message}` } });
 }
 
 
@@ -331,93 +332,45 @@ async function agentPluginEnablePreflight<Description>(routeDeps: PluginManageme
 }
 
 
-/** An interrupted update of this plugin waits for boot recovery (`PLUGIN_UPDATE_PENDING`, or an
- *  unreadable recovery record): its on/off decision is frozen until then, the same refusal used by the lifecycle writer. Nothing changed, so a not-changed result. @complexity O(1). */
-function updatePendingResult<Description>(routeDeps: PluginManagementToolsRequired<Description>, request: SetEnabledRequest, error: {
-  code: string }): unknown {
-  return {
-    changed: false,
-    cancelled: false,
-    family: request.family,
-    pluginId: request.pluginId,
-    restartRequired: false,
-    reason: "update-pending",
-    code: error.code,
+/** Interrupted updates remain frozen until the lifecycle owner recovers them. */
+function updatePendingResult<Description>({ routeDeps, request, error }: {
+  routeDeps: PluginManagementToolsRequired<Description>; request: SetEnabledRequest; error: { code: string };
+}): unknown {
+  return refusalResult({ request, details: {
+    reason: "update-pending", code: error.code,
     note: `Nothing changed: an interrupted update of '${request.pluginId}' is still waiting to be recovered, so it was NOT ` +
       `${request.enabled ? "enabled" : "disabled"}. ${routeDeps.messages.updatePendingNextStep(error)}`,
-  };
+  } });
 }
 
-
-/** The plugin declares a host range this host does not satisfy, so it cannot be enabled: the canonical
- *  `PLUGIN_HOST_INCOMPATIBLE` refusal. Nothing changed, so it is
- *  a not-changed result, not a failure. @complexity O(1). */
-function hostIncompatibleResult<Description>(routeDeps: PluginManagementToolsRequired<Description>, request: SetEnabledRequest, error: {
-  code: string }): unknown {
-  return {
-    changed: false,
-    cancelled: false,
-    family: request.family,
-    pluginId: request.pluginId,
-    restartRequired: false,
-    reason: "host-incompatible",
-    code: error.code,
-    note: routeDeps.messages.hostIncompatibleNote(request),
-  };
+/** Compatibility preflight and the writer report the same refusal. */
+function hostIncompatibleResult<Description>({ routeDeps, request, error }: {
+  routeDeps: PluginManagementToolsRequired<Description>; request: SetEnabledRequest; error: { code: string };
+}): unknown {
+  return refusalResult({ request, details: {
+    reason: "host-incompatible", code: error.code, note: routeDeps.messages.hostIncompatibleNote(request),
+  } });
 }
 
-
-/** Not-changed result: nothing changed, so it is a RESULT the model can relay, not a redacted
- *  failure. The host path and parse detail stay in the server log via the `console.warn` below;
- *  `note` carries only the fixed, path-free E3 text.
- *  @complexity O(1). */
-function activationsUnreadableResult<Description>(routeDeps: PluginManagementToolsRequired<Description>, request: SetEnabledRequest, error: {
-  message: string }): unknown {
+/** Keep paths and parse details in one redacted log; model-facing notes contain only host copy. */
+function activationsUnavailableResult<Description>({ routeDeps, request, error }: {
+  routeDeps: PluginManagementToolsRequired<Description>; request: SetEnabledRequest;
+  error: Extract<ClassifiedPluginError, { message: string; kind: 'unreadable' | 'busy' }>;
+}): unknown {
   console.warn(`[agent-plugins] '${request.pluginId}': ${routeDeps.toolIds.setEnabled} refused — ${redactSecrets({ input: error.message }, { redactPii: false })}`);
-  return {
-    changed: false,
-    cancelled: false,
-    family: request.family,
-    pluginId: request.pluginId,
-    restartRequired: false,
-    reason: "activations-unreadable",
-    note: routeDeps.messages.activationsUnreadableNote(request),
-  };
+  return refusalResult({ request, details: {
+    reason: error.kind === 'busy' ? "activations-busy" : "activations-unreadable",
+    note: error.kind === 'busy' ? routeDeps.messages.activationsBusyNote(request) : routeDeps.messages.activationsUnreadableNote(request),
+  } });
 }
 
-
-/** Another host process held the cross-process activations.json write lock and
- *  the wait timed out, or this process lost the lock before it could commit. Same not-changed
- *  shape as {@link activationsUnreadableResult}: nothing changed, so it is a RESULT the model can
- *  relay. The host lock path stays in the server log via `console.warn`; `note` is fixed and
- *  path-free.
- *  @complexity O(1). */
-function activationsBusyResult<Description>(routeDeps: PluginManagementToolsRequired<Description>, request: SetEnabledRequest, error: {
-  message: string }): unknown {
-  console.warn(`[agent-plugins] '${request.pluginId}': ${routeDeps.toolIds.setEnabled} refused — ${redactSecrets({ input: error.message }, { redactPii: false })}`);
-  return {
-    changed: false,
-    cancelled: false,
-    family: request.family,
-    pluginId: request.pluginId,
-    restartRequired: false,
-    reason: "activations-busy",
-    note: routeDeps.messages.activationsBusyNote(request),
-  };
-}
-
-
-/** Dispatches a thrown activation error to the matching not-changed RESULT — Unreadable to
- *  {@link activationsUnreadableResult}, Busy to {@link activationsBusyResult} — or `undefined` for
- *  any other error, so the caller can rethrow it unchanged. Shared by both
- *  {@link applyAgentPluginDecision} and {@link unwritableAgentPluginActivationsResult} so the two
- *  call sites classify activation failures identically.
- *  @complexity O(1). */
-function activationsRefusalResult<Description>(routeDeps: PluginManagementToolsRequired<Description>, request: SetEnabledRequest, error: ClassifiedPluginError | undefined): unknown | undefined {
-  if (error?.kind === 'host-incompatible') return hostIncompatibleResult(routeDeps, request, error);
-  if (error?.kind === 'update') return updatePendingResult(routeDeps, request, error);
-  if (error?.kind === 'unreadable') return activationsUnreadableResult(routeDeps, request, error);
-  if (error?.kind === 'busy') return activationsBusyResult(routeDeps, request, error);
+/** Preflight and write share classification; unknown failures are rethrown by their callers. */
+function activationsRefusalResult<Description>({ routeDeps, request, error }: {
+  routeDeps: PluginManagementToolsRequired<Description>; request: SetEnabledRequest; error: ClassifiedPluginError | undefined;
+}): unknown | undefined {
+  if (error?.kind === 'host-incompatible') return hostIncompatibleResult({ routeDeps, request, error });
+  if (error?.kind === 'update') return updatePendingResult({ routeDeps, request, error });
+  if (error?.kind === 'unreadable' || error?.kind === 'busy') return activationsUnavailableResult({ routeDeps, request, error });
   return undefined;
 }
 
@@ -576,8 +529,6 @@ interface SetEnabledPrepared {
 
   readonly refusal: unknown;
 
-  readonly confirm: boolean;
-
   readonly capabilities: readonly string[] | undefined;
 
   readonly added: readonly string[];
@@ -600,7 +551,7 @@ async function prepareSetEnabled<Description>(routeDeps: PluginManagementToolsRe
   // Consent gap (2026-10-12): the assistant can seal its own package. Always require owner
   // consent, including unchanged versions with a previous capability approval.
   const previousEnabled = await previousPluginEnabled({ deps: routeDeps, request });
-  return { request, identity, refusal, confirm: true, capabilities: consent.capabilities, added: consent.added, previousEnabled };
+  return { request, identity, refusal, capabilities: consent.capabilities, added: consent.added, previousEnabled };
 }
 
 
@@ -648,7 +599,7 @@ async function runSetEnabled<Description>(
   readonly ctx: ToolExecutionContext;
   readonly prepared: SetEnabledPrepared },
 ): Promise<unknown> {
-  const { ctx, prepared: { request, identity, refusal, confirm, capabilities } } = required;
+  const { ctx, prepared: { request, identity, refusal, capabilities } } = required;
   if (refusal !== undefined) return refusal;
   await requireSetEnabledPermission(routeDeps, { principalId: ctx.principal.id, request });
   const currentIdentity = await currentApprovedIdentity(routeDeps, { request, identity });
@@ -656,7 +607,7 @@ async function runSetEnabled<Description>(
   if (ctx.signal.aborted) return { changed: false, ...routeDeps.approvals.notConfirmed({ confirmed: false, reason: "abandoned" }) };
   // The owner approved exactly these capabilities (the identity key pins the manifest). Recorded
   // before the write so a failed record leaves the plugin off rather than enabled unrecorded.
-  if (confirm && capabilities !== undefined && routeDeps.pluginSource) await routeDeps.pluginSource.recordApproval({ id: request.pluginId, capabilities }, {});
+  if (capabilities !== undefined && routeDeps.pluginSource) await routeDeps.pluginSource.recordApproval({ id: request.pluginId, capabilities }, {});
   return request.family === AGENT_PLUGIN_FAMILY
     ? applyAgentPluginDecision(routeDeps, ctx.principal.id, request, { accessKey: identity?.accessKey })
     : applySiteRuntimeDecision(routeDeps, ctx.principal.id, request, { discovery: currentIdentity?.discovery });
@@ -733,7 +684,7 @@ function pluginManagementSetEnabledHandler<Description>(routeDeps: PluginManagem
       ...(request.enabled && refusal === undefined ? { scope: { personId: ctx.principal.id, siteId: routeDeps.workspaceId } } : {}),
     }),
     run: ({ ctx, prepared }) => runSetEnabled(routeDeps, { ctx, prepared }),
-  }, { flag: "changed", ask: ({ prepared }) => prepared.request.enabled && prepared.refusal === undefined && prepared.confirm,
+  }, { flag: "changed", ask: ({ prepared }) => prepared.request.enabled && prepared.refusal === undefined,
     // Turning a plugin back on is a new escalation. A remembered version approval must not
     // silently turn it on after the owner switched it off.
     declined: async ({ reason, prepared }) => {

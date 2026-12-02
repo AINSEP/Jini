@@ -3,7 +3,8 @@ import { refusalForAdmittedToolUnderCurrentGrants } from "../trust.js";
 import { revocationReasonForToolRefusal } from "./revocation-reason.js";
 import { scopeOption } from "./scope-option.js";
 
-export type ExternalMcpRevocationReason = "removed" | "turned-off" | "disconnected" | "changed" | "tool-not-allowed" | "write-not-allowed" | "unverifiable";
+import type { ExternalMcpRevocationReason } from "@jini-ai/core/contracts/hosted-mcp";
+export type { ExternalMcpRevocationReason } from "@jini-ai/core/contracts/hosted-mcp";
 
 /** Host projection of the current row; revision derivation and credential status stay in adapters. */
 export interface ConnectionRosterSnapshot {
@@ -38,7 +39,7 @@ export interface FederatedRevocationDiagnostic {
 }
 
 /** Pure current-row check. Ordering matches admission semantics: identity before mutable grants. */
-export function rosterRefusalFor({ record, call }: { record: ConnectionRosterSnapshot | null; call: FederatedCallTarget }): ExternalMcpRevocationReason | null {
+export function rosterRefusalFor({ record, call }: { record: ConnectionRosterSnapshot | null; call: FederatedCallTarget }, _optional: Record<string, never> = {}): ExternalMcpRevocationReason | null {
   if (call.origin === undefined || call.origin.kind === "preset") return "unverifiable";
   if (record === null) return "removed";
   if (record.admissionRevision !== call.origin.admissionRevision) return "changed";
@@ -51,7 +52,7 @@ export function rosterRefusalFor({ record, call }: { record: ConnectionRosterSna
  *  `"unverifiable"`, so the driver error never reaches the refusal. @complexity O(1). */
 async function readRosterRefusal(
   { roster, connectionId, call }: { roster: ConnectionRosterReader; connectionId: string; call: FederatedCallTarget },
-  { scope, report }: { scope: string | undefined; report: (required: FederatedRevocationDiagnostic) => void },
+  { scope, report }: { scope?: string | undefined; report?: (required: FederatedRevocationDiagnostic) => void } = {},
 ): Promise<{ record: ConnectionRosterSnapshot | null; reason: ExternalMcpRevocationReason | null }> {
   // A row that was read but cannot be judged keeps its label on the refusal.
   let record: ConnectionRosterSnapshot | null = null;
@@ -59,7 +60,7 @@ async function readRosterRefusal(
     record = await roster.findByServerId({ serverId: connectionId }, scopeOption({ scope }));
     return { record, reason: rosterRefusalFor({ record, call }) };
   } catch (error) {
-    report({ connectionId, stage: "store", error });
+    report?.({ connectionId, stage: "store", error });
     return { record, reason: "unverifiable" };
   }
 }

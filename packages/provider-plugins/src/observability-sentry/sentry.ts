@@ -40,7 +40,7 @@ import {
   type ObservabilityAdapter,
 } from "@jini-ai/core/contracts/observability";
 import { createProviderTelemetryReporter, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
-import { trimTrailingSlashes } from '../trim-trailing-slashes.js';
+import { trimCharsEnd } from '@jini-ai/core/text';
 
 export interface SentryConfigEnabled {
   enabled: true; dsn: string; environment?: string; tracesSampleRate: number;
@@ -50,7 +50,7 @@ export interface SentryConfigEnabled {
 }
 
 /** The client slice this adapter uses; a host's own `NodeClient` satisfies it. */
-export type SentryClient = Pick<NodeClient, "close" | "getOptions">;
+type SentryClient = Pick<NodeClient, "close" | "getOptions">;
 
 export interface SentryAdapterOptions extends ProviderTelemetryOptions {
   /** Host policy, separate from configuration and consent. Missing permission denies export. */
@@ -75,14 +75,14 @@ function sanitizedError({ error, describeReportedError }: { error: unknown; desc
 }
 
 /** Build a private SDK client; enabled gates its outbound transport without changing local admission. */
-function privateClient({ config }: { config: SentryConfigEnabled }, { transport, exportEnabled }: SentryAdapterOptions): NodeClient {
+function privateClient({ config, transport, exportEnabled }: { config: SentryConfigEnabled; transport: NonNullable<NodeOptions["transport"]>; exportEnabled: boolean }): NodeClient {
   return new NodeClient({
     enabled: exportEnabled === true,
     dsn: config.dsn, environment: config.environment, tracesSampleRate: config.tracesSampleRate,
     ...(config.release === undefined ? {} : { release: config.release }),
     // No default integrations: they patch globals. Collect nothing personal (Sentry 11's successor to
     // sendDefaultPii): no user/IP, cookies, headers, query strings, bodies or local variable values.
-    integrations: [], stackParser: defaultStackParser, transport: transport ?? makeNodeTransport,
+    integrations: [], stackParser: defaultStackParser, transport,
     enableRuntimeChannelInjection: false,
     dataCollection: { userInfo: false, cookies: false, httpHeaders: false, urlQueryParams: false, httpBodies: [], stackFrameVariables: false },
   });
@@ -93,7 +93,7 @@ function privateClient({ config }: { config: SentryConfigEnabled }, { transport,
 function minidumpEndpoint({ dsn }: { dsn: string }, _options = {}): string | undefined {
   try {
     const url = new URL(dsn);
-    const parts = trimTrailingSlashes({ text: url.pathname }).split('/');
+    const parts = trimCharsEnd({ text: url.pathname, chars: '/' }).split('/');
     const project = parts.pop();
     if (!/^https?:$/.test(url.protocol) || !url.username || !/^\d+$/.test(project ?? '')) return undefined;
     return `${url.protocol}//${url.host}${parts.join('/')}/api/${project}/minidump/?sentry_key=${encodeURIComponent(decodeURIComponent(url.username))}`;
@@ -115,7 +115,7 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
   const owned = options.client === undefined;
   const reporter = createProviderTelemetryReporter({ endpoint: config.dsn, describeTelemetryFailure: helpers.describeTelemetryFailure }, options);
   const transport: NonNullable<NodeOptions["transport"]> = createSentryTransport(options, reporter);
-  const client = (options.client ?? privateClient({ config }, { transport, exportEnabled })) as NodeClient;
+  const client = (options.client ?? privateClient({ config, transport, exportEnabled })) as NodeClient;
   const submitURL = exportEnabled ? minidumpEndpoint({ dsn: config.dsn }) : undefined;
   const active = new AsyncLocalStorage<Span>();
   // A span keeps the scope it started in, so tags set here reach its transaction as well as exceptions.
@@ -126,7 +126,7 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
     ...(submitURL ? { crashUpload({ release, environment }: { release: string; environment: string }, _options = {}) {
       return { submitURL, globalExtra: { sentry: JSON.stringify({ release, environment }) } };
     } } : {}),
-    trackOperation: createSentryOperationTracker({ exportEnabled, active, helpers }, inClient),
+    trackOperation: createSentryOperationTracker({ exportEnabled, active, helpers, inClient }),
     reportError({ error, context }) {
       // Denied export is still an admitted local handoff, preserving request deduplication.
       // The private client's SDK enabled flag also gates delivery; borrowed clients stay untouched.
@@ -160,31 +160,28 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
   };
 }
 
-function createSentryOperationTracker({ exportEnabled, active, helpers }: { exportEnabled: boolean; active: AsyncLocalStorage<Span>; helpers: SentryProviderContext }, inClient: <T>(fn: () => T) => T): ObservabilityAdapter['port']['trackOperation'] {
-  const operation: Pick<ObservabilityAdapter['port'], 'trackOperation'> = {
-    trackOperation({ name, attributes = {} }) {
-      // A host-owned enabled client must never receive denied spans. Work still runs locally.
-      if (!exportEnabled) return createNoopObservabilityPort({}).trackOperation({ name, attributes });
-      const parentSpan = active.getStore();
-      const safe = helpers.redactOperationAttributes({ attributes });
-      const span = inClient(() => (parentSpan
-        ? startInactiveSpan({ name, op: name, attributes: safe, parentSpan })
-        : startNewTrace(() => startInactiveSpan({ name, op: name, attributes: safe, forceTransaction: true }))));
-      let ended = false;
-      return {
-        run: (fn) => active.run(span, fn),
-        traceIds: () => { const { traceId, spanId } = span.spanContext(); return { traceId, spanId }; },
-        end({ outcome, failed, attributes: settled = {} }) {
-          if (ended) return;
-          ended = true;
-          span.setAttributes(helpers.redactOperationAttributes({ attributes: { ...settled, "operation.outcome": outcome } }));
-          span.setStatus(failed ? { code: SPAN_STATUS_ERROR, message: outcome } : { code: SPAN_STATUS_OK });
-          span.end();
-        },
-      };
-    }
+function createSentryOperationTracker({ exportEnabled, active, helpers, inClient }: { exportEnabled: boolean; active: AsyncLocalStorage<Span>; helpers: SentryProviderContext; inClient: <T>(fn: () => T) => T }): ObservabilityAdapter['port']['trackOperation'] {
+  return ({ name, attributes = {} }) => {
+    // A host-owned enabled client must never receive denied spans. Work still runs locally.
+    if (!exportEnabled) return createNoopObservabilityPort({}).trackOperation({ name, attributes });
+    const parentSpan = active.getStore();
+    const safe = helpers.redactOperationAttributes({ attributes });
+    const span = inClient(() => (parentSpan
+      ? startInactiveSpan({ name, op: name, attributes: safe, parentSpan })
+      : startNewTrace(() => startInactiveSpan({ name, op: name, attributes: safe, forceTransaction: true }))));
+    let ended = false;
+    return {
+      run: (fn) => active.run(span, fn),
+      traceIds: () => { const { traceId, spanId } = span.spanContext(); return { traceId, spanId }; },
+      end({ outcome, failed, attributes: settled = {} }) {
+        if (ended) return;
+        ended = true;
+        span.setAttributes(helpers.redactOperationAttributes({ attributes: { ...settled, "operation.outcome": outcome } }));
+        span.setStatus(failed ? { code: SPAN_STATUS_ERROR, message: outcome } : { code: SPAN_STATUS_OK });
+        span.end();
+      },
+    };
   };
-  return operation.trackOperation;
 }
 
 function createSentryTransport(options: SentryAdapterOptions, reporter: ReturnType<typeof createProviderTelemetryReporter>): NonNullable<NodeOptions['transport']> {

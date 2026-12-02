@@ -1,10 +1,9 @@
-// MOVED-FROM: @jini-ai/cms consent/node/index.ts, unchanged except the record types now come from ../server.
-// Follow-up (P4): delete the cms copy once the consumer reads this package.
 import path from 'node:path';
 import * as fs from 'node:fs/promises';
 import { isIP } from 'node:net';
+import { expandIpv6 } from '@jini-ai/core/net';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS } from '../contracts/policy.js';
+import { DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS, RECEIPT_ID } from '../contracts/policy.js';
 import type { ConsentRecord, ConsentRecordPort } from '../server/receipt.js';
 
 const RECEIPT_FILENAME = /^[a-zA-Z0-9_-]{16,128}\.json$/;
@@ -179,7 +178,7 @@ export function createNodeConsentFiles({ atomicWrite }: { atomicWrite: ConsentAt
  * @throws Invalid ID, filesystem and malformed JSON errors; only absence returns null. */
 export function createConsentFileRecords({ directory, files }: { directory: string; files: ConsentFilePorts }, _options = {}): ConsentRecordPort {
   const filePath = (id: string) => {
-    if (!/^[a-zA-Z0-9_-]{16,128}$/.test(id)) throw new Error('Invalid consent receipt ID.');
+    if (!RECEIPT_ID.test(id)) throw new Error('Invalid consent receipt ID.');
     return path.join(directory, `${id}.json`);
   };
   return {
@@ -199,28 +198,13 @@ export function createConsentFileRecords({ directory, files }: { directory: stri
   };
 }
 
-/** A dotted IPv4 tail becomes two hex groups so every spelling parses the same way. @complexity O(1). */
-function hexIpv4Tail(address: string): string {
-  if (!address.includes('.')) return address;
-  const at = address.lastIndexOf(':');
-  const octets = address.slice(at + 1).split('.').map(Number);
-  return address.slice(0, at + 1) + ((octets[0]! << 8) + octets[1]!).toString(16) + ':' + ((octets[2]! << 8) + octets[3]!).toString(16);
-}
-
-/** Expand :: into explicit zero groups. @complexity O(1). */
-function ipv6Groups(address: string): number[] {
-  const [left = '', right = ''] = address.toLowerCase().split('::');
-  const before = left ? left.split(':') : [];
-  const after = right ? right.split(':') : [];
-  const groups = address.includes('::') ? [...before, ...Array(8 - before.length - after.length).fill('0'), ...after] : before;
-  return groups.map(group => parseInt(group, 16));
-}
-
 /** Group temporary IPv6 addresses by /64 using native address validation; mapped IPv4 keeps
  * its IPv4 budget. The host still owns trusted-proxy address selection. @complexity O(1). */
 export function consentRateLimitKey({ address }: { address: string }, _options = {}): string {
   if (isIP(address) !== 6) return address;
-  const values = ipv6Groups(hexIpv4Tail(address.split('%')[0]!));
+  const values = expandIpv6({ address });
+  // Native isIP has already admitted this address; disagreement is an invariant failure.
+  if (values === null) throw new Error('Native IPv6 address could not be expanded.');
   if (values.slice(0, 5).every(value => value === 0) && values[5] === 65535) return `${values[6]! >> 8}.${values[6]! & 255}.${values[7]! >> 8}.${values[7]! & 255}`;
   return values.slice(0, 4).map(value => value.toString(16)).join(':') + '::/64';
 }

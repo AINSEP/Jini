@@ -1,6 +1,7 @@
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { AdminMediaDto } from "@jini-ai/core/contracts/site/cms-media";
+import { decodeStrictBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 import { describeUploadOverLimit } from "@jini-ai/core/text";
 
 import { EntityNotLiveError } from "../../../core/entity-liveness.js";
@@ -47,11 +48,12 @@ export const MEDIA_UPLOAD_SIZE: MediaErrorMapping = {
   fields: ({ err }, _o = {}) => { const { fileBytes, limitBytes } = err as MediaUploadSizeError; return { fileBytes, limitBytes }; },
 };
 
-export function assertBase64UploadSize({ value, limitBytes }: { value: string; limitBytes: number }, _optional: Record<string, never> = {}): void {
-  const fileBytes = Math.floor(value.length / 4) * 3 - (value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0);
-  if (fileBytes > limitBytes) {
-    throw new MediaUploadSizeError({ message: describeUploadOverLimit({ fileBytes, limitBytes }), fileBytes, limitBytes });
-  }
+/** Refuse encoded oversize before allocating, then reject malformed base64 rather than silently skipping it. */
+export function decodeMediaUploadBase64({ value, limitBytes }: { value: string; limitBytes: number }, _optional: Record<string, never> = {}): Uint8Array {
+  assertBase64UploadSize({ value, limitBytes });
+  const bytes = decodeStrictBase64({ value });
+  if (!bytes) throw new MediaValidationError({ message: "dataBase64 is not valid base64" });
+  return bytes;
 }
 // A slug collision — either `resolveSlugForUpdate`'s own app-level courtesy check, or (on a
 // genuine race) `SqliteMediaRepo.save()`'s translated UNIQUE-constraint catch; both throw the
@@ -117,13 +119,6 @@ export async function authorizeMediaOrForbid(
   }
 }
 
-/** The authenticated principal; the host's authenticate port always sets it before `handle` runs.
- *  @complexity O(1). */
-export function principalOf({ context }: { context: MediaRoutePrincipal | undefined }, _optional: Record<string, never> = {}): MediaRoutePrincipal {
-  if (!context) throw new Error("media admin route has no authenticated principal");
-  return context;
-}
-
 /** Refuses with the media routes' `404 media '<id>' was not found` body.
  *  @complexity O(1). */
 export function rejectMediaNotFound({ mediaId }: { mediaId: string }, _optional: Record<string, never> = {}): never {
@@ -132,8 +127,7 @@ export function rejectMediaNotFound({ mediaId }: { mediaId: string }, _optional:
 
 /** The authenticated principal's id, recorded as the actor of a trash move. @complexity O(1). */
 export function mediaActorId({ context }: { context: MediaRoutePrincipal | undefined }, _optional: Record<string, never> = {}): string {
-  if (!context) throw new Error("media admin route has no authenticated principal");
-  return context.id;
+  return principalOf({ context }).id;
 }
 
 /** The `:mediaId` path segment; Express always fills it, the `?? ""` mirrors the host's own guard. @complexity O(1). */
@@ -164,4 +158,18 @@ export async function describeMediaAsset(
     deps.resolveByteSize({ media }),
   ]);
   return toAdminMediaResponse({ media, contentType, publicUrl, byteSize });
+}
+
+export function assertBase64UploadSize({ value, limitBytes }: { value: string; limitBytes: number }, _optional: Record<string, never> = {}): void {
+  const fileBytes = Math.floor(value.length / 4) * 3 - (value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0);
+  if (fileBytes > limitBytes) {
+    throw new MediaUploadSizeError({ message: describeUploadOverLimit({ fileBytes, limitBytes }), fileBytes, limitBytes });
+  }
+}
+
+/** The authenticated principal; the host's authenticate port always sets it before `handle` runs.
+ *  @complexity O(1). */
+export function principalOf({ context }: { context: MediaRoutePrincipal | undefined }, _optional: Record<string, never> = {}): MediaRoutePrincipal {
+  if (!context) throw new Error("media admin route has no authenticated principal");
+  return context;
 }

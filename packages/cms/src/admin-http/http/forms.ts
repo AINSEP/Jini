@@ -15,10 +15,7 @@ import type {
 /** The domain owns the field contract, including choices/defaults/upload constraints. */
 export type AdminFormFieldDto = FormDefinitionRecord["fields"][number];
 
-export interface AdminFormNotifyDto {
-  enabled: boolean;
-  recipients: string[];
-}
+export type AdminFormNotifyDto = FormDefinitionRecord["notify"];
 
 export interface AdminFormDefinitionDto {
   id: string;
@@ -57,8 +54,8 @@ export function toAdminFormDefinitionDto({ definition }: { definition: FormDefin
     slug: definition.slug,
     fields: definition.fields.map((f) => ({ ...f })),
     ...(definition.provider ? { provider: definition.provider } : {}),
-    mode: (definition as { mode?: "builder" | "html" }).mode ?? "builder",
-    html: (definition as { html?: string }).html,
+    mode: definition.mode ?? "builder",
+    html: definition.html,
     notify: { enabled: definition.notify.enabled, recipients: [...definition.notify.recipients] },
     status: definition.status,
     createdAt: definition.createdAt,

@@ -2,7 +2,7 @@ import type { SiteRenderContext } from "../render-context.js";
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 import { escapeHtml } from "@jini-ai/core/text";
 import { renderPostBody } from "./post-body.js";
-import { isObject } from "./value-readers.js";
+import { isObject } from "../../../../core/value-readers.js";
 import type { BodyRenderPorts } from "./body-render-ports.js";
 
 /** What a theme-referenced component renders from. Hosts own the component table; this module only
@@ -14,6 +14,14 @@ export interface BlockRenderPorts extends BodyRenderPorts {
   componentFor: (required: { id: string }) => BlockComponent | undefined;
   renderWidgetRegion: (required: { ctx: SiteRenderContext; regionKey: string }) => string;
   entryList: (required: { ctx: SiteRenderContext; props: JsonObject }) => string;
+}
+
+/** Resolve props after lookup, preserving the declarative path's injected lookup order. */
+function renderNamedComponent({ id, ctx, ports, readProps }: {
+  id: string; ctx: SiteRenderContext; ports: BlockRenderPorts; readProps: () => JsonObject;
+}): string {
+  const component = ports.componentFor({ id });
+  return component ? component({ ctx, props: readProps() }) : `<!-- unknown component: ${escapeHtml({ text: id })} -->`;
 }
 
 /**
@@ -34,9 +42,7 @@ export function renderBlockSeam({ ctx, props, ports }: { ctx: SiteRenderContext;
   }
   const id = typeof props.component === "string" ? props.component : "";
   const { component: _component, region: _region, ...rest } = props;
-  const component = ports.componentFor({ id });
-  if (!component) return `<!-- unknown component: ${escapeHtml({ text: id })} -->`;
-  return component({ ctx, props: rest });
+  return renderNamedComponent({ id, ctx, ports, readProps: () => rest });
 }
 
 // ---------------------------------------------------------------------------
@@ -64,13 +70,7 @@ type BlockHandlerInput = { node: JsonObject; ctx: SiteRenderContext; ports: Bloc
 
 function renderComponentBlock({ node, ctx, ports }: BlockHandlerInput, _optional = {}): string {
   const id = typeof node.id === "string" ? node.id : "";
-  const component = ports.componentFor({ id });
-  if (!component) return `<!-- unknown component: ${escapeHtml({ text: id })} -->`;
-  return component({ ctx, props: isObject(node.props) ? node.props : {} });
-}
-
-function renderSlotBlock({ node, ctx, ports }: BlockHandlerInput, _optional = {}): string {
-  return renderSlot({ name: typeof node.name === "string" ? node.name : "", ctx, ports });
+  return renderNamedComponent({ id, ctx, ports, readProps: () => isObject(node.props) ? node.props : {} });
 }
 
 /** SPEC-043/ADR-047 W-004: `{"type":"region","key":"footer"}` — a theme-authored reference to a
@@ -95,7 +95,7 @@ function renderDocTypeBlock({ node, ctx, ports }: BlockHandlerInput, _optional =
  *  `"constructor"` is never mistaken for a handler. */
 const BLOCK_TYPE_HANDLERS: ReadonlyMap<string, (input: BlockHandlerInput) => string> = new Map([
   ["component", renderComponentBlock],
-  ["slot", renderSlotBlock],
+  ["slot", ({ node, ctx, ports }: BlockHandlerInput) => renderSlot({ name: typeof node.name === "string" ? node.name : "", ctx, ports })],
   ["region", renderRegionBlock],
   ["doc", renderDocTypeBlock],
 ]);

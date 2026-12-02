@@ -1,5 +1,6 @@
 import { normalizeRepositoryFolder } from "../repository-path.js";
 import { repositoryTargetError } from "../repository-target.js";
+import { commitRefError } from "../../core/commit-ref-validation.js";
 
 import type { RepositoryTargetValidator } from "./provider-module.js";
 
@@ -10,18 +11,13 @@ import type { RepositoryTargetValidator } from "./provider-module.js";
  * name pattern and never the folder, so this stricter site rule lives here beside it.
  */
 
-/** Git branch name — permissive (real branch names allow far more), but refuses whitespace/control
- *  characters before the value reaches a URL path segment. */
-const BRANCH_PATTERN = /^[A-Za-z0-9._/-]{1,250}$/;
-
 /** Git's own ref-name rules for the parts the pattern allows: no `..` anywhere (it would let fetch
  *  normalize `refs/heads/../../x` into another API path called with the user's token), no empty or
  *  dot-led component and no `.lock` component. @complexity O(n) in the (≤250-char) name. */
-function isValidBranchName({ branch }: { branch: string }, _optional = {}): boolean {
-  return BRANCH_PATTERN.test(branch) && !branch.includes("..")
-    && !branch.split("/").some(part => part === "" || part.startsWith(".") || part.endsWith(".lock"));
+function invalidGitRef({ branch }: { branch: string }, _optional = {}): boolean {
+  return branch.includes("..")
+    || branch.split("/").some(part => part === "" || part.startsWith(".") || part.endsWith(".lock"));
 }
-const MAX_COMMIT_MESSAGE_LENGTH = 500;
 
 /**
  * Validates a commit target's shape. Called twice by design: once by `tool-registrations.ts`'s handler
@@ -52,10 +48,6 @@ export function validateCommitTarget(
   if (targetError !== null) return targetError;
   try { normalizeRepositoryFolder({ folder: input.folder }); }
   catch (error) { return (error as Error).message; }
-  if (input.branch !== undefined && !isValidBranchName({ branch: input.branch })) return `invalid branch name '${input.branch.slice(0, 60)}'`;
-  if (input.commitMessage.trim() === "" || input.commitMessage.length > MAX_COMMIT_MESSAGE_LENGTH) {
-    return `commitMessage must be 1-${MAX_COMMIT_MESSAGE_LENGTH} characters`;
-  }
-  return null;
+  return commitRefError({ branch: input.branch, commitMessage: input.commitMessage }, { invalidBranch: invalidGitRef });
 }
 

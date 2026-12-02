@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest';
 import { adaptLegacyAuthorize, humanConfirmedHandler, ToolInputError, ToolPermissionDeniedError, type ToolExecutionContext } from '@jini-ai/core';
 import { InMemoryDatabaseIntrospectionAdapter, InMemoryDatabaseLedgerRepo, InMemoryDbOpsAdapter, InMemoryRestorePointsRepo } from '../repo.memory.js';
 import { createDatabaseReadTools, getDatabaseAgentToolCatalog, defaultDbMessages } from '../../tools/index.js';
-import { buildDatabaseRegistrations, contributeDatabaseTools, type DatabaseToolDeps } from '../tool-registrations.js';
+import { buildDatabaseRegistrations, type DatabaseToolDeps } from '../tool-registrations.js';
 
 function fixture(confirmed: boolean, costClass = 'cheap') {
   const order: string[] = []; const confirmedAs: unknown[] = []; const executedAs: unknown[] = []; let locked = false;
@@ -167,8 +167,36 @@ test('missing canonical capture in the host factory is rejected at registration 
     .toThrow('Database tools have no backup restore point registration');
 });
 
+test('the host factory receives strict record and required-string readers with the requested field intact', () => {
+  const f = fixture(false);
+  const factory = vi.fn<DatabaseToolDeps['createDatabaseReadTools']>((ports, options) => createDatabaseReadTools(ports, options));
+  buildDatabaseRegistrations({ ...f.deps, createDatabaseReadTools: factory });
+  expect(factory).toHaveBeenCalledTimes(1);
+  const ports = factory.mock.calls[0]![0];
+  const { inputRecord, string } = ports.readers;
+  if (!inputRecord || !string) throw new Error('host factory did not receive required input readers');
+  const input = { restorePointId: 'chosen-point', other: 'other-point' };
+  expect(inputRecord(input)).toEqual({ restorePointId: 'chosen-point', other: 'other-point' });
+  expect(string(input, 'restorePointId')).toBe('chosen-point');
+  expect(string(input, 'other')).toBe('other-point');
+  for (const invalid of [undefined, null, [], 42, 'not-an-object', true]) {
+    expect(() => inputRecord(invalid)).toThrow(ToolInputError);
+    expect(() => inputRecord(invalid)).toThrow(new ToolInputError({ message: 'input must be an object' }));
+  }
+  for (const invalid of [null, [], 42, true, '']) {
+    expect(() => string({ restorePointId: invalid }, 'restorePointId')).toThrow(ToolInputError);
+    expect(() => string({ restorePointId: invalid }, 'restorePointId')).toThrow(new ToolInputError({
+      message: "'restorePointId' (non-empty string) is required",
+    }));
+  }
+  expect(() => string({}, 'restorePointId')).toThrow(ToolInputError);
+  expect(() => string({}, 'restorePointId')).toThrow(new ToolInputError({
+    message: "'restorePointId' (non-empty string) is required",
+  }));
+});
+
 function bind(deps: DatabaseToolDeps, id: string) {
-  const registrations = contributeDatabaseTools().build(deps, deps.surfaces);
+  const registrations = buildDatabaseRegistrations(deps);
   const registration = registrations.find(tool => tool.descriptor.id === id);
   if (!registration) throw new Error(`Missing database tool ${id}`);
   return (input: unknown) => registration.handler({

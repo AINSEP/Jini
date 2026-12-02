@@ -1,11 +1,7 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { DEFAULT_MODEL_OPTION, parseLineSeparatedModels } from '../shared.js';
-import { agentCapabilities } from '../../capabilities.js';
-import type {
-  RuntimeAgentDef,
-  RuntimeBuildOptions,
-  RuntimeContext,
-} from '@jini-ai/core/contracts/agents';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag, parseLineSeparatedModels } from '../shared.js';
+import { agentCapabilities } from '../../runtime-state.js';
+import type { RuntimeAgentDef, RuntimeBuildOptions, RuntimeContext } from '@jini-ai/core/contracts/agents';
 
 const SKIP_PERMISSIONS_FLAG = '--dangerously-skip-permissions';
 
@@ -39,17 +35,6 @@ export const opencodeAgentDef = {
     capabilityFlags: {
       [SKIP_PERMISSIONS_FLAG]: 'skipPermissions',
     },
-    // `opencode models` prints `provider/model` per line. Real-world
-    // `opencode models` calls can take >8s (network round-trip to the
-    // provider registry), so the previous 8s budget timed out and fell back
-    // to the hardcoded `fallbackModels`, hiding the user's actual catalog.
-    // 15s matches the listModels budget the rest of the agent defs use
-    // (devin, hermes, kiro, kilo, kimi, trae-cli, vibe, reasonix).
-    listModels: {
-      args: ['models'],
-      parse: parseLineSeparatedModels,
-      timeoutMs: 15_000,
-    },
     fallbackModels: [
       DEFAULT_MODEL_OPTION,
       {
@@ -80,7 +65,7 @@ export const opencodeAgentDef = {
       'json',
       ...(skipsPermissions(options) ? [SKIP_PERMISSIONS_FLAG] : []),
       ...resumeArgs(runtimeContext),
-      ...(options.model && options.model !== 'default' ? ['-m', options.model] : []),
+      ...nonDefaultFlag({ flag: '-m', value: options.model }),
     ],
     promptViaStdin: true,
     // OpenCode's CLI carries its own session across spawns: on a follow-up turn
@@ -99,21 +84,8 @@ export const opencodeAgentDef = {
     // <https://opencode.ai/docs/config> and issue #2142.
     mcpHttp: true,
     externalMcpInjection: 'opencode-env-content',
-    // `instructions` (an array of file paths or remote URLs — confirmed live an inline string is
-    // silently ignored, never honored) is OpenCode's real, native system-prompt-append mechanism.
-    // Live-verified against an installed `opencode-cli` (1.17.10), not inferred from docs alone —
-    // see `mergeEnvContentInstructions` (`./mcp-config.ts`) for the full transcript summary:
-    //   1. The field is honored — a run configured with it visibly followed the instruction file's
-    //      directive; an identical run without it did not.
-    //   2. It appends, never replaces: the same run that followed the custom instruction ALSO still
-    //      answered correctly from OpenCode's own baked-in environment-context system prompt (asked
-    //      for its cwd — nothing about cwd anywhere in the custom file).
-    //   3. It coexists cleanly with the `mcp` key `externalMcpInjection: 'opencode-env-content'`
-    //      writes into the SAME `OPENCODE_CONFIG_CONTENT` document — one combined run still both
-    //      attempted the MCP connection and honored the custom instruction.
-    //   4. It's re-read fresh from the env on every spawn, including a `-s <id>`-resumed turn — so
-    //      this mechanism is redelivered every turn, never subject to the prompt-prefix fallback's
-    //      create-only limitation for other still-fallback-only resume-capable defs.
+    // Native additive instruction-file delivery; verification and resumed-turn behavior are
+    // recorded beside mergeEnvContentInstructions in ./mcp-config.ts (opencode-cli 1.17.10).
     // `mimo` shares this def's exact `eventParser: 'opencode'` and MCP schema, but whether it also
     // honors `instructions` the same way is NOT independently verified — it stays on the fallback
     // deliberately; do not assume it behaves identically without checking live.

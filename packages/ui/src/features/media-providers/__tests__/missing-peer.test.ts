@@ -14,7 +14,7 @@ it('imports generic UI root, core and feature entries without the integrations p
   ]);
   expect(root.MediaProvidersTab).toBe(media.MediaProvidersTab);
   expect(root.ExecutionTab).toBe(execution.ExecutionTab);
-  expect(core.DEFAULT_MEDIA_PROVIDER_CATALOG).toEqual([]);
-  expect(media.DEFAULT_MEDIA_PROVIDER_CATALOG).toEqual([]);
-  expect(execution.DEFAULT_PROVIDER_PRESETS).toEqual([]);
+  expect(media.isEntryPresent({ entry: { apiKeyConfigured: true } })).toBe(true);
+  expect(media.isEntryPresent({ entry: {} })).toBe(false);
+  expect(core.groupPresets({ presets: [] })).toEqual({ protocols: [], gateways: [] });
 });

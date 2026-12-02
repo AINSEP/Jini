@@ -1,21 +1,23 @@
+import type { SkillInstallPayload } from "@jini-ai/core/contracts/site/skill-install";
+import type { InstalledSkill as CoreInstalledSkill } from "@jini-ai/core/contracts/site/installed-skill";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { authorizeSkills, rejectSkillInput, rejectSkillInputError, type SkillInputErrorTest, type SkillRoutePrincipal } from "./shared.js";
 
-/** One uploaded skill file: a package-relative path and its base64 bytes. */
-export interface SkillUploadFile { path: string; contentBase64: string }
+/** The client payload owns writable upload entries; the installer contract uses readonly ones. */
+export type SkillUploadFile = Extract<SkillInstallPayload, { files: unknown[] }>["files"][number];
 
 /** What the installer receives: the served workspace plus exactly one source. */
-export type SkillInstallRequest = { workspaceId: string } & ({ githubUrl: string } | { archiveBase64: string } | { files: SkillUploadFile[] });
+export type SkillInstallRequest = { workspaceId: string } & SkillInstallPayload;
 
-/** The installed skill as the admin client lists it. */
-export interface InstalledSkill { readonly toolId: string; readonly name: string; readonly description: string; readonly enabled: boolean; readonly source: unknown }
+/** The injected installer owns the format of its provenance. */
+export interface InstalledSkill extends Readonly<CoreInstalledSkill<unknown>> {}
 
 /**
  * Installs one skill. Injected: installation fetches/unpacks the package and writes the host's
  * skill layout. It throws the host's skill input error for an invalid package or source.
  */
-export type SkillInstallFn = (required: SkillInstallRequest) => Promise<InstalledSkill>;
+type SkillInstallFn = (required: SkillInstallRequest) => Promise<InstalledSkill>;
 
 /** The deps this route reads. */
 export interface SkillInstallRouteDeps {

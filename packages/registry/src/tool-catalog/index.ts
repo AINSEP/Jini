@@ -14,9 +14,3 @@ export interface ToolCatalogSearchHit {
   readonly source: string;
   readonly score: number;
 }
-
-/** Structural search/describe seam for HTTP or assistant composition. */
-export interface ToolCatalogQuery {
-  search(required: { query: string }, optional?: { limit?: number }): readonly ToolCatalogSearchHit[];
-  describe(required: { id: string }): ToolCatalogEntry | null;
-}

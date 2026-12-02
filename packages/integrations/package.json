@@ -30,7 +30,6 @@
       "./api-connections": "node",
       "./api-connections/hosted-mcp": "node",
       "./media-providers/node": "node",
-      "./saved-requests": "node",
       "./credentialed-http/tools": "node",
       "./webhooks/tools": "node",
       "./webhooks/site/signing": "node",
@@ -77,16 +76,16 @@
       "./react/credentials/other-credential-stores": "universal",
       "./media-providers/catalog-projection": "universal",
       "./webhooks/site/seal-aad-invariant.node": "node",
-      "./web-screenshot/capture-root-file-lock": "node"
+      "./web-screenshot/capture-root-file-lock": "node",
+      "./saved-requests": "node"
     },
     "optionalPeers": {
-      "better-sqlite3": "opt-in: sqlite storage; import @jini-ai/integrations/media-providers — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
-      "@jini-ai/platform": "opt-in: platform-backed adapters; import @jini-ai/integrations/media-providers/node — Platform-backed adapters could not load @jini-ai/platform. Install @jini-ai/platform to enable this feature, or check its installed version and native binaries.",
-      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/integrations/saved-requests — JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries.",
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/integrations/webhooks/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "typescript": "opt-in: typescript source analysis; import @jini-ai/integrations/webhooks/site/seal-aad-invariant — TypeScript source analysis could not load typescript. Install typescript to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react browser bindings; import @jini-ai/integrations/react/site-key/SiteKeyTab — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
-      "react-dom": "opt-in: react browser bindings; import @jini-ai/integrations/react/credentials/credential-copy — React browser bindings could not load react-dom. Install react-dom to enable this feature, or check its installed version."
+      "better-sqlite3": "opt-in: sqlite storage; import @jini-ai/integrations/media-providers \u2014 SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
+      "@jini-ai/platform": "opt-in: platform-backed adapters; import @jini-ai/integrations/media-providers/node \u2014 Platform-backed adapters could not load @jini-ai/platform. Install @jini-ai/platform to enable this feature, or check its installed version and native binaries.",
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/integrations/webhooks/sql \u2014 SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "typescript": "opt-in: typescript source analysis; import @jini-ai/integrations/webhooks/site/seal-aad-invariant \u2014 TypeScript source analysis could not load typescript. Install typescript to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: react browser bindings; import @jini-ai/integrations/react/site-key/SiteKeyTab \u2014 React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
+      "react-dom": "opt-in: react browser bindings; import @jini-ai/integrations/react/credentials/credential-copy \u2014 React browser bindings could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     },
     "isolation": {
       "entries": {
@@ -201,11 +200,6 @@
       "types": "./dist/media-providers/dispatch/node.d.ts",
       "import": "./dist/media-providers/dispatch/node.js",
       "default": "./dist/media-providers/dispatch/node.js"
-    },
-    "./saved-requests": {
-      "types": "./dist/saved-requests/index.d.ts",
-      "import": "./dist/saved-requests/index.js",
-      "default": "./dist/saved-requests/index.js"
     },
     "./credentialed-http/tools": {
       "types": "./dist/credentialed-http/tools/index.d.ts",
@@ -441,10 +435,18 @@
       "types": "./dist/web-screenshot/capture-root-file-lock.d.ts",
       "import": "./dist/web-screenshot/capture-root-file-lock.js",
       "default": "./dist/web-screenshot/capture-root-file-lock.js"
+    },
+    "./saved-requests": {
+      "types": "./dist/saved-requests/index.d.ts",
+      "import": "./dist/saved-requests/index.js",
+      "default": "./dist/saved-requests/index.js"
     }
   },
   "typesVersions": {
     "*": {
+      "api-connections/shared-oauth-disconnect": [
+        "./dist/api-connections/shared-oauth-disconnect.d.ts"
+      ],
       "media-providers": [
         "./dist/media-providers/index.d.ts"
       ],
@@ -483,9 +485,6 @@
       ],
       "media-providers/node": [
         "./dist/media-providers/dispatch/node.d.ts"
-      ],
-      "saved-requests": [
-        "./dist/saved-requests/index.d.ts"
       ],
       "credentialed-http/tools": [
         "./dist/credentialed-http/tools/index.d.ts"
@@ -528,6 +527,9 @@
       ],
       "vendor-credentials/project-scope": [
         "./dist/vendor-credentials/project-scope.d.ts"
+      ],
+      "vendor-credentials/vault-adapter": [
+        "./dist/vendor-credentials/vault-adapter.d.ts"
       ],
       "custom-credentials/card-token": [
         "./dist/custom-credentials/card-token.d.ts"
@@ -600,6 +602,9 @@
       ],
       "react/credentials/other-credential-stores": [
         "./dist/react/credentials/other-credential-stores.d.ts"
+      ],
+      "saved-requests": [
+        "./dist/saved-requests/index.d.ts"
       ]
     }
   },
@@ -631,7 +636,6 @@
   "peerDependencies": {
     "better-sqlite3": "^13.0.0",
     "@jini-ai/platform": "^0.7.4",
-    "@cfworker/json-schema": "^4.1.1",
     "kysely": "^0.29.6",
     "typescript": "^5.6.0",
     "react": "^18.3.0 || ^19.0.0",
@@ -661,9 +665,6 @@
       "optional": true
     },
     "@jini-ai/platform": {
-      "optional": true
-    },
-    "@cfworker/json-schema": {
       "optional": true
     },
     "kysely": {

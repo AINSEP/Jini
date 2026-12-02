@@ -29,7 +29,7 @@ import type { AgentToolSideEffect, ToolHandler, ToolRegistration, HostReadVocabu
 import type { AuthorizeFn, EventBusPort, OutboxPort } from "@jini-ai/core/contracts/events";
 import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import { requireExpectedVersion, versionConflictRule } from "@jini-ai/core/optimistic-concurrency";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { getSeoAgentToolCatalog, type AgentToolDefinition } from "./agent-tools.js";
 import { SeoFieldValidationError, SeoInvalidCanonicalUrlError, SeoSettingsValidationError } from "./errors.js";
 import { analyzeEntry, getEntryMeta, type GetEntryMetaDeps } from "./seo.js";
@@ -59,17 +59,6 @@ function seoOverridesPatchFromInput(input: Record<string, unknown>): SeoExtField
   delete patch.entryId;
   delete patch.expectedVersion;
   return patch as SeoExtFieldsPatch;
-}
-
-/**
- * Builds `setSeoSettings`'s `patch` from `ctx.input` verbatim. `setSeoSettings`'s own
- * `validateSeoSettingsPatch` rejects both an empty patch and any key outside `SeoSettings`' own
- * 7 fields, the same "unrecognized/empty input must be rejected, not silently accepted" reasoning
- * `seoOverridesPatchFromInput`'s chokepoint (`validateSeoExtFieldsPatch`) already applies — passed
- * through as-is here either way, for the "let the chokepoint be the one validator" reason.
- */
-function seoSettingsPatchFromInput(input: Record<string, unknown>): Partial<SeoSettings> {
-  return { ...input } as Partial<SeoSettings>;
 }
 
 /**
@@ -185,7 +174,7 @@ const seoGetSettingsHandler = ({ deps }: SeoHandlerArgs): ToolHandler => async (
   return { settings };
 };
 
-const seoSetSettingsHandler = ({ deps, requestInvalidation, catalog }: SeoHandlerArgs): ToolHandler => async (ctx) => {
+const seoSetSettingsHandler = ({ deps, catalog }: SeoHandlerArgs): ToolHandler => async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
   await deps.seoReady;
   // The one exception to the single-evaluator rule in the file header (2026-10-05):
@@ -196,7 +185,7 @@ const seoSetSettingsHandler = ({ deps, requestInvalidation, catalog }: SeoHandle
 
   ctx.signal.throwIfAborted();
   const settings = await withSchemaOnRejection({ toolId: "seo_set_settings", catalog, isShapeRejection: ({ error }) => error instanceof SeoSettingsValidationError, fn: () =>
-      deps.seoSettings.set({ workspaceId: deps.workspaceId, patch: seoSettingsPatchFromInput(input), callerPrincipalId: ctx.principal.id }) });
+      deps.seoSettings.set({ workspaceId: deps.workspaceId, patch: { ...input } as Partial<SeoSettings>, callerPrincipalId: ctx.principal.id }) });
   return { settings };
 };
 

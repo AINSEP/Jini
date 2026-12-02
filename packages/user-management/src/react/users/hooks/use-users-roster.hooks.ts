@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { AdminIdentityUser, AdminPolicy, AdminRole } from "../../models.js";
+import type { AdminIdentityUser, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import type { UsersPort } from "../../ports.js";
 import { KEYS, isOwnerAccount, userAccountCapabilities, type UserAccountCapabilities } from "../rules.js";
 import type { UsersDependencies } from "./use-users.hooks.js";

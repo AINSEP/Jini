@@ -3,9 +3,8 @@ import { platformBindings } from './platform-bindings.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DeployError, assertNotRedirected, checkDeploymentUrl,
-  createDeployPublishToolRegistration, createRoleGatedDeployPublishPolicy,
-  normalizeDeploymentUrl, publishDeploy, redirectGuardInit, safeDnsLabel,
-  safeProjectLabel, waitForReachableDeploymentUrl, type DeployTarget, type ReachabilityFetchPort,
+  normalizeDeploymentUrl, redirectGuardInit, safeDnsLabel,
+  safeProjectLabel, waitForReachableDeploymentUrl, type ReachabilityFetchPort,
 } from '../index.js';
 
 const { guard } = createNodeReachabilityPorts(platformBindings);
@@ -23,19 +22,6 @@ describe('deploy required arguments and optional arguments', () => {
     const error = new DeployError({ message: 'failed' }, { status: 503, details: { retry: true }, code: 'offline' });
     expect(error).toMatchObject({ message: 'failed', name: 'DeployError', status: 503, details: { retry: true }, code: 'offline' });
     expect(new DeployError({ message: 'invalid' }).status).toBe(400);
-  });
-
-  it('passes publish options to the selected target separately from required inputs', async () => {
-    const publish = vi.fn<DeployTarget['publish']>().mockResolvedValue({ targetId: 'host', url: 'https://site.example', status: 'ready' });
-    const target: DeployTarget = { id: 'host', publish, checkReachability: async () => ({ reachable: true }) };
-    const metadata = { region: 'west' };
-    await publishDeploy({ targetId: 'host', targets: [target], files: [], projectName: 'site' }, { metadata });
-    expect(publish).toHaveBeenCalledWith({ files: [], projectName: 'site' }, { metadata });
-    expect(createDeployPublishToolRegistration({ targets: [target] }).policy.authorize({
-      principal: { id: 'user' }, run: { id: 'run' }, tool: { id: 'deploy.publish' }, input: {},
-    })).toBe('deny');
-    const policy = createRoleGatedDeployPublishPolicy({}, { allowedRoles: ['ship'] });
-    expect(policy.authorize({ principal: { id: 'user', roles: ['ship'] }, run: { id: 'run' }, tool: { id: 'deploy.publish' }, input: {} })).toBe('allow');
   });
 
   it('uses the supplied fetch and rejects unsafe URLs before invoking it', async () => {

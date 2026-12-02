@@ -8,7 +8,7 @@ import { authorizeForms, formsActorId, rejectFormDefinitionNotFound, rejectFormS
 import type { FormsSubmissionInput } from "./get-submission.js";
 
 /** The deps this route reads: the definition lookup, the submission repo, the host's Trash binding and clock. */
-export interface FormsDeleteSubmissionRouteDeps extends ResolveFormDefinitionDeps {
+interface FormsDeleteSubmissionRouteDeps extends ResolveFormDefinitionDeps {
   formSubmissionRepo: FormSubmissionRepoPort;
   /** Moves one submission to the Trash (bound to the `"form_submission"` type by the host). */
   removeFormSubmission: RemoveFormSubmissionFn;
@@ -44,7 +44,6 @@ export const formsDeleteSubmissionRoute = defineJsonRoute<FormsSubmissionInput, 
           actor: { principalId: actorId, pluginId: null },
           submissionRepo: deps.formSubmissionRepo, remove: deps.removeFormSubmission, clock: deps.clock,
         },
-        {},
       );
       if (!outcome.ok) {
         if (outcome.reason === "not-found") rejectFormSubmissionNotFound({ submissionId });

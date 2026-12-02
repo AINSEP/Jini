@@ -1,3 +1,4 @@
+import { partitionErrorCode, describePartitionError } from './partition-errors.js';
 import path from 'node:path';
 import type { StrictRead } from './claim-sources.js';
 import type { HolderRecord, PartitionFsPort } from './holder-registry.js';
@@ -66,8 +67,6 @@ export interface ClearPartitionCacheOptional { fallbackMultiplier?: number; time
 
 type Act = { state: 'cleared'; aside: string | null } | { state: 'pending'; reason: PendingReason; settlement?: Promise<Settlement> };
 const BUSY: readonly string[] = ['EBUSY', 'EPERM', 'EACCES'];
-const code = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
-const describe = (error: unknown) => String(code(error) ?? (error instanceof Error ? error.message : error));
 const evidenceSkip = (verdict: unknown) => ({ state: 'skipped' as const, reason: verdict === 'no-go' ? 'evidence-no-go' as const : 'evidence-unknown' as const });
 
 /**
@@ -91,7 +90,7 @@ export async function settleWithin(
   { run, clock, timeoutMs }: { run: () => Promise<void>; clock: TimeoutClock; timeoutMs: number },
 ): Promise<Settlement | { state: 'timed-out'; settlement: Promise<Settlement> }> {
   const settlement: Promise<Settlement> = Promise.resolve().then(run)
-    .then(() => ({ state: 'resolved' as const }), error => ({ state: 'rejected' as const, reason: describe(error) }));
+    .then(() => ({ state: 'resolved' as const }), error => ({ state: 'rejected' as const, reason: describePartitionError({ error }) }));
   const timer = clock.sleep({ ms: timeoutMs }).then(() => 'timeout' as const);
   const first = await Promise.race([settlement, timer]);
   return first === 'timeout' ? { state: 'timed-out', settlement } : first;
@@ -126,7 +125,7 @@ export async function renameCacheAside(
     await fs.rename({ oldPath: path.join(partition.dir, sub), newPath: aside });
     return { state: 'cleared', aside };
   } catch (error) {
-    const errno = code(error);
+    const errno = partitionErrorCode({ error });
     if (errno === 'ENOENT') return { state: 'pending', reason: 'missing' };
     return { state: 'pending', reason: errno !== undefined && BUSY.includes(errno) ? 'busy' : 'failed' };
   }
@@ -180,7 +179,7 @@ export async function clearPartitionCacheOnce(
   if (evidence.clearOps.clearCache !== 'go') return evidenceSkip(evidence.clearOps.clearCache);
   const plan = planClear(evidence, capBytes, fallbackMultiplier);
   if (plan.mode === 'one-time' && (await alreadyDone(required.marker, partition.name, capBytes))) return { state: 'already-done' };
-  const size = await required.measure({ path: path.join(partition.dir, 'Cache') }).catch((error): SizeRead => ({ state: 'unknown', reason: describe(error) }));
+  const size = await required.measure({ path: path.join(partition.dir, 'Cache') }).catch((error): SizeRead => ({ state: 'unknown', reason: describePartitionError({ error }) }));
   if (size.state === 'unknown') {
     await mark(required, plan.mode, { state: 'pending', reason: 'unmeasured' });
     return { state: 'pending', reason: 'unmeasured' };
@@ -189,13 +188,12 @@ export async function clearPartitionCacheOnce(
     await mark(required, plan.mode, { state: 'done' });
     return { state: 'below-threshold', mode: plan.mode, bytes: size.bytes };
   }
-  return actOnOversizedCache(required, { mode: plan.mode, bytes: size.bytes }, { timeoutMs, asideDirName });
+  return actOnOversizedCache({ required, mode: plan.mode, bytes: size.bytes }, { timeoutMs, asideDirName });
 }
 
 async function actOnOversizedCache(
-  required: ClearPartitionCacheRequired,
-  { mode, bytes }: { mode: CacheClearMode; bytes: number },
-  { timeoutMs, asideDirName }: { timeoutMs: number; asideDirName: string },
+  { required, mode, bytes }: { required: ClearPartitionCacheRequired; mode: CacheClearMode; bytes: number },
+  { timeoutMs = 10_000, asideDirName = DEFAULT_ASIDE_DIR_NAME }: { timeoutMs?: number; asideDirName?: string } = {},
 ): Promise<CacheClearResult> {
   const { partition, interlock } = required;
   const act: Act = interlock.phase === 'boot'
@@ -229,7 +227,6 @@ export interface ClearCodeCacheOnUpdateRequired {
 export type CodeCacheUpdateResult =
   | { state: 'ran'; update: boolean; cleared: string[]; kept: Array<{ partition: string; reason: PendingReason }> }
   | { state: 'skipped'; reason: 'evidence-no-go' | 'evidence-unknown' | 'writer-busy' | 'root-unknown' | 'marker-failed' };
-type CodeCacheRun = Exclude<CodeCacheUpdateResult, { state: 'skipped'; reason: 'writer-busy' }>;
 interface CodeCachePass { required: ClearCodeCacheOnUpdateRequired; ctx: PartitionWriterContext; asideDirName: string }
 
 /** The managed, contained partition folders under the root; `null` when the root cannot be read for sure. */
@@ -271,7 +268,7 @@ async function clearPending(pass: CodeCachePass, root: string, pending: readonly
   return { cleared, kept };
 }
 
-async function codeCacheUnderWriter(pass: CodeCachePass): Promise<CodeCacheRun> {
+async function codeCacheUnderWriter(pass: CodeCachePass): Promise<CodeCacheUpdateResult> {
   const { marker, evidence, version, isUpdate } = pass.required;
   const read = await marker.readCodeCache();
   // An unreadable record counts as an update launch: strictly more clears of a re-creatable cache.
@@ -331,7 +328,7 @@ export async function maybeClearCodeCacheAtOpen(
   { maxBytes = 64 * 2 ** 20, timeoutMs = 10_000 }: { maxBytes?: number; timeoutMs?: number } = {},
 ): Promise<CodeCacheOpenResult> {
   if (evidence.clearOps.clearCodeCaches !== 'go') return evidenceSkip(evidence.clearOps.clearCodeCaches);
-  const size = await measure().catch((error): SizeRead => ({ state: 'unknown', reason: describe(error) }));
+  const size = await measure().catch((error): SizeRead => ({ state: 'unknown', reason: describePartitionError({ error }) }));
   if (size.state === 'unknown') return { state: 'skipped', reason: 'unmeasured' };
   if (size.bytes <= maxBytes) return { state: 'below-threshold', bytes: size.bytes };
   const outcome = await settleWithin({ run: () => session.clearCodeCaches({}), clock, timeoutMs });

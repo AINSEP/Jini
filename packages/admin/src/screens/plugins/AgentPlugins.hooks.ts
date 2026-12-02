@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
 
 /** The slice of the host's agent-plugins controller the confirmation flow reads. */
-export interface AgentPluginConfirmationInputs {
+interface AgentPluginConfirmationInputs {
   /** `null` until the list settles. */
   agentPlugins: readonly AgentPluginListRow[] | null;
   onToggleEnabled: (plugin: AgentPluginListRow) => Promise<void> | void;

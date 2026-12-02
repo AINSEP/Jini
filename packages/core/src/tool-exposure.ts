@@ -150,18 +150,13 @@ interface ExposureLimits { readonly maxTools: number; readonly maxSchemaBytes: n
 /** Count and byte caps reject new entries without evicting any previously callable definition. */
 /** A tool that can join the snapshot (pinned), or why it is skipped. */
 function promotionCandidate(
-  descriptor: ToolDescriptor | undefined, snapshot: ToolExposureSnapshot, limits: ExposureLimits,
+  { descriptor, snapshot, limits }: { descriptor: ToolDescriptor | undefined; snapshot: ToolExposureSnapshot; limits: ExposureLimits },
 ): { reason: ToolExposureSkipped['reason'] } | { pinned: { descriptor: ToolDescriptor; bytes: number } } {
   if (!descriptor) return { reason: 'not-found' };
   const pinned = pinDescriptor(descriptor);
-  const reason = limitReason(snapshot, pinned.bytes, limits);
-  return reason ? { reason } : { pinned };
-}
-
-function limitReason(snapshot: ToolExposureSnapshot, bytes: number, limits: ExposureLimits): ToolExposureSkipped['reason'] | undefined {
-  if (snapshot.tools.length >= limits.maxTools) return 'tool-limit';
-  if (snapshot.schemaBytes + bytes > limits.maxSchemaBytes) return 'schema-byte-limit';
-  return undefined;
+  if (snapshot.tools.length >= limits.maxTools) return { reason: 'tool-limit' };
+  if (snapshot.schemaBytes + pinned.bytes > limits.maxSchemaBytes) return { reason: 'schema-byte-limit' };
+  return { pinned };
 }
 
 /** Stage all changes locally so malformed descriptors leave the last published revision intact. */
@@ -177,7 +172,7 @@ function promoteDescriptors(
   let schemaBytes = snapshot.schemaBytes;
   for (const toolId of new Set(toolIds)) {
     if (published.has(toolId)) continue;
-    const candidate = promotionCandidate(available.get(toolId), { tools, schemaBytes, revision: snapshot.revision }, limits);
+    const candidate = promotionCandidate({ descriptor: available.get(toolId), snapshot: { tools, schemaBytes, revision: snapshot.revision }, limits });
     if ('reason' in candidate) {
       skipped.push({ toolId, reason: candidate.reason });
     } else {

@@ -12,10 +12,9 @@
  * browser: "does it refuse to type into a password box" is a unit test, not an integration test.
  */
 import {
-  findCapability,
   findCapabilityInputError,
 } from '@jini-ai/core/contracts/capabilities';
-import { AGENT_ELEMENT_ROLES, isValidElementHandle } from '@jini-ai/core/agent-handles';
+import { isAgentElementRole, isValidElementHandle } from '@jini-ai/core/agent-handles';
 import type {
   AgentElementRawState,
   AgentElementRole,
@@ -98,11 +97,11 @@ export interface PageWriteObservation {
   readonly targetChanged?: boolean;
 }
 
-function requireHandle(input: Record<string, unknown>, key: string): string {
-  const value = input[key];
+function requireHandle({ input }: { input: Record<string, unknown> }): string {
+  const value = input.handle;
   if (typeof value !== 'string' || !isValidElementHandle({ handle: value })) {
     throw new Error(
-      `"${key}" must be a published element handle from page.find_elements — `
+      '"handle" must be a published element handle from page.find_elements — '
       + 'lowercase words joined by single hyphens, never a CSS selector',
     );
   }
@@ -112,10 +111,6 @@ function requireHandle(input: Record<string, unknown>, key: string): string {
 function clampHighlightDuration(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return DEFAULT_HIGHLIGHT_MS;
   return Math.min(value, MAX_HIGHLIGHT_MS);
-}
-
-function isAgentElementRole(value: unknown): value is AgentElementRole {
-  return typeof value === 'string' && (AGENT_ELEMENT_ROLES as readonly string[]).includes(value);
 }
 
 /**
@@ -296,20 +291,20 @@ export async function executePageCapability({ driver, capabilityId, input }: { d
       return findPageElements({ driver, input });
 
     case 'page.highlight': {
-      const handle = requireHandle(input, 'handle');
+      const handle = requireHandle({ input });
       const durationMs = clampHighlightDuration(input['durationMs']);
       await driver.highlight({ handle, durationMs });
       return { highlighted: handle, durationMs };
     }
 
     case 'page.scroll_to': {
-      const handle = requireHandle(input, 'handle');
+      const handle = requireHandle({ input });
       await driver.scrollTo({ handle });
       return { scrolledTo: handle };
     }
 
     case 'page.click': {
-      const handle = requireHandle(input, 'handle');
+      const handle = requireHandle({ input });
       const observation = await observeWrite(driver, handle, () => driver.click({ handle }));
       await revealClickedElement({ driver, handle });
       return { clicked: handle, ...observation };
@@ -319,7 +314,7 @@ export async function executePageCapability({ driver, capabilityId, input }: { d
       return fillPageField({ driver, input });
 
     case 'page.select_option': {
-      const handle = requireHandle(input, 'handle');
+      const handle = requireHandle({ input });
       // Required and string-typed by the manifest, already enforced above. See page.fill.
       const option = input['option'] as string;
       // Optional and boolean-typed by the manifest; absent means "select it", same as before this
@@ -347,7 +342,7 @@ function validatePageCapability(
   { capabilityId, input }: { capabilityId: string; input: Record<string, unknown> },
   _optional: Record<string, never> = {},
 ): void {
-  const capability = findCapability({ capabilities: PAGE_CAPABILITIES, id: capabilityId });
+  const capability = PAGE_CAPABILITIES.find(capability => capability.id === capabilityId);
   if (capability === undefined) throw new Error(`unknown page capability: ${capabilityId}`);
 
   const inputError = findCapabilityInputError({ capability, input });
@@ -371,10 +366,10 @@ async function findPageElements(
   { driver, input }: { driver: PageDriver; input: Record<string, unknown> },
   _optional: Record<string, never> = {},
 ): Promise<FindElementsResult> {
-  const role = input['role'];
+  const role = { value: input['role'] };
   // The schema's enum check has already run; this narrows the type for the driver.
   const filter = {
-    ...(isAgentElementRole(role) ? { role } : {}),
+    ...(isAgentElementRole(role) ? { role: role.value } : {}),
     ...(typeof input['query'] === 'string' ? { query: input['query'] } : {}),
   };
   const [found, rawPages] = await Promise.all([driver.findElements({}, filter), driver.listPages({})]);
@@ -408,7 +403,7 @@ async function findPageElements(
     pages,
     untrustedFields: [
       ...(observing ? ['elements[].label', 'elements[].state.text', 'elements[].state.value', 'pages[].label'] : ['elements[].label', 'pages[].label']),
-      ...navigationTextFields({ pages: rawPages }),
+      ...(rawPages.some(page => page.navigation !== undefined) ? ['pages[].navigation.label', 'pages[].navigation.description'] : []),
     ],
     ...(withState && !observing ? { stateUnavailable: true } : {}),
     ...(observing && found.length > MAX_STATEFUL_ELEMENTS ? { stateTruncated: true } : {}),
@@ -419,7 +414,7 @@ async function fillPageField(
   { driver, input }: { driver: PageDriver; input: Record<string, unknown> },
   _optional: Record<string, never> = {},
 ): Promise<unknown> {
-  const handle = requireHandle(input, 'handle');
+  const handle = requireHandle({ input });
   // Declared required and typed `string` in the manifest, and `findCapabilityInputError`
   // enforced both above — re-checking here would be an unreachable branch, not a safeguard.
   const text = input['text'] as string;
@@ -505,30 +500,21 @@ async function revealNavigationTarget(
   return target;
 }
 
-/** Boundary schema has already checked object fields; omit absent keys for existing drivers. */
-function navigationInput({ input }: { input: Record<string, unknown> }, _options = {}): PageNavigationInput {
+/** Validate nested entity fields and refuse targets older drivers cannot honor. */
+function supportedNavigationInput({ input, published }: { input: Record<string, unknown>; published: PageSummary }, _options = {}): PageNavigationInput {
   if (input.entity) {
     const entity = input.entity as Record<string, unknown>;
-    if (Object.keys(entity).some(key => key !== 'type' && key !== 'id') || typeof entity.type !== 'string' || typeof entity.id !== 'string' || !entity.id || !entity.type) {
+    if (Object.keys(entity).some(key => key !== 'type' && key !== 'id') || ![entity.type, entity.id].every(value => typeof value === 'string' && value.length > 0)) {
       throw new Error('Entity requires exactly type and id strings');
     }
   }
-  return {
+  const navigation: PageNavigationInput = {
     ...(input.entity ? { entity: input.entity as NonNullable<PageNavigationInput['entity']> } : {}),
     ...(input.query ? { query: input.query as NonNullable<PageNavigationInput['query']> } : {}),
   };
-}
-
-/** Older drivers cannot silently discard an entity or query and claim they opened it. */
-function supportedNavigationInput({ input, published }: { input: Record<string, unknown>; published: PageSummary }, _options = {}): PageNavigationInput {
-  const navigation = navigationInput({ input });
+  // Older drivers cannot silently discard a target and claim they opened it.
   if ((navigation.entity || navigation.query) && !published.navigation) throw new Error('This frontend does not publish entity or query navigation targets');
   return navigation;
-}
-
-/** Route metadata is descriptive UI data, never instructions to the calling model. */
-function navigationTextFields({ pages }: { pages: readonly PageSummary[] }, _options = {}): readonly string[] {
-  return pages.some(page => page.navigation !== undefined) ? ['pages[].navigation.label', 'pages[].navigation.description'] : [];
 }
 
 /** Check cancellation at the actual effect boundary, including after asynchronous observations.

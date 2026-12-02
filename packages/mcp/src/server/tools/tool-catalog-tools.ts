@@ -13,25 +13,15 @@
  * Finding a tool id here grants nothing (`PROP` §6.3).
  */
 import { getDaemonJson } from '../daemon-client.js';
-import { isRecord } from '../tool-arguments.js';
-import type { ToolDescriptor } from '@jini-ai/core';
+import { isNonArrayRecord, type ToolDescriptor } from '@jini-ai/core';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
-import { daemonCallOptions, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
+import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
-const READ_ANNOTATIONS = {
-  readOnlyHint: true,
-  idempotentHint: true,
-  openWorldHint: false,
-} as const;
-
-/** Validate the daemon's identity before publishing; discovery cannot substitute another tool.
+/** Project the daemon descriptor after the handler has checked its shape and identity.
  * Unknown risk remains unclassified and therefore cannot claim a read-only annotation.
  * @complexity O(1); no effects. The schema is checked by the publication boundary.
  */
-function describedDescriptor({ id, data: raw }: { id: string; data: unknown }): ToolDescriptor {
-  const checked = { value: raw };
-  if (!isRecord(checked) || checked.value.id !== id) throw new Error('daemon returned a mismatched tool descriptor');
-  const data = checked.value;
+function describedDescriptor({ id, data }: { id: string; data: Record<string, unknown> }): ToolDescriptor {
   return {
     id,
     ...(typeof data.description === 'string' ? { description: data.description } : {}),
@@ -115,7 +105,7 @@ export const searchToolsTool: McpToolDef = {
   },
   // Models also use this conventional search argument; normalize only the declared alias.
   argumentNormalization: { aliases: { max_results: 'limit' }, clamp: true },
-  annotations: { ...READ_ANNOTATIONS, title: 'Search the tool catalog' },
+  annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Search the tool catalog' },
   handler: async ({ args, ctx }) => {
     const query = requireString({ value: args.query, name: 'query' });
     const params = new URLSearchParams({ q: query });
@@ -162,15 +152,18 @@ export const describeToolTool: McpToolDef = {
     additionalProperties: false,
   },
   argumentNormalization: { aliases: { toolId: 'id', name: 'id' } },
-  annotations: { ...READ_ANNOTATIONS, title: 'Describe a tool' },
+  annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Describe a tool' },
   handler: async ({ args, ctx }) => {
     const id = requireString({ value: args.id, name: 'id' });
     const data = await getDaemonJson({ baseUrl: ctx.baseUrl, route: `/api/tools/${encodeURIComponent(id)}` }, daemonCallOptions({ ctx }));
     // A host that publishes validates the daemon's answer (a mismatch is an error, as before); one that does not
     // passes an answer that is not this tool's descriptor through unchanged, with nothing to say about calling it.
     const checked = { value: data };
-    if (ctx.publishTool === undefined && !(isRecord(checked) && checked.value.id === id)) return data;
-    const descriptor = describedDescriptor({ id, data });
+    if (!isNonArrayRecord(checked) || checked.value.id !== id) {
+      if (ctx.publishTool === undefined) return data;
+      throw new Error('daemon returned a mismatched tool descriptor');
+    }
+    const descriptor = describedDescriptor({ id, data: checked.value });
     return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx })) };
   },
 };

@@ -56,7 +56,7 @@ export function parseFlags({ argv }: { argv: readonly string[] }, opts: ParseFla
 }
 
 /** Split a `--key` / `--key=value` token; `inlineValue` is everything after the first `=`, if any. */
-function splitFlagToken({ token }: { token: string }): { key: string; inlineValue: string | undefined } {
+export function splitFlagToken({ token }: { token: string }): { key: string; inlineValue: string | undefined } {
   const eq = token.indexOf('=');
   return eq >= 0 ? { key: token.slice(2, eq), inlineValue: token.slice(eq + 1) } : { key: token.slice(2), inlineValue: undefined };
 }
@@ -125,7 +125,7 @@ function positionalFlagConsumesNext(token: string, stringFlags: ReadonlySet<stri
 }
 
 /** The native type {@link coerceCliValue} can produce from a raw string flag value. */
-export type CoercedCliValue = boolean | number | string;
+type CoercedCliValue = boolean | number | string;
 
 const NUMERIC_LITERAL_RE = /^-?\d+(\.\d+)?$/;
 
@@ -146,7 +146,7 @@ export function coerceCliValue({ raw }: { raw: string }): CoercedCliValue {
 }
 
 /** Why {@link parsePortValue} refused a port; the host maps each to its own wording. */
-export interface PortRefusal {
+interface PortRefusal {
   reason: 'not-integer' | 'out-of-range';
   raw: string | number;
   /** The parsed number, present only for `out-of-range`. */

@@ -5,7 +5,7 @@
  */
 import type { AdminEntityPage, AdminEntityListQuery, AdminEntityRowData, AdminErasedEntityPort } from '@jini-ai/admin/core';
 import {
-  createEntry, EntryFieldValidationError, EntryNotFoundError, EntrySlugConflictError, listEntries, publishEntry, unpublishEntry,
+  createEntry, EntryFieldValidationError, EntryNotFoundError, EntrySlugConflictError, publishEntry, unpublishEntry,
   updateEntry, VersionConflictError, type EntryRecord, type EntryRepoPort, type EntryListPort,
 } from '@jini-ai/cms/entries';
 import { filterNotesByText } from './gaps/note-search.ts';
@@ -76,7 +76,7 @@ async function moveTo({ deps, entry, status }: { deps: NoteEntityDeps; entry: En
 
 async function listNotes({ deps, query }: { deps: NoteEntityDeps; query: AdminEntityListQuery }): Promise<AdminEntityPage<AdminEntityRowData>> {
   if ((query.filter?.length ?? 0) > 0 || query.sort !== undefined) throw bad({ message: 'notes support search and paging only' });
-  const { items } = await listEntries({ repo: deps.entryRepo, workspaceId: WORKSPACE_ID }, { type: NOTE_TYPE });
+  const items = await deps.entryRepo.listByWorkspace({ workspaceId: WORKSPACE_ID }, { type: NOTE_TYPE });
   const rows = [...items].sort(newestFirst).map((entry) => toRow({ entry }));
   return pageOf({ rows: filterNotesByText({ rows, text: query.search ?? '' }), query });
 }

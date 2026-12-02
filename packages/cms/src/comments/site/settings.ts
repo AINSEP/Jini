@@ -1,3 +1,4 @@
+import { toMsClock } from "../../core/clock.js";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, JsonValue, UUID } from "@jini-ai/core/primitives";
 import type { PrincipalRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import {
@@ -35,33 +36,24 @@ import type { CommentsSettings } from "../types.js";
 // theoretical).
 const COMMENTS_NAMESPACE = "site.comments";
 
-type CommentsSettingKey =
-  | "enabled"
-  | "require_moderation"
-  | "max_depth"
-  | "close_after_days"
-  | "spam_auto_reject_score"
-  | "max_per_ip_per_hour";
-
 /** Sentinel for `closeAfterDays: null` ("never closes") — every non-secret definition needs a
  * non-null `default_json` (ledger totality, `validateDefinitionInput`'s INV-02), so a literal
  * `null` default is rejected at registration. Mirrors `seo/settings.ts`'s own `""`-means-absent
  * sentinel for its nullable string fields, applied to a nullable NUMBER field instead: -1 is not
- * a valid `closeAfterDays` value (negative day counts are rejected by `validateCommentsSettingsPatch`
- * below), so it can't collide with a real write. */
+ * a valid `closeAfterDays` value (the patch validation rejects negative day counts), so it can't
+ * collide with a real write. */
 const CLOSE_AFTER_DAYS_NEVER_SENTINEL = -1;
 
-/** The 6 registered `comments.*` definitions, defaults matching the pre-ledger
- * `DEFAULT_COMMENTS_SETTINGS` constant byte-for-byte, so migrating to the ledger changes no
- * workspace's effective settings on day one. */
-const COMMENTS_DEFINITIONS: readonly SettingDefinitionSpec<CommentsSettingKey>[] = [
-  { key: "enabled", schema: { type: "boolean" }, defaultValue: true },
-  { key: "require_moderation", schema: { type: "boolean" }, defaultValue: true },
-  { key: "max_depth", schema: { type: "number" }, defaultValue: 5 },
-  { key: "close_after_days", schema: { type: "number", nullable: true }, defaultValue: CLOSE_AFTER_DAYS_NEVER_SENTINEL },
-  { key: "spam_auto_reject_score", schema: { type: "number" }, defaultValue: 0.5 },
-  { key: "max_per_ip_per_hour", schema: { type: "number" }, defaultValue: 20 },
-];
+/** Registration, fallback reads and patch writes use the same field-to-ledger mapping. */
+const COMMENTS_DEFINITIONS = {
+  enabled: { key: "enabled", schema: { type: "boolean" }, defaultValue: true },
+  requireModeration: { key: "require_moderation", schema: { type: "boolean" }, defaultValue: true },
+  maxDepth: { key: "max_depth", schema: { type: "number" }, defaultValue: 5 },
+  closeAfterDays: { key: "close_after_days", schema: { type: "number", nullable: true }, defaultValue: CLOSE_AFTER_DAYS_NEVER_SENTINEL },
+  spamAutoRejectScore: { key: "spam_auto_reject_score", schema: { type: "number" }, defaultValue: 0.5 },
+  maxPerIpPerHour: { key: "max_per_ip_per_hour", schema: { type: "number" }, defaultValue: 20 },
+} as const satisfies Record<keyof CommentsSettings, SettingDefinitionSpec>;
+type CommentsSettingKey = (typeof COMMENTS_DEFINITIONS)[keyof CommentsSettings]["key"];
 
 export interface EnsureCommentsSettingDefinitionsDeps {
   settingsRepo: SettingsRepoPort;
@@ -89,8 +81,8 @@ export async function ensureCommentsSettingDefinitions(
   input: EnsureCommentsSettingDefinitionsInput
 ): Promise<void> {
   await ensureSettingDefinitions(
-    { ...deps, clock: jiniClock({ clock: deps.clock }), principals: deps.createPrincipalLookup({ repo: deps.principals }) },
-    { namespace: COMMENTS_NAMESPACE, definitions: COMMENTS_DEFINITIONS, ownerKind: "site", ...input },
+    { ...deps, clock: toMsClock({ clock: deps.clock }), principals: deps.createPrincipalLookup({ repo: deps.principals }) },
+    { namespace: COMMENTS_NAMESPACE, definitions: Object.values(COMMENTS_DEFINITIONS), ownerKind: "site", ...input },
   );
 }
 
@@ -115,23 +107,24 @@ export async function getCommentsSettings(
   deps: GetCommentsSettingsDeps,
   input: { workspaceId: UUID }
 ): Promise<CommentsSettings> {
+  const fields = COMMENTS_DEFINITIONS;
   const [enabled, requireModeration, maxDepth, closeAfterDays, spamAutoRejectScore, maxPerIpPerHour] = await Promise.all([
-    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: "enabled" }),
-    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: "require_moderation" }),
-    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: "max_depth" }),
-    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: "close_after_days" }),
-    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: "spam_auto_reject_score" }),
-    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: "max_per_ip_per_hour" }),
+    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: fields.enabled.key }),
+    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: fields.requireModeration.key }),
+    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: fields.maxDepth.key }),
+    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: fields.closeAfterDays.key }),
+    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: fields.spamAutoRejectScore.key }),
+    readKey({ settingsRepo: deps.settingsRepo, workspaceId: input.workspaceId, key: fields.maxPerIpPerHour.key }),
   ]);
 
   return {
-    enabled: enabled !== false,
-    requireModeration: requireModeration !== false,
-    maxDepth: typeof maxDepth === "number" ? maxDepth : 5,
+    enabled: typeof enabled === "boolean" ? enabled : fields.enabled.defaultValue,
+    requireModeration: typeof requireModeration === "boolean" ? requireModeration : fields.requireModeration.defaultValue,
+    maxDepth: typeof maxDepth === "number" ? maxDepth : fields.maxDepth.defaultValue,
     // Unwraps this file's own sentinel (see `CLOSE_AFTER_DAYS_NEVER_SENTINEL`'s doc comment).
     closeAfterDays: typeof closeAfterDays === "number" && closeAfterDays !== CLOSE_AFTER_DAYS_NEVER_SENTINEL ? closeAfterDays : null,
-    spamAutoRejectScore: typeof spamAutoRejectScore === "number" ? spamAutoRejectScore : 0.5,
-    maxPerIpPerHour: typeof maxPerIpPerHour === "number" ? maxPerIpPerHour : 20,
+    spamAutoRejectScore: typeof spamAutoRejectScore === "number" ? spamAutoRejectScore : fields.spamAutoRejectScore.defaultValue,
+    maxPerIpPerHour: typeof maxPerIpPerHour === "number" ? maxPerIpPerHour : fields.maxPerIpPerHour.defaultValue,
   };
 }
 
@@ -151,7 +144,7 @@ export interface SetCommentsSettingsInput {
 }
 
 /**
- * The three assertion shapes the six `comments.*` fields reduce to. Each takes `unknown` rather
+ * Runtime guards for the six `comments.*` fields. Each takes `unknown` rather
  * than its declared type on purpose: `Partial<CommentsSettings>` describes what a well-behaved
  * caller sends, but the real caller is `put-settings.ts` handing over a parsed request body, so
  * the `typeof` checks are load-bearing runtime gates rather than redundant restatements of the
@@ -187,71 +180,49 @@ function assertBoundedInteger(
   }
 }
 
-/** A fractional field constrained to an inclusive range, reported as one message. @complexity O(1). */
-function assertNumberInRange({ value, spec }: { value: unknown; spec: { minimum: number; maximum: number; message: string } }, _optional = {}): void {
-  if (typeof value !== "number" || value < spec.minimum || value > spec.maximum) {
-    throw new CommentsSettingsValidationError(spec.message);
-  }
-}
-
 /** Domain-owned field mapping and validation in observable first-error/write order.
  * Each rule accepts unknown because parsed request bodies must be checked at runtime.
- * The declaration also owns sentinel normalization, so validation and writes use the same keys. */
+ * The staging pass uses these same keys and converts only the close-window sentinel. */
 const COMMENTS_PATCH_FIELDS: ReadonlyArray<{
   field: keyof CommentsSettings;
-  key: CommentsSettingKey;
   validate: (required: { value: unknown }, optional?: Record<string, never>) => void;
-  normalize?: (required: { value: JsonValue }, optional?: Record<string, never>) => JsonValue;
 }> = [
-  { field: "enabled", key: "enabled", validate: ({ value }, _optional = {}) => assertBoolean({ value, field: "enabled" }) },
-  { field: "requireModeration", key: "require_moderation", validate: ({ value }, _optional = {}) => assertBoolean({ value, field: "requireModeration" }) },
-  { field: "maxDepth", key: "max_depth", validate: ({ value }, _optional = {}) => assertBoundedInteger({ value, spec: {
+  { field: "enabled", validate: ({ value }, _optional = {}) => assertBoolean({ value, field: "enabled" }) },
+  { field: "requireModeration", validate: ({ value }, _optional = {}) => assertBoolean({ value, field: "requireModeration" }) },
+  { field: "maxDepth", validate: ({ value }, _optional = {}) => assertBoundedInteger({ value, spec: {
     field: "maxDepth", minimum: 0, maximum: MAX_DEPTH_CEILING, shapeMessage: "maxDepth must be a non-negative integer",
   } }) },
   // `null` is legal ("never closes"), so it skips the number rules entirely.
-  // Wraps the sentinel only on write; see `CLOSE_AFTER_DAYS_NEVER_SENTINEL` for why it cannot collide.
-  { field: "closeAfterDays", key: "close_after_days", validate: ({ value }, _optional = {}) => {
+  // Stage the sentinel for ledger writes once this field has passed validation.
+  { field: "closeAfterDays", validate: ({ value }, _optional = {}) => {
     if (value !== null) assertBoundedInteger({ value, spec: {
       field: "closeAfterDays", minimum: 0, shapeMessage: "closeAfterDays must be a non-negative integer or null",
     } });
-  }, normalize: ({ value }, _optional = {}) => value ?? CLOSE_AFTER_DAYS_NEVER_SENTINEL },
-  { field: "spamAutoRejectScore", key: "spam_auto_reject_score", validate: ({ value }, _optional = {}) => assertNumberInRange({ value, spec: {
-    minimum: 0, maximum: 1, message: "spamAutoRejectScore must be a number in [0,1]",
-  } }) },
-  { field: "maxPerIpPerHour", key: "max_per_ip_per_hour", validate: ({ value }, _optional = {}) => assertBoundedInteger({ value, spec: {
+  } },
+  { field: "spamAutoRejectScore", validate: ({ value }, _optional = {}) => {
+    if (typeof value !== "number" || value < 0 || value > 1) throw new CommentsSettingsValidationError("spamAutoRejectScore must be a number in [0,1]");
+  } },
+  { field: "maxPerIpPerHour", validate: ({ value }, _optional = {}) => assertBoundedInteger({ value, spec: {
     field: "maxPerIpPerHour", minimum: 1, maximum: MAX_PER_IP_PER_HOUR_CEILING, shapeMessage: "maxPerIpPerHour must be a positive integer",
   } }) },
 ];
-
-/**
- * All-or-nothing gate: throws on the FIRST invalid field in declaration order before ANY write,
- * so a patch mixing valid and invalid fields persists none of them. Field order decides which
- * message a multi-error patch reports and is pinned by `settings.validation.characterization.test.ts`.
- * @complexity O(1) time and auxiliary space — six fixed fields, independent of workspace size.
- */
-function validateCommentsSettingsPatch(patch: Partial<CommentsSettings>): void {
-  for (const spec of COMMENTS_PATCH_FIELDS) {
-    const value = patch[spec.field];
-    if (value !== undefined) spec.validate({ value });
-  }
-}
 
 /** Validate ALL fields (all-or-nothing) -> N ledger `set()` calls (mirrors `setSeoSettings`). */
 export async function setCommentsSettings(
   deps: SetCommentsSettingsDeps,
   input: SetCommentsSettingsInput
 ): Promise<CommentsSettings> {
-  validateCommentsSettingsPatch(input.patch);
-
   const writes: Array<{ key: CommentsSettingKey; value: JsonValue }> = [];
-  for (const spec of COMMENTS_PATCH_FIELDS) {
-    const value = input.patch[spec.field];
-    if (value !== undefined) writes.push({ key: spec.key, value: spec.normalize ? spec.normalize({ value }) : value });
+  for (const { field, validate } of COMMENTS_PATCH_FIELDS) {
+    const value = input.patch[field];
+    if (value === undefined) continue;
+    validate({ value });
+    writes.push({ key: COMMENTS_DEFINITIONS[field].key, value: field === "closeAfterDays" ? value ?? CLOSE_AFTER_DAYS_NEVER_SENTINEL : value });
   }
 
   for (const write of writes) {
     await set({
-      deps: { repo: deps.settingsRepo, clock: jiniClock({ clock: deps.clock }), ids: deps.ids, authorize: deps.authorize, principals: deps.createPrincipalLookup({ repo: deps.principals }) },
+      deps: { repo: deps.settingsRepo, clock: toMsClock({ clock: deps.clock }), ids: deps.ids, authorize: deps.authorize, principals: deps.createPrincipalLookup({ repo: deps.principals }) },
       input: {
         namespace: COMMENTS_NAMESPACE,
         key: write.key,
@@ -273,9 +244,4 @@ export async function setCommentsSettings(
   }
 
   return getCommentsSettings({ settingsRepo: deps.settingsRepo }, { workspaceId: input.workspaceId });
-}
-
-/** ISO-clock adapter; the shared clock contract/rationale lives in Jini core/primitives. */
-function jiniClock({ clock }: { clock: ClockPort | { nowIso(): string } }, _optional = {}): ClockPort {
-  return "nowMs" in clock ? clock : { nowMs: () => Date.parse(clock.nowIso()) };
 }

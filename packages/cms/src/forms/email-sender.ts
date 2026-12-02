@@ -12,7 +12,7 @@ import {
   type EmailTemplatePort,
 } from "@jini-ai/core/contracts/mail";
 import { describeFormEmailFields, emailAnswerFields, formEmailFieldToken, resolveFormEmailValues } from "./email-sender-fields.js";
-import { isValidFormEmail } from "./email-format.js";
+import { isValidFormEmail } from "./portable-validation.js";
 import type { FormDefinitionRepoPort, FormSubmissionRepoPort } from "./ports.js";
 import { FORM_SUBMISSION_RECEIVED_EVENT, type FormDefinitionRecord } from "./types.js";
 

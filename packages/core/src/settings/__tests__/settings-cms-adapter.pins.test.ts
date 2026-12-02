@@ -1,6 +1,9 @@
+import { set, type SetValueRequired } from "../write-values.js";
 import { expect, test, vi } from "vitest";
 import { InMemorySettingsPrincipalLookup } from "./principal.fixture.js";
-import { InMemorySettingsRepo, ForbiddenError, createCmsSettingsService,
+import { createCmsSettingsChangeFeed } from "../cms-adapter.js";
+import type { SettingRevisionRecord } from "../types.js";
+import { InMemorySettingsRepo, applyDefinitions, createCmsSettingsService,
   type AuthorizeFn, type SettingDefinitionRecord, type SettingsPermissions } from "../index.js";
 
 const permissions: SettingsPermissions = {
@@ -21,18 +24,58 @@ function setup(definitions: SettingDefinitionRecord[] = [definition()]) {
   const authorize = vi.fn<AuthorizeFn>(async () => ({ allowed: true, reason: "allowed" }));
   let id = 0;
   const deps = { repo, authorize, clock: { nowMs: () => Date.parse(NOW) }, ids: { newId: () => `new-${++id}` }, principals: new InMemorySettingsPrincipalLookup([]) };
-  return { repo, authorize, service: createCmsSettingsService({ deps, permissions }) };
+  return { repo, authorize, deps, set: (input: SetValueRequired["input"]) => set({ deps, input }), service: createCmsSettingsService({ deps, permissions }) };
 }
 const ctx = { callerPrincipalId: "me", authWorkspaceId: "workspace-a" };
 
-test("a CMS permission with no host mapping is refused without consulting the host authorizer", async () => {
+function revision({ overrides = {} }: { overrides?: Partial<Omit<SettingRevisionRecord, 'seq'>> }): Omit<SettingRevisionRecord, 'seq'> {
+  return {
+    entityKind: 'value', settingId: 'color-setting', scope: 'global', workspaceId: null, principalId: null,
+    op: 'set', beforeJson: null, afterJson: 'blue', defVersion: 1, actor: 'me', originPluginId: null,
+    changeSetId: null, createdAt: NOW, ...overrides,
+  };
+}
+
+test('CMS definition listing combines platform and caller workspace rows without disclosing another tenant', async () => {
+  const platform = definition();
+  const own = definition({ settingId: 'own', ownerKind: 'site', workspaceId: 'workspace-a', namespace: 'site.preferences' });
+  const foreign = definition({ settingId: 'foreign', ownerKind: 'site', workspaceId: 'workspace-b', namespace: 'site.private' });
+  const f = setup([platform, own, foreign]);
+  expect(await f.service.listDefinitions({ workspaceId: 'workspace-a' })).toEqual([platform, own]);
+});
+
+test('CMS feed pages deduplicate visible namespaces and advance past missing definitions and other users', async () => {
   const f = setup();
-  const write = f.service.set({ namespace: "core.preferences", key: "color", scope: "workspace", workspaceId: "workspace-a",
-    ...ctx, value: "blue", requiredPermissionOverride: "comments.configure" });
-  await expect(write).rejects.toBeInstanceOf(ForbiddenError);
-  await expect(write).rejects.toThrow("principal 'me' is not authorized for 'comments.configure' (unknown_settings_permission)");
-  expect(f.authorize).not.toHaveBeenCalled();
-  expect(await f.repo.listRevisions({ settingId: "color-setting" })).toEqual([]);
+  await f.repo.appendRevision(revision({}));
+  await f.repo.appendRevision(revision({ overrides: { scope: 'workspace', workspaceId: 'workspace-a' } }));
+  await f.repo.appendRevision(revision({ overrides: { settingId: 'deleted' } }));
+  await f.repo.appendRevision(revision({ overrides: { scope: 'user', workspaceId: 'workspace-a', principalId: 'them' } }));
+  await f.repo.appendRevision(revision({ overrides: { scope: 'workspace', workspaceId: 'workspace-b' } }));
+  const feed = createCmsSettingsChangeFeed({ repo: f.repo });
+  const viewer = { workspaceId: 'workspace-a', principalId: 'me' };
+  expect(await feed.head({})).toBe(5);
+  expect(await feed.collect({ sinceSeq: 0, limit: 2, viewer }))
+    .toEqual({ namespaces: ['core.preferences'], cursor: 2, examinedCount: 2 });
+  expect(await feed.collect({ sinceSeq: 2, limit: 2, viewer }))
+    .toEqual({ namespaces: [], cursor: 4, examinedCount: 2 });
+  expect(await feed.collect({ sinceSeq: 4, limit: 10, viewer }))
+    .toEqual({ namespaces: [], cursor: 0, examinedCount: 0 });
+});
+
+test('CMS feed resolves renamed namespaces afresh on every batch', async () => {
+  const f = setup();
+  const feed = createCmsSettingsChangeFeed({ repo: f.repo });
+  const viewer = { workspaceId: 'workspace-a', principalId: 'me' };
+  expect(await feed.head({})).toBe(0);
+  await f.repo.appendRevision(revision({}));
+  expect(await feed.collect({ sinceSeq: 0, limit: 10, viewer }))
+    .toEqual({ namespaces: ['core.preferences'], cursor: 1, examinedCount: 1 });
+  await f.service.definitions({ ...ctx, items: [
+    { op: 'rename', namespace: 'core.preferences', key: 'color', ownerKind: 'core', newNamespace: 'core.theme', newKey: 'tint' },
+  ] });
+  expect(await feed.head({})).toBe(2);
+  expect(await feed.collect({ sinceSeq: 0, limit: 10, viewer }))
+    .toEqual({ namespaces: ['core.theme'], cursor: 2, examinedCount: 2 });
 });
 
 test.each([
@@ -40,14 +83,14 @@ test.each([
   ["settings.workspace.write", "workspace", "prefs.workspace"],
 ] as const)("CMS permission %s is translated to the host grant for a %s write", async (_cms, scope, hostPermission) => {
   const f = setup();
-  await f.service.set({ namespace: "core.preferences", key: "color", scope, workspaceId: "workspace-a", ...ctx, value: "blue" });
+  await f.service.clear({ namespace: "core.preferences", key: "color", scope, workspaceId: "workspace-a", ...ctx });
   expect(f.authorize.mock.calls.map(([input]) => input.permission)).toEqual([hostPermission]);
 });
 
 test("CMS permission settings.user.write is translated to the host's other-user grant before the target is resolved", async () => {
   const f = setup();
-  await expect(f.service.set({ namespace: "core.preferences", key: "color", scope: "user", workspaceId: "workspace-a", ...ctx,
-    value: "blue", principalId: "them" })).rejects.toThrow("principal 'them' was not found in workspace 'workspace-a'");
+  await expect(f.service.clear({ namespace: "core.preferences", key: "color", scope: "user", workspaceId: "workspace-a", ...ctx,
+    principalId: "them" })).rejects.toThrow("principal 'them' was not found in workspace 'workspace-a'");
   expect(f.authorize.mock.calls.map(([input]) => input.permission)).toEqual(["prefs.other"]);
 });
 
@@ -61,7 +104,7 @@ test("raw returns null for an unknown definition without reading any value layer
 test("raw reports every set layer side by side with the default", async () => {
   const f = setup();
   for (const [scope, value] of [["global", "g"], ["workspace", "w"], ["user", "u"]] as const) {
-    await f.service.set({ namespace: "core.preferences", key: "color", scope, workspaceId: "workspace-a", ...ctx, value });
+    await f.set({ namespace: "core.preferences", key: "color", scope, workspaceId: "workspace-a", ...ctx, value });
   }
   expect(await f.service.raw({ namespace: "core.preferences", key: "color", workspaceId: "workspace-a", principalId: "me" }))
     .toEqual({ key: "core.preferences.color", global: "g", workspace: "w", user: "u", default: "paper" });
@@ -75,7 +118,7 @@ test("effective lists only the requested namespace's keys", async () => {
 
 test("a workspace reset of a core namespace clears nothing because core keys live in the platform partition (reported, not fixed)", async () => {
   const f = setup();
-  await f.service.set({ namespace: "core.preferences", key: "color", scope: "workspace", workspaceId: "workspace-a", ...ctx, value: "blue" });
+  await f.set({ namespace: "core.preferences", key: "color", scope: "workspace", workspaceId: "workspace-a", ...ctx, value: "blue" });
   const result = await f.service.reset({ namespace: "core.preferences", scope: "workspace", workspaceId: "workspace-a", ...ctx });
   expect(result).toEqual({ clearedCount: 0, revisionSeqs: [] });
   expect((await f.repo.getWorkspaceValue({ workspaceId: "workspace-a", settingId: "color-setting" }))?.valueJson).toBe("blue");
@@ -83,7 +126,7 @@ test("a workspace reset of a core namespace clears nothing because core keys liv
 
 test("a workspace reset without a body workspace lists keys from the auth workspace", async () => {
   const f = setup([definition({ settingId: "site-color", namespace: "site.preferences", ownerKind: "site", workspaceId: "workspace-a" })]);
-  await f.service.set({ namespace: "site.preferences", key: "color", scope: "workspace", workspaceId: "workspace-a", ...ctx, value: "blue" });
+  await f.set({ namespace: "site.preferences", key: "color", scope: "workspace", workspaceId: "workspace-a", ...ctx, value: "blue" });
   const listed = vi.spyOn(f.repo, "listActiveDefinitions");
   // The key list comes from the auth workspace, but CMS itself resolves each key without a target workspace.
   await expect(f.service.reset({ namespace: "site.preferences", scope: "workspace", ...ctx }))
@@ -147,4 +190,41 @@ test("a site op item targets the auth workspace while a core op item targets the
   const f = setup([definition({ settingId: "site-color", namespace: "site.preferences", ownerKind: "site", workspaceId: "workspace-a" })]);
   await f.service.definitions({ ...ctx, items: [{ op: "tombstone", namespace: "site.preferences", key: "color", ownerKind: "site" }] });
   expect((await f.repo.findActiveDefinition({ namespace: "site.preferences", key: "color", workspaceId: "workspace-a" }))?.status).toBe("tombstone");
+});
+
+// These mixed-batch pins follow the processor shared by the CMS route and the translated service.
+test("raw definition batches keep permission names and apply rename/retype before queued registration", async () => {
+  const f = setup();
+  const result = await applyDefinitions({ deps: f.deps, ...ctx, items: [
+    { namespace: "core.preferences", key: "new", ownerKind: "core", schemaJson: { type: "string" }, defaultJson: "paper", scopes: 2 },
+    { op: "rename", namespace: "core.preferences", key: "color", ownerKind: "core", newNamespace: "core.theme", newKey: "tint" },
+    { op: "retype", namespace: "core.theme", key: "tint", ownerKind: "core", schemaJson: { type: "number" }, defaultJson: 7, coercionJson: { tag: "legacy" } },
+  ] });
+  expect(result).toEqual({ applied: [
+    { key: "core.preferences.new", op: "register", status: "applied" },
+    { key: "core.preferences.color", op: "rename", status: "applied" },
+    { key: "core.theme.tint", op: "retype", status: "applied" },
+  ] });
+  expect(f.authorize.mock.calls.map(([input]) => input.permission))
+    .toEqual(["settings.definitions.manage", "settings.definitions.manage", "settings.definitions.manage"]);
+  expect((await f.repo.listRevisionsSince({ sinceSeq: 0, workspaceId: "workspace-a", limit: 10 })).map(({ op }) => op))
+    .toEqual(["alias", "retype", "register"]);
+  expect(await f.repo.findActiveDefinition({ namespace: "core.theme", key: "tint", workspaceId: null }))
+    .toMatchObject({ schema: { type: "number" }, defaultValue: 7, coercionTag: "legacy" });
+  expect(await f.repo.findActiveDefinition({ namespace: "core.preferences", key: "color", workspaceId: null }))
+    .toMatchObject({ status: "alias", aliasOfNamespace: "core.theme", aliasOfKey: "tint" });
+  expect(await f.repo.findActiveDefinition({ namespace: "core.preferences", key: "new", workspaceId: null }))
+    .toMatchObject({ status: "active", defaultValue: "paper" });
+});
+
+test("an unknown raw definition op preserves the earlier rename and does not commit queued registrations", async () => {
+  const f = setup();
+  expect(await applyDefinitions({ deps: f.deps, ...ctx, items: [
+    { namespace: "core.preferences", key: "queued", ownerKind: "core", schemaJson: { type: "string" }, defaultJson: "paper", scopes: 2 },
+    { op: "rename", namespace: "core.preferences", key: "color", ownerKind: "core", newNamespace: "core.theme", newKey: "tint" },
+    { op: "replace", namespace: "core.preferences", key: "unused", ownerKind: "core" },
+  ] })).toEqual({ unknownOp: "replace" });
+  expect(await f.repo.findActiveDefinition({ namespace: "core.theme", key: "tint", workspaceId: null }))
+    .toMatchObject({ status: "active", defaultValue: "paper" });
+  expect(await f.repo.findActiveDefinition({ namespace: "core.preferences", key: "queued", workspaceId: null })).toBeNull();
 });

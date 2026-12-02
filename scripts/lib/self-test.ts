@@ -140,7 +140,7 @@ export async function runGuardSelfTest(): Promise<SelfTestFailure[]> {
 function writeGuardFixtures(root: string) {
   writeMetadataFixtures(root);
   // Db has no root export: only these explicit public entries may cross package boundaries.
-  const dbPublicEntries = ['core', 'sqlite', 'pglite', 'postgres', 'kernel', 'kernel/sqlite',
+  const dbPublicEntries = ['core', 'sqlite', 'pglite', 'kernel', 'kernel/sqlite',
     'kernel/pglite', 'kernel/postgres', 'migrate', 'package.json'];
   const daemonPublicEntries = ['http', 'read-only-tools', 'scheduler', 'tool-audit', 'surface-exchanges', 'session-coordination', 'run-credentials'];
   writePublicEntryFixtures(root, dbPublicEntries, daemonPublicEntries);

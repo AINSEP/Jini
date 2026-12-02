@@ -5,7 +5,7 @@ import { sql } from 'kysely';
 import { expect,it } from 'vitest';
 import { openPostgresKernel } from '@jini-ai/db/kernel/postgres';
 import { scopeToSchema } from '@jini-ai/db/kernel';
-import { createPostgresAgentSessionStore } from '../postgres.js';
+import { createAgentSessionStoreForKernel } from '../kernel.js';
 import type { AgentSessionDatabase } from '../sql.js';
 import { schema } from './fixtures.js';
 import { sqlSessionContract } from './sql-contract.js';
@@ -28,10 +28,10 @@ async function pair(){
   return {a:ka,b:kb,close:async()=>{try{await a.execute(sql`DROP SCHEMA ${sql.id(name)} CASCADE`);}finally{await Promise.all([a.close(),b.close()]);}}};
  }catch(error){await Promise.all([a.close(),b.close()]);throw error;}
 }
-sqlSessionContract(async()=>{const f=await pair();return {kernel:f.a,store:createPostgresAgentSessionStore({kernel:f.a, clock: testClock }),close:f.close};},(input)=>createPostgresAgentSessionStore(input));
+sqlSessionContract(async()=>{const f=await pair();return {kernel:f.a,store:createAgentSessionStoreForKernel({kernel:f.a, clock: testClock }),close:f.close};},(input)=>createAgentSessionStoreForKernel(input));
 it('two independent connections concurrently set the same pair without duplicate rows',async()=>{
  const f=await pair();try {
-  const a=createPostgresAgentSessionStore({kernel:f.a, clock: testClock }),b=createPostgresAgentSessionStore({kernel:f.b, clock: testClock });
+  const a=createAgentSessionStoreForKernel({kernel:f.a, clock: testClock }),b=createAgentSessionStoreForKernel({kernel:f.b, clock: testClock });
   await Promise.all([a.setSessionId({ conversationId: 'a:b', agentId: 'c', sessionId: 'one' }),b.setSessionId({ conversationId: 'a:b', agentId: 'c', sessionId: 'two' })]);
   expect(['one','two']).toContain(await a.getSessionId({ conversationId: 'a:b', agentId: 'c' }));
   const rows=await f.a.query<{n:string}>(sql`SELECT COUNT(*) AS n FROM assistant_agent_sessions`);expect(Number(rows[0]?.n)).toBe(1);

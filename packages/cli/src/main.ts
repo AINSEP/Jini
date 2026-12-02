@@ -33,18 +33,9 @@
  * no silent fallback — `resolveDaemonUrl` throws, and this file's own catch boundary (below)
  * turns that into a clean structured-error exit instead of a raw stack trace.
  *
- * **Global flags are stripped before dispatch, not left for `CommandRegistry`'s `valueFlags`
- * skip-ahead.** `CommandRegistry.dispatch`'s `valueFlags` option (see `command-registry.ts`)
- * correctly *finds* the command-name token when a global flag with a value precedes it (e.g.
- * `--daemon-url http://x run` picks `run`, not the URL) — but the `rest` array it then hands
- * the matched handler still *contains* that leading global flag and its value, ahead of
- * whatever the handler expects as its own first token. That's harmless for a flat command, but
- * `run-command.ts`/`daemon-command.ts`'s own registered handlers immediately do a *second*
- * `const [sub, ...rest] = args` dispatch of their own, assuming `args[0]` is their immediate
- * subcommand (`start`/`status`/etc.) with no tolerance for a stray leading flag — exactly what
- * a global flag ahead of the command name would produce. Rather than change that (well-tested,
- * out-of-scope) nested-dispatch assumption, {@link partitionGlobalArgv} below removes this
- * binary's own three global flags (and their values) from `argv` in a single pass *before*
+ * Global flags are stripped before dispatch so nested handlers receive their subcommand as
+ * the first token. The registry scans only the remaining argv; {@link partitionGlobalArgv}
+ * removes the binary's own three global flags (and their values) from `argv` in a single pass *before*
  * dispatch, so `run`/`daemon`/`version` always land as a clean first token no matter where on
  * the command line `--daemon-url`/`--data-dir`/`--registry-path` were typed.
  *
@@ -78,9 +69,10 @@ import { existsSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CommandRegistry, type CommandDispatchResult } from './command-registry.js';
 import { registerDaemonCommands } from './daemon-command.js';
-import { defaultWrite, defaultWriteErr } from './daemon-call-deps.js';
+import { defaultExit, defaultWrite, defaultWriteErr } from './daemon-call-deps.js';
 import { resolveDaemonUrl, type ResolveDaemonUrlOptions } from './daemon-url.js';
 import { exitWithStructuredError } from './errors.js';
+import { splitFlagToken } from './flags.js';
 import { createLocalDaemonDiscovery } from './local-daemon-discovery.js';
 import { registerRunCommands } from './run-command.js';
 import { renderUsage } from './usage.js';
@@ -97,10 +89,6 @@ export interface MainDeps {
   fetchImpl?: typeof fetch;
   /** Defaults to `process.env`; inject for tests. */
   env?: NodeJS.ProcessEnv;
-}
-
-function defaultExit({ code }: { code: number }): never {
-  return process.exit(code);
 }
 
 /** Name of the environment variable {@link resolveDaemonUrl} checks when `--daemon-url` is absent. */
@@ -144,7 +132,7 @@ function partitionGlobalArgv(argv: readonly string[]): PartitionedArgv {
     // Loop is bounded by argv.length, so this index is always in range —
     // noUncheckedIndexedAccess types it as possibly-undefined regardless.
     const token = argv[i]!;
-    const match = matchGlobalFlag(token);
+    const match = matchGlobalFlag({ token });
     if (match === null) {
       rest.push(token);
       continue;
@@ -164,12 +152,10 @@ function partitionGlobalArgv(argv: readonly string[]): PartitionedArgv {
 const GLOBAL_FLAG_SET: ReadonlySet<string> = new Set(GLOBAL_FLAG_NAMES);
 
 /** Recognizes `--<global>` / `--<global>=<value>`; `null` for any token that is not one of this binary's own global flags. */
-function matchGlobalFlag(token: string): { key: GlobalFlagName; inlineValue: string | undefined } | null {
+function matchGlobalFlag({ token }: { token: string }): { key: GlobalFlagName; inlineValue: string | undefined } | null {
   if (!token.startsWith('--')) return null;
-  const eq = token.indexOf('=');
-  const key = eq >= 0 ? token.slice(2, eq) : token.slice(2);
-  if (!GLOBAL_FLAG_SET.has(key)) return null;
-  return { key: key as GlobalFlagName, inlineValue: eq >= 0 ? token.slice(eq + 1) : undefined };
+  const { key, inlineValue } = splitFlagToken({ token });
+  return GLOBAL_FLAG_SET.has(key) ? { key: key as GlobalFlagName, inlineValue } : null;
 }
 
 /** Builds a `resolveDaemonUrl`-backed `resolveBaseUrl` closure from this binary's own parsed global flags. */
@@ -264,7 +250,6 @@ export async function main({ argv }: { argv: readonly string[] }, deps: MainDeps
     if (exitCalled) throw error;
     const message = error instanceof Error ? error.message : String(error);
     exitWithStructuredError({ code: 'invalid-flag', message }, { write: writeErr, exit });
-    return;
   }
   reportUnmatchedDispatch(result, ports);
 }

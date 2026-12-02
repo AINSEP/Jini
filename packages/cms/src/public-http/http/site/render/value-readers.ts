@@ -1,5 +1,3 @@
-import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
-
 /**
  * @file Template-tree renderer for the public site (SPEC-004 spike slice).
  *
@@ -20,20 +18,5 @@ import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
  * replace this implementation without touching themes.
  */
 
-export function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// --- Prop readers (templates are untrusted-ish data — read defensively) ---
-
-export function str({ value }: { value: JsonValue | undefined }, { fallback = "" }: { fallback?: string } = {}): string {
-  return typeof value === "string" ? value : fallback;
-}
-
-export function arr({ value }: { value: JsonValue | undefined }, _optional = {}): JsonValue[] {
-  return Array.isArray(value) ? value : [];
-}
-
-export function obj({ value }: { value: JsonValue | undefined }, _optional = {}): JsonObject | undefined {
-  return isObject(value) ? value : undefined;
-}
+// Shared defensive JSON readers preserve the public renderer entry and navigation rules; templates are untrusted data.
+export { str, arr, obj, isObject } from "../../../../core/value-readers.js";

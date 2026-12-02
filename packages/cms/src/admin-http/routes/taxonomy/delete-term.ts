@@ -1,3 +1,4 @@
+import type { AdminTrashMoveEnvelope } from "@jini-ai/core/contracts/site/cms-trash";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -12,9 +13,6 @@ export interface TaxonomyDeleteTermRouteDeps {
   clock: { nowIso(): string };
 }
 
-/** What a successful move to the Trash answers. */
-export interface TaxonomyDeleteTermOutput { trashed: true; id: string; version: number | null }
-
 /**
  * `DELETE /api/admin/v1/taxonomy/terms/:id` moves a term to the Trash (T6, trash parallel
  * plan §2, owner decision 5) — this REPLACES the prior hard-delete call into the taxonomy module's
@@ -24,7 +22,7 @@ export interface TaxonomyDeleteTermOutput { trashed: true; id: string; version: 
  * the host's guarded authorizer (`trashTerm` has no permission hook of its own — same
  * precedent as the menu delete route's `trashMenu` wiring).
  */
-export const taxonomyDeleteTermRoute = defineJsonRoute<{ id: string }, TaxonomyDeleteTermOutput, TaxonomyDeleteTermRouteDeps, TaxonomyRoutePrincipal>({
+export const taxonomyDeleteTermRoute = defineJsonRoute<{ id: string }, AdminTrashMoveEnvelope, TaxonomyDeleteTermRouteDeps, TaxonomyRoutePrincipal>({
   method: "delete",
   path: "/api/admin/v1/taxonomy/terms/:id",
   parse: (raw) => ok({ value: { id: String(raw.params.id) } }),

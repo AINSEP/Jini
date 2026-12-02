@@ -203,3 +203,13 @@ it("shows a neutral label for a DNS status introduced by a newer server without 
   expect(screen.queryByText("Found")).not.toBeInTheDocument();
   expect(screen.queryByText("Provider did not answer.")).not.toBeInTheDocument();
 });
+
+it("explains a checked response without a DNS result instead of rendering an empty record table", async () => {
+  const api = memoryApi();
+  api.readDns.mockResolvedValue({ ...baseDns, state: "checked", message: "Resolver results are not ready." });
+  show(api, { part: "dns" });
+  const dns = within(screen.getByRole("region", { name: "DNS" }));
+  expect(await dns.findByText("No DNS check yet. Resolver results are not ready.")).toBeInTheDocument();
+  expect(dns.queryByText("This provider needs no DNS records.")).not.toBeInTheDocument();
+  expect(dns.queryByRole("list")).not.toBeInTheDocument();
+});

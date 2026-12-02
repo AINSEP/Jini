@@ -181,7 +181,7 @@ export type { BlobReferenceProbes, IsBlobUnreferencedRequired, TombstoneBlobRequ
 export { rollbackUploadedMedia, uploadStagedVideo } from "./media-service.js";
 export type { MediaCleanupJournalInput, MediaRowCleanupDeps } from "./media-service.js";
 export { classifyJournalEntry, planRenditionJournal } from "./blob-gc-journal.js";
-export type { JournalEntryVerdict, JournalKeepReason, RenditionJournalPlan } from "./blob-gc-journal.js";
+export type { RenditionJournalPlan } from "./blob-gc-journal.js";
 
 // Video previews: policy/port. The bounded optional-host codec adapter lives in ./node.js.
 export {
@@ -226,4 +226,4 @@ export type { DocumentTextPage } from './document-read.js';
 export { InMemoryVersionedMediaRepo, type VersionedMediaRepoPort } from "./versioned-repo.js";
 export { guardMediaRenditionRepo } from "./guard-rendition-repo.js";
 
-export { withChatPreview } from "./chat-preview.js";
+export { withChatPreview } from "./site/chat-preview.js";

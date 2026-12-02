@@ -2,7 +2,7 @@ import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-
 import { absentWhen, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { CustomCredentialNotFoundError } from "../credentialed-http/sets/store.js";
 
-export interface CredentialSetupFailure {
+interface CredentialSetupFailure {
   executed: false;
   message: string;
   credentialSetup: ToolFailureDiagnostic;
@@ -10,7 +10,7 @@ export interface CredentialSetupFailure {
 
 /** The host's credential-setup issuer (the daemon issuer bound to the host's credential-free-field
  *  and secret-redaction validation). Injected: the host owns that validation policy. */
-export type IssueCredentialSetup = (
+type IssueCredentialSetup = (
   required: { setupToolId: string; prefill: Readonly<Record<string, string | number | boolean | null>> },
   optional?: Record<string, never>,
 ) => ToolFailureDiagnostic;

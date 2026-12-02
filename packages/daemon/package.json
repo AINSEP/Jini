@@ -21,13 +21,10 @@
       "./ports/runtime": "node",
       "./routines/sqlite": "node",
       "./host": "node",
+      "./conversation-references": "universal",
       "./host/store/json": "node",
-      "./host/store/sqlite": "node",
       "./store/event-log/sqlite": "node",
       "./store/agent-sessions": "universal",
-      "./store/agent-sessions/sqlite": "node",
-      "./store/agent-sessions/pglite": "node",
-      "./store/agent-sessions/postgres": "node",
       "./store/agent-sessions/kernel": "node",
       "./http": "node",
       "./read-only-tools": "node",
@@ -43,14 +40,20 @@
       "./exclusive-run-lease": "universal",
       "./daemon-call-context": "node",
       "./byok-meta-tool-result": "universal",
-      "./core-rpc-schema": "universal"
+      "./core-rpc-schema": "universal",
+      "./store/agent-sessions/sqlite": "node",
+      "./store/agent-sessions/pglite": "node",
+      "./store/agent-sessions/postgres": "node",
+      "./host/store/sqlite": "node"
     },
     "isolation": {
       "entries": {
         "./host": "http"
       },
       "domains": {
-        "host": ["src/host/store"]
+        "host": [
+          "src/host/store"
+        ]
       },
       "shared": [
         "src/run-credentials.ts",
@@ -63,9 +66,9 @@
       ]
     },
     "optionalPeers": {
-      "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
-      "@electric-sql/pglite": "opt-in: embedded postgresql storage — Embedded PostgreSQL storage could not load @electric-sql/pglite. Install @electric-sql/pglite to enable this feature, or check its installed version and native binaries.",
-      "pg": "opt-in: postgresql storage — PostgreSQL storage could not load pg. Install pg to enable this feature, or check its installed version and native binaries."
+      "better-sqlite3": "opt-in: sqlite storage \u2014 SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
+      "@electric-sql/pglite": "opt-in: embedded postgresql storage \u2014 Embedded PostgreSQL storage could not load @electric-sql/pglite. Install @electric-sql/pglite to enable this feature, or check its installed version and native binaries.",
+      "pg": "opt-in: postgresql storage \u2014 PostgreSQL storage could not load pg. Install pg to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",
@@ -118,15 +121,15 @@
       "import": "./dist/host/index.js",
       "default": "./dist/host/index.js"
     },
+    "./conversation-references": {
+      "types": "./dist/conversation-references/index.d.ts",
+      "import": "./dist/conversation-references/index.js",
+      "default": "./dist/conversation-references/index.js"
+    },
     "./host/store/json": {
       "types": "./dist/host/store/json.d.ts",
       "import": "./dist/host/store/json.js",
       "default": "./dist/host/store/json.js"
-    },
-    "./host/store/sqlite": {
-      "types": "./dist/host/store/sqlite.d.ts",
-      "import": "./dist/host/store/sqlite.js",
-      "default": "./dist/host/store/sqlite.js"
     },
     "./store/event-log/sqlite": {
       "types": "./dist/store/event-log/sqlite.d.ts",
@@ -137,21 +140,6 @@
       "types": "./dist/store/agent-sessions/index.d.ts",
       "import": "./dist/store/agent-sessions/index.js",
       "default": "./dist/store/agent-sessions/index.js"
-    },
-    "./store/agent-sessions/sqlite": {
-      "types": "./dist/store/agent-sessions/sqlite.d.ts",
-      "import": "./dist/store/agent-sessions/sqlite.js",
-      "default": "./dist/store/agent-sessions/sqlite.js"
-    },
-    "./store/agent-sessions/pglite": {
-      "types": "./dist/store/agent-sessions/pglite.d.ts",
-      "import": "./dist/store/agent-sessions/pglite.js",
-      "default": "./dist/store/agent-sessions/pglite.js"
-    },
-    "./store/agent-sessions/postgres": {
-      "types": "./dist/store/agent-sessions/postgres.d.ts",
-      "import": "./dist/store/agent-sessions/postgres.js",
-      "default": "./dist/store/agent-sessions/postgres.js"
     },
     "./store/agent-sessions/kernel": {
       "types": "./dist/store/agent-sessions/kernel.d.ts",
@@ -227,6 +215,26 @@
       "types": "./dist/chat-settings.d.ts",
       "import": "./dist/chat-settings.js",
       "default": "./dist/chat-settings.js"
+    },
+    "./store/agent-sessions/sqlite": {
+      "types": "./dist/store/agent-sessions/sqlite.d.ts",
+      "import": "./dist/store/agent-sessions/sqlite.js",
+      "default": "./dist/store/agent-sessions/sqlite.js"
+    },
+    "./store/agent-sessions/pglite": {
+      "types": "./dist/store/agent-sessions/pglite.d.ts",
+      "import": "./dist/store/agent-sessions/pglite.js",
+      "default": "./dist/store/agent-sessions/pglite.js"
+    },
+    "./store/agent-sessions/postgres": {
+      "types": "./dist/store/agent-sessions/postgres.d.ts",
+      "import": "./dist/store/agent-sessions/postgres.js",
+      "default": "./dist/store/agent-sessions/postgres.js"
+    },
+    "./host/store/sqlite": {
+      "types": "./dist/host/store/sqlite.d.ts",
+      "import": "./dist/host/store/sqlite.js",
+      "default": "./dist/host/store/sqlite.js"
     }
   },
   "files": [

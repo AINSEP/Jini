@@ -30,7 +30,11 @@ const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean; reactPeer?: boolean }> = {
   core: {
     dirs: ["core"],
-    probe: `m.restorePointFilename({ scopeId: "a/b", watermarkAtCapture: 3, timestamp: 4 }) === "restore-point-a_b-wm3-4.db" && m.sanitizeForFilename({ value: "a/b" }) === "a_b" && m.PGLITE_SOCKET_FILE === ".s.PGSQL.5432"`,
+    probe: `m.restorePointFilename({ scopeId: "a/b", watermarkAtCapture: 3, timestamp: 4 }) === "restore-point-a_b-wm3-4.db" && m.sanitizeForFilename({ value: "a/b" }) === "a_b" && m.PGLITE_SOCKET_FILE === ".s.PGSQL.5432" && m.pgTypesFor({ pg: { types: { getTypeParser: () => x => x } }, parsers: { 20: x => Number(x) } }).getTypeParser(20)("42") === 42`,
+  },
+  postgres: {
+    dirs: ["core"],
+    probe: `m.pgTypesFor({ pg: { types: { getTypeParser: () => x => x } }, parsers: { 20: x => Number(x) } }).getTypeParser(20)("42") === 42`,
   },
   sqlite: {
     dirs: ["sqlite", "core", "kernel"],
@@ -44,11 +48,7 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
   },
   pglite: {
     dirs: ["pglite", "core"],
-    probe: `m.pgliteLowMemoryStartParams({ pglite: { defaultStartParams: ["-x"] } }).join(" ") === ["-x", ...m.PGLITE_LOW_MEMORY_SETTINGS].join(" ") && typeof m.startPgliteOwner === "function"`,
-  },
-  postgres: {
-    dirs: ["postgres", "core"],
-    probe: `m.pgTypesFor({ pg: { types: { getTypeParser: () => x => x } }, parsers: { 20: x => Number(x) } }).getTypeParser(20)("42") === 42`,
+    probe: `m.pgliteLowMemoryStartParams({ pglite: { defaultStartParams: ["-x"] } }).join(" ") === ["-x", "-c", "shared_buffers=16MB", "-c", "work_mem=1MB", "-c", "maintenance_work_mem=8MB", "-c", "wal_buffers=256kB", "-c", "max_connections=1"].join(" ") && typeof m.startPgliteOwner === "function"`,
   },
   kernel: {
     dirs: ["kernel", "core"], kernel: true,
@@ -63,16 +63,16 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
     probe: `typeof m.openPgliteKernel === "function" && typeof m.PgliteDialect === "function" && typeof m.pgliteOps === "function"`,
   },
   "kernel/postgres": {
-    dirs: ["kernel", "kernel/postgres", "core", "postgres"], kernel: true,
+    dirs: ["kernel", "kernel/postgres", "core"], kernel: true,
     probe: `typeof m.openPostgresKernel === "function" && typeof m.openPgliteSocketKernel === "function" && typeof m.postgresOps === "function"`,
   },
   transfer: {
     dirs: ["transfer", "core"],
-    probe: `m.siteSchemaName({ site: "My Site", naming: { defaultSchema: "app", markerTable: "_app_copy", unvalidatedTable: "pg_temp._app_unvalidated", schemaPrefix: "app_" } }) === "app_my_site" && typeof m.planTransfer === "function"`,
+    probe: `m.siteSchemaName({ site: "My Site", naming: { defaultSchema: "app", markerTable: "_app_copy", unvalidatedTable: "pg_temp._app_unvalidated", schemaPrefix: "app_" } }) === "app_my_site" && typeof m.inspectTarget === "function" && m.quoteIdent({ name: "items" }) === '"items"' && typeof m.planTransfer === "function"`,
   },
   tools: {
     dirs: ["tools", "transfer", "core"],
-    probe: `m.getDatabaseAgentToolCatalog().length === 9 && m.databaseTransferAgentToolCatalog.length === 4 && typeof m.createDatabaseReadTools === "function" && typeof m.createDatabaseTransferTools === "function"`,
+    probe: `m.getDatabaseAgentToolCatalog().length === 9 && m.databaseTransferAgentToolCatalog.length === 4 && m.getDatabaseTransferAgentToolCatalog({}).length === 4 && typeof m.createDatabaseReadTools === "function" && typeof m.createDatabaseTransferTools === "function"`,
   },
   "kernel/store-copy": {
     dirs: ["kernel"], kernel: true,
@@ -194,6 +194,11 @@ SUBPATHS.recovery = {
 SUBPATHS["recovery/operation-lock"] = {
   dirs: ["recovery"],
   probe: `typeof m.createOperationLock === "function"`,
+};
+// Recovery registration ports are injected; loading this entry needs core, never a driver or host.
+SUBPATHS["recovery/tool-registrations"] = {
+  dirs: ["recovery", "tools", "core"],
+  probe: `typeof m.bindRecoveryTools === "function" && typeof m.buildRecoveryRegistrations === "function" && typeof m.contributeRecoveryTools === "function" && m.recoveryDerivedRisk instanceof Map && m.recoveryDerivedRisk.get("backup_execute_restore") === "mutates-durable-state"`,
 };
 SUBPATHS["recovery/agent-tools"] = {
   dirs: ["recovery"],
@@ -360,9 +365,9 @@ describe("@jini-ai/db in an install with no database driver present", () => {
 
   it("exports exactly the subpaths under test (no root barrel that would load everything)", () => {
     const manifest = JSON.parse(readFileSync(join(fixtureDir, "node_modules/@jini-ai/db/package.json"), "utf8")) as { exports: Record<string, unknown>; typesVersions: { "*": Record<string, string[]> } };
-    expect(Object.keys(manifest.typesVersions["*"]).sort()).toEqual([...Object.keys(SUBPATHS).filter(s => !s.startsWith("recovery/")), "recovery/*", "package.json"].sort());
+    expect(Object.keys(manifest.typesVersions["*"]).sort()).toEqual([...Object.keys(SUBPATHS).filter(s => !s.startsWith("recovery/")), "recovery/*", "recovery/tool-registrations", "package.json"].sort());
     const exportKeys = Object.keys(manifest.exports);
-    expect(exportKeys.sort()).toEqual([...Object.keys(SUBPATHS).filter(s => !s.startsWith("recovery/")).map((s) => `./${s}`), "./recovery/*", "./package.json"].sort());
+    expect(exportKeys.sort()).toEqual([...Object.keys(SUBPATHS).filter(s => !s.startsWith("recovery/")).map((s) => `./${s}`), "./recovery/*", "./recovery/tool-registrations", "./package.json"].sort());
   });
 
   for (const [subpath, { dirs, probe }] of Object.entries(SUBPATHS)) {

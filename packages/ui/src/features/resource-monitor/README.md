@@ -1,7 +1,7 @@
 # resource-monitor
 
 A process resource table (memory and CPU per process, grouped by owner), exported from
-`@jini-ai/ui/resource-monitor`. Unrelated to `resource-dashboard`, which is a board of items.
+`@jini-ai/ui/resource-monitor`.
 
 ## Wiring
 
@@ -29,9 +29,6 @@ Renderer half of a desktop resource readout (memory/CPU chip, per-site figures, 
 - `createResourceStop`: the panel's Stop action — stops only locally managed (no `externalUrl`),
   currently `running` sites through the host's power owner; never a stop-by-PID action.
 
-Unlike `resource-dashboard` (board/list views over records the host already holds), this folder owns
-the polling cadence for a live sampler; the two do not overlap.
-
 ## Wiring
 
 The host injects:
@@ -40,9 +37,9 @@ The host injects:
   and the wire snapshot type stay host-owned (the hook reads only `pollIntervalMs`). Keep `ports` stable.
 - `ports.document` — the visibility source (normally `document`), plus `ports.setTimer`/`clearTimer`.
 - `refreshKey` (optional) — changes when a site lifecycle changes, forcing an early reading.
-- `retryDelayMs` (optional, default 5 s) — the retry delay after a failed read; normal cadence comes
-  from the sampler's own `pollIntervalMs`.
 - `createResourceStop({ projects, power })` — `power.toggle` is the host's existing site power owner.
+
+Failed reads retry after five seconds; normal cadence comes from the sampler's `pollIntervalMs`.
 
 The host's resources hook module binds the browser ports (bridge lookup, `document`, window timers)
 and its resources panel module composes the chip, site figure and panel over the returned snapshot.

@@ -7,7 +7,7 @@ import { toAdminMenuResponse } from "../../http/menus.js";
 import { authorizeMenus, menuIdParam, type MenuRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the workspace it serves and the two menu lookups. */
-export interface MenuGetRouteDeps {
+interface MenuGetRouteDeps {
   workspaceId: string;
   menuRepo: Pick<MenuRepoPort, "findBySlug" | "findById">;
 }

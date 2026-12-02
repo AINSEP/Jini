@@ -17,7 +17,7 @@ import type {
   ReasoningModelGroup,
 } from '@jini-ai/core/contracts/execution';
 
-export interface UseReasoningControlOptions {
+interface UseReasoningControlOptions {
   agent: ExecutionCardAgent;
   config: LocalCliConfig;
   explicitCustomMode?: boolean | undefined;
@@ -39,26 +39,8 @@ export interface UseReasoningControlOptions {
 }
 
 export interface UseReasoningControlResult {
-  /** The agent's model list, or empty array if not defined. */
-  models: readonly AgentModelOption[];
   /** Whether the agent has any models defined. */
   hasModels: boolean;
-  /** The model that will run, with fallback to first model or empty string. */
-  resolvedModel: string;
-  /** The raw model string configured for this agent in `config.modelByAgentId`. */
-  rawModel: string;
-  /** Vocabulary of suffix levels declared in `agent.reasoningInModelId.levels`. */
-  suffixLevels: readonly AgentModelOption[];
-  /** IDs of the suffix levels. */
-  suffixLevelIds: readonly string[];
-  /** Model groups when `reasoningInModelId` is declared, or `null` otherwise. */
-  modelGroups: readonly ReasoningModelGroup[] | null;
-  /** Active group corresponding to the resolved model, or `null`. */
-  activeGroup: ReasoningModelGroup | null;
-  /** Active effort level split from the resolved model, or `null`. */
-  activeLevel: string | null;
-  /** Flat reasoning options declared in `agent.reasoningOptions`. */
-  flatReasoningOptions: readonly AgentModelOption[];
   /** Effort options to render in the reasoning dropdown: either flat options or the active group's levels. */
   reasoningOptions: readonly AgentModelOption[];
   /** Whether reasoning effort controls should be displayed. */
@@ -69,8 +51,6 @@ export interface UseReasoningControlResult {
   reasoningDisabled: boolean;
   /** Whether custom model free-text input is supported. */
   allowCustomModel: boolean;
-  /** Known model IDs in the agent's catalog. */
-  knownModelIds: readonly string[];
   /** Whether the custom model input is currently active. */
   customActive: boolean;
   /** Options for the model select: base models for suffix agents, or deduped catalog rows. */
@@ -102,26 +82,16 @@ export interface UseReasoningControlResult {
  *    The selection is recombined into the model ID itself via `onModelChange`, with base model
  *    and effort levels derived from the agent's model catalog via `reasoningModelGroups`.
  */
-export function useReasoningControl(options: UseReasoningControlOptions): UseReasoningControlResult;
 export function useReasoningControl(
-  agent: ExecutionCardAgent,
-  config: LocalCliConfig,
-  explicitCustomMode?: boolean,
-): UseReasoningControlResult;
-export function useReasoningControl(
-  optionsOrAgent: UseReasoningControlOptions | ExecutionCardAgent,
-  maybeConfig?: LocalCliConfig,
-  maybeExplicitCustomMode = false,
+  { agent, config, explicitCustomMode = false, onReasoningChange }: UseReasoningControlOptions,
+  _options = {},
 ): UseReasoningControlResult {
-  const { agent, config, explicitCustomMode = false, onReasoningChange } =
-    reasoningControlOptions(optionsOrAgent, maybeConfig, maybeExplicitCustomMode);
-
   const models = agent.models ?? [];
   const hasModels = models.length > 0;
   const resolvedModel = selectedAgentModel({ config, agent });
   const rawModel = config.modelByAgentId?.[agent.id] ?? '';
 
-  const { suffixLevels, suffixLevelIds, modelGroups, activeGroup, activeLevel } =
+  const { modelGroups, activeGroup, activeLevel } =
     suffixReasoning({ agent, models, resolvedModel });
 
   const flatReasoningOptions = agent.reasoningOptions ?? [];
@@ -141,7 +111,7 @@ export function useReasoningControl(
     // Dependency list intentionally follows the lifecycle rationale above.
   }, [flatReasoningOptions.length, onReasoningChange, config.reasoningByAgentId, agent.id, reasoningOptionIdsKey]);
 
-  const { allowCustomModel, knownModelIds, customActive } =
+  const { allowCustomModel, customActive } =
     customModelState({ agent, modelGroups, models, resolvedModel, explicitCustomMode });
   // A model-suffix agent picks a BASE model here; the effort control below supplies the rest of the
   // id. Everything else about the field — search, labels, provenance badge — is unchanged.
@@ -183,43 +153,18 @@ export function useReasoningControl(
   );
 
   return {
-    models,
     hasModels,
-    resolvedModel,
-    rawModel,
-    suffixLevels,
-    suffixLevelIds,
-    modelGroups,
-    activeGroup,
-    activeLevel,
-    flatReasoningOptions,
     reasoningOptions,
     hasReasoning,
     reasoningValue,
     reasoningDisabled,
     allowCustomModel,
-    knownModelIds,
     customActive,
     modelChoices,
     selectValue,
     customModelInputValue,
     resolveNextModelId,
     resolveReasoningModelId,
-  };
-}
-
-/** The two call shapes (options object, or the older positional `agent, config, explicitCustomMode`)
- *  as one options object. */
-function reasoningControlOptions(
-  optionsOrAgent: UseReasoningControlOptions | ExecutionCardAgent,
-  maybeConfig: LocalCliConfig | undefined,
-  maybeExplicitCustomMode = false,
-): UseReasoningControlOptions {
-  if ('agent' in optionsOrAgent && 'config' in optionsOrAgent) return optionsOrAgent;
-  return {
-    agent: optionsOrAgent as ExecutionCardAgent,
-    config: maybeConfig!,
-    explicitCustomMode: maybeExplicitCustomMode ?? false,
   };
 }
 
@@ -250,12 +195,12 @@ function suffixReasoning({ agent, models, resolvedModel }: {
   const suffixLevels = agent.reasoningInModelId?.levels ?? [];
   const suffixLevelIds = suffixLevels.map((level) => level.id);
   if (suffixLevels.length === 0) {
-    return { suffixLevels, suffixLevelIds, modelGroups: null, activeGroup: null, activeLevel: null };
+    return { modelGroups: null, activeGroup: null, activeLevel: null };
   }
   const modelGroups = reasoningModelGroups({ models, levels: suffixLevels });
   const activeGroup = reasoningModelGroupFor({ groups: modelGroups, modelId: resolvedModel, levelIds: suffixLevelIds });
   const activeLevel = splitReasoningModelId({ modelId: resolvedModel, levelIds: suffixLevelIds }).level;
-  return { suffixLevels, suffixLevelIds, modelGroups, activeGroup, activeLevel };
+  return { modelGroups, activeGroup, activeLevel };
 }
 
 /** The effort options the reasoning dropdown offers for the resolved model. */
@@ -350,5 +295,5 @@ function customModelState({ agent, modelGroups, models, resolvedModel, explicitC
   const knownModelIds = models.map((model) => model.id);
   const customActive =
     allowCustomModel && models.length > 0 && shouldShowCustomModelInput({ modelValue: resolvedModel, knownModelIds, explicitCustomMode });
-  return { allowCustomModel, knownModelIds, customActive };
+  return { allowCustomModel, customActive };
 }

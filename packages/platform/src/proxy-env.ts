@@ -41,11 +41,6 @@ function defaultSystemProxyCommandRunner(command: string, args: string[]): strin
   });
 }
 
-/** @internal Map a case-insensitive proxy env key to its canonical spelling, or `null` if it is not a proxy variable. */
-function canonicalProxyEnvKey(key: string): CanonicalProxyKey | null {
-  return CANONICAL_PROXY_ENV_KEYS.get(key.toLowerCase()) ?? null;
-}
-
 /** @internal Delete every case-variant of a proxy env key from `env` so a canonical value can replace it cleanly. */
 function deleteProxyEnvVariants(env: NodeJS.ProcessEnv, canonicalKey: string): void {
   for (const existingKey of Object.keys(env)) {
@@ -89,7 +84,8 @@ export function mergeProxyAwareEnv(
       setCanonicalProxyEnvValue(merged, canonicalKey, entry.value, platform);
     }
   }
-  if (hasProxyEndpointEnv(merged) && !hasCanonicalProxyEnv(merged, "NODE_USE_ENV_PROXY")) {
+  // Endpoint writers omit blank values and always create the uppercase key.
+  if (["ALL_PROXY", "HTTP_PROXY", "HTTPS_PROXY"].some((key) => Object.hasOwn(merged, key)) && !Object.hasOwn(merged, "NODE_USE_ENV_PROXY")) {
     merged.NODE_USE_ENV_PROXY = "1";
   }
   return merged;
@@ -106,7 +102,7 @@ function collectSourceProxyEntries(input: {
   const proxyEntries = new Map<CanonicalProxyKey, SourceProxyEntry>();
   for (const [key, value] of Object.entries(input.source)) {
     if (value == null) continue;
-    const canonicalKey = canonicalProxyEnvKey(key);
+    const canonicalKey = CANONICAL_PROXY_ENV_KEYS.get(key.toLowerCase());
     if (canonicalKey) keepPreferredProxyEntry(proxyEntries, { canonicalKey, key, value });
     else input.merged[key] = value;
   }
@@ -123,21 +119,6 @@ function keepPreferredProxyEntry(
   if (!current || preferLowercase || !current.preferLowercase) {
     proxyEntries.set(entry.canonicalKey, { preferLowercase, value: entry.value });
   }
-}
-
-/** @internal Whether `env` already contains any case-variant of the given canonical proxy key. */
-function hasCanonicalProxyEnv(env: NodeJS.ProcessEnv, canonicalKey: CanonicalProxyKey): boolean {
-  return Object.keys(env).some((key) => key.toLowerCase() === canonicalKey.toLowerCase());
-}
-
-/** @internal Whether `env` defines a non-empty HTTP/HTTPS/ALL proxy endpoint (ignoring `NO_PROXY`). */
-function hasProxyEndpointEnv(env: NodeJS.ProcessEnv): boolean {
-  return ["ALL_PROXY", "HTTP_PROXY", "HTTPS_PROXY"].some((key) => {
-    for (const [envKey, value] of Object.entries(env)) {
-      if (envKey.toLowerCase() === key.toLowerCase() && value?.trim()) return true;
-    }
-    return false;
-  });
 }
 
 /** @internal Set an uppercase proxy variable (and its lowercase alias on POSIX) from a trimmed value; no-op when blank. */
@@ -164,18 +145,14 @@ function normalizeBypassToken(token: string): string[] {
 }
 
 /** @internal Build a de-duplicated, comma-joined NO_PROXY value from bypass tokens, or `null` when empty. */
-function buildNoProxyValue(tokens: Iterable<string>): string | null {
+function buildNoProxyValue({ tokens }: { tokens: Iterable<string> }, _optional: Record<string, never> = {}): string | null {
   const seen = new Set<string>();
-  const values: string[] = [];
   for (const token of tokens) {
     for (const normalized of normalizeBypassToken(token)) {
-      if (!seen.has(normalized)) {
-        seen.add(normalized);
-        values.push(normalized);
-      }
+      seen.add(normalized);
     }
   }
-  return values.length > 0 ? values.join(",") : null;
+  return seen.size > 0 ? [...seen].join(",") : null;
 }
 
 /** @internal Preserve a wildcard (`*`) NO_PROXY bypass verbatim, since it disables proxying entirely. */
@@ -239,7 +216,7 @@ type SystemProxyValues = {
 function systemNoProxyValue(noProxy: string | null | undefined): string | null {
   return (
     preserveWildcardNoProxyValue(noProxy) ??
-    buildNoProxyValue([...(noProxy ? noProxy.split(",") : []), "localhost", "127.0.0.1", "[::1]"])
+    buildNoProxyValue({ tokens: [...(noProxy ? noProxy.split(",") : []), "localhost", "127.0.0.1", "[::1]"] })
   );
 }
 
@@ -280,10 +257,10 @@ export function parseMacosScutilProxyOutput(
       allProxy: scutilEnabledProxy({ prefix: "SOCKS", scalars, scheme: "socks5" }),
       httpProxy: scutilEnabledProxy({ prefix: "HTTP", scalars, scheme: "http" }),
       httpsProxy: scutilEnabledProxy({ prefix: "HTTPS", scalars, scheme: "http" }),
-      noProxy: buildNoProxyValue([
+      noProxy: buildNoProxyValue({ tokens: [
         ...exceptions,
         ...(scalars.get("ExcludeSimpleHostnames") === "1" ? ["<local>"] : []),
-      ]),
+      ] }),
     },
     platform,
   );
@@ -354,14 +331,11 @@ function parsePerProtocolProxyServer(proxyServer: string): Omit<SystemProxyValue
   return proxies;
 }
 
-/** @internal The single-endpoint `ProxyServer` form, shared by HTTP and HTTPS. */
-function sharedProxyServer(proxyServer: string): Omit<SystemProxyValues, "noProxy"> {
+/** @internal Select per-protocol settings or one shared HTTP/HTTPS endpoint. */
+function parseProxyServer({ proxyServer }: { proxyServer: string }, _optional: Record<string, never> = {}): Omit<SystemProxyValues, "noProxy"> {
+  if (proxyServer.includes("=")) return parsePerProtocolProxyServer(proxyServer);
   const shared = normalizeAuthorityProxyUrl(proxyServer, "http");
   return { httpProxy: shared, httpsProxy: shared };
-}
-
-function parseProxyServer(proxyServer: string): Omit<SystemProxyValues, "noProxy"> {
-  return proxyServer.includes("=") ? parsePerProtocolProxyServer(proxyServer) : sharedProxyServer(proxyServer);
 }
 
 /**
@@ -383,11 +357,11 @@ export function parseWindowsInternetSettingsProxyOutput(
   const proxyOverride = parseRegistryValue(input.proxyOverride ?? "", "ProxyOverride") ?? "";
   if (!proxyServer.trim()) return {};
 
-  const proxies = parseProxyServer(proxyServer);
+  const proxies = parseProxyServer({ proxyServer });
   return finalizeSystemProxyEnv(
     {
       ...proxies,
-      noProxy: buildNoProxyValue(proxyOverride.split(/[;,]/)),
+      noProxy: buildNoProxyValue({ tokens: proxyOverride.split(/[;,]/) }),
     },
     platform,
   );

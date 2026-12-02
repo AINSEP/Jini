@@ -34,14 +34,6 @@ import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import type { PluginManifest } from "../manifest.js";
 import type { PluginSdkBinding, PluginModuleImportPort, VerifyDigestPort, PluginTierPolicy } from "../ports.js";
 import type { HookPoints } from "@jini-ai/core/contracts/plugin-sdk";
-export { attachLoadedPlugin } from "../attach-loaded-plugin.js";
-
-/** A packaged artifact's file layout is fixed: `jini.plugin.json` + `server/index.mjs` at
- * the plugin root. `entryPath` is always `<pluginRoot>/server/index.mjs`, so the root two
- * directories up from it is where `manifest.integrity`'s relative file paths resolve from. */
-function derivePluginRoot(entryPath: string): string {
-  return path.dirname(path.dirname(entryPath));
-}
 
 /**
  * True when a site plugin's entry file exists but `manifest.integrity` has no hash for it. Without
@@ -226,7 +218,8 @@ async function admitPluginPackage<H extends HookPoints>(required: LoadPluginRequ
   { pluginRoot: string; loaded: LoadPluginResult } | { failure: PluginLoadFailureReason }
 > {
   const { record, manifest, entryPath } = required;
-  const pluginRoot = derivePluginRoot(entryPath);
+  // Packaged entries use <pluginRoot>/server/index.mjs.
+  const pluginRoot = path.dirname(path.dirname(entryPath));
   const computeFileHash = (absoluteFilePath: string) => required.verifyDigest({ absoluteFilePath });
   // --- Step (1), integrity, MUST complete successfully before step (2)/(3). ---
   if (!await verifyIntegrity({ record, manifest, pluginRoot, entryPath, computeFileHash })) return { failure: 'INTEGRITY_FAILED' };

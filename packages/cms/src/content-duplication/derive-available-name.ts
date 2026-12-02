@@ -15,14 +15,7 @@
  * numeric suffix: `Landing sample — xai` -> `Landing sample — xai 2`; copy again -> `... 3`. Never
  * `Copy of ...`, which produces `Copy of Copy of X` on a second copy and is untranslatable.
  *
- * ## `deriveAvailableName` — the collision-search loop
- *
- * Generalizes `Jini packages/cms/src/forms/duplicate-slug.ts`'s `deriveAvailableFormSlug` loop (bounded suffix
- * search, an injected `isTaken`, a BASE that shrinks to make room for the suffix rather than the
- * suffix itself) so the one loop is shared rather than reinvented for names: `deriveAvailableFormSlug`
- * now delegates here for its own hyphenated, length-capped slug search (see that file), and every
- * `content_duplicate` resource handler calls it directly (via {@link deriveDuplicateName} below) for
- * the plain, space-suffixed NAME search this file's header describes.
+ * The collision-search loop lives in `@jini-ai/core/naming`, shared with form and post slug policy.
  *
  * ## `deriveDuplicateName` — the trailing-number rule
  *
@@ -45,11 +38,7 @@
  * `"Landing 2"` -> `["Landing 2", "Landing"]`. Requires at least one non-space character immediately
  * before the space, so a bare `"2"` (nothing to strip) does not match.
  */
-import {
-  deriveAvailableName as findAvailableName,
-  deriveDuplicateName as findDuplicateName,
-  type NamingPolicy,
-} from "@jini-ai/core/naming";
+import { deriveDuplicateName as findDuplicateName, deriveAvailableName as findAvailableName, type NamingPolicy } from "@jini-ai/core/naming";
 
 /**
  * Bound on the suffix search, so a pathological workspace (or a buggy `isTaken`) can never spin
@@ -67,7 +56,42 @@ export interface CopyNamingPolicy {
   readonly exhaustionMessage: (required: { base: string; maxAttempts: number }) => string;
 }
 
-/** Bind the host's naming callbacks to Jini's naming policy. O(1), no I/O. */
+/**
+ * Derives `content_duplicate`'s default copy name for any resource, applying the trailing-number
+ * rule from this file's header to decide what to search from, then delegating the actual search to Core naming.
+ *
+ * The source's own name is never returned: it is definitionally taken (the source row itself still
+ * holds it), so the first real candidate a caller sees is always a suffixed one.
+ *
+ * @param required.sourceName - The row being copied's own title/name, verbatim.
+ * @param options.isTaken - Whether a candidate name already exists in this resource — see this file's
+ * header for why every current caller answers this with a single `list()` scan rather than a
+ * `findByTitle` port method.
+ * @param options.withSuffix - REQUIRED host suffix policy, see {@link CopyNamingPolicy}.
+ * @param options.exhaustionMessage - REQUIRED host exhaustion wording, see {@link CopyNamingPolicy}.
+ * @returns A name `isTaken` reports free.
+ * @throws {Error} If {@link MAX_SUFFIX_ATTEMPTS} candidates are all taken.
+ * @complexity One extra `isTaken` call (the trailing-number check, only when the source name matches
+ * {@link TRAILING_NUMBER_PATTERN}) plus Core naming's O(k) search.
+ */
+export function deriveDuplicateName(required: { sourceName: string }, options: CopyNamingPolicy & {
+  isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
+}): Promise<string> {
+  return findDuplicateName({
+    ...required, ...namingPolicy(options),
+  }, { maxAttempts: MAX_SUFFIX_ATTEMPTS });
+}
+/** Naming search lives in Jini/packages/core/src/naming.ts. Numeric suffixes avoid recursive,
+ * untranslatable "Copy of Copy of" titles. The post/page, form and media ports lack findByTitle,
+ * so callers deliberately use one list scan for isTaken at the current small workspace scale;
+ * revisit that lookup choice if those collections grow into thousands. */
+
+/** The injected search after the host binds its suffix and exhaustion policy. */
+export type DuplicateNameSearch = (
+  required: Parameters<typeof deriveDuplicateName>[0],
+  options: Pick<Parameters<typeof deriveDuplicateName>[1], "isTaken">,
+) => ReturnType<typeof deriveDuplicateName>;
+
 function namingPolicy(options: CopyNamingPolicy & {
   isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
 }): NamingPolicy {
@@ -111,32 +135,3 @@ export function deriveAvailableName(required: { base: string }, options: CopyNam
     ...(onExhausted ? { onExhausted: () => onExhausted() } : {}),
   });
 }
-
-/**
- * Derives `content_duplicate`'s default copy name for any resource, applying the trailing-number
- * rule from this file's header to decide what to search from, then delegating the actual search to
- * {@link deriveAvailableName}.
- *
- * The source's own name is never returned: it is definitionally taken (the source row itself still
- * holds it), so the first real candidate a caller sees is always a suffixed one.
- *
- * @param required.sourceName - The row being copied's own title/name, verbatim.
- * @param options.isTaken - Whether a candidate name already exists in this resource — see this file's
- * header for why every current caller answers this with a single `list()` scan rather than a
- * `findByTitle` port method.
- * @param options.withSuffix - REQUIRED host suffix policy, see {@link deriveAvailableName}.
- * @param options.exhaustionMessage - REQUIRED host exhaustion wording, see {@link deriveAvailableName}.
- * @returns A name `isTaken` reports free.
- * @throws {Error} If {@link MAX_SUFFIX_ATTEMPTS} candidates are all taken.
- * @complexity One extra `isTaken` call (the trailing-number check, only when the source name matches
- * {@link TRAILING_NUMBER_PATTERN}) plus {@link deriveAvailableName}'s own O(k).
- */
-export function deriveDuplicateName(required: { sourceName: string }, options: CopyNamingPolicy & {
-  isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
-}): Promise<string> {
-  return findDuplicateName({ ...required, ...namingPolicy(options) }, { maxAttempts: MAX_SUFFIX_ATTEMPTS });
-}
-/** Naming search lives in Jini/packages/core/src/naming.ts. Numeric suffixes avoid recursive,
- * untranslatable "Copy of Copy of" titles. The post/page, form and media ports lack findByTitle,
- * so callers deliberately use one list scan for isTaken at the current small workspace scale;
- * revisit that lookup choice if those collections grow into thousands. */

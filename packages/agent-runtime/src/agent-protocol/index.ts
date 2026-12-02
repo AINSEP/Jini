@@ -2,7 +2,7 @@
  * ACP and pi RPC subprocess protocol adapters, sharing a JSON-line-stream
  * transport from core/. External daemon code imports only from this barrel.
  */
-export { createJsonLineStream } from './core/index.js';
+export { createJsonLineStream } from './core/json-line-stream.js';
 export {
   type AcpMcpServerInput,
   type AcpPermissionDecision,

@@ -48,9 +48,11 @@
  *    depends on the real process having actually exited yet.
  */
 import type { Principal, ToolPolicy, ToolRegistration } from '@jini-ai/core';
+import { isNonArrayRecord, withoutUndefined } from '@jini-ai/core/records';
 import {
   type TerminalService,
-  type TerminalSession as PlatformTerminalSession,
+  type TerminalSessionState,
+  type CreateTerminalOptions,
   type TerminalSseSink,
 } from '@jini-ai/core/contracts/runtime';
 
@@ -71,22 +73,12 @@ export const denyAllTerminalCreatePolicy: ToolPolicy = {
   authorize: () => 'deny',
 };
 
-/** The public, principal-neutral session snapshot this module exposes — deliberately its own shape rather than re-exporting `@jini-ai/platform`'s `TerminalSession` verbatim, since that type carries an OD-shaped per-session grouping key (see `@jini-ai/platform`'s `terminal.ts`) this module replaces entirely with the caller-supplied `resourceRef` (see {@link CreateTerminalSessionOptions}), tracked only in this module's own metadata and never forwarded to `@jini-ai/platform` at all — this package's own identifier-neutrality lint (`__tests__/identifier-lint.test.ts`) forbids that origin field's exact name from appearing anywhere in this package's source. */
-export interface TerminalSessionInfo {
-  readonly id: string;
+/** The shared terminal state plus the caller's resource scope; explicit projection keeps internal fields private. */
+export interface TerminalSessionInfo extends TerminalSessionState {
   readonly resourceRef: string | null;
-  readonly cwd: string;
-  readonly shell: string;
-  readonly cols: number;
-  readonly rows: number;
-  readonly status: 'running' | 'exited';
-  readonly createdAt: number;
-  readonly updatedAt: number;
-  readonly exitCode: number | null;
-  readonly signal: string | null;
 }
 
-function toSessionInfo(session: PlatformTerminalSession, resourceRef: string | null): TerminalSessionInfo {
+function toSessionInfo({ session, resourceRef }: { session: TerminalSessionState; resourceRef: string | null }): TerminalSessionInfo {
   return {
     id: session.id,
     resourceRef,
@@ -102,13 +94,9 @@ function toSessionInfo(session: PlatformTerminalSession, resourceRef: string | n
   };
 }
 
-export interface CreateTerminalSessionOptions {
+export interface CreateTerminalSessionOptions extends Readonly<Pick<CreateTerminalOptions, 'cwd' | 'cols' | 'rows' | 'shell'>> {
   /** Opaque grouping/scoping reference (e.g. what `@jini-ai/http-kit`'s `workspace-root.ts` resolved `cwd` from) — tracked by this module only, never forwarded to `@jini-ai/platform`. */
   readonly resourceRef?: string | null;
-  readonly cwd: string;
-  readonly cols?: number;
-  readonly rows?: number;
-  readonly shell?: string | null;
 }
 
 export interface TerminalSessionListFilter {
@@ -161,13 +149,6 @@ interface SessionMetadata {
   killed: boolean;
 }
 
-type DefinedOnly<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
-
-/** Drop undefined-valued keys so an omitted option never overrides the engine's own default. */
-function definedOnly<T extends object>(value: T): DefinedOnly<T> {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as DefinedOnly<T>;
-}
-
 /**
  * Serializes calls made for the same `id` through a per-id promise chain
  * (matching this codebase's `oauth-tokens.ts` `withLock` precedent), so a
@@ -204,7 +185,7 @@ function createTerminalSessionReader(state: ReturnType<typeof createTerminalSess
   function checkOwnership(
     principal: Principal,
     id: string,
-  ): { session: PlatformTerminalSession; meta: SessionMetadata } | null {
+  ): { session: TerminalSessionState; meta: SessionMetadata } | null {
     const session = terminalService.get(id);
     if (!session) {
       metadata.delete(id);
@@ -222,7 +203,7 @@ function createTerminalSessionReader(state: ReturnType<typeof createTerminalSess
 
   function get({ principal, id }: { readonly principal: Principal; readonly id: string }): TerminalSessionAccessResult {
     const found = checkOwnership(principal, id);
-    return found ? { status: 'ok', session: toSessionInfo(found.session, found.meta.resourceRef) } : { status: 'not-found' };
+    return found ? { status: 'ok', session: toSessionInfo({ session: found.session, resourceRef: found.meta.resourceRef }) } : { status: 'not-found' };
   }
 
   function list({ principal }: { readonly principal: Principal }, { filter = {} }: { readonly filter?: TerminalSessionListFilter } = {}): readonly TerminalSessionInfo[] {
@@ -231,7 +212,7 @@ function createTerminalSessionReader(state: ReturnType<typeof createTerminalSess
       const meta = metadata.get(session.id);
       const visible = meta !== undefined && meta.principalId === principal.id
         && (filter.resourceRef === undefined || meta.resourceRef === filter.resourceRef);
-      if (visible) result.push(toSessionInfo(session, meta.resourceRef));
+      if (visible) result.push(toSessionInfo({ session, resourceRef: meta.resourceRef }));
     }
     return result;
   }
@@ -239,7 +220,7 @@ function createTerminalSessionReader(state: ReturnType<typeof createTerminalSess
   /** Snapshots the current session (or null if it has meanwhile vanished) for an action result — shared by `write`/`resize`/`kill`. */
   function currentSnapshot(id: string, resourceRef: string | null): TerminalSessionInfo | null {
     const session = terminalService.get(id);
-    return session ? toSessionInfo(session, resourceRef) : null;
+    return session ? toSessionInfo({ session, resourceRef }) : null;
   }
   return { checkOwnership, get, list, currentSnapshot };
 }
@@ -323,11 +304,11 @@ export function createTerminalSessionManager({ terminalService }: CreateTerminal
   async function create({ principal, options: createOptions }: { readonly principal: Principal; readonly options: CreateTerminalSessionOptions }): Promise<TerminalSessionInfo> {
     const session = await terminalService.create({
       cwd: createOptions.cwd,
-      ...definedOnly({ cols: createOptions.cols, rows: createOptions.rows, shell: createOptions.shell }),
+      ...withoutUndefined({ source: { cols: createOptions.cols, rows: createOptions.rows, shell: createOptions.shell } }),
     });
     const resourceRef = createOptions.resourceRef ?? null;
     metadata.set(session.id, { principalId: principal.id, resourceRef, killed: false });
-    return toSessionInfo(session, resourceRef);
+    return toSessionInfo({ session, resourceRef });
   }
 
   return { create, get, list, write, resize, kill, attach, detach, shutdownActive };
@@ -345,10 +326,6 @@ export interface TerminalToolRegistrations {
   readonly create: ToolRegistration;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
  * Builds the `{descriptor, handler, policy}` triple a host registers
  * against `@jini-ai/core`'s `ToolRegistry` so `terminal.create` becomes
@@ -362,7 +339,7 @@ export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTermina
 ): TerminalToolRegistrations {
   const { manager } = requiredArgs;
   const { policy = denyAllTerminalCreatePolicy, requiresConfirmation, timeoutMs } = optionalArgs;
-  const descriptorExtras = definedOnly({ requiresConfirmation, timeoutMs });
+  const descriptorExtras = withoutUndefined({ source: { requiresConfirmation, timeoutMs } });
 
   return {
     create: {
@@ -374,7 +351,8 @@ export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTermina
       },
       policy,
       handler: async (ctx) => {
-        const record = isRecord(ctx.input) ? ctx.input : {};
+        const input = { value: ctx.input };
+        const record = isNonArrayRecord(input) ? input.value : {};
         const cwd = record.cwd;
         if (typeof cwd !== 'string' || cwd.length === 0) {
           throw new Error('terminal.create: input.cwd must be a non-empty string');
@@ -386,7 +364,7 @@ export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTermina
         return manager.create({ principal: ctx.principal, options: {
           resourceRef,
           cwd,
-          ...definedOnly({ cols, rows }),
+          ...withoutUndefined({ source: { cols, rows } }),
           shell,
         } });
       },

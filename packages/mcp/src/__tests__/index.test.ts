@@ -16,6 +16,7 @@ describe('@jini-ai/mcp public barrel', () => {
       // client
       'createMcpIdleExitController', 'extractRelativeRefs', 'isTextualMime',
       // agent-install
+      'verifyJsonAgentInstall', 'installOwnedJsonAgent', 'CHROME_DEVTOOLS_MCP_PRESET',
       'AGENT_SLUGS', 'isAgentSlug', 'planAgentInstall', 'applyJsonInstall', 'removeJsonInstall',
       // server: tool-hosting mechanism + kernel-run tool defs
       'createMcpToolServer', 'okResult', 'errorResult', 'requireString', 'toolsToList',
@@ -26,7 +27,9 @@ describe('@jini-ai/mcp public barrel', () => {
       'resourcesToList', 'buildResourceIndex', 'handleResourceRead', 'KERNEL_RESOURCES',
       'activeContextResource',
       // server: gap 3's MCP-callback delegated-tool-execution def
-      'createExecuteDelegatedToolTool',
+      'createExecuteDelegatedToolTool', 'createExecuteReadonlyDelegatedToolTool',
+      'startMcpHttpToolServer', 'createMcpHttpToolServerRuntime', 'MCP_HTTP_SESSION_MODE_SUPPORTED',
+      'assembleRunToolHost', 'createSiteGuideResource', 'daemonCallOptions', 'COMPONENT_CATALOG_TOOLS',
     ] as const;
     for (const n of names) {
       expect(mcp[n as keyof typeof mcp], `missing export: ${n}`).toBeDefined();

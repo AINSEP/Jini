@@ -187,3 +187,5 @@ export { projectAgentPluginSearchPage, type AgentPluginDiscoveryMatch, type Agen
 export { agentVisiblePluginCandidate } from './search-projection.js';
 export { createVersionedPluginActivationReader, type PluginActivationReaderPorts } from './activation-reader.js';
 export { planAgentPluginToolGrant, type AgentPluginToolGrant, type AgentPluginDeclaredTools } from './enable-grants.js';
+export * from './plugin-stdio.js';
+export * from './service-contribution.js';

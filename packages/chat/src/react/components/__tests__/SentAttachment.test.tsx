@@ -7,7 +7,8 @@ import {
 } from '../../hooks/attachment-preview-cache.js';
 import { MessageRow } from '../MessageRow.js';
 import { SentAttachmentButton } from '../SentAttachment.js';
-import { sentAttachmentThumbnailSource, type ObjectUrlPort } from '../SentAttachment.hooks.js';
+import { sentAttachmentThumbnailSource } from '../SentAttachment.hooks.js';
+import type { ObjectUrlPort } from '../attachment-object-url.hooks.js';
 
 function fakeObjectUrls(): ObjectUrlPort & { created: File[]; revoked: string[] } {
   const created: File[] = [];

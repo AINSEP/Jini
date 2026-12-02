@@ -91,7 +91,3 @@ export function FormEditorFieldsBody({ useFormFieldsBodyViewHook = useFormFields
     </>
   );
 }
-
-/** The page-header title/description text — split out because `FormEditor`'s isNew-dependent copy
- * (two ternaries, one with a `||` fallback) is otherwise indistinguishable, in the complexity
- * count, from the branches that actually decide what's on screen. */

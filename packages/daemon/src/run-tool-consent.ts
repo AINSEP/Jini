@@ -71,6 +71,6 @@ async function consentAttempt({ ports, preview, stale, keys }: {
   return saved ? { status: 'allowed' } : { status: 'stale' };
 }
 
-function alternativeResult({ choice, alternatives = [] }: { choice: string; alternatives?: readonly string[] }): RunToolConsentResult {
+function alternativeResult({ choice, alternatives }: { choice: string; alternatives: readonly string[] }): RunToolConsentResult {
   return alternatives.includes(choice) ? { status: 'alternative', agentId: choice } : { status: 'cancelled' };
 }

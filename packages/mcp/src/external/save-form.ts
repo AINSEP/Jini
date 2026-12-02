@@ -1,3 +1,4 @@
+import { joinArgs } from "./args.js";
 import type { SecretCardField, SecretCardForm } from "@jini-ai/core/contracts/cards";
 import type { ExternalMcpServerView as CanonicalExternalMcpServerView } from "@jini-ai/core/contracts/hosted-mcp";
 import { toolMetadata as externalMcpToolMetadata } from "@jini-ai/core/tool-metadata/external-mcp";
@@ -6,7 +7,7 @@ import { toolMetadata as externalMcpToolMetadata } from "@jini-ai/core/tool-meta
 type ExternalMcpServerView = CanonicalExternalMcpServerView<unknown>;
 /** The secret marker comes from the same external MCP tool metadata the host's secret-form gate
  *  projects its protected ids from, so the gate and this form can never disagree. */
-const SECRET_FORM_CARD_DEFINITIONS = { external_mcp_save: externalMcpToolMetadata.external_mcp_save.mcpUi } as const;
+const SAVE_SECRET_FIELD = externalMcpToolMetadata.external_mcp_save.mcpUi.secretField;
 
 /**
  * @file The confirmation form `external_mcp_save` renders — see `tool-registrations.ts`'s handler
@@ -68,6 +69,11 @@ export interface ExternalMcpSaveInput {
   oauthDeviceAuthorizationEndpoint?: string | undefined;
 }
 
+/** Nullish values inherit stored state; deliberate empty strings and false stay intact. */
+function prefillValue<T>({ input, fallback }: { input: T | undefined; fallback: T }): T {
+  return input ?? fallback;
+}
+
 /**
  * Merges the agent's own input over an existing row's current (non-secret) values, so an UPDATE's
  * form shows the human accurate current state for anything the agent did not explicitly restate,
@@ -79,24 +85,24 @@ export function mergeExternalMcpSavePrefill(
   { input, existing }: { input: ExternalMcpSaveInput; existing: ExternalMcpServerView | undefined }, _optional = {},
 ): ExternalMcpSaveInput {
   if (!existing) return input;
-  const prefill: ExternalMcpSaveInput = {
+  return {
     id: input.id,
-    label: existing.label,
-    enabled: existing.enabled,
+    label: prefillValue({ input: input.label, fallback: existing.label }),
+    enabled: prefillValue({ input: input.enabled, fallback: existing.enabled }),
     transport: input.transport,
-    command: existing.command,
+    command: prefillValue({ input: input.command, fallback: existing.command }),
     // Quoted the way `parseArgs` reads them, so an unchanged card saves the same arguments.
-    args: existing.args.map((arg) => (arg === "" || /\s/.test(arg) ? `"${arg}"` : arg)).join(" "),
-    url: existing.url ?? undefined,
-    allowedToolNames: existing.allowedToolNames.join(", "),
-    writeAllowedToolNames: existing.writeAllowedToolNames.join(", "),
-    authMode: existing.authMode,
-    accessTokenEnvName: existing.accessTokenEnvName ?? undefined,
-    oauthProviderId: existing.oauth.providerId ?? undefined,
-    oauthGrant: existing.oauth.grant ?? undefined,
-    oauthClientId: existing.oauth.clientId ?? undefined,
-    oauthScopes: existing.oauth.scopes.join(" "),
-    oauthTokenEnvName: existing.oauth.tokenEnvName ?? undefined,
+    args: prefillValue({ input: input.args, fallback: joinArgs({ args: existing.args }) }),
+    url: prefillValue({ input: input.url, fallback: existing.url ?? undefined }),
+    allowedToolNames: prefillValue({ input: input.allowedToolNames, fallback: existing.allowedToolNames.join(", ") }),
+    writeAllowedToolNames: prefillValue({ input: input.writeAllowedToolNames, fallback: existing.writeAllowedToolNames.join(", ") }),
+    authMode: prefillValue({ input: input.authMode, fallback: existing.authMode }),
+    accessTokenEnvName: prefillValue({ input: input.accessTokenEnvName, fallback: existing.accessTokenEnvName ?? undefined }),
+    oauthProviderId: prefillValue({ input: input.oauthProviderId, fallback: existing.oauth.providerId ?? undefined }),
+    oauthGrant: prefillValue({ input: input.oauthGrant, fallback: existing.oauth.grant ?? undefined }),
+    oauthClientId: prefillValue({ input: input.oauthClientId, fallback: existing.oauth.clientId ?? undefined }),
+    oauthScopes: prefillValue({ input: input.oauthScopes, fallback: existing.oauth.scopes.join(" ") }),
+    oauthTokenEnvName: prefillValue({ input: input.oauthTokenEnvName, fallback: existing.oauth.tokenEnvName ?? undefined }),
     // NOT merged from `existing` — `ExternalMcpOAuthView` carries no field for a connection's own
     // typed endpoints (only `providerId`, for a registered one). There is nothing stored to merge
     // from; see the host admin UI's `use-external-mcp.hooks.ts` header for the identical, already-disclosed
@@ -105,10 +111,6 @@ export function mergeExternalMcpSavePrefill(
     oauthTokenEndpoint: input.oauthTokenEndpoint,
     oauthDeviceAuthorizationEndpoint: input.oauthDeviceAuthorizationEndpoint,
   };
-  return Object.keys(prefill).reduce((merged, field) => {
-    const key = field as keyof ExternalMcpSaveInput;
-    return { ...merged, [key]: input[key] ?? merged[key] };
-  }, prefill);
 }
 
 /** `{ value }` when `value` is present, an empty object otherwise — the shared shape every optional
@@ -130,7 +132,7 @@ function buildStdioTransportFields(input: ExternalMcpSaveInput): SecretCardField
  */
 function buildStaticTokenFields({ input, isUpdate, isStdio }: { input: ExternalMcpSaveInput; isUpdate: boolean; isStdio: boolean }, _optional = {}): SecretCardField[] {
   return [
-    { kind: "string", name: "accessToken", label: "Access token", ...SECRET_FORM_CARD_DEFINITIONS.external_mcp_save.secretField, allowBlank: true, hint: isUpdate ? "Leave blank to keep the stored token." : "Enter the API key or bearer token for this server." },
+    { kind: "string", name: "accessToken", label: "Access token", ...SAVE_SECRET_FIELD, allowBlank: true, hint: isUpdate ? "Leave blank to keep the stored token." : "Enter the API key or bearer token for this server." },
     ...(isStdio ? [{ kind: "string" as const, name: "accessTokenEnvName", label: "Access token environment variable", ...fieldValue({ value: input.accessTokenEnvName }), hint: "The environment variable name the local command reads, e.g. API_TOKEN." }] : []),
   ];
 }
@@ -142,7 +144,7 @@ function buildEnvField({ isUpdate }: { isUpdate: boolean }, _optional = {}): Sec
     label: "Environment variables",
     multiline: true,
     rows: 3,
-    ...SECRET_FORM_CARD_DEFINITIONS.external_mcp_save.secretField, allowBlank: true,
+    ...SAVE_SECRET_FIELD, allowBlank: true,
     placeholder: "KEY=VALUE, one per line",
     ...(isUpdate ? { hint: "Leave blank to keep the stored values." } : {}),
   };
@@ -192,19 +194,9 @@ function buildOAuthCoreFields({ input, isUpdate, isStdio }: { input: ExternalMcp
       ...fieldValue({ value: input.oauthClientId }),
       ...(isStdio ? {} : { placeholder: "leave blank to register with this server automatically" }),
     },
-    { kind: "string", name: "oauthClientSecret", label: "Client secret", ...SECRET_FORM_CARD_DEFINITIONS.external_mcp_save.secretField, allowBlank: true, hint: isUpdate ? "Leave blank to keep the stored secret." : "Leave blank if this provider needs none (a public/PKCE client)." },
+    { kind: "string", name: "oauthClientSecret", label: "Client secret", ...SAVE_SECRET_FIELD, allowBlank: true, hint: isUpdate ? "Leave blank to keep the stored secret." : "Leave blank if this provider needs none (a public/PKCE client)." },
     { kind: "string", name: "oauthScopes", label: "Scopes", ...fieldValue({ value: input.oauthScopes }), placeholder: "space- or comma-separated" },
   ];
-}
-
-function buildOAuthTokenEnvField(input: ExternalMcpSaveInput): SecretCardField {
-  return {
-    kind: "string",
-    name: "oauthTokenEnvName",
-    label: "Access token environment variable",
-    required: true,
-    ...fieldValue({ value: input.oauthTokenEnvName }),
-  };
 }
 
 /** What an endpoint field means on a row that self-configures: a manual override for the case where
@@ -238,7 +230,10 @@ function buildOAuthEndpointFields({ input, isStdio }: { input: ExternalMcpSaveIn
 }
 
 function buildOAuthFields({ input, isUpdate, isStdio }: { input: ExternalMcpSaveInput; isUpdate: boolean; isStdio: boolean }, _optional = {}): SecretCardField[] {
-  return [...buildOAuthCoreFields({ input, isUpdate, isStdio }), ...(isStdio ? [buildOAuthTokenEnvField(input)] : []), ...buildOAuthEndpointFields({ input, isStdio })];
+  return [...buildOAuthCoreFields({ input, isUpdate, isStdio }), ...(isStdio ? [{
+    kind: "string" as const, name: "oauthTokenEnvName", label: "Access token environment variable",
+    required: true, ...fieldValue({ value: input.oauthTokenEnvName }),
+  }] : []), ...buildOAuthEndpointFields({ input, isStdio })];
 }
 
 /**

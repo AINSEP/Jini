@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { DEVICE_PREVIEW_ICONS } from "../device-preview-icons.js";
+import { DevicePreviewIcon } from "../device-preview-icons.js";
 
 describe("device preview icon association", () => {
   // F1.3/F1.5: swapping tablet/mobile must fail. This verifies emitted vector geometry,
@@ -11,8 +11,7 @@ describe("device preview icon association", () => {
     ["tablet", "4", "3", "16", "18", "2", "M11 18h2"],
     ["mobile", "7", "2", "10", "20", "2", "M11 18h2"],
   ] as const)("emits the %s glyph with decorative, unfocusable SVG attributes", (device, x, y, width, height, rx, path) => {
-    const Icon = DEVICE_PREVIEW_ICONS[device];
-    const { container } = render(<Icon />);
+    const { container } = render(<DevicePreviewIcon device={device} />);
     const svg = container.querySelector("svg")!;
     expect(svg).toHaveAttribute("aria-hidden", "true");
     expect(svg).toHaveAttribute("focusable", "false");

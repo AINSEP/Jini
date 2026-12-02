@@ -24,10 +24,9 @@ import {
   MCP_UI_ACTION_PLAN_META_KEY,
   MCP_UI_EXPIRES_AT_META_KEY,
   MCP_UI_MIME_TYPE,
-  MCP_UI_PREFERRED_FRAME_SIZE_META_KEY,
 } from '@jini-ai/protocol/mcp-ui';
 import { fakeClock } from '../../hooks/__tests__/fake-surface-expiry-clock.js';
-import { clearExtEventRenderers, extEventSlot, getExtEventRenderer } from '../../ext-event-renderer-registry.js';
+import { clearExtEventRenderers, extEventSlot, getExtEventRenderer, registerExtEventRenderer } from '../../ext-event-renderer-registry.js';
 import type { ChatMessage } from '../../../core/index.js';
 import { MessageRow } from '../MessageRow.js';
 
@@ -53,8 +52,25 @@ afterEach(() => {
 });
 
 describe('McpUiSurfaceCard', () => {
+  it('closes a receipt-owned card as Answered before readable answer text arrives', () => {
+    const events = [resourceEvent('ui://question/receipt-only', '<form>Choose</form>')];
+    const call = { id: 'receipt-only', name: 'assistant_ask_choice', input: { title: 'Next step' } };
+    const { container, getByRole, rerender } = renderWithChatSurfaces(
+      <McpUiSurfaceCard {...BASE_PROPS} runStreaming events={events} call={call} answerRecorded />,
+    );
+    expect(getByRole('status').textContent).toBe('Next step: Answered');
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('.jini-message-user')).toBeNull();
+    rerender(<McpUiSurfaceCard {...BASE_PROPS} runStreaming events={events} call={call} answerRecorded answerText="Preview" />);
+    expect(getByRole('status').textContent).toBe('Next step: Preview');
+    expect(container.querySelector('.jini-message-user')).toBeNull();
+  });
+
   it('keeps the privacy-policy question and chosen label together live and on transcript replay', () => {
-    registerMcpUiSurfaceRenderer({ sandboxProxyUrl: SANDBOX_URL });
+    registerExtEventRenderer({
+      name: MCP_UI_EXT_EVENT_NAME,
+      renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={SANDBOX_URL} />,
+    }, { slotKey: mcpUiSurfaceSlotKey });
     const question = { title: 'Replace or update the privacy policy?', options: [
       { value: 'replace', label: 'Replace' }, { value: 'update', label: 'Update' },
     ] };
@@ -277,6 +293,30 @@ describe('McpUiSurfaceCard', () => {
     expect(container.querySelectorAll('[data-mcpui-host]')).toHaveLength(1);
   });
 
+  it('starts a new iframe session for equal-length HTML updates and URI changes', async () => {
+    const first = resourceEvent('ui://a/1', '<p>one</p>');
+    const update = resourceEvent('ui://a/1', '<p>two</p>');
+    const replacement = resourceEvent('ui://b/2', '<p>two</p>');
+    const view = renderWithChatSurfaces(<McpUiSurfaceCard {...BASE_PROPS} events={[first]} />, {
+      surfaces: hostChatSurfaces(),
+    });
+    await waitFor(() => expect(view.container.querySelector('iframe')).not.toBeNull());
+    const initialFrame = view.container.querySelector('iframe');
+    view.rerender(<McpUiSurfaceCard {...BASE_PROPS} events={[first, update]} />);
+    const updatedFrame = await waitFor(() => {
+      const frame = view.container.querySelector('iframe');
+      expect(frame).not.toBeNull();
+      expect(frame).not.toBe(initialFrame);
+      return frame;
+    });
+    view.rerender(<McpUiSurfaceCard {...BASE_PROPS} events={[replacement]} />);
+    await waitFor(() => {
+      const frame = view.container.querySelector('iframe');
+      expect(frame).not.toBeNull();
+      expect(frame).not.toBe(updatedFrame);
+    });
+  });
+
   it('renders distinct URIs as separate views, in first-appearance order', async () => {
     const { container } = renderWithChatSurfaces(
       <McpUiSurfaceCard
@@ -294,8 +334,8 @@ describe('McpUiSurfaceCard', () => {
       <McpUiSurfaceCard
         {...BASE_PROPS}
         events={[
-          resourceEvent('ui://a/1', '<p>a</p>', { [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['400px', '480px'] }),
-          resourceEvent('ui://b/2', '<p>b</p>', { [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['auto', 'auto'] }),
+          resourceEvent('ui://a/1', '<p>a</p>', { 'mcpui.dev/ui-preferred-frame-size': ['400px', '480px'] }),
+          resourceEvent('ui://b/2', '<p>b</p>', { 'mcpui.dev/ui-preferred-frame-size': ['auto', 'auto'] }),
           resourceEvent('ui://c/3', '<p>c</p>'),
         ]}
       />, { surfaces: hostChatSurfaces() }

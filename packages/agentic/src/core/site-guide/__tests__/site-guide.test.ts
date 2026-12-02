@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSiteGuide, SiteGuideInputError } from '../site-guide.js';
-import type { GuideContributionResult, GuideTopic, SiteGuidePorts } from '../types.js';
+import type { GuideTopic } from '@jini-ai/core/contracts/site/agentic-core';
+import type { GuideContributionResult, SiteGuidePorts } from '../types.js';
 
 const caller = { principalId: 'editor' };
 const form: GuideTopic = {

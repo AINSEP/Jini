@@ -154,17 +154,8 @@ export interface ChatHistoryMaintenance {
   sweepExpired(required: { readonly now: number }, optional?: { readonly limit?: number }): Promise<number>;
 }
 
-/** Bind one immutable owner scope; no per-call escape to an unscoped store. */
-export type ChatStoreFactory = (required: { readonly scope: ChatOwnerScope }, optional?: Record<string, never>) => ChatStore;
-
 export type ChatStoreErrorCode =
   | 'invalid-input'
   | 'invalid-cursor'
   | 'conflict'
   | 'unavailable';
-
-/** Runtime error class in src/store/errors.ts; preserve the original error as cause. */
-export interface ChatStoreError extends Error {
-  readonly name: 'ChatStoreError';
-  readonly code: ChatStoreErrorCode;
-}

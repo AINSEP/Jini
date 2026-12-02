@@ -31,3 +31,16 @@ entry. A host can translate legacy metadata without changing the generic parser.
 translated field still passes through the bounded metadata validators. A malformed
 non-object declared extension excludes that server before the reader runs. With no
 reader, transport-entry metadata remains ignored.
+
+## Host tool catalog bindings
+
+| Public entry | Runtime | Exports and host input |
+| --- | --- | --- |
+| `@jini-ai/agent-plugins/site/tool-catalog` | universal | `createAgentPluginGuidanceCatalog({ permission, description }, optional)` owns the guidance input schema; `agentPluginGuidanceRisk` declares its read-only effect. `createAgentPluginsInstallCatalog({ permission, sourceSchema, installDescription, updateDescription, bundledIdDescription, customizeTool }, optional)` owns the exclusive ZIP/folder/bundled install schema and pinned-digest update schema. |
+| `@jini-ai/agent-plugins/connect/host-deps` | universal | `AgentPluginConnectHostDeps<Connection>` describes a host's layout, optional activation/installed reads, MCP context and opaque declared API-connection record. Bind the implementation with the existing `createAgentPluginConnectDeps` factory. |
+
+The catalog entry also exports `AGENT_PLUGINS_INSTALL_TOOL_ID` and
+`AGENT_PLUGINS_UPDATE_TOOL_ID`; their existing exports from `site/install-tool` remain available.
+Catalog factories take two objects and import no runtime adapters or optional peers. Hosts retain
+product descriptions, permission names, callback paths, legacy manifest policy and concrete effects.
+The schema's source reader remains the host's injected `PluginInstallSourcePort`.

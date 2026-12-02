@@ -10,14 +10,8 @@ const SEED_OWNER_PASSWORD = "seed-owner-pw";
 
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";
 import { login } from "../auth-service.js";
-import type { AuthServiceDeps } from "../auth-service.js";
-import {
-  attachPolicy,
-  assignRole,
-  createPolicy,
-  createRole,
-  createUser,
-} from "../grant-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import { attachPolicy, assignRole, createPolicy, createRole, createUser } from "../grant-service.js";
 import {
   deletePolicy,
   deleteRole,
@@ -30,7 +24,7 @@ import {
   writePolicyPermission,
   removePolicyPermission,
 } from "../admin-crud-service.js";
-import type { IdentityRepos } from "../../core/ports.js";
+import type { IdentityRepos, PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
 import {
   InMemoryPolicyPermissionRepo,
   InMemoryPolicyRepo,
@@ -52,8 +46,7 @@ import {
   IdentityValidationError,
   OwnerRequiredError,
   PermissionUnknownError,
-  type PrincipalRecord,
-} from "../../core/types.js";
+} from "../../core/errors.js";
 
 /**
  * @file Admin CRUD amendment —..32,..17.
@@ -88,7 +81,8 @@ async function buildSeededDeps(): Promise<{
     principalPolicies: new InMemoryPrincipalPolicyRepo({}),
   } });
   const deps: AuthServiceDeps = { repos, hasher: HASHER, clock: fixedClock, idGen: counterIdGen(), tokens: new NodeSessionTokens({}) };
-  const { ownerPrincipalId, systemPrincipalId } = await seedIdentity({ deps, input: { workspaceId: WORKSPACE, ownerPassword: SEED_OWNER_PASSWORD, ownerUsername: "admin" } });
+  const { ownerPrincipalId } = await seedIdentity({ deps, input: { workspaceId: WORKSPACE, ownerPassword: SEED_OWNER_PASSWORD, ownerUsername: "admin" } });
+  const systemPrincipalId = (await repos.principals.list({ workspaceId: WORKSPACE })).find(p => p.kind === "system" && p.id !== "user-local")!.id;
   return { deps, repos, ownerPrincipalId, systemPrincipalId };
 }
 

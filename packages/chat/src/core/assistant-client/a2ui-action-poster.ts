@@ -52,8 +52,6 @@ function reasonForStatus(status: number): string {
 }
 
 export interface CreateA2uiActionPosterOptions {
-  /** Host path appended to baseUrl. The factory requires it explicitly. */
-  readonly path?: string;
   /** Abandon a call after this many ms. Defaults to 30s, matching `createMcpUiToolCaller`'s own default. */
   readonly timeoutMs?: number;
   /** Extra headers per request. `content-type` is always set and cannot be overridden. */
@@ -93,7 +91,7 @@ function surfaceIdOf(message: unknown): string | undefined {
  */
 export function createA2uiActionPoster(
   { baseUrl, path, fetch, reportFailure }: A2uiActionPosterInput,
-  options: Omit<CreateA2uiActionPosterOptions, "path"> = {},
+  options: CreateA2uiActionPosterOptions = {},
 ): (runId: string | undefined, message: unknown) => Promise<A2uiActionDeliveryOutcome> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const endpoint = `${baseUrl.replace(/\/$/u, "")}${path}`;

@@ -2,9 +2,10 @@
  * @file The members session and magic-link SQL repositories, split out of `repo.ts` (same kernel,
  * same host-owned {@link MemberTables}); see that file's header for the query and locking rules.
  */
+import { requireConsumableChallenge } from "./repo-challenge.js";
 import type { Kysely } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import { MagicLinkTokenRejectedError, MemberAuthError } from "./types.js";
+import { MemberAuthError } from "./types.js";
 import type { MagicLinkTokenRepoPort, MemberSessionRepoPort } from "./ports.js";
 import {
   toMagicLinkTokenRecord,
@@ -185,15 +186,8 @@ export class SqlMagicLinkTokenRepo implements MagicLinkTokenRepoPort {
           .limit(1)
           .executeTakeFirst()
       );
-      if (!existing) {
-        throw new MagicLinkTokenRejectedError({ id: required.id, reason: "not_found" });
-      }
-      if (existing.expires_at <= required.consumedAt) {
-        throw new MagicLinkTokenRejectedError({ id: required.id, reason: "expired" });
-      }
-      if (existing.consumed_at) {
-        throw new MagicLinkTokenRejectedError({ id: required.id, reason: "already_consumed" });
-      }
+      requireConsumableChallenge({ id: required.id, nowIso: required.consumedAt,
+        challenge: existing && { expiresAt: existing.expires_at, consumedAt: existing.consumed_at } });
       await this.kernel.run((db) =>
         on<MemberMagicTokensTable>(db)
           .updateTable(this.tables.memberMagicTokens)

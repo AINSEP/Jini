@@ -158,7 +158,14 @@ it("submits the advanced server folder as a preview and surfaces a refusal witho
   }
   const user = userEvent.setup();
   render(<Panel />);
-  await user.click(screen.getByText("Advanced: install from a path on this server"));
+  const disclosure = screen.getByText("Advanced: install from a path on this server");
+  const details = disclosure.closest("details")!;
+  expect(details.open).toBe(false);
+  expect(details.className).toBe("jini-install-tab-advanced");
+  expect(disclosure).toHaveAttribute("data-agent-element", "plugins-install-advanced");
+  await user.click(disclosure);
+  expect(details.open).toBe(true);
+  expect(screen.getByRole("textbox", { name: "Folder on this server" })).toHaveAttribute("id", "plugins-install-folder");
   expect(screen.getByText("The full path of a plugin folder on the computer running Atlas.")).toBeVisible();
   await user.type(screen.getByRole("textbox", { name: "Folder on this server" }), " /srv/packages/sample {Enter}");
   expect(await screen.findByRole("alert")).toHaveTextContent("Local folder installs are disabled on this server.");

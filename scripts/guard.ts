@@ -119,7 +119,7 @@ async function main() {
     checkRuntimeCycles({ repoRoot: REPO_ROOT }),
     // R15: daemon/server name no vendor CLI; shrink-only debt until K02-K05 move the vendor code. Pinned in scripts/__tests__/check-vendor-neutral.test.ts.
     checkVendorNeutral({ repoRoot: REPO_ROOT }),
-    // R14: reviewed caller lists for `approveCause` and `tracker: 'skip'` (see the check's module doc).
+    // R14: reviewed callers of `tracker: 'skip'` (see the check's module doc).
     // Proven on known-bad files in scripts/__tests__/check-error-disclosure-callers.test.ts, not in runGuardSelfTest.
     checkErrorDisclosureCallers(),
     // TODO: vocabulary-firewall check (foundry/automation/** must not import engine domain types) —

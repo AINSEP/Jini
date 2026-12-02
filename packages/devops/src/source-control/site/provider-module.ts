@@ -1,5 +1,7 @@
+import type * as CredentialContracts from "@jini-ai/core/contracts/credentials";
 import type { HttpRequest, HttpResponse, RequestRedirect } from "@jini-ai/core/primitives";
-import type { BackupRepositoryState } from "../contracts.js";
+import type { BackupRepositoryState, CommitFile, SourceControlCommitResult, SourceControlHostFacts, RepositoryTargetValidator, DescribedTransportError as TransportError } from "../contracts.js";
+export type { CommitFile, SourceControlCommitResult, SourceControlHostFacts, RepositoryTarget, RepositoryTargetValidator } from "../contracts.js";
 
 /**
  * @file The contract a git-host provider MODULE (shipped inside an Agent Plugin) is written against.
@@ -18,29 +20,6 @@ import type { BackupRepositoryState } from "../contracts.js";
  * and refused; `diverged` means the branch moved and nothing was overwritten.
  */
 
-/** One file of a site export, relative to the selected folder. The provider prefixes it once. */
-export interface CommitFile {
-  readonly path: string;
-  readonly data: string | Buffer;
-}
-
-/** One commit of a full site export: the result of {@link SourceControlProvider.commitSite}. */
-export type SourceControlCommitResult =
-  | {
-      ok: true;
-      branch: string;
-      branchCreated: boolean;
-      commitSha: string;
-      commitUrl: string;
-      filesChanged: number;
-      filesDeleted: number;
-      /** Paths a previous export owned that this one dropped but that were NOT deleted, because their
-       *  live content no longer matches what was written (or was never recorded). Optional so a test
-       *  double may omit it. */
-      divergedPaths?: readonly string[];
-    }
-  | { ok: false; code: "repository-not-found" | "no-changes" | "diverged" | "network-unreachable" | "provider-error"; message: string };
-
 export interface CommitSiteInput {
   readonly folder?: string;
   readonly previousManagedManifestPath?: string;
@@ -54,40 +33,23 @@ export interface CommitSiteInput {
 }
 
 /** A failure of a credentialed call. `logDetail` is for the server log only, never the model. */
-export type ProviderCallFailure =
-  | { ok: false; code: "provider-error"; message: string }
-  | { ok: false; code: "network-unreachable"; message: string; logDetail: string };
+export type ProviderCallFailure = CredentialContracts.SourceControlProviderCallFailure;
 
 /** Where a custom-credential call goes: the credential's own API base URL plus the ready-made
  *  `Authorization` header core built from the saved connection. */
-export interface CredentialedRepositoryTarget {
-  readonly baseUrl: string;
-  readonly authorization: string;
-  readonly owner: string;
-  readonly repo: string;
-}
+export type CredentialedRepositoryTarget = CredentialContracts.SourceControlCredentialedTarget;
 
-export interface WriteFile {
-  readonly path: string;
-  readonly content: string;
-}
+export type WriteFile = CredentialContracts.SourceControlWriteFile;
 
-export interface FileWriteState {
-  readonly path: string;
-  readonly exists: boolean;
-}
+export type FileWriteState = CredentialContracts.SourceControlFileWriteState;
 
 /** The read-only reconnaissance a confirmed write builds on, so the commit lands on exactly the tree
  *  the human was shown. */
-export interface FileWritePlan {
-  readonly parentCommitSha: string;
-  readonly baseTreeSha: string;
-  readonly fileStates: readonly FileWriteState[];
-}
+export type FileWritePlan = CredentialContracts.SourceControlFileWritePlan;
 
-export type FileWritePlanResult = { ok: true; plan: FileWritePlan } | { ok: false; code: "branch-not-found"; message: string } | ProviderCallFailure;
+export type FileWritePlanResult = CredentialContracts.SourceControlFileWritePlanResult;
 
-export type CommitFilesResult = { ok: true; commitSha: string; commitUrl: string } | { ok: false; code: "diverged"; message: string } | ProviderCallFailure;
+export type CommitFilesResult = CredentialContracts.SourceControlCommitFilesResult;
 
 export type InspectBackupRepositoryFailureCode = "repo-not-found" | "repo-not-private" | "no-push-permission" | "repo-empty" | "branch-not-found" | "folder-is-file";
 
@@ -124,28 +86,6 @@ export interface CommitBackupTreeInput extends CredentialedRepositoryTarget {
   readonly entries: readonly BackupTreeEntry[];
 }
 
-/** The host facts a plugin DECLARES in `jini-source-control.json` (`provider-registry.ts`), carried
- *  on every built provider so core copy and checks can name the host without hard-coding one. */
-export interface SourceControlHostFacts {
-  /** The `source_control_credential_sets.provider_id` this host serves. */
-  readonly id: string;
-  /** The host's display name ("GitHub"). */
-  readonly label: string;
-  /** The API origin a saved custom credential for this host points at (used to pick one when the
-   *  caller named none). */
-  readonly apiOrigin: string;
-  /** The largest single file the host accepts in a push, when it has such a limit. */
-  readonly maxFileBytes?: number;
-  /** Repository folders the host gives a meaning of its own (GitHub runs whatever is under
-   *  `.github/workflows`), so a site backup is never written into or under one. Compared
-   *  case-insensitively. */
-  readonly reservedPaths?: readonly string[];
-  /** Repository folders whose files the host RUNS automatically (GitHub: `.github/workflows`), so a
-   *  write confirmation names such a file with an extra warning. Compared exactly and
-   *  case-sensitively, from the repository root: the host recognizes no other spelling. */
-  readonly workflowPaths?: readonly string[];
-}
-
 /** What a provider module's `create()` returns: the operations only. */
 export interface SourceControlProviderOperations {
   commitSite(input: CommitSiteInput): Promise<SourceControlCommitResult>;
@@ -170,10 +110,7 @@ export type SourceControlProvider = SourceControlProviderOperations & SourceCont
 
 /** A transport error, described without leaking it: `refusal` is set (caller-safe text) only when the
  *  egress policy refused the request; `logDetail` is for the server log. */
-export interface DescribedTransportError {
-  readonly refusal: string | undefined;
-  readonly logDetail: string;
-}
+export type DescribedTransportError = Readonly<TransportError>;
 
 /**
  * What a module may call that is not a Node builtin: a plugin ships no npm dependencies.
@@ -207,16 +144,6 @@ export interface SourceControlProviderKit {
 export interface SourceControlKitHttpClient {
   send(request: HttpRequest, options?: { redirect?: RequestRedirect }): Promise<HttpResponse>;
 }
-
-/** A repository named by owner and name, before anything is sent. */
-export interface RepositoryTarget {
-  readonly owner: string;
-  readonly repo: string;
-}
-
-/** The host's own owner/repo rules: `null` when valid, else a caller-safe reason naming the field
- *  (e.g. "invalid GitHub owner 'x'"). Pure, never throws. */
-export type RepositoryTargetValidator = (target: RepositoryTarget) => string | null;
 
 /** A provider module's default export. */
 export interface SourceControlProviderModule {

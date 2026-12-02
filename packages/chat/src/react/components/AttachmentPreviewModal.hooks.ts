@@ -1,3 +1,4 @@
+import { closeLightboxDialog, openLightboxDialog } from './dialog-lifecycle.js';
 /**
  * @file `AttachmentPreviewModal`'s open/close, focus-management, and content-derivation state,
  * split out of the component per this package's own hooks-file convention (mirrors
@@ -40,6 +41,7 @@ import { useEffect, useState, type KeyboardEvent, type MouseEvent, type RefCallb
 import type { ChatAttachment } from '../../core/index.js';
 import { getAttachmentPreviewSource } from '../hooks/attachment-preview-cache.js';
 import { formatAttachmentSize } from './attachment-size.js';
+import { platformObjectUrls, useAttachmentObjectUrl } from './attachment-object-url.hooks.js';
 import type { AttachmentPreviewNavigation } from './AttachmentGallery.hooks.js';
 
 export type AttachmentPreviewStatus = 'image' | 'text' | 'unsupported';
@@ -51,7 +53,7 @@ const IMAGE_PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set(['png', 'jpg', 'jp
 const TEXT_PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set(['txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'log', 'yaml', 'yml', 'xml']);
 
 /** Hard cap on rendered text-preview characters, so a large attached log/CSV cannot hang the tab painting one giant `<pre>`. */
-export const MAX_TEXT_PREVIEW_CHARS = 200_000;
+const MAX_TEXT_PREVIEW_CHARS = 200_000;
 
 function extensionOf(name: string): string {
   const dot = name.lastIndexOf('.');
@@ -95,33 +97,15 @@ export function readFileAsText(
 }
 
 /**
- * `false` in an environment with no Blob-URL support — real browsers have shipped this for well
- * over a decade, but jsdom (this package's own test environment) never implemented it, and this
- * package cannot assume every embedding host is a browser tab. Feature-detected the same way this
- * file already feature-detects `<dialog>`'s `showModal`/`close`, rather than assumed.
- */
-export function canCreateObjectUrl(): boolean {
-  return typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
-}
-
-/**
  * Opens `dialog` as a modal and returns the matching close, which also restores focus to whatever
  * was focused when it opened — see this module's doc on why the restore is explicit rather than left
  * to the browser's own (jsdom-absent) default.
  */
 function openModalDialog(dialog: HTMLDialogElement): () => void {
   const trigger = document.activeElement;
-  if (typeof dialog.showModal === 'function') {
-    if (!dialog.open) dialog.showModal();
-  } else {
-    dialog.setAttribute('open', '');
-  }
+  openLightboxDialog(dialog);
   return () => {
-    if (typeof dialog.close === 'function') {
-      if (dialog.open) dialog.close();
-    } else {
-      dialog.removeAttribute('open');
-    }
+    closeLightboxDialog(dialog);
     if (trigger instanceof HTMLElement) trigger.focus();
   };
 }
@@ -180,29 +164,17 @@ export function useAttachmentPreviewModal(
   const [dialogRef] = useState(createDialogRef);
   const [failedImagePath, setFailedImagePath] = useState<string | null>(null);
   const imageFailed = failedImagePath === attachment.path;
-  const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
   const [text, setText] = useState<AttachmentTextPreview | undefined>(undefined);
   const [textLoading, setTextLoading] = useState(false);
 
   const cachedFile = getAttachmentPreviewSource({ path: attachment.path });
+  const objectUrls = platformObjectUrls();
   const attemptImage =
-    !imageFailed && cachedFile !== undefined && looksLikeImageAttachment({ attachment: attachment }) && canCreateObjectUrl();
+    !imageFailed && cachedFile !== undefined && looksLikeImageAttachment({ attachment }) && objectUrls !== undefined;
+  const imageUrl = useAttachmentObjectUrl({ source: attemptImage ? cachedFile : undefined, objectUrls });
   const attemptText = !attemptImage && cachedFile !== undefined && looksLikeTextAttachment(attachment.name);
   const fallbackStatus: AttachmentPreviewStatus = attemptText ? 'text' : 'unsupported';
   const status: AttachmentPreviewStatus = attemptImage ? 'image' : fallbackStatus;
-
-  // Object URL: created/revoked in an effect (not `useMemo`) so a React 18 Strict Mode double-render
-  // can never create two URLs and revoke only one — the cleanup below always pairs with the create
-  // that produced the URL currently in state.
-  useEffect(() => {
-    if (!attemptImage || !cachedFile) {
-      setImageUrl(undefined);
-      return undefined;
-    }
-    const url = URL.createObjectURL(cachedFile);
-    setImageUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [attemptImage, cachedFile]);
 
   useEffect(() => {
     if (!attemptText || !cachedFile) {

@@ -4,12 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 describe('vendor registration runs at use rather than import', () => {
   it('keeps imports inert, then registers the full built-in roster exactly once', async () => {
     vi.resetModules();
-    const { VendorAdapterRegistry, mediaVendorRegistry, createVendorAdapterRegistry } = await import('../vendor-registry.js');
+    const { VendorAdapterRegistry } = await import('../vendor-registry-core.js');
+    const { mediaVendorRegistry } = await import('../vendor-registry.js');
     const register = vi.spyOn(VendorAdapterRegistry.prototype, 'register');
     try {
       await import('../engine.js');
       expect(register).not.toHaveBeenCalled();
-      expect(createVendorAdapterRegistry().list()).toEqual([]);
+      expect(new VendorAdapterRegistry().list()).toEqual([]);
 
       const pairs = mediaVendorRegistry.list();
       expect(pairs).toHaveLength(16);
@@ -22,7 +23,7 @@ describe('vendor registration runs at use rather than import', () => {
       expect(mediaVendorRegistry.get({ providerId: 'elevenlabs', routeKey: 'audio:sfx' })).toBeDefined();
       expect(mediaVendorRegistry.list()).toEqual(pairs);
       expect(register).toHaveBeenCalledTimes(16);
-      expect(createVendorAdapterRegistry().list()).toEqual([]);
+      expect(new VendorAdapterRegistry().list()).toEqual([]);
     } finally {
       register.mockRestore();
     }

@@ -1,5 +1,5 @@
 import { ToolInputError } from "@jini-ai/core";
-import type { PageCapture, PageCaptureFailure, PageCaptureFailureFields, PageCapturePort, PageCaptureRequest } from "@jini-ai/core/contracts/site/web-screenshot";
+import type { PageCapture, PageCaptureFailure, PageCaptureFailureFields, PageCapturePort } from "@jini-ai/core/contracts/site/web-screenshot";
 
 /**
  * @file `web_screenshot_page`'s domain logic: input rules, viewport presets, the one-at-a-time
@@ -221,15 +221,6 @@ function timeoutMessage({ error, where }: { error: PageCaptureError; where: stri
   return error.loaded === false ? `${where} did not answer within ${seconds}.` : `${where} did not finish rendering within ${seconds}.`;
 }
 
-/** The capture request for one validated input: the viewport preset, the full-page height cap and, for an
- *  own-site render, the one loopback origin the egress guard lets through. @complexity O(1). */
-function captureRequestFor(
-  { input, url, preset, site }: { input: WebScreenshotInput; url: string; preset: ViewportPreset; site: OwnSiteServer | null },
-  _optional = {}
-): PageCaptureRequest {
-  return { url, viewport: preset, fullPage: input.fullPage, maxPageHeightPx: MAX_FULL_PAGE_HEIGHT_PX, settleMs: input.waitMs, ...(input.dismissCookieBanners === undefined ? {} : { dismissCookieBanners: input.dismissCookieBanners }), allowedOrigins: site === null ? [] : [site.origin] };
-}
-
 export interface WebScreenshotService {
   /**
    * Captures one page and returns an MCP content envelope: a JSON `text` block of facts, then one
@@ -254,10 +245,7 @@ async function buildCaptureResult(
   const relPaths = captureRelativePaths({ capturedAtMs, input, count: tiles.length });
   const saved = saveCaptureFiles ? await saveCaptures({
     save: saveCaptureFiles,
-    files: tiles.map((tile, index) => {
-      const relPath = relPaths[index]!;
-      return { relPath, bytes: tile.bytes };
-    }),
+    files: tiles.map((tile, index) => ({ relPath: relPaths[index]!, bytes: tile.bytes })),
   }) : {};
   const facts = {
     ...(site === null ? { requestedUrl: url, finalUrl: shot.finalUrl } : { sitePath: (input.target as { path: string }).path, finalPath: toSitePath({ finalUrl: shot.finalUrl, origin: site.origin }) }),
@@ -337,8 +325,6 @@ export function createWebScreenshotService(
   if (!Number.isInteger(maxQueueWaitMs) || maxQueueWaitMs < 0 || maxQueueWaitMs > MAX_QUEUE_WAIT_MS) throw refusal({ message: 'maxQueueWaitMs must be an integer from 0 to 60000.' });
   let tail: Promise<void> = Promise.resolve();
 
-  const run = createScreenshotRunner(ports);
-
   return {
     async screenshot({ input, openOwnSite, saveCaptureFiles }, { signal } = {}) {
       const previous = tail;
@@ -347,7 +333,7 @@ export function createWebScreenshotService(
       try {
         await waitForScreenshotTurn({ previous, ports, input }, { signal, maxQueueWaitMs });
         signal?.throwIfAborted();
-        return await run({ input, openOwnSite, saveCaptureFiles, signal });
+        return await captureScreenshot({ ports, input, openOwnSite, saveCaptureFiles, signal });
       } finally {
         // MOVE: an expired/cancelled waiter cannot release the browser ahead of its predecessor.
         void previous.then(release);
@@ -374,48 +360,45 @@ function toSitePath({ finalUrl, origin }: { finalUrl: string; origin: string }, 
   }
 }
 
-function createScreenshotRunner(ports: WebScreenshotPorts) {
-  return async function run(
-    {
-      input,
-      openOwnSite,
-      saveCaptureFiles,
-      signal,
-    }: {
-      input: WebScreenshotInput;
-      openOwnSite: OpenOwnSite | undefined;
-      saveCaptureFiles: SaveCaptureFiles | undefined;
-      signal: AbortSignal | undefined;
-    },
-    _optional = {}
-  ) {
-    const preset = VIEWPORT_PRESETS[input.viewport];
-    const started = ports.nowMs();
-    const site = input.target.kind === "site" ? await openSite({ openOwnSite, themeId: input.themeId }) : null;
-    // Everything after the open sits inside the `finally`: a malformed origin from the injected
-    // port must still close the loopback server it opened.
+async function captureScreenshot(
+  { ports, input, openOwnSite, saveCaptureFiles, signal }: {
+    ports: WebScreenshotPorts; input: WebScreenshotInput;
+    openOwnSite: OpenOwnSite | undefined;
+    saveCaptureFiles: SaveCaptureFiles | undefined;
+    signal: AbortSignal | undefined;
+  },
+  _optional = {}
+) {
+  const preset = VIEWPORT_PRESETS[input.viewport];
+  const started = ports.nowMs();
+  const site = input.target.kind === "site" ? await openSite({ openOwnSite, themeId: input.themeId }) : null;
+  // Everything after the open sits inside the `finally`: a malformed origin from the injected
+  // port must still close the loopback server it opened.
+  try {
+    const url = site === null ? (input.target as { url: string }).url : ownSiteUrl({ origin: site.origin, path: (input.target as { path: string }).path });
+    const where = site === null ? new URL(url).origin : "this site";
+    const observe = (
+      { outcome }: { outcome: WebScreenshotEvent["outcome"] },
+      { blockedRequests }: { blockedRequests?: number } = {}
+    ) => ports.observe?.({
+      target: input.target.kind, origin: site === null ? new URL(url).origin : "own-site", viewport: input.viewport, outcome,
+      durationMs: ports.nowMs() - started, ...(blockedRequests === undefined ? {} : { blockedRequests }),
+    });
+    let shot: PageCapture;
     try {
-      const url = site === null ? (input.target as { url: string }).url : ownSiteUrl({ origin: site.origin, path: (input.target as { path: string }).path });
-      const where = site === null ? new URL(url).origin : "this site";
-      const observe = (
-        { outcome }: { outcome: WebScreenshotEvent["outcome"] },
-        { blockedRequests }: { blockedRequests?: number } = {}
-      ) => ports.observe?.({
-        target: input.target.kind, origin: site === null ? new URL(url).origin : "own-site", viewport: input.viewport, outcome,
-        durationMs: ports.nowMs() - started, ...(blockedRequests === undefined ? {} : { blockedRequests }),
-      });
-      let shot: PageCapture;
-      try {
-        shot = await ports.capture.capture(captureRequestFor({ input, url, preset, site }), signal ? { signal } : {});
-      } catch (error) {
-        if (!(error instanceof PageCaptureError)) throw error;
-        observe({ outcome: error.kind });
-        throw refusal({ message: failureMessage({ error, where }) });
-      }
-      observe({ outcome: "captured" }, { blockedRequests: shot.blockedRequests });
-      return await buildCaptureResult({ ports, input, site, url, shot, preset }, { saveCaptureFiles });
-    } finally {
-      await site?.close();
+      shot = await ports.capture.capture({
+        url, viewport: preset, fullPage: input.fullPage, maxPageHeightPx: MAX_FULL_PAGE_HEIGHT_PX, settleMs: input.waitMs,
+        ...(input.dismissCookieBanners === undefined ? {} : { dismissCookieBanners: input.dismissCookieBanners }),
+        allowedOrigins: site === null ? [] : [site.origin],
+      }, signal ? { signal } : {});
+    } catch (error) {
+      if (!(error instanceof PageCaptureError)) throw error;
+      observe({ outcome: error.kind });
+      throw refusal({ message: failureMessage({ error, where }) });
     }
-  };
+    observe({ outcome: "captured" }, { blockedRequests: shot.blockedRequests });
+    return await buildCaptureResult({ ports, input, site, url, shot, preset }, { saveCaptureFiles });
+  } finally {
+    await site?.close();
+  }
 }

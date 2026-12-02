@@ -1,3 +1,5 @@
+import { displaceLocation } from "./displace-location.js";
+import { buildNavigationEvent } from "./event.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 /**
  * @file Write-service for the `navigation` library.
@@ -25,7 +27,7 @@ import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
  */ 
 import { assertEntityLive } from "../core/entity-liveness.js";
 import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
-import type { DomainEvent, OutboxPort } from "@jini-ai/core/contracts/events";
+import type { OutboxPort } from "@jini-ai/core/contracts/events";
 import { ALLOWED_HREF_SHAPES_DESCRIPTION, isAllowedHref } from "./href.js";
 import type { MenuRepoPort } from "./repo.memory.js";
 import type { NavLocationBindingRepoPort } from "./ports.js";
@@ -51,14 +53,6 @@ import {
 // `outbox.enqueue` call shape.
 // ---------------------------------------------------------------------------
 
-/**
- * `payload` is typed as a plain `Record<string, unknown>` (not the specific
- * `NavMenuChangedPayload`/`NavLocationChangedPayload` shape) so the result
- * assigns directly to `OutboxPort.enqueue`'s `DomainEvent` parameter (whose
- * default payload type is `Record<string, unknown>`) without a cast — every
- * call site below still passes a fresh object literal matching one of those
- * two contract shapes exactly (`contracts.ts`), just not nominally typed here.
- */ 
 async function enqueueEvent(required: {
   deps: { idGen: IdGenerator; clock: Clock; outbox: OutboxPort };
   name: string;
@@ -66,16 +60,7 @@ async function enqueueEvent(required: {
   aggregateId: UUID;
   payload: Record<string, unknown>;
 }): Promise<void> {
-  const { deps } = required;
-  const event: DomainEvent = {
-    id: deps.idGen.newId(),
-    name: required.name,
-    occurredAt: kernelNowIso({ clock: deps.clock }),
-    aggregateId: required.aggregateId,
-    workspaceId: required.workspaceId,
-    payload: required.payload,
-  };
-  await deps.outbox.enqueue(event);
+  await required.deps.outbox.enqueue(buildNavigationEvent(required));
 }
 
 // ---------------------------------------------------------------------------
@@ -252,7 +237,7 @@ function isNonEmptyString(value: unknown): value is string {
 function assertAllowedEntryHintHref({ target }: { target: NavEntryTarget }): void {
   const rawHref: unknown = target.lastKnownHref;
   if (rawHref === undefined) return;
-  if (!isNonEmptyString(rawHref) || !isAllowedHref({ rawHref })) {
+  if (!isAllowedHref({ rawHref })) {
     throw new MenuValidationError({ message: `entryRef lastKnownHref must be ${ALLOWED_HREF_SHAPES_DESCRIPTION}.` });
   }
 }
@@ -401,16 +386,7 @@ export async function createMenu(
 // updateMenuTree
 // ---------------------------------------------------------------------------
 
-export interface UpdateMenuTreeDeps {
-  /** Required for submitted HTML; omitted markup retains the already-normalized stored value. */
-  normalizeMenuHtml?: MenuHtmlNormalizer | undefined;
-  repo: MenuRepoPort;
-  clock: Clock;
-  /** Not previously present on this deps bag — needed to mint the outbox event's id. */ 
-  idGen: IdGenerator;
-  /** Enqueues `navigation.menu.updated` after a successful save. */ 
-  outbox: OutboxPort;
-}
+export interface UpdateMenuTreeDeps extends CreateMenuDeps {}
 
 export interface UpdateMenuTreeServiceInput {
   workspaceId: UUID;
@@ -463,7 +439,7 @@ function withStoredHints(target: NavTarget, stored: NavEntryTarget | undefined):
  * id still points at the same entry and the submitted target leaves that hint out; a re-pointed
  * link or an explicitly submitted hint is taken as sent.
  */
-export function carryForwardEntryHints(
+function carryForwardEntryHints(
   { previous, next }: { previous: readonly NavItemNode[]; next: readonly NavItemNode[] },
   _optional = {}
 ): NavItemNode[] {
@@ -579,67 +555,42 @@ export interface AssignLocationRequired {
 
 export interface AssignLocationOptional {}
 
-function locationAssignedEvent({ deps, input }: AssignLocationRequired) {
-  return {
+async function assignMenuLocation(
+  { deps, input, menu, updatedMenu, now }: AssignLocationRequired & { menu: NavMenuEntry; updatedMenu: NavMenuEntry; now: string },
+  _optional: Record<string, never> = {},
+): Promise<{ menu: NavMenuEntry; binding: NavLocationBindingRow; displacedMenu: NavMenuEntry | null }> {
+  const displacedMenu = await displaceLocation({
+    deps, workspaceId: input.workspaceId, menuId: input.menuId, locationKey: input.locationKey, now,
+  });
+
+  await deps.repo.save(updatedMenu, { expectedVersion: menu.version });
+
+  const binding = await deps.bindingRepo.upsert({
+    workspaceId: input.workspaceId,
+    locationKey: input.locationKey,
+    menuId: input.menuId,
+    boundAt: now,
+  });
+
+  if (displacedMenu) {
+    await enqueueEvent({
+      deps,
+      name: "navigation.location.unassigned",
+      workspaceId: input.workspaceId,
+      aggregateId: displacedMenu.id,
+      payload: { locationKey: input.locationKey, menuId: displacedMenu.id },
+    });
+  }
+
+  await enqueueEvent({
     deps,
     name: "navigation.location.assigned",
     workspaceId: input.workspaceId,
     aggregateId: input.menuId,
     payload: { locationKey: input.locationKey, menuId: input.menuId },
-  };
-}
+  });
 
-function createLocationAssignmentTransaction(
-  { deps, input }: AssignLocationRequired,
-  { menu, updatedMenu, now }: { menu: NavMenuEntry; updatedMenu: NavMenuEntry; now: string },
-) {
-  return async () => {
-    const existingBinding = await deps.bindingRepo.findByLocation({
-      workspaceId: input.workspaceId,
-      locationKey: input.locationKey,
-    });
-
-    let displacedMenu: NavMenuEntry | null = null;
-    if (existingBinding && existingBinding.menuId !== input.menuId) {
-      const displaced = await deps.repo.findById({
-        workspaceId: input.workspaceId,
-        id: existingBinding.menuId,
-      });
-      if (displaced) {
-        const updatedDisplaced: NavMenuEntry = {
-          ...displaced,
-          locations: displaced.locations.filter((key) => key !== input.locationKey),
-          updatedAt: now,
-          version: displaced.version + 1,
-        };
-        await deps.repo.save(updatedDisplaced, { expectedVersion: displaced.version });
-        displacedMenu = updatedDisplaced;
-      }
-    }
-
-    await deps.repo.save(updatedMenu, { expectedVersion: menu.version });
-
-    const binding = await deps.bindingRepo.upsert({
-      workspaceId: input.workspaceId,
-      locationKey: input.locationKey,
-      menuId: input.menuId,
-      boundAt: now,
-    });
-
-    if (displacedMenu) {
-      await enqueueEvent({
-        deps,
-        name: "navigation.location.unassigned",
-        workspaceId: input.workspaceId,
-        aggregateId: displacedMenu.id,
-        payload: { locationKey: input.locationKey, menuId: displacedMenu.id },
-      });
-    }
-
-    await enqueueEvent(locationAssignedEvent({ deps, input }));
-
-    return { menu: updatedMenu, binding, displacedMenu };
-  };
+  return { menu: updatedMenu, binding, displacedMenu };
 }
 
 /**
@@ -685,22 +636,15 @@ export async function assignLocation(
     version: menu.version + 1,
   };
 
-  return deps.repo.transaction({ fn: createLocationAssignmentTransaction({ deps, input }, { menu, updatedMenu, now }) });
+  return deps.repo.transaction({ fn: () => assignMenuLocation({ deps, input, menu, updatedMenu, now }) });
 }
 
 // ---------------------------------------------------------------------------
 // deleteMenu (trash → purge ladder, mirrors the media library's deletion ladder)
 // ---------------------------------------------------------------------------
 
-export interface DeleteMenuDeps {
-  repo: MenuRepoPort;
-  bindingRepo: NavLocationBindingRepoPort;
-  clock: Clock;
-  /** Not previously present on this deps bag — needed to mint outbox event ids. */ 
-  idGen: IdGenerator;
-  /** Enqueues `navigation.menu.updated` (trash) or `navigation.menu.deleted` (purge); nothing on a blocked purge. */ 
-  outbox: OutboxPort;
-}
+/** Same storage/event ports as assignment; delete emits updated/deleted only after successful writes. */
+export interface DeleteMenuDeps extends AssignLocationDeps {}
 
 export interface DeleteMenuServiceInput {
   workspaceId: UUID;

@@ -1,9 +1,9 @@
 import { DRAFT_TEST_SCOPE } from '../../constants.js';
 import type { SourceConfigDependencies } from '../../ports.js';
 import type { SourceConfigItem, SourceFieldSpec, SourceTrustOption } from '../../types.js';
-import { useSourceConfigList, useWiredSourceConfigList } from '../hooks/useSourceConfigList.js';
-import { useSourceConfigAddForm, useWiredSourceConfigAddForm } from '../hooks/useSourceConfigAddForm.js';
-import { SourceConfigListView } from './SourceConfigListView.js';
+import { useWiredSourceConfigList, type SourceConfigListController } from '../hooks/useSourceConfigList.js';
+import { useWiredSourceConfigAddForm, type SourceConfigAddFormController } from '../hooks/useSourceConfigAddForm.js';
+import { SourceConfigListView, type SourceConfigListViewProps } from './SourceConfigListView.js';
 
 export interface SourceConfigListProps<TSource extends SourceConfigItem> {
   /** Host-supplied transport adapter. Required — see `dependencies.ts`'s file-level comment for why this generic primitive has no zero-config default. */
@@ -39,68 +39,43 @@ export interface SourceConfigListProps<TSource extends SourceConfigItem> {
  * — this file itself does no rendering logic of its own beyond wiring.
  */
 export function SourceConfigList<TSource extends SourceConfigItem>({
-  dependencies,
-  fieldSpecs,
-  trustOptions,
-  title,
-  subtitle,
-  emptyMessage,
-  addLabel,
-  agentHandle,
+  dependencies, fieldSpecs, trustOptions, title, subtitle, emptyMessage, addLabel, agentHandle,
   useWiredSourceConfigList: useWiredSourceConfigListHook = useWiredSourceConfigList,
   useWiredSourceConfigAddForm: useWiredSourceConfigAddFormHook = useWiredSourceConfigAddForm,
 }: SourceConfigListProps<TSource>) {
   const list = useWiredSourceConfigListHook<TSource>({ dependencies });
-  const addForm = useWiredSourceConfigAddFormHook<TSource>({
-    dependencies,
-    fieldSpecs,
-    onAdded: list.addSourceToList,
-  });
-
+  const addForm = useWiredSourceConfigAddFormHook<TSource>({ dependencies, fieldSpecs, onAdded: list.addSourceToList });
   return (
     <SourceConfigListView<TSource>
-      fieldSpecs={fieldSpecs}
-      sources={list.sources}
-      loading={list.loading}
-      loadError={list.error}
-      capabilities={list.capabilities}
-      pendingKeys={list.pendingKeys}
-      testResults={list.testResults}
-      addForm={{
-        values: addForm.values,
-        trust: addForm.trust,
-        validation: addForm.validation,
-        submitAttempted: addForm.submitAttempted,
-        submitting: addForm.submitting,
-        submitError: addForm.submitError,
-        onFieldChange: addForm.setField,
-        onTrustChange: addForm.setTrust,
-        onSubmit: () => void addForm.submit(),
-        // Test-before-save: tests the CURRENT draft values, not a persisted
-        // item — there is no id yet (see `ports.ts`'s `testSource` doc
-        // comment). Pending/result state for this case is tracked under
-        // `DRAFT_TEST_SCOPE` by `useSourceConfigList.test`.
-        canTest: list.capabilities.canTest,
-        testing: list.isPending(DRAFT_TEST_SCOPE, 'test'),
-        onTest: () => void list.test(undefined, addForm.values),
-        ...(list.testResults[DRAFT_TEST_SCOPE] ? { testResult: list.testResults[DRAFT_TEST_SCOPE] } : {}),
-        ...(addLabel ? { addLabel } : {}),
-      }}
-      onRefresh={(id) => void list.refresh(id)}
-      onRemove={(id) => void list.remove(id)}
-      onTrustChange={(id, trust) => void list.setTrust(id, trust)}
-      onTest={(id) => void list.test(id)}
+      fieldSpecs={fieldSpecs} sources={list.sources} loading={list.loading} loadError={list.error}
+      capabilities={list.capabilities} pendingKeys={list.pendingKeys} testResults={list.testResults}
+      addForm={sourceConfigDraftViewProps({ list, addForm }, { addLabel })}
+      onRefresh={(id) => void list.refresh(id)} onRemove={(id) => void list.remove(id)}
+      onTrustChange={(id, trust) => void list.setTrust(id, trust)} onTest={(id) => void list.test(id)}
       onUpdate={(id, patch) => void list.update(id, patch)}
-      {...(trustOptions ? { trustOptions } : {})}
-      {...(title ? { title } : {})}
-      {...(subtitle ? { subtitle } : {})}
-      {...(emptyMessage ? { emptyMessage } : {})}
+      {...(trustOptions ? { trustOptions } : {})} {...(title ? { title } : {})}
+      {...(subtitle ? { subtitle } : {})} {...(emptyMessage ? { emptyMessage } : {})}
       {...(agentHandle ? { agentHandle } : {})}
     />
   );
 }
 
-// Re-exported so a host/test can compose the hooks directly (e.g. to inject
-// a fake port without going through `dependencies.ts`) without importing
-// from `../hooks/*` paths itself.
-export { useSourceConfigList, useSourceConfigAddForm };
+/** The add form tests current unsaved fields under a separate pending/result scope. */
+function sourceConfigDraftViewProps<TSource extends SourceConfigItem>(
+  { list, addForm }: { list: SourceConfigListController<TSource>; addForm: SourceConfigAddFormController },
+  { addLabel }: { addLabel?: string | undefined } = {},
+): SourceConfigListViewProps<TSource>['addForm'] {
+  return {
+    values: addForm.values, trust: addForm.trust, validation: addForm.validation,
+    submitAttempted: addForm.submitAttempted, submitting: addForm.submitting, submitError: addForm.submitError,
+    onFieldChange: addForm.setField, onTrustChange: addForm.setTrust, onSubmit: () => void addForm.submit(),
+    // Test-before-save: tests the CURRENT draft values, not a persisted
+    // item — there is no id yet (see `ports.ts`'s `testSource` doc
+    // comment). Pending/result state for this case is tracked under
+    // `DRAFT_TEST_SCOPE` by `useSourceConfigList.test`.
+    canTest: list.capabilities.canTest, testing: list.isPending(DRAFT_TEST_SCOPE, 'test'),
+    onTest: () => void list.test(undefined, addForm.values),
+    ...(list.testResults[DRAFT_TEST_SCOPE] ? { testResult: list.testResults[DRAFT_TEST_SCOPE] } : {}),
+    ...(addLabel ? { addLabel } : {}),
+  };
+}

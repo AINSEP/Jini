@@ -19,7 +19,7 @@ export type WebFetchFormat = (typeof WEB_FETCH_FORMATS)[number];
 export const DEFAULT_MAX_CHARS = 20_000;
 export const MAX_MAX_CHARS = 200_000;
 export const MAX_URL_LENGTH = 2048;
-export const DEFAULT_TIMEOUT_MS = 15_000;
+const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 export const WEB_FETCH_USER_AGENT = "Jini/0.1 (web_fetch_page; public page reader)";
 const ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5";

@@ -28,8 +28,8 @@ export interface TauriDesktopHostSurfaces {
 export function createTauriDesktopHost(
   surfaces: TauriDesktopHostSurfaces,
   overrides: Partial<DesktopHostPorts> = {},
-): DesktopHost {
-  const ports: DesktopHostPorts = {
+): DesktopHost & { readonly ports: Required<DesktopHostPorts> } {
+  const ports: Required<DesktopHostPorts> = {
     singleInstance: overrides.singleInstance ?? createTauriSingleInstanceLockPort({ api: surfaces.singleInstance }),
     windowLifecycle: overrides.windowLifecycle ?? createTauriWindowLifecyclePort({ createTauriWindow: surfaces.createWindow }),
     protocolHandler: overrides.protocolHandler ?? createTauriProtocolHandlerPort({}),

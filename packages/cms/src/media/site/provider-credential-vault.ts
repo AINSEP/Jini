@@ -50,7 +50,7 @@ export function resolveMediaCredentialIds({ providerId, policy }: { providerId: 
 }
 
 /** Clearing a canonical id also clears its legacy rows, so a later read cannot fall back to an old key. */
-function clearedIds({ providerId, policy }: { providerId: string; policy: MediaCredentialVaultPolicy }, _optional = {}): readonly string[] {
+export function clearedIds({ providerId, policy }: { providerId: string; policy: MediaCredentialVaultPolicy }, _optional = {}): readonly string[] {
   const { writeId, readIds } = resolveMediaCredentialIds({ providerId, policy });
   return providerId === writeId ? readIds : [providerId];
 }
@@ -103,12 +103,6 @@ function preservedHints({ hint, sealed }: { hint: VaultPutRecord | undefined; se
   return unchanged ? { last4: hint.last4, tokenLength: hint.tokenLength } : { last4: null, tokenLength: null };
 }
 
-/** CAS bookkeeping a replacement inherits from the stored row, or a first row's defaults. */
-function carriedFromExisting({ record, existing }: { record: MediaProviderCredentialRecord; existing: VaultRecord | undefined }, _options = {}) {
-  return { isDefault: existing?.isDefault ?? false, revision: (existing?.revision ?? 0) + 1,
-    createdAt: existing?.createdAt ?? record.createdAt, updatedAt: record.updatedAt };
-}
-
 /** DTO persistence delegates CAS/batch atomicity to Jini. No plaintext enters this adapter. */
 export class MediaProviderCredentialVaultRepo implements MediaProviderCredentialRepoPort {
   readonly vault: VaultRepoPort;
@@ -122,7 +116,9 @@ export class MediaProviderCredentialVaultRepo implements MediaProviderCredential
     const { id, hint } = rowIdentity({ record, existing, idGen: this.idGen });
     return { ...mediaVaultScope({ ...record, policy: this.policy }), id, provider: record.providerId, label: record.providerId,
       meta: this.policy.parseMeta({ meta: { ...existing?.meta, baseUrl: record.baseUrl, model: record.model } }),
-      sealed: record.sealed, ...preservedHints({ hint, sealed: record.sealed }), ...carriedFromExisting({ record, existing }) };
+      sealed: record.sealed, ...preservedHints({ hint, sealed: record.sealed }),
+      isDefault: existing?.isDefault ?? false, revision: (existing?.revision ?? 0) + 1,
+      createdAt: existing?.createdAt ?? record.createdAt, updatedAt: record.updatedAt };
   }
   async upsert(record: MediaProviderCredentialRecord): Promise<void> {
     const existing = (await this.vault.list(mediaVaultScope({ ...record, policy: this.policy })))[0];

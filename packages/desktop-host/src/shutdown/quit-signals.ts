@@ -39,4 +39,3 @@ function routeQuitSignals(input: QuitSignalInput, options: QuitSignalOptions = {
 }
 
 export { routeQuitSignals, QUIT_SIGNALS };
-export type { QuitSignalInput, QuitSignalOptions, QuitTimer };

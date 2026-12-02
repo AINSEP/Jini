@@ -69,9 +69,11 @@ describe('registerPackTools', () => {
       services: () => ({}) }, { http: () => undefined });
     const packs = [httpOnly] as const;
 
-    const registered = registerPackTools({ registry: createToolRegistry({}), packs, daemon: composeUnsafe({ packs, bindings: bindings({}) }) as never });
+    const registry = createToolRegistry({});
+    const registered = registerPackTools({ registry, packs, daemon: composeUnsafe({ packs, bindings: bindings({}) }) as never });
 
     expect(registered).toEqual([]);
+    expect(registry.list({})).toEqual([]);
   });
 
   it('propagates the registry duplicate error naming only the tool ID', () => {

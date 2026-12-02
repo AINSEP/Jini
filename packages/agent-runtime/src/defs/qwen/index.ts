@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const qwenAgentDef = {
@@ -20,17 +20,12 @@ export const qwenAgentDef = {
     // Qwen Code reads from piped stdin when no positional prompt is supplied.
     // Current Qwen treats/rejects a bare `-` rather than needing it as a stdin sentinel.
     buildArgs: ({ prompt: _prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra, options = {} } = {}) => {
-      const args = [];
       // See `RuntimeBuildOptions.permissionMode`'s doc: bypass is the default (unchanged
       // behavior) unless a caller explicitly opts into a restricted run.
-      if (options.permissionMode !== 'restricted') {
-        args.push('--yolo');
-      }
-      if (options.model && options.model !== 'default') {
-        args.push('--model', options.model);
-      }
-
-      return args;
+      return [
+        ...(options.permissionMode !== 'restricted' ? ['--yolo'] : []),
+        ...nonDefaultFlag({ flag: '--model', value: options.model }),
+      ];
     },
     promptViaStdin: true,
     streamFormat: 'plain',

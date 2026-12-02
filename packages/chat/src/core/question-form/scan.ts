@@ -76,7 +76,7 @@ export function splitOnQuestionForms({ input }: { input: string }): FormSegment[
       out.push({ kind: 'text', text: input.slice(cursor, block.start) });
     }
     const raw = input.slice(block.start, block.end);
-    const form = tryParseForm(input.slice(block.bodyStart, block.bodyEnd), parseQuotedAttrs({ raw: block.rawAttrs }));
+    const form = tryParseForm({ body: input.slice(block.bodyStart, block.bodyEnd), attrs: parseQuotedAttrs({ raw: block.rawAttrs }) });
     // Malformed — keep raw text so the user can still see it.
     out.push(form ? { kind: 'form', form, raw } : { kind: 'text', text: raw });
     cursor = block.end;
@@ -90,17 +90,6 @@ export function findFirstQuestionForm({ input }: { input: string }): { form: Que
     if (seg.kind === 'form') return { form: seg.form, raw: seg.raw };
   }
   return null;
-}
-
-/**
- * Convenience wrapper over {@link findFirstQuestionForm} matching the
- * `parseQuestionForm()` name from the target API — returns just the form
- * (dropping the matched raw text), or `null` when `input` has no complete
- * question-form block. For a still-streaming block use
- * {@link parsePartialQuestionForm} instead.
- */
-export function parseQuestionForm({ input }: { input: string }): QuestionForm | null {
-  return findFirstQuestionForm({ input: input })?.form ?? null;
 }
 
 /**
@@ -120,11 +109,6 @@ export function stripTrailingOpenQuestionForm({ input }: { input: string }): { t
   return { text: input, hadOpenForm: false };
 }
 
-/** `true` when a question-form open tag is present but its close tag hasn't streamed in yet. */
-export function hasUnterminatedQuestionForm({ input }: { input: string }): boolean {
-  return stripTrailingOpenQuestionForm({ input: input }).hadOpenForm;
-}
-
 function findCloseTag(input: string, from: number, closeTag: string): number {
   const closeLower = closeTag.toLowerCase();
   const tagLen = closeTag.length;
@@ -137,7 +121,7 @@ function findCloseTag(input: string, from: number, closeTag: string): number {
   return -1;
 }
 
-function tryParseForm(body: string, attrs: Record<string, string>): QuestionForm | null {
+function tryParseForm({ body, attrs }: { body: string; attrs: Record<string, string> }, _optional = {}): QuestionForm | null {
   // Allow the JSON to be wrapped in a fenced ```json block — common when the
   // model echoes its own indented body.
   const stripped = body

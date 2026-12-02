@@ -1,6 +1,5 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMediaEnvelope } from "@jini-ai/core/contracts/site/cms-media";
-import { decodeStrictBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 import { describeUploadOverLimit } from "@jini-ai/core/text";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -10,7 +9,7 @@ import type { MediaRepoPort } from "../../../media/ports.js";
 import { resolveUploadCap, type UploadCaps } from "../../../media/upload-cap.js";
 import { resolveUploadContentType } from "../../../media/site/upload-content-type.js";
 import { MediaUploadSizeError, MediaValidationError, type MediaRecord } from "../../../media/types.js";
-import { assertBase64UploadSize, authorizeMedia, MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION, mediaActorId, mediaIdParam, rejectMediaError, type MediaRoutePrincipal } from "./shared.js";
+import { authorizeMedia, decodeMediaUploadBase64, MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION, mediaActorId, mediaIdParam, rejectMediaError, rejectMediaNotFound, type MediaRoutePrincipal } from "./shared.js";
 
 /** The `{ media }` body for an asset just stored under the type verified from its bytes (host: public URL, stored size). */
 export type MediaStoredDescriber = (required: { media: MediaRecord; contentType: string; byteLength: number }) => Promise<AdminMediaEnvelope>;
@@ -56,9 +55,7 @@ function readReplacementFields({ body }: { body: unknown }, _optional: Record<st
  *  @complexity O(n) in the payload length. */
 function parseReplacement({ body, caps, maxJsonUploadBytes }: { body: unknown; caps: UploadCaps; maxJsonUploadBytes: number }, _optional: Record<string, never> = {}) {
   const { filename, contentType, dataBase64 } = readReplacementFields({ body });
-  assertBase64UploadSize({ value: dataBase64, limitBytes: maxJsonUploadBytes });
-  const bytes = decodeStrictBase64({ value: dataBase64 });
-  if (!bytes) throw new MediaValidationError({ message: "dataBase64 is not valid base64" });
+  const bytes = decodeMediaUploadBase64({ value: dataBase64, limitBytes: maxJsonUploadBytes });
   const verified = resolveUploadContentType({ bytes, declaredContentType: contentType });
   if (!DEFAULT_ALLOWED_MIME_TYPES.has(verified)) {
     throw new MediaValidationError({ message: `content type '${verified}' is not allowed for upload` });
@@ -77,23 +74,12 @@ function parseReplacement({ body, caps, maxJsonUploadBytes }: { body: unknown; c
  *  @complexity O(1) — one indexed lookup. */
 async function findReplaceableMedia({ deps, id }: { deps: MediaReplaceRouteDeps; id: string }, _optional: Record<string, never> = {}): Promise<MediaRecord> {
   const media = await deps.mediaRepo.findById({ workspaceId: deps.workspaceId, id });
-  if (!media) rejectRoute({ status: 404, error: `media '${id}' was not found` });
+  if (!media) rejectMediaNotFound({ mediaId: id });
   if (media.status !== "active") rejectRoute({ status: 409, error: "trashed media cannot be replaced", code: "ENTITY_IN_TRASH" });
   if (typeof deps.mediaRepo.replaceFileIfVersion !== "function" || typeof deps.mediaRepo.saveRenditionIfSource !== "function") {
     rejectRoute({ status: 503, error: "media file replacement is unavailable", code: "MEDIA_REPLACE_UNAVAILABLE" });
   }
   return media;
-}
-
-/** Verify, switch, describe; a moved version is the 409 conflict. @complexity O(n) in the payload length. */
-async function replaceFromBody(
-  { deps, media, body, principalId }: { deps: MediaReplaceRouteDeps; media: MediaRecord; body: unknown; principalId: string },
-  _optional: Record<string, never> = {},
-): Promise<AdminMediaEnvelope> {
-  const upload = parseReplacement({ body, caps: { maxUploadBytes: deps.maxUploadBytes, maxVideoUploadBytes: deps.maxVideoUploadBytes }, maxJsonUploadBytes: deps.maxJsonUploadBytes });
-  const saved = await deps.replaceFile({ media, ...upload, principalId });
-  if (!saved) rejectRoute({ status: 409, error: "media changed while replacing its file", code: "MEDIA_REPLACE_CONFLICT" });
-  return deps.describeStored({ media: saved, contentType: upload.contentType, byteLength: upload.bytes.byteLength });
 }
 
 /** Same JSON upload protocol and per-entity permission as the host's media metadata route.
@@ -107,7 +93,10 @@ export const mediaReplaceRoute = defineJsonRoute<{ mediaId: string; body: unknow
     const principalId = mediaActorId({ context });
     const media = await findReplaceableMedia({ deps, id: input.mediaId });
     try {
-      return ok({ value: await replaceFromBody({ deps, media, body: input.body, principalId }) });
+      const upload = parseReplacement({ body: input.body, caps: { maxUploadBytes: deps.maxUploadBytes, maxVideoUploadBytes: deps.maxVideoUploadBytes }, maxJsonUploadBytes: deps.maxJsonUploadBytes });
+      const saved = await deps.replaceFile({ media, ...upload, principalId });
+      if (!saved) rejectRoute({ status: 409, error: "media changed while replacing its file", code: "MEDIA_REPLACE_CONFLICT" });
+      return ok({ value: await deps.describeStored({ media: saved, contentType: upload.contentType, byteLength: upload.bytes.byteLength }) });
     } catch (err) {
       return rejectMediaError({ err, mappings: [MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION], outwardErrorMessage: deps.outwardErrorMessage });
     }

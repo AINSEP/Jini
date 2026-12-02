@@ -51,7 +51,6 @@ export const OBSERVABILITY_LOCALES_B: Record<string, Record<string, string>> = {
     Observability: "مشاهده‌پذیری",
     "What OpenTelemetry is, and whether it's on right now.": "OpenTelemetry چیست و آیا اکنون روشن است یا نه.",
     "Where a monitoring connection will live.": "محل قرارگیری اتصال پایش.",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "این‌که OpenTelemetry روشن است یا نه و اتصال ارائه‌دهندهٔ پایش کجا قرار می‌گیرد.",
   },
   ar: {
     "Export disabled in this runtime": "التصدير معطّل في هذه البيئة",
@@ -103,7 +102,6 @@ export const OBSERVABILITY_LOCALES_B: Record<string, Record<string, string>> = {
     Observability: "قابلية المراقبة",
     "What OpenTelemetry is, and whether it's on right now.": "ما هو OpenTelemetry وما إذا كان قيد التشغيل الآن.",
     "Where a monitoring connection will live.": "مكان وجود اتصال المراقبة.",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "ما إذا كان OpenTelemetry قيد التشغيل ومكان وجود اتصال موفّر المراقبة.",
   },
   ja: {
     "Export disabled in this runtime": "この環境ではエクスポートは無効です",
@@ -155,7 +153,6 @@ export const OBSERVABILITY_LOCALES_B: Record<string, Record<string, string>> = {
     Observability: "可観測性",
     "What OpenTelemetry is, and whether it's on right now.": "OpenTelemetry とは何か、現在オンかどうか。",
     "Where a monitoring connection will live.": "監視 接続の場所。",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "OpenTelemetry がオンかどうか、および監視プロバイダー接続の場所。",
   },
   ko: {
     "Export disabled in this runtime": "이 환경에서는 내보내기가 비활성화되어 있습니다",
@@ -207,7 +204,6 @@ export const OBSERVABILITY_LOCALES_B: Record<string, Record<string, string>> = {
     Observability: "관측 가능성",
     "What OpenTelemetry is, and whether it's on right now.": "OpenTelemetry가 무엇이며 현재 켜져 있는지입니다.",
     "Where a monitoring connection will live.": "모니터링 연결이 위치할 곳입니다.",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "OpenTelemetry가 켜져 있는지와 모니터링 제공업체 연결이 위치할 곳입니다.",
   },
   pl: {
     "Export disabled in this runtime": "Eksport jest wyłączony w tym środowisku",
@@ -259,7 +255,6 @@ export const OBSERVABILITY_LOCALES_B: Record<string, Record<string, string>> = {
     Observability: "Obserwowalność",
     "What OpenTelemetry is, and whether it's on right now.": "Czym jest OpenTelemetry i czy jest teraz włączone.",
     "Where a monitoring connection will live.": "Gdzie będzie znajdować się połączenie monitorowania.",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "Czy OpenTelemetry jest włączone oraz gdzie będzie znajdować się połączenie z dostawcą monitorowania.",
   },
   hu: {
     "Export disabled in this runtime": "Az exportálás le van tiltva ebben a környezetben",
@@ -311,7 +306,6 @@ export const OBSERVABILITY_LOCALES_B: Record<string, Record<string, string>> = {
     Observability: "Megfigyelhetőség",
     "What OpenTelemetry is, and whether it's on right now.": "Mi az OpenTelemetry, és jelenleg be van-e kapcsolva.",
     "Where a monitoring connection will live.": "A monitorozás-kapcsolat helye.",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "Be van-e kapcsolva az OpenTelemetry, és hol lesz a megfigyelési szolgáltatói kapcsolat.",
   },
   fr: {
     "Export disabled in this runtime": "Export désactivé dans cet environnement",
@@ -363,6 +357,5 @@ export const OBSERVABILITY_LOCALES_B: Record<string, Record<string, string>> = {
     Observability: "Observabilité",
     "What OpenTelemetry is, and whether it's on right now.": "Ce qu’est OpenTelemetry et s’il est actuellement activé.",
     "Where a monitoring connection will live.": "Où se trouvera une connexion surveillance.",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "Si OpenTelemetry est activé et où se trouvera une connexion de fournisseur de surveillance.",
   },
 };

@@ -1,3 +1,4 @@
+import { resolveDetectionHome } from './executable-helpers.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 /**
  * @module executables
@@ -31,12 +32,6 @@ import type { ExecutableResolutionHelpers, ResolvedExecutableOptions } from './e
 import { packagedAmrExecutable, resolveAmrCompanion } from './defs/amr/executable-resolution.js';
 import { codexAppBundleExecutable, codexBundleCandidates } from './defs/codex/executable-resolution.js';
 
-import { amrBinEnvKey } from './defs/amr/executable.js';
-import { aiderBinEnvKey } from './defs/aider/executable.js';
-import { auggieBinEnvKey } from './defs/auggie/executable.js';
-import { claudeBinEnvKey } from './defs/claude/executable.js';
-import { clineBinEnvKey } from './defs/cline/executable.js';
-import { codebuddyBinEnvKey } from './defs/codebuddy/executable.js';
 import { codexBinEnvKey } from './defs/codex/executable.js';
 import { crushBinEnvKey } from './defs/crush/executable.js';
 import { cursorAgentBinEnvKey } from './defs/cursor-agent/executable.js';
@@ -58,12 +53,12 @@ import { traeCliBinEnvKey } from './defs/trae-cli/executable.js';
 import { vibeBinEnvKey } from './defs/vibe/executable.js';
 
 const AGENT_BIN_ENV_KEYS: ReadonlyMap<string, string> = new Map<string, string>([
-  ['amr', amrBinEnvKey],
-  ['aider', aiderBinEnvKey],
-  ['auggie', auggieBinEnvKey],
-  ['claude', claudeBinEnvKey],
-  ['cline', clineBinEnvKey],
-  ['codebuddy', codebuddyBinEnvKey],
+  ['amr', 'VELA_BIN'],
+  ['aider', 'AIDER_BIN'],
+  ['auggie', 'AUGGIE_BIN'],
+  ['claude', 'CLAUDE_BIN'],
+  ['cline', 'CLINE_BIN'],
+  ['codebuddy', 'CODEBUDDY_BIN'],
   ['codex', codexBinEnvKey],
   ['crush', crushBinEnvKey],
   ['cursor-agent', cursorAgentBinEnvKey],
@@ -106,33 +101,8 @@ function pathExtEntries(env: NodeJS.ProcessEnv): string[] {
   return (env.PATHEXT || '.EXE;.CMD;.BAT').split(';');
 }
 
-/**
- * Override the env var names `resolveDetectionHome` / the packaged-binary
- * lookup read. The host application (e.g. the OD adapter) calls this once
- * at startup if it wants its own namespaced env vars instead of the
- * generic defaults.
- */
-export function configureExecutableResolutionEnv({ overrides }: { overrides: {
-  agentHomeEnvVar?: string;
-  resourceRootEnvVar?: string;
-} }, { state = defaultRuntimeState }: { state?: AgentRuntimeState } = {}): void {
-  const executableResolutionEnv = state.executable.envNames;
-  if (overrides.agentHomeEnvVar) executableResolutionEnv.agentHomeEnvVar = overrides.agentHomeEnvVar;
-  if (overrides.resourceRootEnvVar) executableResolutionEnv.resourceRootEnvVar = overrides.resourceRootEnvVar;
-}
-
 const TOOLCHAIN_DIR_CACHE_TTL_MS = 5000;
 // Toolchain cache and env names live with the injected host state.
-
-// Resolve the home directory detection should search, honoring the
-// configured agent-home override env var. `hasOverride` lets callers scope
-// strictly to the override home (skipping real-machine system locations) so
-// sandboxed detection runs and tests stay deterministic instead of
-// reaching the host.
-function resolveDetectionHome({ env, state }: ResolvedOptions): { home: string; hasOverride: boolean } {
-  const homeOverride = env[state.executable.envNames.agentHomeEnvVar];
-  return { home: homeOverride || env.HOME || env.USERPROFILE || homedir(), hasOverride: Boolean(homeOverride) };
-}
 
 function userToolchainDirs(options: ResolvedOptions): string[] {
   const { env } = options;
@@ -272,20 +242,9 @@ function resourceRootOf({ env, state }: ResolvedOptions): string | undefined {
 const EXECUTABLE_HELPERS: ExecutableResolutionHelpers = {
   executableFilePath, isRunnableFile, searchPath, platformExecutableName, resourceRootOf, resolveDetectionHome,
 };
-const PACKAGED_EXECUTABLES: ReadonlyMap<string, typeof packagedAmrExecutable> = new Map([['amr', packagedAmrExecutable]]);
-const APP_BUNDLE_EXECUTABLES: ReadonlyMap<string, typeof codexAppBundleExecutable> = new Map([['codex', codexAppBundleExecutable]]);
 
 export function resolveAmrOpenCodeExecutable({  }: {  }, { env = process.env, state = defaultRuntimeState }: ExecutableResolutionOptions = {}): string | null {
   return resolveAmrCompanion({ options: { env, state }, services: EXECUTABLE_HELPERS });
-}
-
-// Exported for tests: the no-override `/Applications` branch can't be
-// exercised through `resolveAgentExecutable` deterministically (it would
-// depend on the host actually having `/Applications/Codex.app`), so tests
-// assert the built candidate list directly to catch a path typo or
-// ordering regression in the common real-world install case.
-export function codexAppBundleCandidates(_required: Record<string, never> = {}, options: ExecutableResolutionOptions = {}): string[] {
-  return codexBundleCandidates({ options: withDefaults(options), services: EXECUTABLE_HELPERS });
 }
 
 // Resolve the first available binary for an agent definition. Tries
@@ -310,8 +269,8 @@ export function resolveAgentExecutable({ def }: { def: RuntimeAgentDef }, option
 }
 
 function bundledExecutablePaths(def: RuntimeAgentDef, configuredEnv: Record<string, string>, resolved: ResolvedOptions) {
-  const builtInPath = PACKAGED_EXECUTABLES.get(def.id)?.({ configuredEnv, options: resolved, services: EXECUTABLE_HELPERS }) ?? null;
-  const appBundlePath = APP_BUNDLE_EXECUTABLES.get(def.id)?.(resolved, EXECUTABLE_HELPERS) ?? null;
+  const builtInPath = def.id === 'amr' ? packagedAmrExecutable({ configuredEnv, options: resolved, services: EXECUTABLE_HELPERS }) : null;
+  const appBundlePath = def.id === 'codex' ? codexAppBundleExecutable(resolved, EXECUTABLE_HELPERS) : null;
   return { builtInPath, appBundlePath };
 }
 
@@ -339,4 +298,31 @@ export function inspectAgentExecutableResolution({ def }: { def: RuntimeAgentDef
     selectedPath:
       configuredOverridePath || builtInPath || pathResolvedPath || appBundlePath,
   };
+}
+
+/**
+ * Override the env var names `resolveDetectionHome` / the packaged-binary
+ * lookup read. The host application (e.g. the OD adapter) calls this once
+ * at startup if it wants its own namespaced env vars instead of the
+ * generic defaults.
+ */
+export function configureExecutableResolutionEnv({ overrides }: { overrides: {
+  agentHomeEnvVar?: string;
+  resourceRootEnvVar?: string;
+} }, { state = defaultRuntimeState }: { state?: AgentRuntimeState } = {}): void {
+  const executableResolutionEnv = state.executable.envNames;
+  if (overrides.agentHomeEnvVar) executableResolutionEnv.agentHomeEnvVar = overrides.agentHomeEnvVar;
+  if (overrides.resourceRootEnvVar) executableResolutionEnv.resourceRootEnvVar = overrides.resourceRootEnvVar;
+}
+
+
+
+export { resolveDetectionHome };
+// The no-override `/Applications` branch cannot be
+// exercised through `resolveAgentExecutable` deterministically (it would
+// depend on the host actually having `/Applications/Codex.app`), so tests
+// assert the built candidate list directly to catch a path typo or
+// ordering regression in the common real-world install case.
+export function codexAppBundleCandidates(_required: Record<string, never> = {}, options: ExecutableResolutionOptions = {}): string[] {
+  return codexBundleCandidates({ options: withDefaults(options), services: EXECUTABLE_HELPERS });
 }

@@ -16,7 +16,7 @@ import type { SpamCheckPort } from "../ports.js";
 /** @file SPEC-033 — `CommentIngressPolicy`, one rejection reason at a time. */
 
 const WORKSPACE_ID = "workspace-1";
-const OPEN_ENTRY: EntryLookupResult = { id: "entry-1", commentsClosed: false };
+const OPEN_ENTRY: EntryLookupResult = { commentsClosed: false };
 
 function alwaysAllowRateLimiter(): RateLimiter {
   return { check: async ({ key: _key }) => ({ allowed: true }) };
@@ -237,7 +237,7 @@ test("rate-limit buckets use the submission's author IP hash independently", asy
 test("spam classification respects configured thresholds and equality", async () => {
   for (const [threshold, score, status] of [[1, 0, "pending"], [1, 0.7, "pending"], [0, 0, "spam"], [0.75, 0.75, "spam"], [0.75, 0.74, "pending"]] as const) {
     const policy = makePolicy({ settings: { spamAutoRejectScore: threshold }, spamCheck: {
-      check: async () => ({ score, isSpam: score >= 0.5, provider: "fixture" }), report: async () => {},
+      check: async () => ({ score, isSpam: score >= 0.5, provider: "fixture" }),
     } });
     const result = await policy.submit(makeSubmission());
     assert.equal(result.ok, true);
@@ -254,7 +254,7 @@ test("before-submit transformations reach persistence and the spam checker", asy
   const repo = new InMemoryCommentRepo();
   let checkedBody = "";
   const policy = makePolicy({ hooks, repo, spamCheck: {
-    check: async (submission) => { checkedBody = submission.bodyRaw; return { score: 0, isSpam: false, provider: "fixture" }; }, report: async () => {},
+    check: async (submission) => { checkedBody = submission.bodyRaw; return { score: 0, isSpam: false, provider: "fixture" }; },
   } });
   const result = await policy.submit(makeSubmission());
   assert.equal(result.ok, true);

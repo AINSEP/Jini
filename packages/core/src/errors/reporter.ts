@@ -22,8 +22,9 @@ import type { UserFacingError } from '../user-facing-error.js';
 import type { ApprovedCause } from './approved-cause.js';
 import type { ErrorCatalog, ErrorMatch } from './catalog.js';
 import { discloseIncident, type ErrorAudience } from './disclosure.js';
+import { observed } from './idioms.js';
 import { describeThrownValue } from './incident-text.js';
-import { interpolateSentence, type ErrorSentence } from './sentences.js';
+import { interpolateSentence } from './sentences.js';
 
 export interface ErrorReporterPorts {
   /** Returns a finished error ID. Hosts mint `ERR-XXXX-XXXX-XXXX-XXXX`, the one shape a reader can recover from plain text. */
@@ -116,8 +117,7 @@ function causeLabels({ error, describer }: { error: unknown; describer: ErrorDes
   let current: unknown = error;
   while (labels.length < MAX_CAUSES && current instanceof Error && current.cause !== undefined) {
     current = current.cause;
-    const parts = describer.describeErrorParts({ err: current });
-    labels.push(parts.code === undefined ? parts.label : `${parts.label}(${parts.code})`);
+    labels.push(headLabel({ error: current, describer }));
   }
   return labels;
 }
@@ -297,9 +297,7 @@ function describeFailure(
   const failure = attempt({ fallback: undefined, read: () => discloseIncident(
     { audience, step: required.step, label: incident.label, errorId: incident.errorId, fallback: required.fallback, versions: context.ports.versions },
     { redaction: redactionFor({ context, exactSecrets: optional.exactSecrets }), ...(optional.approvedCause === undefined ? {} : { approvedCause: optional.approvedCause }), ...(incident.time === undefined ? {} : { time: incident.time }) }) });
-  // The ID is part of the words, so it survives a consumer that keeps only a message string.
-  const error: ServerApiError = { code: 'INTERNAL_ERROR', message: `${required.fallback.message} ${required.fallback.action} (error ${incident.errorId})`, requestId: incident.errorId };
-  return { kind: 'incident', status: 500, error, ...(failure === undefined ? {} : { failure }) };
+  return incidentResponse({ fallback: required.fallback, errorId: incident.errorId, ...(failure === undefined ? {} : { failure }) });
 }
 
 /**
@@ -340,7 +338,7 @@ const COMPLETED: OperationVerdict = Object.freeze({ outcome: 'completed', failed
 
 /** Ports are typed synchronous, but an adapter may still hand back a promise; observe it so a rejection is never unhandled. */
 function observe({ value }: { value: unknown }): void {
-  if (value instanceof Promise) value.then(undefined, () => undefined);
+  if (value instanceof Promise) observed({ promise: value });
 }
 
 function isTracker(value: unknown): value is OperationTracker {
@@ -381,9 +379,9 @@ export function endOnce(required: { tracker: OperationTracker; verdict: Operatio
   attempt({ fallback: undefined, read: () => observe({ value: tracker.end(verdict) }) });
 }
 
-/** The words a caller gets when the reporter itself broke: fixed text and the stand-in ID, nothing from the error. */
-function reporterBreach({ fallback }: { fallback: { readonly message: string; readonly action: string } }): DescribedFailure {
-  return { kind: 'incident', status: 500, error: { code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${UNAVAILABLE_ERROR_ID})`, requestId: UNAVAILABLE_ERROR_ID } };
+/** Keep the ID in the words too, so consumers that retain only a message still receive it. */
+function incidentResponse({ fallback, errorId = UNAVAILABLE_ERROR_ID, failure }: { fallback: { readonly message: string; readonly action: string }; errorId?: string; failure?: UserFacingError }): DescribedFailure {
+  return { kind: 'incident', status: 500, error: { code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${errorId})`, requestId: errorId }, ...(failure === undefined ? {} : { failure }) };
 }
 
 interface RunOperationRequired<T> {
@@ -404,7 +402,7 @@ function settleThrown<T>(required: { run: RunOperationRequired<T>; tracker: Oper
   if (settled?.outcome === 'cancelled') return { ok: false, cancelled: true, verdict: settled };
   const { reporter } = run.deps;
   const options = optional.attributes === undefined && run.attributes !== undefined ? { ...optional, attributes: run.attributes } : optional;
-  const failure = attempt({ fallback: reporterBreach({ fallback: run.fallback }),
+  const failure = attempt({ fallback: incidentResponse({ fallback: run.fallback }),
     read: () => reporter.describe({ error, operation: run.operation, scope: run.scope, step: run.step, fallback: run.fallback, tracker }, options) });
   const failed = failure.kind === 'incident';
   return { ok: false, failure, verdict: { outcome: failed ? 'failed' : 'refused', failed } };

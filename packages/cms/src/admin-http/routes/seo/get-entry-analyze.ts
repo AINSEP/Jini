@@ -1,24 +1,13 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminSeoEntryAnalysisEnvelope } from "@jini-ai/core/contracts/site/cms-seo";
 
-import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
-import { analyzeEntry, type GetEntryMetaDeps } from "../../../seo/seo.js";
+import type { SeoGetEntryRouteDeps } from "./get-entry.js";
+import { analyzeEntry } from "../../../seo/seo.js";
 import { withCoverReadDeps } from "../../../seo/cover-image.js";
-import { authorizeSeo, rejectSeoError, SEO_ENTRY_NOT_FOUND, seoEntryIdParam, type SeoRoutePrincipal } from "./shared.js";
-
-/** The deps this route reads: the workspace, the SEO readiness gate and the entry-meta read deps. */
-export interface SeoGetEntryAnalyzeRouteDeps {
-  workspaceId: string;
-  seoReady: PromiseLike<unknown>;
-  seoDeps: GetEntryMetaDeps;
-  /** Words a classified refusal for the caller (see {@link OutwardErrorMessage}). */
-  outwardErrorMessage: OutwardErrorMessage;
-}
-
-const SEO_ANALYZE_ERRORS = [SEO_ENTRY_NOT_FOUND] as const;
+import { authorizeSeo, rejectSeoError, SEO_READ_ENTRY_ERRORS, seoEntryIdParam, type SeoRoutePrincipal } from "./shared.js";
 
 /** GET an entry's SEO score and issues (SPEC-008 `SEO_GET_ENTRY_ANALYZE`), over the cover-aware meta. */
-export const seoGetEntryAnalyzeRoute = defineJsonRoute<{ entryId: string }, AdminSeoEntryAnalysisEnvelope, SeoGetEntryAnalyzeRouteDeps, SeoRoutePrincipal>({
+export const seoGetEntryAnalyzeRoute = defineJsonRoute<{ entryId: string }, AdminSeoEntryAnalysisEnvelope, SeoGetEntryRouteDeps, SeoRoutePrincipal>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/seo/entries/:entryId/analyze",
   parse: (raw) => ok({ value: { entryId: seoEntryIdParam({ params: raw.params }) } }),
@@ -29,7 +18,7 @@ export const seoGetEntryAnalyzeRoute = defineJsonRoute<{ entryId: string }, Admi
       const analysis = await analyzeEntry({ deps: read.deps, input: { workspaceId: deps.workspaceId, entryId: input.entryId } }, {});
       return ok({ value: { data: analysis } });
     } catch (err) {
-      return rejectSeoError({ err, mappings: SEO_ANALYZE_ERRORS, outwardErrorMessage: deps.outwardErrorMessage });
+      return rejectSeoError({ err, mappings: SEO_READ_ENTRY_ERRORS, outwardErrorMessage: deps.outwardErrorMessage });
     }
   },
 });

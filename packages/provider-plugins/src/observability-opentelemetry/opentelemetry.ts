@@ -43,7 +43,7 @@ import {
 import type { ObservabilityConfigEnabled, ObservabilityProviderContext, SpanScopePort, TraceSpanPort } from "./contract.js";
 import { createOtelObservabilityPort, type ExporterFactory, type TraceSpanKind, type TracerPort, type TracerProviderFactory } from "./otel-port.js";
 import { createProviderTelemetryReporter, type DescribeTelemetryFailure, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
-import { trimTrailingSlashes } from "../trim-trailing-slashes.js";
+import { trimCharsEnd } from '@jini-ai/core/text';
 
 export interface OtelAdapterOptions extends ProviderTelemetryOptions {
   /** Host eligibility, independent of configuration and consent; absent permission denies export. */
@@ -88,7 +88,7 @@ function createInjectedOtlpExporter<T, Response>(
 }
 
 /** OTLP/HTTP JSON trace exporter from injected settings only. */
-export function createInjectedOtlpTraceExporter({ url }: { url: string }, options: { headers?: Readonly<Record<string, string>> } = {}): OTLPExporterBase<ReadableSpan[]> {
+function createInjectedOtlpTraceExporter({ url }: { url: string }, options: { headers?: Readonly<Record<string, string>> } = {}): OTLPExporterBase<ReadableSpan[]> {
   return createInjectedOtlpExporter({ url, serializer: JsonTraceSerializer, component: OTLP_SPAN_EXPORTER_COMPONENT, helper: TraceExporterMetricsHelper }, options);
 }
 
@@ -234,7 +234,7 @@ export function resolveMetricsEndpoint(
   { tracesEndpoint }: { tracesEndpoint: string },
   { endpoint }: { endpoint?: string | undefined } = {},
 ): string {
-  if (endpoint?.trim()) return `${trimTrailingSlashes({ text: endpoint.trim() })}/v1/metrics`;
+  if (endpoint?.trim()) return `${trimCharsEnd({ text: endpoint.trim(), chars: '/' })}/v1/metrics`;
   if (/\/v1\/traces(?=[?#]|$)/.test(tracesEndpoint)) return tracesEndpoint.replace(/\/v1\/traces(?=[?#]|$)/, "/v1/metrics");
   return new URL("/v1/metrics", tracesEndpoint).href;
 }

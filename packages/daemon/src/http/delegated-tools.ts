@@ -1,5 +1,8 @@
-import type { Logger } from '@jini-ai/core/primitives';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
+import { toolOperationDenied } from './tool-operation-denied.js';
+import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import type { Logger } from '@jini-ai/core/primitives';
 /**
  * @module delegated-tools
  *
@@ -32,8 +35,9 @@ import { createApiError } from '@jini-ai/protocol';
 import { batchOutcomeFor, ToolInputError, type Principal, type ToolRegistry } from '@jini-ai/core';
 import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult, type ToolExecutor } from '../index.js';
 import type { DaemonRouteHost } from './route-host.js';
-import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import {
+  withHostReporter,
   ClientFacingError,
   defineJsonRoute,
   err,
@@ -107,13 +111,13 @@ export interface DelegatedToolsInternalErrorContext {
 }
 
 export interface DelegatedToolsHttpDeps {
+  /** The same negotiated digest store supplied to the run lifecycle and agent executor. */
+  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** One bounded read after an interrupted call, for hosts whose jobs live in another process.
    * Must authorize with the supplied principal, never execute a write/retry, and impose its own
    * deadline. A throw is contained; absent facts remain unknown. No calls on the success path.
    */
   readonly recoverInterruptedTool?: (required: { principal: Principal; runId: string; toolId: string; result: ToolExecutionResult }) => Promise<string | undefined>;
-  /** The same negotiated digest store supplied to the run lifecycle and agent executor. */
-  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   readonly lifecycle: RunLifecycle;
   readonly toolExecutor: ToolExecutor;
   /** Host-owned: resolves the `Principal` a given delegated-tool-call request executes as. Mandatory — see module doc; there is no safe default identity this package could assume on a host's behalf. */
@@ -225,7 +229,8 @@ function warnDescriberBreach(deps: DelegatedToolsHttpDeps): void {
 }
 
 function isDisclosure(value: unknown): value is DelegatedToolErrorDisclosureResult {
-  return isRecord(value) && typeof value['errorId'] === 'string' && value['errorId'].length > 0 && typeof value['message'] === 'string' && value['message'].length > 0;
+  const disclosure = { value };
+  return isNonArrayRecord(disclosure) && typeof disclosure.value['errorId'] === 'string' && disclosure.value['errorId'].length > 0 && typeof disclosure.value['message'] === 'string' && disclosure.value['message'].length > 0;
 }
 
 /**
@@ -277,28 +282,20 @@ function stampedIdOf(result: ToolExecutionResult): { readonly errorId?: string }
   return errorId === undefined ? {} : { errorId };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function requireNonEmptyString(body: Record<string, unknown>, key: string): string | undefined {
-  const value = body[key];
-  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
-}
-
 function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedToolExecuteRequest> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
 
-  const runId = requireNonEmptyString(input.body, 'runId');
-  if (runId === undefined) {
+  const runId = nonEmptyString({ value: bodyRecord.value.runId });
+  if (runId === null) {
     return err({ error: validationError({ message: 'runId must be a non-empty string' }, { issues: [{ path: 'runId', message: 'required non-empty string' }] }) });
   }
-  const toolUseId = requireNonEmptyString(input.body, 'toolUseId');
-  if (toolUseId === undefined) {
+  const toolUseId = nonEmptyString({ value: bodyRecord.value.toolUseId });
+  if (toolUseId === null) {
     return err({ error: validationError({ message: 'toolUseId must be a non-empty string' }, { issues: [{ path: 'toolUseId', message: 'required non-empty string' }] }) });
   }
-  const toolId = requireNonEmptyString(input.body, 'toolId');
-  if (toolId === undefined) {
+  const toolId = nonEmptyString({ value: bodyRecord.value.toolId });
+  if (toolId === null) {
     return err({ error: validationError({ message: 'toolId must be a non-empty string' }, { issues: [{ path: 'toolId', message: 'required non-empty string' }] }) });
   }
   // Spread-in rather than always-present so an unconstrained body parses to exactly the object it
@@ -308,8 +305,8 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   // Only a literal `true` arms the constraint. Anything else (absent, `false`, a truthy string) is
   // "unconstrained", never a parse error: this field can only ever TIGHTEN a call, so a malformed
   // value that fell through to the normal gateway is the same outcome as not sending it at all.
-  const requireReadOnly = input.body['requireReadOnly'] === true ? { requireReadOnly: true } : {};
-  return ok({ value: { runId, toolUseId, toolId, input: input.body.input, ...requireReadOnly } });
+  const requireReadOnly = bodyRecord.value['requireReadOnly'] === true ? { requireReadOnly: true } : {};
+  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...requireReadOnly } });
 }
 
 /**
@@ -344,9 +341,8 @@ function toolExecutionResultToApiResult(
         : { ...result, status: outcome, outcome, isError: true } } });
     }
     case 'denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied by policy' }) });
     case 'confirmation-denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied during confirmation' }) });
+      return toolOperationDenied({ status: result.status });
     case 'timed-out':
     case 'cancelled':
       return err({ error: reportInternalError({ deps, report: { source: 'delegated-tool-execute', error: result.status, runId, toolId, ...(recoveryMessage ? { recoveryMessage } : {}), status: result.status, ...stampedIdOf(result) } }) });
@@ -487,7 +483,7 @@ function authenticateDelegatedRun(
  */
 export function delegatedToolRoutes(
   { deps, host }: { readonly deps: Omit<DelegatedToolsHttpDeps, 'reportInternalError'>; readonly host: DaemonRouteHost },
-  { runScopedCallers }: { readonly runScopedCallers?: RunScopedCallerResolver } = {},
+  { runScopedCallers, toolsForRun }: { readonly runScopedCallers?: RunScopedCallerResolver; readonly toolsForRun?: (required: { runId: string }) => { registry: Pick<ToolRegistry, 'list'>; executor: ToolExecutor } } = {},
 ): DaemonRoute[] {
   const spec: typeof delegatedToolExecuteRoute = runScopedCallers === undefined ? delegatedToolExecuteRoute : {
     ...delegatedToolExecuteRoute,
@@ -495,5 +491,13 @@ export function delegatedToolRoutes(
       authenticate: ({ raw, request }) => authenticateDelegatedRun({ request, body: raw.body, runScopedCallers }),
     },
   };
-  return [gatedJsonRoute({ spec, deps: withHostReporter({ deps, host }), host })];
+  const scopedSpec: typeof spec = toolsForRun === undefined ? spec : {
+    ...spec,
+    handle: (args, options) => {
+      const tools = toolsForRun({ runId: args.input.runId });
+      // The reporter wrapper inherits the other host ports; a spread would silently discard them.
+      return spec.handle({ ...args, deps: Object.assign(Object.create(args.deps) as DelegatedToolsHttpDeps, { toolRegistry: tools.registry, toolExecutor: tools.executor }) }, options);
+    },
+  };
+  return [gatedJsonRoute({ spec: scopedSpec, deps: withHostReporter({ deps, host }), host })];
 }

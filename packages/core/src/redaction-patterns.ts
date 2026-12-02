@@ -1,3 +1,4 @@
+import { escapeRegExp } from './text/escape.js';
 export interface SecretRedactionPattern {
   name: string;
   regex: RegExp;
@@ -111,12 +112,8 @@ export const CATEGORY = {
 // `[REDACTED:`, which was quadratic on large tool responses.
 const GENERATED_CATEGORIES: readonly string[] = [...PATTERNS.map(({ name }) => name), ...Object.values(CATEGORY)];
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function markerSource(categories: Iterable<string>): string {
-  return `\\[REDACTED:(?:${[...new Set(categories)].map(escapeRegExp).join('|')})\\]`;
+  return `\\[REDACTED:(?:${[...new Set(categories)].map((text) => escapeRegExp({ text })).join('|')})\\]`;
 }
 
 export const GENERATED_MARKER = markerSource(GENERATED_CATEGORIES);

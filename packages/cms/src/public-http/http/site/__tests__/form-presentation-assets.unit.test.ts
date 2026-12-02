@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
-  FORM_SLUG_ATTR,
   FORM_SUCCESS_CLASS,
   formBaselineStyle,
   formRangeReadoutJs,
@@ -33,7 +32,7 @@ test("baseline style keys every rule on the injected names", () => {
   const css = formBaselineStyle({ names });
   assert.ok(css.startsWith("<style>:root{--x-danger-fb:#f87171;--x-success-fb:#4ade80;}"));
   assert.ok(css.endsWith("</style>"));
-  assert.ok(css.includes(`:where(.x-form[hidden],[${FORM_SLUG_ATTR}][hidden]){display:none!important;}`));
+  assert.ok(css.includes(`:where(.x-form[hidden],[data-form-slug][hidden]){display:none!important;}`));
   assert.ok(css.includes(":where([data-x-form] label:not([hidden]))"));
   assert.ok(css.includes(":where(.x-form-error,[data-x-form-error]){"));
   assert.ok(css.includes(`:where(.${FORM_SUCCESS_CLASS},[data-jini-form-success])`));

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { ProviderRegistryError } from '@jini-ai/core/provider-registry';
-import { BUILTIN_SEARCH_PROVIDER_ID, SEARCH_CONTRACT, type SearchProvider } from '../contract.js';
+import { BUILTIN_SEARCH_PROVIDER_ID, SEARCH_CONTRACT } from '../contract.js';
+import type { SearchProvider } from '@jini-ai/core/contracts/site/search';
 import { createSearchProviderRegistry, validateSearchProvider } from '../registry.js';
 import { createInMemorySearchProvider } from '../testkit/memory-provider.js';
 
@@ -80,4 +81,11 @@ test.each([
   ['_a', false], ['', false], ['a\n', false], ['xa-b', false], ['A', false],
 ])('provider id %j valid=%s', (id, ok) => {
   expect(validateSearchProvider({ provider: withChange({ id }) })).toBe(ok ? undefined : 'id must be a string matching ^[a-z][a-z0-9_]{0,63}$');
+});
+
+test('registry: empty by default; a vendor registration does not replace the built-in default', () => {
+  const registry = createSearchProviderRegistry();
+  expect(registry.list()).toEqual([]);
+  registry.register({ definition: { id: 'memory', provider: valid } });
+  expect(registry.getDefault()).toBeUndefined();
 });

@@ -48,7 +48,7 @@ export function concretePath(path: string): string {
  */
 export async function probe(
   { harness, route }: { harness: RouteHarness; route: string },
-  { origin, headers = {}, body = '{}', contentType = 'application/json' }: { origin?: string; headers?: Record<string, string>; body?: string | Uint8Array; contentType?: string } = {},
+  { origin, headers = {}, body = '{}', contentType = 'application/json' }: { origin?: string; headers?: Record<string, string>; body?: string | Uint8Array<ArrayBuffer>; contentType?: string } = {},
 ): Promise<ProbeAnswer> {
   const [method = 'GET', path = '/'] = route.split(' ');
   const hasBody = method !== 'GET' && method !== 'HEAD';

@@ -25,22 +25,23 @@ function createRedirectWriter(rows: Map<string, AdminRedirect>, validate: ((inpu
   return { create, validateOrRejectRegex };
 }
 
-function createRedirectImporter(create: (input: AdminRedirectCreateInput, source: 'manual' | 'import') => AdminRedirect, onImport: ((rules: readonly AdminRedirectCreateInput[]) => AdminRedirectImportResult | undefined) | undefined): Pick<AdminRedirectsPort, 'importRedirects'> {
-  return {
-    async importRedirects({ rules }) {
-      const overridden = onImport?.(rules);
-      if (overridden) return overridden;
-      const created: AdminRedirect[] = [], failed: AdminRedirectImportResult['failed'][number][] = [];
-      // One failed item never discards successful siblings; no per-item network I/O.
-      for (const [index, input] of rules.entries()) {
-        try { created.push(create(input, 'import')); }
-        catch (error) {
-          failed.push({ index, code: error instanceof AdminApiError ? error.code ?? 'INTERNAL_ERROR' : 'INTERNAL_ERROR',
-            message: error instanceof AdminApiError ? error.message : 'an internal error occurred' });
-        }
+function createRedirectImporter({ create, onImport }: {
+  create: (input: AdminRedirectCreateInput, source: 'manual' | 'import') => AdminRedirect;
+  onImport: ((rules: readonly AdminRedirectCreateInput[]) => AdminRedirectImportResult | undefined) | undefined;
+}): AdminRedirectsPort['importRedirects'] {
+  return async function importRedirects({ rules }) {
+    const overridden = onImport?.(rules);
+    if (overridden) return overridden;
+    const created: AdminRedirect[] = [], failed: AdminRedirectImportResult['failed'][number][] = [];
+    // One failed item never discards successful siblings; no per-item network I/O.
+    for (const [index, input] of rules.entries()) {
+      try { created.push(create(input, 'import')); }
+      catch (error) {
+        failed.push({ index, code: error instanceof AdminApiError ? error.code ?? 'INTERNAL_ERROR' : 'INTERNAL_ERROR',
+          message: error instanceof AdminApiError ? error.message : 'an internal error occurred' });
       }
-      return { created: Object.freeze(created), failed: Object.freeze(failed) };
-    },
+    }
+    return { created: Object.freeze(created), failed: Object.freeze(failed) };
   };
 }
 
@@ -95,6 +96,6 @@ export function createMemoryRedirectsApi(
       get(id);
       return stats.get(id) ?? Object.freeze({ redirectId: id, hitCount: 0, lastHitAt: null });
     },
-    ...createRedirectImporter(create, onImport),
+    importRedirects: createRedirectImporter({ create, onImport }),
   };
 }

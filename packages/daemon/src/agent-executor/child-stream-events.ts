@@ -1,6 +1,5 @@
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { projectDiagnosticFrame } from '../tool-result-diagnostics.js';
-import { createCliToolCallReceiver } from './tool-call-receipts.js';
 import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects } from './event-translation.js';
 import { MCP_BRIDGE_UNAVAILABLE, unavailableJiniBridgeStatus, bridgeUnavailableMessage } from './mcp-bridge.js';
 import { terminateChildTreeBestEffort } from './event-cleanup.js';
@@ -45,8 +44,10 @@ function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: {
       return streams.claude({ onEvent: onEvent }, { costBasis: def.usageCostBasis ?? 'run' });
     case 'qoder-stream-json':
       return streams.qoder({ onEvent: onEvent });
-    case 'json-event-stream':
-      return streams.jsonEvents({ kind: def.eventParser ?? '', onEvent: createCliToolCallReceiver({ strategy: strategies.for({ def }), onEvent }) });
+    case 'json-event-stream': {
+      const adapt = strategies.for({ def }).toolCallReceipt;
+      return streams.jsonEvents({ kind: def.eventParser ?? '', onEvent: adapt ? event => onEvent(adapt({ event })) : onEvent });
+    }
     // Every format is handled; adding one must add its parser above.
     default: return streamFormat satisfies never;
   }

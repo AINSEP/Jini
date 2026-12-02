@@ -203,23 +203,24 @@ export interface UseWorkingDirPickerResult {
 export function useWorkingDirPicker(input: UseWorkingDirPickerInput): UseWorkingDirPickerResult {
   const { onPickDirectory, onSelectRecent, onClear, onOpen, labels } = input;
   const panel = useDismissablePanel(onOpen);
+  const { close } = panel;
   const flyout = useRecentFlyout(panel.open);
   const resolved = resolveWorkingDirLabels(labels);
 
   const pick = useCallback(() => {
-    panel.close();
+    close();
     onPickDirectory();
-  }, [onPickDirectory, panel]);
+  }, [onPickDirectory, close]);
 
   const selectRecent = useCallback((dir: string) => {
     onSelectRecent(dir);
-    panel.close();
-  }, [onSelectRecent, panel]);
+    close();
+  }, [onSelectRecent, close]);
 
   const clear = useCallback(() => {
     onClear?.();
-    panel.close();
-  }, [onClear, panel]);
+    close();
+  }, [onClear, close]);
 
   return {
     open: panel.open,
@@ -322,7 +323,7 @@ function WorkingDirRecentFlyout({ recentDirs, placement, t, selectRecent }: {
   );
 }
 
-function WorkingDirPanel({ panelRef, panelId, placement, workingDir, recentDirs, canClear, t, picker, onKeyDown }: {
+type WorkingDirPanelProps = {
   panelRef: MutableRefObject<HTMLDivElement | null>;
   panelId: string;
   placement: WorkingDirPlacement;
@@ -332,8 +333,10 @@ function WorkingDirPanel({ panelRef, panelId, placement, workingDir, recentDirs,
   t: ResolvedWorkingDirLabels;
   picker: Pick<UseWorkingDirPickerResult, 'recentOpen' | 'pick' | 'selectRecent' | 'clear' | 'showRecent' | 'hideRecent' | 'toggleRecent'>;
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
-}) {
-  const { recentOpen, pick, selectRecent, clear, showRecent, hideRecent, toggleRecent } = picker;
+};
+
+function WorkingDirPanel({ panelRef, panelId, placement, workingDir, recentDirs, canClear, t, picker, onKeyDown }: WorkingDirPanelProps) {
+  const { pick, clear } = picker;
   return (
     <div
       ref={panelRef}
@@ -354,28 +357,7 @@ function WorkingDirPanel({ panelRef, panelId, placement, workingDir, recentDirs,
         <span>{workingDir ? t.replace : t.pick}</span>
       </button>
 
-      <div
-        className="jini-working-dir-submenu-row"
-        onMouseEnter={showRecent}
-        onMouseLeave={hideRecent}
-      >
-        <button
-          type="button"
-          role="menuitem"
-          className="jini-working-dir-item"
-          aria-haspopup="menu"
-          aria-expanded={recentOpen}
-          data-testid="working-dir-recent"
-          onClick={toggleRecent}
-        >
-          <Icon name="history" size={14} className="jini-working-dir-item-icon" />
-          <span>{t.recent}</span>
-          <Icon name="chevron-right" size={12} className="jini-working-dir-item-chevron" />
-        </button>
-        {recentOpen ? (
-          <WorkingDirRecentFlyout recentDirs={recentDirs} placement={placement} t={t} selectRecent={selectRecent} />
-        ) : null}
-      </div>
+      <WorkingDirRecentMenu recentDirs={recentDirs} placement={placement} t={t} picker={picker} />
 
       {canClear ? (
         <button
@@ -400,16 +382,8 @@ function WorkingDirPanel({ panelRef, panelId, placement, workingDir, recentDirs,
  * {@link useWorkingDirPicker}. This component is a dumb render.
  */
 export function WorkingDirPicker({
-  workingDir,
-  recentDirs,
-  onPickDirectory,
-  onSelectRecent,
-  onClear,
-  className,
-  placement = 'down',
-  invalid = false,
-  onOpen,
-  labels,
+  workingDir, recentDirs, onPickDirectory, onSelectRecent, onClear, className,
+  placement = 'down', invalid = false, onOpen, labels,
   useWorkingDirPicker: useWorkingDirPickerHook = useWorkingDirPicker,
   useWorkingDirFocusHandoffHook = useWorkingDirFocusHandoff,
   useWorkingDirPanelNavigationHook = useWorkingDirPanelNavigation,
@@ -430,22 +404,14 @@ export function WorkingDirPicker({
       data-testid="working-dir-picker"
     >
       <WorkingDirTrigger
-        triggerRef={triggerRef}
-        workingDir={workingDir}
-        invalid={invalid}
-        open={open}
-        panelId={panelId}
-        t={t}
-        toggle={toggle}
+        triggerRef={triggerRef} workingDir={workingDir} invalid={invalid}
+        open={open} panelId={panelId} t={t} toggle={toggle}
       />
 
       {open ? (
         <WorkingDirPanel
-          panelRef={panelRef}
-          panelId={panelId}
-          placement={placement}
-          workingDir={workingDir}
-          recentDirs={recentDirs}
+          panelRef={panelRef} panelId={panelId} placement={placement}
+          workingDir={workingDir} recentDirs={recentDirs}
           canClear={Boolean(workingDir && onClear)}
           t={t}
           picker={picker}
@@ -453,5 +419,35 @@ export function WorkingDirPicker({
         />
       ) : null}
     </div>
+  );
+}
+
+function WorkingDirRecentMenu({ recentDirs, placement, t, picker }: {
+  recentDirs: string[]; placement: WorkingDirPlacement; t: ResolvedWorkingDirLabels; picker: Pick<UseWorkingDirPickerResult, 'recentOpen' | 'selectRecent' | 'showRecent' | 'hideRecent' | 'toggleRecent'>;
+}) {
+  const { recentOpen, selectRecent, showRecent, hideRecent, toggleRecent } = picker;
+  return (
+      <div
+        className="jini-working-dir-submenu-row"
+        onMouseEnter={showRecent}
+        onMouseLeave={hideRecent}
+      >
+        <button
+          type="button"
+          role="menuitem"
+          className="jini-working-dir-item"
+          aria-haspopup="menu"
+          aria-expanded={recentOpen}
+          data-testid="working-dir-recent"
+          onClick={toggleRecent}
+        >
+          <Icon name="history" size={14} className="jini-working-dir-item-icon" />
+          <span>{t.recent}</span>
+          <Icon name="chevron-right" size={12} className="jini-working-dir-item-chevron" />
+        </button>
+        {recentOpen ? (
+          <WorkingDirRecentFlyout recentDirs={recentDirs} placement={placement} t={t} selectRecent={selectRecent} />
+        ) : null}
+      </div>
   );
 }

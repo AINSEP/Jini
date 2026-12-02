@@ -9,8 +9,6 @@ import {
   findAwaitedTypedAnswerId,
   findChatPaneSendBlocker,
   findMidRunMessageRunId,
-  isAwaitingTypedAnswer,
-  isTypedAnswerTurn,
   isChatPaneApiModeConfigured,
   isChatPaneFileDropEnabled,
   isChatPaneQueueableBlocker,
@@ -317,7 +315,7 @@ describe('chat-pane selection rules', () => {
   });
 });
 
-describe('isAwaitingTypedAnswer', () => {
+describe('findAwaitedTypedAnswerId event ownership', () => {
   const toolName = 'assistant_ask_choice';
   const surface: AgentEvent = { kind: 'ext', name: 'mcp-ui', data: { uri: 'ui://ask/1' } };
   const askCall: AgentEvent = { kind: 'tool_use', id: 'call-1', name: toolName, input: {} };
@@ -326,45 +324,45 @@ describe('isAwaitingTypedAnswer', () => {
   const user: ChatMessage = { id: 'u1', role: 'user', content: 'hi' };
 
   it('is true while a surface raised inside a tool call is still waiting on that call', () => {
-    expect(isAwaitingTypedAnswer({ messages: [user, assistant([askCall, surface])], toolName })).toBe(true);
+    expect(findAwaitedTypedAnswerId({ messages: [user, assistant([askCall, surface])], toolName })).toBe('call-1');
   });
 
   it('is false once the call that raised the surface has returned (answered or expired)', () => {
     const result: AgentEvent = { kind: 'tool_result', toolUseId: 'call-1', content: 'expired', isError: false };
-    expect(isAwaitingTypedAnswer({ messages: [user, assistant([askCall, surface, result])], toolName })).toBe(false);
+    expect(findAwaitedTypedAnswerId({ messages: [user, assistant([askCall, surface, result])], toolName })).toBeNull();
   });
 
   it('attributes the surface to the NEWEST open call, so an older call returning does not settle it', () => {
     const older: AgentEvent = { kind: 'tool_use', id: 'call-0', name: 'content_post_search', input: {} };
     const olderResult: AgentEvent = { kind: 'tool_result', toolUseId: 'call-0', content: '[]', isError: false };
-    expect(isAwaitingTypedAnswer({ messages: [assistant([older, askCall, surface, olderResult])], toolName })).toBe(true);
+    expect(findAwaitedTypedAnswerId({ messages: [assistant([older, askCall, surface, olderResult])], toolName })).toBe('call-1');
   });
 
   it('ignores a surface that arrived outside any tool call, and a call that raised no surface', () => {
-    expect(isAwaitingTypedAnswer({ messages: [assistant([surface])], toolName })).toBe(false);
-    expect(isAwaitingTypedAnswer({ messages: [assistant([askCall])], toolName })).toBe(false);
+    expect(findAwaitedTypedAnswerId({ messages: [assistant([surface])], toolName })).toBeNull();
+    expect(findAwaitedTypedAnswerId({ messages: [assistant([askCall])], toolName })).toBeNull();
   });
 
   it('reads only the newest message, and only when the assistant wrote it', () => {
-    expect(isAwaitingTypedAnswer({ messages: [assistant([askCall, surface]), user], toolName })).toBe(false);
-    expect(isAwaitingTypedAnswer({ messages: [{ id: 'a2', role: 'assistant', content: 'no events' }], toolName })).toBe(false);
-    expect(isAwaitingTypedAnswer({ messages: [], toolName })).toBe(false);
+    expect(findAwaitedTypedAnswerId({ messages: [assistant([askCall, surface]), user], toolName })).toBeNull();
+    expect(findAwaitedTypedAnswerId({ messages: [{ id: 'a2', role: 'assistant', content: 'no events' }], toolName })).toBeNull();
+    expect(findAwaitedTypedAnswerId({ messages: [], toolName })).toBeNull();
   });
 
   it('is false for a card raised by any OTHER tool — a delete confirm, an approval — so typing there is a next turn', () => {
-    expect(isAwaitingTypedAnswer({ messages: [assistant([confirmCall, surface])], toolName })).toBe(false);
+    expect(findAwaitedTypedAnswerId({ messages: [assistant([confirmCall, surface])], toolName })).toBeNull();
     const a2ui: AgentEvent = { kind: 'ext', name: 'a2ui', data: {} };
-    expect(isAwaitingTypedAnswer({ messages: [assistant([confirmCall, a2ui])], toolName })).toBe(false);
+    expect(findAwaitedTypedAnswerId({ messages: [assistant([confirmCall, a2ui])], toolName })).toBeNull();
   });
 
   it('is false when the newest open call owning the surface is another tool, even with the question tool still open', () => {
-    expect(isAwaitingTypedAnswer({ messages: [assistant([askCall, confirmCall, surface])], toolName })).toBe(false);
+    expect(findAwaitedTypedAnswerId({ messages: [assistant([askCall, confirmCall, surface])], toolName })).toBeNull();
   });
 
   it('counts a call as the question tool when ANY tool_use for its id names it (vendor wrapper plus canonical row, either order)', () => {
     const wrapper: AgentEvent = { kind: 'tool_use', id: 'call-1', name: 'mcp__jini__execute_delegated_tool', input: { toolId: toolName } };
-    expect(isAwaitingTypedAnswer({ messages: [assistant([wrapper, askCall, surface])], toolName })).toBe(true);
-    expect(isAwaitingTypedAnswer({ messages: [assistant([askCall, wrapper, surface])], toolName })).toBe(true);
+    expect(findAwaitedTypedAnswerId({ messages: [assistant([wrapper, askCall, surface])], toolName })).toBe('call-1');
+    expect(findAwaitedTypedAnswerId({ messages: [assistant([askCall, wrapper, surface])], toolName })).toBe('call-1');
   });
 });
 
@@ -406,32 +404,6 @@ describe('findAwaitedTypedAnswerId', () => {
   });
 });
 
-describe('isTypedAnswerTurn', () => {
-  const toolName = 'assistant_ask_choice';
-  const waiting: ChatMessage[] = [{
-    id: 'a1',
-    role: 'assistant',
-    content: '',
-    runStatus: 'running',
-    events: [
-      { kind: 'tool_use', id: 'call-1', name: toolName, input: {} },
-      { kind: 'ext', name: 'mcp-ui', data: {} },
-    ],
-  }];
-
-  it('is an answer only while streaming, with no attachments, and a question waiting', () => {
-    expect(isTypedAnswerTurn({ blocker: 'streaming', attachmentCount: 0, messages: waiting, toolName })).toBe(true);
-    expect(isTypedAnswerTurn({ blocker: null, attachmentCount: 0, messages: waiting, toolName })).toBe(false);
-    expect(isTypedAnswerTurn({ blocker: 'uploads-pending', attachmentCount: 0, messages: waiting, toolName })).toBe(false);
-    expect(isTypedAnswerTurn({ blocker: 'streaming', attachmentCount: 1, messages: waiting, toolName })).toBe(false);
-    expect(isTypedAnswerTurn({ blocker: 'streaming', attachmentCount: 0, messages: [], toolName })).toBe(false);
-  });
-
-  it('is not an answer when the waiting card belongs to a different tool than the configured one', () => {
-    expect(isTypedAnswerTurn({ blocker: 'streaming', attachmentCount: 0, messages: waiting, toolName: 'other_question' })).toBe(false);
-  });
-});
-
 describe('findMidRunMessageRunId', () => {
   const running: ChatMessage[] = [
     { id: 'u1', role: 'user', content: 'go' },
@@ -439,25 +411,22 @@ describe('findMidRunMessageRunId', () => {
   ];
 
   it('names the streaming run when the newest message is its assistant turn and nothing is attached', () => {
-    expect(findMidRunMessageRunId({ blocker: 'streaming', attachmentCount: 0, messages: running })).toBe('run-1');
+    expect(findMidRunMessageRunId({ blocker: 'streaming', messages: running })).toBe('run-1');
   });
 
   it('keeps attachments eligible for live delivery, and requires a streaming assistant run', () => {
-    expect(findMidRunMessageRunId({ blocker: null, attachmentCount: 0, messages: running })).toBeNull();
-    expect(findMidRunMessageRunId({ blocker: 'uploads-pending', attachmentCount: 0, messages: running })).toBeNull();
-    expect(findMidRunMessageRunId({ blocker: 'streaming', attachmentCount: 1, messages: running })).toBe('run-1');
-    expect(findMidRunMessageRunId({ blocker: 'streaming', attachmentCount: 0, messages: running.slice(0, 1) })).toBeNull();
+    expect(findMidRunMessageRunId({ blocker: null, messages: running })).toBeNull();
+    expect(findMidRunMessageRunId({ blocker: 'uploads-pending', messages: running })).toBeNull();
+    expect(findMidRunMessageRunId({ blocker: 'streaming', messages: running })).toBe('run-1');
+    expect(findMidRunMessageRunId({ blocker: 'streaming', messages: running.slice(0, 1) })).toBeNull();
     expect(findMidRunMessageRunId({
-      blocker: 'streaming', attachmentCount: 0, messages: [{ id: 'a1', role: 'assistant', content: '' }],
+      blocker: 'streaming', messages: [{ id: 'a1', role: 'assistant', content: '' }],
     })).toBeNull();
   });
 });
 
 describe('describeTypedAnswerNotice', () => {
-  it('names why a typed answer was not sent, distinctly for each outcome', () => {
-    expect(describeTypedAnswerNotice({ notice: 'not-pending' })).toBe(
-      'That question is no longer waiting for an answer, so your message was not sent.',
-    );
+  it('names a typed-answer delivery failure', () => {
     expect(describeTypedAnswerNotice({ notice: 'failed' })).toBe(
       'Your answer could not be delivered. Try sending it again.',
     );

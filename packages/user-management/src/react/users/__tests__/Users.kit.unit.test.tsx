@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithUmKit } from "../../__tests__/fake-um-kit.js";
 import { UserManagementKitMissingError } from "../../kit.js";
-import type { AdminIdentityUser, AdminPolicy, AdminRole } from "../../models.js";
+import type { AdminIdentityUser, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import { createFakeUsersPort } from "../../testing.js";
 import { Users } from "../Users.js";
 import type { UsersController } from "../hooks/use-users.hooks.js";

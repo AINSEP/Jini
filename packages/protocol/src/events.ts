@@ -44,12 +44,6 @@ export interface RunEvent<Name extends string, Payload> {
   durability: 'durable' | 'ephemeral';
 }
 
-export type RunEventName<Event> = Event extends RunEvent<infer Name, unknown> ? Name : never;
-
-export type RunEventPayload<Event, Name extends string> = Event extends RunEvent<Name, infer Payload>
-  ? Payload
-  : never;
-
 export interface RunStartPayload {
   runId: string;
   /** Opaque caller-owned grouping reference. Persisted so a lifecycle can rebuild its run index after a host restart. */

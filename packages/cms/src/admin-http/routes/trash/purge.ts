@@ -16,7 +16,7 @@ export interface TrashPurgeRouteDeps {
 }
 
 /** The success envelope: how many rows went, and one outcome per requested id. */
-export interface AdminTrashPurgeEnvelope { purged: number; results: PurgeReport["results"] }
+interface AdminTrashPurgeEnvelope { purged: number; results: PurgeReport["results"] }
 
 /**
  * Reads the selection, or `null` when the body is not a usable one.

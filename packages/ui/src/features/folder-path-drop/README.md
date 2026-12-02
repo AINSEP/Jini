@@ -1,15 +1,14 @@
 # folder-path-drop
 
-Recovering a dropped folder's real path: `captureFolderPathDrop` / `useFolderPathDropCapture` insert
-it as text into a composer, and `useClassifiedPathDrop` turns a whole page into a drop target that
-routes each drop to a folder, archive or refusal handler. Public entries: `@jini-ai/ui` (hooks and
-rules) and `@jini-ai/ui/core` (framework-free rules and types). Architecture:
-[`ADS-memory/reports/jini-port/extraction-plan.md`](../../../../../ADS-memory/reports/jini-port/extraction-plan.md).
+`folderPathsFromDataTransfer` recovers real folder paths before upload expansion.
+`useClassifiedPathDrop` routes a page's drops to folder, archive or refusal handlers.
+Public entries: `@jini-ai/ui` (hooks and rules) and `@jini-ai/ui/core` (raw path reader and port).
+Architecture: [`extraction-plan.md`](../../../../../ADS-memory/reports/jini-port/extraction-plan.md).
 
 ## Wiring
 
 - **Needs injected:** `FolderPathDropPort` (`getPathForFile`, the host's real-path lookup) for the
-  capture rules. `useClassifiedPathDrop` takes the host's `classifyDrop({ dataTransfer })` and
+  raw path reader. `useClassifiedPathDrop` takes the host's `classifyDrop({ dataTransfer })` and
   `classifyFiles({ files })` classifiers (each returning a `ClassifiedPathDrop`; refusal copy is the
   host's), `busy`, and the `onFolder` / `onArchive` / `onRefused` callbacks.
 - **Provides:** `{ dragging, dropProps, onPicked }`: spread `dropProps` on the page root (the drop

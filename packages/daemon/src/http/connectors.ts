@@ -1,3 +1,5 @@
+import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
+import { isWellFormedBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 /**
  * @module connectors
  *
@@ -45,9 +47,20 @@
  * - `RealtimeProvider.subscribe` has no route here — see the realtime section below for why.
  */
 import { createApiError } from '@jini-ai/protocol';
-import { ClientFacingError, defineJsonRoute, validationError, err, ok, type JsonRouteSpec, type ReportRouteInternalError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
+import {
+  withHostReporter,
+  ClientFacingError,
+  defineJsonRoute,
+  validationError,
+  err,
+  ok,
+  type JsonRouteSpec,
+  type ReportRouteInternalError,
+  type Result,
+  type RouteInputContext,
+} from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 /** Validation message for a request body that is not a JSON object. */
 const BODY_NOT_OBJECT_MESSAGE = 'body must be a JSON object';
@@ -167,10 +180,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function nonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0 ? value : null;
-}
-
 function firstQueryValue(raw: unknown): string | undefined {
   const value = Array.isArray(raw) ? raw[0] : raw;
   return typeof value === 'string' ? value : undefined;
@@ -182,16 +191,16 @@ function firstQueryValue(raw: unknown): string | undefined {
 
 function parseAuthCredentials(input: RouteInputContext): Result<AuthCredentials> {
   if (!isRecord(input.body)) return err({ error: validationError({ message: BODY_NOT_OBJECT_MESSAGE }) });
-  const email = nonEmptyString(input.body.email);
+  const email = nonEmptyString({ value: input.body.email });
   if (!email) return err({ error: validationError({ message: 'email must be a non-empty string' }, { issues: [{ path: 'email', message: 'required non-empty string' }] }) });
-  const password = nonEmptyString(input.body.password);
+  const password = nonEmptyString({ value: input.body.password });
   if (!password) return err({ error: validationError({ message: 'password must be a non-empty string' }, { issues: [{ path: 'password', message: 'required non-empty string' }] }) });
   return ok({ value: { email, password } });
 }
 
 function parseAuthToken(input: RouteInputContext): Result<string> {
   if (!isRecord(input.body)) return err({ error: validationError({ message: BODY_NOT_OBJECT_MESSAGE }) });
-  const token = nonEmptyString(input.body.token);
+  const token = nonEmptyString({ value: input.body.token });
   if (!token) return err({ error: validationError({ message: 'token must be a non-empty string' }, { issues: [{ path: 'token', message: 'required non-empty string' }] }) });
   return ok({ value: token });
 }
@@ -259,30 +268,12 @@ interface StoragePutRequest {
   readonly contentType?: string;
 }
 
-/**
- * Strict base64 well-formedness check.
- *
- * `Buffer.from(value, 'base64')` cannot be used as the validator here because it never rejects
- * anything: it silently skips every character outside the alphabet and returns whatever it managed
- * to decode. `"!!!!"` decodes to zero bytes, and a payload truncated in transit decodes to a
- * shorter one — both of which would then be written over whatever already lived at that key. A
- * storage `put` that quietly persists the wrong bytes is worse than one that refuses them, so this
- * insists on a canonical encoding: alphabet only, at most two trailing pad characters, a length
- * that is a whole number of 4-character groups, and at least one real data character.
- */
-const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
-
-function isWellFormedBase64(value: string): boolean {
-  if (value.length === 0 || value.length % 4 !== 0) return false;
-  return BASE64_PATTERN.test(value);
-}
-
 function parseStoragePut(input: RouteInputContext): Result<StoragePutRequest> {
   const keyResult = parseStorageKey(input);
   if (!keyResult.ok) return keyResult;
   if (!isRecord(input.body)) return err({ error: validationError({ message: BODY_NOT_OBJECT_MESSAGE }) });
   const dataBase64 = input.body.dataBase64;
-  if (typeof dataBase64 !== 'string' || !isWellFormedBase64(dataBase64)) {
+  if (typeof dataBase64 !== 'string' || !isWellFormedBase64({ value: dataBase64 })) {
     return err({ error: validationError({ message: 'dataBase64 must be a non-empty base64-encoded string' }, { issues: [{ path: 'dataBase64', message: 'required base64 string' }] }) });
   }
   const contentType = input.body.contentType;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createFileClientRegistrationCache, type RegistrationCacheFilePort } from '../../src/file-registration-cache.js';
-import type { RegisteredOAuthClient } from '../../src/ports.js';
+import type { RegisteredOAuthClient } from '@jini-ai/core/contracts/oauth';
 
 const client: RegisteredOAuthClient = { clientId: 'client', clientSecret: 'secret', tokenEndpointAuthMethod: 'client_secret_basic',
   registrationClientUri: 'https://auth.example/registration', clientIdIssuedAt: 123, clientSecretExpiresAt: 456 };

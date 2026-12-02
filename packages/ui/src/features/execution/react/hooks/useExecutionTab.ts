@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentScanState, AgentTestState, ByokConfig, ConnectionTestState, ExecutionCardAgent, ExecutionPort, ModelDiscoveryState } from '@jini-ai/core/contracts/execution';
 import { sortDetectedAgents } from '../../rules.js';
+import { useSettlementGeneration } from '../../../panel-kit/hooks/use-settlement-generation.hooks.js';
 
 export interface UseExecutionTabOptions {
   port: ExecutionPort;
@@ -75,14 +76,13 @@ function useAgentDetection({ port, autoDetect, alive, detectionTimer }: {
 }) {
   const [agents, setAgents] = useState<readonly ExecutionCardAgent[]>([]);
   const [scan, setScan] = useState<AgentScanState>({ status: 'idle' });
-  const detectionTicket = useRef(0);
+  const detectionSettlement = useSettlementGeneration();
 
   const runDetection: (detect: () => Promise<readonly ExecutionCardAgent[]>) => void = useCallback(
     (detect: () => Promise<readonly ExecutionCardAgent[]>) => {
       clearTimeout(detectionTimer.current);
-      detectionTicket.current += 1;
-      const ticket = detectionTicket.current;
-      const isCurrent = () => alive.current && detectionTicket.current === ticket;
+      const generation = detectionSettlement.next();
+      const isCurrent = () => alive.current && detectionSettlement.isCurrent({ generation });
       setScan({ status: 'scanning' });
       detect().then(
         (found) => {
@@ -102,7 +102,7 @@ function useAgentDetection({ port, autoDetect, alive, detectionTimer }: {
         },
       );
     },
-    [port],
+    [port, detectionSettlement],
   );
 
   useEffect(() => {
@@ -126,13 +126,12 @@ function useConnectionTest({ port, alive, describeProbeErrorRef }: {
   describeProbeErrorRef: DescribeProbeErrorRef;
 }) {
   const [connectionTest, setConnectionTest] = useState<ConnectionTestState>({ status: 'idle' });
-  const connectionTestTicket = useRef(0);
+  const connectionTestSettlement = useSettlementGeneration();
 
   const testConnection = useCallback(
     (config: ByokConfig) => {
-      connectionTestTicket.current += 1;
-      const ticket = connectionTestTicket.current;
-      const isCurrent = () => alive.current && connectionTestTicket.current === ticket;
+      const generation = connectionTestSettlement.next();
+      const isCurrent = () => alive.current && connectionTestSettlement.isCurrent({ generation });
       setConnectionTest({ status: 'testing' });
       port.testConnection(config).then(
         (result) => {
@@ -149,7 +148,7 @@ function useConnectionTest({ port, alive, describeProbeErrorRef }: {
         },
       );
     },
-    [port],
+    [port, connectionTestSettlement],
   );
 
   return { connectionTest, testConnection };
@@ -158,15 +157,14 @@ function useConnectionTest({ port, alive, describeProbeErrorRef }: {
 /** Per-agent health check. */
 function useAgentTestAction(port: ExecutionPort, alive: AliveRef) {
   const [agentTest, setAgentTest] = useState<AgentTestState>({ status: 'idle' });
-  const agentTestTicket = useRef(0);
+  const agentTestSettlement = useSettlementGeneration();
 
   const testAgent = useCallback(
     (agentId: string, model?: string | undefined) => {
       const run = port.testAgent;
       if (!run) return;
-      agentTestTicket.current += 1;
-      const ticket = agentTestTicket.current;
-      const isCurrent = () => alive.current && agentTestTicket.current === ticket;
+      const generation = agentTestSettlement.next();
+      const isCurrent = () => alive.current && agentTestSettlement.isCurrent({ generation });
       setAgentTest({ status: 'testing', agentId });
       run.call(port, agentId, model).then(
         (result) => {
@@ -192,7 +190,7 @@ function useAgentTestAction(port: ExecutionPort, alive: AliveRef) {
         },
       );
     },
-    [port],
+    [port, agentTestSettlement],
   );
 
   return { agentTest, testAgent };
@@ -205,15 +203,14 @@ function useModelDiscovery({ port, alive, describeProbeErrorRef }: {
   describeProbeErrorRef: DescribeProbeErrorRef;
 }) {
   const [modelDiscovery, setModelDiscovery] = useState<ModelDiscoveryState>({ status: 'idle' });
-  const modelDiscoveryTicket = useRef(0);
+  const modelDiscoverySettlement = useSettlementGeneration();
 
   const loadModels = useCallback(
     (config: ByokConfig) => {
       const listModels = port.listModels;
       if (!listModels) return;
-      modelDiscoveryTicket.current += 1;
-      const ticket = modelDiscoveryTicket.current;
-      const isCurrent = () => alive.current && modelDiscoveryTicket.current === ticket;
+      const generation = modelDiscoverySettlement.next();
+      const isCurrent = () => alive.current && modelDiscoverySettlement.isCurrent({ generation });
       setModelDiscovery({ status: 'loading' });
       listModels.call(port, config).then(
         (found) => {
@@ -232,14 +229,14 @@ function useModelDiscovery({ port, alive, describeProbeErrorRef }: {
         },
       );
     },
-    [port],
+    [port, modelDiscoverySettlement],
   );
 
   const resetModelDiscovery = useCallback(() => {
     // Taking a new ticket is what discards a response still in flight: its `isCurrent()` goes false.
-    ++modelDiscoveryTicket.current;
+    modelDiscoverySettlement.next();
     setModelDiscovery({ status: 'idle' });
-  }, []);
+  }, [modelDiscoverySettlement]);
 
   return { modelDiscovery, loadModels, resetModelDiscovery };
 }

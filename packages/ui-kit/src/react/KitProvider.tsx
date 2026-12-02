@@ -1,10 +1,13 @@
-import { useEffect, type ReactNode } from 'react';
-import { createConsoleLogger } from '@jini-ai/core/primitives';
-import type { KitProviderProps, ToastProps } from './types.js';
+import { type ReactNode } from 'react';
+import type { ToastProps } from './types.js';
 import { Toast } from './facade.js';
 import type { ToastService } from '../toast.js';
+import { useToastRegion, renderOverlay } from './Kit.hooks.js';
+import { useEffect } from 'react';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+import type { KitProviderProps } from './types.js';
 import { KitContext, sharedKitContextState, isDevelopment } from './context.js';
-import { useKitProvider, useToastRegion, renderOverlay } from './Kit.hooks.js';
+import { useKitProvider } from './Kit.hooks.js';
 export function KitProvider({ useKitProviderHook = useKitProvider, ...props }: KitProviderProps & { useKitProviderHook?: typeof useKitProvider }) {
   const value = useKitProviderHook(props);
   useEffect(() => {

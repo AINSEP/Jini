@@ -220,7 +220,7 @@ function federatedToolHandler({ session, config, deps, tool, call }: {
 
     // Fixed ONCE, before any card is drawn: the frozen copy the human sees is the same object that
     // is sent, so nothing that happens to `ctx.input` while the card waits can change what runs.
-    const args = frozenArguments(ctx.input);
+    const args: Readonly<Record<string, unknown>> = deepFreeze(structuredClone(normalizeArguments(ctx.input)));
     const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call });
     if (declined) return declined;
 
@@ -313,7 +313,7 @@ export async function federateSession(params: {
   deps: FederationDeps;
   nativeToolIds: ReadonlySet<string>;
   buildRegistrations?: typeof buildFederatedMcpRegistrations;
-}): Promise<FederatedRegistrationResult> {
+}): Promise<FederatedRegistrationResult & { readonly frozenTools: readonly RemoteToolDescriptor[] }> {
   const tools = await params.session.listTools();
   return { ...(params.buildRegistrations ?? buildFederatedMcpRegistrations)({ ...params, tools }), frozenTools: structuredClone(tools) };
 }
@@ -336,7 +336,7 @@ async function assertCallAllowed({ ctx, deps, config, call }: {
   // it, a host may wire no gate at all, and a liveness-only gate vouches for nothing. A roster
   // connection whose gate says it checked the current row is not re-checked here, so a write grant
   // added after boot works on the next call.
-  if (!gateCheckedCurrentGrants({ verdict, config })) assertAdmittedGrants({ deps, config, call });
+  if (verdict !== "current-grants-checked" || config.origin?.kind !== "roster") assertAdmittedGrants({ deps, config, call });
 
   // ONE evaluator, run before anything crosses the network — not after, so a denied principal's
   // arguments are never even sent to a third party. `entityId` is the connection, so a
@@ -347,16 +347,6 @@ async function assertCallAllowed({ ctx, deps, config, call }: {
     entityType: FEDERATED_ENTITY_TYPE,
     entityId: config.connectionId,
   }, deps.scope === undefined ? {} : { scope: deps.scope });
-}
-
-/**
- * Whether the host gate owned this call's grant check: it said it re-read a roster connection's
- * current row (allowlist and write list), so the admitted snapshot would only refuse a grant the
- * operator has since added. Anything else (no gate, a liveness-only gate, a preset) is not proof.
- * @complexity O(1).
- */
-function gateCheckedCurrentGrants({ verdict, config }: { verdict: void | FederatedGateVerdict; config: FederatedMcpConnectionConfig }): boolean {
-  return verdict === "current-grants-checked" && config.origin?.kind === "roster";
 }
 
 /**
@@ -439,11 +429,6 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call }: {
   } });
   if (outcome.confirmed) return recheckAfterApproval({ ctx, deps, config, call });
   return { federated: { connectionId: config.connectionId, tool: tool.remoteName }, ran: false, ...outcome.result };
-}
-
-/** {@link normalizeArguments}, then a deep, frozen copy — the one object both shown and sent (G3). */
-function frozenArguments(input: unknown): Readonly<Record<string, unknown>> {
-  return deepFreeze(structuredClone(normalizeArguments(input)));
 }
 
 function deepFreeze<T>(value: T): T {

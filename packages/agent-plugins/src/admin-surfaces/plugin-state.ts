@@ -1,8 +1,7 @@
-import { ADMIN_SURFACE_STATE_LIMITS, type AdminSurfaceState, type AdminSurfaceStateValue } from "./surface-capabilities.js";
-import type { AdminSurfacePluginStatePersistence } from "./plugin-state-persistence.js";
+import { ADMIN_SURFACE_STATE_LIMITS, type AdminSurfaceStateValue } from "./surface-capabilities.js";
+import type { AdminSurfacePluginStatePersistence } from "@jini-ai/core/contracts/site/agent-plugins-admin-surfaces";
 import type { AgentPluginStateReader } from "../lifecycle/tools/capabilities.js";
 import type { VaultMeta } from "@jini-ai/core/contracts/vault";
-
 
 /**
  * @file A plugin's own settings ("state": which products are on, the chosen resource), one JSON
@@ -22,25 +21,11 @@ const KEY_PATTERN = new RegExp(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,${ADMIN_SURFACE_ST
 /** Plugin ids are lowercase hyphenated, so the `:` after one always ends it. */
 const PLUGIN_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export interface AgentPluginStateScope {
-  readonly workspaceId: string;
-  readonly pluginId: string;
-}
+export type AgentPluginStateScope = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AgentPluginStateScope;
 
-export interface AgentPluginStateStore {
-  /** Read-write view for the plugin's admin-surface handlers. */
-  forPlugin(required: AgentPluginStateScope, optional?: Record<string, never>): AdminSurfaceState;
-  /** Read-only view (`get` alone) for the plugin's tools and form delivery. */
-  readerFor(required: AgentPluginStateScope, optional?: Record<string, never>): AgentPluginStateReader;
-  /** Non-secret summary of the plugin's saved settings: each key with its vault revision, sorted by
-   *  key, never a value. The Agent Plugin update journal records it as its settings snapshot, and that
-   *  journal is a plaintext file on disk, so values must never reach it. */
-  describe(required: AgentPluginStateScope, optional?: Record<string, never>): Promise<AgentPluginStateSummary>;
-}
+export type AgentPluginStateStore = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AgentPluginStateStore;
 
-export interface AgentPluginStateSummary {
-  readonly keys: readonly { readonly key: string; readonly revision: number }[];
-}
+export type AgentPluginStateSummary = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AgentPluginStateSummary;
 
 const rowPrefix = (pluginId: string): string => `plugin-state:${pluginId}:`;
 
@@ -57,7 +42,6 @@ function checkedValue(value: AdminSurfaceStateValue): AdminSurfaceStateValue {
   }
   return JSON.parse(text) as AdminSurfaceStateValue;
 }
-
 
 function createPluginSettingWriter(
   { vault, scope, format }: Pick<AdminSurfacePluginStatePersistence, 'vault' | 'scope' | 'format'>,
@@ -144,4 +128,3 @@ export function createAgentPluginStateStore(
     }),
   };
 }
-

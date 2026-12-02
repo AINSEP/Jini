@@ -1,8 +1,8 @@
 import { defineJsonRoute, ok, routeReply, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { authorizePublishContentPermission, blobShaParam } from "./blob-shared.js";
-import type { PublishRoutePrincipal } from "./transport-shared.js";
+import { blobShaParam } from "./blob-shared.js";
+import { authorizePublishContent, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * `GET /api/admin/v1/workspaces/:workspaceId/publish-content/blobs/:sha` — the DOWNLOAD half of the
@@ -92,7 +92,7 @@ export const blobGetRoute = defineJsonRoute<{ sha256: string }, BlobGetBody | Ro
   path: "/api/admin/v1/workspaces/:workspaceId/publish-content/blobs/:sha",
   parse: (raw) => ok({ value: { sha256: blobShaParam({ params: raw.params }) } }),
   handle: async ({ input: { sha256 }, deps, authorize }) => {
-    await authorizePublishContentPermission({ authorize, permission: "publish_content.read" });
+    await authorizePublishContent({ authorize, permission: "publish_content.read" });
     // A peer's publish grant is not a Library read grant. A known document-only hash must
     // not bypass typed export's exclusion, even after purge; live media owners still travel.
     if (await deps.isDocumentOnlyBlob({ sha256 })) {

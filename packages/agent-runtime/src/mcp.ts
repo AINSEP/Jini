@@ -21,7 +21,7 @@
  */
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
-export type AcpMcpServerSpec = {
+type AcpMcpServerSpec = {
   /** MCP server name advertised to the agent. Host-supplied — no default. */
   name: string;
   /** Command the agent should spawn to talk to the MCP server. Host-supplied — no default. */
@@ -33,7 +33,7 @@ export type AcpMcpServerSpec = {
   enabled?: boolean;
 };
 
-export type AcpMcpServerEntry = {
+type AcpMcpServerEntry = {
   name: string;
   command: string;
   args: string[];

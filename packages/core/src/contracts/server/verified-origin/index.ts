@@ -5,6 +5,7 @@ export {
   InsecureOriginSourceError,
   OriginNotVerifiedError,
   createVerifiedOrigin,
+  formatVerifiedOrigin,
 } from "./types.js";
 export type {
   VerifiedOriginRequestContext,
@@ -22,6 +23,7 @@ export {
   type OriginRegistryDeps,
 } from "./origin.js";
 export { InMemoryOriginSettingRepo, type OriginSettingSeed } from "./repo.memory.js";
+export { isLoopbackHost } from "./loopback-host.js";
 export {
   planOriginBoot,
   resolveConfiguredOrigin,
@@ -34,3 +36,5 @@ export {
   hasControlCharacter, checkSitePathname, checkSiteRelativeTarget,
   type SitePathCheck, type SiteRelativeTargetCheck,
 } from "./site-path.js";
+
+export { composeOriginUrl } from "./compose-origin-url.js";

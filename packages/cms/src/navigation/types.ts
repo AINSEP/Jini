@@ -22,7 +22,7 @@
  * this library introduces; the entries repo, revisions, `entry_refs`, and the command
  * gateway are reused unchanged from the generic entries model.
  */
-import type { ISODateTime, JsonObject, UUID } from "@jini-ai/core/primitives";
+import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 
 // ---------------------------------------------------------------------------
 // Content-type identity
@@ -35,7 +35,6 @@ import type { ISODateTime, JsonObject, UUID } from "@jini-ai/core/primitives";
  * (`fields.ext.navigation.*`) is `navigation`.
  */
 export const NAV_MENU_CONTENT_TYPE = "menu" as const;
-export const NAV_FIELD_NAMESPACE = "navigation" as const;
 
 /** Discriminator marking an entry's `bodyJson` as a navigation tree document. */
 export const NAV_DOC_TYPE = "menu" as const;
@@ -44,59 +43,21 @@ export const NAV_DOC_TYPE = "menu" as const;
 // Link targets
 // ---------------------------------------------------------------------------
 
-/**
- * The v1 link-target kinds. `entryRef`/`termRef` are integrity-tracked (their
- * ids are extracted to `entry_refs`); `url`/`route` are validated-only.
- */
-export type NavTargetKind = "entryRef" | "termRef" | "url" | "route";
-
-/**
- * Reserved-but-rejected target kinds — the named deferred seams.
- * Recognized by the validator and **rejected with a clear "coming later" error**
- * until their resolver stage ships, so the discriminant never has to widen in a
- * breaking way. `dynamicQuery` needs a total/bounded expression
- * language; `content` needs a mega-menu block-embed resolver.
- */
-export type ReservedNavTargetKind = "dynamicQuery" | "content";
-
-/** A link to another content entry (page/post/media/…). Integrity-tracked. */
-export interface NavEntryTarget {
-  readonly kind: "entryRef";
-  /** Optional content-type hint for editors; reference integrity and routing still use entryId. */
-  readonly entryType?: string;
-  /** Author's last known URL, retained for exports and routing misses. A known unavailable
-   * entry must remain hidden; this snapshot never overrides an availability decision. */
-  readonly lastKnownHref?: string;
-  /** Target entry id. Extracted to `entry_refs` at the write chokepoint. */
-  readonly entryId: UUID;
-}
+/** A link to another content entry (page/post/media/…). Integrity-tracked.
+ * Hints never override a known unavailable target. */
+export type NavEntryTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuEntryTargetDto;
 
 /** A link to a taxonomy term (category/tag archive). Integrity-tracked. */
-export interface NavTermTarget {
-  readonly kind: "termRef";
-  /** Target term id. Extracted to `entry_refs` (target kind = term). */
-  readonly termId: UUID;
-  /** Taxonomy the term belongs to, for archive-route resolution. */
-  readonly taxonomy: string;
-}
+export type NavTermTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuTermTargetDto;
 
 /** An absolute or site-relative external URL. Validated, not ref-tracked. */
-export interface NavUrlTarget {
-  readonly kind: "url";
-  /** Sanitized/validated at write time (scheme allowlist, no `javascript:`). */
-  readonly href: string;
-}
+export type NavUrlTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuUrlTargetDto;
 
 /** A named core route (e.g. `home`, `search`), resolved by the routing lib. */
-export interface NavRouteTarget {
-  readonly kind: "route";
-  readonly route: string;
-  /** Optional static params passed to the route resolver. */
-  readonly params?: JsonObject | undefined;
-}
+export type NavRouteTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuRouteTargetDto;
 
 /** v1 discriminated union of link targets. */
-export type NavTarget = NavEntryTarget | NavTermTarget | NavUrlTarget | NavRouteTarget;
+export type NavTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuTargetDto;
 
 // ---------------------------------------------------------------------------
 // The stored item tree (lives in entry `bodyJson`)
@@ -106,18 +67,7 @@ export type NavTarget = NavEntryTarget | NavTermTarget | NavUrlTarget | NavRoute
  * Presentational attributes carried on an item, kept separate from identity and
  * target so the render model can pass them through without interpreting them.
  */
-export interface NavItemAttrs {
-  readonly openInNewTab?: boolean | undefined;
-  /** `rel` tokens (e.g. `nofollow`); unknown tokens are dropped and a new-tab link always gets
-   *  `noopener noreferrer` — see `link-rel.ts`. */
-  readonly rel?: string | undefined;
-  /** Theme-facing CSS class hint. */
-  readonly cssClass?: string | undefined;
-  /** Optional description/subtitle (mega-menu-adjacent, cosmetic in v1). */
-  readonly description?: string | undefined;
-  /** Icon token resolved by the theme's icon set, if any. */
-  readonly icon?: string | undefined;
-}
+export type NavItemAttrs = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuAttrsDto;
 
 /**
  * One node in the menu tree. **Ordering = array order** among siblings;
@@ -155,13 +105,13 @@ export interface NavMenuDoc {
 }
 
 /** `"items"` renders the item tree; `"html"` renders the author's own markup (`menu-html.ts`). */
-export type NavMenuMode = "items" | "html";
+export type NavMenuMode = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuMode;
 
 // ---------------------------------------------------------------------------
 // The menu read model (a typed view over the generic entries row)
 // ---------------------------------------------------------------------------
 
-export type MenuStatus = "draft" | "published" | "trash";
+export type MenuStatus = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuStatus;
 
 /**
  * A typed read model over a `type='menu'` entries row (universal
@@ -204,14 +154,7 @@ export type NavLocationKey = string;
  * constraint that enforces *exactly one menu per location* — an invariant a
  * per-entry JSON field cannot express.
  */
-export interface NavLocationBindingRow {
-  readonly workspaceId: UUID;
-  readonly locationKey: NavLocationKey;
-  /** The menu entry currently bound to this location. */
-  readonly menuId: UUID;
-  /** When the binding was last (re)assigned; for audit/debug only. */
-  readonly boundAt: ISODateTime;
-}
+export type NavLocationBindingRow = Readonly<import("@jini-ai/core/contracts/site/cms-menus").AdminMenuBindingDto>;
 
 /**
  * A theme/plugin-registered navigation location (registered via

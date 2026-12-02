@@ -107,7 +107,7 @@ export interface CachedLoaderOptions<T> {
  * address, plus an optional default `fetch`. The default is optional because a loader whose every
  * `load` names its own `{ key, fetch }` (per-id detail lookups, per-path file reads) would otherwise
  * have to invent a fetch that can never run. An argument-less `load()` on a loader created without
- * one rejects with {@link missingCachedLoaderFetchError} instead of touching the cache.
+ * one rejects with a missing-fetch error instead of touching the cache.
  */
 export type CachedLoaderDefaults<T> = Pick<CachedLoaderOptions<T>, "key"> & { fetch?: CachedLoaderOptions<T>["fetch"] | undefined };
 

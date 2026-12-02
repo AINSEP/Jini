@@ -1,3 +1,5 @@
+import type { RateLimitProfile as ConnectionBudgetLimiterProfile } from "@jini-ai/core/contracts/site/http-kit-rate-limit";
+export type { ConnectionBudgetLimiterProfile };
 import type { Clock } from '@jini-ai/core/primitives';
 
 /**
@@ -83,13 +85,6 @@ export interface ConnectionBudgetTarget {
   readonly budgets: readonly ConnectionBudget[];
 }
 
-/** The fixed-window profile one limiter enforces: `max + burst` calls per `windowSeconds`. */
-export interface ConnectionBudgetLimiterProfile {
-  readonly windowSeconds: number;
-  readonly max: number;
-  readonly burst: number;
-}
-
 /** The host's fixed-window limiter, as much of it as budgets use. `check` evaluates and records one call. */
 export interface ConnectionBudgetLimiter {
   check(required: { readonly key: string }): Promise<{ readonly allowed: true } | { readonly allowed: false; readonly retryAfterSeconds: number }>;
@@ -133,5 +128,3 @@ export function createConnectionBudgets(required: { readonly clock: Clock; reado
     },
   };
 }
-
-export type ConnectionBudgets = ReturnType<typeof createConnectionBudgets>;

@@ -13,8 +13,7 @@ export function normalizeDiscoveredModels({ models }: { models: readonly Runtime
   return models.flatMap((row) => {
     if (!row.id || row.id === 'default' || seen.has(row.id)) return [];
     seen.add(row.id);
-    const model = row as Partial<DiscoveredModel>;
-    return [{ ...row, identityKind: model.identityKind ?? modelIdentityKind({ id: row.id }) }];
+    return [{ ...row, identityKind: row.identityKind ?? modelIdentityKind({ id: row.id }) }];
   });
 }
 type DefaultResolutionLike = { status: string; id?: string };

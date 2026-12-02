@@ -14,12 +14,14 @@ export type { ChatPermissionsPort, ChatSettingsSection } from './components/Chat
 // preserves existing imports; new hosts should import the port from chat/core directly.
 export type {
   ChatTransport,
+  DuplicateRunSettlement,
   FeedbackChange,
   OnFeedback,
   ReattachRunOptions,
   RunContext,
   RunHandlers,
   StartRunInput,
+  TurnTerminalEvent,
   UserTextRedaction,
 } from '../core/index.js';
 export {
@@ -54,7 +56,6 @@ export type {
 export {
   createToolRendererRegistry,
   clearToolRenderers,
-  getToolRenderer,
   registerToolRenderer,
 } from './tool-renderer-registry.js';
 export type {
@@ -94,13 +95,6 @@ export type {
 // `ModelAgentPickerSlot`, not chat's domain. A future standalone picker needs a real consumer
 // and an explicit API decision (its own subpath, most likely, following Step C's pattern)
 // instead of a standing "just in case" export nobody asked for.
-/**
- * @deprecated REF-001 Step C (2026-08-05): `ChatPane` and its companions moved to their own
- * subpath, `@jini-ai/chat/react/chat-pane` — import from there in new code. Re-exported here,
- * unchanged, so every existing `import { ChatPane } from '@jini-ai/chat/react'` keeps working.
- * This alias has no removal date scheduled yet; see `chat-pane.ts` for the canonical surface and
- * the module doc there for why the split exists.
- */
 export {
   AgentRuntimePicker,
   CHAT_PANE_AGENT_TOOLS,
@@ -112,11 +106,12 @@ export {
   defaultChatPaneSelection,
   orderChatPaneAgents,
   resolveChatPaneSelection,
+  resolveChatPaneReadiness,
   useChatPane,
   useChatPaneAgentControl,
   useChatPaneRuntimeInventory,
   useChatPaneWorkingDirectory,
-} from './chat-pane.js';
+} from './features/chat-pane/index.js';
 export type {
   AgentRuntimePickerProps,
   ByokRuntimeSummary,
@@ -127,12 +122,11 @@ export type {
   ChatPaneAgentOption,
   ChatPaneAgentSelection,
   ChatPaneAgentToolAction,
-  ChatPaneAgentToolDef,
-  ChatPaneAgentToolInputSchema,
-  ChatPaneAgentToolRisk,
   ChatPaneAttachmentUploadOptions,
   ChatPaneComposerHandle,
   ChatPaneProps,
+  ChatPaneReadiness,
+  ChatPaneReadinessReason,
   ChatPaneRunContext,
   ChatPaneRunContextInput,
   ChatPaneRuntimeAccess,
@@ -156,7 +150,7 @@ export type {
   UseChatPaneRuntimeInventoryResult,
   UseChatPaneWorkingDirectoryOptions,
   UseChatPaneWorkingDirectoryResult,
-} from './chat-pane.js';
+} from './features/chat-pane/index.js';
 
 export {
   useRunStream,
@@ -166,6 +160,7 @@ export type {
   RunStreamStatus,
   StartRunOptions,
   UseRunStreamResult,
+  UseRunStreamOptions,
 } from './hooks/useRunStream.js';
 export {
   useConversation,
@@ -368,13 +363,13 @@ export type { JiniChatProviderProps, JiniChatSlots } from './components/JiniChat
  *
  * The DOM page driver lives in `@jini-ai/agentic/dom`; hosts bind it through the bridge's `page` port.
  */
-export { createFrontendSessionBridge, createFrontendNavigationGuard } from './agent-bridge/frontend-session-bridge.js';
+export { createFrontendSessionBridge, createFrontendNavigationGuard } from '../embed-widget/browser/frontend-session-bridge.js';
 export type {
   FrontendSessionBridge,
   FrontendNavigationGuard,
   FrontendSessionBridgeArgs,
   FrontendSessionBridgeOptions,
-} from './agent-bridge/frontend-session-bridge.js';
+} from '../embed-widget/browser/frontend-session-bridge.js';
 
 export { createBrowserComposerHistoryStorage } from './hooks/composer-history-storage.js';
 export type { ComposerHistoryStoragePort } from '../core/composer-history.js';
@@ -422,3 +417,9 @@ export type { ChatPagePort } from '../core/page-port.js';
 
 export type { ConversationListHooks } from './components/ConversationList.js';
 export { ChatCleanupDialog } from './components/ChatCleanupDialog.js';
+
+// Public transport composition used by ChatPane; host I/O remains injected.
+export { createAssistantTransportClient } from '../core/assistant-client/transport.js';
+export type { AssistantTransportOptions, AssistantTransportPorts } from '../core/assistant-client/transport.js';
+export { useChatPaneTransport } from './features/chat-pane/hooks/useChatPaneTransport.hooks.js';
+export type { ChatPaneTransportInput } from './features/chat-pane/hooks/useChatPaneTransport.hooks.js';

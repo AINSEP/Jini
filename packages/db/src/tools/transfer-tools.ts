@@ -62,14 +62,6 @@ interface Refusal {
   readonly message: string;
 }
 
-function destinationsOf(deps: TransferExecutionPorts): DatabaseDestinationStorePort {
-  return deps.ports.destinations;
-}
-
-function targetFor(deps: TransferExecutionPorts, connectionString: string): PostgresTargetPort {
-  return deps.ports.target(connectionString);
-}
-
 function log(deps: TransferExecutionPorts, line: string): void {
   deps.ports.failureLog(`[database-transfer] ${line}`);
 }
@@ -104,11 +96,6 @@ async function captureSnapshot(deps: TransferExecutionPorts): Promise<{ ok: true
   return { ok: true, bytes };
 }
 
-/** The site name copies are marked with; it also picks the site's schema (`copy-engine.ts`). */
-function siteOf(deps: TransferExecutionPorts): string {
-  return deps.ports.site;
-}
-
 /** Connection, version, permission, and which private schema this site's copy goes to. */
 async function checkTarget(deps: TransferExecutionPorts, target: PostgresTargetPort, site: string): Promise<{ ok: true; schema: string; replaces: string | null } | Refusal> {
   const inspected = await inspectTarget({ target, site, naming: deps.ports.naming });
@@ -140,7 +127,6 @@ function snapshotSources(deps: TransferExecutionPorts, snapshot: Buffer, chatSna
 /** Row counts and reasons use each physical source's own catalog; no raw-SQL tables disappear. */
 function countSnapshot(deps: TransferExecutionPorts, bytes: Buffer, chatSnapshot?: Buffer): { ok: true; tableCount: number; rowCount: number; leftOut: DatabaseTransferPlan["leftOut"] } | Refusal {
   let sources: TransferPlanSource[] = [];
-  let counted: { ok: true; tableCount: number; rowCount: number; leftOut: DatabaseTransferPlan["leftOut"] };
   try {
     sources = snapshotSources(deps, bytes, chatSnapshot);
     const counts = sources.flatMap(entry => countSourceRows({ source: entry.source, tables: entry.tables }, { messages: deps.messages }));
@@ -150,12 +136,11 @@ function countSnapshot(deps: TransferExecutionPorts, bytes: Buffer, chatSnapshot
       ...entry.leftOut.filter(item => item.reason !== LEFT_OUT_REASON.bookkeeping && item.reason !== LEFT_OUT_REASON.derived).map(item => ({ ...item, rows: entry.source.countRows(item.table) })),
       ...deps.ports.partialExclusions(entry.name, entry.source),
     ]);
-    counted = { ok: true, tableCount: counts.length, rowCount: counts.reduce((sum, count) => sum + count.rows, 0), leftOut };
+    return { ok: true, tableCount: counts.length, rowCount: counts.reduce((sum, count) => sum + count.rows, 0), leftOut };
   } catch (err) {
     if (err instanceof SourceSchemaMismatchError || err instanceof IncompleteTransferPlanError) return { code: "SCHEMA_MISMATCH", message: `${err.message}; ${deps.ports.schemaMismatchGuidance}` };
     throw err;
   } finally { for (const entry of sources) entry.source.close(); }
-  return counted;
 }
 
 function planResult(plan: DatabaseTransferPlan): Record<string, unknown> {
@@ -183,7 +168,7 @@ function planResult(plan: DatabaseTransferPlan): Record<string, unknown> {
  */
 async function handlePlan(deps: TransferExecutionPorts, ctx: ToolExecutionContext): Promise<Record<string, unknown>> {
   await deps.ports.requirePermission({ principalId: ctx.principal.id, permission: RUN_PERMISSION, entityType: DOMAIN });
-  const destination = await destinationsOf(deps).get(deps.ports.workspaceId);
+  const destination = await deps.ports.destinations.get(deps.ports.workspaceId);
   if (destination === null) {
     return {
       planned: false,
@@ -193,9 +178,9 @@ async function handlePlan(deps: TransferExecutionPorts, ctx: ToolExecutionContex
     };
   }
   const { connectionString } = destination;
-  const target = targetFor(deps, connectionString);
+  const target = deps.ports.target(connectionString);
 
-  const checked = await checkTarget(deps, target, siteOf(deps));
+  const checked = await checkTarget(deps, target, deps.ports.site);
   if (!("ok" in checked)) return { planned: false, ...checked };
   const snapshot = await captureSnapshot(deps);
   if (!("ok" in snapshot)) return { planned: false, ...snapshot };
@@ -219,7 +204,7 @@ async function handlePlan(deps: TransferExecutionPorts, ctx: ToolExecutionContex
       snapshot: snapshot.bytes,
       chatSnapshot,
       snapshotAt: deps.ports.clock.nowIso(),
-      site: siteOf(deps),
+      site: deps.ports.site,
       schema: checked.schema,
       tableCount: counted.tableCount,
       rowCount: counted.rowCount,
@@ -235,15 +220,15 @@ type RunResult = Record<string, unknown>;
 async function copyPlanned(deps: TransferExecutionPorts, plan: DatabaseTransferPlan): Promise<RunResult> {
   const sources = snapshotSources(deps, plan.snapshot, plan.chatSnapshot);
   try {
-    const result = await runCopy({ sources, naming: deps.ports.naming, target: targetFor(deps, plan.connectionString), schema: plan.schema, marker: { site: plan.site, snapshotAt: plan.snapshotAt }, replaceExisting: plan.replaces !== null }, { messages: deps.messages });
+    const result = await runCopy({ sources, naming: deps.ports.naming, target: deps.ports.target(plan.connectionString), schema: plan.schema, marker: { site: plan.site, snapshotAt: plan.snapshotAt }, replaceExisting: plan.replaces !== null }, { messages: deps.messages });
     if (!result.ok) {
       if (result.logDetail !== undefined) log(deps, `${DATABASE_TRANSFER_RUN_TOOL_ID}: ${result.code} ${result.logDetail}`);
-      await destinationsOf(deps).recordRun(deps.ports.workspaceId, { copied: false, snapshotAt: plan.snapshotAt, code: result.code, message: result.message });
+      await deps.ports.destinations.recordRun(deps.ports.workspaceId, { copied: false, snapshotAt: plan.snapshotAt, code: result.code, message: result.message });
       return { copied: false, cancelled: false, code: result.code, message: result.message };
     }
     if (result.warning !== undefined) log(deps, `${DATABASE_TRANSFER_RUN_TOOL_ID}: ${result.warning}`);
     const rowCount = result.tables.reduce((sum, table) => sum + table.rows, 0);
-    await destinationsOf(deps).recordRun(deps.ports.workspaceId, { copied: true, snapshotAt: plan.snapshotAt, tableCount: result.tables.length, rowCount });
+    await deps.ports.destinations.recordRun(deps.ports.workspaceId, { copied: true, snapshotAt: plan.snapshotAt, tableCount: result.tables.length, rowCount });
     return {
       copied: true,
       destination: plan.destination,
@@ -323,15 +308,15 @@ async function handleDestinationAnswer(deps: TransferExecutionPorts, surfaces: T
   const address = typeof answer.params[surfaces.addressField] === "string" ? (answer.params[surfaces.addressField] as string).trim() : "";
   let target: PostgresTargetPort;
   try {
-    target = targetFor(deps, address);
+    target = deps.ports.target(address);
   } catch (err) {
     if (err instanceof InvalidConnectionStringError) return failedDestination(surfaces, exchangeId, "INVALID_CONNECTION_STRING", err.message);
     throw err;
   }
-  const checked = await checkTarget(deps, target, siteOf(deps));
+  const checked = await checkTarget(deps, target, deps.ports.site);
   if (!("ok" in checked)) return failedDestination(surfaces, exchangeId, checked.code, checked.message);
   const destination: SavedDatabaseDestination = { connectionString: address, description: target.describe(), savedAt: deps.ports.clock.nowIso() };
-  await destinationsOf(deps).save(deps.ports.workspaceId, destination);
+  await deps.ports.destinations.save(deps.ports.workspaceId, destination);
   const { database, host } = destination.description;
   return {
     result: { saved: true, destination: destination.description, replaces: checked.replaces },
@@ -363,10 +348,10 @@ async function handleSetDestination(deps: TransferExecutionPorts, surfaces: Tran
  */
 async function handleStatus(deps: TransferExecutionPorts, ctx: ToolExecutionContext): Promise<Record<string, unknown>> {
   await deps.ports.requirePermission({ principalId: ctx.principal.id, permission: RUN_PERMISSION, entityType: DOMAIN });
-  const destination = await destinationsOf(deps).get(deps.ports.workspaceId);
-  const lastRun = await destinationsOf(deps).lastRun(deps.ports.workspaceId);
+  const destination = await deps.ports.destinations.get(deps.ports.workspaceId);
+  const lastRun = await deps.ports.destinations.lastRun(deps.ports.workspaceId);
   if (destination === null) return { destination: null, lastRun, copyOnDestination: null };
-  const inspected = await inspectTarget({ target: targetFor(deps, destination.connectionString), site: siteOf(deps), naming: deps.ports.naming });
+  const inspected = await inspectTarget({ target: deps.ports.target(destination.connectionString), site: deps.ports.site, naming: deps.ports.naming });
   const copyOnDestination = inspected.ok ? inspected.lastCopy : { unreachable: inspected.error };
   return { destination: destination.description, lastRun, copyOnDestination };
 }

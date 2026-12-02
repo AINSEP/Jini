@@ -146,3 +146,64 @@ describe("native inherited IPC", () => {
     } finally { client.dispose({}); send.mockRestore(); }
   });
 });
+
+it.each([null, undefined, 42, true, 'not an envelope'])(
+  'ignores non-object IPC input %s while preserving the next valid request', async malformed => {
+    const peer = new Peer();
+    const handle = vi.fn(async (payload: unknown) => {
+      expect(payload).toBe('probe');
+      return 'ready';
+    });
+    const channel = createNodeIpcChannel({ peer }, { handle });
+    try {
+      peer.emit('message', malformed);
+      peer.emit('message', { jiniIpc: 1, kind: 'request', id: 'valid', payload: 'probe' });
+      await new Promise<void>(resolve => { setImmediate(resolve); });
+      expect(handle.mock.calls).toEqual([['probe']]);
+      expect(peer.sent).toEqual([{ jiniIpc: 1, kind: 'reply', id: 'valid', ok: true, payload: 'ready' }]);
+    } finally { channel.dispose({}); }
+  },
+);
+
+it('a connected peer without a send port rejects requests and releases their timers', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const peer = Object.assign(new EventEmitter(), { connected: true });
+  const channel = createNodeIpcChannel({ peer });
+  try {
+    await expect(channel.request({ payload: 'probe' })).rejects.toEqual(new Error('IPC send failed'));
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { channel.dispose({}); vi.useRealTimers(); }
+  expect(peer.listenerCount('message')).toBe(0);
+  expect(peer.listenerCount('disconnect')).toBe(0);
+});
+
+it.each(['disconnected', 'disposed', 'send throws'] as const)(
+  'releases IPC listeners when a pending handler replies after the peer is %s', async failure => {
+    const peer = new Peer();
+    let release!: (value: string) => void;
+    let entered!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const held = new Promise<string>(resolve => { release = resolve; });
+    const handle = vi.fn((payload: unknown) => {
+      expect(payload).toBe('held');
+      entered();
+      return held;
+    });
+    const channel = createNodeIpcChannel({ peer }, { handle });
+    const send = vi.spyOn(peer, 'send');
+    try {
+      peer.emit('message', { jiniIpc: 1, kind: 'request', id: 'held-request', payload: 'held' });
+      await started;
+      if (failure === 'disconnected') peer.connected = false;
+      else if (failure === 'disposed') channel.dispose({});
+      else send.mockImplementation(() => { throw new Error('private native failure'); });
+      release('ready');
+      await new Promise<void>(resolve => { setImmediate(resolve); });
+      expect(handle.mock.calls).toEqual([['held']]);
+      expect(peer.sent).toEqual([]);
+      expect(peer.listenerCount('message')).toBe(0);
+      expect(peer.listenerCount('disconnect')).toBe(0);
+      await expect(channel.request({ payload: 'later' })).rejects.toEqual(new Error('IPC disconnected'));
+    } finally { release('ready'); channel.dispose({}); send.mockRestore(); }
+  },
+);

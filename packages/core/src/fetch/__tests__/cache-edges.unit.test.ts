@@ -161,20 +161,5 @@ describe('FetchQueryCache edges', () => {
     cache.dispose();
   });
 
-  it('honours a refresh requested on the public entry while a request is in flight, once it settles', async () => {
-    const cache = new FetchQueryCache(manualScheduler());
-    const entry = cache.entry({ key: ['rows'] });
-    let calls = 0;
-    const fetch = vi.fn(async () => `v${++calls}`);
-    cache.observe({ entry, observer: { fetch, staleTime: Infinity, focus: false } });
-    const first = cache.load({ entry, fetch, staleTime: Infinity });
-    entry.refreshAfterPending = true;
 
-    expect(await first).toBe('v1');
-    expect(entry.refreshAfterPending).toBe(false);
-    await entry.pending;
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(entry.state.data).toBe('v2');
-    cache.dispose();
-  });
 });

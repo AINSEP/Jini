@@ -1,3 +1,4 @@
+import { partitionErrorCode } from './partition-errors.js';
 import type { CacheClearMark, CacheClearMarker } from './cache-maintenance.js';
 
 export interface MaintenanceMarkerFs {
@@ -14,7 +15,6 @@ interface MarkerDoc {
 }
 export type CodeCacheMark = { state: 'ok'; lastLaunchVersion: string | null; forVersion: string | null; pending: string[] } | { state: 'unknown'; reason: string };
 
-const code = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 const empty = (): MarkerDoc => ({ v: 1, partitions: {} });
 
 function parse(text: string): MarkerDoc | null {
@@ -31,7 +31,7 @@ function createMarkerDocumentStore({ file, fs }: { file: string; fs: Maintenance
   const load = async (): Promise<{ doc: MarkerDoc } | { unknown: string }> => {
     let text: string;
     try { text = await fs.readFile({ path: file }); }
-    catch (error) { return code(error) === 'ENOENT' ? { doc: empty() } : { unknown: String(code(error) ?? error) }; }
+    catch (error) { return partitionErrorCode({ error }) === 'ENOENT' ? { doc: empty() } : { unknown: String(partitionErrorCode({ error }) ?? error) }; }
     const doc = parse(text);
     return doc ? { doc } : { unknown: 'corrupt maintenance record' };
   };

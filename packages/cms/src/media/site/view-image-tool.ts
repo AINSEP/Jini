@@ -1,8 +1,8 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
-import { adaptLegacyAuthorize } from "../../core/tools/index.js";
+import { adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";
 import { ToolInputError } from "@jini-ai/core";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type AgentToolDefinition as SharedAgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
-import { requireToolPermission } from "../../core/tools/index.js";
+import { requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { ImageCodecPort } from "../index.js";
 
 import type { ToolContributor } from "@jini-ai/core";
@@ -131,11 +131,6 @@ interface RenderedImage {
   originalHeight: number;
 }
 
-/** EXIF orientations 5-8 rotate by 90°, so the stored width/height are swapped relative to what a viewer sees. */
-function isQuarterTurn({ orientation }: { orientation: number | undefined }, _optional: Record<string, never> = {}): boolean {
-  return orientation !== undefined && orientation >= 5;
-}
-
 /**
  * Applies EXIF orientation, bounds the long edge, and re-encodes as WebP.
  *
@@ -148,7 +143,9 @@ async function renderForModel({ asset, bytes, contentType, imageCodec }: { asset
     const metadata = await imageCodec.inspect({ source });
     const encoded = await imageCodec.encode({ source, autoOrient: true, format: "webp", quality: WEBP_QUALITY,
       resize: { width: VIEW_IMAGE_MAX_EDGE_PX, height: VIEW_IMAGE_MAX_EDGE_PX, fit: "inside", withoutEnlargement: true } });
-    const swap = isQuarterTurn({ orientation: metadata.orientation });
+    // EXIF orientations 5–8 swap the stored dimensions relative to the displayed image.
+    const { orientation } = metadata;
+    const swap = orientation !== undefined && orientation >= 5;
     return {
       data: Buffer.from(encoded.bytes).toString("base64"),
       width: encoded.width,

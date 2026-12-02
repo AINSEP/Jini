@@ -37,3 +37,8 @@ it.each([
   expect(parseObjectStoresFile({ raw: file([{ id: 'blob', module: 'blob.mjs', env: { ...env, ...override } }]) }))
     .toEqual({ ok: false, reason: 'providers[0].env must declare a selector, env maps, secret and ordered required variables' });
 });
+
+it.each([{ value: null }, { value: [] }, { value: 's3' }, { value: 7 }, { value: false }])('refuses a non-object environment declaration %j with a descriptor error', ({ value }) => {
+  expect(parseObjectStoresFile({ raw: file([{ id: 'blob', module: 'blob.mjs', env: value }]) }))
+    .toEqual({ ok: false, reason: 'providers[0].env must declare a selector, env maps, secret and ordered required variables' });
+});

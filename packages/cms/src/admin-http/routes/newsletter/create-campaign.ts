@@ -1,12 +1,12 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { toDataResponse, type NewsletterCampaign } from "../../http/newsletter.js";
+import type { NewsletterCampaign } from "../../http/newsletter.js";
 import type { NewsletterCampaignFields, NewsletterSaveCampaignFn } from "./campaigns.js";
 import { admitNewsletterRequest, newsletterActorId, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the base newsletter deps and the host's bound `saveCampaign`. */
-export interface NewsletterCreateCampaignRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterCreateCampaignRouteDeps extends NewsletterRouteBaseDeps {
   saveCampaign: NewsletterSaveCampaignFn;
 }
 
@@ -60,6 +60,6 @@ export const newsletterCreateCampaignRoute = defineJsonRoute<{ fields: Newslette
   handle: ({ input, deps, context, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.campaign.compose", entityType: "newsletter_campaign" });
     const { campaign } = await deps.saveCampaign({ workspaceId: deps.workspaceId, actorId: newsletterActorId({ context }), fields: input.fields });
-    return ok({ value: toDataResponse({ data: campaign }) });
+    return ok({ value: { data: campaign } });
   } }),
 }, { successStatus: 201 });

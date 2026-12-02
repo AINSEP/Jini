@@ -1,7 +1,7 @@
 import type { Clock } from '@jini-ai/core/primitives';
-import type { OAuthAppOptions, OAuthClient, OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
+import type { OAuthAppOptions, OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
 import type { ApiConnectionDeclaration, ApiConnectionHooksModule } from './declarations.js';
-import type { ApiConnectionClientKind } from './deps.js';
+import type { SharedOAuthIssuingContext } from './shared-owner.js';
 import type { ApiConnectionOAuthCapabilities } from './oauth-capabilities.js';
 import type { ApiConnectionError } from './errors.js';
 import type { ApiConnectionRecordStore, ApiConnectionTokenStore } from './ports.js';
@@ -64,13 +64,7 @@ export interface ApiConnectionByoCredentials {
 }
 
 /** Sealed owner context is projected by the host's existing shared storage, never copied or reissued. */
-export interface ApiConnectionSharedIssuingContext {
-  readonly credentialId: string;
-  readonly identity: SharedOAuthConnection['identity'];
-  readonly client: OAuthClient;
-  readonly clientKind: ApiConnectionClientKind;
-  readonly descriptor: ApiConnectionDescriptor;
-}
+export type ApiConnectionSharedIssuingContext = SharedOAuthIssuingContext;
 export interface ApiConnectionSharedStorage {
   readonly records: ApiConnectionRecordStore;
   readContext(required: { credentialId: string }): Promise<ApiConnectionSharedIssuingContext | null>;
@@ -111,9 +105,8 @@ export interface ApiConnectionHostPorts {
   readonly createLimiter: CreateConnectionBudgetLimiter;
 }
 
-/** Connection attempt outcomes are projected through a local shape; the host supplies their owner. */
-export interface ApiConnectionSignInAttempt { readonly code: string; readonly nextAction: string }
-export interface ApiConnectionCallbackKey { readonly workspaceId: string; readonly pluginId: string; readonly connectionId: string; readonly attemptId: string }
+export type ApiConnectionSignInAttempt = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceSignInAttempt;
+export type ApiConnectionCallbackKey = import("@jini-ai/core/contracts/site/admin-surfaces-connections").AdminSurfaceCallbackFieldKey;
 export interface ApiConnectionCallbackInbox {
   deposit(required: ApiConnectionCallbackKey & { readonly fields: Readonly<Record<string, string>> }, optional?: Record<string, never>): void;
   take(required: ApiConnectionCallbackKey, optional?: Record<string, never>): Readonly<Record<string, string>> | null;

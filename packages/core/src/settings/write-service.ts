@@ -75,6 +75,17 @@ export interface RegisterDefinitionsRequired {
   };
 }
 
+/** Internal literal defaults only; each operation owns its transaction, clock and revision facts. */
+export const DEFINITION_REVISION_DEFAULTS = Object.freeze({
+  entityKind: "definition" as const,
+  scope: null,
+  principalId: null,
+  beforeJson: null,
+  afterJson: null,
+  originPluginId: null,
+  changeSetId: null,
+});
+
 /** One definition, one transaction: the row and its `register` revision commit together. Returns the new setting id. */
 async function saveRegisteredDefinition(
   { deps, definitionInput, callerPrincipalId }: { deps: SettingsWriteServiceDeps; definitionInput: DefinitionInput; callerPrincipalId: UUID },
@@ -102,18 +113,12 @@ async function saveRegisteredDefinition(
       updatedAt: now,
     });
     await deps.repo.appendRevision({
-      entityKind: "definition",
+      ...DEFINITION_REVISION_DEFAULTS,
       settingId,
-      scope: null,
       workspaceId: definitionInput.workspaceId,
-      principalId: null,
       op: "register",
-      beforeJson: null,
-      afterJson: null,
       defVersion: 1,
       actor: callerPrincipalId,
-      originPluginId: null,
-      changeSetId: null,
       createdAt: now,
     });
     return settingId;
@@ -126,17 +131,7 @@ export async function registerDefinitions(
 ): Promise<{ registered: string[] }> {
   const { deps, input } = required;
 
-  const authResult = await deps.authorize({
-    principalId: input.callerPrincipalId,
-    permission: "settings.definitions.manage",
-    workspaceId: input.authWorkspaceId,
-    entityType: "setting-definition",
-  });
-  if (!authResult.allowed) {
-    throw new ForbiddenError(
-      `principal '${input.callerPrincipalId}' is not authorized for 'settings.definitions.manage' (${authResult.reason})`
-    );
-  }
+  await authorizeDefinitionsManage({ deps, callerPrincipalId: input.callerPrincipalId, authWorkspaceId: input.authWorkspaceId });
 
   const registered: string[] = [];
   for (const definitionInput of input.definitions) {
@@ -151,10 +146,9 @@ export async function registerDefinitions(
 }
 
 /**
- * The single authorization gate shared by every definition-
- * lifecycle op (rename/retype/deprecate/tombstone), matching
- * `registerDefinitions`'s own `settings.definitions.manage` check (same
- * permission also gates `purge`/`coerce` per §7 — high privilege, human-only).
+ * The single authorization gate shared by registration and every definition-
+ * lifecycle op (rename/retype/deprecate/tombstone). The same
+ * permission also gates `purge`/`coerce` per §7 — high privilege, human-only.
  */
 export async function authorizeDefinitionsManage(
   { deps, callerPrincipalId, authWorkspaceId }: { deps: SettingsWriteServiceDeps; callerPrincipalId: UUID; authWorkspaceId: UUID },
@@ -192,4 +186,3 @@ export async function resolveActiveDefinitionOrThrow(
   }
   return current;
 }
-export type ActiveDefinition = Awaited<ReturnType<typeof resolveActiveDefinitionOrThrow>>;

@@ -1,6 +1,12 @@
+import type { SettingsErrorMapping as SettingsErrorRung } from "@jini-ai/core/contracts/site/http-kit-settings";
+export type { SettingsErrorRung };
 import { ok, type JsonRouteAuthorize, type RouteInputContext } from "@jini-ai/core/contracts/server";
+import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit-settings";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
-import type { SettingScope, SettingsRepoPort, UserLayerReadTarget } from "@jini-ai/core/settings";
+import {
+  DefinitionNotFoundError, DefinitionTombstonedError, ForbiddenError, PrincipalNotFoundError, ScopeNotAllowedError,
+  resolveTargetWorkspaceId, type SettingScope, type SettingsRepoPort, type UserLayerReadTarget,
+} from "@jini-ai/core/settings";
 
 import { touchesProtectedNamespaces } from "./protected-namespaces.js";
 
@@ -29,8 +35,42 @@ export function settingsRouteInput(raw: RouteInputContext, _optional: Record<str
   return ok({ value: { query: raw.query, body: raw.body } as SettingsRouteInput });
 }
 
+/** Common matchers; routes retain their own first-match order. */
+export const PRINCIPAL_NOT_FOUND: SettingsErrorMapping = { matches: (error) => error instanceof PrincipalNotFoundError, status: 404, code: "PRINCIPAL_NOT_FOUND" };
+export const DEFINITION_NOT_FOUND: SettingsErrorMapping = { matches: (error) => error instanceof DefinitionNotFoundError, status: 404, code: "DEFINITION_NOT_FOUND" };
+export const DEFINITION_TOMBSTONED: SettingsErrorMapping = { matches: (error) => error instanceof DefinitionTombstonedError, status: 409, code: "DEFINITION_TOMBSTONED" };
+export const SCOPE_NOT_ALLOWED: SettingsErrorMapping = { matches: (error) => error instanceof ScopeNotAllowedError, status: 400, code: "SCOPE_NOT_ALLOWED" };
+export const FORBIDDEN: SettingsErrorMapping = { matches: (error) => error instanceof ForbiddenError, status: 403, code: "FORBIDDEN" };
+
 /** The three scopes a setting value lives in. */
 export const SETTING_SCOPES: readonly SettingScope[] = ["global", "workspace", "user"];
+
+/** Set and clear required fields, off an untyped body: `namespace`, `key`, and a `SETTING_SCOPES`
+ *  member. `null` means the body failed that check.
+ *  @complexity O(1). */
+export function parseSettingAddress({ rawBody }: { rawBody: unknown }, _options: Record<string, never> = {}): {
+  namespace: string; key: string; scope: SettingScope; bodyWorkspaceId: unknown; principalId: string | undefined;
+} | null {
+  const body = (rawBody ?? {}) as Record<string, unknown>;
+  const namespace = String(body.namespace ?? "");
+  const key = String(body.key ?? "");
+  const scope = body.scope as SettingScope;
+  if (!namespace || !key || !SETTING_SCOPES.includes(scope)) {
+    return null;
+  }
+  return { namespace, key, scope, bodyWorkspaceId: body.workspaceId, principalId: body.principalId ? String(body.principalId) : undefined };
+}
+
+/** Reject foreign workspace writes before authorization; absent non-global targets use the route workspace.
+ * The ambient authWorkspaceId still goes separately to the write service's inner check. */
+export function settingsWriteWorkspace(required: {
+  workspaceId: string; bodyWorkspaceId: unknown; scope: SettingScope;
+}): string | undefined {
+  const { workspaceId, bodyWorkspaceId, scope } = required;
+  const target = resolveTargetWorkspaceId({ workspaceId, input: { bodyWorkspaceId, scope } });
+  if (!target.ok) rejectRoute({ status: 400, error: target.error, code: "VALIDATION_ERROR" });
+  return target.workspaceId;
+}
 
 /** The deps every settings route reads: its workspace and the ledger's readiness promise. */
 export interface SettingsRouteBaseDeps {
@@ -58,19 +98,12 @@ export interface SettingsWriteRouteBaseDeps extends SettingsRouteBaseDeps {
 /** Reads another principal's user layer only after a second, non-throwing grant check (host-bound). */
 export type SettingsReadTargetFn = (required: { requestedPrincipalId: string | undefined; callerPrincipalId: string }) => Promise<UserLayerReadTarget>;
 
-/** One `catch` rung: which thrown error class maps to which HTTP status/code pair. */
-export interface SettingsErrorRung {
-  readonly matches: (error: unknown) => boolean;
-  readonly status: number;
-  readonly code: string;
-}
-
 /**
  * Refuses with the first matching rung's status/code and the error's own message (the body the
  * hand-written ladder wrote); anything unmapped is rethrown so the host answers its redacted 500.
  * @complexity O(n) in the mapping table length, a small fixed list per route.
  */
-export function rejectSettingsError({ err, mappings }: { err: unknown; mappings: readonly SettingsErrorRung[] }, _optional: Record<string, never> = {}): never {
+export function rejectSettingsError({ err, mappings }: { err: unknown; mappings: readonly SettingsErrorMapping[] }, _optional: Record<string, never> = {}): never {
   const mapping = mappings.find((candidate) => candidate.matches(err));
   if (!mapping) throw err;
   rejectRoute({ status: mapping.status, error: err instanceof Error ? err.message : String(err), code: mapping.code });
@@ -94,7 +127,7 @@ async function fenceProtectedWrite({ deps, body }: { deps: SettingsWriteRouteBas
 }
 
 /** What a settings route body receives once readiness, the session and the fence have passed. */
-export interface SettingsRouteEntry { principal: SettingsRoutePrincipal; authorize: JsonRouteAuthorize }
+interface SettingsRouteEntry { principal: SettingsRoutePrincipal; authorize: JsonRouteAuthorize }
 
 /**
  * Runs one settings route body in the old order: readiness, then the principal (a missing session
@@ -112,7 +145,7 @@ export async function runSettingsRoute<Output>(
     deps: SettingsRouteBaseDeps | SettingsWriteRouteBaseDeps; context: SettingsRoutePrincipal | undefined;
     authorize: JsonRouteAuthorize | undefined; run: (entry: SettingsRouteEntry) => Promise<Output>;
   },
-  optional: { write?: { body: unknown }; mappings?: readonly SettingsErrorRung[] } = {},
+  optional: { write?: { body: unknown }; mappings?: readonly SettingsErrorMapping[] } = {},
 ): Promise<Output> {
   const { deps, context, authorize } = required;
   try {
@@ -124,6 +157,19 @@ export async function runSettingsRoute<Output>(
   } catch (err) {
     return rejectSettingsError({ err, mappings: optional.mappings ?? [] });
   }
+}
+
+/** Resolve the requested user layer and preserve the host's refusal details on denial. */
+export async function resolveSettingsReadTarget(required: {
+  deps: { resolveReadTarget: SettingsReadTargetFn; crossPrincipalReadPermission: string };
+  principalId: string; requestedPrincipalId: string | undefined;
+}): Promise<string | undefined> {
+  const { deps, principalId, requestedPrincipalId } = required;
+  const target = await deps.resolveReadTarget({ requestedPrincipalId, callerPrincipalId: principalId });
+  if (!target.allowed) rejectCrossPrincipalRead({
+    principalId, reason: target.reason, permission: deps.crossPrincipalReadPermission,
+  });
+  return target.principalId;
 }
 
 /**

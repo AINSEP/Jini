@@ -1,4 +1,5 @@
 /** The run MCP surface shared by stdio children and in-process HTTP listeners. No process defaults. */
+import { withoutUndefined } from '@jini-ai/core/records';
 import { createCheckMessagesTool, messageRelayInstructions, type McpMessageRelay } from './message-relay.js';
 import type { ToolDescriptor } from '@jini-ai/core';
 import type { McpToolServerRequiredArgs, McpToolServerOptions } from './tool-server.js';
@@ -34,6 +35,9 @@ export interface RunToolHostInput {
   readonly resolveBaseUrl: () => Promise<string> | string;
 }
 export interface RunToolHostOptions {
+  /** Omit search_components/describe_component when the host has no component catalog.
+   * Omission preserves existing hosts' discovery surface. */
+  readonly componentCatalog?: boolean;
   readonly credential?: string;
   readonly startupToolIds?: readonly string[];
   readonly diagnosticToolIds?: readonly string[];
@@ -60,17 +64,20 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
   let resolved: Promise<string> | undefined;
   // Startup discovery and subsequent execution must use the same resolved daemon.
   const resolveBaseUrl = () => resolved ??= Promise.resolve().then(input.resolveBaseUrl);
-  const delegatedGatewayOptions = definedOnly({ generateToolUseId: options.generateToolUseId,
-    delegatedToolTimeoutMs: options.delegatedToolTimeoutMs, delegatedResultMarkers: options.delegatedResultMarkers });
+  // Drops `undefined` values so an absent dependency leaves no key at all — required under
+  // `exactOptionalPropertyTypes`, and it keeps built option objects byte-identical to the
+  // pre-injection shape when nothing is overridden.
+  const delegatedGatewayOptions = withoutUndefined({ source: { generateToolUseId: options.generateToolUseId,
+    delegatedToolTimeoutMs: options.delegatedToolTimeoutMs, delegatedResultMarkers: options.delegatedResultMarkers } });
   const messageRelay = relayForRun({ runId, nonce: options.messageRelayNonce });
   const required: McpToolServerRequiredArgs = { name: SERVER_NAME, version: SERVER_VERSION, resolveBaseUrl,
-    tools: [...buildTools({ runId, delegatedGatewayOptions }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
+    tools: [...buildTools({ runId, delegatedGatewayOptions, componentCatalog: options.componentCatalog !== false }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
   // Absent credential => no authHeaders, preserving unauthenticated loopback hosts.
   const serverOptions: McpToolServerOptions = {
     resources: [...KERNEL_RESOURCES, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
-    ...definedOnly({ authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
-      fetchImpl: options.fetchImpl, diagnosticToolIds: options.diagnosticToolIds }),
+    ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
+      fetchImpl: options.fetchImpl, diagnosticToolIds: options.diagnosticToolIds } }),
     ...(messageRelay ? { messageRelay, instructions: `${INSTRUCTIONS} ${messageRelayInstructions(messageRelay)}` } : {}),
   };
   const initialTools = await resolveStartupTools({ toolIds: options.startupToolIds ?? [], resolveBaseUrl, serverOptions });
@@ -86,18 +93,11 @@ function relayForRun({ runId, nonce }: { runId: string; nonce: string | undefine
 
 type DelegatedGatewayOptions = Pick<RunToolHostOptions, 'generateToolUseId' | 'delegatedToolTimeoutMs' | 'delegatedResultMarkers'>;
 
-// Drops `undefined` values so an absent dependency leaves no key at all — required under
-// `exactOptionalPropertyTypes`, and it keeps built option objects byte-identical to the
-// pre-injection shape when nothing is overridden.
-function definedOnly<T extends Record<string, unknown>>(entries: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
-  return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
-}
-
-function buildTools({ runId, delegatedGatewayOptions }: { runId: string; delegatedGatewayOptions: DelegatedGatewayOptions }): readonly McpToolDef[] {
+function buildTools({ runId, delegatedGatewayOptions, componentCatalog }: { runId: string; delegatedGatewayOptions: DelegatedGatewayOptions; componentCatalog: boolean }): readonly McpToolDef[] {
   return [
     ...RUN_TOOLS,
     ...TOOL_CATALOG_TOOLS,
-    ...COMPONENT_CATALOG_TOOLS,
+    ...(componentCatalog ? COMPONENT_CATALOG_TOOLS : []),
     createExecuteDelegatedToolTool({ runId }, delegatedGatewayOptions),
     // Hosted ALONGSIDE the unconstrained gateway, never instead of it. A client that gates on
     // `readOnlyHint: true` can now reach the read half of the catalog at all; every other client
@@ -123,7 +123,7 @@ async function resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }: {
   const ctx = {
     baseUrl: await resolveBaseUrl(),
     fetchImpl: serverOptions.fetchImpl ?? fetch,
-    ...definedOnly({ authHeaders: serverOptions.authHeaders, diagnosticToolIds: serverOptions.diagnosticToolIds }),
+    ...withoutUndefined({ source: { authHeaders: serverOptions.authHeaders, diagnosticToolIds: serverOptions.diagnosticToolIds } }),
     // Collection only: the exposure built later from `descriptors` decides what is published, and the
     // describe result this answers is discarded, so nothing here is promised to a caller.
     publishTool: async ({ descriptor }: { descriptor: ToolDescriptor }): Promise<ToolPublication> => { descriptors.push(descriptor); return { skipped: 'not-found' }; },

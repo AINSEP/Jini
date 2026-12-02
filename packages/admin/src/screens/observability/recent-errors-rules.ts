@@ -21,7 +21,7 @@ const STACK_FRAME = /^\s*at\s/;
 const ERROR_NAME_CHAR = /[\w$]/;
 const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
 /** Summaries longer than this are cut — they become the toggle button's accessible name. */
-export const SUMMARY_MAX_LENGTH = 200;
+const SUMMARY_MAX_LENGTH = 200;
 
 /**
  * An absolute POSIX path (optionally `file://`), with an optional `:line:col` suffix. The
@@ -32,7 +32,7 @@ const ABSOLUTE_PATH = /(?<![\w.:/])(?:file:\/\/)?\/(?:[\w.@+-]+\/)+[\w.@+-]+(?::
 const REPO_ANCHORS = ["/apps/", "/packages/"] as const;
 const HOME_PREFIX = /^\/(?:Users|home)\/[^/]+\//;
 
-export interface ErrorSummary {
+interface ErrorSummary {
   /** The leading `[tag]`, without brackets, or `null`. */
   scope: string | null;
   /** One line: the first line (minus its tag), plus the thrown error's text when it adds any. */
@@ -47,11 +47,11 @@ export interface ErrorSummary {
  */
 export function summarizeErrorMessage({ message }: { message: string }): ErrorSummary {
   const lines = message.split(/\r?\n/);
-  const firstEntry = [...lines.entries()].find(([, line]) => line.trim() !== "");
-  if (firstEntry === undefined) return { scope: null, summary: "" };
+  const firstIndex = lines.findIndex((line) => line.trim() !== "");
+  if (firstIndex === -1) return { scope: null, summary: "" };
 
-  const [firstIndex, firstLine] = firstEntry;
-  const first = firstLine.trim();
+  // A successful findIndex on the dense split result identifies an existing line.
+  const first = lines[firstIndex]!.trim();
   const scopeMatch = SCOPE_PREFIX.exec(first);
   const headline = scopeMatch ? first.slice(scopeMatch[0].length) : first;
   const cause = findThrownErrorText({ lines: lines.slice(firstIndex + 1) });

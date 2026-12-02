@@ -9,7 +9,7 @@ import { attachmentGalleryFor, isOpaqueAttachmentName, stepGalleryIndex } from '
 import { galleryStepForKey } from '../AttachmentPreviewModal.hooks.js';
 import { AttachmentTray } from '../AttachmentTray.js';
 import { MessageRow } from '../MessageRow.js';
-import type { ObjectUrlPort } from '../SentAttachment.hooks.js';
+import type { ObjectUrlPort } from '../attachment-object-url.hooks.js';
 
 const ONE: ChatAttachment = { path: 'attachment:1', name: 'one.png', kind: 'image' };
 const TWO: ChatAttachment = { path: 'attachment:2', name: 'two.png', kind: 'image' };

@@ -81,7 +81,7 @@ const TERM_ID_SCHEMA = {
   description: "A term id, as returned by taxonomy_create_term or taxonomy_list.",
 } as const;
 
-/** A2 (taxonomy plan) — an open string, not an `enum` of `TAXONOMY_ALLOWED_CONTENT_TYPES`. `post`
+/** A2 (taxonomy plan) — an open string, not a fixed post/page `enum`. `post`
  * and `page` are always eligible; a Collection key (e.g. `'recipes'`) is eligible when that
  * Collection's own content-type policy allows it — a call the write-service's
  * `contentTypeTaxonomyPolicy` makes, not this schema. An `enum` here would reject a valid
@@ -91,6 +91,27 @@ const CONTENT_TYPE_SCHEMA = {
   minLength: 1,
   description: "'post', 'page', or a Collection key (entries of that Collection).",
 } as const;
+
+function assignmentInputSchema({ contentIdDescription, termIdsDescription }: { contentIdDescription: string; termIdsDescription: string }) {
+  return {
+    type: "object", additionalProperties: false, required: ["contentType", "contentId", "termIds"],
+    properties: {
+      contentType: CONTENT_TYPE_SCHEMA,
+      contentId: { type: "string", minLength: 1, description: contentIdDescription },
+      termIds: { type: "array", items: { type: "string" }, description: termIdsDescription },
+    },
+  };
+}
+
+function mergeInputSchema({ fromDescription, intoDescription }: { fromDescription: string; intoDescription: string }) {
+  return {
+    type: "object", additionalProperties: false, required: ["fromTermId", "intoTermId"],
+    properties: {
+      fromTermId: { ...TERM_ID_SCHEMA, description: fromDescription },
+      intoTermId: { ...TERM_ID_SCHEMA, description: intoDescription },
+    },
+  };
+}
 
 /** The Taxonomy domain's fixed agent-tool catalog: 7 wired (1 read, 5 ordinary writes, 1 gated-plan
  * read) + 1 declared-but-never-wired destructive tool — see this file's header for the full
@@ -160,16 +181,10 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
       "before ANY row is written, so a bad id in the list rejects the whole call rather than partially assigning.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["contentType", "contentId", "termIds"],
-      properties: {
-        contentType: CONTENT_TYPE_SCHEMA,
-        contentId: { type: "string", minLength: 1, description: "The id of the content row to assign terms to." },
-        termIds: { type: "array", items: { type: "string" }, description: "Term ids to assign. May be empty (a no-op)." },
-      },
-    },
+    inputSchema: assignmentInputSchema({
+      contentIdDescription: "The id of the content row to assign terms to.",
+      termIdsDescription: "Term ids to assign. May be empty (a no-op).",
+    }),
   },
   {
     name: "taxonomy_unassign_terms",
@@ -179,16 +194,10 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
       "applicable to contentType) before anything is removed.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["contentType", "contentId", "termIds"],
-      properties: {
-        contentType: CONTENT_TYPE_SCHEMA,
-        contentId: { type: "string", minLength: 1, description: "The id of the content row to unassign terms from." },
-        termIds: { type: "array", items: { type: "string" }, description: "Term ids to unassign. May be empty (a no-op)." },
-      },
-    },
+    inputSchema: assignmentInputSchema({
+      contentIdDescription: "The id of the content row to unassign terms from.",
+      termIdsDescription: "Term ids to unassign. May be empty (a no-op).",
+    }),
   },
   {
     name: "taxonomy_plan_merge_term",
@@ -199,15 +208,10 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
       "equals intoTermId, before computing anything. To actually merge, call taxonomy_execute_merge_term, which asks the user to confirm first.",
     sideEffects: "none",
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["fromTermId", "intoTermId"],
-      properties: {
-        fromTermId: { ...TERM_ID_SCHEMA, description: "The term that would be merged away (deprecated) and re-pointed from." },
-        intoTermId: { ...TERM_ID_SCHEMA, description: "The term that would receive every re-pointed assignment." },
-      },
-    },
+    inputSchema: mergeInputSchema({
+      fromDescription: "The term that would be merged away (deprecated) and re-pointed from.",
+      intoDescription: "The term that would receive every re-pointed assignment.",
+    }),
   },
   {
     // Asks the human first — see this file's header.
@@ -218,15 +222,10 @@ export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
       "taxonomy_plan_merge_term first to see how many items are affected.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ADMIN_TAXONOMY_MANAGE },
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["fromTermId", "intoTermId"],
-      properties: {
-        fromTermId: { ...TERM_ID_SCHEMA, description: "The term to merge away. It is deprecated after the merge." },
-        intoTermId: { ...TERM_ID_SCHEMA, description: "The term that receives every assignment." },
-      },
-    },
+    inputSchema: mergeInputSchema({
+      fromDescription: "The term to merge away. It is deprecated after the merge.",
+      intoDescription: "The term that receives every assignment.",
+    }),
     actorClassRule: "confirmer-must-equal-own-delegatedBy",
   },
 ];

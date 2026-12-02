@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { useFocusTrap } from '@jini-ai/ui/panel-kit';
+import { useCallback, useId, useState } from 'react';
 import type { ChatMessage } from '../../core/messages.js';
 import type { BrowserSessionStore } from '../browser/session-store.js';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useFocusTrap } from '@jini-ai/ui/panel-kit';
 
 /**
  * Shares the panel-kit trap across embeds. Escape respects a child popup's preventDefault;

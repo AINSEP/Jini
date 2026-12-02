@@ -4,7 +4,7 @@ import { beginAuthorizationCode } from '../../src/authorization-code.js';
 import { createOAuthUrlGuard } from '../../src/endpoint-safety.js';
 import { defaultOAuthMessages } from '../../src/messages.js';
 import { createPendingAuthorizationStore, type PendingAuthorization } from '../../src/pending-authorizations.js';
-import type { OAuthProviderDescriptor, OAuthRandomBytes } from '../../src/ports.js';
+import type { OAuthProviderDescriptor, OAuthRandomBytes } from '@jini-ai/core/contracts/oauth';
 import { MAX_AUTHORIZATION_STATE_LENGTH, type SealedAuthorizationState } from '../../src/sealed-state.js';
 import { createTestClock, TEST_CLIENT, TEST_PROVIDER } from '../helpers.js';
 

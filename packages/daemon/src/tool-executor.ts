@@ -46,7 +46,7 @@
  * answer gets back in.
  */
 import type { CreateToolExecutorOptions, ToolExecutor } from './tool-executor-types.js';
-import { createExecutionState, createExecutionRetireAudit, createExecutionAppendEvent, createExecutionOpenAudit, createExecutionGetAuditRecord } from './tool-executor-audit.js';
+import { createExecutionState, createExecutionRetireAudit, createExecutionAppendEvent, createExecutionOpenAudit } from './tool-executor-audit.js';
 import { createExecutionApprovalStateChange, createExecutionApprovalRefusal, createExecutionRequestConfirmation, createExecutionResumeConfirmation, createExecutionCancel, createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { createExecutionAuthorize, createExecutionAuthorizationFailure, createExecutionAdmitAuthorized } from './tool-executor-authorization.js';
 import { createExecutionTerminal, createExecutionOperationalFailure, createExecutionFailureResult, createExecutionSettleOutput } from './tool-executor-output.js';
@@ -94,9 +94,9 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const wantsGuidance = createExecutionWantsGuidance({ options });
   const nestedFailureMessage = createExecutionNestedFailureMessage({ options });
   const nestedInvoker = createExecutionNestedInvoker({ getExecute: () => execute, nestedFailureMessage });
-  const settleOutput = createExecutionSettleOutput({ failureResult, appendEvent }, { outputValidation: options.outputValidation });
+  const settleOutput = createExecutionSettleOutput({ terminal, failureResult, appendEvent }, { outputValidation: options.outputValidation });
   const runHandler = createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult });
   const execute = createExecutionExecute({ registry, openAudit, terminal, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler });
-  const getAuditRecord = createExecutionGetAuditRecord({ audits });
+  const getAuditRecord: ToolExecutor['getAuditRecord'] = ({ executionId }) => audits.get(executionId) ?? null;
   return { execute, resumeConfirmation, cancel, getAuditRecord };
 }

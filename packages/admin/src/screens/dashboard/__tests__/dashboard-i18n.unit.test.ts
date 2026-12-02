@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ADMIN_COMMON_I18N as COMMON_I18N } from "../../../core/i18n-common.js";
+import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { createDashboardTranslator, DASHBOARD_DICT, t } from "../dashboard-i18n.js";
 
 /**
@@ -56,6 +57,24 @@ describe("DASHBOARD_DICT: cross-locale key parity", () => {
  * English key.
  */
 describe("DASHBOARD_DICT: t() falls back to COMMON_I18N", () => {
+  it("uses the shared Change translation in every locale", () => {
+    for (const locale of Object.keys(DASHBOARD_DICT)) {
+      expect(DASHBOARD_DICT[locale]?.Change, locale).toBeUndefined();
+      expect(COMMON_I18N[locale]?.Change, locale).toBeTruthy();
+      expect(t({ locale, key: "Change" }), locale).toBe(COMMON_I18N[locale]?.Change);
+    }
+  });
+
+  it("translates the host-supplied form-recipient notice and keeps English as the source key", () => {
+    const key = "Form notification recipients stay local on each site; copying a form does not copy them.";
+    const translate = createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary: COMMON_I18N });
+    for (const locale of Object.keys(COMMON_I18N)) {
+      expect(translate({ locale, key }), locale).toBe(COMMON_I18N[locale]?.[key]);
+      expect(translate({ locale, key }), locale).not.toBe(key);
+    }
+    expect(translate({ locale: "en", key })).toBe(key);
+  });
+
   it("translates 'Save' in German even though DASHBOARD_DICT.de never carries it", () => {
     expect(DASHBOARD_DICT.de?.Save).toBeUndefined();
     expect(t({ locale: "de", key: "Save" })).toBe(COMMON_I18N.de?.Save);

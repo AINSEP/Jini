@@ -2,7 +2,7 @@ import { ADMIN_COMMON_I18N } from "../core/i18n-common.js";
 import { SOURCE_CONTROL_ES_TO_KO } from "./source-control-i18n/source-control-es-to-ko.js";
 import { SOURCE_CONTROL_PL_TO_BN } from "./source-control-i18n/source-control-pl-to-bn.js";
 
-import { interpolate, localeEntry, createDictionaryTranslator, type LocaleDictionary } from '@jini-ai/core/text';
+import { interpolate, mergeLocaleOverlays, createDictionaryTranslator, type LocaleDictionary } from '@jini-ai/core/text';
 /**
  * @file Translations for the Source Control page (`/admin/source-control`). Same shape as
  * `@jini-ai/admin/deployment/deployment-i18n`: a flat `DICT[locale][englishKey] = translation` map, `t =
@@ -20,11 +20,6 @@ import { interpolate, localeEntry, createDictionaryTranslator, type LocaleDictio
  * (the host's `lib/descriptor-i18n.ts`). Entries that name the host's product arrive through
  * `createSourceControlTranslator`'s `hostDictionary`.
  */
-
-const SOURCE_CONTROL_TRANSLATIONS: Record<string, Record<string, string>> = {
-  ...SOURCE_CONTROL_ES_TO_KO,
-  ...SOURCE_CONTROL_PL_TO_BN,
-};
 
 const ACCESS_TOKEN_LINK_TRANSLATIONS: Record<string, Record<string, string>> = {
   es: { "Need to save more than one token, rename one, or manage every saved credential in one place?": "¿Necesitas guardar más de un token, cambiarle el nombre a uno o administrar todas las credenciales guardadas en un solo lugar?", "Create access token": "Crear token de acceso" },
@@ -50,11 +45,11 @@ const ACCESS_TOKEN_LINK_TRANSLATIONS: Record<string, Record<string, string>> = {
   bn: { "Need to save more than one token, rename one, or manage every saved credential in one place?": "একাধিক টোকেন সংরক্ষণ, কোনোটি পুনঃনামকরণ বা সব সংরক্ষিত পরিচয়পত্র এক জায়গায় পরিচালনা করতে চান?", "Create access token": "অ্যাক্সেস টোকেন তৈরি করুন" },
 };
 
-/** The base dictionary with the Access Tokens link copy laid over it per locale (overlay wins a
- *  collision; only the base's locales are kept). Expressed as plain data rather than through the
- *  shell's overlay helper so this feature folder does not reach into the shell domain. */
-const SOURCE_CONTROL_DICT: Record<string, Record<string, string>> = Object.fromEntries(
-  Object.entries(SOURCE_CONTROL_TRANSLATIONS).map(([locale, entries]) => [locale, { ...entries, ...ACCESS_TOKEN_LINK_TRANSLATIONS[locale] }]),
+const SOURCE_CONTROL_DICT = mergeLocaleOverlays(
+  { base: {
+    ...SOURCE_CONTROL_ES_TO_KO,
+    ...SOURCE_CONTROL_PL_TO_BN,
+  } }, { overlays: [ACCESS_TOKEN_LINK_TRANSLATIONS] },
 );
 
 /** Per-locale entries a host layers over this dictionary: the strings that name its product. They are
@@ -82,13 +77,8 @@ export function createSourceControlTranslator(
  * mirroring `@jini-ai/admin/deployment/deployment-i18n`'s own `publishCredentialsLoadErrorMessage` and its documented
  * "partial-coverage precedent": an English banner in an otherwise-translated page degrades legibly.
  */
-const SOURCE_CONTROL_CREDENTIALS_LOAD_ERROR_TEMPLATE: Record<string, string> = {
-  en: "Could not load source control connections ({error}).",
-};
-
-export function sourceControlCredentialsLoadErrorMessage({ locale, error }: { locale: string; error: string }, _optional = {}): string {
-  return interpolate({ template: localeEntry({ table: SOURCE_CONTROL_CREDENTIALS_LOAD_ERROR_TEMPLATE, locale }), vars: { error } }
-  );
+export function sourceControlCredentialsLoadErrorMessage({ error }: { locale: string; error: string }, _optional = {}): string {
+  return interpolate({ template: "Could not load source control connections ({error}).", vars: { error } });
 }
 
 /**
@@ -96,11 +86,6 @@ export function sourceControlCredentialsLoadErrorMessage({ locale, error }: { lo
  * here by `classifyCredentialSubmitError` (the host's `lib/credential-submit-error.ts`) instead of the generic
  * `describeApiError` fallback — same shape `publishCredentialSaveErrorMessage` uses.
  */
-const SOURCE_CONTROL_CREDENTIAL_SAVE_ERROR_TEMPLATE: Record<string, string> = {
-  en: "Could not save this connection ({error}).",
-};
-
-export function sourceControlCredentialSaveErrorMessage({ locale, error }: { locale: string; error: string }, _optional = {}): string {
-  return interpolate({ template: localeEntry({ table: SOURCE_CONTROL_CREDENTIAL_SAVE_ERROR_TEMPLATE, locale }), vars: { error } }
-  );
+export function sourceControlCredentialSaveErrorMessage({ error }: { locale: string; error: string }, _optional = {}): string {
+  return interpolate({ template: "Could not save this connection ({error}).", vars: { error } });
 }

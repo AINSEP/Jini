@@ -15,31 +15,40 @@ Scope: all thirteen `package.json` exports, including metadata. There is no root
 |---|---|
 | `sanitizeForFilename` | `(value: string) => string` (positional exception) |
 | `restorePointFilename` | `({ scopeId: string; watermarkAtCapture: number; timestamp: number; extension?: string }) => string` (optional extension in first object) |
-| `parseInt8` | `(text: string) => number | bigint` (positional exception) |
 | `parseJsonOrUndef` | `(required: { s: unknown }, optional: Record<string, never> = {}) => any` (undefined for invalid/non-string input) |
 | `row`, `rows` | `(value: unknown) => DbRow | null`; `(value: unknown[]) => DbRow[]` (positional exceptions) |
-| `PG_OID`, `PG_PARSERS` | OIDs int8 20/json 114/jsonb 3802; readonly mapping number -> `(text: string) => unknown` |
+| `PG_PARSERS` | Readonly parser mapping for int8 20/json 114/jsonb 3802: number -> `(text: string) => unknown` |
 | `PGLITE_SOCKET_FILE` | `'.s.PGSQL.5432'` |
 
-Types: `DbRow = Record<string, any>`, `JsonObject = Record<string, unknown>`; `RestoreCostClass = 'cheap' | 'expensive'`, `RestoreKind = 'file-snapshot' | 'logical-dump'`, `RestoreCapability { costClass; kind }`, `RestorePoint { artifactRef; watermarkAtCapture }`, `WatermarkReader = () => number | Promise<number>`. `DbOpsPort` exposes getCapabilities() => Promise<{ restorePoint: RestoreCapability }>, captureRestorePoint({ scopeId }) => Promise<RestorePoint>, restoreFromArtifact({ artifactRef }) => Promise<{ restartRequired: boolean }>.
+Types: `DbRow = Record<string, any>`; `RestoreCostClass = 'cheap' | 'expensive'`, `RestoreKind = 'file-snapshot' | 'logical-dump'`, `RestoreCapability { costClass; kind }`, `RestorePoint { artifactRef; watermarkAtCapture }`, `WatermarkReader = () => number | Promise<number>`. `DbOpsPort` exposes getCapabilities() => Promise<{ restorePoint: RestoreCapability }>, captureRestorePoint({ scopeId }) => Promise<RestorePoint>, restoreFromArtifact({ artifactRef }) => Promise<{ restartRequired: boolean }>.
 
 ```ts
-import { restorePointFilename, parseInt8 } from '@jini-ai/db/core';
+import { restorePointFilename } from '@jini-ai/db/core';
 const name = restorePointFilename({ scopeId: 'workspace-1', watermarkAtCapture: 8, timestamp: 1234 });
-const integer = parseInt8('9007199254740993'); // bigint
+```
+
+### PostgreSQL parser policy (`./core`)
+
+`pgTypesFor({ pg, parsers }: { pg: PgModule; parsers: Readonly<Record<number, (text: string) => unknown>> }, {} = {}) => NonNullable<PgPoolOptions['types']>`. It supplies per-pool getTypeParser, without changing global parsers.
+
+`PgModule` requires Pool constructor and types.getTypeParser; `PgPoolOptions` permits connectionString/host/port/user/database/max/idleTimeoutMillis/types. `PgPool` exposes connect() => Promise<PgPoolClient>, end(), options, on('error', listener). Client query(sql, parameters) => Promise<PgQueryResult<Row>> or query(PgCursor<Row>) => PgCursor<Row>, release(), optional processID. Result is command/rowCount/rows; cursor read(rowsCount)/close() are async.
+
+```ts
+import { pgTypesFor, PG_PARSERS } from '@jini-ai/db/core';
+const pool = new hostPg.Pool({ connectionString, types: pgTypesFor({ pg: hostPg, parsers: PG_PARSERS }) });
+// hostPg is the consumer's pg module; pool lifetime is owned here.
 ```
 
 ## `./sqlite`
 
 | Entry point | Current signature and return |
 |---|---|
-| `openSqliteConnection` | `(options: OpenSqliteConnectionOptions<Connection>) => Connection` |
+| `openSqliteConnection` | `({ open, filePath }, { pragmas } = {}) => Connection` |
 | `SqliteDbOpsAdapter` | `new (deps: SqliteDbOpsAdapterDeps)`; implements DbOpsPort |
 | `inspectSqliteDatabase` | `({ db: SqliteDb, file: string }, {} = {}) => Promise<DaemonDbStatusReport>` |
 | `verifySqliteIntegrity` | `({ db: SqliteDb, quick?: boolean }: VerifyDbOptions) => DbIntegrityReport` |
-| `DEFAULT_PRAGMAS` | readonly `['journal_mode = WAL', 'foreign_keys = ON', 'busy_timeout = 5000']` |
 
-`OpenSqliteConnectionOptions` requires open/filePath; optional pragmas/recover are currently in that same object. `SqliteOpener(filePath, options: SqliteOpenOptions) => Connection`; options readonly?/fileMustExist?. `SqliteRecoveryHook(filePath) => void`; `SqliteBackupSource.backup(destination) => Promise<unknown>`. Restore deps require connection (backup source), filePath, readWatermark; optional now() defaults Date.now.
+`OpenSqliteConnectionOptions` describes open/filePath and optional pragmas. `openSqliteConnection` takes open/filePath in its required object and pragmas in its optional object. `SqliteOpener(filePath, options: SqliteOpenOptions) => Connection`; options readonly?/fileMustExist?. `SqliteBackupSource.backup(destination) => Promise<unknown>`. Restore deps require connection (backup source), filePath, readWatermark; optional now() defaults Date.now.
 
 `SqliteClient` structurally exposes memory/name/inTransaction, exec(sql), prepare(sql), pragma(sql), backup(path), close(). `SqliteStatement` exposes reader and positional all/run/iterate bindings; run returns changes/lastInsertRowid (number|bigint). `SqliteSyncClient` adds open, typed prepare/get/all/iterate, pragma(sql, { simple? }?), transaction(body). `SqliteSyncTransaction` is callable and supplies deferred/immediate/exclusive variants. `SqliteSyncOpener` preserves the richer host connection type; `SqliteDb` aliases SqliteSyncClient. These driver-compatible signatures remain positional.
 
@@ -55,19 +64,6 @@ const point = await ops.captureRestorePoint({ scopeId: 'workspace-1' });
 // Host owns the raw connection and must coordinate/reopen after a physical restore.
 ```
 
-## `./postgres`
-
-`pgTypesFor({ pg, parsers }: { pg: PgModule; parsers: Readonly<Record<number, (text: string) => unknown>> }, {} = {}) => NonNullable<PgPoolOptions['types']>`. It supplies per-pool getTypeParser, without changing global parsers.
-
-`PgModule` requires Pool constructor and types.getTypeParser; `PgPoolOptions` permits connectionString/host/port/user/database/max/idleTimeoutMillis/types. `PgPool` exposes connect() => Promise<PgPoolClient>, end(), options, on('error', listener). Client query(sql, parameters) => Promise<PgQueryResult<Row>> or query(PgCursor<Row>) => PgCursor<Row>, release(), optional processID. Result is command/rowCount/rows; cursor read(rowsCount)/close() are async.
-
-```ts
-import { pgTypesFor } from '@jini-ai/db/postgres';
-import { PG_PARSERS } from '@jini-ai/db/core';
-const pool = new hostPg.Pool({ connectionString, types: pgTypesFor({ pg: hostPg, parsers: PG_PARSERS }) });
-// hostPg is the consumer's pg module; pool lifetime is owned here.
-```
-
 ## `./pglite`
 
 | Entry point | Current signature and return |
@@ -80,10 +76,9 @@ const pool = new hostPg.Pool({ connectionString, types: pgTypesFor({ pg: hostPg,
 | `ensurePrivateDir` | `({ dir: string }, { privateParent?: boolean } = {}) => void` |
 | `pgliteLowMemoryStartParams` | `({ pglite: Pick<PgliteClass, 'defaultStartParams'> }, {} = {}) => string[]` |
 | `PgliteSocketServer` | `new (options: PgliteSocketServerOptions)` |
-| `errorResponseFrame` | `({ severity: 'ERROR' | 'FATAL', code: string, message: string }, {} = {}) => Buffer` |
 | `PgliteOwnerLockedError` | `new (dataDir: string, pid: number | undefined)` (positional exception) |
 
-`PgliteClass = typeof PGlite` from the consumer's optional peer. `PgliteOwner` provides readonly socketPath/socketDir, runExclusive(fn: (db: PGlite) => Promise<T>) => Promise<T>, close() => Promise<void>. Socket options require db/path, optional maxConnections/idleInTransactionTimeoutMs/log. Server provides path getter, start(), runExclusive(fn), stats() => `{ connections; queued }`, stop(). Server alone borrows db; owner closes its acquired db. `PGLITE_LOW_MEMORY_SETTINGS` exports start-param pairs for shared_buffers=16MB, work_mem=1MB, maintenance_work_mem=8MB, wal_buffers=256kB, max_connections=1.
+`PgliteClass = typeof PGlite` from the consumer's optional peer. `PgliteOwner` provides readonly socketPath/socketDir, runExclusive(fn: (db: PGlite) => Promise<T>) => Promise<T>, close() => Promise<void>. Socket options require db/path, optional maxConnections/idleInTransactionTimeoutMs/log. Server provides start(), runExclusive(fn), stats() => `{ connections; queued }`, stop(). Server alone borrows db; owner closes its acquired db. `pgliteLowMemoryStartParams` appends start-param pairs for shared_buffers=16MB, work_mem=1MB, maintenance_work_mem=8MB, wal_buffers=256kB, max_connections=1.
 
 ```ts
 import { startPgliteOwner } from '@jini-ai/db/pglite';
@@ -117,7 +112,7 @@ finally { await owner.close(); }
 | `readSchemaShape` | `({ kernel }, { exclude?: readonly string[] } = {}) => Promise<SchemaShape>` |
 | `databaseFile` | `({ kernel }, {} = {}) => Promise<string | null>` |
 | `renderDatabaseTypes` | `({ kernel, interfaceName, source, regenerate }, {} = {}) => Promise<string>` |
-| `outsideTransactionOf` | `({ kernel }, {} = {}) => (op: keyof StorageOps) => void` |
+| `assertOutsideTransaction` | `({ kernel, op: keyof StorageOps }, {} = {}) => void` |
 | `verifyLedgerReadBack` | `({ kernel, ledgerTable: string }, {} = {}) => Promise<void>` |
 | `postgresLockKey` | `(tx: Kysely<DB>, key: string) => Promise<void>` |
 
@@ -165,7 +160,7 @@ const socket = openPgliteSocketKernel({ pg: hostPg, socketPath: owner.socketPath
 
 `runMigrations(kernel, steps: readonly MigrationStep[], options: MigrationOptions) => Promise<MigrationReport>`; `assertValidSteps({ steps }, {} = {}) => void`; `hasLedger({ kernel, ledgerTable: string }, {} = {}) => Promise<boolean>`; `sourceChecksum({ text: string }, {} = {}) => string`. `runMigrations` retains the published commerce runner contract.
 
-`MigrationStep` requires id/checksum and up(kernel, context) => Promise<void>; optional prepare(kernel, context) runs outside transaction. `MigrationContext` carries optional backupPath and note(message: string). `MigrationOptions` requires ledgerTable and optional backupPath/schema/appName. `MigrationReport` has applied/alreadyApplied/notes string arrays. `MIGRATION_ID` is `/^\d{4}_[a-z0-9_]+$/`. `MigrationChecksumError` and `UnknownAppliedMigrationError` are public classes.
+`MigrationStep` requires id/checksum and up(kernel, context) => Promise<void>; optional prepare(kernel, context) runs outside transaction. `MigrationContext` carries optional backupPath and note(message: string). `MigrationOptions` requires ledgerTable and optional backupPath/schema/appName. `MigrationReport` has applied/alreadyApplied/notes string arrays. Migration IDs are validated internally against `/^\d{4}_[a-z0-9_]+$/`. `MigrationChecksumError` and `UnknownAppliedMigrationError` are public classes.
 
 ```ts
 import { runMigrations, sourceChecksum } from '@jini-ai/db/migrate';
@@ -187,7 +182,6 @@ This entry imports neither a driver nor Kysely. All table catalogs, exclusion po
 | `planSnapshotTables` | `({ source: TransferSource, policy: SnapshotTablePolicy }, {} = {}) => SnapshotTablePlan` |
 | `planTransfer` | `({ sources: readonly TransferPlanSource[] }, {} = {}) => { sources: readonly TransferPlanSource[] }` |
 | `countSourceRows` | `({ source, tables: readonly TransferTable[] }, {} = {}) => TableCount[]` |
-| `siteSchemaName` | `({ site: string, naming: TransferNaming }, {} = {}) => string` |
 | `inspectTarget` | `({ target: PostgresTargetPort, site, naming }, {} = {}) => Promise<TargetInspection>` |
 | `runCopy` | `(input: RunCopyInput, {} = {}) => Promise<CopyResult>` |
 | `quoteIdent`, `quoteLiteral`, `qualified`, `fitIdentifier` | `({ name }, {} = {}) => string`; `({ value }, {} = {}) => string`; `({ schema, table: string }, {} = {}) => string`; `({ name }, {} = {}) => string` |
@@ -233,7 +227,7 @@ The optional concrete target uses a host-installed psql executable and parentEnv
 
 AgentToolDefinition fields name/description/sideEffects/authorization {permission}/optional actorClassRule/inputSchema; AgentToolSideEffect is none/mutates-durable-state/mints-token; AgentToolActorClassRule is confirmer-must-equal-own-delegatedBy/user-only/none. Catalog-only migrate-forward/restore-guidance entries are not handlers returned by the read factory.
 
-DatabaseReadToolPorts requires workspaceId/readers/requirePermission({principalId,permission,entityType}), introspection.getHealth/getSchemaState/listPendingMigrations, ledger, restorePoints, dbOps.getCapabilities/captureRestorePoint({scopeId}), kernel Clock.nowMs() and idGen.newId(). Restore-point timestamps use core's nowIso({clock}) helper. InputReaders supplies inputRecord/string/noInput/isRecord/optionalString/optionalNumber/optionalBoolean with positional inputs. Core registration policy allows entry; permission enforcement is in each handler before effects. Returned six IDs are database_get_health/database_get_schema_state/database_list_pending_migrations/database_query_timeline/database_list_restore_points/backup_create_restore_point. Introspection results are host-defined unknown; timeline/list/capture results use the types below.
+DatabaseReadToolPorts requires workspaceId/readers/requirePermission({principalId,permission,entityType}), introspection.getHealth/getSchemaState/listPendingMigrations, ledger, restorePoints, dbOps.getCapabilities/captureRestorePoint({scopeId}), kernel Clock.nowMs() and idGen.newId(). Restore-point timestamps use core's nowIso({clock}) helper. InputReaders supplies inputRecord/string/noInput/isRecord/optionalString/optionalBoolean with positional inputs. Core registration policy allows entry; permission enforcement is in each handler before effects. Returned six IDs are database_get_health/database_get_schema_state/database_list_pending_migrations/database_query_timeline/database_list_restore_points/backup_create_restore_point. Introspection results are host-defined unknown; timeline/list/capture results use the types below.
 
 `DatabasePermissionRequest` names principalId/permission/entityType in the required permission port.
 
@@ -275,4 +269,4 @@ Evidence: export barrels/current source and existing kernel, owner, ops, migrati
 
 ## Current manifest boundary
 
-The current `package.json` exposes `./core`, `./sqlite`, `./pglite`, `./postgres`, `./kernel`, `./kernel/sqlite`, `./kernel/pglite`, `./kernel/postgres`, `./migrate`, `./package.json`, `./transfer`, `./tools`, `./kernel/store-copy`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `./core`, `./sqlite`, `./pglite`, `./kernel`, `./kernel/sqlite`, `./kernel/pglite`, `./kernel/postgres`, `./migrate`, `./package.json`, `./transfer`, `./tools`, `./kernel/store-copy`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

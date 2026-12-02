@@ -132,12 +132,6 @@ export interface ExternalMcpAadIdentity {
 }
 
 /**
- * The current AAD version for newly sealed blobs. Rows still at `0` were sealed before AAD existed
- * and are opened through the legacy no-AAD path — see the store's `open*` helpers.
- */
-export const EXTERNAL_MCP_AAD_VERSION = 1;
-
-/**
  * Builds the AAD for a row's sealed **env block** (`sealed_*`).
  *
  * @complexity O(1) — a fixed-shape string template.
@@ -565,13 +559,3 @@ export function normalizeLegacyVaultPayload(
   const token = tokenField === undefined ? undefined : payload[tokenField];
   return { payload, meta, provider, ...legacyHint({ token, kind: record.kind }) };
 }
-
-// Additional historical rationale retained during S5 retirement.
-/**
- * Builds the AAD string for one `publish_credential_sets` row. Deterministic — the same
- * `(workspaceId, providerId, id)` always produces the same string, which is required: `open()` must
- * re-derive the byte-identical value `seal()` used, with no separate storage of the AAD itself.
- *
- * @complexity O(1) — a fixed-shape string template.
- * @overallScore 100
- */

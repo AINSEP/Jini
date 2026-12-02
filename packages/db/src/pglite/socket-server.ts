@@ -118,21 +118,19 @@ export function errorResponseFrame({ severity, code, message }: { severity: "ERR
  * Passes whole frames from PGlite's streamed answer to `emit`, minus ReadyForQuery when `dropReady`.
  * Frames may arrive split across chunks, so a partial frame waits for the rest.
  */
-function frameFilter(dropReady: boolean, emit: (data: Uint8Array) => void) {
+function frameFilter({ dropReady, emit }: { dropReady: boolean; emit: (data: Uint8Array) => void }): (chunk: Uint8Array) => void {
   let pending = Buffer.alloc(0);
-  return {
-    push(chunk: Uint8Array): void {
-      if (!dropReady) return emit(chunk);
-      pending = pending.length === 0 ? Buffer.from(chunk) : Buffer.concat([pending, chunk]);
-      const keep: Buffer[] = [];
-      while (pending.length >= 5) {
-        const size = 1 + pending.readInt32BE(1);
-        if (pending.length < size) break;
-        if (pending[0] !== READY_FOR_QUERY) keep.push(pending.subarray(0, size));
-        pending = pending.subarray(size);
-      }
-      if (keep.length > 0) emit(new Uint8Array(Buffer.concat(keep)));
-    },
+  return (chunk) => {
+    if (!dropReady) return emit(chunk);
+    pending = pending.length === 0 ? Buffer.from(chunk) : Buffer.concat([pending, chunk]);
+    const keep: Buffer[] = [];
+    while (pending.length >= 5) {
+      const size = 1 + pending.readInt32BE(1);
+      if (pending.length < size) break;
+      if (pending[0] !== READY_FOR_QUERY) keep.push(pending.subarray(0, size));
+      pending = pending.subarray(size);
+    }
+    if (keep.length > 0) emit(new Uint8Array(Buffer.concat(keep)));
   };
 }
 
@@ -263,25 +261,25 @@ class Connection {
     socket.setNoDelay(true);
     socket.on("data", (data) => {
       socket.pause();
-      this.chain = this.chain.then(() => this.handle(data)).catch((error: unknown) => this.close(error)).then(() => {
+      this.chain = this.chain.then(() => this.handle(data)).catch(() => this.close({})).then(() => {
         if (!this.closed) socket.resume();
       });
     });
-    socket.on("error", (error) => this.close(error));
-    socket.on("close", () => this.close());
+    socket.on("error", () => this.close({}));
+    socket.on("close", () => this.close({}));
   }
 
   /** Sends `frame` (an ErrorResponse) if the socket is still writable, then closes the connection. */
   terminate(frame: Buffer): void {
     if (!this.closed && this.socket.writable) this.socket.write(frame);
-    this.close();
+    this.close({});
   }
 
   /**
    * Idempotent: drops this connection's queued messages and rolls back its open transaction.
    * `destroyNow` skips the grace period a just-written FATAL frame needs.
    */
-  close(_reason?: unknown, destroyNow = false): void {
+  close({ destroyNow = false }: { destroyNow?: boolean }): void {
     if (this.closed) return;
     this.closed = true;
     const gone = new Error("connection closed");
@@ -338,7 +336,7 @@ class Connection {
       return "skip";
     }
     if (code === CANCEL_REQUEST_CODE) {
-      this.close();
+      this.close({});
       return undefined;
     }
     if (code !== PROTOCOL_3) throw new Error(`unsupported protocol ${code}`);
@@ -348,12 +346,12 @@ class Connection {
 
   private execute(message: { bytes: Buffer; startup: boolean }): Promise<void> {
     const dropReady = !message.startup && !ENDS_EXCHANGE.has(message.bytes[0]!);
-    const out = frameFilter(dropReady, (data) => {
+    const onRawData = frameFilter({ dropReady, emit: (data) => {
       if (!this.closed && this.socket.writable) this.socket.write(data);
-    });
+    } });
     const bytes = new Uint8Array(message.bytes);
     return this.queue.enqueue(this.id, () =>
-      this.db.runExclusive(() => this.db.execProtocolRawStream(bytes, { onRawData: (chunk) => out.push(chunk) }))
+      this.db.runExclusive(() => this.db.execProtocolRawStream(bytes, { onRawData }))
     );
   }
 }
@@ -423,7 +421,7 @@ export class PgliteSocketServer {
   async stop(): Promise<void> {
     const server = this.server;
     this.server = null;
-    for (const connection of [...this.connections.values()]) connection.close(undefined, true);
+    for (const connection of [...this.connections.values()]) connection.close({ destroyNow: true });
     this.queue.stopTimer();
     this.queue.dropQueued(OWNER_JOB, new Error("socket server stopped"));
     if (server !== null) await new Promise<void>((resolve) => server.close(() => resolve()));

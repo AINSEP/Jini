@@ -24,18 +24,6 @@ export interface PointerGetResult {
 }
 
 /**
- * Whether `record` itself carries `token` — never whether it *inherits* it.
- *
- * A JSON Pointer addresses a member of a JSON document, and a JSON document has no inherited
- * members. The `token in record` form this replaced answered `true` for everything
- * `Object.prototype` contributes, so `getAtPointer({}, "/constructor")` resolved the `Object`
- * constructor as though the agent's data model contained it.
- */
-function hasOwnToken(record: Record<string, unknown>, token: string): boolean {
-  return Object.prototype.hasOwnProperty.call(record, token);
-}
-
-/**
  * Writes one own, plain data property — never through an inherited accessor.
  *
  * `record[token] = value` looks like it defines a key, and does for every token but one:
@@ -102,12 +90,13 @@ function notFound(): PointerGetResult {
 }
 
 /** One step of a read: the member `token` names in `current`, if `current` itself (never its prototype chain) has it. */
-function readMember(current: unknown, token: string): PointerGetResult {
+function readMember({ current, token }: { current: unknown; token: string }, _optional: Record<string, never> = {}): PointerGetResult {
   if (Array.isArray(current)) {
     const index = arrayIndexOf(token);
     return index !== undefined && index < current.length ? { found: true, value: current[index] } : notFound();
   }
-  return isObjectLike(current) && hasOwnToken(current, token) ? { found: true, value: current[token] } : notFound();
+  // JSON pointers address own members, never the prototype chain.
+  return isObjectLike(current) && Object.hasOwn(current, token) ? { found: true, value: current[token] } : notFound();
 }
 
 /** Reads the value at `pointer` in `doc`. Never throws on a non-resolving path — `found: false` degrades sanely, matching this port's "a bad binding must not crash the renderer" adversarial requirement (see `resolve.ts`). */
@@ -119,7 +108,7 @@ export function getAtPointer({ doc, pointer }: { doc: unknown; pointer: string }
 
   let current: unknown = doc;
   for (const token of tokens) {
-    const step = readMember(current, token);
+    const step = readMember({ current, token });
     if (!step.found) return step;
     current = step.value;
   }
@@ -170,8 +159,8 @@ function writePath(current: unknown, remaining: readonly string[], leaf: LeafWri
     return Array.isArray(current) ? writeArrayLeaf(current, leaf.token, leaf.value) : writeRecordLeaf(current, leaf.token, leaf.value);
   }
   const [head, ...rest] = remaining as [string, ...string[]];
-  if (leaf.value === null && !readMember(current, head).found) return current;
-  return Array.isArray(current) ? writeArrayBranch(current, head, rest, leaf) : writeRecordBranch(current, head, rest, leaf);
+  if (leaf.value === null && !readMember({ current, token: head }).found) return current;
+  return Array.isArray(current) ? writeArrayBranch(current, head, rest, leaf) : writeRecordBranch({ current, head, rest, leaf });
 }
 
 /** An intermediate array segment. Invalid or sparse indices leave it untouched; index === length appends. */
@@ -184,10 +173,10 @@ function writeArrayBranch(array: unknown[], head: string, rest: readonly string[
 }
 
 /** An intermediate object segment. An empty-string token is a documented no-op (see the `"//x"` test): the copy is returned unwritten. */
-function writeRecordBranch(current: unknown, head: string, rest: readonly string[], leaf: LeafWrite): Record<string, unknown> {
+function writeRecordBranch({ current, head, rest, leaf }: { current: unknown; head: string; rest: readonly string[]; leaf: LeafWrite }, _optional: Record<string, never> = {}): Record<string, unknown> {
   const record = copyRecord(current);
   if (!head) return record;
-  defineOwn(record, head, writePath(hasOwnToken(record, head) ? record[head] : {}, rest, leaf));
+  defineOwn(record, head, writePath(Object.hasOwn(record, head) ? record[head] : {}, rest, leaf));
   return record;
 }
 

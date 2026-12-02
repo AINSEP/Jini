@@ -84,8 +84,8 @@ function foldIpv4Tail(s: string): string | null {
   if (v4) {
     // `v4[2]` is the regex's second (mandatory, non-optional) capture group
     // of a successful match — always defined.
-    const o = v4[2]!.split('.').map((n) => Number(n));
-    if (o.length !== 4 || o.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const o = parseIpv4(v4[2]!);
+    if (o === null) return null;
     // `o` is now a validated 4-element array — indices 0-3 always defined.
     const hi = ((o[0]! << 8) | o[1]!).toString(16);
     const lo = ((o[2]! << 8) | o[3]!).toString(16);
@@ -129,10 +129,6 @@ const EMBEDDED_IPV4_PREFIXES: readonly (readonly number[])[] = [
   [0, 100, 255, 155, 0, 0, 0, 0, 0, 0, 0, 0], // well-known NAT64 64:ff9b::/96
 ];
 
-function hasEmbeddedIpv4(bytes: readonly number[]): boolean {
-  return EMBEDDED_IPV4_PREFIXES.some(prefix => hasPrefix(bytes, prefix));
-}
-
 function hasPrefix(bytes: readonly number[], prefix: readonly number[]): boolean {
   return prefix.every((byte, index) => bytes[index] === byte);
 }
@@ -159,7 +155,7 @@ function classifyIpv6Bytes(bytes: readonly number[]): AddressClass {
   if (bytes.slice(0, 15).every(n => n === 0) && bytes[15] === 1) return 'loopback';
   // IPv4-mapped (::ffff:0:0/96) and deprecated IPv4-compatible (::/96)
   // carry an embedded IPv4: classify its real range so ::ffff:7f00:1 is caught.
-  if (hasEmbeddedIpv4(bytes)) return classifyIpv4Bytes(bytes.slice(12));
+  if (EMBEDDED_IPV4_PREFIXES.some(prefix => hasPrefix(bytes, prefix))) return classifyIpv4Bytes(bytes.slice(12));
   const tunnel = classifyTunnelIpv6(bytes);
   if (tunnel) return tunnel;
   if (bytes[0] === 255) return 'reserved'; // multicast ff00::/8

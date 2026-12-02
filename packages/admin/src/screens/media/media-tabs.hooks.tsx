@@ -20,22 +20,6 @@ import { MEDIA_TABS, resolveActiveTab, type MediaTabId, type MediaTabsController
 
 
 
-/** Which icon each `MEDIA_TABS` id carries — a lookup rather than a field on `MEDIA_TABS` itself,
- *  because that constant lives in a `.hooks.ts` file (no JSX) and is the URL contract
- *  `use-media-tabs.hooks.ts` resolves `?tab=` against; the icons are presentation. The `Icon`
- *  component is the host's (the kit's `Icon`), passed in so this file imports no UI package. */
-function mediaTabIcons({ Icon }: { Icon: ComponentType<IconProps> }) {
-  return {
-    // All uses a four-tile grid to represent the whole library at once.
-    all: <Icon name="tiles-four" size={16} strokeWidth={1.5} />,
-    images: <Icon name="picture-frame" size={16} strokeWidth={1.5} />,
-    videos: <Icon name="video-frame" size={16} strokeWidth={1.5} />,
-    // The cloud represents hosting across several providers and follows the admin’s convention of using generic glyphs for provider groups.
-    "external-providers": <Icon name="cloud-outline" size={16} strokeWidth={1.5} />,
-    trash: <Icon name="bin-lidded" size={16} strokeWidth={1.5} />,
-  } as const;
-}
-
 /**
  * The three tabs in the shape `TabBar` takes, from the same `MEDIA_TABS` list the URL resolver uses
  * — one source for which tabs exist and in what order.
@@ -54,7 +38,16 @@ function mediaTabIcons({ Icon }: { Icon: ComponentType<IconProps> }) {
  * @complexity O(1) — a fixed five-element array.
  */
 export function resolveMediaTabs({ t, Icon }: { t: (key: string) => string; Icon: ComponentType<IconProps> }, { counts = {} }: { counts?: Partial<Record<MediaTabId, number>> } = {}): TabBarTab[] {
-  const icons = mediaTabIcons({ Icon });
+  // Icons are presentation; MEDIA_TABS remains the shared URL and ordering contract.
+  const icons = {
+    // All uses a four-tile grid to represent the whole library at once.
+    all: <Icon name="tiles-four" size={16} strokeWidth={1.5} />,
+    images: <Icon name="picture-frame" size={16} strokeWidth={1.5} />,
+    videos: <Icon name="video-frame" size={16} strokeWidth={1.5} />,
+    // The cloud represents hosting across several providers and follows the admin’s convention of using generic glyphs for provider groups.
+    "external-providers": <Icon name="cloud-outline" size={16} strokeWidth={1.5} />,
+    trash: <Icon name="bin-lidded" size={16} strokeWidth={1.5} />,
+  } as const;
   return MEDIA_TABS.map((tab) => ({
     id: tab.id,
     label: t(tab.label),

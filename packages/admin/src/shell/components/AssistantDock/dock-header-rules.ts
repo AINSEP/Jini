@@ -7,23 +7,15 @@
 import type { UseAssistantChats } from "../../hooks/use-assistant-chats.hooks.js";
 import { CHAT_AGENT_PLUGIN_OPTIONS } from "./chat-agent-plugin-preferences.js";
 import type { ChatAgentPluginsController } from "./hooks/use-chat-agent-plugins.hooks.js";
-import type { AssistantRuntimePreferences, AssistantRuntimePreferencesController } from "./hooks/use-assistant-runtime-preferences.hooks.js";
+import type { AssistantRuntimePreferences } from "./assistant-runtime-preferences.js";
+import type { AssistantRuntimePreferencesController } from "./hooks/use-assistant-runtime-preferences.hooks.js";
+import type { ChatDisplayPreferencesController } from "./hooks/use-chat-display-preferences.hooks.js";
 
-/** Structural slice of the host's chat display choices: how tool calls show, the Done line, thinking. */
-export interface DockChatDisplayPreferences {
-  toolCalls: "show" | "collapsed" | "hidden";
-  showUsageLine: boolean;
-  showThinking: boolean;
-}
-
-/** Structural slice of the host's chat display controller: the current choices and their saver. */
-export interface DockChatDisplay {
-  preferences: DockChatDisplayPreferences;
-  update: (patch: Partial<DockChatDisplayPreferences>) => void;
-}
+/** The display choices and saver supplied by the dock controller. */
+export type DockChatDisplay = Pick<ChatDisplayPreferencesController, "preferences" | "update">;
 
 /** The host's tool-call choices, in display order; `label` is the dock dictionary's key. */
-export type DockToolCallOptions = readonly { value: DockChatDisplayPreferences["toolCalls"]; label: string }[];
+export type DockToolCallOptions = readonly { value: ChatDisplayPreferencesController["preferences"]["toolCalls"]; label: string }[];
 
 /** The host's reply-length choices, in display order; `label` is the dock dictionary's key. */
 export type DockReplyLengthOptions = readonly { value: AssistantRuntimePreferences["replyLength"]; label: string }[];
@@ -194,7 +186,7 @@ function toolCallsSection({ t, toolCallOptions, preferences, update, toolCallToo
 }
 
 /** Runtime preferences and their saver, plus which switches the selected runtime supports. */
-export type DockRuntimeSwitches = Pick<AssistantRuntimePreferencesController, "preferences" | "update"> & { visible: Record<keyof AssistantRuntimePreferences, boolean> };
+export type DockRuntimeSwitches = Pick<AssistantRuntimePreferencesController, "preferences" | "update"> & { visible: Record<"preferSubagents" | "useClaudeInChrome", boolean> };
 
 /** Reply length uses the same segmented choice renderer as Tool calls. Pure, O(1) fixed options. */
 function replyLengthSection(
@@ -259,3 +251,6 @@ export function activateDockMenuItem({ item, selectItem }: {
 export function renameActiveConversation(chats: Pick<UseAssistantChats, "activeId" | "rename">) {
   return (title: string) => chats.activeId ? chats.rename({ id: chats.activeId, title }) : undefined;
 }
+
+/** Public display contract over the canonical controller preferences. */
+export type DockChatDisplayPreferences = ChatDisplayPreferencesController["preferences"];

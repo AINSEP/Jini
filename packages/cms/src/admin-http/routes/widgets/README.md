@@ -23,8 +23,8 @@ Architecture and the reasoning behind injected route deps:
 `widgetRemoveToolRoute`, `widgetDiagnoseToolRoute`.
 
 **Needs injected** (each route's own small deps type — pass only these fields, never a whole
-host deps bag): `WidgetListRouteDeps`, `WidgetGetRouteDeps`, `WidgetCreateRouteDeps`,
-`WidgetUpdateRouteDeps`, `WidgetTrashRouteDeps`, `WidgetRegionsListRouteDeps`,
+host deps bag): `WidgetListRouteDeps` (GET-one additionally needs `entryRefsRepo.findByTarget`),
+`WidgetCreateRouteDeps` (shared by create and update), `WidgetTrashRouteDeps`, `WidgetRegionsListRouteDeps`,
 `WidgetRegionGetRouteDeps`, `WidgetRegionBindRouteDeps`, `WidgetRegionMutatePlacementsRouteDeps`
 (`widgetBindingRepo.findByRegion` + `regionDeps()`), `WidgetEmbedInsertRouteDeps`,
 `WidgetEmbedRemoveRouteDeps`, `WidgetEmbedReorderRouteDeps` (each `widgetsDeps()` returning the

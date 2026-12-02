@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
 import { CustomCredentialNotFoundError } from "../../credentialed-http/sets/store.js";
-import { withCustomCredentialSetup, type IssueCredentialSetup } from "../credential-recovery.js";
+import { withCustomCredentialSetup } from "../credential-recovery.js";
 
 /** @file Missing credentials direct the assistant to reuse first; rotation and provider output stay intact. */
 
 /** A stand-in for the host's issuer: records what it was asked to issue. */
-const issueCredentialSetup: IssueCredentialSetup = ({ setupToolId, prefill }) => ({ setupToolId, prefill } as unknown as ToolFailureDiagnostic);
+const issueCredentialSetup: Parameters<typeof withCustomCredentialSetup>[0]["issueCredentialSetup"] = ({ setupToolId, prefill }) => ({ setupToolId, prefill } as unknown as ToolFailureDiagnostic);
 const setupFor = (prefill: Record<string, string>) => issueCredentialSetup({ setupToolId: "credential_save", prefill }, {});
 const reuseMessage = "Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.";
 const missing = async (): Promise<never> => { throw new CustomCredentialNotFoundError("missing"); };

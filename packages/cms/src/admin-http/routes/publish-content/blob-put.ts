@@ -4,8 +4,8 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { BlobFence, BlobStorageKeyFor } from "@jini-ai/core/contracts/blob-gc";
 
 import { bytesMatchSha256 } from "../../../publish/transfer/blob-staging.js";
-import { authorizePublishContentPermission, blobShaParam } from "./blob-shared.js";
-import type { PublishRoutePrincipal } from "./transport-shared.js";
+import { blobShaParam } from "./blob-shared.js";
+import { authorizePublishContent, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * @file Task 6 of the publish-content (Publish Content) feature —
@@ -53,7 +53,8 @@ export interface BlobPutBody { sha256: string; written: boolean }
 export function decodeBlobBytes({ rawBody }: { rawBody: unknown }, _options: Record<string, never> = {}): Uint8Array | null {
   const body = (rawBody ?? {}) as Record<string, unknown>;
   const dataBase64 = body.dataBase64;
-  if (typeof dataBase64 !== "string" || !dataBase64) return null;
+  if (typeof dataBase64 !== "string") return null;
+  // The strict decoder also rejects empty strings.
   return decodeStrictBase64({ value: dataBase64 });
 }
 
@@ -63,7 +64,7 @@ export const blobPutRoute = defineJsonRoute<{ claimedSha256: string; rawBody: un
   path: "/api/admin/v1/workspaces/:workspaceId/publish-content/blobs/:sha",
   parse: (raw) => ok({ value: { claimedSha256: blobShaParam({ params: raw.params }), rawBody: raw.body } }),
   handle: async ({ input: { claimedSha256, rawBody }, deps, authorize }) => {
-    await authorizePublishContentPermission({ authorize, permission: "publish_content.apply" });
+    await authorizePublishContent({ authorize, permission: "publish_content.apply" });
     const bytes = decodeBlobBytes({ rawBody });
     if (!bytes) rejectRoute({ status: 400, error: "dataBase64 is required and must be valid base64" });
     if (bytes.length > deps.maxUploadBytes) {

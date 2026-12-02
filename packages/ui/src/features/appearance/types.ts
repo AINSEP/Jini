@@ -9,4 +9,4 @@
  *  'dark') — the origin's segmented control has a third "follow the OS"
  *  option that `applyAppearanceToDocument` already models as "theme
  *  omitted." */
-export type SettingsThemeChoice = 'system' | 'light' | 'dark';
+export type { ColorSchemePreference as SettingsThemeChoice } from '../../core/theme/types.js';

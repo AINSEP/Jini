@@ -60,7 +60,7 @@ describe('ACP over real subprocess pipes', () => {
     const peer = start({ scenario: 'unsupported' }, { resumeSessionId: 'prior-session' });
     await peer.closed;
     expect(peer.frames().map(frame => frame.method)).toEqual(['initialize']);
-    expect(peer.controller.hasFatalError()).toBe(true);
+    expect(peer.controller.completedSuccessfully()).toBe(false);
     expect(peer.events.filter(event => event.event === 'error')).toHaveLength(1);
   }, 15_000);
 
@@ -72,7 +72,7 @@ describe('ACP over real subprocess pipes', () => {
       { jsonrpc: '2.0', method: 'session/cancel', params: { sessionId: 'session-1' } },
     ]);
     expect(peer.controller.completedSuccessfully()).toBe(false);
-    expect(peer.controller.hasFatalError()).toBe(false);
+    expect(peer.events.filter(event => event.event === 'error')).toEqual([]);
   }, 15_000);
 
   it('answers an unknown agent request so the peer can complete', async () => {

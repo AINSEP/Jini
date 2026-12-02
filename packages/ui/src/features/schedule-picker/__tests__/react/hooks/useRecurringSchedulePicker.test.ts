@@ -1,3 +1,4 @@
+import { detectLocalTimezone } from '../../../../../utils/timezone.js';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useRecurringSchedulePicker } from '../../../react/hooks/useRecurringSchedulePicker.js';
@@ -104,6 +105,7 @@ describe('useRecurringSchedulePicker', () => {
     expect(result.current.timezones).toEqual(custom);
 
     const { result: result2 } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn() }));
+    expect(result2.current.timezones).toContain(detectLocalTimezone());
     expect(result2.current.timezones.length).toBeGreaterThan(0);
     expect(new Set(result2.current.timezones).size).toBe(result2.current.timezones.length);
 

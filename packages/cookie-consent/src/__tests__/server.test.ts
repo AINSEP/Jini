@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { REGION_KIND, type RegionResolver } from '../contract.js';
-import { DAY_MS } from '../policy.js';
-import { handleReceipt, headerResolver, readConsent, REGION_SLOT, resolveRegion, type ConsentRecord, type ConsentRecordPort, type ReceiptPorts } from '../server/index.js';
+import { DAY_MS } from '../contracts/policy.js';
+import { readConsent, handleReceipt, headerResolver, REGION_SLOT, resolveRegion, type ConsentRecord, type ConsentRecordPort, type ReceiptPorts } from '../server/index.js';
 
 const ORIGIN = 'https://site.example';
 const NOW = 1_800_000_000_000;

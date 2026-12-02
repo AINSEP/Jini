@@ -15,7 +15,7 @@ import type { AdmittedBrowserProvider } from "../browser-providers.js";
 import { enableDeclaredPlugin } from "../declarative-enable.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import type { AttachmentSource } from "../hook-registry.js";
-import type { PluginManifest } from "../manifest-types.js";
+import type { PluginManifest } from "@jini-ai/core/contracts/site/host-node";
 import { quarantinePlugin } from "../quarantine.js";
 import { attachLoadedPlugin } from "../attach-loaded-plugin.js";
 import { assertPluginInstallIdle } from "./install.js";
@@ -166,9 +166,8 @@ function resolveRuntimeImporter<E, O>({ state, target, record }: { state: Runtim
   // import seam probes it in a fresh worker and hands `loadPlugin()` a proxy whose filter is an
   // RPC; supplied as `loadPlugin()`'s required `importModule` port, so integrity + sdkRange
   // still run first. Only a built-in reaches here as tier-2: discovery marks a site
-  // tier-2 package invalid (the worker is no sandbox yet). Were site tier-2 ever allowed, its worker
-  // would need the seam's `resolveWorkerEntry` pointed at the integrity-checked module snapshot,
-  // since an injected worker seam bypasses the host's default snapshot importer.
+  // tier-2 package invalid (the worker is no sandbox yet). Workers use the host-registered
+  // entry and package root; site execution stays behind the host's snapshot importer.
   return target.manifest.tier === "tier-2"
     ? withRegisteredPackageRoot({ importModule: createTier2ImportSeam({ ...state.runtimeBinding, manifest: target.manifest, runCall: state.required.tier2CallRunner }), packageRoot: target.packageRoot })
     : state.required.createModuleImporter({ manifest: target.manifest, source: record.source }, {
@@ -185,13 +184,13 @@ function publishPluginAttachment<E, O>({ state, pluginId, manifest, attachmentSo
   providers: readonly AdmittedBrowserProvider[]; version: string;
 }, _options = {}): void {
   const { hookRegistry, pluginContributions, loadedVersions } = state;
-  if (filter === null) {
+  const publish = () => {
     pluginContributions.replace({ contributions });
     retainBrowserProviders({ state, pluginId, providers });
-    hookRegistry.detach({ pluginId });
+    if (filter === null) hookRegistry.detach({ pluginId });
     loadedVersions.set(pluginId, version);
-    return;
-  }
+  };
+  if (filter === null) return publish();
 
   try {
     attachLoadedPlugin({
@@ -201,9 +200,7 @@ function publishPluginAttachment<E, O>({ state, pluginId, manifest, attachmentSo
       filter,
       declaredFields: manifest.fields,
     });
-    pluginContributions.replace({ contributions });
-    retainBrowserProviders({ state, pluginId, providers });
-    loadedVersions.set(pluginId, version);
+    publish();
   } catch (error) {
     hookRegistry.detach({ pluginId });
     throw new PluginLoadError(pluginId, "PLUGIN_HOOK_ATTACH_FAILED", { cause: error });

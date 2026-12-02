@@ -44,10 +44,7 @@ The settings Express adapter lives in `@jini-ai/http-kit/settings`; core declare
 
 ## Usage
 
-The root exports baseline security vocabulary: `AGENT_FAILURE_SECRET_SHAPE_RE`,
-`CREDENTIAL_FILE_DENY_SEGMENTS`, `LOCAL_OWNER_PROXY_MARKER_PREFIXES`, and
-`LOCAL_OWNER_PROXY_MARKER_HEADERS`. Consumers apply these in their existing failure-redaction,
-guarded-file, and local-owner admission policies; the existing redactors are unchanged.
+The root exports `AGENT_FAILURE_SECRET_SHAPE_RE` for consumers' failure-redaction policies.
 
 ```ts
 import { bindings, definePack, createDaemon, token, createToolRegistry, registerPackTools } from '@jini-ai/core';
@@ -99,10 +96,9 @@ Tool handlers receive required execution context first and optional `{ emitSurfa
 
 | subpath | what's behind it |
 |---|---|
-| `./env/describe-env-for-diagnostics` | `describeEnvForDiagnostics({ schema, env })`: pure env-name descriptions with explicit value display, presence-only secrets and unknown names, URL credential stripping and secret-shape redaction. For host-owned diagnostics. |
 | `./fetch` | Framework-neutral query contracts and `FetchQueryCache`; inject transport callbacks, `Clock`, scheduler and connectivity/focus ports. No React, DOM or TanStack dependency. |
 | `./net` | Literal host classification (loopback, blocked and deployed API hosts) and the `FETCH_TIMEOUT_MS` classes. Pure, no Node imports. |
-| `./contracts/capabilities` | Agent capability vocabulary (`CapabilityDef`, input-schema types) and the pure `findCapability`/`findCapabilityInputError`/`availableCapabilities` helpers. |
+| `./contracts/capabilities` | Agent capability vocabulary (`CapabilityDef`, input-schema types) and the pure `findCapabilityInputError` helper. |
 | `./contracts/observability` | The vendor-neutral observability vocabulary: `ObservabilityPort`, its request/DB/outbound/agent-run/operation trackers, `ErrorReport`, `TraceIds`, the product-analytics port (`ProductAnalyticsPort` and its event types, `BrowserAnalyticsContribution`) and the frozen disabled port (`createNoopObservabilityPort`, `isNoopObservabilityPort`). Guards, fan-out and vendor adapters live in `@jini-ai/diagnostics` and `@jini-ai/analytics`. |
 | `./contracts/blob` | Backend-agnostic blob storage port and `StorageError`. |
 | `./contracts/admin-module` | `adminPort` token and the admin module contract types (`defineAdminModule`, `AdminModule`, `AdminDescription`, port map types). Admin hosts and plugin authors import it from core; `@jini-ai/admin` consumes it. |
@@ -136,7 +132,7 @@ See the archived provenance ledger for per-file provenance and scope decisions. 
 
 ## Additional entry points
 
-`./contracts/server` also holds the route vocabulary (`Result`, `jsonRoute`, `readJsonBody`, `readQuery`, `createSseStream`, origin checks). `./contracts/server/testing` is an in-memory `Server`; `./contracts/server/conformance` checks any `Server` adapter; `./contracts/server/verified-origin` is the canonical-origin registry.
+`./contracts/server` also holds the route vocabulary (`Result`, `jsonRoute`, `readJsonBody`, `readQuery`, `createSseStream`, origin checks). `./contracts/server/testing` is an in-memory `Server`; `./contracts/server/conformance` supplies the reusable server conformance suite with an injected test runner; `./contracts/server/verified-origin` is the canonical-origin registry.
 
 `./contracts/server` exports `DeclaredPageHosts`, `SecurityHeaderSet`, `CSP_REPORT_ONLY_HEADER`, `isDeclaredOrigin`, `addDeclaredHostsToPolicy`, `withDeclaredHosts`, and `isSameOriginBrowserWrite`: pure report-only CSP declared-host helpers and a host-only browser-write predicate with Fetch Metadata checks.
 
@@ -219,7 +215,7 @@ fill `headers`/`facts` or honour `routeReply`; only the http-kit Express adapter
 ## Shared kernel contracts
 
 Import `Clock`, `IdGenerator`, `UUID`, `ISODateTime`, `JsonPrimitive`, `JsonValue`,
-`JsonObject`, `JsonArray`, `HttpRequest`, `HttpResponse`, `RequestRedirect`, `HttpClientPort`,
+`JsonObject`, `HttpRequest`, `HttpResponse`, `RequestRedirect`, `HttpClientPort`,
 `Logger` and `Result` from `@jini-ai/core/primitives`. They are canonical structural types;
 UUIDs and timestamps remain unbranded strings. The HTTP contract includes binary response
 bytes, redirect provenance, socket idle budgets and an optional total deadline. Platform
@@ -298,16 +294,13 @@ boot-time definition registration, dictionaries and agent tools. Hosts inject se
 active-principal lookup, authorization, clocks and IDs; no CMS or database adapter is required.
 The keys, scopes, permissions and tool IDs are unchanged by the relocation.
 
-`@jini-ai/core/settings` also exports the neutral route policy contracts and
-`createCmsSettingsService` / `createCmsSettingsChangeFeed` (factory names retained for compatibility).
-`@jini-ai/http-kit/settings` exports `registerSettingsRoutes`, Express contracts and error mapping.
-Hosts provide route paths, readiness, principal resolution, scheduler, service and feed ports.
-Registration returns a disposer that closes active feeds.
+`@jini-ai/core/settings` also exports neutral route policy contracts and
+`createCmsSettingsService`. `@jini-ai/http-kit/settings` exports the shared error responder
+and its mapping type. The mounted routes and resumable event feed live in CMS admin HTTP.
 
 `@jini-ai/cms/settings` remains a compatibility entry for the neutral core settings owner.
 The former core and CMS `./settings/express` entries have been removed.
 
-`@jini-ai/core/text` also exports `redactOAuthUrls({ text, pattern, replacement })`: replaces every match of a provider-owned pattern and leaves all other bytes intact (a non-global pattern replaces only its first match). The caller owns the pattern and the replacement.
 
 ## Wiring
 
@@ -360,3 +353,29 @@ factory that opens the real instance on first use.
 because two of their search queries name host-owned words: the host calls
 `createDeployOpsToolMetadata({ siteKeyEnvName })` and `createSiteBackupToolMetadata({ archiveLabel })` once in
 its aggregator and its registration files import that bound map.
+
+### Typed page proposals
+
+`createPageProposals` from `@jini-ai/core/gated-mutations` specializes the existing
+plan/confirm/execute ceremony. Inject the existing gateway dependencies, scoped
+sidebar reader, actor resolver, atomic page writer and existing undo port.
+`propose({ principalId, principalKind, proposal })` accepts
+`{ kind: 'page', parentId, slug, title }`, validates the allowed parent and sibling
+slug collision, and returns typed sidebar preview details without writing.
+
+Only the authenticated local user's approval callback may call `approve` with the
+reviewed plan ID/hash and proposal. Agents and API keys cannot approve. Identity and
+principal kind come from the authenticated host session, never tool arguments.
+`apply` uses the gateway's expiring single-use token and fresh authorization, identity
+and plan checks. The receipt contains the confirming user, scope, exact plan fingerprint
+and approval timestamp, with no bearer token. The writer atomically persists page and
+receipt, enforcing the expected sidebar revision and uniqueness at commit time.
+The returned `undoId` is passed to `undo` from an explicit authenticated user action;
+the injected existing undo path checks scope and intervening changes. Permission
+names are `pages.read` and `pages.create` (the host authorizer maps its vocabulary).
+
+Keep approval-token storage private to this ceremony; a host must not expose general
+token minting to an agent. Render `details.preview` in the host's sidebar review UI.
+These are engine contracts: the host supplies navigation groups, rendering and durable
+storage. A write failure consumes the approval as in the underlying gateway; re-plan
+and request a new approval rather than retrying an uncertain write with the spent token.

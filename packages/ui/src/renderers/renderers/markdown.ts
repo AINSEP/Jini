@@ -1,3 +1,4 @@
+import { resolveArtifactManifest, type ArtifactRenderer } from '../registry.js';
 /**
  * Markdown → sanitized HTML for artifact rendering. Verbatim port of
  * `apps/web/src/artifacts/markdown.ts` in the origin project — no
@@ -7,19 +8,18 @@
  */
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
-import { resolveArtifactManifest, type ArtifactRenderer } from '../registry.js';
 import { trimTrailingWhere } from '../../utils/trim-chars.js';
 
 export function renderMarkdownToSafeHtml({ markdown }: { markdown: string }, _optional: Record<string, never> = {}): string {
   return postProcessMarkdownHtml(
-    micromark(escapeTableCodePipes(markdown), {
+    micromark(escapeTableCodePipes({ markdown }), {
       extensions: [gfm()],
       htmlExtensions: [gfmHtml()],
     }),
   );
 }
 
-function escapeTableCodePipes(markdown: string): string {
+function escapeTableCodePipes({ markdown }: { markdown: string }): string {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   let inFence = false;
   let inTable = false;
@@ -42,18 +42,15 @@ function escapeTableCodePipes(markdown: string): string {
 
       if (!inTable) return line;
 
-      if (!line.includes('|') || isTableDelimiter(line)) {
-        if (!isTableDelimiter(line)) inTable = false;
-        return line;
-      }
-
-      return escapeCodeSpanPipes(line);
+      if (line.includes('|')) return escapeCodeSpanPipes(line);
+      inTable = false;
+      return line;
     })
     .join('\n');
 }
 
 function isLikelyTableHeader(line: string): boolean {
-  return line.includes('|') && line.trim().replace(/^\|/, '').replace(/\|$/, '').includes('|');
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').includes('|');
 }
 
 function isTableDelimiter(line: string): boolean {

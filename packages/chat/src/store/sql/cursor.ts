@@ -4,7 +4,7 @@ import type { ChatOwnerScope, ChatPageOptions } from '../ports.js';
 import { ChatStoreError } from '../errors.js';
 
 type ReadKind = 'conversations' | 'messages';
-export type Anchor = readonly [number, string];
+type Anchor = readonly [number, string];
 
 /** Reject bad limits before accessing any storage. */
 export function pageLimit({ options }: { options: ChatPageOptions | undefined }): number {

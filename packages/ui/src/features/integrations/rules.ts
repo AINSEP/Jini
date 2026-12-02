@@ -66,13 +66,15 @@ export function buildCodexTomlSnippet({ serverName, info }: { serverName: string
 }
 
 export function buildVsCodeSnippet({ serverName, info }: { serverName: string; info: McpInstallInfo }, _optional: Record<string, never> = {}): string {
-  const envPart = info.env && Object.keys(info.env).length > 0 ? `,\n      "env": ${JSON.stringify(info.env)}` : '';
-  return `{\n  "servers": {\n    "${serverName}": {\n      "type": "stdio",\n      "command": ${JSON.stringify(info.command)},\n      "args": ${JSON.stringify(info.args)}${envPart}\n    }\n  }\n}`;
+  const { command, args, env } = buildMcpStdioServerConfig(info);
+  const envPart = env ? `,\n      "env": ${JSON.stringify(env)}` : '';
+  return `{\n  "servers": {\n    "${serverName}": {\n      "type": "stdio",\n      "command": ${JSON.stringify(command)},\n      "args": ${JSON.stringify(args)}${envPart}\n    }\n  }\n}`;
 }
 
 export function buildZedSnippet({ serverName, info }: { serverName: string; info: McpInstallInfo }, _optional: Record<string, never> = {}): string {
-  const envPart = info.env && Object.keys(info.env).length > 0 ? `,\n      "env": ${JSON.stringify(info.env)}` : '';
-  return `{\n  "context_servers": {\n    "${serverName}": {\n      "source": "custom",\n      "command": ${JSON.stringify(info.command)},\n      "args": ${JSON.stringify(info.args)}${envPart}\n    }\n  }\n}`;
+  const { command, args, env } = buildMcpStdioServerConfig(info);
+  const envPart = env ? `,\n      "env": ${JSON.stringify(env)}` : '';
+  return `{\n  "context_servers": {\n    "${serverName}": {\n      "source": "custom",\n      "command": ${JSON.stringify(command)},\n      "args": ${JSON.stringify(args)}${envPart}\n    }\n  }\n}`;
 }
 
 /** A `cursor://anysphere.cursor-deeplink/mcp/install?...` one-click install link. */
@@ -125,37 +127,30 @@ export function methodLabelForClient({ clientId }: { clientId: McpClientId }, _o
 }
 
 function buildSharedJsonClientSnippet(
-  { clientId, serverName, info, method }: {
+  { clientId, serverName, info }: {
     clientId: 'cursor' | 'antigravity' | 'windsurf';
     serverName: string;
     info: McpInstallInfo;
-    method: McpClientSnippet['method'];
   },
 ): McpClientSnippet {
-  const snippet = buildSharedMcpJson({ serverName, info });
+  const shared = { snippet: buildSharedMcpJson({ serverName, info }), language: 'json' as const, method: methodLabelForClient({ clientId }) };
   switch (clientId) {
     case 'cursor':
       return {
-        snippet,
-        language: 'json',
-        method,
+        ...shared,
         instructionTemplate: 'Paste this into {path}, or use one-click install below.',
         instructionVars: { path: homeConfigPath({ platform: info.platform, posix: '~/.cursor/mcp.json', windows: '%USERPROFILE%\\.cursor\\mcp.json' }) },
         deeplink: buildCursorDeeplink({ serverName, info }),
       };
     case 'antigravity':
       return {
-        snippet,
-        language: 'json',
-        method,
+        ...shared,
         instructionTemplate: 'Add this to your MCP server configuration.',
         instructionVars: {},
       };
     case 'windsurf':
       return {
-        snippet,
-        language: 'json',
-        method,
+        ...shared,
         instructionTemplate: 'Paste this into {path}.',
         instructionVars: {
           path: homeConfigPath({
@@ -213,6 +208,6 @@ export function snippetForClient({ clientId, serverName, info }: { clientId: Mcp
     case 'cursor':
     case 'antigravity':
     case 'windsurf':
-      return buildSharedJsonClientSnippet({ clientId, serverName, info, method });
+      return buildSharedJsonClientSnippet({ clientId, serverName, info });
   }
 }

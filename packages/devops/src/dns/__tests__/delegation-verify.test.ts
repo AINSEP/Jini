@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { DnsPlanRequirement } from '../contract.js';
 import { checkDelegation, settlePort } from '../delegation.js';
-import { aggregatePropagation, answerMatches, isExpired, nextCheckDelayMs, PROPAGATION_CAP_MS, verifyRequirements } from '../verify.js';
+import { aggregatePropagation, answerMatches, isExpired, nextCheckDelayMs, verifyRequirements } from '../verify.js';
 import { fakeResolver } from './fakes.js';
 
 describe('checkDelegation', () => {
@@ -42,8 +42,8 @@ describe('backoff and expiry', () => {
     expect(nextCheckDelayMs({ attempt: -3 })).toBe(30_000);
   });
   test('expires after 48 hours', () => {
-    expect(isExpired({ startedAt: 1000, now: 1000 + PROPAGATION_CAP_MS - 1 })).toBe(false);
-    expect(isExpired({ startedAt: 1000, now: 1000 + PROPAGATION_CAP_MS })).toBe(true);
+    expect(isExpired({ startedAt: 1000, now: 1000 + 48 * 60 * 60 * 1000 - 1 })).toBe(false);
+    expect(isExpired({ startedAt: 1000, now: 1000 + 48 * 60 * 60 * 1000 })).toBe(true);
   });
 });
 

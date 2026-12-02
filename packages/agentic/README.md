@@ -22,9 +22,8 @@ point additionally needs a real DOM (browser or jsdom) at runtime — see Entry 
 ## What you get
 
 - **Capability vocabulary** — `CapabilityDef`/`CapabilityInputSchema`/`CapabilityRisk`
-  (`'read' | 'write'`)/`CapabilitySurface` (`'session' | 'server'`), `findCapability`,
-  `findCapabilityInputError` (validates caller input against a capability's declared schema),
-  `availableCapabilities`.
+  (`'read' | 'write'`)/`CapabilitySurface` (`'session' | 'server'`),
+  `findCapabilityInputError` (validates caller input against a capability's declared schema).
 - **The generic page-capability manifest** — `PAGE_CAPABILITIES` (`page.find_elements`,
   `page.click`, and friends — every verb addresses a published `data-agent-element` handle, never
   a caller-supplied selector or script), `PageDriver`/`FindElementsFilter`, and
@@ -33,18 +32,8 @@ point additionally needs a real DOM (browser or jsdom) at runtime — see Entry 
   spreadable attribute props (pure data, works with React/Vue/Svelte/anything); plus the
   attribute-name constants, `AGENT_ELEMENT_ROLES`, `isValidElementHandle`, and
   `resolveHandleSelector` for a driver to resolve a handle back to a DOM node.
-- **Field guards** — `findFieldFillRefusal`/`findFieldReadRefusal` and their `describe*Refusal`
-  pair, the refusals that must hold everywhere a capability writes to or reads from a form field.
-- **WebMCP projection** — `toWebMcpTool`/`toWebMcpTools`, `isValidWebMcpToolName`,
-  `WebMcpConfirmationRequiredError`/`InvalidWebMcpToolNameError`.
-- **Genuine AG-UI projection** — `toAgUiTool`/`toAgUiTools`, `createAgUiToolResult`,
-  `AG_UI_TOOL_CALL_EVENTS`. Real conformance: emits AG-UI's own `parameters` field name and its
-  canonical `TOOL_CALL_START`/`TOOL_CALL_ARGS`/`TOOL_CALL_END` event names.
-- **GenUI run-stream protocol** (re-exported at root and `./core`) — `createGenUiEncoder` and the
-  six dotted-lowercase event kinds (`GenUiEvent`: `agent.message`, `tool_call`, `state_update`,
-  `ui.surface_requested`, `ui.surface_responded`, `run.lifecycle`). **Not AG-UI** — it shares zero
-  event names with the real protocol above; it's a de-branded port of one product's own run-event
-  adapter, renamed from `Agui`/`AGUI` to `GenUi` on 2026-07-29 to stop the two reading as one.
+- **Field guards** — `findFieldFillRefusal`/`findFieldReadRefusal`, the refusals that must hold everywhere a capability writes to or reads from a form field.
+- **WebMCP projection** — `toWebMcpTool`/`toWebMcpTools`.
 - **MCP-UI apps wire helpers** — `MCP_UI_VIEW_METHODS`/`MCP_UI_HOST_NOTIFICATIONS`/
   `MCP_UI_HOST_REQUESTS`, `JINI_PAGE_ACTION_METHOD`, `isJsonRpcRequest`/`createJsonRpcRequest`/
   `createJsonRpcResult`/`createJsonRpcError`/`createPageActionRequest`.
@@ -76,17 +65,12 @@ requires `clock.nowMs()` and `ids.next({})` ports. WebMCP projection receives an
 returns an argument-object adapter to the first installed native WebMCP surface. A browser host
 can return `[document.modelContext, navigator.modelContext]` from that port.
 
-## Skill source injection
+## Skill installation
 
-For remote installs, pass `{ workspaceId, url }` and inject `fetchSource({ url }, {})`
-returning `{ files, source }`, plus a pure `validateSource({ source }, {})` predicate.
-Provenance is a provider-owned JSON object; supply the same validator to standalone
-`readSkillState` calls. The installer validates files, stages and atomically commits them;
-preparation writes nothing and commit never fetches again. Providers own URL policy,
-deadlines and fetch limits. Upload and ZIP inputs need no source provider.
-`githubUrl`, `fetchGitHubSkill`, and the raw `fetch` dependency remain deprecated compatibility
-APIs: `githubUrl` uses the injected provider when present and otherwise the legacy GitHub
-fetcher and provenance check. Normalized `url` input requires a provider and never falls back.
+Remote preparation uses `githubUrl` and the injected `fetch` transport, with pinned GitHub
+provenance. Upload and ZIP inputs use the same file validator. Standalone `prepareSkillInstall`
+writes nothing; the installer's `commitSkillInstall` writes the exact prepared bytes without
+fetching again. Site adapters report completed changes through their host lifecycle port.
 
 ## Entry points
 
@@ -149,6 +133,5 @@ this package adds no parser dependency. See [API.md](https://github.com/AINSEP/J
 See the archived provenance ledger for per-file provenance, the AG-UI/GenUI naming history, and
 the A2UI spec-parity gap list. Apache-2.0, inherited from Open Design — see the repo `NOTICE`.
 
-`defaultAgenticMessages` (root / `./core`) supplies the neutral navigation description. Hosts
-replace copy through the existing `CapabilityDef.description` before projecting model tools;
+The navigation descriptor contains its neutral description. Hosts replace copy through the existing `CapabilityDef.description` before projecting model tools;
 IDs, schemas and capability policy remain intact. Both UI interpreters accept core `Clock`.

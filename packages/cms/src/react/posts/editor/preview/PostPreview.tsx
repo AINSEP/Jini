@@ -134,56 +134,45 @@ export function PostPreview({
   usePostPreviewIframeEscapeHook: Parameters<typeof PostPreviewFrame>[0]["usePostPreviewIframeEscapeHook"];
   useThemePreviewFrameHook: Parameters<typeof PostPreviewFrame>[0]["useThemePreviewFrameHook"];
 }) {
-  const { canShowLiveSite, canShowTemplatePreview, frameRef, paneWidth } = usePostPreviewSource({ status, scheduled, dirty, contentDirty, usePreviewPaneWidthHook, resolvePostPreviewBranches });
+  const { canShowLiveSite, canShowTemplatePreview } = resolvePostPreviewBranches({ status, scheduled, dirty, contentDirty });
+  const { frameRef, paneWidth } = usePreviewPaneWidthHook();
 
   // Keep the guard in the preview owner, after hooks so first Save can reveal the server frame.
   if (!postId) return <p className="notice" role="status">{t("Save this post to preview it.")}</p>;
 
   const pane = (
-    <>
-      <div className="editor-shell post-editor-pane">
-        {/* Keep the note inside the pane: its negative top margin would cover a preceding sibling. */}
-        <p className="field-hint editor-preview-note">{t("Cookie banner hidden in preview. Embedded videos may not play here; open the page to check.")}</p>
-        <DevicePreviewFrame width={width} frameRef={frameRef} paneWidth={paneWidth} expanded={expanded}>
-          <PostPreviewFrame
-            canShowLiveSite={canShowLiveSite}
-            canShowTemplatePreview={canShowTemplatePreview}
-            bodyJson={bodyJson}
-            slug={slug}
-            templatePreviewUrl={templatePreviewUrl}
-            previewFormRef={previewFormRef}
-            previewFormTarget={previewFormTarget}
-            expanded={expanded}
-            onCollapse={onToggleExpanded}
-            t={t}
-            sandbox={sandbox}
-            usePostPreviewIframeEscapeHook={usePostPreviewIframeEscapeHook}
-            useThemePreviewFrameHook={useThemePreviewFrameHook}
-          />
-        </DevicePreviewFrame>
-      </div>
-    </>
-  );
-
-  const fab = <PostPreviewFab expanded={expanded} onToggleExpanded={onToggleExpanded} t={t} />;
-
-  // Collapsed: the pane plus the control, wrapped in `.post-preview-surface` — that wrapper is the
-  // `position: relative` ancestor the fab's `position: absolute` resolves against (`editor.css`), so
-  // the fab must stay inside it. Same wrapper in the expanded branch below, for the same reason.
-  if (!expanded) return <div className="post-preview-surface">{pane}{fab}</div>;
-
-  // Expanded: `.post-preview-expanded` (`styles/editor.css`) is `position: absolute; inset: 0`
-  // against `.admin-main-col` — see that rule's own comment for the full containment argument (why
-  // this covers only the admin content column, never `.admin-chat-dock`). The same `fab` rides along
-  // inside the panel, in the same corner of the same surface, as the always-visible way back out.
-  return (
-    <div className="post-preview-expanded">
-      <div className="post-preview-surface">
-        {pane}
-        {fab}
-      </div>
+    <div className="editor-shell post-editor-pane">
+      {/* Keep the note inside the pane: its negative top margin would cover a preceding sibling. */}
+      <p className="field-hint editor-preview-note">{t("Cookie banner hidden in preview. Embedded videos may not play here; open the page to check.")}</p>
+      <DevicePreviewFrame width={width} frameRef={frameRef} paneWidth={paneWidth} expanded={expanded}>
+        <PostPreviewFrame
+          canShowLiveSite={canShowLiveSite}
+          canShowTemplatePreview={canShowTemplatePreview}
+          bodyJson={bodyJson}
+          slug={slug}
+          templatePreviewUrl={templatePreviewUrl}
+          previewFormRef={previewFormRef}
+          previewFormTarget={previewFormTarget}
+          expanded={expanded}
+          onCollapse={onToggleExpanded}
+          t={t}
+          sandbox={sandbox}
+          usePostPreviewIframeEscapeHook={usePostPreviewIframeEscapeHook}
+          useThemePreviewFrameHook={useThemePreviewFrameHook}
+        />
+      </DevicePreviewFrame>
     </div>
   );
+
+  // The surface positions the toggle in both layouts. The expanded wrapper fills only the admin
+  // content column, leaving the chat dock outside it.
+  const surface = (
+    <div className="post-preview-surface">
+      {pane}
+      <PostPreviewFab expanded={expanded} onToggleExpanded={onToggleExpanded} t={t} />
+    </div>
+  );
+  return expanded ? <div className="post-preview-expanded">{surface}</div> : surface;
 }
 
 // ONE control for both directions, in the same place either way — the way out of the expanded
@@ -228,31 +217,4 @@ function PostPreviewFab({ expanded, onToggleExpanded, t }: { expanded: boolean; 
       <span aria-hidden="true">{expanded ? "\u2921" : "\u2922"}</span>
     </button>
   );
-}
-
-/**
- * The preview's data source: which surface to show (`resolvePostPreviewBranches`) and the measured
- * pane the device frame scales into. Called above `PostPreview`'s early return, as before.
- */
-function usePostPreviewSource({
-  status,
-  scheduled,
-  dirty,
-  contentDirty,
-  usePreviewPaneWidthHook, resolvePostPreviewBranches,
-}: {
-  usePreviewPaneWidthHook: Parameters<typeof PostPreview>[0]["usePreviewPaneWidthHook"];
-  resolvePostPreviewBranches: Parameters<typeof PostPreview>[0]["resolvePostPreviewBranches"];
-  status: "draft" | "published";
-  scheduled: boolean;
-  dirty: boolean;
-  contentDirty: boolean;
-}) {
-  // The same decision `usePostEditor` gates its auto-submit on — one shared copy in `rules.ts`, see
-  // `resolvePostPreviewBranches`. `PostPreviewFrame` needs only the first two flags: the
-  // pending-content surface is its unconditional final case.
-  const { canShowLiveSite, canShowTemplatePreview } = resolvePostPreviewBranches({ status, scheduled, dirty, contentDirty });
-  // Component-scoped like `ThemeExplorePreview`'s: the frame mounts/unmounts with this tab.
-  const { frameRef, paneWidth } = usePreviewPaneWidthHook();
-  return { canShowLiveSite, canShowTemplatePreview, frameRef, paneWidth };
 }

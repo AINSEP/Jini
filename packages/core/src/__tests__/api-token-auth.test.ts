@@ -56,3 +56,10 @@ describe('@jini-ai/core — api-token-auth — isApiTokenMiddlewareEnabled', () 
     ).toBe(false);
   });
 });
+
+describe('@jini-ai/core — api-token-auth — isApiTokenMiddlewareEnabled disable flag', () => {
+  it('is enabled by default and disabled when the disable flag is set', () => {
+    expect(isApiTokenMiddlewareEnabled({ config: CONFIG, env: { [CONFIG.tokenEnvVar]: 'secret' } })).toBe(true);
+    expect(isApiTokenMiddlewareEnabled({ config: CONFIG, env: { [CONFIG.tokenEnvVar]: 'secret', [CONFIG.disableEnvVar]: '1' } })).toBe(false);
+  });
+});

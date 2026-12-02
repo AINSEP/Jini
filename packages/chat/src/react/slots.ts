@@ -20,9 +20,8 @@
 import type { ReactNode } from 'react';
 import type { ChatAttachment } from '../core/index.js';
 import type { ArtifactFile } from './artifact-types.js';
-import type { FeedbackChange, OnFeedback } from '../core/index.js';
 
-export type { FeedbackChange, OnFeedback };
+
 
 /**
  * Replaces OD's threaded `Project`/`ProjectFile`/`Workspace` props

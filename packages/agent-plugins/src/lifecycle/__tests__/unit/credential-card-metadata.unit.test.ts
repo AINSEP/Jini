@@ -87,3 +87,33 @@ it('preserves explicit optional field copy and never forwards unknown declaratio
     fields: [{ name: 'username', label: 'Account', hint: 'Provider login', required: false }],
   }] });
 });
+
+it.each([
+  [{ fields: {} }, 'fields must be an array of at most 16 non-secret fields'],
+  [{ fields: Array.from({ length: 17 }, (_, i) => ({ name: `field${i}`, label: 'Field' })) }, 'fields must be an array of at most 16 non-secret fields'],
+  [{ fields: [{ name: 'username', label: 'Account', required: 'yes' }] }, 'field.required must be boolean'],
+  [{ additionalHosts: {} }, 'additionalHosts must be at most eight HTTPS origins'],
+  [{ additionalHosts: Array(9).fill('https://other.example.com') }, 'additionalHosts must be at most eight HTTPS origins'],
+  [{ target: 'Invalid target' }, 'invalid card target'],
+  [{ target: 'x'.repeat(101) }, 'invalid card target'],
+  [{ baseUrl: undefined }, 'baseUrl or a required baseUrl field is required'],
+  [{ baseUrl: undefined, fields: [{ name: 'baseUrl', label: 'Server', required: false }] }, 'baseUrl or a required baseUrl field is required'],
+  [{ baseUrl: undefined, fields: [{ name: 'username', label: 'Account', required: true }] }, 'baseUrl or a required baseUrl field is required'],
+] as const)('refuses malformed card metadata %j with its specific reason', (patch, reason) => {
+  expect(parsePluginCredentialCards({ raw: raw([{ ...card, ...patch }]) })).toEqual({ ok: false, reason });
+});
+
+it.each([null, [], 'card'])('refuses a non-object card %j without accepting a partial batch', declaration => {
+  expect(parsePluginCredentialCards({ raw: raw([card, declaration]) }))
+    .toEqual({ ok: false, reason: 'credential card must be an object' });
+});
+
+it('contains a non-Error failure from the legacy warning port', () => {
+  const warnings: string[] = [];
+  const parsed = parsePluginCredentialCards({ raw: raw([card], 'alpha') }, {
+    legacyIdentity: { namespace: 'alpha', warning: 'Alpha legacy' },
+    onWarning: warning => { warnings.push(warning); throw 'logger unavailable'; },
+  });
+  expect(warnings).toEqual(['Alpha legacy']);
+  expect(parsed).toEqual({ ok: false, reason: 'invalid credential cards' });
+});

@@ -1,3 +1,4 @@
+import type { CustomCredentialCategoryId } from "./core-custom-credential-categories.js";
 /**
  * @file Admin wire shapes for the publish, custom and Shared Keys credential stores. Shared by the
  * Security screen (`@jini-ai/admin/security`) and the host Deployment feature, so it lives in one
@@ -96,13 +97,7 @@ export interface AdminPublishCredentialsSnapshot {
   executionMode: AdminPublishExecutionMode;
 }
 
-/**
- * The Access Tokens page's own category-filter ids, minus `"all"` — mirrors
- * the admin Security rules' `AccessTokenRowCategoryId` exactly, and the host server's
- * `CustomCredentialCategoryId` (server code never imports from the admin app, so this is the
- * client-side twin, not a re-export).
- */
-export type AdminCustomCredentialCategoryId = "source-control" | "hosting" | "media" | "ai" | "ops" | "general";
+export type AdminCustomCredentialCategoryId = CustomCredentialCategoryId;
 
 /**
  * One saved custom-provider credential's non-secret summary (the host server's custom-credentials

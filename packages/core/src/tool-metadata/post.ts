@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** post registration declarations; shared placement rationale lives in the host aggregator. */
 export const toolMetadata = {
   "content_post_create": {
     search: {
@@ -69,7 +68,6 @@ export const toolMetadata = {
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-  // --- content / collections --------------------------------------------------------------------------
   // Fresh UI callbacks are safe: the handler is a pure query and enforces content.read.
   "content_post_search": {
     search: {

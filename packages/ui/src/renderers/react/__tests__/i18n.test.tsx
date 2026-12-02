@@ -1,42 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { I18nProvider, useT } from '../i18n.js';
+import { render, renderHook, screen } from '@testing-library/react';
+import { useT as useSettingsT } from '../../../features/i18n/context.js';
+import type { TranslationVars } from '../../../features/i18n/types.js';
+import { useT } from '../i18n.js';
 
 function Greeting() {
   const t = useT();
   return <p>{t('Hello, {name}!', { name: 'Ada' })}</p>;
 }
 
-describe('I18nProvider / useT', () => {
+describe('default useT', () => {
   it('passes the key straight through with no provider mounted', () => {
     render(<Greeting />);
-    expect(screen.getByText('Hello, Ada!')).toBeInTheDocument();
-  });
-
-  it('passes the key straight through with an empty provider', () => {
-    render(
-      <I18nProvider>
-        <Greeting />
-      </I18nProvider>,
-    );
-    expect(screen.getByText('Hello, Ada!')).toBeInTheDocument();
-  });
-
-  it('renders the translated string from a mounted dictionary', () => {
-    render(
-      <I18nProvider dictionary={{ 'Hello, {name}!': 'Bonjour, {name} !' }}>
-        <Greeting />
-      </I18nProvider>,
-    );
-    expect(screen.getByText('Bonjour, Ada !')).toBeInTheDocument();
-  });
-
-  it('falls back to the key for a translation missing from the dictionary', () => {
-    render(
-      <I18nProvider dictionary={{ 'Some other key': 'x' }}>
-        <Greeting />
-      </I18nProvider>,
-    );
     expect(screen.getByText('Hello, Ada!')).toBeInTheDocument();
   });
 
@@ -47,5 +22,19 @@ describe('I18nProvider / useT', () => {
     }
     render(<Incomplete />);
     expect(screen.getByText('Hi Ada, you have {count} new messages')).toBeInTheDocument();
+  });
+
+  it.each([useT, useSettingsT])('preserves interpolation and identity across rerenders', (useTranslate) => {
+    const { result, rerender } = renderHook(useTranslate);
+    const translate = result.current;
+    const vars = Object.assign(Object.create({ inherited: 'Ada' }), {
+      zero: 0, nil: null, unset: undefined,
+    }) as TranslationVars;
+
+    expect(translate('{zero}')).toBe('{zero}');
+    expect(translate('{zero} {nil} {unset} {missing} {inherited} {zero}', vars))
+      .toBe('0 {nil} {unset} {missing} Ada 0');
+    rerender();
+    expect(result.current).toBe(translate);
   });
 });

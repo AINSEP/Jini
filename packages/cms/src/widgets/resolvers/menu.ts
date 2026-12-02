@@ -32,7 +32,7 @@ import type { WidgetResolveResult, WidgetResolver } from "../types.js";
  * useful for diagnostics; public widget assembly omits unavailable leaves while retaining parents
  * that still contain visible descendants, matching the static menu's availability contract.
  */
-export interface MenuResolverDeps {
+interface MenuResolverDeps {
   menus: MenusPort;
   navMenuReadModel: NavMenuReadModel;
   /** Public widgets omit unavailable leaves; diagnostics may retain the complete resolved tree. */
@@ -52,10 +52,6 @@ function toMenuItemProps(items: readonly ResolvedNavItem[], publicOnly: boolean)
     return item.available || children.length ? [{ ...item, children }] : [];
   }) : items;
   return visible as unknown as JsonObject;
-}
-
-function menuWidgetResult(menu: NonNullable<Awaited<ReturnType<NavMenuReadModel["getMenu"]>>>, props: JsonObject): WidgetResolveResult {
-  return { ok: true, ir: { componentId: "menu", props }, dependencyKeys: [menu.id] };
 }
 
 /**
@@ -96,7 +92,7 @@ export function createMenuResolver(deps: MenuResolverDeps, _optional: Record<str
           props = { title: menu.title, items: toMenuItemProps(items, deps.publicOnly === true) };
         }
 
-        results.set(instance.id, menuWidgetResult(menu, props));
+        results.set(instance.id, { ok: true, ir: { componentId: "menu", props }, dependencyKeys: [menu.id] });
       }
       return results;
     },

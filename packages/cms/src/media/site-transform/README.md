@@ -12,14 +12,14 @@ bytes out. Rationale for the split lives in
   decodes: `inspectImage` and `renderOutputs`. The host supplies the adapter (for example one
   backed by `sharp`); this module never imports an image library.
 - `source: Buffer`, the original bytes the host already read from its blob store.
-- Optional `limits?: Partial<ImageLimits>` to tighten the defaults in `IMAGE_LIMITS`.
+- Optional `limits` overrides to tighten the defaults in `IMAGE_LIMITS`.
 - The optional peer `@cfworker/json-schema`, which validates `OUTPUT_SCHEMA`.
 
 **What it provides** (single subpath, no barrel).
 - `normalizeOutputs`, `renderOutputs`, `inspectImage`, `encodeIco`
 - `OUTPUT_SCHEMA` (a JSON Schema the host can reuse as its tool's input schema), `IMAGE_LIMITS`,
   `IMAGE_FORMATS`, `IMAGE_CONTENT_TYPES`
-- `ImageTransformError` and the types `ImageOutput`, `RenderedImage`, `ImageFormat`, `ImageLimits`
+- `ImageTransformError` and the type `RenderedImage`
 
 It writes nothing. The host decides where each `RenderedImage.path` goes and persists the bytes.
 

@@ -12,7 +12,7 @@ import type { AgentPluginInstallPort } from "../../integrations/agent-plugin-por
 import { type Translate } from '@jini-ai/core/text';
 /** The server's own cap (`install.ts`'s `maxArchiveBytes`), checked here first so an oversized file
  *  is refused before any bytes are hashed or sent. */
-export const AGENT_PLUGIN_ZIP_MAX_BYTES = 32 * 1024 * 1024;
+const AGENT_PLUGIN_ZIP_MAX_BYTES = 32 * 1024 * 1024;
 
 const TOO_LARGE = "The .zip is larger than the 32 MiB limit.";
 const UNPACKED_TOO_LARGE = "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.";
@@ -109,11 +109,12 @@ export function useAgentPluginInstall(
   required: { port: AgentPluginInstallPort; t: Translate; onInstalled: (row: AgentPluginListRow) => void } & AgentPluginInstallHost,
   options: { update?: { pluginId: string; expectedOldDigest: string } } = {},
 ) {
+  const { port, t, onInstalled, folderZip } = required;
   const {
-    port, t, onInstalled, folderZip, warnings, setWarnings, file, setFile, replace, setReplace, busy, setBusy, error, setError, installed, setInstalled, inputRef, locked,
+    warnings, setWarnings, file, setFile, replace, setReplace, busy, setBusy, error, setError, installed, setInstalled, inputRef, locked,
     choose,
-  } = useAgentPluginInstallState({ required });
-  const { install } = createAgentPluginInstaller({ locked, file, setBusy, setError, port, replace, options, setWarnings, t, onInstalled, setInstalled, setFile, setReplace, host: required });
+  } = useAgentPluginInstallState({ t });
+  const install = createAgentPluginInstaller({ locked, file, setBusy, setError, port, replace, options, setWarnings, t, onInstalled, setInstalled, setFile, setReplace, host: required });
   const { drop, folderUpload } = useAgentPluginUploadSources({ locked, choose, setInstalled, setError, t, setFile, folderZip });
 
   const installedMessage = installed ? t(installedMessageKey({ alreadyInstalled: installed.alreadyInstalled, updating: options.update !== undefined })).replace("{name}", () => installed.name) : null;
@@ -143,7 +144,8 @@ export function useAgentPluginInstall(
 
 function useAgentPluginUploadSources(
   { locked, choose, setInstalled, setError, t, setFile, folderZip }:
-    Pick<ReturnType<typeof useAgentPluginInstallState>, "locked" | "choose" | "setInstalled" | "setError" | "t" | "setFile" | "folderZip">
+    Pick<ReturnType<typeof useAgentPluginInstallState>, "locked" | "choose" | "setInstalled" | "setError" | "setFile"> &
+    Pick<Parameters<typeof useAgentPluginInstall>[0], "t" | "folderZip">
 ) {
   const drop = useZipDrop({
     isLocked: () => locked.current,
@@ -175,11 +177,12 @@ function useAgentPluginUploadSources(
 
 function createAgentPluginInstaller(
   { locked, file, setBusy, setError, port, replace, options, setWarnings, t, onInstalled, setInstalled, setFile, setReplace, host }:
-    Pick<ReturnType<typeof useAgentPluginInstallState>, "locked" | "file" | "setBusy" | "setError" | "port" | "replace" | "setWarnings" | "t" | "onInstalled"
+    Pick<ReturnType<typeof useAgentPluginInstallState>, "locked" | "file" | "setBusy" | "setError" | "replace" | "setWarnings"
     | "setInstalled" | "setFile" | "setReplace"> &
+    Pick<Parameters<typeof useAgentPluginInstall>[0], "port" | "t" | "onInstalled"> &
     { options: NonNullable<Parameters<typeof useAgentPluginInstall>[1]>; host: AgentPluginInstallHost }
 ) {
-  async function install(): Promise<void> {
+  return async function install(): Promise<void> {
     if (locked.current || !file) return;
     locked.current = true;
     setBusy(true);
@@ -197,15 +200,10 @@ function createAgentPluginInstaller(
       locked.current = false;
       setBusy(false);
     }
-  }
-  return { install };
+  };
 }
 
-function useAgentPluginInstallState(
-  { required }:
-    { required: Parameters<typeof useAgentPluginInstall>[0] }
-) {
-  const { port, t, onInstalled, folderZip } = required;
+function useAgentPluginInstallState({ t }: { t: Translate }, _optional = {}) {
   const [warnings, setWarnings] = useState<readonly string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [replace, setReplace] = useState(false);
@@ -227,7 +225,7 @@ function useAgentPluginInstallState(
     if (problem) setError(t(problem));
   }
   return {
-    port, t, onInstalled, folderZip, warnings, setWarnings, file, setFile, replace, setReplace, busy, setBusy, error, setError, installed, setInstalled, inputRef, locked,
+    warnings, setWarnings, file, setFile, replace, setReplace, busy, setBusy, error, setError, installed, setInstalled, inputRef, locked,
     choose,
   };
 }

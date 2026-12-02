@@ -9,7 +9,7 @@
  * the itemized list of what was dropped and why.
  */
 
-import type { SchedulerPort } from './scheduler.js';
+import { createTimeoutScheduler, type SchedulerPort } from './scheduler.js';
 
 export type TerminalRunOutcome = 'succeeded' | 'failed' | 'cancelled';
 
@@ -32,12 +32,12 @@ export interface CloseStatusInput {
  * @complexity O(1).
  * @overallScore 100/100
  */
-export function classifyRunCloseStatus(requiredArgs: Pick<CloseStatusInput, "cancelRequested" | "code">, optionalArgs: Pick<CloseStatusInput, "signal"> = {}): TerminalRunOutcome {
-  const input: CloseStatusInput = { ...requiredArgs, ...optionalArgs };
-  if (input.cancelRequested) {
+export function classifyRunCloseStatus(requiredArgs: Pick<CloseStatusInput, "cancelRequested" | "code">, _optionalArgs: Pick<CloseStatusInput, "signal"> = {}): TerminalRunOutcome {
+  const { cancelRequested, code } = requiredArgs;
+  if (cancelRequested) {
     return 'cancelled';
   }
-  if (input.code === 0) {
+  if (code === 0) {
     return 'succeeded';
   }
   return 'failed';
@@ -117,13 +117,7 @@ export function createInactivityWatchdog(
   input: CreateInactivityWatchdogInput,
   { scheduler }: { scheduler?: SchedulerPort } = {},
 ): InactivityWatchdog {
-  const timers: SchedulerPort = scheduler ?? {
-    schedule({ delayMs, callback }) {
-      const timer = setTimeout(callback, delayMs);
-      if (typeof timer.unref === 'function') timer.unref();
-      return () => clearTimeout(timer);
-    },
-  };
+  const timers = scheduler ?? createTimeoutScheduler({});
   let cancelTimer: (() => void) | undefined;
   // Terminal cancellation must survive activity arriving from an already-queued callback.
   let cancelled = false;

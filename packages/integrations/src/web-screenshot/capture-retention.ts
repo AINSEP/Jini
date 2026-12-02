@@ -2,7 +2,7 @@ import path from "node:path";
 
 import type { CleanupPreviewStore } from "@jini-ai/core/contracts/storage";
 
-import { CAPTURE_PARTIAL_SUFFIX, type CaptureRootLock } from "./capture-files.js";
+import type { CaptureRootLock } from "./capture-files.js";
 
 /**
  * @file Manual "delete screenshots older than…" for one captures folder (`capture-files.ts`).
@@ -34,15 +34,16 @@ export type RemoveOwnedCapture = (required: { root: string; relPath: string; ide
 export interface CaptureRetentionPreview { previewToken: string; deadline: number; count: number; bytes: number; items: string[] }
 export interface CaptureRetentionResult { deleted: string[]; kept: { relPath: string; reason: "missing" | "changed" | "not-eligible" }[] }
 
+type CaptureRetentionOptions = { limit?: number };
+
 const PREVIEW_KIND = "capture-retention";
 const SHOWN_ITEMS = 50;
 const OWNED_NAME = /^\d{4}-\d{2}-\d{2}\/[^/\\]+\.jpg$/;
 
 /** Whether an entry is a finished, writer-named regular file inside the root and older than `before`. */
 function isEligible({ entry, before }: { entry: CaptureEntry; before: number }): boolean {
-  if (entry.kind !== "file" || entry.relPath.endsWith(CAPTURE_PARTIAL_SUFFIX)) return false;
-  if (!OWNED_NAME.test(entry.relPath) || entry.relPath.split("/").includes("..")) return false;
-  return entry.mtimeMs < before;
+  // OWNED_NAME admits exactly a date folder and a finished .jpg filename, excluding .. segments and staging suffixes.
+  return entry.kind === "file" && OWNED_NAME.test(entry.relPath) && entry.mtimeMs < before;
 }
 
 /**
@@ -61,7 +62,7 @@ export function createCaptureRetention(
     root: string; listOwned: ListOwnedCaptures; removeOwned: RemoveOwnedCapture;
     previewStore: CleanupPreviewStore; clock: () => number; lock: CaptureRootLock;
   },
-  { limit = 500 }: { limit?: number } = {},
+  { limit = 500 }: CaptureRetentionOptions = {},
 ) {
   const key = path.resolve(root);
   const eligible = async (before: number) => (await listOwned({ root: key }, {}))
@@ -183,14 +184,14 @@ export interface CaptureRetentionBinding<Context> {
  */
 export function bindCaptureRetention<Context>(
   { siteDir, captureRootFor, writerFence, fs, clock, previewStore, authorizeOwner }: BindCaptureRetentionRequired<Context>,
-  { limit }: { limit?: number } = {},
+  options: CaptureRetentionOptions = {},
 ): CaptureRetentionBinding<Context> {
   const root = path.resolve(captureRootFor({ siteDir }));
   // The scope binds a token to this one root, so a preview of another site's captures never applies here.
   const scope = `captures:${root}`;
   const retention = createCaptureRetention(
     { root, ...createCaptureFilePorts({ fs }, {}), previewStore, clock, lock: writerFence },
-    limit === undefined ? {} : { limit },
+    options,
   );
   return {
     async preview({ context, before }) {

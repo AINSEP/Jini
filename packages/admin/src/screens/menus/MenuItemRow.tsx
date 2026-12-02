@@ -17,7 +17,7 @@ export interface MenuItemRowHooks {
   useMenuPageLinkFields: typeof useMenuPageLinkFields;
 }
 
-export interface MenuItemRowProps extends MenuItemFieldProps {
+interface MenuItemRowProps extends MenuItemFieldProps {
   pages?: readonly MenuPageChoice[] | undefined;
   onRemove: (path: number[]) => void;
   onAddChild: (path: number[]) => void;
@@ -52,7 +52,7 @@ function ItemRowFields({ item, path, onChange, t, pages, hooks }: Pick<MenuItemR
           <option value="termRef">{t("Term")}</option>
         </select>
       </label>
-      {targetController.isPage
+      {targetController.kind === "page"
         ? <MenuPageLinkFields item={item} path={path} pages={pages} onChange={onChange} t={t} useMenuPageLinkFields={hooks.useMenuPageLinkFields} />
         : <MenuItemTargetFields item={item} path={path} onChange={onChange} t={t} />}
     </>

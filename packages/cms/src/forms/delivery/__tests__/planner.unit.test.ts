@@ -3,15 +3,8 @@
  * contain, and that a stored plan is reused rather than rebuilt (contract §5).
  */
 import { describe, expect, test } from "vitest";
-import {
-  FORM_DELIVERY_EVENT,
-  planFormDeliveries,
-  type FormDeliveryBinding,
-  type FormDeliveryPlan,
-  type FormDeliveryPlannerDeps,
-  type FormDeliveryPlanPort,
-  type FormDeliverySnapshot,
-} from "../index.js";
+import { FORM_DELIVERY_EVENT, type FormDeliveryBinding, type FormDeliveryPlan, type FormDeliveryPlanPort, type FormDeliverySnapshot } from "../types.js";
+import { planFormDeliveries, type FormDeliveryPlannerDeps } from "../planner.js";
 
 const NOW = "2026-10-20T12:00:00.000Z";
 const binding = (bindingId: string, patch: Partial<FormDeliveryBinding> = {}): FormDeliveryBinding =>

@@ -7,7 +7,7 @@ import { FormDefinitionNotFoundError } from "../errors.js";
 import { duplicateFormDefinition } from "../duplicate-form.js";
 import { createFormAuthoring } from "../html/authoring-adapter.js";
 import { formsAgentToolCatalog } from "../agent-tools.js";
-import { createFormCollectionRegistry } from "../provider.js";
+import { createFormCollectionRegistry } from "../../core/form-collection.js";
 import type { FormsPackageToolDeps, FormsToolDeliveryStatusRow, FormsToolWriteDeps, FormsWriteOps } from "../tool-handlers.types.js";
 import { buildFormsToolRegistrations, formsDerivedRisk } from "../tool-registrations.js";
 import {

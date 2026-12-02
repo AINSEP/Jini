@@ -18,18 +18,37 @@
  *   exact structure down to the literal error-message templates, modulo a
  *   provider-tag string.
  *
- * Not every vendor's response shape fits either factory (e.g. OpenAI's own
- * image response, whose non-JSON error message is NOT azure-tag-aware
- * while its non-ok error message IS — see `providers/openai.ts`'s
- * `parseOpenAIImageResponse` — or SenseAudio's image response, which needs
- * a second SSRF-guarded fetch mid-parse). Those stay custom
+ * OpenAI and AIHubMix also share the direct image reader below, preserving
+ * their distinct status and JSON error tags. SenseAudio's image response
+ * needs its own envelope checks and a second SSRF-guarded fetch mid-parse.
+ * Vendor-specific envelopes stay custom
  * `VendorResponseParser` functions, which is the expected, legitimate
  * outcome for a vendor whose wire shape doesn't actually match another
  * vendor's — see this package's `vendor-adapter.ts` module doc for why
  * `parseResponse` is a function, not a further declarative shape.
  */
-import { truncate } from './openai-compatible.js';
-import type { VendorResponseParser } from './vendor-adapter.js';
+import { parseOpenAICompatibleJson, truncate, withRequestInit } from './openai-compatible.js';
+import { assertAndFetchExternalAsset } from './ssrf-guard.js';
+import type { MediaRawBytesParserOptions, MediaVendorAdapter } from '@jini-ai/core/contracts/site/media-provider-contribution';
+import type { RenderContext, VendorResponseParser } from './types.js';
+
+/** OpenAI and AIHubMix decode b64_json verbatim (including data-URL prefixes).
+ * Keep that behavior separate from bytesFromOpenAICompatibleData's prefix stripping and narrowing.
+ * Azure changes only the HTTP-status tag; JSON/data/download errors retain the provider tag.
+ */
+export async function readDirectOpenAIImageBytes(
+  { resp, ctx, providerTag }: { resp: Response; ctx: RenderContext; providerTag: string },
+  { statusTag = providerTag }: { statusTag?: string } = {},
+): Promise<Buffer> {
+  const data = await parseOpenAICompatibleJson({ resp, providerTag }, { statusTag }) as { data?: Array<{ b64_json?: string; url?: string }> };
+  const entry = Array.isArray(data.data) ? data.data[0] : undefined;
+  if (!entry) throw new Error(`${providerTag} response had no data[0]`);
+  if (entry.b64_json) return Buffer.from(entry.b64_json, 'base64');
+  if (!entry.url) throw new Error(`${providerTag} response had neither b64_json nor url`);
+  const imgResp = await assertAndFetchExternalAsset({ url: entry.url }, { ...ctx, init: withRequestInit(ctx) });
+  if (!imgResp.ok) throw new Error(`${providerTag} image fetch ${imgResp.status}`);
+  return Buffer.from(await imgResp.arrayBuffer());
+}
 
 type Resolvable<T, Args extends object> = T | ((required: Args) => T);
 
@@ -37,7 +56,7 @@ function resolve<T, Args extends object>(value: Resolvable<T, Args>, args: Args)
   return typeof value === 'function' ? (value as (required: Args) => T)(args) : value;
 }
 
-export interface RawBytesParserOptions<Meta> {
+export interface RawBytesParserOptions<Meta> extends Omit<MediaRawBytesParserOptions<Meta>, 'errorTag' | 'zeroBytesMessage' | 'suggestedExt'> {
   /** Used in the `${tag} ${status}: ${truncated body}` message thrown on a non-OK response. A function receives the request's `meta` (e.g. so a dynamically-computed azure/non-azure tag survives the port — see `providers/openai.ts`). */
   readonly errorTag: Resolvable<string, { meta: Meta }>;
   /** Thrown verbatim when the response body decodes to zero bytes. */
@@ -56,7 +75,7 @@ export interface RawBytesParserOptions<Meta> {
  * `fishaudio.ts`'s `renderFishAudioTTS` and `openai.ts`'s
  * `renderOpenAISpeech` each independently hand-wrote before this pass.
  */
-export function createRawBytesParser<Meta = undefined>(options: RawBytesParserOptions<Meta>): VendorResponseParser<Meta> {
+export function createRawBytesParser<Meta = undefined>(options: RawBytesParserOptions<Meta>): MediaVendorAdapter<Meta>['parseResponse'] {
   return async ({ resp, request }) => {
     if (!resp.ok) {
       const text = await resp.text();

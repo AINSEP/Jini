@@ -5,7 +5,7 @@
  */
 import type { SqliteDb, DbRow } from '@jini-ai/core/contracts/storage';
 import type { ChatSessionMode } from '../index.js';
-import { rows } from '@jini-ai/core/contracts/storage';
+import { parseJsonOrUndef, rows } from '@jini-ai/core/contracts/storage';
 
 /** @internal CTE selecting the conversations that match `filterColumn = ?`; every other CTE joins back to it. */
 function selectedConversationsCte(filterColumn: 'project_id' | 'id') {
@@ -205,23 +205,13 @@ function conversationRunSummaryFromRow(row: DbRow) {
 
 /** @internal Parses events_json to find the most recent usage event's durationMs; returns undefined when events_json is absent or malformed. */
 function latestUsageDurationMs(eventsJson: unknown): number | undefined {
-  const events = parseEventsArray(eventsJson);
+  const parsed: unknown = parseJsonOrUndef({ s: eventsJson });
+  const events = Array.isArray(parsed) ? parsed : [];
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const durationMs = usageEventDurationMs(events[i]);
     if (durationMs !== undefined) return Math.max(0, durationMs);
   }
   return undefined;
-}
-
-/** @internal Parses events_json as an array; absent, malformed, or non-array JSON yields an empty list. */
-function parseEventsArray(eventsJson: unknown): unknown[] {
-  if (typeof eventsJson !== 'string' || eventsJson.length === 0) return [];
-  try {
-    const events: unknown = JSON.parse(eventsJson);
-    return Array.isArray(events) ? events : [];
-  } catch {
-    return [];
-  }
 }
 
 /** @internal Returns a usage event's finite durationMs, or undefined for any other event shape. */

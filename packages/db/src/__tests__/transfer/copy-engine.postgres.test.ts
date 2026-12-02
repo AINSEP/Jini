@@ -14,7 +14,6 @@ const naming = { defaultSchema: "tovu", markerTable: "_tovu_transfer", unvalidat
 const TARGET = () => transfer.createPsqlPostgresTarget({ connectionString: CONNECTION });
 const inspectTarget = (target: transfer.PostgresTargetPort, site: string) => transfer.inspectTarget({ target, site, naming });
 const openSqliteSnapshotSource = (bytes: Buffer) => transfer.openSqliteSnapshotSource({ bytes, open: (data, options) => sqliteSnapshotClient({ db: new Database(data, options) }) });
-const siteSchemaName = (site: string) => transfer.siteSchemaName({ site, naming });
 function migratedDb(): Database.Database {
   const db = new Database(":memory:");
   db.exec(`CREATE TABLE menus (id TEXT PRIMARY KEY, workspace_id TEXT, slug TEXT, title TEXT, status TEXT, doc_json TEXT, locations_json TEXT, updated_at TEXT, version INTEGER);

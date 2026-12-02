@@ -6,13 +6,13 @@ import { messageContentWithImages } from '../attachment-content.js';
 import { resolveContinuationTransport } from '../continuation/continuation-transport.js';
 import { resultContent } from '../delegated-tool-bridge.js';
 import { projectToolResultEvent } from '../tool-result-media.js';
-import { errorMessage } from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
 import type { RunRef } from '@jini-ai/core';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { MessageAttachmentImage } from '../attachment-content.js';
-import type { ToolResultMediaBlock } from '../tool-result-media.js';
+import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 import type { StdinCloseHandle, UserMessageDelivery } from './contracts.js';
 import type { RunMessageRelay } from './message-relay.js';
 import type { createRunEventQueue } from './event-io.js';
@@ -65,7 +65,6 @@ export function createChildInput({ ctx, enqueueEmit, parserFeed }: {
     endSession: session.endSession,
     noteToolUse: (toolUse: NonNullable<ChildInputState['pendingToolUse']>) => { state.pendingToolUse = toolUse; },
     handleTurnEnd: (stopReason: string | undefined) => handleTurnEnd({ ctx, state, session, closeStdinOnce, enqueueEmit, stopReason }),
-    closeStdinOnce, recordSentBytes, sendUserMessage,
   };
 }
 
@@ -202,7 +201,7 @@ async function executeInjectedTool({ ctx, continuation, toolUse, enqueueEmit }: 
     isError = projection.isError === true;
     media = projection.media ?? [];
   } catch (error) {
-    content = errorMessage({ err: error });
+    content = errorMessageOf({ error });
     eventContent = content;
     isError = true;
   } finally {

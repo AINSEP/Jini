@@ -56,15 +56,15 @@ export function usePluginProviderSettings(
     );
     return () => { live = false; };
   }, [pluginId, port, t, describeApiError]);
-  const save = async () => {
+  const applyAndReport = async ({ apply }: { apply: () => Promise<{ card: AdminPluginProviderSettings; fields: AdminPluginProviderSettings }> }) => {
     setSaving(true);
     setError(null);
     try {
-      const next = await port.saveProviderSettings({ id: pluginId, values });
-      setCard(next);
-      setValues(initialValues(next));
-      if (next.appliesAt === "failed") {
-        setError(next.message ?? t("Saved, but the provider could not start. Check the plugin settings and save again."));
+      const result = await apply();
+      setCard(result.card);
+      setValues(initialValues(result.fields));
+      if (result.card.appliesAt === "failed") {
+        setError(result.card.message ?? t("Saved, but the provider could not start. Check the plugin settings and save again."));
         return false;
       }
       return true;
@@ -75,23 +75,20 @@ export function usePluginProviderSettings(
       setSaving(false);
     }
   };
+  const save = () => applyAndReport({ apply: async () => {
+    const next = await port.saveProviderSettings({ id: pluginId, values });
+    return { card: next, fields: next };
+  } });
   const useSavedKey = async () => {
     if (!card?.keyId || !port.useProjectKey) return false;
-    setSaving(true);
-    setError(null);
-    try {
-      const usage = await port.useProjectKey({ keyId: card.keyId, use: true });
+    const keyId = card.keyId;
+    const useProjectKey = port.useProjectKey.bind(port);
+    return applyAndReport({ apply: async () => {
+      const usage = await useProjectKey({ keyId, use: true });
       const next = await port.getProviderSettings({ id: pluginId });
-      const applied = { ...next, ...usage };
-      setCard(applied);
-      setValues(initialValues(next));
-      if (applied.appliesAt === "failed") {
-        setError(applied.message ?? t("Saved, but the provider could not start. Check the plugin settings and save again."));
-        return false;
-      }
-      return true;
-    } catch (failure) { setError(describeApiError({ e: failure, fallback: t("failed to save plugin settings") })); return false; }
-    finally { setSaving(false); }
+      // Usage updates display status; inputs must come from the raw reread, with secrets blank.
+      return { card: { ...next, ...usage }, fields: next };
+    } });
   };
   return { card, values, setValue: ({ name, value }, _optional = {}) => setValues((current) => ({ ...current, [name]: value })), save, useSavedKey, saving, error, t };
 }

@@ -1,4 +1,4 @@
-import { isObject, checkApiVersion, checkId, checkName, checkVersionField, checkTier, checkFontStylesheets, checkEngine, checkTokens, checkLicense, checkAuthors, checkAttributions, checkPartials, checkRegions, checkRenderer } from "./manifest-v2-fields.js";
+import { isObject, checkApiVersion, checkNonemptyString, checkVersionField, checkTier, checkFontStylesheets, checkEngine, checkTokens, checkLicense, checkOptionalArray, checkPartials, checkRenderer } from "./manifest-v2-fields.js";
 import type { JsonValue } from "@jini-ai/core/primitives";
 
 import { parseTemplateFor, rejectTemplateFor } from "./template-applicability.js";
@@ -55,18 +55,11 @@ export interface ThemeValidationIssue {
  * declaring `partials.hero.source` used to pass `validateThemePackage({ profile: "install" })` cleanly
  * and then render with that partial unresolved, because the runtime reads `slots`, never `partials`.
  *
- * RE-AUDIT (2026-08-19, `gpt-5.6-sol` and `gpt-5.6-terra` independently): the four-field list above
- * was itself incomplete — this file's OWN prior header claimed `scripts`, `assets`, and `ai` were
- * "accepted as loosely-typed optional objects," but no code anywhere actually checked or flagged them,
- * and `pages` (confirmed dead — not read by `theme.ts` or anywhere else in `src/`) was allowed with no
- * finding at all. Rather than hand-adding four more one-off checks (the same manual-list pattern that
- * produced the gap), {@link V2_FIELDS_READ_BY_LOADER} and {@link V2_RESERVED_METADATA_FIELDS} below
- * make the unimplemented set SELF-MAINTAINING: `validateManifestV2`'s closing sweep flags every
- * top-level v2 key present in the manifest that isn't on one of those two verified lists, so a future
- * field can no longer silently skip this policy the way these four did. Both lists were built by
- * direct inspection of `theme.ts`'s manifest-parse block (`theme.ts:661-684`) and a repo-wide grep for
- * every other candidate field name — not by trusting this file's own prior comments, which is exactly
- * how the `scripts`/`assets`/`ai` gap happened in the first place.
+ * The closing sweep derives unsupported findings from `V2_FIELD_SUPPORT`. Every recognized key
+ * has one classification: loader input, descriptive metadata, or unsupported. Adding a key without
+ * classifying it as loader input or metadata must keep it unsupported. Dedicated checks for defined
+ * tokens/partials/renderer suppress only their generic duplicate; explicit undefined still reaches
+ * the generic sweep. Profile severity continues to depend on the unchanged rule IDs.
  *
  * `modes`/`defaultMode`/`slots` are accepted with NO unimplemented finding, for the opposite reason
  * from the previous paragraph: they are REAL, load-bearing v1 fields `loadTheme()` reads flat off the
@@ -87,93 +80,47 @@ export interface ThemeValidationIssue {
  * `assets`/`ai` above.
  */
 
-/** Top-level keys schema v2 recognizes (`theme-authoring-guide-v2.md` §5). Anything else in a
- * `apiVersion: 2` manifest is an unknown-field rejection. */
-const V2_TOP_LEVEL_KEYS: ReadonlySet<string> = new Set([
-  "$schema",
-  "apiVersion",
-  "id",
-  "name",
-  "version",
-  "tier",
-  "engine",
-  "compatibility",
-  "description",
-  "author",
-  "license",
-  "authors",
-  "attributions",
-  "category",
-  "tags",
-  "tokens",
-  "fonts",
-  "fontStylesheets",
-  "renderer",
-  "partials",
-  "regions",
-  "scripts",
-  "assets",
-  "ai",
-  "build",
-  "modes",
-  "defaultMode",
-  "pages",
-  "slots",
-  "templates",
-  "templateFor",
-  "publishedPages",
+/** One classification per recognized key. Unknown keys are rejected; recognized keys without
+ * a loader/metadata classification stay unsupported by default. Metadata describes the package,
+ * not runtime capabilities. `engine` is read only in number form and retains its bespoke shape check.
+ * Keep this inventory aligned with the loader's manifest parser, not authoring examples.
+ */
+const V2_FIELD_SUPPORT: ReadonlyMap<string, "loader" | "metadata" | "unsupported"> = new Map([
+  ["$schema", "metadata"],
+  ["apiVersion", "loader"],
+  ["id", "loader"],
+  ["name", "loader"],
+  ["version", "loader"],
+  ["tier", "loader"],
+  ["engine", "loader"],
+  ["compatibility", "metadata"],
+  ["description", "loader"],
+  ["author", "loader"],
+  ["license", "metadata"],
+  ["authors", "metadata"],
+  ["attributions", "metadata"],
+  ["category", "metadata"],
+  ["tags", "metadata"],
+  ["tokens", "unsupported"],
+  ["fonts", "loader"],
+  ["fontStylesheets", "loader"],
+  ["renderer", "unsupported"],
+  ["partials", "unsupported"],
+  ["regions", "loader"],
+  ["scripts", "loader"],
+  ["assets", "unsupported"],
+  ["ai", "unsupported"],
+  ["build", "loader"],
+  ["modes", "loader"],
+  ["defaultMode", "loader"],
+  ["pages", "unsupported"],
+  ["slots", "loader"],
+  ["templates", "loader"],
+  ["templateFor", "loader"],
+  ["publishedPages", "loader"],
 ]);
 
-/**
- * Top-level v2 fields `loadTheme()` (`theme.ts`) actually reads into `ThemeManifest` — verified by
- * direct inspection of its manifest-parse block (`theme.ts:661-684`), not by trusting this file's own
- * prior header comments (a 2026-08-19 re-audit found those stale). `engine` is included even though
- * only its NUMBER form is honored — an object-valued `engine` still gets its own dedicated
- * `v2-engine-object-unimplemented` finding below (that check `flaggedUnimplemented.add`s it so the
- * generic sweep doesn't ALSO double-flag it); this set only decides whether the sweep leaves the KEY
- * alone by default, not whether every shape it can hold is honored.
- */
-const V2_FIELDS_READ_BY_LOADER: ReadonlySet<string> = new Set([
-  "id",
-  "name",
-  "version",
-  "apiVersion",
-  "tier",
-  "engine",
-  "author",
-  "build",
-  "description",
-  "fonts",
-  "fontStylesheets",
-  "regions",
-  "templates",
-  "templateFor",
-  "modes",
-  "defaultMode",
-  "slots",
-  "publishedPages",
-  "scripts",
-]);
-
-/**
- * Top-level v2 fields that are pure descriptive/discovery metadata about the PACKAGE itself (legal
- * credit, marketplace-browse facets) or JSON-Schema tooling plumbing, rather than a claim about
- * runtime rendering behavior. None of these reads as "the theme has configured X" the way
- * `partials`/`renderer`/`scripts`/`assets`/`ai`/`pages` do — declaring a `license` does not imply the
- * runtime enforces or displays it anywhere, so silently not acting on it is not the same defect class
- * as silently ignoring a claimed capability. Deliberately exempt from the unimplemented-field sweep
- * below rather than left to fall through it unnoticed. If any of these gains real runtime behavior
- * later, move it to {@link V2_FIELDS_READ_BY_LOADER} above in the same change that wires it up.
- */
-const V2_RESERVED_METADATA_FIELDS: ReadonlySet<string> = new Set([
-  "$schema",
-  "compatibility",
-  "license",
-  "authors",
-  "attributions",
-  "category",
-  "tags",
-]);
+const V2_BESPOKE_UNIMPLEMENTED: ReadonlySet<string> = new Set(["tokens", "partials", "renderer"]);
 
 const V2_BUILD_SOURCES: ReadonlySet<string> = new Set(["authored", "compiled"]);
 /** Widened from `loadTheme()`'s current closed 3-value union (`theme.ts`'s `parseThemeBuildInfo`) per
@@ -191,13 +138,11 @@ const V2_BUILD_FRAMEWORKS: ReadonlySet<string> = new Set([
   "web-components",
 ]);
 
-
-
 /** Reject any top-level key schema v2 does not recognize — the `additionalProperties: false` rule. */
 function checkUnknownTopLevelFields(raw: Record<string, unknown>): ThemeValidationIssue[] {
   const issues: ThemeValidationIssue[] = [];
   for (const key of Object.keys(raw)) {
-    if (!V2_TOP_LEVEL_KEYS.has(key)) {
+    if (!V2_FIELD_SUPPORT.has(key)) {
       issues.push({
         ruleId: "v2-unknown-field",
         message: `theme.json: unrecognized top-level field '${key}' (schema v2 is additionalProperties: false)`,
@@ -207,24 +152,15 @@ function checkUnknownTopLevelFields(raw: Record<string, unknown>): ThemeValidati
   return issues;
 }
 
-/**
- * Self-maintaining unimplemented-field sweep (2026-08-19 re-audit of architecture audit finding 3):
- * every OTHER top-level v2 key actually present in this manifest that the loader does not read
- * (`V2_FIELDS_READ_BY_LOADER`) and that isn't reserved metadata (`V2_RESERVED_METADATA_FIELDS`) gets a
- * generic `v2-<field>-unimplemented` finding automatically. This is what currently fires for
- * `assets`, `ai`, and dead `pages` — none of which had ANY finding before this fix, despite this file's
- * own prior header claiming otherwise for the first three. Because this loop is driven by set
- * membership rather than a hand-maintained list of `err()` calls, a field added to `V2_TOP_LEVEL_KEYS`
- * in the future is flagged by default the moment it's added, unless a change also classifies it into
- * one of the two allow-lists (or gives it its own bespoke check that adds it to `flaggedUnimplemented`,
- * like `partials`/`renderer`/`tokens` above) — the opposite failure mode from before, where a field
- * could be silently allowed until someone remembered to add a check.
+/** Flag unsupported recognized keys in manifest insertion order, after the bespoke checks.
+ * Defined tokens/partials/renderer already have specific findings; explicit undefined keeps the
+ * generic finding. Unknown keys have their own rejection and never get an unsupported finding.
  */
-function checkUnimplementedFieldSweep(raw: Record<string, unknown>, flaggedUnimplemented: ReadonlySet<string>): ThemeValidationIssue[] {
+function checkUnimplementedFieldSweep({ raw }: { raw: Record<string, unknown> }): ThemeValidationIssue[] {
   const issues: ThemeValidationIssue[] = [];
   for (const key of Object.keys(raw)) {
     // Unknown keys and flagged fields already have their own specific rule id above.
-    if (!V2_TOP_LEVEL_KEYS.has(key) || V2_FIELDS_READ_BY_LOADER.has(key) || V2_RESERVED_METADATA_FIELDS.has(key) || flaggedUnimplemented.has(key)) continue;
+    if (!V2_FIELD_SUPPORT.has(key) || V2_FIELD_SUPPORT.get(key) === "loader" || V2_FIELD_SUPPORT.get(key) === "metadata" || (V2_BESPOKE_UNIMPLEMENTED.has(key) && raw[key] !== undefined)) continue;
     issues.push({
       ruleId: `v2-${key}-unimplemented`,
       message: `theme.json: ${key} is not yet read by the runtime loader (theme.ts) — this declaration will be silently ignored`,
@@ -246,18 +182,12 @@ export function validateManifestV2(
 ): ThemeValidationIssue[] {
   const { raw, validateScripts, isSourceDirGeneratedConflict } = required;
   const issues: ThemeValidationIssue[] = [];
-  // Fields the bespoke checks below already gave their own specific `v2-<field>-unimplemented`
-  // finding (with a more useful, field-specific message) — the generic sweep at the bottom of this
-  // function skips these so a field never gets flagged twice. `engine` needs no entry here: it's
-  // excluded from the sweep via `V2_FIELDS_READ_BY_LOADER` instead (see that set's own doc).
-  const flaggedUnimplemented = new Set<string>();
-
   issues.push(...checkUnknownTopLevelFields(raw));
   issues.push(...validateScripts({ scripts: raw.scripts }).problems.map(message => ({ ruleId: 'v2-scripts', message: `theme.json: ${message}` })));
 
   issues.push(...checkApiVersion({ value: raw.apiVersion }));
-  issues.push(...checkId({ value: raw.id }));
-  issues.push(...checkName({ value: raw.name }));
+  issues.push(...checkNonemptyString({ value: raw.id, ruleId: "v2-id", message: "theme.json: id must be a non-empty string" }));
+  issues.push(...checkNonemptyString({ value: raw.name, ruleId: "v2-name", message: "theme.json: name must be a non-empty string" }));
   issues.push(...checkVersionField({ value: raw.version }));
   issues.push(...checkTier({ value: raw.tier }));
   issues.push(...checkFontStylesheets({ value: raw.fontStylesheets }));
@@ -269,41 +199,25 @@ export function validateManifestV2(
   }
 
   issues.push(...checkEngine({ value: raw.engine }));
-  // `engine` is deliberately NOT added to `flaggedUnimplemented` here — the generic sweep already
-  // skips it unconditionally via `V2_FIELDS_READ_BY_LOADER` (the key itself IS read, in its number
-  // form; only the object shape above is unimplemented, and that already has its own finding).
-
-  if (raw.tokens !== undefined) {
-    issues.push(...checkTokens({ value: raw.tokens }));
-    flaggedUnimplemented.add("tokens");
-  }
+  if (raw.tokens !== undefined) issues.push(...checkTokens({ value: raw.tokens }));
 
   issues.push(...checkLicense({ value: raw.license }));
-  issues.push(...checkAuthors({ value: raw.authors }));
-  issues.push(...checkAttributions({ value: raw.attributions }));
+  issues.push(...checkOptionalArray({ value: raw.authors, ruleId: "v2-authors-shape", message: "theme.json: authors must be an array of { name, url? } in schema v2" }));
+  issues.push(...checkOptionalArray({ value: raw.attributions, ruleId: "v2-attributions-shape", message: "theme.json: attributions must be an array in schema v2" }));
 
-  if (raw.partials !== undefined) {
-    issues.push(...checkPartials({ value: raw.partials }));
-    flaggedUnimplemented.add("partials");
-  }
+  if (raw.partials !== undefined) issues.push(...checkPartials({ value: raw.partials }));
 
-  issues.push(...checkRegions({ value: raw.regions }));
+  issues.push(...checkOptionalArray({ value: raw.regions, ruleId: "v2-regions-shape", message: "theme.json: regions must be an array of strings" }));
 
-  if (raw.renderer !== undefined) {
-    issues.push(...checkRenderer());
-    flaggedUnimplemented.add("renderer");
-  }
+  if (raw.renderer !== undefined) issues.push(...checkRenderer());
 
-  // `lineage`/`skipLiquidAllowlist` are the two 2026-08-18 schema decisions: neither is a v2 field at
-  // all (see `structure.ts`'s `INSTALL_LOCAL_FILES` and `theme.ts`'s publisher/lint boundary comment) — the
-  // generic unknown-field loop above already rejects either if present; called out explicitly here so
-  // a future reader sees WHY, rather than assuming the omission from `V2_TOP_LEVEL_KEYS` is a gap.
+  // Product-specific lineage/skipLiquidAllowlist are unknown keys and remain rejected above.
 
   if (raw.build !== undefined) {
     issues.push(...validateBuildV2({ build: raw.build, isSourceDirGeneratedConflict }));
   }
 
-  issues.push(...checkUnimplementedFieldSweep(raw, flaggedUnimplemented));
+  issues.push(...checkUnimplementedFieldSweep({ raw }));
 
   return issues;
 }
@@ -341,8 +255,6 @@ function checkCompiledBuildRequirements({ build, isSourceDirGeneratedConflict }:
       ruleId: "v2-build-sourcedir-conflict",
       message: `theme.json: build.sourceDir '${build.sourceDir}' must not name or contain a reserved generated directory`,
     });
-  } else {
-    // The source directory has no reserved-directory conflict.
   }
   if (!isObject(build.artifactHashes) || Object.keys(build.artifactHashes as Record<string, unknown>).length === 0) {
     issues.push({

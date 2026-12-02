@@ -17,7 +17,7 @@ import { exitWithStructuredError } from './errors.js';
 import { getJsonFromDaemon } from './http.js';
 import { renderUsage } from './usage.js';
 import type { CommandRegistry } from './command-registry.js';
-import { defaultWrite, errorOptions, transportOptions, type DaemonCallDeps } from './daemon-call-deps.js';
+import { defaultWrite, errorOptions, printUsageIfHelp, transportOptions, type DaemonCallDeps } from './daemon-call-deps.js';
 
 export interface VersionCommandDeps extends DaemonCallDeps {}
 
@@ -41,10 +41,7 @@ function extractVersion(deps: VersionCommandDeps, body: unknown): string {
 /** `version` */
 export async function versionCommand({ args, resolveBaseUrl }: { args: readonly string[]; resolveBaseUrl: VersionCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<VersionCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: VersionCommandDeps = { resolveBaseUrl, ...optionalArgs };
-  if (args.includes('--help') || args.includes('-h')) {
-    (deps.write ?? defaultWrite)({ text: `${VERSION_USAGE}\n` });
-    return;
-  }
+  if (printUsageIfHelp({ args, usage: VERSION_USAGE, deps })) return;
   const baseUrl = await deps.resolveBaseUrl();
   const result = await getJsonFromDaemon({ base: baseUrl, route: '/api/daemon/status' }, transportOptions({ deps }));
   const version = extractVersion(deps, result);
@@ -53,5 +50,5 @@ export async function versionCommand({ args, resolveBaseUrl }: { args: readonly 
 
 /** Registers `version` against `registry`. */
 export function registerVersionCommand({ registry, resolveBaseUrl }: { registry: CommandRegistry; resolveBaseUrl: VersionCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<VersionCommandDeps, "resolveBaseUrl"> = {}): void {
-  registry.add({ name: 'version', handler: ({ args }) => versionCommand({ args, resolveBaseUrl }, optionalArgs) }, { usage: VERSION_USAGE });
+  registry.add({ name: 'version', handler: ({ args }) => versionCommand({ args, resolveBaseUrl }, optionalArgs) });
 }

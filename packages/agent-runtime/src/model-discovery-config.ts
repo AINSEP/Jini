@@ -7,7 +7,7 @@ import { codexModelConfig } from './defs/codex/model-discovery.js';
 import { claudeModelConfig } from './defs/claude/model-discovery.js';
 import { antigravityModelConfig } from './defs/antigravity/model-discovery.js';
 import { opencodeModelConfig, parseOpenCodeRecentModel } from './defs/opencode/model-discovery.js';
-import { piModelConfig, parsePiDefaultModel } from './defs/pi/model-discovery.js';
+import { piModelConfig } from './defs/pi/model-discovery.js';
 import { aiderModelConfig } from './defs/aider/model-discovery.js';
 import { grokBuildModelConfig } from './defs/grok-build/model-discovery.js';
 import { codebuddyModelConfig } from './defs/codebuddy/model-discovery.js';
@@ -20,7 +20,6 @@ import { mimoModelConfig } from './defs/mimo/model-discovery.js';
 import { crushModelConfig } from './defs/crush/model-discovery.js';
 import { amrModelConfig } from './defs/amr/model-discovery.js';
 import { parseSettingsJson, scalar, type ConfigFile, type ModelConfigAdapter } from './model-discovery-config-types.js';
-export { parseSettingsJson } from './model-discovery-config-types.js';
 
 const CONFIG_FILES: ReadonlyMap<string, ModelConfigAdapter> = new Map([
   ['codex', codexModelConfig],
@@ -54,39 +53,28 @@ export function modelConfigFiles({ agentId, context }: { agentId: string; contex
 function dotted(value: unknown, key: string): unknown {
   return key.split('.').reduce<unknown>((item, part) => item && typeof item === 'object' ? (item as Record<string, unknown>)[part] : undefined, value);
 }
-const JSON_MODEL_PARSERS: ReadonlyMap<string, (required: { model: unknown; settings: Record<string, unknown> | null }) => string | undefined> = new Map([
-  ['recent', parseOpenCodeRecentModel],
-  ['defaultModel', parsePiDefaultModel],
-]);
 function parseJsonModel(file: ConfigFile, raw: string): string | undefined {
   const settings = parseSettingsJson({ raw });
   const model = dotted(settings, file.key || 'model');
   // Cursor's model object subkeys are undocumented: never guess which one is the effective id.
-  const parse = file.key ? JSON_MODEL_PARSERS.get(file.key) : undefined;
-  return parse ? parse({ model, settings }) : scalar({ value: model });
+  return file.key === 'recent' ? parseOpenCodeRecentModel({ model }) : scalar({ value: model });
 }
-/** Every quoted `model = "..."` assignment with the TOML section it appears in. */
-function tomlModelAssignments(raw: string): { section: string; model: string }[] {
+/** Keep the last assignment in each section; tolerate the same partial TOML as CLI settings. */
+function parseTomlModel({ file, raw, profile }: { file: ConfigFile; raw: string; profile?: string | undefined }): string | undefined {
   let section = '';
-  const assignments: { section: string; model: string }[] = [];
+  const lastIn = new Map<string, string>();
   for (const line of raw.split('\n')) {
     const header = line.match(/^\s*\[([^\]]+)\]/);
     if (header) { section = header[1]!; continue; }
     const match = line.match(/^\s*model\s*=\s*["']([^"']+)["']/);
-    if (match) assignments.push({ section, model: match[1]! });
+    if (match) lastIn.set(section, match[1]!);
   }
-  return assignments;
-}
-function parseTomlModel(file: ConfigFile, raw: string, profile?: string): string | undefined {
-  const assignments = tomlModelAssignments(raw);
-  const lastIn = (section: string) => assignments.filter((row) => row.section === section).pop()?.model;
-  const profileChoice = profile ? lastIn(`profiles.${profile}`) : undefined;
-  return profileChoice || lastIn(file.key === 'models.model' ? 'models' : '');
+  return (profile ? lastIn.get(`profiles.${profile}`) : undefined) || lastIn.get(file.key === 'models.model' ? 'models' : '');
 }
 export function parseConfiguredModel({ file, raw }: { file: ConfigFile; raw: string }, { profile }: { profile?: string | undefined } = {}): string | undefined {
   if (file.format === 'json') return parseJsonModel(file, raw);
   if (file.format === 'yaml') return scalar({ value: yamlModelCapture({ raw }) });
-  return parseTomlModel(file, raw, profile);
+  return parseTomlModel({ file, raw, profile });
 }
 async function withProjectRoot(agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<ModelDiscoveryContext> {
   if (context.projectRoot || !CONFIG_FILES.get(agentId)?.projectRoot || !deps.fs.projectRoot) return context;
@@ -110,7 +98,6 @@ function inlineSelection(agentId: string, env: ModelDiscoveryContext['env']): st
 function envSelection(agentId: string, env: ModelDiscoveryContext['env']): string | undefined {
   return (CONFIG_FILES.get(agentId)?.modelEnv || []).map((key) => scalar({ value: env[key] })).find(Boolean);
 }
-function modelSettingsRaw(agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<string | null> | null { return CONFIG_FILES.get(agentId)?.settingsRaw?.(context, deps, signal) ?? null; }
 function configuredSelection(agentId: string, context: ModelDiscoveryContext, settings: {
   settingsModel: string | undefined; contents: readonly { file: ConfigFile; raw: string | null }[];
 }): string | undefined {
@@ -124,7 +111,7 @@ export async function readModelConfiguration({ agentId, context, deps, signal }:
   context = await withProjectRoot(agentId, context, deps, signal);
   const files = modelConfigFiles({ agentId, context });
   const contents = await Promise.all(files.map(async (file) => ({ file, raw: await deps.fs.read(file.path, { signal }) })));
-  const settingsRaw = await modelSettingsRaw(agentId, context, deps, signal);
+  const settingsRaw = await CONFIG_FILES.get(agentId)?.settingsRaw?.(context, deps, signal);
   const settingsModel = settingsRaw ? scalar({ value: parseSettingsJson({ raw: settingsRaw })?.model }) : undefined;
   const selection = configuredSelection(agentId, context, { settingsModel, contents });
   // Material is hashed by the orchestration layer and is never exposed over HTTP.

@@ -1,7 +1,7 @@
 Spec ID: SPEC-JINI-CAPABILITY-PROVIDERS-ERRORS
-Version: 2.0.0
-Last Edited: 2026-10-03T04:10:53Z
-Hash: sha256:bdccd8234c4e0efe99a004b0e62350196edca69389cf7054173c89da5b6d79f5
+Version: 3.0.0
+Last Edited: 2026-12-01
+Hash: sha256:30683ca1fc107a163e84271081801d9edef415786bf2c6453359005ba33380e2
 spec_mode: reverse_spec
 
 
@@ -18,7 +18,7 @@ spec_mode: reverse_spec
 | Same class, `reserved-parameter` | Endpoint query/extras override fixed authorization parameters | Remove the override |
 | `StripePaymentsProviderError({ message, status }, { stripeType?, stripeCode? } = {})` | Missing key (401), missing fetch (500), local amount/refund checks (400/404), or remote non-success response | Inspect status/type/code; reconcile uncertain payment state before retrying a mutation |
 | Stripe refund error with status 402 | Remote refund status is failed or canceled | Surface payment failure; do not treat the charge as refunded |
-| Ordinary `Error` | Empty JWT secret/blob namespace; duplicate email/record; bad signin; reference payment invalid amount, missing or invalid-state refund | Fix configuration, credentials or operation preconditions; these errors have no stable package code |
+| Ordinary `Error` | duplicate email/record; bad signin; reference payment invalid amount, missing or invalid-state refund | Fix configuration, credentials or operation preconditions; these errors have no stable package code |
 | Backing filesystem/database/crypto/fetch/socket errors | Adapter dependencies fail, SQL/JSON cannot represent data, network fails, or socket send fails | Handle the underlying dependency error; network exceptions are not wrapped consistently |
 | Subscriber exception | A realtime handler throws | Repair/isolate the handler; publication may have partially delivered |
 

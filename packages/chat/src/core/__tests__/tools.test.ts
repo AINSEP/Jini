@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dedupeToolUsesById, deriveToolStatus, toRenderProps } from '../tools.js';
+import { deriveToolStatus, toRenderProps } from '../tools.js';
+import { dedupeToolUsesById } from '../tool-events.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 describe('tools: deriveToolStatus / toRenderProps', () => {

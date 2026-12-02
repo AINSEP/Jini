@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-import { IdentityConflictError } from "../../../core/types.js";
+import { IdentityConflictError } from "../../../core/errors.js";
 import type { createUser } from "../../../server/grant-service.js";
 import type { normalizeUsername } from "../../../server/username.js";
 import { toAdminUserResponse, type AdminUserResponse } from "../../http/users.js";
@@ -22,7 +22,7 @@ export interface UserCreateRouteDeps {
 }
 
 /** This route's three body fields, read off an untyped body in one place. */
-export interface UserCreateInput { username: string; email: string | undefined; password: string }
+interface UserCreateInput { username: string; email: string | undefined; password: string }
 
 /** Unmapped failures go to the host. */
 const USER_CREATE_ERRORS = [USER_FORBIDDEN, USER_USERNAME_CONFLICT, USER_VALIDATION] as const;

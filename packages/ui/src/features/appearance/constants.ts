@@ -18,7 +18,7 @@ export const THEME_OPTIONS: ThemeOption[] = [
 ];
 
 /** Neutral default accent — hosts are expected to override via their own
- *  config/branding; this only guarantees the CSS vars are always set. */
+ *  config/branding; this supplies a usable color when their setting is missing. */
 export const DEFAULT_ACCENT_COLOR = defaultAdminTheme.light.primary;
 
 /** One owner for each preset's color and English translation key. Hosts supply translations. */

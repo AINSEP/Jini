@@ -66,7 +66,7 @@ async function readApiError(response: Response): Promise<Error> {
   }
 }
 
-/** Renders one component and its children by walking the surface's component map from `componentId`, degrading sanely (a visible, inert placeholder, never a crash) for a missing child id or a circular reference — the two adversarial cases `packages/agentic/src/a2ui/tree.ts` is built to answer. Only the static-array `ChildList` form is walked; a template (dynamic-list) `children` value renders a documented "not implemented" placeholder instead of expanding — see `070311a07^:packages/agentic/source-map.md`. */
+/** Renders one component and its children by walking the surface's component map from `componentId`, degrading sanely (a visible, inert placeholder, never a crash) for a missing child id or a circular reference. Only the static-array `ChildList` form is walked; a template (dynamic-list) `children` value renders a documented "not implemented" placeholder instead of expanding — see `070311a07^:packages/agentic/source-map.md`. */
 function RenderComponent({
   interpreter,
   surfaceId,

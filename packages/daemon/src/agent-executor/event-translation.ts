@@ -1,13 +1,16 @@
+import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
    RunAgentPayload,
    RunErrorPayload,
 } from '@jini-ai/protocol';
 import { normalizeAiUsage } from '@jini-ai/core/contracts/ai-trace';
+import type { RunLifecycle } from '../run-lifecycle.js';
+import type { createRunEventQueue } from './event-io.js';
+import type { createModelReceiptTracker } from './model-receipts.js';
 import type {
    AgentRuntimeEventTranslation,
 } from './contracts.js';
 import {
-  isRecord,
   asString,
   asOptionalString,
 } from './values.js';
@@ -271,4 +274,31 @@ export function applyAgentTranslationSideEffects({ payload, sessionId, sink }: {
     return;
   }
   if ((payload.type === 'text_delta' || payload.type === 'thinking_delta') && payload.delta.length > 0) sink.onUserVisibleOutput();
+}
+
+/** Translate RPC payloads with receipt-before-payload FIFO order and synchronous side-effect capture.
+ * ACP's separate transport-error channel stays with its adapter. O(1) per payload.
+ */
+export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit }: {
+  runId: string; lifecycle: RunLifecycle;
+  state: { capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
+  modelReceipt: ReturnType<typeof createModelReceiptTracker>;
+  enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
+}, _options = {}): (required: { payload: unknown }) => void {
+  return ({ payload }) => {
+    const translation = translateAgentRuntimeEvent({ rawEvent: payload });
+    if (translation.kind === 'agent') {
+      const receipt = modelReceipt(translation.payload);
+      if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
+      applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {
+        onSessionId: ({ sessionId }) => { state.capturedSessionId = sessionId; },
+        onToolCall: () => { state.toolCallSeen = true; },
+        onUserVisibleOutput: () => { state.userVisibleOutputSeen = true; },
+      } });
+      enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: translation.payload } }));
+    }
+    if (translation.kind === 'error') {
+      enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'error', data: translation.payload } }));
+    }
+  };
 }

@@ -152,3 +152,10 @@ test("a beforeSave answered with a probe success rejects the filter", async () =
   const filter = await setupProxy(await createTier2ImportSeam({ manifest, runCall })("/p"));
   await assert.rejects(Promise.resolve(filter!(entry, ctx)), { message: "invalid tier-2 worker reply" });
 });
+
+test("a built-in worker uses its host-registered entry and package root", async () => {
+  const { runCall, requests } = fakeRunner([PROBE_OK]);
+  await createTier2ImportSeam({ manifest, runCall })("/app/built-ins/analyzer/index.mjs", "/app/built-ins/analyzer");
+  assert.equal(requests[0]!.plugin.entryPath, "/app/built-ins/analyzer/index.mjs");
+  assert.equal(requests[0]!.plugin.packageRoot, "/app/built-ins/analyzer");
+});

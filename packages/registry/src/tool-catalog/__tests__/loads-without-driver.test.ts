@@ -6,7 +6,7 @@ import { fixture,pack,packages,copyRuntimeTree,run } from '../../../../../script
 it('neutral/adapter imports need no driver/db/Kysely/React and FTS runs with the injected host driver',()=>{
  const dir=fixture('c2-registry-packed-');try {
   pack(dir,'registry');
-  let result=run(dir,`await import('@jini-ai/registry/tool-catalog');const a=await import('@jini-ai/registry/tool-catalog/sqlite');console.log(typeof a.searchToolCatalog);`);
+  let result=run(dir,`const a=await import('@jini-ai/registry/tool-catalog/sqlite');console.log(typeof a.searchToolCatalog);`);
   expect(result.status).toBe(0);expect(result.stderr).toBe('');expect(result.stdout.trim()).toBe('function');
   for(const peer of ['better-sqlite3','@jini-ai/db','kysely','react']) {
    const missing=run(dir,`await import(${JSON.stringify(peer)})`);expect(missing.status).not.toBe(0);expect(missing.stderr).toContain('ERR_MODULE_NOT_FOUND');

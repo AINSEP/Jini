@@ -28,7 +28,7 @@ import type { AgentPluginSurfaceActionAnswer, AgentPluginSurfacesPort, AgentPlug
  * opener or referrer on the web, which the desktop shell hands to the system browser.
  */
 
-export type AdminSurfaceFrameStatus = "open" | "navigated" | "failed";
+type AdminSurfaceFrameStatus = "open" | "navigated" | "failed";
 
 /** Returned to the surface when the host page could not reach the server; never server text. */
 const HOST_UNAVAILABLE: AdminSurfaceActionOutcome = {
@@ -61,10 +61,6 @@ const openInNewTab: AdminSurfaceOpenLinkPort = ({ url }) => { window.open(url, "
 /** What the frame receives: the plugin's outcome alone, never the host's links. */
 function frameOutcome(answer: AgentPluginSurfaceActionAnswer): AdminSurfaceActionOutcome {
   return answer.ok ? { ok: true, result: answer.result } : { ok: false, error: answer.error };
-}
-
-function appendLinks(links: readonly HostSignInLink[]): (current: readonly HostSignInLink[]) => readonly HostSignInLink[] {
-  return (current) => [...current, ...links];
 }
 
 /**
@@ -140,7 +136,7 @@ export function useAdminSurfaceFrame(
         .catch((): AgentPluginSurfaceActionAnswer => HOST_UNAVAILABLE)
         .then((answer) => {
           const links = hostLinks(answer);
-          if (links.length > 0) setIssued(appendLinks(links));
+          if (links.length > 0) setIssued((current) => [...current, ...links]);
           liveFrame()?.postMessage(kit.adminSurfaceActionResponse({ request, outcome: frameOutcome(answer) }), "*");
         });
     };

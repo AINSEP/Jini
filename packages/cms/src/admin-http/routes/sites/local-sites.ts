@@ -3,17 +3,17 @@ import { defineJsonRoute, ok, type JsonRouteAuthorize, type JsonRouteSpec } from
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
 /** The site-switch gate: the switcher base, or a refusal answered verbatim (403 when switching is off, else 409). */
-export type SiteSwitchGate = { ok: true; switcherBase: string } | { ok: false; code: string };
+type SiteSwitchGate = { ok: true; switcherBase: string } | { ok: false; code: string };
 
 /** The local-site supervisor operations these routes drive. */
-export interface LocalSiteLifecyclePort {
+interface LocalSiteLifecyclePort {
   start(required: { name: string }): Promise<unknown>;
   stop(required: { name: string }): Promise<unknown>;
   withStoppedSite<T>(required: { name: string; task: () => Promise<T> }): Promise<T>;
 }
 
 /** The site-folder Trash operations, all relative to the switcher base. */
-export interface LocalSiteTrashPort {
+interface LocalSiteTrashPort {
   trash(required: { base: string; name: string }): unknown;
   restore(required: { base: string; id: string }): void;
   remove(required: { base: string; id: string; checked: boolean; confirmed: boolean }): void;
@@ -34,10 +34,10 @@ export interface LocalSiteLifecycleRouteDeps {
 }
 
 /** The fields of the authenticated principal this route's host ports read. */
-export interface LocalSitePrincipal { id: string }
+interface LocalSitePrincipal { id: string }
 
 /** Route params and the two confirmation flags; every route reads a subset. */
-export interface LocalSiteLifecycleInput { name: string; id: string; checked: boolean; confirmed: boolean }
+interface LocalSiteLifecycleInput { name: string; id: string; checked: boolean; confirmed: boolean }
 
 const STATUS: Record<string, number> = { VALIDATION_ERROR: 400, SITE_CONFIRM_REQUIRED: 400,
   SITE_NOT_FOUND: 404, SITE_SERVING: 409, SITE_RUNNING: 409, SITE_RUNNING_ELSEWHERE: 409, SITE_LIMIT: 409,
@@ -50,13 +50,6 @@ type LifecycleRoute = JsonRouteSpec<LocalSiteLifecycleInput, unknown, LocalSiteL
 /** A typed site error as its wire refusal. Never serialize an effect's raw error: child/connection errors can contain credentials. */
 function siteRefusal({ code }: { code: string }, _optional: Record<string, never> = {}): RouteRefusalError {
   return new RouteRefusalError({ status: STATUS[code] ?? 500, body: { code, error: code } });
-}
-
-/** Typed site errors become their refusal; anything else (including other refusals) is rethrown unchanged. */
-function lifecycleFailure({ error, deps }: { error: unknown; deps: LocalSiteLifecycleRouteDeps }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof RouteRefusalError) return error;
-  const code = deps.localSiteErrorCode(error);
-  return code === undefined ? error : siteRefusal({ code });
 }
 
 /** Gate → authorize → host → action; the action's nullish result answers `{ ok: true }`. @complexity O(1) plus the action. */
@@ -73,7 +66,10 @@ async function runLifecycle(
     const result = await action({ input, base: gate.switcherBase, supervisor: deps.localSiteSupervisor, deps });
     return result ?? { ok: true };
   } catch (error) {
-    throw lifecycleFailure({ error, deps });
+    // Existing refusals bypass the host classifier; opaque errors keep their identity.
+    if (error instanceof RouteRefusalError) throw error;
+    const code = deps.localSiteErrorCode(error);
+    throw code === undefined ? error : siteRefusal({ code });
   }
 }
 

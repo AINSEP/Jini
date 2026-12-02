@@ -18,12 +18,12 @@
       "./node-worker/per-call-runner": "node"
     },
     "runtime": "node",
-    "neutralEntries": [
-      "src/core"
-    ],
     "optionalPeers": {
       "@e2b/code-interpreter": "opt-in: e2b sandboxes; import @jini-ai/sandbox/e2b — E2B sandboxes could not load @e2b/code-interpreter. Install @e2b/code-interpreter to enable this feature, or check its installed version and native binaries."
-    }
+    },
+    "neutralEntries": [
+      "src/core"
+    ]
   },
   "type": "module",
   "sideEffects": false,
@@ -71,17 +71,17 @@
   },
   "typesVersions": {
     "*": {
-      "core": [
-        "./dist/core/index.d.ts"
-      ],
-      "e2b": [
-        "./dist/e2b/index.d.ts"
-      ],
       "node-worker": [
         "./dist/node-worker.d.ts"
       ],
       "node-worker/per-call-runner": [
         "./dist/node-worker/per-call-runner.d.ts"
+      ],
+      "core": [
+        "./dist/core/index.d.ts"
+      ],
+      "e2b": [
+        "./dist/e2b/index.d.ts"
       ]
     }
   },
@@ -107,14 +107,14 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
-  "peerDependencies": {
-    "@e2b/code-interpreter": "^2.0.0"
-  },
   "devDependencies": {
     "@e2b/code-interpreter": "^2.0.0",
     "@vitest/coverage-v8": "^3.2.6",
     "typescript": "^5.9.2",
     "vitest": "^3.2.6"
+  },
+  "peerDependencies": {
+    "@e2b/code-interpreter": "^2.0.0"
   },
   "peerDependenciesMeta": {
     "@e2b/code-interpreter": {

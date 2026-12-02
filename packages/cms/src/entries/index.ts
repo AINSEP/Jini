@@ -12,15 +12,14 @@
  */
 export type {
   EntryStatus,
-  EntryFieldsJson,
   EntryRecord,
   OwningContentType,
   ActorIdentityInput,
 } from "./types.js";
 
 export type { EntryListPort } from "./list.js";
-export type { EntryPublishReadPort, TrashableEntryRecord } from "./publish-read-port.js";
 export { listEntries } from "./list.js";
+export type { EntryPublishReadPort, TrashableEntryRecord } from "./publish-read-port.js";
 
 export type {
   FieldValidationError,
@@ -50,9 +49,8 @@ export {
 } from "./errors.js";
 export { entryWriteErrorStatus } from "./write-error-status.js";
 
-export type { EntryLifecycleOp, EntryLifecycleHandler } from "./lifecycle-dispatch.js";
+export type { EntryLifecycleOp } from "./lifecycle-dispatch.js";
 export {
-  ENTRY_LIFECYCLE_OP_NAMES,
   ENTRY_LIFECYCLE_OPS,
   parseEntryLifecycleOp,
 } from "./lifecycle-dispatch.js";
@@ -77,7 +75,8 @@ export { createEntry, updateEntry, publishEntry, unpublishEntry, importEntry } f
  * concrete adapter implements the port directly, and the in-memory implementation is the reference
  * a consumer tests against before it has one.
  */
-export { InMemoryEntryRepo, toEntryOutbox } from "./repo.memory.js";
+export { InMemoryEntryRepo } from "./repo.memory.js";
+export { toKernelOutbox as toEntryOutbox } from "../core/kernel-outbox.js";
 
 /**
  * The in-memory repository that also models the Trash (a trashed row is hidden from every read and shown by the `findAny*`
@@ -101,8 +100,8 @@ export {
  */
 export {
   buildEntriesRegistrations,
-  entriesDeps,
   entriesDerivedRisk,
+  entriesDeps,
   type EntriesToolDeps,
 } from "./tool-registrations.js";
 

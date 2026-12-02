@@ -22,7 +22,7 @@
  * INTERFACES ONLY. No feature logic lives here.
  */
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
-import type { WidgetRegionBindingRow, WidgetRegionDescriptor, WidgetRegionKey } from "./types.js";
+import type { WidgetRegionBindingRow, WidgetRegionKey } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // Port: the derived region-binding index (rule-of-two: in-memory + SQLite)
@@ -70,16 +70,6 @@ export interface WidgetRegionBindingRepoPort {
     workspaceId: UUID;
     bindings: readonly WidgetRegionBindingRow[];
   }): Promise<void>;
-}
-
-// ---------------------------------------------------------------------------
-// Read-only registry of theme/plugin-declared regions
-// ---------------------------------------------------------------------------
-
-/** Registry of theme/plugin-declared widget regions (mirrors `NavLocationRegistry`). */
-export interface WidgetRegionRegistry {
-  list(required: { workspaceId: UUID }): WidgetRegionDescriptor[];
-  get(required: { workspaceId: UUID; key: WidgetRegionKey }): WidgetRegionDescriptor | null;
 }
 
 // ---------------------------------------------------------------------------

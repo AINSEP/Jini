@@ -5,11 +5,11 @@ exports. Import the capability you need; each entry owns its dependencies and ru
 
 | Import subpath | Runtime | API |
 |---|---|---|
-| `./media-providers` | Node | Image/video/audio gateway, policy, staging and task stores |
+| `./media-providers` | Node | Image/video/audio gateway and durable task stores |
 | `./media-providers/catalog` | Universal | Browser-safe provider/model catalog |
 | `./api-connections/bundled-client-namespace` | Universal | Client-setting prefix reader over bundled plugin manifests; unselected ids are never read |
+| `./api-connections/shared-oauth-disconnect` | Node | Shared connection review/disconnect and `createNodeSharedOAuthDisconnect`, binding host identity/copy with SHA-256 confirmations |
 | `./credentialed-http` | Node | Credential-origin binding, authentication, redacted responses and audit ports |
-| `./saved-requests` | Node | Fixed-target declarative requests, bounded schemas and typed public projections |
 | `./webhooks` | Node | Subscriptions, delivery/retries and signing through host ports |
 | `./webhooks/tools` | Node | Webhook agent tools: catalog, handlers, risk map and views over host repository, origin and confirmation ports |
 
@@ -28,14 +28,13 @@ this workspace hit and fixed with a `main`/`types` pair (see their `CHANGELOG.md
 
 ## `./media-providers`
 
-A gateway for generating images, video, and audio across many vendors behind one call — capability
-registry, multi-vendor REST dispatch, policy and staging ports, and an optional SQLite task store.
+A gateway for generating images, video, and audio across many vendors behind one call — multi-vendor
+REST dispatch and an optional SQLite task store.
 See `src/media-providers/README.md` for the full feature list and the archived provenance ledger
 for provenance.
 
 `better-sqlite3` (a native compiled addon) is an **optional peer dependency**, not a regular one.
-Everything in `./media-providers` works without it — `renderStub`, the dispatch engine, the
-capability registry, the in-memory task store — because the only code that touches it,
+Everything in `./media-providers` works without it — `renderStub`, the dispatch engine and the catalogue — because the only code that touches it,
 `createSqliteMediaTaskStore`, reaches it through a dynamic `await import('better-sqlite3')` inside
 that one function, never a static import. Only a consumer that actually calls
 `createSqliteMediaTaskStore` needs to `npm install better-sqlite3` themselves. This is the same
@@ -97,6 +96,5 @@ Credentialed-request audit ports use `record({ entry })`. The console audit adap
 HTTP transports implement `send({ request }, { redirect? })`; the complete request includes its
 optional body. Webhooks use core `Clock.nowMs()` and `IdGenerator.newId()`.
 Media dispatch and async operations take an optional guarded `httpClient`; raw
-`fetchImpl` injection is unsupported. Catalog lookup uses `findProvider({ id })`,
-and `svgPlaceholder` receives the full required render context. Native Node
+`fetchImpl` injection is unsupported. Catalog lookup uses `findProvider({ id })`. Native Node
 buffer writes retain their positional ABI.

@@ -75,6 +75,196 @@ const onAsideRename = (w: World, run: () => Promise<void> | void) => {
 };
 
 describe('partition pass', () => {
+  it.each(['intent', 'unknown'] as const)('skips tracked maintenance if holders become %s after discovery', async arrival => {
+    const w = world(), self = proc(w, 100);
+    w.tracked.names = [A];
+    w.fs.tree(`${ROOT}/${A}`, { Cookies: 'keep', 'Cache/data': 'keep cache' });
+    let fired = false;
+    w.fs.gate = async (op, target) => {
+      if (fired || op !== 'rename' || !target.endsWith('/target.json') ||
+        ![...w.fs.files.values()].some(data => data.includes(`"target":"${A}"`))) return;
+      fired = true;
+      if (arrival === 'unknown') self.readHoldersStrict = async () => ({ state: 'unknown', reason: 'offline' });
+      else {
+        proc(w, 200);
+        const file = '/profile/partition-interlock/holders/200-c8ab.json';
+        const holder = JSON.parse(await w.fs.readFile({ path: file })) as Record<string, unknown>;
+        w.fs.writeFileSync({ path: file, data: JSON.stringify({ ...holder, intents: [A], held: [] }) });
+      }
+    };
+    const report = await pass(w, self);
+    expect(fired).toBe(true);
+    expect(report.kept).toEqual([{ partition: A, reason: 'tracked' }]);
+    expect(w.maintained).toEqual([]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cookies` })).toBe('keep');
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cache/data` })).toBe('keep cache');
+  });
+
+  it('skips mutation when the separate holder read fails despite readable claims', async () => {
+    const w = world(), self = proc(w, 100);
+    retire(w);
+    self.readHoldersStrict = async () => ({ state: 'unknown', reason: 'offline' });
+    expect(await pass(w, self)).toEqual({ result: 'skipped', reason: 'unknown-claims',
+      removed: [], cacheCleared: [], restored: [], kept: [], skipped: [] });
+    expect(record(w)).toMatchObject([{ state: 'pending', attempts: 0 }]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cookies` })).toBe('jar');
+  });
+
+  it.each(['profile', 'sessionRoot'] as const)('invalidates retirement proof for a different %s', async field => {
+    const w = world(), rec = retire(w);
+    w.store.value = { v: 1, profile: PROFILE, records: [{ ...rec, [field]: '/different' }] };
+    const report = await pass(w, proc(w, 100));
+    expect(report.kept).toEqual([{ partition: A, reason: 'profile-mismatch' }]);
+    expect(report.removed).toEqual([]);
+    expect(record(w)).toMatchObject([{ state: 'invalidated', lastReason: 'profile-mismatch' }]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cookies` })).toBe('jar');
+  });
+
+  it('invalidates an interrupted owner removal without treating it as erase proof', async () => {
+    const w = world();
+    w.fs.tree(`${ROOT}/${A}`, { Cookies: 'keep' });
+    w.ledger.append({ candidate: { basis: 'owner-dialog', profile: PROFILE, sessionRoot: ROOT, partition: A } });
+    const report = await pass(w, proc(w, 100));
+    expect(report.kept).toEqual([{ partition: A, reason: 'owner-interrupted' }]);
+    expect(record(w)).toMatchObject([{ state: 'invalidated', lastReason: 'owner-interrupted' }]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cookies` })).toBe('keep');
+  });
+
+  it('keeps retirement pending when the erased subject cannot be statted', async () => {
+    const w = world();
+    retire(w);
+    w.fs.fault = (op, target) => op === 'lstat' && target === `/sites/${A}` ? 'EACCES' : undefined;
+    const report = await pass(w, proc(w, 100));
+    expect(report.kept).toEqual([{ partition: A, reason: 'absence-uncertain' }]);
+    expect(record(w)).toMatchObject([{ state: 'pending', lastReason: 'absence-uncertain' }]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cookies` })).toBe('jar');
+  });
+
+  it('stops retirement when claims become unknown after publishing the target', async () => {
+    const w = world(), self = proc(w, 100);
+    retire(w);
+    w.fs.gate = async (op, target) => {
+      if (op === 'rename' && target.endsWith('/target.json')) {
+        const pending = [...w.fs.files.values()].some(data => data.includes(`"target":"${A}"`));
+        if (pending) w.tracked.unknown = true;
+      }
+    };
+    const report = await pass(w, self);
+    expect(report.kept).toEqual([{ partition: A, reason: 'unknown-claims' }]);
+    expect(report.removed).toEqual([]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cookies` })).toBe('jar');
+  });
+
+  it('restores after post-rename holder reads become unreadable', async () => {
+    const w = world(), self = proc(w, 100);
+    retire(w);
+    const read = w.fs.readdir.bind(w.fs);
+    onAsideRename(w, () => {
+      w.fs.readdir = async input => {
+        if (input.path.endsWith('/holders')) throw new Error('holder read offline');
+        return read(input);
+      };
+    });
+    // Strict holder reads fail closed, so this is a fresh unknown-claims verdict.
+    const report = await pass(w, self);
+    expect(report.kept).toEqual([{ partition: A, reason: 'unknown-claims' }]);
+    expect(report.restored).toEqual([A]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cookies` })).toBe('jar');
+  });
+
+  it('keeps ambiguous and tracked data untouched while another instance is live', async () => {
+    const w = world(), self = proc(w, 100);
+    proc(w, 200);
+    w.tracked.names = [A];
+    w.fs.tree(`${ROOT}/${A}`, { Cookies: 'tracked', 'Cache/data': 'tracked cache' });
+    w.fs.tree(`${ROOT}/${B}`, { Cookies: 'ambiguous', 'Cache/data': 'ambiguous cache' });
+    const report = await pass(w, self);
+    expect(report.kept).toEqual([{ partition: A, reason: 'tracked' }, { partition: B, reason: 'other-instance' }]);
+    expect(report.cacheCleared).toEqual([]);
+    expect(w.maintained).toEqual([]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cache/data` })).toBe('tracked cache');
+    expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cache/data` })).toBe('ambiguous cache');
+  });
+
+  it('skips busy ambiguous caches and still clears a second cache without deleting sign-ins', async () => {
+    const w = world();
+    w.fs.tree(`${ROOT}/${B}`, { Cookies: 'jar', 'Cache/data': 'busy cache', 'Code Cache/js': 'old code' });
+    w.fs.fault = (op, target) => op === 'rename' && target.includes(`${B}.Cache.`) ? 'EBUSY' : undefined;
+    const report = await pass(w, proc(w, 100));
+    expect(report.skipped).toEqual([{ name: `${B}/Cache`, reason: 'busy' }]);
+    expect(report.cacheCleared).toEqual([B]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cache/data` })).toBe('busy cache');
+    expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cookies` })).toBe('jar');
+    expect(w.fs.dirs.has(`${ROOT}/${B}/Code Cache`)).toBe(false);
+  });
+
+  it('protects ambiguous caches when a claim appears after discovery', async () => {
+    const w = world(), self = proc(w, 100);
+    w.fs.tree(`${ROOT}/${B}`, { Cookies: 'jar', 'Cache/data': 'keep' });
+    w.fs.gate = async (op, target) => {
+      if (op === 'rename' && target.endsWith('/target.json') &&
+        [...w.fs.files.values()].some(data => data.includes(`"target":"${B}"`))) w.tracked.names = [B];
+    };
+    const report = await pass(w, self);
+    expect(report.kept).toEqual([{ partition: B, reason: 'held' }]);
+    expect(report.cacheCleared).toEqual([]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cache/data` })).toBe('keep');
+  });
+
+  it('sweeps only cache asides and exact committed identities and retains failed deletions for retry', async () => {
+    const w = world(), rec = retire(w);
+    const committed = `${A}.a1`, cache = `${B}.Cache.b2`, unrelated = 'unmanaged.Cache.c3';
+    w.ledger.transition({ id: rec.id, from: 'pending', to: 'pending', asideIdentity: committed });
+    w.ledger.transition({ id: rec.id, from: 'pending', to: 'removed', asideIdentity: committed });
+    await w.fs.rm({ path: `${ROOT}/${A}` });
+    w.fs.tree(`${ASIDE}/${committed}`, { Cookies: 'old jar' });
+    w.fs.tree(`${ASIDE}/${cache}`, { x: 'old cache' });
+    w.fs.tree(`${ASIDE}/${unrelated}`, { x: 'unowned' });
+    w.fs.fault = (op, target) => op === 'rm' && target.endsWith(cache) ? 'EPERM' : undefined;
+    const self = proc(w, 100), report = await pass(w, self);
+    expect(report.skipped).toEqual([
+      { name: unrelated, reason: 'unknown-aside' }, { name: cache, reason: 'delete-failed (EPERM)' },
+    ]);
+    expect(await w.fs.readdir({ path: ASIDE })).toEqual([cache, unrelated]);
+    expect(await w.fs.readFile({ path: `${ASIDE}/${cache}/x` })).toBe('old cache');
+    expect(await w.fs.readFile({ path: `${ASIDE}/${unrelated}/x` })).toBe('unowned');
+    w.fs.fault = () => undefined;
+    expect((await pass(w, self)).skipped).toEqual([{ name: unrelated, reason: 'unknown-aside' }]);
+    expect(await w.fs.readdir({ path: ASIDE })).toEqual([unrelated]);
+  });
+
+  it('reports an unreadable aside directory while retaining uncommitted data', async () => {
+    const w = world();
+    w.fs.tree(`${ASIDE}/${A}.abc`, { Cookies: 'keep' });
+    w.fs.failReaddir.add(ASIDE);
+    const report = await pass(w, proc(w, 100));
+    expect(report.skipped).toEqual([{ name: '.removing', reason: 'unreadable' }]);
+    expect(await w.fs.readFile({ path: `${ASIDE}/${A}.abc/Cookies` })).toBe('keep');
+  });
+
+  it.each(['absent', 'unknown', 'unreadable-list'] as const)('handles %s partition roots without mutation', async scenario => {
+    const w = world(), self = proc(w, 100);
+    if (scenario === 'absent') await w.fs.rm({ path: ROOT });
+    else if (scenario === 'unknown') w.fs.realpath = async () => { throw new Error('offline'); };
+    else w.fs.failReaddir.add(ROOT);
+    const report = await pass(w, self);
+    expect(report).toEqual({
+      result: scenario === 'absent' ? 'done' : 'skipped',
+      ...(scenario === 'absent' ? {} : { reason: 'unknown-root' }),
+      removed: [], cacheCleared: [], restored: [], kept: [], skipped: [],
+    });
+    expect(w.maintained).toEqual([]);
+  });
+
+  it('reports a refused writer and does not mutate partitions', async () => {
+    const w = world(), self = proc(w, 100);
+    retire(w);
+    self.withPartitionWriter = async () => ({ state: 'skipped', reason: 'writer-busy' });
+    expect(await pass(w, self)).toEqual({ result: 'skipped', reason: 'writer-busy',
+      removed: [], cacheCleared: [], restored: [], kept: [], skipped: [] });
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cookies` })).toBe('jar');
+  });
+
   it('holds a recovered whole aside separately when a newer partition occupies its name', async () => {
     const w = world(), self = proc(w, 100);
     w.tracked.names = [A];
@@ -333,6 +523,107 @@ describe('owner-confirmed sign-in removal', () => {
   const remove = (w: World, interlock: ReturnType<typeof proc>, c: unknown) => removeAmbiguousPartition({
     partition: `persist:${B}`, interlock, ledger: w.ledger, fs: w.fs, root: { isManaged }, newToken: w.token,
     confirmation: c as typeof confirmation,
+  });
+
+  it('refuses an unmanaged name even with matching owner confirmation', async () => {
+    const w = world(), self = proc(w, 100);
+    w.fs.tree(`${ROOT}/unmanaged`, { Cookies: 'keep' });
+    expect(await removeAmbiguousPartition({ partition: 'persist:unmanaged', interlock: self,
+      ledger: w.ledger, fs: w.fs, root: { isManaged }, newToken: w.token,
+      confirmation: { partition: 'unmanaged', confirmed: true, evidence: 'owner-dialog' },
+    })).toEqual({ state: 'refused', reason: 'not-managed' });
+    expect(await w.fs.readFile({ path: `${ROOT}/unmanaged/Cookies` })).toBe('keep');
+    expect(record(w)).toEqual([]);
+  });
+
+  it.each(['root-absent', 'root-unknown', 'list-unknown', 'missing', 'ledger-unknown', 'sibling'] as const)
+  ('keeps sign-ins safely for %s before recording a removal', async scenario => {
+    const w = world(), self = proc(w, 100);
+    w.fs.tree(`${ROOT}/${B}`, { Cookies: 'keep' });
+    if (scenario === 'root-absent') await w.fs.rm({ path: ROOT });
+    if (scenario === 'root-unknown') w.fs.realpath = async () => { throw new Error('offline'); };
+    if (scenario === 'list-unknown') w.fs.failReaddir.add(ROOT);
+    if (scenario === 'missing') await w.fs.rm({ path: `${ROOT}/${B}` });
+    if (scenario === 'ledger-unknown') w.store.raw = { state: 'unreadable', text: 'broken' };
+    if (scenario === 'sibling') proc(w, 200);
+    const reason = scenario === 'root-absent' || scenario === 'missing' ? 'missing'
+      : scenario === 'sibling' ? 'busy' : 'unknown';
+    expect(await remove(w, self, confirmation)).toEqual({ state: 'kept', reason });
+    if (scenario !== 'root-absent' && scenario !== 'missing')
+      expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cookies` })).toBe('keep');
+    expect(w.store.value).toBeUndefined();
+  });
+
+  it.each(['unknown', 'tracked', 'sibling'] as const)('rechecks %s claims after fencing and before appending', async arrival => {
+    const w = world(), self = proc(w, 100);
+    w.fs.tree(`${ROOT}/${B}`, { Cookies: 'keep' });
+    let fired = false;
+    w.fs.gate = async (op, target) => {
+      if (fired || op !== 'rename' || !target.endsWith('/target.json') ||
+        ![...w.fs.files.values()].some(data => data.includes(`"target":"${B}"`))) return;
+      fired = true;
+      if (arrival === 'unknown') w.tracked.unknown = true;
+      if (arrival === 'tracked') w.tracked.names = [B];
+      if (arrival === 'sibling') proc(w, 200);
+    };
+    expect(await remove(w, self, confirmation))
+      .toEqual({ state: 'kept', reason: arrival === 'unknown' ? 'unknown' : 'protected' });
+    expect(fired).toBe(true);
+    expect(record(w)).toEqual([]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cookies` })).toBe('keep');
+  });
+
+  it.each(['ledger', 'rename', 'commit'] as const)('keeps manual removal safe after %s failure', async failure => {
+    const w = world(), self = proc(w, 100);
+    w.fs.tree(`${ROOT}/${B}`, { Cookies: 'keep' });
+    if (failure === 'ledger') w.store.failWrite = value => JSON.stringify(value).includes('"lastReason":"renaming"');
+    if (failure === 'commit') w.store.failWrite = value => JSON.stringify(value).includes('"state":"removed"');
+    if (failure === 'rename') w.fs.fault = (op, target) => op === 'rename' && target.startsWith(`${ASIDE}/${B}.`) ? 'EBUSY' : undefined;
+    expect(await remove(w, self, confirmation))
+      .toEqual({ state: 'kept', reason: failure === 'ledger' ? 'unknown' : failure === 'rename' ? 'busy' : 'protected' });
+    expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cookies` })).toBe('keep');
+    expect(record(w)).toMatchObject([{ basis: 'owner-dialog', state: 'pending' }]);
+  });
+
+  it('reports writer refusal and writer failure before commit without deleting sign-ins', async () => {
+    const w = world(), self = proc(w, 100);
+    w.fs.tree(`${ROOT}/${B}`, { Cookies: 'keep' });
+    self.withPartitionWriter = async () => ({ state: 'skipped', reason: 'writer-busy' });
+    expect(await remove(w, self, confirmation)).toEqual({ state: 'kept', reason: 'busy' });
+    self.withPartitionWriter = async () => { throw new Error('writer failed'); };
+    expect(await remove(w, self, confirmation)).toEqual({ state: 'kept', reason: 'unknown' });
+    expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cookies` })).toBe('keep');
+    expect(record(w)).toEqual([]);
+  });
+
+  it('deletes a committed aside even when the writer rejects after the commit', async () => {
+    const w = world(), self = proc(w, 100);
+    w.fs.tree(`${ROOT}/${B}`, { Cookies: 'remove' });
+    const writer = self.withPartitionWriter;
+    self.withPartitionWriter = async ({ run }) => {
+      await writer({ run });
+      throw new Error('post-commit release failure');
+    };
+    expect(await remove(w, self, confirmation)).toEqual({ state: 'removed' });
+    expect(w.fs.dirs.has(`${ROOT}/${B}`)).toBe(false);
+    expect(await w.fs.readdir({ path: ASIDE })).toEqual([]);
+    expect(record(w)).toMatchObject([{ state: 'removed', partition: B }]);
+  });
+
+  it('restores sign-ins if a post-rename claim adapter rejects', async () => {
+    const w = world(), self = proc(w, 100);
+    w.fs.tree(`${ROOT}/${B}`, { Cookies: 'keep' });
+    const writer = self.withPartitionWriter;
+    let reads = 0;
+    self.withPartitionWriter = ({ run }) => writer({ run: ctx => run({ ...ctx, readClaims: async () => {
+      if (++reads === 3) throw new Error('claim adapter offline');
+      return ctx.readClaims();
+    } }) });
+    expect(await remove(w, self, confirmation)).toEqual({ state: 'kept', reason: 'protected' });
+    expect(reads).toBe(3);
+    expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cookies` })).toBe('keep');
+    expect(await w.fs.readdir({ path: ASIDE })).toEqual([]);
+    expect(record(w)).toMatchObject([{ state: 'pending', lastReason: 'renaming' }]);
   });
 
   it('a pending automatic retirement cannot be manually removed', async () => {

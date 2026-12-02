@@ -5,8 +5,8 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 
 import { describeEachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
-import { SqlCommentRepo } from "../sql/index.js";
-import type { CommentTables } from "../sql/index.js";
+import { SqlCommentRepo as InspectedSqlCommentRepo } from "../sql/repo.js";
+import type { CommentTables } from "../sql/repo.rows.js";
 import type { CommentRecord } from "../types.js";
 import type { Kysely } from "kysely";
 
@@ -68,7 +68,7 @@ describeEachDialect({
     createTables,
     make: (kernel) => {
       const harness = withInterleavedWrite(kernel);
-      return { ...harness, repo: new SqlCommentRepo({ kernel: harness.racing, tables }) };
+      return { ...harness, repo: new InspectedSqlCommentRepo({ kernel: harness.racing, tables }) };
     },
   },
   body: (make) => {
@@ -107,7 +107,7 @@ describeEachDialect({
     test("countByStatus over zero matching rows is 0: the COUNT aggregate row is always present", async () => {
       const { repo } = make();
       assert.equal(await repo.countByStatus({ workspaceId: WS, status: "approved" }), 0);
-      assert.equal(await repo.countByStatus({ workspaceId: WS, status: "pending", entryId: "no-such-entry" }), 0);
+      assert.equal(await repo.countByStatus({ workspaceId: "other-workspace", status: "pending" }), 0);
     });
   },
 });

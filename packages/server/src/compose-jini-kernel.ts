@@ -39,9 +39,9 @@ import {
   registerPackTools,
   type Bindings,
   type Daemon,
-  type Pack,
   type ToolRegistration,
 } from '@jini-ai/core';
+import type { AnyPack } from '@jini-ai/core/composition';
 import { AgentExecutorToken, EventLogToken, RunLifecycleToken } from '@jini-ai/daemon';
 import {
   mountPackHttp,
@@ -55,7 +55,6 @@ import type { DaemonRouteHost } from '@jini-ai/daemon/http';
 import { createBuiltInFeatures, type BuiltInFeatureOptions } from './builtin-features.js';
 import {
   JINI_PROFILES,
-  type AnyPack,
   type CapabilityId,
   type FeatureBuildContext,
   type FeaturePhase,
@@ -249,12 +248,12 @@ function prepareComposition(
 }
 
 function composeFeatures(
-  { base, adapter, routeHost, resolvedPortRef, env, catalog, activation, composed }: {
+  { base, adapter, routeHost, resolvedPortRef, catalog, activation, composed, env }: {
     base: JiniKernelBase;
     adapter: RouteHostContext;
+    env: Readonly<Record<string, string | undefined>>;
     routeHost: DaemonRouteHost;
     resolvedPortRef: { readonly current: number };
-    env: NodeJS.ProcessEnv;
     catalog: readonly JiniFeature[];
     activation: FeatureActivationPlan;
     composed: ComposedFeature[];
@@ -410,7 +409,7 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
     callerDaemon = createDaemon({ packs: callerPacks, bindings: boundBindings });
 
     const routeHost = presetRouteHost({ context: config.adapter, parserLimitBytes: config.jsonBodyParserLimitBytes ?? PRESET_JSON_PARSER_LIMIT_BYTES });
-    composeFeatures({ base, adapter: config.adapter, routeHost, resolvedPortRef: config.resolvedPortRef, env, catalog, activation, composed });
+    composeFeatures({ base, adapter: config.adapter, routeHost, resolvedPortRef: config.resolvedPortRef, catalog, activation, composed, env });
 
     const featurePacks = composed.map((entry) => entry.pack);
     featureDaemon = createDaemon({ packs: featurePacks, bindings: bindings({}) });
@@ -433,6 +432,14 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
     throw error;
   }
 
+  return composedKernelHandle({ base, activation, composed, featureDaemon, callerPacks, callerDaemon });
+}
+
+/** Bind idempotent teardown after every feature and caller pack has mounted successfully. */
+function composedKernelHandle({ base, activation, composed, featureDaemon, callerPacks, callerDaemon }: {
+  base: JiniKernelBase; activation: FeatureActivationPlan; composed: readonly ComposedFeature[];
+  featureDaemon: Daemon<readonly AnyPack[]>; callerPacks: readonly AnyPack[]; callerDaemon: Daemon<readonly AnyPack[]>;
+}): JiniKernel {
   const disposeFeatures = onceAsync(() => disposePacks({ packs: composed.map((entry) => entry.pack), daemon: featureDaemon }));
   const disposeCallerPacks = onceAsync(() => disposePacks({ packs: callerPacks, daemon: callerDaemon }));
 
@@ -450,6 +457,3 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
     },
   };
 }
-
-/** Re-exported so a caller can name the pack type without reaching into `@jini-ai/core`'s internals. */
-export type { Pack };

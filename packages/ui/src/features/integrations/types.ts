@@ -19,10 +19,7 @@ export type McpInstallPlatform = 'darwin' | 'linux' | 'win32' | (string & {});
 /** How to reach the daemon's MCP endpoint — resolved by the host via
  *  `McpIntegrationsPort.fetchInstallInfo`, not fetched by this feature
  *  directly (no hardcoded transport). */
-export interface McpInstallInfo {
-  command: string;
-  args: string[];
-  env?: Record<string, string>;
+export interface McpInstallInfo extends McpStdioServerConfig {
   daemonUrl: string;
   platform: McpInstallPlatform;
   cliExists: boolean;

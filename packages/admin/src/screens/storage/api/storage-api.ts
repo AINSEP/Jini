@@ -23,8 +23,8 @@ export type RetentionPassResult =
  */
 
 /** The website's three classes; the screen shows `report-only` as "Shown only". */
-export type StorageClassName = "automatic" | "yours" | "report-only";
-export interface StorageAmount { bytes: number | null; knownBytes: number; files: number }
+type StorageClassName = "automatic" | "yours" | "report-only";
+interface StorageAmount { bytes: number | null; knownBytes: number; files: number }
 
 /** What the report route answers: ST-14 categories and the last pass, never raw paths. */
 export interface StorageReport {

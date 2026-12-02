@@ -2,11 +2,12 @@
  * @file Pure value helpers shared by the planner, the verifier and the manual provider: name
  * normalization, presentation-format parsing and a canonical value key for set comparison.
  */
+import { expandIpv6 } from '@jini-ai/core/net';
 import type { DomainRecordRequirement } from '@jini-ai/core/provider-registry';
 import type { CaaTag, CaaValue, DnsRecord, DnsRecordType, DnsRecordValue, MxValue } from './contract.js';
 
 /** Used when an MX requirement names no priority; 10 is the conventional single-MX value. */
-export const DEFAULT_MX_PRIORITY = 10;
+const DEFAULT_MX_PRIORITY = 10;
 
 /** Types whose values are host names and therefore compare case- and trailing-dot-insensitively. */
 const HOST_VALUE_TYPES: ReadonlySet<DnsRecordType> = new Set<DnsRecordType>(['CNAME', 'ALIAS', 'NS']);
@@ -19,36 +20,6 @@ export function normalizeDnsName(required: { readonly name: string }, _optional 
 /** True when the value is an MX value (narrows `required.value`). */
 export function isMxValue(required: { readonly value: DnsRecordValue }, _optional = {}): required is { readonly value: MxValue } {
   return typeof required.value === 'object' && 'exchange' in required.value;
-}
-
-const IPV6_GROUP = /^[0-9a-f]{1,4}$/;
-const IPV4_TAIL = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-
-/** A trailing dotted IPv4 (`::ffff:192.0.2.1`) as its two hex groups; undefined when out of range. */
-function expandIpv4Tail(text: string): string | undefined {
-  const match = IPV4_TAIL.exec(text);
-  if (!match) return text;
-  const octets = match.slice(2).map(Number);
-  if (octets.some(octet => octet > 255)) return undefined;
-  const [a, b, c, d] = octets as [number, number, number, number];
-  return `${match[1] as string}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
-}
-
-function parseGroups(text: string): number[] | undefined {
-  const groups = text === '' ? [] : text.split(':');
-  return groups.every(group => IPV6_GROUP.test(group)) ? groups.map(group => parseInt(group, 16)) : undefined;
-}
-
-/** The eight 16-bit groups of an IPv6 address; undefined when the text is not one. */
-function ipv6Groups(text: string): number[] | undefined {
-  const halves = text.split('::');
-  if (halves.length > 2) return undefined;
-  const head = parseGroups(halves[0] as string);
-  const tail = halves.length === 2 ? parseGroups(halves[1] as string) : [];
-  if (head === undefined || tail === undefined) return undefined;
-  const missing = 8 - head.length - tail.length;
-  if (halves.length === 1 ? missing !== 0 : missing < 1) return undefined;
-  return [...head, ...Array.from({ length: missing }, () => 0), ...tail];
 }
 
 /** Each run of zero groups as [start, length], in order. */
@@ -74,9 +45,11 @@ function longestZeroRun(groups: readonly number[]): [number, number] {
  * @complexity O(1) — an address has eight groups.
  */
 export function canonicalIpv6(required: { readonly address: string }, _optional = {}): string | undefined {
-  const expanded = expandIpv4Tail(required.address.trim().toLowerCase());
-  const groups = expanded === undefined ? undefined : ipv6Groups(expanded);
-  if (groups === undefined) return undefined;
+  const address = required.address.trim();
+  // DNS literals reject zone identifiers; Core also serves endpoint inputs that allow them.
+  if (address.includes('%')) return undefined;
+  const groups = expandIpv6({ address });
+  if (groups === null) return undefined;
   const [start, length] = longestZeroRun(groups);
   const hex = groups.map(group => group.toString(16));
   if (length === 0) return hex.join(':');

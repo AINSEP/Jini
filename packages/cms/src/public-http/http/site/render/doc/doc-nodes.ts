@@ -4,7 +4,8 @@ import type { JsonValue, JsonObject } from "@jini-ai/core/primitives";
 import type { DocNodeRenderDeps, DocNodeHandlerRequired, DocNodeHandler, DocRenderOptions } from "./doc-render-contract.js";
 import { toSlug } from "../../../../../html/site/slug.js";
 import { dedupeHeadingIds, alignStyleAttr, headingAnchorId, tableSpanAttrs, tableCellAlignAttr } from "../../../../../html/text-layout.js";
-import { isObject, str } from "../value-readers.js";
+import { isObject } from "../../../../../core/value-readers.js";
+import { str } from "../../../../../core/value-readers.js";
 import { escapeHtml } from "@jini-ai/core/text";
 import { toAllowedHref } from "../../../../../navigation/href.js";
 import { renderMarks } from "../../../../../html/document-marks.js";
@@ -91,12 +92,6 @@ function renderChildNodes({ content, deps }: { content: JsonValue[] | undefined;
   return renderNodes({ nodes: content, inlineResolved: deps.inlineResolved, mediaTransformVersions: deps.mediaTransformVersions, mediaAssetMetadata: deps.mediaAssetMetadata, depth: deps.depth + 1, renderWidget: deps.renderWidget, host: deps.host });
 }
 
-function renderDocDocNode({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  // Dedupe at the doc boundary — see `dedupeHeadingIds` for why this is a pass over the finished
-  // string rather than state threaded through the recursion.
-  return dedupeHeadingIds({ html: renderChildNodes({ content, deps }) });
-}
-
 function renderDocParagraph({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
   return `<p${alignStyleAttr({ node })}>${renderChildNodes({ content, deps })}</p>`;
 }
@@ -112,33 +107,8 @@ function renderDocHeading({ node, content, deps }: DocNodeHandlerRequired, _opti
   return `<h${h}${idAttr}${alignStyleAttr({ node })}>${renderChildNodes({ content, deps })}</h${h}>`;
 }
 
-/**
- * Post-title-in-document feature (2026-08-11) — a dedicated first `doc` node an author can
- * center/style per post (the host editor's post-title extension). Renders empty in every
- * GENERIC doc walk: `entryContent`, `renderSlot("title")`, and `buildTemplateRenderData`'s
- * `post.content` already each print `post.title`/`ctx.post.title` (kept in sync with this
- * node — see `withTitleNode`/`titleNodeText`, the host editor's post rules) as
- * their OWN separate heading; letting this node ALSO emit its text here would duplicate the
- * title on every one of those render paths. `renderWidgetPostContent` is the one caller that
- * needs this node directly (for its alignment) and reads it via its own `extractTitleNode`,
- * bypassing this generic walk entirely for that one field.
- */
-function renderDocTitle(): string {
-  return "";
-}
-
 function renderDocText({ node }: DocNodeHandlerRequired, _optional = {}): string {
   return renderMarks({ text: typeof node.text === "string" ? node.text : "", marks: Array.isArray(node.marks) ? node.marks : undefined, toAllowedHref });
-}
-
-function renderDocBulletList({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<ul>${renderChildNodes({ content, deps })}</ul>`;
-}
-function renderDocOrderedList({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<ol>${renderChildNodes({ content, deps })}</ol>`;
-}
-function renderDocListItem({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<li>${renderChildNodes({ content, deps })}</li>`;
 }
 
 // Task list (`@tiptap/extension-list`'s `./task-list`/`./task-item` subpaths, 2026-08-11) — DOM
@@ -152,9 +122,6 @@ function renderDocListItem({ content, deps }: DocNodeHandlerRequired, _optional 
 // do nothing, which is worse than a checkbox that's honestly inert. The editor's default
 // `nested: false` (confirmed against the installed dist) means `content` here is a single
 // paragraph, not a nested list — sub-tasks are out of scope until that option is turned on.
-function renderDocTaskList({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<ul data-type="taskList">${renderChildNodes({ content, deps })}</ul>`;
-}
 function renderDocTaskItem({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
   const attrs = isObject(node.attrs) ? node.attrs : {};
   const checked = attrs.checked === true;
@@ -170,12 +137,6 @@ function renderDocTaskItem({ node, content, deps }: DocNodeHandlerRequired, _opt
 // oversight: widening this to resizable columns would need `colwidth` threaded through both the
 // editor config and this renderer's own `<colgroup>` emission, and nothing in this task asked
 // for resizable tables specifically.
-function renderDocTable({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<table>${renderChildNodes({ content, deps })}</table>`;
-}
-function renderDocTableRow({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<tr>${renderChildNodes({ content, deps })}</tr>`;
-}
 function renderDocTableCell({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
   const attrs = isObject(node.attrs) ? node.attrs : {};
   return `<td${tableSpanAttrs({ attrs })}${tableCellAlignAttr({ node })}>${renderChildNodes({ content, deps })}</td>`;
@@ -183,10 +144,6 @@ function renderDocTableCell({ node, content, deps }: DocNodeHandlerRequired, _op
 function renderDocTableHeader({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
   const attrs = isObject(node.attrs) ? node.attrs : {};
   return `<th${tableSpanAttrs({ attrs })}${tableCellAlignAttr({ node })}>${renderChildNodes({ content, deps })}</th>`;
-}
-
-function renderDocBlockquote({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<blockquote>${renderChildNodes({ content, deps })}</blockquote>`;
 }
 
 function renderDocCodeBlock({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
@@ -199,21 +156,6 @@ function renderDocCodeBlock({ node, content, deps }: DocNodeHandlerRequired, _op
   const language = safeLanguageClass({ value: attrs.language });
   const classAttr = language ? ` class="language-${escapeHtml({ text: language })}"` : "";
   return `<pre><code${classAttr}>${renderChildNodes({ content, deps })}</code></pre>`;
-}
-
-function renderDocHorizontalRule(): string {
-  return "<hr/>";
-}
-
-// Leaf/atom node, `@tiptap/extension-hard-break` (Shift-Enter / Mod-Enter) — bundled by
-// StarterKit v3.27, no toolbar button needed to reach it. Its own `renderHTML` emits a bare
-// `["br", ...attrs]` with no content hole (verified against the installed dist), same
-// childless-leaf shape `horizontalRule` above already renders self-closed. Before this case
-// existed, an unrecognized `hardBreak` fell through to `default`'s `renderNodes(content, ...)`
-// — since a leaf node's `content` is always `undefined`, that resolved to `""`: the line break
-// silently vanished on the public site with no error and no visible difference in the editor.
-function renderDocHardBreak(): string {
-  return "<br/>";
 }
 
 function renderDocMention({ node, deps }: DocNodeHandlerRequired, _optional = {}): string {
@@ -264,7 +206,7 @@ function renderDocMention({ node, deps }: DocNodeHandlerRequired, _optional = {}
  * `malformed` syntax, which still empties the whole map (see `html-attributes.ts`'s own header).
  * `htmlAttributes`' own `class` token, if present, is appended after `cssClass` rather than emitted
  * as a second `class` attribute — the same fold {@link renderImageTag}/{@link renderVideoTag} apply
- * via {@link foldHtmlAttributesClass}, just built from `cssClass` directly here since a widget node
+ * via {@link mergeMediaClassAttr}, just built from `cssClass` directly here since a widget node
  * has no separate marker-class source to layer under it.
  *
  * @complexity O(n) in `attrs.htmlAttributes`'s length (one allowlist parse), O(k) in its resulting
@@ -296,7 +238,7 @@ function renderDocWidgetEmbed({ node, deps }: DocNodeHandlerRequired, _optional 
 /**
  * Builds the widget wrapper's `class` attribute from the fixed `widget-embed` base plus the node's
  * own `cssClass` and, appended last, any `class` token inside its parsed `htmlAttributes` — the
- * SAME ordering {@link foldHtmlAttributesClass} applies for media (base/asset value first,
+ * SAME ordering {@link mergeMediaClassAttr} applies for media (base/asset value first,
  * `htmlAttributes`' own `class` layered on top last). Always non-empty (the `widget-embed` base is
  * unconditional), unlike {@link mergeMediaClassAttr}, which returns `""` when there is nothing at
  * all to add.
@@ -338,24 +280,27 @@ function resolveDocNodeHandler(node: JsonObject): DocNodeHandler | undefined {
  * by {@link renderDocNode} inside this module; no dispatch behavior changes.
  */
 export const DOC_NODE_HANDLERS: Record<string, DocNodeHandler> = {
-  doc: renderDocDocNode,
+  // Dedupe only at the document boundary, after rendering its children.
+  doc: ({ content, deps }) => dedupeHeadingIds({ html: renderChildNodes({ content, deps }) }),
   paragraph: renderDocParagraph,
   heading: renderDocHeading,
-  title: renderDocTitle,
+  // The post header renders the authored title separately; suppress its children here.
+  title: () => "",
   text: renderDocText,
-  bulletList: renderDocBulletList,
-  orderedList: renderDocOrderedList,
-  listItem: renderDocListItem,
-  taskList: renderDocTaskList,
+  bulletList: ({ content, deps }) => `<ul>${renderChildNodes({ content, deps })}</ul>`,
+  orderedList: ({ content, deps }) => `<ol>${renderChildNodes({ content, deps })}</ol>`,
+  listItem: ({ content, deps }) => `<li>${renderChildNodes({ content, deps })}</li>`,
+  taskList: ({ content, deps }) => `<ul data-type="taskList">${renderChildNodes({ content, deps })}</ul>`,
   taskItem: renderDocTaskItem,
-  table: renderDocTable,
-  tableRow: renderDocTableRow,
+  table: ({ content, deps }) => `<table>${renderChildNodes({ content, deps })}</table>`,
+  tableRow: ({ content, deps }) => `<tr>${renderChildNodes({ content, deps })}</tr>`,
   tableCell: renderDocTableCell,
   tableHeader: renderDocTableHeader,
-  blockquote: renderDocBlockquote,
+  blockquote: ({ content, deps }) => `<blockquote>${renderChildNodes({ content, deps })}</blockquote>`,
   codeBlock: renderDocCodeBlock,
-  horizontalRule: renderDocHorizontalRule,
-  hardBreak: renderDocHardBreak,
+  horizontalRule: () => "<hr/>",
+  // StarterKit emits a childless hard break for Shift-Enter; preserve it in public HTML.
+  hardBreak: () => "<br/>",
   image: renderDocImage,
   media: renderDocMedia,
   youtube: renderDocYoutube,

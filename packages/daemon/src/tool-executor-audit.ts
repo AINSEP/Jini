@@ -83,10 +83,3 @@ export function createExecutionOpenAudit({ audits, appendEvent }: { audits: Map<
   }
   return openAudit;
 }
-
-export function createExecutionGetAuditRecord({ audits }: { audits: Map<string, ToolExecutionAuditRecord & { events: ToolExecutionAuditEvent[] }> }) {
-  function getAuditRecord({ executionId }: { readonly executionId: string }): ToolExecutionAuditRecord | null {
-    return audits.get(executionId) ?? null;
-  }
-  return getAuditRecord;
-}

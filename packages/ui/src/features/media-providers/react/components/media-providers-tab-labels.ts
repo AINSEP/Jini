@@ -1,13 +1,8 @@
-import { MEDIA_PROVIDER_BASE_URL_PLACEHOLDER } from '../../catalog.js';
-import type { I18nContextValue } from '../../../i18n/index.js';
 import type { MediaProvidersTabLabels } from './MediaProvidersTab.js';
+import type { I18nContextValue } from '../../../i18n/index.js';
 
-/** Every `MediaProvidersTabLabels` field, resolved to the string actually rendered. */
-export type ResolvedMediaProvidersTabLabels = Required<MediaProvidersTabLabels>;
-
-/** English defaults, keyed exactly like `MediaProvidersTabLabels`; each is passed through `t`
- *  only when the host did not supply that label (the dictionaries are keyed by this English text). */
-const DEFAULT_LABELS: ResolvedMediaProvidersTabLabels = {
+/** English defaults, keyed like MediaProvidersTabLabels; only absent host labels pass through t. */
+const DEFAULT_LABELS = {
   title: 'Media providers',
   description: 'Credentials this host uses to generate images and video.',
   reloadLabel: 'Reload',
@@ -19,7 +14,7 @@ const DEFAULT_LABELS: ResolvedMediaProvidersTabLabels = {
   showKeyLabel: 'Show',
   hideKeyLabel: 'Hide',
   baseUrlLabel: 'Base URL',
-  baseUrlPlaceholder: MEDIA_PROVIDER_BASE_URL_PLACEHOLDER,
+  baseUrlPlaceholder: 'https://api.example.com',
   baseUrlDefaultHintTemplate: 'Uses {url} by default.',
   baseUrlInvalidLabel: 'Enter an absolute http:// or https:// URL that is not a private or internal address.',
   modelLabel: 'Model',
@@ -33,35 +28,12 @@ const DEFAULT_LABELS: ResolvedMediaProvidersTabLabels = {
   saveErrorLabel: 'Could not save media providers.',
 };
 
-/** Host-supplied label where given, else the translated English default. */
+export type ResolvedMediaProvidersTabLabels = { [Key in keyof typeof DEFAULT_LABELS]: string };
+
+/** Host-supplied label where given, else the translated English default, in declaration order. */
 export function resolveMediaProvidersTabLabels(
   { t }: { t: I18nContextValue['t'] },
   { labels }: { labels?: MediaProvidersTabLabels | undefined } = {},
 ): ResolvedMediaProvidersTabLabels {
-  const pick = (key: keyof ResolvedMediaProvidersTabLabels): string => labels?.[key] ?? t(DEFAULT_LABELS[key]);
-  return {
-    title: pick('title'),
-    description: pick('description'),
-    reloadLabel: pick('reloadLabel'),
-    reloadingLabel: pick('reloadingLabel'),
-    unreachableLabel: pick('unreachableLabel'),
-    emptyStateLabel: pick('emptyStateLabel'),
-    apiKeyLabel: pick('apiKeyLabel'),
-    apiKeyPlaceholder: pick('apiKeyPlaceholder'),
-    showKeyLabel: pick('showKeyLabel'),
-    hideKeyLabel: pick('hideKeyLabel'),
-    baseUrlLabel: pick('baseUrlLabel'),
-    baseUrlPlaceholder: pick('baseUrlPlaceholder'),
-    baseUrlDefaultHintTemplate: pick('baseUrlDefaultHintTemplate'),
-    baseUrlInvalidLabel: pick('baseUrlInvalidLabel'),
-    modelLabel: pick('modelLabel'),
-    modelPlaceholder: pick('modelPlaceholder'),
-    savedWithMaskTemplate: pick('savedWithMaskTemplate'),
-    unsavedLabel: pick('unsavedLabel'),
-    clearLabel: pick('clearLabel'),
-    saveChangesLabel: pick('saveChangesLabel'),
-    savingLabel: pick('savingLabel'),
-    savedNoticeLabel: pick('savedNoticeLabel'),
-    saveErrorLabel: pick('saveErrorLabel'),
-  };
+  return Object.fromEntries(Object.entries(DEFAULT_LABELS).map(([key, value]) => [key, labels?.[key as keyof MediaProvidersTabLabels] ?? t(value)])) as ResolvedMediaProvidersTabLabels;
 }

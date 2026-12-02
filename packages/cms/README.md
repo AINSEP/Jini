@@ -8,29 +8,35 @@ contracts and has no user-management dependency. Generic tool wiring is exported
 See [API integration](API-INTEGRATION.md) for current signatures and migration examples, and
 [integration-report.md](integration-report.md) for pending protected work and deferred verification.
 
+## Media publishing
+
+`@jini-ai/cms/media/site/publish-content` exports
+`createBoundMediaPublishContributor(required, options = {})` and `MediaPublishBindings`.
+The host supplies `createRepoPublishHandler`, `createBlobWriteBindings`, `createHash`,
+`sha256: { isValidSha256Hex, bytesMatchSha256 }` and its `uploadCaps`. The returned contributor
+builds handlers from each operation's media repositories, blob store and content-type store.
+It preserves an absent media slice and never mutates the operation's port bag.
+`bindMediaPublishContributor` remains available for hosts using the existing factory wrapper.
+The existing Node subpath export and runtime metadata cover both factories.
+
 ## Forms transport refusals
 
-`@jini-ai/cms/forms/express` exports `sendFormTransportFailure({ req, res, failure, deps }, options)`.
-Use it from a host parser's refusal path, then stop middleware dispatch. Classify known decoding
-failures as `malformed`, and body/file/parameter limits as `too-large`; unexpected exceptions retain
-the host's error handling. `deps` needs only the existing result codec and target-refusal policy.
-Native HTML submissions get the shared safe 303 result redirect; API callers get 400/413 JSON with
-`FORMS_TRANSPORT_MALFORMED` / `FORMS_TRANSPORT_TOO_LARGE`. Responses use `Cache-Control: no-store`.
-The entry point never reads the body, submits, or flashes partial answers.
+The host owns parser refusal responses. `@jini-ai/cms/forms/express` provides the bounded
+submission handler after the host's parsers have decoded the request.
 
 `@jini-ai/cms/forms/result-query` round-trips these two result kinds. The HTML result renderer
 accepts `feedback.transportFailure({ html, formHtml, failure })`, returning plain text that Jini
 escapes. Hosts select the matched form's language before the document language and obtain copy
 from `formTransportFailureCopy({ locale })`, exported through the existing
 `@jini-ai/cms/public-http/http/site/form-validation-i18n` entry. Without the callback, the renderer
-uses actionable English copy. API copy can be supplied as `options.copy` using the same localized
-copy object. Failed decoding cannot safely recover answers or files; the copy does not promise it.
+uses actionable English copy. Hosts can supply custom transport messages through that callback
+or API `options.copy`. Failed decoding cannot safely recover answers or files; the copy does not promise it.
 
 ## Forms email sender
 
 `@jini-ai/cms/forms/email-sender`: `createFormsEmailSender({ deps })`, `FormsEmailSenderDeps`, `FormEmailAction`, `FormEmailActionInput`.
-Install the optional peer `@jini-ai/platform@^0.6.15` when using this sender; that release includes
-`@jini-ai/platform/mail/senders`. The `@jini-ai/cms/forms` entry loads without platform installed.
+The sender describes and configures bindings through injected ports; hosts own delivery.
+The `@jini-ai/cms/forms` entry loads without platform installed.
 Tokens use stable field ids, never labels; built-in collisions use `field.<id>`.
 Built-ins: `site_name`, canonical `site_url`, and ISO `submitted_at`; templates/hosts own formatting.
 Files, hidden fields, IPs, credentials, undeclared keys, defaults and owner recipients are excluded.
@@ -41,6 +47,8 @@ Configuration writes only through the injected guarded settings writer; no deliv
 
 | subpath | runtime | contents |
 |---|---|---|
+| `./publish/content/tool-bindings` | universal | `bindPublishContentTools`: lazy tool contributors with a host gateway and the HTTP importer's content-port projection. |
+| `./site-inspection/tool-bindings` | universal | `bindSiteInspectionTools`: host inspection projections and optional guarded live-client bindings; live origin lookup stays request-time. |
 | `.` / `./core` | universal | Content contracts and types, ports, pure domain services, kernel registries. No Express, no `node:*`, no DOM. |
 | `./media` | node | Media services, transform ports and preview policies; versioned media repository and source-conditional rendition guard. |
 | `./media/cover-image` | universal | Read-only cover selection and iterative body projection with injected media metadata. |
@@ -124,7 +132,7 @@ coordination.
 **Landed** (directories under `src/`, each with its own subpath export):
 `core`, `content-types`, `entries`, `media`, `navigation`, `presentation`, `settings`,
 `taxonomy`, `workspace`, and `trash`. `settings` is now a compatibility shim, with implementation
-in `@jini-ai/core/settings`. `./core/tools` re-exports the shared core permission helpers; `./media/import` exports bounded image fetching with injected policies and ports.
+in `@jini-ai/core/settings`. permission helpers come from `@jini-ai/core/tool-permissions`; `./media/import` exports bounded image fetching with injected policies and ports.
 
 `./navigation` stays universal: submitted menu HTML requires an injected `normalizeMenuHtml`
 dependency (`normalizeHtml` for `mergeMenuHtml`). Item-only writes and retained markup need no
@@ -307,7 +315,7 @@ trigger answers 202, refuses a second trigger with 409 `{ error, run }` and vali
 Settings (`src/admin-http/routes/settings/{get-raw,get-effective,list-definitions,set,clear,reset,register-definitions}.ts`,
 `shared.ts`, `protected-namespaces.ts`): each body runs through `runSettingsRoute` in the order readiness
 (`settingsReady`), principal, protected-namespace write fence, body; each route's domain-error ladder is a
-`SettingsErrorRung` table and unmapped errors are rethrown to the host 500. The host injects a
+Core `SettingsErrorMapping` table and unmapped errors are rethrown to the host 500. The host injects a
 `settingsService` factory, `writeServiceDeps`, `resolveReadTarget` + `crossPrincipalReadPermission` and a
 `writeFence` (protected/code-owned namespaces with their copy); `touchesProtectedNamespaces` resolves names,
 renames, aliases and resets.
@@ -585,7 +593,7 @@ library's error classes. Each route owns its status table over those kinds (dele
 404; list maps `ToolInputError` to 400 `VALIDATION_ERROR`); an unclassified error is rethrown for the host's 500. Disable
 also takes `versionConflictMessage`, the host's reload copy: a `conflict` (lost compare-and-set) answers 409
 `VERSION_CONFLICT` with that copy, never the library's message.
-`memberRepo` is Pick'd to `list`/`findById` and read structurally (`AdminMemberSource`). Authorization is `member.manage`
+`memberRepo` is Pick'd to `list`/`findById` and read structurally (`AdminMemberResponse`). Authorization is `member.manage`
 on the `member` entity (by-id routes pass `{ entityId }`).
 `./admin-http/routes/members/request-magic-link` (w3 C2d) is an operator-triggered sign-in link resend. The host injects
 `magicLinkPerEmailLimiter` (its shared per-email limiter, keyed on the trimmed lower-cased email and consulted only after
@@ -597,7 +605,7 @@ classifier (which also names `sign-in-unavailable` and `sender-not-configured`, 
 and guards in `./admin-http/routes/trash/shared` and the screen row DTO in `./admin-http/http/trash`. The host binds the
 product policy as required deps: `authorizeEntry` (the Trash entry gate, answering `{ permission, allowed, reason }`),
 `mayActOn`/`filterVisible` (per-kind permission and visibility), `moveToTrash` (the generic single-item move, answering
-`TrashMoveOutcome`), `userRepo.list` (the "Deleted by" usernames) and `loadPostDisplayKinds` (post/page subtype by id). The
+Core’s `MoveToTrashOutcome`), `userRepo.list` (the "Deleted by" usernames) and `loadPostDisplayKinds` (post/page subtype by id). The
 specs own the HTTP contract: query clamping, selection validation after the entry gate, 403/404/409 bodies, per-item outcomes.
 
 `./admin-http/routes/skills/{files,install,set-enabled,uninstall,guidance}`: server-neutral specs gated by
@@ -680,4 +688,4 @@ ships no product-branded name. The host also injects `names` (`MemberAuthNames`:
 `formRangeReadoutJs({ names })`/`formRangeReadoutScript({ names })` the range-slider value readout. Wiring: the host injects `names`
 (`FormPresentationNames`: `formClass`, `errorClass`, `fieldClass`, `fieldHelpClass`, `fieldCheckboxClass`, `fieldErrorClass`, `formAttr`, `errorAttr`, `rangeValueClass`, `rangeMarkerAttr`,
 `dangerFallbackProp`, `successFallbackProp`), the class/attribute/custom-property names its themes already select; the engine ships no
-product-branded name and interpolates each verbatim. `FORM_SUCCESS_CLASS` and `FORM_SLUG_ATTR` are the generic names.
+product-branded name and interpolates each verbatim. `FORM_SUCCESS_CLASS` is the generic success class; form hooks use `data-form-slug`.

@@ -1,17 +1,8 @@
 import { buildFeed, FEED_PATH, renderRssXml } from "../../../seo/feed.js";
-import type { SeoSitemapDeps } from "../../../seo/sitemap.js";
-import { textDocument, withServingOrigin, type PublicSeoRawRoute } from "./seo-route-shared.js";
+import { textDocument, withServingOrigin, type PublicSeoRawRoute, type SeoDocumentRouteDeps } from "./seo-route-shared.js";
 
 /** What the host injects. The channel title is the host's site title (its own settings and fallbacks). */
-export interface FeedRouteDeps {
-  readonly workspaceId: string;
-  /** Resolves once the SEO ports are ready to read. */
-  readonly seoReady: Promise<void>;
-  /** The `Cache-Control` value of a successful answer. */
-  readonly cacheControl: string;
-  readonly seoDeps: SeoSitemapDeps;
-  readonly resolveSiteTitle: (required: { workspaceId: string }) => Promise<string>;
-}
+export type FeedRouteDeps = SeoDocumentRouteDeps;
 
 /**
  * `GET /feed.xml` — the public RSS 2.0 feed; public and unauthenticated, links on the serving origin.

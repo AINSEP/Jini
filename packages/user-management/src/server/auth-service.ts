@@ -1,12 +1,11 @@
-import { inIdentityTransaction } from "./identity-transaction.js";
 import { defaultUserManagementMessages, type UserManagementMessages } from "./messages.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import { inIdentityTransaction } from "./identity-transaction.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
-import type { SessionTokenPort, UsernameChangePort } from "../core/runtime-ports.js";
-
-import type { Clock, IdGenerator, ISODateTime, UUID } from "@jini-ai/core/primitives";
+import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 import { resolveEffectivePermissions } from "./authorize.js";
-import type { IdentityRepos, PasswordHasherPort } from "../core/ports.js";
-import { AuthInvalidCredentialsError, IdentityValidationError, type PrincipalRecord, type SessionRecord, type UserRecord } from "../core/types.js";
+import type { IdentityRepos, PrincipalRecord, SessionRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
+import { AuthInvalidCredentialsError, IdentityValidationError } from "../core/errors.js";
 import { normalizeUsername } from "./username.js";
 
 /**
@@ -35,16 +34,6 @@ import { normalizeUsername } from "./username.js";
 /** /behavior.spec §4: absolute session lifetime, fixed at creation; defaults to 30 days and is host-configurable. See docs/decisions/DR-001-identity-and-session-boundary.md. */
 const DEFAULT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-export interface AuthServiceDeps {
-  mfaStore?: import("./mfa/ports.js").MfaStore;
-  repos: IdentityRepos;
-  hasher: PasswordHasherPort;
-  clock: Clock;
-  idGen: IdGenerator;
-  tokens: SessionTokenPort;
-  /** Additive: legacy email updates need no rename lifecycle; renames require it. */
-  usernameChanges?: UsernameChangePort | undefined;
-}
 
 function isoPlusMs(nowIso: ISODateTime, ms: number): ISODateTime {
   return new Date(new Date(nowIso).getTime() + ms).toISOString();
@@ -223,13 +212,7 @@ export async function getEffectivePermissions(required: {
   input: { workspaceId: UUID; principalId: UUID };
 }): Promise<string[]> {
   const rows = await resolveEffectivePermissions({
-    deps: {
-      principals: required.deps.principals,
-      principalRoles: required.deps.principalRoles,
-      rolePolicies: required.deps.rolePolicies,
-      principalPolicies: required.deps.principalPolicies,
-      policyPermissions: required.deps.policyPermissions,
-    },
+    deps: required.deps,
     principalId: required.input.principalId,
     workspaceId: required.input.workspaceId,
   });

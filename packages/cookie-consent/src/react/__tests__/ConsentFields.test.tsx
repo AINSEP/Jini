@@ -1,9 +1,10 @@
+import type { ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { lightColors } from './palette.fixture.js';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { ConsentBannerFields, ConsentLookFields, ConsentPreviewFrame, ConsentRulesFields, type ConsentSettingsView } from '../index.js';
+import { ConsentBannerFields, ConsentLookFields, ConsentPreviewFrame, ConsentRulesFields } from '../index.js';
 import { pixelInputValue, withAppearanceToken } from '../settings-panel.hooks.js';
 
 const initial: ConsentSettingsView = { enabled: true, regionMode: 'opt-in', policyVersion: '1', privacyPolicyUrl: '/privacy', title: 'Cookies', message: 'Choose cookies.', acceptLabel: 'Accept all', rejectLabel: 'Reject non-essential', preferencesLabel: 'Preferences' };
@@ -222,7 +223,7 @@ describe('ConsentPreviewFrame', () => {
   });
 
   it('shows the host status instead of a frame while there is no HTML', () => {
-    render(<ConsentPreviewFrame html={null} status="Loading preview…" initialWidth="phone" />);
+    render(<ConsentPreviewFrame html={null} status="Loading preview…" />);
     expect(screen.queryByTitle('Banner preview')).toBeNull();
     expect(screen.getByText('Loading preview…')).toBeInTheDocument();
   });

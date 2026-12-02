@@ -1,7 +1,6 @@
-import { type UUID, type Clock as ClockPort, nowIso as clockNowIso } from "@jini-ai/core/primitives";
-import { type PostRepoPort, type PostRecord, PostNotFoundError, ROOT_SLUG, PostConflictError, PostVersionConflictError, SYSTEM_ACTOR_ID } from "@jini-ai/cms/posts/post";
-import type { OutboxPort } from "@jini-ai/core/contracts/events";
-import type { RemovePostFn } from "./post-trash.js";
+import { type UUID, nowIso as clockNowIso } from "@jini-ai/core/primitives";
+import { type PostRecord, PostNotFoundError, ROOT_SLUG, PostConflictError, PostVersionConflictError, SYSTEM_ACTOR_ID } from "@jini-ai/cms/posts/post";
+import type { DeletePostDeps } from "./post-trash.js";
 import { versionConflictMessage, appendPostRevision, emitPublicTransitionEvent } from "@jini-ai/cms/posts/post-write-effects";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 import { releaseTrashedSlug } from "@jini-ai/cms/posts/post-slugs";
@@ -27,20 +26,10 @@ export interface RetirePostForReplacementInput {
   delegatedById?: UUID | null;
 }
 
-export interface RetirePostForReplacementDeps {
-  repo: PostRepoPort;
-  clock: ClockPort;
-  outbox: OutboxPort;
-  /** See {@link RemovePostFn}. Same trash primitive `deletePost` is handed. */
-  remove: RemovePostFn;
-}
-
 export interface RetirePostForReplacementRequired {
-  deps: RetirePostForReplacementDeps;
+  deps: DeletePostDeps;
   input: RetirePostForReplacementInput;
 }
-
-export interface RetirePostForReplacementOptional {}
 
 /**
  * Frees `id`'s current slug and moves the row to the Trash under a renamed slug
@@ -53,7 +42,7 @@ export interface RetirePostForReplacementOptional {}
  * wrong here (kind guard, header-nav id references, restore semantics).
  *
  * Two writes, one transaction: the row is saved under its new slug first (an `"update"` revision),
- * then handed to {@link RetirePostForReplacementDeps.remove} exactly as {@link deletePost} does (a
+ * then handed to {@link DeletePostDeps.remove} exactly as {@link deletePost} does (a
  * `"delete"` revision). If the holder is ALREADY trashed, it is only moved aside through
  * {@link releaseTrashedSlug} (`<slug>-trashed`, the same move any authoring write makes) — there is
  * nothing left to remove, and a second `"delete"` revision for a row that never left the Trash would
@@ -74,7 +63,7 @@ export interface RetirePostForReplacementOptional {}
  */
 export async function retirePostForReplacement(
   required: RetirePostForReplacementRequired,
-  _optional: RetirePostForReplacementOptional = {}
+  _optional: {} = {}
 ): Promise<{ post: PostRecord; revisionId: string | null; previousRevisionId: string | null }> {
   const { deps, input } = required;
   const existing = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
@@ -120,7 +109,7 @@ export async function retirePostForReplacement(
 }
 
 function persistRetirement(
-  { deps, input, existing, renamed, now }: { deps: RetirePostForReplacementDeps; input: RetirePostForReplacementInput; existing: PostRecord; renamed: PostRecord; now: string },
+  { deps, input, existing, renamed, now }: { deps: DeletePostDeps; input: RetirePostForReplacementInput; existing: PostRecord; renamed: PostRecord; now: string },
   _optional: Record<string, never> = {}
 ) {
   return deps.repo.transaction({ fn: async () => {
@@ -156,7 +145,7 @@ function persistRetirement(
 }
 
 async function throwRetireVersionConflict(
-  { deps, input }: { deps: RetirePostForReplacementDeps; input: RetirePostForReplacementInput },
+  { deps, input }: { deps: DeletePostDeps; input: RetirePostForReplacementInput },
   _optional: Record<string, never> = {}
 ): Promise<never> {
   const current = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });

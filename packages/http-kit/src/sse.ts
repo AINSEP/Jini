@@ -25,11 +25,11 @@ import { DEFAULT_MAX_QUEUED_SSE_EVENTS, type SseEvent } from '@jini-ai/core/cont
 import { createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
 
 /** Default wire format: `id: <cursor>\nevent: <kind>\ndata: <json>\n\n`, matching the SSE spec's field syntax. */
-function defaultFormatEvent<E extends SseEvent>(event: E): string {
+function defaultFormatEvent<E extends SseEvent>({ event }: { event: E }, _optional: Record<string, never> = {}): string {
   return `id: ${event.opaqueCursor}\nevent: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
-export interface CreateSseChannelOptions<E extends SseEvent> {
+interface CreateSseChannelOptions<E extends SseEvent> {
   /** Queued-event ceiling before the connection is dropped. Defaults to {@link DEFAULT_MAX_QUEUED_SSE_EVENTS}. */
   readonly maxQueuedEvents?: number;
   /** When true for a given event, the channel ends the stream immediately after writing it (matches `runs.ts`'s `'end'`-kind auto-close). Omit for a channel that only ends on client disconnect/overflow/explicit `end()`. */
@@ -40,7 +40,7 @@ export interface CreateSseChannelOptions<E extends SseEvent> {
   readonly onWriteError?: ({ error }: { error: unknown }) => void;
 }
 
-export interface SseChannel<E extends SseEvent> {
+interface SseChannel<E extends SseEvent> {
   /**
    * Queues `event` for delivery. A no-op once ending is requested or the channel is closed. Before
    * {@link SseChannel.open} is called, events accumulate in the same bounded
@@ -120,15 +120,15 @@ export interface SseChannel<E extends SseEvent> {
 export function createSseChannel<E extends SseEvent>({ res }: { readonly res: ServerResponse }, options: CreateSseChannelOptions<E> = {}
 ): SseChannel<E> {
   const maxQueuedEvents = options.maxQueuedEvents ?? DEFAULT_MAX_QUEUED_SSE_EVENTS;
-  const formatEvent = options.formatEvent ?? (({ event }: { event: E }) => defaultFormatEvent(event));
+  const formatEvent = options.formatEvent ?? (({ event }: { event: E }) => defaultFormatEvent({ event }));
 
   const state: SseChannelState<E> = {
     queue: [], flowing: false, writable: true, closed: false, ending: false, closeCallbacks: [],
   };
-  const { markClosed, finish, end } = createSseLifecycle(res, state);
+  const { markClosed, finish, end } = createSseLifecycle({ res, state });
   const isTerminalEvent = (event: E): boolean | undefined => options.isEndEvent?.({ event });
-  const pump = createSsePump(res, state, { formatEvent, options, finish, end, isTerminalEvent });
-  const { enqueue, open } = createSseProducer(res, state, { maxQueuedEvents, finish, pump });
+  const pump = createSsePump({ res, state, formatEvent, options, finish, end, isTerminalEvent });
+  const { enqueue, open } = createSseProducer({ res, state, maxQueuedEvents, finish, pump });
 
   res.on('drain', () => {
     state.writable = true;
@@ -167,7 +167,7 @@ interface SseChannelState<E> {
   closeCallbacks: Array<() => void>;
 }
 
-function createSseLifecycle<E>(res: ServerResponse, state: SseChannelState<E>) {
+function createSseLifecycle<E>({ res, state }: { res: ServerResponse; state: SseChannelState<E> }, _optional: Record<string, never> = {}) {
   const markClosed = (): void => {
     if (state.closed) return;
     state.closed = true;
@@ -194,18 +194,19 @@ function createSseLifecycle<E>(res: ServerResponse, state: SseChannelState<E>) {
   return { markClosed, finish, end };
 }
 
-function createSsePump<E extends SseEvent>(res: ServerResponse, state: SseChannelState<E>,
-  { formatEvent, options, finish, end, isTerminalEvent }: {
+function createSsePump<E extends SseEvent>(
+  { res, state, formatEvent, options, finish, end, isTerminalEvent }: {
+    res: ServerResponse; state: SseChannelState<E>;
     formatEvent: NonNullable<CreateSseChannelOptions<E>['formatEvent']>;
     options: CreateSseChannelOptions<E>;
     finish: () => void;
     end: () => void;
     isTerminalEvent: (event: E) => boolean | undefined;
-  }) {
+  }, _optional: Record<string, never> = {}) {
   const pump = (): void => {
     if (!state.flowing || state.closed) return;
     while (state.writable && state.queue.length > 0) {
-      if (!writeNextSseEvent(res, state, { formatEvent, options, finish, isTerminalEvent })) return;
+      if (!writeNextSseEvent({ res, state, formatEvent, options, finish, isTerminalEvent })) return;
     }
     if (state.ending) end();
   };
@@ -213,13 +214,14 @@ function createSsePump<E extends SseEvent>(res: ServerResponse, state: SseChanne
   return pump;
 }
 
-function writeNextSseEvent<E extends SseEvent>(res: ServerResponse, state: SseChannelState<E>,
-  { formatEvent, options, finish, isTerminalEvent }: {
+function writeNextSseEvent<E extends SseEvent>(
+  { res, state, formatEvent, options, finish, isTerminalEvent }: {
+    res: ServerResponse; state: SseChannelState<E>;
     formatEvent: NonNullable<CreateSseChannelOptions<E>['formatEvent']>;
     options: CreateSseChannelOptions<E>;
     finish: () => void;
     isTerminalEvent: (event: E) => boolean | undefined;
-  }): boolean {
+  }, _optional: Record<string, never> = {}): boolean {
   const event = state.queue.shift()!;
   let wroteOk: boolean;
   try {
@@ -239,8 +241,9 @@ function writeNextSseEvent<E extends SseEvent>(res: ServerResponse, state: SseCh
   return true;
 }
 
-function createSseProducer<E>(res: ServerResponse, state: SseChannelState<E>,
-  { maxQueuedEvents, finish, pump }: { maxQueuedEvents: number; finish: () => void; pump: () => void }) {
+function createSseProducer<E>(
+  { res, state, maxQueuedEvents, finish, pump }: { res: ServerResponse; state: SseChannelState<E>; maxQueuedEvents: number; finish: () => void; pump: () => void },
+  _optional: Record<string, never> = {}) {
   const enqueue = ({ event }: { readonly event: E }): void => {
     if (state.closed || state.ending) return;
     if (state.queue.length >= maxQueuedEvents) {
@@ -270,7 +273,7 @@ function createSseProducer<E>(res: ServerResponse, state: SseChannelState<E>,
 export function requestedAfterCursor(req: {
   get(name: string): string | undefined;
   query: Record<string, unknown>;
-}): string | null {
+}, _optional: Record<string, never> = {}): string | null {
   const header = req.get('last-event-id');
   if (header && header.length > 0) return header;
   const query = req.query.afterCursor;

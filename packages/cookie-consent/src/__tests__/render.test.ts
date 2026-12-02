@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { CONFIG_ID } from '../contract.js';
-import { BASE_CSS, DEFAULT_COPY, renderBanner, resolveCopy, safeHref } from '../render/index.js';
+import { BASE_CSS, renderBanner } from '../render/index.js';
+import { DEFAULT_COPY, resolveCopy, safeHref } from '../render/banner.js';
 
 const client = { contract: 1 as const, policy: '2026-10-26', regionMode: 'auto' as const };
 const config = (over: object = {}) => ({ mode: 'jini' as const, client, copy: {}, ...over });

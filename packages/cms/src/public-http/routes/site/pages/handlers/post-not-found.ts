@@ -14,15 +14,13 @@ export async function postNotFoundPage<TTheme extends { manifest: { tier: string
   // `finishStaticTierDocument` pipeline every other static-tier surface uses, so a widget or
   // collection marker on the 404 page (or a partial it references) resolves too, not only its menu
   // markers (the one thing the old direct `renderStaticPage` call already substituted).
+  let html = fallbackHtml;
   if (theme && theme.manifest.tier === 'static' && theme.pages['404'] !== undefined) {
     const staticHtml = await finishStaticTierDocument({ theme, pageId: '404', html: theme.pages['404'], currentPath, staticMenus });
-    if (staticHtml) {
-      void recordNotFound();
-      return { kind: 'page', status: 404, html: staticHtml };
-    }
+    if (staticHtml) html = staticHtml;
   }
   void recordNotFound();
-  return { kind: 'page', status: 404, html: fallbackHtml };
+  return { kind: 'page', status: 404, html };
 }
 
 /** `GET /:slug`'s catch: a see-more miss falls through to the 404, a missing post renders the

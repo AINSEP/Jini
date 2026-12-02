@@ -1,3 +1,7 @@
+import { readOptionalBoolean, readOptionalString } from './optional-fields.js';
+import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
+import { parseIdParam } from './resource-request.js';
+import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module media
  *
@@ -41,9 +45,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import { createApiError } from '@jini-ai/protocol';
-import { defineJsonRoute, validationError, err, ok, type ReportRouteInternalError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
+import { withHostReporter, defineJsonRoute, validationError, err, ok, type ReportRouteInternalError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 type MediaSurface = 'image' | 'video' | 'audio';
 type AudioKind = 'music' | 'speech' | 'sfx';
@@ -177,22 +181,6 @@ function reportInternalError(
   return deps.reportInternalError<Omit<MediaInternalErrorContext, 'correlationId'>>({ report: { source, taskId, ownerRef, error }, logSource: source, message: MEDIA_FAILURE_MESSAGES[source] });
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function requireNonEmptyString(body: Record<string, unknown>, key: string): string | undefined {
-  const value = body[key];
-  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
-}
-
-function parseOptionalString(body: Record<string, unknown>, key: string): Result<string | undefined> {
-  const value = body[key];
-  if (value === undefined) return ok({ value: undefined });
-  if (typeof value !== 'string') return err({ error: validationError({ message: `${key} must be a string when provided` }) });
-  return ok({ value });
-}
-
 function parseOptionalNumber(body: Record<string, unknown>, key: string): Result<number | undefined> {
   const value = body[key];
   if (value === undefined) return ok({ value: undefined });
@@ -200,18 +188,12 @@ function parseOptionalNumber(body: Record<string, unknown>, key: string): Result
   return ok({ value });
 }
 
-function parseOptionalBoolean(body: Record<string, unknown>, key: string): Result<boolean | undefined> {
-  const value = body[key];
-  if (value === undefined) return ok({ value: undefined });
-  if (typeof value !== 'boolean') return err({ error: validationError({ message: `${key} must be a boolean when provided` }) });
-  return ok({ value });
-}
-
 function parseImageReference(value: unknown, field: string): Result<MediaImageReference> {
-  if (!isRecord(value) || typeof value.dataUrl !== 'string' || value.dataUrl.trim().length === 0) {
+  const imageRecord = { value };
+  if (!isNonArrayRecord(imageRecord) || typeof imageRecord.value.dataUrl !== 'string' || imageRecord.value.dataUrl.trim().length === 0) {
     return err({ error: validationError({ message: `${field} must be an object with a non-empty dataUrl string` }) });
   }
-  return ok({ value: { dataUrl: value.dataUrl } });
+  return ok({ value: { dataUrl: imageRecord.value.dataUrl } });
 }
 
 function parseOptionalImageRef(body: Record<string, unknown>): Result<MediaImageReference | undefined> {
@@ -253,15 +235,15 @@ type MediaGenerationOptions = Omit<MediaGenerationRequest, 'surface' | 'model'>;
 const OPTIONAL_FIELD_PARSERS: ReadonlyArray<readonly [keyof MediaGenerationOptions, (body: Record<string, unknown>) => Result<unknown>]> = [
   ['audioKind', (body) => parseOptionalMember(body, 'audioKind', AUDIO_KINDS)],
   ['speechFormat', (body) => parseOptionalMember(body, 'speechFormat', SPEECH_FORMATS)],
-  ['prompt', (body) => parseOptionalString(body, 'prompt')],
-  ['aspect', (body) => parseOptionalString(body, 'aspect')],
-  ['voice', (body) => parseOptionalString(body, 'voice')],
-  ['language', (body) => parseOptionalString(body, 'language')],
-  ['wireModel', (body) => parseOptionalString(body, 'wireModel')],
+  ['prompt', (body) => readOptionalString({ body, key: 'prompt' })],
+  ['aspect', (body) => readOptionalString({ body, key: 'aspect' })],
+  ['voice', (body) => readOptionalString({ body, key: 'voice' })],
+  ['language', (body) => readOptionalString({ body, key: 'language' })],
+  ['wireModel', (body) => readOptionalString({ body, key: 'wireModel' })],
   ['length', (body) => parseOptionalNumber(body, 'length')],
   ['duration', (body) => parseOptionalNumber(body, 'duration')],
   ['promptInfluence', (body) => parseOptionalNumber(body, 'promptInfluence')],
-  ['loop', (body) => parseOptionalBoolean(body, 'loop')],
+  ['loop', (body) => readOptionalBoolean({ body, key: 'loop' })],
   ['imageRef', parseOptionalImageRef],
   ['imageRefs', parseOptionalImageRefs],
 ];
@@ -282,26 +264,22 @@ function requiredStringError(key: string): Result<never> {
 }
 
 function parseMediaGenerate(input: RouteInputContext): Result<MediaGenerateRequest> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const body = input.body;
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const body = bodyRecord.value;
 
-  const ownerRef = requireNonEmptyString(body, 'ownerRef');
-  if (ownerRef === undefined) return requiredStringError('ownerRef');
+  const ownerRef = nonEmptyString({ value: body.ownerRef });
+  if (ownerRef === null) return requiredStringError('ownerRef');
   const surface = body.surface;
   if (typeof surface !== 'string' || !SURFACES.has(surface as MediaSurface)) {
     return err({ error: validationError({ message: 'surface must be one of: image, video, audio' }) });
   }
-  const model = requireNonEmptyString(body, 'model');
-  if (model === undefined) return requiredStringError('model');
+  const model = nonEmptyString({ value: body.model });
+  if (model === null) return requiredStringError('model');
 
   const options = parseOptionalFields(body);
   if (!options.ok) return options;
   return ok({ value: { ownerRef, request: { surface: surface as MediaSurface, model, ...options.value } } });
-}
-
-function parseTaskId(input: RouteInputContext): Result<string> {
-  const id = input.params.id;
-  return typeof id === 'string' && id.length > 0 ? ok({ value: id }) : err({ error: validationError({ message: 'id must be a non-empty path parameter' }) });
 }
 
 interface MediaTaskListQuery {
@@ -424,7 +402,7 @@ export interface MediaTaskResponse {
 }
 
 export const mediaTaskGetRoute = defineJsonRoute<string, MediaTaskResponse, MediaHttpDeps>({
-  method: 'get', path: '/api/media/tasks/:id', parse: parseTaskId, handle: async ({ input: id, deps }) => {
+  method: 'get', path: '/api/media/tasks/:id', parse: parseIdParam, handle: async ({ input: id, deps }) => {
     try {
       const task = await deps.taskStore.get({ id });
       return task === null ? err({ error: createApiError({ code: 'NOT_FOUND', message: 'media task not found' }) }) : ok({ value: { task } });
@@ -439,7 +417,7 @@ export interface MediaTaskDeleteResponse {
 }
 
 export const mediaTaskDeleteRoute = defineJsonRoute<string, MediaTaskDeleteResponse, MediaHttpDeps>({
-  method: 'delete', path: '/api/media/tasks/:id', parse: parseTaskId, handle: async ({ input: id, deps }) => {
+  method: 'delete', path: '/api/media/tasks/:id', parse: parseIdParam, handle: async ({ input: id, deps }) => {
     let ownerRef: string | null = null;
     try {
       const existing = await deps.taskStore.get({ id });

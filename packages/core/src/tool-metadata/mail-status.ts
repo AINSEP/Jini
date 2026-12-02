@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** mail-status registration declarations; shared placement rationale lives in the host aggregator. */
 export const toolMetadata = {
   "system_get_mail_status": {
     search: {

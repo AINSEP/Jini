@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { NextFunction, Request, Response } from "express";
+import { createSpaRedirectGuard } from "../spa/index.js";
+import { toNetlifyRedirects, toVercelRedirects } from "../host-config/index.js";
+import { createRedirectMiddleware, RedirectMiddlewareContextError } from "../express/index.js";
 import {
   createVerifiedOrigin,
   InMemoryOriginSettingRepo,
@@ -9,9 +12,10 @@ import {
 import { createRedirectResolver } from "../resolver.js";
 import { redirectMatcher } from "../matcher.js";
 import { InMemoryRedirectRepo } from "../repo.memory.js";
-import { createSpaRedirectGuard } from "../spa/index.js";
-import { toNetlifyRedirects, toVercelRedirects } from "../host-config/index.js";
-import { createRedirectMiddleware, RedirectMiddlewareContextError } from "../express/index.js";
+import { createRouting } from "../../routing/index.js";
+import { registerRedirectsPhaseHandlers } from "../site/phase-handler.js";
+import { tryRedirectPhase } from "../../public-http/routes/site/pages/redirect-phase.js";
+import type { RedirectResolver } from "../ports.js";
 import type { RedirectTargetOracle } from "../target-gate.js";
 import type { RedirectRecord } from "../types.js";
 
@@ -67,50 +71,30 @@ for (const entry of cases) {
     const { oracle, candidates } = origin("allowlist" in entry ? entry.allowlist : []);
     const resolver = createRedirectResolver({ repo: new InMemoryRedirectRepo({ seed: [dynamicRule] }, {}), matcher: redirectMatcher, originRegistry: oracle, reservedSegments }, {});
     const resolution = await resolver.resolve(request, {});
+    const resolverCandidateCount = candidates.length;
     assert.equal(resolution.matched, entry.allowed, "resolver verdict");
     if (resolution.matched) assert.equal(resolution.location, entry.location);
 
-    const navigations: string[] = [];
-    const guard = createSpaRedirectGuard({ rules: [dynamicRule], oracle, reservedSegments, navigate: ({ location }) => { navigations.push(location); } }, {});
-    const guarded = await guard({ request }, {});
-    assert.equal(guarded.navigated, entry.allowed, "SPA verdict");
-    assert.deepEqual(navigations, entry.allowed ? [entry.location] : [], "SPA effect only after approval");
-    assert.equal(guarded.refused.length, entry.allowed ? 0 : 1, "SPA reports its refusal");
-
     const sent: Array<{ status: number; location: string }> = [];
-    let nextCalls = 0;
     const errors: unknown[] = [];
-    const response = { locals: { redirectContext: { workspaceId } }, redirect: (status: number, location: string) => { sent.push({ status, location }); } };
-    const middleware = createRedirectMiddleware({ resolver }, { phase: "post_content" });
-    const http = await middleware({ path: request.path } as Request, response as unknown as Response,
-      ((error?: unknown) => { nextCalls++; if (error !== undefined) errors.push(error); }) as NextFunction);
+    const routing = httpRouting({ resolver, errors });
+    const http = await tryRedirectPhase({ phase: "post_content", path: request.path, workspaceId,
+      res: { redirect: (status, location) => { sent.push({ status, location }); } }, routing });
+    const httpCandidateCount = candidates.length;
     assert.deepEqual(errors, []);
     assert.deepEqual(sent, entry.allowed ? [{ status: 308, location: entry.location }] : [], "HTTP effect only after approval");
-    assert.equal(nextCalls, entry.allowed ? 0 : 1);
-    assert.ok("refused" in http);
-    if ("refused" in http) assert.equal(http.refused.length, entry.allowed ? 0 : 1, "HTTP reports its refusal");
+    assert.equal(http, entry.allowed, "sender reports whether it emitted a response");
+    const checked = await resolver.resolveWithRefusals(request, {});
+    assert.equal(checked.refused.length, entry.allowed ? 0 : 1, "registered resolver reports its refusal");
+    await assertSpaBoundary({ entry, dynamicRule, request, oracle });
+    await assertExpressBoundary({ entry, request, resolver });
+    await assertStaticBoundaries({ entry, dynamicRule, oracle });
 
-    // Static exporters check the SAME finished Location as a literal rule. They cannot ship the
-    // dynamic template itself: its other inputs cannot be rechecked by a static host file.
-    const literal = rule({ matchType: "exact", fromPattern: "/old", toTarget: entry.location });
-    const netlify = await toNetlifyRedirects({ rules: [literal], oracle, reservedSegments }, {});
-    const vercel = await toVercelRedirects({ rules: [literal], oracle, reservedSegments }, {});
-    assert.equal(netlify.emitted.length > 0, entry.allowed, "Netlify literal verdict");
-    assert.equal(vercel.emitted.redirects.length, entry.allowed ? 1 : 0, "Vercel literal verdict");
-    assert.equal(netlify.refused.length, entry.allowed ? 0 : 1);
-    assert.equal(vercel.refused.length, entry.allowed ? 0 : 1);
-    if (entry.allowed) {
-      assert.equal(netlify.emitted, `/old ${entry.location} 308!\n`);
-      assert.deepEqual(vercel.emitted.redirects, [{ source: "/old", destination: entry.location, statusCode: 308 }]);
-    }
-    for (const exporter of [toNetlifyRedirects, toVercelRedirects]) {
-      const dynamic = await exporter({ rules: [dynamicRule], oracle, reservedSegments }, {});
-      assert.equal(dynamic.refused.length, 1, "unbounded template is explicitly refused");
-    }
     if (entry.name !== "Express referrer alias") {
       const expectedCandidate = /^(?:\/\/|[a-z][a-z0-9+.-]*:)/i.test(entry.location)
         ? entry.location : `https://trusted.example${entry.location}`;
-      assert.ok(candidates.length >= 3, "every runtime boundary reached the real oracle");
+      assert.ok(resolverCandidateCount > 0, "resolver reached the real oracle");
+      assert.ok(httpCandidateCount > resolverCandidateCount, "HTTP boundary reached the real oracle");
       assert.ok(candidates.every(candidate => candidate === expectedCandidate), "oracle sees interpolated Location, never the template");
     } else assert.deepEqual(candidates, [], "no candidate can describe Express's Referer substitution");
   });
@@ -145,6 +129,37 @@ test("required reserved segments are host policy on resolver, SPA and exporter, 
   }
 });
 
+test("registered redirect lookup failures are reported without emitting a Location", async () => {
+  const failure = new Error("repo unavailable");
+  const resolver = { resolve: async () => { throw failure; } };
+  const errors: unknown[] = [];
+  const sent: unknown[] = [];
+  const routing = httpRouting({ resolver, errors });
+  assert.equal(await tryRedirectPhase({ phase: "post_content", path: "/old", workspaceId,
+    res: { redirect: (...args) => { sent.push(args); } }, routing }), false);
+  assert.deepEqual(errors, [failure]);
+  assert.deepEqual(sent, []);
+});
+
+test("the route sender propagates a failing phase runner without emitting a Location", async () => {
+  const failure = new Error("phase runner unavailable");
+  const sent: unknown[] = [];
+  const routing = { runPreContentPhase: async () => { throw failure; }, runPostContentPhase: async () => { throw failure; } };
+  await assert.rejects(tryRedirectPhase({ phase: "pre_content", path: "/old", workspaceId,
+    res: { redirect: (...args) => { sent.push(args); } }, routing }), error => error === failure);
+  assert.deepEqual(sent, []);
+});
+
+/** Use the same registration and error policy as the host composition roots. */
+function httpRouting({ resolver, errors }: { resolver: RedirectResolver; errors: unknown[] }) {
+  const routing = createRouting({ ports: {
+    isLive: () => true,
+    reportPhaseError: ({ error }) => { errors.push(error); },
+  } });
+  registerRedirectsPhaseHandlers({ resolver, registerResolvePhase: routing.registerResolvePhase });
+  return routing;
+}
+
 test("Express forwards resolver failure and missing host context without emitting a Location", async () => {
   const failure = new Error("repo unavailable");
   const resolver = { resolve: async () => { throw failure; }, resolveWithRefusals: async () => { throw failure; } };
@@ -159,3 +174,58 @@ test("Express forwards resolver failure and missing host context without emittin
   assert.ok("error" in missing && missing.error instanceof RedirectMiddlewareContextError);
   assert.deepEqual(sent, []);
 });
+
+/** Matrix expectations share one real oracle, including dynamic interpolation refusals. */
+async function assertSpaBoundary({ entry, dynamicRule, request, oracle }: {
+  entry: (typeof cases)[number]; dynamicRule: RedirectRecord;
+  request: { workspaceId: string; path: string; phase: "post_content" }; oracle: RedirectTargetOracle;
+}, _optional = {}) {
+  const navigations: string[] = [];
+  const guard = createSpaRedirectGuard({ rules: [dynamicRule], oracle, reservedSegments,
+    navigate: ({ location }) => { navigations.push(location); } }, {});
+  const guarded = await guard({ request }, {});
+  assert.equal(guarded.navigated, entry.allowed, "SPA verdict");
+  assert.deepEqual(navigations, entry.allowed ? [entry.location] : [], "SPA effect only after approval");
+  assert.equal(guarded.refused.length, entry.allowed ? 0 : 1, "SPA reports its refusal");
+}
+
+async function assertExpressBoundary({ entry, request, resolver }: {
+  entry: (typeof cases)[number]; request: { path: string };
+  resolver: Parameters<typeof createRedirectMiddleware>[0]["resolver"];
+}, _optional = {}) {
+  const sent: Array<{ status: number; location: string }> = [];
+  let nextCalls = 0;
+  const errors: unknown[] = [];
+  const response = { locals: { redirectContext: { workspaceId } },
+    redirect: (status: number, location: string) => { sent.push({ status, location }); } };
+  const middleware = createRedirectMiddleware({ resolver }, { phase: "post_content" });
+  const http = await middleware({ path: request.path } as Request, response as unknown as Response,
+    ((error?: unknown) => { nextCalls++; if (error !== undefined) errors.push(error); }) as NextFunction);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(sent, entry.allowed ? [{ status: 308, location: entry.location }] : [], "Express effect only after approval");
+  assert.equal(nextCalls, entry.allowed ? 0 : 1);
+  assert.ok("refused" in http);
+  if ("refused" in http) assert.equal(http.refused.length, entry.allowed ? 0 : 1, "Express reports its refusal");
+}
+
+async function assertStaticBoundaries({ entry, dynamicRule, oracle }: {
+  entry: (typeof cases)[number]; dynamicRule: RedirectRecord; oracle: RedirectTargetOracle;
+}, _optional = {}) {
+  // Static exporters check the SAME finished Location as a literal rule. They cannot ship the
+  // dynamic template itself: its other inputs cannot be rechecked by a static host file.
+  const literal = rule({ matchType: "exact", fromPattern: "/old", toTarget: entry.location });
+  const netlify = await toNetlifyRedirects({ rules: [literal], oracle, reservedSegments }, {});
+  const vercel = await toVercelRedirects({ rules: [literal], oracle, reservedSegments }, {});
+  assert.equal(netlify.emitted.length > 0, entry.allowed, "Netlify literal verdict");
+  assert.equal(vercel.emitted.redirects.length, entry.allowed ? 1 : 0, "Vercel literal verdict");
+  assert.equal(netlify.refused.length, entry.allowed ? 0 : 1);
+  assert.equal(vercel.refused.length, entry.allowed ? 0 : 1);
+  if (entry.allowed) {
+    assert.equal(netlify.emitted, `/old ${entry.location} 308!\n`);
+    assert.deepEqual(vercel.emitted.redirects, [{ source: "/old", destination: entry.location, statusCode: 308 }]);
+  }
+  for (const exporter of [toNetlifyRedirects, toVercelRedirects]) {
+    const dynamic = await exporter({ rules: [dynamicRule], oracle, reservedSegments }, {});
+    assert.equal(dynamic.refused.length, 1, "unbounded template is explicitly refused");
+  }
+}

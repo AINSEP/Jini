@@ -1,16 +1,9 @@
+import type { MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
+import { resolveActiveTabId } from "@jini-ai/core/text";
 import { navigate } from "../../../shell/lib/router.js";
 
-export type MediaTabId = "all" | "images" | "videos" | "external-providers" | "trash";
-
-/** The subset of {@link MediaTabId} that reaches the media-grid rendering path
- *  (`filterMediaByTab`, `MediaGridOrEmpty`, `MediaLibraryPanel` in `Media.tsx`) — everything except
- *  "external-providers", which renders a provider-credentials panel with no grid, no filter, and no
- *  concept of "empty" in the grid's sense. `Media.tsx`'s own early return on
- *  `activeTab === "external-providers"` is what narrows `MediaTabId` down to this type for the rest
- *  of that component's body; this alias exists so every function further down the grid-rendering
- *  path can declare that narrower contract directly instead of re-widening to the full tab set and
- *  needing a redundant `"external-providers"` branch nothing would ever reach. */
-export type MediaContentTabId = Exclude<MediaTabId, "external-providers">;
+export type MediaContentTabId = MediaGridTab;
+export type MediaTabId = MediaContentTabId | "external-providers";
 
 /** "External Providers" (2026-09-10, owner call — supersedes the same-day first pass that briefly
  *  put this tab on `features/providers/Providers.tsx` as "Media"): credentials for outside media
@@ -27,7 +20,7 @@ export const MEDIA_TABS: readonly { id: MediaTabId; label: string }[] = [
   { id: "trash", label: "Trash" },
 ];
 
-const MEDIA_TAB_IDS = MEDIA_TABS.map((tab) => tab.id) as readonly string[];
+const MEDIA_TAB_IDS = MEDIA_TABS.map((tab) => tab.id);
 
 export interface MediaTabsController {
   activeTab: MediaTabId;
@@ -41,7 +34,7 @@ export interface MediaTabsController {
  *  string id through the same guard instead of a cast; behavior unchanged.
  *  @complexity O(1) — fixed-size id list, not caller-controlled. */
 export function resolveActiveTab({ tabId }: { tabId: string | null | undefined }, _optional: Record<string, never> = {}): MediaTabId {
-  return tabId && MEDIA_TAB_IDS.includes(tabId) ? (tabId as MediaTabId) : "all";
+  return resolveActiveTabId({ tabId, validIds: MEDIA_TAB_IDS, defaultId: "all" });
 }
 
 /**
@@ -66,7 +59,12 @@ export function resolveActiveTab({ tabId }: { tabId: string | null | undefined }
 export function useMediaTabs(tabId?: string | null): MediaTabsController {
   const activeTab = resolveActiveTab({ tabId });
   function setActiveTab(tab: MediaTabId) {
-    navigate({ routePath: `/media?tab=${tab}` }, { replace: true });
+    navigate({ routePath: mediaItemPath({ activeTab: tab, id: null }) }, { replace: true });
   }
   return { activeTab, setActiveTab };
+}
+
+/** `/media?tab=<tab>[&id=<id>]` — `tab` is always written, the same shape `useMediaTabs` writes. */
+export function mediaItemPath({ activeTab, id }: { activeTab: MediaTabId; id: string | null }, _optional: Record<string, never> = {}): string {
+  return id ? `/media?tab=${activeTab}&id=${encodeURIComponent(id)}` : `/media?tab=${activeTab}`;
 }

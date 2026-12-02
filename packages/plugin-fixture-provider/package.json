@@ -25,9 +25,12 @@
     "NOTICE"
   ],
   "scripts": {
-    "build": "node --import tsx ../provider-plugins/scripts/build.ts fixture-provider .",
-    "prepack": "node --import tsx ../provider-plugins/scripts/build.ts fixture-provider .",
+    "build": "node --import tsx ../provider-plugins/scripts/build.ts fixture-provider . .",
+    "prepack": "node --import tsx ../provider-plugins/scripts/build.ts fixture-provider . .",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^"
   },
   "devDependencies": {
     "@jini-ai/cookie-consent": "workspace:^",

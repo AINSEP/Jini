@@ -1,4 +1,4 @@
-import { defaultAdminTheme } from '../../theme/default.js';
+import { defaultAdminTheme } from '../../core/theme/default.js';
 
 /** Canvas requires resolved colors rather than var() strings. Its injected canvas owns the DOM. */
 export function resolveAnnotationTheme({ canvas }: { readonly canvas?: HTMLCanvasElement },

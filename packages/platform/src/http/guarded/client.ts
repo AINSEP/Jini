@@ -11,8 +11,6 @@ import type { HttpClientPort } from "@jini-ai/core/primitives";
 import type { EgressPolicy, PinnedHttpTransport, DnsResolver, GuardedHttpRequired, PinnedPeer } from "@jini-ai/core/contracts/runtime";
 import type { HttpRequest, HttpResponse, RequestRedirect } from "@jini-ai/core/primitives";
 
-/** Uses the canonical net address validator; labels preserve the guarded refusal contract. */
-export const classifyAddress = classifyIpAddress;
 const CROSS_ORIGIN_HEADERS: ReadonlySet<string> = new Set(["accept", "accept-language", "user-agent"]);
 
 // HTTP header names are case-insensitive; preserve the caller's explicit User-Agent in any casing.
@@ -62,7 +60,7 @@ function assertNoPrivateAddress({ url, addresses, policy }: { url: URL; addresse
   const hostname = url.hostname;
   const allowLoopback = isLoopbackHostname({ hostname }) && (policy.loopbackOriginAllowlist?.includes(url.origin) ?? false);
   for (const address of addresses) {
-    const addressClass = classifyAddress({ ip: address });
+    const addressClass = classifyIpAddress({ ip: address });
     if (allowLoopback && addressClass === "loopback") continue;
     if (addressClass !== "public") {
       throw new EgressRefusedError({ message: `egress to '${hostname}' (${address}) rejected: resolved address is ${addressClass}` }, {

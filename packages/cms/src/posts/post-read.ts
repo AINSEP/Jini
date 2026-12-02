@@ -152,9 +152,9 @@ export async function getPublishedPostBySlug(
 ): Promise<{ post: PublicPostRecord }> {
   const { workspaceId } = required.input;
   const slug = required.input.slug.trim().toLowerCase();
-  const post = await required.deps.repo.findBySlug({ workspaceId, slug });
+  const post = await findPublishedPostBySlug({ deps: required.deps, input: { workspaceId, slug } }, _optional);
   // A scheduled row 404s exactly like a draft until its time passes — no existence leak.
-  if (!isPublicPost(post) || !isLiveAt({ record: post, nowIso: _optional.nowIso ?? currentIso() })) {
+  if (!post) {
     throw new PostNotFoundError(`post '${slug}' was not found`);
   }
   return { post };

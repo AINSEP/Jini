@@ -8,7 +8,7 @@ import {
   createRoleGatedDeployPublishPolicy,
   denyAllDeployPublishPolicy,
 } from '../tool.js';
-import type { DeployPublishInput, DeployPublishOptions, DeployPublishResult, DeployTarget, DeploymentUrlCheck } from '../types.js';
+import type { DeployPublishInput, DeployPublishOptions, DeployPublishResult, DeployTarget, DeploymentUrlCheck } from '../../core/deploy-types.js';
 
 class FakeDeployTarget implements DeployTarget {
   public lastInput: DeployPublishInput | undefined;

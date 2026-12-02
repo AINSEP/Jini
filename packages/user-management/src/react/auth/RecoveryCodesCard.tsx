@@ -1,4 +1,5 @@
-import type { createOwnerRecoveryKitDownload, DesktopOwnerResetHook, OwnerRecoveryFailureFormatter, OwnerRecoveryKitHook, OwnerRecoveryPort, OwnerRecoveryStatus } from './RecoveryCodesCard.hooks.js';
+import type { OwnerRecoveryPort, OwnerRecoveryStatus } from './owner-recovery-api.js';
+import type { createOwnerRecoveryKitDownload, DesktopOwnerResetHook, OwnerRecoveryFailureFormatter, OwnerRecoveryKitHook } from './RecoveryCodesCard.hooks.js';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import type { UserFacingError } from '@jini-ai/core';
 import { AGENT_PRIVATE_ATTRIBUTE } from '@jini-ai/core/agent-handles';

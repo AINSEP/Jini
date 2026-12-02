@@ -4,16 +4,13 @@
 export function WidgetsLibraryNotices({
   error,
   skippedCount,
-  skippedIds = [],
-  t = (key: string) => key,
+  skippedIds,
+  t,
 }: {
   error: string | null;
   skippedCount: number;
-  skippedIds?: string[] | undefined;
-  /** Translator closure — see `WidgetsLibrary()`'s own `t`. Optional (identity default) since this
-   *  component is exported and unit-tested directly without one — same "default to the real thing,
-   *  a stub renders English" convention every `use*Hook` prop in this app already follows. */
-  t?: ((key: string) => string) | undefined;
+  skippedIds: string[];
+  t: (key: string) => string;
 }) {
   return (
     <>

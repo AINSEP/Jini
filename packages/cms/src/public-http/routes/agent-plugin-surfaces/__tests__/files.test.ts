@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAdminSurfaceFilesRoute, type AdminSurfaceFilesRouteDeps } from "../files.js";
+import { createAdminSurfaceFilesRoute } from "../files.js";
 
 /** @file The public admin-surface files spec: the limiter is charged per client before any lookup, only
  * an admitted surface's declared file is read, every refusal or fault is the same plain 404, and the
@@ -7,6 +7,7 @@ import { createAdminSurfaceFilesRoute, type AdminSurfaceFilesRouteDeps } from ".
 
 const signal = new AbortController().signal;
 type Surface = { readonly id: string };
+type AdminSurfaceFilesRouteDeps<Surface> = Parameters<ReturnType<typeof createAdminSurfaceFilesRoute<Surface>>["handle"]>[0]["deps"];
 
 function harness({ allowed = true, surface = { id: "s" } as Surface | null, file = { ok: true as const, body: "<p>✓</p>", headers: { "Content-Type": "text/html; charset=utf-8", "X-Frame": "kept" } as Readonly<Record<string, string>> } as Awaited<ReturnType<AdminSurfaceFilesRouteDeps<Surface>["readSurfaceFile"]>>, fault = undefined as Error | undefined } = {}) {
   const calls: unknown[] = [];

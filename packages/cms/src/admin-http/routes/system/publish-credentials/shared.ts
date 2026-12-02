@@ -1,8 +1,7 @@
-import type { JsonRouteAuthorize, RouteInputContext } from "@jini-ai/core/contracts/server";
-import { ok } from "@jini-ai/core/contracts/server";
+import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 
 import {
-  authorizeCredentials, credentialErrorRows, credentialRouteInput, type CredentialStoreErrorClasses,
+  authorizeCredentials, type CredentialStoreErrorClasses,
 } from "../credential-routes-shared.js";
 
 /**
@@ -35,13 +34,9 @@ export type DescribePublishCredential = (args: { workspaceId: string; id: string
 /** What every publish-credential route reads: its workspace and the host's store error classes. */
 export interface PublishCredentialBaseDeps { workspaceId: string; storeErrors: CredentialStoreErrorClasses }
 
-export const publishCredentialRows = ({ deps }: { deps: PublishCredentialBaseDeps }, _optional: Record<string, never> = {}) => credentialErrorRows({ classes: deps.storeErrors });
-
 /** `system.publish` on `site-publish`, before any store or loader is reached. @complexity O(1). */
 export const authorizePublishCredentials = ({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}) =>
   authorizeCredentials({ authorize, permission: "system.publish", entityType: "site-publish" });
-
-export const parsePublishCredential = (raw: RouteInputContext) => ok({ value: credentialRouteInput({ raw }) });
 
 /** Verify only when the request supplied a `connection`: a label/isDefault-only change verifies
  *  nothing new (the connection, and whatever a previous verification found, is unchanged), so a
@@ -53,3 +48,6 @@ export async function verifyIfConnectionChanged(
   const verification = body.connection !== undefined ? await verify({ id }) : undefined;
   return verification ? { verification } : {};
 }
+
+// Compatibility names share the canonical parser and credential-error rows.
+export { credentialRouteInput as parsePublishCredential, defaultCredentialRows as publishCredentialRows } from "../credential-routes-shared.js";

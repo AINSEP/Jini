@@ -1,3 +1,4 @@
+import type { TrashActor, TrashDisplay, TrashMarkerResult } from "./cms-trash.js";
 /**
  * @file Plugin-host seam types shared with hosts: activation records and their repo port, provider
  * key usage, claim conflicts, the removal port and the contributions snapshot. Types only (XP4).
@@ -59,9 +60,9 @@ export interface PluginConflict {
 
 /** Structural host removal port, matching the host's trash port without a CMS dependency edge. */
 export type RemoveEntity = (required: {
-  workspaceId: string; id: string; display: { title: string; subtitle?: string | null }; at: string;
-  expectedVersion: number | null; actor: { principalId: string; pluginId?: string | null }; priorMarker?: string | null;
-}) => Promise<{ ok: true; version: number | null } | { ok: false; reason: 'not-found' | 'version-changed' } | { ok: false; reason: 'blocked'; code: string; count: number }>;
+  workspaceId: string; id: string; display: TrashDisplay; at: string;
+  expectedVersion: number | null; actor: TrashActor; priorMarker?: string | null;
+}) => Promise<TrashMarkerResult>;
 
 export type RemovePluginFn = RemoveEntity;
 

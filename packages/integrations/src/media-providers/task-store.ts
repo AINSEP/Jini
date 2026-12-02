@@ -19,7 +19,7 @@ import { applyTaskPatch, assertValidTerminalTtl, buildNewTask, reconcileAction, 
 
 export type MediaTaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'interrupted';
 
-function cloneTask(task: MediaTask): MediaTask {
+function cloneTask({ task }: { task: MediaTask }, _optional: Record<string, never> = {}): MediaTask {
   return {
     ...task,
     progress: [...task.progress],
@@ -113,6 +113,7 @@ export interface MediaTaskStore {
 /** Boot reconciliation over the live map: interrupt in-flight tasks and drop terminal ones past the TTL. */
 function reconcileTasks(
   { tasks, options }: { tasks: Map<string, MediaTask>; options: MediaTaskReconcileOptions },
+  _optional: Record<string, never> = {},
 ): MediaTaskReconcileResult {
   assertValidTerminalTtl({ terminalTtlMs: options.terminalTtlMs });
   const now = options.now ?? Date.now();
@@ -139,7 +140,7 @@ function reconcileTasks(
 }
 
 /** Creates the in-memory reference `MediaTaskStore`. No persistence — state is lost on process exit. */
-export function createInMemoryMediaTaskStore(): MediaTaskStore {
+export function createInMemoryMediaTaskStore(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): MediaTaskStore {
   const tasks = new Map<string, MediaTask>();
 
   return {
@@ -149,12 +150,12 @@ export function createInMemoryMediaTaskStore(): MediaTaskStore {
       }
       const task = buildNewTask({ input, now: Date.now() });
       tasks.set(task.id, task);
-      return cloneTask(task);
+      return cloneTask({ task });
     },
 
     async get(id: string): Promise<MediaTask | null> {
       const task = tasks.get(id);
-      return task ? cloneTask(task) : null;
+      return task ? cloneTask({ task }) : null;
     },
 
     async update(id: string, patch: MediaTaskPatch): Promise<MediaTask | null> {
@@ -162,7 +163,7 @@ export function createInMemoryMediaTaskStore(): MediaTaskStore {
       if (!existing) return null;
       const next = applyTaskPatch({ existing, patch, now: Date.now() });
       tasks.set(id, next);
-      return cloneTask(next);
+      return cloneTask({ task: next });
     },
 
     async listByOwner(ownerRef: string, options: MediaTaskListOptions = {}): Promise<MediaTask[]> {
@@ -171,7 +172,7 @@ export function createInMemoryMediaTaskStore(): MediaTaskStore {
         .filter((t) => t.ownerRef === ownerRef)
         .filter((t) => includeTerminal || !TERMINAL_STATUSES.has(t.status))
         .sort((a, b) => b.startedAt - a.startedAt)
-        .map(cloneTask);
+        .map(task => cloneTask({ task }));
     },
 
     async delete(id: string): Promise<void> {

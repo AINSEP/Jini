@@ -8,7 +8,6 @@ import { createSqlChatStore } from '../sql/store.js';
 import { createSqlChatMaintenance } from '../sql/maintenance.js';
 import { validateKernel } from '../sql/boundary.js';
 import type { Kysely } from 'kysely';
-export type { ChatDatabase, AiChatsTable, AiChatMessagesTable } from '../sql/tables.js';
 
 /** Borrow an existing kernel, with no configuration, migration or connection lifecycle effects.
  * @example createPgliteChatStore({ kernel, scope, clock: { nowMs: () => 42 } })

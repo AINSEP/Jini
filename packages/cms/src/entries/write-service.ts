@@ -55,8 +55,8 @@ import type { ActorIdentityInput, EntryRecord, EntryStatus, OwningContentType } 
  * tools call these functions directly, never through an HTTP route), so it must be at least as
  * expressive as the route, not merely consistent with it.
  */
-export type { AuthorizationPort as AuthorizeFn } from '../core/authorization.js';
-import type { AuthorizationPort as AuthorizeFn } from '../core/authorization.js';
+export type { AuthorizationPort as AuthorizeFn } from "@jini-ai/core/tool-permissions";
+import type { AuthorizationPort as AuthorizeFn } from "@jini-ai/core/tool-permissions";
 
 export interface EntryRevisionInput {
   entryId: string;
@@ -104,12 +104,6 @@ export interface OutboxPort {
 /** Optional — advances `database_write_watermark` by exactly 1 when supplied. */
 export interface WatermarkPort {
   stampWatermark(input: { workspaceId: string }): Promise<number>;
-}
-
-/** The `actor` field of a write's outbox event: the caller's trusted actor — required, never guessed.
- *  @complexity O(1). */
-function trustedActorField(input: ActorIdentityInput): { actor: MutationActor } {
-  return { actor: requiredMutationActor({ principalId: input.actorId, actor: input.actor }) };
 }
 
 function delegationFields(input: ActorIdentityInput): { delegatedByWorkspaceId: string | null; delegatedById: string | null } {
@@ -195,21 +189,8 @@ async function persistEntryWrite(
 }
 
 export interface CreateEntryRequired {
-  deps: {
-    entryRepo: EntryRepoPort;
-    contentTypeRepo: ContentTypeLookupPort;
-    clock: Clock;
+  deps: EntryWriteDeps & {
     ids: { newId: () => string };
-    authorize: AuthorizeFn;
-    outbox: OutboxPort;
-    watermark?: WatermarkPort;
-    /**
-     * Optional same-transaction side effect (e.g. a feature's `entry_refs` extractor), invoked
-     * inside the write's own `entryRepo.transaction()` block, after `save`/`appendRevision` but
-     * before commit — so a failure here rolls back the whole write, same unit of work, not a
-     * best-effort follow-up call. Purely additive: omit it and behavior is unchanged.
-     */
-    onWritten?: (entry: EntryRecord) => Promise<void>;
   };
   input: ActorIdentityInput & {
     workspaceId: string;
@@ -236,7 +217,7 @@ export interface CreateEntryRequired {
 export async function createEntry(required: CreateEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>> {
   const { deps, input } = required;
   // Refuse a conflicting actor before anything is written, not after the write commits.
-  requiredMutationActor({ principalId: input.actorId, actor: input.actor });
+  const actor = requiredMutationActor({ principalId: input.actorId, actor: input.actor });
 
   const authResult = await deps.authorize({ principalId: input.actorId, permission: "admin.collections.manage", workspaceId: input.workspaceId }, { entityType: "entry" });
   if (!authResult.allowed) {
@@ -264,36 +245,25 @@ export async function createEntry(required: CreateEntryRequired): Promise<Result
   }
 
   const now = kernelNowIso({ clock: deps.clock });
-  const entry: EntryRecord = {
-    id: deps.ids.newId(),
-    workspaceId: input.workspaceId,
-    type: input.type,
-    slug: input.slug,
-    status: "draft",
-    title: input.title,
-    bodyJson: input.bodyJson ?? null,
-    fieldsJson: input.fieldsJson,
-    publishedAt: null,
-    createdAt: now,
-    updatedAt: now,
-    version: 1,
-  };
+  const entry = buildEntry({ input: { ...input, id: deps.ids.newId(), status: "draft", publishedAt: null }, existing: null, now });
 
   await deps.entryRepo.transaction({ fn: () => persistEntryWrite({ deps, entry, op: "create", input, recordedAt: now }, { onWritten: deps.onWritten }) });
 
-  await deps.outbox.enqueue({ name: "entry.created", payload: { workspaceId: input.workspaceId, entryId: entry.id, type: input.type, slug: input.slug }, ...trustedActorField(input) });
+  await deps.outbox.enqueue({ name: "entry.created", payload: { workspaceId: input.workspaceId, entryId: entry.id, type: input.type, slug: input.slug }, actor });
 
   return { ok: true, value: { entry } };
 }
 
-interface ExistingEntryTransitionDeps {
+interface EntryWriteDeps {
   entryRepo: EntryRepoPort;
   contentTypeRepo: ContentTypeLookupPort;
   clock: Clock;
   authorize: AuthorizeFn;
   outbox: OutboxPort;
   watermark?: WatermarkPort;
-  /** Optional same-transaction side effect — see `CreateEntryRequired.deps.onWritten`. Only `updateEntry` invokes it; `publishEntry`/`unpublishEntry` don't change `fieldsJson`/`bodyJson`, so they have nothing to re-extract. */
+  /** Optional side effect after save/revision/watermark, inside the write's transaction: failure
+   * rolls back the write. Create, update and import invoke it; publish/unpublish leave fields and
+   * body unchanged and do not re-extract references. */
   onWritten?: (entry: EntryRecord) => Promise<void>;
 }
 
@@ -312,7 +282,7 @@ interface ExistingEntryTransitionDeps {
  * See docs/decisions/DR-002-content-lifecycle-and-cleanup.md.
  */
 async function resolveExistingEntryForTransition(
-  deps: ExistingEntryTransitionDeps,
+  deps: EntryWriteDeps,
   input: { workspaceId: string; actorId: string; id: string; expectedVersion: number }
 ): Promise<Result<{ entry: EntryRecord; contentType: OwningContentType | null }, Error>> {
   const authResult = await deps.authorize({ principalId: input.actorId, permission: "admin.collections.manage", workspaceId: input.workspaceId }, { entityType: "entry" });
@@ -355,7 +325,7 @@ async function runVersionedWrite(entryRepo: EntryRepoPort, fn: () => Promise<voi
 }
 
 export interface UpdateEntryRequired {
-  deps: ExistingEntryTransitionDeps;
+  deps: EntryWriteDeps;
   input: ActorIdentityInput & {
     workspaceId: string;
     id: string;
@@ -393,7 +363,7 @@ export interface UpdateEntryRequired {
  */
 export async function updateEntry(required: UpdateEntryRequired, optional: { signal?: AbortSignal | undefined } = {}): Promise<Result<{ entry: EntryRecord }, Error>> {
   const { deps, input } = required;
-  requiredMutationActor({ principalId: input.actorId, actor: input.actor });
+  const actor = requiredMutationActor({ principalId: input.actorId, actor: input.actor });
 
   const resolved = await resolveExistingEntryForTransition(deps, input);
   if (!resolved.ok) return resolved;
@@ -419,7 +389,7 @@ export async function updateEntry(required: UpdateEntryRequired, optional: { sig
   );
   if (conflict) return { ok: false, error: conflict };
 
-  await deps.outbox.enqueue({ name: "entry.updated", payload: { workspaceId: input.workspaceId, entryId: current.id }, ...trustedActorField(input) });
+  await deps.outbox.enqueue({ name: "entry.updated", payload: { workspaceId: input.workspaceId, entryId: current.id }, actor });
 
   return { ok: true, value: { entry: updated } };
 }
@@ -443,15 +413,7 @@ function nextFieldsJson(required: {
 }
 
 export interface ImportEntryRequired {
-  deps: {
-    entryRepo: EntryRepoPort;
-    contentTypeRepo: ContentTypeLookupPort;
-    clock: Clock;
-    authorize: AuthorizeFn;
-    outbox: OutboxPort;
-    watermark?: WatermarkPort;
-    onWritten?: (entry: EntryRecord) => Promise<void>;
-  };
+  deps: EntryWriteDeps;
   input: ActorIdentityInput & {
     workspaceId: string;
     /** The source's own id, preserved verbatim — unlike `createEntry`, which always mints a fresh
@@ -501,7 +463,7 @@ export interface ImportEntryRequired {
 export async function importEntry(required: ImportEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>> {
   const { deps, input } = required;
   // Refuse an unattributed write before anything is written (FIX 19 / H2).
-  requiredMutationActor({ principalId: input.actorId, actor: input.actor });
+  const actor = requiredMutationActor({ principalId: input.actorId, actor: input.actor });
 
   const target = await resolveImportContentType(required);
   if (!target.ok) return target;
@@ -515,7 +477,7 @@ export async function importEntry(required: ImportEntryRequired): Promise<Result
   if (basisError) return { ok: false, error: basisError };
 
   const now = kernelNowIso({ clock: deps.clock });
-  const entry = buildImportedEntry({ input, existing, now });
+  const entry = buildEntry({ input, existing, now });
 
   const conflict = await runVersionedWrite(deps.entryRepo, () =>
     persistEntryWrite(
@@ -525,7 +487,7 @@ export async function importEntry(required: ImportEntryRequired): Promise<Result
   );
   if (conflict) return { ok: false, error: conflict };
 
-  await deps.outbox.enqueue({ name: "entry.imported", payload: { workspaceId: input.workspaceId, entryId: entry.id, type: input.type, slug: input.slug }, ...trustedActorField(input) });
+  await deps.outbox.enqueue({ name: "entry.imported", payload: { workspaceId: input.workspaceId, entryId: entry.id, type: input.type, slug: input.slug }, actor });
 
   return { ok: true, value: { entry } };
 }
@@ -586,12 +548,16 @@ function importBasisError(required: {
 }
 
 /**
- * Builds the row `importEntry` writes: the caller's own `id`/`status`/`publishedAt` verbatim; an
+ * Builds a row from explicit identity and publication values; an
  * existing row's `createdAt` kept and its version bumped, or `createdAt = now` and version 1 for a create.
  *
  * @complexity O(1).
  */
-function buildImportedEntry(required: { input: ImportEntryRequired["input"]; existing: EntryRecord | null; now: string }): EntryRecord {
+function buildEntry(required: {
+  input: Pick<EntryRecord, "id" | "workspaceId" | "type" | "slug" | "status" | "title" | "fieldsJson" | "publishedAt"> & { bodyJson?: unknown };
+  existing: EntryRecord | null;
+  now: string;
+}): EntryRecord {
   const { input, existing, now } = required;
   return {
     id: input.id,
@@ -610,7 +576,7 @@ function buildImportedEntry(required: { input: ImportEntryRequired["input"]; exi
 }
 
 export interface PublishUnpublishEntryRequired {
-  deps: ExistingEntryTransitionDeps;
+  deps: EntryWriteDeps;
   input: ActorIdentityInput & { workspaceId: string; id: string; expectedVersion: number };
 }
 
@@ -620,7 +586,7 @@ async function transitionEntryStatus(
 ): Promise<Result<{ entry: EntryRecord }, Error>> {
   const { deps, input } = required;
   // Refuse an unattributed write before anything is written (FIX 19 / H2).
-  requiredMutationActor({ principalId: input.actorId, actor: input.actor });
+  const actor = requiredMutationActor({ principalId: input.actorId, actor: input.actor });
 
   const resolved = await resolveExistingEntryForTransition(deps, input);
   if (!resolved.ok) return resolved;
@@ -641,7 +607,7 @@ async function transitionEntryStatus(
   );
   if (conflict) return { ok: false, error: conflict };
 
-  await deps.outbox.enqueue({ name: target.eventName, payload: { workspaceId: input.workspaceId, entryId: current.id }, ...trustedActorField(input) });
+  await deps.outbox.enqueue({ name: target.eventName, payload: { workspaceId: input.workspaceId, entryId: current.id }, actor });
 
   return { ok: true, value: { entry: updated } };
 }

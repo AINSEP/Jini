@@ -1,3 +1,5 @@
+import type { ToolContributor } from "@jini-ai/core";
+import { identityToolInputMessage } from "../server/agent-tool-input.js";
 import { isDeepStrictEqual } from "node:util";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/identity';
@@ -14,14 +16,21 @@ import { IdentityConflictError, OwnerRequiredError } from "@jini-ai/user-managem
  * parked handler, so it never enters model context or chat. The composition root installs tools;
  * importing this feature must not register them or create an assistant runtime cycle.
  */
-import type { ToolContributor } from "@jini-ai/core";
-import type { buildIdentityRegistrations, identityDerivedRisk, IdentityToolDeps as BaseIdentityToolDeps } from "../server/agent-tool-registrations.js";
+import type {
+  buildIdentityRegistrations,
+  identityDerivedRisk,
+  IdentityToolDeps as BaseIdentityToolDeps,
+} from "../server/agent-tool-registrations.js";
 import type { assertCallerHasAnyPermission, normalizeUsername, parseIdentityToolInput } from "../server/index.js";
 import { ToolInputError, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
-import type { SurfaceCardsPort, SurfaceCardSecretRun as SecretCardRun, SurfaceCardSecretOptions, SurfaceCardSecretDeps } from '@jini-ai/core/contracts/cards';
-import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
-import type { ToolExecutionContext, ToolExecutionOptions, HumanConfirmer } from '@jini-ai/core';
+import type {
+  SurfaceCardsPort,
+  SurfaceCardSecretRun as SecretCardRun,
+  SurfaceCardSecretOptions,
+  SurfaceCardSecretDeps,
+} from '@jini-ai/core/contracts/cards';
+import type { HumanConfirmToolSteps } from '@jini-ai/core/contracts/site/human-confirm';
 import type { SecretCardForm } from "@jini-ai/core/contracts/cards";
 import type { SurfaceOutcomeSpec } from "@jini-ai/core/contracts/cards";
 import type { createUsernameChangePort } from "@jini-ai/user-management/identity/username-change-ports";
@@ -48,12 +57,7 @@ export type IdentityToolDeps = Omit<BaseIdentityToolDeps, "clock"> & {
   secretField: { readonly secret?: boolean };
   formApp: SecretCardForm['app']; outcomeApp: SurfaceOutcomeSpec['app'];
   notConfirmedResult(input: { confirmed: false; reason: string }): Record<string, unknown>;
-  approvalToolHandler: <TPrepared>(steps: {
-    surfaces: ChatDeleteSurfaceDeps;
-    prepare(input: { ctx: ToolExecutionContext }, optional: ToolExecutionOptions): Promise<TPrepared>;
-    describe(input: { ctx: ToolExecutionContext; prepared: TPrepared }): HumanConfirmSpec | Promise<HumanConfirmSpec>;
-    run(input: { ctx: ToolExecutionContext; prepared: TPrepared; confirmer: HumanConfirmer; choice?: string }, optional: ToolExecutionOptions): Promise<unknown>;
-  }, optional: { flag: string; batch?: boolean }) => ToolHandler;
+  approvalToolHandler: <TPrepared>(steps: HumanConfirmToolSteps<TPrepared>, optional: { flag: string; batch?: boolean }) => ToolHandler;
 };
 
 const ROLE_DELETE_TOOL_ID = "identity_role_delete";
@@ -71,8 +75,7 @@ export const USER_CREATE_DESCRIPTION_SUFFIX =
 function validated({ toolId, schema, input, parseIdentityToolInput }: { toolId: string; schema: unknown; input: unknown; parseIdentityToolInput: IdentityToolDeps["parseIdentityToolInput"] }, _options: Record<string, never> = {}): Readonly<Record<string, string>> {
   const parsed = parseIdentityToolInput({ schema: schema as Record<string, unknown>, input });
   if (!parsed.ok) {
-    throw new ToolInputError({ message: `${parsed.error.message}. Fix the input and retry — this will not resolve on retry without an input change. ` +
-        `Schema for '${toolId}': ${JSON.stringify(schema)}` });
+    throw new ToolInputError({ message: identityToolInputMessage({ message: parsed.error.message, toolId, schema }) });
   }
   return parsed.value;
 }

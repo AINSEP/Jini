@@ -402,3 +402,39 @@ test('crashUpload is absent on noop and when a borrowed client has no usable con
     await resource.dispose();
   }
 });
+
+test.each([
+  'not-a-url',
+  'ftp://public@sentry.invalid/123',
+  'https://sentry.invalid/123',
+  'https://public@sentry.invalid/not-a-project',
+  'https://public@sentry.invalid/',
+  'https://%ZZ@sentry.invalid/123',
+])('invalid native-upload DSN withholds crashUpload: %s', async dsn => {
+  const { items, transport } = recordingTransport();
+  const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, { transport });
+  try {
+    assert.equal(Object.hasOwn(resource.port, 'crashUpload'), false);
+  } finally { await resource.dispose(); }
+  assert.deepEqual(items, []);
+});
+
+test.each(['non-Error', 'stackless Error'])('an incident with %s exports its ID without inventing a label or frames', async kind => {
+  const stackless = new Error('private incident detail');
+  delete stackless.stack;
+  const error = kind === 'non-Error' ? 'private incident detail' : stackless;
+  const { items, transport } = recordingTransport();
+  const capture = vi.spyOn(NodeClient.prototype, 'captureEvent');
+  const resource = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
+  try {
+    assert.equal(resource.port.reportError({ error, context: { operation: 'site.export', incidentId: 'ERR-5555-6666' } }), undefined);
+    assert.equal(capture.mock.calls.length, 1);
+    assert.deepEqual(capture.mock.calls[0]![0].exception, { values: [{ value: 'ERR-5555-6666' }] });
+    await resource.dispose();
+    const events = items.filter(item => item.type === 'event');
+    assert.equal(events.length, 1);
+    assert.equal(events[0]!.payload.exception.values[0].value, 'ERR-5555-6666');
+    assert.equal(events[0]!.payload.exception.values[0].stacktrace, undefined);
+    assert.equal(JSON.stringify(events).includes('private incident detail'), false);
+  } finally { await resource.dispose(); capture.mockRestore(); }
+});

@@ -195,17 +195,17 @@ function createPluginActions(
     Pick<ReturnType<typeof usePluginsState>, "rowSavingId" | "setRowSavingId" | "setRowError" | "write" | "loader"> &
     Pick<Parameters<typeof usePlugins>[0], "port" | "locale" | "t" | "translate" | "rules">
 ) {
-  async function onToggleEnabled(plugin: AdminPluginDto) {
+  async function writeRow({ plugin, input, fallbackKey }: { plugin: AdminPluginDto; input: () => Promise<unknown>; fallbackKey: string }) {
     // EC-11: a second activation of this row's own toggle while its request is outstanding is a
     // no-op — the client-side single-flight discipline is the guard, no `Idempotency-Key` is sent.
     if (rowSavingId === plugin.id) return;
     setRowSavingId(plugin.id);
     setRowError(null);
     try {
-      await write.mutate({ input: () => port.setPluginEnabled({ id: plugin.id, patch: { enabled: !plugin.enabled } }) });
+      await write.mutate({ input });
       await loader.load().catch(() => {}); // Join invalidation before unlocking; query.error owns a failed read.
     } catch (e) {
-      setRowError(rules.describeApiError({ e, fallback: translate({ locale: locale, key: "failed to update plugin" }) }, { translate: t }));
+      setRowError(rules.describeApiError({ e, fallback: translate({ locale, key: fallbackKey }) }, { translate: t }));
     } finally {
       // Only clear THIS row's lock — `rowSavingId` is shared with `onRemovePlugin`, and the EC-11
       // guard above is per-row, so a second row's action starts freely while this one is still
@@ -216,23 +216,12 @@ function createPluginActions(
     }
   }
 
-  async function onRemovePlugin(plugin: AdminPluginDto) {
-    // Same single-flight discipline as `onToggleEnabled` — a second activation of this row's own
-    // Remove (or of any other row's action) while a request is outstanding is a no-op.
-    if (rowSavingId === plugin.id) return;
-    setRowSavingId(plugin.id);
-    setRowError(null);
-    try {
-      await write.mutate({ input: () => port.uninstallPlugin({ id: plugin.id }) });
-      await loader.load().catch(() => {}); // The query exposes refresh failures separately from accepted writes.
-    } catch (e) {
-      setRowError(rules.describeApiError({ e, fallback: translate({ locale: locale, key: "failed to remove plugin" }) }, { translate: t }));
-    } finally {
-      // Symmetric guard to `onToggleEnabled`'s — see its comment. Keeps this correct regardless of
-      // which of the two in-flight actions settles first.
-      setRowSavingId((current) => (current === plugin.id ? null : current));
-    }
-  }
+  const onToggleEnabled = (plugin: AdminPluginDto) => writeRow({
+    plugin, input: () => port.setPluginEnabled({ id: plugin.id, patch: { enabled: !plugin.enabled } }), fallbackKey: "failed to update plugin",
+  });
+  const onRemovePlugin = (plugin: AdminPluginDto) => writeRow({
+    plugin, input: () => port.uninstallPlugin({ id: plugin.id }), fallbackKey: "failed to remove plugin",
+  });
   return { onToggleEnabled, onRemovePlugin };
 }
 

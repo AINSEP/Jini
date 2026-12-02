@@ -1,20 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { RendererRegistry, type ArtifactRenderer } from '../react/artifact-types.js';
-
-it('keeps newest renderer priority and restores the previous match after unregister', () => {
-  const registry = new RendererRegistry();
-  const first: ArtifactRenderer = { id: 'first', supportsStreaming: false, canRender: () => true };
-  const second: ArtifactRenderer = { id: 'second', supportsStreaming: false, canRender: () => true };
-  registry.register(first);
-  const unregister = registry.register(second);
-  const context = { file: { name: 'answer.txt', kind: 'text' } };
-  expect(registry.resolve(context)).toEqual({ renderer: second, file: context.file });
-  unregister();
-  expect(registry.resolve(context)).toEqual({ renderer: first, file: context.file });
-  unregister();
-  expect(registry.list()).toEqual([first]);
-});
 
 it('exposes the structural reference stylesheet as an opt-in export', () => {
   const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));

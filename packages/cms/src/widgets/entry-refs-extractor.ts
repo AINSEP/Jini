@@ -19,6 +19,7 @@ import { isNonArrayRecord } from "@jini-ai/core/records";
  */
 import type { UUID } from "@jini-ai/core/primitives";
 import { describeRejection, scanEmbedMarkers, type EmbedMarkerRejection } from "./markers/marker.js";
+import { MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH } from "./markers/limits.js";
 import { galleryMediaReferences } from "./markers/gallery.js";
 import type { EntryRefRow } from "./ports.js";
 
@@ -52,7 +53,7 @@ export interface ExtractEntryRefsInput {
  */
 function classifyRefFieldKey({ key }: { key: string }, _options = {}): EntryRefTargetKind | null {
   if (key.endsWith("TermId")) return "term";
-  if (key.endsWith("RefId") || key.endsWith("Ref") || key.endsWith("Id")) return "entry";
+  if (key.endsWith("Ref") || key.endsWith("Id")) return "entry";
   return null;
 }
 
@@ -239,14 +240,6 @@ export function extractEntryRefs(input: ExtractEntryRefsInput, _optional: Record
 // ---------------------------------------------------------------------------
 
 /**
- * Mirrors `html/html-embeds.ts`'s `MAX_HTML_EMBEDS_PER_PAGE` — the index must never grow past
- * what a render can actually resolve, so the same resource bound applies here too. */
-const MAX_HTML_PAGE_EMBED_REFS = 50;
-
-/** Mirrors `html/html-embeds.ts`'s id sanity bound. */
-const MAX_HTML_EMBED_REF_ID_LENGTH = 200;
-
-/**
  * Embed types this function currently knows how to target-map into `entry_refs`, and which
  * {@link EntryRefTargetKind} each maps to. `widget` -> `"entry"` (mirrors `MENU_REGISTRATION`'s
  * `menuRef`/`CONTACT_FORM_REGISTRATION`'s `formDefinitionId` both being extracted as
@@ -304,7 +297,7 @@ function warnRejectedMarkers(rejected: readonly EmbedMarkerRejection[], sourceEn
 
 /**
  * REQ-30-style — extracts one `entry_refs` row per embed marker found in `html`, up to
- * {@link MAX_HTML_PAGE_EMBED_REFS}. `targetKind` is looked up per embed type via
+ * {@link MAX_HTML_EMBEDS_PER_PAGE}. `targetKind` is looked up per embed type via
  * {@link HTML_EMBED_TARGET_KINDS} — an embed type with no entry there (unrecognized/future type)
  * produces no row rather than a guessed `targetKind`. Pure, never throws, matching
  * `extractEntryRefs`'s own contract.
@@ -313,7 +306,7 @@ function warnRejectedMarkers(rejected: readonly EmbedMarkerRejection[], sourceEn
  * consume the same definition so their marker interpretations cannot drift.
  *
  * A reference whose `id` key is absent, empty, non-string, or beyond
- * {@link MAX_HTML_EMBED_REF_ID_LENGTH} produces no row — `EntryRefRow.targetId` is a required
+ * {@link MAX_EMBED_ID_LENGTH} produces no row — `EntryRefRow.targetId` is a required
  * `UUID`, so an unusable id has nothing to populate it with (mirrors `scanHtmlEmbeds`'s own
  * id-normalization, but this function drops the occurrence entirely rather than reporting a null-id
  * row, since an indexable-or-not decision is exactly what this function's contract already commits
@@ -363,11 +356,11 @@ export function extractHtmlEntryRefs(input: {
   for (const marker of markers) {
     if (marker.type.toLowerCase() === "gallery") {
       galleryMarkers += 1;
-      if (galleryMarkers <= MAX_HTML_PAGE_EMBED_REFS) collectHtmlGalleryRefs({ marker, input, refs });
+      if (galleryMarkers <= MAX_HTML_EMBEDS_PER_PAGE) collectHtmlGalleryRefs({ marker, input, refs });
     } else {
       // Gallery images do not consume unrelated markers' existing single-target reference budget.
       singleTargetRefs += collectHtmlSingleTargetRef({ marker, input, refs });
-      if (singleTargetRefs >= MAX_HTML_PAGE_EMBED_REFS) break;
+      if (singleTargetRefs >= MAX_HTML_EMBEDS_PER_PAGE) break;
     }
   }
 
@@ -403,7 +396,7 @@ function collectHtmlSingleTargetRef(
   const targetKind = HTML_EMBED_TARGET_KINDS.get(marker.type.toLowerCase());
   if (!targetKind) return 0;
   const id = marker.id;
-  if (!id || id.length > MAX_HTML_EMBED_REF_ID_LENGTH) return 0;
+  if (!id || id.length > MAX_EMBED_ID_LENGTH) return 0;
 
   refs.push({
     workspaceId: input.workspaceId,

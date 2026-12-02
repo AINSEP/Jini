@@ -1,3 +1,17 @@
+function isNonBlankString(value: unknown): value is string {
+  return typeof value === 'string' && !!value.trim();
+}
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function parsePendingEntry(state: unknown): ConnectorAuthorizationPending {
+  if (!isPlainRecord(state)) return {};
+  const { expiresAt, redirectUrl } = state;
+  return {
+    ...(isNonBlankString(expiresAt) ? { expiresAt } : {}),
+    ...(isNonBlankString(redirectUrl) ? { redirectUrl } : {}),
+  };
+}
 /** Connector callback-origin validation and search/display sorting; no React, transport or DOM. */
 import type {
   Connector,
@@ -6,12 +20,12 @@ import type {
   ConnectorAuthorizationPending,
   ConnectorAuthorizationPendingState,
   ConnectorActionResult,
+  ProviderTab,
   ConnectorStatusMap,
   ConnectorPanelAlert,
   ConnectorStatus,
-  ProviderTab,
 } from './types.js';
-import { omitKeys } from '../../utils/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 /** Removes `key` from `record`, preserving referential identity when the key
  *  was already absent — the shared shape behind the connector hooks' several
@@ -24,16 +38,6 @@ export function withoutKey<T>(
   const next = { ...record };
   delete next[key];
   return next;
-}
-
-/** Restricts the catalog to a single provider tab's `match` predicate, defaulting to the first tab. */
-export function scopeConnectorsToProvider(
-  { connectors, providerTabs, selectedProviderId }: { connectors: Connector[]; providerTabs: readonly ProviderTab[]; selectedProviderId: string },
-  _optional: Record<string, never> = {},
-): Connector[] {
-  const tab = providerTabs.find((p) => p.id === selectedProviderId) ?? providerTabs[0];
-  if (!tab) return connectors;
-  return connectors.filter((connector) => tab.match(connector));
 }
 
 export function mergeConnectors({ current, incoming }: { current: Connector[]; incoming: Connector[] }, _optional: Record<string, never> = {}): Connector[] {
@@ -61,111 +65,6 @@ export function mergeConnectors({ current, incoming }: { current: Connector[]; i
   return merged;
 }
 
-export function pruneConnectorAuthorizationPending(
-  { pending, nowMs }: { pending: ConnectorAuthorizationPendingState; nowMs: number },
-  _optional: Record<string, never> = {},
-): ConnectorAuthorizationPendingState {
-  const next: ConnectorAuthorizationPendingState = {};
-  for (const [connectorId, state] of Object.entries(pending)) {
-    const expiresAtMs = state.expiresAt ? Date.parse(state.expiresAt) : Number.NaN;
-    if (Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs) continue;
-    next[connectorId] = {
-      ...(state.expiresAt ? { expiresAt: state.expiresAt } : {}),
-      ...(state.redirectUrl ? { redirectUrl: state.redirectUrl } : {}),
-    };
-  }
-  return next;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isNonBlankString(value: unknown): value is string {
-  return typeof value === 'string' && !!value.trim();
-}
-
-function parsePendingEntry(state: unknown): ConnectorAuthorizationPending {
-  if (!isPlainRecord(state)) return {};
-  const { expiresAt, redirectUrl } = state;
-  return {
-    ...(isNonBlankString(expiresAt) ? { expiresAt } : {}),
-    ...(isNonBlankString(redirectUrl) ? { redirectUrl } : {}),
-  };
-}
-
-export function parseConnectorAuthorizationPendingState({ raw }: { raw: string }, _optional: Record<string, never> = {}): ConnectorAuthorizationPendingState {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-  if (!isPlainRecord(parsed)) return {};
-  const pending: ConnectorAuthorizationPendingState = {};
-  for (const [connectorId, state] of Object.entries(parsed)) {
-    if (!connectorId) continue;
-    pending[connectorId] = parsePendingEntry(state);
-  }
-  return pending;
-}
-
-/** Derives the connect/disconnect/authorization-pending flags a card or drawer renders its actions from. */
-export function connectorActionFlags({
-  connector,
-  pendingAction,
-  authorizationPending,
-  disabled,
-}: {
-  connector: Connector;
-  pendingAction: ConnectorAction | null;
-  authorizationPending: ConnectorAuthorizationPending | undefined;
-  disabled: boolean;
-}): ConnectorActionFlags {
-  const isConnected = connector.status === 'connected';
-  const isAuthorizationPending = !isConnected && authorizationPending !== undefined;
-  const isPending = pendingAction !== null || isAuthorizationPending;
-  const canAct = !disabled && !isPending;
-  return {
-    isConnecting: pendingAction === 'connect',
-    isDisconnecting: pendingAction === 'disconnect',
-    isConnected,
-    isAuthorizationPending,
-    canConnect: canAct && connector.status === 'available',
-    canDisconnect: canAct && isConnected,
-    redirectUrl: isAuthorizationPending ? authorizationPending.redirectUrl : undefined,
-  };
-}
-
-export function updateConnectorAuthorizationPendingFromConnectResponse(
-  { pending, response, nowMs }: { pending: ConnectorAuthorizationPendingState; response: ConnectorActionResult; nowMs: number },
-  _optional: Record<string, never> = {},
-): ConnectorAuthorizationPendingState {
-  if (!response.connector) return pending;
-  const connectorId = response.connector.id;
-  const next = { ...pending };
-  if (response.auth?.kind === 'redirect_required' || response.auth?.kind === 'pending') {
-    next[connectorId] = {
-      ...(response.auth.expiresAt ? { expiresAt: response.auth.expiresAt } : {}),
-      ...(response.auth.redirectUrl ? { redirectUrl: response.auth.redirectUrl } : {}),
-    };
-    return pruneConnectorAuthorizationPending({ pending: next, nowMs });
-  }
-  delete next[connectorId];
-  return pruneConnectorAuthorizationPending({ pending: next, nowMs });
-}
-
-export function updateConnectorAuthorizationPendingFromStatuses(
-  { pending, statuses, nowMs }: { pending: ConnectorAuthorizationPendingState; statuses: ConnectorStatusMap; nowMs: number },
-  _optional: Record<string, never> = {},
-): ConnectorAuthorizationPendingState {
-  const next = { ...pending };
-  for (const [connectorId, status] of Object.entries(statuses)) {
-    if (status.status === 'connected') delete next[connectorId];
-  }
-  return pruneConnectorAuthorizationPending({ pending: next, nowMs });
-}
-
 /** Drops every entry whose connector is now `connected`. Returns `record` itself when nothing
  *  changed, so a React state update can bail out. @complexity O(s) in the status map; copying
  *  the record also takes O(r) in its number of entries. */
@@ -182,43 +81,6 @@ export function withoutConnectedEntries<T>(
     }
   }
   return mutated ? next : record;
-}
-
-export function clearConnectorAuthorizationErrorsForConnected(
-  { errors, statuses }: { errors: Record<string, string>; statuses: ConnectorStatusMap },
-  _optional: Record<string, never> = {},
-): Record<string, string> {
-  return withoutConnectedEntries({ record: errors, statuses });
-}
-
-export function clearConnectorAuthorizationCancelFailuresForConnected(
-  { failures, statuses }: { failures: Record<string, boolean>; statuses: ConnectorStatusMap },
-  _optional: Record<string, never> = {},
-): Record<string, boolean> {
-  return withoutConnectedEntries({ record: failures, statuses });
-}
-
-export function clearConnectorAuthorizationPending(
-  { pending, connectorId }: { pending: ConnectorAuthorizationPendingState; connectorId: string },
-  _optional: Record<string, never> = {},
-): ConnectorAuthorizationPendingState {
-  if (pending[connectorId] === undefined) return pending;
-  const next = { ...pending };
-  delete next[connectorId];
-  return next;
-}
-
-export function findStaleAuthorizations(
-  { pendingBeforeReload, statuses, nowMs }: { pendingBeforeReload: ConnectorAuthorizationPendingState; statuses: ConnectorStatusMap; nowMs: number },
-  _optional: Record<string, never> = {},
-): string[] {
-  return Object.keys(pendingBeforeReload).filter((connectorId) => {
-    if (statuses[connectorId]?.status === 'connected') return false;
-    const expiresAt = pendingBeforeReload[connectorId]?.expiresAt;
-    if (!expiresAt) return false;
-    const expiresAtMs = Date.parse(expiresAt);
-    return Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs;
-  });
 }
 
 export function connectorAuthSnapshotChanged(
@@ -243,7 +105,7 @@ export function applyConnectorStatuses({ current, statuses }: { current: Connect
   return current.map((connector) => {
     const next = statuses[connector.id];
     if (!next) return connector;
-    return { ...omitKeys(connector, ['accountLabel', 'lastError']), ...next };
+    return { ...omitKeys({ source: connector, keys: ['accountLabel', 'lastError'] }), ...next };
   });
 }
 
@@ -283,7 +145,7 @@ export function mergeConnectorToolPreview({ current, next, append }: { current: 
     ...(featuredToolNames !== undefined ? { featuredToolNames } : {}),
   };
   if (next.toolsNextCursor !== undefined) return { ...merged, toolsNextCursor: next.toolsNextCursor };
-  return omitKeys(merged, ['toolsNextCursor']);
+  return omitKeys({ source: merged, keys: ['toolsNextCursor'] });
 }
 
 export function mergeConnectorActionResult({ current, next }: { current: Connector; next: Connector }, _optional: Record<string, never> = {}): Connector {
@@ -473,9 +335,143 @@ export function fallbackLogoInitials({ name }: { name: string }, _optional: Reco
   // `parts.length === 1` early return above, `parts[0]` and `parts[1]` are
   // both guaranteed non-empty strings here. The `?.[0] ?? ''` defensive
   // fallbacks this used to have were dead code for every real input,
-  // removed rather than tested around (same pattern as this package's
-  // `utils/auto-open-file.ts` `basenameOf` precedent).
+  // removed rather than tested around.
   const first = parts[0]![0]!;
   const second = parts[1]![0]!;
   return (first + second).toUpperCase();
+}
+
+/** Restricts the catalog to a single provider tab's `match` predicate, defaulting to the first tab. */
+export function scopeConnectorsToProvider(
+  { connectors, providerTabs, selectedProviderId }: { connectors: Connector[]; providerTabs: readonly ProviderTab[]; selectedProviderId: string },
+  _optional: Record<string, never> = {},
+): Connector[] {
+  const tab = providerTabs.find((p) => p.id === selectedProviderId) ?? providerTabs[0];
+  if (!tab) return connectors;
+  return connectors.filter((connector) => tab.match(connector));
+}
+
+/** Derives the connect/disconnect/authorization-pending flags a card or drawer renders its actions from. */
+export function connectorActionFlags({
+  connector,
+  pendingAction,
+  authorizationPending,
+  disabled,
+}: {
+  connector: Connector;
+  pendingAction: ConnectorAction | null;
+  authorizationPending: ConnectorAuthorizationPending | undefined;
+  disabled: boolean;
+}): ConnectorActionFlags {
+  const isConnected = connector.status === 'connected';
+  const isAuthorizationPending = !isConnected && authorizationPending !== undefined;
+  const isPending = pendingAction !== null || isAuthorizationPending;
+  const canAct = !disabled && !isPending;
+  return {
+    isConnecting: pendingAction === 'connect',
+    isDisconnecting: pendingAction === 'disconnect',
+    isConnected,
+    isAuthorizationPending,
+    canConnect: canAct && connector.status === 'available',
+    canDisconnect: canAct && isConnected,
+    redirectUrl: isAuthorizationPending ? authorizationPending.redirectUrl : undefined,
+  };
+}
+
+export function parseConnectorAuthorizationPendingState({ raw }: { raw: string }, _optional: Record<string, never> = {}): ConnectorAuthorizationPendingState {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (!isPlainRecord(parsed)) return {};
+  const pending: ConnectorAuthorizationPendingState = {};
+  for (const [connectorId, state] of Object.entries(parsed)) {
+    if (!connectorId) continue;
+    pending[connectorId] = parsePendingEntry(state);
+  }
+  return pending;
+}
+
+export function clearConnectorAuthorizationCancelFailuresForConnected(
+  { failures, statuses }: { failures: Record<string, boolean>; statuses: ConnectorStatusMap },
+  _optional: Record<string, never> = {},
+): Record<string, boolean> {
+  return withoutConnectedEntries({ record: failures, statuses });
+}
+
+export function clearConnectorAuthorizationErrorsForConnected(
+  { errors, statuses }: { errors: Record<string, string>; statuses: ConnectorStatusMap },
+  _optional: Record<string, never> = {},
+): Record<string, string> {
+  return withoutConnectedEntries({ record: errors, statuses });
+}
+
+export function clearConnectorAuthorizationPending(
+  { pending, connectorId }: { pending: ConnectorAuthorizationPendingState; connectorId: string },
+  _optional: Record<string, never> = {},
+): ConnectorAuthorizationPendingState {
+  if (pending[connectorId] === undefined) return pending;
+  const next = { ...pending };
+  delete next[connectorId];
+  return next;
+}
+
+export function findStaleAuthorizations(
+  { pendingBeforeReload, statuses, nowMs }: { pendingBeforeReload: ConnectorAuthorizationPendingState; statuses: ConnectorStatusMap; nowMs: number },
+  _optional: Record<string, never> = {},
+): string[] {
+  return Object.keys(pendingBeforeReload).filter((connectorId) => {
+    if (statuses[connectorId]?.status === 'connected') return false;
+    const expiresAt = pendingBeforeReload[connectorId]?.expiresAt;
+    if (!expiresAt) return false;
+    const expiresAtMs = Date.parse(expiresAt);
+    return Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs;
+  });
+}
+
+export function pruneConnectorAuthorizationPending(
+  { pending, nowMs }: { pending: ConnectorAuthorizationPendingState; nowMs: number },
+  _optional: Record<string, never> = {},
+): ConnectorAuthorizationPendingState {
+  const next: ConnectorAuthorizationPendingState = {};
+  for (const [connectorId, state] of Object.entries(pending)) {
+    const expiresAtMs = state.expiresAt ? Date.parse(state.expiresAt) : Number.NaN;
+    if (Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs) continue;
+    next[connectorId] = {
+      ...(state.expiresAt ? { expiresAt: state.expiresAt } : {}),
+      ...(state.redirectUrl ? { redirectUrl: state.redirectUrl } : {}),
+    };
+  }
+  return next;
+}
+
+export function updateConnectorAuthorizationPendingFromConnectResponse(
+  { pending, response, nowMs }: { pending: ConnectorAuthorizationPendingState; response: ConnectorActionResult; nowMs: number },
+  _optional: Record<string, never> = {},
+): ConnectorAuthorizationPendingState {
+  if (!response.connector) return pending;
+  const connectorId = response.connector.id;
+  const next = { ...pending };
+  if (response.auth?.kind === 'redirect_required' || response.auth?.kind === 'pending') {
+    next[connectorId] = {
+      ...(response.auth.expiresAt ? { expiresAt: response.auth.expiresAt } : {}),
+      ...(response.auth.redirectUrl ? { redirectUrl: response.auth.redirectUrl } : {}),
+    };
+    return pruneConnectorAuthorizationPending({ pending: next, nowMs });
+  }
+  delete next[connectorId];
+  return pruneConnectorAuthorizationPending({ pending: next, nowMs });
+}
+
+export function updateConnectorAuthorizationPendingFromStatuses(
+  { pending, statuses, nowMs }: { pending: ConnectorAuthorizationPendingState; statuses: ConnectorStatusMap; nowMs: number },
+  _optional: Record<string, never> = {},
+): ConnectorAuthorizationPendingState {
+  const next = { ...pending };
+  for (const [connectorId, status] of Object.entries(statuses)) {
+    if (status.status === 'connected') delete next[connectorId];
+  }
+  return pruneConnectorAuthorizationPending({ pending: next, nowMs });
 }

@@ -4,6 +4,7 @@ import type { PublishCredentialRowState, PublishCredentialsController } from "./
 import { credentialFieldHandleId, credentialFormReadyToSave, fieldHelpText, fieldLabelParts } from "./rules.js";
 import type { AdminPublishTargetField } from "./rules.js";
 import type { StaticSiteTabProps } from "./StaticSiteTab.js";
+import { CredentialSaveAction } from "../../core/CredentialSaveAction.js";
 
 /**
  * Step 1's fields — token input, a host's required companion field (e.g. an account ID), and the Save action. Shared
@@ -34,34 +35,20 @@ export function PublishCredentialFields({
   t: Translate;
 } & Pick<StaticSiteTabProps, "kit" | "deps">, _optional = {}) {
   const readyToSave = credentialFormReadyToSave({ spec: row.credential, values: row.values });
+  const help = fieldHelpText({ field: row.credential });
 
   return (
     <>
-      {fieldHelpText({ field: row.credential }) ? <p className="deployment-action-reason">{fieldHelpText({ field: row.credential })}</p> : null}
+      {help ? <p className="deployment-action-reason">{help}</p> : null}
       <div className="deployment-credential-fields">
         {row.credential.fields.map((field) => (
           <CredentialFieldInput kit={kit} deps={deps} key={field.name} row={row} field={field} controller={controller} t={translate} />
         ))}
       </div>
 
-      <div className="deployment-action">
-        <button
-          type="button"
-          disabled={!readyToSave || row.saving}
-          onClick={() => void controller.save(row.providerId)}
-          {...agentHandle({ handle: `deployment-static-site-credentials-save-${row.providerId}` }, {
-            role: "button",
-            label: `Save the ${row.label} access token`,
-          })}
-        >
-          {row.saving ? translate("Saving…") : translate("Save")}
-        </button>
-        {row.error ? (
-          <p className="save-error" role="alert">
-            {row.error}
-          </p>
-        ) : null}
-      </div>
+      <CredentialSaveAction className="deployment-action" ready={readyToSave} saving={row.saving}
+        error={row.error} save={() => controller.save(row.providerId)} t={translate}
+        handle={`deployment-static-site-credentials-save-${row.providerId}`} label={`Save the ${row.label} access token`} />
     </>
   );
 }
@@ -98,6 +85,7 @@ function CredentialFieldInput({
   const { asciiSlug } = deps;
   const id = credentialFieldHandleId({ asciiSlug, providerId: row.providerId, fieldName: field.name, tokenField: row.credential.tokenField });
   const isToken = field.name === row.credential.tokenField;
+  const help = fieldHelpText({ field });
   return (
     <div className="field">
       <FieldLabel field={field} htmlFor={id} t={translate} />
@@ -114,7 +102,7 @@ function CredentialFieldInput({
         })}
       />
       {isToken ? <TokenFieldHints deps={deps} row={row} t={translate} /> : null}
-      {fieldHelpText({ field }) ? <p className="field-hint">{fieldHelpText({ field })}</p> : null}
+      {help ? <p className="field-hint">{help}</p> : null}
     </div>
   );
 }

@@ -3,9 +3,10 @@
  * origin policy, host ports) into one `ServerRoute`, so route modules return `ServerRoute[]` and the
  * host mounts them on whatever adapter it runs.
  */
+import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
 import type { ObservabilityPort } from '../observability.js';
-import { runOperation, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
+import { runOperation, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
 import { statusForError, type ServerApiError } from './api-error.js';
 import { guardSameOrigin, type OriginContext } from './origin.js';
 import { readQuery } from './query.js';
@@ -173,8 +174,10 @@ export function jsonResponse({ status, body }: { readonly status: number; readon
   return new Response(text, { status, headers: { 'content-type': 'application/json; charset=utf-8', 'content-length': String(new TextEncoder().encode(text).byteLength), ...headers } });
 }
 
-const errorAnswer = ({ error }: { readonly error: ServerApiError }): Response =>
-  jsonResponse({ status: statusForError({ error }), body: { error } });
+/** Answers a wire error at the status its code implies. */
+export function jsonErrorResponse({ error }: { readonly error: ServerApiError }, _optional: Record<string, never> = {}): Response {
+  return jsonResponse({ status: statusForError({ error }), body: { error } });
+}
 
 /** One answer and how the request's `http.route` operation ended; the verdict is classified before anything is written. */
 interface TaggedAnswer { readonly response: Response; readonly verdict: OperationVerdict }
@@ -197,12 +200,8 @@ function tag({ response, verdict }: { readonly response: Response; readonly verd
  * report: the producer owns that report, so this only classifies it `failed` and never records it
  * again. Every other returned code is a refusal the caller caused or was told about.
  */
-function verdictFor({ apiError }: { readonly apiError: ServerApiError }): OperationVerdict {
-  return apiError.code === 'INTERNAL_ERROR' ? FAILED : REFUSED;
-}
-
 const errorTagged = ({ error }: { readonly error: ServerApiError }): TaggedAnswer =>
-  tag({ response: errorAnswer({ error }), verdict: verdictFor({ apiError: error }) });
+  tag({ response: jsonErrorResponse({ error }), verdict: error.code === 'INTERNAL_ERROR' ? FAILED : REFUSED });
 
 interface RouteCall<I, O, D, C> {
   readonly spec: JsonRouteSpec<I, O, D, C>;
@@ -230,7 +229,11 @@ export function jsonRoute<I, O, D, C = undefined>(
   },
   { host }: { readonly host?: RouteHostContext } = {},
 ): ServerRoute {
-  const answer = answerJsonRoute<I, O, D, C>({ host });
+  // Choose the incident policy once when the route is built.
+  const errors = host?.errors;
+  const answer = errors
+    ? (call: RouteCall<I, O, D, C>) => reporterAnswer(call, { host, errors })
+    : (call: RouteCall<I, O, D, C>) => legacyAnswer(call, { host });
   return {
     method: spec.method.toUpperCase() as ServerMethod,
     path: spec.path,
@@ -238,10 +241,27 @@ export function jsonRoute<I, O, D, C = undefined>(
   };
 }
 
-/** Picks the route's mode once, at creation: reporter mode when the host passed `errors`, else legacy. */
-function answerJsonRoute<I, O, D, C>({ host }: { readonly host: RouteHostContext | undefined }): (call: RouteCall<I, O, D, C>) => Promise<Response> {
-  const errors = host?.errors;
-  return errors ? call => reporterAnswer(call, { host, errors }) : call => legacyAnswer(call, { host });
+interface JsonRouteHost {
+  readonly context: RouteHostContext;
+  readonly reportInternalError: ReportRouteInternalError;
+  readonly jsonBodyMaxBytes: number;
+}
+
+/** Mounts a JSON spec with the host's reporter and the tighter of the two body limits. */
+export function hostedJsonRoute<I, O, D, C = undefined>(
+  { spec, deps, host }: { readonly spec: JsonRouteSpec<I, O, D, C>; readonly deps: D; readonly host: JsonRouteHost },
+  _optional: Record<string, never> = {},
+): ServerRoute {
+  const maxBodyBytes = Math.min(spec.maxBodyBytes ?? host.jsonBodyMaxBytes, host.jsonBodyMaxBytes);
+  return jsonRoute({ spec: { ...spec, maxBodyBytes }, deps, reportInternalError: host.reportInternalError }, { host: host.context });
+}
+
+/** Adds the host reporter while keeping dependency methods and properties on their original object. */
+export function withHostReporter<D extends object>(
+  { deps, host }: { readonly deps: D; readonly host: Pick<JsonRouteHost, 'reportInternalError'> },
+  _optional: Record<string, never> = {},
+): D & Pick<JsonRouteHost, 'reportInternalError'> {
+  return Object.create(deps, { reportInternalError: { value: host.reportInternalError, enumerable: true } });
 }
 
 async function legacyAnswer<I, O, D, C>(call: RouteCall<I, O, D, C>, { host }: { readonly host: RouteHostContext | undefined }): Promise<Response> {
@@ -271,7 +291,7 @@ async function reporterAnswer<I, O, D, C>(call: RouteCall<I, O, D, C>, { host, e
   }, { audience: 'anonymous' });
   if (run.ok) return run.value.response;
   if ('cancelled' in run) return new Response(null, { status: CLIENT_CLOSED_STATUS });
-  return failureResponse({ failure: run.failure });
+  return jsonResponse({ status: run.failure.status, body: { error: run.failure.error } });
 }
 
 async function tracedAnswer<I, O, D, C>(call: RouteCall<I, O, D, C>, { host, errors }: { readonly host: RouteHostContext | undefined; readonly errors: RouteErrorPorts }): Promise<TaggedAnswer> {
@@ -324,13 +344,8 @@ function recordPolicyFailure({ reporter, policyError }: { readonly reporter: Err
 function disconnectVerdict({ request, error }: { readonly request: Request; readonly error: unknown }): OperationVerdict | undefined {
   const { signal } = request;
   if (!signal.aborted) return undefined;
-  const abortLike = error === signal.reason || (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError');
+  const abortLike = error === signal.reason || isAbortError({ error });
   return abortLike ? { ...CANCELLED, attributes: { 'http.status_code': CLIENT_CLOSED_STATUS } } : undefined;
-}
-
-/** The reporter's answer: a refusal's own status and safe words (no ID), or an incident's 500 with the original incident ID as `requestId`. */
-function failureResponse({ failure }: { readonly failure: DescribedFailure }): Response {
-  return jsonResponse({ status: failure.status, body: { error: failure.error } });
 }
 
 async function readRawInput<I, O, D, C>({ spec, request, params }: RouteCall<I, O, D, C>): Promise<Result<RouteInputContext>> {
@@ -349,7 +364,7 @@ async function readRawInput<I, O, D, C>({ spec, request, params }: RouteCall<I, 
 export function sameOriginRefusal({ request, origin }: { readonly request: Request; readonly origin: OriginContext }, _optional: Record<string, never> = {}): Response | undefined {
   const header = (name: string): string | undefined => request.headers.get(name) ?? undefined;
   const verdict = guardSameOrigin({ req: { headers: { host: header('host'), origin: header('origin'), 'sec-fetch-site': header('sec-fetch-site') } }, origin });
-  return verdict.ok ? undefined : errorAnswer({ error: verdict.error });
+  return verdict.ok ? undefined : jsonErrorResponse({ error: verdict.error });
 }
 
 function originRefusal<I, O, D, C>({ spec, request }: RouteCall<I, O, D, C>, { host }: { readonly host: RouteHostContext | undefined }): Response | undefined {
@@ -370,21 +385,16 @@ function makeAuthorize<I, O, D, C>({ spec, deps, context }: { readonly spec: Jso
   };
 }
 
-function authenticate<I, O, D, C>({ call, raw }: { readonly call: RouteCall<I, O, D, C>; readonly raw: RouteInputContext }): C | undefined | Promise<C | undefined> {
-  const { spec, deps, request, locals } = call;
-  return spec.ports?.authenticate ? spec.ports.authenticate({ raw, request, locals, deps }) : undefined;
-}
-
 /** Raw read → workspace → origin → authenticate → parse → handle → final answer, each exit tagged with its verdict. */
 async function routeAnswerTagged<I, O, D, C>(call: RouteCall<I, O, D, C>, { host }: { readonly host: RouteHostContext | undefined }): Promise<TaggedAnswer> {
-  const { spec, deps, request } = call;
+  const { spec, deps, request, locals } = call;
   const raw = await readRawInput(call);
   // Includes the 413 and 415 refusals of `readJsonBody`: refused, never reported.
   if (!raw.ok) return errorTagged({ error: raw.error });
   if (spec.ports?.workspace) await spec.ports.workspace({ raw: raw.value, deps });
   const refused = originRefusal(call, { host });
   if (refused) return tag({ response: refused, verdict: REFUSED });
-  const context = await authenticate({ call, raw: raw.value });
+  const context = await (spec.ports?.authenticate ? spec.ports.authenticate({ raw: raw.value, request, locals, deps }) : undefined);
   const parsed = spec.parse(raw.value);
   if (!parsed.ok) return errorTagged({ error: parsed.error });
   const authorize = makeAuthorize({ spec, deps, context });
@@ -411,7 +421,7 @@ async function exceptionAnswer<I, O, D, C>({ call, error }: { readonly call: Rou
   if (spec.ports?.onError) return spec.ports.onError({ error, request });
   // A route (or something it called) already classified this failure as safe to disclose, so it is
   // sent verbatim at its own status and never routed to the SEC-005 sink below.
-  if (error instanceof ClientFacingError) return errorAnswer({ error: error.apiError });
+  if (error instanceof ClientFacingError) return jsonErrorResponse({ error: error.apiError });
   // SEC-005. This catch exists for exceptions no route anticipated, which makes it precisely the
   // path most likely to be holding something private: a driver error naming a database file, a
   // connection string, a credential a provider echoed back. The real error reaches the operator
@@ -421,5 +431,5 @@ async function exceptionAnswer<I, O, D, C>({ call, error }: { readonly call: Rou
     logSource: `${spec.method.toUpperCase()} ${spec.path}`,
     message: internalErrorMessage({ method: spec.method }),
   }, { onInternalError: host?.onInternalError });
-  return errorAnswer({ error: apiError });
+  return jsonErrorResponse({ error: apiError });
 }

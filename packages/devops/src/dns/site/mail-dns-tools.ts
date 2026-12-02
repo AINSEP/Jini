@@ -6,9 +6,9 @@
  * No hostname is asked for: the sender domain comes from the site's own mail configuration.
  */
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/domain-dns";
 import type { DnsChangeToolDeps } from "./tool-deps.js";
+import { authorizeDnsTool } from "./tool-permission.js";
 import { readMailDnsStatus, verifyMailDnsStatus, type MailDnsStatusPorts } from "./mail-dns-status.js";
 
 const emptyInput = { type: "object", additionalProperties: false, properties: {} } as const;
@@ -34,10 +34,6 @@ export const mailDnsDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new 
   ["mail_dns_verify", "mutates-durable-state"],
 ]);
 
-async function authorizeFor({ deps, principalId, permission }: { deps: DnsChangeToolDeps; principalId: string; permission: string }, _options = {}): Promise<void> {
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId, permission }, { entityType: "domain-dns" });
-}
-
 /** The operation ports from the DNS change deps (the same composition the dns_* tools use). */
 export function mailDnsPorts(deps: DnsChangeToolDeps): MailDnsStatusPorts & Pick<DnsChangeToolDeps, "bindings"> {
   return {
@@ -56,12 +52,12 @@ export function buildMailDnsRegistrations(deps: DnsChangeToolDeps): ToolRegistra
   return buildDomainRegistrations({ metadata: toolMetadata, domain: "domain-dns", catalogModule: "dns/site/mail-dns-tools.ts", catalog: indexCatalogById({ catalog: mailDnsAgentToolCatalog }), derivedRisk: mailDnsDerivedRisk, handlers: {
     mail_dns_status: async ctx => {
       requireInputRecord({ input: ctx.input });
-      await authorizeFor({ deps, principalId: ctx.principal.id, permission: "deployments.read" });
+      await authorizeDnsTool({ deps, principalId: ctx.principal.id, permission: "deployments.read" });
       return readMailDnsStatus({}, mailDnsPorts(deps));
     },
     mail_dns_verify: async ctx => {
       requireInputRecord({ input: ctx.input });
-      await authorizeFor({ deps, principalId: ctx.principal.id, permission: "deployments.publish" });
+      await authorizeDnsTool({ deps, principalId: ctx.principal.id, permission: "deployments.publish" });
       return verifyMailDnsStatus({}, mailDnsPorts(deps));
     },
   } });

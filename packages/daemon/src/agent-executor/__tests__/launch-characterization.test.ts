@@ -50,12 +50,12 @@ describe('launch characterization before W5 extraction', () => {
   });
   it('keeps declared delivery distinct from a resumed-session prefix fallback', () => {
     expect(resolveSystemPromptOverlayDelivery({ ...base, systemPromptDelivery: { strategy: 'append-flag', flag: '--rules' } }, { capabilities: undefined }).extraArgs).toEqual(['--rules', 'rules']);
-    expect(resolveSystemPromptOverlayDelivery({ ...base, systemPromptDelivery: { strategy: 'env-var', varName: 'RULES' }, resumesSessionViaCli: true, resumeSessionId: 'prior' }, { capabilities: undefined }))
+    expect(resolveSystemPromptOverlayDelivery({ ...base, systemPromptDelivery: { strategy: 'env-var', varName: 'RULES' }, }, { capabilities: undefined }))
       .toEqual({ promptPrefix: '', prompt: 'question', extraArgs: [], envOverrides: { RULES: 'rules' } });
     expect(resolveSystemPromptOverlayDelivery({ ...base, systemPromptDelivery: { strategy: 'config-instructions-file', varName: 'CONFIG' } }, { capabilities: undefined }))
       .toEqual({ promptPrefix: '', prompt: 'question', extraArgs: [], envOverrides: {} });
-    expect(resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaAcpLoad: true, resumeSessionId: 'prior' }, { capabilities: undefined }).prompt).toBe('<system-instructions>\nrules\n</system-instructions>\n\nquestion');
-    expect(resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: '' }, { capabilities: undefined }).prompt).toBe('<system-instructions>\nrules\n</system-instructions>\n\nquestion');
+    expect(resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined }).prompt).toBe('<system-instructions>\nrules\n</system-instructions>\n\nquestion');
+    expect(resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined }).prompt).toBe('<system-instructions>\nrules\n</system-instructions>\n\nquestion');
     expect(resolveSystemPromptOverlayDelivery(base, { capabilities: undefined }).prompt).toBe('<system-instructions>\nrules\n</system-instructions>\n\nquestion');
   });
 });

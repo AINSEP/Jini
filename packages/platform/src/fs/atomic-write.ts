@@ -59,15 +59,12 @@ function hasErrorCode(error: unknown, codes: readonly string[]): boolean {
   const code = errorCodeOf({ error });
   return code !== undefined && codes.includes(code);
 }
-function isMissing(error: unknown): boolean {
-  return hasErrorCode(error, ["ENOENT"]);
-}
 /** Runs a probe where only ENOENT means absent; every other failure propagates. */
 function ignoreMissing<T>(probe: () => T): T | undefined {
   try {
     return probe();
   } catch (error) {
-    if (!isMissing(error)) throw error;
+    if (errorCodeOf({ error }) !== "ENOENT") throw error;
     return undefined;
   }
 }
@@ -75,7 +72,7 @@ async function ignoreMissingAsync<T>(probe: () => Promise<T>): Promise<T | undef
   try {
     return await probe();
   } catch (error) {
-    if (!isMissing(error)) throw error;
+    if (errorCodeOf({ error }) !== "ENOENT") throw error;
     return undefined;
   }
 }
@@ -157,7 +154,7 @@ export function syncDirectoryBestEffort(
 /** Async directory flush with the same unsupported-error and handle-ownership contract.
  * @complexity O(1) filesystem calls and space.
  */
-export async function syncDirectoryBestEffortAsync(
+async function syncDirectoryBestEffortAsync(
   { directory, open }: { directory: string; open: (path: string, flags: "r") => Promise<Pick<fsPromises.FileHandle, "sync" | "close">> },
   { platform }: { platform: NodeJS.Platform },
 ): Promise<void> {

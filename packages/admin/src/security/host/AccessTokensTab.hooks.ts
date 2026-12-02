@@ -1,6 +1,7 @@
+import { isValidHttpUrl } from "../credential-forms.rules.js";
 import { useMemo, type ForwardedRef, type RefObject } from "react";
 import type { AccessTokenRow } from "../access-token-rows.js";
-import { customCredentialReadyToSave, isValidHttpUrl } from "../custom-credential-forms.js";
+import { customCredentialReadyToSave } from "../custom-credential-forms.js";
 import { accessTokenProviderMatchesQuery } from "../access-token-rows.js";
 import { sortAccessTokenGroups, type AccessTokenGroupSortInput, type AccessTokenCategoryInfo } from "../access-token-categories.js";
 import type { AccessTokensController, AccessTokenProviderGroupState } from "./hooks/use-access-tokens.hooks.js";
@@ -122,26 +123,15 @@ export type MergedSecretsEntry =
  *  holding both Cloudinary and xAI Grok) explodes into one entry PER item, each ranked by its own
  *  item name rather than the store's generic label — same explosion `OtherCredentialGroup` used to do
  *  before this pass folded it into the merge step. @complexity O(n) in this store's own item count. */
-function otherCredentialGroupEntries(group: OtherCredentialGroupState): MergedSecretsEntry[] {
-  if (group.rows.length === 0) {
-    return [
-      {
-        kind: "other",
-        key: `${group.store.id}:none`,
-        store: group.store,
-        row: undefined,
-        info: { category: group.store.category, label: group.store.label },
-        rows: [],
-      },
-    ];
-  }
-  return group.rows.map((row) => ({
+function otherCredentialGroupEntries({ group }: { group: OtherCredentialGroupState }, _optional = {}): MergedSecretsEntry[] {
+  const rows = group.rows.length === 0 ? [undefined] : group.rows;
+  return rows.map((row) => ({
     kind: "other",
-    key: `${group.store.id}:${row.itemId}`,
+    key: `${group.store.id}:${row === undefined ? "none" : row.itemId}`,
     store: group.store,
     row,
-    info: { category: group.store.category, label: row.name },
-    rows: [row],
+    info: { category: group.store.category, label: row === undefined ? group.store.label : row.name },
+    rows: row === undefined ? [] : [row],
   }));
 }
 
@@ -190,7 +180,7 @@ export function useMergedSecretsOrder(
       info: { category: group.info.category, label: group.info.label },
       rows: group.rows,
     }));
-    const otherEntries: MergedSecretsEntry[] = visibleOther.flatMap(otherCredentialGroupEntries);
+    const otherEntries: MergedSecretsEntry[] = visibleOther.flatMap(group => otherCredentialGroupEntries({ group }));
     return sortAccessTokenGroups({ groups: [...providerEntries, ...otherEntries], categories: ACCESS_TOKEN_CATEGORIES });
   }, [providerGroups, otherGroups, query]);
 }

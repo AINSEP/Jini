@@ -15,7 +15,7 @@ test('the retired implementation is absent and protocol sources stay independent
     const source = readFileSync(file, 'utf8');
     expect(source, file).not.toMatch(/(?:from\s*|import\s*\()['"](?:@jini-ai\/oauth|[^'"\n]*core\/oauth|\.\/oauth\.js)['"]/);
   }
-  for (const file of ['index.ts', 'core/index.ts']) {
+  for (const file of ['index.ts']) {
     expect(readFileSync(join(sourceRoot, file), 'utf8'), file)
       .not.toMatch(/\b(?:PendingAuthCache|discoverAuthServer|registerClient|beginAuth|exchangeCodeForToken|generateCodeVerifier)\b/);
   }

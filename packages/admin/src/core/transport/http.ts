@@ -244,6 +244,7 @@ export function createHttpTransport(
  */
 export function createAdminClient<TGroups extends Record<string, AdminRouteGroupFactory<unknown>>>(
   { transport, groups }: { readonly transport: AdminTransport; readonly groups: TGroups },
+  _options: Record<string, never> = {},
 ): AdminClient<TGroups> {
   const built: Record<string, unknown> = { transport };
   for (const [name, factory] of Object.entries(groups)) {

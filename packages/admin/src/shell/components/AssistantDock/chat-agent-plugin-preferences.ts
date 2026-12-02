@@ -1,11 +1,5 @@
 /** Personal Agent plugins setting; the UI binds these accessors through the existing ledger. */
-import type { LedgerCandidate } from '../../../core/ledger-slice.js';
-
-/** Structural slice of the host's chat-display ledger port: the shared per-person ledger's reads and diff writes. */
-export interface ChatAgentPluginsLedgerPort {
-  load(input: { namespace: string }, options?: Record<string, never>): Promise<Map<string, unknown>>;
-  save(input: { namespace: string; scope: 'user'; candidates: readonly LedgerCandidate[] }, options?: Record<string, never>): Promise<void>;
-}
+import type { ChatDisplayLedgerPort } from './chat-display-preferences.js';
 
 export type ChatAgentPlugins = 'auto' | 'ask' | 'off';
 export const DEFAULT_CHAT_AGENT_PLUGINS: ChatAgentPlugins = 'auto';
@@ -25,14 +19,16 @@ export function readChatAgentPlugins({ values }: { values: Map<string, unknown> 
  * `namespace` is the host's chat-display settings namespace, the same one its display choices use.
  */
 export async function loadChatAgentPlugins(
-  { port, namespace }: { port: ChatAgentPluginsLedgerPort; namespace: string }, _options = {},
+  { port, namespace }: { port: ChatDisplayLedgerPort; namespace: string }, _options = {},
 ): Promise<ChatAgentPlugins> {
   return readChatAgentPlugins({ values: await port.load({ namespace }, {}) });
 }
 /** Save one diff at user scope, preserving the person's display preferences. */
 export async function saveChatAgentPlugins(
-  { port, namespace, next, previous }: { port: ChatAgentPluginsLedgerPort; namespace: string; next: ChatAgentPlugins; previous: ChatAgentPlugins },
+  { port, namespace, next, previous }: { port: ChatDisplayLedgerPort; namespace: string; next: ChatAgentPlugins; previous: ChatAgentPlugins },
   _options = {},
 ): Promise<void> {
   await port.save({ namespace, scope: 'user', candidates: [{ key: CHAT_AGENT_PLUGINS_KEY, valueJson: next, changed: next !== previous }] }, {});
 }
+
+export type { ChatDisplayLedgerPort as ChatAgentPluginsLedgerPort } from './chat-display-preferences.js';

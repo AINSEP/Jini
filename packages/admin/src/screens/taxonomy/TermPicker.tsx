@@ -1,16 +1,11 @@
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle, buildAgentListHandleMap, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { useId, type ComponentType, type JSX, type KeyboardEvent } from "react";
 import type { AdminTaxonomyWithTerms } from "./api/taxonomy-api.types.js";
 import type { TermPickerController, TermPickerTarget } from "./hooks/use-term-picker.hooks.js";
 import type { useTermListReveal } from "./hooks/use-term-list-reveal.hooks.js";
 
-/** Keep the add-term guard shared by the row's loading, pending and blank-name states. */
-function termCreationDisabled({ loading, picker, id }: { loading: boolean; picker: TermPickerController; id: string }): boolean {
-  return loading || picker.creating(id) || !picker.newTermName(id).trim();
-}
-
 /** The term picker's state hook: the host binds `useTermPicker` to its live port, locale and kit. */
-export type UseTermPickerHook = (target: TermPickerTarget) => TermPickerController;
+type UseTermPickerHook = (target: TermPickerTarget) => TermPickerController;
 
 /** The props the picker hands the host's suggestion input (its own list, not a native `<datalist>`). */
 export interface TermPickerSuggestInputProps {
@@ -37,21 +32,6 @@ export interface TermPickerProps {
   useTermListRevealHook: typeof useTermListReveal;
   /** The host's free-text input with its own suggestion list (e.g. its admin widgets' `SuggestInput`). */
   SuggestInput: ComponentType<TermPickerSuggestInputProps>;
-}
-
-/** One taxonomy row's agent handles. */
-interface TermPickerRowHandles {
-  addInput: string;
-  addTrigger: string;
-  addButton: string;
-  more: string;
-  search: string;
-}
-
-/** The agent handles of one picker render, keyed by term id (terms) or taxonomy row (the rest). */
-interface TermPickerHandles {
-  term: (termId: string) => string;
-  row: (groupIndex: number) => TermPickerRowHandles;
 }
 
 type TaxonomyRow = AdminTaxonomyWithTerms["taxonomy"];
@@ -98,9 +78,9 @@ export function TermPicker(props: TermPickerProps): JSX.Element | null {
             key={taxonomy.id}
             taxonomy={taxonomy}
             terms={terms}
-            groupIndex={groupIndex}
             picker={picker}
-            handles={handles}
+            suffix={handles.taxonomySuffixes[groupIndex]!}
+            termHandle={handles.term}
             useTermListRevealHook={useTermListRevealHook}
             SuggestInput={SuggestInput}
           />
@@ -116,65 +96,39 @@ export function TermPicker(props: TermPickerProps): JSX.Element | null {
  * @param required - The taxonomies on screen, with their terms.
  * @returns Per-term and per-row handles.
  */
-function buildTermPickerHandles({ taxonomies }: { taxonomies: readonly AdminTaxonomyWithTerms[] }): TermPickerHandles {
+function buildTermPickerHandles({ taxonomies }: { taxonomies: readonly AdminTaxonomyWithTerms[] }) {
   // Term ids are database row ids — globally unique across every taxonomy, not just within one —
   // so one flat handle list across all taxonomies is correct.
   // Keyed by id, not render position: a row shows only some of its terms ("See more"), and a
   // term's handle must not change with what else is on screen.
-  const termIds = taxonomies.flatMap(({ terms }) => terms.map((term) => term.id));
-  const termHandles = buildAgentListHandles({ prefix: "term-picker-term", ids: termIds });
-  const termHandleById = new Map(termIds.map((termId, index) => [termId, termHandles[index]!]));
+  const termHandleById = buildAgentListHandleMap({ prefix: "term-picker-term", ids: taxonomies.flatMap(({ terms }) => terms.map((term) => term.id)) });
   const taxonomyIds = taxonomies.map(({ taxonomy }) => taxonomy.id);
-  const rowHandles = zipRowHandles({
-    addInput: buildAgentListHandles({ prefix: "term-picker-new-term", ids: taxonomyIds }),
-    addTrigger: buildAgentListHandles({ prefix: "term-picker-open-new-term", ids: taxonomyIds }),
-    addButton: buildAgentListHandles({ prefix: "term-picker-add-term", ids: taxonomyIds }),
-    more: buildAgentListHandles({ prefix: "term-picker-more", ids: taxonomyIds }),
-    search: buildAgentListHandles({ prefix: "term-picker-search", ids: taxonomyIds }),
-  });
-  return {
-    // Lookups render only terms and taxonomy rows from the same input used to build both lists.
-    term: (termId) => termHandleById.get(termId)!,
-    row: (groupIndex) => rowHandles[groupIndex]!,
-  };
-}
-
-/**
- * Turns the per-kind handle lists (one entry per taxonomy, same order) into one record per row.
- * @param lists - Each handle kind's list, all as long as the taxonomy list.
- * @returns One {@link TermPickerRowHandles} per taxonomy.
- */
-function zipRowHandles(lists: { [K in keyof TermPickerRowHandles]: string[] }): TermPickerRowHandles[] {
-  return lists.addInput.map((_handle, index) => ({
-    addInput: lists.addInput[index]!,
-    addTrigger: lists.addTrigger[index]!,
-    addButton: lists.addButton[index]!,
-    more: lists.more[index]!,
-    search: lists.search[index]!,
-  }));
+  // A constant prefix preserves collision allocation; every control only changes that prefix.
+  const taxonomySuffixes = buildAgentListHandles({ prefix: "term-picker", ids: taxonomyIds })
+    .map((handle) => handle.slice("term-picker-".length));
+  return { term: (termId: string) => termHandleById.get(termId)!, taxonomySuffixes };
 }
 
 /** Props shared by a taxonomy row's add controls. */
 interface TermPickerRowProps {
   taxonomy: TaxonomyRow;
   picker: TermPickerController;
-  handles: TermPickerRowHandles;
+  suffix: string;
 }
 
 /** One taxonomy row: its legend, its checklist, its add controls and its create error. */
-function TermPickerGroup({ taxonomy, terms, groupIndex, picker, handles, useTermListRevealHook, SuggestInput }: {
+function TermPickerGroup({ taxonomy, terms, suffix, termHandle, picker, useTermListRevealHook, SuggestInput }: {
   taxonomy: TaxonomyRow;
   terms: TermRows;
-  groupIndex: number;
+  suffix: string;
+  termHandle: (termId: string) => string;
   picker: TermPickerController;
-  handles: TermPickerHandles;
   useTermListRevealHook: typeof useTermListReveal;
   SuggestInput: ComponentType<TermPickerSuggestInputProps>;
 }): JSX.Element {
   const id = taxonomy.id;
   const showInput = picker.showAddInput(id);
   const createError = picker.createError(id);
-  const rowHandles = handles.row(groupIndex);
   return (
     <fieldset className="jini-term-picker-group">
       <legend className="jini-field-label">{taxonomy.name}</legend>
@@ -185,12 +139,12 @@ function TermPickerGroup({ taxonomy, terms, groupIndex, picker, handles, useTerm
             taxonomy={taxonomy}
             terms={terms}
             picker={picker}
-            handles={{ term: handles.term, more: rowHandles.more, search: rowHandles.search }}
+            handles={{ term: termHandle, more: `term-picker-more-${suffix}`, search: `term-picker-search-${suffix}` }}
             useTermListRevealHook={useTermListRevealHook}
           />
         ) : null}
-        {picker.showAddTrigger(id) ? <TermPickerAddTrigger taxonomy={taxonomy} picker={picker} handles={rowHandles} /> : null}
-        {showInput ? <TermPickerAddInput taxonomy={taxonomy} picker={picker} handles={rowHandles} SuggestInput={SuggestInput} /> : null}
+        {picker.showAddTrigger(id) ? <TermPickerAddTrigger taxonomy={taxonomy} picker={picker} suffix={suffix} /> : null}
+        {showInput ? <TermPickerAddInput taxonomy={taxonomy} picker={picker} suffix={suffix} SuggestInput={SuggestInput} /> : null}
         {createError ? (
           <span className="jini-save-error" role="alert">
             {createError}
@@ -202,13 +156,13 @@ function TermPickerGroup({ taxonomy, terms, groupIndex, picker, handles, useTerm
 }
 
 /** A category row's "+ Add term", which opens the add box. */
-function TermPickerAddTrigger({ taxonomy, picker, handles }: TermPickerRowProps): JSX.Element {
+function TermPickerAddTrigger({ taxonomy, picker, suffix }: TermPickerRowProps): JSX.Element {
   return (
     <button
       type="button"
       className="jini-btn-ghost jini-term-picker-add-trigger"
       onClick={() => picker.setAddOpen(taxonomy.id, true)}
-      {...agentHandle({ handle: handles.addTrigger }, {
+      {...agentHandle({ handle: `term-picker-open-new-term-${suffix}` }, {
         role: "button",
         label: `Open the box for adding a new "${taxonomy.name}" term to this ${picker.subject}`,
       })}
@@ -219,7 +173,7 @@ function TermPickerAddTrigger({ taxonomy, picker, handles }: TermPickerRowProps)
 }
 
 /** A row's typed-name box and its "Add term" button. */
-function TermPickerAddInput({ taxonomy, picker, handles, SuggestInput }: TermPickerRowProps & {
+function TermPickerAddInput({ taxonomy, picker, suffix, SuggestInput }: TermPickerRowProps & {
   SuggestInput: ComponentType<TermPickerSuggestInputProps>;
 }): JSX.Element {
   const id = taxonomy.id;
@@ -241,15 +195,15 @@ function TermPickerAddInput({ taxonomy, picker, handles, SuggestInput }: TermPic
         disabled={loading}
         onValueChange={(value) => picker.setNewTermName(id, value)}
         onKeyDown={(e) => picker.onNewTermKeyDown(id, e)}
-        agentHandle={handles.addInput}
+        agentHandle={`term-picker-new-term-${suffix}`}
         agentLabel={`A "${taxonomy.name}" term name to tag this ${subject} with — an existing one is ticked, a new one is created then ticked; press Enter`}
       />
       <button
         type="button"
         className="jini-btn-secondary"
         onClick={() => void picker.addTerm(id)}
-        disabled={termCreationDisabled({ loading, picker, id })}
-        {...agentHandle({ handle: handles.addButton }, {
+        disabled={loading || picker.creating(id) || !picker.newTermName(id).trim()}
+        {...agentHandle({ handle: `term-picker-add-term-${suffix}` }, {
           role: "button",
           label: `Tick the typed "${taxonomy.name}" term, creating it if it does not exist yet`,
         })}

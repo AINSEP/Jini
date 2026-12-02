@@ -5,14 +5,11 @@
 // literal spelling of "no theme" here is exactly the drift that discipline exists to prevent.
 // Profile reads need theme identity, not theme maintenance and media write services.
 import {
-  authorizeAndCollectSection,
-  DEFAULT_SECTION_TIMEOUT_MS,
-  resolveRequestedSections,
+  collectInspectionSections,
   type CollectedSection,
   type InspectionAuthorizeFn,
   type InspectionFailureReporter,
   type InspectionSection,
-  type InspectionSectionStatus,
 } from "./section-collector.js";
 
 /**
@@ -104,11 +101,6 @@ export const SITE_PROFILE_SECTION_PERMISSIONS: Readonly<Record<SiteProfileSectio
   settings: "settings.read",
   contentTypes: "admin.collections.read",
 };
-
-/** Why a section carries no data — `section-collector.ts`'s {@link InspectionSectionStatus}, shared
- *  with `site_describe_capabilities`. A compliance consumer must read `forbidden` and `unavailable`
- *  as "unable to assess", never as a pass. */
-export type SiteProfileSectionStatus = InspectionSectionStatus;
 
 /** One profile section — `section-collector.ts`'s {@link InspectionSection}; see its field docs. */
 export type SiteProfileSection<T> = InspectionSection<T>;
@@ -273,10 +265,6 @@ export interface SiteProfileContentTypeRow {
   tombstonedAt?: string | null;
 }
 
-/** `authorize()`'s shape — `section-collector.ts`'s structural {@link InspectionAuthorizeFn}, so this
- *  module still names only what it reads. `AuthorizeFn` satisfies it directly. */
-export type SiteProfileAuthorizeFn = InspectionAuthorizeFn;
-
 /**
  * Every dependency `buildSiteProfile` has. Each field is a narrow read port bound by an ADAPTER
  * (the host's site-inspection deps adapter) from the composition root's deps bag — deliberately NOT the deps bag
@@ -285,7 +273,7 @@ export type SiteProfileAuthorizeFn = InspectionAuthorizeFn;
  */
 export interface SiteProfileDeps {
   workspaceId: string;
-  authorize: SiteProfileAuthorizeFn;
+  authorize: InspectionAuthorizeFn;
   clock: { nowIso(): string };
   listPosts(): Promise<readonly SiteProfilePostRow[]>;
   listThemes(): Promise<readonly SiteProfileThemeRow[]>;
@@ -351,48 +339,6 @@ export const INVENTORY_SAFE_SETTINGS: readonly { namespace: string; key: string 
   { namespace: "site.seo", key: "sitemap_enabled" },
   { namespace: "site.seo", key: "robots_rules" },
 ];
-
-/**
- * Authorizes ONE profile section against {@link SITE_PROFILE_SECTION_PERMISSIONS}, then collects it,
- * through `section-collector.ts`'s shared mechanism (also used by `site_describe_capabilities`).
- *
- * Every profile section goes through this one binding of the permission map, so no section can be
- * added without its own gate. `authorize()` runs BEFORE `collect` is ever called, so a denied section
- * performs no read at all.
- *
- * @param deps - The profile's dependency bag (supplies `authorize` and `workspaceId`).
- * @param spec.principalId - Who is asking.
- * @param spec.section - Which section, used to look up its permission.
- * @param spec.timeoutMs - Per-section wall clock.
- * @param spec.collect - The section's own read, invoked only after authorization passes.
- * @returns An `ok` section on success, `forbidden` on denial, `unavailable` on throw/timeout.
- * Never throws: one broken section must not fail the other four.
- * @complexity O(1) plus one `authorize()` call plus `collect`'s own cost.
- * @example
- * await authorizeAndCollect(deps, { principalId: "p1", section: "theme", timeoutMs: 5000, collect: () => collectTheme(deps) });
- */
-function authorizeAndCollect<T>(
-  deps: SiteProfileDeps,
-  spec: {
-    principalId: string;
-    section: SiteProfileSectionName;
-    timeoutMs: number;
-    collect: () => Promise<CollectedSection<T>>;
-  },
-): Promise<SiteProfileSection<T>> {
-  return authorizeAndCollectSection({
-    authorize: deps.authorize,
-    workspaceId: deps.workspaceId,
-    principalId: spec.principalId,
-    section: spec.section,
-    permission: SITE_PROFILE_SECTION_PERMISSIONS[spec.section],
-    entityType: "site-profile-section",
-    logLabel: "site-profile",
-    reportFailure: deps.reportSectionFailure,
-    timeoutMs: spec.timeoutMs,
-    collect: spec.collect,
-  });
-}
 
 /** Tally of one field's values across rows — the `countsBy*` maps' single implementation.
  *  @complexity O(N) in `rows`. */
@@ -603,7 +549,7 @@ function resolvePageLimit({ requested }: { requested: number | undefined }, _opt
  *
  * Sections run in parallel (`Promise.all` over at most 5 entries) because they share no state and a
  * serial fan-out would multiply the slowest read by five for no benefit. No section can fail the
- * call: {@link authorizeAndCollect} converts every denial and every throw into a status on that
+ * call: {@link collectInspectionSections} converts every denial and every throw into a status on that
  * section alone.
  *
  * @param deps - The narrow read ports (see {@link SiteProfileDeps} — this is where the
@@ -611,7 +557,7 @@ function resolvePageLimit({ requested }: { requested: number | undefined }, _opt
  * @param input.principalId - The principal every section's `authorize()` call is made for.
  * @param options.sections - Which sections to collect. Omitted/empty means all of them.
  * @param options.pageLimit - Page rows to include, clamped to `[1, MAX_PAGE_ITEMS]`.
- * @param options.sectionTimeoutMs - Per-section wall clock, default {@link DEFAULT_SECTION_TIMEOUT_MS}.
+ * @param options.sectionTimeoutMs - Per-section wall clock, default five seconds.
  * @returns A {@link SiteProfile}. `completeness` is `partial` when any requested section is not
  * `ok`. Never rejects for a section-level failure; only a caller-side wiring error (a missing dep)
  * can reject.
@@ -625,43 +571,19 @@ export async function buildSiteProfile(
   options: BuildSiteProfileOptions = {},
 ): Promise<SiteProfile> {
   const capturedAt = deps.clock.nowIso();
-  // Key order follows the closed vocabulary, however the caller ordered or repeated `sections`.
-  const requested = resolveRequestedSections({ vocabulary: SITE_PROFILE_SECTION_NAMES, requested: options.sections });
   const pageLimit = resolvePageLimit({ requested: options.pageLimit });
-  const timeoutMs = options.sectionTimeoutMs ?? DEFAULT_SECTION_TIMEOUT_MS;
-  const principalId = input.principalId;
-
-  const collectors: Record<SiteProfileSectionName, () => Promise<SiteProfileSection<unknown>>> = {
-    pages: () =>
-      authorizeAndCollect(deps, { principalId, section: "pages", timeoutMs, collect: () => collectPages({ deps, limit: pageLimit }) }),
-    theme: () => authorizeAndCollect(deps, { principalId, section: "theme", timeoutMs, collect: () => collectTheme(deps) }),
-    plugins: () =>
-      authorizeAndCollect(deps, { principalId, section: "plugins", timeoutMs, collect: () => collectPlugins(deps) }),
-    settings: () =>
-      authorizeAndCollect(deps, { principalId, section: "settings", timeoutMs, collect: () => collectSettings(deps) }),
-    contentTypes: () =>
-      authorizeAndCollect(deps, {
-        principalId,
-        section: "contentTypes",
-        timeoutMs,
-        collect: () => collectContentTypes(deps),
-      }),
-  };
-
-  const results = await Promise.all(requested.map(async (name) => [name, await collectors[name]()] as const));
-
-  const sections: SiteProfile["sections"] = {};
-  for (const [name, section] of results) {
-    // The collector map is keyed by the same closed vocabulary the response shape is, so this
-    // assignment is exhaustive by construction; the cast only tells the compiler that a section's
-    // payload type matches its own key, which the map above already guarantees.
-    (sections as Record<string, SiteProfileSection<unknown>>)[name] = section;
-  }
-
-  return {
-    schemaVersion: "1",
-    capturedAt,
-    completeness: results.every(([, section]) => section.status === "ok") ? "complete" : "partial",
-    sections,
-  };
+  return collectInspectionSections<Required<SiteProfile["sections"]>>({
+    deps, principalId: input.principalId, capturedAt,
+    vocabulary: SITE_PROFILE_SECTION_NAMES,
+    permissions: SITE_PROFILE_SECTION_PERMISSIONS,
+    entityType: "site-profile-section",
+    logLabel: "site-profile",
+    readers: {
+      pages: () => collectPages({ deps, limit: pageLimit }),
+      theme: () => collectTheme(deps),
+      plugins: () => collectPlugins(deps),
+      settings: () => collectSettings(deps),
+      contentTypes: () => collectContentTypes(deps),
+    },
+  }, options);
 }

@@ -1,5 +1,5 @@
-import type { CredentialSetKeyringPort, CredentialSetProjectScope, CredentialSetRepoPort, CredentialSetScope } from "@jini-ai/core/contracts/credentials";
-import type { SecretSealerPort, VaultContext, VaultErrorCode, VaultIdentity, VaultMeta, VaultPutRecord, VaultSummary } from "@jini-ai/core/contracts/vault";
+import type { CredentialSetProjectScope, CredentialSetRepoPort, CredentialSetScope } from "@jini-ai/core/contracts/credentials";
+import type { KeyringPort, SecretSealerPort, VaultContext, VaultErrorCode, VaultIdentity, VaultMeta, VaultPutRecord, VaultSummary } from "@jini-ai/core/contracts/vault";
 
 /**
  * @file Host-input contracts for the credential-set store and vault adapter. Every product value
@@ -62,7 +62,7 @@ export type CredentialSetPrepareInput = VaultContext & {
 export interface CredentialSetOpenDeps<C extends string> {
   repo: CredentialSetRepoPort<C>;
   sealer: SecretSealerPort;
-  keyring?: CredentialSetKeyringPort;
+  keyring?: KeyringPort;
   clock?: { nowMs(): number };
 }
 

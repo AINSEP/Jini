@@ -1,5 +1,6 @@
+import type { ContentBlock } from "@jini-ai/core/contracts/site/seo-content-analysis";
 import { expect, test } from "vitest";
-import { analyzeContent, countSyllables, summarizeReport, type ContentBlock } from "../index.js";
+import { analyzeContent, countSyllables, summarizeReport } from "../index.js";
 
 /** A deliberately plain slug rule: the scorer must use whatever the host passes. */
 const slugify = ({ text }: { text: string }): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

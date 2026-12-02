@@ -1,3 +1,4 @@
+import { partitionErrorCode } from './partition-errors.js';
 import path from 'node:path';
 import type { PartitionFsPort } from './holder-registry.js';
 
@@ -11,7 +12,6 @@ export type CandidateList =
   | { state: 'ok'; candidates: PartitionCandidate[]; skipped: SkippedCandidate[] }
   | { state: 'unknown'; reason: string };
 
-const code = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 
 /** Canonical partitions root: `realpath(<sessionData>/Partitions)`. ENOENT means nothing to do. @complexity O(1) fs calls. */
 export async function resolvePartitionRoot(
@@ -20,8 +20,8 @@ export async function resolvePartitionRoot(
 ): Promise<PartitionRootRead> {
   try { return { state: 'ok', root: await fs.realpath({ path: path.join(sessionDataDir, 'Partitions') }) }; }
   catch (error) {
-    if (code(error) === 'ENOENT') return { state: 'absent' };
-    return { state: 'unknown', reason: `partitions root unreadable (${code(error) ?? 'error'})` };
+    if (partitionErrorCode({ error }) === 'ENOENT') return { state: 'absent' };
+    return { state: 'unknown', reason: `partitions root unreadable (${partitionErrorCode({ error }) ?? 'error'})` };
   }
 }
 
@@ -47,7 +47,7 @@ export async function listCandidates(
 ): Promise<CandidateList> {
   let names: string[];
   try { names = await fs.readdir({ path: root }); }
-  catch (error) { return { state: 'unknown', reason: `partitions root unreadable (${code(error) ?? 'error'})` }; }
+  catch (error) { return { state: 'unknown', reason: `partitions root unreadable (${partitionErrorCode({ error }) ?? 'error'})` }; }
   const candidates: PartitionCandidate[] = [], skipped: SkippedCandidate[] = [];
   for (const name of names.filter(entry => isManaged(entry))) {
     const reason = await classify(root, name, fs);

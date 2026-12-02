@@ -11,14 +11,13 @@ import { getRecord } from './json-event-stream-shared.js';
 import type { ParserState, StreamEventHandler } from './json-event-stream-shared.js';
 
 const MODEL_RECEIPT_FRAME_TYPES: ReadonlySet<string> = new Set(['session.created', 'thread.started', 'turn.started', 'model.changed']);
-const MODEL_RECEIPT_EXTRACTORS = [emitOpenCodeModelReceipt];
 
 // Preserve structured model receipts before vendor event translation. These fields describe
 // session/turn/assistant-message metadata; generated text is never used for model identity.
 function emitModelReceipts(value: unknown, onEvent: StreamEventHandler): void {
   const obj = getRecord({ value });
   if (!obj) return;
-  for (const extract of MODEL_RECEIPT_EXTRACTORS) extract(obj, onEvent);
+  emitOpenCodeModelReceipt(obj, onEvent);
   if (typeof obj.model === 'string' && MODEL_RECEIPT_FRAME_TYPES.has(String(obj.type))) {
     onEvent({ type: 'status', label: 'model', model: obj.model });
   }

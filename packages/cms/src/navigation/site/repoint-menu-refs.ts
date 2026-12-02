@@ -1,3 +1,4 @@
+import type { ReferenceHolder } from "../../publish/content/type-registry.js";
 import type { NavItemNode, NavMenuEntry } from "../types.js";
 
 /**
@@ -20,19 +21,11 @@ import type { NavItemNode, NavMenuEntry } from "../types.js";
 
 /** One `entryId -> newId` swap {@link repointMenuItems} applies to a matching `entryRef` target.
  *  `entityType` is carried for the caller's own bookkeeping (e.g. matching a `RetireTarget`'s kind)
- *  — this helper does not read it, per this file's header deviation note. */
-export interface MenuRepointReplacement {
-  readonly newId: string;
-  readonly entityType: string;
-}
-
-/** A live menu holding at least one item that currently links to `referencedId`. */
-export interface ReferenceHolder {
-  readonly entityType: string;
-  readonly entityId: string;
-  readonly entityLabel: string | null;
-  readonly referencedId: string;
-}
+ *  — this helper does not read it, per this file's header deviation note. The review's
+ *  `entityKind` spelling is accepted too; only `newId` is interpreted. */
+export type MenuRepointReplacement =
+  | { readonly newId: string; readonly entityType: string; readonly entityKind?: string }
+  | { readonly newId: string; readonly entityKind: string; readonly entityType?: string };
 
 /**
  * Rewrites every `entryRef` target whose `entryId` is a key of `replacements` to that
@@ -53,7 +46,7 @@ export function repointMenuItems(
 ): { items: readonly NavItemNode[]; count: number } {
   let count = 0;
   const next = items.map((item) => {
-    const repointed = repointItem(item, replacements);
+    const repointed = repointItem({ item, replacements });
     count += repointed.count;
     return repointed.item;
   });
@@ -63,8 +56,8 @@ export function repointMenuItems(
 
 /** Repoints one node's own `entryRef` (if it matches) and recurses into its `children`. */
 function repointItem(
-  item: NavItemNode,
-  replacements: ReadonlyMap<string, MenuRepointReplacement>
+  { item, replacements }: { item: NavItemNode; replacements: ReadonlyMap<string, MenuRepointReplacement> },
+  _optional: Record<string, never> = {},
 ): { item: NavItemNode; count: number } {
   let count = 0;
   let target = item.target;

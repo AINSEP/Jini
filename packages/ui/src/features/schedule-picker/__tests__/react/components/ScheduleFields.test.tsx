@@ -33,12 +33,12 @@ describe('ScheduleFields', () => {
     expect(onMinuteChange).toHaveBeenCalled();
   });
 
-  it('renders time+timezone fields for a non-hourly kind and calls the change handlers', async () => {
+  it.each(['daily', 'weekdays', 'weekly'] as const)('renders time+timezone fields for %s and calls the change handlers', async (kind) => {
     const onTimeChange = vi.fn();
     const onTimezoneChange = vi.fn();
     render(
       <ScheduleFields
-        state={hourlyState({ kind: 'daily', time: '09:00', timezone: 'UTC' })}
+        state={hourlyState({ kind, time: '09:00', timezone: 'UTC' })}
         timezones={timezones}
         onMinuteChange={vi.fn()}
         onTimeChange={onTimeChange}

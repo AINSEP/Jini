@@ -76,6 +76,7 @@ test("AC-07/INV-02: widget_region_bindings is always derivable, in full, from li
   await deps.bindingRepo.upsert({ workspaceId: WORKSPACE_ID, regionKey: "footer", areaEntryId: "wrong-area", updatedAt: "old" });
   await deps.bindingRepo.upsert({ workspaceId: WORKSPACE_ID, regionKey: "stale", areaEntryId: "missing-area", updatedAt: "old" });
   await deps.bindingRepo.markInactive({ workspaceId: WORKSPACE_ID, regionKey: "sidebar" });
+  assert.ok(await deps.entryRepo.findById({ workspaceId: WORKSPACE_ID, id: sidebar.id }));
   await reconcileWidgetRegionBindings({ deps, input: { workspaceId: WORKSPACE_ID } });
   assert.deepEqual((await deps.bindingRepo.listByWorkspace({ workspaceId: WORKSPACE_ID })).sort((a, b) => a.regionKey.localeCompare(b.regionKey)), [
     { workspaceId: WORKSPACE_ID, regionKey: "footer", areaEntryId: footer.id, updatedAt: "2026-07-21T00:00:00.000Z" },

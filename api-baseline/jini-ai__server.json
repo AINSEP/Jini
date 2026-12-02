@@ -2,14 +2,13 @@
  ".": {
   "types": "./dist/index.d.ts",
   "symbols": {
-   "ANONYMOUS_DELEGATED_PRINCIPAL": "variable:e242e90a12",
    "ActivationReason": "type:a966e698bb",
    "ActiveFeatureRecord": "interface:ea0210fe54",
    "AnyPack": "type:6d1c29b2d4",
-   "BuiltInFeatureOptions": "interface:68444dfe0d",
+   "BuiltInFeatureOptions": "interface:1b27980b86",
    "CAPABILITY_IDS": "variable:277dfa55ab",
    "CORE_CAPABILITIES": "variable:5336f9eda0",
-   "CapabilityId": "type:a5b5c776c6",
+   "CapabilityId": "type:f1b052ac43",
    "CloseHttpServerOptions": "interface:09ef52feb9",
    "ComposeJiniKernelConfig": "interface:afd888ed4f",
    "CreateJiniKernelBaseOptions": "interface:674804c51a",
@@ -47,7 +46,6 @@
    "createBuiltInFeatures": "function:73e46171e3",
    "createJiniKernelBase": "function:843e65b368",
    "createLocalNodeDaemon": "function:5cb259aaad",
-   "defaultServerMessages": "variable:3bd40a658e",
    "defineJiniFeature": "function:ba198541c8",
    "installGracefulShutdown": "function:8d2865853c",
    "isCapabilityId": "function:50ce5c97a1",
@@ -107,15 +105,6 @@
    "SqliteBackendConfigError": "class:06d0b38a69",
    "SqliteBackendKind": "type:ba7ca41896",
    "resolveSqliteBackendConfig": "function:6eb36b749b"
-  }
- },
- "./storage/legacy/sqlite": {
-  "types": "./dist/storage/legacy/sqlite.d.ts",
-  "symbols": {
-   "closeDatabase": "variable:e216cdabf0",
-   "createLegacySqliteStorage": "function:3b4e47526e",
-   "migrate": "function:cc9a337798",
-   "openDatabase": "variable:645eb7f77e"
   }
  },
  "./store/projects/sqlite": {

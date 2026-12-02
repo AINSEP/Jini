@@ -9,20 +9,16 @@ import { scopeOption } from "./scope-option.js";
 
 /** The lookup keys one call's remembered approvals are stored under. A key is absent when the
  *  host cannot persist that scope: no store, no conversation, or (always) not a roster origin. */
-export interface ApprovalContext {
+interface ApprovalContext {
   readonly fingerprint: string;
   readonly chatKey: ConversationToolApprovalKey | undefined;
   readonly alwaysKey: { serverId: string; toolName: string } | undefined;
 }
 
-function approvalConversationId(approvals: FederatedApprovalDeps | undefined, context: FederatedConfirmationContext) {
-  return approvals?.conversationIdForRun?.({ runId: context.run.id });
-}
-
 /** @complexity O(1) beyond the fingerprint hash. */
 export function approvalContext({ context, request, approvals, fingerprintDomain }: { context: FederatedConfirmationContext; request: FederatedCallConfirmationRequest; approvals: FederatedApprovalDeps | undefined; fingerprintDomain: string }, _optional: Record<string, never> = {}): ApprovalContext {
   const fingerprint = federatedToolApprovalFingerprint({ identity: request, fingerprintDomain });
-  const conversationId = approvalConversationId(approvals, context);
+  const conversationId = approvals?.conversationIdForRun?.({ runId: context.run.id });
   return {
     fingerprint,
     chatKey: approvals?.chat && conversationId ? { conversationId, principalId: context.principal.id, connectionId: request.connectionId, toolName: request.remoteName, fingerprint } : undefined,
@@ -80,7 +76,8 @@ interface RememberInput {
 }
 
 /** Writes the chosen grant; `false` when that scope has no key or store, so nothing was saved. */
-async function persistGrant({ context, keys, approvals, choice, options }: RememberInput, grantedAt: string): Promise<boolean> {
+async function persistGrant({ input, grantedAt }: { input: RememberInput; grantedAt: string }, _optional = {}): Promise<boolean> {
+  const { context, keys, approvals, choice, options } = input;
   if (choice === "chat" && keys.chatKey && approvals.chat) {
     await approvals.chat.grant({ key: keys.chatKey, grantedAt });
     return true;
@@ -103,7 +100,7 @@ export async function rememberApproval(input: RememberInput): Promise<void> {
   let grantedAt: string;
   try {
     grantedAt = nowIso({ clock: input.approvals.clock });
-    if (!await persistGrant(input, grantedAt)) return;
+    if (!await persistGrant({ input, grantedAt })) return;
   } catch (error) { report(options, { toolId: request.toolId, choice, stage: "store", error }); return; }
   try {
     await options.webhooks?.approvalRemembered({ principalId: context.principal.id,

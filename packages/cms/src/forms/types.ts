@@ -1,9 +1,8 @@
-import type { FormAnswer, FormFieldDescriptor, FormFileReference, FormSubmissionEvidence } from "@jini-ai/core/contracts/forms";
+import type { FormAnswer, FormFileReference, FormSubmissionEvidence } from "@jini-ai/core/contracts/forms";
 import type { UUID } from "@jini-ai/core/primitives";
 
-// Keep domain vocabulary independent of activation manifests: a future loader should be able
-// to replace registration without forcing domain code to import its configuration.
-export type FieldType = keyof typeof import("./field-registry.js").FIELD_TYPE_REGISTRY;
+import type { FieldType } from "@jini-ai/core/contracts/site/cms-forms";
+export type { FieldType, FormDefinitionStatus, FieldDescriptor, NotifyConfig, FormDefinitionRecord } from "@jini-ai/core/contracts/site/cms-forms";
 
 /**
  * Event emitted once per accepted, persisted submission; the notify and delivery subscribers both
@@ -11,32 +10,6 @@ export type FieldType = keyof typeof import("./field-registry.js").FIELD_TYPE_RE
  * back, which would invert dependency flow.
  */
 export const FORM_SUBMISSION_RECEIVED_EVENT = "form.submission.received";
-
-export type FormDefinitionStatus = "active" | "disabled";
-
-/** The authored field shape, narrowed to the field types this domain registers. */
-export type FieldDescriptor = FormFieldDescriptor<FieldType>;
-
-export interface NotifyConfig {
-  enabled: boolean;
-  recipients: string[];
-}
-
-export interface FormDefinitionRecord {
-  id: UUID;
-  workspaceId: UUID;
-  name: string;
-  slug: string;
-  fields: FieldDescriptor[];
-  notify: NotifyConfig;
-  status: FormDefinitionStatus;
-  createdAt: string;
-  updatedAt: string;
-
-  /** Compare-and-set counter for edits and trash transitions; never an admin-editable field.
-   * Every record constructor, including fixtures, must supply it. */
-  version: number;
-}
 
 export interface FormSubmissionRecord {
   id: UUID;

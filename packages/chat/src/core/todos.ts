@@ -139,8 +139,6 @@ export function latestTodoWriteInputFromMessages({ messages }: { messages: Reado
   return latestTodoWriteInMessages({ messages })?.event.input ?? null;
 }
 
-/** Convenience alias for {@link latestTodoWriteInputFromMessages} matching the `latestTodoWriteInput()` name in the target API. */
-export const latestTodoWriteInput = latestTodoWriteInputFromMessages;
 
 function hasTerminalRunEnded(runStatus: ChatRunStatus | undefined, endedAt: number | undefined): boolean {
   return isTerminalRunStatus({ status: runStatus }) || (runStatus === undefined && endedAt !== undefined);

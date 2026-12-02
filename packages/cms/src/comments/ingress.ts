@@ -39,6 +39,7 @@ import type {
   SpamCheckPort,
 } from "./ports.js";
 import { countLinks, sanitizeCommentBody } from "./sanitize.js";
+import { createModerationLogEntry } from "./moderation-log.js";
 import { COMMENTS_INGRESS_SYSTEM_PRINCIPAL_ID } from "./types.js";
 import type {
   CommentRecord,
@@ -53,7 +54,6 @@ const MAX_BODY_LENGTH = 10_000;
 const MAX_LINKS = 5;
 
 export interface EntryLookupResult {
-  id: UUID;
   /** True when the entry itself is closed to new comments (per-entry override or `closeAfterDays`). */
   commentsClosed: boolean;
 }
@@ -196,21 +196,17 @@ function buildCommentRecord(params: {
 // auto-classification (pending/approved/spam) IS itself a moderation decision, just one core made
 // instead of a human. `fromStatus: null` (nothing existed before this write).
 function buildSubmitLogEntry(deps: CommentIngressDeps, record: CommentRecord, now: string): ModerationLogEntry {
-  return {
+  return createModerationLogEntry({
     id: deps.idGen.newId(),
-    workspaceId: record.workspaceId,
-    commentId: record.id,
-    actorPrincipalId: COMMENTS_INGRESS_SYSTEM_PRINCIPAL_ID,
+    input: { id: record.id, workspaceId: record.workspaceId, actorPrincipalId: COMMENTS_INGRESS_SYSTEM_PRINCIPAL_ID, at: now, note: null },
     action: "submit",
     fromStatus: null,
     toStatus: record.status,
-    at: now,
-    note: null,
-  };
+  });
 }
 
 async function enqueueSubmittedEvent(deps: CommentIngressDeps, record: CommentRecord, now: string): Promise<void> {
-  // Inline object literal (not a `CommentDomainEvent`-typed intermediate) — matches this
+  // Inline object literal (serialized at the enqueue boundary) — matches this
   // codebase's established `outbox.enqueue()` call-site convention (e.g.
   // `packages/cms/src/entries/write-service.ts`): TS only infers a `Record<string, unknown>`-
   // compatible index signature for a FRESH object literal argument, not for a value already

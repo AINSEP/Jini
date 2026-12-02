@@ -4,6 +4,8 @@ import {
   daemonStatusLabelKey, deploymentEnvVarNoteKey, envVarStatusLabelKey, exportRunStatusLabelKey,
   fieldHelpText, fieldLabelParts, isEnvVarRowUnsafe, ownerPasswordLabelKey, productionGateLabelKey,
   publishConfigFieldHandleId, publishRunStatusLabelKey, runStatusTone, runtimeModeLabelKey, staticPublishProjectNameCopy,
+  buildCredentialConnectionInput, buildStaticPublishConfig, credentialFormReadyToSave,
+  requiredFieldsFilled, staticPublishFormReadyForPreview, staticPublishFormReadyToPublish, staticPublishProjectNameToSend,
 } from "../rules.js";
 
 it("keeps existing team, token and account handles while sluggifying additional fields", () => {
@@ -82,4 +84,36 @@ it.each([
   expect(runStatusTone({ status }, { ok })).toBe(tone);
   expect(exportRunStatusLabelKey({ run: { status, ...(ok === undefined ? {} : { ok }) } })).toBe(exportLabel);
   expect(publishRunStatusLabelKey({ run: { status, ...(ok === undefined ? {} : { result: { ok } }) } })).toBe(publishLabel);
+});
+
+it('treats omitted required values as incomplete but permits omitted optional fields', () => {
+  const fields = [{ name: 'repository', label: 'Repository', required: true }, { name: 'branch', label: 'Branch', required: false }];
+  expect(requiredFieldsFilled({ fields, values: {} })).toBe(false);
+  expect(requiredFieldsFilled({ fields, values: { repository: '  ' } })).toBe(false);
+  expect(requiredFieldsFilled({ fields, values: { repository: 'docs' } })).toBe(true);
+  expect(staticPublishFormReadyForPreview({ target: undefined, values: { repository: 'docs' } })).toBe(false);
+  expect(staticPublishFormReadyToPublish({ target: undefined, values: { repository: 'docs' }, projectName: 'Site' })).toBe(false);
+  expect(buildStaticPublishConfig({ target: { id: 'docs', label: 'Docs', configFields: fields }, values: { repository: ' docs ', extra: 'discard' } }))
+    .toEqual({ target: 'docs', fields: { repository: 'docs' } });
+});
+
+it('omits an absent token and preserves token bytes even without the descriptor secret flag', () => {
+  const spec = { tokenField: 'token', fields: [{ name: 'token', label: 'Token', required: true }, { name: 'account', label: 'Account', required: false }] };
+  expect(credentialFormReadyToSave({ spec, values: { account: 'team' } })).toBe(false);
+  expect(buildCredentialConnectionInput({ providerId: 'docs', spec, values: { account: ' team ', extra: 'discard' } }))
+    .toEqual({ providerId: 'docs', account: 'team' });
+  expect(buildCredentialConnectionInput({ providerId: 'docs', spec, values: { token: '  key\n', account: ' team ' } }))
+    .toEqual({ providerId: 'docs', token: '  key\n', account: 'team' });
+  expect(credentialFormReadyToSave({ spec, values: { token: '  key\n' } })).toBe(true);
+});
+
+it('labels an export that has no initial observation as not started', () => {
+  expect(exportRunStatusLabelKey({ run: undefined })).toBe('Not started');
+  expect(exportRunStatusLabelKey({ run: { status: 'completed' } })).toBe('Export finished');
+});
+
+it('uses the target id as the project name only for hosts without a project-name field', () => {
+  const target = { id: 'archive', label: 'Archive', configFields: [] };
+  expect(staticPublishProjectNameToSend({ target, projectName: 'ignored' })).toBe('archive');
+  expect(staticPublishProjectNameToSend({ target: { ...target, projectName: { label: 'Site' } }, projectName: 'Operator title' })).toBe('Operator title');
 });

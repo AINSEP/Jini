@@ -32,7 +32,7 @@ function controller(overrides: Partial<DashboardController> = {}): DashboardCont
   return {
     posts: { value: 3, error: null }, published: 2, pages: { value: 2, error: null }, drafts: 2,
     media: { value: 2, error: null }, comments: { value: 4, error: null },
-    themeId: "editorial", themeName: "Editorial", themeError: null, recent: [], t: (key) => key,
+    themeName: "Editorial", themeError: null, recent: [], t: (key) => key,
     showDefaultPasswordBanner: false, dismissDefaultPasswordBanner: () => {},
     showSiteKeyBanner: false, siteKeyBannerMessage: "",
     ...overrides,
@@ -189,7 +189,7 @@ it("keeps recent activity in a loading state when only one of the two sources ha
 });
 
 it("renders a pending theme name without dropping or inventing an Appearance link", () => {
-  const { container } = renderDashboard({ themeId: null, themeName: null, themeError: null });
+  const { container } = renderDashboard({ themeName: null, themeError: null });
   const activeTheme = screen.getByText("Active theme").closest("p")!;
   expect(within(activeTheme).getByText("…")).toBeInTheDocument();
   expect(within(container).getByRole("link", { name: "Change" })).toHaveAttribute("href", "/x/themes");

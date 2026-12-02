@@ -126,7 +126,7 @@ export function hexOrDefault({ value, fallback }: { value: string | null; fallba
  *  (labeled with the real resolved default, see the block comment above), matching `PostEditor.tsx`'s
  *  own template-picker precedent (`availableTemplates.map`'s "No template chosen" as the deliberate
  *  final/first option, not a coerced `null`). */
-export interface ToolbarSelectOption {
+interface ToolbarSelectOption {
   label: string;
   value: string;
 }

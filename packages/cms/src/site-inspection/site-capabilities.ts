@@ -1,7 +1,5 @@
 import {
-  authorizeAndCollectSection,
-  DEFAULT_SECTION_TIMEOUT_MS,
-  resolveRequestedSections,
+  collectInspectionSections,
   SectionUnavailableError,
   type CollectedSection,
   type InspectionAuthorizeFn,
@@ -268,7 +266,7 @@ async function collectContentTypes(deps: SiteCapabilitiesDeps): Promise<Collecte
  * @param deps - The narrow ports (see {@link SiteCapabilitiesDeps}).
  * @param input.principalId - The principal every section's `authorize()` call is made for.
  * @param options.sections - Which sections to collect. Omitted/empty means all of them.
- * @param options.sectionTimeoutMs - Per-section wall clock, default {@link DEFAULT_SECTION_TIMEOUT_MS}.
+ * @param options.sectionTimeoutMs - Per-section wall clock, default five seconds.
  * @returns A {@link SiteCapabilities}. `completeness` is `partial` when any requested section is not
  * `ok`. Never rejects for a section-level failure.
  * @complexity O(r log r + s + c) — registered tools dominate.
@@ -280,42 +278,16 @@ export async function buildSiteCapabilities(
   options: BuildSiteCapabilitiesOptions = {},
 ): Promise<SiteCapabilities> {
   const capturedAt = deps.clock.nowIso();
-  const requested = resolveRequestedSections({ vocabulary: SITE_CAPABILITIES_SECTION_NAMES, requested: options.sections });
-  const timeoutMs = options.sectionTimeoutMs ?? DEFAULT_SECTION_TIMEOUT_MS;
-
-  const collect = <T>({ section, collector }: { section: SiteCapabilitiesSectionName; collector: () => Promise<CollectedSection<T>> }, _optional = {}) =>
-    authorizeAndCollectSection({
-      authorize: deps.authorize,
-      workspaceId: deps.workspaceId,
-      principalId: input.principalId,
-      section,
-      permission: SITE_CAPABILITIES_SECTION_PERMISSIONS[section],
-      entityType: "site-capabilities-section",
-      logLabel: "site-capabilities",
-      reportFailure: deps.reportSectionFailure,
-      timeoutMs,
-      collect: collector,
-    });
-
-  const collectors: Record<SiteCapabilitiesSectionName, () => Promise<InspectionSection<unknown>>> = {
-    tools: () => collect({ section: "tools", collector: () => collectTools(deps) }),
-    adminScreens: () => collect({ section: "adminScreens", collector: () => collectAdminScreens(deps) }),
-    contentTypes: () => collect({ section: "contentTypes", collector: () => collectContentTypes(deps) }),
-  };
-
-  const results = await Promise.all(requested.map(async (name) => [name, await collectors[name]()] as const));
-
-  const sections: SiteCapabilities["sections"] = {};
-  for (const [name, section] of results) {
-    // Keyed by the same closed vocabulary as the response shape, so this is exhaustive by
-    // construction; the cast only tells the compiler each payload matches its own key.
-    (sections as Record<string, InspectionSection<unknown>>)[name] = section;
-  }
-
-  return {
-    schemaVersion: "1",
-    capturedAt,
-    completeness: results.every(([, section]) => section.status === "ok") ? "complete" : "partial",
-    sections,
-  };
+  return collectInspectionSections<Required<SiteCapabilities["sections"]>>({
+    deps, principalId: input.principalId, capturedAt,
+    vocabulary: SITE_CAPABILITIES_SECTION_NAMES,
+    permissions: SITE_CAPABILITIES_SECTION_PERMISSIONS,
+    entityType: "site-capabilities-section",
+    logLabel: "site-capabilities",
+    readers: {
+      tools: () => collectTools(deps),
+      adminScreens: () => collectAdminScreens(deps),
+      contentTypes: () => collectContentTypes(deps),
+    },
+  }, options);
 }

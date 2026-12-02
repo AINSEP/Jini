@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
 import { navigateProvidersTab } from "../Providers.hooks.js";
+import { createProvidersBinding } from "../providers-binding.js";
 import { bindProviders, type ProvidersProps } from "../Providers.js";
 
 it("switches from a clean External MCP tab to the Always allow deep link without adding a history entry", async () => {
@@ -24,20 +25,23 @@ it("switches from a clean External MCP tab to the Always allow deep link without
     Webhooks: () => <p>Webhook setup</p>,
     ComingSoonPanel: ({ children }) => <>{children}</>,
   };
-  const Bound = bindProviders({
-    kit, hooks: { useAdminThemeBoundary: () => ({}), useAdminLocale: () => "en", useExternalMcp: wiredFallback, useIntegrationsHook: fallbackIntegrations },
-    deps: { dictionaries: {}, t: ({ key }) => key, tIntegrations: ({ key }) => key, restartLabel, mcpServerHandleLabel: "MCP server", onTabChange: navigateProvidersTab },
+  const onTabChange = vi.fn(({ nextTabId }: { nextTabId: string }) => navigateProvidersTab({ nextTabId, routePath: "/connections" }));
+  const binding = createProvidersBinding({
+    kit, useAlwaysAllowHook: () => { throw new Error("test uses its own approvals view"); }, hooks: { useAdminThemeBoundary: () => ({}), useAdminLocale: () => "en", useExternalMcp: wiredFallback, useIntegrationsHook: fallbackIntegrations },
+    deps: { dictionaries: {}, t: ({ key }) => key, tIntegrations: ({ key }) => key, restartLabel, mcpServerHandleLabel: "MCP server", onTabChange },
   });
+  const Bound = bindProviders({ ...binding, kit: { ...binding.kit, AlwaysAllowPanel: kit.AlwaysAllowPanel } });
   try {
-    history.replaceState(null, "", "/admin/addons/integrations?tab=external-mcp");
+    history.replaceState(null, "", "/admin/connections?tab=external-mcp");
     const length = history.length;
     const view = render(<Bound tabId="external-mcp" />);
     expect(screen.getByText("No pending restart")).toBeInTheDocument();
     expect(restartLabel).not.toHaveBeenCalled();
     expect(screen.queryByText("Workspace approvals")).toBeNull();
     await user.click(screen.getByRole("tab", { name: "Always allow" }));
-    expect(location.pathname + location.search).toBe("/admin/addons/integrations?tab=always-allow");
+    expect(location.pathname + location.search).toBe("/admin/connections?tab=always-allow");
     expect(history.length).toBe(length);
+    expect(onTabChange).toHaveBeenCalledExactlyOnceWith({ nextTabId: "always-allow" });
     view.rerender(<Bound tabId={new URLSearchParams(location.search).get("tab")} />);
     expect(screen.getByRole("tab", { name: "Always allow" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Workspace approvals")).toBeInTheDocument();

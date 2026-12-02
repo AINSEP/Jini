@@ -1,7 +1,7 @@
 import { partitionChatPackages } from "./chat-package-kind.js";
 import { captureSkillDrop } from "../../../../screens/skills/skill-drop.js";
 import { useCallback, useEffect, useMemo, type DragEvent } from "react";
-import { useAdminKitChatRunValues, useAdminKitChatValues, type ChatPaneAgent, type ChatPaneWorkingDirectoryAccess, type KitUploadAttachments } from "../../../../react/kit.js";
+import { useAdminKitChatValues, type ChatPaneAgent, type ChatPaneWorkingDirectoryAccess, type KitUploadAttachments } from "../../../../react/kit.js";
 import type { ChatAttachment, ChatAttachmentValidatorInput } from "../../../../react/kit-chat-types.js";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import type { orFallbackSync } from "@jini-ai/core/errors/idioms";
@@ -39,7 +39,7 @@ export function useAttachmentUploader(
     maxBatchBytes?: number;
   } = {},
 ): KitUploadAttachments {
-  const { createDaemonAttachmentUploader } = useAdminKitChatRunValues();
+  const { createDaemonAttachmentUploader } = useAdminKitChatValues();
   return useMemo(
     () => createDaemonAttachmentUploader({ baseUrl: "", fetch }, {
       ...(maxAttachmentBytes === undefined ? {} : { maxAttachmentBytes }),

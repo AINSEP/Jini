@@ -1,5 +1,6 @@
-import type { PolicyRecord, PrincipalRecord, RoleRecord, UserRecord } from "../../core/types.js";
-
+import type { AdminIdentityUser, AdminRole as AdminRoleResponse, AdminPolicy as AdminPolicyResponse } from "@jini-ai/core/contracts/site/user-management-react";
+export type { AdminRole as AdminRoleResponse, AdminPolicy as AdminPolicyResponse } from "@jini-ai/core/contracts/site/user-management-react";
+import type { PolicyRecord, PrincipalRecord, RoleRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
 /**
  * @file Admin-facing user/role/policy response DTOs (same split as the admin members DTO helper).
  *
@@ -17,39 +18,10 @@ import type { PolicyRecord, PrincipalRecord, RoleRecord, UserRecord } from "../.
 /** Admin-facing shape of a user (principal + credential row, grants as id references).
  *  Optional fields admit `undefined` because Jini compiles with `exactOptionalPropertyTypes`; JSON drops
  *  an `undefined` field, so the wire body is unchanged from the host original. */
-export interface AdminUserResponse {
-  principalId: string;
-  workspaceId: string;
-  username: string;
-  email?: string | undefined;
-  status: PrincipalRecord["status"];
-  createdAt: string;
-  lastLoginAt?: string | undefined;
-  roleIds: string[];
-  policyIds: string[];
+export interface AdminUserResponse extends Pick<AdminIdentityUser,
+  "principalId" | "workspaceId" | "username" | "email" | "status" | "createdAt" | "lastLoginAt" | "roleIds" | "policyIds"
+> {
   /** Editor basis for the profile fields: send it back as `expectedVersion` on PATCH. */
-  version: number;
-}
-
-/** Admin-facing shape of a role. */
-export interface AdminRoleResponse {
-  id: string;
-  workspaceId: string;
-  name: string;
-  isBuiltin: boolean;
-  /** Editor basis: send it back as `expectedVersion` on PATCH. */
-  version: number;
-}
-
-/** Admin-facing shape of a policy. */
-export interface AdminPolicyResponse {
-  id: string;
-  workspaceId: string;
-  name: string;
-  description?: string | undefined;
-  isBuiltin: boolean;
-  isFrozen: boolean;
-  /** Editor basis: send it back as `expectedVersion` on PATCH. */
   version: number;
 }
 

@@ -2,17 +2,13 @@
  * @file In-memory `CommentRepoPort` adapter (rule-of-two "test/dev" half;
  * `repo.sqlite.ts` is the durable half).
  */
+import { buildCommentThread } from "./thread.js";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
+import { upsertRecord } from "@jini-ai/core/records";
 
+import { createModerationLogEntry } from "./moderation-log.js";
 import type { CommentRepoPort } from "./ports.js";
 import type { CommentRecord, CommentStatus, CommentThreadNode, ModerationLogEntry, ModerationQueuePage } from "./types.js";
-
-function buildThread(comments: readonly CommentRecord[], parentId: string | null): CommentThreadNode[] {
-  return comments
-    .filter((c) => c.parentId === parentId)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((comment) => ({ comment, replies: buildThread(comments, comment.id) }));
-}
 
 export class InMemoryCommentRepo implements CommentRepoPort {
   private comments: CommentRecord[];
@@ -39,9 +35,7 @@ export class InMemoryCommentRepo implements CommentRepoPort {
    * @complexity O(n) over the held rows.
    */
   async save(record: CommentRecord, _optional: Record<string, never> = {}): Promise<void> {
-    const index = this.comments.findIndex((c) => c.workspaceId === record.workspaceId && c.id === record.id);
-    if (index === -1) this.comments.push(record);
-    else this.comments[index] = record;
+    upsertRecord({ records: this.comments, record, identity: { workspaceId: record.workspaceId, id: record.id } });
   }
 
   async listThreadForEntry(required: {
@@ -53,7 +47,7 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     const scoped = this.comments.filter(
       (c) => c.workspaceId === required.workspaceId && c.entryId === required.entryId && statuses.includes(c.status)
     );
-    return buildThread(scoped, null);
+    return buildCommentThread({ comments: scoped.sort((a, b) => a.createdAt.localeCompare(b.createdAt)), parentId: null });
   }
 
   async listModerationQueue(required: {
@@ -102,16 +96,7 @@ export class InMemoryCommentRepo implements CommentRepoPort {
       .sort((a, b) => (a.at === b.at ? a.id.localeCompare(b.id) : a.at.localeCompare(b.at)));
   }
 
-  async applyModeration(required: {
-    workspaceId: string;
-    id: string;
-    expectedVersion: number;
-    action: ModerationLogEntry["action"];
-    toStatus: CommentStatus;
-    actorPrincipalId: string;
-    note: string | null;
-    at: string;
-  }, _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["applyModeration"]> {
+  async applyModeration(required: Parameters<CommentRepoPort["applyModeration"]>[0], _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["applyModeration"]> {
     const index = this.comments.findIndex((c) => c.workspaceId === required.workspaceId && c.id === required.id);
     if (index === -1) return { ok: false, reason: "not-found" };
     const current = this.comments[index]!;
@@ -120,45 +105,25 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     }
 
     const updated: CommentRecord = { ...current, status: required.toStatus, updatedAt: required.at, version: current.version + 1 };
-    const logEntry: ModerationLogEntry = {
-      id: `modlog-${required.id}-${this.log.length}`,
-      workspaceId: required.workspaceId,
-      commentId: required.id,
-      actorPrincipalId: required.actorPrincipalId,
-      action: required.action,
-      fromStatus: current.status,
-      toStatus: required.toStatus,
-      at: required.at,
-      note: required.note,
-    };
+    const logEntry = createModerationLogEntry({
+      id: `modlog-${required.id}-${this.log.length}`, input: required, action: required.action,
+      fromStatus: current.status, toStatus: required.toStatus,
+    });
 
     this.comments[index] = updated;
     this.log.push(logEntry);
     return { ok: true, record: updated, log: logEntry };
   }
 
-  async purge(required: {
-    workspaceId: string;
-    id: string;
-    actorPrincipalId: string;
-    note: string | null;
-    at: string;
-  }, _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["purge"]> {
+  async purge(required: Parameters<CommentRepoPort["purge"]>[0], _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["purge"]> {
     const index = this.comments.findIndex((c) => c.workspaceId === required.workspaceId && c.id === required.id);
     if (index === -1) return { ok: false, reason: "not-found" };
     const current = this.comments[index]!;
 
-    const logEntry: ModerationLogEntry = {
-      id: `modlog-${required.id}-${this.log.length}`,
-      workspaceId: required.workspaceId,
-      commentId: required.id,
-      actorPrincipalId: required.actorPrincipalId,
-      action: "purge",
-      fromStatus: current.status,
-      toStatus: current.status,
-      at: required.at,
-      note: required.note,
-    };
+    const logEntry = createModerationLogEntry({
+      id: `modlog-${required.id}-${this.log.length}`, input: required, action: "purge",
+      fromStatus: current.status, toStatus: current.status,
+    });
 
     this.comments.splice(index, 1);
     this.log.push(logEntry);

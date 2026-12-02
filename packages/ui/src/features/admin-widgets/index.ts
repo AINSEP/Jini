@@ -38,3 +38,6 @@ export { useScrollJump } from './components/ScrollJump/ScrollJump.hooks.js';
 export type { ScrollJumpController } from './components/ScrollJump/ScrollJump.hooks.js';
 export { scrollJumpVisibility, scrollJumpBehavior, scrollJumpTarget } from './components/ScrollJump/ScrollJump.rules.js';
 export type { ScrollJumpVisibility, ScrollMetrics } from './components/ScrollJump/ScrollJump.rules.js';
+
+export { computePosition, buildOptionId, edgeHighlightIndex, highlightedOptionOrNull, applyHighlightKey } from "./components/Select/Select.hooks.js";
+export { focusableInDomOrder, resolveTabTarget, repositionSelectPopover } from "../../react/components/select-popover.js";

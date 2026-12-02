@@ -91,7 +91,7 @@ async function locked<Source extends object, T>({ env, workspaceId, work }: {
   finally { if (env.queues.get(key) === result) env.queues.delete(key); }
 }
 
-async function listManagedSkills<Source extends object>(env: InstallerEnv<Source>, required: { workspaceId: string }): Promise<ManagedSkill<Source>[]> {
+async function listManagedSkills<Source extends object>({ env, required }: { env: InstallerEnv<Source>; required: { workspaceId: string } }, _optional = {}): Promise<ManagedSkill<Source>[]> {
   const { deps } = env;
   const layout = layoutFor({ env, workspaceId: required.workspaceId });
   const sources = await deps.toolSourceLoader.load(required, { includeDisabled: true });
@@ -102,7 +102,7 @@ async function listManagedSkills<Source extends object>(env: InstallerEnv<Source
   }));
 }
 
-async function managedDirectory<Source extends object>(env: InstallerEnv<Source>, required: { workspaceId: string; toolId: string }): Promise<string> {
+async function managedDirectory<Source extends object>({ env, required }: { env: InstallerEnv<Source>; required: { workspaceId: string; toolId: string } }, _optional = {}): Promise<string> {
   const { deps } = env;
   const skill = (await deps.toolSourceLoader.load({ workspaceId: required.workspaceId }, { includeDisabled: true })).find(source => source.id === required.toolId);
   if (!skill) throw new SkillInputError({ message: "Skill was not found." });
@@ -120,7 +120,7 @@ async function notifyChanged<Source extends object>({ env, workspaceId, toolId }
 }
 
 /** Writes the validated files plus the state file into `staging`; the caller owns cleanup. */
-async function writeStagedSkill<Source extends object>(env: InstallerEnv<Source>, staged: { staging: string; layout: ReturnType<typeof layoutFor>; prepared: PreparedSkillInstall<Source> }): Promise<void> {
+async function writeStagedSkill<Source extends object>({ env, staged }: { env: InstallerEnv<Source>; staged: { staging: string; layout: ReturnType<typeof layoutFor>; prepared: PreparedSkillInstall<Source> } }, _optional = {}): Promise<void> {
   const { filesystem } = env.deps;
   const { staging, layout, prepared } = staged;
   for (const [relative, bytes] of prepared.files) {
@@ -131,7 +131,7 @@ async function writeStagedSkill<Source extends object>(env: InstallerEnv<Source>
   await filesystem.writeFile({ path: path.join(staging, layout.stateFileName), bytes: Buffer.from(JSON.stringify({ enabled: true, source: prepared.source })), exclusive: true, mode: 0o600 });
 }
 
-async function commitSkillInstall<Source extends object>(env: InstallerEnv<Source>, input: { workspaceId: string; prepared: PreparedSkillInstall<Source> }): Promise<ManagedSkill<Source>> {
+async function commitSkillInstall<Source extends object>({ env, input }: { env: InstallerEnv<Source>; input: { workspaceId: string; prepared: PreparedSkillInstall<Source> } }, _optional = {}): Promise<ManagedSkill<Source>> {
   const { filesystem } = env.deps;
   const validated = input.prepared;
   const { toolId, source } = validated;
@@ -140,12 +140,12 @@ async function commitSkillInstall<Source extends object>(env: InstallerEnv<Sourc
     env,
     workspaceId: input.workspaceId,
     work: async () => {
-    if ((await listManagedSkills(env, input)).some(skill => skill.toolId === toolId)) throw new SkillInputError({ message: `Skill '${validated.name}' is already installed. Remove it before installing another version.` });
+    if ((await listManagedSkills({ env, required: input })).some(skill => skill.toolId === toolId)) throw new SkillInputError({ message: `Skill '${validated.name}' is already installed. Remove it before installing another version.` });
     await filesystem.mkdir({ path: layout.workspaceRoot });
     await filesystem.mkdir({ path: layout.stagingRoot });
     const staging = await filesystem.mkdtemp({ prefix: path.join(layout.stagingRoot, "skill-") });
     try {
-      await writeStagedSkill(env, { staging, layout, prepared: validated });
+      await writeStagedSkill({ env, staged: { staging, layout, prepared: validated } });
       await filesystem.rename({ from: staging, to: path.join(layout.workspaceRoot, validated.name) });
       await notifyChanged({ env, workspaceId: input.workspaceId, toolId });
       return { toolId, name: validated.name, description: validated.description, enabled: true, source };
@@ -154,9 +154,9 @@ async function commitSkillInstall<Source extends object>(env: InstallerEnv<Sourc
   });
 }
 
-async function writeSkillEnabledState<Source extends object>(env: InstallerEnv<Source>, input: { workspaceId: string; toolId: string; enabled: boolean }): Promise<void> {
+async function writeSkillEnabledState<Source extends object>({ env, input }: { env: InstallerEnv<Source>; input: { workspaceId: string; toolId: string; enabled: boolean } }, _optional = {}): Promise<void> {
   const { deps } = env;
-  const directory = await managedDirectory(env, input);
+  const directory = await managedDirectory({ env, required: input });
   const layout = layoutFor({ env, workspaceId: input.workspaceId });
   const state = await readSkillState<Source>({ directory, stateFileName: layout.stateFileName, legacyStateFileNames: layout.legacyStateFileNames, filesystem: deps.filesystem, validateSource: deps.validateSource });
   const id = deps.ids.next({});
@@ -170,24 +170,24 @@ async function writeSkillEnabledState<Source extends object>(env: InstallerEnv<S
   finally { await deps.filesystem.remove({ path: temporary }, { force: true }); }
 }
 
-async function setSkillEnabled<Source extends object>(env: InstallerEnv<Source>, input: { workspaceId: string; toolId: string; enabled: boolean }): Promise<void> {
+async function setSkillEnabled<Source extends object>({ env, input }: { env: InstallerEnv<Source>; input: { workspaceId: string; toolId: string; enabled: boolean } }, _optional = {}): Promise<void> {
   if (typeof input.enabled !== "boolean") throw new SkillInputError({ message: "enabled must be a boolean." });
   await locked({
     env,
     workspaceId: input.workspaceId,
     work: async () => {
-    await writeSkillEnabledState(env, input);
+    await writeSkillEnabledState({ env, input: input });
     await notifyChanged({ env, workspaceId: input.workspaceId, toolId: input.toolId });
   },
   });
 }
 
-async function uninstallSkill<Source extends object>(env: InstallerEnv<Source>, input: { workspaceId: string; toolId: string }): Promise<void> {
+async function uninstallSkill<Source extends object>({ env, input }: { env: InstallerEnv<Source>; input: { workspaceId: string; toolId: string } }, _optional = {}): Promise<void> {
   await locked({
     env,
     workspaceId: input.workspaceId,
     work: async () => {
-    await env.deps.filesystem.remove({ path: await managedDirectory(env, input) }, { recursive: true });
+    await env.deps.filesystem.remove({ path: await managedDirectory({ env, required: input }) }, { recursive: true });
     await notifyChanged({ env, workspaceId: input.workspaceId, toolId: input.toolId });
   },
   });
@@ -199,14 +199,14 @@ async function uninstallSkill<Source extends object>(env: InstallerEnv<Source>, 
 export function createSkillInstaller<Source extends object = GitHubSkillSource>(deps: SkillInstallDeps<Source>, optional: { onChanged?: (required: { workspaceId: string; toolId: string }) => void | Promise<void> } = {}): SkillInstaller<Source> {
   const env: InstallerEnv<Source> = { deps, onChanged: optional.onChanged, queues: new Map() };
   const installer: SkillInstaller<Source> = {
-    listManagedSkills: required => listManagedSkills(env, required),
+    listManagedSkills: required => listManagedSkills({ env, required: required }),
     prepareSkillInstall: input => prepareSkillInstall({ input, deps }),
     async installSkill(input) {
       return installer.commitSkillInstall({ workspaceId: input.workspaceId, prepared: await prepareSkillInstall({ input, deps }) });
     },
-    commitSkillInstall: input => commitSkillInstall(env, input),
-    setSkillEnabled: input => setSkillEnabled(env, input),
-    uninstallSkill: input => uninstallSkill(env, input),
+    commitSkillInstall: input => commitSkillInstall({ env, input: input }),
+    setSkillEnabled: input => setSkillEnabled({ env, input: input }),
+    uninstallSkill: input => uninstallSkill({ env, input: input }),
   };
   return installer;
 }

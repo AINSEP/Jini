@@ -33,3 +33,11 @@ export function createAcpSessionState(): AcpSessionState {
     acpArtifactRunEventState: new Map(),
   };
 }
+
+/** Clear the pending write identity after its echo is consumed or its write fails. */
+export function clearDsmlArtifactSuppression({ state }: { state: AcpSessionState }): void {
+  state.dsmlArtifactSuppressor = null;
+  state.dsmlArtifactSuppressorToolCallId = null;
+  state.dsmlArtifactSuppressorArmedAfterText = false;
+  state.dsmlArtifactSuppressorSawIncrementalProse = false;
+}

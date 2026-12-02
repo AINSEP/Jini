@@ -1,24 +1,23 @@
 import { createPublicationFilter, publicElement, publishedText } from './publication-filter.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
-import type { PagePublication } from '../page-publication.js';
+import type { PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
 import {
   AGENT_ELEMENT_ATTRIBUTE,
   AGENT_LABEL_ATTRIBUTE,
   AGENT_PAGE_ATTRIBUTE,
   AGENT_PRIVATE_ATTRIBUTE,
   AGENT_ROLE_ATTRIBUTE,
-  AGENT_ELEMENT_ROLES,
+  isAgentElementRole,
   resolveHandleSelector,
 } from '@jini-ai/core/agent-handles';
 import type {
   AgentElementDescriptor,
   AgentElementRawState,
-  AgentElementRole,
   FieldDescriptor,
 } from '@jini-ai/core/agent-handles';
 import { normalizeAgentLabel } from '../guards.js';
 import type { DomPageDriverPage, PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
-import type { AgentNavigationScreen } from '../page-navigation.js';
+import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
 import type { FindElementsFilter, PageDriver } from '../page-driver.js';
 
 /**
@@ -49,10 +48,6 @@ const HIGHLIGHT_STYLE = {
  * This is the ceiling that keeps every write bounded regardless.
  */
 const SETTLE_TIMEOUT_MS = 120;
-
-function isAgentElementRole(value: string | null): value is AgentElementRole {
-  return value !== null && (AGENT_ELEMENT_ROLES as readonly string[]).includes(value);
-}
 
 /**
  * Whether the element is a rich-text surface — a `contenteditable` region rather than a form
@@ -303,7 +298,7 @@ function publicTextOf(element: Element): string {
 }
 
 function describe(element: Element, page: string | undefined, publicText?: string): AgentElementDescriptor {
-  const role = element.getAttribute(AGENT_ROLE_ATTRIBUTE);
+  const role = { value: element.getAttribute(AGENT_ROLE_ATTRIBUTE) };
   const text = publicText ?? publicTextOf(element);
   // Live text is a fine fallback label for an ordinary element — it is the page's own ontology,
   // rendered openly. For an editable region it is not: a contenteditable's content is the *user's
@@ -317,7 +312,7 @@ function describe(element: Element, page: string | undefined, publicText?: strin
   const handle = element.getAttribute(AGENT_ELEMENT_ATTRIBUTE) ?? '';
   return {
     handle,
-    role: isAgentElementRole(role) ? role : undefined,
+    role: isAgentElementRole(role) ? role.value : undefined,
     // The executor normalizes and bounds this; raw here on purpose so the guard is applied in
     // exactly one place rather than half-applied in two.
     label,

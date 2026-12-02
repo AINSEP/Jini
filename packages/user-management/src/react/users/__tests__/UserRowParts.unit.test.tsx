@@ -2,8 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { UserGrantCells, UserNameCell, UserStatusCell, userRowMenuItemsFor } from "../UserRowParts.js";
 import type { UserRowActionsController } from "../UsersTable.js";
-import type { AdminIdentityUser, AdminPolicy, AdminRole } from "../../models.js";
-
+import type { AdminIdentityUser, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 const t = (key: string) => `T:${key}`;
 const alice: AdminIdentityUser = { principalId: "alice", workspaceId: "w", username: "alice", status: "active",
   roleIds: ["r1"], policyIds: ["p1"], createdAt: "2026-10-01", isOwner: false };

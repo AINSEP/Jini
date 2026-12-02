@@ -10,12 +10,13 @@ What the host injects, and where:
 - **Ports** (`createAdmin({ ports })`): `securityApi` (required), `otherCredentials?`, `rootKey?`.
   `RootKeyPort.reveal?` is optional and human-only: omit it and no Reveal control renders.
   `createHttpRootKey(..., { reveal: true })` adds `POST <path>/reveal` (W15).
-  `CredentialStorePort.snapshot?` adds store-level facts (publish `executionMode`); `verify?` (publish
-  only) re-checks a saved credential. `SecurityApiPort.providers({ kind? })` serves each catalog from
+  `CredentialStorePort.snapshot?` adds store-level facts (publish `executionMode`).
+  `SecurityApiPort.providers({ kind? })` serves each catalog from
   its own endpoint; the controller reads the two kinds independently (SEC-9).
 - **Shared publish client** (SEC-8): Deployment and Security share `PublishCredentialsPort`
   (`createHttpPublishCredentials` / `createMemoryPublishCredentials`). Its wire types live in
   `@jini-ai/core/contracts/site/api-security-api-types`; hosts import them from there.
+  Manual rechecks use this client’s `verifyPublishCredential`; Security retains verification from writes.
 - **Module options** (`security({ ui }, { … })`):
   - `t?` and the live `t` on `feature.react.Provider`: the translator (a locale change never remounts).
   - `rootKeyTab?: { generate?, defaultEnvVarName?, previewRequired? }`: merged into the root-key tab's
@@ -38,9 +39,8 @@ What the host injects, and where:
 - **HTTP other stores** (`createHttpOtherCredentials(…, { tokenHints?, mediaLabels? })`): a media key
   Replace is one `PATCH …/media/providers/:providerId` carrying only `{ apiKey }`, and Remove is one
   `DELETE` on that row — never a read-then-rewrite of the whole map, so the revision-guarded whole-map
-  PUT is not used and no sibling is touched. The host transport must forward `PATCH`. `mediaOrder` is
-  deprecated and has no effect. `tokenHints: true` opts in to server-approved masked hints. Built-in MCP
-  servers are never listed.
+  PUT is not used and no sibling is touched. The host transport must forward `PATCH`.
+  `tokenHints: true` opts in to server-approved masked hints. Built-in MCP servers are never listed.
 - **Shared Keys and project keys** (SEC-12, OD-3 c): `SecurityApiPort.sharedKeys?` and `useProjectKey?`. Omit them and
   no "Use a saved key" control or Use / Stop using action renders. `createHttpSecurityApi(..., { sharedKeys: true })`
   adds both; `createHttpCredentialCopy` serves the host's own client names. Hints shown are the server's masked

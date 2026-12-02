@@ -26,7 +26,8 @@
  * Architectural role: INTERNAL SEAM (not a rule-of-two port, see `ports.ts`'s
  * file header) — pure functions only, no I/O.
  */
-import { sameRedirectPath } from "./path-key.js";
+import { compareLongestFirst } from "./order.js";
+import { redirectPrefixMatches, sameRedirectPath } from "./path-key.js";
 import type { RedirectMatcher } from "./ports.js";
 import type { RedirectMatchType, RedirectRecord, RedirectRequest, RedirectResolution } from "./types.js";
 
@@ -84,8 +85,6 @@ interface CandidateMatch {
   rule: RedirectRecord;
   /** Fully-interpolated destination (captures/tail already applied). */
   location: string;
-  /** Higher = more specific within its own match-type band (used only for the wildcard tie-break). */
-  specificity: number;
 }
 
 // Each matcher below is reached only from `matchOne`'s switch case for its own `matchType`, so none
@@ -93,16 +92,15 @@ interface CandidateMatch {
 function matchExact(rule: RedirectRecord, path: string): CandidateMatch | null {
   // Trailing slash and percent-encoding never decide a literal match (Bug A, see path-key.ts).
   if (!sameRedirectPath({ a: rule.fromPattern, b: path }, {})) return null;
-  return { rule, location: rule.toTarget, specificity: rule.fromPattern.length };
+  return { rule, location: rule.toTarget };
 }
 
 function matchPrefix(rule: RedirectRecord, path: string): CandidateMatch | null {
   const pattern = rule.fromPattern;
   const isExactPrefix = path === pattern;
-  const isNestedPrefix = path.startsWith(pattern.endsWith("/") ? pattern : `${pattern}/`);
-  if (!isExactPrefix && !isNestedPrefix) return null;
+  if (!redirectPrefixMatches({ path, pattern })) return null;
   const tail = isExactPrefix ? "" : path.slice(pattern.length);
-  return { rule, location: `${rule.toTarget}${tail}`, specificity: pattern.length };
+  return { rule, location: `${rule.toTarget}${tail}` };
 }
 
 /** Compile a `*`-glob wildcard pattern into an anchored, non-backtracking capture regex. */
@@ -127,7 +125,6 @@ function matchWildcard(rule: RedirectRecord, path: string): CandidateMatch | nul
   return {
     rule,
     location: interpolate(rule.toTarget, captures),
-    specificity: rule.fromPattern.length,
   };
 }
 
@@ -139,33 +136,9 @@ function matchOne(rule: RedirectRecord, path: string): CandidateMatch | null {
       return matchPrefix(rule, path);
     case "wildcard":
       return matchWildcard(rule, path);
-    case "regex":
-      // Deferred — never authored in v1 (validatePattern rejects it at write
-      // time), so no live rule should ever carry this matchType. Defensive no-match.
-      return null;
     default:
       return null;
   }
-}
-
-/**
- * Tie-break comparator (behavior.spec.md §2.1/§6.1): higher `priority` wins;
- * else more recent `updatedAt` (falling back to `createdAt`) wins; else the
- * lexicographically smaller `id` wins. Returns <0 if `a` should win over `b`.
- */
-function compareTieBreak(a: CandidateMatch, b: CandidateMatch): number {
-  if (a.rule.priority !== b.rule.priority) return b.rule.priority - a.rule.priority;
-  const aRecency = a.rule.updatedAt || a.rule.createdAt;
-  const bRecency = b.rule.updatedAt || b.rule.createdAt;
-  if (aRecency !== bRecency) return aRecency > bRecency ? -1 : 1;
-  if (a.rule.id < b.rule.id) return -1;
-  return a.rule.id > b.rule.id ? 1 : 0;
-}
-
-/** Within a precedence band, longest/most-specific `fromPattern` wins first, then the tie-break chain. */
-function compareWithinBand(a: CandidateMatch, b: CandidateMatch): number {
-  if (a.specificity !== b.specificity) return b.specificity - a.specificity;
-  return compareTieBreak(a, b);
 }
 
 export interface MatchRequired {
@@ -192,7 +165,7 @@ export const match: RedirectMatcher["match"] = (required: MatchRequired, _option
   candidates.sort((a, b) => {
     const precedenceDelta = PRECEDENCE_ORDER[a.rule.matchType] - PRECEDENCE_ORDER[b.rule.matchType];
     if (precedenceDelta !== 0) return precedenceDelta;
-    return compareWithinBand(a, b);
+    return compareLongestFirst({ a: a.rule, b: b.rule });
   });
 
   const winner = candidates[0]!;

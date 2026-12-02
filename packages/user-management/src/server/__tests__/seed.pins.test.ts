@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { IdentityNotFoundError } from "../../core/types.js";
+import { IdentityNotFoundError } from "../../core/errors.js";
 import { seedIdentity, type SeedIdentityDeps } from "../seed.js";
 import { buildTraceHarness, WORKSPACE, type TraceHarness } from "./identity-call-trace.fixture.js";
 

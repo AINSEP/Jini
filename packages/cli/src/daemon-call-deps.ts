@@ -1,4 +1,4 @@
-import type { ExitCodeTable } from './errors.js';
+import { exitWithStructuredError, type ExitCodeTable } from './errors.js';
 
 export interface DaemonCallDeps {
   /** Resolves the daemon HTTP base URL once per command invocation (e.g. wraps `resolveDaemonUrl`). */
@@ -27,7 +27,7 @@ export function defaultWriteErr({ text }: { text: string }, _optional: Record<st
 export function errorOptions({ deps }: { deps: Omit<DaemonCallDeps, 'resolveBaseUrl'> }, _optional: Record<string, never> = {}): { write: (requiredArgs: { text: string }) => void; exit: (requiredArgs: { code: number }) => never; exitCodes?: ExitCodeTable } {
   return {
     write: deps.writeErr ?? defaultWriteErr,
-    exit: deps.exit ?? (({ code }: { code: number }) => process.exit(code)),
+    exit: deps.exit ?? defaultExit,
     ...(deps.exitCodes !== undefined ? { exitCodes: deps.exitCodes } : {}),
   };
 }
@@ -45,4 +45,26 @@ export function transportOptions({ deps }: { deps: DaemonCallDeps }, _optional: 
     ...(deps.exit !== undefined ? { exit: deps.exit } : {}),
     ...(deps.exitCodes !== undefined ? { exitCodes: deps.exitCodes } : {}),
   };
+}
+
+/** Invalid command input keeps the same injected error writer, exit and exit-code table. */
+export function invalidFlag({ deps, message }: { deps: DaemonCallDeps; message: string }): never {
+  return exitWithStructuredError({ code: 'invalid-flag', message }, errorOptions({ deps }));
+}
+
+/** JSON command results always have a trailing newline. */
+export function printJsonResult({ deps, value }: { deps: DaemonCallDeps; value: unknown }): void {
+  (deps.write ?? defaultWrite)({ text: `${JSON.stringify(value)}\n` });
+}
+
+/** Help anywhere in command arguments returns before resolving the daemon URL. */
+export function printUsageIfHelp({ args, usage, deps }: { args: readonly string[]; usage: string; deps: Pick<DaemonCallDeps, 'write'> }): boolean {
+  if (!args.includes('--help') && !args.includes('-h')) return false;
+  (deps.write ?? defaultWrite)({ text: `${usage}\n` });
+  return true;
+}
+
+/** Shared CLI default; process.exit is resolved only when an uninjected exit is invoked. */
+export function defaultExit({ code }: { code: number }): never {
+  return process.exit(code);
 }

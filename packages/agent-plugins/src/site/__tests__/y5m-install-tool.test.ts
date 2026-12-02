@@ -107,7 +107,7 @@ function toolRig(source: ToolSource['readRequest'], overrides: Partial<Binding> 
     if (!registration) throw new Error('missing tool ' + operation);
     return registration.handler({ input, principal: { id: 'owner' }, run: { id: 'run-b' }, executionId: 'tool-b', signal: new AbortController().signal });
   };
-  return { call, readRequest, readArchive, readInstallAttachment, snapshotAgentPluginSettings, provisioning, layout, installUploadedAgentPlugin,
+  return { bind, call, readRequest, readArchive, readInstallAttachment, snapshotAgentPluginSettings, provisioning, layout, installUploadedAgentPlugin,
     previewUploadedAgentPlugin, updateMcpEffects, zipLocalFolder, prepareCustomizedAgentPluginArchive };
 }
 
@@ -191,4 +191,125 @@ it('a bundled ID cannot overwrite the same local ID installed from another sourc
   await expect(f.call('install', { source: { kind: 'zip', bundledId: 'sample' } }))
     .rejects.toThrow("source.bundledId requires kind 'bundled' and cannot be combined with a path or attachmentRef.");
   expect(f.readRequest.mock.calls).toEqual([]);
+});
+
+it.each(['active', 'inactive', 'undetermined'] as const)('an existing bundled package reports %s without reseeding', async verdict => {
+  const resolveAgentPluginActivation = vi.fn<Binding['agentPluginActivations']['resolveAgentPluginActivation']>(async () =>
+    verdict === 'undetermined' ? { verdict, reason: 'unreadable activation' } : { verdict });
+  const seedBundledAgentPlugins = vi.fn<Binding['seedBundledAgentPlugins']>();
+  const f = toolRig(() => { throw new Error('bundled packages must not read uploads'); }, {
+    listInstalledPlugins: async () => [plugin], seedBundledAgentPlugins,
+    agentPluginActivations: { isAgentPluginRecordedAsBundled: async () => true, resolveAgentPluginActivation },
+  });
+  expect(await f.call('install', { source: { kind: 'bundled', bundledId: 'sample' } })).toEqual({
+    installed: true, alreadyInstalled: true, enabled: verdict === 'undetermined' ? null : verdict === 'active',
+    plugin: { id: 'sample' }, note: "Bundled plugin 'sample' is already installed; activation was not changed.",
+  });
+  expect(resolveAgentPluginActivation.mock.calls).toEqual([[{ workspaceRoot: '/agent-plugins-test/ws/tenant-b', pluginId: 'sample' }]]);
+  expect(seedBundledAgentPlugins).not.toHaveBeenCalled();
+  expect(f.readRequest).not.toHaveBeenCalled();
+});
+
+it('a missing bundled package seeded disabled tells the caller how to enable it', async () => {
+  const seedBundledAgentPlugins = vi.fn<Binding['seedBundledAgentPlugins']>(async () => ({ sourceRoot: '/bundled', retirements: [],
+    outcomes: [{ pluginId: 'sample', status: 'seeded', archiveDigest: 'b'.repeat(64), activationRecorded: true }] }));
+  const f = toolRig(() => { throw new Error('must not read uploads'); }, { seedBundledAgentPlugins,
+    agentPluginActivations: { isAgentPluginRecordedAsBundled: async () => false, resolveAgentPluginActivation: async () => ({ verdict: 'inactive' }) },
+  });
+  expect(await f.call('install', { source: { kind: 'bundled', bundledId: 'sample' } })).toEqual({
+    installed: true, alreadyInstalled: false, enabled: false, plugin: { id: 'sample' },
+    note: "Installed OFF. Enable with plugins_set_enabled (family 'agent-plugin') if requested.",
+  });
+  expect(seedBundledAgentPlugins).toHaveBeenCalledExactlyOnceWith({ layout: f.layout, workspaceId: 'tenant-b', sourceRoot: '/bundled' });
+});
+
+it.each([true, false])('a missing bundled seed reports its failure or unavailability (%s)', async failed => {
+  const f = toolRig(() => { throw new Error('must not read uploads'); }, {
+    seedBundledAgentPlugins: async () => ({ sourceRoot: '/bundled', retirements: [], outcomes: failed
+      ? [{ pluginId: 'sample', status: 'failed', reason: 'source manifest invalid' }] : [] }),
+  });
+  const pending = f.call('install', { source: { kind: 'bundled', bundledId: 'sample' } });
+  await expect(pending).rejects.toBeInstanceOf(ToolInputError);
+  await expect(pending).rejects.toHaveProperty('message', "Bundled plugin 'sample' could not be installed: " +
+    (failed ? 'source manifest invalid' : 'bundled package unavailable'));
+  expect(f.installUploadedAgentPlugin).not.toHaveBeenCalled();
+});
+
+it.each([
+  [{ source: { kind: 'bundled', bundledId: 7 } }, "Bundled source requires only kind:'bundled' and a bundledId; no path or attachmentRef."],
+  [{ source: { kind: 'bundled', bundledId: 'sample' }, replace: true }, 'Bundled plugins cannot be replaced.'],
+  [{ source: { kind: 'bundled', bundledId: 'missing' } }, "Unknown bundled plugin id 'missing'. Bundled ids: sample."],
+] as const)('refuses an invalid bundled request before archive access (%j)', async (input, message) => {
+  const f = toolRig(() => { throw new Error('invalid bundled requests must not read uploads'); });
+  const pending = f.call('install', input);
+  await expect(pending).rejects.toBeInstanceOf(ToolInputError);
+  await expect(pending).rejects.toHaveProperty('message', message);
+  expect(f.readArchive).not.toHaveBeenCalled();
+  expect(f.installUploadedAgentPlugin).not.toHaveBeenCalled();
+});
+
+it('a versionless replacement reports prior releases and passes the host identity port through preview and publication', async () => {
+  const pluginHost: NonNullable<Parameters<ReturnType<typeof bindAgentPluginsInstallTools>['buildRegistrations']>[0]['pluginHost']> = {
+    getPlugin: async () => null, findProviders: async () => [], getHostCapability: () => undefined,
+    withInstallIdentity: async ({ run }) => run(),
+  };
+  const preview = vi.fn<Binding['previewUploadedAgentPlugin']>(async () => ({
+    pluginId: 'sample', skills: [], digest: 'replacement-digest', warning: 'Unverified publisher',
+  }));
+  const install = vi.fn(async (_input: import('../install-upload.js').InstallUploadedAgentPluginRequired, _options: Parameters<Binding['installUploadedAgentPlugin']>[1]) => ({
+    plugin: { ...plugin, version: undefined }, alreadyInstalled: false, enabled: false, warnings: [], upgradeFrom: ['2.0.0'],
+  }));
+  const f = toolRig(() => ({ kind: 'folder', path: '/explicit/source', replace: true }), {
+    previewUploadedAgentPlugin: preview, installUploadedAgentPlugin: install,
+  });
+  // Reuse the binding's execution contract with a host identity port; ordinary uploads do not need MCP effects.
+  const bound = bindAgentPluginsInstallTools({
+    catalog: ['agent_plugins_install', 'agent_plugins_update', 'agent_plugins_customize'].map(name => ({
+      name, description: 'Install', sideEffects: 'mutates-durable-state', authorization: { permission: 'plugins.install' }, inputSchema: { type: 'object' },
+    })), catalogModule: 'host/catalog', toolMetadata: {}, installPermission: 'plugins.install',
+    sha256: () => 'read-digest', maxAgentPluginInstallArchiveBytes: () => 8192,
+    zipLocalFolder: f.zipLocalFolder, previewUploadedAgentPlugin: preview, installUploadedAgentPlugin: install,
+    listInstalledPlugins: async () => [], seedBundledAgentPlugins: async () => ({ sourceRoot: '/bundled', outcomes: [], retirements: [] }),
+    listBundledAgentPluginServers: async () => [], agentPluginActivations: { isAgentPluginRecordedAsBundled: async () => false, resolveAgentPluginActivation: async () => ({ verdict: 'inactive' }) },
+    updateMcpEffects: f.updateMcpEffects, prepareCustomizedAgentPluginArchive: f.prepareCustomizedAgentPluginArchive,
+  });
+  const registrations = bound.buildRegistrations({ workspaceId: 'tenant-b', authorize: async () => ({ allowed: true, reason: 'owner' }),
+    agentPluginLayout: f.layout, bundledAgentPluginsSourceRoot: '/bundled', pluginHost,
+    pluginInstallSource: { readRequest: f.readRequest, readArchive: f.readArchive },
+  });
+  const registration = registrations.find(tool => tool.descriptor.id === 'agent_plugins_install')!;
+  expect(await registration.handler({ input: {}, principal: { id: 'owner' }, run: { id: 'run-b' }, executionId: 'replace', signal: new AbortController().signal })).toStrictEqual({
+    installed: true, enabled: false, alreadyInstalled: false, plugin: { id: 'sample', upgradeFrom: ['2.0.0'] },
+    warning: 'Unverified publisher', note: "Installed OFF. Enable with plugins_set_enabled (family 'agent-plugin') if requested.",
+  });
+  expect(preview).toHaveBeenCalledExactlyOnceWith({ archive, expectedSha256: 'read-digest', workspaceId: 'tenant-b', actor: 'owner', replace: true }, { layout: f.layout, pluginHost });
+  expect(install).toHaveBeenCalledExactlyOnceWith({ archive, expectedSha256: 'replacement-digest', workspaceId: 'tenant-b', actor: 'owner', replace: true }, { layout: f.layout, pluginHost });
+  expect(f.readArchive).not.toHaveBeenCalled();
+});
+
+it('a versionless no-op update passes identity admission without adding an unbound snapshot owner', async () => {
+  const install = vi.fn(async (_input: import('../install-upload.js').InstallUploadedAgentPluginRequired, _options: Parameters<Binding['installUploadedAgentPlugin']>[1]) => ({
+    plugin: { ...plugin, version: undefined }, alreadyInstalled: true, enabled: false, warnings: [],
+  }));
+  const f = toolRig(() => ({ kind: 'zip', path: '/candidate.zip', replace: false }), { installUploadedAgentPlugin: install });
+  const pluginHost: NonNullable<Parameters<typeof f.bind.buildRegistrations>[0]['pluginHost']> = {
+    getPlugin: async () => null, findProviders: async () => [], getHostCapability: () => undefined,
+    withInstallIdentity: async ({ run }) => run(),
+  };
+  const registrations = f.bind.buildRegistrations({ workspaceId: 'tenant-b', authorize: async () => ({ allowed: true, reason: 'owner' }),
+    agentPluginLayout: f.layout, bundledAgentPluginsSourceRoot: '/bundled', pluginHost,
+    pluginInstallSource: { readRequest: f.readRequest, readArchive: f.readArchive },
+  });
+  const registration = registrations.find(tool => tool.descriptor.id === 'agent_plugins_update')!;
+  expect(await registration.handler({ input: { pluginId: 'sample', expectedOldDigest: updateFrom },
+    principal: { id: 'owner' }, run: { id: 'run-b' }, executionId: 'update', signal: new AbortController().signal })).toStrictEqual({
+    updated: false, alreadyInstalled: true, enabled: false, warnings: [], plugin: { id: 'sample' },
+    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant.',
+    note: 'These exact bytes are already installed; nothing changed.',
+  });
+  expect(install).toHaveBeenCalledExactlyOnceWith({ archive, expectedSha256: 'read-digest', workspaceId: 'tenant-b', actor: 'owner',
+    update: { pluginId: 'sample', expectedOldDigest: updateFrom } }, { layout: f.layout, pluginHost, mcpProvisioning: f.provisioning });
+  expect(install.mock.calls[0]?.[1]).toStrictEqual({ layout: f.layout, pluginHost, mcpProvisioning: f.provisioning });
+  expect(f.readArchive).toHaveBeenCalledExactlyOnceWith({ request: { kind: 'zip', path: '/candidate.zip', replace: false },
+    ownerId: 'owner', runId: 'run-b', maxBytes: 8192 }, {});
 });

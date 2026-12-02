@@ -1,6 +1,7 @@
 import { defineJsonRoute, ok, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { ForbiddenError, PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
+import { ceremonyPrincipal, ceremonyFields, parseCeremonyBody, preAuthorizeCeremony } from "../ceremony-shared.js";
 
 /**
  * @file ADR-041 §4 / ADR-043 — `POST /api/admin/v1/database/migrate-forward/{plan,confirm,execute}`
@@ -15,10 +16,10 @@ import { ForbiddenError, PlanStaleError, TokenAlreadyRedeemedError, TokenExpired
 const MIGRATE_PERMISSION = "database.migrate";
 
 /** A thrown-error class the ladder maps by `instanceof`. */
-export type MigrateForwardErrorClass = abstract new (...args: never[]) => Error;
+type MigrateForwardErrorClass = abstract new (...args: never[]) => Error;
 
 /** The database package's two execute refusals, injected (the spec never imports the database runtime). */
-export interface MigrateForwardErrorClasses {
+interface MigrateForwardErrorClasses {
   restorePointUnavailable: MigrateForwardErrorClass;
   migrationInFlight: MigrateForwardErrorClass;
 }
@@ -47,23 +48,19 @@ export interface DatabaseMigrateForwardExecuteRouteDeps extends MigrateForwardSt
 }
 
 /** The principal fields these routes read: the id, as the ceremony's actor. */
-export interface DatabaseMigrateForwardPrincipal { id: string }
+interface DatabaseMigrateForwardPrincipal { id: string }
 
 /** The raw JSON body; validated in `handle`, after the principal (and `execute`'s pre-check). */
-export type DatabaseMigrateForwardInput = RouteInputContext["body"];
+type DatabaseMigrateForwardInput = RouteInputContext["body"];
 
-type Rung = { matches: (err: unknown) => boolean; status: number; code: (err: Error) => string };
-
-/** The `catch` ladder, in the hand-written order; the gateway's `ForbiddenError` keeps its own reason code. */
-function ladderFor({ errors }: { errors: MigrateForwardErrorClasses }, _optional: Record<string, never> = {}): readonly Rung[] {
-  const rung = (cls: MigrateForwardErrorClass, status: number, code: string): Rung => ({ matches: (err) => err instanceof cls, status, code: () => code });
+/** Ordered conflicts; the dynamic forbidden reason is handled before this fixed 409 list. */
+function conflictsFor({ errors }: { errors: MigrateForwardErrorClasses }, _optional: Record<string, never> = {}): readonly (readonly [MigrateForwardErrorClass, string])[] {
   return [
-    { matches: (err) => err instanceof ForbiddenError, status: 403, code: (err) => (err as ForbiddenError).reasonCode },
-    rung(PlanStaleError, 409, "PLAN_STALE"),
-    rung(TokenExpiredError, 409, "TOKEN_EXPIRED"),
-    rung(TokenAlreadyRedeemedError, 409, "TOKEN_ALREADY_REDEEMED"),
-    rung(errors.restorePointUnavailable, 409, "RESTORE_POINT_UNAVAILABLE"),
-    rung(errors.migrationInFlight, 409, "OPERATION_IN_FLIGHT"),
+    [PlanStaleError, "PLAN_STALE"],
+    [TokenExpiredError, "TOKEN_EXPIRED"],
+    [TokenAlreadyRedeemedError, "TOKEN_ALREADY_REDEEMED"],
+    [errors.restorePointUnavailable, "RESTORE_POINT_UNAVAILABLE"],
+    [errors.migrationInFlight, "OPERATION_IN_FLIGHT"],
   ];
 }
 
@@ -76,28 +73,20 @@ async function runStep<T>({ deps, step }: { deps: MigrateForwardStepDeps; step: 
   try {
     return await step();
   } catch (err) {
-    const rung = ladderFor({ errors: deps.migrateForwardErrors }).find((candidate) => candidate.matches(err));
-    if (!rung) throw err;
-    return rejectRoute({ status: rung.status, error: (err as Error).message, code: rung.code(err as Error) });
+    if (err instanceof ForbiddenError) rejectRoute({ status: 403, error: err.message, code: err.reasonCode });
+    const conflict = conflictsFor({ errors: deps.migrateForwardErrors }).find(([cls]) => err instanceof cls);
+    if (!conflict) throw err;
+    return rejectRoute({ status: 409, error: (err as Error).message, code: conflict[1] });
   }
 }
-
-/** The session principal, or the host's own missing-session failure. @complexity O(1). */
-function principalOf({ context, deps }: { context: DatabaseMigrateForwardPrincipal | undefined; deps: MigrateForwardStepDeps }, _optional: Record<string, never> = {}): DatabaseMigrateForwardPrincipal {
-  if (!context) throw new Error(deps.missingPrincipalMessage);
-  return context;
-}
-
-const fieldsOf = (input: DatabaseMigrateForwardInput): Record<string, unknown> => (input ?? {}) as Record<string, unknown>;
-const totalParse = (raw: RouteInputContext) => ok({ value: raw.body });
 
 /** `POST …/migrate-forward/plan` — the body is ignored; the gateway plans from live state. */
 export const databaseMigrateForwardPlanRoute = defineJsonRoute<DatabaseMigrateForwardInput, unknown, DatabaseMigrateForwardPlanRouteDeps, DatabaseMigrateForwardPrincipal>({
   method: "post",
   path: "/api/admin/v1/database/migrate-forward/plan",
-  parse: totalParse,
+  parse: parseCeremonyBody,
   handle: ({ deps, context }) => runStep({ deps, step: async () => {
-    const principal = principalOf({ context, deps });
+    const principal = ceremonyPrincipal({ context, deps });
     return ok({ value: await deps.planMigrateForward({ principalId: principal.id }) });
   } }),
 });
@@ -106,10 +95,10 @@ export const databaseMigrateForwardPlanRoute = defineJsonRoute<DatabaseMigrateFo
 export const databaseMigrateForwardConfirmRoute = defineJsonRoute<DatabaseMigrateForwardInput, { confirmationToken: string }, DatabaseMigrateForwardConfirmRouteDeps, DatabaseMigrateForwardPrincipal>({
   method: "post",
   path: "/api/admin/v1/database/migrate-forward/confirm",
-  parse: totalParse,
+  parse: parseCeremonyBody,
   handle: ({ input, deps, context }) => runStep({ deps, step: async () => {
-    const principal = principalOf({ context, deps });
-    const { planId, planHash } = fieldsOf(input);
+    const principal = ceremonyPrincipal({ context, deps });
+    const { planId, planHash } = ceremonyFields({ input });
     if (typeof planId !== "string" || typeof planHash !== "string") {
       rejectRoute({ status: 400, error: "'planId' and 'planHash' (strings) are required", code: "VALIDATION_ERROR" });
     }
@@ -125,26 +114,16 @@ export const databaseMigrateForwardConfirmRoute = defineJsonRoute<DatabaseMigrat
  * workspace-scoped-but-not-instance-authorized caller briefly hold the lock).
  * @complexity O(1) plus the injected pre-check.
  */
-async function preAuthorizeMigration({ deps, principalId }: { deps: DatabaseMigrateForwardExecuteRouteDeps; principalId: string }, _optional: Record<string, never> = {}): Promise<void> {
-  const { allowed, reason } = await deps.authorizeMigrateForward({ principalId, permission: MIGRATE_PERMISSION });
-  if (allowed) return;
-  rejectRoute({
-    status: 403,
-    error: `principal '${principalId}' is not authorized for '${MIGRATE_PERMISSION}' (${reason})`,
-    code: "FORBIDDEN",
-    details: { permission: MIGRATE_PERMISSION, reason },
-  });
-}
 
 /** `POST …/migrate-forward/execute` — pre-authorized, then the host's locked execution. */
 export const databaseMigrateForwardExecuteRoute = defineJsonRoute<DatabaseMigrateForwardInput, unknown, DatabaseMigrateForwardExecuteRouteDeps, DatabaseMigrateForwardPrincipal>({
   method: "post",
   path: "/api/admin/v1/database/migrate-forward/execute",
-  parse: totalParse,
+  parse: parseCeremonyBody,
   handle: ({ input, deps, context }) => runStep({ deps, step: async () => {
-    const principal = principalOf({ context, deps });
-    await preAuthorizeMigration({ deps, principalId: principal.id });
-    const { confirmationToken } = fieldsOf(input);
+    const principal = ceremonyPrincipal({ context, deps });
+    await preAuthorizeCeremony({ authorize: input => deps.authorizeMigrateForward(input), principalId: principal.id, permission: MIGRATE_PERMISSION, code: "FORBIDDEN" });
+    const { confirmationToken } = ceremonyFields({ input });
     if (typeof confirmationToken !== "string") rejectRoute({ status: 400, error: "'confirmationToken' (string) is required", code: "VALIDATION_ERROR" });
     return ok({ value: await deps.executeMigrateForward({ principalId: principal.id, confirmationToken }) });
   } }),

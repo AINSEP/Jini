@@ -1,9 +1,8 @@
 import { dirname } from "node:path";
 
-import { Kysely, PostgresDialect } from "kysely";
-
 import { PG_PARSERS, PGLITE_SOCKET_FILE } from "../../core/index.js";
-import { buildKernel, postgresLockKey, type KyselyKernel } from "../index.js";
+import type { KyselyKernel } from "../port.js";
+import { nodePostgresKernel } from "./node-kernel.js";
 import { type PgModule, pgTypesFor } from "../../core/pg-types.js";
 
 /**
@@ -40,16 +39,5 @@ export function openPgliteSocketKernel<DB>(required: { pg: PgModule; socketPath:
   // An idle connection dropped by the owner (restart, idle-in-transaction timeout) is evicted by the
   // pool and reopened on next use; without a listener it would crash the process.
   pool.on("error", () => {});
-  const base = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
-  return buildKernel<DB>({ driver: {
-    dialect: "postgres",
-    transport: "pglite-socket",
-    capabilities: { interactiveTransactions: true, atomicBatch: true, transactionalDdl: true, backup: false },
-    ready: Promise.resolve(),
-    base,
-    oneConnection: true,
-    begin: (body) => base.transaction().execute((tx) => body(tx)),
-    lockKey: postgresLockKey,
-    close: () => base.destroy(),
-  } });
+  return nodePostgresKernel<DB>({ pool, transport: "pglite-socket", oneConnection: true });
 }

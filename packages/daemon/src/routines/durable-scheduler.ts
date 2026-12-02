@@ -183,12 +183,17 @@ export class DurableScheduler {
     await this.fireSlot(routine.id, routine.nextRunAt!, decision === 'catch-up', 0);
   }
 
-  private arm(routineId: string, slotAt: number): void {
-    this.unschedule({ routineId });
+  /** Capture both generations now; a later owner or routine edit invalidates the callback. */
+  private captureSlotOwnership({ routineId }: { routineId: string }): () => boolean {
     const generation = this.generation;
     const localGeneration = this.generations.get(routineId);
-    const current = () => this.accepting && this.state === 'owner' && this.generation === generation
+    return () => this.accepting && this.state === 'owner' && this.generation === generation
       && this.generations.get(routineId) === localGeneration;
+  }
+
+  private arm(routineId: string, slotAt: number): void {
+    this.unschedule({ routineId });
+    const current = this.captureSlotOwnership({ routineId });
     const delayMs = Math.max(1000, Math.min(this.input.maxArmMs, slotAt - this.input.now()));
     const cancel = this.input.timers.schedule({ delayMs, callback: () => {
       if (!current()) return;
@@ -206,10 +211,7 @@ export class DurableScheduler {
   }
 
   private async fireSlot(routineId: string, slotAt: number, catchUp: boolean, retry: number): Promise<void> {
-    const generation = this.generation;
-    const localGeneration = this.generations.get(routineId);
-    const current = () => this.accepting && this.state === 'owner' && generation === this.generation
-      && localGeneration === this.generations.get(routineId);
+    const current = this.captureSlotOwnership({ routineId });
     if (!current()) return;
     try {
       await this.input.fireSlot(routineId, { scheduledSlotAt: slotAt, catchUp, current });

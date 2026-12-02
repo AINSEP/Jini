@@ -40,9 +40,7 @@ import { createAzureProxyRegistration } from '@jini-ai/provider-plugins/model-pr
 import { createGoogleProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-google';
 import { createOllamaProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-ollama';
 import { createOpenAiProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-openai';
-import { remoteRunEventRoutes } from '../../remote-run-events.js';
 import { researchRoutes } from '../../research.js';
-import { routineRoutes } from '../../routines.js';
 import { runRoutes } from '../../runs.js';
 import { terminalRoutes } from '../../terminals.js';
 import { toolCatalogRoutes } from '../../tool-catalog.js';
@@ -51,7 +49,7 @@ import { toolExecutionRoutes, type AuthorizeToolRun } from '../../tool-execution
 /** The text every stand-in dependency throws. A response that contains it has leaked an internal error. */
 export const INTERNAL_FAILURE_MARKER = 'characterization-internal-failure-do-not-leak';
 
-/** The shared secret the harness configures for both bearer gates (tool execution, remote tool bridge). */
+/** The shared secret the harness configures for the tool-execution bearer gate. */
 export const HARNESS_BEARER_TOKEN = 'characterization-bearer-token';
 
 /** Where the scoped (host-authenticated) frontend-session variant is mounted, beside the default one. */
@@ -114,7 +112,7 @@ function asUnscopedCatalogHost(deps: never): never {
 }
 
 /** Token env for the two bearer gates; never the real process env. */
-const gateEnv = { JINI_TOOL_EXEC_TOKEN: HARNESS_BEARER_TOKEN, JINI_REMOTE_TOOL_BRIDGE_TOKEN: HARNESS_BEARER_TOKEN };
+const gateEnv = { JINI_TOOL_EXEC_TOKEN: HARNESS_BEARER_TOKEN };
 
 /**
  * Every route file, in the order a host mounts them: health ahead of the body parser, the two
@@ -146,9 +144,7 @@ const MOUNT_ORDER: readonly (readonly [family: string, mount: Mount] | 'json-par
   ['delegated-tools', ({ adapter, deps, mountList }) => mountList(delegatedToolRoutes({ deps: deps(), host: routeHost(adapter) }))],
   ['connectors', ({ adapter, deps, mountList }) => mountList(connectorsRoutes({ deps: deps(), host: routeHost(adapter) }))],
   ['research', ({ adapter, deps, mountList }) => mountList(researchRoutes({ deps: deps(), host: routeHost(adapter) }))],
-  ['remote-run-events', ({ adapter, deps, mountList }) => mountList(remoteRunEventRoutes({ deps: deps({ env: gateEnv, tokenConfig: undefined }), host: routeHost(adapter) }))],
   ['memory', ({ adapter, deps, mountList }) => mountList(memoryRoutes({ deps: deps(), host: routeHost(adapter) }))],
-  ['routines', ({ adapter, deps, mountList }) => mountList(routineRoutes({ deps: deps(), host: routeHost(adapter) }))],
   ['media', ({ adapter, deps, mountList }) => mountList(mediaRoutes({ deps: deps(), host: routeHost(adapter) }))],
   ['frontend-sessions', ({ adapter, deps, mountList }) => mountList(frontendSessionRoutes({ deps: deps({ routePrefix: undefined, resolveOwner: undefined, setTimer: NEVER_FIRING_TIMER }), host: routeHost(adapter) }))],
   ['frontend-sessions (scoped)', ({ adapter, deps, mountList }) => mountList(frontendSessionRoutes({ deps: deps({ routePrefix: SCOPED_FRONTEND_PREFIX, setTimer: NEVER_FIRING_TIMER }), host: routeHost(adapter) }))],
@@ -240,9 +236,13 @@ async function forward({ request, origin }: { request: Request; origin: string }
 
 /**
  * Starts every daemon route on `127.0.0.1` behind the real local same-origin policy.
+ * @param optional.additionalRoutes - Prebuilt routes or a builder using the harness host for a focused suite; excluded from the default inventory.
  * @param optional.familyDeps - Real members for one family's dependencies (keyed by the family names in the route table); everything else throws.
  */
-export async function startRouteHarness(_required: Record<string, never> = {}, { familyDeps = {} }: { familyDeps?: FamilyDeps } = {}): Promise<RouteHarness> {
+export async function startRouteHarness(
+  _required: Record<string, never> = {},
+  { familyDeps = {}, additionalRoutes = [] }: { familyDeps?: FamilyDeps; additionalRoutes?: readonly ServerRoute[] | ((host: DaemonRouteHost) => readonly ServerRoute[]) } = {},
+): Promise<RouteHarness> {
   const internalErrors: unknown[] = [];
   const port = { current: 0 };
   const adapter: RouteHostContext = {
@@ -251,6 +251,8 @@ export async function startRouteHarness(_required: Record<string, never> = {}, {
   };
   const app = express();
   const routes = mountEverything({ app, adapter, familyDeps });
+  const configuredRoutes = typeof additionalRoutes === 'function' ? additionalRoutes(routeHost(adapter)) : additionalRoutes;
+  if (configuredRoutes.length > 0) mountRouteList({ app, family: typeof additionalRoutes === 'function' ? 'host-routes' : 'host', routes: configuredRoutes, described: routes });
   const server: HttpServer = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   port.current = (server.address() as AddressInfo).port;

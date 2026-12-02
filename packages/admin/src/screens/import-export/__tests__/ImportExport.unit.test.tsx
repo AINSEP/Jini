@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminKitProvider } from "../../../react/kit.js";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
-import { ImportExport, type ImportExportProps, type ImportExportSiteExportTab, type ImportExportSiteImportTab } from "../ImportExport.js";
+import { ImportExport, type ImportExportSiteExportTab, type ImportExportSiteImportTab } from "../ImportExport.js";
 import { IMPORT_EXPORT_DICT, t } from "../import-export-i18n.js";
 import { resolveImportExportTabId, resolveImportExportTabs } from "../import-export-tabs.js";
 import { EMPTY_GIT_BACKUP_FORM } from "../git-backup-rules.js";
@@ -16,6 +16,8 @@ import type { GitBackupController } from "../hooks/use-git-backup.hooks.js";
  * host-injected Sites tabs and hooks, the Other tab's cards, and its dictionary. The real Sites tabs
  * and the host's `useSitesSectionAvailable` stay tested in Tovu's `ImportExport.unit.test.tsx`.
  */
+
+type ImportExportProps = Parameters<typeof ImportExport>[0];
 
 const kit = fakeAdminKit();
 function Kit({ children }: { children: ReactNode }) { return <AdminKitProvider kit={kit}>{children}</AdminKitProvider>; }

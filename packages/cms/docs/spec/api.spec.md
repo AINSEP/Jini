@@ -20,7 +20,7 @@ The intended convention is `(required, optional = {})`. Signatures below describ
 | Entry | Consumer-supplied ports and policy |
 | --- | --- |
 | `.` / `./core` | Commands: clock, ID generator, change-set store; optional outbox wiring; permission and authorize supplied together. Mutations supply inverse capture/execute and optional rollback/version capture. Tool registration supplies catalog, handlers and independent derived-risk map; confirmation supplies prepare/askHuman/run closures. |
-| `./core/tools` | Same tool-registration contracts with two-object wrappers; authorization is `AuthorizationPort(required, optional)` rather than the legacy single-object `AuthorizeFn`. `adaptLegacyAuthorize` bridges them. |
+| `@jini-ai/core/tool-permissions` | Shared permission checks and the legacy authorization adapter. |
 | `./navigation` | Menu repository; clock/IDs/outbox for writes; binding repository for locations/delete/read model; target-href resolver for non-URL resolution; optional tree limits. No authorization port on domain writers. |
 | `./media` | Upload: clock/IDs/media/blob/rendition repositories and blob store; optional MIME/size policy. Metadata/trash: media repo + clock. Purge/rollback: row stores + optional clock. GC: media/blob/journal stores, clock/IDs as required; unlink also needs blob store. Transform registry: clock/IDs/transform repo. Rendition: all row stores, blob store, transformer, clock/IDs. |
 | `./media/import` | HTTP client, outbound execution guard, byte ceiling, MIME allowlist and content sniffer; optional timeout. No repositories or persistence. |
@@ -41,7 +41,7 @@ Signature blocks use documentation notation, including default initializers; the
 
 ### `.` and `./core`
 
-Source: [ports.ts](../../src/core/ports.ts), [change-set.ts](../../src/core/commands/change-set.ts), [command.ts](../../src/core/commands/command.ts), [entity-liveness.ts](../../src/core/entity-liveness.ts), [authorization.ts](../../src/core/authorization.ts).
+Source: [ports.ts](../../src/core/ports.ts), [change-set.ts](../../src/core/commands/change-set.ts), [command.ts](../../src/core/commands/command.ts), [entity-liveness.ts](../../src/core/entity-liveness.ts).
 
 ```ts
 declare function executeCommand<TResult>( required: ExecuteCommandRequired<TResult>, _optional: ExecuteCommandOptional = {} ): Promise<{ result: TResult; changeSetId: UUID }>;
@@ -89,20 +89,15 @@ declare function rebuildNavLocationBindings( deps: RebuildNavLocationBindingsDep
 declare function buildMenusRegistrations(routeDeps: MenusToolDeps): ToolRegistration[];
 ```
 
-Types/data: `NavTargetKind`, `ReservedNavTargetKind`, `NavEntryTarget`, `NavTermTarget`, `NavUrlTarget`, `NavRouteTarget`, `NavTarget`, `NavItemAttrs`, `NavItemNode`, `NavMenuDoc`, `MenuStatus`, `NavMenuEntry`, `NavLocationKey`, `NavLocationBindingRow`, `NavLocationDescriptor`, `ResolvedNavItem`, `ResolvedNav`, `NAV_MENU_CONTENT_TYPE`, `NAV_FIELD_NAMESPACE`, `NAV_DOC_TYPE`, `NavLocationBindingRepoPort`, `NavResolveContext`, `NavTargetResolver`, `NavMenuReadModel`, `NavLocationRegistry`, `NavigationPermission`, `CreateMenuInput`, `UpdateMenuInput`, `AssignLocationInput`, `UnassignLocationInput`, `DeleteMenuInput`, `NavigationEventName`, `NavMenuChangedPayload`, `NavLocationChangedPayload`, `NavigationHookName`, `NavigationAiTool`, `NavWhereUsedResult`, `NAVIGATION_PERMISSIONS`, `NAVIGATION_EVENTS`, `NAVIGATION_HOOKS`, `NAVIGATION_AI_TOOLS`, `NavMenuReadModelDeps`, `NavMenuReadModelOptions`, `MenuRepoPort`, `DEFAULT_MAX_TREE_DEPTH`, `DEFAULT_MAX_ITEM_COUNT`, `ALLOWED_HREF_SHAPES_DESCRIPTION`, `TreeValidationLimits`, `CreateMenuDeps`, `CreateMenuServiceInput`, `CreateMenuRequired`, `CreateMenuOptional`, `UpdateMenuTreeDeps`, `UpdateMenuTreeServiceInput`, `UpdateMenuTreeRequired`, `UpdateMenuTreeOptional`, `AssignLocationDeps`, `AssignLocationServiceInput`, `AssignLocationRequired`, `AssignLocationOptional`, `DeleteMenuDeps`, `DeleteMenuServiceInput`, `DeleteMenuRequired`, `DeleteMenuOptional`, `ResolvedTargetHref`, `ResolveTargetHrefFn`, `ResolveForLocationDeps`, `ResolveForLocationServiceInput`, `ResolveForLocationRequired`, `ResolveForLocationOptional`, `RebuildNavLocationBindingsDeps`, `RebuildNavLocationBindingsResult`, `NavigationAgentToolSideEffect`, `NavigationAgentToolActorClassRule`, `NavigationAgentToolDefinition`, `menusAgentToolCatalog`, `MenusToolDeps`, `menusDerivedRisk`.
+Types/data: `NavTargetKind`, `ReservedNavTargetKind`, `NavEntryTarget`, `NavTermTarget`, `NavUrlTarget`, `NavRouteTarget`, `NavTarget`, `NavItemAttrs`, `NavItemNode`, `NavMenuDoc`, `MenuStatus`, `NavMenuEntry`, `NavLocationKey`, `NavLocationBindingRow`, `NavLocationDescriptor`, `ResolvedNavItem`, `ResolvedNav`, `NAV_MENU_CONTENT_TYPE`, `NAV_FIELD_NAMESPACE`, `NAV_DOC_TYPE`, `NavLocationBindingRepoPort`, `NavResolveContext`, `NavMenuReadModel`, `NavigationEventName`, `NavMenuChangedPayload`, `NAVIGATION_PERMISSIONS`, `NAVIGATION_EVENTS`, `NavMenuReadModelDeps`, `NavMenuReadModelOptions`, `MenuRepoPort`, `DEFAULT_MAX_TREE_DEPTH`, `DEFAULT_MAX_ITEM_COUNT`, `ALLOWED_HREF_SHAPES_DESCRIPTION`, `TreeValidationLimits`, `CreateMenuDeps`, `CreateMenuServiceInput`, `CreateMenuRequired`, `CreateMenuOptional`, `UpdateMenuTreeDeps`, `UpdateMenuTreeServiceInput`, `UpdateMenuTreeRequired`, `UpdateMenuTreeOptional`, `AssignLocationDeps`, `AssignLocationServiceInput`, `AssignLocationRequired`, `AssignLocationOptional`, `DeleteMenuDeps`, `DeleteMenuServiceInput`, `DeleteMenuRequired`, `DeleteMenuOptional`, `ResolvedTargetHref`, `ResolveTargetHrefFn`, `ResolveForLocationDeps`, `ResolveForLocationServiceInput`, `ResolveForLocationRequired`, `ResolveForLocationOptional`, `RebuildNavLocationBindingsDeps`, `RebuildNavLocationBindingsResult`, `NavigationAgentToolSideEffect`, `NavigationAgentToolActorClassRule`, `NavigationAgentToolDefinition`, `menusAgentToolCatalog`, `MenusToolDeps`, `menusDerivedRisk`.
 
 ```ts
-interface CreateMenuInput { readonly workspaceId: UUID; readonly title: string; readonly slug: string; readonly items?: readonly NavItemNode[] | undefined; }
-interface UpdateMenuInput { readonly workspaceId: UUID; readonly id: UUID; readonly title: string; readonly slug: string; readonly items: readonly NavItemNode[]; }
-interface AssignLocationInput { readonly workspaceId: UUID; readonly menuId: UUID; readonly locationKey: NavLocationKey; }
-interface UnassignLocationInput { readonly workspaceId: UUID; readonly locationKey: NavLocationKey; }
-interface DeleteMenuInput { readonly workspaceId: UUID; readonly id: UUID; readonly force?: boolean | undefined; }
 interface NavMenuReadModelDeps { menuRepo: MenuRepoPort; bindingRepo: NavLocationBindingRepoPort; }
 interface CreateMenuDeps { repo: MenuRepoPort; clock: Clock; idGen: IdGenerator; outbox: OutboxPort; }
 interface CreateMenuServiceInput { workspaceId: UUID; title: string; slug: string; items?: readonly NavItemNode[] | undefined; }
 interface CreateMenuRequired { deps: CreateMenuDeps; input: CreateMenuServiceInput; }
 interface CreateMenuOptional { limits?: TreeValidationLimits | undefined; }
-interface UpdateMenuTreeDeps { repo: MenuRepoPort; clock: Clock; idGen: IdGenerator; outbox: OutboxPort; }
+interface UpdateMenuTreeDeps extends CreateMenuDeps {}
 interface UpdateMenuTreeServiceInput { workspaceId: UUID; id: UUID; expectedVersion: number; title?: string | undefined; slug?: string | undefined; items: readonly NavItemNode[]; }
 interface UpdateMenuTreeRequired { deps: UpdateMenuTreeDeps; input: UpdateMenuTreeServiceInput; }
 interface UpdateMenuTreeOptional { limits?: TreeValidationLimits | undefined; }
@@ -251,7 +246,7 @@ declare function invalidateDefinitionNamespaceCache(required: { repo: SettingsRe
 declare function invalidateWorkspaceSettingsCache(_required: { repo: SettingsRepoPort; workspaceId: string }, _optional: { principalId?: string | undefined } = {}): void;
 declare function resolveDefinitionRaw( deps: { repo: SettingsRepoPort }, input: { namespace: string; key: string; workspaceId: string | null } ): Promise<SettingDefinitionRecord | null>;
 declare function resolveDefinition( deps: { repo: SettingsRepoPort }, input: { namespace: string; key: string; workspaceId: string | null } ): Promise<SettingDefinitionRecord | null>;
-declare function getEffective( required: { deps: { repo: SettingsRepoPort }; namespace: string; key: string; scopeContext: SettingScopeContext }, optional: { coercers?: ReadonlyMap<string, SettingCoercer> } = {} ): Promise<ResolvedSetting | null>;
+declare function getEffective( required: { deps: { repo: SettingsRepoPort }; namespace: string; key: string; scopeContext: SettingScopeContext }, optional: Record<string, never> = {} ): Promise<ResolvedSetting | null>;
 declare function deriveRequiredPermission(input: { scope: SettingScope; targetPrincipalId?: UUID | undefined; callerPrincipalId: UUID; }): string;
 declare function registerDefinitions( required: RegisterDefinitionsRequired ): Promise<{ registered: string[] }>;
 declare function set(required: SetValueRequired): Promise<{ value: JsonValue; revisionSeq: number }>;
@@ -271,11 +266,9 @@ declare function ensureSettingsUiTabDefinitions( deps: EnsureSettingDefinitionsD
 declare function resolveAgentWritablePreference(required: { settingId: string }, optional: Record<string, never> = {}): AgentWritablePreference | undefined;
 declare function getSettingsAgentToolCatalog(): AgentToolDefinition[];
 declare function buildSettingsRegistrations(routeDeps: SettingsToolDeps): ToolRegistration[];
-declare function translateSettingsDialog({ locale, key }: { locale: string; key: string }, _optional: Record<string, never> = {}): string;
-declare function findAgentWriteRule(required: { rules: readonly AgentSettingWriteRule[]; target: { namespace: string; key: string } }, optional: Record<string, never> = {}): AgentSettingWriteRule | undefined;
 ```
 
-Types/data: `SettingScope`, `SettingOwnerKind`, `DefinitionStatus`, `ValueState`, `RevisionEntityKind`, `RevisionOp`, `SCOPE_BIT`, `SettingValueSchema`, `SettingDefinitionRecord`, `SettingValueRecord`, `SettingRevisionRecord`, `SettingScopeContext`, `SettingsRepoPort`, `DefinitionInput`, `ResolvedSetting`, `AuthorizeFn`, `SettingsWriteServiceDeps`, `RegisterDefinitionsRequired`, `SetValueRequired`, `ClearValueRequired`, `ResetNamespaceRequired`, `RenameDefinitionRequired`, `RetypeDefinitionRequired`, `ReconcileDefinitionDefaultRequired`, `DeprecateDefinitionRequired`, `TombstoneDefinitionRequired`, `PurgeServiceDeps`, `PurgeTenantSettingsRequired`, `ChangeFeedViewer`, `ChangeFeedBatch`, `DefinitionOpRequestItem`, `DefinitionOpContext`, `DefinitionOpHandler`, `NON_REGISTER_DEFINITION_OP_NAMES`, `NonRegisterDefinitionOp`, `NON_REGISTER_DEFINITION_OPS`, `SettingDefinitionSpec`, `EnsureSettingDefinitionsDeps`, `EnsureSettingDefinitionsInput`, `INSTRUCTIONS_NAMESPACE`, `NOTIFICATIONS_NAMESPACE`, `PRIVACY_NAMESPACE`, `APPEARANCE_NAMESPACE`, `LANGUAGE_NAMESPACE`, `EnsureSettingsUiTabDefinitionsInput`, `AgentWritablePreference`, `AGENT_PREFERENCE_WRITE_SCOPE`, `AGENT_WRITABLE_PREFERENCES`, `AGENT_WRITABLE_PREFERENCE_IDS`, `AGENT_PREFERENCE_REQUIRED_SCOPE_BIT`, `SettingsAgentToolSideEffect`, `SettingsAgentToolDefinition`, `SettingsToolDeps`, `settingsDerivedRisk`, `SETTINGS_DIALOG_DICTIONARIES`, `AgentSettingWriteRule`, `AGENT_WRITE_CONFIRMATION_SETTINGS`, `AGENT_WRITE_DENIED_SETTINGS`, `SettingsValueWriteToolId`, `SettingsWriteConfirmation`.
+Types/data: `SettingScope`, `SettingOwnerKind`, `DefinitionStatus`, `ValueState`, `RevisionEntityKind`, `RevisionOp`, `SCOPE_BIT`, `SettingValueSchema`, `SettingDefinitionRecord`, `SettingValueRecord`, `SettingRevisionRecord`, `SettingScopeContext`, `SettingsRepoPort`, `DefinitionInput`, `ResolvedSetting`, `AuthorizeFn`, `SettingsWriteServiceDeps`, `RegisterDefinitionsRequired`, `SetValueRequired`, `ClearValueRequired`, `ResetNamespaceRequired`, `RenameDefinitionRequired`, `RetypeDefinitionRequired`, `ReconcileDefinitionDefaultRequired`, `DeprecateDefinitionRequired`, `TombstoneDefinitionRequired`, `PurgeServiceDeps`, `PurgeTenantSettingsRequired`, `ChangeFeedViewer`, `ChangeFeedBatch`, `DefinitionOpRequestItem`, `DefinitionOpContext`, `DefinitionOpHandler`, `NON_REGISTER_DEFINITION_OP_NAMES`, `NonRegisterDefinitionOp`, `NON_REGISTER_DEFINITION_OPS`, `SettingDefinitionSpec`, `EnsureSettingDefinitionsDeps`, `EnsureSettingDefinitionsInput`, `INSTRUCTIONS_NAMESPACE`, `NOTIFICATIONS_NAMESPACE`, `PRIVACY_NAMESPACE`, `APPEARANCE_NAMESPACE`, `LANGUAGE_NAMESPACE`, `EnsureSettingsUiTabDefinitionsInput`, `AgentWritablePreference`, `AGENT_PREFERENCE_WRITE_SCOPE`, `AGENT_WRITABLE_PREFERENCES`, `AGENT_WRITABLE_PREFERENCE_IDS`, `AGENT_PREFERENCE_REQUIRED_SCOPE_BIT`, `SettingsAgentToolSideEffect`, `SettingsAgentToolDefinition`, `SettingsToolDeps`, `settingsDerivedRisk`, `SETTINGS_DIALOG_DICTIONARIES`, `AgentSettingWriteRule`, `AGENT_WRITE_CONFIRMATION_SETTINGS`, `SettingsWriteConfirmation`.
 
 ```ts
 interface DefinitionInput { namespace: string; key: string; ownerKind: SettingOwnerKind; workspaceId: string | null; ownerId?: string | null | undefined; schema: SettingValueSchema; defaultValue: JsonValue | null; scopes: number; secret: boolean; }
@@ -294,7 +287,7 @@ interface PurgeTenantSettingsRequired { deps: PurgeServiceDeps; input: { workspa
 interface EnsureSettingDefinitionsDeps { settingsRepo: SettingsRepoPort; clock: Clock; ids: IdGenerator; principals: PrincipalRepoPort; }
 interface EnsureSettingDefinitionsInput { namespace: string; definitions: readonly SettingDefinitionSpec[]; systemPrincipalId: UUID; }
 interface EnsureSettingsUiTabDefinitionsInput { systemPrincipalId: UUID; }
-interface SettingsToolDeps { authorize: AuthorizeFn; workspaceId: string; clock: Clock; idGen: { newId(): string }; settingsReady: Promise<void>; settingsUiTabsReady: Promise<void>; settingsRepo: SettingsRepoPort; principalRepo: PrincipalRepoPort; extraDeniedSettings?: readonly AgentSettingWriteRule[]; extraConfirmationSettings?: readonly AgentSettingWriteRule[]; confirmWrite?: (request: SettingsWriteConfirmation) => Promise<boolean>; setValue?: typeof setSettingValue; }
+interface SettingsToolDeps { authorize: AuthorizeFn; workspaceId: string; clock: Clock; idGen: { newId(): string }; settingsReady: Promise<void>; settingsUiTabsReady: Promise<void>; settingsRepo: SettingsRepoPort; principalRepo: PrincipalRepoPort; extraDeniedSettings?: readonly AgentSettingWriteRule[]; confirmationSettings?: readonly AgentSettingWriteRule[]; confirmWrite?: (request: SettingsWriteConfirmation) => Promise<boolean>; setValue?: typeof setSettingValue; }
 ```
 
 - `new InMemorySettingsRepo( seed: { definitions?: SettingDefinitionRecord[]; globalValues?: SettingValueRecord[]; workspaceValues?: SettingValueRecord[]; userValues?: SettingValueRecord[]; revisions?: SettingRevisionRecord[]; } = {} )` → `InMemorySettingsRepo`; methods implement `SettingsRepoPort`.
@@ -302,7 +295,7 @@ interface SettingsToolDeps { authorize: AuthorizeFn; workspaceId: string; clock:
 Wiring (adapters/context are host-provided):
 
 ```ts
-import { getEffective, set } from "@jini-ai/cms/settings";
+import { getEffective, set } from "@jini-ai/core/settings";
 const resolved = await getEffective({ deps: { repo: settingsRepo },
   namespace, key, scopeContext: { workspaceId, principalId } });
 const written = await set({ deps: { repo: settingsRepo, clock, ids: idGen, authorize, principals },
@@ -353,9 +346,7 @@ const created = await createWorkspace({ deps: { repo: workspaceRepo, clock, idGe
 Source: [types.ts](../../src/entries/types.ts), [list.ts](../../src/entries/list.ts), [field-validation.ts](../../src/entries/field-validation.ts), [lifecycle-dispatch.ts](../../src/entries/lifecycle-dispatch.ts), [write-service.ts](../../src/entries/write-service.ts), [write-error-status.ts](../../src/entries/write-error-status.ts), [repo.memory.ts](../../src/entries/repo.memory.ts), [agent-tools.ts](../../src/entries/agent-tools.ts), [tool-registrations.ts](../../src/entries/tool-registrations.ts).
 
 ```ts
-declare function listEntries( required: { repo: EntryListPort; workspaceId: string }, optional: { type?: string | undefined } = {} ): Promise<{ items: EntryRecord[] }>;
 declare function validateFieldsAgainstSchema(required: { schema: ContentTypeFieldDef[]; fieldsJson: unknown; }, optional: { owner?: string | undefined; } = {}): ValidateFieldsResult;
-declare function selectVisibleEntryFields(required: { entry: { fieldsJson: unknown }; contentType: { fields: ContentTypeFieldDef[] }; }): Record<string, unknown>;
 declare function parseEntryLifecycleOp(requiredArgs: { op: unknown }, optionalArgs: Record<string, never> = {}): EntryLifecycleOp | null;
 declare function createEntry(required: CreateEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>>;
 declare function updateEntry(required: UpdateEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>>;
@@ -363,15 +354,14 @@ declare function importEntry(required: ImportEntryRequired): Promise<Result<{ en
 declare function publishEntry(required: PublishUnpublishEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>>;
 declare function unpublishEntry(required: PublishUnpublishEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>>;
 declare function toEntryOutbox(deps: { outbox: { enqueue(event: { id: string; workspaceId: string; name: string; occurredAt: string; payload: Record<string, unknown>; }): Promise<void>; }; clock: Clock; idGen: { newId(): string }; workspaceId: string; }): OutboxPort;
-declare function buildEntriesRegistrations(routeDeps: EntriesToolDeps): ToolRegistration[];
 declare function entryWriteErrorStatus(required: { error: Error }, optional: Record<string, never> = {}): { status: number; code: string };
 declare function entriesDeps(routeDeps: EntriesToolDeps): { entryRepo; contentTypeRepo; clock; ids; authorize; outbox };
 ```
 
-Types/data: `EntryStatus`, `EntryFieldsJson`, `EntryRecord`, `OwningContentType`, `ActorIdentityInput`, `Result`, `EntryListPort`, `FieldValidationError`, `ValidateFieldsResult`, `EntryLifecycleOp`, `EntryLifecycleHandler`, `ENTRY_LIFECYCLE_OP_NAMES`, `ENTRY_LIFECYCLE_OPS`, `EntryRevisionInput`, `EntryRepoPort`, `ContentTypeLookupPort`, `OutboxPort`, `WatermarkPort`, `CreateEntryRequired`, `UpdateEntryRequired`, `ImportEntryRequired`, `PublishUnpublishEntryRequired`, `EntriesAgentToolSideEffect`, `EntriesAgentToolDefinition`, `entriesAgentToolCatalog`, `EntriesToolDeps`, `entriesDerivedRisk`.
+Types/data: `EntryStatus`, `EntryRecord`, `OwningContentType`, `ActorIdentityInput`, `Result`, `EntryListPort`, `FieldValidationError`, `ValidateFieldsResult`, `EntryLifecycleOp`, `ENTRY_LIFECYCLE_OPS`, `EntryRevisionInput`, `EntryRepoPort`, `ContentTypeLookupPort`, `OutboxPort`, `WatermarkPort`, `CreateEntryRequired`, `UpdateEntryRequired`, `ImportEntryRequired`, `PublishUnpublishEntryRequired`, `EntriesAgentToolSideEffect`, `EntriesAgentToolDefinition`, `entriesAgentToolCatalog`, `EntriesToolDeps`.
 
 ```ts
-interface ActorIdentityInput { actorId: string; principalKind?: "user" | "agent" | "api_key"; delegatedByWorkspaceId?: string | null; delegatedById?: string | null; }
+interface ActorIdentityInput { actorId: string; actor: MutationActor; delegatedByWorkspaceId?: string | null; delegatedById?: string | null; }
 interface EntryRevisionInput { entryId: string; workspaceId: string; op: "create" | "update" | "publish" | "unpublish"; stateJson: EntryRecord; actorId: string; delegatedByWorkspaceId: string | null; delegatedById: string | null; recordedAt: string; }
 interface CreateEntryRequired { deps: { entryRepo: EntryRepoPort; contentTypeRepo: ContentTypeLookupPort; clock: Clock; ids: { newId: () => string }; authorize: AuthorizeFn; outbox: OutboxPort; watermark?: WatermarkPort; onWritten?: (entry: EntryRecord) => Promise<void>; }; input: ActorIdentityInput & { workspaceId: string; type: string; slug: string; title: string; fieldsJson: unknown; bodyJson?: unknown; owner?: string | undefined; }; }
 interface UpdateEntryRequired { deps: ExistingEntryTransitionDeps; input: ActorIdentityInput & { workspaceId: string; id: string; title?: string | undefined; fieldsJson?: unknown; bodyJson?: unknown; expectedVersion: number; owner?: string | undefined; }; }
@@ -395,16 +385,13 @@ const result = await createEntry({
 
 ### `./content-types`
 
-Source: [types.ts](../../src/content-types/types.ts), [list.ts](../../src/content-types/list.ts), [field-defs.ts](../../src/content-types/field-defs.ts), [index-provisioning.ts](../../src/content-types/index-provisioning.ts), [write-service.ts](../../src/content-types/write-service.ts), [lifecycle.ts](../../src/content-types/lifecycle.ts), [lifecycle-dispatch.ts](../../src/content-types/lifecycle-dispatch.ts), [cleanup.ts](../../src/content-types/cleanup.ts), [repo.memory.ts](../../src/content-types/repo.memory.ts), [agent-tools.ts](../../src/content-types/agent-tools.ts), [tool-registrations.ts](../../src/content-types/tool-registrations.ts).
+Source: [types.ts](../../src/content-types/types.ts), [list.ts](../../src/content-types/list.ts), [field-defs.ts](../../src/content-types/field-defs.ts), [index-provisioning.ts](../../src/content-types/index-provisioning.ts), [write-service.ts](../../src/content-types/write-service.ts), [lifecycle.ts](../../src/content-types/lifecycle.ts), [lifecycle-dispatch.ts](../../src/content-types/lifecycle-dispatch.ts), [repo.memory.ts](../../src/content-types/repo.memory.ts), [agent-tools.ts](../../src/content-types/agent-tools.ts), [tool-registrations.ts](../../src/content-types/tool-registrations.ts).
 
 ```ts
 declare function isContentTypeFieldKind(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: ContentTypeFieldKind };
 declare function isIndexableFieldKind(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: IndexableFieldKind };
-declare function listContentTypes( required: { repo: ContentTypeListPort; workspaceId: string }, _optional: Record<string, never> = {} ): Promise<{ items: ContentTypeRecord[] }>;
 declare function parseContentTypeFieldDefs(requiredArgs: { value: unknown }, optionalArgs: Record<string, never> = {}): Result<ContentTypeFieldDef[], Error>;
 declare function validateIdentifierGrammar(requiredArgs: { value: string }, optionalArgs: Record<string, never> = {}): boolean;
-declare function mapFieldKindToCast(requiredArgs: { kind: ContentTypeFieldKind }, optionalArgs: Record<string, never> = {}): string;
-declare function buildQueryableFieldIndexName(params: { workspaceId: string; contentTypeKey: string; fieldName: string; }): string;
 declare function resolveFieldIndexTransition(params: { before: FieldIndexState; after: FieldIndexState; }): FieldIndexTransition;
 declare function registerContentType( required: RegisterContentTypeRequired ): Promise<Result<{ contentType: ContentTypeRecord }, Error>>;
 declare function updateContentTypeFields( required: UpdateContentTypeFieldsRequired ): Promise<Result<{ contentType: ContentTypeRecord }, Error>>;
@@ -412,14 +399,12 @@ declare function deprecateContentType( required: DeprecateContentTypeRequired ):
 declare function reactivateContentType( required: ReactivateContentTypeRequired ): Promise<Result<{ contentType: ContentTypeRecord }, Error>>;
 declare function tombstoneContentType( required: TombstoneContentTypeRequired ): Promise<Result<{ contentType: ContentTypeRecord }, Error>>;
 declare function parseContentTypeLifecycleOp(requiredArgs: { op: unknown }, optionalArgs: Record<string, never> = {}): ContentTypeLifecycleOp | null;
-declare function planCleanup( required: PlanCleanupRequired ): Promise<Result<{ planId: string; planHash: string }, CleanupNotEligibleError>>;
-declare function executeCleanup( required: ExecuteCleanupRequired ): Promise<Result<{ removedEntryCount: number }, unknown>>;
 declare function toContentTypeOutbox(deps: { outbox: { enqueue(event: { id: string; workspaceId: string; name: string; occurredAt: string; payload: Record<string, unknown>; }): Promise<void>; }; clock: Clock; idGen: { newId(): string }; workspaceId: string; }): OutboxPort;
 declare function buildContentTypesRegistrations(routeDeps: ContentTypesToolDeps): ToolRegistration[];
 declare function contentTypeWriteErrorStatus(required: { error: Error }, optional: Record<string, never> = {}): { status: number; code: string };
 ```
 
-Types/data: `IndexableFieldKind`, `StorageOnlyFieldKind`, `ContentTypeFieldKind`, `ContentTypeFieldDef`, `ContentTypeStatus`, `ContentTypeRecord`, `ActorPrincipalKind`, `ActorIdentityInput`, `Result`, `CONTENT_TYPE_SCALAR_KINDS`, `INDEXABLE_FIELD_KINDS`, `STORAGE_ONLY_FIELD_KINDS`, `CONTENT_TYPE_FIELD_KINDS`, `ContentTypeListPort`, `FieldIndexState`, `FieldIndexTransition`, `IDENTIFIER_GRAMMAR_PATTERN`, `ContentTypeRevisionInput`, `ContentTypeRepoPort`, `IndexProvisionerPort`, `OutboxPort`, `WatermarkPort`, `ContentTypeWriteServiceDeps`, `RegisterContentTypeRequired`, `UpdateContentTypeFieldsRequired`, `LifecycleTransitionInput`, `DeprecateContentTypeRequired`, `ReactivateContentTypeRequired`, `TeardownIndexProvisionerPort`, `TombstoneContentTypeRequired`, `ContentTypeLifecycleOp`, `LifecycleDispatchDeps`, `LifecycleDispatchInput`, `ContentTypeLifecycleHandler`, `CONTENT_TYPE_LIFECYCLE_OP_NAMES`, `CONTENT_TYPE_LIFECYCLE_OPS`, `CleanupEligibilityCheckRepoPort`, `PlanCleanupGatewayPort`, `PlanCleanupRequired`, `ExecuteCleanupGatewayPort`, `CleanupRemovalRepoPort`, `ExecuteCleanupRequired`, `ContentTypesAgentToolSideEffect`, `ContentTypesAgentToolActorClassRule`, `ContentTypesAgentToolDefinition`, `contentTypesAgentToolCatalog`, `ContentTypesToolDeps`, `contentTypesDerivedRisk`.
+Types/data: `IndexableFieldKind`, `ContentTypeFieldKind`, `ContentTypeFieldDef`, `ContentTypeStatus`, `ContentTypeRecord`, `ActorPrincipalKind`, `ActorIdentityInput`, `Result`, `CONTENT_TYPE_SCALAR_KINDS`, `INDEXABLE_FIELD_KINDS`, `STORAGE_ONLY_FIELD_KINDS`, `CONTENT_TYPE_FIELD_KINDS`, `ContentTypeListPort`, `FieldIndexState`, `FieldIndexTransition`, `IDENTIFIER_GRAMMAR_PATTERN`, `ContentTypeRevisionInput`, `ContentTypeRepoPort`, `IndexProvisionerPort`, `OutboxPort`, `WatermarkPort`, `ContentTypeWriteServiceDeps`, `RegisterContentTypeRequired`, `UpdateContentTypeFieldsRequired`, `LifecycleTransitionInput`, `DeprecateContentTypeRequired`, `ReactivateContentTypeRequired`, `TeardownIndexProvisionerPort`, `TombstoneContentTypeRequired`, `ContentTypeLifecycleOp`, `LifecycleDispatchDeps`, `ContentTypeLifecycleHandler`, `CONTENT_TYPE_LIFECYCLE_OP_NAMES`, `CONTENT_TYPE_LIFECYCLE_OPS`, `ContentTypesAgentToolSideEffect`, `ContentTypesAgentToolActorClassRule`, `ContentTypesAgentToolDefinition`, `contentTypesAgentToolCatalog`, `ContentTypesToolDeps`, `contentTypesDerivedRisk`.
 
 ```ts
 interface ActorIdentityInput { actorId: string; principalKind?: ActorPrincipalKind; delegatedByWorkspaceId?: string | null; delegatedById?: string | null; }
@@ -432,9 +417,6 @@ interface DeprecateContentTypeRequired { deps: { repo: ContentTypeRepoPort; cloc
 interface ReactivateContentTypeRequired { deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn }; input: LifecycleTransitionInput; }
 interface TombstoneContentTypeRequired { deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn; outbox: OutboxPort; indexProvisioner: TeardownIndexProvisionerPort }; input: LifecycleTransitionInput; }
 interface LifecycleDispatchDeps { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn; outbox: OutboxPort; indexProvisioner: TeardownIndexProvisionerPort; }
-interface LifecycleDispatchInput { workspaceId: string; actorId: string; key: string; expectedVersion: number; principalKind?: ActorPrincipalKind; }
-interface PlanCleanupRequired { deps: { repo: CleanupEligibilityCheckRepoPort; gateway: PlanCleanupGatewayPort; clock: Clock; authorize: AuthorizeFn }; input: { workspaceId: string; actorId: string; contentTypeKey: string; exportReference: string }; }
-interface ExecuteCleanupRequired { deps: { repo: CleanupRemovalRepoPort; gateway: ExecuteCleanupGatewayPort }; input: { principalId: string; principalKind: string; confirmationToken: string; contentTypeKey: string }; }
 interface ContentTypesToolDeps { authorize: AuthorizeFn; workspaceId: string; clock: Clock; idGen: { newId(): string }; outbox: OutboxPort; contentTypeRepo: ContentTypeRepoPort & ContentTypeListPort; contentTypeIndexProvisioner: IndexProvisionerPort & TeardownIndexProvisionerPort; }
 ```
 
@@ -545,32 +527,6 @@ const result = await setActiveTheme({ deps: { repo: presentationRepo, clock, ava
   input: { workspaceId, activeThemeId: discoveredThemeId } }, {});
 ```
 
-### `./core/tools`
-
-Source: [args.ts](../../src/core/tools/args.ts).
-
-```ts
-declare function requireToolPermission(required: RequireToolPermissionRequired, optional: RequireToolPermissionOptional = {}): Promise<void>;
-declare function adaptLegacyAuthorize(required: { authorize: AuthorizeFn }, _optional: Record<string, never> = {}): AuthorizationPort;
-```
-
-Types/data: `RequireToolPermissionRequired`, `RequireToolPermissionOptional`, `WithSchemaOnRejectionRequired`, `BuildDomainRegistrationsRequired`, `BuildDomainRegistrationsOptional`.
-
-```ts
-interface RequireToolPermissionRequired { authorize: AuthorizationPort; workspaceId: string; principalId: string; permission: string; }
-interface RequireToolPermissionOptional { entityType?: string | undefined; entityId?: string | undefined; }
-interface WithSchemaOnRejectionRequired<T> { toolId: string; catalog: ReadonlyMap<string, legacy.WirableToolDefinition>; isShapeRejection: (required: { error: unknown }) => boolean; fn: () => Promise<T>; }
-interface BuildDomainRegistrationsOptional { unwiredToolIds?: ReadonlySet<string>; }
-```
-
-Wiring (adapters/context are host-provided):
-
-```ts
-import { requireToolPermission, adaptLegacyAuthorize } from "@jini-ai/cms/core/tools";
-await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize }),
-  workspaceId, principalId, permission }, { entityType, entityId });
-```
-
 ### `./media/import`
 
 Source: [ports.ts](../../src/media/import/ports.ts), [fetch-image.ts](../../src/media/import/fetch-image.ts).
@@ -604,7 +560,7 @@ const fetched = await fetchImage({ url, httpClient, outboundGuard, sniffer,
 
 Blob stores implement `put(PutBlobInput)` → `Promise<{storageKey}>`, `putIfAbsent(PutBlobInput)` → `Promise<{storageKey,written}>`, `get({storageKey})` → `Promise<Uint8Array>`, `exists({storageKey})` → `Promise<boolean>`, `remove({storageKey})` → `Promise<void>`. `ImageTransformerPort.transform({bytes,params})` returns `Promise<{bytes,contentType}>`; reference and Sharp adapters share this signature. Rendition results are `{outcome:"ok",bytes,contentType} | {outcome:"gone"} | {outcome:"not-found"}`.
 
-Catalog exports are arrays of tool definitions with names, input schemas, permission/side-effect/actor metadata; derived-risk exports are maps keyed by tool ID. Lifecycle dispatch maps pair operation names with handlers of the exported handler type. Numeric defaults, allowlists and regex constants are expanded in `behavior.spec.md`. Settings dictionaries are translation data; `translateSettingsDialog` resolves a locale/key to text, not a component.
+Catalog exports are arrays of tool definitions with names, input schemas, permission/side-effect/actor metadata; derived-risk exports are maps keyed by tool ID. Lifecycle dispatch maps pair operation names with handlers of the exported handler type. Numeric defaults, allowlists and regex constants are expanded in `behavior.spec.md`. Settings dictionaries are translation data; the settings screen supplies its lookup and fallback behavior.
 
 Repository method schemas are the exported `*RepoPort` interfaces linked above. Memory adapters expose their methods, plus diagnostic methods/collections where declared in their source; they do not gain stronger persistence/authorization guarantees from these exports. Taxonomy memory repositories without explicit constructors use `new X()`; `InMemoryContentLookup` accepts an empty required object plus optional seed. Settings memory repo retains its one-object optional seed constructor. The package supplies no change-set/revert registry, concrete database adapter, UI component or theme loader. Settings HTTP routes are provided explicitly through `./http/settings`.
 
@@ -658,25 +614,13 @@ await trash.list({ workspaceId: 'tenant-a', now: new Date().toISOString(), limit
 ```
 
 
-## ./http/settings
+## Settings HTTP
 
-
-`registerSettingsRoutes(required: SettingsHttpRequired, optional: SettingsHttpOptions = {}) => {dispose():void}`. Required ports: `app.get/post/put/delete`, one `workspaceId`, `ready:Promise<void>`, `service`, `changeFeed`, `principalResolver({request,response}) => {id} | null` sync/async, async `authorize({principalId,workspaceId,permission,entityType}) => {allowed,reason}`, `scheduler.every({intervalMs,callback}) => cancellationCallback`, `routes`, `permissions`. Options: `pollIntervalMs`, `keepaliveIntervalMs`, `reauthorizeIntervalMs`, `revisionPageSize`, `onError({operation,error})`.
-
-`SettingsRoutes` supplies `definitions`, `effective`, `raw`, `value`, `reset`, `events`, `workspaceParam`. `SettingsPermissions` supplies `read`, `readRaw`, `readDefinitions`, `readOtherUser`, `manageDefinitions`, `writeGlobal`, `writeWorkspace`, `writeUserSelf`, `writeUserOther`, `reset:{global,workspace,user}`.
-
-Service async methods: `listDefinitions({workspaceId})`, `effective({namespace,workspaceId,principalId})`, `raw({namespace,key,workspaceId,principalId})`, `set(input)`, `clear(input)`, `reset(input)`, `definitions({items,callerPrincipalId,authWorkspaceId})`. CMS mutation inputs are the current `@jini-ai/cms/settings` write contracts. Returns: definition records, `EffectiveSettingRow[]`, `RawSetting|null`, `{value,revisionSeq}`, `{revisionSeq}`, `{clearedCount,revisionSeqs}`, `{applied:[{key,op,status}]}` or `{unknownOp}` respectively. Feed async `head({}) => number`, `collect({sinceSeq,limit,viewer:{workspaceId,principalId}}) => {namespaces,cursor,examinedCount}`.
-
-Eight endpoints use host-supplied paths: GET/POST definitions; GET effective with `namespace,principalId?`; GET raw with `namespace,key,principalId?`; PUT value `{namespace,key,scope,valueJson,workspaceId?,principalId?}`; DELETE value same without value; POST reset `{namespace,scope,workspaceId?,principalId?}`; GET events with `Last-Event-ID`. Successful reads use `{data}` except raw's `{key,global,workspace,user,default}`; mutations return service results; feed emits `settings-changed` with `{namespaces}`.
-
-Additional exports are **one-object** operations: `createCmsSettingsService({deps: SettingsWriteServiceDeps,permissions}) => SettingsService`; `createCmsSettingsChangeFeed({repo:SettingsRepoPort}) => SettingsChangeFeed`; `resolveTargetWorkspaceId({workspaceId,input:{bodyWorkspaceId,scope}}) => TargetWorkspaceResolution`; `resolveUserLayerReadTarget({deps:{workspaceId,authorize,permission},input:{requestedPrincipalId,callerPrincipalId}}) => Promise<UserLayerReadTarget>`; `settingsWritePermission({permissions,scope,callerPrincipalId,targetPrincipalId}) => string`; `respondToSettingsError({response,error,mappings}) => void`. Public `SettingsErrorMapping` has `matches(error)`, `status`, `code`. Resolution unions are `{ok:true,workspaceId:string|undefined}|{ok:false,error}` and `{allowed:true,principalId:string|undefined}|{allowed:false,reason}`.
-
-```ts
-import { createCmsSettingsService, createCmsSettingsChangeFeed, registerSettingsRoutes } from '@jini-ai/cms/http/settings';
-const mounted = registerSettingsRoutes({ app, workspaceId, ready, service: createCmsSettingsService({ deps: cmsPorts, permissions }), changeFeed: createCmsSettingsChangeFeed({ repo: cmsPorts.repo }), principalResolver, authorize, scheduler, routes, permissions });
-mounted.dispose();
-```
-
+The dormant standalone registrar and its stream have been retired (w2-094).
+`@jini-ai/http-kit/settings` retains `respondToSettingsError({response,error,mappings})`
+and `SettingsErrorMapping` (`matches`, `status`, `code`). Mounted settings routes, batch
+registration, and resumable events live in `src/admin-http/routes/settings/`.
+`createCmsSettingsService` and the workspace/principal policy helpers remain on Core settings.
 
 ## Supplementary public contracts
 
@@ -685,7 +629,7 @@ These names are also reachable through the current export map. Parameter declara
 | Additional exported names | Kind and source |
 |---|---|
 | `AliasDepthExceededError`, `DefinitionNotFoundError`, `DefinitionTombstonedError`, `PrincipalNotFoundError`, `PurgeRequiredError`, `RenameRetypeConflictError`, `ScopeNotAllowedError`, `ValueValidationFailedError` | class; [errors.ts](../../src/settings/errors.ts) |
-| `Authorize`, `DefinitionResult`, `PrincipalResolver`, `Scheduler` | type; [contracts.ts](../../src/http/settings/contracts.ts) |
+| `Authorize` | type; Core settings route policy |
 | `ContentRecordNotFoundError`, `TaxonomyHasAssignedContentError`, `TaxonomyRecordNotFoundError`, `TaxonomyVersionConflictError`, `TermHasAssignedContentError`, `TermHasChildTermsError`, `TermRecordNotFoundError` | class; [write-service.ts](../../src/taxonomy/write-service.ts) |
 | `ContentTypeAlreadyExistsError`, `ContentTypeLifecycleError`, `ContentTypeNotFoundError`, `ForbiddenError`, `InvalidFieldKindError`, `InvalidFieldNameGrammarError`, `InvalidFieldShapeError`, `InvalidKeyGrammarError`, `QueryableFieldCapExceededError`, `ReservedContentTypeKeyError`, `StorageOnlyFieldNotQueryableError`, `ValidationError`, `VersionConflictError` | class; [errors.ts](../../src/content-types/errors.ts) |
 | `ContentTypeMismatchError`, `HierarchyCycleDetectedError`, `ParentCrossTaxonomyError`, `TaxonomyNotApplicableError`, `TaxonomyNotHierarchicalError`, `TermNotFoundError`, `WorkspaceMismatchError` | class; [validation-chain.ts](../../src/taxonomy/validation-chain.ts) |
@@ -704,4 +648,4 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./core`, `./navigation`, `./media`, `./settings`, `./workspace`, `./entries`, `./content-types`, `./taxonomy`, `./presentation`, `./core/tools`, `./media/import`, `./http/settings`, `./trash`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./core`, `./navigation`, `./media`, `./settings`, `./workspace`, `./entries`, `./content-types`, `./taxonomy`, `./presentation`, `./media/import`, `./http/settings`, `./trash`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

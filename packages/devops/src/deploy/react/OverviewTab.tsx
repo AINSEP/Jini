@@ -177,15 +177,6 @@ function OverviewFact({ label, children }: { label: string; children: ReactNode 
   );
 }
 
-/** A filesystem path, shown verbatim. `translate="no"` so a machine translator leaves it alone — a
- *  path is an identifier, not prose (Web Interface Guidelines: "brand names, code tokens,
- *  identifiers: wrap with `translate=\"no\"`"). Wrapping is `overflow-wrap: anywhere` in CSS
- *  because an absolute path has no spaces to break at, and at 390px an unbreakable one is what
- *  pushes the whole page into horizontal scroll. */
-function OverviewPathValue({ path }: { path: string }) {
-  return <code translate="no">{path}</code>;
-}
-
 /** One environment-variable row: name, Set/Not set pill, and the one-line note explaining what
  *  happens when it's absent (`deploymentEnvVarNoteKey`, `rules.ts`). */
 function OverviewEnvVarRow({ varStatus, t, envVarNotes, unsafeOwnerPasswordVar }: Pick<OverviewTabProps, "envVarNotes" | "unsafeOwnerPasswordVar"> & { varStatus: DeploymentEnvVarStatus; t: Translate }) {
@@ -240,10 +231,10 @@ function OverviewSnapshotBody({ snapshot, t, agentHandle, envVarNotes, unsafeOwn
             </span>
           </OverviewFact>
           <OverviewFact label={t("Database file")}>
-            <OverviewPathValue path={snapshot.dbPath} />
+            <code translate="no">{snapshot.dbPath}</code>
           </OverviewFact>
           <OverviewFact label={t("Uploads folder")}>
-            <OverviewPathValue path={snapshot.uploadsDir} />
+            <code translate="no">{snapshot.uploadsDir}</code>
           </OverviewFact>
         </div>
       </div>
@@ -272,15 +263,12 @@ function OverviewSnapshotBody({ snapshot, t, agentHandle, envVarNotes, unsafeOwn
  *  had, just pulled out of `OverviewTab` so `OverviewPathChoice` above it can render unconditionally
  *  (this dispatcher's own early returns would otherwise skip it during loading/error too). */
 function OverviewDiagnostics({
-  snapshot,
-  error,
-  t,
+  controller,
   agentHandle, envVarNotes, unsafeOwnerPasswordVar, copy,
 }: Pick<OverviewTabProps, "agentHandle" | "envVarNotes" | "unsafeOwnerPasswordVar" | "copy"> & {
-  snapshot: DeploymentOverviewSnapshot | undefined;
-  error: string | null;
-  t: Translate;
+  controller: DeploymentOverviewController<DeploymentOverviewSnapshot>;
 }) {
+  const { snapshot, error, t } = controller;
   if (error && !snapshot) return <div className="notice error">{error}</div>;
   if (!snapshot) return <div className="notice">{t("Loading deployment status…")}</div>;
 
@@ -294,12 +282,13 @@ function OverviewDiagnostics({
 
 export function OverviewTab(props: OverviewTabProps) {
   const { useDeploymentOverviewHook, staticSiteCapabilities, fullSiteCapabilities, envVarNotes, unsafeOwnerPasswordVar, copy, agentHandle, lineIcon } = props;
-  const { snapshot, error, t } = useDeploymentOverviewHook();
+  const controller = useDeploymentOverviewHook();
+  const { t } = controller;
 
   return (
     <div className="deployment-tab">
       <OverviewPathChoice t={t} staticSiteCapabilities={staticSiteCapabilities} fullSiteCapabilities={fullSiteCapabilities} copy={copy} agentHandle={agentHandle} lineIcon={lineIcon} />
-      <OverviewDiagnostics snapshot={snapshot} error={error} t={t} agentHandle={agentHandle} envVarNotes={envVarNotes} unsafeOwnerPasswordVar={unsafeOwnerPasswordVar} copy={copy} />
+      <OverviewDiagnostics controller={controller} agentHandle={agentHandle} envVarNotes={envVarNotes} unsafeOwnerPasswordVar={unsafeOwnerPasswordVar} copy={copy} />
     </div>
   );
 }

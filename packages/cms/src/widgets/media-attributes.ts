@@ -89,17 +89,18 @@ export function attributeValueHtml({ value, source }: { value: string; source: "
  * joined with one space — an ADDITION, never a replacement, unlike every other attribute name (see
  * {@link mergeMediaExtraAttributes}'s own doc for why `class` is excluded from that generic merge and
  * handled here instead). A bare (valueless) marker `class` attribute contributes nothing — an
- * attribute name with no class names to add.
+ * attribute name with no class names to add. Accepted free-text class is appended last, with
+ * full asset escaping rather than marker entity preservation.
  *
  * @complexity O(1) beyond the linear `find` over `markerAttributes`.
  */
-export function mergeMediaClassAttr({ assetClass, markerAttributes }: { assetClass: string | null; markerAttributes: readonly MarkerAttribute[] }, _optional = {}): string {
+export function mergeMediaClassAttr({ assetClass, markerAttributes, extraClass }: { assetClass: string | null; markerAttributes: readonly MarkerAttribute[]; extraClass?: string | undefined }, _optional = {}): string {
   const markerClass = markerAttributes.find((attr) => attr.name === "class")?.value;
   const parts = [
     assetClass ? attributeValueHtml({ value: assetClass, source: "asset" }) : null,
     markerClass ? attributeValueHtml({ value: markerClass, source: "marker" }) : null,
   ].filter((part): part is string => part !== null);
-  return parts.length > 0 ? ` class="${parts.join(" ")}"` : "";
+  return foldHtmlAttributesClass({ classAttr: parts.length > 0 ? ` class="${parts.join(" ")}"` : "", extraClass });
 }
 
 /**

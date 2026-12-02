@@ -1,5 +1,6 @@
+import { requireAdminAuthorize } from "../../authorize.js";
 import { ToolInputError } from "@jini-ai/core";
-import type { JsonRouteAuthorize, RouteInputContext } from "@jini-ai/core/contracts/server";
+import { ok, type JsonRouteAuthorize, type RouteInputContext, type Result } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 /**
@@ -13,7 +14,7 @@ import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 export type CredentialErrorClass = abstract new (...args: never[]) => Error;
 
 /** One rung of a family's store-error ladder: the class and the `{ error, detail }` answer it maps to. */
-export interface CredentialErrorRow { readonly type: CredentialErrorClass; readonly status: number; readonly error: string }
+interface CredentialErrorRow { readonly type: CredentialErrorClass; readonly status: number; readonly error: string }
 
 /** The four store errors every credential family throws; families with more add their own rows. */
 export interface CredentialStoreErrorClasses {
@@ -39,16 +40,14 @@ export function credentialErrorRows(
   ];
 }
 
-/** Answer a thrown store error from the ladder, or rethrow it unchanged for the host's redacted 500.
- *  The body is `{ error, detail }` (singular `detail`, the store's own message), so it is thrown as
- *  a raw refusal rather than through `rejectRoute`'s `{ error, code, details }` shape.
- * @complexity O(r), r = ladder rows. */
-export function rejectCredentialStoreError({ err, rows }: { err: unknown; rows: readonly CredentialErrorRow[] }, _optional: Record<string, never> = {}): never {
-  // A project key still used by another site is refused by the shared key store, ahead of any family class.
-  if (err instanceof ToolInputError) throw new RouteRefusalError({ status: 409, body: { error: "KEY_IN_USE", detail: err.message } });
+export const defaultCredentialRows = ({ deps }: { deps: { storeErrors: CredentialStoreErrorClasses } }, _optional: Record<string, never> = {}) => credentialErrorRows({ classes: deps.storeErrors });
+
+/** Translate only known store errors; unknown failures stay with the host's incident handler. */
+export function credentialStoreRefusal({ err, rows }: { err: unknown; rows: readonly CredentialErrorRow[] }, _optional: Record<string, never> = {}): { status: number; body: { error: string; detail: string } } | undefined {
+  // A key still used by another site is refused ahead of the family-specific classes.
+  if (err instanceof ToolInputError) return { status: 409, body: { error: "KEY_IN_USE", detail: err.message } };
   const row = rows.find((candidate) => err instanceof candidate.type);
-  if (!row) throw err;
-  throw new RouteRefusalError({ status: row.status, body: { error: row.error, detail: (err as Error).message } });
+  return row ? { status: row.status, body: { error: row.error, detail: (err as Error).message } } : undefined;
 }
 
 /** Run one store step with the family ladder applied to anything it throws.
@@ -57,7 +56,9 @@ export async function withCredentialStoreErrors<T>({ run, rows }: { run: () => P
   try {
     return await run();
   } catch (err) {
-    return rejectCredentialStoreError({ err, rows });
+    const refusal = credentialStoreRefusal({ err, rows });
+    if (!refusal) throw err;
+    throw new RouteRefusalError(refusal);
   }
 }
 
@@ -68,8 +69,7 @@ export async function authorizeCredentials(
   { authorize, permission, entityType }: { authorize: JsonRouteAuthorize | undefined; permission: string; entityType: string },
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  if (!authorize) throw new Error("credential route mounted with no authorizer");
-  await authorize({ permission, entityType });
+  await requireAdminAuthorize({ authorize, message: "credential route mounted with no authorizer" })({ permission, entityType });
 }
 
 /** A credential verb's input: the raw `:id` (as Express handed it, no fallback) and the body object. */
@@ -77,8 +77,8 @@ export interface CredentialRouteInput { readonly id: string; readonly body: Reco
 
 /** `req.params.id` and `req.body ?? {}`, exactly as the hand-written handlers read them.
  * @complexity O(1). */
-export function credentialRouteInput({ raw }: { raw: RouteInputContext }, _optional: Record<string, never> = {}): CredentialRouteInput {
-  return { id: raw.params.id as string, body: (raw.body ?? {}) as Record<string, unknown> };
+export function credentialRouteInput(raw: RouteInputContext, _optional: Record<string, never> = {}): Result<CredentialRouteInput> {
+  return ok({ value: { id: raw.params.id as string, body: (raw.body ?? {}) as Record<string, unknown> } });
 }
 
 /** `body[key]` copied only when the request supplied that key: an omitted key leaves the stored
@@ -89,4 +89,17 @@ export function presentFields(
   _optional: Record<string, never> = {},
 ): Record<string, unknown> {
   return Object.fromEntries(keys.filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
+}
+
+/** Only project-bound creates start non-default; the store auto-defaults a first site row. */
+export function credentialCreateInput({ deps, body }: {
+  deps: { workspaceId: string; hasProjectStore: () => boolean }; body: Record<string, unknown>;
+}, _optional: Record<string, never> = {}) {
+  return {
+    workspaceId: deps.workspaceId,
+    label: body.label,
+    connection: body.connection,
+    isDefault: body.isDefault ?? (body.scope !== "site" && deps.hasProjectStore() ? false : undefined),
+    scope: body.scope,
+  };
 }

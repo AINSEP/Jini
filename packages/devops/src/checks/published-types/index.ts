@@ -1,6 +1,7 @@
+import { escapeRegExp } from '@jini-ai/core/text';
 import path from 'node:path';
 import type { CheckLoggerPort, FilesystemPort, PackageInstallerPort, ProcessRequest, ProcessResult, ProcessRunnerPort } from '../ports.js';
-export type { CheckLoggerPort, FilesystemPort, PackageInstallerPort, ProcessRequest, ProcessResult, ProcessRunnerPort } from '../ports.js';
+export type { FilesystemPort, PackageInstallerPort, ProcessRequest, ProcessResult, ProcessRunnerPort } from '../ports.js';
 
 export interface DependencyManifest {
   dependencies?: Record<string, string>;
@@ -39,12 +40,16 @@ function validateScope(scope: string): void {
   if (!/^@[a-z0-9][a-z0-9._-]*$/.test(scope)) throw new TypeError('scope must be an npm scope such as @example');
 }
 
+function scopedPackagePattern({ scope }: { scope: string }): RegExp {
+  return new RegExp(`^${escapeRegExp({ text: scope })}/[a-z0-9][a-z0-9._-]*$`);
+}
+
 /** Pins must name packages inside the checked scope; anything else is a caller error, not a project failure. */
 function validatePins({ pins, scope }: {
   pins: Readonly<Record<string, string>>;
   scope: string;
 }): void {
-  const name = new RegExp(`^${escapeRegex(scope)}/[a-z0-9][a-z0-9._-]*$`);
+  const name = scopedPackagePattern({ scope });
   for (const pinned of Object.keys(pins)) if (!name.test(pinned)) throw new TypeError(`pin outside scope ${scope}: ${pinned}`);
 }
 
@@ -52,9 +57,10 @@ function validatePins({ pins, scope }: {
 export function registryDependencies({ manifest, scope }: { manifest: DependencyManifest; scope: string }, _optional: Record<string, never> = {}): Record<string, string> {
   validateScope(scope);
   const dependencies: Record<string, string> = {};
+  const pattern = scopedPackagePattern({ scope });
   for (const [name, spec] of Object.entries({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies, ...manifest.devDependencies })) {
     if (!name.startsWith(`${scope}/`) || /^(file:|workspace:|link:)/.test(spec)) continue;
-    if (!new RegExp(`^${escapeRegex(scope)}/[a-z0-9][a-z0-9._-]*$`).test(name)) throw new TypeError(`invalid dependency name: ${name}`);
+    if (!pattern.test(name)) throw new TypeError(`invalid dependency name: ${name}`);
     dependencies[name] = spec;
   }
   return dependencies;
@@ -82,7 +88,6 @@ function emptyResult(projectKey: string, status: PublishedTypesStatus, output = 
   return { projectKey, status, output, versions: {}, linkedPackages: [], diagnostics: [], baselineDiagnostics: [] };
 }
 function combined(result: ProcessResult): string { return `${result.stdout}${result.stderr}`; }
-function escapeRegex(text: string): string { return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 function checkLinks(project: LinksProject, deps: Record<string, string>, fs: FilesystemPort): PublishedTypesResult {
   const linkedPackages = Object.keys(deps).filter((name) => {
@@ -125,13 +130,15 @@ function createShadow(project: CompileProject, source: string, scope: string, fs
   }
 }
 
-function evaluateCompile(project: CompileProject, registry: ProcessResult, baseline: ProcessResult, versions: Record<string, string>): PublishedTypesResult {
+function evaluateCompile({ projectKey, mode, registry, baseline, versions }: {
+  projectKey: string; mode: CompileProject["mode"]; registry: ProcessResult; baseline: ProcessResult; versions: Record<string, string>;
+}): PublishedTypesResult {
   const output = combined(registry);
   const baselineDiagnostics = parseDiagnosticBlocks({ output: combined(baseline) });
   const diagnostics = parseDiagnosticBlocks({ output });
-  const base = { ...emptyResult(project.key, 'pass', output), versions, diagnostics, baselineDiagnostics };
+  const base = { ...emptyResult(projectKey, 'pass', output), versions, diagnostics, baselineDiagnostics };
   if (registry.exitCode === 0) return base;
-  if (project.mode === 'published' || registry.exitCode === null || diagnostics.length === 0) return { ...base, status: 'typecheck-error' };
+  if (mode === 'published' || registry.exitCode === null || diagnostics.length === 0) return { ...base, status: 'typecheck-error' };
   // A broken baseline is not valid evidence for suppressing registry failures.
   if (baseline.exitCode === null || (baseline.exitCode !== 0 && baselineDiagnostics.length === 0)) return { ...base, status: 'typecheck-error' };
   // Only diagnostics absent from the local run count as registry drift. Diagnostics already present locally represent pre-existing project failures.
@@ -203,7 +210,7 @@ async function checkCompile({ project, manifest, deps, scope, fs, runner, instal
     let registry: ProcessResult;
     try { registry = await runner.run(project.compiler); }
     finally { cleanup(); }
-    return evaluateCompile(project, registry, baseline, versions);
+    return evaluateCompile({ projectKey: project.key, mode: project.mode, registry, baseline, versions });
   } finally {
     // Clean up the scratch install on success or failure so the check leaves nothing behind, unless the caller explicitly requests it for debugging.
     if (!keepScratch) fs.removeDirectory({ path: scratch });
@@ -248,7 +255,7 @@ export interface TypecheckDiagnosis { ok: boolean; failures: readonly (Typecheck
 /** Diagnose captured CI results for the supplied scope without reading files or running commands. */
 export function diagnosePublishedTypes({ scope, logs }: { scope: string; logs: readonly TypecheckLog[] }, _optional: Record<string, never> = {}): TypecheckDiagnosis {
   validateScope(scope);
-  const escapedScope = escapeRegex(scope);
+  const escapedScope = escapeRegExp({ text: scope });
   // tsc wraps a module specifier in its own single quotes around the source's double quotes ('"@scope/pkg"'), so match one or two quote characters on each side.
   const missingExport = new RegExp(`Module ["']{1,2}${escapedScope}/[^"']+["']{1,2} has no exported member ["']([^"']+)["']`, 'g');
   const missingModule = new RegExp(`Cannot find module ["']{1,2}(${escapedScope}/[^"']+)["']{1,2} or its corresponding type declarations`, 'g');

@@ -26,8 +26,6 @@
 import { createKeyedLock } from "./transform-lock.js";
 
 // Uploads, replacements and GC share this hash namespace; transform/rendition locks stay separate.
-const withHashLock = createKeyedLock({});
-
 /**
  * Runs `criticalSection` exclusively with respect to any other call
  * currently queued or running for the same `key` — calls for the same key
@@ -40,6 +38,4 @@ const withHashLock = createKeyedLock({});
  * by the number of other calls currently queued for the same key.
  * @overallScore 100
  */
-export function withSha256Lock<T>(requiredArgs: { key: string; criticalSection: () => Promise<T> }, optionalArgs: Record<string, never> = {}): Promise<T> {
-  return withHashLock(requiredArgs, optionalArgs);
-}
+export const withSha256Lock = createKeyedLock({});

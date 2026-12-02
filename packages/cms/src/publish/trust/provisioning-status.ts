@@ -40,7 +40,7 @@ export function describePublishTrustState({ res, settingName }: { res: PublishTr
 // The source's question: is this computer connected to that site?
 // ---------------------------------------------------------------------------
 
-export type ConnectionVerdict =
+type ConnectionVerdict =
   | "connected"
   | "expiring-soon"
   | "expired"
@@ -48,7 +48,7 @@ export type ConnectionVerdict =
   | "not-connected"
   | "unavailable";
 
-export interface ConnectionStatus {
+interface ConnectionStatus {
   readonly verdict: ConnectionVerdict;
   /** Plain language, naming the site and the next action. Never an error code. */
   readonly message: string;

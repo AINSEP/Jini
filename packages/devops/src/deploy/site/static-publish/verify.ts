@@ -136,8 +136,7 @@ export interface PublishCredentialVerificationCache {
  * @overallScore 100
  */
 export class InMemoryPublishCredentialVerificationCache implements PublishCredentialVerificationCache {
-  private readonly entries = new Map<string, { basis: PublishVerificationBasis; result: PublishCredentialVerificationResult }>();
-  private readonly changedAt = new Map<string, number>();
+  private readonly entries = new Map<string, { version: number; value?: { basis: PublishVerificationBasis; result: PublishCredentialVerificationResult } }>();
   private version = 0;
 
   private static key(input: { workspaceId: UUID; target: StaticPublishTargetId }): string {
@@ -145,7 +144,7 @@ export class InMemoryPublishCredentialVerificationCache implements PublishCreden
   }
 
   get(input: { workspaceId: UUID; target: StaticPublishTargetId; basis: PublishVerificationBasis }): PublishCredentialVerificationResult | undefined {
-    const entry = this.entries.get(InMemoryPublishCredentialVerificationCache.key(input));
+    const entry = this.entries.get(InMemoryPublishCredentialVerificationCache.key(input))?.value;
     if (!entry) return undefined;
     const matches = "kind" in input.basis
       ? "kind" in entry.basis && entry.basis.fingerprint === input.basis.fingerprint
@@ -155,15 +154,13 @@ export class InMemoryPublishCredentialVerificationCache implements PublishCreden
 
   set(input: { workspaceId: UUID; target: StaticPublishTargetId; basis: PublishVerificationBasis }, result: PublishCredentialVerificationResult): void {
     const key = InMemoryPublishCredentialVerificationCache.key(input);
-    this.changedAt.set(key, ++this.version);
-    this.entries.set(key, { basis: { ...input.basis }, result });
+    this.entries.set(key, { version: ++this.version, value: { basis: { ...input.basis }, result } });
   }
 
   delete(input: { workspaceId: UUID; target: StaticPublishTargetId }): void {
     const key = InMemoryPublishCredentialVerificationCache.key(input);
     // Keep a tombstone even for an empty slot: an in-flight first check can still be invalidated.
-    this.changedAt.set(key, ++this.version);
-    this.entries.delete(key);
+    this.entries.set(key, { version: ++this.version });
   }
 
   checkpoint(_required: Record<string, never>, _optional = {}): number {
@@ -174,7 +171,7 @@ export class InMemoryPublishCredentialVerificationCache implements PublishCreden
     workspaceId: UUID; target: StaticPublishTargetId; basis: PublishVerificationBasis;
     checkpoint: number; result: PublishCredentialVerificationResult;
   }, _optional = {}): void {
-    const changed = this.changedAt.get(InMemoryPublishCredentialVerificationCache.key(input)) ?? 0;
+    const changed = this.entries.get(InMemoryPublishCredentialVerificationCache.key(input))?.version ?? 0;
     if (changed <= input.checkpoint) this.set(input, input.result);
   }
 }
@@ -258,12 +255,6 @@ async function computeVerificationResult(
   } catch {
     check = { ok: false, reason: "unreachable" };
   }
-  return checkedVerificationResult({ context, loaded, check });
-}
-
-function checkedVerificationResult({ context, loaded, check }: {
-  context: VerificationContext; loaded: NonNullable<ReturnType<DeployTargetRegistry["get"]>>; check: DeployCredentialCheck;
-}): PublishCredentialVerificationResult {
   const status = verificationStatus({ check });
   return {
     status,
@@ -327,22 +318,11 @@ export async function verifyPublishCredential(
   return result;
 }
 
-export interface VerifyPublishCredentialByIdDeps {
-  readonly assertCredentialToken: (required: { value: unknown; field?: string; hosted?: boolean }, optional?: Record<string, never>) => void;
-  readonly CredentialInputError: abstract new (...args: never[]) => Error;
-  readonly credentialText: (required: { id: "auth" | "timeout" | "unreachable" }) => string;
-  readonly createDeployHostKit: (required: { fetchFn?: typeof fetch; observability?: ObservabilityPort; timeouts: typeof DEPLOY_FETCH_TIMEOUTS }) => DeployHostKit;
+export interface VerifyPublishCredentialByIdDeps extends Omit<VerifyPublishCredentialDeps, "credentialSource"> {
   readonly resolveForPublish: DbPublishCredentialSourceDeps['resolveForPublish'];
   /** `vendor_credential_sets`, where saved publish credentials live. */
   readonly repo: VendorCredentialSetRepoPort;
   readonly sealer: SecretSealerPort;
-  readonly cache: PublishCredentialVerificationCache;
-  readonly clock: { nowIso(): string };
-  /** This workspace's deploy registry: which saved field is the token, and whose module checks it. */
-  loadDeployTargets({ workspaceId }: { workspaceId: string }, optional?: Record<string, never>): Promise<DeployTargetRegistry>;
-  readonly fetchFn?: typeof fetch;
-  readonly hostKit?: DeployHostKit;
-  readonly observability?: ObservabilityPort;
 }
 
 /**

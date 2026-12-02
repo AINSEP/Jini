@@ -16,6 +16,22 @@ it('pins writes to the authorized workspace and rejects contradictory targets ev
     .toEqual({ ok: false, error: "workspaceId 'workspace-3' does not match this route's workspace; a settings write cannot target another workspace" });
 });
 
+it.each([
+  ['global', 'bea', 'host.global'],
+  ['workspace', 'bea', 'host.workspace'],
+  ['user', undefined, 'host.self'],
+  ['user', 'ana', 'host.self'],
+  ['user', 'bea', 'host.other'],
+] as const)('selects the %s write grant for target %s', (scope, targetPrincipalId, expected) => {
+  const permissions: SettingsPermissions = {
+    read: 'host.read', readRaw: 'host.raw', readDefinitions: 'host.definitions', readOtherUser: 'host.read.other',
+    manageDefinitions: 'host.manage', writeGlobal: 'host.global', writeWorkspace: 'host.workspace',
+    writeUserSelf: 'host.self', writeUserOther: 'host.other',
+    reset: { global: 'host.reset.global', workspace: 'host.reset.workspace', user: 'host.reset.user' },
+  };
+  expect(settingsWritePermission({ permissions, scope, callerPrincipalId: 'ana', targetPrincipalId })).toBe(expected);
+});
+
 it('reads own settings without a cross-user grant and checks the caller’s grant before reading another user', async () => {
   const authorize = vi.fn<Authorize>()
     .mockResolvedValueOnce({ allowed: false, reason: 'Grant required to read Bea’s settings' })
@@ -31,20 +47,4 @@ it('reads own settings without a cross-user grant and checks the caller’s gran
   expect(await read('bea')).toEqual({ allowed: true, principalId: 'bea' });
   const request = { principalId: 'ana', workspaceId: 'workspace-2', permission: 'settings.read.other', entityType: 'setting-value' };
   expect(authorize.mock.calls).toEqual([[request], [request]]);
-});
-
-it('uses distinct grants for global, workspace, self and other-user writes', () => {
-  const permissions: SettingsPermissions = {
-    read: 'read', readRaw: 'raw', readDefinitions: 'definitions', readOtherUser: 'read-other',
-    manageDefinitions: 'manage', writeGlobal: 'global-edit', writeWorkspace: 'workspace-edit',
-    writeUserSelf: 'self-edit', writeUserOther: 'other-edit',
-    reset: { global: 'global-reset', workspace: 'workspace-reset', user: 'user-reset' },
-  };
-  const grant = (scope: 'global' | 'workspace' | 'user', targetPrincipalId: string | undefined) =>
-    settingsWritePermission({ permissions, scope, callerPrincipalId: 'ana', targetPrincipalId });
-  expect(grant('global', undefined)).toBe('global-edit');
-  expect(grant('workspace', undefined)).toBe('workspace-edit');
-  expect(grant('user', undefined)).toBe('self-edit');
-  expect(grant('user', 'ana')).toBe('self-edit');
-  expect(grant('user', 'bea')).toBe('other-edit');
 });

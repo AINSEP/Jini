@@ -13,14 +13,14 @@ import path from 'node:path';
 import { ToolInputError, buildDomainRegistrations, indexCatalogById, requireInputRecord, optionalString, type AgentToolSideEffect, type AgentToolDefinition, type DerivedRiskByToolId, type ToolHandler, type ToolMetadataById, type ToolRegistration } from '@jini-ai/core';
 
 /** What a skill-file read returns: text, the readable supporting files, and an optional refusal note. */
-export interface SkillFileReadResult {
+interface SkillFileReadResult {
   readonly text: string;
   readonly files: readonly string[];
   readonly note?: string;
 }
 
 /** Progressive-disclosure read of one skill folder; omit `file` for SKILL.md. */
-export type SkillFileReadPort = (input: Record<string, never>, options?: { readonly file?: string }) => Promise<SkillFileReadResult>;
+type SkillFileReadPort = (input: Record<string, never>, options?: { readonly file?: string }) => Promise<SkillFileReadResult>;
 
 /** Host effects the loader needs. */
 export interface InstalledSkillToolPorts {
@@ -96,7 +96,7 @@ const BUNDLED_SUBDIRS = ["references", "scripts", "assets"] as const;
 type SkillBundledFileKind = (typeof BUNDLED_SUBDIRS)[number];
 
 /** One bundled file, with a path relative to the host's file root (`fileRoot`). */
-export interface SkillBundledFile {
+interface SkillBundledFile {
   readonly kind: SkillBundledFileKind;
   readonly path: string;
 }
@@ -133,10 +133,8 @@ async function walkFiles({ dir, onFile }: { dir: string; onFile: (absolutePath: 
   for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
     const entryPath = path.join(dir, entry.name);
     if (entry.isDirectory()) await walkFiles({ dir: entryPath, onFile });
+    // Links and special entries are outside the skill file walk.
     else if (entry.isFile()) onFile(entryPath);
-    else {
-      // Links and special entries are outside the skill file walk.
-    }
   }
 }
 
@@ -168,15 +166,10 @@ function describeSkillMdReadFailure({ error }: { error: unknown }, _optional = {
   return `SKILL.md could not be read (${error instanceof Error ? error.message : String(error)})`;
 }
 
-/** One entry-resolution outcome: `"skip"` covers every tolerated bad-folder case (not a directory, disabled,
- *  missing/unreadable SKILL.md, unparseable
- *  frontmatter, unusable id) — only `"resolved"` contributes to the loaded source list. */
-type SkillEntryResolution = { readonly kind: "skip" } | { readonly kind: "resolved"; readonly source: InstalledSkillToolSource };
-
 /**
- * Resolves one workspace-root directory entry into a ready {@link InstalledSkillToolSource}, or a `"skip"`
- * outcome for every tolerated failure — pulled out of {@link loadInstalledSkillToolSources} so that
- * function's own loop body is a flat dispatch on the result instead of nested try/catch and
+ * Resolves one workspace-root directory entry into a ready {@link InstalledSkillToolSource}, or undefined
+ * for every tolerated failure — pulled out of {@link loadInstalledSkillToolSources} so that
+ * function's own loop body is a direct append of a resolved source instead of nested try/catch and
  * early-continue branches for each entry.
  *
  * @param input.seenDirById - Mutated in place: records `id -> folder name` for every entry this call
@@ -192,30 +185,30 @@ async function resolveSkillEntry(input: {
   readonly seenDirById: Map<string, string>;
   readonly includeDisabled?: boolean | undefined;
   readonly ports: InstalledSkillToolPorts;
-}): Promise<SkillEntryResolution> {
+}): Promise<InstalledSkillToolSource | undefined> {
   const { workspaceRoot, entry, seenDirById } = input;
-  if (!entry.isDirectory()) return { kind: "skip" };
+  if (!entry.isDirectory()) return undefined;
   const skillDir = path.join(workspaceRoot, entry.name);
-  if (!(await input.ports.isEnabled({ directory: skillDir })) && !input.includeDisabled) return { kind: "skip" };
+  if (!(await input.ports.isEnabled({ directory: skillDir })) && !input.includeDisabled) return undefined;
 
   let markdown: string;
   try {
     markdown = await readFile(path.join(skillDir, "SKILL.md"), "utf8");
   } catch (error) {
     input.ports.report({ message: `[skills] '${entry.name}': ${describeSkillMdReadFailure({ error })} — skipped` });
-    return { kind: "skip" };
+    return undefined;
   }
 
   const frontmatter = parseSkillFrontmatter({ markdown, readFrontmatterField: input.ports.readFrontmatterField });
   if (!frontmatter) {
     input.ports.report({ message: `[skills] '${entry.name}': SKILL.md has no parseable frontmatter with both 'name' and 'description' — skipped` });
-    return { kind: "skip" };
+    return undefined;
   }
 
   const id = toSkillToolId({ name: frontmatter.name });
   if (!id) {
     input.ports.report({ message: `[skills] '${entry.name}': frontmatter name '${frontmatter.name}' could not be turned into a valid tool id — skipped` });
-    return { kind: "skip" };
+    return undefined;
   }
 
   const priorDir = seenDirById.get(id);
@@ -227,10 +220,7 @@ async function resolveSkillEntry(input: {
   }
   seenDirById.set(id, entry.name);
 
-  return {
-    kind: "resolved",
-    source: { directory: entry.name, id, skillName: frontmatter.name, description: frontmatter.description, markdown, readFile: input.ports.createFileReader({ skillRoot: skillDir }).read, bundledFiles: await listBundledFiles({ skillDir, siteDir: input.siteDir }) },
-  };
+  return { directory: entry.name, id, skillName: frontmatter.name, description: frontmatter.description, markdown, readFile: input.ports.createFileReader({ skillRoot: skillDir }).read, bundledFiles: await listBundledFiles({ skillDir, siteDir: input.siteDir }) };
 }
 
 /**
@@ -258,7 +248,7 @@ export async function loadInstalledSkillToolSources(
   const seenDirById = new Map<string, string>();
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     const resolution = await resolveSkillEntry({ siteDir, workspaceRoot, entry, seenDirById, includeDisabled: optional.includeDisabled, ports });
-    if (resolution.kind === "resolved") sources.push(resolution.source);
+    if (resolution) sources.push(resolution);
   }
 
   return sources;
@@ -322,7 +312,7 @@ export function buildSkillToolRegistrations(
   for (const source of sources) {
     handlers[source.id] = async (ctx) => {
       const input = ctx.input === undefined ? {} : requireInputRecord({ input: ctx.input });
-      if (Array.isArray(input) || Object.keys(input).some(key => key !== "file")) throw new Error("this tool accepts only an optional 'file' argument");
+      if (Object.keys(input).some(key => key !== "file")) throw new Error("this tool accepts only an optional 'file' argument");
       const file = optionalString({ input, key: "file" });
       const readOptions = file !== undefined ? { file } : {};
       const content = source.readFile ? await source.readFile({}, readOptions) : undefined;

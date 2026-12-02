@@ -1,11 +1,15 @@
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-import type { IdentityRepos } from "../../../core/ports.js";
+import type { IdentityRepos, PrincipalRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
 import {
-  GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError, OwnerRequiredError,
-  type PrincipalRecord, type UserRecord,
-} from "../../../core/types.js";
-import type { AuthServiceDeps } from "../../../server/auth-service.js";
+  GrantExceedsIssuerError,
+  IdentityConflictError,
+  IdentityForbiddenError,
+  IdentityNotFoundError,
+  IdentityValidationError,
+  OwnerRequiredError,
+} from "../../../core/errors.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { toAdminUserResponse, type AdminUserResponse } from "../../http/users.js";
 
 /**
@@ -65,6 +69,9 @@ export const USER_NOT_FOUND: UserErrorRung = { matches: ({ err }) => err instanc
 /** assign-role/attach-policy always answered a missing role/policy/principal without a code. */
 export const USER_NOT_FOUND_CODELESS: UserErrorRung = { matches: ({ err }) => err instanceof IdentityNotFoundError, status: 404 };
 export const USER_OWNER_REQUIRED: UserErrorRung = { matches: ({ err }) => err instanceof OwnerRequiredError, status: 409, code: "OWNER_REQUIRED" };
+/** Grant routes share the same first-match order and deliberately code-less missing-target reply. */
+export const USER_GRANT_ERRORS = [USER_FORBIDDEN, USER_GRANT_EXCEEDS_ISSUER, USER_VALIDATION, USER_NOT_FOUND_CODELESS, USER_OWNER_REQUIRED] as const;
+
 /** create's username conflict: always `RESOURCE_CONFLICT`, whatever code the service attached. */
 export const USER_USERNAME_CONFLICT: UserErrorRung = {
   matches: ({ err }) => err instanceof IdentityConflictError, status: 409, code: "RESOURCE_CONFLICT", details: () => ({ field: "username" }),

@@ -64,30 +64,17 @@ export function FindBar({ find, labels }: FindBarProps) {
         aria-label={labels.field}
       />
       <span className="jini-findbar__count" aria-live="polite">{find.countLabel}</span>
-      <button
-        type="button"
-        className="jini-findbar__act"
-        onClick={find.previous}
-        disabled={find.query === ''}
-        title={labels.previousTip}
-        aria-label={labels.previous}
-      >
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path d="M4 10l4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        className="jini-findbar__act"
-        onClick={find.next}
-        disabled={find.query === ''}
-        title={labels.nextTip}
-        aria-label={labels.next}
-      >
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+      {[
+        { key: 'previous', onClick: find.previous, title: labels.previousTip, label: labels.previous, path: 'M4 10l4-4 4 4' },
+        { key: 'next', onClick: find.next, title: labels.nextTip, label: labels.next, path: 'M4 6l4 4 4-4' },
+      ].map(({ key, onClick, title, label, path }) => (
+        <button key={key} type="button" className="jini-findbar__act" onClick={onClick}
+          disabled={find.query === ''} title={title} aria-label={label}>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+            <path d={path} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      ))}
       <button type="button" className="jini-findbar__act jini-findbar__close" onClick={find.close} title={labels.closeTip} aria-label={labels.close}>
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <path d="M6 6l8 8M14 6l-8 8" strokeLinecap="round" />

@@ -15,6 +15,7 @@ import type { ContentTypeFieldDef, ContentTypeRecord } from "@jini-ai/core/contr
 import type { EntryRecord } from "../../../../../entries/index.js";
 import type { parseCollectionListConfig, humanizeFieldName, entryPublicHref, EntryDisplayListPort, ParseCollectionListConfigResult } from "../../../../../entries/site/public-list.js";
 import type { formatDateLabel, resolveSiteTimeZoneSafely, SiteTimeZonePort } from "../../../../../widgets/date-label.js";
+import { siteFieldValue as collectionEntryFieldValue } from "../../../../../core/value-readers.js";
 
 /**
  * The other CMS domains' functions collection-marker resolution calls, grouped by owning domain and
@@ -89,30 +90,15 @@ export interface CollectionListsRenderDeps {
 const MAX_DISTINCT_COLLECTION_MARKERS_PER_PAGE = 10;
 
 /**
- * Reads one custom field's value out of an entry's namespaced `fields.ext.site.<name>` bag, the
- * route-layer twin of `repo.sqlite.ts`'s `json_extract($.ext.site.<name>)` and
- * Jini's `TrashAwareInMemoryEntryRepo`'s own private `siteFieldValue` — duplicated rather than imported
- * because both of those live inside `features/entries/`'s repo-adapter internals with no barrel
- * re-export, and this route-level display mapping must not deep-import across that feature boundary
- * just to read a value out of a record it already has in hand.
- *
- * @complexity O(1).
- */
-function collectionEntryFieldValue({ row, field }: { row: EntryRecord; field: string }, _optional = {}): unknown {
-  const fields = row.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null | undefined;
-  return fields?.ext?.site?.[field];
-}
-
-/**
  * Reduces one fetched {@link EntryRecord} plus the content type's resolved display fields
  * (`parseCollectionListConfig`'s `display.fields`, already validated and ordered) into the
  * {@link EntryListItem} `entry-list-render.ts`'s pure renderer needs. `href` is always `null` (D1:
  * entry pages are off) via {@link entryPublicHref}'s seam; `dateIso`/`dateLabel` prefer
  * `publishedAt`, falling back to `updatedAt` for the rare row with no `publishedAt` yet (draft rows
  * never reach here — `listPublishedForDisplay` only returns published entries — but a defensive
- * fallback costs nothing and matches `formatPostPreviewDate`'s own "degrade, don't throw" posture).
+ * fallback costs nothing and matches `formatDateLabel`'s own "degrade, don't throw" posture).
  *
- * @complexity O(f) over `fields`' length — one `collectionEntryFieldValue` lookup per displayed
+ * @complexity O(f) over `fields`' length — one namespaced field lookup per displayed
  * field, f being the content type's own declared/authored field count, never user-collection-sized.
  */
 function toCollectionEntryListItem({ row, fields, timeZone, collaborators }: { row: EntryRecord; fields: readonly ContentTypeFieldDef[]; timeZone: string; collaborators: CollectionListsCollaborators }, _optional = {}): EntryListItem {
@@ -123,14 +109,13 @@ function toCollectionEntryListItem({ row, fields, timeZone, collaborators }: { r
     title: row.title,
     href: entryPublicHref({ _typeKey: row.type, _slug: row.slug }),
     dateIso,
-    // `formatPostPreviewDate` (the host's post-preview label) is exactly this call.
     dateLabel: formatDateLabel({ iso: dateIso }, { timeZone }),
     fields: fields.map(
       (field): EntryListFieldValue => ({
         name: field.name,
         label: humanizeFieldName({ name: field.name }),
         kind: field.kind,
-        value: collectionEntryFieldValue({ row, field: field.name }),
+        value: (row.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null | undefined)?.ext?.site?.[field.name],
       })
     ),
   };

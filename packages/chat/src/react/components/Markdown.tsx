@@ -1,3 +1,4 @@
+import { closeLightboxDialog, openLightboxDialog } from './dialog-lifecycle.js';
 /**
  * @module Markdown
  *
@@ -8,18 +9,9 @@
  * DELIBERATE SUBSET, not a full port: OD's `runtime/markdown.tsx` (734
  * lines) additionally handles a code-comment directive syntax — reasonable
  * follow-up work, left out here since no host has a concrete requirement
- * for it yet. Fenced code blocks DO now carry a per-block copy button
- * (`CopyCodeButton` below), reusing `useCopyToClipboard`
- * (`../hooks/useCopyToClipboard.js`) — the same hook `MessageRow.tsx`'s
- * per-message copy button is built on, so both share one secure-context/
- * fallback implementation. The two stay separate *components*, not one
- * shared button: a per-message copy sits in a `.jini-message-actions` row
- * alongside future branch/feedback siblings, while a per-block copy sits
- * on the code block itself and copies only that block's own source, not
- * the whole message — different placement and different copy scope, so a
- * shared component would mean threading scope-specific behavior through a
- * control neither call site actually wants generic. This renderer now
- * also covers GFM pipe tables — ported from OD's `runtime/markdown.tsx`
+ * for it yet. The shared copy button in each code toolbar gets only that
+ * fence's source. This renderer also covers GFM pipe tables, ported from OD's
+ * `runtime/markdown.tsx`
  * (`splitTableCells`/`parseTableAlignRow`/table block parsing and
  * rendering), including a wide-table pop-out (`TableBlock` below): a table
  * whose rendered width exceeds its own box gets an "Expand table" affordance
@@ -38,9 +30,7 @@
  * the code-comment directive syntax once a host needs it.
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { useCopyToClipboard } from '../hooks/useCopyToClipboard.js';
-import { useT } from '../hooks/context.js';
-import { Icon } from './Icon.js';
+import { CopyMessageButton } from './CopyMessageButton.js';
 import { MarkdownLink } from './MarkdownLink.js';
 
 export interface MarkdownProps {
@@ -115,16 +105,15 @@ function parseTableAlignRow(line: string): TableAlign[] | null {
 
 // A table starts at `i` when `lines[i]` is a pipe-bearing header row
 // immediately followed by a valid alignment row at `lines[i + 1]`.
-function isTableStartAt(lines: string[], i: number): boolean {
-  const sep = lines[i + 1];
-  if (sep === undefined) return false;
-  if (!lines[i]!.includes('|')) return false;
-  return parseTableAlignRow(sep) !== null;
+function tableAlignmentAt({ lines, index }: { lines: string[]; index: number }): TableAlign[] | null {
+  const separator = lines[index + 1];
+  if (separator === undefined || !lines[index]!.includes('|')) return null;
+  return parseTableAlignRow(separator);
 }
 
 // Collects the body rows following a table's header + alignment row —
 // every subsequent non-blank, pipe-bearing line, matching OD's greedy
-// table-body rule. Called only once `isTableStartAt` has confirmed `i`
+// table-body rule. Called only once `tableAlignmentAt` has confirmed `i`
 // through `i + 1` are the header/alignment pair; returns the new cursor.
 function collectTableRows(lines: string[], start: number): { rows: string[][]; next: number } {
   const rows: string[][] = [];
@@ -229,8 +218,8 @@ function parseBulletList(lines: string[], i: number): ParsedBlock | null {
 }
 
 function parseTable(lines: string[], i: number): ParsedBlock | null {
-  if (!isTableStartAt(lines, i)) return null;
-  const aligns = parseTableAlignRow(lines[i + 1]!)!;
+  const aligns = tableAlignmentAt({ lines, index: i });
+  if (aligns === null) return null;
   const headers = splitTableCells(lines[i]!);
   const { rows, next } = collectTableRows(lines, i + 2);
   return { block: { kind: 'table', aligns, headers, rows }, next };
@@ -310,8 +299,8 @@ function nextLooseListLine(lines: string[], i: number): number {
 
 function isBlockStart(lines: string[], i: number): boolean {
   const line = lines[i]!;
-  const simpleBlock = [FENCE, /^(#{1,3})\s+/, RULE, QUOTE_LINE, BULLET_ITEM, ORDERED_ITEM].some(pattern => pattern.test(line));
-  return simpleBlock || isTableStartAt(lines, i);
+  const simpleBlock = [FENCE, HEADING, RULE, QUOTE_LINE, BULLET_ITEM, ORDERED_ITEM].some(pattern => pattern.test(line));
+  return simpleBlock || tableAlignmentAt({ lines, index: i }) !== null;
 }
 
 function renderBlock(block: Block): ReactNode {
@@ -355,7 +344,7 @@ interface CodeBlockProps {
   body: string;
 }
 
-// Fenced code block ('renderBlock' case 'code') plus its copy affordance. 'CopyCodeButton' below
+// Fenced code block plus its copy affordance. The button
 // sits in its own small toolbar row above the '<pre>', not overlaid on top of it: an overlay
 // button would sit over whatever code happens to render at that corner, and '.jini-message-
 // content pre' already carries its own horizontal scrollbar at the bottom of the element -- a
@@ -364,48 +353,12 @@ function CodeBlock({ lang, body }: CodeBlockProps): ReactNode {
   return (
     <div className="jini-md-code-block">
       <div className="jini-md-code-toolbar">
-        <CopyCodeButton code={body} />
+        <CopyMessageButton variant="code" text={body} label="Copy code" />
       </div>
       <pre>
         <code data-lang={lang ?? undefined}>{body}</code>
       </pre>
     </div>
-  );
-}
-
-interface CopyCodeButtonProps {
-  /** The fenced block's exact source text -- never a DOM/innerText read, so it survives the round trip byte-for-byte (indentation, trailing spaces, any markup-like characters inside the fence). */
-  code: string;
-}
-
-/** Hooks CopyCodeButton calls; defaults to the real ones, a test hands in fakes. */
-const defaultCopyCodeButtonHooks = { useT, useCopyToClipboard };
-type CopyCodeButtonHooks = typeof defaultCopyCodeButtonHooks;
-
-// Per-block copy affordance for CodeBlock above. Mirrors MessageRow.tsx's CopyMessageButton
-// one-for-one in shape -- same hook, same icon swap, same visually-hidden aria-live announce --
-// but stays its own component rather than a shared one; see this module's header comment for why.
-function CopyCodeButton({ code, hooks = defaultCopyCodeButtonHooks }: CopyCodeButtonProps & { hooks?: CopyCodeButtonHooks | undefined }): ReactNode {
-  const t = hooks.useT();
-  const { copied, copy } = hooks.useCopyToClipboard();
-  return (
-    <>
-      <button
-        type="button"
-        className="jini-md-code-copy"
-        aria-label={copied ? t('Copied') : t('Copy code')}
-        onClick={() => {
-          void copy(code);
-        }}
-      >
-        <Icon name={copied ? 'check' : 'copy'} />
-      </button>
-      {/* Visually hidden, not decorative -- same reasoning as MessageRow.tsx's own copy-status
-          span: the icon swap above says nothing to a screen reader on its own. */}
-      <span className="jini-md-code-copy-status" aria-live="polite">
-        {copied ? t('Copied to clipboard') : ''}
-      </span>
-    </>
   );
 }
 
@@ -482,26 +435,6 @@ function useTableOverflow(): { wrapRef: RefObject<HTMLDivElement | null>; isOver
 // file's own module doc), kept self-contained here for the same reason
 // `useTableOverflow` above is: no downstream-host dependency, and every
 // Jini host gets the affordance.
-// `<dialog>`'s `showModal`/`close` methods are unimplemented in jsdom (and on any real browser too
-// old to support the element at all) — falls back to the plain `open` attribute in either case,
-// same guarded fallback shape that host component's own dialog lifecycle hook uses for the
-// identical reason.
-function openTableDialog(dialog: HTMLDialogElement): void {
-  if (typeof dialog.showModal === 'function') {
-    if (!dialog.open) dialog.showModal();
-    return;
-  }
-  dialog.setAttribute('open', '');
-}
-
-function closeTableDialog(dialog: HTMLDialogElement): void {
-  if (typeof dialog.close === 'function') {
-    if (dialog.open) dialog.close();
-    return;
-  }
-  dialog.removeAttribute('open');
-}
-
 function TableBlock({ useTableOverflowHook = useTableOverflow, ...props }: TableBlockProps & { useTableOverflowHook?: typeof useTableOverflow }): ReactNode {
   const { wrapRef, isOverflowing } = useTableOverflowHook();
   const [expanded, setExpanded] = useState(false);
@@ -510,8 +443,8 @@ function TableBlock({ useTableOverflowHook = useTableOverflow, ...props }: Table
   useEffect(() => {
     // The `<dialog>` renders unconditionally, so its ref is attached by the time this effect runs.
     const dialog = dialogRef.current!;
-    if (expanded) openTableDialog(dialog);
-    else closeTableDialog(dialog);
+    if (expanded) openLightboxDialog(dialog);
+    else closeLightboxDialog(dialog);
   }, [expanded]);
 
   return (

@@ -1,5 +1,5 @@
-import type { OAuthEmptyArgs } from '../args.js';
-import type { ClientRegistrationCache } from '../ports.js';
+import type { OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
+import type { ClientRegistrationCache } from '@jini-ai/core/contracts/oauth';
 import type { RegisteredOAuthClient } from '../registration.js';
 /** Independent memory cache; callers cannot mutate stored secrets through returned objects. */
 export function createMemoryClientRegistrationCache(_requiredArgs: OAuthEmptyArgs): ClientRegistrationCache {

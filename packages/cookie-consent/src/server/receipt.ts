@@ -1,8 +1,6 @@
 /** @file Web-standard receipts (Request -> Response): Express, edge workers, serverless functions and Deno mount the
  * same function. The response never sets a cookie: the browser client owns the cookie, so a slow Accept
  * response can't overwrite a newer Reject. */
-// MOVED-FROM: @jini-ai/cms consent/policy.ts createConsentRecord/readConsentRecord and consent/express receipt
-// handling (origin check, policy race, no IP/user-agent in evidence). Follow-up (P4): delete the cms copies.
 import { ACTIONS, CONSENT_COOKIE, REGION_COOKIE, type Choices, type ConsentAction, type ConsentState, type RegionMode } from '../contract.js';
 import { choicesFor, clamp, DEFAULT_MAX_AGE_MS, effective, isFlags, parseStored, RECEIPT_ID, regionFrom } from '../contracts/policy.js';
 
@@ -58,7 +56,7 @@ async function toRecord({ request, body, action, policy, ports, options }: { req
   // eslint-disable-next-line no-restricted-syntax -- the Global Privacy Control request header, not a spec id
   const gpc = request.headers.get('sec-gpc') === '1' || request.headers.get('dnt') === '1' || body.gpc === true;
   const flags = choicesFor({ action, picked: isFlags(body.choices) ? body.choices : {} });
-  const regionMode = await (options.region ? options.region({ request }) : regionFrom({ configured: options.regionMode ?? 'auto', hint: cookie(request.headers.get('cookie'), REGION_COOKIE) }));
+  const regionMode = await (options.region ? options.region({ request }) : regionFrom({ configured: options.regionMode ?? 'auto', hint: cookie({ header: request.headers.get('cookie'), name: REGION_COOKIE }) }));
   return { id: ports.ids(), timestamp: new Date(ports.now()).toISOString(), policyVersion: policy, regionMode, gpc, action, choices: clamp({ flags, gpc }) };
 }
 
@@ -88,7 +86,7 @@ async function readJson({ request, maxBytes }: { request: Request; maxBytes: num
 }
 
 /** @complexity O(cookie header). */
-function cookie(header: string | null | undefined, name: string): string | null {
+export function cookie({ header, name }: { header: string | null | undefined; name: string }, _optional = {}): string | null {
   for (const part of (header ?? '').split(/;\s*/)) {
     const at = part.indexOf('=');
     if (at < 1 || part.slice(0, at) !== name) continue;
@@ -105,7 +103,7 @@ export function readConsent(
   { secGpc, dnt, anonymous = false, nowMs = Date.now(), maxAgeMs = DEFAULT_MAX_AGE_MS, regionHint }: { secGpc?: string | null; dnt?: string | null; anonymous?: boolean; nowMs?: number; maxAgeMs?: number; regionHint?: 'us' | null } = {},
 ): ConsentState {
   const header = anonymous ? null : cookieHeader;
-  const hint = regionHint === undefined ? cookie(header, REGION_COOKIE) : regionHint;
-  return effective({ stored: parseStored({ raw: cookie(header, CONSENT_COOKIE) }), policy, gpc: secGpc === '1' || dnt === '1',
+  const hint = regionHint === undefined ? cookie({ header, name: REGION_COOKIE }) : regionHint;
+  return effective({ stored: parseStored({ raw: cookie({ header, name: CONSENT_COOKIE }) }), policy, gpc: secGpc === '1' || dnt === '1',
     region: regionFrom({ configured: regionMode, hint }), nowMs }, { maxAgeMs, durable: true, anonymous });
 }

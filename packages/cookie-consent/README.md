@@ -120,3 +120,21 @@ An engine parity block is always added after the owner's CSS. `compileConsentCss
 ## Size
 
 `dist/client.min.js` owns state and the live context request; `dist/extensions.min.js` owns the banner binding, declared-script loading and bridges. The extensions asset keeps a 4,608-byte gzip ceiling and the client asset 4,672 bytes (it also hands each adapter call the storage purge); the build prints both measured sizes. At this revision they are approximately 4.5 KB and 1.8 KB gzipped. Serve both for the built-in banner or declarations; a headless ESM host may import only the pieces it uses.
+
+## Public site lifecycle
+
+`createSiteConsentRuntime({ host, config }, optional)` from `@jini-ai/cookie-consent/site/runtime`
+assembles the existing document owner and HTTP handlers. Construct it once in the host's
+composition root, then mount it on any number of apps. Consent dependency identity owns the
+publication snapshot; each app mount gets its own receipt store and rate limiters.
+
+The returned bindings provide `applySiteCookieConsent`, `readSiteVisitorConsent`,
+`siteReceiptAllowsAnalytics`, `readSiteAnalyticsProof`, `siteConsentPlugins`,
+`siteConsentDocumentAssets`, and `siteConsentExportAssets`. The host injects transport mounts,
+lazy request facts, response operations, receipt storage/ids, clock/scheduling, limiters,
+asset loading/hashing, theme discovery and redacted diagnostics. No server framework, CMS
+implementation, filesystem or diagnostics package enters this universal entry point.
+
+Preserve laziness in request facts: an off-mode publication must not read the consent cookie.
+Only the readiness mount needs a host async-error adapter; the consent route handlers retain
+their existing refusals, cache headers, and correlated public failure responses.

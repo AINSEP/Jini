@@ -51,13 +51,13 @@ export const MEDIA_PROVIDERS: readonly MediaProvider[] = [
   { id: 'openai', label: 'OpenAI', hint: 'gpt-image-2 / dall-e-3', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.openai },
   { id: 'volcengine', label: 'Volcengine Ark (Doubao)', hint: 'Seedance 2.0 / Seedream', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.volcengine },
   { id: 'hyperframes', label: 'HyperFrames', hint: 'Local HTML -> MP4 renderer', integrated: false, credentialsRequired: false, settingsVisible: false },
-  { id: 'nanobanana', label: 'Nano Banana', hint: 'Google official by default; custom gateway configurable', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.google, supportsCustomModel: true },
-  { id: 'imagerouter', label: 'ImageRouter', hint: 'OpenAI-compatible image + video routing', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.imagerouter, docsUrl: 'https://docs.imagerouter.io/api-reference/image-generation/', supportsCustomModel: true, customModelPlaceholder: 'openai/gpt-image-2 or xAI/grok-imagine-video' },
+  { id: 'nanobanana', label: 'Nano Banana', hint: 'Google official by default; custom gateway configurable', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.google },
+  { id: 'imagerouter', label: 'ImageRouter', hint: 'OpenAI-compatible image + video routing', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.imagerouter, docsUrl: 'https://docs.imagerouter.io/api-reference/image-generation/' },
   { id: 'openrouter', label: 'OpenRouter', hint: 'Unified gateway for image + video models', integrated: true, credentialsRequired: true, settingsVisible: true, defaultBaseUrl: VENDOR_API_BASE_URLS.openrouter, docsUrl: 'https://openrouter.ai/settings/keys' },
-  { id: CUSTOM_IMAGE_PROVIDER_ID, label: 'Custom Media API', hint: 'OpenAI-compatible images/generations + images/edits (local or cloud)', integrated: true, docsUrl: 'https://platform.openai.com/docs/api-reference/images', supportsCustomModel: true, customModelPlaceholder: 'my-image-model' },
+  { id: CUSTOM_IMAGE_PROVIDER_ID, label: 'Custom Media API', hint: 'OpenAI-compatible images/generations + images/edits (local or cloud)', integrated: true, docsUrl: 'https://platform.openai.com/docs/api-reference/images' },
   { id: 'comfyui', label: 'ComfyUI', hint: 'Local JSON workflow server (planned adapter)', integrated: false, defaultBaseUrl: VENDOR_API_BASE_URLS.comfyui, docsUrl: 'https://docs.comfy.org/development/core-concepts/workflow' },
   { id: 'bfl', label: 'Black Forest Labs', hint: 'FLUX 1.1 Pro / FLUX Pro / Dev', integrated: false, defaultBaseUrl: VENDOR_API_BASE_URLS.bfl },
-  { id: 'fal', label: 'Fal.ai', hint: 'FLUX / Sora / Veo / Wan / Ideogram / Recraft and any fal-ai/* model', integrated: false, defaultBaseUrl: VENDOR_API_BASE_URLS.fal, supportsCustomModel: true },
+  { id: 'fal', label: 'Fal.ai', hint: 'FLUX / Sora / Veo / Wan / Ideogram / Recraft and any fal-ai/* model', integrated: false, defaultBaseUrl: VENDOR_API_BASE_URLS.fal },
   { id: 'leonardo', label: 'Leonardo.ai', hint: 'Phoenix / Kino XL / FLUX', integrated: false, credentialsRequired: true, settingsVisible: true, defaultBaseUrl: VENDOR_API_BASE_URLS.leonardo },
   { id: 'replicate', label: 'Replicate', hint: 'FLUX / SDXL / Ideogram', integrated: false, defaultBaseUrl: VENDOR_API_BASE_URLS.replicate },
   { id: 'google', label: 'Google AI / Vertex', hint: 'Imagen 4 / Veo 3 / Lyria', integrated: false },
@@ -78,8 +78,6 @@ export const MEDIA_PROVIDERS: readonly MediaProvider[] = [
     settingsVisible: true,
     defaultBaseUrl: VENDOR_API_BASE_URLS.aihubmix,
     docsUrl: 'https://docs.aihubmix.com',
-    supportsCustomModel: true,
-    customModelPlaceholder: 'gpt-image-2 or dall-e-3',
   },
   { id: 'tavily', label: 'Tavily Search', hint: 'Agent-callable web research', integrated: true, defaultBaseUrl: VENDOR_API_BASE_URLS.tavily },
   { id: 'stub', label: 'Stub (placeholder)', hint: 'Deterministic local placeholder bytes', integrated: true },
@@ -247,3 +245,22 @@ export const PROVIDER_CREDENTIAL_ENV_VARS: Readonly<Record<string, readonly stri
   tavily: ['TAVILY_API_KEY'],
   leonardo: ['LEONARDO_API_KEY'],
 } as const;
+
+/** Providers the operator can actually configure a credential for.
+ *
+ * Two exclusions, both deliberate:
+ * - `settingsVisible === false` — the vendor's own catalogue entry says it has no settings surface.
+ *   `hyperframes` is the only entry with this set: it names a planned local HTML → MP4 renderer
+ *   (`integrated: false`), not a working REST endpoint, so there is no API key to collect and no
+ *   adapter anywhere in this package to route a credential to yet.
+ * - `stub` — the deterministic local placeholder renderer. It takes no credential and exists for
+ *   tests; showing it as a configurable vendor would be noise.
+ *
+ * Everything else stays, INCLUDING vendors with `integrated: false`. Those are real services with
+ * real API keys whose request-shape this workspace has not ported yet; an operator can legitimately
+ * store the key ahead of that, and hiding them would misrepresent the catalogue as smaller than it
+ * is. */
+
+export function isConfigurableMediaProvider({ provider }: { provider: { id: string; settingsVisible?: boolean } }): boolean {
+  return provider.settingsVisible !== false && provider.id !== 'stub';
+}

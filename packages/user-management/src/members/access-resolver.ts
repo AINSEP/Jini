@@ -13,7 +13,7 @@
  * (`MemberSessionRepoPort`, `MemberSubscriptionRepoPort`, `MemberTierRepoPort`) —
  * never a mutation path.
  */
-import { createHash } from "node:crypto";
+import { hashSessionToken } from "../server/session-tokens.js";
 import { MemberLoginError } from "../server/login-types.js";
 import type { MemberRepoPort } from "./ports.js";
 
@@ -52,16 +52,6 @@ export function resolvePostMemberAccess({ raw }: { raw: string | null | undefine
   }
 }
 
-/**
- * SHA-256 hex digest of a raw bearer token. Shared shape with `write-service.ts`'s
- * own `hashToken` (duplicated intentionally — both are 1-line, and this file must
- * not import from `write-service.ts`: the read-path resolver has no business
- * depending on the mutation-path module).
- */
-function hashToken({ rawToken }: { rawToken: string }, _optional: Record<string, never> = {}): string {
-  return createHash("sha256").update(rawToken).digest("hex");
-}
-
 /** Shared session validity check for /me and password changes; never accepts an admin cookie.
  * @returns The live member session, or null for absent, unknown, revoked or expired tokens.
  * @complexity O(1) indexed lookup; adapter failures propagate.
@@ -72,7 +62,7 @@ export async function resolveMemberSession(required: {
 }, _options: Record<string, never> = {}): Promise<MemberSessionRecord | null> {
   const { sessions, workspaceId, sessionToken, nowIso } = required;
   if (!sessionToken) return null;
-  const session = await sessions.findByTokenHash({ workspaceId, tokenHash: hashToken({ rawToken: sessionToken }) });
+  const session = await sessions.findByTokenHash({ workspaceId, tokenHash: hashSessionToken({ rawToken: sessionToken }) });
   if (!session || session.revokedAt || session.expiresAt <= nowIso) return null;
   return session;
 }
@@ -134,9 +124,9 @@ export class DefaultMemberAccessResolver implements MemberAccessResolver {
    * fail-closed on any visibility value outside the known union (ADR-021 §8
    * lineage) — an unparseable/unknown value denies with no teaser.
    *
-   * Dispatches to one per-visibility decision function below (extracted so this
-   * function stays pure sequencing — each branch's logic, including its own
-   * `@complexity`, lives with its own decision).
+   * Constant public/unknown results stay at dispatch; member and entitlement
+   * helpers own the predicates that distinguish sign-in and upgrade responses.
+   * Every branch remains pure and returns a fresh decision object.
    *
    * @complexity O(t·a), t = `access.tierIds?.length`, a = `context.activeTierIds.length`
    *   (both small, editorial/entitlement data).
@@ -146,23 +136,19 @@ export class DefaultMemberAccessResolver implements MemberAccessResolver {
 
     switch (access.visibility) {
       case "public":
-        return decidePublicAccess();
+        return { allowed: true, visibility: "public", reason: "public", teaser: false };
       case "members":
         return decideMembersAccess(context);
       case "paid":
-        return decidePaidAccess(context);
+        return decideEntitlementAccess({ visibility: "paid", context, isEntitled: context.isPaid });
       case "tiers":
-        return decideTiersAccess(access, context);
+        return decideEntitlementAccess({ visibility: "tiers", context,
+          isEntitled: (access.tierIds ?? []).some(tierId => context.activeTierIds.includes(tierId)) });
       default:
-        return decideUnknownVisibilityAccess(access.visibility);
+        // Unknown or malformed visibility denies access without exposing a teaser.
+        return { allowed: false, visibility: access.visibility, reason: "unknown_visibility", teaser: false };
     }
   }
-}
-
-/** `visibility: "public"` always allows, with no context to consult.
- *  @complexity O(1). */
-function decidePublicAccess(): MemberAccessDecision {
-  return { allowed: true, visibility: "public", reason: "public", teaser: false };
 }
 
 /** `visibility: "members"` allows any authenticated member regardless of paid status.
@@ -174,47 +160,15 @@ function decideMembersAccess(context: MemberContext): MemberAccessDecision {
   return { allowed: false, visibility: "members", reason: "sign_in_required", teaser: true };
 }
 
-/** `visibility: "paid"` allows only an authenticated member with an active paid subscription.
- *  @complexity O(1). */
-function decidePaidAccess(context: MemberContext): MemberAccessDecision {
-  if (context.isAuthenticated && context.isPaid) {
-    return { allowed: true, visibility: "paid", reason: "entitled", teaser: false };
-  }
-  return {
-    allowed: false,
-    visibility: "paid",
-    reason: context.isAuthenticated ? "upgrade_required" : "sign_in_required",
-    teaser: true,
-  };
-}
-
-/** `visibility: "tiers"` allows an authenticated member holding at least one of `access.tierIds`.
- *  @complexity O(t·a) — `requiredTierIds.some(...)` nests `context.activeTierIds.includes(...)`,
- *  t = `access.tierIds?.length`, a = `context.activeTierIds.length` (both small, editorial/
- *  entitlement data, so real-world impact is negligible — but the bound itself is O(t·a), not O(t)). */
-function decideTiersAccess(access: MemberContentAccess, context: MemberContext): MemberAccessDecision {
-  const requiredTierIds = access.tierIds ?? [];
-  const isEntitled = requiredTierIds.some((tierId) => context.activeTierIds.includes(tierId));
+/** Paid and tier access share the same response; their qualification predicates stay at dispatch. */
+function decideEntitlementAccess({ visibility, context, isEntitled }: {
+  visibility: "paid" | "tiers"; context: MemberContext; isEntitled: boolean;
+}): MemberAccessDecision {
   if (context.isAuthenticated && isEntitled) {
-    return { allowed: true, visibility: "tiers", reason: "entitled", teaser: false };
+    return { allowed: true, visibility, reason: "entitled", teaser: false };
   }
-  return {
-    allowed: false,
-    visibility: "tiers",
-    reason: context.isAuthenticated ? "upgrade_required" : "sign_in_required",
-    teaser: true,
-  };
-}
-
-/** Fail-closed: any value outside the known `MemberContentVisibility` union denies, no teaser.
- *  @complexity O(1). */
-function decideUnknownVisibilityAccess(visibility: MemberContentVisibility): MemberAccessDecision {
-  return {
-    allowed: false,
-    visibility,
-    reason: "unknown_visibility",
-    teaser: false,
-  };
+  return { allowed: false, visibility,
+    reason: context.isAuthenticated ? "upgrade_required" : "sign_in_required", teaser: true };
 }
 
 /**

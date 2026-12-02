@@ -2,13 +2,14 @@ import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { login, type AuthServiceDeps } from "../auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import { login } from "../auth-service.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";
 import {
   InMemoryPolicyPermissionRepo, InMemoryPolicyRepo, InMemoryPrincipalPolicyRepo, InMemoryPrincipalRepo,
   InMemoryPrincipalRoleRepo, InMemoryRolePolicyRepo, InMemoryRoleRepo, InMemorySessionRepo, InMemoryUserRepo,
 } from "../repo.memory.js";
-import type { IdentityRepos } from "../../core/ports.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import { NodeSessionTokens } from "../session-tokens.js";
 import { createTransactionalInMemoryIdentityRepos } from "../repo.memory-transactions.js";
 

@@ -32,7 +32,7 @@ const TABS: ReadonlyArray<{ id: EmailTemplateTab; label: string }> = [
   { id: "preview", label: "Preview" },
 ];
 
-function Fields(props: { controller: EmailTemplateEditorController; locale: string }) {
+function Fields(props: { controller: EmailTemplateEditorController; locale: string }, _optional = {}) {
   const { controller, locale } = props;
   const missing = new Set(controller.preview.data?.missingFields ?? []);
   const undeclared = new Set(controller.preview.data?.undeclaredFields ?? []);
@@ -61,7 +61,7 @@ function Fields(props: { controller: EmailTemplateEditorController; locale: stri
 }
 
 /** "As sent" sits beside the device buttons as one pressed/unpressed pill (Preview is the tab). */
-function AsSentToggle(props: { controller: EmailTemplateEditorController; locale: string }) {
+function AsSentToggle(props: { controller: EmailTemplateEditorController; locale: string }, _optional = {}) {
   const { controller, locale } = props;
   const sent = controller.mode === "sent";
   return (
@@ -75,7 +75,7 @@ function AsSentToggle(props: { controller: EmailTemplateEditorController; locale
   );
 }
 
-function Preview(props: { controller: EmailTemplateEditorController; view: EmailTemplateViewState; locale: string; kit: Parameters<typeof EmailTemplateEditor>[0]["kit"]; deps: Parameters<typeof EmailTemplateEditor>[0]["deps"] }) {
+function Preview(props: { controller: EmailTemplateEditorController; view: EmailTemplateViewState; locale: string; kit: Parameters<typeof EmailTemplateEditor>[0]["kit"]; deps: Parameters<typeof EmailTemplateEditor>[0]["deps"] }, _optional = {}) {
   const { controller, view, locale, kit: { DevicePreviewFrame }, deps: { devicePreviewWidths, previewIframeSandbox } } = props;
   const { data, error, pending } = controller.preview;
   return (
@@ -101,7 +101,7 @@ function Preview(props: { controller: EmailTemplateEditorController; view: Email
 }
 
 /** Back arrow, the template name as the title, and its subject where Pages shows the slug. */
-function Header(props: { controller: EmailTemplateEditorController; locale: string; pageEditorT: (key: string) => string; kit: Parameters<typeof EmailTemplateEditor>[0]["kit"] }) {
+function Header(props: { controller: EmailTemplateEditorController; locale: string; pageEditorT: (key: string) => string; kit: Parameters<typeof EmailTemplateEditor>[0]["kit"] }, _optional = {}) {
   const { controller, locale, pageEditorT, kit: { Icon } } = props;
   const subject = controller.preview.data?.subject ?? (controller.view.kind === "loaded" ? controller.view.data.subject : "");
   return (
@@ -138,7 +138,7 @@ function Header(props: { controller: EmailTemplateEditorController; locale: stri
 }
 
 /** HTML | Preview tabs (Pages' segmented tablist and keyboard contract), device widths, As sent. */
-function Toolbar({ useTabBarKeyboardHook, ...props }: { controller: EmailTemplateEditorController; view: EmailTemplateViewState; locale: string; useTabBarKeyboardHook: typeof useTabBarKeyboard; pageEditorT: (key: string) => string; kit: Parameters<typeof EmailTemplateEditor>[0]["kit"] }) {
+function Toolbar({ useTabBarKeyboardHook, ...props }: { controller: EmailTemplateEditorController; view: EmailTemplateViewState; locale: string; useTabBarKeyboardHook: typeof useTabBarKeyboard; pageEditorT: (key: string) => string; kit: Parameters<typeof EmailTemplateEditor>[0]["kit"] }, _optional = {}) {
   const { controller, view, locale } = props;
   const pageT = props.pageEditorT;
   const { resolveTabBarTabIndex, DevicePreviewToggle } = props.kit;
@@ -175,7 +175,7 @@ function Toolbar({ useTabBarKeyboardHook, ...props }: { controller: EmailTemplat
 }
 
 /** Save and its state word, in the row under the toolbar like the Pages editor's action row. */
-function Actions(props: { controller: EmailTemplateEditorController; locale: string }) {
+function Actions(props: { controller: EmailTemplateEditorController; locale: string }, _optional = {}) {
   const { controller, locale } = props;
   const status = editorStatus(controller);
   return (
@@ -201,7 +201,7 @@ function leavesEditor({ anchor, location }: { anchor: HTMLAnchorElement | null; 
 }
 
 /** Downloads and explicitly separate browsing contexts leave the working copy open. */
-function replacesCurrentWindow(anchor: HTMLAnchorElement | null): anchor is HTMLAnchorElement {
+function replacesCurrentWindow(anchor: HTMLAnchorElement | null, _optional = {}): anchor is HTMLAnchorElement {
   if (!anchor || anchor.hasAttribute("download")) return false;
   return !anchor.target || anchor.target === "_self";
 }
@@ -248,7 +248,7 @@ function useEditorKeys(
 }
 
 /** The save-state word beside the Save button, or null before any edit. Pure. */
-export function editorStatus(controller: Pick<EmailTemplateEditorController, "saving" | "dirty" | "savedAt">): string | null {
+export function editorStatus(controller: Pick<EmailTemplateEditorController, "saving" | "dirty" | "savedAt">, _optional = {}): string | null {
   if (controller.saving) return "Saving…";
   if (controller.dirty) return "Unsaved changes";
   return controller.savedAt ? "Saved" : null;
@@ -257,7 +257,7 @@ export function editorStatus(controller: Pick<EmailTemplateEditorController, "sa
 /**
  * The editor page. `useEditorHook` is the DI seam — a test mounts it over a fake controller.
  */
-export function EmailTemplateEditor({ useEditorHook, useAdminLocaleHook, useEmailTemplateViewHook, useTabBarKeyboardHook, useDirtyGuardHook, pageEditorT, kit, deps }: {
+interface EmailTemplateEditorProps {
   useEditorHook: () => EmailTemplateEditorController;
   useAdminLocaleHook: () => string;
   pageEditorT: (key: string) => string;
@@ -274,7 +274,9 @@ export function EmailTemplateEditor({ useEditorHook, useAdminLocaleHook, useEmai
     devicePreviewWidths: Readonly<Record<import("../../shell/components/DevicePreview/DevicePreview.hooks.js").DevicePreviewDevice, number>>;
     previewIframeSandbox: string;
   };
-}, _optional = {}) {
+}
+
+export function EmailTemplateEditor({ useEditorHook, useAdminLocaleHook, useEmailTemplateViewHook, useTabBarKeyboardHook, useDirtyGuardHook, pageEditorT, kit, deps }: EmailTemplateEditorProps, _optional = {}) {
   const controller = useEditorHook();
   const locale = useAdminLocaleHook();
   const view = useEmailTemplateViewHook();

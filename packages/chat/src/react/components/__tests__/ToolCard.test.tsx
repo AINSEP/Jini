@@ -1070,6 +1070,20 @@ describe('ToolCard', () => {
       expect(copy).toHaveBeenCalledWith(SENTENCE);
     });
 
+    it('announces a successful diagnostic copy and replaces the copy action label', async () => {
+      const user = userEvent.setup();
+      render(<ToolCard use={{ kind: 'tool_use', id: 'fc-feedback', name: 'assistant_ask_choice', input: choiceInput }}
+        result={failed('fc-feedback', 'Choice validation failed')} runSucceeded />);
+      await user.click(screen.getByRole('button', { name: /couldn't open/ }));
+      const status = document.querySelector('.jini-message-copy-status');
+      expect(status?.textContent).toBe('');
+      await user.click(screen.getByRole('button', { name: 'Copy details' }));
+      expect(await navigator.clipboard.readText()).toBe('Choice validation failed');
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+      expect(status?.getAttribute('aria-live')).toBe('polite');
+      expect(status?.textContent).toBe('Copied to clipboard');
+    });
+
     it('resolves the sentence and button label through the I18nAdapter, with English defaults for an echoed key or empty string', async () => {
       const dictionary: Record<string, string> = { 'chat.toolCard.choiceFailed': 'Formulaire indisponible.', 'chat.toolCard.copyDetails': '' };
       const i18n = { locale: 'fr', t: (key: string) => dictionary[key] ?? key };

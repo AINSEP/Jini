@@ -4,6 +4,30 @@ import type { AgentPluginSearchCandidate } from '../../search.js';
 import { rankInstalledAgentPlugins } from '../test-support.js';
 
 const plugin = (pluginId: string, enabled = true): AgentPluginSearchCandidate => ({ pluginId, enabled, keywords: ['synthetic'], provides: ['theme-authoring'], skills: [], mcpServerIds: [] });
+
+it.each([
+  { skills: [{ name: 'outline', summary: '' }, { name: 'review', summary: 'Review a draft' }], cue: '\n  Use for: outline, Review a draft' },
+  { skills: [], cue: '' },
+])('catalogs use skill names for empty summaries and omit absent capability cues: %j', async ({ skills, cue }) => {
+  const f = fixture();
+  f.list.mockResolvedValue([{ pluginId: 'docs', enabled: true, keywords: [], skills, mcpServerIds: [], summary: 'Write documents' }]);
+  await expect(f.controller.prepare({ query: 'docs', maxPromptArgBytes: 1 })).resolves.toBe(
+    'Enabled agent plugins (load one before acting on its part):\n- docs (docs): Write documents' + cue + '\n  Load: host_read_plugin({"pluginId":"docs","file":"SKILL.md"})',
+  );
+  expect(f.resolve.mock.calls).toEqual([]);
+  expect(f.controller.guidanceIds({})).toEqual([]);
+});
+
+it('already supplied guidance is omitted from a sized launch catalog while other plugins remain discoverable', async () => {
+  const f = fixture();
+  f.list.mockResolvedValue([plugin('alpha'), plugin('beta')]);
+  await expect(f.controller.prepare({ query: 'synthetic', loaded: ['alpha'], maxPromptArgBytes: 1 })).resolves.toBe(
+    'Enabled agent plugins (load one before acting on its part):\n- beta (beta): Provides theme-authoring\n  Use for: synthetic\n  Load: host_read_plugin({"pluginId":"beta","file":"SKILL.md"})',
+  );
+  expect(f.resolve.mock.calls).toEqual([]);
+  expect(f.controller.guidanceIds({})).toEqual(['alpha']);
+});
+
 function fixture(mode: 'auto' | 'ask' | 'off' = 'auto', state?: ChatAgentPluginState) {
   const publish = vi.fn();
   const ask = vi.fn().mockResolvedValue({ action: 'use', selected: ['synthetic'] });

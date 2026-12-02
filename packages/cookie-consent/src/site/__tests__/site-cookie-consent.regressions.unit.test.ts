@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { ConsentConfig } from '@jini-ai/core/contracts/site/cookie-consent';
-import { analyticsProof, readVisitorConsent, receiptAllowsAnalytics } from '../http.js';
+import { analyticsProof, readVisitorConsent, receiptAllowsAnalytics } from '../http-decisions.js';
 import { refreshDocumentState, type DocumentState } from '../document-state.js';
 import { siteConsentDocumentAssets } from '../document-assets.js';
 

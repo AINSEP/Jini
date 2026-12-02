@@ -21,8 +21,7 @@ export interface ClientPickerProps {
    * Per-client method sub-label shown next to every entry in the dropdown
    * list (not just the selected one) — origin: `info ? c.buildMethod(info)
    * : ''` rendered for each `MCP_CLIENTS` row in `IntegrationsSection`'s
-   * `ds-picker-popover`. Keyed by client id, pre-resolved text (same
-   * contract as `methodLabel` — this component does not call `t()` on it).
+   * `ds-picker-popover`. Keyed by client id; the caller translates the text.
    * A client with no entry (e.g. `methodLabels` omitted entirely, or `info`
    * not loaded yet) renders no sub-label for that row, matching the
    * original's blank-until-loaded gate.
@@ -79,31 +78,36 @@ export function ClientPicker({ clients, selectedClientId, onSelect, methodLabel,
       {open ? (
         <div className="jini-picker-popover" role="listbox">
           <div className="jini-picker-list">
-            {clients.map((client, index) => {
-              const active = client.id === selectedClientId;
-              return (
-                <button
-                  key={client.id}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  className={`jini-picker-item${active ? ' active' : ''}`}
-                  onClick={() => {
-                    onSelect(client.id);
-                    setOpen(false);
-                  }}
-                  {...agentHandleProps({}, { base: optionHandles?.[index], ...({ role: 'button', label: t(client.label) }) })}
-                >
-                  <span className="jini-picker-item-title">{t(client.label)}</span>
-                  {methodLabels?.[client.id] ? (
-                    <span className="jini-picker-item-sub">{methodLabels[client.id]}</span>
-                  ) : null}
-                </button>
-              );
-            })}
+            <ClientPickerOptions clients={clients} selectedClientId={selectedClientId} methodLabels={methodLabels}
+              optionHandles={optionHandles} t={t} onSelect={(id) => { onSelect(id); setOpen(false); }} />
           </div>
         </div>
       ) : null}
     </div>
   );
+}
+
+/** Keeps each option's accessible label and host handle next to its selection behavior. */
+function ClientPickerOptions({ clients, selectedClientId, methodLabels, optionHandles, t, onSelect }: {
+  clients: ClientPickerProps['clients'];
+  selectedClientId: McpClientId;
+  methodLabels: ClientPickerProps['methodLabels'];
+  optionHandles: readonly string[] | undefined;
+  t: ReturnType<typeof useT>;
+  onSelect: ClientPickerProps['onSelect'];
+}) {
+  return <>{clients.map((client, index) => (
+    <button
+      key={client.id}
+      type="button"
+      role="option"
+      aria-selected={client.id === selectedClientId}
+      className={`jini-picker-item${client.id === selectedClientId ? ' active' : ''}`}
+      onClick={() => onSelect(client.id)}
+      {...agentHandleProps({}, { base: optionHandles?.[index], ...({ role: 'button', label: t(client.label) }) })}
+    >
+      <span className="jini-picker-item-title">{t(client.label)}</span>
+      {methodLabels?.[client.id] ? <span className="jini-picker-item-sub">{methodLabels[client.id]}</span> : null}
+    </button>
+  ))}</>;
 }

@@ -15,7 +15,12 @@ export function chatPagingContract({ name, makeFixture }: { name: string; makeFi
   const s = f.make(ALICE, { nowMs: () => 42 });
   expect(typeof s.pageConversations).toBe('function');
   expect(typeof s.pageMessages).toBe('function');
-  expect(s.search).toBeUndefined();
+  expect('search' in s).toBe(false);
+  await s.create({ id: 'clocked', title: 'Bounded history' });
+  expect((await s.pageConversations({})).items).toEqual([
+   expect.objectContaining({ id: 'clocked', title: 'Bounded history', createdAt: 42, updatedAt: 42 }),
+  ]);
+  expect(await s.pageMessages({ conversationId: 'clocked' })).toEqual({ items: [] });
  });
  it('pages tied timestamps with UTF-8 ordinal opaque ids, without skips or duplicates', async () => {
   const s = f.make(ALICE, { nowMs: () => 42 });

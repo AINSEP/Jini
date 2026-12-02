@@ -93,6 +93,7 @@
  * a schema migration).
  */
 
+import { MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH } from "../markers/limits.js";
 import {
   parseMarkerAttributes,
   scanEmbedMarkers,
@@ -171,11 +172,7 @@ export interface PageHtmlEmbedRef {
  * decision (reject vs. truncate vs. warn the operator) that has not been made; do not read this
  * constant as implying one already has been.
  */
-export const MAX_HTML_EMBEDS_PER_PAGE = 50;
-
-/** An id long enough to be any real UUID/ULID but short enough that a pathological value can't
- * itself become a resource concern once carried into a `Set`/`Map` key or an `entry_refs` row. */
-const MAX_EMBED_ID_LENGTH = 200;
+export { MAX_HTML_EMBEDS_PER_PAGE } from "../markers/limits.js";
 
 /** One config key as a string, or `null` when absent or of any other JSON type. The resolvers'
  * `null`-means-unusable branches predate JSON configs and stay correct unchanged: a non-string
@@ -188,28 +185,12 @@ function configString(config: Readonly<Record<string, unknown>>, key: string): s
 /** `null` when `rawId` is absent, empty, or beyond {@link MAX_EMBED_ID_LENGTH} — a bound too long to
  * safely carry into a `Map`/`Set` key or an `entry_refs` row (see {@link MAX_EMBED_ID_LENGTH}'s own
  * doc), same sanity check the old `data-widget-embed`/`data-form-embed` convention applied. Also used
- * for `slug` (via {@link normalizeEmbedSlug}) — same resource-cost reasoning applies to a slug string
+ * for `slug` — same resource-cost reasoning applies to a slug string
  * carried into a repo lookup key, even though `id` and `slug` name two independently-validated marker
  * keys, not one value under two spellings. */
 function normalizeEmbedId(rawId: string | null): string | null {
   if (rawId === null || rawId.length === 0 || rawId.length > MAX_EMBED_ID_LENGTH) return null;
   return rawId;
-}
-
-/** `null` when `rawSlug` is absent, empty, or beyond {@link MAX_EMBED_ID_LENGTH} — see
- * {@link normalizeEmbedId}'s own doc for why this shares that bound via one small wrapper rather than
- * a shared rename: `id`/`slug` are independently-validated keys, not one value under two names. */
-function normalizeEmbedSlug(rawSlug: string | null): string | null {
-  return normalizeEmbedId(rawSlug);
-}
-
-/** `true` unless `config[key]` is the JSON boolean literal `false` (2026-09-04, `header`'s own
- * doc on {@link PageHtmlEmbedRef}). Deliberately NOT `configString`'s "wrong type -> unusable"
- * pattern: this is an opt-OUT, so the safe default for anything that isn't a recognized `false` —
- * absent, `true`, or a typo'd non-boolean like `"false"` (a string) — must stay `true`, never
- * silently suppress on a value nobody intended as the opt-out. */
-function configBooleanDefaultTrue(config: Readonly<Record<string, unknown>>, key: string): boolean {
-  return config[key] !== false;
 }
 
 /** Inline galleries/media and plugin exports have no target entity. Key them by occurrence so
@@ -233,10 +214,11 @@ function toEmbedRef({ marker }: { marker: EmbedMarker }, _optional: Record<strin
     ...(marker.type.toLowerCase() === "widget" && marker.config.content !== undefined ? { placementKey: `placement:${marker.occurrence}` } : {}),
     // Inline galleries/media and plugin exports resolve by occurrence, never an authored id.
     id: occurrenceEmbedId({ marker }),
-    slug: normalizeEmbedSlug(configString(marker.config, "slug")),
+    slug: normalizeEmbedId(configString(marker.config, "slug")),
     name: configString(marker.config, "name"),
     variant: configString(marker.config, "variant"),
-    header: configBooleanDefaultTrue(marker.config, "header"),
+    // Only the literal boolean false opts out; absent and malformed values keep the header.
+    header: marker.config.header !== false,
     ...(marker.config.mode === "html" ? { mode: "html" as const } : {}),
     config: marker.config,
   };
@@ -302,7 +284,7 @@ const SELF_RENDERING_MEDIA_TAGS: ReadonlySet<string> = new Set(["img", "video", 
  * separately into {@link EmbedOccurrence.controls} — see {@link resolveMarkerControls}'s own doc for
  * why a raw `controls` attribute is never itself re-emitted onto the rendered element.
  */
-export const MEDIA_ELEMENT_ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
+const MEDIA_ELEMENT_ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
   "autoplay",
   "muted",
   "loop",
@@ -362,23 +344,6 @@ export const MEDIA_ELEMENT_ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
  *   an author who explicitly attributed the marker gets their element kept (their choice, their risk).
  */
 const WRAPPER_PRESERVING_EMBED_TYPES: ReadonlySet<string> = new Set(["post", "content"]);
-
-/**
- * A wrapper-preserving-type (`"post"`/`"content"`) marker's own resolved replacement: the resolved
- * markup spliced inside the marker's own tag/attrs via {@link withInnerContentFinal} so an authored
- * wrapper (style, class, id, aria-*) survives in the rendered output — `withInnerContentFinal`, not
- * the plainer {@link withInnerContent}, because this output is the final HTML a visitor receives:
- * leaving `data-embed-config` on the rebuilt tag would ship a dead JSON attribute into that markup (an
- * existing invariant `render.test.ts` already pins — the rendered page must never carry
- * `data-embed-config`). `withInnerContent` stays correct for `static-render.ts`'s menu markers, which
- * are theme-authored scaffolding, not this function's final render output.
- *
- * `"media"` no longer reaches this function (2026-09-16) — its own attribute-partitioning branch in
- * {@link substituteHtmlEmbeds} replaced the self-rendering-tag check this function used to make for it.
- */
-function spliceWrapperPreservingReplacement(marker: EmbedMarker, resolved: string): string {
-  return withInnerContentFinal({ marker: marker, inner: resolved });
-}
 
 /**
  * One marker occurrence's forwarded attribute data (2026-09-16 embed-attributes plan), handed to
@@ -511,7 +476,7 @@ function substituteMediaMarker(
  *   wrapper is rebuilt via the byte-identical {@link withInnerContentFinal} path; otherwise via
  *   {@link withInnerContentAndAttributes} with only the reduced wrapper attribute list.
  * - **`"post"`/`"content"`** ({@link WRAPPER_PRESERVING_EMBED_TYPES}): spliced via
- *   {@link spliceWrapperPreservingReplacement}, occurrence attributes always empty.
+ *   {@link withInnerContentFinal}, occurrence attributes always empty.
  * - **Every other type** (`"widget"`, and any type this stage does not itself own but still
  *   resolves): {@link withElementKeptIfAttributed} — a bare marker keeps the pre-existing
  *   whole-element replace; an attributed one keeps its element around the resolved output.
@@ -539,7 +504,8 @@ export function substituteHtmlEmbeds(
     if (replacement === undefined) return undefined;
     // A missing widget contributes nothing, including its authored wrapper/fallback content.
     if (ref.type === "widget" && replacement === "") return "";
-    if (WRAPPER_PRESERVING_EMBED_TYPES.has(ref.type)) return spliceWrapperPreservingReplacement(marker, replacement);
+    // Final output strips marker metadata while retaining the authored wrapper.
+    if (WRAPPER_PRESERVING_EMBED_TYPES.has(ref.type)) return withInnerContentFinal({ marker, inner: replacement });
     return withElementKeptIfAttributed({ marker: marker, inner: replacement });
   } });
 }

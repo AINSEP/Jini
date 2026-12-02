@@ -27,7 +27,7 @@ import { type Translate } from '@jini-ai/core/text';
  * focus is already somewhere inside the container, it never moves initial focus itself.
  */
 
-export interface PluginRemoveConfirmController {
+interface PluginRemoveConfirmController {
   copy: PluginRemoveConfirmCopy;
   /** Attach to the `role="dialog"` div — see this file's header. */
   dialogRef: RefObject<HTMLDivElement | null>;

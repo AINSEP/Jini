@@ -5,12 +5,11 @@
  * the same shapes without the client depending on CMS or the plugin engine. Serialization stays
  * with the plugin engine's `toAdminPluginResponse`; only the declarations sit in Core.
  *
- * Core cannot import the plugin engine, so its `AdminPluginEnvelope` is restated structurally
- * here; a host that binds `toAdminPluginResponse` to these specs compiles only while the engine's
- * envelope is assignable to {@link AdminPluginDto}. Keep the two sides identical.
+ * The plugin engine aliases `AdminPluginEnvelope` to {@link AdminPluginDto}; serialization
+ * stays in its mapper, while routes and clients share this declaration.
  */
 
-import type { PluginPackageFile } from './host-node.js';
+import type { PluginPackageFile, PluginValidationError } from './host-node.js';
 import type { PluginConflict } from './plugins-host.js';
 
 /** Where a plugin was discovered: shipped with the host, or installed on this site. */
@@ -21,13 +20,6 @@ export type AdminPluginTier = 'tier-1' | 'tier-2' | 'tier-3';
 
 /** The discovery-time integrity verdict. */
 export type AdminPluginStatus = 'valid' | 'invalid' | 'incompatible';
-
-/** One discovery-time problem with a plugin package (`file` is `null` when no one file is at fault). */
-export interface AdminPluginErrorDto {
-  readonly code: string;
-  readonly file: string | null;
-  readonly message: string;
-}
 
 /** Why a plugin is quarantined; present only when the activation row carries all three fields. */
 export interface AdminPluginQuarantineDto {
@@ -51,7 +43,7 @@ export interface AdminPluginDto {
   /** Projected from the activation row; an absent row means disabled. */
   readonly enabled: boolean;
   readonly quarantine: AdminPluginQuarantineDto | null;
-  readonly errors: readonly AdminPluginErrorDto[];
+  readonly errors: readonly PluginValidationError[];
   /** Names this plugin claims that core or an earlier-enabled plugin already holds; empty when clear. */
   readonly conflicts: readonly PluginConflict[];
   readonly providerSettings?: true;

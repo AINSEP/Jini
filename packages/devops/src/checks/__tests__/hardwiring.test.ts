@@ -48,8 +48,7 @@ describe('hardwiring audit fixtures (bad and clean for every guard)', () => {
     for (const source of ['export function escapeHtml(input) { return input; }', 'export const escapeHtml = (input) => input;', 'function local(input) { return input; } export { local as escapeHtml };']) expect(rules(source, options)).toEqual(['HW5-jini-export']);
     expect(rules('import { escapeHtml } from "@jini-ai/platform/html"; export { escapeHtml };', options)).toEqual([]);
     expect(rules('export function ownCmsBehavior(input) { return input; }', options)).toEqual([]);
-    const declaration = inspector.parse({ file: 'published.d.ts', source: 'export declare const escapeHtml: (input: string) => string;' });
-    expect(inspector.exportedFunctions({ tree: declaration }).map((item) => item.name)).toEqual(['escapeHtml']);
+    expect(rules('export declare const escapeHtml: (input: string) => string;', { ...options, file: 'published.d.ts' })).toEqual(['HW5-jini-export']);
   });
 
   it('HW6 refuses uncovered insecure salt/password defaults and requires the exact env key', () => {
@@ -189,10 +188,15 @@ describe('inspector helpers exposed to sibling audits', () => {
     return found;
   };
 
-  it('imports() without includeTypeOnly reports runtime imports and skips type-only ones', () => {
-    const tree = inspector.parse({ file: 'entry.ts', source: 'import type { A } from "types-only";\nimport { b } from "runtime";' });
-    expect(inspector.imports({ tree }).map((ref) => ref.specifier)).toEqual(['runtime']);
-    expect(inspector.imports({ tree, includeTypeOnly: true }).map((ref) => ref.specifier)).toEqual(['types-only', 'runtime']);
+  it('runtime graph excludes type-only imports while admission resolves them', () => {
+    const source = 'import type { A } from "types-only";\nimport { b } from "runtime";';
+    const runtime: string[] = [];
+    inspector.inspectPublicGraph({ entries: ['entry.ts'], readSource: () => source,
+      resolveImport: specifier => { runtime.push(specifier); return undefined; }, displayFile: file => file });
+    expect(runtime).toEqual(['runtime']);
+    const all: string[] = [];
+    scan(source, { mode: 'consumer', resolveImport: specifier => { all.push(specifier); return undefined; } });
+    expect(all).toEqual(['types-only', 'runtime']);
   });
 
   it('hasLocalBinding() sees a parameter that shadows the global, and nothing when it is unbound', () => {

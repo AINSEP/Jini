@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createGenUiEncoder, PAGE_CAPABILITIES, toWebMcpTool,
-} from '../index.js';
-import { findCapability } from '@jini-ai/core/contracts/capabilities';
+import { PAGE_CAPABILITIES, toWebMcpTool } from '../index.js';
+import { createGenUiEncoder } from '../gen-ui/encoder.js';
 import { createJsonRpcRequest } from '@jini-ai/protocol/mcp-ui';
 import { agentHandle, agentHandleProps } from '@jini-ai/core/agent-handles';
 import { createA2uiInterpreter, createLabCatalog, resolveDynamicValue } from '@jini-ai/protocol/a2ui';
@@ -21,7 +19,7 @@ describe('public argument-object contracts', () => {
   });
 
   it('forwards one required argument object to the WebMCP execution port', async () => {
-    const capability = findCapability({ capabilities: PAGE_CAPABILITIES, id: 'page.click' })!;
+    const capability = PAGE_CAPABILITIES.find(capability => capability.id === 'page.click')!;
     const calls: unknown[] = [];
     const tool = toWebMcpTool({ capability, execute: async required => { calls.push(required); return 'clicked'; } });
     expect(await tool.execute({ handle: 'save' })).toBe('clicked');

@@ -16,14 +16,7 @@
  * involved, so any host (React, Vue, a server-rendered list) can use it identically.
  */
 
-/** Strips leading and trailing `-` in one linear pass (the `/^-+|-+$/g` spelling backtracks). */
-function trimDashes(text: string): string {
-  let start = 0;
-  let end = text.length;
-  while (start < end && text[start] === '-') start += 1;
-  while (end > start && text[end - 1] === '-') end -= 1;
-  return text.slice(start, end);
-}
+import { trimChars } from '../primitives/trim-chars.js';
 
 /**
  * Builds one distinct, stable base handle per id, positionally aligned with `ids`.
@@ -52,7 +45,7 @@ function trimDashes(text: string): string {
 export function buildAgentListHandles({ prefix, ids }: { prefix: string; ids: readonly string[] }, _optional: Record<string, never> = {}): string[] {
   const used = new Set<string>();
   return ids.map((id, index) => {
-    const slug = trimDashes(id.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+    const slug = trimChars({ text: id.toLowerCase().replace(/[^a-z0-9]+/g, '-'), chars: '-' });
     const preferred = `${prefix}-${slug === '' ? index + 1 : slug}`;
     let handle = preferred;
     let suffix = 2;
@@ -65,3 +58,9 @@ export function buildAgentListHandles({ prefix, ids }: { prefix: string; ids: re
   });
 }
 
+/** Index the canonical handles by id for tables whose cell callback has no row index. */
+export function buildAgentListHandleMap({ prefix, ids }: { prefix: string; ids: readonly string[] }, _optional: Record<string, never> = {}): Map<string, string> {
+  const handles = buildAgentListHandles({ prefix, ids });
+  // The generator returns one handle per input id in the same order, including collision fallbacks.
+  return new Map(ids.map((id, index) => [id, handles[index]!]));
+}

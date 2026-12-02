@@ -1,15 +1,12 @@
+import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type { McpBridgeProbeResult } from './mcp-bridge-probe.js';
 import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
 import { randomBytes } from 'node:crypto';
 import { supportsMessageRelay } from './message-relay.js';
-import type { McpDeliveryBuildInput } from './mcp-delivery-types.js';
 import type { AcpMcpServerInput } from '../ports/agent-runtime-sessions.js';
 import type { AgentRuntimeStrategies } from '../ports/agent-runtime.js';
 import type { McpBridgeMechanism, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import {
-  isRecord,
-  errorMessage,
-} from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { JINI_MCP_SERVER_KEY, type McpJsonServerEntry } from './mcp-json-file.js';
 import type {
    McpJsonInjectionOptions,
@@ -66,7 +63,7 @@ export function bridgeUnavailableMessage({ status }: { status: string }, { probe
  * entirely. Omitting produces byte-identical output to before this parameter existed.
  * @complexity O(t) output space/time for t launch environment and registered ID bytes.
  */
-export function buildMcpJsonServerEntry({ runId, options }: { readonly runId: string; readonly options: Pick<McpJsonInjectionOptions, 'command' | 'args' | 'daemonUrl' | 'env' | 'diagnosticToolIds' | 'startupToolIds'> }, { credential, messageRelayNonce }: { readonly credential?: string; readonly messageRelayNonce?: string } = {}
+export function buildMcpJsonServerEntry({ runId, options }: { readonly runId: string; readonly options: Pick<McpJsonInjectionOptions, 'command' | 'args' | 'daemonUrl' | 'env' | 'diagnosticToolIds' | 'startupToolIds' | 'componentCatalog'> }, { credential, messageRelayNonce }: { readonly credential?: string; readonly messageRelayNonce?: string } = {}
 ): McpJsonServerEntry {
   const hostEnv = Object.entries(options.env ?? {}).filter(([key]) => !key.startsWith('JINI_'));
   return {
@@ -76,6 +73,7 @@ export function buildMcpJsonServerEntry({ runId, options }: { readonly runId: st
       ...Object.fromEntries(hostEnv),
       JINI_RUN_ID: runId,
       JINI_DAEMON_URL: options.daemonUrl,
+      ...(options.componentCatalog === undefined ? {} : { JINI_COMPONENT_CATALOG: options.componentCatalog ? '1' : '0' }),
       ...(options.diagnosticToolIds ? { JINI_DIAGNOSTIC_TOOL_IDS: JSON.stringify(options.diagnosticToolIds()) } : {}),
       ...(options.startupToolIds ? { JINI_STARTUP_TOOL_IDS: JSON.stringify(options.startupToolIds({ runId })) } : {}),
       ...(credential !== undefined ? { JINI_DAEMON_TOKEN: credential } : {}),
@@ -123,6 +121,8 @@ export function buildAcpMcpBridgeServers({ entry }: { readonly entry: McpJsonSer
  * config ... following the same structure as `OPENCODE_CONFIG_CONTENT`"), and differ only in which
  * env var carries it. Adding a third such CLI is a row here, not a new serializer.
  */
+interface McpDeliveryBuildInput { cwd: string; runId: string; serverEntry: McpJsonServerEntry }
+
 type McpDeliveryBuilder = (input: McpDeliveryBuildInput, slots: { mcpDelivery?: AgentRuntimeStrategies['mcpDelivery']; mcpConfigFile?: AgentRuntimeStrategies['mcpConfigFile']; mcpHome?: AgentRuntimeStrategies['mcpHome'] }) => McpBridgeDelivery;
 
 /** The variable's name belongs to the runtime's binding, so a missing one fails the run before spawn rather than guessing. */
@@ -157,7 +157,7 @@ const MCP_DELIVERY_BUILDERS: Record<McpBridgeMechanism, McpDeliveryBuilder> = {
  * without any of their own files being touched.
  *
  * @param input.cwd - The run's working directory; only `'config-file'` uses it, to place this
- * run's own config file (see {@link mcpJsonPathForRun}) — never `cwd/.mcp.json` itself.
+ * run's own config file (see {@link buildClaudeMcpDelivery}) — never `cwd/.mcp.json` itself.
  * @param input.runId - Scopes the bridge child to this run.
  * @param input.mechanism - The runtime's bound delivery mechanism, or `undefined` for a def with no native MCP transport.
  * @param input.options - The host's bridge options, or `undefined` when the host never configured injection.
@@ -252,7 +252,7 @@ export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: 
     // failure is fatal for the same reason: the agent would start without its tools.
     await deps.cleanupStagedFiles();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not resolve the MCP bridge credential or permissions for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not resolve the MCP bridge credential or permissions for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -274,7 +274,7 @@ export async function writeMcpJsonIfNeeded({ input, deps }: { readonly input: { 
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not write .mcp.json for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not write .mcp.json for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }

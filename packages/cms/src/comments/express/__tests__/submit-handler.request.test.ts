@@ -4,7 +4,7 @@ import type { Request, Response } from "express";
 import { afterEach, test, vi } from "vitest";
 import type { CommentIngressResult } from "../../ports.js";
 import type { CommentRecord, CommentSubmission } from "../../types.js";
-import { createCommentSubmitHandler, type CommentSubmitRequired } from "../index.js";
+import { createCommentSubmitHandler, type CommentSubmitRequired } from "../submit-handler.js";
 
 const SALT = "host-owned-salt";
 const CLIENT_IP = "203.0.113.1";

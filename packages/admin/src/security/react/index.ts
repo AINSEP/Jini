@@ -55,18 +55,15 @@ type ModuleUi<Page, Tab> = AdminModuleUi<Page, Tab, ComponentType<{ admin: Admin
 function rootKeyParams({ rootKeyScopeNotice, rootKeyTab = {} }: Pick<SecurityModuleOptions, 'rootKeyScopeNotice' | 'rootKeyTab'>, _optional: Record<string, never> = {}) {
   return { ...(rootKeyScopeNotice ? { scopeNotice: rootKeyScopeNotice } : {}), ...rootKeyTab };
 }
-function withRootKeyParams({ params }: { params: Readonly<Record<string, unknown>> }, _optional: Record<string, never> = {}) {
+function withTabParams({ rootKey, accessTokens }: { rootKey: Readonly<Record<string, unknown>>; accessTokens: Readonly<Record<string, unknown>> }, _optional: Record<string, never> = {}) {
   const { pages } = securityModule, { tabs } = pages.secrets;
-  return { ...securityModule, pages: { ...pages, secrets: { ...pages.secrets, tabs: { ...tabs, 'root-key': { ...tabs['root-key'], params } } } } };
+  return { ...securityModule, pages: { ...pages, secrets: { ...pages.secrets, tabs: { ...tabs,
+    'root-key': { ...tabs['root-key'], params: rootKey }, 'access-tokens': { ...tabs['access-tokens'], params: accessTokens },
+  } } } };
 }
 /** One stable value per module, so the credential controllers are not rebuilt on every Provider render. */
 function credentialsHostOf({ options: o }: { options: Pick<SecurityModuleOptions, 'otherStores' | 'refreshSignal' | 'onCredentialsChanged' | 'describeCredentialError' | 'credentialDraftError'> }, _optional: Record<string, never> = {}): SecurityCredentialsHost {
   return { ...(o.otherStores ? { otherStores: o.otherStores } : {}), ...(o.refreshSignal ? { refreshSignal: o.refreshSignal } : {}), ...(o.onCredentialsChanged ? { onCredentialsChanged: o.onCredentialsChanged } : {}), ...(o.describeCredentialError ? { describeError: o.describeCredentialError } : {}), ...(o.credentialDraftError ? { draftError: o.credentialDraftError } : {}) };
-}
-/** Merges the Access Tokens tab options into that tab's params (K3: the host's plugins page stays a host value). */
-function withAccessTokensParams<M extends ReturnType<typeof withRootKeyParams>>({ module, params }: { module: M; params: Readonly<Record<string, unknown>> }, _optional: Record<string, never> = {}): M {
-  const { pages } = module, { tabs } = pages.secrets;
-  return { ...module, pages: { ...pages, secrets: { ...pages.secrets, tabs: { ...tabs, 'access-tokens': { ...tabs['access-tokens'], params } } } } };
 }
 /** One security module per admin scope. Tabs load on demand; host icons reach the page through its
  * lazy wrapper, and the host translator through a context so a locale change never remounts a tab.
@@ -82,7 +79,7 @@ export function security<Page, Tab>(
   { t = englishSecurity, rootKeyScopeNotice, rootKeyTab, tabIcons, describeError, describeRefusal, accessTokensTab, ...credentials }: SecurityModuleOptions = {},
 ) {
   // Scope membership uses object identity, so bind and return this same per-admin module.
-  const module = withAccessTokensParams({ module: withRootKeyParams({ params: rootKeyParams({ ...(rootKeyScopeNotice ? { rootKeyScopeNotice } : {}), ...(rootKeyTab ? { rootKeyTab } : {}) }) }), params: { ...accessTokensTab } });
+  const module = withTabParams({ rootKey: rootKeyParams({ ...(rootKeyScopeNotice ? { rootKeyScopeNotice } : {}), ...(rootKeyTab ? { rootKeyTab } : {}) }), accessTokens: { ...accessTokensTab } });
   const react = ui.bindReact({ module, views: { secrets: {
     page: () => loadSecurityPage({ tabIcons }),
     tabs: { 'access-tokens': () => loadAccessTokensTab({ ChipField }), 'root-key': () => loadRootKeyTab({}) },

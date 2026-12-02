@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
-import { renderWithChatSurfaces } from '../../__tests__/fake-chat-surfaces.js';
+import { StrictMode } from 'react';
+import { fakeChatSurfaces, renderWithChatSurfaces } from '../../__tests__/fake-chat-surfaces.js';
 import { hostChatSurfaces } from '../../__tests__/host-chat-surfaces.js';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -32,6 +33,35 @@ describe('A2uiSurfaceCard', () => {
     renderWithChatSurfaces(<A2uiSurfaceCard name="a2ui" clock={testClock} events={events} runStreaming runSucceeded={false} runId="run-1" />);
     expect(screen.getByText('Hello from A2UI')).toBeInTheDocument();
     expect(document.querySelector('.a2ui-column')).not.toBeNull();
+  });
+
+  it('uses the host catalog with the supplied registry on mount and rebuilds on remount in Strict Mode', () => {
+    const host = fakeChatSurfaces();
+    const catalogFromRegistry = vi.fn(host.a2ui.catalogFromRegistry);
+    const surfaces = { ...host, a2ui: { catalogFromRegistry } };
+    const first = host.interactiveUi.defaultRegistry;
+    const second = { ...first };
+    const events = [createSurfaceMessage('s1', [{ id: 'root', component: 'Text', text: 'Strict catalog' }])];
+    const initial = <StrictMode>
+      <A2uiSurfaceCard key="first" name="a2ui" clock={testClock} events={events}
+        runStreaming runSucceeded={false} runId="run-1" registry={first} />
+    </StrictMode>;
+    const view = renderWithChatSurfaces(initial, { surfaces });
+    expect(screen.getByText('Strict catalog')).toBeInTheDocument();
+    expect(catalogFromRegistry.mock.calls[0]?.[0].registry).toBe(first);
+    const mountCalls = catalogFromRegistry.mock.calls.length;
+
+    view.rerender(<StrictMode>
+      <A2uiSurfaceCard key="first" name="a2ui" clock={testClock} events={events}
+        runStreaming runSucceeded={false} runId="run-1" registry={second} />
+    </StrictMode>);
+    expect(catalogFromRegistry).toHaveBeenCalledTimes(mountCalls);
+    view.rerender(<StrictMode>
+      <A2uiSurfaceCard key="second" name="a2ui" clock={testClock} events={events}
+        runStreaming runSucceeded={false} runId="run-1" registry={second} />
+    </StrictMode>);
+    expect(screen.getByText('Strict catalog')).toBeInTheDocument();
+    expect(catalogFromRegistry.mock.calls.at(-1)?.[0].registry).toBe(second);
   });
 
   it('applies a later updateComponents event on top of the createSurface tree', () => {

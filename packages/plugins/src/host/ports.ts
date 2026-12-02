@@ -1,6 +1,6 @@
 import type { PluginManifestReadOptions } from "./plugin-format.js";
 /** Host contracts only. No product SDK, content-type implementation or executable importer lives here. */
-import type { PluginManifest, PluginValidationError } from './manifest-types.js';
+import type { PluginManifest, PluginValidationError } from '@jini-ai/core/contracts/site/host-node';
 import type { PluginDiscoveryRecord } from './discovery-types.js';
 import type { ClaimMode } from './claim-conflicts.js';
 import type { DefinedPlugin, HookPoints, PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
@@ -60,18 +60,7 @@ export type VerifyDigestPort = (required: { absoluteFilePath: string }, optional
  * contribution-loader}.ts. Both packages are L4; the host supplies the existing implementations.
  * These are declarations only: no parallel trust, activation or contribution-loader owner. */
 export interface TrustedPluginPackage { readonly pluginId: string; readonly packageRoot: string }
-export interface TrustedPluginPackagesQuery {
-  readonly workspaceId: string; readonly filename: string; readonly contribution: string; readonly requireActive: boolean;
-  readonly orderByPluginId?: boolean | undefined;
-  readonly onInactive?: ((required: { readonly plugin: TrustedPluginPackage }) => Promise<void>) | undefined;
-}
-export type TrustedPluginVerdict = { readonly trusted: TrustedPluginPackage } | { readonly refusal: string };
 export type PluginModuleImportPort = (input: { readonly plugin: TrustedPluginPackage; readonly modulePath: string }) => Promise<{ readonly exported: unknown } | string>;
-export interface PluginContributionPorts {
-  readonly findPackages: (input: TrustedPluginPackagesQuery) => Promise<readonly TrustedPluginVerdict[]>;
-  readonly readFile: (input: { readonly plugin: TrustedPluginPackage; readonly filename: string }) => Promise<string>;
-  readonly importModule: PluginModuleImportPort;
-}
 export type { RemoveEntity } from "@jini-ai/core/contracts/site/plugins-host";
 
 /** Review-owned pins supplied by a compiled-in composition source. Never construct these from an

@@ -9,9 +9,6 @@ describe('schedule-picker index barrel', () => {
     const runtimeExports = [
       'DEFAULT_SCHEDULE_KINDS',
       'DEFAULT_WEEKDAYS',
-      'DEFAULT_SCHEDULE_TIME',
-      'DEFAULT_SCHEDULE_WEEKDAY',
-      'DEFAULT_SCHEDULE_MINUTE',
       'clampMinute',
       'formatTime12h',
       'decomposeSchedule',

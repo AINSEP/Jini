@@ -1,22 +1,7 @@
-import type { AuthServiceDeps } from '../auth-service.js';
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 
-export type MfaScope = { workspaceId: string; principalId: string };
-export type MfaFactor = MfaScope & { sealedSecret: string; lastStep: number };
-export type MfaPending = MfaScope & {
-  purpose: 'login' | 'enroll' | 'passkey-enroll' | 'passkey-login'; tokenHash: string; expiresAt: number; attempts: number;
-  sealedSecret?: string;
-};
-/** All methods join auth.repos.transactions; at most one pending row per scope/purpose.
- * Mutations and guard reads must serialize with all other identity writers.
- */
-export interface MfaStore {
-  factor(scope: MfaScope): Promise<MfaFactor | null>;
-  saveFactor(factor: MfaFactor): Promise<void>;
-  pending(input: { workspaceId: string; tokenHash: string }): Promise<MfaPending | null>;
-  savePending(pending: MfaPending): Promise<void>;
-  clearPending(scope: MfaScope): Promise<void>;
-  clear(scope: MfaScope): Promise<void>;
-}
+import type { MfaScope, MfaStore } from "@jini-ai/core/contracts/site/user-management-server";
+export type { MfaScope, MfaFactor, MfaPending, MfaStore } from "@jini-ai/core/contracts/site/user-management-server";
 /** A library adapter implements protocol crypto; accepted step enables replay prevention. */
 export interface TotpPort {
   generate(): string;

@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithUmKit } from "../../__tests__/fake-um-kit.js";
-import type { AdminIdentityUser } from "../../models.js";
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { UsersDialogs } from "../UsersDialogs.js";
 import type { useChangeUsername } from "../hooks/use-change-username.hooks.js";
 import type { useResetPasswordFields } from "../hooks/use-reset-password-fields.hooks.js";

@@ -12,7 +12,7 @@ export * from "./html-render.js";
 export * from "./submission-attempts.js";
 export * from "./submission-email-validation.js";
 export * from "./delete-submission.js";
-export * from "./duplicate-slug.js";
+export { deriveAvailableFormSlug, slugifyFormName } from "./duplicate-slug.js";
 export * from "./repo.memory.js";
 export * from "./field-registry.js";
 
@@ -24,7 +24,7 @@ export * from "./submission-json.js";
 export * from './attachment-cleanup.js';
 export * from './request-admission.js';
 
-export * from "./provider.js";
+export * from "../core/form-collection.js";
 
 export * from "./submission-evidence.js";
 

@@ -1,10 +1,10 @@
+import { providerToolLoopExitReason } from '../tool-loop-verdict.js';
+import { emitGuardedTextDelta } from '../../role-marker-guard.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildOllamaAssistantToolCalls,
   executeOllamaToolCalls,
-  handleOllamaTextContent,
   handleOllamaToolCallsField,
-  ollamaLoopExitReason,
   parseNdjsonLine,
   parseNdjsonLines,
   parseOllamaToolCallArguments,
@@ -691,11 +691,11 @@ describe('unit: resolveOllamaToolCall', () => {
   });
 });
 
-describe('unit: handleOllamaTextContent', () => {
+describe('unit: emitGuardedTextDelta', () => {
   it('appends safe text to fullText and emits a text_delta event', () => {
     const state = freshOllamaState();
     const events: OllamaTurnEvent[] = [];
-    const result = handleOllamaTextContent({ state: state, content: 'hello', onEvent: (e) => events.push(e) });
+    const result = emitGuardedTextDelta({ state: state, text: 'hello', onEvent: (e) => events.push(e) });
     expect(result).toBe('continue');
     expect(state.fullText).toBe('hello');
     expect(events).toEqual([{ type: 'text_delta', delta: 'hello' }]);
@@ -704,7 +704,7 @@ describe('unit: handleOllamaTextContent', () => {
   it('returns "break" and emits a warning once a fabricated role marker contaminates the text', () => {
     const state = freshOllamaState();
     const events: OllamaTurnEvent[] = [];
-    const result = handleOllamaTextContent({ state: state, content: 'safe text\n## user\nmalicious continuation', onEvent: (e) => events.push(e) });
+    const result = emitGuardedTextDelta({ state: state, text: 'safe text\n## user\nmalicious continuation', onEvent: (e) => events.push(e) });
     expect(result).toBe('break');
     expect(events.some((e) => e.type === 'fabricated_role_marker')).toBe(true);
   });
@@ -778,23 +778,23 @@ describe('unit: processOllamaLine', () => {
   });
 });
 
-describe('unit: ollamaLoopExitReason', () => {
+describe('unit: providerToolLoopExitReason (ollama continuation)', () => {
   it('returns "stop" when finishReason is not "tool_calls"', () => {
-    expect(ollamaLoopExitReason({ outcome: { finishReason: 'stop', toolCalls: [], text: '' }, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(providerToolLoopExitReason({ requestsTools: ({ finishReason: 'stop', toolCalls: [], text: '' }).finishReason === 'tool_calls', toolCallCount: ({ finishReason: 'stop', toolCalls: [], text: '' }).toolCalls.length, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "stop" when finishReason is "tool_calls" but toolCalls is empty', () => {
-    expect(ollamaLoopExitReason({ outcome: { finishReason: 'tool_calls', toolCalls: [], text: '' }, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(providerToolLoopExitReason({ requestsTools: ({ finishReason: 'tool_calls', toolCalls: [], text: '' }).finishReason === 'tool_calls', toolCallCount: ({ finishReason: 'tool_calls', toolCalls: [], text: '' }).toolCalls.length, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "max_tool_turns" once toolTurns reaches the ceiling', () => {
     const outcome = { finishReason: 'tool_calls', toolCalls: [{ id: '1', name: 'f', input: {} }], text: '' };
-    expect(ollamaLoopExitReason({ outcome: outcome, toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
+    expect(providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
   });
 
   it('returns null (continue the loop) when there are pending tool calls under the ceiling', () => {
     const outcome = { finishReason: 'tool_calls', toolCalls: [{ id: '1', name: 'f', input: {} }], text: '' };
-    expect(ollamaLoopExitReason({ outcome: outcome, toolTurns: 2, maxToolTurns: 8 })).toBeNull();
+    expect(providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: 2, maxToolTurns: 8 })).toBeNull();
   });
 });
 

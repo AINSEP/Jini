@@ -1,5 +1,5 @@
 import type { UUID } from "@jini-ai/core/primitives";
-import { type PostRepoPort, type PostRecord, type PostRevisionOp, type PostRevisionAppendResult, SYSTEM_ACTOR_ID, SYSTEM_MUTATION_ACTOR, PostVersionConflictError, PostNotFoundError } from "./post.js";
+import { type PostRepoPort, type PostRecord, type PostRevisionOp, type PostRevisionAppendResult, SYSTEM_ACTOR_ID, PostVersionConflictError, PostNotFoundError } from "./post.js";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 import type { PostStatus } from "../core/index.js";
 import { isLiveAt } from "@jini-ai/core/scheduled-publish";
@@ -225,7 +225,7 @@ export async function enqueueContentWrite(
  * still governs authorization, so a vouched actor naming somebody else is refused. Without a vouched
  * actor the event records none: neither a missing `actorId` (the ledger's {@link SYSTEM_ACTOR_ID}
  * fallback) nor a principal id says which channel wrote, and provenance that is not known stays
- * unknown rather than guessed. An autonomous job passes {@link SYSTEM_MUTATION_ACTOR} explicitly.
+ * unknown rather than guessed. An autonomous job explicitly supplies a system actor.
  * @throws {ConflictingMutationActorError} When `actor.id` is not the write's principal.
  * @complexity O(1).
  */

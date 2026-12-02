@@ -13,7 +13,7 @@ import { resolveWorkspaceOrigin, toAbsoluteUrl } from "./support/legacy-api.fixt
  * fix) — the join logic `seo.ts`'s `resolveCanonical`/`resolveShareImages` and
  * `routes/site/pages.ts`'s `buildExtraHead` both delegate to. Reproduced defect (both production and
  * local, via `curl`, before this fix existed): every page's `canonical`/`og:url` was a bare relative
- * path, and `og:image` (via `resolveSeoImageRef`'s `/m/...` contract) the same — a hard failure for
+ * path, and `og:image` (via `resolveSeoImageDetails`'s `/m/...` contract) the same — a hard failure for
  * Open Graph, which requires `og:url`/`og:image` to be absolute.
  */
 

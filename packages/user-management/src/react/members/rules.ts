@@ -1,5 +1,4 @@
-import type { AdminMember } from "../models.js";
-
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 import { describeIdentityError } from "../errors.js";
 import type { RowMenuItem } from "../kit.js";
 
@@ -10,7 +9,7 @@ import { type Translate } from '@jini-ai/core/text';
  * testable.
  *
  * Moved here from `Members.tsx`: `RowActionState`/`emptyRowState` (already module-scope free
- * functions in the original, just not exported or testable), the screen's `describeApiError`
+ * functions in the original, just not exported or testable), the screen's `describeMembersError`
  * override (a `FORBIDDEN`-code branch), and the row-menu item builder (a branch on
  * `member.status !== "disabled"`).
  */
@@ -36,7 +35,6 @@ export function describeMembersError({ error, fallback, translate }: { error: un
   _optional: Record<string, never> = {}): string {
   return describeIdentityError({ error, fallback, translate }, { messages: { FORBIDDEN: "You do not have permission to do that." } });
 }
-export { describeMembersError as describeApiError };
 
 /** The callbacks a row menu needs. Passed in rather than imported, so this module stays free of
  *  state (same convention as `posts/rules.ts`'s `PostRowMenuHandlers`). */

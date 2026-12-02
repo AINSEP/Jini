@@ -1,7 +1,11 @@
 import { fakeRuntimePorts } from '../../ports/__tests__/fakes/runtime.js';
+import { ChildProcess } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'smol-toml';
-import { AGENT_DEFS, buildAcpSessionNewParams, runtimeSupportsExternalTools } from '@jini-ai/agent-runtime';
+import { z } from 'zod';
+import { AGENT_DEFS, attachAcpSession, runtimeSupportsExternalTools } from '@jini-ai/agent-runtime';
+import type { AcpMcpServerInput } from '../../ports/agent-runtime-sessions.js';
 import { type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { createApprovalHandler, createToolRegistry, type AccessApprovalDescription } from '@jini-ai/core';
 import { createDelegatedToolBridge } from '../../delegated-tool-bridge.js';
@@ -24,6 +28,43 @@ const personId = 'access-owner';
 const toolId = 'fixture_access_change';
 const refuse = async ({ message }: { message: string }): Promise<never> => { throw new Error(message); };
 
+const acpRequest = z.object({ id: z.number(), method: z.string() });
+const acpBridgeRequest = acpRequest.extend({ params: z.object({ mcpServers: z.array(z.object({
+  command: z.string(), args: z.array(z.string()),
+  env: z.union([z.array(z.object({ name: z.string(), value: z.string() })), z.record(z.string(), z.string())]),
+})) }) });
+
+/** Observe the public ACP transport's actual session/new request, including its env wire format. */
+function stagedAcpEnv({ def, mcpServers, command, args }: {
+  def: RuntimeAgentDef; mcpServers: AcpMcpServerInput[]; command: string; args: string[];
+}): Record<string, string> {
+  const child = new ChildProcess();
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  child.stdin = stdin;
+  child.stdout = stdout;
+  child.stderr = new PassThrough();
+  const session = attachAcpSession({ child, prompt: 'fixture', send: () => {} }, {
+    cwd: '/fixture', mcpServers, stageTimeoutMs: 0,
+    ...(def.acpMcpEnvFormat ? { envFormat: def.acpMcpEnvFormat } : {}),
+  });
+  try {
+    const initialize = acpRequest.parse(JSON.parse(String(stdin.read())));
+    expect(initialize.method).toBe('initialize');
+    stdout.emit('data', `${JSON.stringify({ jsonrpc: '2.0', id: initialize.id, result: {} })}\n`);
+    const request = acpBridgeRequest.parse(JSON.parse(String(stdin.read())));
+    expect(request.method).toBe('session/new');
+    expect(request.params.mcpServers).toHaveLength(1);
+    const server = request.params.mcpServers[0]!;
+    expect(server.command).toBe(command);
+    expect(server.args).toEqual(args);
+    expect(Array.isArray(server.env)).toBe(def.acpMcpEnvFormat !== 'map');
+    return Array.isArray(server.env)
+      ? Object.fromEntries(server.env.map(({ name, value }) => [name, value]))
+      : server.env;
+  } finally { session.abort(); }
+}
+
 async function stage(def: RuntimeAgentDef, runId: string, credential: string) {
   const written = new Map<string, string>();
   const options = { command: 'fixture-mcp-bridge', args: ['serve'], daemonUrl: 'http://fixture.invalid',
@@ -45,16 +86,7 @@ async function stage(def: RuntimeAgentDef, runId: string, credential: string) {
     return undefined;
   }
   if (delivery.kind === 'acp-merge') {
-    const params = buildAcpSessionNewParams({ cwd: '/fixture' }, {
-      mcpServers: [...delivery.mcpServers], ...(def.acpMcpEnvFormat ? { envFormat: def.acpMcpEnvFormat } : {}),
-    });
-    expect(params.mcpServers).toHaveLength(1);
-    const server = params.mcpServers[0]!;
-    expect(server.command).toBe(options.command);
-    expect(server.args).toEqual(options.args);
-    return Array.isArray(server.env)
-      ? Object.fromEntries(server.env.map(({ name, value }) => [name, value]))
-      : server.env;
+    return stagedAcpEnv({ def, mcpServers: [...delivery.mcpServers], command: options.command, args: options.args });
   }
   expect(delivery.serverEntry.command).toBe(options.command);
   expect(delivery.serverEntry.args).toEqual(options.args);

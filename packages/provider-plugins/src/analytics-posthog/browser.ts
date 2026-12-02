@@ -4,8 +4,6 @@ import { forwardCollectorEvent, POSTHOG_BROWSER_VERSION, SDK_FILE, validatePostH
 import { postHogBrowserAttributes } from './consent-adapter.js';
 
 // Planned retirement (P4): this bridge goes with the old consent engine; consent.ts keeps the shared pieces.
-/** Pinned browser distribution; no SDK is fetched until the existing consent owner has a choice. */
-export { POSTHOG_BROWSER_VERSION, validatePostHogBrowserConfig };
 const BROWSER_PATH = '/_jini/browser-analytics/posthog';
 
 /** Browser settings contain only the project's publishable ingestion token, never personal API keys.

@@ -1,3 +1,4 @@
+import { MAX_MENU_HTML_LENGTH } from "./menu-html.js";
 import type { AgentToolDefinition } from "@jini-ai/core";
 /**
  * @file The Navigation (Menus) agent-tool catalog — this domain's instance of the
@@ -9,20 +10,6 @@ import type { AgentToolDefinition } from "@jini-ai/core";
  * permission each carries. Every entry maps 1:1 onto a real exported function of
  * `navigation/menu-service.ts` (plus two pure reads over `MenuRepoPort`) — this catalog never names
  * an operation the domain cannot perform.
- *
- * Precedent already in this library: `navigation/contracts.ts` declares `NAVIGATION_AI_TOOLS` — a
- * design-note list of an intended future AI tool surface (`navigation.search`/`.get`/`.where_used`/
- * `.update`/`.assign`) for a DIFFERENT, not-yet-built delivery mechanism (a "change-set review
- * layer" HITL gateway; the list itself is unused anywhere in this build today). Two of its five
- * names do not correspond to any real, callable capability in this build: `navigation.search` has
- * no implementation beyond `MenuRepoPort.list` (folded into `menus_list_menus` below — there is no
- * separate text-search capability, matching how `identity_user_list`/`identity_role_list` are
- * likewise this library's "search" for their own domains), and `navigation.where_used` has no
- * implementation anywhere (`NavWhereUsedResult` is declared in `contracts.ts` but no function in
- * `navigation/` computes it — `entry_refs`-backed where-used, unlike `widgets`/`media`, was never
- * built for menus). Wrapping either literally would invent backend capability this catalog's own
- * discipline forbids; `menus_list_menus` + `menus_get_menu` are this build's honest equivalents of
- * "search"/"get".
  *
  * Deliberate absence (the point of a catalog, not an oversight):
  * - There is NO `menus_delete_menu` (nor a separate trash-only tool). `deleteMenu` is ONE function
@@ -90,7 +77,7 @@ const MENU_MODE_SCHEMA = {
 
 const MENU_HTML_SCHEMA = {
   type: "string",
-  maxLength: 200000,
+  maxLength: MAX_MENU_HTML_LENGTH,
   description: "The menu's own HTML for 'html' mode — any markup and classes, e.g. '<ul class=\"nav\"><li><a href=\"/\">Home</a></li></ul>'. " +
     "Rendered inside the theme element that holds the menu's marker. Needs raw-HTML permission (admins/owners). Omit to leave unchanged.",
 } as const;

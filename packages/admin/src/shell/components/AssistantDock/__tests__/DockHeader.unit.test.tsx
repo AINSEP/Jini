@@ -59,19 +59,6 @@ async function openSettingsMenu() {
 }
 
 describe("DockHeader", () => {
-  it("keeps host creation actions alongside cleanup controls in the composed header", () => {
-    const Header = vi.fn((_props: DockHeaderProps) => null);
-    const chatCleanup: DockChatCleanup = { listHooks: {}, open: false, selectedIds: [], select: vi.fn(),
-      togglePin: vi.fn(), visibleConversations: ({ conversations }) => conversations };
-    const creationActions = { desktop: { onCreate: vi.fn() }, site: { onCreate: vi.fn(), disabled: true } };
-    render(<DockCleanupHeader {...headerProps()} DockHeader={Header} chatCleanup={chatCleanup}
-      creationActions={creationActions} ChatCleanupSelectionActions={() => null} />);
-    const forwarded = Header.mock.calls[0]![0];
-    expect(forwarded).not.toHaveProperty("creationActions");
-    expect(forwarded.conversationTools!.listProps.creationActions).toBe(creationActions);
-    expect(forwarded.conversationTools!.listProps.onTogglePin).toBe(chatCleanup.togglePin);
-  });
-
   it("feeds the host's chat cleanup to the switcher, with its selection actions in the list, never in the header row", () => {
     const props = headerProps();
     const Header = vi.fn((_props: DockHeaderProps) => null);
@@ -122,7 +109,7 @@ describe("DockHeader", () => {
 
   it("reports a failed runtime preference save in the gear menu", async () => {
     const runtime = { preferences: { ...DEFAULT_ASSISTANT_RUNTIME_PREFERENCES }, update: vi.fn(),
-      visible: { preferSubagents: true, useClaudeInChrome: false, replyLength: true }, saveFailed: true };
+      visible: { preferSubagents: true, useClaudeInChrome: false }, saveFailed: true };
     render(<DockHeader {...headerProps({ runtime })} />);
     expect(within(await openSettingsMenu()).getByRole("status")).toHaveTextContent(SAVE_FAILED);
   });
@@ -140,13 +127,14 @@ describe("DockHeader conversation tools", () => {
     const props = headerProps();
     props.chats.conversations = [{ id: "desktop", title: "General", titleSource: "manual", messageCount: 0,
       createdAt: 1, updatedAt: 1, kind: "desktop" }];
-    const creationActions = { desktop: { onCreate: vi.fn() }, site: { onCreate: vi.fn(), disabled: true } };
-    const conversationTools: DockConversationTools = { listProps: { creationActions }, visibleConversations: ({ conversations }) => conversations };
+    const creationActions = { desktop: { onCreate: vi.fn(), label: "New desktop chat" }, site: { onCreate: vi.fn(), disabled: true, label: "New site chat" } };
+    const conversationTools: DockConversationTools = { listProps: { creationActions, createDisabled: true }, visibleConversations: ({ conversations }) => conversations };
     rtlRender(<DockHeader {...props} conversationTools={conversationTools} />, {
       wrapper: ({ children }) => <AdminKitProvider kit={listKit}>{children}</AdminKitProvider>,
     });
     const forwarded = seen.at(-1)!;
     expect(forwarded.creationActions).toBe(creationActions);
+    expect(forwarded.createDisabled).toBe(true);
     expect(forwarded.conversations).toEqual(props.chats.conversations);
     expect(forwarded.conversations[0]!.kind).toBe("desktop");
     await forwarded.creationActions!.desktop.onCreate();

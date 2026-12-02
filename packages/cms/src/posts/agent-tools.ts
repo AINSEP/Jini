@@ -1,7 +1,6 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
-export const CONTENT_POST_DELETE_TOOL_ID = "content_post_delete";
+import type { AgentToolDefinition } from "@jini-ai/core";
 import { DEFAULT_POST_LIST_LIMIT, MAX_POST_LIST_LIMIT } from "./post-read.js";
-import { MAX_SLUG_LENGTH, SLUG_FORMAT_PATTERN } from "./slug.js";
+import { MAX_SLUG_LENGTH } from "./slug.js";
 import { MAX_TITLE_LENGTH } from "./post-write-fields.js";
 import { SLUG_OR_ROOT_PATTERN } from "./post-slugs.js";
 import { DEFAULT_POST_SEARCH_LIMIT, MAX_POST_SEARCH_LIMIT } from "./search.js";
@@ -136,27 +135,9 @@ import { POST_KIND_SCHEMA, PUBLISH_AT_SCHEMA, POST_LIST_FIELDS, TIPTAP_TEXT_BODY
  *
  * Architectural role:
  * `features/post` domain declaration. Imports only the constants `post.ts` already enforces
- * (`MAX_TITLE_LENGTH`/`MAX_SLUG_LENGTH`/`SLUG_FORMAT_PATTERN`), so the published JSON Schema cannot
+ * (`MAX_TITLE_LENGTH`/`MAX_SLUG_LENGTH`/`SLUG_OR_ROOT_PATTERN`), so the published JSON Schema cannot
  * drift from what the domain function actually validates.
  */
-
-/**
- * This domain's copy of the shared union (see `Jini packages/core/src/agent-tools.ts`'s own
- * `AgentToolSideEffect` for why `deletes-durable-state` is a distinct member and not a flavor of
- * `mutates-durable-state`).
- */
-export type AgentToolSideEffect =
-  | "none"
-  | "mutates-durable-state"
-  | "deletes-durable-state"
-  | "mints-token";
-
-/**
- * JSON Schema for this tool's `input`, published to the model via `ToolDescriptor.inputSchema`
- * (`Jini packages/core/src/registration-kit.ts`'s `buildDomainRegistrations`, which refuses to wire any
- * tool lacking one).
- */
-export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
 
 /**
  * The Posts + Pages domain's fixed agent-tool catalog: 3 reads (`content_post_search`/

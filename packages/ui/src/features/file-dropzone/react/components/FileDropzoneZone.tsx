@@ -3,7 +3,7 @@ import { useT } from '../../../i18n/index.js';
 import type { UseFileDropzoneResult } from '../hooks/useFileDropzone.js';
 import { useFileDropzoneZone } from './FileDropzoneZone.hooks.js';
 
-export interface FileDropzoneZoneProps {
+interface FileDropzoneZoneProps {
   dropzone: UseFileDropzoneResult;
   /** Text shown inside the zone (the prompt, or the staged names for the simple variant without remove chips). */
   zoneText: string;

@@ -5,9 +5,11 @@ import { humanConfirmedHandler, ToolInputError, ToolPermissionDeniedError, type 
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
 import { MERGE_TOOL_ID } from "../tool-handlers.js";
 import type { TaxonomyMergePrepared, TaxonomyPackageToolDeps } from "../tool-handlers.types.js";
-import { createTaxonomyAgentToolCatalog, taxonomyAgentToolCatalog } from "../agent-tools.js";
+import { createTaxonomyAgentToolCatalog } from "../agent-tools.js";
 import { buildTaxonomyToolRegistrations, taxonomyDerivedRisk } from "../tool-registrations.js";
 import { InMemoryContentLookup, InMemoryEntryTermRepo, InMemoryTaxonomyRepo, InMemoryTaxonomyRevisionRepo, InMemoryTermRepo } from "../repo.memory.js";
+
+const taxonomyAgentToolCatalog = createTaxonomyAgentToolCatalog({ termListToolId: "content_read.taxonomy" }).slice(0, -2);
 
 /**
  * @file The taxonomy agent-tool handlers against port fakes only: the host's gateway, human-confirm

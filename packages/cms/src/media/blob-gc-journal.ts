@@ -23,14 +23,13 @@ export interface RenditionJournalPlan {
   readonly unverifiedKeys: string[];
 }
 
-/** Groups rendition rows by key, dropping the original passthrough (it shares the original's key). */
-function digestsByDerivedKey(originalKey: string, renditions: readonly Pick<AssetRenditionRecord, "storageKey" | "sha256">[]) {
-  const byKey = new Map<string, Set<string | undefined>>();
+/** Keep one agreed digest per derived key; undefined is absorbing after missing/conflicting rows. */
+function digestsByDerivedKey({ originalKey, renditions }: { originalKey: string; renditions: readonly Pick<AssetRenditionRecord, "storageKey" | "sha256">[] }, _optional = {}) {
+  const byKey = new Map<string, string | undefined>();
   for (const row of renditions) {
     if (row.storageKey === originalKey) continue;
-    const digests = byKey.get(row.storageKey) ?? new Set<string | undefined>();
-    digests.add(row.sha256);
-    byKey.set(row.storageKey, digests);
+    const agrees = !byKey.has(row.storageKey) || byKey.get(row.storageKey) === row.sha256;
+    byKey.set(row.storageKey, agrees ? row.sha256 : undefined);
   }
   return byKey;
 }
@@ -47,9 +46,8 @@ export function planRenditionJournal(
   _optional: Record<string, never> = {},
 ): RenditionJournalPlan {
   const plan: RenditionJournalPlan = { renditions: [], unverifiedKeys: [] };
-  for (const [storageKey, digests] of digestsByDerivedKey(required.original.storageKey, required.renditions)) {
-    const [sha256] = [...digests];
-    if (digests.size !== 1 || sha256 === undefined || !SHA256_HEX.test(sha256)) {
+  for (const [storageKey, sha256] of digestsByDerivedKey({ originalKey: required.original.storageKey, renditions: required.renditions })) {
+    if (sha256 === undefined || !SHA256_HEX.test(sha256)) {
       plan.unverifiedKeys.push(storageKey);
       continue;
     }
@@ -59,14 +57,17 @@ export function planRenditionJournal(
   return plan;
 }
 
-export type JournalKeepReason =
+type JournalKeepReason =
   | "legacy-no-reason" | "unknown-reason" | "unknown-role" | "invalid-digest"
   | "key-digest-mismatch" | "upload-rollback" | "trash-ttl-disabled";
 
-export type JournalEntryVerdict = { readonly verdict: "candidate" } | { readonly verdict: "keep"; readonly why: JournalKeepReason };
+type JournalEntryVerdict = { readonly verdict: "candidate" } | { readonly verdict: "keep"; readonly why: JournalKeepReason };
 
 /** Provenance-shape checks shared by every reason; `null` means the entry's shape is exact. */
-function provenanceDefect(entry: Partial<BlobJournalIdentity> & { storageKey: string; sha256: string; workspaceId: string }, storageKeyFor: BlobStorageKeyFor): JournalKeepReason | null {
+function provenanceDefect(
+  { entry, storageKeyFor }: { entry: Partial<BlobJournalIdentity> & { storageKey: string; sha256: string; workspaceId: string }; storageKeyFor: BlobStorageKeyFor },
+  _optional: Record<string, never> = {},
+): JournalKeepReason | null {
   if (entry.reason === undefined) return "legacy-no-reason";
   if (!REASONS.has(entry.reason)) return "unknown-reason";
   if (entry.role === undefined || !ROLES.has(entry.role)) return "unknown-role";
@@ -88,7 +89,7 @@ export function classifyJournalEntry(
   required: { entry: Partial<BlobJournalIdentity> & { workspaceId: string; storageKey: string; sha256: string }; storageKeyFor: BlobStorageKeyFor },
   optional: { allowTrashTtl?: boolean } = {},
 ): JournalEntryVerdict {
-  const defect = provenanceDefect(required.entry, required.storageKeyFor);
+  const defect = provenanceDefect(required);
   if (defect !== null) return { verdict: "keep", why: defect };
   if (required.entry.reason === "upload-rollback") return { verdict: "keep", why: "upload-rollback" };
   if (required.entry.reason === "trash-ttl" && optional.allowTrashTtl !== true) return { verdict: "keep", why: "trash-ttl-disabled" };

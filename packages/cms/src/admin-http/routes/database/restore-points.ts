@@ -4,10 +4,10 @@ import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
 import { requireAuthorizer } from './require-authorizer.js';
 
 /** The restore-point cost classes the host's db-ops capability reports. */
-export type RestorePointCostClass = 'cheap' | 'expensive' | 'unavailable';
+type RestorePointCostClass = 'cheap' | 'expensive' | 'unavailable';
 
 /** One persisted restore point, as the Database/Recovery restore-points lists render it. */
-export interface RestorePointListRow {
+interface RestorePointListRow {
   id: string;
   trigger: string;
   costClass: string;
@@ -18,14 +18,14 @@ export interface RestorePointListRow {
 }
 
 /** The summary a create answers with (fresh or replayed). */
-export interface RestorePointCreatedSummary {
+interface RestorePointCreatedSummary {
   id: string;
   costClass: RestorePointCostClass;
   kind: string;
 }
 
 /** The row `restorePointsRepo.save` persists for a newly minted restore point. */
-export interface RestorePointSaveRow {
+interface RestorePointSaveRow {
   restorePointId: string;
   idempotencyKey: string;
   trigger: string;
@@ -38,7 +38,7 @@ export interface RestorePointSaveRow {
 }
 
 /** A thrown-error class the create route maps to a refusal by `instanceof`. */
-export type RestorePointErrorClass = abstract new (...args: never[]) => Error;
+type RestorePointErrorClass = abstract new (...args: never[]) => Error;
 
 /** The only deps the list route reads; `listRestorePoints` is the host's restore-points read. */
 export interface DatabaseRestorePointsListRouteDeps {
@@ -48,7 +48,7 @@ export interface DatabaseRestorePointsListRouteDeps {
 
 /** The only deps the create route reads. `createRestorePoint` owns the cost gate; the two error
  * classes are the ones it throws for "unavailable" (409) and "cost not acknowledged" (400). */
-export interface DatabaseRestorePointsCreateRouteDeps {
+interface DatabaseRestorePointsCreateRouteDeps {
   workspaceId: string;
   clock: { nowIso(): string };
   dbOps: {
@@ -70,7 +70,7 @@ export interface DatabaseRestorePointsCreateRouteDeps {
 }
 
 /** The create route's three writable POST body fields. */
-export interface RestorePointCreateInput {
+interface RestorePointCreateInput {
   trigger: string;
   costAck: boolean;
   idempotencyKey: string;
@@ -95,23 +95,6 @@ function parseRestorePointCreateBody({ rawBody }: { rawBody: unknown }, _optiona
     trigger: typeof body.trigger === 'string' ? body.trigger : 'manual',
     costAck: body.costAck === true,
     idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey : globalThis.crypto.randomUUID(),
-  };
-}
-
-/**
- * Resolves the two fields the `capture` closure fills in, into the shape `restorePointsRepo.save`
- * persists — `watermarkAtCapture` defaults to `null` (never captured), `artifactRef` stays
- * `undefined` the same way the inline version did (see the 2026-07-16 note this route carries).
- *
- * @complexity O(1).
- */
-function toCapturedRow({ captured }: { captured: { artifactRef: string; watermarkAtCapture: number } | undefined }, _optional = {}): {
-  watermarkAtCapture: number | null;
-  artifactRef: string | undefined;
-} {
-  return {
-    watermarkAtCapture: captured?.watermarkAtCapture ?? null,
-    artifactRef: captured?.artifactRef,
   };
 }
 
@@ -193,7 +176,9 @@ async function mintRestorePoint({ input, deps, principalId }: { input: RestorePo
     // 2026-07-16: was captured above but previously never persisted — the root cause of why
     // Recovery's restore ceremony could only write a "ledger-only" note (no way to know which
     // file to restore from). See `features/recovery/gated-hooks.ts`'s `buildRestoreHooks`.
-    ...toCapturedRow({ captured }),
+    // An injected mint operation may return without capture; preserve the legacy empty metadata.
+    watermarkAtCapture: captured?.watermarkAtCapture ?? null,
+    artifactRef: captured?.artifactRef,
   });
   return summary;
 }

@@ -1,6 +1,6 @@
 import { DataTable, type DataTableColumn } from "../../react/components/DataTable.js";
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle, buildAgentListHandleMap } from "@jini-ai/core/agent-handles";
 import { InfoTip } from "../../react/kit.js";
 
 import type { AdminTrashItemDto } from "@jini-ai/core/contracts/site/cms-trash";
@@ -8,7 +8,7 @@ import type { AdminTrashItemDto } from "@jini-ai/core/contracts/site/cms-trash";
 import type { AdminNavLabelTranslator } from "../../shell/lib/admin-nav-i18n.js";
 import type { Translate } from "@jini-ai/core/text";
 import { actorLabel, coverageLine, entityTypeLabel, itemSubtitle, retentionLine } from "./rules.js";
-import type { TrashController, TrashT } from "./hooks/use-trash.hooks.js";
+import type { TrashController } from "./hooks/use-trash.hooks.js";
 
 import { formatTimestamp, interpolate } from '@jini-ai/core/text';
 import { VIEWER_TIME_ZONE } from "../../shell/lib/viewer-time-zone.js";
@@ -25,13 +25,9 @@ import { VIEWER_TIME_ZONE } from "../../shell/lib/viewer-time-zone.js";
  * by the Users title's shared InfoTip pattern, keeping exceptions discoverable with less intro copy.
  */
 
-/** The Trash dictionary bound to one locale — what `@jini-ai/admin`'s Trash rules take as `translate`. */
-function trashTranslator({ t, locale }: { t: TrashT; locale: string }, _optional = {}): Translate {
-  return (key: string): string => t({ locale, key });
-}
-
 /** The select-all checkbox that lives in the table's first header cell. */
-function SelectAllHeader(props: { locale: string; t: TrashT; allSelected: boolean; disabled: boolean; onToggle: () => void }) {
+function SelectAllHeader(props: { translate: Translate; allSelected: boolean; disabled: boolean; onToggle: () => void }) {
+  const { translate } = props;
   return (
     <label className="jini-form-checkbox-field">
       <input
@@ -41,18 +37,17 @@ function SelectAllHeader(props: { locale: string; t: TrashT; allSelected: boolea
         onChange={props.onToggle}
         {...agentHandle({ handle: "trash-select-all" }, {
           role: "checkbox",
-          label: props.t({ locale: props.locale, key: "Select every item shown" }),
+          label: translate("Select every item shown"),
         })}
       />
-      <span className="jini-visually-hidden">{props.t({ locale: props.locale, key: "Select every item shown" })}</span>
+      <span className="jini-visually-hidden">{translate("Select every item shown")}</span>
     </label>
   );
 }
 
 /** Builds the table's column descriptors. A plain function, not a hook-scoped closure. */
 function trashColumns(props: {
-  locale: string;
-  t: TrashT;
+  translate: Translate;
   selected: ReadonlySet<string>;
   allSelected: boolean;
   anyRows: boolean;
@@ -61,19 +56,19 @@ function trashColumns(props: {
   handleForRow: (id: string) => string;
   actorUsernames: ReadonlyMap<string, string>;
 }): DataTableColumn<AdminTrashItemDto>[] {
+  const { translate } = props;
   return [
     {
       key: "select",
       header: (
         <SelectAllHeader
-          locale={props.locale}
-          t={props.t}
+          translate={translate}
           allSelected={props.allSelected}
           disabled={!props.anyRows}
           onToggle={props.onToggleAll}
         />
       ),
-      headerLabel: props.t({ locale: props.locale, key: "Select every item shown" }),
+      headerLabel: translate("Select every item shown"),
       cell: (item) => (
         <label className="jini-form-checkbox-field">
           <input
@@ -82,38 +77,41 @@ function trashColumns(props: {
             onChange={() => props.onToggle(item.id)}
             {...agentHandle({ handle: `${props.handleForRow(item.id)}-select` }, {
               role: "checkbox",
-              label: interpolate({ template: props.t({ locale: props.locale, key: 'Select "{title}"' }), vars: { title: item.title } }),
+              label: interpolate({ template: translate('Select "{title}"'), vars: { title: item.title } }),
             })}
           />
-          <span className="jini-visually-hidden">{interpolate({ template: props.t({ locale: props.locale, key: 'Select "{title}"' }), vars: { title: item.title } })}</span>
+          <span className="jini-visually-hidden">{interpolate({ template: translate('Select "{title}"'), vars: { title: item.title } })}</span>
         </label>
       ),
     },
     {
       key: "title",
-      header: props.t({ locale: props.locale, key: "Title" }),
-      cell: (item) => (
-        <>
-          <div>{item.title}</div>
-          {itemSubtitle({ translate: trashTranslator({ t: props.t, locale: props.locale }), item }) ? <div className="jini-muted-cell">{itemSubtitle({ translate: trashTranslator({ t: props.t, locale: props.locale }), item })}</div> : null}
-        </>
-      ),
+      header: translate("Title"),
+      cell: (item) => {
+        const subtitle = itemSubtitle({ translate, item });
+        return (
+          <>
+            <div>{item.title}</div>
+            {subtitle ? <div className="jini-muted-cell">{subtitle}</div> : null}
+          </>
+        );
+      },
     },
     {
       key: "kind",
-      header: props.t({ locale: props.locale, key: "Kind" }),
-      cell: (item) => entityTypeLabel({ translate: trashTranslator({ t: props.t, locale: props.locale }), entity: item }),
+      header: translate("Kind"),
+      cell: (item) => entityTypeLabel({ translate, entity: item }),
     },
     {
       key: "deleted",
-      header: props.t({ locale: props.locale, key: "Deleted" }),
+      header: translate("Deleted"),
       cell: (item) => formatTimestamp({ iso: item.trashedAt }, { viewerTimeZone: VIEWER_TIME_ZONE }),
     },
     {
       key: "actor",
-      header: props.t({ locale: props.locale, key: "Deleted by" }),
+      header: translate("Deleted by"),
       cell: (item) => {
-        const actor = actorLabel({ translate: trashTranslator({ t: props.t, locale: props.locale }), item }, { knownUsernames: props.actorUsernames });
+        const actor = actorLabel({ translate, item }, { knownUsernames: props.actorUsernames });
         // `title` is the plugin/agent id, as a tooltip — see `rules.ts`'s `actorLabel` doc for why
         // it no longer replaces the human-readable label outright.
         return actor.title ? <span title={actor.title}>{actor.label}</span> : actor.label;
@@ -121,23 +119,21 @@ function trashColumns(props: {
     },
     {
       key: "days",
-      header: props.t({ locale: props.locale, key: "Days left" }),
+      header: translate("Days left"),
       cell: (item) => item.daysRemaining,
     },
   ];
 }
 
 /** The toolbar: what the selection can have done to it. Both actions act on the SAME selection. */
-function TrashToolbar(props: { controller: TrashController; selectedCount: number }) {
-  const { controller, selectedCount } = props;
-  const locale = controller.locale;
-  const { t } = controller;
+function TrashToolbar(props: { controller: TrashController; selectedCount: number; translate: Translate }) {
+  const { controller, selectedCount, translate } = props;
   const none = selectedCount === 0 || controller.busy;
 
   return (
     <div className="jini-toolbar jini-trash-toolbar" data-selection-empty={selectedCount === 0}>
       <span className="jini-muted-cell">
-        {interpolate({ template: t({ locale: locale, key: "{count} selected" }), vars: { count: String(selectedCount) } })}
+        {interpolate({ template: translate("{count} selected"), vars: { count: String(selectedCount) } })}
       </span>
       <button
         type="button"
@@ -146,53 +142,49 @@ function TrashToolbar(props: { controller: TrashController; selectedCount: numbe
         onClick={() => controller.refresh()}
         {...agentHandle({ handle: "trash-refresh" }, {
           role: "button",
-          label: controller.refreshing ? t({ locale: locale, key: "Refreshing…" }) : t({ locale: locale, key: "Refresh" }),
+          label: controller.refreshing ? translate("Refreshing…") : translate("Refresh"),
         })}
       >
-        {controller.refreshing ? t({ locale: locale, key: "Refreshing…" }) : t({ locale: locale, key: "Refresh" })}
+        {controller.refreshing ? translate("Refreshing…") : translate("Refresh")}
       </button>
       <button
         type="button"
         className="jini-btn-secondary jini-trash-bulk-action"
         disabled={none}
         onClick={() => void controller.onRestoreSelected()}
-        {...agentHandle({ handle: "trash-restore" }, { role: "button", label: t({ locale: locale, key: "Restore" }) })}
+        {...agentHandle({ handle: "trash-restore" }, { role: "button", label: translate("Restore") })}
       >
-        {t({ locale: locale, key: "Restore" })}
+        {translate("Restore")}
       </button>
       <button
         type="button"
         className="jini-btn-danger jini-trash-bulk-action"
         disabled={none}
         onClick={() => controller.setPurgeConfirmOpen(true)}
-        {...agentHandle({ handle: "trash-purge" }, { role: "button", label: t({ locale: locale, key: "Delete permanently" }) })}
+        {...agentHandle({ handle: "trash-purge" }, { role: "button", label: translate("Delete permanently") })}
       >
-        {t({ locale: locale, key: "Delete permanently" })}
+        {translate("Delete permanently")}
       </button>
     </div>
   );
 }
 
 /** Loading / empty / populated, as a flat if-chain rather than nested ternaries. */
-function TrashItemsView(props: { controller: TrashController }) {
-  const { controller } = props;
-  const locale = controller.locale;
-  const { t } = controller;
+function TrashItemsView(props: { controller: TrashController; translate: Translate }) {
+  const { controller, translate } = props;
 
-  if (!controller.items) return controller.error ? null : <div className="jini-notice">{t({ locale: locale, key: "Loading the Trash…" })}</div>;
+  if (!controller.items) return controller.error ? null : <div className="jini-notice">{translate("Loading the Trash…")}</div>;
   if (controller.items.length === 0 && controller.nextCursor === null) {
     return (
       <div className="jini-card">
         <div className="jini-empty-state">
-          <p>{t({ locale: locale, key: "The Trash is empty." })}</p>
+          <p>{translate("The Trash is empty.")}</p>
         </div>
       </div>
     );
   }
 
-  const rowHandles = buildAgentListHandles({ prefix: "trash-row", ids: controller.items.map((item) => item.id) }
-  );
-  const handleById = new Map(controller.items.map((item, index) => [item.id, rowHandles[index]]));
+  const handleById = buildAgentListHandleMap({ prefix: "trash-row", ids: controller.items.map((item) => item.id) });
 
   return (
     <>
@@ -200,8 +192,7 @@ function TrashItemsView(props: { controller: TrashController }) {
         rows={controller.items}
         rowKey={(item) => item.id}
         columns={trashColumns({
-          locale,
-          t,
+          translate,
           selected: controller.selected,
           allSelected: controller.allSelected,
           anyRows: controller.items.length > 0,
@@ -221,9 +212,9 @@ function TrashItemsView(props: { controller: TrashController }) {
           className="jini-btn-secondary"
           onClick={controller.loadMore}
           disabled={controller.loadingMore}
-          {...agentHandle({ handle: "trash-load-more" }, { role: "button", label: t({ locale: locale, key: "Load more" }) })}
+          {...agentHandle({ handle: "trash-load-more" }, { role: "button", label: translate("Load more") })}
         >
-          {controller.loadingMore ? t({ locale: locale, key: "Loading…" }) : t({ locale: locale, key: "Load more" })}
+          {controller.loadingMore ? translate("Loading…") : translate("Load more")}
         </button>
       ) : null}
     </>
@@ -234,23 +225,21 @@ function TrashItemsView(props: { controller: TrashController }) {
  * The permanent-deletion confirm modal. Stays mounted and is driven by `open`, the same shape
  * `@jini-ai/admin/comments/react`'s purge dialog uses.
  */
-function TrashPurgeDialog(props: { controller: TrashController; selectedCount: number }) {
-  const { controller, selectedCount } = props;
-  const locale = controller.locale;
-  const { t } = controller;
+function TrashPurgeDialog(props: { controller: TrashController; selectedCount: number; translate: Translate }) {
+  const { controller, selectedCount, translate } = props;
   return (
     <ConfirmDialog
       open={controller.purgeConfirmOpen}
       agentHandle="trash-purge-confirm"
-      title={t({ locale: locale, key: "Delete permanently?" })}
+      title={translate("Delete permanently?")}
       body={
         <p>
-          {interpolate({ template: t({ locale: locale, key: "{count} item(s) will be deleted permanently. This cannot be undone." }), vars: {
+          {interpolate({ template: translate("{count} item(s) will be deleted permanently. This cannot be undone."), vars: {
             count: String(selectedCount),
           } })}
         </p>
       }
-      confirmLabel={t({ locale: locale, key: "Delete permanently" })}
+      confirmLabel={translate("Delete permanently")}
       tone="danger"
       pending={controller.busy}
       onConfirm={() => void controller.onPurgeConfirmed()}
@@ -275,6 +264,7 @@ export function Trash({ useTrashHook, translateAdminNavLabel }: TrashProps) {
   const controller = useTrashHook();
   const locale = controller.locale;
   const { t } = controller;
+  const translate: Translate = (key) => t({ locale, key });
   const selectedCount = controller.selected.size;
 
   return (
@@ -286,11 +276,11 @@ export function Trash({ useTrashHook, translateAdminNavLabel }: TrashProps) {
             {translateAdminNavLabel({ locale: locale, key: "Trash" })}
             {/* Originally not behind a disclosure, on purpose — see this file's header.
                 Owner update (2026-10-07): use the Users title's InfoTip to shorten the intro. */}
-            <InfoTip label={coverageLine({ translate: trashTranslator({ t, locale }) })} agentHandle="trash-coverage-info" />
+            <InfoTip label={coverageLine({ translate })} agentHandle="trash-coverage-info" />
           </h1>
           <p className="jini-page-description">
             {/* The window applies to items trashed now; older rows keep their stamp, hence the per-row days. */}
-            {[retentionLine({ translate: trashTranslator({ t, locale }), retentionDays: controller.retentionDays }), t({ locale: locale, key: "Each item shows how many days it has left." })]
+            {[retentionLine({ translate, retentionDays: controller.retentionDays }), translate("Each item shows how many days it has left.")]
               .filter((part): part is string => part !== null)
               .join(" ")}
           </p>
@@ -304,9 +294,9 @@ export function Trash({ useTrashHook, translateAdminNavLabel }: TrashProps) {
       ) : null}
       {controller.notice ? <div className="jini-notice">{controller.notice}</div> : null}
 
-      <TrashToolbar controller={controller} selectedCount={selectedCount} />
-      <TrashItemsView controller={controller} />
-      <TrashPurgeDialog controller={controller} selectedCount={selectedCount} />
+      <TrashToolbar controller={controller} selectedCount={selectedCount} translate={translate} />
+      <TrashItemsView controller={controller} translate={translate} />
+      <TrashPurgeDialog controller={controller} selectedCount={selectedCount} translate={translate} />
     </div>
   );
 }

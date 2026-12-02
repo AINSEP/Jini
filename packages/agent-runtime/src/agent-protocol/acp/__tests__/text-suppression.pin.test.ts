@@ -10,7 +10,7 @@ type Suppressor = ReturnType<typeof createDsmlArtifactTextSuppressor>;
 function drive(make: () => Suppressor, chunks: string[]) {
   const s = make();
   let out = '';
-  for (const text of chunks) out += s.strip(text);
+  for (const text of chunks) out += s.strip({ text });
   const midStats = s.stats();
   out += s.flush();
   return { out, stats: s.stats(), midStats };

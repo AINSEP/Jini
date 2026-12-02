@@ -27,56 +27,49 @@
 
 export class TaxonomyNotApplicableError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TaxonomyNotApplicableError";
   }
 }
 
 export class WorkspaceMismatchError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "WorkspaceMismatchError";
   }
 }
 
 export class ContentTypeMismatchError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "ContentTypeMismatchError";
   }
 }
 
 export class TaxonomyNotHierarchicalError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TaxonomyNotHierarchicalError";
   }
 }
 
 export class ParentCrossTaxonomyError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "ParentCrossTaxonomyError";
   }
 }
 
 export class TermNotFoundError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TermNotFoundError";
   }
 }
 
 export class HierarchyCycleDetectedError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "HierarchyCycleDetectedError";
   }
 }
@@ -189,9 +182,8 @@ export function validateHierarchyAssignment(
     childTaxonomyId: string;
     taxonomyIsHierarchical: boolean;
     candidateParentId: string | null;
-    resolvedParent: { id: string; taxonomyId: string } | null | "not-applicable";
+    resolvedParent: string | null;
     wouldCreateCycle: (required: { candidateParentId: string }) => boolean;
-    termId: string;
   },
   _optional: Record<string, never> = {}
 ): void {
@@ -205,12 +197,12 @@ export function validateHierarchyAssignment(
     );
   }
 
-  if (resolvedParent === null || resolvedParent === "not-applicable") {
+  if (resolvedParent === null) {
     throw new TermNotFoundError({ message: `parent term '${candidateParentId}' was not found` });
   }
 
-  if (resolvedParent.taxonomyId !== childTaxonomyId) {
-    throw new ParentCrossTaxonomyError({ message: `parent term '${candidateParentId}' belongs to taxonomy '${resolvedParent.taxonomyId}', not '${childTaxonomyId}'` }
+  if (resolvedParent !== childTaxonomyId) {
+    throw new ParentCrossTaxonomyError({ message: `parent term '${candidateParentId}' belongs to taxonomy '${resolvedParent}', not '${childTaxonomyId}'` }
     );
   }
 

@@ -1,4 +1,5 @@
 import { adminPort } from '@jini-ai/core/contracts/admin-module';
+import type { CredentialDraftError, DescribeCredentialError } from './credential-failure.js';
 import type { AdminPublishConnectionInput, AdminPublishCredentialsSnapshot, AdminPublishCredentialSummary, AdminPublishCredentialVerification } from '@jini-ai/core/contracts/site/api-security-api-types';
 import type { AdminCredentialCopyResult, AdminCredentialCopySource } from '@jini-ai/core/contracts/site/api-security-api-types';
 import type { CredentialStoreSnapshot, CredentialSummary, CredentialProvider, CredentialInput, CredentialPatch, RequestOptions, OtherStoreId, OtherCredentialSummary, RootKeyStatus, RootKeyPreview, RootKeyResult, RootKeyReveal } from './models.js';
@@ -49,6 +50,8 @@ export interface OtherCredentialsPort {
 /** The host's content-refresh subscription (OD-3 d: a field on `security()`'s optional args, not a
  * token). Both credential controllers subscribe when created and call the returned function on dispose. */
 export interface SecurityRefreshSignal { subscribe(required: { onRefresh: () => void }, optional?: Record<string, never>): () => void }
+/** Host collaborators shared by the credential controllers (SEC-14). */
+export interface CredentialControllerOptions { readonly refreshSignal?: SecurityRefreshSignal | undefined; readonly describeError?: DescribeCredentialError | undefined; readonly draftError?: CredentialDraftError | undefined }
 /** The host owns storage, encryption, key creation and recovery. `reveal` is optional and human-only:
  * a host that omits it gets no reveal control, and the revealed value never enters a snapshot. */
 export interface RootKeyPort {

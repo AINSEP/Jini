@@ -141,3 +141,39 @@ it("shows pending only for the confirmed menu and does not close a different row
   expect(result.current.trashing).toBe(false);
   expect(port.trash.mock.calls).toEqual([[{ id: "m1" }]]);
 });
+
+it("keeps the newer confirmed trash busy when an older trash finishes first", async () => {
+  const port = portFor();
+  const write = port.trash.getMockImplementation()!;
+  let finishMain!: () => void;
+  let finishFooter!: () => void;
+  const mainGate = new Promise<void>(resolve => { finishMain = resolve; });
+  const footerGate = new Promise<void>(resolve => { finishFooter = resolve; });
+  port.trash.mockImplementation(async target => {
+    if (target.id === MENU.id) await mainGate;
+    else if (target.id === footer.id) await footerGate;
+    else throw new Error(`Unexpected menu: ${target.id}`);
+    return write(target);
+  });
+  const { result } = renderHook(() => useList(port));
+  await waitFor(() => expect(result.current.menus).toEqual([MENU, footer]));
+  act(() => result.current.requestTrash(MENU));
+  let first!: Promise<void>;
+  act(() => { first = result.current.confirmTrash(); });
+  await waitFor(() => expect(port.trash.mock.calls).toEqual([[{ id: "m1" }]]));
+  act(() => result.current.requestTrash(footer));
+  let second!: Promise<void>;
+  act(() => { second = result.current.confirmTrash(); });
+  await waitFor(() => expect(port.trash.mock.calls).toEqual([[{ id: "m1" }], [{ id: "footer-id" }]]));
+  expect(result.current.trashing).toBe(true);
+  await act(async () => { finishMain(); await first; });
+  expect(result.current.pendingTrash).toEqual(footer);
+  expect(result.current.trashing).toBe(true);
+  expect((await port.getMenu({ id: "m1" })).menu.status).toBe("trash");
+  expect((await port.getMenu({ id: "footer-id" })).menu.status).toBe("draft");
+  await act(async () => { finishFooter(); await second; });
+  expect(result.current.pendingTrash).toBeNull();
+  expect(result.current.trashing).toBe(false);
+  await waitFor(() => expect(result.current.menus).toEqual([]));
+  expect((await port.getMenu({ id: "footer-id" })).menu.status).toBe("trash");
+});

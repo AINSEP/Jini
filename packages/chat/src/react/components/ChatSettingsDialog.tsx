@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TabBar } from '@jini-ai/ui/tab-strip';
-import { InfoTip } from '@jini-ai/ui/admin-widgets';
+import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
 import { useChatSettingsView, type ChatPermissionsPort, type ChatSettingsSection } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
 
@@ -48,14 +48,10 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
     const dialog = dialogRef.current;
     if (!dialog || !required.open) return undefined;
     openerRef.current = document.activeElement;
-    if (typeof dialog.showModal === 'function') { if (!dialog.open) dialog.showModal(); }
-    else dialog.setAttribute('open', '');
+    openLightboxDialog(dialog);
     closeRef.current?.focus({ preventScroll: true });
     dialog.scrollTop = 0;
-    return () => {
-      if (typeof dialog.close === 'function') { if (dialog.open) dialog.close(); }
-      else dialog.removeAttribute('open');
-    };
+    return () => closeLightboxDialog(dialog);
   }, [required.open]);
   // Return focus to the opener from a passive cleanup: React's commit-time focus restore runs after
   // layout cleanups and would pull focus straight back to the closing dialog's × button.

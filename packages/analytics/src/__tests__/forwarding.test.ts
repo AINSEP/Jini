@@ -1,9 +1,10 @@
+import { toForwardedHit, DEFAULT_MAX_FORWARDS_IN_FLIGHT, type AnalyticsForwarder, type ForwardedHit } from "../forwarding.js";
 import { describe, expect, it } from "vitest";
 import { providerOk, providerRejected, providerUnknown, type ProviderContext, type ProviderResult } from "@jini-ai/core/provider-registry";
 import {
   ANALYTICS_FORWARDER_CONTRACT, asAnalyticsForwarderModule, asAnalyticsIngestHook, composeBeforeIngestHooks,
-  cacheAnalyticsProviderLoad, createAnalyticsForwarderRegistry, createAnalyticsForwardLimiter, DEFAULT_ANALYTICS_PROVIDERS_TTL_MS, createFanOutAnalyticsSink, DEFAULT_MAX_FORWARDS_IN_FLIGHT, LocalBufferSink, selectAnalyticsForwarder, toForwardedHit,
-  type AnalyticsForwarder, type AnalyticsForwarderModule, type ForwardedHit, type NormalizedHit,
+  cacheAnalyticsProviderLoad, createAnalyticsForwarderRegistry, createAnalyticsForwardLimiter, DEFAULT_ANALYTICS_PROVIDERS_TTL_MS, createFanOutAnalyticsSink, LocalBufferSink, selectAnalyticsForwarder,
+  type AnalyticsForwarderModule, type NormalizedHit,
 } from "../index.js";
 
 const hit = (path = "/a"): NormalizedHit => ({

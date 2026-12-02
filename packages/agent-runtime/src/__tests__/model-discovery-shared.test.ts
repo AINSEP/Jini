@@ -1,12 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  ModelProbeError,
-  ProbeTimeout,
-  concreteModelOptions,
-  modelIdentityKind,
-  normalizeDiscoveredModels,
-  withModelProbeTimeout,
-} from '../model-discovery-shared.js';
+import { ModelProbeError, ProbeTimeout, concreteModelOptions, modelIdentityKind, normalizeDiscoveredModels, withModelProbeTimeout } from '../core/model-discovery-shared.js';
 
 describe('modelIdentityKind', () => {
   it.each(['default', 'AUTO', 'provider/smart', 'grok-build'])('classifies routing token %s as routing-mode', (id) => {

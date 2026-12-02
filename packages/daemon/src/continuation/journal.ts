@@ -38,7 +38,7 @@ export interface RunByteJournal {
  * @complexity Both methods are exactly as expensive as the underlying `EventLog`'s `append`/`replay`.
  * @overallScore 100/100
  */
-export function createRunByteJournal({ eventLog }: { readonly eventLog: EventLog }): RunByteJournal {
+export function createRunByteJournal({ eventLog }: { readonly eventLog: EventLog }, _optional: Record<string, never> = {}): RunByteJournal {
   return {
     async record({ runId, entry }: { readonly runId: string; readonly entry: JournalEntry }): Promise<void> {
       await eventLog.append<JournalEntry>({ runId, event: JOURNAL_EVENT_NAME, data: entry });

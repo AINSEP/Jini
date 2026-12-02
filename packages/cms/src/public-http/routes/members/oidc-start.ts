@@ -12,7 +12,7 @@ import { memberOidcFailure, memberOidcLimitResponse, memberOidcRedirect, type Me
 
 /** What the host's `begin` answers: where to send the browser, the callback address that scopes the flow
  *  cookie, and the browser binding that cookie carries. */
-export interface MemberOidcStartResult {
+interface MemberOidcStartResult {
   readonly authorizationUrl: string;
   readonly callbackUrl: string;
   readonly browserBinding: string;

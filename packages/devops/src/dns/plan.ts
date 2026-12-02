@@ -67,10 +67,6 @@ function finalize(plan: Omit<DnsChangePlan, 'fingerprint'>): DnsChangePlan {
   return { ...plan, fingerprint: fingerprintPlan({ plan }) };
 }
 
-function normalizeRecord(record: DnsRecord): DnsRecord {
-  return { ...record, name: normalizeDnsName({ name: record.name }) };
-}
-
 function recordKey(record: { readonly name: string; readonly type: string }): string {
   return `${record.name}|${record.type}`;
 }
@@ -124,9 +120,8 @@ function addressChanges(name: string, desired: readonly DnsRecord[], existing: r
       changes.push({ op: 'create', after: want, reason: `Point ${name} at the required ${want.type} target.` });
     } else if (!sameValueSet({ left: have.values, right: want.values })) {
       changes.push({ op: 'update', before: have, after: { ...have, ttl: want.ttl, values: want.values } as DnsRecord, reason: `Replace the ${want.type} values at ${name} with the required target.` });
-    } else {
-      // Already satisfied: the record is left untouched and shows up in `preserved`.
     }
+    // Already satisfied records stay untouched and show up in `preserved`.
   }
   return changes;
 }
@@ -255,7 +250,7 @@ function planNames(ctx: PlanContext, skip: ReadonlySet<string>): Planned {
  */
 export function planDnsChanges(required: PlanDnsChangesInput, optional: PlanDnsChangesOptions = {}): DnsChangePlan {
   const zone = normalizeDnsName({ name: required.zone });
-  const current = required.current.map(normalizeRecord);
+  const current = required.current.map(record => ({ ...record, name: normalizeDnsName({ name: record.name }) }));
   const base = { providerId: required.providerId, zone, inventory: required.inventory };
   if (required.inventory !== 'complete') {
     return finalize({ ...base, changes: [], preserved: current, blockers: [{ code: 'inventory_incomplete', name: zone, message: `The existing records of ${zone} could not be fully read (inventory: ${required.inventory}); nothing will be changed.` }] });

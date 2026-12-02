@@ -17,6 +17,7 @@ type PublishContentConfirmView = {
 /** Render one report row in either the visible or up-to-date list. */
 export function PublishContentReportRow({ row, view, t }: { row: PublishReportRow; view: PublishContentConfirmView; t: Translate }, _optional = {}) {
   const { showOverwriteColumn } = view;
+  const note = reportRowNote(row, t);
   // One report row. Up-to-date rows fold behind one "N already up to date" row (owner 2026-09-26),
   // so this renders both halves of the list the hook splits.
   return (
@@ -62,7 +63,7 @@ export function PublishContentReportRow({ row, view, t }: { row: PublishReportRo
         <span className={reportRowPillClass(row)}>{t(row.dispositionLabel)}</span>
         {/* The reason sits under the status it explains — most rows have none, so a
             column of its own was mostly empty (owner 2026-09-26). */}
-        {reportRowNote(row, t) && <span className="publish-content-reason">{reportRowNote(row, t)}</span>}
+        {note && <span className="publish-content-reason">{note}</span>}
       </td>
       {showOverwriteColumn && (
         <td className="publish-content-overwrite">

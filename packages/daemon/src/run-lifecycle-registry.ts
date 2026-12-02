@@ -15,7 +15,6 @@ export interface RunRecord {
     endedAt: number | undefined;
   };
   resumable: boolean;
-  cancelRequested: boolean;
   /** The most recent cancellation request, if any — replayed to a listener that subscribes after `cancel()` already fired (see `onCancelRequested`). */
   lastCancelRequest: RunCancelRequest | undefined;
   cancelListeners: Set<(request: RunCancelRequest) => void>;
@@ -173,36 +172,31 @@ async function settlePendingStart(record: RunRecord | undefined): Promise<void> 
 }
 
 export function createRunLookup({ runs }: { runs: Map<string, RunRecord> }) {
-  function requireRun(runId: string): RunRecord {
+  return function requireRun(runId: string): RunRecord {
     const record = runs.get(runId);
     if (!record) {
       throw new Error(`RunLifecycle: unknown run "${runId}"`);
     }
     return record;
-  }
-  return requireRun;
+  };
 }
 
 export function createRunGetMethod({ runs }: { runs: Map<string, RunRecord> }): RunLifecycle["get"] {
-  return {
-    async get({ runId }: { readonly runId: string }): Promise<RunStatus | undefined> {
-      await settlePendingStart(runs.get(runId));
-      // Re-read rather than reusing the record above: a failed start deletes it (see `start()`'s
-      // unwind), and reporting a run whose durable `'start'` entry does not exist would advertise a
-      // run no restart could ever rehydrate.
-      const record = runs.get(runId);
-      return record ? toPublicStatus(record) : undefined;
-    },
-  }.get;
+  return async function get({ runId }: { readonly runId: string }): Promise<RunStatus | undefined> {
+    await settlePendingStart(runs.get(runId));
+    // Re-read rather than reusing the record above: a failed start deletes it (see `start()`'s
+    // unwind), and reporting a run whose durable `'start'` entry does not exist would advertise a
+    // run no restart could ever rehydrate.
+    const record = runs.get(runId);
+    return record ? toPublicStatus(record) : undefined;
+  };
 }
 
 export function createRunListMethod({ runs }: { runs: Map<string, RunRecord> }): RunLifecycle["list"] {
-  return {
-    async list(_requiredArgs: Record<string, never>, { contextRef }: { readonly contextRef?: string } = {}): Promise<readonly RunStatus[]> {
-      await Promise.all(Array.from(runs.values(), settlePendingStart));
-      const all = Array.from(runs.values());
-      const filtered = contextRef === undefined ? all : all.filter((record) => record.contextRef === contextRef);
-      return filtered.map(toPublicStatus);
-    },
-  }.list;
+  return async function list(_requiredArgs: Record<string, never>, { contextRef }: { readonly contextRef?: string } = {}): Promise<readonly RunStatus[]> {
+    await Promise.all(Array.from(runs.values(), settlePendingStart));
+    const all = Array.from(runs.values());
+    const filtered = contextRef === undefined ? all : all.filter((record) => record.contextRef === contextRef);
+    return filtered.map(toPublicStatus);
+  };
 }

@@ -1,5 +1,5 @@
 
-import { DEVICE_PREVIEW_ICONS } from "../device-preview-icons.js";
+import { DevicePreviewIcon } from "../device-preview-icons.js";
 import {
   DEVICE_PREVIEW_OPTIONS,
   DEVICE_PREVIEW_WIDTHS,
@@ -31,7 +31,6 @@ export function DevicePreviewToggle({
   return (
     <div className="segmented" role="group" aria-label={t("Preview width")}>
       {DEVICE_PREVIEW_OPTIONS.map((entry) => {
-        const DeviceIcon = DEVICE_PREVIEW_ICONS[entry.key];
         return (
           <button
             key={entry.key}
@@ -43,7 +42,7 @@ export function DevicePreviewToggle({
             onClick={() => setDevice(entry.key)}
             {...devicePreviewButtonHandleProps({ handlePrefix, entry, agentHandle })}
           >
-            <DeviceIcon />
+            <DevicePreviewIcon device={entry.key} />
           </button>
         );
       })}

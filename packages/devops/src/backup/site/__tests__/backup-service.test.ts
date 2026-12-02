@@ -8,8 +8,9 @@ import type { PlannedDiskFile } from "../sources.js";
 import { createSiteBackupService, planSiteBackup, pushSiteBackup, type SiteBackupToolDeps, type SiteBackupPlan, type SiteBackupPushInput, type SiteBackupRequestDeps, type SiteBackupRepositoryPlanContent } from "../backup-service.js";
 import { SiteBackupPushJobs } from "../../push-jobs.js";
 import { SiteBackupPlanStore } from "../../plan-store.node.js";
-import { inProgressResult, pushWaitBudget, runObservedBackupPush } from "../backup-service.push.js";
+import { inProgressResult, runObservedBackupPush } from "../backup-service.push.js";
 import { providerRefusal } from "../backup-service.shared.js";
+import { createSiteBackupServiceBindings } from "../service-bindings.js";
 
 import { initialPushProgress, uploadBackupPlan, commitBackupPlan } from "../push-content.js";
 import type { SiteBackupSources } from "../sources.js";
@@ -143,6 +144,52 @@ it("stores flat plan-time content and reuses the caller-bound push job (mutation
   expect(buildSourceControlProviders.mock.calls[0]?.[0].deps).toBe(first); expect(buildSourceControlProviders.mock.calls[1]?.[0].deps).toBe(second);
 });
 
+it("standard bindings plan and upload the host's database path, reusing one upload across polls", async () => {
+  const f = fixture();
+  const store = new SiteBackupPlanStore<SiteBackupRepositoryPlanContent>({}, { now: () => 0, newId: () => "bound-plan" });
+  const snapshot = Buffer.from("snapshot");
+  const databasePath = "host-data/snapshot.sqlite";
+  const checkSiteBackupLimits = vi.fn(() => ({ ok: true as const, totalBytes: snapshot.length }));
+  f.captureDatabaseSnapshot.mockResolvedValue({ ok: true, bytes: snapshot, watermarkAtCapture: 1 });
+  f.collectSiteBackupFiles.mockResolvedValue({ files: [], skipped: [], scopeNotes: {} });
+  let finishUpload!: () => void;
+  let startedUpload!: () => void;
+  const blocked = new Promise<void>(resolve => { finishUpload = resolve; });
+  const started = new Promise<void>(resolve => { startedUpload = resolve; });
+  f.uploadBackupBlob.mockImplementation(async (_target, input) => {
+    startedUpload();
+    await blocked;
+    return { ok: true, blob: { blobSha: `blob:${input.path}` } };
+  });
+  f.commitBackupTree.mockResolvedValue({ ok: true, commitSha: "commit", commitUrl: "https://git.example/commit" });
+  const service = createSiteBackupServiceBindings({ ...f.deps, siteBackupPlanStore: store, siteBackupDatabasePath: databasePath,
+    completePlanContent: ({ content }) => content, siteBackupNow: () => new Date(0),
+    readConfigText: async () => '{"name":"Site"}', runtimeSchemaVersion: () => ({ index: 1, tag: "one" }),
+    defaultCommitMessage: () => "Backup", manifestName: "backup.json",
+    siteBackupSanitize: async ({ snapshot }) => ({ bytes: snapshot, media: [] }),
+    checkSiteBackupLimits,
+    backupPushUploadPolicy: () => ({ databasePath, readPlannedFile: vi.fn(),
+      cancelled: f.deps.cancelled, buildManifest: () => ({ path: "backup.json", content: Buffer.from("manifest") }) }),
+  });
+  const deps = f.deps.request;
+  const call = { input: { owner: "owner", repo: "repo" }, principal: { id: "owner" }, signal: new AbortController().signal };
+  expect(await service.planSiteBackup({ deps, call })).toMatchObject({ planned: true, planId: "bound-plan", totalSize: "8 B", files: [{ path: databasePath, bytes: snapshot.length }] });
+  expect(checkSiteBackupLimits).toHaveBeenCalledWith({ files: [{ path: databasePath, bytes: snapshot.length }], host: expect.anything() });
+  const pushCall = { ...call, input: { planId: "bound-plan" } };
+  expect(await service.pushSiteBackup({ deps, call: pushCall }, { waitMs: 0 })).toMatchObject({ inProgress: true });
+  await started;
+  expect(await service.pushSiteBackup({ deps, call: pushCall }, { waitMs: 0 })).toMatchObject({ inProgress: true });
+  expect(f.uploadBackupBlob).toHaveBeenCalledOnce();
+  expect(f.commitBackupTree).not.toHaveBeenCalled();
+  finishUpload();
+  expect(await service.pushSiteBackup({ deps, call: pushCall }, { waitMs: 1000 })).toMatchObject({ pushed: true, commitSha: "commit" });
+  expect(f.uploadBackupBlob.mock.calls.map(([, input]) => input)).toEqual([
+    { path: databasePath, content: snapshot }, { path: "backup.json", content: Buffer.from("manifest") },
+  ]);
+  expect(f.commitBackupTree).toHaveBeenCalledOnce();
+  expect(await service.pushSiteBackup({ deps, call: pushCall })).toMatchObject({ code: "PLAN_NOT_FOUND" });
+});
+
 it("selects each request's sanitizer on one bound service (mutation: sanitizer-fixed-at-factory)", async () => {
   const f = fixture();
   const siteBackupSanitize = vi.fn<SiteBackupToolDeps["siteBackupSanitize"]>(async () => ({ bytes: Buffer.from("factory"), media: [] }));
@@ -150,13 +197,11 @@ it("selects each request's sanitizer on one bound service (mutation: sanitizer-f
   f.captureDatabaseSnapshot.mockResolvedValue({ ok: true, bytes: Buffer.from("snapshot"), watermarkAtCapture: 1 });
   f.collectSiteBackupFiles.mockResolvedValue({ files: [], skipped: [], scopeNotes: {} });
   f.save.mockImplementation(({ content }: { content: SiteBackupRepositoryPlanContent }) => ({ ...f.plan, ...content }));
-  const service = createSiteBackupService({ ...f.deps, siteBackupSanitize,
-    createSiteBackupPushJobs: () => new SiteBackupPushJobs<import("../backup-service.js").PushResult>({}),
+  const service = createSiteBackupServiceBindings({ ...f.deps, siteBackupSanitize, siteBackupDatabasePath: "database/content.db",
     completePlanContent: ({ content }) => content, siteBackupNow: () => new Date(0),
     readConfigText: async () => '{"name":"Site"}', runtimeSchemaVersion: () => ({ index: 1, tag: "one" }),
-    defaultCommitMessage: () => "Backup", manifestName: "backup.json", siteBackupDatabasePath: "database/content.db",
-    checkSiteBackupLimits: () => ({ ok: true, totalBytes: 7 }), skipOversizedFiles: ({ files }) => ({ files: [...files], skipped: [] }),
-    formatByteSize: ({ bytes }) => `${bytes} B` });
+    defaultCommitMessage: () => "Backup", manifestName: "backup.json",
+    checkSiteBackupLimits: () => ({ ok: true, totalBytes: 7 }) });
   const first = f.deps.request;
   const second: SiteBackupRequestDeps = { ...first, siteBackupSanitize: requestSanitize };
   const call = { input: { owner: "owner", repo: "repo" }, principal: { id: "owner" }, signal: new AbortController().signal };
@@ -432,9 +477,21 @@ it("refuses planning without a site directory before inventory and preserves an 
     planned: false, code: "UNAVAILABLE", message: "site backup is not available in this runtime: it has no site folder on disk",
   });
   expect(buildSourceControlProviders).not.toHaveBeenCalled();
-  expect(pushWaitBudget({ deps: { request }, waitMs: 0 })).toBe(0);
-  expect(pushWaitBudget({ deps: { request }, waitMs: undefined })).toBe(12);
-  expect(pushWaitBudget({ deps: { request: {} }, waitMs: undefined })).toBe(240_000);
+  const jobs = f.deps.siteBackupPushJobs;
+  const job = jobs.start({
+    key: { planId: f.plan.planId, principalId: "owner", workspaceId: "w" },
+    progress: initialPushProgress({ plan: f.plan }),
+    run: async () => ({ pushed: false, cancelled: false, reason: "abandoned" }),
+  });
+  const wait = vi.spyOn(jobs, "wait").mockResolvedValue({ state: "abandoned" });
+  const call = { input: { planId: f.plan.planId }, principal: { id: "owner" }, signal: new AbortController().signal };
+  await pushSiteBackup({ deps: { ...f.deps, request }, call }, { waitMs: 0 });
+  expect(wait).toHaveBeenLastCalledWith({ job, signal: call.signal, budgetMs: 0 });
+  await pushSiteBackup({ deps: { ...f.deps, request }, call });
+  expect(wait).toHaveBeenLastCalledWith({ job, signal: call.signal, budgetMs: 12 });
+  await pushSiteBackup({ deps: f.deps, call });
+  expect(wait).toHaveBeenLastCalledWith({ job, signal: call.signal, budgetMs: 240_000 });
+  expect(wait).toHaveBeenCalledTimes(3);
 });
 
 it("explains how to connect when no saved credential points at the configured provider", async () => {

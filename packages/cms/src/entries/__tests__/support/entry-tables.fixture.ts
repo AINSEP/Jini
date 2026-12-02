@@ -1,7 +1,8 @@
 import { sql } from "kysely";
 import type { StorageDialect } from "@jini-ai/core/contracts/storage";
 import { type ContentKernel, jsonScalarEquals, jsonSortKey } from "../../../core/__tests__/support/dialect-matrix.js";
-import type { EntryJsonDialectPort, EntryTables } from "../../sql/index.js";
+import type { EntryJsonDialectPort } from "../../sql/json-dialect-port.js";
+import type { EntryTables } from "../../sql/repo.rows.js";
 
 /** The table names the dialect tests pass in: the adapter has no defaults, so the fixture names them. */
 export const ENTRY_TABLES: EntryTables = { entries: "entries", revisions: "entry_revisions" };

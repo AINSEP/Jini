@@ -65,7 +65,6 @@ const excludedFiles = [
 /** The sanctioned default sinks: the only production modules that may write to `console` directly. */
 export const sanctionedConsoleModules = [
   'packages/core/src/primitives/logger.ts',
-  'packages/desktop-host/src/logging.ts',
   'packages/http-kit/src/internal-error.ts',
 ];
 

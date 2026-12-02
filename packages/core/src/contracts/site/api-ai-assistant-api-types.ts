@@ -81,20 +81,8 @@ export interface AdminExecutionCredentialPatch {
  *  see `toExecutionTabAgent`'s `projectModelReasoning` for the same rule on the wire side. No
  *  `@jini-ai/ui` picker reads this yet; it exists so a future one can narrow the "Reasoning effort"
  *  control to the SELECTED model instead of `reasoningOptions`' agent-wide union. */
-export interface AdminExecutionDetectedAgent {
-  discoveryPending?: boolean;
-  id: string;
-  label: string;
-  installed: boolean;
-  version?: string;
-  path?: string;
-  models?: Array<{ id: string; label: string; reasoning?: Array<{ id: string; label: string }> }>;
-  modelsSource?: "live" | "fallback";
-  reasoningOptions?: Array<{ id: string; label: string }>;
-  reasoningInModelId?: { levels: Array<{ id: string; label: string }> };
-  authStatus?: "ok" | "missing" | "unknown";
-  authMessage?: string;
-}
+/** Older servers may omit the scan status; current server rows still require it. */
+export type AdminExecutionDetectedAgent = import("./cms-assistant.js").AssistantExecutionTabAgentDto & { discoveryPending?: boolean };
 
 /**
  * Mirrors the host's public assistant settings module's `PublicAssistantSettings`.
@@ -149,10 +137,3 @@ export interface VisitorToolsPort {
   list(required: Record<string, never>, optional?: Record<string, never>): Promise<VisitorToolsView>;
   configure(required: VisitorToolConfigureInput, optional?: Record<string, never>): Promise<VisitorToolsView>;
 }
-
-/** The BYOK model-discovery probe's answer: only the discovered model ids, plus a message when the
- * provider (or the host's empty-key copy) gave one. */
-export interface AdminExecutionListModelsResponse { ok: boolean; models: string[]; message?: string }
-
-/** The BYOK connection probe's answer: a failed probe is a 200 with `ok: false`, never an HTTP error. */
-export interface AdminExecutionTestConnectionResponse { ok: boolean; message: string }

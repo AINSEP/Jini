@@ -1,8 +1,9 @@
+import type { MailProviderCredentialInput } from "@jini-ai/core/contracts/site/cms-mail";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import type { AdminAgentPluginRow } from "@jini-ai/core/contracts/site/cms-agent-plugins";
 
-import type { EmailApi, MailProviderConfiguration, MailProviderConfigurationReport, MailProviderCredentialInput } from "../email-api.types.js";
+import type { EmailApi, MailProviderConfiguration, MailProviderConfigurationReport } from "../email-api.types.js";
 import { errorMessage, type EmailLoadApiError, type LoadView, type useLoad } from "./email-load.hooks.js";
 
 /**
@@ -12,7 +13,7 @@ import { errorMessage, type EmailLoadApiError, type LoadView, type useLoad } fro
  * own declared setup fields; nothing here names a vendor.
  */
 
-export type ProviderNotice = { providerId: string; tone: "ok" | "error"; text: string } | null;
+type ProviderNotice = { providerId: string; tone: "ok" | "error"; text: string } | null;
 
 export interface EmailProviderController {
   choices: AdminAgentPluginRow[] | null;
@@ -49,13 +50,17 @@ export function useProviderChoices(required: { pluginApi: EmailProviderPluginApi
   const [attempt, setAttempt] = useState(0);
   const locked = useRef(false);
   const lastPlugin = useRef<string | null>(null);
+  const pluginApiRef = useRef(pluginApi);
+  pluginApiRef.current = pluginApi;
+  // Hosts may recreate a wrapper while retaining the same list operation. That is not a reload.
+  const listAgentPlugins = pluginApi.listAgentPlugins;
   useEffect(() => {
     let live = true;
-    pluginApi.listAgentPlugins().then(({ agentPlugins }) => {
+    pluginApiRef.current.listAgentPlugins().then(({ agentPlugins }) => {
       if (live) setChoices(agentPlugins.filter((p) => !p.enabled && p.provides?.includes("outbound-mail")));
     }, (error: unknown) => { if (live) setAddError(errorMessage({ error, ApiError })); });
     return () => { live = false; };
-  }, [pluginApi, attempt, ApiError]);
+  }, [listAgentPlugins, attempt, ApiError]);
   const addProvider = useCallback(async ({ pluginId }: { pluginId: string }, _optional = {}) => {
     if (locked.current) return undefined;
     locked.current = true;
@@ -112,16 +117,6 @@ interface ProviderActionContext {
   onChanged?: (() => void) | undefined;
   setBusyId: (id: string | null) => void;
   setNotice: Dispatch<SetStateAction<ProviderNotice>>;
-}
-
-/** The per-provider key forms. Typing drops the "Enter the key first." hint so it does not linger next to a filled field. */
-function useProviderDrafts({ setNotice }: { setNotice: Dispatch<SetStateAction<ProviderNotice>> }, _optional = {}) {
-  const [drafts, setDrafts] = useState<Record<string, MailProviderCredentialInput>>({});
-  const setDraftField = useCallback((providerId: string, key: keyof MailProviderCredentialInput, value: string) => {
-    setDrafts((all) => ({ ...all, [providerId]: { ...all[providerId], [key]: value } }));
-    setNotice((current) => (current?.providerId === providerId && current.text === "Enter the key first." ? null : current));
-  }, [setNotice]);
-  return { drafts, setDrafts, setDraftField };
 }
 
 /** Saves or rotates one provider's key WITHOUT switching to it. */
@@ -190,8 +185,12 @@ export function useEmailProvider(required: { api: Pick<EmailApi, "listProviders"
   const additions = useProviderChoicesHook({ pluginApi, refresh, ApiError });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<ProviderNotice>(null);
-  const ctx = useMemo<ProviderActionContext>(() => ({ api, ApiError, reload, onChanged, setBusyId, setNotice }), [api, ApiError, reload, onChanged]);
-  const { drafts, setDrafts, setDraftField } = useProviderDrafts({ setNotice });
+  const ctx: ProviderActionContext = { api, ApiError, reload, onChanged, setBusyId, setNotice };
+  const [drafts, setDrafts] = useState<Record<string, MailProviderCredentialInput>>({});
+  const setDraftField = useCallback((providerId: string, key: keyof MailProviderCredentialInput, value: string) => {
+    setDrafts((all) => ({ ...all, [providerId]: { ...all[providerId], [key]: value } }));
+    setNotice((current) => (current?.providerId === providerId && current.text === "Enter the key first." ? null : current));
+  }, [setNotice]);
   const saveKey = useSaveProviderKey({ ctx, drafts, setDrafts });
   const { pendingSwitch, askSwitch, confirmSwitch } = useProviderSwitch({ ctx });
 

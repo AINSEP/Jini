@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+import type { Logger } from '@jini-ai/core/primitives';
+import { runChatHostEffect } from '../hooks/run-chat-host-effect.js';
 import type { ConversationListProps } from './ConversationList.js';
 import type { useT } from '../hooks/context.js';
 import { stripConversationTitleMarkdown } from '../../core/persistence/title.js';
@@ -38,24 +39,6 @@ export function useConversationListTitles({ conversations, serverResults }: {
  */
 const DOUBLE_CLICK_GRACE_MS = 500;
 
-function reportConversationListHostEffectFailure({ effectName, error }: { effectName: string; error: unknown }, { report: logger = createConsoleLogger({ prefix: '' }) }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
-  logger.error({ message: `[@jini-ai/chat] ConversationList ${effectName} host effect failed:` }, { error });
-}
-
-/** Invokes a host callback and reports a synchronous throw or async rejection without leaving it unhandled. */
-function runConversationListHostEffect({ effectName, effect }: { effectName: string; effect: () => void | Promise<unknown> }, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
-  let result: void | Promise<unknown>;
-  try {
-    result = effect();
-  } catch (error) {
-    reportConversationListHostEffectFailure({ effectName, error }, { report });
-    return;
-  }
-  void Promise.resolve(result).catch((error: unknown) => {
-    reportConversationListHostEffectFailure({ effectName, error }, { report });
-  });
-}
-
 /** Manage search, selection timing, rename, deletion, and host effects for the switcher. */
 export function useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, creationActions, onDelete, onRename, onSearch, confirmDelete, emptyState, t }: {
   savedConversations: ConversationListProps['conversations']; activeConversationId: ConversationListProps['activeConversationId'];
@@ -90,18 +73,6 @@ export function useConversationListView({ savedConversations, activeConversation
   // A timer that fires after unmount would call `setOpen` on a dead component.
   useEffect(() => cancelPendingSelect, [cancelPendingSelect]);
 
-  /*
-   * Closing the switcher also abandons a click that has not yet resolved into a selection.
-   *
-   * The grace window exists so a double-click can become a rename rather than a selection, which
-   * means a single click stays pending for the grace window. Press Escape (or click outside) inside it
-   * and the menu closes while the timer survives, so the row is selected anyway — and if the pending
-   * click was on Delete, it selects an id that no longer exists.
-   */
-  useEffect(() => {
-    if (!open) cancelPendingSelect();
-  }, [open, cancelPendingSelect]);
-
   // Close on outside click / Escape. Registered only while open so a closed switcher costs
   // nothing on every document event.
   useEffect(() => {
@@ -127,10 +98,12 @@ export function useConversationListView({ savedConversations, activeConversation
   // A stale query is worse than no query: reopening to yesterday's filter looks like data loss.
   useEffect(() => {
     if (open) return;
+    // Closing abandons a click still waiting to be distinguished from a double-click rename.
+    cancelPendingSelect();
     setQuery('');
     setServerResults(null);
     setEditingId(null);
-  }, [open]);
+  }, [open, cancelPendingSelect]);
 
   useEffect(() => {
     if (!onSearch) return undefined;
@@ -143,7 +116,7 @@ export function useConversationListView({ savedConversations, activeConversation
     let cancelled = false;
     // A search failure just leaves the prior (possibly stale) results in place rather than
     // wiping the list — degraded, not wrong, so reporting the rejection is all that's warranted.
-    runConversationListHostEffect({ effectName: 'onSearch', effect: () =>
+    void runChatHostEffect({ message: '[@jini-ai/chat] ConversationList onSearch host effect failed:', effect: () =>
       onSearch(deferredQuery).then((results) => {
         if (!cancelled) setServerResults(results);
       }),
@@ -174,7 +147,7 @@ export function useConversationListView({ savedConversations, activeConversation
       // No optimistic title update happens here — the row keeps rendering `item.title` from
       // props until the host's own state updates, so a rejection cannot leave the UI showing a
       // title the server didn't accept. Reporting the failure is what closes the remaining gap.
-      if (onRename) runConversationListHostEffect({ effectName: 'onRename', effect: () => onRename(id, next) }, { report });
+      if (onRename) void runChatHostEffect({ message: '[@jini-ai/chat] ConversationList onRename host effect failed:', effect: () => onRename(id, next) }, { report });
     },
     [onRename, report],
   );
@@ -198,7 +171,7 @@ export function useConversationListView({ savedConversations, activeConversation
       // behind; it only means the item silently never disappears. `onDelete` is the effect name
       // reported here since a rejecting confirmer is, from the host's perspective, also "the
       // delete didn't happen."
-      runConversationListHostEffect({ effectName: 'onDelete', effect: async () => {
+      void runChatHostEffect({ message: '[@jini-ai/chat] ConversationList onDelete host effect failed:', effect: async () => {
         if (await confirmer(item)) await onDelete(item.id);
       } }, { report });
     },
@@ -222,14 +195,14 @@ export function useConversationListView({ savedConversations, activeConversation
   // switcher closed without one actually being created. Reporting the failure closes
   // the remaining gap between "switcher closed" and "the host actually knows".
   const createConversation = () => {
-    runConversationListHostEffect({ effectName: 'onCreate', effect: () => onCreate() }, { report });
+    void runChatHostEffect({ message: '[@jini-ai/chat] ConversationList onCreate host effect failed:', effect: () => onCreate() }, { report });
     setOpen(false);
   };
   const createForKind = ({ kind }: { kind: NonNullable<ConversationListItem['kind']> }, _optional = {}) => {
     const action = creationActions?.[kind];
     // Never fall back to onCreate: that could write a site chat into desktop history or vice versa.
     if (!action || action.disabled) return;
-    runConversationListHostEffect({ effectName: `onCreate:${kind}`, effect: action.onCreate }, { report });
+    void runChatHostEffect({ message: `[@jini-ai/chat] ConversationList onCreate:${kind} host effect failed:`, effect: action.onCreate }, { report });
     setOpen(false);
   };
   return { open, setOpen, query, setQuery, conversations, rawTitles, editingId, setEditingId, rootRef, visible, now, commitRename, startRename, requestDelete, active, emptyLabel, scheduleSelect, createConversation, createForKind, selectionAnchor };

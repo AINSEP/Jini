@@ -191,8 +191,8 @@ export interface StrictBearerTokenDeps {
  * sidecar daemon that can start real agent runs and execute real tools is exactly the kind of thing
  * such a process would want to reach. This gate treats a request from `127.0.0.1` like any other.
  *
- * The posture matches `remote-run-events.ts`'s own token gate, which made the same call for the same
- * reason on a single route; this generalizes it to a whole `/api` surface.
+ * The tool-execution RPC also requires a bearer token. This gate enforces the same requirement
+ * across the whole `/api` surface.
  *
  * Fail-closed contract:
  * - token env var unset/empty -> **503**, never a silent pass-through. A misconfigured daemon

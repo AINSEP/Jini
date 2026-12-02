@@ -16,6 +16,7 @@
  * other field — `principalId`, `attempt`, `workspaceId`, anything — is refused with a 400 instead of
  * being silently ignored, and a caller cannot mistake an ignored field for an honored one.
  */
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { defineJsonRoute, err, ok, validationError, type JsonRouteSpec, type Result } from '@jini-ai/core/contracts/server';
 import type { AgentPluginGuidanceOffer } from '@jini-ai/core/contracts/site/daemon';
 
@@ -52,10 +53,6 @@ const ALLOWED_KEYS = { legacy: ['runId'], offer: ['op', 'runId'], commit: ['op',
 const refuse = (message: string): Result<never> => err({ error: validationError({ message }) });
 const isId = (value: unknown): value is string => typeof value === 'string' && ID_PATTERN.test(value);
 
-function asRecord({ value }: { readonly value: unknown }, _optional = {}): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
-}
-
 function opOf({ body }: { readonly body: Record<string, unknown> }, _optional = {}): keyof typeof ALLOWED_KEYS | null {
   if (!('op' in body)) return 'legacy';
   return body.op === 'offer' || body.op === 'commit' ? body.op : null;
@@ -68,8 +65,9 @@ function parseDeliveredIds({ value }: { readonly value: unknown }, _optional = {
 
 /** Parses one preflight body; every refusal is a plain-words 400 that echoes nothing back. */
 export function parseAgentPluginPreflightBody({ body }: { readonly body: unknown }, _optional = {}): Result<AgentPluginPreflightInput> {
-  const record = asRecord({ value: body });
-  if (record === null) return refuse('Preflight request body must be an object.');
+  const candidate = { value: body };
+  if (!isNonArrayRecord(candidate)) return refuse('Preflight request body must be an object.');
+  const record = candidate.value;
   const op = opOf({ body: record });
   if (op === null) return refuse('Preflight operation is not recognised.');
   const allowed: readonly string[] = ALLOWED_KEYS[op];
@@ -107,5 +105,5 @@ export const agentPluginPreflightRoute: AgentPluginPreflightRouteSpec = defineJs
   method: 'post',
   path: AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH,
   parse: (raw) => parseAgentPluginPreflightBody({ body: raw.body }),
-  handle: ({ input, deps }, { signal } = {}) => handlePreflight({ input, deps }, { signal }),
+  handle: handlePreflight,
 });

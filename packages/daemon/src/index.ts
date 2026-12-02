@@ -60,7 +60,7 @@
  *   identity. The project's .mcp.json is only a merge source; staged files are
  *   removed at cleanup so live credentials do not outlast the run. Credentials
  *   travel in environments, never argv, which other local users can inspect.
- * - until-close stdout is bounded because an adversarial child can exhaust the
+ * - until-close stdout and incomplete sanitized lines are bounded because an adversarial child can exhaust the
  *   daemon heap. Whole chunks preserve multibyte characters; a host truncation
  *   note follows vendor sanitization so redaction cannot hide missing output.
  * - Fallible buildArgs, staged-file cleanup, classification and reporting must
@@ -105,18 +105,27 @@ export * from './routing-tool-executor.js';
 export * from './frontend-session-registry.js';
 export * from './frontend-capability-tools.js';
 export * from './page-approval-context.js';
-export * from './agent-executor.js';
+export * from './agent-executor/index.js';
 export * from './terminal-session.js';
 export * from './tokens.js';
-export * from './legacy-data-migration.js';
-export * from './run/index.js';
+export * from './run/core/result.js';
+export * from './run/core/failure-taxonomy.js';
+export * from './run/core/retry.js';
+export * from './run/diagnostics/diagnostics.js';
 export * from './continuation/index.js';
-export * from './routines/index.js';
+export * from './routines/types.js';
+export * from './routines/schedule.js';
+export * from './routines/scheduler.js';
+export * from './routines/routine-errors.js';
+export * from './routines/routine-store.js';
 
 export * from './attachment-content.js';
 
-export * from './delegated-result-correlation.js';
 export type { StdoutJournalBlobPort } from './tool-result-diagnostics.js';
 export * from './tool-access-lowering.js';
 
 export * from './run-tool-consent.js';
+
+export * from './legacy-data-migration.js';
+
+export * from './delegated-result-correlation.js';

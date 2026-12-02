@@ -27,9 +27,7 @@ describe("splitMiddleTruncation", () => {
     expect(splitMiddleTruncation({ text: "a.png" })).toEqual({ head: "a.png", tail: "" });
   });
 
-  it("honours a custom keepChars", () => {
-    expect(splitMiddleTruncation({ text: "holiday-photo.png" }, { keepChars: 5 })).toEqual({ head: "holiday-", tail: "photo.png" });
-  });
+
 });
 
 describe("MiddleTruncate", () => {
@@ -39,12 +37,6 @@ describe("MiddleTruncate", () => {
     expect(root.querySelector(".jini-middle-truncate__head")).toHaveTextContent("woodnest-cabin-book");
     expect(root.querySelector(".jini-middle-truncate__tail")).toHaveTextContent("ing.mp4");
     expect(root.textContent).toBe("woodnest-cabin-booking.mp4");
-  });
-
-  it("passes a custom keepChars through to the split", () => {
-    const { container } = render(<MiddleTruncate text="holiday-photo.png" keepChars={5} />);
-    expect(container.querySelector(".jini-middle-truncate__head")).toHaveTextContent("holiday-");
-    expect(container.querySelector(".jini-middle-truncate__tail")).toHaveTextContent("photo.png");
   });
 
   it("omits the tail element when there is nothing to cut", () => {

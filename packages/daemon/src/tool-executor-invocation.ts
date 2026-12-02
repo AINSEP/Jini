@@ -61,9 +61,8 @@ export function createExecutionExecute({ registry, openAudit, terminal, activeCo
       cleanupCancellation();
       return authorizationFailure({ executionId, error });
     }
-    // `invocationRegistry.has({ toolId })` above already confirmed the tool exists, and `ToolRegistry` is
-    // append-only (no unregister — see `createToolRegistry`'s doc), so `authorizeToolInvocation`
-    // resolving the same `toolId` against the same `registry` cannot come back `undefined` here.
+    // assertKnownTool checked this id on the same append-only registry before authorization.
+    // No unregister operation exists, so authorization cannot resolve to undefined here.
     const gate = admitAuthorized({ executionId, resolved: resolved!, signal: controller.signal, run });
     if ('refusal' in gate) {
       cleanupCancellation();

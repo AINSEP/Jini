@@ -24,7 +24,7 @@ import { createLocalSameOriginPolicy } from '@jini-ai/core/contracts/server';
 import { testOriginConfig } from './fixtures/local-origin.js';
 import { ATTACHMENTS_ROUTE_PATH, type AttachmentsHttpDeps, type AttachmentsInternalErrorContext } from '../attachments.js';
 import { createDiskAttachmentStore } from '../disk-attachment-store.js';
-import { ftypBoxEnd, hasAvifSignature } from '../attachment-signatures.js';
+import { ftypBoxEnd, hasAvifSignature } from '@jini-ai/core/primitives';
 import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { injectedRecordingReporter } from './fakes/route-host.js';
 

@@ -12,19 +12,14 @@ export interface VerifiedFileGroup { from: string; to: string; sidecars: readonl
  */
 export function stageVerifiedFileRelocation(
   { groups, verify }: { groups: readonly VerifiedFileGroup[]; verify: (required: { path: string }) => string },
-  options: { filesystem?: typeof fs; backupCovered?: (required: { from: string }) => boolean; backupId?: () => string; platform?: NodeJS.Platform } = {},
+  { filesystem = fs, backupCovered = () => false, backupId = randomUUID, platform = process.platform }:
+    { filesystem?: typeof fs; backupCovered?: (required: { from: string }) => boolean; backupId?: () => string; platform?: NodeJS.Platform } = {},
 ): { rollback: () => void; finalize: () => void } {
-  const { filesystem, backupCovered, backupId, platform } = withStageDefaults(options);
   const stage: StageState = { filesystem, platform, backupSuffix: `.relocation-${backupId()}-backup`, created: [], retired: [], markers: [], redundantBackups: [] };
   try {
     for (const group of groups) stageGroup({ stage, group, verify, backupCovered });
   } catch (error) { rollbackStage(stage); throw error; }
   return { rollback: () => rollbackStage(stage), finalize: () => finalizeStage(stage) };
-}
-function withStageDefaults(
-  { filesystem = fs, backupCovered = () => false, backupId = randomUUID, platform = process.platform }: { filesystem?: typeof fs; backupCovered?: (required: { from: string }) => boolean; backupId?: () => string; platform?: NodeJS.Platform },
-) {
-  return { filesystem, backupCovered, backupId, platform };
 }
 interface StageState {
   filesystem: typeof fs; platform: NodeJS.Platform; backupSuffix: string;

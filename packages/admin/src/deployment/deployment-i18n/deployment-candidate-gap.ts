@@ -1,3 +1,5 @@
+import { deploymentTranslationRow } from './deployment-translation-row.js';
+
 /* Runtime dictionary keys returned by deployment rules and hooks, as index-aligned rows. Split from `../deployment-i18n.tsx` (size ratchet). */
 
 /** Runtime dictionary keys returned by deployment rules and hooks. */
@@ -17,14 +19,7 @@ const DEPLOYMENT_CANDIDATE_GAP_STRINGS: Record<string, string> = {
   "(optional)": "(optional)",
 };
 
-export function candidateGapTranslationEntries({ entries }: { entries: readonly string[] }, _optional: Record<string, never> = {}): Record<string, string> {
-  const keys = Object.keys(DEPLOYMENT_CANDIDATE_GAP_STRINGS);
-  if (entries.length !== keys.length) {
-    throw new Error(`Deployment candidate translation has ${entries.length} entries; expected ${keys.length}.`);
-  }
-  // The length check above guarantees every index is present.
-  return Object.fromEntries(keys.map((key, index) => [key, entries[index] as string]));
-}
+export const candidateGapTranslationEntries = deploymentTranslationRow({ keys: Object.keys(DEPLOYMENT_CANDIDATE_GAP_STRINGS), label: "Deployment candidate translation" });
 
 export const DEPLOYMENT_CANDIDATE_GAP_TRANSLATIONS: Record<string, Record<string, string>> = {
   en: DEPLOYMENT_CANDIDATE_GAP_STRINGS,

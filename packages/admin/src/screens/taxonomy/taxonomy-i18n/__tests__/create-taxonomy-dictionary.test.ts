@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createTaxonomyDictionary } from "../create-taxonomy-dictionary.js";
+import { ADMIN_COMMON_I18N } from "../../../../core/i18n-common.js";
 
-// Hard-coded from the host's single-file `taxonomy-i18n.ts` as it was BEFORE it was split (evaluated, with
-// every overlay merged in): the split must not drop or add a key in any locale.
+// Feature-key counts after shared Spanish words moved to the common fallback (w2-023 A06).
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 63,
+  es: 59,
   id: 59,
   de: 59,
   "zh-CN": 59,
@@ -28,11 +28,11 @@ const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
 };
 
 describe("createTaxonomyDictionary", () => {
-  const commonDictionary = { es: { "Zzz shared word": "Palabra compartida" } };
+  const commonDictionary = { ...ADMIN_COMMON_I18N, es: { ...ADMIN_COMMON_I18N.es, "Zzz shared word": "Palabra compartida" } };
   const keysPerLocale = (dictionary: Record<string, Record<string, string>>) =>
     Object.fromEntries(Object.entries(dictionary).map(([locale, entries]) => [locale, Object.keys(entries).length]));
 
-  it("composes every slice: same key count per locale as the single-file dictionary", () => {
+  it("composes every slice with the expected feature-key count per locale", () => {
     expect(keysPerLocale(createTaxonomyDictionary({ commonDictionary }).dictionary)).toEqual(EXPECTED_KEYS_PER_LOCALE);
   });
 
@@ -41,15 +41,18 @@ describe("createTaxonomyDictionary", () => {
     expect(t({ locale: "es", key: "No taxonomies yet" })).toBe("Todavía no hay taxonomías");
     expect(t({ locale: "es", key: "Zzz shared word" })).toBe("Palabra compartida");
     expect(t({ locale: "es", key: "Zzz unknown" })).toBe("Zzz unknown");
+    expect(t({ locale: "es", key: "Status" })).toBe("Estado");
+    expect(t({ locale: "es", key: "Save" })).toBe("Guardar");
+    expect(t({ locale: "es", key: "Cancel" })).toBe("Cancelar");
+    expect(t({ locale: "es", key: "Saving…" })).toBe("Guardando…");
   });
+});
 
-  it("composes the host's product entries last, so they win and extend", () => {
-    const { dictionary } = createTaxonomyDictionary({
-      commonDictionary,
-      productEntries: { es: { "No taxonomies yet": "Texto del producto", "Zzz product": "Producto" } },
-    });
-    expect(dictionary.es?.["No taxonomies yet"]).toBe("Texto del producto");
-    expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(63 + 1);
+it("applies host phrases last, overriding feature and common copy", () => {
+  const { t, dictionary } = createTaxonomyDictionary({
+    commonDictionary: { es: { "No taxonomies yet": "common" } },
+    productEntries: { es: { "No taxonomies yet": "Host taxonomy phrase", "Host-only phrase": "Host value" } },
   });
+  expect(t({ locale: "es", key: "No taxonomies yet" })).toBe("Host taxonomy phrase");
+  expect(dictionary.es?.["Host-only phrase"]).toBe("Host value");
 });

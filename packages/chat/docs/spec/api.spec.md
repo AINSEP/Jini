@@ -52,7 +52,6 @@ All functions below require only their listed values; no I/O collaborator is sup
 | Current signature | Return |
 |---|---|
 | `isTerminalRunStatus({ status }: { status: ChatRunStatus \| undefined })` | `boolean` |
-| `repairJsonPrefix({ buf }: { buf: string })` / `parsePartialJson({ buf }: { buf: string })` | `string` / `unknown` |
 | `dedupeToolUsesById({ events }: { events: AgentEvent[] \| undefined })` | `AgentEvent[]` |
 | `formatToolOutputForDisplay({ text }: { text: string })` | `string` |
 | `deriveToolStatus({ result, runStreaming }: { result: ToolResultEvent \| undefined; runStreaming: boolean }, { runSucceeded = false }: { runSucceeded?: (boolean) \| undefined } = {})` | `ToolStatus` |
@@ -62,12 +61,8 @@ All functions below require only their listed values; no I/O collaborator is sup
 | `latestTodoWriteInputFromMessages({ messages }: { messages: ReadonlyArray<{ events?: AgentEvent[] \| undefined }> \| undefined })`; alias `latestTodoWriteInput` | `unknown \| null` |
 | `latestTodoWriteInputForPinnedCard(messages: readonly M[] \| undefined)` | `unknown \| null`; M includes events, runStatus, endedAt |
 | `splitOnQuestionForms({ input }: { input: string })` | `FormSegment[]` |
-| `findFirstQuestionForm({ input }: { input: string })` | `{form: QuestionForm; raw: string} \| null` |
-| `parseQuestionForm({ input }: { input: string })` / `parsePartialQuestionForm({ input }: { input: string })` | `QuestionForm \| null` |
-| `stripTrailingOpenQuestionForm({ input }: { input: string })` | `{text: string; hadOpenForm: boolean}` |
-| `hasUnterminatedQuestionForm({ input }: { input: string })` / `isRenderableColor({ value }: { value: string })` | `boolean` |
 | `formatFormAnswers({ form, answers }: { form: QuestionForm; answers: Record<string, string \| string[]> })` | `string` |
-| `formOptionLabelForValue(question: {options?: FormOption[]}, value: string)` / `formOptionValueForLabel({ question, labelOrValue }: { question: { options?: FormOption[] \| undefined }; labelOrValue: string })` | `string` |
+| `formOptionValueForLabel({ question, labelOrValue }: { question: { options?: FormOption[] \| undefined }; labelOrValue: string })` | `string` |
 | `assistantContentFromEvents({ events }: { events: E })` / `legacyAssistantContentFromEvents({ events }: { events: readonly AgentEvent[] \| undefined })` | `string` |
 | `mergeAdjacentTextEvents({ events }: { events: E })` | `AgentEvent[]` |
 | `latestUserPromptFromHistory({ history }: { history: ChatMessage[] })` | `string` |
@@ -189,8 +184,7 @@ React entry points additionally export the props/results/slot types named by the
 | `useComposer(options: UseComposerOptions = {})` | `UseComposerResult`; optional slots, draft persistence and attachment callbacks |
 | `useToolTimeline(events, options: UseToolTimelineOptions = {})` | `UseToolTimelineResult` |
 | `useExtEventGroups({ events }: { events: AgentEvent[] \| undefined }, { slotOf = (name) => name }: { slotOf?: ((name: string, data: unknown) => string) \| undefined } = {})` | `ExtEventGroup[]` |
-| `usePinnedTodos({ messages }: { messages: ReadonlyArray<ChatMessage> \| undefined })` / `useQuestionForms({ messages }: { messages: ReadonlyArray<ChatMessage> \| undefined })` | `UsePinnedTodosResult` / `UseQuestionFormsResult` |
-| `parseSubmittedAnswers({ form, userMessageContent }: { form: QuestionForm; userMessageContent: string })` | `QuestionFormAnswers \| null` |
+| `usePinnedTodos({ messages }: { messages: ReadonlyArray<ChatMessage> \| undefined })` | `UsePinnedTodosResult` |
 | `useArtifactStream({ content }: { content: string }, { registry }: { registry?: (RendererRegistry) \| undefined } = {})` | `UseArtifactStreamResult` |
 | `useChatFabDrag({ onClick }: { onClick: () => void })` / `clampChatFabToViewport(position, size: {width; height})` | `UseChatFabDragResult` / `ChatFabPosition` |
 | `useLatestOperation()` / `normalizeOperationError({ error }: { error: unknown })` | `LatestOperation` / `Error` |
@@ -323,7 +317,6 @@ These names are also reachable through the current export map. Parameter declara
 | `MessageRowProps` | type; [MessageRow.tsx](../../src/react/components/MessageRow.tsx) |
 | `NextStepAction`, `NextStepActionsProps` | type; [NextStepActions.tsx](../../src/react/components/NextStepActions.tsx) |
 | `OperationToken` | type; [useLatestOperation.ts](../../src/react/hooks/useLatestOperation.ts) |
-| `ParsedQuestionForm` | type; [useQuestionForms.ts](../../src/react/hooks/useQuestionForms.ts) |
 | `QuestionFormFileSubmission`, `QuestionFormHandle`, `QuestionFormProps` | type; [QuestionForm.tsx](../../src/react/components/QuestionForm.tsx) |
 | `QuestionsPanelProps` | type; [QuestionsPanel.tsx](../../src/react/components/QuestionsPanel.tsx) |
 | `ReattachRunOptions`, `RunContext` | type; [index.ts](../../src/core/index.ts) |

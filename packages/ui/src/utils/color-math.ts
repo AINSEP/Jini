@@ -58,7 +58,7 @@ export function luminance({ hex }: { hex: string }): number {
 }
 
 /** Clamps `value` to `[0, 255]` and formats it as a 2-digit lowercase hex byte. */
-export function toHexByte({ value }: { value: number }): string {
+export function toHexByte({ value }: { value: number }, _options: Record<string, never> = {}): string {
   return Math.max(0, Math.min(255, value)).toString(16).padStart(2, '0');
 }
 
@@ -68,7 +68,7 @@ export function toHexByte({ value }: { value: number }): string {
  * `other`). A color that fails to decode falls back to black (`hex`) or
  * white (`other`) respectively, so the mix is still well-defined.
  */
-export function mixHex({ hex, other, weight }: { hex: string; other: string; weight: number }): string {
+export function mixHex({ hex, other, weight }: { hex: string; other: string; weight: number }, _options: Record<string, never> = {}): string {
   const a = hexToRgb({ hex }) ?? { r: 0, g: 0, b: 0 };
   const b = hexToRgb({ hex: other }) ?? { r: 255, g: 255, b: 255 };
   const clampedWeight = Math.max(0, Math.min(1, weight));

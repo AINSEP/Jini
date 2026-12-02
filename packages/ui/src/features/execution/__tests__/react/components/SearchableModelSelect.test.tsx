@@ -35,7 +35,6 @@ describe('SearchableModelSelect', () => {
         onChange={vi.fn()}
         ariaLabel="Model"
         searchPlaceholder="Search models"
-        minSearchableOptions={8}
       />,
     );
     await user.click(screen.getByRole('combobox'));
@@ -55,7 +54,6 @@ describe('SearchableModelSelect', () => {
         onChange={vi.fn()}
         ariaLabel="Model"
         searchPlaceholder="Search models"
-        minSearchableOptions={8}
       />,
     );
     await user.click(screen.getByRole('combobox'));
@@ -75,7 +73,6 @@ describe('SearchableModelSelect', () => {
         onChange={vi.fn()}
         ariaLabel="Model"
         searchPlaceholder="Search models"
-        minSearchableOptions={8}
       />,
     );
     await user.click(screen.getByRole('combobox'));
@@ -96,7 +93,6 @@ describe('SearchableModelSelect', () => {
         onChange={onChange}
         ariaLabel="Model"
         searchPlaceholder="Search models"
-        minSearchableOptions={8}
         additionalOptions={[{ value: '__custom__', label: 'Custom…' }]}
       />,
     );
@@ -136,7 +132,6 @@ describe('SearchableModelSelect', () => {
         onChange={vi.fn()}
         ariaLabel="Model"
         searchPlaceholder="Search models"
-        minSearchableOptions={8}
       />,
     );
     await user.click(screen.getByRole('combobox'));
@@ -161,7 +156,6 @@ describe('SearchableModelSelect', () => {
         onChange={vi.fn()}
         ariaLabel="Model"
         searchPlaceholder="Search models"
-        minSearchableOptions={8}
         searchInputTestId="model-search-input"
       />,
     );
@@ -178,7 +172,6 @@ describe('SearchableModelSelect', () => {
         onChange={vi.fn()}
         ariaLabel="Model"
         searchPlaceholder="Search models"
-        minSearchableOptions={8}
       />,
     );
     await user.click(screen.getByRole('combobox'));

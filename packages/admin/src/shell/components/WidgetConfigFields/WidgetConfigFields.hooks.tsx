@@ -25,11 +25,8 @@ import type { isAbortError as coreIsAbortError } from '@jini-ai/core/text';
  * same 20-link cap, same `{ ...props.config, links: next }` shape passed to `onChange`.
  *
  * `useRecentEntriesConfig` (Collections plan A1, 2026-09-23) is `RecentEntriesConfigFields`'s own
- * config-mutation logic — Collection/Sort/Layout/Columns/Fields/Filter — plus the two hand-copies
- * (`COLLECTION_DISPLAYABLE_FIELD_KINDS`, `humanizeFieldName`) it and the component share, copied
- * from the host public site's entries list module for the same reason `lib/api.ts`'s
- * `CONTENT_TYPE_FIELD_KINDS` is hand-copied: that module is server-only and cannot be imported
- * into this browser bundle.
+ * config-mutation logic — Collection/Sort/Layout/Columns/Fields/Filter. Display kinds and labels
+ * come from the shared core content-type contract leaf shared with public rendering.
  */
 
 export interface SocialLink {
@@ -79,40 +76,7 @@ export function useSocialLinksConfig(
   return { links, updateLink, removeLink, addLink };
 }
 
-/**
- * Field kinds the "Collection list" widget's Sort/Fields/Filter controls offer — mirrors
- * the host public site's entries list module's (unexported)
- * `DEFAULT_DISPLAYABLE_FIELD_KINDS`. Hand-copied on purpose, same precedent as `lib/api.ts`'s own
- * `CONTENT_TYPE_FIELD_KINDS` doc: this admin package cannot import that server-only website code.
- * `relation`/`json` fields are left out — C3's renderer doesn't show them by default either.
- */
-export const COLLECTION_DISPLAYABLE_FIELD_KINDS: ReadonlySet<ContentTypeFieldKind> = new Set([
-  "text",
-  "integer",
-  "real",
-  "boolean",
-  "datetime",
-]);
-
-/**
- * the host public site's entries list module's `humanizeFieldName`, hand-copied for the
- * same reason as {@link COLLECTION_DISPLAYABLE_FIELD_KINDS} — turns a declared field name
- * (`"docs_page"`, `"publishedAt"`) into a label (`"Docs page"`, `"Published at"`) for the
- * Fields/Sort/Filter controls.
- */
-export function humanizeFieldName({ name }: { name: string }, _options: Record<string, never> = {}): string {
-  const words = name
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .split(/[_-\s]+/)
-    .filter((word) => word.length > 0)
-    .map((word) => word.toLowerCase());
-
-  if (words.length === 0) return "";
-  // `words` is non-empty here, so the default never applies; it only satisfies indexed-access checks.
-  const [first = "", ...rest] = words;
-  const capitalizedFirst = first.charAt(0).toUpperCase() + first.slice(1);
-  return rest.length > 0 ? `${capitalizedFirst} ${rest.join(" ")}` : capitalizedFirst;
-}
+export { COLLECTION_DISPLAYABLE_FIELD_KINDS, humanizeFieldName } from "@jini-ai/core/contracts/content-types";
 
 /** A `where` value coerced from the filter row's raw text input, per the target field's kind —
  *  booleans and numbers travel as their real JS type (matches `CollectionWhereClause.value`'s
@@ -132,55 +96,16 @@ function isScalar(value: unknown): value is Scalar {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 }
 
-function stringifyScalar(value: Scalar): string {
-  if (typeof value !== "boolean") return String(value);
-  return value ? "true" : "false";
-}
-
-/** The one `[field, value]` pair of a plain, single-key object, or `null` for anything else
- *  (missing, multi-key, an array, …) — split out so {@link readFilterClause} reads as one
- *  straight-line sequence of early returns instead of one compound condition. */
-function singleEntry({ value }: { value: unknown }, _options: Record<string, never> = {}): [string, unknown] | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const [key, ...others] = Object.keys(value as Record<string, unknown>);
-  return key !== undefined && others.length === 0 ? [key, (value as Record<string, unknown>)[key]] : null;
-}
-
 /** Reads the Collection list widget's single supported `where` clause (plan A1: "one filter row")
  *  back out of `config.where`, tolerating anything not shaped like `{ [field]: scalar }`. */
 function readFilterClause(config: Record<string, unknown>): { field: string; value: string } | null {
-  const entry = singleEntry({ value: config.where });
-  if (entry === null) return null;
-  const [field, value] = entry;
+  const where = config.where;
+  if (typeof where !== "object" || where === null || Array.isArray(where)) return null;
+  const [field, ...others] = Object.keys(where);
+  if (field === undefined || others.length !== 0) return null;
+  const value = (where as Record<string, unknown>)[field];
   if (!isScalar(value)) return null;
-  return { field, value: stringifyScalar(value) };
-}
-
-function stringConfigValue({ config, key }: { config: Record<string, unknown>; key: string }, _options: Record<string, never> = {}): string {
-  const value = config[key];
-  return typeof value === "string" ? value : "";
-}
-
-function numberConfigValue({ config, key }: { config: Record<string, unknown>; key: string }, _options: Record<string, never> = {}): number | "" {
-  const value = config[key];
-  return typeof value === "number" ? value : "";
-}
-
-function stringArrayConfigValue({ config, key }: { config: Record<string, unknown>; key: string }, _options: Record<string, never> = {}): string[] {
-  const value = config[key];
-  return Array.isArray(value) ? (value as string[]) : [];
-}
-
-function resolveFilterField({ draft, clause }: { draft: string | null; clause: { field: string } | null }, _options: Record<string, never> = {}): string {
-  if (draft !== null) return draft;
-  return clause !== null ? clause.field : "";
-}
-
-/** The filter value box shows what the operator typed, not the coerced stored value: re-rendering
- *  the coerced value mid-typing ate keystrokes ("t" became `false`, "1." became `1`). */
-function resolveFilterValue({ draft, clause }: { draft: string | null; clause: { value: string } | null }, _options: Record<string, never> = {}): string {
-  if (draft !== null) return draft;
-  return clause !== null ? clause.value : "";
+  return { field, value: String(value) };
 }
 
 /** Sort values every collection supports; any other sort value is a field name (optionally `-` prefixed). */
@@ -205,7 +130,7 @@ export function useRecentEntriesConfig(
   { config, onChange }: { config: Record<string, unknown>; onChange: (config: Record<string, unknown>) => void },
   _options: Record<string, never> = {},
 ) {
-  const { setFilterFieldDraft, setFilterValueDraft, collection, sort, layout, columns, fields, filterField, filterValue, patch } = useRecentEntriesState({ config, onChange });
+  const { values, setFilterFieldDraft, setFilterValueDraft, patch } = useRecentEntriesState({ config, onChange });
 
   function setCollection({ value }: { value: string }, _options: Record<string, never> = {}): void {
     setFilterFieldDraft(null);
@@ -220,30 +145,16 @@ export function useRecentEntriesConfig(
       if (typeof next.sort === "string" && !BUILT_IN_SORTS.has(next.sort)) delete next.sort;
     } });
   }
-  const { setSort, setLayout, setColumns, toggleField } = createRecentEntriesLayoutActions({ patch });
-  const { setFilterField, setFilterValue } = createRecentEntriesFilterActions({ setFilterFieldDraft, setFilterValueDraft, patch, filterField });
-
-  return {
-    collection,
-    sort,
-    layout,
-    columns,
-    fields,
-    filterField,
-    filterValue,
-    setCollection,
-    setSort,
-    setLayout,
-    setColumns,
-    toggleField,
-    setFilterField,
-    setFilterValue,
-  };
+  const layoutActions = createRecentEntriesLayoutActions({ patch });
+  const filterActions = createRecentEntriesFilterActions({ setFilterFieldDraft, setFilterValueDraft, patch, filterField: values.filterField });
+  return { ...values, setCollection, ...layoutActions, ...filterActions };
 }
+
+type RecentEntriesPatch = (required: { mutate: (next: Record<string, unknown>) => void }, optional?: Record<string, never>) => void;
 
 function createRecentEntriesFilterActions(
   { setFilterFieldDraft, setFilterValueDraft, patch, filterField }:
-    Pick<ReturnType<typeof useRecentEntriesState>, "setFilterFieldDraft" | "setFilterValueDraft" | "patch" | "filterField">
+    Pick<ReturnType<typeof useRecentEntriesState>, "setFilterFieldDraft" | "setFilterValueDraft" | "patch"> & { filterField: string }
 ) {
   function setFilterField({ name }: { name: string }, _options: Record<string, never> = {}): void {
     setFilterFieldDraft(name || null);
@@ -310,21 +221,25 @@ function useRecentEntriesState(
   const [filterFieldDraft, setFilterFieldDraft] = useState<string | null>(null);
   const [filterValueDraft, setFilterValueDraft] = useState<string | null>(null);
 
-  const clause = readFilterClause(config);
-  const collection = stringConfigValue({ config, key: "collection" });
-  const sort = stringConfigValue({ config, key: "sort" });
-  const layout = stringConfigValue({ config, key: "layout" });
-  const columns = numberConfigValue({ config, key: "columns" });
-  const fields = stringArrayConfigValue({ config, key: "fields" });
-  const filterField = resolveFilterField({ draft: filterFieldDraft, clause });
-  const filterValue = resolveFilterValue({ draft: filterValueDraft, clause });
+  const clause = readFilterClause(config) ?? { field: "", value: "" };
+  const { collection, sort, layout, columns, fields } = config;
+  const values = {
+    collection: typeof collection === "string" ? collection : "",
+    sort: typeof sort === "string" ? sort : "",
+    layout: typeof layout === "string" ? layout : "",
+    columns: typeof columns === "number" ? columns : ("" as const),
+    fields: Array.isArray(fields) ? (fields as string[]) : [],
+    filterField: filterFieldDraft ?? clause.field,
+    // Keep raw partial input ("t", "1.", even "") instead of its coerced stored value.
+    filterValue: filterValueDraft ?? clause.value,
+  };
 
-  function patch({ mutate }: { mutate: (next: Record<string, unknown>) => void }, _options: Record<string, never> = {}): void {
+  const patch: RecentEntriesPatch = ({ mutate }, _options = {}) => {
     const next = { ...config };
     mutate(next);
     onChange(next);
-  }
-  return { setFilterFieldDraft, setFilterValueDraft, collection, sort, layout, columns, fields, filterField, filterValue, patch };
+  };
+  return { values, setFilterFieldDraft, setFilterValueDraft, patch };
 }
 
 /**

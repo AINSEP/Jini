@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 
-/** Structural slice of the host's assistant runtime preferences (the gear's switches and Reply length). */
-export interface AssistantRuntimePreferences {
-  /** Delegate multi-step or output-heavy work to a subagent when the runtime supports one. */
-  preferSubagents: boolean;
-  /** Let the runtime use the person's real, logged-in Chrome. */
-  useClaudeInChrome: boolean;
-  /** How much the assistant writes. */
-  replyLength: "short" | "normal" | "detailed";
-}
+import type { AssistantRuntimePreferences } from "../assistant-runtime-preferences.js";
 
 /** The shape of `assistantRuntimePreferencesPort`; a test passes a fake. */
 function sameRuntimePreferences(a: AssistantRuntimePreferences, b: AssistantRuntimePreferences): boolean {
@@ -89,3 +81,5 @@ export function useAssistantRuntimePreferences(
 
   return { preferences, update, saveFailed };
 }
+
+export type { AssistantRuntimePreferences } from '../assistant-runtime-preferences.js';

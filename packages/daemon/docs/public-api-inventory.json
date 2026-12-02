@@ -2,7 +2,6 @@
   "named_functions_and_classes": [
     "AgentExecutorError",
     "AgentSessionStoreError",
-    "LegacyMigrationError",
     "RoutineService",
     "RunContextNotBoundError",
     "ScheduledRunPersistenceError",
@@ -27,13 +26,11 @@
     "buildMcpJsonServerEntry",
     "buildRunArgs",
     "buildStartPayload",
+    "cancelRunsOwnedBy",
     "classifyConfirmationAnswer",
     "classifyProcessExitFailure",
     "classifyRunCloseStatus",
-    "clearAgentSession",
     "clearIdempotencyIndexEntryIfMatching",
-    "collectStderrTailSummary",
-    "collectStdoutTailSummary",
     "computeChildEnv",
     "computeRetentionDelayMs",
     "computeRetryBackoffMs",
@@ -41,6 +38,7 @@
     "confirmChildSpawned",
     "createAgentExecutor",
     "createConversationStartLock",
+    "createDelegatedResultCorrelation",
     "createFrontendCapabilityRegistrations",
     "createFrontendSessionRegistry",
     "createInMemoryAgentSessionStore",
@@ -59,8 +57,6 @@
     "createTerminalSessionManager",
     "createTerminalToolRegistrations",
     "createToolExecutor",
-    "dataDirHasExistingPayload",
-    "dataDirIsEmptyOrFresh",
     "decideSafeRunRetry",
     "deliverReplayedEvents",
     "deliverUndeliveredEvents",
@@ -74,19 +70,14 @@
     "extractUsageTokens",
     "failRunBeforeStart",
     "finishStreamSubscription",
-    "getAgentSession",
-    "getAgentSessionRecord",
     "guardWindowsCommandLineBudget",
     "isAgentExecutorSupported",
     "isStdinDrivenFormat",
     "isSupportedStreamFormat",
     "isValidTimezone",
     "isValidWallTime",
-    "latestCompletedAssistantMessageId",
-    "legacyDirHasPayload",
     "listOwnedRuns",
     "mergeMcpJsonContent",
-    "migrateLegacyDataDirSync",
     "nextHourlyRunAt",
     "nextRunAtForSchedule",
     "nextWallTimeMatching",
@@ -95,7 +86,6 @@
     "prepareClaudeConfigDirIfNeeded",
     "prepareCodexHomeIfNeeded",
     "prepareSystemPromptOverlayFileIfNeeded",
-    "promoteStaged",
     "registerIdempotencyKeyIfPresent",
     "resolveConfirmationDecision",
     "resolveContinuationTransport",
@@ -123,7 +113,6 @@
     "splitToolResultSurfaces",
     "stageLogFile",
     "stagePromptFile",
-    "stderrLineCountBucket",
     "summarizeLastRun",
     "translateAgentRuntimeEvent",
     "translateErrorEvent",
@@ -133,8 +122,6 @@
     "tzWallToUtcCandidates",
     "tzWallToUtcGapFallback",
     "unavailableJiniBridgeStatus",
-    "updateAgentSessionStableHash",
-    "upsertAgentSession",
     "validateSchedule",
     "validateSessionKernel",
     "validateTarget",
@@ -146,11 +133,13 @@
   ],
   "method_names": [
     "attach",
+    "begin",
     "bind",
     "bindRun",
     "bindRunByToken",
     "cancel",
     "capabilitiesFor",
+    "clearRun",
     "clearSessionId",
     "close",
     "create",
@@ -178,8 +167,6 @@
     "read",
     "record",
     "recordRun",
-    "recordToolResult",
-    "recordToolUse",
     "rehydrate",
     "rescheduleAll",
     "rescheduleOne",
@@ -283,7 +270,7 @@
         }
       ],
       "local": "input",
-      "file": "/Users/la/Programming/Jini/packages/daemon/src/agent-executor.ts",
+      "file": "/Users/la/Programming/Jini/packages/daemon/src/agent-executor/launch.ts",
       "method": true
     },
     "createAgentExecutor": {
@@ -358,10 +345,6 @@
           "optional": true
         },
         {
-          "name": "continuation",
-          "optional": true
-        },
-        {
           "name": "classifyFailure",
           "optional": true
         },
@@ -384,10 +367,22 @@
         {
           "name": "promptAugmenter",
           "optional": true
+        },
+        {
+          "name": "continuation",
+          "optional": true
+        },
+        {
+          "name": "delegatedResultCorrelation",
+          "optional": true
+        },
+        {
+          "name": "stdoutJournalBlobs",
+          "optional": true
         }
       ],
       "local": "options",
-      "file": "/Users/la/Programming/Jini/packages/daemon/src/agent-executor.ts",
+      "file": "/Users/la/Programming/Jini/packages/daemon/src/agent-executor/launch.ts",
       "method": false
     },
     "classifyRunCloseStatus": {
@@ -512,62 +507,6 @@
       ],
       "local": "options",
       "file": "/Users/la/Programming/Jini/packages/daemon/src/frontend-session-registry.ts",
-      "method": false
-    },
-    "migrateLegacyDataDirSync": {
-      "type": "MigrateLegacyDataDirOptions",
-      "props": [
-        {
-          "name": "legacyDir",
-          "optional": false
-        },
-        {
-          "name": "dataDir",
-          "optional": false
-        },
-        {
-          "name": "logger",
-          "optional": true
-        },
-        {
-          "name": "writeMarker",
-          "optional": true
-        }
-      ],
-      "local": "options",
-      "file": "/Users/la/Programming/Jini/packages/daemon/src/legacy-data-migration.ts",
-      "method": false
-    },
-    "decideSafeRunRetry": {
-      "type": "RunRetryPolicyInput",
-      "props": [
-        {
-          "name": "result",
-          "optional": false
-        },
-        {
-          "name": "failure",
-          "optional": true
-        },
-        {
-          "name": "attemptCount",
-          "optional": false
-        },
-        {
-          "name": "maxAttempts",
-          "optional": true
-        },
-        {
-          "name": "sideEffects",
-          "optional": true
-        },
-        {
-          "name": "random",
-          "optional": true
-        }
-      ],
-      "local": "input",
-      "file": "/Users/la/Programming/Jini/packages/daemon/src/run/core/retry.ts",
       "method": false
     },
     "RunLifecycle.start": {
@@ -817,6 +756,38 @@
       "local": "event",
       "file": "/Users/la/Programming/Jini/packages/daemon/src/w11c/tool-audit.ts",
       "method": true
+    },
+    "decideSafeRunRetry": {
+      "type": "RunRetryPolicyInput",
+      "props": [
+        {
+          "name": "result",
+          "optional": false
+        },
+        {
+          "name": "failure",
+          "optional": true
+        },
+        {
+          "name": "attemptCount",
+          "optional": false
+        },
+        {
+          "name": "maxAttempts",
+          "optional": true
+        },
+        {
+          "name": "sideEffects",
+          "optional": true
+        },
+        {
+          "name": "random",
+          "optional": true
+        }
+      ],
+      "local": "input",
+      "file": "/Users/la/Programming/Jini/packages/daemon/src/run/core/retry.ts",
+      "method": false
     }
   }
 }

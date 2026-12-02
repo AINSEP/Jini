@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { parseAgentPluginManifest } from '../../manifest.js';
 import { readAgentPluginMetadata, readAgentPluginPortableExtension, readAgentPluginCompatibilityWarnings } from '../../manifest.js';
-import { resolveAgentPluginLifecycleNamespace } from '../../../core/identity-namespace.js';
+import { resolveAgentPluginLifecycleNamespace, hasLegacyAgentPluginServerMetadata } from '../../../core/identity-namespace.js';
 import { validatePluginManifest } from '../../../manifest.js';
 
 const base = { $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'stock' };
@@ -53,7 +53,7 @@ describe('portable plugin identity without a host namespace', () => {
     }
   });
 
-  test.each(['charts-recharts', 'charts-echarts'])('%s keeps both shipped legacy manifest formats readable', (pluginId) => {
+  test.each(['charts-recharts'])('%s keeps both shipped legacy manifest formats readable', (pluginId) => {
     const agentManifest: unknown = JSON.parse(readFileSync(new URL(`../../../../${pluginId}/plugin.json`, import.meta.url), 'utf8'));
     expect(parseAgentPluginManifest({ value: agentManifest }, { legacyIdentity: fixtureLegacyIdentity })).toMatchObject({ ok: true, manifest: { id: `jini/${pluginId}-agent`, provides: ['chart'] } });
     const providerManifest: unknown = JSON.parse(readFileSync(new URL(`../../../../../provider-plugins/src/${pluginId}/jini.plugin.json`, import.meta.url), 'utf8'));
@@ -99,4 +99,20 @@ test('a malformed legacy extension cannot usurp an explicitly chosen lifecycle s
   expect(resolveAgentPluginLifecycleNamespace({ value, extensionNamespace: 'custom' }, options)).toBe('custom');
   expect(resolveAgentPluginLifecycleNamespace({ value, extensionNamespace: 'custom' })).toBe('custom');
   expect(readAgentPluginPortableExtension({ value }, { ...options, identityNamespace: 'former-host' })).toBeUndefined();
+});
+
+test('a canonical lifecycle scope falls back only to an own legacy declaration', () => {
+  const options = { legacyIdentity: { namespace: 'alpha', warning: 'Alpha legacy' } };
+  expect(resolveAgentPluginLifecycleNamespace({ value: { extensions: { unrelated: {} } }, extensionNamespace: 'jini' }, options)).toBe('jini');
+  expect(resolveAgentPluginLifecycleNamespace({ value: { extensions: { alpha: {} } }, extensionNamespace: 'jini' }, options)).toBe('alpha');
+  expect(resolveAgentPluginLifecycleNamespace({ value: { extensions: Object.create({ alpha: {} }) }, extensionNamespace: 'jini' }, options)).toBe('jini');
+});
+
+test('legacy MCP diagnostics ignore absent aliases and distinguish declaration from transport aliases', () => {
+  const legacyMcpAliases = { names: { tokenAuth: 'oldToken', defaultTools: 'oldTools' }, warning: 'Old keys' };
+  expect(hasLegacyAgentPluginServerMetadata({ value: {}, server: {} })).toBe(false);
+  expect(hasLegacyAgentPluginServerMetadata({ value: { undefined: 'oauth' }, server: {} }, { legacyMcpAliases })).toBe(false);
+  expect(hasLegacyAgentPluginServerMetadata({ value: { oldToken: null }, server: {} }, { legacyMcpAliases })).toBe(true);
+  expect(hasLegacyAgentPluginServerMetadata({ value: {}, server: { oldTools: {} } }, { legacyMcpAliases })).toBe(true);
+  expect(hasLegacyAgentPluginServerMetadata({ value: Object.create({ oldToken: {} }), server: {} }, { legacyMcpAliases })).toBe(false);
 });

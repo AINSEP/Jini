@@ -7,6 +7,11 @@ import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionApprovalRefusal } from './tool-executor-approval.js';
 
 
+/** Match the existing transport message contract without relying on a local error subclass. */
+export function isUnknownToolError({ error }: { readonly error: unknown }): boolean {
+  return error instanceof Error && /unknown tool/i.test(error.message);
+}
+
 /** Throws the typed unknown-tool input error, naming up to eight similarity-ranked registrations.
  * This never dispatches an alternate tool. */
 export function assertKnownTool({ registry: invocationRegistry, toolId }: { registry: ToolRegistry; toolId: string }): void {
@@ -34,11 +39,10 @@ export function createExecutionAuthorize({ delegate }: { delegate: ExecutionDele
 
 export function createExecutionAuthorizationFailure({ failureResult, operationalFailure }: { failureResult: ReturnType<typeof createExecutionFailureResult>; operationalFailure: ReturnType<typeof createExecutionOperationalFailure> }) {
   /** Terminal result for an authorization gate that threw, keeping a typed normalization error's message. */
-  function authorizationFailure({ executionId, error }: { executionId: string; error: unknown }): ToolExecutionResult {
+  return function authorizationFailure({ executionId, error }: { executionId: string; error: unknown }): ToolExecutionResult {
     if (error instanceof ToolInputNormalizationError) return failureResult({ executionId, err: error, timedOut: false, aborted: false });
     return operationalFailure({ executionId, error: 'authorization failed' });
-  }
-  return authorizationFailure;
+  };
 }
 
 export function createExecutionAdmitAuthorized({ terminal, appendEvent, approvalRefusal }: { terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; approvalRefusal: ReturnType<typeof createExecutionApprovalRefusal> }) {

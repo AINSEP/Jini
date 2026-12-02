@@ -1957,11 +1957,6 @@ select.jini-input {
   box-shadow: var(--jini-shadow-xs);
   user-select: none;
 }
-.jini-ui-connector-logo.size-lg {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--jini-radius-lg);
-}
 .jini-connector-logo-img {
   position: absolute;
   inset: 0;
@@ -1974,7 +1969,6 @@ select.jini-input {
   transition: opacity 160ms ease-out, transform 160ms ease-out;
   z-index: 1;
 }
-.jini-ui-connector-logo.size-lg .jini-connector-logo-img { padding: 6px; }
 .jini-ui-connector-logo.state-loaded .jini-connector-logo-img {
   opacity: 1;
   transform: scale(1);
@@ -1993,10 +1987,6 @@ select.jini-input {
   text-transform: uppercase;
   z-index: 0;
   transition: color 140ms ease-out, background-color 140ms ease-out, opacity 120ms ease-out;
-}
-.jini-ui-connector-logo.size-lg .jini-connector-logo-fallback {
-  font-size: 14px;
-  letter-spacing: 0.04em;
 }
 .jini-ui-connector-logo.state-pending .jini-connector-logo-fallback {
   background: linear-gradient(

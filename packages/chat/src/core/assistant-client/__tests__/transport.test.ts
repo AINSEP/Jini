@@ -1,3 +1,4 @@
+import type { TransportCtx } from "../transport-stream.js";
 import { persistableMessages } from '../messages.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../messages.js';
@@ -5,14 +6,15 @@ import type { RunHandlers, StartRunInput } from '../../transport.js';
 import { notices } from '../../run-events/__tests__/fixture.js';
 import type { AgUiRunClient } from '../ag-ui-transport.js';
 import { createAssistantTransportClient, type AssistantExecutionConfig, type AssistantTransportOptions, type AssistantTransportPorts } from '../transport.js';
+import type { AgentPluginChatState } from '../../agent-plugin-chat-state.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 const pluginState = vi.hoisted(() => ({
-  capture: vi.fn<(required: { event: { kind: string; name?: string; data?: unknown } }) => void>(),
+  capture: vi.fn<(required: { conversationId: string; state: AgentPluginChatState }) => void>(),
   read: vi.fn(() => ({ decision: { selected: ['saved-plugin'] }, excluded: [] as string[] })),
 }));
 vi.mock('../../agent-plugin-chat-state.js', () => ({
-  captureAgentPluginUsage: pluginState.capture,
+  writeAgentPluginChatState: pluginState.capture,
   readAgentPluginChatState: pluginState.read,
 }));
 
@@ -54,8 +56,9 @@ function harness(overrides: Partial<AssistantTransportPorts> = {}) {
     ...overrides,
   };
   const client = createAssistantTransportClient({ ports }, {});
-  const transport = (options: AssistantTransportOptions = {}) => client.createAssistantTransport({ options }, {});
-  return { client, transport, accepted, followed, bound, fetched, agUiStarted, agUiStopped, agUiReattached };
+  const transport = (options: AssistantTransportOptions = {}) => client.createAssistantTransport({ options: { getAgUiEnabled: () => false, ...options } }, {});
+  const internal: TransportCtx = { ports, byokAbortControllers: new Map() };
+  return { client, internal, transport, accepted, followed, bound, fetched, agUiStarted, agUiStopped, agUiReattached };
 }
 
 /** Handlers that record every call and expose the turn's settlement as a promise. */
@@ -90,55 +93,47 @@ const erroringBody = (reason: unknown) => new ReadableStream<Uint8Array>({ start
 
 describe('historyForTranscript', () => {
   it('drops an assistant turn whose run did not succeed', () => {
-    const { client } = harness();
-    expect(client.historyForTranscript({ history: [user('q'), assistant('partial', { runStatus: 'failed' })] }, {})).toEqual([user('q')]);
+    expect(harness().client.historyForTranscript({ history: [user('q'), assistant('partial', { runStatus: 'failed' })] }, {})).toEqual([user('q')]);
   });
 
   it('keeps a legacy assistant turn that carries no run status', () => {
-    const { client } = harness();
-    expect(client.historyForTranscript({ history: [user('q'), assistant('legacy')] }, {})).toEqual([user('q'), assistant('legacy')]);
+    expect(harness().client.historyForTranscript({ history: [user('q'), assistant('legacy')] }, {})).toEqual([user('q'), assistant('legacy')]);
   });
 });
 
 describe('undeliveredUserPrompt', () => {
   it('falls back to the newest user turn when the history ends in an answered turn', () => {
-    const { client } = harness();
-    expect(client.undeliveredUserPrompt({ history: [user('q'), assistant('a', { runStatus: 'succeeded' })] }, {})).toBe('q');
+    expect(harness().client.undeliveredUserPrompt({ history: [user('q'), assistant('a', { runStatus: 'succeeded' })] }, {})).toBe('q');
   });
 
   it('returns the bare newest turn when only one turn is pending', () => {
-    const { client } = harness();
-    expect(client.undeliveredUserPrompt({ history: [user('q'), assistant('a'), user('next')] }, {})).toBe('next');
+    expect(harness().client.undeliveredUserPrompt({ history: [user('q'), assistant('a'), user('next')] }, {})).toBe('next');
   });
 
   it('joins every unanswered turn behind the undelivered-turns note', () => {
-    const { client } = harness();
-    const prompt = client.undeliveredUserPrompt({ history: [user('one'), assistant('x', { runStatus: 'failed' }), user('two')] }, {});
+    const prompt = harness().client.undeliveredUserPrompt({ history: [user('one'), assistant('x', { runStatus: 'failed' }), user('two')] }, {});
     expect(prompt).toBe("[Some of the messages below never reached you: the run that should have answered them failed before it could. Treat them as the user's own words, in order, and answer all of them.]\n\none\n\ntwo");
   });
 
   it('collapses a resend of the newest text carrying the same attachments into one request', () => {
-    const { client } = harness();
     const file = { path: 'attachment:1', name: 'f', kind: 'file' as const };
-    expect(client.undeliveredUserPrompt({ history: [user(' same ', { attachments: [file] }), user('same', { attachments: [file] })] }, {})).toBe('same');
+    expect(harness().client.undeliveredUserPrompt({ history: [user(' same ', { attachments: [file] }), user('same', { attachments: [file] })] }, {})).toBe('same');
   });
 
   it('collapses a plain resend of the newest text with no attachments into one request', () => {
-    const { client } = harness();
-    expect(client.undeliveredUserPrompt({ history: [user('again'), user('again')] }, {})).toBe('again');
+    expect(harness().client.undeliveredUserPrompt({ history: [user('again'), user('again')] }, {})).toBe('again');
   });
 
   it('keeps a resend of the newest text whose attachments differ', () => {
-    const { client } = harness();
     const file = { path: 'attachment:1', name: 'f', kind: 'file' as const };
-    expect(client.undeliveredUserPrompt({ history: [user('same', { attachments: [file] }), user('same')] }, {})).toContain('same\n\nsame');
+    expect(harness().client.undeliveredUserPrompt({ history: [user('same', { attachments: [file] }), user('same')] }, {})).toContain('same\n\nsame');
   });
 });
 
 describe('buildLocalCliContextRef', () => {
   it('forwards every optional context field that is present and well-formed', () => {
-    const { client } = harness();
-    const ref = client.buildLocalCliContextRef({
+    const { internal } = harness();
+    const ref = createAssistantTransportClient({ ports: internal.ports }).buildLocalCliContextRef({
       input: input([user('q')], {
         assistantMessageId: 'am',
         attachments: [{ path: 'attachment:1', name: 'f', kind: 'file' }],
@@ -153,8 +148,8 @@ describe('buildLocalCliContextRef', () => {
   });
 
   it('omits every optional field that is empty or malformed', () => {
-    const { client } = harness();
-    const ref = client.buildLocalCliContextRef({
+    const { internal } = harness();
+    const ref = createAssistantTransportClient({ ports: internal.ports }).buildLocalCliContextRef({
       input: input([user('q')], { attachments: [], context: { frontendBindToken: '', frontendTabId: 17, model: '', reasoning: 7, pluginRefIds: [''], conversationId: '', pageContext: ['x'] } }),
       prompt: 'q',
     }, {});
@@ -162,31 +157,31 @@ describe('buildLocalCliContextRef', () => {
   });
 
   it('omits plugin refs that are not an array', () => {
-    const { client } = harness();
-    expect(client.buildLocalCliContextRef({ input: input([user('q')], { context: { pluginRefIds: 'p1', pageContext: null } }), prompt: 'q' }, {})).not.toHaveProperty('pluginRefIds');
+    const { internal } = harness();
+    expect(createAssistantTransportClient({ ports: internal.ports }).buildLocalCliContextRef({ input: input([user('q')], { context: { pluginRefIds: 'p1', pageContext: null } }), prompt: 'q' }, {})).not.toHaveProperty('pluginRefIds');
   });
 
   it('prefers the resolved conversation id over the context one', () => {
-    const { client } = harness();
-    expect(client.buildLocalCliContextRef({ input: input([user('q')], { context: { conversationId: 'old' } }), prompt: 'q', resolvedConversationId: 'new' }, {})).toMatchObject({ conversationId: 'new' });
+    const { internal } = harness();
+    expect(createAssistantTransportClient({ ports: internal.ports }).buildLocalCliContextRef({ input: input([user('q')], { context: { conversationId: 'old' } }), prompt: 'q', resolvedConversationId: 'new' }, {})).toMatchObject({ conversationId: 'new' });
   });
 
   it('labels an unanswered assistant turn with its agent name and status detail in the cold-start transcript', () => {
-    const { client } = harness();
+    const { internal } = harness();
     const failed = assistant('', { agentName: 'Claude', runStatus: 'failed', events: [{ kind: 'status', label: 'Run failed', detail: 'exit 1' }, { kind: 'text', text: 'ignored' }] });
-    const ref = client.buildLocalCliContextRef({ input: input([user('q'), failed, user('again')]), prompt: 'again' }, {});
+    const ref = createAssistantTransportClient({ ports: internal.ports }).buildLocalCliContextRef({ input: input([user('q'), failed, user('again')]), prompt: 'again' }, {});
     expect(ref['coldStartContext']).toContain('[Claude run failed; not a completed answer]\nRun failed: exit 1');
   });
 
   it('labels an unanswered assistant turn with no output and no events as producing no reply', () => {
-    const { client } = harness();
-    const ref = client.buildLocalCliContextRef({ input: input([user('q'), assistant('', { agentId: 'codex', runStatus: 'canceled' }), user('again')]), prompt: 'again' }, {});
+    const { internal } = harness();
+    const ref = createAssistantTransportClient({ ports: internal.ports }).buildLocalCliContextRef({ input: input([user('q'), assistant('', { agentId: 'codex', runStatus: 'canceled' }), user('again')]), prompt: 'again' }, {});
     expect(ref['coldStartContext']).toContain('[codex run canceled; not a completed answer]\nNo assistant reply was produced.');
   });
 
   it('labels an unanswered assistant turn with no agent identity as the Assistant', () => {
-    const { client } = harness();
-    const ref = client.buildLocalCliContextRef({ input: input([user('q'), assistant('half', { runStatus: 'running' }), user('again')]), prompt: 'again' }, {});
+    const { internal } = harness();
+    const ref = createAssistantTransportClient({ ports: internal.ports }).buildLocalCliContextRef({ input: input([user('q'), assistant('half', { runStatus: 'running' }), user('again')]), prompt: 'again' }, {});
     expect(ref['coldStartContext']).toContain('[Assistant run running; not a completed answer]\nhalf');
   });
 });
@@ -195,51 +190,51 @@ describe('handleByokFrame', () => {
   const frameCtx = () => { const r = recorder(); const collected: AgentEvent[] = []; const finish = vi.fn(); return { r, collected, finish, ctx: { collected, handlers: r.handlers, finish } }; };
 
   it('collects and emits a translated agent frame', () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { r, collected, ctx } = frameCtx();
-    client.handleByokFrame({ frame: { event: 'agent', data: JSON.stringify({ type: 'text_delta', delta: 'hi' }) }, ctx }, {});
+    createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'agent', data: JSON.stringify({ type: 'text_delta', delta: 'hi' }) }, ctx }, {});
     expect([collected, r.events]).toEqual([[{ kind: 'text', text: 'hi' }], [{ kind: 'text', text: 'hi' }]]);
   });
 
   it('ignores an agent frame whose payload type is not translatable', () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { r, ctx } = frameCtx();
-    client.handleByokFrame({ frame: { event: 'agent', data: JSON.stringify({ type: 'thinking_start' }) }, ctx }, {});
+    createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'agent', data: JSON.stringify({ type: 'thinking_start' }) }, ctx }, {});
     expect(r.events).toEqual([]);
   });
 
   it('reports an error frame with its message', () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { r, ctx } = frameCtx();
-    client.handleByokFrame({ frame: { event: 'error', data: JSON.stringify({ message: 'quota' }) }, ctx }, {});
+    createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'error', data: JSON.stringify({ message: 'quota' }) }, ctx }, {});
     expect(r.errors.map((error) => error.message)).toEqual(['quota']);
   });
 
   it('reports an error frame with no message as a generic BYOK failure', () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { r, ctx } = frameCtx();
-    client.handleByokFrame({ frame: { event: 'error', data: '{}' }, ctx }, {});
+    createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'error', data: '{}' }, ctx }, {});
     expect(r.errors.map((error) => error.message)).toEqual(['BYOK turn failed']);
   });
 
   it('emits the step-limit notice and finishes on an end frame with the tool-turn reason', () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { r, collected, finish, ctx } = frameCtx();
-    client.handleByokFrame({ frame: { event: 'end', data: JSON.stringify({ reason: 'max_tool_turns' }) }, ctx }, {});
+    createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'end', data: JSON.stringify({ reason: 'max_tool_turns' }) }, ctx }, {});
     expect([r.events, collected, finish.mock.calls.length]).toEqual([[notices.toolStepLimit], [notices.toolStepLimit], 1]);
   });
 
   it('finishes without a notice on a plain end frame', () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { r, finish, ctx } = frameCtx();
-    client.handleByokFrame({ frame: { event: 'end', data: '{}' }, ctx }, {});
+    createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'end', data: '{}' }, ctx }, {});
     expect([r.events, finish.mock.calls.length]).toEqual([[], 1]);
   });
 
   it('ignores a frame of any other event name', () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { r, finish, ctx } = frameCtx();
-    client.handleByokFrame({ frame: { event: 'ping', data: 'x' }, ctx }, {});
+    createAssistantTransportClient({ ports: internal.ports }).handleByokFrame({ frame: { event: 'ping', data: 'x' }, ctx }, {});
     expect([r.events, r.errors, finish.mock.calls.length]).toEqual([[], [], 0]);
   });
 });
@@ -254,32 +249,32 @@ describe('consumeByokStream', () => {
   };
 
   it('finishes once the stream drains', async () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { finish, ctx } = streamCtx();
-    await client.consumeByokStream({ body: sse('event: agent\ndata: {"type":"text_delta","delta":"a"}\n\n'), ctx }, {});
+    await createAssistantTransportClient({ ports: internal.ports }).consumeByokStream({ body: sse('event: agent\ndata: {"type":"text_delta","delta":"a"}\n\n'), ctx }, {});
     expect([ctx.collected, finish.mock.calls.length]).toEqual([[{ kind: 'text', text: 'a' }], 1]);
   });
 
   it('finishes silently when the stream fails after a deliberate abort', async () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { r, finish, ctx } = streamCtx(true);
-    await client.consumeByokStream({ body: erroringBody(new Error('aborted')), ctx }, {});
+    await createAssistantTransportClient({ ports: internal.ports }).consumeByokStream({ body: erroringBody(new Error('aborted')), ctx }, {});
     expect([r.errors, finish.mock.calls.length]).toEqual([[], 1]);
   });
 
   it('reports a real stream failure before finishing', async () => {
-    const { client } = harness();
+    const { internal } = harness();
     const order: string[] = [];
     const { ctx } = streamCtx();
     const handlers: RunHandlers = { ...ctx.handlers, onError: (error) => { order.push(`error:${error.message}`); } };
-    await client.consumeByokStream({ body: erroringBody(new Error('net down')), ctx: { ...ctx, handlers, finish: () => { order.push('finish'); } } }, {});
+    await createAssistantTransportClient({ ports: internal.ports }).consumeByokStream({ body: erroringBody(new Error('net down')), ctx: { ...ctx, handlers, finish: () => { order.push('finish'); } } }, {});
     expect(order).toEqual(['error:net down', 'finish']);
   });
 
   it('wraps a non-Error stream failure in an Error', async () => {
-    const { client } = harness();
+    const { internal } = harness();
     const { r, ctx } = streamCtx();
-    await client.consumeByokStream({ body: erroringBody('boom'), ctx }, {});
+    await createAssistantTransportClient({ ports: internal.ports }).consumeByokStream({ body: erroringBody('boom'), ctx }, {});
     expect(r.errors.map((error) => error.message)).toEqual(['boom']);
   });
 });
@@ -576,7 +571,7 @@ describe('plugin usage capture', () => {
     const latest = pluginEvent('c', ['new']);
     const message = assistant('saved', { events: [pluginEvent('c', ['old']), { kind: 'text', text: 't' }, { kind: 'ext', name: 'agent_plugins', data: { conversationId: 'c' } }, latest] });
     wrapped.onCheckpoint?.(message);
-    expect([pluginState.capture.mock.calls.map(([required]) => required.event), checkpoints]).toEqual([[latest], [message]]);
+    expect([pluginState.capture.mock.calls.map(([required]) => required), checkpoints]).toEqual([[{ conversationId: 'c', state: { decision: null, excluded: ['new'] } }], [message]]);
   });
 
   it('delivers a checkpoint that carries no events', async () => {
@@ -617,6 +612,13 @@ describe('reattachRun', () => {
 });
 
 describe('fetchRunStatus', () => {
+  it('requires terminal confirmation for daemon IDs and permits stream-only transports without status', () => {
+    const transport = harness().transport();
+    expect(transport.requiresTerminalConfirmation?.('run-1')).toBe(true);
+    expect(transport.requiresTerminalConfirmation?.('byok:1')).toBe(false);
+    expect(transport.requiresTerminalConfirmation?.('ag:1')).toBe(false);
+  });
+
   const statusFor = async (state: string) => {
     const h = harness({ fetch: async () => new Response(JSON.stringify({ run: { state } })) });
     return h.transport().fetchRunStatus('run-1');
@@ -735,4 +737,41 @@ it('carries folder paths outside prompt text through the CLI envelope and BYOK b
   const byok = h.transport({ getExecutionConfig: () => ({ mode: 'byok', byok: { protocol: 'openai', apiKey: 'k', model: 'm', baseUrl: '' } }) });
   await byok.startRun(local, recorder().handlers);
   expect(byokBodyOf(h.fetched[0]).folders).toEqual(folders);
+});
+
+
+describe('AG-UI default transport', () => {
+  it('dispatches an unconfigured client through AG-UI without legacy acceptance', async () => {
+    const h = harness();
+    const transport = h.client.createAssistantTransport({});
+    await expect(transport.startRun(input([user('q')]), recorder().handlers)).resolves.toEqual({ runId: 'ag:1' });
+    expect(h.agUiStarted).toHaveLength(1);
+    expect(h.accepted).toEqual([]);
+    expect(h.followed).toEqual([]);
+  });
+
+  it('retains explicit BYOK execution under the AG-UI default', async () => {
+    const h = harness();
+    const transport = h.client.createAssistantTransport({ options: { getExecutionConfig: () => byokConfig() } });
+    await transport.startRun(input([user('q')]), recorder().handlers);
+    expect(h.fetched[0]?.url).toBe('/byok');
+    expect(h.agUiStarted).toEqual([]);
+    expect(h.accepted).toEqual([]);
+  });
+
+  it('keeps gen-ui as an explicit legacy option', async () => {
+    const h = harness();
+    const transport = h.client.createAssistantTransport({ options: { transport: 'gen-ui' } });
+    await transport.startRun(input([user('q')]), recorder().handlers);
+    expect(h.accepted).toHaveLength(1);
+    expect(h.agUiStarted).toEqual([]);
+  });
+
+  it('lets an explicit transport override the deprecated toggle', async () => {
+    const h = harness();
+    await h.transport({ transport: 'ag-ui', getAgUiEnabled: () => false })
+      .startRun(input([user('q')]), recorder().handlers);
+    expect(h.agUiStarted).toHaveLength(1);
+    expect(h.accepted).toEqual([]);
+  });
 });

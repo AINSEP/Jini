@@ -1,3 +1,4 @@
+import { CONTINUATION_DIVIDER } from "./durable-runs/continuation.js";
 
 import type { ChatMessage } from './messages.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -113,6 +114,6 @@ export function recoveredRunEvents({ saved }: { saved: readonly AgentEvent[] }, 
     return [...events, { kind: 'status', code: 'run_recovering', label: '' }];
   }
   const hasAnswer = saved.some(event => event.kind === 'text' && event.text.trim().length > 0);
-  return [...saved, ...(hasAnswer ? [{ kind: 'text' as const, text: '\n\n---\n\nContinued\n\n' }] : []),
+  return [...saved, ...(hasAnswer ? [{ kind: 'text' as const, text: CONTINUATION_DIVIDER }] : []),
     { kind: 'status', code: 'run_recovering', label: 'Continuing…' }];
 }

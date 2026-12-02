@@ -28,8 +28,8 @@ function FolderChip({ base, path, onRemove, useTHook = useT }: { base: string | 
 }
 
 /** Hooks FolderChips calls; defaults to the real ones, a test hands in fakes. */
-export const defaultFolderChipsHooks = { useT, useFolderChips };
-export type FolderChipsHooks = typeof defaultFolderChipsHooks;
+const defaultFolderChipsHooks = { useT, useFolderChips };
+type FolderChipsHooks = typeof defaultFolderChipsHooks;
 
 /**
  * Shared composer/sent-message folder indicator; references never participate in uploads.
@@ -43,15 +43,21 @@ export function FolderChips({ agentHandle, folders = [], onRemove, hooks = defau
 } & { hooks?: FolderChipsHooks | undefined }) {
   const base = agentHandle || undefined;
   const t = hooks.useT();
-  const { expanded, setExpanded, id, list } = hooks.useFolderChips({ folders, renderChip: path => <FolderChip key={path} base={base} path={path} onRemove={onRemove} /> });
+  const { expanded, setExpanded, id } = hooks.useFolderChips();
   if (folders.length === 0) return null;
-  if (folders.length === 1) return <div className="jini-folder-chips">{list()}</div>;
+  const hasToggle = folders.length > 1;
   return <div className="jini-folder-chips">
-    <button type="button" className="jini-folder-chips__toggle" aria-expanded={expanded} aria-controls={id}
-      {...agentHandleProps({}, { base, action: 'folders-toggle', role: 'button', label: t('Folders ({count})', { count: folders.length }) })}
-      onClick={() => setExpanded(value => !value)}>
-      <Icon name="folder" /><span>{t('Folders ({count})', { count: folders.length })}</span><Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
-    </button>
-    {expanded && list(id)}
+    {hasToggle && (
+      <button type="button" className="jini-folder-chips__toggle" aria-expanded={expanded} aria-controls={id}
+        {...agentHandleProps({}, { base, action: 'folders-toggle', role: 'button', label: t('Folders ({count})', { count: folders.length }) })}
+        onClick={() => setExpanded(value => !value)}>
+        <Icon name="folder" /><span>{t('Folders ({count})', { count: folders.length })}</span><Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+      </button>
+    )}
+    {(!hasToggle || expanded) && (
+      <ul key={hasToggle ? 'disclosure' : 'single'} id={hasToggle ? id : undefined} className="jini-folder-chips__list">
+        {folders.map(path => <FolderChip key={path} base={base} path={path} onRemove={onRemove} />)}
+      </ul>
+    )}
   </div>;
 }

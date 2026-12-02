@@ -1,21 +1,13 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { toDataResponse, type NewsletterSubscription } from "../../http/newsletter.js";
-import type { NewsletterSaveSubscriptionFn, NewsletterSubscriptionSource } from "./subscriptions.js";
-import { admitNewsletterRequest, newsletterListIdParam, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
+import type { NewsletterSubscription } from "../../http/newsletter.js";
+import { NEWSLETTER_SUBSCRIPTION_SOURCES, type NewsletterSaveSubscriptionFn, type NewsletterSubscriptionSource } from "./subscriptions.js";
+import { admitNewsletterRequest, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the base newsletter deps and the host's bound `saveSubscription`. */
-export interface NewsletterCreateSubscriptionRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterCreateSubscriptionRouteDeps extends NewsletterRouteBaseDeps {
   saveSubscription: NewsletterSaveSubscriptionFn;
-}
-
-/** The sources a caller may name; the same three the host's subscription record allows. */
-const VALID_SOURCES: readonly NewsletterSubscriptionSource[] = ["admin", "import", "api"];
-
-/** Narrows a caller-supplied string to a known source. @complexity O(1) — a 3-entry lookup. */
-function isSubscriptionSource(value: string): value is NewsletterSubscriptionSource {
-  return (VALID_SOURCES as readonly string[]).includes(value);
 }
 
 /**
@@ -33,13 +25,14 @@ export const newsletterCreateSubscriptionRoute = defineJsonRoute<{ listId: strin
     const body = (raw.body ?? {}) as { subscriberId?: unknown; source?: unknown };
     const { subscriberId } = body;
     if (typeof subscriberId !== "string") rejectRoute({ status: 400, error: "subscriberId is a required string", code: "VALIDATION_ERROR" });
-    const source = typeof body.source === "string" ? body.source : "admin";
-    if (!isSubscriptionSource(source)) rejectRoute({ status: 400, error: "source must be one of admin, import, api", code: "VALIDATION_ERROR" });
-    return ok({ value: { listId: newsletterListIdParam(raw.params), subscriberId, source } });
+    const requestedSource = typeof body.source === "string" ? body.source : "admin";
+    const source = NEWSLETTER_SUBSCRIPTION_SOURCES.find((value) => value === requestedSource);
+    if (source === undefined) rejectRoute({ status: 400, error: "source must be one of admin, import, api", code: "VALIDATION_ERROR" });
+    return ok({ value: { listId: String(raw.params.listId), subscriberId, source } });
   },
   handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });
     const { subscription } = await deps.saveSubscription({ workspaceId: deps.workspaceId, listId: input.listId, subscriberId: input.subscriberId, source: input.source });
-    return ok({ value: toDataResponse({ data: subscription }) });
+    return ok({ value: { data: subscription } });
   } }),
 }, { successStatus: 201 });

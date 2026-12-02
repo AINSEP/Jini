@@ -1,7 +1,7 @@
 import type { OAuthDiscoveryPolicy } from '@jini-ai/core/contracts/oauth';
 export type { OAuthDiscoveryPolicy } from '@jini-ai/core/contracts/oauth';
 import { OAuthError } from './errors.js';
-import type { OAuthEmptyArgs } from './args.js';
+import type { OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 
 
 function rejectMetadata({ message }: { message: string }, _optionalArgs: OAuthEmptyArgs = {}): never {
@@ -26,8 +26,7 @@ function assertMetadataEndpoint({ endpoint, key, origin }: {
 /** Preserve exact issuer equality and HTTPS endpoint-origin consistency. */
 // A hostile discovery document must not send registration/token credentials to an unrelated
 // origin. URL safety alone cannot establish issuer binding; hosts select this metadata policy
-// separately. Discovery enables this binding by default; a host opting out must explicitly
-// select metadataPolicy: "none".
+// separately. Discovery enables this binding by default and accepts an injected host policy.
 // openid-client's direct-document discovery does not compare issuers. Keep that comparison here
 // against the original document: URL canonicalization would weaken this policy's exact equality,
 // and a compatibility fallback for an omitted issuer must never hide a supplied hostile value.

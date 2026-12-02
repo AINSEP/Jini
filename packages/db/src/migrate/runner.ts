@@ -6,9 +6,8 @@ import { nowIso, type Clock } from "@jini-ai/core/primitives";
 
 import { listTables, type KyselyKernel, tableExists } from "../kernel/index.js";
 import { ownedTransactionOf } from "../kernel/owned-transaction.js";
-import { ensureLegacyLedger, insertLegacyRow, readLegacyLedger, validateLegacyMapping, type LegacyLedgerMapping } from "./legacy-ledger.js";
-import type { Ledger, LedgerRow } from "./ledger-contracts.js";
-export type { Ledger, LedgerRow } from "./ledger-contracts.js";
+import { ensureLegacyLedger, insertLegacyRow, readLegacyLedger, validateLegacyMapping } from "./legacy-ledger.js";
+import type { Ledger, LedgerDb, LedgerRow, LegacyLedgerMapping } from "./ledger-contracts.js";
 import {
   MIGRATION_ID,
   MigrationChecksumError,
@@ -40,8 +39,6 @@ import { type MigrationContext, type MigrationStep } from "@jini-ai/core/contrac
  *   ({@link MigrationOptions.schema}). Ledger statements
  *   go through Kysely `withSchema`, never `SET search_path` (no session state on a shared PGlite).
  */
-
-type LedgerDb = Record<string, LedgerRow>;
 
 export interface MigrationOptions {
   /** The ledger table (REQUIRED, no default); also the migration lock's key. */
@@ -150,12 +147,6 @@ async function insertRow({ ledger, step, options }: { ledger: Ledger; step: Migr
   await ledger.run((db) => db.insertInto(ledger.table).values({ id: step.id, checksum: step.checksum, applied_at: timestamp() }).execute());
 }
 
-async function recordedStep({ ledger, step, steps, options }: { ledger: Ledger; step: MigrationStep<KyselyKernel<unknown>>; steps: readonly MigrationStep<KyselyKernel<unknown>>[]; options: MigrationOptions }, _optional: {} = {}): Promise<boolean> {
-  const rows = await readLedger(ledger);
-  verifyRecorded(rows, steps, options);
-  return rows.some((row) => row.id === step.id);
-}
-
 function validateExtensions({ options, steps }: { options: MigrationOptions; steps: readonly MigrationStep<KyselyKernel<unknown>>[] }, _optional: {} = {}): void {
   if (options.legacyLedger === undefined) return;
   validateLegacyMapping({ mapping: options.legacyLedger, steps });
@@ -198,14 +189,6 @@ async function applyBatch({ kernel, ledger, steps, options, context, report }: {
   });
 }
 
-/** Object-input facade over the existing runner; all extensions remain opt-in. */
-export function migrate<DB>(
-  required: { kernel: KyselyKernel<DB>; steps: readonly MigrationStep<KyselyKernel<unknown>>[]; ledgerTable: string },
-  optional: Omit<MigrationOptions, "ledgerTable"> = {}
-): Promise<MigrationReport> {
-  return runMigrations(required.kernel, required.steps, { ...optional, ledgerTable: required.ledgerTable });
-}
-
 /**
  * Applies every pending step of `steps`, in order, to `kernel`'s database.
  *
@@ -240,12 +223,15 @@ export async function runMigrations<DB>(
   let backedUp = false;
   for (const step of steps) {
     if (done.has(step.id)) continue;
-    await preparePendingStep({ kernel, context, step, backedUp });
+    if (!backedUp) await backUpBeforeChange(kernel, context);
+    await step.prepare?.(kernel, context);
     backedUp = true;
     const applied = await kernel.transaction(async () => {
       await kernel.lockKey(ledger.lockKey);
       await ensureLedger(kernel, ledger);
-      if (await recordedStep({ ledger, step, steps, options })) return false;
+      const rows = await readLedger(ledger);
+      verifyRecorded(rows, steps, options);
+      if (rows.some((row) => row.id === step.id)) return false;
       await step.up(kernel, context);
       await insertRow({ ledger, step, options });
       return true;
@@ -264,11 +250,6 @@ function migrationContext({ options, note }: { options: MigrationOptions; note: 
     ...(options.onBackupError === undefined ? {} : { onBackupError: options.onBackupError }),
     ...(options.onBackupComplete === undefined ? {} : { onBackupComplete: options.onBackupComplete }),
   };
-}
-
-async function preparePendingStep({ kernel, context, step, backedUp }: { kernel: KyselyKernel<unknown>; context: MigrationContext; step: MigrationStep<KyselyKernel<unknown>>; backedUp: boolean }): Promise<void> {
-  if (!backedUp) await backUpBeforeChange(kernel, context);
-  await step.prepare?.(kernel, context);
 }
 
 /** The pre-change copy (see the file header). Outside any transaction: a backup cannot run inside one. */
@@ -297,4 +278,12 @@ async function ledgerExists(kernel: KyselyKernel<unknown>, ledger: Ledger): Prom
 /** True when `kernel`'s database has the ledger `ledgerTable` (it has been through {@link runMigrations}). */
 export async function hasLedger({ kernel, ledgerTable }: { kernel: KyselyKernel<unknown>; ledgerTable: string }, _optional: Record<string, never> = {}): Promise<boolean> {
   return tableExists({ kernel, table: ledgerTable });
+}
+
+/** Object-input facade over the existing runner; all extensions remain opt-in. */
+export function migrate<DB>(
+  required: { kernel: KyselyKernel<DB>; steps: readonly MigrationStep<KyselyKernel<unknown>>[]; ledgerTable: string },
+  optional: Omit<MigrationOptions, "ledgerTable"> = {}
+): Promise<MigrationReport> {
+  return runMigrations(required.kernel, required.steps, { ...optional, ledgerTable: required.ledgerTable });
 }

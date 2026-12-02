@@ -10,7 +10,7 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  * machine that has only that one, detection will list goose as installed and the first run will
  * fail on the unknown `acp` command.
  */
-import { acpModelFetcher, DEFAULT_MODEL_OPTION } from '../shared.js';
+import { ACP_NATIVE_DELIVERY, DEFAULT_MODEL_OPTION } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const gooseAgentDef = {
@@ -20,12 +20,8 @@ export const gooseAgentDef = {
     name: 'goose',
     bin: 'goose',
     versionArgs: ['--version'],
-    fetchModels: acpModelFetcher({ args: ['acp'] }),
     fallbackModels: [DEFAULT_MODEL_OPTION],
     buildArgs: () => ['acp'],
     streamFormat: 'acp-json-rpc',
-    externalMcpInjection: 'acp-merge',
-    // ACP's `resource_link` prompt blocks carry images natively for every
-    // `acp-json-rpc` def — see `types.ts#RuntimeAgentDef.imageDelivery`'s doc.
-    imageDelivery: 'native',
+    ...ACP_NATIVE_DELIVERY,
 } satisfies RuntimeAgentDef;

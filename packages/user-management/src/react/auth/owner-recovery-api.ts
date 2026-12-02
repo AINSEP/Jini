@@ -1,7 +1,7 @@
 import { formatUserFacingError, type UserFacingError } from '@jini-ai/core';
 import type { UserFacingErrorOptions } from '@jini-ai/core';
 import { type Translate } from '@jini-ai/core/text';
-import type { OwnerRequestOnce } from './owner-request.js';
+import { createOwnerJsonPost, type OwnerRequestOnce } from './owner-request.js';
 
 export interface OwnerRecoveryStatus { isOwner: boolean; available: boolean; desktopOwnerReset: boolean }
 export interface OwnerRecoveryPort {
@@ -30,15 +30,13 @@ export function createOwnerRecoveryClient(
   /** Single-send client: never retry a rotation/redemption whose response may have been lost.
    * @complexity O(1), one request per action, kit responses bounded to ten 64-character codes.
    */
-  const post = <T,>({ path, body }: { path: string; body: unknown }, _options = {}): Promise<T> => requestOnce<T>({ path: `/auth/${path}`, init: {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store',
-  } });
+  const post = createOwnerJsonPost({ requestOnce });
 
   const port: OwnerRecoveryPort = {
     status: () => requestOnce<OwnerRecoveryStatus>({ path: '/auth/owner-recovery', init: { cache: 'no-store' } }),
-    issue: (input, _optional: Record<string, never> = {}) => post({ path: 'recovery-codes', body: input }),
-    reset: (input, _optional: Record<string, never> = {}) => post({ path: 'reset-owner', body: input }),
-    recover: (input, _optional: Record<string, never> = {}) => post({ path: 'recover-owner', body: input }),
+    issue: (input, _optional: Record<string, never> = {}) => post({ path: '/auth/recovery-codes', input }),
+    reset: (input, _optional: Record<string, never> = {}) => post({ path: '/auth/reset-owner', input }),
+    recover: (input, _optional: Record<string, never> = {}) => post({ path: '/auth/recover-owner', input }),
   };
 
   /** Preserve the server's specific explanation and provide selectable, redacted incident evidence.

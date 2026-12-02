@@ -1,3 +1,4 @@
+import { upsertRecord } from "@jini-ai/core/records";
 /**
  * @file In-memory adapters for the `navigation` library.
  *
@@ -86,10 +87,7 @@ export interface MenuSaveOptions {
   expectedVersion?: number | null | undefined;
 }
 
-/** Re-exported from here, where it has always been exported from; it lives in `menu-service.ts` so that
- *  module's own read check can throw it without a value import cycle. */
-export { menuVersionConflictError };
-
+// An omitted expected version selects the existing unconditional-save contract.
 function checkMenuSaveVersion(rows: NavMenuEntry[], record: NavMenuEntry, { options, index }: { options: MenuSaveOptions; index: number }): void {
     if (options.expectedVersion === null) {
       // A create needs the id free in every workspace and status, as a SQL primary key on `id` does.
@@ -101,8 +99,6 @@ function checkMenuSaveVersion(rows: NavMenuEntry[], record: NavMenuEntry, { opti
       if (found !== options.expectedVersion) {
         throw menuVersionConflictError({ id: record.id, expectedVersion: options.expectedVersion, found });
       }
-    } else {
-      // An omitted expected version selects the existing unconditional-save contract.
     }
 }
 
@@ -234,18 +230,9 @@ export class InMemoryNavLocationBindingRepo implements NavLocationBindingRepoPor
       menuId: required.menuId,
       boundAt: required.boundAt,
     };
-    const index = this.rows.findIndex(
-      (existing) =>
-        existing.workspaceId === required.workspaceId &&
-        existing.locationKey === required.locationKey
-    );
-    if (index === -1) {
-      this.rows.push(row);
-    } else {
-      // Last-writer-wins reassignment: the UNIQUE(workspace_id, location_key)
-      // constraint means there is never more than one row for this key.
-      this.rows[index] = row;
-    }
+    upsertRecord({ records: this.rows, record: row, identity: {
+      workspaceId: required.workspaceId, locationKey: required.locationKey,
+    } });
     return row;
   }
 

@@ -96,16 +96,10 @@ export function summarizeLastRun({ run }: { readonly run: RoutineRun | null }): 
     projectId: run.projectId,
     conversationId: run.conversationId,
     agentRunId: run.agentRunId,
-    ...truthyRunFields({ run }),
-    ...definedRunFields({ run }),
-  };
-}
-
-function truthyRunFields({ run }: { readonly run: RoutineRun }): Record<string, unknown> {
-  return {
     ...(run.summary ? { summary: run.summary } : {}),
     ...(run.error ? { error: run.error } : {}),
     ...(run.errorCode ? { errorCode: run.errorCode } : {}),
+    ...definedRunFields({ run }),
   };
 }
 

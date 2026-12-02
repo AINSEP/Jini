@@ -1,7 +1,7 @@
 import type { HttpClientPort, HttpRequest, HttpResponse } from '@jini-ai/core/primitives';
 import { expect, test, vi } from 'vitest';
-import { createSourceControlProviderKit, createSourceControlFetchAdapter } from '../source-control/kit.js';
-import { createExportFetchAdapter } from '../static-export/fetch-adapter.js';
+import { createSourceControlProviderKit } from '../source-control/kit.js';
+import { createSourceControlProviderKit as createSiteKit } from '../source-control/site/provider-kit.js';
 
 test('source-control kit passes object arguments and forces manual redirects', async () => {
   const response = new Response('ok');
@@ -15,18 +15,16 @@ test('source-control kit passes object arguments and forces manual redirects', a
   expect(fetchPort).toHaveBeenCalledWith({ url: 'https://example.test/api' }, { init: { redirect: 'manual' } });
 });
 
-test('native adapters preserve URL, init, response identity and transport failure', async () => {
-  for (const createAdapter of [createSourceControlFetchAdapter, createExportFetchAdapter]) {
-    const response = new Response('native');
-    const nativeFetch = vi.fn<typeof fetch>().mockResolvedValue(response);
-    const port = createAdapter({ fetch: nativeFetch });
-    const init = { redirect: 'manual' as const, headers: { 'x-example': '1' } };
-    expect(await port({ url: 'https://example.test' }, { init })).toBe(response);
-    expect(nativeFetch).toHaveBeenCalledWith('https://example.test', init);
-    const failure = new Error('transport refused');
-    nativeFetch.mockRejectedValueOnce(failure);
-    await expect(port({ url: 'https://example.test' })).rejects.toBe(failure);
-  }
+test('the live provider kit preserves URL, headers, signal, response identity and transport failure', async () => {
+  const response = new Response('native');
+  const nativeFetch = vi.fn<typeof fetch>().mockResolvedValue(response);
+  const kit = createSiteKit({ host: { describeTransportError: () => ({ refusal: undefined, logDetail: '' }) } }, { fetchFn: nativeFetch });
+  const init = { redirect: 'manual' as const, headers: { 'x-example': '1' }, signal: new AbortController().signal };
+  expect(await kit.fetch('https://example.test', init)).toBe(response);
+  expect(nativeFetch).toHaveBeenCalledWith('https://example.test', init);
+  const failure = new Error('transport refused');
+  nativeFetch.mockRejectedValueOnce(failure);
+  await expect(kit.fetch('https://example.test', {})).rejects.toBe(failure);
 });
 
 // PARITY: the provider kit forwards the selected guarded client unchanged.

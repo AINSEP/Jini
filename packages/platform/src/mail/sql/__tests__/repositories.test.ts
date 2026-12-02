@@ -2,12 +2,14 @@ import { DatabaseSync } from "node:sqlite";
 import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler, type RawBuilder } from "kysely";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OriginNotVerifiedError, type OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
-import type { MailerFeedbackEvent, OutboundEmail } from "../../ports.js";
+import type { MailerFeedbackEvent, OutboundEmail } from "@jini-ai/core/contracts/mail";
 import {
   createMailActivityRepo, createMailAttemptObserver, createMailCaptureRepo, createMailFeedbackInboxRepo,
-  createMailSendLedgerRepo, createMailSuppressionAdminRepo, createMailSuppressionRepo, mailActivityUse,
-  purgeExpiredMail, type MailSqlKernel,
+  createMailSendLedgerRepo, createMailSuppressionAdminRepo, createMailSuppressionRepo,
+  purgeExpiredMail,
 } from "../index.js";
+import { mailActivityUse } from "../activity.repo.js";
+import type { MailSqlKernel } from "../ledger.repo.js";
 
 // Compile the actual adapter queries with Kysely and execute them in SQLite.
 // The schema includes the production keys and defaults on which these adapters rely.

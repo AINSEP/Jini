@@ -1,6 +1,6 @@
 /** Express binding; origin and reserved-path decisions remain in the required resolver. */
 import type { NextFunction, Request, Response } from "express";
-import type { RedirectResolutionReport, RedirectResolverWithRefusals, RouteResolveContext } from "../ports.js";
+import type { RouteResolveContext, RedirectResolutionReport, RedirectResolverWithRefusals } from "../ports.js";
 import type { RedirectResolvePhase } from "../types.js";
 
 export class RedirectMiddlewareContextError extends Error {

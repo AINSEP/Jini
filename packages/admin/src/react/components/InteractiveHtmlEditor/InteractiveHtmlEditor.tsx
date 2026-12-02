@@ -88,7 +88,7 @@ const EMBED_KIND_LABELS: Readonly<Record<string, string>> = {
 
 /** Upper-cases just the first character — `EMBED_KIND_LABELS`'s fallback for a `type` this table
  *  doesn't (yet) name, so the card still reads as a word rather than a raw lower-case config value. */
-function titleCase(value: string): string {
+function titleCase({ value }: { value: string }): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
@@ -111,7 +111,7 @@ const ID_PREVIEW_LENGTH = 8;
  * GrapesJS `load` handler. `name`, when authored, covers the common case for free; an id-only marker
  * shows its id.
  */
-function identityLabel(config: Readonly<Record<string, unknown>>): string {
+function identityLabel({ config }: { config: Readonly<Record<string, unknown>> }): string {
   const name = typeof config.name === 'string' && config.name.length > 0 ? config.name : null;
   if (name) return name;
   const id = typeof config.id === 'string' && config.id.length > 0 ? config.id : null;
@@ -135,16 +135,16 @@ function identityLabel(config: Readonly<Record<string, unknown>>): string {
  * @complexity O(1) — one attribute read, one `JSON.parse` of a small config object, one table lookup.
  */
 export function describeEmbedPlaceholder({ el }: { readonly el: Element }): CanvasEmbedPlaceholderDescriptor | undefined {
-  const marker = parseEmbedConfig(el.getAttribute('data-embed-config'));
+  const marker = parseEmbedConfig({ raw: el.getAttribute('data-embed-config') });
   if (!marker) return undefined;
   const { config } = marker;
   const type = marker.type.toLowerCase();
-  if (type === 'gallery') return { kindLabel: EMBED_KIND_LABELS.gallery!, identityLabel: galleryIdentityLabel(config) };
-  return { kindLabel: EMBED_KIND_LABELS[type] ?? titleCase(type), identityLabel: identityLabel(config) };
+  if (type === 'gallery') return { kindLabel: EMBED_KIND_LABELS.gallery!, identityLabel: galleryIdentityLabel({ config }) };
+  return { kindLabel: EMBED_KIND_LABELS[type] ?? titleCase({ value: type }), identityLabel: identityLabel({ config }) };
 }
 
 /** A marker's config object and its non-empty string `type`, or `undefined` for anything else. */
-function parseEmbedConfig(raw: string | null): { readonly config: Record<string, unknown>; readonly type: string } | undefined {
+function parseEmbedConfig({ raw }: { raw: string | null }): { readonly config: Record<string, unknown>; readonly type: string } | undefined {
   if (!raw) return undefined;
   let parsed: unknown;
   try {
@@ -158,7 +158,7 @@ function parseEmbedConfig(raw: string | null): { readonly config: Record<string,
   return { config, type: config.type };
 }
 
-function galleryIdentityLabel(config: Readonly<Record<string, unknown>>): string {
+function galleryIdentityLabel({ config }: { config: Readonly<Record<string, unknown>> }): string {
   const count = Array.isArray(config.images) ? config.images.length : 0;
   if (count === 0) return 'no images set';
   return count === 1 ? '1 image' : `${count} images`;

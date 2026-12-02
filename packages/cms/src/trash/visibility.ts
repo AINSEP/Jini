@@ -3,6 +3,15 @@ import type { TrashEntityType, TrashItem } from "./ports.js";
 import type { TrashRegistry } from "./registry-types.js";
 
 /**
+ * Trash lists unrelated domains together. A single surface permission would let a comment
+ * moderator read deleted post titles or destroy posts. Hosts therefore inject each bespoke
+ * kind's own delete permission; registered kinds supply their permission through the registry.
+ * Both agent tools and HTTP routes must use the same bound lookup so their gates cannot drift.
+ * A kind absent from both sources is neither listable, restorable nor purgeable: new domains
+ * must opt in deliberately rather than inheriting access from the Trash surface.
+ */
+
+/**
  * The permission a kind needs, or `null` when the Trash does not own that kind.
  *
  * Checks the bespoke map first, then `TRASHABLE` — a kind cannot be registered in both, but if it
@@ -70,19 +79,7 @@ export async function filterVisibleTrashItems(
   return visible;
 }
 
-/**
- * Whole days from `now` until `until`, floored at 0.
- *
- * Floored rather than allowed to go negative because both surfaces already exclude expired rows: a
- * negative number could only come from clock skew, and "-3 days left" reads as a bug rather than as
- * "this is overdue".
- *
- * @complexity O(1).
- */
-export function trashDaysRemaining({ now, until }: { now: string; until: string }, _optional = {}): number {
-  const ms = new Date(until).getTime() - new Date(now).getTime();
-  return ms <= 0 ? 0 : Math.ceil(ms / (24 * 60 * 60 * 1000));
-}
+export { daysRemaining as trashDaysRemaining } from "../core/days-remaining.js";
 
 export function bindTrashVisibility({ permissions }: { permissions: ReadonlyMap<string, string> }, _optional: Record<string, never> = {}) {
   return {

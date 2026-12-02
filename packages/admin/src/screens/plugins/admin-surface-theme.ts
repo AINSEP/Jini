@@ -10,7 +10,7 @@ import type { AdminSurfaceProtocolKit, AdminSurfaceTheme, AdminSurfaceThemeToken
  * `--jini-*` names, so reading the Jini names alone would give a surface colours the host does not
  * show. Tokens the host has no name for are read under their Jini name.
  */
-export interface AdminThemeSources {
+interface AdminThemeSources {
   /** The protocol's reader (the kit's `readAdminSurfaceTheme`). */
   readonly readAdminSurfaceTheme: AdminSurfaceProtocolKit["readAdminSurfaceTheme"];
   /** The host custom property each shared token is read from. */

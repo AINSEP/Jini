@@ -1,3 +1,7 @@
+import * as registry from '../run-lifecycle-registry.js';
+import * as registration from '../run-lifecycle-registration.js';
+import * as events from '../run-lifecycle-events.js';
+import * as timers from '../run-lifecycle-timers.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as daemon from '../index.js';
 import { createInMemoryEventLog } from '../event-log.js';
@@ -127,7 +131,7 @@ describe('RunLifecycle — split characterization', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it('clears correlation and invokes event drop before end delivery and terminal waiter settlement', async () => {
+  it('invokes event drop before end delivery and terminal waiter settlement', async () => {
     vi.useFakeTimers();
     const inner = createInMemoryEventLog({});
     const order: string[] = [];
@@ -142,11 +146,6 @@ describe('RunLifecycle — split characterization', () => {
       slowRunThresholdMs: null,
       maxTerminalRuns: 0,
       dropEventsOnEviction: true,
-      delegatedResultCorrelation: {
-        record: vi.fn(),
-        matches: vi.fn(() => false),
-        clearRun() { order.push('clear'); },
-      },
     });
     const { run } = await lifecycle.start({ contextRef: 'ctx' });
     await lifecycle.stream({ runId: run.id, onEvent(event) {
@@ -158,7 +157,7 @@ describe('RunLifecycle — split characterization', () => {
     });
     await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
     expect(await terminal).toMatchObject({ state: 'succeeded' });
-    expect(order).toEqual(['clear', 'drop', 'end', 'waiter']);
+    expect(order).toEqual(['drop', 'end', 'waiter']);
     expect(await lifecycle.get({ runId: run.id })).toBeUndefined();
   });
 
@@ -185,23 +184,23 @@ describe('RunLifecycle — split characterization', () => {
     expect(await lifecycle.get({ runId: run.id })).toMatchObject({ state: 'running' });
   });
 
-  it('keeps the three defaults and ten helper functions available from the package entry', () => {
+  it('keeps retention public and verifies the internal lifecycle defaults and helpers', () => {
     expect([
       daemon.DEFAULT_TERMINAL_RETENTION_MS,
-      daemon.DEFAULT_MAX_TERMINAL_RUNS,
-      daemon.DEFAULT_SLOW_RUN_THRESHOLD_MS,
+      registry.DEFAULT_MAX_TERMINAL_RUNS,
+      registry.DEFAULT_SLOW_RUN_THRESHOLD_MS,
     ]).toEqual([86_400_000, 1000, 45_000]);
     for (const helper of [
-      daemon.resolveIdempotentReplayRunId,
-      daemon.registerIdempotencyKeyIfPresent,
-      daemon.clearIdempotencyIndexEntryIfMatching,
-      daemon.buildStartPayload,
-      daemon.deliverReplayedEvents,
-      daemon.deliverUndeliveredEvents,
-      daemon.finishStreamSubscription,
-      daemon.computeRetentionDelayMs,
-      daemon.armWatchdogIfConfigured,
-      daemon.armSlowRunWatchdogIfConfigured,
+      registry.resolveIdempotentReplayRunId,
+      registry.registerIdempotencyKeyIfPresent,
+      registry.clearIdempotencyIndexEntryIfMatching,
+      registration.buildStartPayload,
+      events.deliverReplayedEvents,
+      events.deliverUndeliveredEvents,
+      events.finishStreamSubscription,
+      timers.computeRetentionDelayMs,
+      timers.armWatchdogIfConfigured,
+      timers.armSlowRunWatchdogIfConfigured,
     ]) expect(helper).toBeTypeOf('function');
   });
 });

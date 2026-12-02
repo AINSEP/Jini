@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PublishRunResult, type PublishRunResultProps } from '../index.js';
+import { PublishRunResult, type PublishRunResultProps } from '../PublishRunResult.js';
 
 const presentation = {
   classes: { success: "save-ok", error: "save-error" },

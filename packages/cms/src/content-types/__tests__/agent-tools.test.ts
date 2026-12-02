@@ -107,3 +107,10 @@ test("collections_content_type_define on an existing key throws a ToolInputError
     }
   );
 });
+
+test("cleanup descriptors remain staged and absent from the executable registry", () => {
+  const registered = buildContentTypesRegistrations(fakeContentTypesDeps()).map(tool => tool.descriptor.id);
+  for (const id of ["collections_plan_cleanup", "collections_execute_cleanup"]) {
+    assert.equal(registered.includes(id), false);
+  }
+});

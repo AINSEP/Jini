@@ -11,7 +11,7 @@ import type { DataTableSortDirection, DataTableSortState } from '../../core/data
  * the identical skeleton — a `.table-scroll` wrapper, a `.list-table`, a `<thead>` of plain `<th>`,
  * and a `<tbody>` mapping rows — wrapped in a ternary that rendered an empty state instead when
  * there was nothing to show. That ternary is the single most duplicated thing in the corpus, which
- * is why `empty` and `loading` are this component's concern rather than each caller's.
+ * is why `empty` and the loading guard live here; owning screens render loading feedback.
  *
  * What the corpus did **not** contain is just as load-bearing:
  *
@@ -46,8 +46,6 @@ import type { DataTableSortDirection, DataTableSortState } from '../../core/data
  * A column that omits {@link DataTableColumn.sort} renders its `<th>` exactly as it always has — no
  * button, no caret, no `aria-sort` — so every existing caller that never mentions sorting sees no
  * change at all.
- *
- * `<tfoot>` appeared exactly once, so it is an optional prop rather than part of the core shape.
  *
  * ## Row actions are not a feature
  *
@@ -105,8 +103,8 @@ export interface DataTableColumn<Row> {
   cell: (row: Row, index: number) => ReactNode;
   /** Class on this column's `<th>`. */
   headerClassName?: string;
-  /** Class on this column's `<td>`. A function receives the row, for per-row variation. */
-  cellClassName?: string | ((row: Row, index: number) => string | undefined);
+  /** Class on this column's `<td>`. */
+  cellClassName?: string;
   /** Makes this column's header clickable to sort. Omit for a column that never sorts — its `<th>`
    *  renders exactly as it always has, with no button, no caret, and no `aria-sort`. */
   sort?: DataTableColumnSort<Row>;
@@ -125,14 +123,8 @@ export interface DataTableProps<Row> {
    * table is one part of a larger screen that explains the emptiness itself.
    */
   empty?: ReactNode;
-  /** While true, `loadingContent` is rendered instead of the table (or an empty `<tbody>` if none
-   *  is given). Takes precedence over `empty`, so a slow first fetch never flashes "nothing here"
-   *  before the rows arrive — the bug that pattern produces in every list screen that gets it
-   *  backwards. */
+  /** Suppresses the empty state while the owning screen is loading. */
   loading?: boolean;
-  loadingContent?: ReactNode;
-  /** `<tfoot>` content. Rendered as-is: supply your own `<tr>`/`<td>`. */
-  footer?: ReactNode;
   /**
    * Full-width content on its own row (`tr.list-table-detail`) under a row, for what no narrow
    * column can hold. `null` renders no extra row.
@@ -140,15 +132,8 @@ export interface DataTableProps<Row> {
   rowDetail?: (row: Row, index: number) => ReactNode;
   /** Accessible name for the table itself. Worth setting when a screen has more than one. */
   label?: string;
-  /** `<caption>`. Visible unless the host's CSS hides it; prefer {@link label} for a name that
-   *  should not paint. */
-  caption?: ReactNode;
-  /** Class per row, e.g. to mark a disabled or newly-created record. */
-  rowClassName?: (row: Row, index: number) => string | undefined;
   /** Appended to `.list-table`. */
   className?: string;
-  /** Appended to `.table-scroll`. */
-  scrollClassName?: string;
   /**
    * Controlled sort state: the active column's `key` plus direction, or `null`/`undefined` for "no
    * column is the active sort". `DataTable` never derives or persists this itself — sort direction
@@ -163,16 +148,6 @@ export interface DataTableProps<Row> {
    * host only stores it and passes it back as `sort`.
    */
   onSortChange?: (next: DataTableSortState) => void;
-}
-
-function resolveCellClassName<Row>(
-  column: DataTableColumn<Row>,
-  row: Row,
-  index: number,
-): string | undefined {
-  return typeof column.cellClassName === 'function'
-    ? column.cellClassName(row, index)
-    : column.cellClassName;
 }
 
 /**
@@ -230,6 +205,33 @@ function sortCaretGlyph(direction: DataTableSortDirection | null): string {
   return direction === 'asc' ? ' ▲' : ' ▼';
 }
 
+/** One shared header cell keeps host styling identical for sortable and plain columns. */
+function TableColumnHeader<Row>(
+  { column, table }: { column: DataTableColumn<Row>; table: Pick<DataTableProps<Row>, 'sort' | 'onSortChange'> },
+) {
+  const direction = table.sort?.column === column.key ? table.sort.direction : null;
+  return (
+    <th
+      scope="col"
+      className={column.headerClassName}
+      aria-sort={column.sort ? ariaSortValue(direction) : undefined}
+      aria-label={!column.sort && column.header === undefined ? column.headerLabel : undefined}
+    >
+      {column.sort ? (
+        <button
+          type="button"
+          className="sortable-column-header"
+          onClick={() => table.onSortChange?.(nextSortState(table.sort, column))}
+          aria-label={column.sort.label(direction)}
+        >
+          {column.header}
+          <span aria-hidden="true">{sortCaretGlyph(direction)}</span>
+        </button>
+      ) : column.header}
+    </th>
+  );
+}
+
 /**
  * @complexity O(rows × columns) per render for cell rendering, same as always; see
  * {@link sortedTableRows} for the one added cost, paid only when `sort` names an active column.
@@ -238,50 +240,18 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   // Loading wins over empty deliberately: `rows` is legitimately `[]` during a first fetch, and
   // checking emptiness first is what makes a list screen flash its empty state before the data
   // lands.
-  if (props.loading && props.loadingContent !== undefined) return <>{props.loadingContent}</>;
   if (!props.loading && props.rows.length === 0 && props.empty !== undefined) return <>{props.empty}</>;
 
   const rows = sortedTableRows(props.rows, props.columns, props.sort);
 
   return (
-    <div className={['table-scroll', props.scrollClassName].filter(Boolean).join(' ')}>
+    <div className="table-scroll">
       <table className={['list-table', props.className].filter(Boolean).join(' ')} aria-label={props.label}>
-        {props.caption === undefined ? null : <caption>{props.caption}</caption>}
         <thead>
           <tr>
-            {props.columns.map((column) => {
-              if (!column.sort) {
-                return (
-                  <th
-                    key={column.key}
-                    scope="col"
-                    className={column.headerClassName}
-                    aria-label={column.header === undefined ? column.headerLabel : undefined}
-                  >
-                    {column.header}
-                  </th>
-                );
-              }
-              const direction = props.sort?.column === column.key ? props.sort.direction : null;
-              return (
-                <th
-                  key={column.key}
-                  scope="col"
-                  className={column.headerClassName}
-                  aria-sort={ariaSortValue(direction)}
-                >
-                  <button
-                    type="button"
-                    className="sortable-column-header"
-                    onClick={() => props.onSortChange?.(nextSortState(props.sort, column))}
-                    aria-label={column.sort.label(direction)}
-                  >
-                    {column.header}
-                    <span aria-hidden="true">{sortCaretGlyph(direction)}</span>
-                  </button>
-                </th>
-              );
-            })}
+            {props.columns.map((column) => (
+              <TableColumnHeader key={column.key} column={column} table={props} />
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -289,9 +259,9 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
             const detail = props.rowDetail?.(row, index) ?? null;
             return (
               <Fragment key={props.rowKey(row, index)}>
-                <tr className={props.rowClassName?.(row, index)}>
+                <tr>
                   {props.columns.map((column) => (
-                    <td key={column.key} className={resolveCellClassName(column, row, index)}>
+                    <td key={column.key} className={column.cellClassName}>
                       {column.cell(row, index)}
                     </td>
                   ))}
@@ -305,7 +275,6 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
             );
           })}
         </tbody>
-        {props.footer === undefined ? null : <tfoot>{props.footer}</tfoot>}
       </table>
     </div>
   );

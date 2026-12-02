@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { projectKeyUseRoute, type ProjectKeyUseRouteDeps } from "../project-key-use.js";
-import { PRINCIPAL, raw, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
+import { PRINCIPAL, raw, refusalOf, signal } from "./helpers.js";
 
 /** @file The project key use spec: owner-only, store presence, body rule, two ordered authorizations, ToolInputError mapping. */
 
@@ -10,7 +10,7 @@ function deps(overrides: Partial<ProjectKeyUseRouteDeps> = {}) {
   const uses: unknown[] = [];
   const lookups: string[] = [];
   const value: ProjectKeyUseRouteDeps = {
-    workspaceId: WORKSPACE_ID, ownerOnlyMessage: "owner only (host copy)",
+    ownerOnlyMessage: "owner only (host copy)",
     ownerPrincipalId: async () => PRINCIPAL.id,
     projectKeys: {
       permissionFor: async ({ keyId }) => { lookups.push(keyId); return "admin.plugins.enable"; },

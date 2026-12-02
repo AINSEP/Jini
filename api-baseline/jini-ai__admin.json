@@ -7,7 +7,6 @@
    "AdminAssignMenuLocationResult": "interface:214cc29f68",
    "AdminAuthPort": "interface:bed271e138",
    "AdminAuthUser": "interface:ecec13f990",
-   "AdminClient": "type:240169632d",
    "AdminComment": "interface:440295cc13",
    "AdminCommentsPort": "interface:27a95460e6",
    "AdminCommentsQueuePage": "interface:4408090cfc",
@@ -90,7 +89,6 @@
    "AdminRestorePointSummary": "interface:f49cc41b8f",
    "AdminRole": "interface:c8b6983d90",
    "AdminRoute": "interface:e7a68c5086",
-   "AdminRouteGroupFactory": "type:ad9637ab95",
    "AdminRoutePattern": "interface:35cc3a4ed0",
    "AdminSchemaDriftStatus": "type:96054dbdbd",
    "AdminSchemaSnapshot": "interface:ab9b270569",
@@ -156,7 +154,6 @@
    "buildAgentPageMap": "function:235d5f78dd",
    "buildAgentScreens": "function:76948cded8",
    "buildNav": "function:d36ad6d1d1",
-   "createAdminClient": "function:8d3af4eb96",
    "createAdminEntityRegistry": "function:4db5eac40e",
    "createHttpTransport": "function:da187c4619",
    "currentRoutePath": "function:a377f06935",
@@ -173,7 +170,10 @@
    "resolveAgentPageId": "function:bfc1b97df6",
    "resolvePanels": "function:6f02ee31d6",
    "saveChangedEntries": "function:add1fa0f1c",
-   "stripTrailingSlash": "function:21e8a87467"
+   "stripTrailingSlash": "function:21e8a87467",
+   "AdminClient": "type:240169632d",
+   "AdminRouteGroupFactory": "type:ad9637ab95",
+   "createAdminClient": "function:8d3af4eb96"
   }
  },
  "./agent-plugins": {
@@ -434,7 +434,6 @@
    "AdminAssignMenuLocationResult": "interface:214cc29f68",
    "AdminAuthPort": "interface:bed271e138",
    "AdminAuthUser": "interface:ecec13f990",
-   "AdminClient": "type:240169632d",
    "AdminComment": "interface:440295cc13",
    "AdminCommentsPort": "interface:27a95460e6",
    "AdminCommentsQueuePage": "interface:4408090cfc",
@@ -517,7 +516,6 @@
    "AdminRestorePointSummary": "interface:f49cc41b8f",
    "AdminRole": "interface:c8b6983d90",
    "AdminRoute": "interface:e7a68c5086",
-   "AdminRouteGroupFactory": "type:ad9637ab95",
    "AdminRoutePattern": "interface:35cc3a4ed0",
    "AdminSchemaDriftStatus": "type:96054dbdbd",
    "AdminSchemaSnapshot": "interface:ab9b270569",
@@ -583,7 +581,6 @@
    "buildAgentPageMap": "function:235d5f78dd",
    "buildAgentScreens": "function:76948cded8",
    "buildNav": "function:d36ad6d1d1",
-   "createAdminClient": "function:8d3af4eb96",
    "createAdminEntityRegistry": "function:4db5eac40e",
    "createHttpTransport": "function:da187c4619",
    "currentRoutePath": "function:a377f06935",
@@ -600,7 +597,10 @@
    "resolveAgentPageId": "function:bfc1b97df6",
    "resolvePanels": "function:6f02ee31d6",
    "saveChangedEntries": "function:add1fa0f1c",
-   "stripTrailingSlash": "function:21e8a87467"
+   "stripTrailingSlash": "function:21e8a87467",
+   "AdminClient": "type:240169632d",
+   "AdminRouteGroupFactory": "type:ad9637ab95",
+   "createAdminClient": "function:8d3af4eb96"
   }
  },
  "./core/bind-dictionary-names": {
@@ -643,10 +643,10 @@
  "./deployment/api/deployment-api.types": {
   "types": "./dist/deployment/api/deployment-api.types.d.ts",
   "symbols": {
-   "AdminDeploymentEnvVarStatus": "interface:30bb34332c",
-   "AdminDeploymentOverview": "interface:f384e1ac84",
+   "AdminDeploymentEnvVarStatus": "interface:654fb012fa",
+   "AdminDeploymentOverview": "interface:03b9a1a8f9",
    "AdminDescriptorI18n": "type:307c43954b",
-   "AdminDockerfileSource": "interface:d285573d32",
+   "AdminDockerfileSource": "interface:3f8a5611ae",
    "AdminPublishRunSnapshot": "interface:b2c01ca45e",
    "AdminPublishRunStatus": "type:18a25bc3ba",
    "AdminPublishTargetCredentialSpec": "interface:f43efdf39b",
@@ -663,21 +663,21 @@
   "symbols": {
    "DeploymentHostDictionary": "type:55fd960d75",
    "createDeploymentTranslator": "function:b0367019b3",
-   "deploymentOverviewLoadErrorMessage": "function:6c9944cbed",
+   "deploymentOverviewLoadErrorMessage": "variable:3bcca52c52",
    "dockerfileLineCountLabel": "function:cb0f880339",
-   "dockerfileLoadErrorMessage": "function:31c3730909",
-   "dockerfileSaveErrorMessage": "function:b50c5042f1",
-   "exportLoadErrorMessage": "function:49f8fa7764",
-   "exportPollErrorMessage": "function:8da0cc64d5",
-   "exportTriggerErrorMessage": "function:c97a4a6fd5",
-   "publishCredentialSaveErrorMessage": "function:3d107ee50f",
-   "publishCredentialSelectErrorMessage": "function:46cf333c2a",
-   "publishCredentialVerifyErrorMessage": "function:ef777d36a8",
-   "publishCredentialsLoadErrorMessage": "function:3e7d920f84",
-   "publishLoadErrorMessage": "function:239a3236bf",
-   "publishPollErrorMessage": "function:dc67776b24",
-   "publishPreviewErrorMessage": "function:92689cbddb",
-   "publishTriggerErrorMessage": "function:ff0e8d7af6"
+   "dockerfileLoadErrorMessage": "variable:5698fbd6be",
+   "dockerfileSaveErrorMessage": "variable:1fd8eb262e",
+   "exportLoadErrorMessage": "variable:415b86ccfa",
+   "exportPollErrorMessage": "variable:29fe212ea8",
+   "exportTriggerErrorMessage": "variable:acd13e5a81",
+   "publishCredentialSaveErrorMessage": "variable:15afe0d0a7",
+   "publishCredentialSelectErrorMessage": "variable:551db24c1d",
+   "publishCredentialVerifyErrorMessage": "variable:9dc5751255",
+   "publishCredentialsLoadErrorMessage": "variable:d6151e7ad6",
+   "publishLoadErrorMessage": "variable:c9f6d4769d",
+   "publishPollErrorMessage": "variable:e6e28a6cb3",
+   "publishPreviewErrorMessage": "variable:a1d2f1cc44",
+   "publishTriggerErrorMessage": "variable:33296bfc2c"
   }
  },
  "./deployment/Deployment.hooks": {
@@ -709,31 +709,19 @@
  "./forms": {
   "types": "./dist/forms/index.d.ts",
   "symbols": {
-   "ATTRIBUTE_NAME_PATTERN": "variable:06e2851fe7",
-   "ATTRIBUTE_NAME_SUGGESTIONS": "variable:1ae68d1a27",
-   "AdminFormDefinition": "type:9478b74de7",
-   "AdminFormField": "type:dc59787bf3",
-   "AdminFormNotify": "type:fb16f784b1",
-   "AdminFormSubmission": "type:2dedfc7afc",
    "AdminFormsPort": "interface:17ae9fa7e9",
-   "AttrRow": "interface:17736e9570",
    "FORMS_LIST_RESOURCE": "variable:7881a56ee8",
-   "FORM_TABS": "variable:192ef41e7c",
-   "FieldAttributesSubmitResult": "type:eebdacbdf1",
-   "FormAnswerColumn": "interface:12e12137cb",
-   "FormAnswerDisplay": "type:9c1f1d8c44",
-   "FormAnswerFile": "interface:2594156895",
-   "FormDateLine": "interface:e403966da4",
-   "FormFieldKindInfo": "interface:606a0e212f",
-   "FormRowMenuHandlers": "interface:75a6ede73f",
    "FormsCatalogPort": "interface:1c0bb2d316",
    "FormsEventsPort": "interface:d9f4d11a8f",
    "FormsNavigationPort": "type:5504d559a9",
    "FormsTranslator": "type:4916d6c7f6",
    "FormsTrashPort": "interface:17c4cc8318",
-   "KEYS": "variable:87289e5875",
-   "MAX_ATTRIBUTES_PER_FIELD": "variable:ad4bd4aab7",
-   "MAX_CLASS_NAME_LENGTH": "variable:4dc5827ddf",
+   "formDateDisplay": "function:47318c66a1",
+   "formDatesLines": "function:a2eb606ad6",
+   "formHtmlEmbed": "function:06a79bde85",
+   "formHtmlStarter": "function:2e5bac6237",
+   "formsMessagesEn": "variable:4a523e1e95",
+   "translateForms": "variable:f6e5199aee",
    "addAttrRow": "function:8e72426b75",
    "addFormField": "function:b93f14b0c6",
    "attrRowsFromField": "function:0fbe193d06",
@@ -750,10 +738,6 @@
    "fieldDisplayName": "function:af8369468b",
    "formAnswerColumns": "function:de6b940e6f",
    "formAnswerFile": "function:9d4d362de0",
-   "formDateDisplay": "function:47318c66a1",
-   "formDatesLines": "function:a2eb606ad6",
-   "formHtmlEmbed": "function:06a79bde85",
-   "formHtmlStarter": "function:2e5bac6237",
    "formRowMenuItems": "function:be919a2c11",
    "formSubmissionRows": "function:def788d7e8",
    "formatFormAnswer": "function:34ad49d26d",
@@ -761,7 +745,6 @@
    "formsCatalogToken": "variable:827a9ae4f2",
    "formsEventsToken": "variable:96af384c98",
    "formsListError": "function:a32bc9dcd6",
-   "formsMessagesEn": "variable:4a523e1e95",
    "formsModule": "variable:494b8520f1",
    "formsNavigationToken": "variable:50b0e53df2",
    "formsTrashToken": "variable:a5412f9920",
@@ -770,7 +753,6 @@
    "removeAttrRow": "function:d136bce73b",
    "removeFormField": "function:ccc2d8c375",
    "replaceFormField": "function:3cf3ea5879",
-   "translateForms": "variable:f6e5199aee",
    "updateAttrRow": "function:fb33f99162",
    "updateFormField": "function:547dca046f",
    "visibleFormEditorError": "function:08659f3882"
@@ -788,13 +770,6 @@
   "types": "./dist/forms/adapters/memory.d.ts",
   "symbols": {
    "createMemoryFormsApi": "function:0a31c17380"
-  }
- },
- "./forms/conformance": {
-  "types": "./dist/forms/conformance/forms-api.conformance.d.ts",
-  "symbols": {
-   "FormsConformanceResult": "interface:de48a43d81",
-   "runFormsApiConformance": "function:1ba85022e7"
   }
  },
  "./forms/react": {
@@ -831,7 +806,7 @@
    "MediaProvider": "interface:58ad8d567e",
    "MediaProviderConfiguration": "interface:b75969c0dc",
    "MediaProviderConfigurationMap": "type:820786d74a",
-   "MediaProviderOption": "interface:0937c4eae6",
+   "MediaProviderOption": "interface:c061ff0677",
    "MediaProvidersPort": "interface:b1dff2c105",
    "MediaQuery": "interface:796adf3045",
    "MediaRequestOptions": "interface:2690ab868f",
@@ -979,8 +954,8 @@
   "symbols": {
    "PagesController": "interface:068a02bcb9",
    "PagesDependencies": "interface:0c5be3e14c",
-   "usePageRowMenuHandleMap": "function:2ea4f4ff36",
-   "usePages": "function:865ac1a0a4"
+   "usePages": "function:865ac1a0a4",
+   "usePageRowMenuHandleMap": "function:2ea4f4ff36"
   }
  },
  "./pages/hooks/use-theme-pages.hooks": {
@@ -1089,49 +1064,10 @@
    "useThemePageDetailsModal": "function:b489bb64c4"
   }
  },
- "./playground": {
-  "types": "./dist/playground/index.d.ts",
-  "symbols": {
-   "PlaygroundPorts": "interface:5878976565",
-   "PlaygroundState": "interface:f34c47dd24",
-   "canMountPlayground": "function:88e2fbc1e8",
-   "createPlaygroundController": "function:485236978b",
-   "playgroundMessagesEn": "variable:1d2793d756",
-   "playgroundModule": "variable:a9ccffe0bf"
-  }
- },
- "./playground/adapters/http": {
-  "types": "./dist/playground/adapters/http.d.ts",
-  "symbols": {
-   "playgroundHttpSupport": "variable:00eb55c521"
-  }
- },
- "./playground/adapters/memory": {
-  "types": "./dist/playground/adapters/memory.d.ts",
-  "symbols": {
-   "createMemoryPlaygroundTargets": "function:c6821368fb"
-  }
- },
- "./playground/conformance": {
-  "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
-  "symbols": {
-   "runPlaygroundApiConformance": "function:3ea1431b97"
-  }
- },
- "./playground/react": {
-  "types": "./dist/playground/react/index.d.ts",
-  "symbols": {
-   "playground": "function:b4e0f6cc07",
-   "usePlaygroundPorts": "function:e0df555889"
-  }
- },
  "./posts/api/posts-api": {
   "types": "./dist/posts/api/posts-api.d.ts",
   "symbols": {
-   "PostAutosaveDraft": "type:ba7ae5e2c8",
-   "PostsApi": "type:38ad94f106",
    "PostsApiDeps": "interface:6501d0545e",
-   "PostsRequestFn": "type:fc69c7fd47",
    "createPostsApi": "function:ba932d6bb3"
   }
  },
@@ -1177,22 +1113,19 @@
  "./posts/editor/template/PostEditorTemplatePicker": {
   "types": "./dist/posts/editor/template/PostEditorTemplatePicker.d.ts",
   "symbols": {
-   "PostEditorTemplatePicker": "function:202fc03e8e",
-   "PostEditorViewTemplateButtonProps": "interface:759588ea0e"
+   "PostEditorTemplatePicker": "function:202fc03e8e"
   }
  },
  "./posts/editor/toolbar/ToolbarCharacterCount": {
   "types": "./dist/posts/editor/toolbar/ToolbarCharacterCount.d.ts",
   "symbols": {
-   "ToolbarCharacterCount": "function:0938bb591a",
-   "ToolbarCharacterCountProps": "interface:58bd8b3e07"
+   "ToolbarCharacterCount": "function:0938bb591a"
   }
  },
  "./posts/editor/toolbar/ToolbarOverflowMenu": {
   "types": "./dist/posts/editor/toolbar/ToolbarOverflowMenu.d.ts",
   "symbols": {
-   "ToolbarOverflowMenu": "function:c55e693c15",
-   "ToolbarOverflowState": "interface:6480d21a29"
+   "ToolbarOverflowMenu": "function:c55e693c15"
   }
  },
  "./posts/hooks/posts-list-port.hooks": {
@@ -1205,12 +1138,10 @@
   "types": "./dist/posts/hooks/use-post-editor-ui.hooks.d.ts",
   "symbols": {
    "PostEditorUiController": "interface:6d6e3d5ef6",
-   "PostEditorUiDependencies": "interface:31f759c8d4",
    "PostSettingsDialogController": "interface:4478dbc17f",
    "PostSettingsTab": "type:672cf3a45e",
    "TOOLBAR_PRIMARY_RANKS": "variable:68510d3b68",
    "ToolbarOverflowController": "interface:e701441df5",
-   "ToolbarSlotProps": "interface:f66a576cd5",
    "primaryControlsThatFit": "function:e07b05b28e",
    "usePostEditorUi": "function:95188589b3",
    "usePostPreviewIframeEscape": "function:292cc41817",
@@ -1248,88 +1179,10 @@
    "createPostsDictionary": "function:89d3ca74a4"
   }
  },
- "./posts/posts-i18n/posts-editor-header-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-editor-header-i18n.d.ts",
-  "symbols": {
-   "POSTS_EDITOR_HEADER_I18N": "variable:2d74dfe4ff"
-  }
- },
- "./posts/posts-i18n/posts-errors-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-errors-i18n.d.ts",
-  "symbols": {
-   "POSTS_ERRORS_I18N": "variable:0d15d28d47"
-  }
- },
- "./posts/posts-i18n/posts-list-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-list-i18n.d.ts",
-  "symbols": {
-   "POSTS_LIST_I18N": "variable:dbb03e0450"
-  }
- },
- "./posts/posts-i18n/posts-list-sort-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-list-sort-i18n.d.ts",
-  "symbols": {
-   "POSTS_LIST_SORT_I18N": "variable:0bde3863e8"
-  }
- },
- "./posts/posts-i18n/posts-save-feedback-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-save-feedback-i18n.d.ts",
-  "symbols": {
-   "POSTS_SAVE_FEEDBACK_I18N": "variable:56bd7bb5f9"
-  }
- },
- "./posts/posts-i18n/posts-settings-dialog-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.d.ts",
-  "symbols": {
-   "POSTS_SETTINGS_DIALOG_I18N": "variable:c750b015d9"
-  }
- },
- "./posts/posts-i18n/posts-slug-collision-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-slug-collision-i18n.d.ts",
-  "symbols": {
-   "POSTS_SLUG_COLLISION_I18N": "variable:6a25dab7a8"
-  }
- },
- "./posts/posts-i18n/posts-template-preview-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-template-preview-i18n.d.ts",
-  "symbols": {
-   "POSTS_TEMPLATE_PREVIEW_I18N": "variable:d7900ce8e8"
-  }
- },
- "./posts/posts-i18n/posts-toolbar-blocks-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.d.ts",
-  "symbols": {
-   "POSTS_TOOLBAR_BLOCKS_I18N": "variable:f0d9682683"
-  }
- },
- "./posts/posts-i18n/posts-toolbar-marks-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.d.ts",
-  "symbols": {
-   "POSTS_TOOLBAR_MARKS_I18N": "variable:b093048d1a"
-  }
- },
- "./posts/posts-i18n/posts-toolbar-style-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.d.ts",
-  "symbols": {
-   "POSTS_TOOLBAR_STYLE_I18N": "variable:3733103454"
-  }
- },
- "./posts/posts-i18n/posts-trash-dialog-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.d.ts",
-  "symbols": {
-   "POSTS_TRASH_DIALOG_I18N": "variable:07591017da"
-  }
- },
  "./posts/posts-i18n/posts-url-dialog-i18n": {
   "types": "./dist/posts/posts-i18n/posts-url-dialog-i18n.d.ts",
   "symbols": {
    "POSTS_URL_DIALOG_I18N": "variable:4b88958d3c"
-  }
- },
- "./posts/Posts.hooks": {
-  "types": "./dist/posts/Posts.hooks.d.ts",
-  "symbols": {
-   "createPostsTranslator": "function:7fcca15997"
   }
  },
  "./posts/PostSettingsDialog": {
@@ -1350,8 +1203,8 @@
   "types": "./dist/posts/view-tabs.d.ts",
   "symbols": {
    "PostEditorView": "type:4ddbd36f20",
-   "VIEWS": "variable:0512611f8a",
-   "VIEW_TABS": "variable:d3effc1f24"
+   "VIEW_TABS": "variable:d3effc1f24",
+   "VIEWS": "variable:0512611f8a"
   }
  },
  "./publish-content/screen/hooks/publish-availability.store": {
@@ -1416,8 +1269,6 @@
    "AdminShellSlots": "interface:5030177dee",
    "AdminThemeEnvironment": "interface:34f58a288c",
    "AdminThemePreferenceStorePort": "interface:826709481f",
-   "ConfirmButton": "function:d00147e3aa",
-   "ConfirmButtonProps": "interface:1b26e00525",
    "ConfirmDialog": "function:ced377df69",
    "ConfirmDialogController": "interface:ad236cc936",
    "ConfirmDialogDefaults": "interface:477f1e7f7a",
@@ -1435,30 +1286,11 @@
    "DataTableProps": "interface:5e0bff908a",
    "DataTableSortDirection": "type:1e6e7b6c99",
    "DataTableSortState": "interface:529e1965be",
-   "DraftFieldProblem": "interface:622a143e9d",
-   "EntityDetail": "function:035cbe4344",
-   "EntityDetailProps": "interface:3c2a35fe31",
-   "EntityEdit": "function:201d859c58",
-   "EntityEditProps": "interface:d41bc8dc31",
-   "EntityIndex": "function:c33d39f207",
-   "EntityList": "function:40ed2acec8",
-   "EntityListProps": "interface:fa3d096aad",
-   "EntityRegistryPort": "interface:76bffc7da1",
-   "EntityRouteDependencies": "interface:fee7aefe68",
-   "EntityRouteTarget": "interface:5dcb727c01",
-   "EntityRoutesPort": "interface:f7722fa730",
-   "EntityScreenDependencies": "interface:78aedd0f23",
-   "EntityTranslate": "type:db2a1b1dc7",
-   "InteractiveHtmlEditor": "function:cb701a7dd0",
-   "InteractiveHtmlEditorProps": "type:452bb27c08",
    "NavSectionState": "type:b4cbd36b44",
    "NavSections": "interface:1792ffc854",
    "ProcessRestartController": "interface:2119e77396",
    "ProcessRestartPort": "interface:89e7880ff8",
-   "RELATION_OPTION_LIMIT": "variable:3faed921ca",
    "RailTooltipHandlers": "interface:679b8bfbca",
-   "RelationIndex": "type:c4463be2a1",
-   "RelationOptions": "interface:feb55b7f3f",
    "RowMenu": "function:6901016228",
    "RowMenuItem": "interface:18e0e0fd74",
    "RowMenuProps": "interface:935bb52c0a",
@@ -1472,65 +1304,20 @@
    "SidebarRailToggleProps": "interface:32945239d9",
    "ThemePreviewReloadControl": "function:50a4206821",
    "UseConfirmDialog": "type:059a87c1bc",
-   "createEntityPanel": "function:706032df0c",
-   "createEntityRoutes": "function:24db9e25f2",
-   "draftForRow": "function:98989cb150",
-   "emptyDraft": "function:72d82ebf19",
-   "fromDatetimeLocalValue": "function:d3153b27df",
-   "invalidDraftFields": "function:85001bf0d7",
-   "loadRelationIndex": "function:195f350fd5",
-   "missingRequiredFields": "function:0e45be8300",
-   "readTitle": "function:c56102e683",
-   "relationFieldsOf": "function:f6b264e252",
    "resolveAdminShellModel": "function:5ff071ada8",
-   "resolveEntityPageSize": "function:44d8aaef33",
    "resolveTone": "function:67bca10dd4",
-   "toDatetimeLocalValue": "function:4701bed698",
    "toneClassName": "function:d7b8d823d0",
    "useAdminShellSession": "function:b683ae5a2a",
    "useAdminTheme": "function:8eee9c61ef",
    "useBrowserTelemetryFeed": "function:bb8de553fc",
    "useConfirmRequest": "function:6364c0492f",
    "useNavSections": "function:78560294d0",
-   "useOverflowTitle": "function:76b906569c",
    "useProcessRestart": "function:50ee8d0c0e",
    "useRailLabelTitles": "function:92e28c8259",
    "useSidebar": "function:5da63ee4df",
-   "useSidebarRail": "function:bdd1f93e70"
-  }
- },
- "./react/entities": {
-  "types": "./dist/react/entities/index.d.ts",
-  "symbols": {
-   "DraftFieldProblem": "interface:622a143e9d",
-   "EntityDetail": "function:035cbe4344",
-   "EntityDetailProps": "interface:3c2a35fe31",
-   "EntityEdit": "function:201d859c58",
-   "EntityEditProps": "interface:d41bc8dc31",
-   "EntityIndex": "function:c33d39f207",
-   "EntityList": "function:40ed2acec8",
-   "EntityListProps": "interface:fa3d096aad",
-   "EntityRegistryPort": "interface:76bffc7da1",
-   "EntityRouteDependencies": "interface:fee7aefe68",
-   "EntityRouteTarget": "interface:5dcb727c01",
-   "EntityRoutesPort": "interface:f7722fa730",
-   "EntityScreenDependencies": "interface:78aedd0f23",
-   "EntityTranslate": "type:db2a1b1dc7",
-   "RELATION_OPTION_LIMIT": "variable:3faed921ca",
-   "RelationIndex": "type:c4463be2a1",
-   "RelationOptions": "interface:feb55b7f3f",
-   "createEntityPanel": "function:706032df0c",
-   "createEntityRoutes": "function:24db9e25f2",
-   "draftForRow": "function:98989cb150",
-   "emptyDraft": "function:72d82ebf19",
-   "fromDatetimeLocalValue": "function:d3153b27df",
-   "invalidDraftFields": "function:85001bf0d7",
-   "loadRelationIndex": "function:195f350fd5",
-   "missingRequiredFields": "function:0e45be8300",
-   "readTitle": "function:c56102e683",
-   "relationFieldsOf": "function:f6b264e252",
-   "resolveEntityPageSize": "function:44d8aaef33",
-   "toDatetimeLocalValue": "function:4701bed698"
+   "useSidebarRail": "function:bdd1f93e70",
+   "InteractiveHtmlEditor": "function:cb701a7dd0",
+   "InteractiveHtmlEditorProps": "type:452bb27c08"
   }
  },
  "./react/kit": {
@@ -1656,7 +1443,7 @@
    "FeedbackChange": "interface:b1d3aacbf4",
    "FetchQueryEnvironmentPort": "interface:577f4209e7",
    "FileDropzone": "variable:4762979fe4",
-   "FileDropzoneProps": "interface:080ee18a82",
+   "FileDropzoneProps": "interface:0f70f84e94",
    "FolderPathDropPort": "interface:d9f895901a",
    "FrontendSessionBridge": "interface:413a0d41be",
    "HtmlEditor": "variable:d31865ebe5",
@@ -1767,7 +1554,7 @@
    "SaveOutcome": "type:6af6751b17",
    "SaveState": "type:e285bb0b59",
    "SearchableModelSelect": "variable:bce4a22246",
-   "SearchableModelSelectProps": "interface:159fa1a6da",
+   "SearchableModelSelectProps": "interface:1008015144",
    "SecretInput": "variable:08dfdf7c16",
    "SecretInputProps": "type:d105612294",
    "SecretRedactionSignal": "type:19482b2806",
@@ -1791,7 +1578,6 @@
    "SourceConfigDependencies": "interface:7213e6ac1c",
    "SourceConfigItem": "interface:e488aca9d3",
    "SourceConfigPort": "interface:735f6d73f8",
-   "SourceConnectionStatus": "type:14de6e5872",
    "SourceFieldKind": "type:dc274da58f",
    "SourceFieldOption": "interface:53600bf1e3",
    "SourceFieldSpec": "interface:db66af7a64",
@@ -2554,44 +2340,6 @@
    "CollectionsHostKit": "interface:8fc8a95e7f"
   }
  },
- "./screens/collections/collections-i18n/collections-audit-embed-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_AUDIT_I18N": "variable:ea415ef774",
-   "COLLECTIONS_EMBED_I18N": "variable:214e6754b4"
-  }
- },
- "./screens/collections/collections-i18n/collections-dialogs-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_DIALOGS_I18N": "variable:f852a62d86"
-  }
- },
- "./screens/collections/collections-i18n/collections-entries-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-entries-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_ENTRIES_I18N": "variable:fc51b21358"
-  }
- },
- "./screens/collections/collections-i18n/collections-hooks-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_HOOKS_I18N": "variable:494df43954"
-  }
- },
- "./screens/collections/collections-i18n/collections-lifecycle-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.d.ts",
-  "symbols": {
-   "entryLifecycleFailureMessage": "function:e814e090d1",
-   "lifecycleFailureMessage": "function:765ee7c93b"
-  }
- },
- "./screens/collections/collections-i18n/collections-list-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_LIST_I18N": "variable:9c11d6ae88"
-  }
- },
  "./screens/collections/collections-i18n/create-collections-dictionary": {
   "types": "./dist/screens/collections/collections-i18n/create-collections-dictionary.d.ts",
   "symbols": {
@@ -2613,12 +2361,6 @@
    "createFakeCollectionEntriesPort": "function:c4e6383020"
   }
  },
- "./screens/collections/hooks/collection-entries-port.hooks": {
-  "types": "./dist/screens/collections/hooks/collection-entries-port.hooks.d.ts",
-  "symbols": {
-   "CollectionEntriesPort": "interface:5297e96040"
-  }
- },
  "./screens/collections/hooks/collection-entry-editor-dependencies.hooks": {
   "types": "./dist/screens/collections/hooks/collection-entry-editor-dependencies.hooks.d.ts",
   "symbols": {
@@ -2627,24 +2369,12 @@
    "createFakeCollectionEntryEditorPort": "function:1828d18893"
   }
  },
- "./screens/collections/hooks/collection-entry-editor-port.hooks": {
-  "types": "./dist/screens/collections/hooks/collection-entry-editor-port.hooks.d.ts",
-  "symbols": {
-   "CollectionEntryEditorPort": "interface:dd65920435"
-  }
- },
  "./screens/collections/hooks/collections-dependencies.hooks": {
   "types": "./dist/screens/collections/hooks/collections-dependencies.hooks.d.ts",
   "symbols": {
    "FakeCollectionsPortOptions": "interface:99de3c66ce",
    "createCollectionsPort": "function:ac49d75951",
    "createFakeCollectionsPort": "function:ba4ef6c2a0"
-  }
- },
- "./screens/collections/hooks/collections-port.hooks": {
-  "types": "./dist/screens/collections/hooks/collections-port.hooks.d.ts",
-  "symbols": {
-   "CollectionsPort": "interface:1186accdc2"
   }
  },
  "./screens/collections/hooks/edit-fields-dialog-dependencies.hooks": {
@@ -2799,15 +2529,13 @@
   "symbols": {
    "AdminComment": "interface:b30aab7314",
    "AdminCommentsQueuePage": "interface:92d750c057",
-   "CommentModerationAction": "type:586b5ae538",
-   "CommentStatus": "type:e89b6a6732",
-   "CommentsSettings": "interface:822d1ed6ee"
+   "CommentStatus": "type:e89b6a6732"
   }
  },
  "./screens/consent/consent-autosave": {
   "types": "./dist/screens/consent/consent-autosave.d.ts",
   "symbols": {
-   "ConsentAutosave": "interface:52bcfbf64f",
+   "ConsentAutosave": "interface:6e2d6ac7d3",
    "ConsentAutosaveEvents": "interface:3f6d8b2635",
    "ConsentTimers": "interface:05584bd0e1",
    "createConsentAutosave": "function:507c221523"
@@ -2859,14 +2587,12 @@
    "canResetConsentCss": "function:d1cda81d81",
    "consentProblemTab": "function:1e5e688bd5",
    "consentStatusKey": "function:3cc03665b5",
-   "pausedByCategory": "function:7aaa7beea8",
    "resolveConsentTabId": "function:53d06a5048"
   }
  },
  "./screens/consent/settings.hooks": {
   "types": "./dist/screens/consent/settings.hooks.d.ts",
   "symbols": {
-   "ConsentDetectedItem": "interface:1308e3c81a",
    "ConsentDraftSaved": "interface:e94a92625b",
    "ConsentEditorLimits": "interface:7f69712228",
    "ConsentPreview": "interface:21196241eb",
@@ -2883,7 +2609,7 @@
   "symbols": {
    "ConsentPageController": "interface:30203b2a2e",
    "ConsentPreviewScale": "type:3cb95c4539",
-   "ConsentPreviewState": "interface:2fdef351a4",
+   "ConsentPreviewState": "interface:2da4143698",
    "useConsentPage": "function:6dfc41df9b",
    "useConsentPreview": "function:797b91fe47",
    "useConsentPreviewScale": "function:ac8b3d5e22",
@@ -3001,7 +2727,7 @@
  "./screens/dashboard/hooks/use-dashboard.hooks": {
   "types": "./dist/screens/dashboard/hooks/use-dashboard.hooks.d.ts",
   "symbols": {
-   "DashboardController": "interface:eb816d43b9",
+   "DashboardController": "interface:e4d2be6ecd",
    "DashboardDependencies": "interface:a40ed93766",
    "StatState": "interface:6f1766e171",
    "useDashboard": "function:b6ee95bb11"
@@ -3017,9 +2743,7 @@
    "mergeRecent": "function:7b6ce9fa1f",
    "pagesStatMeta": "function:fc25c5b4c4",
    "postsStatMeta": "function:fb70f75410",
-   "shouldShowDefaultPasswordBanner": "function:9396a58cc7",
-   "shouldShowSiteKeyBanner": "function:04f3ba31e2",
-   "siteKeyBannerCopy": "function:e17ea4bf85"
+   "shouldShowDefaultPasswordBanner": "function:9396a58cc7"
   }
  },
  "./screens/database/api/database-api": {
@@ -3048,12 +2772,6 @@
    "t": "variable:44d298bf90"
   }
  },
- "./screens/database/Database.hooks": {
-  "types": "./dist/screens/database/Database.hooks.d.ts",
-  "symbols": {
-   "navigateDatabaseTab": "function:06322108da"
-  }
- },
  "./screens/database/hooks/migrate-forward-section-port.hooks": {
   "types": "./dist/screens/database/hooks/migrate-forward-section-port.hooks.d.ts",
   "symbols": {
@@ -3077,7 +2795,6 @@
   "symbols": {
    "CeremonyStep": "type:fbdc115b90",
    "MigrateForwardSectionController": "interface:3cff06d961",
-   "MigrateForwardSectionDependencies": "interface:9f52261932",
    "MigrateForwardSectionHost": "interface:a97dffdb97",
    "useMigrateForwardSection": "function:c217396625"
   }
@@ -3086,7 +2803,6 @@
   "types": "./dist/screens/database/hooks/use-schema-state-section.hooks.d.ts",
   "symbols": {
    "SchemaStateSectionController": "interface:ce197f4b78",
-   "SchemaStateSectionDependencies": "interface:0e14a927e4",
    "SchemaStateSectionHost": "interface:23086eabbb",
    "useSchemaStateSection": "function:0fea5283c1"
   }
@@ -3094,12 +2810,7 @@
  "./screens/database/hooks/use-timeline-section.hooks": {
   "types": "./dist/screens/database/hooks/use-timeline-section.hooks.d.ts",
   "symbols": {
-   "RecoveryDeepLinkNavigate": "type:96650786d3",
-   "TimelineCursorPages": "interface:2eb7209ce0",
-   "TimelineCursorPagesRequired": "interface:2e10279af5",
-   "TimelineFilters": "interface:a8166056c8",
    "TimelineSectionController": "interface:6af0c5daa0",
-   "TimelineSectionDependencies": "interface:9648cc9089",
    "TimelineSectionHost": "interface:356e08aac5",
    "navigateToRecoveryWithDeepLink": "function:2784bcd14c",
    "useTimelineSection": "function:778df0bf65"
@@ -3110,7 +2821,6 @@
   "symbols": {
    "KEYS": "variable:7a7bcb73a9",
    "SchemaStateWarning": "interface:3dd5944f7c",
-   "SchemaStateWarningTone": "type:2a728d5ff4",
    "resolveSchemaStateWarning": "function:67d2beb823",
    "viewInRecoveryAccessibleName": "function:8ec606fbbf"
   }
@@ -3141,7 +2851,6 @@
   "symbols": {
    "EmailApi": "interface:832ffeb200",
    "EmailTemplateDetail": "interface:d90e8261a8",
-   "EmailTemplateField": "interface:e806dd94fd",
    "EmailTemplatePreview": "interface:50c251fb97",
    "EmailTemplateSummary": "interface:d601608958",
    "MailActivityDetail": "interface:611f56732b",
@@ -3149,17 +2858,12 @@
    "MailActivityItem": "interface:c5d7d4a583",
    "MailActivityPage": "interface:343bda8ba3",
    "MailDnsRecordStatus": "type:cbb2c1ddf5",
-   "MailDnsRecordView": "interface:b7c6994815",
    "MailDnsStatus": "interface:2a04a486f3",
-   "MailLane": "type:59165ee4e1",
    "MailProviderConfiguration": "interface:6f122516bf",
    "MailProviderConfigurationReport": "interface:eda5bfd926",
-   "MailProviderCredentialInput": "interface:485eee3b64",
-   "MailProviderField": "interface:2ac8923b1a",
    "MailSuppressionEntry": "interface:2a0f63a517",
    "MailSuppressionPage": "interface:5e52520c6e",
    "MailSuppressionRemovalPlan": "interface:c8698dfc4e",
-   "MailSuppressionScope": "type:a98851b7a3",
    "MailTestSendResult": "type:fa2dac3766",
    "MailUseRow": "interface:88f4bed1f5",
    "MailUseState": "type:2fa8f46423"
@@ -3178,9 +2882,7 @@
  },
  "./screens/email/Email.hooks": {
   "types": "./dist/screens/email/Email.hooks.d.ts",
-  "symbols": {
-   "createEmailTabLabel": "function:43813b11d9"
-  }
+  "symbols": {}
  },
  "./screens/email/EmailActivityTab": {
   "types": "./dist/screens/email/EmailActivityTab.d.ts",
@@ -3209,22 +2911,13 @@
  "./screens/email/EmailProviderTab.hooks": {
   "types": "./dist/screens/email/EmailProviderTab.hooks.d.ts",
   "symbols": {
-   "createEmailProviderLabel": "function:175b7b5f62",
-   "createEmailProviderSelect": "function:96ad87a11f"
+   "createEmailProviderLabel": "function:175b7b5f62"
   }
  },
  "./screens/email/EmailSenderTab": {
   "types": "./dist/screens/email/EmailSenderTab.d.ts",
   "symbols": {
-   "EmailSenderTab": "function:486b27e0bb",
-   "SenderDomain": "function:f897031b9e"
-  }
- },
- "./screens/email/EmailTemplateEditor.hooks": {
-  "types": "./dist/screens/email/EmailTemplateEditor.hooks.d.ts",
-  "symbols": {
-   "EmailPageEditorTranslate": "type:f407173991",
-   "createEmailPageTranslator": "function:fd2b2a6b1f"
+   "EmailSenderTab": "function:486b27e0bb"
   }
  },
  "./screens/email/EmailTemplatesTab": {
@@ -3246,11 +2939,9 @@
  "./screens/email/hooks/use-email-activity.hooks": {
   "types": "./dist/screens/email/hooks/use-email-activity.hooks.d.ts",
   "symbols": {
-   "CaptureClearFlow": "interface:456b7787b4",
    "CaptureClearState": "type:80e4d600c2",
    "EmailActivityController": "interface:ac69f3b518",
    "PagedList": "interface:b8f8c48a0b",
-   "RemovalStep": "type:d255c4c0b1",
    "STALE_CAPTURE_MESSAGE": "variable:661f7acac8",
    "useCaptureClearFlow": "function:5014550c24",
    "useEmailActivity": "function:26ee492c99"
@@ -3259,9 +2950,7 @@
  "./screens/email/hooks/use-email-overview.hooks": {
   "types": "./dist/screens/email/hooks/use-email-overview.hooks.d.ts",
   "symbols": {
-   "EmailOverviewApiError": "type:fda795843d",
    "EmailOverviewController": "interface:f5cb5d3842",
-   "TestSendState": "type:a926542444",
    "useEmailOverview": "function:79258a4892"
   }
  },
@@ -3270,7 +2959,6 @@
   "symbols": {
    "EmailProviderController": "interface:26b5c5c384",
    "EmailProviderPluginApi": "interface:eec6fe3abb",
-   "ProviderNotice": "type:648a28e40a",
    "credentialBody": "function:3e855ea733",
    "isFullyActive": "function:7991d0b930",
    "useEmailProvider": "function:802fc3c5a2",
@@ -3281,8 +2969,6 @@
   "types": "./dist/screens/email/hooks/use-email-sender.hooks.d.ts",
   "symbols": {
    "EmailSenderController": "interface:a1c485075a",
-   "SaveState": "type:b46519e9e0",
-   "SenderValues": "interface:c437cdacad",
    "isValidSenderEmail": "function:eb2c9dd176",
    "readSenderRows": "function:878c74c53f",
    "useEmailSender": "function:b7d4edfb5f"
@@ -3292,7 +2978,6 @@
   "types": "./dist/screens/email/hooks/use-email-template-editor.hooks.d.ts",
   "symbols": {
    "EmailTemplateEditorController": "interface:2b319754e0",
-   "PreviewMode": "type:0dec78f3f2",
    "saveFailureText": "function:a1721fc04f",
    "templateFieldNames": "function:68965d2859",
    "useEmailTemplateEditor": "function:23693ba025"
@@ -3302,7 +2987,6 @@
   "types": "./dist/screens/email/hooks/use-email-template-view.hooks.d.ts",
   "symbols": {
    "EmailTemplateTab": "type:6e0fe0cbd9",
-   "EmailTemplateViewState": "interface:630145facf",
    "useEmailTemplateView": "function:8cf16daf76"
   }
  },
@@ -3330,15 +3014,12 @@
   "symbols": {
    "FormEditor": "function:b6612ab386",
    "FormsList": "function:203d4405f4",
-   "FormsModulePanelHook": "type:cb10eb8eda",
-   "FormsPanelProps": "interface:eff25b2070"
+   "FormsModulePanelHook": "type:cb10eb8eda"
   }
  },
  "./screens/forms/api/forms-api": {
   "types": "./dist/screens/forms/api/forms-api.d.ts",
   "symbols": {
-   "CreateFormsApiArgs": "interface:b342b86814",
-   "FormsRequestFn": "type:297a9d47d9",
    "createFormsApi": "function:662eaad938"
   }
  },
@@ -3347,8 +3028,7 @@
   "symbols": {
    "AdminFormDefinition": "interface:759005cbf6",
    "AdminFormField": "interface:98e0431454",
-   "AdminFormNotify": "interface:855299e4e8",
-   "AdminFormSubmission": "interface:e7c083de72"
+   "AdminFormNotify": "interface:855299e4e8"
   }
  },
  "./screens/forms/create-forms-dictionary": {
@@ -3426,7 +3106,6 @@
   "types": "./dist/screens/fs-files/folder-drop.rules.d.ts",
   "symbols": {
    "CustomRootFailure": "type:ecc8e08510",
-   "FolderDropErrorReason": "type:37ba3aa5f3",
    "FolderDropNotice": "type:c5573a339e",
    "confirmationNotice": "function:70d206429d",
    "dropHasFolder": "function:63d70c5fd1",
@@ -3436,7 +3115,6 @@
  "./screens/fs-files/use-folder-drop.hooks": {
   "types": "./dist/screens/fs-files/use-folder-drop.hooks.d.ts",
   "symbols": {
-   "FolderDropComposerHandle": "interface:fcb90cbf0a",
    "UseFolderDrop": "interface:a2100c3f4c",
    "UseFolderDropDeps": "interface:fb5233aa64",
    "UseFolderDropInput": "interface:859db99623",
@@ -3448,7 +3126,6 @@
   "symbols": {
    "UseNativeFolderPicker": "interface:92c061ecdd",
    "UseNativeFolderPickerDeps": "interface:0788aa9327",
-   "UseNativeFolderPickerInput": "interface:1098785142",
    "useNativeFolderPicker": "function:69a6e4ceda"
   }
  },
@@ -3477,7 +3154,6 @@
   "types": "./dist/screens/import-export/GitBackupCard.d.ts",
   "symbols": {
    "GitBackupCard": "function:86708fe8d0",
-   "GitBackupCardProps": "interface:e134bb039a",
    "SOURCE_CONTROL_HREF": "variable:d40a471350"
   }
  },
@@ -3496,10 +3172,8 @@
  "./screens/import-export/hooks/use-git-backup.hooks": {
   "types": "./dist/screens/import-export/hooks/use-git-backup.hooks.d.ts",
   "symbols": {
-   "GIT_BACKUP_CONNECTIONS_KEY": "variable:2728872fb1",
    "GitBackupController": "interface:340f1cb163",
    "GitBackupHost": "interface:246aa7eb7d",
-   "GitBackupPhase": "type:f749b0e5b2",
    "useGitBackup": "function:0df12a7c3c"
   }
  },
@@ -3520,21 +3194,12 @@
    "t": "variable:44d298bf90"
   }
  },
- "./screens/import-export/import-export-links": {
-  "types": "./dist/screens/import-export/import-export-links.d.ts",
-  "symbols": {
-   "IMPORT_EXPORT_LINKS": "variable:daf0152a0a",
-   "ImportExportLink": "interface:580a8d6f0e"
-  }
- },
  "./screens/import-export/ImportExport": {
   "types": "./dist/screens/import-export/ImportExport.d.ts",
   "symbols": {
    "ImportExport": "function:03feab9563",
-   "ImportExportProps": "interface:46e14b7b11",
    "ImportExportSiteExportTab": "type:af1241203d",
-   "ImportExportSiteImportTab": "type:ef97853b48",
-   "UseImportExportGitBackup": "type:d9fb93880c"
+   "ImportExportSiteImportTab": "type:ef97853b48"
   }
  },
  "./screens/integrations/agent-plugin-ports": {
@@ -3548,7 +3213,6 @@
  "./screens/integrations/api/integrations-api": {
   "types": "./dist/screens/integrations/api/integrations-api.d.ts",
   "symbols": {
-   "IntegrationsApiDeps": "interface:66a0189d81",
    "IntegrationsRequestFn": "type:8507018dbe",
    "createIntegrationsApi": "function:6a78bb85a6"
   }
@@ -3567,19 +3231,10 @@
    "deleteWebhookBody": "function:675f664599"
   }
  },
- "./screens/integrations/integrations-ports": {
-  "types": "./dist/screens/integrations/integrations-ports.d.ts",
-  "symbols": {
-   "IntegrationDeliveriesPort": "interface:eaf85c8b8e",
-   "IntegrationsPort": "interface:0b054628ad"
-  }
- },
  "./screens/integrations/IntegrationsRedirect": {
   "types": "./dist/screens/integrations/IntegrationsRedirect.d.ts",
   "symbols": {
-   "IntegrationsRedirect": "function:9a38524e01",
-   "IntegrationsRedirectProps": "interface:200e693aea",
-   "UseIntegrationsRedirect": "type:476655a825"
+   "IntegrationsRedirect": "function:9a38524e01"
   }
  },
  "./screens/library/hooks/library-api-port.hooks": {
@@ -3601,19 +3256,15 @@
   "symbols": {
    "LibraryController": "interface:16166eb246",
    "LibraryDependencies": "interface:c5132f5c81",
-   "LibraryPermissions": "interface:49c319f5bc",
    "LibraryPreviewState": "interface:0f4c1afe35",
    "LibraryUploadRow": "interface:b92a16b569",
-   "LibraryUploadStatus": "type:1d4c9e9837",
    "useLibrary": "function:1d8013c01b"
   }
  },
  "./screens/library/Library": {
   "types": "./dist/screens/library/Library.d.ts",
   "symbols": {
-   "DocumentsTab": "function:13225f728d",
    "Library": "function:b1946f40c6",
-   "LibraryProps": "interface:c6373a3ae8",
    "UploadTab": "function:6a745acc2a",
    "documentMenuItems": "function:75991dca79",
    "markdownFrameDocument": "function:ab22125c62"
@@ -3634,8 +3285,6 @@
  "./screens/library/Library.hooks": {
   "types": "./dist/screens/library/Library.hooks.d.ts",
   "symbols": {
-   "LIBRARY_TAB_IDS": "variable:d341bd7cd2",
-   "LibraryTabId": "type:47da6ab6e3",
    "createPreviewKeyDown": "function:beb1dec8ef",
    "createRenameKeyDown": "function:e649f4e38c",
    "goToLibraryTab": "function:ae55cd845e",
@@ -3872,7 +3521,6 @@
   "types": "./dist/screens/menus/api/menus-api.d.ts",
   "symbols": {
    "MenusApi": "type:b40fa948cf",
-   "MenusRequestFn": "type:26f4775a3d",
    "createMenusApi": "function:cb99c6205c"
   }
  },
@@ -3890,16 +3538,9 @@
  "./screens/menus/hooks/menus-dependencies.hooks": {
   "types": "./dist/screens/menus/hooks/menus-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeMenusPortOptions": "interface:f21521f277",
    "MenusTrashClient": "interface:9e9b93a84e",
    "createFakeMenusPort": "function:a90cecbc7c",
    "createMenusPort": "function:eebe6ecf3e"
-  }
- },
- "./screens/menus/hooks/menus-port.hooks": {
-  "types": "./dist/screens/menus/hooks/menus-port.hooks.d.ts",
-  "symbols": {
-   "MenusPort": "interface:6aa12d28d6"
   }
  },
  "./screens/menus/hooks/use-menu-editor-state.hooks": {
@@ -3925,7 +3566,6 @@
   "types": "./dist/screens/menus/hooks/use-menu-editor.hooks.d.ts",
   "symbols": {
    "MenuEditorController": "interface:105e91e921",
-   "MenuEditorDependencies": "interface:8684f0be3f",
    "useMenuEditor": "function:ef7bcb4308"
   }
  },
@@ -3933,7 +3573,6 @@
   "types": "./dist/screens/menus/hooks/use-menus.hooks.d.ts",
   "symbols": {
    "MenusController": "interface:a054879b14",
-   "MenusDependencies": "interface:5fc3cbb48d",
    "useMenus": "function:ab99c46793"
   }
  },
@@ -3948,8 +3587,7 @@
  "./screens/menus/MenuEditor": {
   "types": "./dist/screens/menus/MenuEditor.d.ts",
   "symbols": {
-   "MenuEditor": "function:0a13bcc68d",
-   "MenuEditorProps": "interface:00ebfa6b31"
+   "MenuEditor": "function:0a13bcc68d"
   }
  },
  "./screens/menus/MenuEditor.hooks": {
@@ -3974,15 +3612,13 @@
  "./screens/menus/Menus": {
   "types": "./dist/screens/menus/Menus.d.ts",
   "symbols": {
-   "Menus": "function:14eb4b4a0d",
-   "MenusProps": "interface:9ca9692427"
+   "Menus": "function:14eb4b4a0d"
   }
  },
  "./screens/menus/menus-host-kit": {
   "types": "./dist/screens/menus/menus-host-kit.d.ts",
   "symbols": {
    "MenusApiErrorLike": "interface:f735ded7c7",
-   "MenusFailureReporter": "interface:d1c14c7f9a",
    "MenusHostKit": "interface:5d03b0b57c"
   }
  },
@@ -3992,42 +3628,11 @@
    "createMenusDictionary": "function:516f157ee3"
   }
  },
- "./screens/menus/menus-i18n/menus-editor-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-editor-i18n.d.ts",
-  "symbols": {
-   "MENUS_EDITOR_I18N": "variable:112090885c"
-  }
- },
- "./screens/menus/menus-i18n/menus-item-advanced-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.d.ts",
-  "symbols": {
-   "MENUS_ITEM_ADVANCED_I18N": "variable:15e5dd4e8c"
-  }
- },
- "./screens/menus/menus-i18n/menus-item-fields-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.d.ts",
-  "symbols": {
-   "MENUS_ITEM_FIELDS_I18N": "variable:8ecd782eb8"
-  }
- },
- "./screens/menus/menus-i18n/menus-list-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-list-i18n.d.ts",
-  "symbols": {
-   "MENUS_LIST_I18N": "variable:c4ed9193a1"
-  }
- },
- "./screens/menus/menus-i18n/menus-page-link-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.d.ts",
-  "symbols": {
-   "MENUS_PAGE_LINK_I18N": "variable:d383c52958"
-  }
- },
  "./screens/menus/page-link-rules": {
   "types": "./dist/screens/menus/page-link-rules.d.ts",
   "symbols": {
    "MenuPageChoice": "interface:c2ea0d8111",
    "MenuTargetEditorKind": "type:2c2424e5dc",
-   "PageMenuTarget": "type:ad36d3c4c4",
    "hasPageLinks": "function:6ccff332a9",
    "menuTargetEditorKind": "function:e06da9d558",
    "pageItemsForSave": "function:6c81a85bc0",
@@ -4039,9 +3644,7 @@
  "./screens/observability/api/observability-api": {
   "types": "./dist/screens/observability/api/observability-api.d.ts",
   "symbols": {
-   "ObservabilityAdminRequest": "type:b732caee0f",
    "ObservabilityApi": "type:c2a66d2bcb",
-   "ObservabilityApiDependencies": "interface:7cfab4de17",
    "createObservabilityApi": "function:6ecd03c51a"
   }
  },
@@ -4049,36 +3652,21 @@
   "types": "./dist/screens/observability/api/observability-api.types.d.ts",
   "symbols": {
    "AdminObservabilityStatus": "interface:16d4be881f",
-   "AdminTelemetryDeliveryStatus": "interface:22c84135d0",
    "AdminTelemetryTestResult": "interface:241a08f9c0"
   }
  },
  "./screens/observability/hooks/observability-status-dependencies.hooks": {
   "types": "./dist/screens/observability/hooks/observability-status-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeObservabilityStatusPortOptions": "interface:72492bb69c",
    "createFakeObservabilityStatusPort": "function:6e588fa42d",
    "createObservabilityStatusPort": "function:05e389cecd"
-  }
- },
- "./screens/observability/hooks/observability-status-port.hooks": {
-  "types": "./dist/screens/observability/hooks/observability-status-port.hooks.d.ts",
-  "symbols": {
-   "ObservabilityStatusPort": "interface:5179712fcd"
   }
  },
  "./screens/observability/hooks/recent-server-errors-dependencies.hooks": {
   "types": "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeRecentServerErrorsPortOptions": "interface:881a54a459",
    "createFakeRecentServerErrorsPort": "function:6acef18f71",
    "createRecentServerErrorsPort": "function:dfd43d90dc"
-  }
- },
- "./screens/observability/hooks/recent-server-errors-port.hooks": {
-  "types": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.d.ts",
-  "symbols": {
-   "RecentServerErrorsPort": "interface:7bc53eca38"
   }
  },
  "./screens/observability/hooks/use-observability-status.hooks": {
@@ -4086,7 +3674,6 @@
   "symbols": {
    "ObservabilityErrorDescriber": "type:6656650859",
    "ObservabilityStatusController": "interface:b31b7c3640",
-   "ObservabilityStatusDependencies": "interface:daaac1b5b5",
    "useObservabilityStatus": "function:7d62dc9266"
   }
  },
@@ -4094,7 +3681,6 @@
   "types": "./dist/screens/observability/hooks/use-observability-tab.hooks.d.ts",
   "symbols": {
    "ObservabilityTabArgs": "interface:ad407822cb",
-   "ObservabilityTabNavigate": "type:700db471a7",
    "useObservabilityTab": "function:7099cc3779"
   }
  },
@@ -4127,11 +3713,7 @@
   "types": "./dist/screens/observability/Observability.d.ts",
   "symbols": {
    "Observability": "function:f335da2da0",
-   "ObservabilityKitValuesHook": "type:55fd4769b5",
-   "ObservabilityLayoutClassNames": "interface:08b83c65ce",
-   "ObservabilityProps": "interface:7bc056acb0",
-   "ObservabilityTabHook": "type:2ad19c0272",
-   "ObservabilityThemeBoundaryHook": "type:280cd74ad7"
+   "ObservabilityProps": "interface:7bc056acb0"
   }
  },
  "./screens/observability/observability-i18n": {
@@ -4387,7 +3969,6 @@
   "types": "./dist/screens/plugins/hooks/use-admin-surface-frame.hooks.d.ts",
   "symbols": {
    "AdminSurfaceFrameController": "interface:44be68e36c",
-   "AdminSurfaceFrameStatus": "type:611ade0abb",
    "useAdminSurfaceFrame": "function:657a8b1387"
   }
  },
@@ -4395,7 +3976,6 @@
   "types": "./dist/screens/plugins/hooks/use-agent-plugin-details-modal.hooks.d.ts",
   "symbols": {
    "AgentPluginDetailsModalController": "type:3484608c9c",
-   "AgentPluginDetailsModalDependencies": "interface:9c9e3bbe07",
    "useAgentPluginDetailsModal": "function:9ab783d135",
    "useAgentPluginDetailsView": "function:2a35613126"
   }
@@ -4403,14 +3983,12 @@
  "./screens/plugins/hooks/use-agent-plugin-disable-confirm.hooks": {
   "types": "./dist/screens/plugins/hooks/use-agent-plugin-disable-confirm.hooks.d.ts",
   "symbols": {
-   "AgentPluginDisableConfirmController": "interface:2a44f0c595",
    "useAgentPluginDisableConfirm": "function:d58aadc4e0"
   }
  },
  "./screens/plugins/hooks/use-agent-plugin-install.hooks": {
   "types": "./dist/screens/plugins/hooks/use-agent-plugin-install.hooks.d.ts",
   "symbols": {
-   "AGENT_PLUGIN_ZIP_MAX_BYTES": "variable:4e99d8f54b",
    "AgentPluginInstallController": "type:ffc38eb901",
    "AgentPluginInstallHost": "interface:15642ed2d1",
    "useAgentPluginInstall": "function:c1f2bdb945"
@@ -4451,7 +4029,6 @@
  "./screens/plugins/hooks/use-plugin-install.hooks": {
   "types": "./dist/screens/plugins/hooks/use-plugin-install.hooks.d.ts",
   "symbols": {
-   "InstallApiError": "interface:a051934145",
    "IsInstallApiError": "type:d492b50420",
    "PluginInstallController": "type:b3d1677876",
    "usePluginInstall": "function:425a85674b"
@@ -4461,7 +4038,6 @@
   "types": "./dist/screens/plugins/hooks/use-plugin-package-files.hooks.d.ts",
   "symbols": {
    "PluginPackageFilesController": "interface:d00ebf4494",
-   "PluginPackageFilesDependencies": "interface:877fb71160",
    "usePluginPackageFiles": "function:05b9b39614"
   }
  },
@@ -4475,7 +4051,6 @@
  "./screens/plugins/hooks/use-plugin-remove-confirm.hooks": {
   "types": "./dist/screens/plugins/hooks/use-plugin-remove-confirm.hooks.d.ts",
   "symbols": {
-   "PluginRemoveConfirmController": "interface:a8275ca951",
    "usePluginRemoveConfirm": "function:63e7488b78"
   }
  },
@@ -5040,10 +4615,7 @@
  "./screens/sites/use-sites-config.hooks": {
   "types": "./dist/screens/sites/use-sites-config.hooks.d.ts",
   "symbols": {
-   "SitesConfigAsyncAction": "interface:e04423bf32",
    "SitesConfigController": "type:1745a3477a",
-   "SitesConfigDeps": "interface:47c395a02e",
-   "SitesConfigPort": "interface:c1ee5c08be",
    "useSitesConfig": "function:99fae00fa2"
   }
  },
@@ -5063,7 +4635,6 @@
  "./screens/skills/skill-failure": {
   "types": "./dist/screens/skills/skill-failure.d.ts",
   "symbols": {
-   "SkillFailureApiError": "type:2b4d64c590",
    "skillFailure": "function:ae3039ee65"
   }
  },
@@ -5106,24 +4677,16 @@
  "./screens/skills/skills-screen.types": {
   "types": "./dist/screens/skills/skills-screen.types.d.ts",
   "symbols": {
-   "SkillConfirmationView": "interface:8c7fe35317",
    "SkillDialogClassNames": "interface:dc6165f808",
    "SkillFailureHost": "type:7f1d51562b",
    "SkillInstallConfirmationHooks": "interface:9372f151b0",
    "SkillInstallView": "interface:dd777b3d0d",
    "SkillRowClassNames": "interface:3401fb914e",
    "SkillRowView": "interface:1fda0f9230",
-   "SkillsInstallFieldRowProps": "interface:3dbb3d4715",
    "SkillsScreenClassNames": "interface:e503bc2af0",
    "SkillsScreenComponents": "interface:04cc809e15",
    "SkillsScreenController": "interface:55c0b3778a",
    "SkillsScreenHooks": "interface:509322306d"
-  }
- },
- "./screens/skills/skills-visuals": {
-  "types": "./dist/screens/skills/skills-visuals.d.ts",
-  "symbols": {
-   "SkillChevronIcon": "function:1b82074763"
   }
  },
  "./screens/skills/skills.css": {
@@ -5159,7 +4722,6 @@
   "types": "./dist/screens/taxonomy/api/taxonomy-api.d.ts",
   "symbols": {
    "TaxonomyApi": "type:3301656947",
-   "TaxonomyRequestFn": "type:8463ff8cc4",
    "createTaxonomyApi": "function:763b4e8f25"
   }
  },
@@ -5175,7 +4737,6 @@
  "./screens/taxonomy/hooks/merge-term-section-dependencies.hooks": {
   "types": "./dist/screens/taxonomy/hooks/merge-term-section-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeMergeTermSectionPortOptions": "interface:62a7875b29",
    "createFakeMergeTermSectionPort": "function:5c1537697e",
    "createMergeTermSectionPort": "function:41acc2f2fa"
   }
@@ -5189,7 +4750,6 @@
  "./screens/taxonomy/hooks/new-taxonomy-form-dependencies.hooks": {
   "types": "./dist/screens/taxonomy/hooks/new-taxonomy-form-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeNewTaxonomyFormPortOptions": "interface:4579699b3f",
    "createFakeNewTaxonomyFormPort": "function:d9275911f2",
    "createNewTaxonomyFormPort": "function:59cff1b4ca"
   }
@@ -5204,7 +4764,6 @@
   "types": "./dist/screens/taxonomy/hooks/new-term-form-dependencies.hooks.d.ts",
   "symbols": {
    "AdminTermCreateCall": "interface:c660ac9bf5",
-   "FakeNewTermFormPortOptions": "interface:d9a0fdbd66",
    "createFakeNewTermFormPort": "function:c4f97efdc0",
    "createNewTermFormPort": "function:b34cc9d687"
   }
@@ -5343,7 +4902,6 @@
  "./screens/taxonomy/Taxonomy": {
   "types": "./dist/screens/taxonomy/Taxonomy.d.ts",
   "symbols": {
-   "NewTaxonomyFormProps": "interface:e5a58c159e",
    "Taxonomy": "function:4b2f2d7acd",
    "TaxonomyProps": "interface:a4d3856d76"
   }
@@ -5361,7 +4919,7 @@
  "./screens/taxonomy/taxonomy-i18n/create-taxonomy-dictionary": {
   "types": "./dist/screens/taxonomy/taxonomy-i18n/create-taxonomy-dictionary.d.ts",
   "symbols": {
-   "createTaxonomyDictionary": "function:6ee3c3cc87"
+   "createTaxonomyDictionary": "function:981d59b69a"
   }
  },
  "./screens/taxonomy/taxonomy-i18n/taxonomy-detail-i18n": {
@@ -5399,8 +4957,7 @@
  "./screens/taxonomy/TaxonomyRowMenu": {
   "types": "./dist/screens/taxonomy/TaxonomyRowMenu.d.ts",
   "symbols": {
-   "TaxonomyRowMenu": "function:30785b7b3b",
-   "TaxonomyRowMenuProps": "type:4dca7767a9"
+   "TaxonomyRowMenu": "function:30785b7b3b"
   }
  },
  "./screens/taxonomy/TaxonomyRowMenu.hooks": {
@@ -5414,8 +4971,7 @@
   "symbols": {
    "TermPicker": "function:b2fb97a4b3",
    "TermPickerProps": "interface:4e02d07f58",
-   "TermPickerSuggestInputProps": "interface:eb8d5ad638",
-   "UseTermPickerHook": "type:bf1eae5944"
+   "TermPickerSuggestInputProps": "interface:eb8d5ad638"
   }
  },
  "./screens/trash/api/trash-api": {
@@ -5543,7 +5099,7 @@
   "types": "./dist/screens/webmcp/webmcp-i18n.d.ts",
   "symbols": {
    "WEBMCP_DICT": "variable:c174a5429d",
-   "WEBMCP_KEYS": "variable:2b289380b2"
+   "WEBMCP_KEYS": "variable:f657b3e8cc"
   }
  },
  "./screens/widgets": {
@@ -5570,9 +5126,6 @@
   "types": "./dist/screens/widgets/api/widgets-api.types.d.ts",
   "symbols": {
    "AdminWidget": "interface:928f8d6209",
-   "AdminWidgetArea": "interface:8c684a1baf",
-   "AdminWidgetPlacement": "interface:bd282bf3e0",
-   "AdminWidgetRegionBinding": "interface:e01a09e9fd",
    "AdminWidgetType": "type:26da45bd9c",
    "AdminWidgetWhereUsed": "interface:a7cbfb81a9",
    "AdminWidgetWhereUsedReference": "interface:0ff5fd17a3"
@@ -5628,7 +5181,6 @@
    "DescribeRootKeyError": "type:0ce4948eeb",
    "DescribeRootKeyRefusal": "type:c0ebaf76b3",
    "DescribeTokenInputError": "type:ba57db5493",
-   "MediaWriteOrder": "type:66a98e52b7",
    "OTHER_STORES": "variable:25480210ca",
    "OTHER_STORE_INFO": "variable:2868e9b5e6",
    "OtherCredentialSummary": "interface:4614b0626e",
@@ -5699,7 +5251,6 @@
    "rootKeyRefusalText": "function:7f1e4aa67d",
    "rootKeySourceNote": "function:b12c10cef0",
    "rootKeyToken": "variable:086162378c",
-   "rowMatchesQuery": "function:ded02b5090",
    "securityApiToken": "variable:457a36222b",
    "securityMessagesEn": "variable:52c5e341c4",
    "securityModule": "variable:93fa4fa663",
@@ -5709,7 +5260,8 @@
    "worksForChanged": "function:9bcda59556",
    "worksForChoices": "function:946555c7b5",
    "worksForPart": "function:092ff55664",
-   "writePermission": "function:eed8d35ca5"
+   "writePermission": "function:eed8d35ca5",
+   "rowMatchesQuery": "function:ded02b5090"
   }
  },
  "./security/access-token-categories": {
@@ -5762,7 +5314,6 @@
   "symbols": {
    "CustomCredentialCreateBody": "interface:537107ac06",
    "CustomCredentialUpdateBody": "interface:beba461efb",
-   "MediaWriteOrder": "type:66a98e52b7",
    "createHttpCredentialCopy": "function:a44fb4d19a",
    "createHttpCustomCredentials": "function:ec0d449f46",
    "createHttpOtherCredentials": "function:4fb03e0e0c",
@@ -5939,57 +5490,24 @@
  "./seo": {
   "types": "./dist/seo/index.d.ts",
   "symbols": {
-   "AdminMedia": "type:c170c84815",
-   "AdminPost": "type:1d50026bd8",
-   "AdminSeoEntryChoice": "interface:0a08885354",
-   "AdminSeoOverridesPatch": "type:a05e140a36",
    "AdminSeoPort": "interface:1c2a5e8b32",
-   "AdminSeoSettingsPatch": "type:78499ba3ec",
-   "EntryPickerController": "interface:a61a7f8bad",
-   "MediaRefFieldController": "interface:3385e07a27",
-   "SEO_TAB_IDS": "variable:2b9af6ede5",
-   "SeoController": "interface:302c556f2e",
-   "SeoEntryAnalysis": "type:1e00734153",
-   "SeoEntryMeta": "type:40a67bce56",
-   "SeoEntryOverridesPatch": "type:df03c728ed",
-   "SeoEntryPanelController": "interface:de0e4c8d65",
-   "SeoEntryPanelOptions": "interface:1f4b5f9479",
-   "SeoEntryPickerOption": "interface:997a5f7df3",
-   "SeoEntrySectionController": "interface:9e4b782c6f",
-   "SeoEntryState": "type:9a8351f0e5",
    "SeoErrorFormatter": "type:d1db825f5f",
    "SeoEventsPort": "interface:47adf6a263",
-   "SeoIssue": "type:5230a13bac",
-   "SeoMediaSelection": "interface:ebb81c411b",
-   "SeoSettings": "type:a61eb0a184",
-   "SeoSettingsPatch": "type:eb0c981ce0",
-   "SeoState": "type:c481fe08ab",
-   "SeoTabId": "type:456a3e96e9",
    "SeoTranslator": "type:15e8758c9b",
-   "SeoXFieldKey": "type:f0a67cde4e",
-   "SitemapModalController": "interface:a906272624",
-   "SitemapModalInputs": "interface:2495607063",
-   "SitemapModalStatus": "type:b382149c10",
-   "SitemapModalView": "type:fa0070857a",
-   "SitemapState": "interface:541bc388cd",
-   "SitemapUrlEntry": "interface:0ae29c0b37",
-   "actionLabel": "function:7b448bcccd",
-   "buildMediaRef": "function:ffd1e4ecac",
    "buildSeoSettingsPatch": "function:c57897404e",
-   "createEntryPickerController": "function:5bb0e9c49a",
-   "createMediaRefController": "function:93686fca91",
-   "createSeoController": "function:e7e4cc18b8",
-   "createSeoEntryController": "function:8a8c1f3882",
-   "createSeoEntrySectionController": "function:c2b71239ee",
-   "createSitemapController": "function:02643a7c87",
-   "describeMediaRef": "function:f3d0426388",
+   "seoModule": "variable:e9463dde55",
+   "seoApiToken": "variable:237dc2d925",
+   "seoEventsToken": "variable:f9a4bbbb33",
    "describeSeoError": "function:5aac5a0c56",
-   "entryPickerOptions": "function:b33280b51e",
-   "filterSitemapEntries": "function:46388f89e8",
-   "inheritedXFor": "function:a347ba2ece",
    "initialEntryPickerState": "variable:868b2424fa",
    "initialSeoEntryState": "variable:e2ddbbbba1",
    "initialSeoState": "variable:fd0014a73e",
+   "actionLabel": "function:7b448bcccd",
+   "buildMediaRef": "function:ffd1e4ecac",
+   "describeMediaRef": "function:f3d0426388",
+   "entryPickerOptions": "function:b33280b51e",
+   "filterSitemapEntries": "function:46388f89e8",
+   "inheritedXFor": "function:a347ba2ece",
    "isStoredMediaRef": "function:522e937cd5",
    "ogImageInherited": "function:177af16b4f",
    "orEmpty": "function:a04b37c6f7",
@@ -5998,14 +5516,17 @@
    "resolveMediaRefPreviewUrl": "function:8f1555e0ad",
    "resolveSeoTabId": "function:23ba609069",
    "scoreTone": "function:e09a1323fe",
-   "seoApiToken": "variable:237dc2d925",
-   "seoEventsToken": "variable:f9a4bbbb33",
-   "seoMessagesEn": "variable:7db438703d",
-   "seoModule": "variable:e9463dde55",
    "shareImageWarning": "function:2b67a8fa7a",
    "sortIssuesBySeverity": "function:6f4d566958",
    "xIsCustomized": "function:c71360ee46",
-   "xResolvedValue": "function:c0b3c71088"
+   "xResolvedValue": "function:c0b3c71088",
+   "seoMessagesEn": "variable:7db438703d",
+   "createSeoController": "function:e7e4cc18b8",
+   "createSeoEntryController": "function:8a8c1f3882",
+   "createEntryPickerController": "function:5bb0e9c49a",
+   "createSeoEntrySectionController": "function:c2b71239ee",
+   "createSitemapController": "function:02643a7c87",
+   "createMediaRefController": "function:93686fca91"
   }
  },
  "./seo/adapters/http": {
@@ -6025,23 +5546,17 @@
    "createMemorySeoApi": "function:c81a2e4359"
   }
  },
- "./seo/conformance": {
-  "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
-  "symbols": {
-   "runSeoApiConformance": "function:cef7b54d39"
-  }
- },
  "./seo/react": {
   "types": "./dist/seo/react/index.d.ts",
   "symbols": {
-   "SeoControllerContext": "variable:8d1098ebd9",
    "SeoMediaPickerSlotProps": "interface:2519631be1",
-   "SeoProps": "interface:0fc89d0e1d",
    "SeoReactOptions": "interface:d46f7cc774",
    "resolveSeoTabs": "function:e07d61970c",
    "seo": "function:767abe7ae9",
    "sitemapStateLabel": "function:6d88175dd2",
-   "useSeoPorts": "function:79deaf1080"
+   "useSeoPorts": "function:79deaf1080",
+   "SeoControllerContext": "variable:8d1098ebd9",
+   "SeoProps": "interface:0fc89d0e1d"
   }
  },
  "./shell/components/AdminByokKeyPanel.hooks": {
@@ -6147,11 +5662,11 @@
    "CHAT_AGENT_PLUGINS_KEY": "variable:293484c3b4",
    "CHAT_AGENT_PLUGIN_OPTIONS": "variable:181b2c71da",
    "ChatAgentPlugins": "type:0b95196b39",
-   "ChatAgentPluginsLedgerPort": "interface:defa41c146",
    "DEFAULT_CHAT_AGENT_PLUGINS": "variable:376c9da0d9",
    "loadChatAgentPlugins": "function:dafe2ca3e4",
    "readChatAgentPlugins": "function:cd4a97a626",
-   "saveChatAgentPlugins": "function:f7ba322d00"
+   "saveChatAgentPlugins": "function:f7ba322d00",
+   "ChatAgentPluginsLedgerPort": "interface:defa41c146"
   }
  },
  "./shell/components/AssistantDock/chat-display-preferences": {
@@ -6173,8 +5688,6 @@
  "./shell/components/AssistantDock/dock-header-rules": {
   "types": "./dist/shell/components/AssistantDock/dock-header-rules.d.ts",
   "symbols": {
-   "DockChatDisplay": "interface:90cdeed04d",
-   "DockChatDisplayPreferences": "interface:fe1a1f58a3",
    "DockReplyLengthOptions": "type:1739db7ab2",
    "DockRuntimeSwitches": "type:5dfa2816b8",
    "DockSettingsMenuItem": "interface:8842fd0780",
@@ -6185,7 +5698,9 @@
    "groupOptionTooltips": "function:e38bde386a",
    "isChoiceSection": "function:19a9b8b636",
    "renameActiveConversation": "function:464a314676",
-   "shouldShowHeaderTip": "function:604437e3b7"
+   "shouldShowHeaderTip": "function:604437e3b7",
+   "DockChatDisplay": "interface:90cdeed04d",
+   "DockChatDisplayPreferences": "interface:fe1a1f58a3"
   }
  },
  "./shell/components/AssistantDock/DockHeader": {
@@ -6284,13 +5799,6 @@
    "useByokRuntime": "function:929874672f"
   }
  },
- "./shell/components/AssistantDock/hooks/chat-package-kind": {
-  "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
-  "symbols": {
-   "chatPackageKind": "function:b46a5ee845",
-   "partitionChatPackages": "function:72fe1af8ee"
-  }
- },
  "./shell/components/AssistantDock/hooks/composer-discovery.hooks": {
   "types": "./dist/shell/components/AssistantDock/hooks/composer-discovery.hooks.d.ts",
   "symbols": {
@@ -6371,10 +5879,10 @@
  "./shell/components/AssistantDock/hooks/use-assistant-runtime-preferences.hooks": {
   "types": "./dist/shell/components/AssistantDock/hooks/use-assistant-runtime-preferences.hooks.d.ts",
   "symbols": {
-   "AssistantRuntimePreferences": "interface:cfe9377891",
    "AssistantRuntimePreferencesController": "interface:c6284426d4",
    "AssistantRuntimePreferencesPort": "interface:d5f914983c",
-   "useAssistantRuntimePreferences": "function:08e8d5426b"
+   "useAssistantRuntimePreferences": "function:08e8d5426b",
+   "AssistantRuntimePreferences": "interface:cfe9377891"
   }
  },
  "./shell/components/AssistantDock/hooks/use-chat-agent-plugins.hooks": {
@@ -6391,9 +5899,9 @@
    "ChatDisplayPreferences": "interface:76a146e9f4",
    "ChatDisplayPreferencesController": "interface:a95bbce645",
    "ChatDisplayPreferencesPort": "interface:6067b94c1e",
-   "ChatToolCallDisplay": "type:b24d84a26c",
    "sameChatDisplay": "function:f1fb58e083",
-   "useChatDisplayPreferences": "function:825d328113"
+   "useChatDisplayPreferences": "function:825d328113",
+   "ChatToolCallDisplay": "type:b24d84a26c"
   }
  },
  "./shell/components/AssistantDock/hooks/use-composer-send-stop-guard.hooks": {
@@ -6520,7 +6028,7 @@
    "devicePreviewButtonHandleProps": "function:0f7e9ccdf6",
    "devicePreviewFrameStyles": "function:1b86647d47",
    "devicePreviewScale": "function:baf42476d7",
-   "useDevicePreviewDevice": "function:38333b2d17",
+   "useDevicePreviewDevice": "function:6379959db1",
    "usePreviewPaneWidth": "function:cc27ee4562"
   }
  },
@@ -6543,12 +6051,12 @@
  "./shell/components/InstallTabCard/InstallTabCard": {
   "types": "./dist/shell/components/InstallTabCard/InstallTabCard.d.ts",
   "symbols": {
-   "InstallTabAdvanced": "function:0015b26308",
    "InstallTabCard": "function:0abb09461d",
    "InstallTabFieldRow": "function:4db4d850f0",
    "InstallTabOption": "function:22596ed216",
    "ZipDropZone": "function:d1f237dec6",
-   "ZipDropZoneFolder": "interface:85d11521e6"
+   "ZipDropZoneFolder": "interface:85d11521e6",
+   "InstallTabAdvanced": "function:0015b26308"
   }
  },
  "./shell/components/InstallTabCard/use-folder-upload.hooks": {
@@ -6572,18 +6080,6 @@
   "types": "./dist/shell/components/line-icon.d.ts",
   "symbols": {
    "LINE_ICON": "variable:55e15ff8af"
-  }
- },
- "./shell/components/MailStatusBanner/mail-status-banner.css": {
-  "types": null,
-  "symbols": {}
- },
- "./shell/components/MailStatusBanner/MailStatusBanner": {
-  "types": "./dist/shell/components/MailStatusBanner/MailStatusBanner.d.ts",
-  "symbols": {
-   "MailStatusBanner": "function:f2950af6f4",
-   "MailStatusBannerProps": "interface:189fc6a669",
-   "UseMailStatusBannerHook": "type:9692d48f54"
   }
  },
  "./shell/components/MediaEditDialog/MediaEditDialog.hooks": {
@@ -6622,26 +6118,13 @@
    "secretToggleLabels": "function:7722ee9e26"
   }
  },
- "./shell/components/Select/Select.hooks": {
-  "types": "./dist/shell/components/Select/Select.hooks.d.ts",
-  "symbols": {
-   "applyHighlightKey": "function:eac9d90941",
-   "buildOptionId": "function:3d350e6622",
-   "computePosition": "function:41f413a072",
-   "edgeHighlightIndex": "function:3ae8cd02e4",
-   "focusableInDomOrder": "function:cae1c6e58b",
-   "highlightedOptionOrNull": "function:c4999d2453",
-   "repositionOrClose": "function:20465a758a",
-   "resolveTabTarget": "function:ddf996a34a"
-  }
- },
  "./shell/components/ServerRestartingBanner/hooks/use-server-connection-status.hooks": {
   "types": "./dist/shell/components/ServerRestartingBanner/hooks/use-server-connection-status.hooks.d.ts",
   "symbols": {
    "ServerConnectionBannerText": "type:32c8a4a29b",
-   "ServerConnectionStatus": "type:0691a23287",
-   "ServerConnectionStatusPort": "interface:44b706f749",
-   "useServerConnectionBanner": "function:9a1674b039"
+   "ServerConnectionStatusPort": "type:27250553d7",
+   "useServerConnectionBanner": "function:9a1674b039",
+   "ServerConnectionStatus": "type:0691a23287"
   }
  },
  "./shell/components/ServerRestartingBanner/server-restarting-banner.css": {
@@ -6696,37 +6179,10 @@
   "types": "./dist/shell/components/WidgetConfigFields/media-content-rules.d.ts",
   "symbols": {
    "HtmlAttributeRow": "interface:373a44047e",
-   "MAX_MEDIA_HTML_LENGTH": "variable:de46c4dd4c",
-   "MAX_MEDIA_ITEMS": "variable:20a745320b",
-   "MediaContentMode": "type:918ff4afb7",
-   "MediaContentStash": "interface:5a34cc0f73",
-   "MediaContentState": "interface:b99ebbcfa7",
-   "MediaDraft": "interface:05da76c412",
-   "MediaItem": "interface:c274fd1660",
-   "MediaKind": "type:fe7bb5fe9c",
-   "MediaLayout": "type:bf4b435902",
    "MediaSlugProblem": "type:a423e87572",
-   "appendMediaSlugs": "function:c02f22b6f2",
-   "hasModeContent": "function:180f7086a0",
    "htmlAttributesToRows": "function:cc4fed0a3b",
-   "inactiveTabWillBeDropped": "function:09ee811608",
-   "insertAtSelection": "function:d242b78fa4",
    "isDroppedAttributeRow": "function:5ccdf3b089",
-   "isValidMediaSlug": "function:c9491b3551",
-   "layoutUsesColumns": "function:21e9724bf3",
-   "legacyImagesToItems": "function:99c44ad905",
-   "lineCount": "function:7c25ed04b9",
-   "mediaKindOf": "function:8dbad3a33e",
-   "mediaLayoutsFor": "function:251b73b94f",
-   "mediaSlugProblem": "function:4c973e21f9",
-   "mediaSnippetFor": "function:6e662d70e3",
-   "moveMediaItem": "function:7289d2329b",
-   "readMediaContent": "function:69c4435223",
-   "rowsToHtmlAttributes": "function:bbf892fcb8",
-   "slugCanShowEnd": "function:1d7fa1ac02",
-   "switchMediaContentMode": "function:15130e605a",
-   "toMediaConfig": "function:a5f3e7d069",
-   "viewedMediaContent": "function:06c8e5a8e2"
+   "rowsToHtmlAttributes": "function:bbf892fcb8"
   }
  },
  "./shell/components/WidgetConfigFields/PlacementContentFields": {
@@ -6748,7 +6204,7 @@
   "symbols": {
    "COLLECTION_DISPLAYABLE_FIELD_KINDS": "variable:abbd649b9b",
    "SocialLink": "interface:a0d62df875",
-   "humanizeFieldName": "function:e902d72868",
+   "humanizeFieldName": "function:2f921dfc74",
    "useFetchedOptions": "function:60fa1f8d0c",
    "useRecentEntriesConfig": "function:b8479e926b",
    "useSocialLinksConfig": "function:83f854a572"
@@ -7267,7 +6723,7 @@
   "symbols": {
    "PageLifecycleEvents": "interface:13bdf1f414",
    "createPageLifecycle": "function:d9faa551c7",
-   "isPageUnloading": "function:b6309aa355"
+   "isPageUnloading": "variable:33d31088d6"
   }
  },
  "./shell/lib/plain-text-blocks": {
@@ -7317,9 +6773,9 @@
  "./shell/lib/settings-effective-reads": {
   "types": "./dist/shell/lib/settings-effective-reads.d.ts",
   "symbols": {
-   "SettingResolvedValue": "interface:5ada43e5b4",
    "dropInFlightSettingsReads": "function:61b7e61376",
-   "shareSettingsEffectiveRead": "function:886c2edd4f"
+   "shareSettingsEffectiveRead": "function:886c2edd4f",
+   "SettingResolvedValue": "interface:5ada43e5b4"
   }
  },
  "./shell/lib/settings-refresh-bus": {
@@ -7406,7 +6862,6 @@
   "types": "./dist/shell/lib/version-conflict.d.ts",
   "symbols": {
    "RequestErrorGuard": "type:f62e5167c8",
-   "SaveConflict": "interface:94c6f7f685",
    "VERSION_CONFLICT_MESSAGE": "variable:004278168d",
    "VersionConflict": "interface:a582ce7d51",
    "createVersionConflict": "function:bca7d1c04e"
@@ -7424,12 +6879,6 @@
    "AdminRequestOps": "type:d993659e1e",
    "VISITOR_TOOLS_CONFLICT_CODE": "variable:b716396090",
    "VISITOR_TOOLS_NAMESPACE": "variable:c155e5d355",
-   "VisitorToolConfigureInput": "interface:90aff98a42",
-   "VisitorToolLimits": "interface:d6b2d3da30",
-   "VisitorToolMode": "type:519ffe87b1",
-   "VisitorToolView": "interface:92ea1b9dca",
-   "VisitorToolsPort": "interface:360caca02e",
-   "VisitorToolsView": "interface:b7e98becff",
    "createVisitorToolsPort": "function:35dadc6a97"
   }
  },
@@ -7448,43 +6897,6 @@
    "ExportPasswordLabels": "interface:bfc5d95495",
    "ExportPasswordPort": "interface:7e48c0a867",
    "useExportPassword": "function:fc91136b80"
-  }
- },
- "./source-control": {
-  "types": "./dist/source-control/index.d.ts",
-  "symbols": {
-   "SourceControlApiPort": "interface:d3cae051d8",
-   "SourceControlConnection": "type:4bfea0e61f",
-   "SourceControlCredential": "interface:63eb3dba47",
-   "SourceControlCredentialInput": "interface:02d0ae7df6",
-   "SourceControlCredentialPatch": "interface:a33f600567",
-   "SourceControlDraft": "interface:a82f8be635",
-   "SourceControlField": "interface:56b31b8e81",
-   "SourceControlProvider": "interface:b335d53596",
-   "SourceControlProviderInfo": "interface:dc0aa7d2ba",
-   "SourceControlRequestOptions": "interface:9787cb3226",
-   "SourceControlState": "interface:ee337de83c",
-   "SourceControlTransportPort": "interface:827d44620a",
-   "buildSourceControlConnection": "function:171cdb0174",
-   "createSourceControlController": "function:9388c446d8",
-   "defaultSourceControlCredential": "function:3b5f3a0e37",
-   "sourceControlApiToken": "variable:61337d806d",
-   "sourceControlMessagesEn": "variable:f990149e34",
-   "sourceControlModule": "variable:314efd6c77",
-   "sourceControlProviders": "function:665cdbaeb9",
-   "sourceControlReady": "function:424ed5b17f"
-  }
- },
- "./source-control/adapters/http": {
-  "types": "./dist/source-control/adapters/http.d.ts",
-  "symbols": {
-   "createHttpSourceControlApi": "function:df9f4d122e"
-  }
- },
- "./source-control/adapters/memory": {
-  "types": "./dist/source-control/adapters/memory.d.ts",
-  "symbols": {
-   "createMemorySourceControlApi": "function:13f29c6a7b"
   }
  },
  "./source-control/api/source-control-api": {
@@ -7506,12 +6918,6 @@
    "AdminSourceControlProvidersSnapshot": "interface:cdf95c8251"
   }
  },
- "./source-control/conformance": {
-  "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
-  "symbols": {
-   "runSourceControlApiConformance": "function:4085a73ade"
-  }
- },
  "./source-control/host/hooks/source-control-credentials-port.hooks": {
   "types": "./dist/source-control/host/hooks/source-control-credentials-port.hooks.d.ts",
   "symbols": {
@@ -7523,14 +6929,6 @@
   "symbols": {
    "NavigateToRoute": "type:313e1519ad",
    "navigateSourceControlTab": "function:c31c52997d"
-  }
- },
- "./source-control/react": {
-  "types": "./dist/source-control/react/index.d.ts",
-  "symbols": {
-   "SourceControlControllerContext": "variable:3de95c885e",
-   "sourceControl": "function:c6c5b10301",
-   "useSourceControlPorts": "function:ec50a270ef"
   }
  },
  "./source-control/source-control-i18n": {
@@ -7592,19 +6990,15 @@
    "createWidgetsLibraryController": "function:0e50bed62e",
    "isKnownWidgetType": "function:ddb2722a1f",
    "movePlacement": "function:4a5e19a7d2",
-   "resolveEditorWidgetType": "function:d8d74e3102",
    "resolveWidgetRegionSaveError": "function:1be63ceb5f",
    "resolveWidgetSaveError": "function:56b9a00b44",
    "widgetApiError": "function:2323e0a48d",
    "widgetConfigFieldErrors": "function:c59b1fa8ac",
    "widgetEditorGate": "function:d204e1b733",
    "widgetEntityKey": "function:c1c6e09b3e",
-   "widgetInstanceGuard": "function:229a592223",
    "widgetSlugRedirectPath": "function:b1235550b1",
    "widgetTypeLabel": "function:6c40860198",
-   "widgetsAgentPageIds": "variable:68c9b138d0",
    "widgetsApiToken": "variable:3f9bb66d56",
-   "widgetsEditorPaths": "variable:66fbf789d6",
    "widgetsEnglish": "function:b0fff975b3",
    "widgetsEventsToken": "variable:430dddb5ff",
    "widgetsMessagesEn": "variable:6af0714ad8",
@@ -7626,25 +7020,17 @@
    "createMemoryWidgetsApi": "function:cc6a50cd50"
   }
  },
- "./widgets/conformance": {
-  "types": "./dist/widgets/conformance/widgets-api.conformance.d.ts",
-  "symbols": {
-   "runWidgetsApiConformance": "function:c99af8b793"
-  }
- },
  "./widgets/react": {
   "types": "./dist/widgets/react/index.d.ts",
   "symbols": {
    "WidgetInstanceEditorProps": "interface:99fb176ff4",
    "WidgetRegionEditorProps": "interface:9c460106ae",
    "WidgetRegionsProps": "interface:c3344ef2a8",
-   "WidgetsControllerContext": "variable:d103bcec5a",
    "WidgetsLibraryProps": "interface:a712deef17",
    "WidgetsModulePageProps": "type:23133e0bab",
    "WidgetsReactOptions": "interface:ad456c770c",
    "WidgetsSlots": "interface:d5c0462582",
    "useWidgetsOptions": "function:c4075eb9d5",
-   "useWidgetsPorts": "function:262f4fd604",
    "widgets": "function:2f5403fc99"
   }
  },
@@ -7654,34 +7040,195 @@
    "createWidgetsDictionary": "function:12b6a4eb34"
   }
  },
- "./widgets/react/widgets-i18n/widgets-editors-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.d.ts",
+ "./playground": {
+  "types": "./dist/playground/index.d.ts",
   "symbols": {
-   "WIDGETS_EDITORS_I18N": "variable:5d630cdc4c"
+   "PlaygroundPorts": "interface:5878976565",
+   "PlaygroundState": "interface:f34c47dd24",
+   "canMountPlayground": "function:88e2fbc1e8",
+   "createPlaygroundController": "function:485236978b",
+   "playgroundMessagesEn": "variable:1d2793d756",
+   "playgroundModule": "variable:a9ccffe0bf"
   }
  },
- "./widgets/react/widgets-i18n/widgets-hooks-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.d.ts",
+ "./playground/react": {
+  "types": "./dist/playground/react/index.d.ts",
   "symbols": {
-   "WIDGETS_HOOKS_I18N": "variable:860b7fcbea"
+   "playground": "function:b4e0f6cc07",
+   "usePlaygroundPorts": "function:e0df555889"
   }
  },
- "./widgets/react/widgets-i18n/widgets-library-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.d.ts",
+ "./playground/adapters/http": {
+  "types": "./dist/playground/adapters/http.d.ts",
   "symbols": {
-   "WIDGETS_LIBRARY_I18N": "variable:8ac7bf2e8a"
+   "playgroundHttpSupport": "variable:00eb55c521"
   }
  },
- "./widgets/react/widgets-i18n/widgets-preview-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.d.ts",
+ "./playground/adapters/memory": {
+  "types": "./dist/playground/adapters/memory.d.ts",
   "symbols": {
-   "WIDGETS_PREVIEW_I18N": "variable:3ac2a20363"
+   "createMemoryPlaygroundTargets": "function:c6821368fb"
   }
  },
- "./widgets/react/widgets-i18n/widgets-regions-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.d.ts",
+ "./playground/conformance": {
+  "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
   "symbols": {
-   "WIDGETS_REGIONS_I18N": "variable:a8c9cc929a"
+   "runPlaygroundApiConformance": "function:3ea1431b97"
+  }
+ },
+ "./forms/conformance": {
+  "types": "./dist/forms/conformance/forms-api.conformance.d.ts",
+  "symbols": {
+   "FormsConformanceResult": "interface:de48a43d81",
+   "runFormsApiConformance": "function:1ba85022e7"
+  }
+ },
+ "./posts/Posts.hooks": {
+  "types": "./dist/posts/Posts.hooks.d.ts",
+  "symbols": {
+   "createPostsTranslator": "function:7fcca15997"
+  }
+ },
+ "./posts/posts-i18n/posts-editor-header-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-editor-header-i18n.d.ts",
+  "symbols": {
+   "POSTS_EDITOR_HEADER_I18N": "variable:2d74dfe4ff"
+  }
+ },
+ "./posts/posts-i18n/posts-errors-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-errors-i18n.d.ts",
+  "symbols": {
+   "POSTS_ERRORS_I18N": "variable:0d15d28d47"
+  }
+ },
+ "./posts/posts-i18n/posts-list-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-list-i18n.d.ts",
+  "symbols": {
+   "POSTS_LIST_I18N": "variable:dbb03e0450"
+  }
+ },
+ "./posts/posts-i18n/posts-list-sort-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-list-sort-i18n.d.ts",
+  "symbols": {
+   "POSTS_LIST_SORT_I18N": "variable:0bde3863e8"
+  }
+ },
+ "./posts/posts-i18n/posts-save-feedback-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-save-feedback-i18n.d.ts",
+  "symbols": {
+   "POSTS_SAVE_FEEDBACK_I18N": "variable:56bd7bb5f9"
+  }
+ },
+ "./posts/posts-i18n/posts-settings-dialog-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.d.ts",
+  "symbols": {
+   "POSTS_SETTINGS_DIALOG_I18N": "variable:c750b015d9"
+  }
+ },
+ "./posts/posts-i18n/posts-slug-collision-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-slug-collision-i18n.d.ts",
+  "symbols": {
+   "POSTS_SLUG_COLLISION_I18N": "variable:6a25dab7a8"
+  }
+ },
+ "./posts/posts-i18n/posts-template-preview-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-template-preview-i18n.d.ts",
+  "symbols": {
+   "POSTS_TEMPLATE_PREVIEW_I18N": "variable:d7900ce8e8"
+  }
+ },
+ "./posts/posts-i18n/posts-toolbar-blocks-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.d.ts",
+  "symbols": {
+   "POSTS_TOOLBAR_BLOCKS_I18N": "variable:f0d9682683"
+  }
+ },
+ "./posts/posts-i18n/posts-toolbar-marks-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.d.ts",
+  "symbols": {
+   "POSTS_TOOLBAR_MARKS_I18N": "variable:b093048d1a"
+  }
+ },
+ "./posts/posts-i18n/posts-toolbar-style-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.d.ts",
+  "symbols": {
+   "POSTS_TOOLBAR_STYLE_I18N": "variable:3733103454"
+  }
+ },
+ "./posts/posts-i18n/posts-trash-dialog-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.d.ts",
+  "symbols": {
+   "POSTS_TRASH_DIALOG_I18N": "variable:07591017da"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-audit-embed-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_AUDIT_I18N": "variable:ea415ef774",
+   "COLLECTIONS_EMBED_I18N": "variable:214e6754b4"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-dialogs-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_DIALOGS_I18N": "variable:f852a62d86"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-entries-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-entries-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_ENTRIES_I18N": "variable:fc51b21358"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-hooks-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_HOOKS_I18N": "variable:494df43954"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-lifecycle-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.d.ts",
+  "symbols": {
+   "entryLifecycleFailureMessage": "function:e814e090d1",
+   "lifecycleFailureMessage": "function:765ee7c93b"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-list-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_LIST_I18N": "variable:9c11d6ae88"
+  }
+ },
+ "./screens/skills/skills-visuals": {
+  "types": "./dist/screens/skills/skills-visuals.d.ts",
+  "symbols": {
+   "SkillChevronIcon": "function:1b82074763"
+  }
+ },
+ "./seo/conformance": {
+  "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
+  "symbols": {
+   "runSeoApiConformance": "function:cef7b54d39"
+  }
+ },
+ "./shell/components/Select/Select.hooks": {
+  "types": "./dist/shell/components/Select/Select.hooks.d.ts",
+  "symbols": {
+   "applyHighlightKey": "function:eac9d90941",
+   "buildOptionId": "function:3d350e6622",
+   "computePosition": "function:41f413a072",
+   "edgeHighlightIndex": "function:3ae8cd02e4",
+   "focusableInDomOrder": "function:cae1c6e58b",
+   "highlightedOptionOrNull": "function:c4999d2453",
+   "repositionOrClose": "function:20465a758a",
+   "resolveTabTarget": "function:ddf996a34a"
+  }
+ },
+ "./shell/components/AssistantDock/hooks/chat-package-kind": {
+  "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
+  "symbols": {
+   "chatPackageKind": "function:b46a5ee845",
+   "partitionChatPackages": "function:72fe1af8ee"
   }
  }
 }

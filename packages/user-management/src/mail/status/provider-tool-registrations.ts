@@ -1,8 +1,9 @@
-import { toolMetadata } from "@jini-ai/core/tool-metadata/mail-status";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, ToolPermissionDeniedError as ForbiddenError, requireToolPermission } from "@jini-ai/core";
-import { describeErrorForLog, forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { ToolContributor } from "@jini-ai/core";
+import { requireMailToolPermission as permission, readProviderId } from "./tool-helpers.js";
+import { toolMetadata } from "@jini-ai/core/tool-metadata/mail-status";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
+import { ToolPermissionDeniedError as ForbiddenError } from "@jini-ai/core";
+import { describeErrorForLog, forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -27,7 +28,7 @@ export interface MailProviderToolDeps {
   /** Absent in hermetic roots: both tools refuse and change nothing. */
   mailProviderControl?: MailProviderControl;
   category: string;
-  loadAgentPluginSearchCandidates?: (required: { workspaceId: string }) => Promise<readonly { pluginId: string; description: string; enabled: boolean; mcpServerIds: readonly string[]; provides: readonly string[] }[]>;
+  loadAgentPluginSearchCandidates?: (required: { workspaceId: string }) => Promise<readonly { pluginId: string; description?: string | null | undefined; enabled: boolean; mcpServerIds: readonly string[]; provides: readonly string[] }[]>;
   loadPluginCredentialCardsSafely: (required: { workspaceId: string }) => Promise<readonly PluginCredentialCard[]>;
   issueCredentialSetup: (required: { setupToolId: string; prefill: Readonly<Record<string, string>> }, optional: Record<string, never>) => ToolFailureDiagnostic;
 }
@@ -77,21 +78,10 @@ function credentialPrefill(plan: MailProviderCredentialPlan, _options: Record<st
  * non-secret follow-up. Keyed on the field, never on a provider id; a rotation keeps the username.
  */
 function followUps(plan: MailProviderCredentialPlan, _options: Record<string, never> = {}): { tool: string; args: Record<string, string>; note: string }[] {
-  const needsUsername = plan.credential.action === "create" && plan.provider.setup.fields.some((field) => field.key === "username");
+  const needsUsername = plan.provider.setup.fields.some((field) => field.key === "username");
   return needsUsername
     ? [{ tool: "custom_credential_set_username", args: { label: plan.credential.label }, note: "This provider signs in with a username plus the secret. After the secure form, ask the person for the username (not a secret) and save it with this tool." }]
     : [];
-}
-
-function permission({ deps, ctx, name }: { deps: MailProviderToolDeps; ctx: ToolExecutionContext; name: string }, _options: Record<string, never> = {}): Promise<unknown> {
-  return requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: name }, { entityType: "mail" });
-}
-
-function readProviderId({ input }: { input: unknown }, _options: Record<string, never> = {}): string {
-  const record = requireInputRecord({ input });
-  const providerId = typeof record.providerId === "string" ? record.providerId.trim() : "";
-  if (!providerId) throw new ToolInputError({ message: "providerId must be an installed provider id from mail_list_providers." });
-  return providerId;
 }
 
 /**
@@ -111,12 +101,12 @@ export function buildMailProviderRegistrations(deps: MailProviderToolDeps, _opti
       // Discovery must include disabled plugins without loading their executable adapters.
       const candidates = await deps.loadAgentPluginSearchCandidates({ workspaceId: deps.workspaceId });
       const availablePlugins = candidates.filter(plugin => plugin.provides.includes("outbound-mail")).map(plugin => ({
-        pluginId: plugin.pluginId, description: plugin.description, enabled: plugin.enabled, mcpServers: plugin.mcpServerIds,
+        pluginId: plugin.pluginId, description: plugin.description ?? "", enabled: plugin.enabled, mcpServers: plugin.mcpServerIds,
       }));
       return { ...report, availablePlugins };
     },
     mail_configure_provider: async (ctx) => {
-      const providerId = readProviderId({ input: ctx.input });
+      const providerId = readProviderId({ input: ctx.input, sourceTool: "mail_list_providers" });
       await permission({ deps: deps, ctx: ctx, name: "custom-credentials.write" });
       const plan = await asToolInputError({ run: () => planMailProviderCredential({ control: deps.mailProviderControl, providerId, category: deps.category }) });
       // A saved key is not a request to replace it. Keep setup from suggesting an overwrite.

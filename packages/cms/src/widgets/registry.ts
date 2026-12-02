@@ -247,5 +247,5 @@ export function getWidgetTypeRegistration<K extends WidgetTypeKey>({ typeKey }: 
  * `write-service.ts`'s `WidgetTypeUnregisteredError`, `resolvers/index.ts`'s `"unknown-type"`).
  */
 export function findWidgetTypeRegistration({ raw }: { raw: string }, _optional: Record<string, never> = {}): WidgetTypeRegistration | undefined {
-  return Object.values(WIDGET_TYPE_REGISTRATIONS).find((registration) => registration.typeKey === raw);
+  return Object.hasOwn(WIDGET_TYPE_REGISTRATIONS, raw) ? WIDGET_TYPE_REGISTRATIONS[raw as WidgetTypeKey] : undefined;
 }

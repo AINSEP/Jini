@@ -126,9 +126,7 @@ export function createAgentDaemonOriginResolver(
   }
 
   return {
-    async refresh(): Promise<void> {
-      await resolveAndCache();
-    },
+    refresh: resolveAndCache,
     ensure(): Promise<void> {
       ensured ??= resolveAndCache();
       return ensured;

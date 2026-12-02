@@ -1,5 +1,5 @@
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
-import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { entityNotLiveResponse } from "../../http/entity-not-live.js";
@@ -79,4 +79,15 @@ export function emailTemplateIdParam(params: Record<string, string | undefined>)
 export function emailTemplateActorId({ context }: { context: EmailTemplateRoutePrincipal | undefined }, _optional: Record<string, never> = {}): string {
   if (!context) throw new Error("email-templates admin route has no authenticated principal");
   return context.id;
+}
+
+/** Keep operation failures inside the template classifier; actor and permission checks stay outside. */
+export async function runEmailTemplateOperation<T extends object>({ deps, operation }: {
+  deps: EmailTemplateErrorDeps; operation: () => Promise<T>;
+}, _optional: Record<string, never> = {}) {
+  try {
+    return ok({ value: await operation() });
+  } catch (err) {
+    return rejectEmailTemplateError({ err, deps });
+  }
 }

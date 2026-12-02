@@ -3,7 +3,7 @@ import type { collectChangedNamespaces } from "@jini-ai/core/settings";
 import type { ChangeFeedBatch } from '@jini-ai/core/settings';
 import type { SettingRevisionRecord } from '@jini-ai/core/settings';
 
-export type FeedAccess = { settings: boolean; preview: boolean };
+type FeedAccess = { settings: boolean; preview: boolean };
 
 /** How often the ledger is checked. Fast enough that a change feels immediate, slow enough that an
  *  idle tab costs ~1 indexed lookup/sec. */
@@ -116,9 +116,9 @@ function runChangeFeed<Timer>({ workspaceId, initialAccess, ports, cursor }: Pic
   const reauthorize = createChangeFeedReauthorizer({ ports }, state, close);
   const emitSettingsChange = createSettingsChangeEmitter({ ports }, state);
   const tick = createChangeFeedTick({ workspaceId, ports }, state, { emitSettingsChange });
-  timers.push(ports.schedule({ work: () => tick(), ms: POLL_INTERVAL_MS }));
+  timers.push(ports.schedule({ work: tick, ms: POLL_INTERVAL_MS }));
   timers.push(ports.schedule({ work: () => { if (!state.closed) ports.write({ frame: ': keepalive\n\n' }); }, ms: KEEPALIVE_INTERVAL_MS }));
-  timers.push(ports.schedule({ work: () => reauthorize(), ms: REAUTHORIZE_INTERVAL_MS }));
+  timers.push(ports.schedule({ work: reauthorize, ms: REAUTHORIZE_INTERVAL_MS }));
   // `close` fires on tab close, navigation, and `EventSource.close()` alike. Without this the
   // timers outlive the response and every reconnect leaks another pair.
   ports.onClose({ close });
@@ -183,7 +183,8 @@ function createChangeFeedTick({ workspaceId, ports }: Pick<Parameters<typeof set
     // can emit the same frame, and the `cursor` write becomes a lost update.
     state.ticking = true;
     try {
-      if (!state.closed && state.access.preview) ports.previewTick({});
+      // No callback or await can close this private state after the entry guard.
+      if (state.access.preview) ports.previewTick({});
       if (!state.access.settings) return;
       // Read the head BEFORE the page, so every row counted by it was already durable when the
       // query below ran. Reading it after would let a concurrent write inflate the head past rows

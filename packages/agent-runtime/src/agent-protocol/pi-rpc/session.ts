@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 /** @module agent-protocol/pi-rpc/session
  * Attaches a pi `--mode rpc` session to an already-spawned child process.
  * Owns prompt delivery, session-file capture, image forwarding (with count and
@@ -8,10 +9,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import type { Writable } from 'node:stream';
-import { createJsonLineStream } from '../core/index.js';
+import { createJsonLineStream } from '../core/json-line-stream.js';
 import { mapPiRpcEvent } from './events.js';
 import type { JsonRecord, SendAgentEvent } from './internal.js';
-import { errorMessage, errorCode, getRecord } from './internal.js';
+import { errorCode, getRecord } from './internal.js';
 
 /** A base64-encoded image object in pi's RPC prompt format. */
 export type PiImagePayload = {
@@ -20,7 +21,7 @@ export type PiImagePayload = {
   mimeType: string;
 };
 /** Generic parameter bag for a pi RPC command written to child stdin. */
-export type PiRpcParams = JsonRecord;
+type PiRpcParams = JsonRecord;
 /** Options for `attachPiRpcSession`. All fields map directly to the pi RPC protocol. */
 export type PiRpcSessionOptions = {
   child: ChildProcess;
@@ -46,7 +47,8 @@ export const MAX_IMAGE_COUNT = 10;
 /** Total byte ceiling for all images forwarded in one prompt turn. */
 export const MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MB
 /** File extensions accepted in pi's `images` RPC field. */
-export const ALLOWED_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp']);
+const IMAGE_MIME_TYPES: Readonly<Record<string, string>> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+export const ALLOWED_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(IMAGE_MIME_TYPES));
 /** Extension UI methods that expect no response — silently consumed without reply. */
 export const FIRE_AND_FORGET_METHODS: ReadonlySet<string> = new Set([
   'setStatus',
@@ -91,7 +93,7 @@ export function replyExtensionUi({ writable, raw }: { writable: Writable; raw: J
   );
 }
 /** Snapshot of `.pi/sessions/` file metadata taken before a prompt is sent. */
-export type PiSessionFileSnapshot = Map<string, { mtimeMs: number; size: number }>;
+type PiSessionFileSnapshot = Map<string, { mtimeMs: number; size: number }>;
 /**
  * Reads `.pi/sessions/*.jsonl` entries from the given working directory,
  * returning file paths with their mtime and size. Returns an empty array
@@ -158,10 +160,7 @@ export function resolveSessionPathChangedSince(
 }
 
 export function piImageMimeType({ ext }: { ext: string }, _optional: Record<string, never> = {}): string {
-  if (ext === '.png') return 'image/png';
-  if (ext === '.gif') return 'image/gif';
-  if (ext === '.webp') return 'image/webp';
-  return 'image/jpeg'; // .jpg, .jpeg, and unknown
+  return Object.hasOwn(IMAGE_MIME_TYPES, ext) ? IMAGE_MIME_TYPES[ext]! : 'image/jpeg';
 }
 
 // Re-verify the resolved path stays inside the upload root. Without this, a
@@ -261,7 +260,7 @@ export function handlePiResponseMessage({
   fail: (message: string, code?: string) => void;
   sendPromptCommand: () => void;
 }, _optional: Record<string, never> = {}): void {
-  if (raw.id === parentSessionRpcId) {
+  if (typeof parentSessionRpcId === 'number' && raw.id === parentSessionRpcId) {
     if (raw.success === false) {
       fail(
         `parent session rejected: ${String(raw.error ?? 'unknown')}`,
@@ -272,7 +271,7 @@ export function handlePiResponseMessage({
     sendPromptCommand();
     return;
   }
-  if (raw.id === promptRpcId && raw.success === false) {
+  if (typeof promptRpcId === 'number' && raw.id === promptRpcId && raw.success === false) {
     fail(`prompt rejected: ${String(raw.error ?? 'unknown')}`);
   }
 }
@@ -392,7 +391,7 @@ function failPi({ run, message }: { run: PiRun; message: string }, { code }: { c
 function wirePiStdin(run: PiRun): void {
   run.stdin.on('error', (err: unknown) => {
     if (errorCode({ err }) !== 'EPIPE') {
-      failPi({ run, message: `stdin: ${errorMessage({ err })}` });
+      failPi({ run, message: `stdin: ${errorMessageOf({ error: err })}` });
     }
   });
   run.stdin.on('close', () => {
@@ -414,7 +413,7 @@ function handlePiAgentEnd(run: PiRun): void {
   try {
     run.stdin.end();
   } catch (err: unknown) {
-    failPi({ run, message: `stdin close: ${errorMessage({ err })}` });
+    failPi({ run, message: `stdin close: ${errorMessageOf({ error: err })}` });
   }
   // Grace period before SIGTERM lets resource-constrained machines drain a slow event loop.
   // The host supplies timing explicitly, resolving PI_GRACEFUL_SHUTDOWN_MS at composition.
@@ -469,11 +468,11 @@ function wirePiOutput({ run, child, stdout }: {
     try {
       parser.feed({ chunk: typeof chunk === 'string' ? chunk : chunk.toString('utf8') });
     } catch (err) {
-      failPi({ run, message: `parser: ${errorMessage({ err })}` });
+      failPi({ run, message: `parser: ${errorMessageOf({ error: err })}` });
     }
   });
   stdout.on('close', () => parser.flush());
-  child.on('error', (err: unknown) => failPi({ run, message: errorMessage({ err }) }));
+  child.on('error', (err: unknown) => failPi({ run, message: errorMessageOf({ error: err }) }));
 }
 
 function buildPiRpcSession(run: PiRun): PiRpcSession {

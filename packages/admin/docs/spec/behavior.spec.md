@@ -9,7 +9,7 @@ spec_mode: reverse_spec
 
 ## Purpose and evidence
 
-This specification records current rules for consumers of the package. Evidence is `src/core/{manifest,routing,permissions,transport,entities}`, `src/browser`, `src/react/{shell,entities,components,hooks}` and their colocated tests. Test assertions were inspected, not run. Port-only promises below require a conforming consumer adapter; they are not backend implementations supplied by this package.
+This specification records current rules for consumers of the package. Evidence is `src/core/{manifest,routing,permissions,transport,entities}`, `src/browser`, `src/react/{shell,components,hooks}` and their colocated tests. Test assertions were inspected, not run. Port-only promises below require a conforming consumer adapter; they are not backend implementations supplied by this package.
 
 ## Guards and precedence
 
@@ -47,12 +47,8 @@ This specification records current rules for consumers of the package. Evidence 
 - Registry creation shall validate all descriptors before returning a shallow-frozen null-prototype object. It shall aggregate key/name mismatch, empty labels, no fields, empty/duplicate/reserved-id field names, absent/non-text title field, and relations to unregistered names. It shall not freeze ports/descriptors or impose a field-name grammar.
 - Entity lookup shall use own-property membership and return null on a miss. Erasure without diagnostics shall return the original port. With onViolation, it shall wrap list/get/create/update, report each violation and return rows/pages unchanged. Optional remove shall remain absent when unsupported and preserve adapter method context when present.
 - Conformance checking shall require string text/relation, parseable string datetime, integer numbers, finite real numbers and booleans. JSON shall permit finite scalar JSON values, arrays and plain/null-prototype objects only. It shall stop after depth 32 or more than 10,000 visited values per field; exceeding either shall yield a mismatch rather than unbounded recursion.
-- Page-size parsing shall use Number(raw): a positive integer shall be capped at 200; null, empty, nonpositive, fractional or nonfinite values shall use 25. This is a UI request bound; the adapter shall honor its requested limit.
-- Relation loading shall issue one parallel list request per distinct resolvable target with limit 100. It shall not walk further pages. It shall retain target list order, fall back to row id for missing titles, and mark truncation from non-null nextCursor. An unknown target shall be absent; a target request failure shall reject the complete load.
-- Drafts shall contain only declared fields. Required booleans shall start false; all other new values shall start undefined. An existing defined row value shall replace that floor. Required checks shall treat undefined and non-JSON empty string as blank; false, zero and JSON empty string shall remain valid answers.
-- Kind validation shall use the same core mismatch function as diagnostics. Invalid JSON text shall block saving without discarding the last valid parsed draft. Create shall omit undefined fields; update shall forward explicit undefined for optional clearing. Consumer HTTP adapters shall encode clearing explicitly because JSON.stringify drops undefined properties.
-- Datetime controls shall show UTC, carry seconds and nonzero milliseconds, and append Z on conversion back. Empty input shall return undefined; unparseable input shall remain raw for later validation. The core checker uses Date.parse, not a strict ISO grammar.
-- Entity lists shall preserve backend order and maintain forward cursor history locally; they shall not enable DataTable's page-local sorting. The generic DataTable shall sort only supplied rows when controlled sort identifies a sortable column, without mutating input.
+
+The generic DataTable sorts only supplied rows when controlled sort identifies a sortable column, without mutating input.
 
 ## Port-only obligations and deliberate boundaries
 

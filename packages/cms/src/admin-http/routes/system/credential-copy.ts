@@ -17,7 +17,7 @@ import type { JsonRouteAuthorize, RouteInputContext, RouteReply } from "@jini-ai
  * check — after authorization, so a remote non-owner learns nothing more than "owner-only".
  */
 
-export const CREDENTIAL_COPY_PATH = "/api/admin/v1/workspaces/:workspaceId/system/credential-copy";
+const CREDENTIAL_COPY_PATH = "/api/admin/v1/workspaces/:workspaceId/system/credential-copy";
 
 /** The principal the host's authenticate port hands the spec; only `id` is read. */
 export interface CredentialCopyPrincipal { readonly id: string }
@@ -87,19 +87,19 @@ async function admitted(
   return { actorId, projectKeys, authorize };
 }
 
-function validCopyIds({ ids }: { ids: unknown }, _options: Record<string, never> = {}): boolean {
-  return Array.isArray(ids) && ids.length >= 1 && ids.length <= 100 &&
-    ids.every((id: unknown) => typeof id === "string" && id.length > 0 && id.length <= 512 && !/[\x00-\x1f\x7f]/.test(id));
+function validCopyId({ id }: { id: unknown }, _optional: Record<string, never> = {}): boolean {
+  return typeof id === "string" && id.length > 0 && id.length <= 512 && !/[\x00-\x1f\x7f]/.test(id);
 }
 
 /** The one selection a POST may carry: shared-keys source, exactly one id, no overwrite, no other keys.
- * @complexity O(k) body keys + O(n) ids. */
+ * @complexity O(k) body keys plus the single bounded ID. */
 function selectedKeyId({ body }: { body: unknown }, _optional: Record<string, never> = {}): string | undefined {
   if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
   const record = body as Record<string, unknown>;
   if (Object.keys(record).some(key => !["sourceSiteId", "ids", "overwrite"].includes(key))) return undefined;
-  const ids = record.ids as string[];
-  if (record.sourceSiteId !== "shared-keys" || !validCopyIds({ ids }) || ids.length !== 1 || record.overwrite !== false) return undefined;
+  const ids = record.ids;
+  if (record.sourceSiteId !== "shared-keys" || !Array.isArray(ids) || ids.length !== 1) return undefined;
+  if (!validCopyId({ id: ids[0] }) || record.overwrite !== false) return undefined;
   return ids[0];
 }
 

@@ -1,27 +1,17 @@
 import type { ToolResultContentBlock } from '@jini-ai/core/contracts/tool-result-block';
-import type { runAnthropicToolTurn, AnthropicToolDef } from './anthropic-messages.js';
+import type { runAnthropicToolTurn } from './anthropic-messages.js';
 import type { runOpenAiToolTurn } from './openai-chat.js';
-import type { OpenAiFunctionToolDef } from './openai-chat-types.js';
-import type { runAzureToolTurn, AzureFunctionToolDef } from './azure-chat.js';
-import type { runGoogleToolTurn, GoogleToolDef } from './google-messages.js';
-import type { ProviderToolSnapshotOptions, ProviderSchemaFallback, ProviderProtocol } from './provider-tool-policy.js';
+import type { runAzureToolTurn } from './azure-chat.js';
+import type { runGoogleToolTurn } from './google-messages.js';
+import type { ProviderSchemaFallback, ProviderProtocol } from './provider-tool-policy.js';
 
 export type { ProviderToolSnapshotOptions, ProviderSchemaFallback, ProviderProtocol } from './provider-tool-policy.js';
-type RefreshableAdapter<Required, Optional, Result, Tool> = (required: Required, optional?: Optional & {
-  /** Read immediately before each request, including a recognized schema downgrade. */
-  readonly getTools?: (options?: ProviderToolSnapshotOptions) => readonly Tool[];
-  readonly onSchemaFallback?: (event: ProviderSchemaFallback) => void;
-}) => Result;
-type AnthropicAdapter = typeof runAnthropicToolTurn;
-type OpenAiAdapter = typeof runOpenAiToolTurn;
-type AzureAdapter = typeof runAzureToolTurn;
-type GoogleAdapter = typeof runGoogleToolTurn;
 /** Existing adapters remain assignable; refresh-aware loops consume the optional projection hook. */
 export interface ProviderTurnAdapters {
-  readonly anthropic: RefreshableAdapter<Parameters<AnthropicAdapter>[0], Parameters<AnthropicAdapter>[1], ReturnType<AnthropicAdapter>, AnthropicToolDef>;
-  readonly openai: RefreshableAdapter<Parameters<OpenAiAdapter>[0], Parameters<OpenAiAdapter>[1], ReturnType<OpenAiAdapter>, OpenAiFunctionToolDef>;
-  readonly azure: RefreshableAdapter<Parameters<AzureAdapter>[0], Parameters<AzureAdapter>[1], ReturnType<AzureAdapter>, AzureFunctionToolDef>;
-  readonly google: RefreshableAdapter<Parameters<GoogleAdapter>[0], Parameters<GoogleAdapter>[1], ReturnType<GoogleAdapter>, GoogleToolDef>;
+  readonly anthropic: typeof runAnthropicToolTurn;
+  readonly openai: typeof runOpenAiToolTurn;
+  readonly azure: typeof runAzureToolTurn;
+  readonly google: typeof runGoogleToolTurn;
 }
 
 /** Structural descriptors keep host registries out of the runtime dependency graph. */

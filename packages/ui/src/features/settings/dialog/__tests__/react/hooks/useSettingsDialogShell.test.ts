@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { useSettingsDialogShell } from '../../../react/hooks/useSettingsDialogShell.js';
+import { useSettingsDialogShell } from '../../../index.js';
 import { useTabbedDialog } from '../../../../../tabbed-dialog/react/hooks/useTabbedDialog.js';
 
 // `useSettingsDialogShell` is a straight re-export of `useTabbedDialog` as of the 2026-08-13

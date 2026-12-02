@@ -1,7 +1,8 @@
-import type { CredentialSetConnectionInput, CredentialSetKeyringPort, CredentialSetRecord, CredentialSetRepoPort, CredentialSetScope, CredentialSetSummary } from "@jini-ai/core/contracts/credentials";
-import type { SecretSealerPort } from "@jini-ai/core/contracts/vault";
+import type { CredentialSetConnectionInput, CredentialSetRecord, CredentialSetRepoPort, CredentialSetScope, CredentialSetSummary } from "@jini-ai/core/contracts/credentials";
+import type { KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";
 import type { Clock as ClockPort, UUID } from "@jini-ai/core/primitives";
 import type { CredentialSetScoped, CredentialSetStoreHost } from "./host.js";
+import { credentialHint } from "../../vendor-credentials/vault-adapter.js";
 import { credentialSetVaultRecord, credentialSetVaultScope } from "./vault-repo.js";
 
 /**
@@ -36,12 +37,11 @@ export class CustomCredentialNotFoundError extends Error {}
 
 /** Safe hints are stored with the envelope; no per-row decrypt is needed for readback. `scope` is
  *  reported only where a project store is attached, so a site-only server's summaries are unchanged. */
-async function toSummary<C extends string>(record: CredentialSetRecord<C>, optional: { scope?: CredentialSetScope } = {}): Promise<CredentialSetSummary<C>> {
+function toSummary<C extends string>(record: CredentialSetRecord<C>, optional: { scope?: CredentialSetScope } = {}): CredentialSetSummary<C> {
   const row = record.vaultRecord;
   return { credentialType: "custom", worksFor: [...(record.worksFor ?? [])], id: record.id, label: record.label, category: record.category, baseUrl: record.baseUrl,
     additionalHosts: record.additionalHosts, ...(record.username !== undefined ? { username: record.username } : {}),
-    configured: true, tokenHint: row?.tokenLength === null || row?.tokenLength === undefined ? null :
-      { length: row.tokenLength, last4: row.tokenLength >= 12 ? row.last4 : null },
+    configured: true, tokenHint: row?.tokenLength === undefined ? null : credentialHint({ record: row }),
     ...(optional.scope ? { scope: optional.scope } : {}),
     createdAt: record.createdAt, updatedAt: record.updatedAt };
 }
@@ -131,7 +131,7 @@ export async function describeCredentialSetByLabel<C extends string>({ host, dep
  */
 export async function listCredentialSets<C extends string>({ host, deps, input }: CredentialSetCall<C, CredentialSetInventoryDeps<C>, { workspaceId: UUID }>, _optional = {}): Promise<CredentialSetSummary<C>[]> {
   const located = await listEffective(host, deps, input.workspaceId);
-  return Promise.all(located.map(({ scoped, record }) => toSummary(record, reportedScope(deps, scoped))));
+  return located.map(({ scoped, record }) => toSummary(record, reportedScope(deps, scoped)));
 }
 
 /** Admin inventory includes unattached project keys and same-label site overrides. The existing
@@ -148,7 +148,7 @@ export async function listCredentialSetInventory<C extends string>({ host, deps,
   const stores = await Promise.all(host.scopes(deps, workspaceId).map(async scoped => {
     const source = scoped.scope === "project" ? deps.repo.project?.inventoryRepo ?? scoped.deps.repo : scoped.deps.repo;
     const records = await source.listByWorkspace({ workspaceId: scoped.workspaceId });
-    return Promise.all(records.map(record => toSummary(record, reportedScope(deps, scoped))));
+    return records.map(record => toSummary(record, reportedScope(deps, scoped)));
   }));
   return stores.flat().sort((a, b) => a.label.localeCompare(b.label));
 }
@@ -158,7 +158,7 @@ export interface CredentialSetWriteDeps<C extends string = string> extends Crede
    *  request input. */
   allowSharedKeyReplacement?: boolean;
   sealer: SecretSealerPort;
-  keyring: CredentialSetKeyringPort;
+  keyring: KeyringPort;
   clock: ClockPort;
   idGen: { newId(): string };
 }
@@ -186,43 +186,32 @@ function validateCategory<C extends string>(host: Host<C>, raw: unknown): C {
   return raw as C;
 }
 
-/** Narrows and validates a caller-supplied `baseUrl` — must parse as an absolute `http`/`https` URL
- *  (`new URL()` accepts far more schemes than this form should — `javascript:`, `file:`, a bare
- *  `mailto:` — so the scheme is checked explicitly rather than trusting "did not throw"). */
-function validateBaseUrl(host: Host<string>, raw: unknown): string {
+/** Share URL shape checks while preserving each field's error prefix and public-field policy. */
+function readCredentialUrl({ raw, field }: { raw: unknown; field: string }): { value: string; url: URL } {
   if (typeof raw !== "string" || raw.trim() === "") {
-    throw new CustomCredentialValidationError("baseUrl must be a non-empty string");
+    throw new CustomCredentialValidationError(`${field} must be a non-empty string`);
   }
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new CustomCredentialValidationError("baseUrl must be a valid absolute URL");
+  let url: URL;
+  try { url = new URL(raw); }
+  catch { throw new CustomCredentialValidationError(`${field} must be a valid absolute URL`); }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new CustomCredentialValidationError(`${field} must use http or https`);
   }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new CustomCredentialValidationError("baseUrl must use http or https");
-  }
-  assertPlainField(host, { value: raw, field: "baseUrl" });
-  return raw;
+  return { value: raw, url };
 }
 
-/** One `additionalHosts` entry's own validation — split out of {@link validateAdditionalHosts} so
- *  that function's `.map()` body stays a single call, and so each rejection names its own index. */
+/** Keep the supplied base string; only additional hosts project to origins. */
+function validateBaseUrl(host: Host<string>, raw: unknown): string {
+  const { value } = readCredentialUrl({ raw, field: "baseUrl" });
+  assertPlainField(host, { value, field: "baseUrl" });
+  return value;
+}
+
 function validateAdditionalHostEntry(host: Host<string>, raw: unknown, index: number): string {
-  if (typeof raw !== "string" || raw.trim() === "") {
-    throw new CustomCredentialValidationError(`additionalHosts[${index}] must be a non-empty string`);
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new CustomCredentialValidationError(`additionalHosts[${index}] must be a valid absolute URL`);
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new CustomCredentialValidationError(`additionalHosts[${index}] must use http or https`);
-  }
-  assertPlainField(host, { value: raw, field: "additionalHosts" });
-  return parsed.origin;
+  const { value, url } = readCredentialUrl({ raw, field: `additionalHosts[${index}]` });
+  // Field policy intentionally receives the unindexed name; errors above identify the entry.
+  assertPlainField(host, { value, field: "additionalHosts" });
+  return url.origin;
 }
 
 /**
@@ -489,7 +478,7 @@ export async function updateCredentialSet<C extends string>({ host, deps, input 
  */
 export async function deleteCredentialSet<C extends string>({ host, deps, input }: CredentialSetCall<C, CredentialSetReadDeps<C>, { workspaceId: UUID; id: UUID }>, _optional = {}): Promise<void> {
   // A project row is removed only when no other site uses it, with its attachments.
-  const located = await locateById(host, { ...deps, repo: deps.repo }, input);
+  const located = await locateById(host, deps, input);
   if (located?.scoped.scope === "project" && deps.repo.project?.createRepo) throw new CustomCredentialValidationError(host.messages.sharedDeleteReadOnly);
   if (located) await located.scoped.deps.repo.delete({ workspaceId: located.scoped.workspaceId, id: input.id });
 }

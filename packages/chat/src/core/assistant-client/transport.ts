@@ -30,12 +30,12 @@ export interface AssistantTransportOptions {
    * rebuilding it would drop in-flight runs).
    */
   getExecutionConfig?: (required: Record<string, never>, optional: Record<string, never>) => AssistantExecutionConfig;
+  /** AG-UI is the default wire protocol. `gen-ui` is deprecated for one release because hosts
+   * need a migration window to mount the AG-UI endpoint. */
+  transport?: 'ag-ui' | 'gen-ui';
   /**
-   * ADR-059's AG-UI canary toggle — deliberately separate from {@link AssistantExecutionConfig}'s
-   * closed `'local-cli' | 'byok'` union so enabling the canary does not extend the host's saved
-   * execution modes. Read fresh on every `startRun` call, same "never captured" convention
-   * {@link getExecutionConfig} already establishes, for the same reason: an operator can flip this
-   * mid-session without rebuilding the memoized transport.
+   * @deprecated For one release, false selects the legacy gen-ui stream because existing hosts
+   * may still need time to mount AG-UI routes. Prefer the explicit `transport` option.
    */
   getAgUiEnabled?: (required: Record<string, never>, optional: Record<string, never>) => boolean;
   /**
@@ -110,43 +110,23 @@ export interface AssistantTransportPorts {
  readonly agUi: AgUiRunClient;
 }
 
-export interface ByokFrameContext { collected: AgentEvent[]; handlers: RunHandlers; finish: () => void }
-export interface ByokStreamContext extends ByokFrameContext { runId: string; controller: AbortController }
 export interface AssistantTransportClient {
-  createAssistantTransport(required: { options?: AssistantTransportOptions }, optional?: Record<string, never>): ChatTransport;
   historyForTranscript(required: { history: readonly ChatMessage[] }, optional?: Record<string, never>): ChatMessage[];
   undeliveredUserPrompt(required: { history: readonly ChatMessage[] }, optional?: Record<string, never>): string;
   buildLocalCliContextRef(required: { input: StartRunInput; prompt: string; resolvedConversationId?: string }, optional?: Record<string, never>): Record<string, unknown>;
   handleByokFrame(required: { frame: { event: string; data: string }; ctx: ByokFrameContext }, optional?: Record<string, never>): void;
   consumeByokStream(required: { body: ReadableStream<Uint8Array>; ctx: ByokStreamContext }, optional?: Record<string, never>): Promise<void>;
+  createAssistantTransport(required: { options?: AssistantTransportOptions }, optional?: Record<string, never>): ChatTransport;
 
 }
 
 /**
- * Shared HTTP implementation of `@jini-ai/chat/react`'s `ChatTransport` port.
- *
- * TWO run paths live here, selected per-turn by `getExecutionConfig()` (see
- * `createAssistantTransport`'s own doc):
- *
- * 1. **Local CLI** (the original, unchanged path): binds to the real `@jini-ai/http` run surface
- *    the host app's `src/server/runtime/composition/modules/assistant.ts` mounts — `POST /api/runs` to start, `GET
- *    /api/runs/:runId/events` (native `EventSource`) to stream, `GET /api/runs/:runId` for status,
- *    `POST /api/runs/:runId/cancel` to stop. Every SSE frame's `data` is a full `@jini-ai/protocol`
- *    `RunProtocolEvent` (`{kind, payload, ...}`), not chat-core's own `AgentEvent` — chat-core's own
- *    module doc is explicit that this reduction is a transport concern ("a host's transport adapter
- *    is responsible for reducing wire deltas... into the persisted/renderable AgentEvent items"), so
- *    `translateRunAgentPayload` below does that translation.
- * 2. **API · BYOK** (2026-08-04, the execution picker): binds to the host app's `src/server/runtime/composition/modules/assistant-byok.ts`'s
- *    `POST /api/admin/v1/assistant/byok-turn` — one request/response holding the WHOLE turn open,
- *    no separate `EventSource`/reattach/cancel-by-runId (see that route's own header for why, and
- *    what it costs). Its SSE frames carry the SAME `payload.type` vocabulary
- *    (`status`/`text_delta`/`tool_use`/`tool_result`/`usage`/`error`) `translateRunAgentPayload`
- *    already parses for path 1 — deliberately, so this path reuses that exact function rather than
- *    duplicating the translation switch.
- *
- * `text_delta`/`thinking_delta` are forwarded as their own small `AgentEvent` per delta (not
- * accumulated here) — chat-core's own `ChatMessage.events` array is what concatenates them into one
- * growing message, so accumulating twice would double the text.
+ * Shared HTTP implementation of the ChatTransport port. AG-UI is the default Local CLI wire
+ * protocol; the injected AG-UI client owns fetch/SDK event delivery and optional durable binding.
+ * Explicit BYOK mode retains its single-request provider stream. The deprecated `gen-ui` option
+ * retains daemon POST/subscribe delivery for one release while hosts migrate endpoints.
+ * Deltas remain incremental: ChatMessage.events owns accumulation, so accumulating here as well
+ * would double the rendered text. Host identity, routes and authenticated I/O remain ports.
  */
 /** Distinguishes a BYOK-run id (client-minted, no server-side run record) from a daemon-run id
  *  (server-minted, reattachable) wherever a bare `runId` string is all a `ChatTransport` method
@@ -241,26 +221,25 @@ async function stopTransportRun(
     return undefined;
 }
 
-/** The `ChatTransport` for one execution-config source; every method is a thin dispatch to a helper above or in `transport-run.ts`. */
-function buildChatTransport({ transport, options }: { transport: TransportCtx; options: AssistantTransportOptions }): ChatTransport {
-  return {
-    startRun: (input: StartRunInput, handlers: RunHandlers) => startTransportRun({ transport, input, handlers }, { options }),
-    reattachRun: (runId: string, handlers: RunHandlers, reattachOptions?: ReattachRunOptions) => reattachTransportRun({ transport, runId, handlers, options: reattachOptions }),
-    fetchRunStatus: (runId: string) => fetchTransportRunStatus({ transport, runId }),
-    stopRun: (runId: string) => stopTransportRun({ transport, runId }),
-  };
-}
-
 /** Bind transport effects once; in-flight controllers belong to this client, never the package.
  * Positional run methods implement the existing ChatTransport contract. */
 export function createAssistantTransportClient({ ports }: { ports: AssistantTransportPorts }, _options: Record<string, never> = {}): AssistantTransportClient {
   const transport: TransportCtx = { ports, byokAbortControllers: new Map<string, AbortController>() };
   return {
-    createAssistantTransport: ({ options = {} }: { options?: AssistantTransportOptions }, _optional: Record<string, never> = {}) => buildChatTransport({ transport, options }),
     historyForTranscript: ({ history }: { history: readonly ChatMessage[] }, _optional: Record<string, never> = {}) => historyForTranscript({ history }),
     undeliveredUserPrompt: ({ history }: { history: readonly ChatMessage[] }, _optional: Record<string, never> = {}) => undeliveredUserPrompt({ history }),
     buildLocalCliContextRef: ({ input, prompt, resolvedConversationId }: { input: StartRunInput; prompt: string; resolvedConversationId?: string }, _optional: Record<string, never> = {}) => buildLocalCliContextRef({ transport, input, prompt, resolvedConversationId }),
     handleByokFrame: ({ frame, ctx }: { frame: { event: string; data: string }; ctx: ByokFrameContext }, _optional: Record<string, never> = {}) => handleByokFrame({ transport, frame, ctx }),
     consumeByokStream: ({ body, ctx }: { body: ReadableStream<Uint8Array>; ctx: ByokStreamContext }, _optional: Record<string, never> = {}) => consumeByokStream({ transport, body, ctx }),
+    createAssistantTransport: ({ options = {} }: { options?: AssistantTransportOptions }, _optional: Record<string, never> = {}) => ({
+      startRun: (input: StartRunInput, handlers: RunHandlers) => startTransportRun({ transport, input, handlers }, { options }),
+      reattachRun: (runId: string, handlers: RunHandlers, reattachOptions?: ReattachRunOptions) => reattachTransportRun({ transport, runId, handlers, options: reattachOptions }),
+      requiresTerminalConfirmation: (runId: string) => !isByokRunId({ transport, runId }) && !transport.ports.agUi.isAgUiRunId({ runId }, {}),
+      fetchRunStatus: (runId: string) => fetchTransportRunStatus({ transport, runId }),
+      stopRun: (runId: string) => stopTransportRun({ transport, runId }),
+    }),
   };
 }
+
+export interface ByokFrameContext { collected: AgentEvent[]; handlers: RunHandlers; finish: () => void }
+export interface ByokStreamContext extends ByokFrameContext { runId: string; controller: AbortController }

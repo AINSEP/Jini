@@ -8,10 +8,10 @@ export type {
   TabbedDialogTabMeta as SettingsDialogTabMeta,
 } from '../../tabbed-dialog/types.js';
 
-export { useSettingsDialogShell } from './react/hooks/useSettingsDialogShell.js';
+export { useTabbedDialog as useSettingsDialogShell } from '../../tabbed-dialog/react/hooks/useTabbedDialog.js';
 export type {
-  SettingsDialogShellController,
-  UseSettingsDialogShellParams,
-} from './react/hooks/useSettingsDialogShell.js';
+  TabbedDialogController as SettingsDialogShellController,
+  UseTabbedDialogParams as UseSettingsDialogShellParams,
+} from '../../tabbed-dialog/react/hooks/useTabbedDialog.js';
 export { SettingsDialogShell } from './react/components/SettingsDialogShell.js';
 export type { SettingsDialogShellProps, SettingsDialogTab } from './react/components/SettingsDialogShell.js';

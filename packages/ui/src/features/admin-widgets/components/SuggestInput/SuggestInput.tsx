@@ -1,5 +1,5 @@
 import { useAgentHandle } from '../../../../react/hooks/useAgentHandle.js';
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent, type RefObject } from 'react';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import { useScrollHighlightedIntoView, useSuggestInput, useSuggestOptionIds } from './SuggestInput.hooks.js';
 
@@ -38,7 +38,52 @@ export interface SuggestInputProps {
 
 /** Hooks SuggestInput calls; defaults to the real ones, a test hands in fakes. */
 export const defaultSuggestInputHooks = { useAgentHandle, useScrollHighlightedIntoView, useSuggestOptionIds };
-export type SuggestInputHooks = typeof defaultSuggestInputHooks;
+type SuggestInputHooks = typeof defaultSuggestInputHooks;
+
+function suggestInputKeyHandler({ vm, onPick, onKeyDown }: {
+  vm: ReturnType<typeof useSuggestInput>; onPick: SuggestInputProps['onPick'];
+  onKeyDown: SuggestInputProps['onKeyDown'];
+}, _options = {}) {
+  return (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) { onKeyDown?.(event); return; }
+    const result = vm.handleKey(event.key);
+    if (result.consumed) {
+      event.preventDefault();
+      if (result.picked !== undefined) onPick(result.picked);
+      return;
+    }
+    onKeyDown?.(event);
+  };
+}
+
+function SuggestInputList({ vm, listRef, listId, optionId, onPick }: {
+  vm: ReturnType<typeof useSuggestInput>; listRef: RefObject<HTMLUListElement | null>;
+  listId: string; optionId: (index: number) => string; onPick: SuggestInputProps['onPick'];
+}) {
+  return (
+    <>
+      {vm.open ? (
+        <ul ref={listRef} id={listId} role="listbox" className="jini-suggest-input__list">
+          {vm.matches.map((match, index) => (
+            <li
+              key={match}
+              id={optionId(index)}
+              role="option"
+              aria-selected={index === vm.highlighted}
+              className={index === vm.highlighted ? 'jini-suggest-input__option is-active' : 'jini-suggest-input__option'}
+              onMouseEnter={() => vm.setHighlighted(index)}
+              onMouseDown={(event) => { event.preventDefault(); vm.closeList(); onPick(match); }}
+            >
+              {match}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul id={listId} role="listbox" hidden />
+      )}
+    </>
+  );
+}
 
 export function SuggestInput({ value, onValueChange, suggestions, onPick, onKeyDown, placeholder, disabled, className, limit, agentHandle: suppliedHandle, agentLabel, useSuggest = useSuggestInput, scrollOptionIntoView, hooks = defaultSuggestInputHooks, ...rest }: SuggestInputProps & { hooks?: SuggestInputHooks | undefined }) {
   const handle = hooks.useAgentHandle({ agentHandle: suppliedHandle });
@@ -63,40 +108,10 @@ export function SuggestInput({ value, onValueChange, suggestions, onPick, onKeyD
         onChange={(event) => { onValueChange(event.target.value); vm.openList(); }}
         onFocus={vm.openList}
         onBlur={vm.closeList}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) {
-            onKeyDown?.(event);
-            return;
-          }
-          const result = vm.handleKey(event.key);
-          if (result.consumed) {
-            event.preventDefault();
-            if (result.picked !== undefined) onPick(result.picked);
-            return;
-          }
-          onKeyDown?.(event);
-        }}
+        onKeyDown={suggestInputKeyHandler({ vm, onPick, onKeyDown })}
         {...(handle ? agentHandle({ handle }, { role: 'field', label: agentLabel ?? rest['aria-label'] ?? 'Text with suggestions' }) : {})}
       />
-      {vm.open ? (
-        <ul ref={listRef} id={listId} role="listbox" className="jini-suggest-input__list">
-          {vm.matches.map((match, index) => (
-            <li
-              key={match}
-              id={optionId(index)}
-              role="option"
-              aria-selected={index === vm.highlighted}
-              className={index === vm.highlighted ? 'jini-suggest-input__option is-active' : 'jini-suggest-input__option'}
-              onMouseEnter={() => vm.setHighlighted(index)}
-              onMouseDown={(event) => { event.preventDefault(); vm.closeList(); onPick(match); }}
-            >
-              {match}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <ul id={listId} role="listbox" hidden />
-      )}
+      <SuggestInputList vm={vm} listRef={listRef} listId={listId} optionId={optionId} onPick={onPick} />
     </span>
   );
 }

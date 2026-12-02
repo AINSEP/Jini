@@ -6,7 +6,7 @@ import * as deploy from '../index.js';
 
 /**
  * Guard for the 0.4.0 boundary: `@jini-ai/devops` ships the generic deploy seam
- * (`DeployTarget`, `DeployTargetToken`, `deploy.publish`, the host-kit types) and no
+ * (`DeployTarget` and the host-kit types) and no
  * hosting vendor. Vendor targets live in host-owned deployment plugins and
  * reach this package only through `DeployTargetModule`/`DeployHostKit`.
  *
@@ -48,7 +48,7 @@ function listFiles(dir: string): string[] {
 describe('@jini-ai/devops names no hosting vendor', () => {
   it('scans a non-empty source tree (the guard cannot pass vacuously)', () => {
     const files = listFiles(SRC_ROOT);
-    expect(files.some((file) => file.endsWith(join('deploy', 'tool.ts')))).toBe(true);
+    expect(files.some((file) => file.endsWith(join('deploy', 'ops-tools.ts')))).toBe(true);
     expect(files).toContain(SELF);
   });
 

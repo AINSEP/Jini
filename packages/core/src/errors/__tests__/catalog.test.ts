@@ -236,8 +236,9 @@ describe('definitions', () => {
     const second = defineErrorSentences({ domain: 'PAGES', codes: { PAGES_NOT_FOUND: words('Second.', 410) } });
     expect(() => createErrorCatalog({ sentences: [first, second], scopes: [] })).toThrow('the code "PAGES_NOT_FOUND" has a sentence in both "PAGES" and "PAGES". Remove one definition.');
     const { logger, entries } = createRecordingLogger();
-    const kept = createErrorCatalog({ sentences: [first, second], scopes: [] }, { onDuplicate: 'warn', logger });
+    const kept = createErrorCatalog({ sentences: [first, second], scopes: [defineErrorScope({ scope: 'pages', bindings: [{ error: PageNotFoundError, code: 'PAGES_NOT_FOUND', text: ownMessage }] })] }, { onDuplicate: 'warn', logger });
     expect(kept.sentence({ code: 'PAGES_NOT_FOUND' })?.message).toBe('First.');
+    expect(kept.match({ error: new PageNotFoundError('missing'), scope: 'pages' })?.sentence?.message).toBe('First.');
     expect(entries).toEqual([{ level: 'warn', message: '[error-catalog] the code "PAGES_NOT_FOUND" has a sentence in both "PAGES" and "PAGES"; keeping the first definition' }]);
   });
 

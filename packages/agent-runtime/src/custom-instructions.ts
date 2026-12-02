@@ -21,7 +21,7 @@ const CUSTOM_INSTRUCTIONS_KEY = "custom";
  * Structural signature matching `@jini-ai/core/settings`'s real `getEffective` export (a host may
  * re-export it from its own settings feature). Redeclared locally rather than imported as a value:
  * importing the FUNCTION here is the edge that would close an `[assistant, settings]` module cycle in
- * a host whose settings feature registers assistant tool contributors; see `ResolveCustomInstructionsDeps.getEffective`'s own doc for
+ * a host whose settings feature registers assistant tool contributors; see `ResolveCustomInstructionsArgs.getEffective`'s own doc for
  * how the real function still reaches this file despite the type living here instead of being
  * imported. `.value` is typed `unknown` (not `JsonValue`) because this file only ever narrows it with
  * `typeof ... === "string"` below — no caller here needs the full settings-value union.
@@ -30,7 +30,9 @@ type GetEffective = (
   required: { deps: { repo: SettingsRepoPort }; namespace: string; key: string; scopeContext: { workspaceId: UUID } },
 ) => Promise<{ value: unknown } | null>;
 
-export interface ResolveCustomInstructionsDeps {
+/** Injected settings dependencies and the workspace for both entry points. */
+export interface ResolveCustomInstructionsArgs {
+  workspaceId: UUID;
   settingsRepo: SettingsRepoPort;
   /**
    * Resolves once boot-time definition registration for `core.instructions.*`
@@ -56,13 +58,6 @@ export interface ResolveCustomInstructionsDeps {
    */
   warn: (message: string, error: unknown) => void;
 }
-
-export interface ResolveCustomInstructionsInput {
-  workspaceId: UUID;
-}
-
-/** The single object argument both entry points take: the injected deps plus the per-call input. */
-export type ResolveCustomInstructionsArgs = ResolveCustomInstructionsDeps & ResolveCustomInstructionsInput;
 
 /**
  * Reads `core.instructions.custom` fresh from the ledger for one workspace. getEffective owns
@@ -103,7 +98,7 @@ const CUSTOM_INSTRUCTIONS_OVERLAY_HEADER =
 /**
  * Formats a raw `core.instructions.custom` value as a `PromptAugmenter.systemOverlay()` block, or
  * `null` for empty/whitespace-only text — matching that seam's own "if non-null" contract
- * (`@jini-ai/agent-runtime`'s `prompt-augmenter.ts`) so an operator who has never set instructions
+ * (`@jini-ai/core/contracts/agents`'s `PromptAugmenter`) so an operator who has never set instructions
  * (or has cleared them back to the tab's empty-textarea default) gets byte-identical behavior to
  * before this file existed.
  *

@@ -9,6 +9,14 @@ import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
 export type { AppearanceConfig, InterfaceConfig };
 
+export const DEFAULT_INSTRUCTIONS = "";
+/** No collection or installation identity is assumed before an operator decides. */
+export const DEFAULT_PRIVACY: Awaited<ReturnType<typeof privacy.loadPrivacy>> = {
+  telemetry: { metrics: false, content: false },
+  installationId: null,
+  privacyDecisionAt: null,
+};
+
 export function createPrivacyConsentBrowserAdapter({ deps }: { deps: {
   getBrowser: () => {
     readonly localStorage: { setItem: (key: string, value: string) => void; removeItem: (key: string) => void };

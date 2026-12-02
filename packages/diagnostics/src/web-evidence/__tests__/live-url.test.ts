@@ -8,6 +8,81 @@ import { fetchLiveUrl, listKnownLiveOrigins, type FetchLiveUrlDeps, type LiveOri
 import { egressRefusal, isEgressRefusal, reservedSegments, selectConnectedDestination } from "./live-url-fixtures.js";
 
 const origin = 'https://site.example';
+
+test.each(["/about", "/?selection=private", "/#private"])(
+  "explicit origin selection refuses a known origin with suffix %s before HTTP", async suffix => {
+    const { deps, calls } = fake();
+    await assert.rejects(fetchLiveUrl({ deps, input: { path: "/", origin: origin + suffix } }), {
+      constructor: ToolInputError,
+      message: "fetch_live_url: origin is not a known live address. Pass one of: https://site.example.",
+    });
+    assert.deepEqual(calls, []);
+  },
+);
+
+test("successful redirect hops emit origin-only observations with status and elapsed time", async t => {
+  let now = 1000;
+  const dateNow = vi.spyOn(Date, "now").mockImplementation(() => now);
+  t.onTestFinished(() => dateNow.mockRestore());
+  const observations: unknown[] = [];
+  const requests: HttpRequest[] = [];
+  const deps: FetchLiveUrlDeps = { reservedSegments, isEgressRefusal,
+    listKnownOrigins: async () => [origin],
+    observeFetch: event => { observations.push(event); },
+    httpClient: { send: async (request): Promise<HttpResponse> => {
+      requests.push(request);
+      if (request.url === origin + "/start?private=1") {
+        now += 7;
+        return { status: 302, headers: { location: "/ready?private=2" }, bodyText: "" };
+      }
+      assert.equal(request.url, origin + "/ready?private=2");
+      now += 11;
+      return { status: 201, headers: { "x-private": "response-only" }, bodyText: "Ready" };
+    } },
+  };
+  const result = await fetchLiveUrl({ deps, input: { path: "/start?private=1" } });
+  assert.equal(result.body, "Ready");
+  assert.deepEqual(result.redirects, [origin + "/ready?private=2"]);
+  assert.deepEqual(observations, [
+    { origin, status: 302, durationMs: 7, outcome: "response" },
+    { origin, status: 201, durationMs: 11, outcome: "response" },
+  ]);
+  assert.deepEqual(requests.map(({ method, url, headers, timeoutMs, maxResponseBytes, body }) =>
+    ({ method, url, headers, timeoutMs, maxResponseBytes, body })), [
+    { method: "GET", url: origin + "/start?private=1", headers: {}, timeoutMs: 15000, maxResponseBytes: 20000, body: undefined },
+    { method: "GET", url: origin + "/ready?private=2", headers: {}, timeoutMs: 14993, maxResponseBytes: 20000, body: undefined },
+  ]);
+});
+
+test("an already-expired deadline rejects stalled origin reads and removes its abort listener", async t => {
+  const controller = new AbortController();
+  controller.abort(new DOMException("deadline", "TimeoutError"));
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
+    assert.equal(ms, 15000);
+    return controller.signal;
+  });
+  const add = vi.spyOn(controller.signal, "addEventListener");
+  const remove = vi.spyOn(controller.signal, "removeEventListener");
+  t.onTestFinished(() => { timeout.mockRestore(); add.mockRestore(); remove.mockRestore(); });
+  const sends: HttpRequest[] = [];
+  await assert.rejects(fetchLiveUrl({ deps: { reservedSegments, isEgressRefusal,
+    listKnownOrigins: () => new Promise<readonly string[]>(() => {}),
+    httpClient: { send: async request => {
+      sends.push(request);
+      throw new Error("HTTP must not start after deadline expiry");
+    } },
+  }, input: { path: "/" } }), {
+    constructor: ToolInputError,
+    message: "fetch_live_url: fetching the live page exceeded 15000ms. Check the hosting service before retrying.",
+  });
+  assert.deepEqual(sends, []);
+  assert.equal(add.mock.calls.length, 1);
+  const [event, listener, options] = add.mock.calls[0]!;
+  assert.equal(event, "abort");
+  assert.equal(typeof listener, "function");
+  assert.deepEqual(options, { once: true });
+  assert.deepEqual(remove.mock.calls, [["abort", listener]]);
+});
 function fake(urls = [origin], responses: HttpResponse[] = [{ status: 200, headers: {}, bodyText: 'hello' }]) {
   const calls: HttpRequest[] = [];
   const deps: FetchLiveUrlDeps = { reservedSegments, isEgressRefusal, listKnownOrigins: async () => urls, httpClient: { send: async req => {

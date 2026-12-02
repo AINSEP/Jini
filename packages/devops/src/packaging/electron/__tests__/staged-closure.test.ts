@@ -225,3 +225,101 @@ test('in-process: the native resolver refuses to start without the flag, and res
     process.execArgv.splice(0, process.execArgv.length, ...original);
   }
 });
+
+test('rejects an import reader without runtime references before scanning or resolving', () => {
+  const fs = memoryFs({ files: { '/stage/main.js': 'import "missing";' } });
+  assert.throws(() => auditStagedClosure({ root: '/stage', scan: ['/stage/main.js'], fs,
+    imports: { imports: () => ['missing'] },
+    resolver: { resolve() { throw new Error('unexpected resolution'); } },
+  }), { message: 'staged closure requires an AST runtime-reference reader' });
+  assert.deepEqual(fs.calls, []);
+});
+
+test('refuses a scan symlink escaping the root before reading its code', () => {
+  const fs = memoryFs({ files: { '/stage/entry.js': 'import "outside";' } }, {
+    realpaths: { '/stage/entry.js': '/elsewhere/entry.js' },
+  });
+  assert.throws(() => auditStagedClosure({ root: '/stage', scan: ['/stage/entry.js'], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve() { throw new Error('unexpected resolution'); } },
+  }), { message: 'staged scan escapes root: /stage/entry.js' });
+  assert.deepEqual(fs.calls, []);
+});
+
+test('refuses a package symlink escaping the stage even when no host code imports it', () => {
+  const directory = '/stage/node_modules/@jini-ai/runtime';
+  const fs = memoryFs({ files: { [join(directory, 'dist/main.js')]: 'export const value = 1;' } }, {
+    realpaths: { [directory]: '/elsewhere/runtime' },
+  });
+  assert.throws(() => auditStagedClosure({ root: '/stage', scan: [], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve() { throw new Error('unexpected resolution'); } },
+  }), { message: `staged package escapes root: ${directory}` });
+  assert.deepEqual(fs.calls, []);
+});
+
+test.each([undefined, '{}', '{"name":"host"}'])('missing peers remain errors with root manifest %s and never inherit an ancestor opt-in', manifest => {
+  const file = '/stage/main.js';
+  const files: Record<string, string> = { [file]: 'import "optional-peer";',
+    '/package.json': JSON.stringify({ name: '@jini-ai/ancestor', peerDependencies: { 'optional-peer': '*' },
+      peerDependenciesMeta: { 'optional-peer': { optional: true } },
+      jini: { optionalPeers: { 'optional-peer': 'opt-in: Forms — Install optional-peer.' } } }),
+  };
+  if (manifest !== undefined) files['/stage/package.json'] = manifest;
+  const fs = memoryFs({ files });
+  const requests: { fromFile: string; specifier: string; kind: string }[] = [];
+  const result = auditStagedClosure({ root: '/stage', scan: [file], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve(request) { requests.push(request); throw new Error('peer not installed'); } },
+  });
+  assert.deepEqual(result, { checked: 1, optIns: [], problems: ['main.js:1 -> optional-peer: peer not installed'] });
+  assert.deepEqual(requests, [{ fromFile: file, specifier: 'optional-peer', kind: 'import' }]);
+  assert.deepEqual(fs.calls.flatMap(call => call.op === 'read' ? [call.path] : []),
+    manifest === undefined ? [file] : [file, '/stage/package.json']);
+});
+
+test('an absolute missing import is reported without consulting a malformed peer manifest', () => {
+  const file = '/stage/main.js';
+  const fs = memoryFs({ files: { [file]: 'import "/missing.js";',
+    '/stage/package.json': '{ invalid JSON',
+  } });
+  const result = auditStagedClosure({ root: '/stage', scan: [file], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve() { throw 'absolute target missing'; } },
+  });
+  assert.deepEqual(result, { checked: 1, optIns: [], problems: ['main.js:1 -> /missing.js: absolute target missing'] });
+  assert.deepEqual(fs.calls, [{ op: 'read', path: file }]);
+});
+
+test('follows local runtime code once but leaves JSON assets and third-party optional internals unscanned', () => {
+  const main = '/stage/dist/main.js';
+  const lazy = '/stage/dist/lazy.js';
+  const data = '/stage/dist/data.json';
+  const vendor = '/stage/node_modules/vendor/index.js';
+  const fs = memoryFs({ files: {
+    [main]: 'import "vendor";\nimport "./data.json";\nimport "./lazy.js";',
+    [lazy]: 'import "./main.js";', [data]: '{"label":"asset"}', [vendor]: 'import "vendor-optional";',
+  } });
+  const targets = new Map([
+    [`${main} -> vendor`, vendor], [`${main} -> ./data.json`, data],
+    [`${main} -> ./lazy.js`, lazy], [`${lazy} -> ./main.js`, main],
+  ]);
+  const requests: { fromFile: string; specifier: string; kind: string }[] = [];
+  const result = auditStagedClosure({ root: '/stage', scan: [main], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve(request) {
+      requests.push(request);
+      const target = targets.get(`${request.fromFile} -> ${request.specifier}`);
+      if (target === undefined) throw new Error(`Unexpected import: ${request.specifier}`);
+      return target;
+    } },
+  });
+  assert.deepEqual(result, { checked: 2, problems: [], optIns: [] });
+  assert.deepEqual(requests, [
+    { fromFile: main, specifier: 'vendor', kind: 'import' },
+    { fromFile: main, specifier: './data.json', kind: 'import' },
+    { fromFile: main, specifier: './lazy.js', kind: 'import' },
+    { fromFile: lazy, specifier: './main.js', kind: 'import' },
+  ]);
+  assert.deepEqual(fs.calls, [{ op: 'read', path: main }, { op: 'read', path: lazy }]);
+});

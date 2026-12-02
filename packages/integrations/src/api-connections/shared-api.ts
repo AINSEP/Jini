@@ -1,3 +1,6 @@
+import type { SiteOAuthBindings as SharedApiSiteBindings, ProjectKeyTransaction as SharedApiTransaction, KeyAttachments } from "@jini-ai/core/contracts/site/project-key-attachments";
+export type { SharedApiSiteBindings, SharedApiTransaction };
+export type SharedApiKeyAttachments = Pick<KeyAttachments, "attach" | "detach" | "isAttached">;
 import { ApiConnectionError } from './errors.js';
 import type { ApiConnectionSharedFactoryInput, ApiConnectionSharedIssuingContext, ApiConnectionSharedStorage, DeclaredApiConnection } from './host-ports.js';
 import { deriveApiConnectionKey } from './keys.js';
@@ -11,23 +14,6 @@ export interface SharedApiOwnerStorage extends ApiConnectionSharedStorage {
   readConnection(required: { credentialId: string }): Promise<SharedOAuthConnection | null>;
   saveContext(required: { credentialId: string; context: SharedOAuthIssuingContext }): Promise<void>;
 }
-
-/** The host's token-free per-site binding of one consumer to one shared credential. */
-export interface SharedApiSiteBindings {
-  read(input: { consumerId: string }, options?: Record<string, never>): Promise<{ credentialId: string } | null>;
-  set(input: { consumerId: string; credentialId: string }, options?: Record<string, never>): Promise<void>;
-  remove(input: { consumerId: string }, options?: Record<string, never>): Promise<void>;
-}
-
-/** The host's site-to-key grants; only the meta UUID identifies a site. */
-export interface SharedApiKeyAttachments {
-  attach(required: { siteId: string; keyId: string; siteName: string }, optional?: Record<string, never>): Promise<void>;
-  detach(required: { siteId: string; keyId: string }, optional?: Record<string, never>): Promise<void>;
-  isAttached(required: { siteId: string; keyId: string }, optional?: Record<string, never>): Promise<boolean>;
-}
-
-/** The host's owner transaction: grant, binding and generation checks run inside one `run`. */
-export type SharedApiTransaction = <T>(required: { run: () => Promise<T> }, optional?: Record<string, never>) => Promise<T>;
 
 export interface SharedApiConnectionDeps {
   readonly storage: SharedApiOwnerStorage;
@@ -92,7 +78,7 @@ function createSharedApiGenerationFence(required: Parameters<typeof createShared
   return { assertGeneration, fencedService };
 }
 function createSharedApiBinder({ storage, bindings }: Pick<SharedApiConnectionDeps, 'storage' | 'bindings'>, { declared, target, ref }: Pick<ReturnType<typeof createSharedApiConsumer>, 'declared' | 'target' | 'ref'>) {
-  async function bind({ keyId, use }: { keyId: string; use: boolean }, _options = {}) {
+  return async function bind({ keyId, use }: { keyId: string; use: boolean }, _options = {}) {
     const context = await storage.readContext({ credentialId: keyId });
     if (!context) throw unavailable();
     const connection = await declared(context);
@@ -101,34 +87,31 @@ function createSharedApiBinder({ storage, bindings }: Pick<SharedApiConnectionDe
     if (shared?.status !== 'connected') throw unavailable();
     assertSharedOAuthCompatibility({ connection: shared, target: await target(connection) });
     await bindings.set({ consumerId: ref(connection), credentialId: keyId });
-  }
-  return bind;
+  };
 }
 function createSharedApiPreparation(required: Parameters<typeof createSharedApiConnections>[0], { storage, bindings, siteId }: Pick<SharedApiConnectionDeps, 'storage' | 'bindings' | 'siteId'>, { declared, consumer, target, ref, assertGeneration, fencedService }: ReturnType<typeof createSharedApiConsumer> & ReturnType<typeof createSharedApiGenerationFence>) {
-  return {
-    async prepare({ connection, actorId, context, redirectUri }: { connection: DeclaredApiConnection; actorId: string; context: SharedOAuthIssuingContext; redirectUri?: string }, _options = {}) {
-      if (!siteId || actorId !== await required.ownerPrincipalId) throw unavailable();
-      const generation = (await storage.records.read({ key: context.credentialId }))?.generation ?? 0;
-      const liveConnection = await declared(context);
-      await storage.saveContext({ credentialId: context.credentialId, context });
-      const service = required.createService({ connection: liveConnection, context, ...(redirectUri === undefined ? {} : { redirectUri }) });
-      // The person's explicit choice grants this site before the provider round trip. A stop
-      // removes that grant; a late callback only verifies it and can never restore it.
+  return async function prepare({ actorId, context, redirectUri }: { connection: DeclaredApiConnection; actorId: string; context: SharedOAuthIssuingContext; redirectUri?: string }, _options = {}) {
+    if (!siteId || actorId !== await required.ownerPrincipalId) throw unavailable();
+    const generation = (await storage.records.read({ key: context.credentialId }))?.generation ?? 0;
+    const liveConnection = await declared(context);
+    await storage.saveContext({ credentialId: context.credentialId, context });
+    const service = required.createService({ connection: liveConnection, context, ...(redirectUri === undefined ? {} : { redirectUri }) });
+    // The person's explicit choice grants this site before the provider round trip. A stop
+    // removes that grant; a late callback only verifies it and can never restore it.
+    await required.transaction({ run: async () => {
+      await assertGeneration({ credentialId: context.credentialId, generation });
+      await bindings.set({ consumerId: ref(liveConnection), credentialId: context.credentialId });
+      await required.attachments.attach({ siteId, keyId: context.credentialId, siteName: required.siteName });
+    } });
+    return { service: fencedService({ service, credentialId: context.credentialId, generation }), workspaceId: 'project', async onCompleted() {
       await required.transaction({ run: async () => {
-        await assertGeneration({ credentialId: context.credentialId, generation });
-        await bindings.set({ consumerId: ref(liveConnection), credentialId: context.credentialId });
-        await required.attachments.attach({ siteId, keyId: context.credentialId, siteName: required.siteName });
+        const binding = await bindings.read({ consumerId: ref(liveConnection) });
+        if (binding?.credentialId !== context.credentialId) throw new ApiConnectionError({ code: 'access-denied',
+          message: 'This site stopped using the shared connection while sign-in was open. Choose the shared connection again to allow access.' });
+        await consumer.assertAuthorized(await target(liveConnection));
       } });
-      return { service: fencedService({ service, credentialId: context.credentialId, generation }), workspaceId: 'project', async onCompleted() {
-        await required.transaction({ run: async () => {
-          const binding = await bindings.read({ consumerId: ref(liveConnection) });
-          if (binding?.credentialId !== context.credentialId) throw new ApiConnectionError({ code: 'access-denied',
-            message: 'This site stopped using the shared connection while sign-in was open. Choose the shared connection again to allow access.' });
-          await consumer.assertAuthorized(await target(liveConnection));
-        } });
-      } };
-    }
-  }.prepare;
+    } };
+  };
 }
 
 /** Wires the generic consumer to the owner store and this immutable site's binding.

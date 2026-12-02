@@ -31,40 +31,33 @@ export function createIntegrationsDictionary({ commonDictionary }: { commonDicti
 }
 
 /** The delete-confirm body embeds the webhook's own label mid-sentence. */
-const DELETE_WEBHOOK_FRAGMENTS: Record<string, { before: string; after: string }> = {
-  en: { before: 'Delete webhook "', after: '"? This cannot be undone.' },
-  es: { before: '¿Eliminar el webhook "', after: '"? Esta acción no se puede deshacer.' },
-  id: { before: 'Hapus webhook "', after: '"? Tindakan ini tidak dapat dibatalkan.' },
-  de: { before: 'Webhook "', after: '" löschen? Dies kann nicht rückgängig gemacht werden.' },
-  "zh-CN": { before: "删除 webhook“", after: "”?此操作无法撤销。" },
-  "zh-TW": { before: "刪除 webhook「", after: "」?此操作無法復原。" },
-  "pt-BR": { before: 'Excluir o webhook "', after: '"? Esta ação não pode ser desfeita.' },
-  ru: { before: "Удалить webhook «", after: "»? Это действие нельзя отменить." },
-  fa: { before: "حذف webhook «", after: "»؟ این کار قابل بازگشت نیست." },
-  ar: { before: 'حذف الـ webhook "', after: '"؟ لا يمكن التراجع عن هذا الإجراء.' },
-  ja: { before: "webhook「", after: "」を削除しますか?この操作は元に戻せません。" },
-  ko: { before: 'webhook "', after: '"을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.' },
-  pl: { before: "Usunąć webhook „", after: "”? Tej operacji nie można cofnąć." },
-  hu: { before: "Törli a(z) „", after: "” webhookot? Ez a művelet nem vonható vissza." },
-  fr: { before: "Supprimer le webhook « ", after: " » ? Cette action est irréversible." },
-  uk: { before: "Видалити webhook «", after: "»? Цю дію не можна скасувати." },
-  tr: { before: '"', after: '" webhook\'u silinsin mi? Bu işlem geri alınamaz.' },
-  th: { before: 'ลบ webhook "', after: '" ใช่หรือไม่ ไม่สามารถยกเลิกการดำเนินการนี้ได้' },
-  it: { before: 'Eliminare il webhook "', after: '"? Questa azione non può essere annullata.' },
-  hi: { before: 'वेबहुक "', after: '" हटाएं? इसे पूर्ववत नहीं किया जा सकता।' },
-  ur: { before: 'ویب ہک "', after: '" حذف کریں؟ اسے واپس نہیں لایا جا سکتا۔' },
-  bn: { before: 'ওয়েবহুক "', after: '" মুছবেন? এটি পূর্বাবস্থায় ফেরানো যাবে না।' },
+const DELETE_WEBHOOK_TEMPLATE: Record<string, string> = {
+  en: "Delete webhook \"{label}\"? This cannot be undone.",
+  es: "¿Eliminar el webhook \"{label}\"? Esta acción no se puede deshacer.",
+  id: "Hapus webhook \"{label}\"? Tindakan ini tidak dapat dibatalkan.",
+  de: "Webhook \"{label}\" löschen? Dies kann nicht rückgängig gemacht werden.",
+  "zh-CN": "删除 webhook“{label}”?此操作无法撤销。",
+  "zh-TW": "刪除 webhook「{label}」?此操作無法復原。",
+  "pt-BR": "Excluir o webhook \"{label}\"? Esta ação não pode ser desfeita.",
+  ru: "Удалить webhook «{label}»? Это действие нельзя отменить.",
+  fa: "حذف webhook «{label}»؟ این کار قابل بازگشت نیست.",
+  ar: "حذف الـ webhook \"{label}\"؟ لا يمكن التراجع عن هذا الإجراء.",
+  ja: "webhook「{label}」を削除しますか?この操作は元に戻せません。",
+  ko: "webhook \"{label}\"을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+  pl: "Usunąć webhook „{label}”? Tej operacji nie można cofnąć.",
+  hu: "Törli a(z) „{label}” webhookot? Ez a művelet nem vonható vissza.",
+  fr: "Supprimer le webhook « {label} » ? Cette action est irréversible.",
+  uk: "Видалити webhook «{label}»? Цю дію не можна скасувати.",
+  tr: "\"{label}\" webhook'u silinsin mi? Bu işlem geri alınamaz.",
+  th: "ลบ webhook \"{label}\" ใช่หรือไม่ ไม่สามารถยกเลิกการดำเนินการนี้ได้",
+  it: "Eliminare il webhook \"{label}\"? Questa azione non può essere annullata.",
+  hi: "वेबहुक \"{label}\" हटाएं? इसे पूर्ववत नहीं किया जा सकता।",
+  ur: "ویب ہک \"{label}\" حذف کریں؟ اسے واپس نہیں لایا جا سکتا۔",
+  bn: "ওয়েবহুক \"{label}\" মুছবেন? এটি পূর্বাবস্থায় ফেরানো যাবে না।",
 };
 
 export function deleteWebhookBody({ locale, label }: { locale: string; label: string }, _optional = {}): ReactNode {
-  const f = localeEntry({ table: DELETE_WEBHOOK_FRAGMENTS, locale });
-  return (
-    <p>
-      {f.before}
-      {label}
-      {f.after}
-    </p>
-  );
+  return <p>{interpolate({ template: localeEntry({ table: DELETE_WEBHOOK_TEMPLATE, locale }), vars: { label } })}</p>;
 }
 
 /** The row-menu trigger's accessible name embeds the webhook's own label. */

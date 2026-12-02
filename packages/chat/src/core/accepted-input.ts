@@ -1,4 +1,5 @@
 /** Accepted composer input has one identity across optimistic display, replay and recall. */
+import { omitKeys } from '@jini-ai/core/records';
 import { questionAnswerFromResult, questionAnswerLabel } from './question-answer.js';
 import type { ChatAttachment, ChatMessage } from './messages.js';
 import { MID_RUN_USER_MESSAGE_EVENT_NAME } from './turn-usage.js';
@@ -64,10 +65,7 @@ function expandUserInputMessage({ message, seen }: { message: ChatMessage; seen:
 function userInputRow({ message, input, legacyFiles }: {
   message: ChatMessage; input: AcceptedChatInput; legacyFiles: Pick<ChatMessage, 'attachments' | 'folders'>;
 }, _options = {}): ChatMessage {
-  const turn = { ...message };
-  delete turn.attachments;
-  delete turn.folders;
-  delete turn.secretRedaction;
+  const turn = omitKeys({ source: message, keys: ['attachments', 'folders', 'secretRedaction'] });
   return { ...turn, id: input.id, content: input.text,
     folders: input.folders ?? legacyFiles.folders ?? [],
     attachments: input.attachments ?? legacyFiles.attachments ?? [],
@@ -124,13 +122,9 @@ export function recordedSurfaceAnswers({ events }: { events: readonly AgentEvent
     if (typeof receipt?.surfaceUri !== 'string' || seen.has(receipt.id)) continue;
     seen.add(receipt.id);
     const document = latest.get(receipt.surfaceUri);
-    if (document !== undefined) answers.set(document, surfaceAnswerText({ receipt }));
+    if (document !== undefined) answers.set(document, typeof receipt.answerText === 'string' ? receipt.answerText : receipt.text);
   }
   return answers;
-}
-
-function surfaceAnswerText({ receipt }: { receipt: AcceptedChatInput }, _options = {}): string {
-  return typeof receipt.answerText === 'string' ? receipt.answerText : receipt.text;
 }
 
 /** Project a persisted answer through the same receipt owner as composer input. */
@@ -212,9 +206,7 @@ function mergeAcceptedReceipt(
 ): UserMessageEvent {
   // Replayed queue acceptance cannot undo confirmed consumption.
   const deliveryState = pending.data.deliveryState === 'consumed' ? 'consumed' : input.data.deliveryState ?? pending.data.deliveryState;
-  const pendingData = { ...pending.data };
-  delete pendingData.optimistic;
-  delete pendingData.afterInputId;
+  const pendingData = omitKeys({ source: pending.data, keys: ['optimistic', 'afterInputId'] });
   const aliases = [...new Set([...(input.data.aliases ?? []), input.data.id, ...(pending.data.aliases ?? [])])].filter(id => id !== pending.data.id);
   return { ...input, data: { ...pendingData, ...input.data, id: pending.data.id,
     // Legacy acceptance receipts omit state; HTTP acceptance still means queued until consumption.
@@ -238,19 +230,16 @@ function reconcileAcceptedInput(
   const pending = matchOptimisticInput({ input, optimistic, seen });
   for (const id of ids) seen.add(id);
   if (!pending) return;
-  advanceOptimisticInput({ input, optimistic });
+  // collectOptimisticInputs stores only truthy tool ids in byQuestion; text queues are separate.
+  if (input.data.toolUseId) optimistic.byQuestion.delete(input.data.toolUseId);
+  else {
+    const candidates = optimistic.byText.get(input.data.text);
+    if (candidates) candidates.index += 1;
+  }
   for (const id of [pending.data.id, ...(pending.data.aliases ?? [])]) seen.add(id);
-  optimistic.byQuestion.delete(input.data.toolUseId ?? '');
   // Acceptance can arrive after the reply it triggered. Keep the position where the person sent it.
   replaced.add(event);
   replacements.set(pending, mergeAcceptedReceipt({ input, pending }));
-}
-
-function advanceOptimisticInput(
-  { input, optimistic }: { input: UserMessageEvent; optimistic: OptimisticInputs }, _options = {},
-): void {
-  const candidates = optimistic.byText.get(input.data.text);
-  if (candidates && !input.data.toolUseId) candidates.index += 1;
 }
 
 /** Fold state updates into the original bubble, preserving its position, local id and aliases.
@@ -266,14 +255,10 @@ function collapseDeliveryReceipts({ events }: { events: readonly AgentEvent[] },
       result[position] = mergeAcceptedReceipt({ input, pending: original });
       continue;
     }
-    if (input) recordInputPosition({ input, positions, position: result.length });
+    if (input) for (const id of acceptedInputIds({ input })) positions.set(id, result.length);
     result.push(event);
   }
   return result;
-}
-
-function recordInputPosition({ input, positions, position }: { input: UserMessageEvent; positions: Map<string, number>; position: number }, _options = {}): void {
-  for (const id of acceptedInputIds({ input })) positions.set(id, position);
 }
 
 /** Projects saved answers and reconciles optimistic bubbles with wire events, occurrence for

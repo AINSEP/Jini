@@ -1,6 +1,6 @@
 import { type AdminContentType } from "./api/collections-api.types.js";
 import { Dialog } from "../../react/kit.js";
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { EditFieldsDialogController } from "./hooks/use-edit-fields-dialog.hooks.js";
 import { ContentTypeFieldsSection } from "./ContentTypeFieldsSection.js";
 
@@ -31,9 +31,6 @@ export function EditFieldsDialog(props: EditFieldsDialogProps) {
     onSaved,
     onCancel,
   });
-  const fieldHandles = buildAgentListHandles({ prefix: "edit-fields-field", ids: fields.map((f) => String(f._rowId)) }
-  );
-
   return (
     <Dialog open title={`${t({ key: "Edit fields —" })} ${contentType.label}`} onClose={() => cancel()} pending={saving}
       className="jini-collections-dialog jini-domain-dialog jini-collections-type-dialog">
@@ -47,7 +44,6 @@ export function EditFieldsDialog(props: EditFieldsDialogProps) {
         <div className="jini-dialog-body">
         <ContentTypeFieldsSection
           fields={fields}
-          fieldHandles={fieldHandles}
           idPrefix="ct-edit-field"
           handlePrefix="edit-fields"
           showRemoveButton={true}
@@ -58,22 +54,17 @@ export function EditFieldsDialog(props: EditFieldsDialogProps) {
           error={error}
           t={t}
         />
-
         </div>
         <div className="jini-dialog-footer jini-editor-actions">
           <button
-            type="button"
-            className="jini-btn-secondary"
-            onClick={cancel}
-            disabled={saving}
+            type="button" className="jini-btn-secondary" onClick={cancel} disabled={saving}
             data-jini-autofocus=""
             {...agentHandle({ handle: "edit-fields-cancel" }, { role: "button", label: "Close this dialog without saving field changes" })}
           >
             {t({ key: "Cancel" })}
           </button>
           <button
-            type="submit"
-            disabled={saving}
+            type="submit" disabled={saving}
             {...agentHandle({ handle: "edit-fields-submit" }, { role: "button", label: "Save this content type's field schema" })}
           >
             {saving ? t({ key: "Saving…" }) : t({ key: "Save fields" })}

@@ -6,17 +6,20 @@
  * shapes without a cast.
  */
 import type { ComponentType, ReactNode } from "react";
+import type { AdminTrashedSite } from "@jini-ai/core/contracts/site/admin-sites";
+export type SitesCardTone = "neutral" | "running" | "busy" | "warning" | "danger";
+export interface SitesListToolbarCopy {
+  views: string; pinnedRecent: string; all: string; hidden: string; sortBy: string; recent: string; oldest: string; name: string;
+}
 import type { Translate } from "@jini-ai/core/text";
 import type { RowMenuItem } from "../../react/components/RowMenu/RowMenu.js";
 
 /** The fields of a listed site the screens and the host policy's subtitle rule read. */
 export interface SitesScreenSite { name: string; displayName: string; createdAt: string }
-/** One recoverable site in Trash. */
-export interface SitesScreenTrashedSite { id: string; name: string; displayName: string }
 /** The fields of the host's listing snapshot the screens read themselves. */
 export interface SitesScreenSnapshot {
   localManagementEnabled?: boolean;
-  trash?: readonly SitesScreenTrashedSite[];
+  trash?: readonly AdminTrashedSite[];
   previewVersions?: Record<string, number>;
 }
 
@@ -29,15 +32,15 @@ export interface SitesLifecycleController {
 }
 
 /** The one visible lifecycle button a card carries, decided by the host's policy. */
-export interface SitesCardLifecycle { action: string; labelKey: string; className: string; disabled: boolean }
+interface SitesCardLifecycle { action: string; labelKey: string; className: string; disabled: boolean }
 /** A card's controls: lifecycle button, Open URL, the host's menu actions, and an optional note. */
 export interface SitesCardControls { lifecycle: SitesCardLifecycle | null; openUrl: string | null; menu: unknown; noteKey?: string | undefined }
 /** The status pill: the host's tone class name (mapped to the card's tone here) and its label. */
-export interface SitesStatusPill { toneClass: string; label: string }
+interface SitesStatusPill { toneClass: string; label: string }
 
 /** Trash card rules the host owns. */
 export interface SiteTrashPolicy {
-  resolveSiteSubtitle(site: SitesScreenTrashedSite): string | null;
+  resolveSiteSubtitle(site: AdminTrashedSite): string | null;
   resolveTrashCardActions(args: { id: string; checked: Record<string, boolean>; busyName: string | null }): { selected: boolean; restoreDisabled: boolean; deleteDisabled: boolean };
 }
 
@@ -79,14 +82,6 @@ export interface SitesListPrefsState<TPrefs> {
   loadError: string | null;
   saveError: string | null;
 }
-
-/** The list toolbar's copy. */
-export interface SitesListToolbarCopy {
-  views: string; pinnedRecent: string; all: string; hidden: string; sortBy: string; recent: string; oldest: string; name: string;
-}
-
-/** Card tones the host's shared card draws. */
-export type SitesCardTone = "neutral" | "running" | "busy" | "warning" | "danger";
 
 /** The host's shared site-card components (frame, pin, status, toolbar). */
 export interface SitesCardKit<TList> {

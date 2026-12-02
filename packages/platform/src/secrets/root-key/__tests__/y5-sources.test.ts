@@ -58,3 +58,24 @@ it('resolves local sources from configured metadata fields without reading an un
   expect(paths.siteKeyEnvOnlySources()).toEqual([{ kind: 'env' }]);
   expect(reads).toEqual([[metadata, 'utf8'], [metadata, 'utf8'], [metadata, 'utf8']]);
 });
+
+it.each([
+  { meta: undefined, id: undefined, fingerprint: undefined },
+  { meta: {}, id: undefined, fingerprint: undefined },
+  { meta: { id: '', fingerprint: '' }, id: undefined, fingerprint: undefined },
+  { meta: { id: 17, fingerprint: 17 }, id: undefined, fingerprint: undefined },
+  { meta: { id: 'site', keyId: '', fingerprint: 'stamp' }, id: 'site', fingerprint: 'stamp' },
+  { meta: { id: 'site', keyId: 17 }, id: 'site', fingerprint: undefined },
+])('resolves missing and malformed metadata fields without inventing a key ID (%j)', ({ meta, id, fingerprint }) => {
+  const paths = createSiteKeySources({ envName: 'KEY', metadataFilename: '.meta.json',
+    fields: { siteId: 'id', siteKeyId: 'keyId', fingerprint: 'fingerprint' },
+    localSegments: ['keys'], sharedSegments: ['legacy.hex'], volumeSegments: ['volume.hex'], legacyVolumeSegments: ['old.hex'],
+    assertHomeIsolation: () => {}, fs: { existsSync: () => false, readFileSync: () => {
+      if (meta === undefined) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      return JSON.stringify(meta);
+    } },
+  });
+  expect(paths.resolveSiteKeyId({ siteDir: '/site' })).toBe(id);
+  expect(paths.resolveSiteKeyFingerprint({ siteDir: '/site' })).toBe(fingerprint);
+  expect(paths.siteKeyFilePathFrom({ sources: [] })).toBeUndefined();
+});

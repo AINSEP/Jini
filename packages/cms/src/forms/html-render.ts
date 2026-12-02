@@ -1,4 +1,5 @@
 import { FORM_SCHEMA_HASH_FIELD } from "./portable-validation.js";
+import { escapeHtml } from "@jini-ai/core/text";
 /** Framework-free HTML renderer, kept separate for extraction into @jini-ai/cms/forms.
  * Local prototype authorized 2026-10-04; that original dispatch kept Jini read-only.
  * The host owns the endpoint and the form's styling hook; author markup and CSS refine it. */
@@ -12,7 +13,7 @@ export { FORM_SUBMISSION_TOO_FAST_MESSAGE } from "./errors.js";
 export interface FormHtmlHooks { field: string; form: string; success: string; error: string; }
 
 export function escapeFormHtml({ value }: { value: string }, _optional = {}): string {
-  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
+  return escapeHtml({ text: value });
 }
 
 /** The class names a rendered field wears. Defaults are the engine's own `jini-*` names; a host with a
@@ -32,13 +33,6 @@ const DEFAULT_FIELD_CLASS = "jini-form-field";
 const DEFAULT_FIELD_HELP_CLASS = "jini-form-field-help";
 const DEFAULT_FIELD_ERROR_CLASS = "jini-form-field-error";
 const DEFAULT_FIELD_CHECKBOX_CLASS = "jini-form-field-checkbox";
-/** Only the field-class options, so a wrapper can forward them without leaking its own keys. */
-const fieldClassOptions = (options: FormFieldClassOptions): FormFieldClassOptions => ({
-  ...(options.fieldClass !== undefined ? { fieldClass: options.fieldClass } : {}),
-  ...(options.fieldHelpClass !== undefined ? { fieldHelpClass: options.fieldHelpClass } : {}),
-  ...(options.errorClass !== undefined ? { errorClass: options.errorClass } : {}),
-  ...(options.fieldCheckboxClass !== undefined ? { fieldCheckboxClass: options.fieldCheckboxClass } : {}),
-});
 const attr = (name: string, value: string | number): string => ` ${name}="${escapeFormHtml({ value: String(value) })}"`;
 
 /** Extra attributes cannot override structural or server-backed constraints. Values are escaped at this sink. */
@@ -174,45 +168,10 @@ export function renderHtmlForm(
   return `<div ${hooks.success} ${slugHook} role="status" hidden>${escapeFormHtml({ value: successMessage })}</div>` +
     `<form ${classAttr}${hooks.form}="${escapedSlug}" ${slugHook} toolname="form_${escapeFormHtml({ value: slug.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 123) })}" tooldescription="${escapedSlug}" method="post"${fields.some((field) => field.type === "file") ? ' enctype="multipart/form-data"' : ""} action="${escapeFormHtml({ value: action })}">` +
     `<div ${hooks.error} ${slugHook} role="alert" hidden></div>` +
-    (html ?? renderHtmlFormBody({ fields, hooks }, { idPrefix: idPrefix ?? `form-${slug}`, ...fieldClassOptions(fieldClasses) })) + renderFormSchemaHash({ schemaHash }) +
+    (html ?? renderHtmlFormBody({ fields, hooks }, { ...fieldClasses, idPrefix: idPrefix ?? `form-${slug}`, submitLabel: "Send" })) + renderFormSchemaHash({ schemaHash }) +
     // Hidden container requires neither a theme class nor inline CSS; bots still see the input.
     `<div hidden aria-hidden="true"><input type="text" name="_hp" tabindex="-1" autocomplete="off"></div></form>`;
 }
-
-/* Migration rationale retained from the host renderer:
-
- * Renders one field descriptor's `class`/extra-attribute string, both attached to the SAME
- * rendered input element the field's own `id`/`name`/`required`/`type` already get. Re-checks
- * `ATTRIBUTE_NAME_PATTERN` here rather than trusting that every stored field passed through
- * `forms.ts`'s `validateFieldDescriptors` (this is the public render path) —
- * defense in depth, since an attribute NAME is not something `escapeHtml` can make safe the way it
- * can a value (`onclick` is structurally dangerous regardless of how its own text is escaped).
- * `className` carries no such risk once escaped, so it is not re-validated, only escaped.
-
- One `<textarea>`/checkbox/text-or-email `<input>` for a contact-form field descriptor — pulled out
- *  of {@link renderField}'s old three-way nested ternary so each shape is a flat, separately
- *  readable branch rather than one expression whose nesting depth drove the field-renderer's cognitive
- *  complexity. `requiredAttr` is computed once and reused across all three shapes, same value the old
- *  nested ternary recomputed per-branch. `describedByAttr` wires the field to its own (initially empty
- *  and hidden) error slot for assistive tech — see {@link renderField}'s own doc for why
- *  that slot exists even though nothing fills it in on the very first render.
- The field's own `maxLength` as a `maxlength` attribute, so the browser stops input at the same
- *  limit `forms.ts`'s `validateSubmissionPayload` enforces (`too_long`) instead of letting a visitor
- *  type past it and lose the submission to a server rejection. Only a positive integer renders —
- *  the value comes from stored JSON, so anything else is dropped rather than interpolated.
- *  @complexity O(1).
- One contact-form field descriptor -> its `<div class="jini-form-field">` markup — extracted from
- *  {@link renderWidgetContactForm}'s old inline `.map()` callback so the field's own render logic is a
- *  named, independently measured function rather than an anonymous closure.
- *
- *  Carries its own `<div class="jini-form-field-error" data-field="ID" hidden></div>` slot, hidden
- *  and empty on every ordinary render — `renderWidgetContactForm` has no request in scope (this is a
- *  pure prop-to-HTML function, no I/O), so it cannot know at render time whether THIS submission
- *  failed validation on THIS field. The slot exists purely as a stable, pre-built anchor
- *  {@link injectFormSubmissionResultIntoHtml} fills in and un-hides after the fact, on the
- *  Post/Redirect/Get reload that follows a failed submission (see that function's own doc for the
- *  full mechanism).
- */
 
 /** Render the collection plan identically for live pages and static exports. External forms carry
  * no built-in submit hooks, timing token or honeypot; native browser POST belongs to that provider.
@@ -228,7 +187,7 @@ export function renderFormCollection(
   if (plan.kind === 'embed') return renderCollectionEmbed({ plan, consentOff: optional.consentOff === true });
   if (!plan.external) return renderHtmlForm({ ...form, action: plan.action }, optional);
   return `<form method="post" action="${escapeFormHtml({ value: plan.action })}" data-form-provider="external"${optional.className ? attr('class', optional.className) : ''}${form.fields.some(field => field.type === 'file') ? ' enctype="multipart/form-data"' : ''}>` +
-    (optional.html ?? renderHtmlFormBody({ fields: form.fields, hooks: form.hooks }, { idPrefix: optional.idPrefix ?? `form-${form.slug}`, ...fieldClassOptions(optional) })) + '</form>';
+    (optional.html ?? renderHtmlFormBody({ fields: form.fields, hooks: form.hooks }, { ...optional, idPrefix: optional.idPrefix ?? `form-${form.slug}`, submitLabel: "Send" })) + '</form>';
 }
 
 /** Escaped reserved metadata for built-in forms; external collection remains provider-owned.

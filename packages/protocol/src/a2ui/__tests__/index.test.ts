@@ -21,8 +21,7 @@ describe('@jini-ai/a2ui public barrel', () => {
     expect(a2ui.parseRendererToAgentMessage({ raw: a2ui.buildValidationFailedMessage({ surfaceId: 's1', path: '/x', message: 'm' }) }).ok).toBe(true);
   });
 
-  it('re-exports the JSON Pointer + tree utilities', () => {
+  it('re-exports the JSON Pointer utilities', () => {
     expect(a2ui.getAtPointer({ doc: { a: 1 }, pointer: '/a' })).toEqual({ found: true, value: 1 });
-    expect(a2ui.flattenRenderTree({ components: new Map([['a', { id: 'a' }]]), rootId: 'a', getChildIds: () => [] })).toEqual([{ id: 'a', depth: 0, status: 'ok' }]);
   });
 });

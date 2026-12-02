@@ -60,16 +60,12 @@ function PublishReportSummary({ summary, t }: { summary: PublishContentConfirmVi
 }
 
 export function PublishContentReport({ view, t }: PublishContentSectionProps, _optional = {}) {
-  // publish-overwrite-live-plan §4/S9. The column exists only while the peer this plan targets can
-  // honour a forced overwrite AND at least one row is offering one — decided in the hook.
-  const { showOverwriteColumn } = view;
-
   if (view.rows.length === 0) return null;
   return (
     <>
       <div className="table-scroll publish-content-report">
         <table className="list-table">
-          {renderPublishReportHead({ view, t, showOverwriteColumn })}
+          {renderPublishReportHead({ view, t })}
           {renderPublishReportRows({ view, t })}
         </table>
       </div>
@@ -126,9 +122,8 @@ function renderPublishReportRows(
 }
 
 function renderPublishReportHead(
-  { view, t, showOverwriteColumn }:
-    Pick<PublishContentSectionProps, "view" | "t"> &
-    Pick<PublishContentSectionProps["view"], "showOverwriteColumn">
+  { view, t }:
+    Pick<PublishContentSectionProps, "view" | "t">
 , _optional = {}) {
   return (
     <thead>
@@ -157,7 +152,7 @@ function renderPublishReportHead(
         <th>{t("Type")}</th>
         <th>{t("Item")}</th>
         <th>{t("What happens")}</th>
-        {showOverwriteColumn && renderPublishOverwriteHeader({ view, t })}
+        {view.showOverwriteColumn && renderPublishOverwriteHeader({ view, t })}
       </tr>
     </thead>
   );

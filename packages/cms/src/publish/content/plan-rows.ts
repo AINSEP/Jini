@@ -1,3 +1,4 @@
+import type { PublishContentOutcomeKindDto, PublishContentOutcomeRowDto } from "@jini-ai/core/contracts/site/cms-publish-content";
 import type { RetireTarget, ReferenceHolder, MediaSourceReplacement } from "./type-registry.js";
 import type { PackedEntity } from "../transfer/index.js";
 
@@ -20,37 +21,27 @@ export interface BaselineRecord {
 /**
  * The import side's input: an already-exported, already-hashed set of entities (Task 4's export
  * route builds this; this module never re-derives it and never calls a handler's `pack()`).
- * `sourceLabel` is display-only, mirroring `publishContentRuns.peerLabel` — never used in any
- * comparison or trust decision.
  */
 export interface PublishContentBundle {
   readonly artifactFormatVersion: number;
   readonly hashVersion: number;
-  readonly sourceLabel?: string;
   readonly entities: readonly PackedEntity[];
 }
 
 /** Every outcome a single entity can resolve to. `refused` is deliberately excluded — see this
  *  file's header for why it is a whole-run state, not a per-entity one. */
-export type PublishContentOutcomeKind = "created" | "unchanged" | "applied" | "conflict" | "blocked" | "forced";
+export type PublishContentOutcomeKind = PublishContentOutcomeKindDto;
 
 
 /** One entity's classification. `writes` describes what a LATER apply pass (Task 8) would do if this
  *  report were accepted as-is — `planImport` itself never writes regardless of this flag's value. */
-export interface PublishContentOutcomeRow {
+export interface PublishContentOutcomeRow extends Pick<PublishContentOutcomeRowDto, "entityType" | "entityId" | "outcome" | "writes" | "reason"> {
   /** Included in the confirmation hash; binds replacement to the reviewed live bytes/version. */
   readonly sourceReplacement?: MediaSourceReplacement;
-  readonly entityType: string;
-  readonly entityId: string;
   /** What a human calls this entity — see {@link entityDisplayLabel}. `null` when the packed state
    *  carries nothing human-readable, which is the ONLY case a caller may fall back to showing an id
    *  for. Never load-bearing: nothing compares, keys or authorizes on this field. */
   readonly entityLabel: string | null;
-  readonly outcome: PublishContentOutcomeKind;
-  readonly writes: boolean;
-  /** Human-readable explanation for `conflict`/`blocked`/`forced` (why it was a conflict before being
-   *  forced); `null` for `created`/`unchanged`, which need no explanation. */
-  readonly reason: string | null;
   /**
    * publish-overwrite-live-plan §4 — true for every `conflict` row (the operator can already force
    * those via {@link PlanImportDeps.forcedEntityKeys}), and for a `blocked` row whose handler resolved

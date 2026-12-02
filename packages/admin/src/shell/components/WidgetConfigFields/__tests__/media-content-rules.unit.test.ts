@@ -10,7 +10,6 @@ import {
   isValidMediaSlug,
   legacyImagesToItems,
   lineCount,
-  MAX_MEDIA_ITEMS,
   mediaKindOf,
   mediaLayoutsFor,
   mediaSlugProblem,
@@ -22,8 +21,8 @@ import {
   switchMediaContentMode,
   toMediaConfig,
   viewedMediaContent,
-  type MediaItem,
 } from "../media-content-rules.js";
+import { MAX_MEDIA_ITEMS, type MediaItem } from "@jini-ai/cms/react/widgets/WidgetConfigFields/media-content-rules";
 import { realEmbedPolicy } from "../../../../media/__tests__/fakes/embed-policy.js";
 
 /** @file Direct coverage for `media-content-rules.ts` — the pure half of `MediaContentEditor`. */

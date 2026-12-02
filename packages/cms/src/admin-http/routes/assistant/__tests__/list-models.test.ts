@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { assistantListModelsRoute } from "../list-models.js";
-import type { ProbeCredentialResolution } from "../execution-shared.js";
+import type { ProbeCredentialResolution } from "../stored-credential-probe.js";
 import { PERMISSION, PRINCIPAL, raw, recordingAuthorize, recordingCredential, refusalOf, WORKSPACE_ID } from "./execution-helpers.js";
 
 const NO_KEY = "host: no key saved";
@@ -58,7 +58,7 @@ describe("assistantListModelsRoute", () => {
   });
 
   it("answers the credential chokepoint's refusal as its flat 400 body and never probes", async () => {
-    const failure = { error: "saved for 'a', cannot be probed against 'b'", code: "STORED_CREDENTIAL_ENDPOINT_MISMATCH" };
+    const failure: Extract<ProbeCredentialResolution, { ok: false }>["failure"] = { error: "saved for 'a', cannot be probed against 'b'", code: "STORED_CREDENTIAL_ENDPOINT_MISMATCH" };
     const { deps: d, sent } = deps(undefined, { ok: false, failure });
     expect(await refusalOf(() => run(input({ typedKey: "" , useStoredCredential: true }), d))).toEqual({ status: 400, body: failure });
     expect(sent).toEqual([]);

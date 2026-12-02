@@ -1,3 +1,5 @@
+import type { MailActivityQuery, MailPermissionIds, MailActivityDeps, MailActivityPosition, MailActivityRecord, MailActivityRepo, MailFeedbackRecord } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailActivityQuery, MailPermissionIds, MailActivityDeps } from "@jini-ai/core/contracts/site/platform-mail";
 /**
  * @file The one mail activity operation behind a host's list/get tools and admin routes: input
  * parsing, the two-tier access rule, masking, opaque ids and cursors over a {@link MailActivityRepo}.
@@ -12,38 +14,12 @@
  * cursor discloses nothing its rows did not.
  */
 import { ToolInputError } from "@jini-ai/core";
-import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import type { MailActivityFilter, MailActivityPosition, MailActivityRecord, MailActivityRepo, MailFeedbackRecord } from "./ports.js";
 import { MAIL_ACTIVITY_OUTCOMES, MAIL_ACTIVITY_USES } from "./vocabulary.js";
 
 export const DEFAULT_MAIL_ACTIVITY_LIMIT = 25;
 export const MAX_MAIL_ACTIVITY_LIMIT = 100;
 
 export type MailActivityAccess = "full" | "masked";
-
-/** The ids the host grants the three roles of the mail operations; the operations never spell one. */
-export interface MailPermissionIds {
-  /** Full recipient details of the send history, and reading the suppression list. */
-  activityRead: string;
-  /** The host's status permission: the masked tier of the history. */
-  status: string;
-  /** Removing an address from the do-not-send list (a holder must also be the owner). */
-  suppressionsManage: string;
-}
-
-export interface MailActivityDeps {
-  workspaceId: string;
-  authorize: AuthorizeFn;
-  permissions: MailPermissionIds;
-  /** Absent in hermetic roots: every read refuses with {@link MailActivityUnavailableError}. */
-  mailActivity?: MailActivityRepo;
-}
-
-export interface MailActivityQuery {
-  limit: number;
-  before?: MailActivityPosition;
-  filter: MailActivityFilter;
-}
 
 export interface MailActivityItem {
   /** Opaque; present only with full access. Pass it back to read one send (see {@link readMailActivityId}). */
@@ -104,8 +80,8 @@ export function maskRecipient({ address }: { address: string }, _options: Record
   return `${address[0]}***${address.slice(at)}`;
 }
 
-function oneOf<T extends string>(required: { value: unknown; allowed: readonly T[]; field: string }, _options: Record<string, never> = {}): T | undefined {
-  if (required.value === undefined || required.value === "") return undefined;
+export function oneOf<T extends string>(required: { value: unknown; allowed: readonly T[]; field: string }, optional: { mode?: "required" | "optional" } = {}): T | undefined {
+  if (optional.mode !== "required" && (required.value === undefined || required.value === "")) return undefined;
   if (typeof required.value === "string" && (required.allowed as readonly string[]).includes(required.value)) return required.value as T;
   throw new ToolInputError({ message: `${required.field} must be one of ${required.allowed.join(", ")}.` });
 }

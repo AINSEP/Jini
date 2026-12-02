@@ -28,6 +28,7 @@
  * host renderer draws it is a separate concern this package has no opinion on.
  */
 import { z } from 'zod/v3';
+import { numericFormulaFunction } from './numeric-formula.js';
 import {
   AccessibilityAttributesSchema,
   ActionSchema,
@@ -50,6 +51,9 @@ export interface FunctionSpec {
   readonly callableFrom: CallableFrom;
   /** Pure implementation, only present for functions this port can actually evaluate. A function present in `functions` but with no `impl` is registered (so `callableFrom` checks against it are meaningful and testable) but cannot be evaluated — `resolve.ts` reports that as a distinct, non-crashing "not implemented" resolution failure rather than pretending it doesn't exist. */
   readonly impl?: (args: Record<string, unknown>) => unknown;
+  /** Opt-in for functions that validate absent inputs themselves. Other functions retain
+   * PATH_NOT_FOUND propagation; the data model's null-as-deletion semantics do not change. */
+  readonly missingBindings?: 'null';
 }
 
 /**
@@ -95,19 +99,6 @@ export interface Catalog {
   readonly catalogId: string;
   readonly components: ReadonlyMap<string, ComponentSpec>;
   readonly functions: ReadonlyMap<string, FunctionSpec>;
-}
-
-export function isComponentAllowed({ catalog, componentType }: { catalog: Catalog; componentType: string }, _optional: Record<string, never> = {}): boolean {
-  return catalog.components.has(componentType);
-}
-
-/** Mirrors the spec's own default: absent registration behaves exactly like an explicit `rendererOnly` entry. */
-export function callableFromOf({ catalog, functionName }: { catalog: Catalog; functionName: string }, _optional: Record<string, never> = {}): CallableFrom {
-  return catalog.functions.get(functionName)?.callableFrom ?? 'rendererOnly';
-}
-
-export function isFunctionRegistered({ catalog, functionName }: { catalog: Catalog; functionName: string }, _optional: Record<string, never> = {}): boolean {
-  return catalog.functions.has(functionName);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -384,6 +375,7 @@ export function createLabCatalog(_required: Record<string, never>, _optional: Re
   ]);
 
   const functions = new Map<string, FunctionSpec>([
+    ['jini.numericFormula', numericFormulaFunction],
     ['and', { returnType: 'boolean', callableFrom: 'rendererOnly', impl: and }],
     ['or', { returnType: 'boolean', callableFrom: 'rendererOnly', impl: or }],
     ['not', { returnType: 'boolean', callableFrom: 'rendererOnly', impl: not }],
@@ -402,4 +394,17 @@ export function createLabCatalog(_required: Record<string, never>, _optional: Re
   ]);
 
   return { catalogId: 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json#lab-subset', components, functions };
+}
+
+/** Mirrors the spec's own default: absent registration behaves exactly like an explicit `rendererOnly` entry. */
+export function callableFromOf({ catalog, functionName }: { catalog: Catalog; functionName: string }, _optional: Record<string, never> = {}): CallableFrom {
+  return catalog.functions.get(functionName)?.callableFrom ?? 'rendererOnly';
+}
+
+export function isComponentAllowed({ catalog, componentType }: { catalog: Catalog; componentType: string }, _optional: Record<string, never> = {}): boolean {
+  return catalog.components.has(componentType);
+}
+
+export function isFunctionRegistered({ catalog, functionName }: { catalog: Catalog; functionName: string }, _optional: Record<string, never> = {}): boolean {
+  return catalog.functions.has(functionName);
 }

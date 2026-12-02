@@ -1,6 +1,6 @@
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { escapeHtml } from "@jini-ai/core/text";
-import { str } from "./value-readers.js";
+import { str } from "../../../../core/value-readers.js";
 import { safeAspectRatio } from "../../../../html/style-values.js";
 
 /** The class names a placeholder box and its label carry. A host input (not hard-coded): the host

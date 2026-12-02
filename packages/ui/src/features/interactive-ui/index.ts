@@ -1,7 +1,8 @@
 export type { InteractiveComponentManifest } from './types.js';
 export { InteractiveUiRegistry, type InteractiveComponentEntry } from './registry.js';
 
-export { nativeDataTableManifest, nativeDataTablePropsSchema, DataTable as NativeDataTable } from './providers/native/index.js';
+export { nativeDataTableManifest, nativeDataTablePropsSchema } from './providers/native/data-table.manifest.js';
+export { DataTable as NativeDataTable } from './providers/native/data-table.js';
 export {
   shadcnDataTableManifest,
   shadcnDataTablePropsSchema,
@@ -33,7 +34,8 @@ export {
 
 import type { ComponentType } from 'react';
 import { InteractiveUiRegistry, type InteractiveComponentEntry } from './registry.js';
-import { nativeDataTableManifest, DataTable as NativeDataTable } from './providers/native/index.js';
+import { nativeDataTableManifest } from './providers/native/data-table.manifest.js';
+import { DataTable as NativeDataTable } from './providers/native/data-table.js';
 import {
   shadcnDataTableManifest,
   DataTable as ShadcnDataTable,
@@ -52,8 +54,12 @@ import {
 } from './providers/shadcn/index.js';
 import { createChartProviderRegistry } from '../charts/registry.js';
 import { createChartInteractiveRegistry } from '../charts/react.js';
-import { chartWireManifests } from '../charts/wire.js';
-import { CHART_SPEC_COMPONENT_ID } from '../charts/catalog-manifests.js';
+
+// Charts retain their wire IDs and validation while an unconfigured host renders the core table.
+// Runtime providers belong to the host's admitted boot snapshot, never to the default registry.
+// `chart.spec` is here too, so a saved multi-series chart still renders (as a table) in a host that
+// has no provider snapshot. It stays out of `ALL_MANIFESTS`: that list is the legacy wire set.
+const chartHosts = createChartInteractiveRegistry({ registry: new InteractiveUiRegistry({ entries: [] }), providers: createChartProviderRegistry({ providers: [] }) });
 
 /**
  * Every provider currently registered, shadcn preferred over the dependency-free native fallback
@@ -70,7 +76,7 @@ import { CHART_SPEC_COMPONENT_ID } from '../charts/catalog-manifests.js';
  * boundary that matters — this cast doesn't weaken that, it only widens a type this file cannot
  * make TypeScript accept structurally.
  */
-const nonChartRegistry = new InteractiveUiRegistry({ entries: [
+export const DEFAULT_INTERACTIVE_UI_REGISTRY = new InteractiveUiRegistry({ entries: [
   { ...shadcnDataTableManifest, Component: ShadcnDataTable as unknown as ComponentType<Record<string, unknown>> },
   { ...nativeDataTableManifest, Component: NativeDataTable as unknown as ComponentType<Record<string, unknown>> },
   { ...shadcnButtonManifest, Component: ActionButton as unknown as ComponentType<Record<string, unknown>> },
@@ -79,14 +85,5 @@ const nonChartRegistry = new InteractiveUiRegistry({ entries: [
   { ...shadcnTextInputManifest, Component: TextInputField as unknown as ComponentType<Record<string, unknown>> },
   { ...shadcnSelectManifest, Component: SelectField as unknown as ComponentType<Record<string, unknown>> },
   { ...shadcnCardManifest, Component: ContentCard as unknown as ComponentType<Record<string, unknown>> },
+  ...chartHosts.list(),
 ] satisfies InteractiveComponentEntry[] });
-
-// Charts retain their wire IDs and validation while an unconfigured host renders the core table.
-// Runtime providers belong to the host's admitted boot snapshot, never to the default registry.
-// `chart.spec` is here too, so a saved multi-series chart still renders (as a table) in a host that
-// has no provider snapshot. It stays out of `ALL_MANIFESTS`: that list is the legacy wire set.
-const chartHosts = createChartInteractiveRegistry({ registry: nonChartRegistry, providers: createChartProviderRegistry({ providers: [] }) });
-export const DEFAULT_INTERACTIVE_UI_REGISTRY = new InteractiveUiRegistry({ entries: [
-  ...nonChartRegistry.list(),
-  ...[...chartWireManifests.map(({ id }) => id), CHART_SPEC_COMPONENT_ID].map((id) => chartHosts.resolveById({ id })!),
-] });

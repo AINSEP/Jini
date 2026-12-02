@@ -2,8 +2,8 @@ import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import type { OutboxPort } from '@jini-ai/core/contracts/events';
 import type { Clock, IdGenerator } from '@jini-ai/core/primitives';
 
-import { createWorkspace, WorkspaceConflictError, WorkspaceValidationError } from '../../../workspace/index.js';
-import { authorizeWorkspaceManage, workspaceRefusal, WORKSPACES_PATH, type WorkspaceAdminRouteDeps, type WorkspaceRoutePrincipal } from './deps.js';
+import { createWorkspace } from '../../../workspace/index.js';
+import { authorizeWorkspaceManage, workspaceCreateFailure, WORKSPACES_PATH, type WorkspaceAdminRouteDeps, type WorkspaceRoutePrincipal } from './deps.js';
 
 /** The create route's own deps: the shared workspace deps plus what the create slice and its
  *  event delivery need. `flushOutbox` is the host's outbox runtime — it delivers whatever the
@@ -22,14 +22,6 @@ export interface WorkspaceCreateRouteDeps extends WorkspaceAdminRouteDeps {
 export function parseWorkspaceCreateBody({ rawBody }: { rawBody: unknown }, _optional: Record<string, never> = {}): { name: string; slug: string } {
   const body = (rawBody ?? {}) as Record<string, unknown>;
   return { name: String(body.name ?? ''), slug: String(body.slug ?? '') };
-}
-
-/** This route's typed domain errors as their wire refusal; anything else is returned unchanged for
- *  the host's opaque failure mapping. @complexity O(1). */
-export function workspaceCreateFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof WorkspaceValidationError) return workspaceRefusal({ status: 400, error: error.message, code: 'VALIDATION_ERROR' });
-  if (error instanceof WorkspaceConflictError) return workspaceRefusal({ status: 409, error: error.message, code: 'RESOURCE_CONFLICT', details: { field: 'slug' } });
-  return error;
 }
 
 /**
@@ -60,3 +52,5 @@ export const workspaceCreateRoute = defineJsonRoute<unknown, { id: string }, Wor
   },
   { successStatus: 201 },
 );
+
+export { workspaceCreateFailure } from "./deps.js";

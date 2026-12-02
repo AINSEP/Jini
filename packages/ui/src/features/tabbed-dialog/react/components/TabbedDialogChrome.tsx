@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Icon } from '../../../../react/components/Icon.js';
 import type { ResolvedTabbedDialogLabels } from './tabbedDialogView.js';
 
-export interface TabbedDialogChromeProps {
+interface TabbedDialogChromeProps {
   /** Host-owned extra chrome, rendered as-is ahead of the built-in buttons. */
   chromeExtra?: ReactNode;
   fullscreenEnabled: boolean;

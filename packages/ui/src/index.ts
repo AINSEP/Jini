@@ -55,10 +55,10 @@ export * from './features/version-manager/index.js';
 export * from './features/html-viewer/index.js';
 export * from './features/tabbed-dialog/index.js';
 export * from './features/settings/dialog/index.js';
-export * from './features/appearance/index.js';
+export type { ColorSchemePreference as SettingsThemeChoice } from './core/theme/types.js';
 export * from './features/notifications/index.js';
-export * from './features/language/index.js';
-export * from './features/instructions/index.js';
+export { LanguageTab, type LanguageTabProps } from './features/language/react/components/LanguageTab.js';
+export { InstructionsTab, type InstructionsTabProps } from './features/instructions/react/components/InstructionsTab.js';
 export * from './features/privacy/index.js';
 export * from './features/integrations/index.js';
 export * from './features/execution/index.js';
@@ -79,10 +79,8 @@ export * from './features/tab-launcher-menu/index.js';
 export * from './features/revision-review/index.js';
 export * from './features/file-dropzone/index.js';
 export * from './features/folder-path-drop/index.js';
-export * from './utils/index.js';
+export { randomUUID } from './utils/uuid.js';
 export * from './utils/timezone.js';
-export * from './utils/zip.js';
-export * from './utils/sse.js';
 export * from './utils/copy-to-clipboard.js';
 export * from './utils/appearance.js';
 export * from './utils/dom-subscriptions.js';
@@ -92,13 +90,6 @@ export * from './utils/markdown-scroll-sync.js';
 export * from './utils/polygon-selection.js';
 export * from './utils/scroll-tabs-with-wheel.js';
 export * from './utils/color-math.js';
-export * from './utils/design-md.js';
-// Promoted to the public barrel 2026-08-03: previously package-internal only, reached by
-// `useFileDropTarget.js` (also exported below) and by three in-package features via relative
-// import. `@jini-ai/chat`'s `./react` subpath needs `FILE_SYSTEM_READ_ERROR_MESSAGE` for a test
-// assertion now that it's an external package rather than living inside `ui`.
-export * from './utils/file-system-errors.js';
-
 export { useAgentHandle, type AgentControlProps } from './react/hooks/useAgentHandle.js';
 export * from './react/hooks/useInView.js';
 export * from './react/hooks/useCoalescedCallback.js';
@@ -118,7 +109,6 @@ export * from './browser/index.js';
 // not reach this published package's public surface.
 export { Icon, type IconName } from './react/components/Icon.js';
 export { IconFrame, type IconFrameProps } from './react/components/IconFrame.js';
-export { ICON_PATH_DATA } from './react/components/icon-path-data.js';
 export * from './react/components/RemixIcon.js';
 export { SecretInput, SecretTextarea, type SecretInputProps, type SecretTextareaProps } from './react/components/SecretInput.js';
 export * from './react/components/AgentIcon.js';
@@ -126,7 +116,7 @@ export * from './react/components/Toast.js';
 export * from './react/components/Loading.js';
 export * from './react/components/TooltipLayer.js';
 export * from './react/components/CustomSelect.js';
-export type { CustomSelectProps, UseCustomSelectParams, UseCustomSelectResult } from './react/components/CustomSelect.types.js';
+export type { CustomSelectProps, UseCustomSelectParams, UseCustomSelectResult } from './react/components/CustomSelect.js';
 export * from './react/components/KitErrorBoundary.js';
 export * from './react/components/LanguageMenu.js';
 export * from './react/components/WorkingDirPicker.js';
@@ -156,3 +146,59 @@ export * from './react/components/ComponentKitPreview.js';
 
 // Share the existing kit overlay context with consumers of these React primitives.
 export { useOverlayContainer, UiKitProvider, type UiKit } from './react/kit.js';
+
+export * from './features/appearance/index.js';
+
+export * from './utils/zip.js';
+
+export * from './utils/sse.js';
+
+export * from './utils/design-md.js';
+
+export { ICON_PATH_DATA } from './react/components/icon-path-data.js';
+
+// Promoted to the public barrel 2026-08-03: previously package-internal only, reached by
+// `useFileDropTarget.js` (also exported below) and by three in-package features via relative
+// import. `@jini-ai/chat`'s `./react` subpath needs `FILE_SYSTEM_READ_ERROR_MESSAGE` for a test
+// assertion now that it's an external package rather than living inside `ui`.
+export * from './utils/file-system-errors.js';
+
+// `filesFromDataTransfer`/`filesFromFileSystemEntry`/`filesFromClipboardData`/
+// `normalizePastedFile`/`extensionForMimeType`/`shouldIgnoreClipboardFilePaste`
+// live in `./file-transfer.js` but are deliberately NOT re-exported here —
+// `features/asset-tree-browser/index.js` already re-exports them (its own
+// pre-existing public surface, unchanged by the 2026-07-18 promotion into
+// this file) and is itself part of this package's top-level barrel; adding a
+// second `export *` source for the same names would make them ambiguous
+// (TypeScript/Rollup silently drop a name duplicated across `export *`
+// sources) at `packages/ui/src/index.ts`.
+
+export { isImeComposing } from './utils/ime-composing.js';
+
+export {
+  SUCCESS_SOUNDS,
+  FAILURE_SOUNDS,
+  DEFAULT_SUCCESS_SOUND_ID,
+  DEFAULT_FAILURE_SOUND_ID,
+  playSound,
+  previewSuccess,
+  previewFailure,
+  notificationPermission,
+  requestNotificationPermission,
+  showCompletionNotification,
+} from './utils/notifications.js';
+export type {
+  SoundId,
+  SoundOption,
+  CompletionNotificationOpts,
+  CompletionNotificationResult,
+} from './utils/notifications.js';
+
+export { isMacPlatform } from './utils/platform.js';
+
+export { smoothScrollToTop } from './utils/smooth-scroll-to-top.js';
+
+export {
+  DEFAULT_VISUAL_STABILITY_STORAGE_KEY,
+  isVisualStabilityMode,
+} from './utils/visual-stability.js';

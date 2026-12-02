@@ -6,11 +6,7 @@ import { isPageEmbedType } from "../../../../widgets/page-embed-types.js";
 import { readMediaAssetMetadata, readMediaTransformVersions } from "./widgets/post-content.js";
 import { projectPostBody } from "../../../../media/cover-image.js";
 import type { JsonValue } from "@jini-ai/core/primitives";
-
-/** REQ-28-shaped default for an embed reference this render never resolved (never attempted, beyond
- * `MAX_HTML_EMBEDS_PER_PAGE`, or a genuine resolution failure) — see `html-embeds.ts`'s
- * `substituteHtmlEmbeds` doc for why no caller needs to distinguish those cases. */
-const HTML_EMBED_PLACEHOLDER_IR: WidgetRenderIR = { componentId: "widget-placeholder", props: {} };
+import { WIDGET_PLACEHOLDER_IR } from "./widgets/placeholder.js";
 
 /**
  * Substitutes every embed marker THIS STAGE OWNS in an `"html"`-format Page's `bodyHtml` with its
@@ -95,10 +91,9 @@ function resolvePageBodyEmbed(
   if (ref.type === "plugin") return pluginExportRender({ ir: resolvedIr });
   // Deleted/missing widget ids must not leave raw markers or placeholder markup on the public site.
   if (ref.type === "widget" && resolvedIr === undefined) return "";
-  const formIr = withHtmlFormMode(resolvedIr ?? HTML_EMBED_PLACEHOLDER_IR, ref);
-  const authorIr = withCurrentPostByline(formIr, { ref, postAuthor, byline });
-  const presented = withPresentedPostBody(authorIr, { ref, post: postPresentation });
-  return renderWidgetIr({ ir: withOccurrenceMediaAttributes({ ir: withOccurrenceHeader(presented, ref), ref, occurrence }) });
+  const formIr = withHtmlFormMode(resolvedIr ?? WIDGET_PLACEHOLDER_IR, ref);
+  const presented = withPostPresentation({ ir: formIr, ref, postAuthor, byline, post: postPresentation });
+  return renderWidgetIr({ ir: withOccurrenceMediaAttributes({ ir: presented, ref, occurrence }) });
 }
 
 /** Keep canonical stamps with validated plugin HTML; missing IR retains the authored fallback. */
@@ -130,25 +125,33 @@ function withHtmlFormMode(ir: WidgetRenderIR, ref: PageHtmlEmbedRef): WidgetRend
     ? { ...ir, props: { ...ir.props, mode: "html" } } : ir;
 }
 
-/** Puts `byline` on the post-content header of the CURRENT post's `"content"` marker only. */
-function withCurrentPostByline(
-  ir: WidgetRenderIR,
-  { ref, postAuthor, byline }: { ref: PageHtmlEmbedRef; postAuthor: NonNullable<PageBodyRenderOptions>["postAuthor"]; byline: string },
+/** Prepare one post occurrence with one props copy, in the original byline/body/header order.
+ * Only the current entity's content marker gets a byline; legacy post markers keep their header.
+ * The content marker's header flag wins over the resolver's shared IR on every occurrence: a
+ * resolver map keyed by entity cannot represent two markers with different header choices.
+ * Props stay JSON and the resolved IR is never mutated, so repeated occurrences stay independent. */
+function withPostPresentation(
+  { ir, ref, postAuthor, byline, post }: {
+    ir: WidgetRenderIR; ref: PageHtmlEmbedRef;
+    postAuthor: NonNullable<PageBodyRenderOptions>["postAuthor"]; byline: string; post: PostRecord | undefined;
+  }, _optional = {},
 ): WidgetRenderIR {
-  // Attach only to the current entity, never to another post explicitly embedded in its template.
-  if (ref.type !== "content" || ir.componentId !== "post-content" || !postAuthor || !refNamesEntity(ref, postAuthor)) return ir;
-  return { ...ir, props: { ...ir.props, postAuthorByline: byline } };
+  if (ir.componentId !== "post-content") return ir;
+  const author = ref.type === "content" && postAuthor && refNamesEntity(ref, postAuthor) ? { postAuthorByline: byline } : {};
+  const body = presentedPostBodyProps({ props: ir.props, ref, post });
+  if (ref.type !== "content") return body ? { ...ir, props: { ...ir.props, ...body } } : ir;
+  return { ...ir, props: { ...ir.props, ...author, ...body, header: ref.header } };
 }
 
-/** Projects the presented post's body (cover-image handling) into a `"content"`/`"post"` marker that
- *  names that same post; every other marker is returned unchanged. @complexity O(body size). */
-function withPresentedPostBody(ir: WidgetRenderIR, { ref, post }: { ref: PageHtmlEmbedRef; post: PostRecord | undefined }): WidgetRenderIR {
-  if (!post || !isPostEntityRef(ref) || ir.componentId !== "post-content" || !refNamesEntity(ref, post)) return ir;
-  const metadata = readMediaAssetMetadata({ value: ir.props.mediaAssetMetadata });
-  return { ...ir, props: { ...ir.props, bodyJson: projectPostBody({ post: { ...post, bodyJson: ir.props.bodyJson },
+/** Project covers only for content/post markers naming the presented post. Keep the JSON boundary
+ * and its validation separate from the widget's own decoding. @complexity O(body size). */
+function presentedPostBodyProps({ props, ref, post }: { props: WidgetRenderIR["props"]; ref: PageHtmlEmbedRef; post: PostRecord | undefined }, _optional = {}): { bodyJson: JsonValue } | undefined {
+  if (!post || !isPostEntityRef(ref) || !refNamesEntity(ref, post)) return undefined;
+  const metadata = readMediaAssetMetadata({ value: props.mediaAssetMetadata });
+  return { bodyJson: projectPostBody({ post: { ...post, bodyJson: props.bodyJson },
     mediaLookup: ({ ref: mediaRef }) => metadata.get(mediaRef) ?? null,
-    hasPublicTransform: readMediaTransformVersions({ value: ir.props.mediaTransformVersions }).has("public"),
-  }) as JsonValue } };
+    hasPublicTransform: readMediaTransformVersions({ value: props.mediaTransformVersions }).has("public"),
+  }) as JsonValue };
 }
 
 /**
@@ -163,7 +166,7 @@ function withPresentedPostBody(ir: WidgetRenderIR, { ref, post }: { ref: PageHtm
  * Returns a NEW IR object rather than mutating `ir.props` in place — the SAME `WidgetRenderIR` for one
  * asset id can be read for MULTIPLE marker occurrences on one page (`resolved`'s map is keyed by
  * asset id, not by occurrence), so mutating the shared object would let one occurrence's attributes
- * leak onto another's — the identical race {@link withOccurrenceHeader}'s own doc describes for
+ * leak onto another's — the identical race {@link withPostPresentation}'s own doc describes for
  * `"content"` markers' `header` option, fixed here the same way, one call earlier in the pipeline.
  *
  * `markerAttributes`/`controls` are plain-object/primitive `JsonValue`s, not the live
@@ -182,28 +185,4 @@ function withOccurrenceMediaAttributes({ ir, ref, occurrence }: { ir: WidgetRend
       controls: occurrence.controls,
     },
   };
-}
-
-/**
- * Bug fix (2026-09-05, adversarial verification of an externally-reported, never-run finding): a
- * `"content"` marker's `header` option is authored PER OCCURRENCE (`html-embeds.ts`'s own doc on
- * {@link PageHtmlEmbedRef.header}), but `resolver-service.ts`'s `resolveContentTypeEmbeds` stores
- * only ONE `"post-content"` IR per `ref.id` in a `Map` — when the SAME id is embedded twice on one
- * page with different `header` values, both `Map.set` calls race (`Promise.all`) and whichever ref
- * wins decides `props.header` for BOTH occurrences at substitution time, silently dropping the
- * loser's own opt-in/opt-out.
- *
- * Fixed here rather than in `resolver-service.ts` because substitution time is the one place that
- * genuinely knows which specific marker occurrence is being rendered: `substituteHtmlEmbeds` already
- * rebuilds a full, correct, per-occurrence {@link PageHtmlEmbedRef} (header included) for every
- * marker via its own `toEmbedRef`, so `ref.header` here is always right for THIS occurrence — this
- * override simply stops discarding it in favor of the resolve-time Map's collapsed, racy value.
- * Scoped to `ref.type === "content"` producing a `"post-content"` IR — `PageHtmlEmbedRef.header`'s
- * own doc is explicit that `header` is "Not read by widget/media/the legacy post type", and this fix
- * must not widen that contract: the legacy `"post"` type's `"post-content"` IR keeps always showing
- * the header exactly as before, even if a `"post"` marker happens to carry a `header` key.
- */
-function withOccurrenceHeader(ir: WidgetRenderIR, ref: PageHtmlEmbedRef): WidgetRenderIR {
-  if (ref.type !== "content" || ir.componentId !== "post-content") return ir;
-  return { ...ir, props: { ...ir.props, header: ref.header } };
 }

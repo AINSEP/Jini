@@ -199,7 +199,7 @@ function buildSiteRenderContext<TMenu = readonly StaticMenuItem[]>(required: Ren
  * Pulled out of {@link renderSite} as a top-level function rather than a closure over `ctx`/`route`
  * (an inline closure would still be measured separately by this repo's complexity gate and so
  * wasn't the source of `renderSite`'s own violation, but keeping every extracted tier-body helper at
- * the same top-level shape — see {@link renderTemplatedTierBody} etc. — keeps this file's own
+ * the same top-level shape — see {@link renderLogicTierBody} etc. — keeps this file's own
  * "extract to top-level functions, not closures" convention consistent). Deterministic and
  * side-effect-free, so calling it eagerly from each tier-render helper below (rather than only when
  * actually needed, the way the original closure was invoked lazily) produces identical output.
@@ -263,35 +263,22 @@ async function renderStaticTierHomePage<TMenu = readonly StaticMenuItem[]>(
 // this file only forwards to the sandbox.
 // ---------------------------------------------------------------------------
 
-/** Templated (LiquidJS) tier body — resolves the route to a `.liquid` template, renders it inside its
- *  own `worker_threads` sandbox, and degrades to {@link fallbackSiteBody} on ANY failure: a syntax
- *  error, a disallowed tag/filter the worker's defensive re-lint caught, or a sandbox timeout/OOM.
- *  Never a 500 (SPEC-004 REQ-10 spirit). */
-async function renderTemplatedTierBody<TMenu = readonly StaticMenuItem[]>(
-  { theme, route, liquidTemplateIdOverride, ctx, required }: { theme: NonNullable<RenderSiteRequired<TMenu>['theme']>; route: SiteRenderContext["route"]; liquidTemplateIdOverride: string | undefined; ctx: SiteRenderContext; required: RenderSiteRequired<TMenu> }, _optional = {}
+/** Liquid and Handlebars resolve their own source, then share worker loading and recovery.
+ * Source lookup stays outside the try; loaders still run for missing sources, and a failing
+ * fallback inside the try is retried by the catch with the escaped render-error comment. */
+async function renderLogicTierBody<TMenu = readonly StaticMenuItem[]>(
+  { theme, route, ctx, required, engine }: { theme: NonNullable<RenderSiteRequired<TMenu>['theme']>; route: SiteRenderContext["route"]; ctx: SiteRenderContext; required: RenderSiteRequired<TMenu>; engine: "liquid" | "handlebars" }, _optional = {}
 ): Promise<string> {
-  const liquidId = liquidTemplateIdOverride ?? required.resolveLiquidTemplateId({ route, liquidTemplates: theme.liquidTemplates });
-  const source = liquidId ? theme.liquidTemplates[liquidId] : undefined;
+  const id = engine === "liquid"
+    ? required.liquidTemplateIdOverride ?? required.resolveLiquidTemplateId({ route, liquidTemplates: theme.liquidTemplates })
+    : required.resolveHandlebarsTemplateId({ route, handlebarsTemplates: theme.handlebarsTemplates });
+  const source = id ? (engine === "liquid" ? theme.liquidTemplates : theme.handlebarsTemplates)[id] : undefined;
   try {
-    // Workers use this module's block/data seams, never the parent-side worker launcher.
-    const { renderLiquidInSandbox } = await required.loadLiquidSandbox();
-    return source
-      ? await renderLiquidInSandbox({ source, ctx })
-      : fallbackSiteBody(ctx, route, required);
-  } catch (err) {
-    return `<!-- theme render error: ${escapeHtml({ text: (err as Error).message })} -->${fallbackSiteBody(ctx, route, required)}`;
-  }
-}
-
-/** Handlebars tier body — same contract as {@link renderTemplatedTierBody}, engine swapped: resolve
- *  the route to a `.hbs` template, render it inside its own `worker_threads` sandbox, and degrade to
- *  {@link fallbackSiteBody} on ANY failure. Never a 500. */
-async function renderHandlebarsTierBody<TMenu = readonly StaticMenuItem[]>({ theme, route, ctx, required }: { theme: NonNullable<RenderSiteRequired<TMenu>['theme']>; route: SiteRenderContext["route"]; ctx: SiteRenderContext; required: RenderSiteRequired<TMenu> }, _optional = {}): Promise<string> {
-  const hbsId = required.resolveHandlebarsTemplateId({ route, handlebarsTemplates: theme.handlebarsTemplates });
-  const source = hbsId ? theme.handlebarsTemplates[hbsId] : undefined;
-  try {
-    const { renderHandlebarsInSandbox } = await required.loadHandlebarsSandbox();
-    return source ? await renderHandlebarsInSandbox({ source, ctx }) : fallbackSiteBody(ctx, route, required);
+    // Select the function without binding a receiver, matching both original worker calls.
+    const render = engine === "liquid"
+      ? (await required.loadLiquidSandbox()).renderLiquidInSandbox
+      : (await required.loadHandlebarsSandbox()).renderHandlebarsInSandbox;
+    return source ? await render({ source, ctx }) : fallbackSiteBody(ctx, route, required);
   } catch (err) {
     return `<!-- theme render error: ${escapeHtml({ text: (err as Error).message })} -->${fallbackSiteBody(ctx, route, required)}`;
   }
@@ -325,28 +312,24 @@ export async function renderSite<TMenu = readonly StaticMenuItem[]>(required: Re
   const { theme, route } = required;
   const ctx = buildSiteRenderContext(required);
 
-  // No theme: straight to the fallback body, which is exactly the path a theme missing this route's
-  // template already takes — so this is not a new render path, it is an existing one reached one
-  // step earlier. Every tier branch below would otherwise dereference `theme`.
-  if (theme === null) {
-    const title = resolvePageTitle({ route, post: required.post, siteTitle: required.siteTitle });
-    const body = fallbackSiteBody(ctx, route, required);
-    return finishManagedDocument({ required, title, body });
-  }
-
-  const staticHomePage = await renderStaticTierHomePage({ theme, route, staticMenus: required.staticMenus, extraHead: required.extraHead, siteAssistantEnabled: required.siteAssistantEnabled ?? false, renderAssets: required.renderAssets, required });
-  if (staticHomePage !== undefined) return staticHomePage;
-
   let body: string;
-  if (theme.manifest.tier === "templated") {
-    body = await renderTemplatedTierBody({ theme, route, liquidTemplateIdOverride: required.liquidTemplateIdOverride, ctx, required });
-  } else if (theme.manifest.tier === "handlebars") {
-    body = await renderHandlebarsTierBody({ theme, route, ctx, required });
+  let title: string;
+  if (theme === null) {
+    // Keep title selection before fallback rendering on the no-theme path.
+    title = resolvePageTitle({ route, post: required.post, siteTitle: required.siteTitle });
+    body = fallbackSiteBody(ctx, route, required);
   } else {
-    body = renderDeclarativeTierBody({ theme, route, ctx, required });
+    const staticHomePage = await renderStaticTierHomePage({ theme, route, staticMenus: required.staticMenus, extraHead: required.extraHead, siteAssistantEnabled: required.siteAssistantEnabled ?? false, renderAssets: required.renderAssets, required });
+    if (staticHomePage !== undefined) return staticHomePage;
+    if (theme.manifest.tier === "templated") {
+      body = await renderLogicTierBody({ theme, route, ctx, required, engine: "liquid" });
+    } else if (theme.manifest.tier === "handlebars") {
+      body = await renderLogicTierBody({ theme, route, ctx, required, engine: "handlebars" });
+    } else {
+      body = renderDeclarativeTierBody({ theme, route, ctx, required });
+    }
+    title = resolvePageTitle({ route, post: required.post, siteTitle: required.siteTitle });
   }
-
-  const title = resolvePageTitle({ route, post: required.post, siteTitle: required.siteTitle });
   return finishManagedDocument({ required, title, body });
 }
 

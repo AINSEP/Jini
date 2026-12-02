@@ -53,23 +53,23 @@ export function execFileBuffered(
 }
 
 /** @internal Single-quote a POSIX shell argument, escaping embedded single quotes. */
-function quotePosixShellArg(value: string | null | undefined): string {
+function quotePosixShellArg({ value }: { value: string | null | undefined }, _optional: Record<string, never> = {}): string {
   const text = String(value ?? "");
   const escapedQuote = "'\\''";
   return `'${text.replace(/'/g, escapedQuote)}'`;
 }
 
 /** @internal Join a command and its arguments into one quoted POSIX shell command line. */
-function buildShellCommandLine(command: string, args: readonly string[]): string {
-  return [command, ...args].map(quotePosixShellArg).join(" ");
+function buildShellCommandLine({ command, args }: { command: string; args: readonly string[] }, _optional: Record<string, never> = {}): string {
+  return [command, ...args].map(value => quotePosixShellArg({ value })).join(" ");
 }
 
 /** @internal Wrap a shell command line so a non-login shell still sees the current `PATH`. */
-function buildLoginShellCommand(innerCommand: string): string {
+function buildLoginShellCommand({ innerCommand }: { innerCommand: string }, _optional: Record<string, never> = {}): string {
   // Use a non-login shell and re-export PATH so test fakes and wrapped
   // command shims remain visible; login shells often reset PATH from
   // profile scripts.
-  return `export PATH=${quotePosixShellArg(process.env.PATH)}; ${innerCommand}`;
+  return `export PATH=${quotePosixShellArg({ value: process.env.PATH })}; ${innerCommand}`;
 }
 
 /**
@@ -94,7 +94,7 @@ export function execCommandViaLoginShell(
   // bash), it is never absent on a POSIX host, so it is the only safe
   // default for a product-neutral engine that can't assume its host's shell.
   const shell = process.env.SHELL?.trim() || "/bin/sh";
-  return execFileBuffered(shell, ["-c", buildLoginShellCommand(buildShellCommandLine(command, args))], {
+  return execFileBuffered(shell, ["-c", buildLoginShellCommand({ innerCommand: buildShellCommandLine({ command, args }) })], {
     env: process.env,
     ...opts,
   });

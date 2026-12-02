@@ -1,3 +1,5 @@
+import type { NavItemAttrs } from "./types.js";
+
 /**
  * @file Menu link `rel` policy (owner decision 2026-11-02). A menu item's `rel` keeps only standard
  * link-type tokens; anything else is dropped (not rejected, so an old or agent-written menu still
@@ -43,11 +45,11 @@ export function normalizeMenuRel(
  *
  * @complexity O(n) in the length of `attrs.rel`.
  */
-export function normalizeMenuItemAttrs<T extends { rel?: string | undefined; openInNewTab?: boolean | undefined }>(
-  { attrs }: { attrs: T | undefined },
-): T | undefined {
+export function normalizeMenuItemAttrs(
+  { attrs }: { attrs: NavItemAttrs | undefined },
+): NavItemAttrs | undefined {
   if (!attrs || typeof attrs !== "object") return attrs;
   const { rel: authored, ...rest } = attrs;
   const rel = normalizeMenuRel({ rel: authored }, { openInNewTab: attrs.openInNewTab });
-  return (rel === undefined ? rest : { ...rest, rel }) as T;
+  return rel === undefined ? rest : { ...rest, rel };
 }

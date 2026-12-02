@@ -5,12 +5,9 @@ import {
   buildAgentListHandles,
 } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
-import {
-  FAILURE_SOUNDS,
-  SUCCESS_SOUNDS,
-  playSound,
-} from '../../../../utils/notifications.js';
+import { FAILURE_SOUNDS, SUCCESS_SOUNDS } from '../../notifications-catalog.js';
 import { testStatusLabel } from '../../rules.js';
+import { playSound } from '../../../../utils/notifications.js';
 import { useNotificationsTab } from './NotificationsTab.hooks.js';
 import type { NotificationsPreferences } from '../../types.js';
 import type { SoundOption } from '../../notifications-catalog.js';
@@ -69,122 +66,72 @@ export type NotificationsTabHooks = typeof defaultNotificationsTabHooks;
  * 'sent'/'failed' rather than carrying unreachable members (see its own doc
  * comment in this feature's `rules.ts`).
  */
-export function NotificationsTab({
-  preferences,
-  onChange,
-  testNotificationTitle,
-  testNotificationBody,
-  labels,
-  agentHandle,
-  hooks = defaultNotificationsTabHooks,
-}: NotificationsTabProps) {
+export function NotificationsTab({ preferences, onChange, testNotificationTitle, testNotificationBody, labels, agentHandle, hooks = defaultNotificationsTabHooks }: NotificationsTabProps) {
   const t = hooks.useT();
-  const { permission, testStatus, completionSoundTitle, completionSoundHint, successSoundLabel, failureSoundLabel, desktopTitle, desktopHint, desktopUnsupported, desktopBlocked, sendTestLabel, testSentLabel, testFailedLabel, activeLabel, offLabel, toggleSound, toggleDesktop, sendTestNotification } = hooks.useNotificationsTab({ preferences, onChange, testNotificationTitle, testNotificationBody, labels, t });
-
+  const state = hooks.useNotificationsTab({ preferences, onChange, testNotificationTitle, testNotificationBody, labels, t });
   return (
     <section className="jini-settings-section jini-settings-notifications">
-      <div className="jini-settings-subsection">
-        <div className="jini-settings-notify-card">
-          <div className="jini-settings-notify-card-header">
-            <h4>{completionSoundTitle}</h4>
-            <NotificationToggle
-              title={completionSoundTitle}
-              enabled={preferences.soundEnabled}
-              onToggle={toggleSound}
-              activeLabel={activeLabel}
-              offLabel={offLabel}
-              agentHandle={agentHandle}
-              action="sound-toggle"
-            />
-          </div>
-          <p className="jini-hint">{completionSoundHint}</p>
-        </div>
-
-        {preferences.soundEnabled ? (
-          <NotificationSoundPickers
-            preferences={preferences}
-            onChange={onChange}
-            successSoundLabel={successSoundLabel}
-            failureSoundLabel={failureSoundLabel}
-            agentHandle={agentHandle}
-          />
-        ) : null}
-      </div>
-
-      <div className="jini-settings-subsection">
-        <div className="jini-settings-notify-card">
-          <div className="jini-settings-notify-card-header">
-            <h4>{desktopTitle}</h4>
-            <NotificationToggle
-              title={desktopTitle}
-              enabled={preferences.desktopEnabled}
-              onToggle={toggleDesktop}
-              activeLabel={activeLabel}
-              offLabel={offLabel}
-              agentHandle={agentHandle}
-              action="desktop-toggle"
-              disabled={permission === 'unsupported'}
-            />
-          </div>
-          <p className="jini-hint">{desktopHint}</p>
-        </div>
-        {permission === 'unsupported' ? <p className="jini-hint">{desktopUnsupported}</p> : null}
-        {permission === 'denied' ? <p className="jini-hint">{desktopBlocked}</p> : null}
-        {preferences.desktopEnabled && permission === 'granted' ? (
-          <>
-            <button
-              type="button"
-              className="jini-button jini-button-ghost"
-              onClick={() => {
-                void sendTestNotification();
-              }}
-              {...agentHandleProps({}, { base: agentHandle, ...({ action: 'send-test', role: 'button', label: sendTestLabel }) })}
-            >
-              {sendTestLabel}
-            </button>
-            {testStatus ? (
-              <p className="jini-hint" role="status">
-                {testStatusLabel({ result: testStatus, labels: { testSentLabel, testFailedLabel } })}
-              </p>
-            ) : null}
-          </>
-        ) : null}
-      </div>
+      <NotificationSoundSection preferences={preferences} onChange={onChange} agentHandle={agentHandle} state={state} />
+      <NotificationDesktopSection preferences={preferences} agentHandle={agentHandle} state={state} />
     </section>
   );
 }
 
-/** The success and failure sound pickers, shown while completion sounds are on. */
-function NotificationSoundPickers({ preferences, onChange, successSoundLabel, failureSoundLabel, agentHandle }: {
+type NotificationSectionProps = {
   preferences: NotificationsPreferences;
-  onChange: NotificationsTabProps['onChange'];
-  successSoundLabel: string;
-  failureSoundLabel: string;
   agentHandle: string | undefined;
-}) {
+  state: ReturnType<typeof useNotificationsTab>;
+};
+
+function NotificationSoundSection({ preferences, onChange, agentHandle, state }: NotificationSectionProps & Pick<NotificationsTabProps, 'onChange'>) {
+  const { completionSoundTitle, completionSoundHint, successSoundLabel, failureSoundLabel, activeLabel, offLabel, toggleSound } = state;
   return (
-    <>
-      <SoundPicker
-        label={successSoundLabel}
-        sounds={SUCCESS_SOUNDS}
-        selectedSoundId={preferences.successSoundId}
-        preferenceKey="successSoundId"
-        onChange={onChange}
-        previewSound={playSound}
-        agentHandle={agentHandle}
-        action="success-sound"
-      />
-      <SoundPicker
-        label={failureSoundLabel}
-        sounds={FAILURE_SOUNDS}
-        selectedSoundId={preferences.failureSoundId}
-        preferenceKey="failureSoundId"
-        onChange={onChange}
-        previewSound={playSound}
-        agentHandle={agentHandle}
-        action="failure-sound"
-      />
-    </>
+    <div className="jini-settings-subsection">
+      <div className="jini-settings-notify-card">
+        <div className="jini-settings-notify-card-header">
+          <h4>{completionSoundTitle}</h4>
+          <NotificationToggle title={completionSoundTitle} enabled={preferences.soundEnabled} onToggle={toggleSound}
+            activeLabel={activeLabel} offLabel={offLabel} agentHandle={agentHandle} action="sound-toggle" />
+        </div>
+        <p className="jini-hint">{completionSoundHint}</p>
+      </div>
+      {preferences.soundEnabled ? ([
+        { label: successSoundLabel, sounds: SUCCESS_SOUNDS, preferenceKey: 'successSoundId', action: 'success-sound' },
+        { label: failureSoundLabel, sounds: FAILURE_SOUNDS, preferenceKey: 'failureSoundId', action: 'failure-sound' },
+      ] as const).map(({ label, sounds, preferenceKey, action }) => (
+        <SoundPicker key={preferenceKey} label={label} sounds={sounds} preferenceKey={preferenceKey}
+          selectedSoundId={preferences[preferenceKey]} onChange={onChange} previewSound={playSound}
+          agentHandle={agentHandle} action={action} />
+      )) : null}
+    </div>
+  );
+}
+
+function NotificationDesktopSection({ preferences, agentHandle, state }: NotificationSectionProps) {
+  const { permission, testStatus, desktopTitle, desktopHint, desktopUnsupported, desktopBlocked, sendTestLabel,
+    testSentLabel, testFailedLabel, activeLabel, offLabel, toggleDesktop, sendTestNotification } = state;
+  return (
+    <div className="jini-settings-subsection">
+      <div className="jini-settings-notify-card">
+        <div className="jini-settings-notify-card-header">
+          <h4>{desktopTitle}</h4>
+          <NotificationToggle title={desktopTitle} enabled={preferences.desktopEnabled} onToggle={toggleDesktop}
+            activeLabel={activeLabel} offLabel={offLabel} agentHandle={agentHandle} action="desktop-toggle" disabled={permission === 'unsupported'} />
+        </div>
+        <p className="jini-hint">{desktopHint}</p>
+      </div>
+      {permission === 'unsupported' ? <p className="jini-hint">{desktopUnsupported}</p> : null}
+      {permission === 'denied' ? <p className="jini-hint">{desktopBlocked}</p> : null}
+      {preferences.desktopEnabled && permission === 'granted' ? (
+        <>
+          <button type="button" className="jini-button jini-button-ghost" onClick={() => { void sendTestNotification(); }}
+            {...agentHandleProps({}, { base: agentHandle, action: 'send-test', role: 'button', label: sendTestLabel })}>
+            {sendTestLabel}
+          </button>
+          {testStatus ? <p className="jini-hint" role="status">{testStatusLabel({ result: testStatus, labels: { testSentLabel, testFailedLabel } })}</p> : null}
+        </>
+      ) : null}
+    </div>
   );
 }
 

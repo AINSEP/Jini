@@ -12,17 +12,13 @@ import { toolMetadata } from '@jini-ai/core/tool-metadata/deployments';
 import { getPublishRunSnapshot, getPublishJobSnapshot, startPublishRun } from './static-publish/publish-run.js';
 import { planStaticPublish, readStaticPublishConfig, unknownTargetMessage } from './static-publish/adapter.js';
 import { inspectStaticPublish } from './static-publish/inspection.js';
+import { credentialChoice } from './static-publish/admin-publish-read.js';
 import { domainPublishTool } from './static-publish/domain-publish-tool.js';
 import type { PublishHistoryStore } from './static-publish/publish-history.js';
 import type { PublishCredentialSource, StaticPublishConfig, StaticPublishOutcome, StaticPublishTargetId } from './static-publish/types.js';
 
 const DEPLOYMENTS_READ_PERMISSION = "deployments.read";
 const SITE_PUBLISH_ENTITY = "site-publish";
-
-/** {@link StaticPublishToolDeps.loadDeployTargets}, bound by composition to installed plugins or trusted source. */
-export function deployTargetsLoader(deps: StaticPublishToolDeps): ({ workspaceId }: { workspaceId: string }, optional?: Record<string, never>) => Promise<DeployTargetRegistry> {
-  return deps.loadDeployTargets;
-}
 
 /**
  * Reads a tool input into a publish config for `target` (already looked up in `registry`) and plans
@@ -39,22 +35,17 @@ function planToolPublish(
     target: LoadedDeployTarget;
   },
   _options = {},
-): { readonly config: StaticPublishConfig; readonly plan: ReturnType<typeof planStaticPublish>; readonly detailRows: DetailRow[] } {
+): { readonly config: StaticPublishConfig; readonly plan: ReturnType<typeof planStaticPublish> } {
   requireOnlyDeclaredFields(raw, target.descriptor);
   const read = readStaticPublishConfig({ target, raw, options: { blankAsAbsent: true } });
   if (!read.ok) throw new ToolInputError({ message: read.message });
-  return { config: read.config, plan: planStaticPublish({ registry, config: read.config }), detailRows: configDetailRows(read.config, target) };
+  return { config: read.config, plan: planStaticPublish({ registry, config: read.config }) };
 }
 
 /** The publish request's own keys; every other input key must be one of the host's config fields. */
 const PUBLISH_REQUEST_KEYS: ReadonlySet<string> = new Set(["target", "projectName", "credentialId"]);
 
-/** Only the explicit, non-secret connection choice crosses into the publish input. */
-function toolCredentialChoice({ raw }: { raw: Readonly<Record<string, unknown>> }, _options = {}): { credentialId?: string } {
-  if (raw.credentialId === undefined) return {};
-  if (typeof raw.credentialId !== "string" || !raw.credentialId.trim()) throw new ToolInputError({ message: "credentialId must be a non-empty string naming the person's selected connection. Choose it again before previewing or executing." });
-  return { credentialId: raw.credentialId };
-}
+const TOOL_CREDENTIAL_CHOICE_ERROR = "credentialId must be a non-empty string naming the person's selected connection. Choose it again before previewing or executing.";
 
 /** Refuses an input key the chosen host does not declare, so nothing (a token included) reaches a
  *  publish except the host's own config fields. The schemas allow any string key because the fields
@@ -71,20 +62,6 @@ function requireOnlyDeclaredFields(raw: Record<string, unknown>, descriptor: Dep
 
 /** One labelled row on a publish confirmation/outcome card. */
 type DetailRow = { label: string; value: string };
-
-/** The card rows for a publish: the target module's own `summarize` when it has one, otherwise one
- *  row per declared config field the publish carries, in declaration order and under its declared
- *  label. Which fields exist is the plugin's business, so nothing here names a host.
- *  @complexity O(f) declared fields. */
-function configDetailRows(config: StaticPublishConfig, target: LoadedDeployTarget): DetailRow[] {
-  if (target.module.summarize !== undefined) return target.module.summarize(config).map(({ label, value }) => ({ label, value }));
-  return target.descriptor.configFields.flatMap((field) => {
-    const value = config[field.name];
-    return typeof value === "string" ? [{ label: field.label, value }] : [];
-  });
-}
-
-const EXECUTE_STATIC_PUBLISH_TOOL_ID = "deployment_execute_static_publish";
 
 /** The `ui://` URI for one publish-confirmation instance. Keyed by the exchange id (unique per raised
  *  dialog) rather than by an entity+version the way `deleteConfirmationUri`
@@ -210,51 +187,34 @@ export function mapPublishOutcomeToToolResult(
   },
   _options = {},
 ): { result: unknown; outcome: SurfaceEmission } {
-  if (!outcome.ok) {
-    return {
-      result: { published: false, cancelled: false, code: outcome.code, message: outcome.message, ...(outcome.credentialSetup ? { credentialSetup: outcome.credentialSetup } : {}) },
-      outcome: {
-        channel: "mcp-ui",
-        payload: { resource: buildPublishOutcomeResource({ deps, exchangeId: exchange.id, config, detailRows, projectName, state: "failure", message: outcome.message }) },
-      },
-    };
-  }
-  const published = publishedOutcomeFields({ outcome });
-  if (outcome.ok === "partial") {
-    return {
-      result: { ...published, reachable: false, message: outcome.message },
-      outcome: {
-        channel: "mcp-ui",
-        payload: {
-          resource: buildPublishOutcomeResource({ deps, exchangeId: exchange.id, config, detailRows, projectName, state: "partial", message: [outcome.message, outcome.consentWarning].filter(Boolean).join(" "), url: outcome.url }),
-        },
-      },
-    };
-  }
+  const state = !outcome.ok ? "failure" : outcome.ok === "partial" ? "partial" : "success";
+  const message = !outcome.ok ? outcome.message : [
+    outcome.ok === "partial" ? outcome.message : `Published live at ${outcome.url}.`, outcome.consentWarning,
+  ].filter(Boolean).join(" ");
   return {
-    result: { ...published, reachable: true },
-    outcome: {
-      channel: "mcp-ui",
-      payload: {
-        resource: buildPublishOutcomeResource({ deps,
-          exchangeId: exchange.id, config, detailRows, projectName, state: "success",
-          message: [`Published live at ${outcome.url}.`, outcome.consentWarning].filter(Boolean).join(" "),
-          url: outcome.url,
-        }),
-      },
-    },
+    result: publishOutcomeToolResult({ outcome }),
+    outcome: { channel: "mcp-ui", payload: { resource: buildPublishOutcomeResource({
+      deps, exchangeId: exchange.id, config, detailRows, projectName, state, message,
+      ...(outcome.ok ? { url: outcome.url } : {}),
+    }) } },
   };
 }
 
-function publishedOutcomeFields({ outcome }: { outcome: Exclude<StaticPublishOutcome, { ok: false }> }) {
-  const published = {
+/** Agent-facing publication result, also used by polling without constructing a UI card.
+ * @returns The existing failed, uploaded or reachable result; optional fields retain their omission rules.
+ * @complexity O(1); no ports, I/O or rendering.
+ */
+export function publishOutcomeToolResult({ outcome }: { outcome: StaticPublishOutcome }, _options = {}): unknown {
+  if (!outcome.ok) return { published: false, cancelled: false, code: outcome.code, message: outcome.message,
+    ...(outcome.credentialSetup ? { credentialSetup: outcome.credentialSetup } : {}) };
+  return {
     published: true, target: outcome.targetId, url: outcome.url, status: outcome.status,
     ...(outcome.providerMetadata ? { providerMetadata: outcome.providerMetadata } : {}),
     ...(outcome.deploymentId !== undefined ? { deploymentId: outcome.deploymentId } : {}),
     ...(outcome.basePath !== undefined ? { basePath: outcome.basePath } : {}),
     ...(outcome.consentWarning ? { consentWarning: outcome.consentWarning } : {}),
+    ...(outcome.ok === "partial" ? { reachable: false, message: outcome.message } : { reachable: true }),
   };
-  return published;
 }
 
 /** All blocked assistant publishes report the same event and product source. */
@@ -264,7 +224,8 @@ function trackBlockedToolPublish({ deps, principalId, target, reasonClass }: { d
 
 export async function previewStaticPublish({ deps, credentialSource, ctx }: { deps: StaticPublishToolDeps; credentialSource: PublishCredentialSource; ctx: Parameters<ToolHandler>[0] }) {
       const raw = requireInputRecord({ input: ctx.input });
-      const registry = await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId });
+      const loadDeployTargets = deps.loadDeployTargets;
+      const registry = await loadDeployTargets({ workspaceId: deps.workspaceId });
       const loaded = requireStaticPublishTarget(raw, registry);
       const target = loaded.descriptor.id;
 
@@ -275,12 +236,13 @@ export async function previewStaticPublish({ deps, credentialSource, ctx }: { de
       const basePath = plan.ok ? plan.basePath : undefined;
       // Local readiness stays non-decrypting. A provider inspection below is an explicit
       // authenticated read; its server-side credential never enters this tool result.
-      const credential = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target, ...toolCredentialChoice({ raw }) });
+      const choice = credentialChoice({ value: raw.credentialId }, { message: TOOL_CREDENTIAL_CHOICE_ERROR });
+      const credential = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target, ...choice });
 
       const inspected = plan.ok && credential.configured ? await inspectStaticPublish({
         deps: { ...deps.staticPublishPorts, credentialSource, loadDeployTargets: deps.loadDeployTargets, ...optionalPublishPorts({ deps }) },
         input: { workspaceId: deps.workspaceId, config, projectName: typeof raw.projectName === "string" ? raw.projectName : "",
-          ...toolCredentialChoice({ raw }) },
+          ...choice },
       }) : {};
       return { ...buildStaticPublishPreviewResult({ target, validationError, basePath, credential }),
         ...(inspected.inspection ? { providerInspection: inspected.inspection } : {}) };
@@ -305,9 +267,9 @@ async function startApprovedStaticPublish({ deps, approvedCtx, target, credentia
             return { published: false, cancelled: false, code: "ALREADY_RUNNING", jobId: getPublishJobSnapshot({ deps: deps.staticPublishPorts, workspaceId: deps.workspaceId, jobId: active.jobId })?.jobId, message: "A publish is already running. Call deployment_get_static_publish_status with this jobId (or {} for the latest job on this site). Do not start another publish." };
           }
           const job = startPublishRun({
-            deps: { ...deps.staticPublishPorts, credentialSource, loadDeployTargets: deployTargetsLoader(deps), ...optionalPublishPorts({ deps }) },
+            deps: { ...deps.staticPublishPorts, credentialSource, loadDeployTargets: deps.loadDeployTargets, ...optionalPublishPorts({ deps }) },
             input: { requestId: approvedCtx.executionId, productEvent: { userId: approvedCtx.principal.id, source: "assistant" }, workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen, exportSiteBound: deps.exportSiteBound, config, projectName,
-              ...toolCredentialChoice({ raw }) },
+              ...credentialChoice({ value: raw.credentialId }, { message: TOOL_CREDENTIAL_CHOICE_ERROR }) },
             clock: { nowIso: () => clockNowIso({ clock: deps.clock }) },
             historyStore,
           }, { triggeredBy: "agent_tool", onSettled });
@@ -322,7 +284,8 @@ export async function executeStaticPublish({ deps, surfaces, credentialSource, h
       // any asynchronous registry or permission read; later cards and effects use only this call.
       const ctx = { ...inputCtx, input: structuredClone(inputCtx.input), principal: { ...inputCtx.principal }, run: { ...inputCtx.run } };
       const raw = requireInputRecord({ input: ctx.input });
-      const registry = await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId });
+      const loadDeployTargets = deps.loadDeployTargets;
+      const registry = await loadDeployTargets({ workspaceId: deps.workspaceId });
       const loaded = requireStaticPublishTarget(raw, registry);
       const target = loaded.descriptor.id;
       const projectName = requireString({ input: raw, key: "projectName" });
@@ -349,12 +312,12 @@ export async function executeStaticPublish({ deps, surfaces, credentialSource, h
       };
       if (config.customDomain && loaded.module.preview) {
         return domainPublishTool({ deps, surfaces, credentialSource, historyStore, config, projectName, onSettled,
-          ...toolCredentialChoice({ raw }) })(ctx, optional);
+          ...credentialChoice({ value: raw.credentialId }, { message: TOOL_CREDENTIAL_CHOICE_ERROR }) })(ctx, optional);
       }
 
       // Never decrypts (same `isConfigured()` contract the preview/capabilities handlers use above).
       // Refuse unavailable credentials before starting an export.
-      const readiness = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target, ...toolCredentialChoice({ raw }) });
+      const readiness = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target, ...credentialChoice({ value: raw.credentialId }, { message: TOOL_CREDENTIAL_CHOICE_ERROR }) });
       if (!readiness.configured) {
         trackBlockedToolPublish({ deps, principalId: ctx.principal.id, target, reasonClass: "config" });
         return {

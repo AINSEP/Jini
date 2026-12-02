@@ -45,5 +45,5 @@ export { createAdminSurfaceCallbackInbox } from './callback-field-inbox.js';
 export type { AdminSurfaceCallbackFieldKey } from "@jini-ai/core/contracts/site/admin-surfaces-connections";
 
 export { buildAdminSurfaceActionTools, type AdminSurfaceToolSource, type AdminSurfaceToolContext } from './action-tools.js';
-export type { AdminSurfacePluginStatePersistence } from './plugin-state-persistence.js';
+export type { AdminSurfacePluginStatePersistence } from "@jini-ai/core/contracts/site/agent-plugins-admin-surfaces";
 export { createAgentPluginStateStore, PLUGIN_STATE_MAX_KEYS, type AgentPluginStateScope, type AgentPluginStateStore, type AgentPluginStateSummary } from './plugin-state.js';

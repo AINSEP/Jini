@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -181,6 +182,34 @@ describe('installGracefulShutdown', () => {
   const installed: Array<{ uninstall(): void }> = [];
   afterEach(() => {
     while (installed.length > 0) installed.pop()?.uninstall();
+  });
+
+  it('exits once with failure and clears the deadline even when failure logging throws', async () => {
+    vi.useFakeTimers();
+    const exit = vi.fn();
+    const signalProcess = Object.assign(new EventEmitter(), { exit });
+    const logger = { error: vi.fn(() => { throw new Error('logger unavailable'); }) };
+    const stop = vi.fn(async () => { throw new Error('teardown failed'); });
+    const handle = installGracefulShutdown({ stop }, {
+      process: signalProcess, logger, signals: ['SIGTERM'], timeoutMs: 75,
+    });
+    try {
+      signalProcess.emit('SIGTERM', 'SIGTERM');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(stop).toHaveBeenCalledExactlyOnceWith();
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        '[@jini-ai/server] graceful shutdown failed after SIGTERM', 'Error',
+      );
+      expect(exit).toHaveBeenCalledExactlyOnceWith(1);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(75);
+      expect(exit).toHaveBeenCalledExactlyOnceWith(1);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    } finally {
+      handle.uninstall();
+      vi.useRealTimers();
+    }
+    expect(signalProcess.listenerCount('SIGTERM')).toBe(0);
   });
 
   it('defaults to listening on both SIGTERM and SIGINT', async () => {

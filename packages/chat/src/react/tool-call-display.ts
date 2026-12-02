@@ -35,14 +35,6 @@ export function isFailedToolRow({ row }: { row: Pick<ToolDisplayRow, 'status'> }
   return row.status === 'error';
 }
 
-/** The tool a row called: a delegated wrapper's `input.toolId`, else its own name (wrappers share one name). */
-function toolIdentity(row: ToolDisplayRow): string {
-  if (!isDelegatedWrapperToolName({ name: row.name })) return row.name;
-  const input = row.use?.input;
-  const toolId = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).toolId : undefined;
-  return typeof toolId === 'string' && toolId ? toolId : row.name;
-}
-
 /** Prefer a stable id over editable slugs/paths; normalize input aliases within each kind.
  * @complexity O(target bytes), fixed field count; pure, absent coordinates return undefined.
  */
@@ -60,15 +52,17 @@ function targetCoordinate({ input }: { input: Record<string, unknown> }, _option
 }
 
 /** Target coordinates only: corrected content must not prevent a retry from matching.
- * Wrapper inputs belong to the delegated tool, whose identity toolIdentity already resolves.
+ * Wrapper identity and coordinates both come from its delegated input.
  * @complexity O(target bytes); the coordinate list is fixed. Pure, with no input mutation.
  */
 function retryIdentity({ row }: { row: ToolDisplayRow }, _options = {}): string {
   const input = row.use?.input;
   const record = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
-  const target = isDelegatedWrapperToolName({ name: row.name }) ? record.input : record;
+  const delegated = isDelegatedWrapperToolName({ name: row.name });
+  const name = delegated && typeof record.toolId === 'string' && record.toolId ? record.toolId : row.name;
+  const target = delegated ? record.input : record;
   const coordinates = typeof target === 'object' && target !== null ? target as Record<string, unknown> : {};
-  return JSON.stringify([toolIdentity(row), targetCoordinate({ input: coordinates })]);
+  return JSON.stringify([name, targetCoordinate({ input: coordinates })]);
 }
 
 /**
@@ -89,11 +83,6 @@ export function retriedToolRowIds({ rows }: { rows: readonly ToolDisplayRow[] },
     else if (isFailedToolRow({ row }) && succeededLater.has(tool)) retried.add(row.id);
   }
   return retried;
-}
-
-/** Running = no result yet while the run streams (`'executing'`), or not started (`'inProgress'`). */
-function isRunningToolRow(row: Pick<ToolDisplayRow, 'status'>): boolean {
-  return row.status === 'executing' || row.status === 'inProgress';
 }
 
 /**
@@ -200,7 +189,7 @@ export type ToolGroupSummary =
 export function summarizeToolGroup({ rows }: { rows: readonly ToolDisplayRow[] }): ToolGroupSummary {
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
-    if (isRunningToolRow(row)) return { kind: 'running', name: humanizeToolName({ name: row.name }, { input: row.use?.input }) };
+    if (row.status === 'executing') return { kind: 'running', name: humanizeToolName({ name: row.name }, { input: row.use?.input }) };
   }
   const retried = retriedToolRowIds({ rows });
   return { kind: 'done', count: rows.length, failed: rows.filter((row) => isFailedToolRow({ row }) && !retried.has(row.id)).length };

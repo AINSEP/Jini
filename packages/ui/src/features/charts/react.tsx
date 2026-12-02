@@ -11,7 +11,7 @@ import { DEFAULT_CHART_THEME } from './default-theme.js';
 import { mountChart, type MountedChart, type MountChartOptions } from './browser.js';
 import { CHART_SPEC_COMPONENT_ID, chartCatalogManifests } from './catalog-manifests.js';
 import { chartCapability, type ChartProviderRegistry } from './registry.js';
-import { chartSpecPropsSchema, chartWireManifests, legacyChartSpec, withSeriesLabels } from './wire.js';
+import { chartSpecPropsSchema, chartWireManifests, legacyChartSpec, LEGACY_CHART_KINDS, type LegacyChartKind, withSeriesLabels } from './wire.js';
 
 export interface ChartHostProps {
   readonly spec: ChartSpec;
@@ -43,9 +43,6 @@ export function ChartHost({ spec, registry, theme = DEFAULT_CHART_THEME, sitePro
   return <div ref={element} className="jini-chart-host" />;
 }
 
-/** Wire kinds that predate spec-based entries and keep their established prop shapes. */
-const LEGACY_CHART_KINDS = ['bar', 'line', 'pie'] as const;
-type LegacyChartKind = (typeof LEGACY_CHART_KINDS)[number];
 type ChartHostOptions = { siteProvider?: string | undefined; theme?: ChartTheme };
 
 /** Known wire kinds use the established shapes. Every other entry, `chart.spec` included, takes

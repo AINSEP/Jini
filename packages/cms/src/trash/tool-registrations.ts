@@ -30,23 +30,13 @@ import {
   type ToolRegistration,
 } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
+import { loadTrashUsernames, type TrashUserLister } from "./presentation.js";
 import { buildTrashAgentToolCatalog } from "./agent-tools.js";
-import type { TrashEntityType, TrashItem, TrashPort } from "./ports.js";
+import { SYSTEM_ACTOR_PRINCIPAL_ID, type TrashEntityType, type TrashItem, type TrashPort } from "./ports.js";
 
 const DEFAULT_LIST_LIMIT = 25;
 const MAX_LIST_LIMIT = 100;
-
-/** The principal id the boot-time widget adoption writes as its actor
- *  (`../widgets/write-service.ts`'s `ADOPTION_ACTOR`) — duplicated from the host admin Trash list
- *  route's constant of the same name/value rather than imported, so this domain-facing tool file
- *  carries no back-edge into any HTTP layer. */
-const SYSTEM_ACTOR_PRINCIPAL_ID = "system";
-
-/** The user listing `trash_list_items` reads, structurally: only the members the handler calls. */
-interface TrashUserLister {
-  list(required: { workspaceId: string }): Promise<readonly { principalId: string; username: string }[]>;
-}
 
 /**
  * The product policy the Trash tools need and do not own: which permission each kind requires, the
@@ -87,18 +77,6 @@ function resolveActorDisplay(item: TrashItem, usernameByPrincipalId: ReadonlyMap
   const username = usernameByPrincipalId.get(item.actorPrincipalId);
   const human = username ?? (item.actorPrincipalId === SYSTEM_ACTOR_PRINCIPAL_ID ? "system" : "deleted user");
   return item.actorPluginId != null ? `${human} + AI` : human;
-}
-
-/**
- * One `userRepo.list` call per `trash_list_items` invocation, not one lookup per row — mirrors
- * the host admin Trash list route's username lookup exactly (same "workspace's user count is
- * already assumed small enough for one in-memory pass" reasoning).
- *
- * @complexity O(u) in the workspace's user count, once per call.
- */
-async function loadUsernamesByPrincipalId(deps: TrashPackageToolDeps): Promise<ReadonlyMap<string, string>> {
-  const users = await deps.userRepo.list({ workspaceId: deps.workspaceId });
-  return new Map(users.map((user) => [user.principalId, user.username]));
 }
 
 /** Model-facing row. Drops `workspaceId` because every call is already scoped to one.
@@ -164,8 +142,7 @@ const trashListItemsHandler = ({ deps }: TrashHandlerArgs): ToolHandler => async
   const visible = await deps.trashPolicy.filterVisible({ principalId: ctx.principal.id, items: page.items });
   // Skip the lookup on an empty page — nothing visible to this principal, or the Trash truly is
   // empty — same as the host admin Trash list route.
-  const usernameByPrincipalId =
-    visible.length > 0 ? await loadUsernamesByPrincipalId(deps) : new Map<string, string>();
+  const usernameByPrincipalId = await loadTrashUsernames({ userRepo: deps.userRepo, workspaceId: deps.workspaceId, items: visible });
   return {
     items: visible.map((item) => toTrashToolView({ item, now, usernameByPrincipalId, daysRemaining: deps.trashPolicy.daysRemaining })),
     nextCursor: page.nextCursor,

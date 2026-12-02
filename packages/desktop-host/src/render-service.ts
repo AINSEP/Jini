@@ -1,16 +1,4 @@
-/**
- * `RenderService` port, shaped per extraction-plan.md §12 C7: "a provider
- * bound via the registry, not a kernel service" — `renderToPdf(html) ->
- * bytes` / `capture(html) -> png`, plus viewport/timeout/abort/
- * resource-policy options, with Electron / headless-Chromium / Tauri as
- * adapters. This is NOT a port of OD's `deck-capture.ts`/`pdf-export.ts`
- * (design/slide-specific business logic, explicitly out of scope) —
- * those stay OD-side as a future adapter implementing this same port with
- * OD's own behavior layered on top. This file defines only the
- * provider-agnostic contract; `electron/electron-render-service.ts` is
- * the first real adapter.
- */
-
+/** Shared viewport, typed errors and deadlines for native URL capture. */
 export interface RenderViewport {
   width: number;
   height: number;
@@ -106,12 +94,7 @@ export async function withRenderTimeout<T>({ promise }: { promise: Promise<T> },
 
   return await new Promise<T>((resolve, reject) => {
     let settled = false;
-    // No `if (settled) return` guard here (unlike the other three settling
-    // sites below): every other path that can settle first (`onAbort`, both
-    // `promise.then` handlers) calls `clearTimeout(timer)` as part of
-    // settling, and a cleared `setTimeout` is guaranteed by the platform to
-    // never invoke its callback — so this callback can only ever run while
-    // `settled` is still `false`. Guarding it anyway would be dead code.
+    // Every other settlement clears the timer, so its callback only runs while unsettled.
     const timer =
       timeoutMs == null
         ? null
@@ -121,10 +104,7 @@ export async function withRenderTimeout<T>({ promise }: { promise: Promise<T> },
             reject(new RenderServiceError({ message: `render timed out after ${timeoutMs}ms`, code: 'timeout' }));
           }, timeoutMs);
 
-    // No `if (settled) return` guard here either: every settling path (the
-    // timer above and both `promise.then` handlers) removes this listener as
-    // it settles, settling never happens synchronously inside an `abort`
-    // dispatch, and the listener is `once` — so it can only run unsettled.
+    // Other settlements detach this once-only listener before it can run.
     const onAbort = () => {
       settled = true;
       if (timer != null) clearTimeout(timer);
@@ -133,19 +113,20 @@ export async function withRenderTimeout<T>({ promise }: { promise: Promise<T> },
     };
     signal?.addEventListener('abort', onAbort, { once: true });
 
+    const cleanup = () => {
+      settled = true;
+      if (timer != null) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
     promise.then(
       (value) => {
         if (settled) return;
-        settled = true;
-        if (timer != null) clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
+        cleanup();
         resolve(value);
       },
       (error: unknown) => {
         if (settled) return;
-        settled = true;
-        if (timer != null) clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
+        cleanup();
         reject(error);
       },
     );

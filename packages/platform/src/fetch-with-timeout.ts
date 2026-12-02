@@ -91,7 +91,7 @@ export interface FetchWithTimeoutOptions {
 }
 
 /** Optional caller cancellation and elapsed-time accounting for a wait budget. */
-export interface DeadlineSignalOptions {
+interface DeadlineSignalOptions {
   signal?: AbortSignal;
   /** Start time in milliseconds, on the same clock as `now`. */
   startedAt?: number;
@@ -279,14 +279,14 @@ async function readResponseChunk(
 ): ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]> {
   if (!signal) return reader.read();
   signal.throwIfAborted();
-  // The executor initializes rejection synchronously; native abort cannot interleave before registration.
-  let rejectAbort!: (reason: unknown) => void;
-  const cancelled = new Promise<never>((_resolve, reject) => { rejectAbort = reject; });
-  const abort = () => rejectAbort(signal.reason);
-  signal.addEventListener("abort", abort, { once: true });
+  let abort: () => void = () => {};
   try {
     return await Promise.race([
-      cancelled,
+      new Promise<never>((_resolve, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) abort();
+      }),
       Promise.resolve().then(() => { signal.throwIfAborted(); return reader.read(); }),
     ]);
   } finally {

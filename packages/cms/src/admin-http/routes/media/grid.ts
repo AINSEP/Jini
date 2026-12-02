@@ -67,8 +67,7 @@ function single({ value }: { value: unknown }, _optional: Record<string, never> 
 
 /** A member of `allowed`, or a plain 400 with `error`. @complexity O(k) in the small allowed list. */
 function oneOf<T extends string>({ value, allowed, error }: { value: unknown; allowed: readonly T[]; error: string }, _optional: Record<string, never> = {}): T {
-  const text = single({ value });
-  const match = allowed.find((candidate) => candidate === text);
+  const match = allowed.find((candidate) => candidate === value);
   return match ?? rejectRoute({ status: 400, error });
 }
 
@@ -130,11 +129,6 @@ export function parseMediaGridInput({ query }: { query: Record<string, unknown> 
   return { tab, orderBy, limit: readLimit({ value: query.limit }), ...readMode({ query }) };
 }
 
-/** The value a row sorts by in `orderBy`; the host derives its comparison key from it. @complexity O(1). */
-function sortValueOf({ row, orderBy }: { row: MediaRecord; orderBy: MediaGridOrder }, _optional: Record<string, never> = {}): string {
-  return orderBy === "created" ? row.createdAt : row.title;
-}
-
 /** Enriches exactly `rows` and answers them as admin DTOs. @complexity O(n) in `rows.length` plus the host lookups. */
 async function describeRows({ deps, rows }: { deps: MediaGridRouteDeps; rows: MediaRecord[] }, _optional: Record<string, never> = {}): Promise<MediaGridPage["media"]> {
   const enrichment = await deps.enrichMedia({ workspaceId: deps.workspaceId, media: rows });
@@ -150,7 +144,7 @@ async function readGridPage({ deps, input }: { deps: MediaGridRouteDeps; input: 
   const rows = result.rows.slice(0, limit);
   const last = rows[rows.length - 1];
   const nextCursor = result.rows.length > limit && last
-    ? encodeCursor({ cursor: { workspaceId: deps.workspaceId, tab, orderBy, sortValue: sortValueOf({ row: last, orderBy }), id: last.id } })
+    ? encodeCursor({ cursor: { workspaceId: deps.workspaceId, tab, orderBy, sortValue: orderBy === "created" ? last.createdAt : last.title, id: last.id } })
     : null;
   return { media: await describeRows({ deps, rows }), nextCursor, counts: result.counts, hasUntypedActive: result.hasUntypedActive };
 }

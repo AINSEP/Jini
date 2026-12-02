@@ -28,8 +28,6 @@ export interface ErrorSentenceSet {
   readonly codes: Readonly<Record<string, ErrorSentence>>;
 }
 
-/** Options of {@link defineErrorSentences}. None yet; named so one can be added without changing the signature. */
-export interface ErrorSentenceOptions {}
 /** Options of {@link interpolateSentence}. */
 export interface InterpolateSentenceOptions {
   /** Values for the `{name}` placeholders. A placeholder with no value is left as written. */
@@ -41,7 +39,7 @@ const CONSTANT_TOKEN = /^[A-Z][A-Z0-9_]{0,63}$/;
 const PLACEHOLDER = /\{([A-Za-z][A-Za-z0-9_]{0,31})\}/g;
 
 /** True for a code the catalog accepts: `[A-Z][A-Z0-9_]*`, at most 64 characters. */
-export function isErrorCodeToken(required: { code: unknown }, _optional: ErrorSentenceOptions = {}): boolean {
+export function isErrorCodeToken(required: { code: unknown }, _optional: Record<string, never> = {}): boolean {
   return typeof required.code === 'string' && CONSTANT_TOKEN.test(required.code);
 }
 
@@ -80,7 +78,7 @@ function buildSet({ domain, codes, prefixed }: { domain: string; codes: Readonly
  * @complexity O(codes).
  */
 export function defineErrorSentences(
-  required: { domain: string; codes: Readonly<Record<string, ErrorSentence>> }, _optional: ErrorSentenceOptions = {},
+  required: { domain: string; codes: Readonly<Record<string, ErrorSentence>> }, _optional: Record<string, never> = {},
 ): ErrorSentenceSet {
   return buildSet({ ...required, prefixed: true });
 }

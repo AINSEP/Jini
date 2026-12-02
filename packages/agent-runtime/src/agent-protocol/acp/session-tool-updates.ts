@@ -1,3 +1,4 @@
+import { clearDsmlArtifactSuppression } from './session-state.js';
 import { createDsmlArtifactTextSuppressor } from './text-suppression.js';
 import type { UnknownRecord } from './types.js';
 import { isAcpCompletedStatus, isAcpTerminalFailureStatus, acpToolCallId, isAcpArtifactWriteLabel, isAcpArtifactWriteUpdate, acpArtifactWritePath } from './updates.js';
@@ -83,10 +84,7 @@ export function updateDsmlSuppressorForToolCall({
   const ownsPendingWriteCall = state.acpArtifactWriteToolCallIds.has(toolCallId);
   state.acpArtifactWriteToolCallIds.delete(toolCallId);
   if (!ownsPendingWriteSuppression && !ownsPendingWriteCall) return;
-  state.dsmlArtifactSuppressor = null;
-  state.dsmlArtifactSuppressorToolCallId = null;
-  state.dsmlArtifactSuppressorArmedAfterText = false;
-  state.dsmlArtifactSuppressorSawIncrementalProse = false;
+  clearDsmlArtifactSuppression({ state });
 }
 
 /** Translates a `tool_call` / `tool_call_update` update: tracks it as real turn output, mirrors artifact writes, and manages DSML suppressor arming. */

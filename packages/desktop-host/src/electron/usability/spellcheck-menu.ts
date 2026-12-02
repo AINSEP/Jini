@@ -30,7 +30,7 @@ export function buildSpellCheckMenuTemplate(
   { params, handlers, labels }: { params: SpellCheckContextMenuParams; handlers: SpellCheckMenuHandlers; labels: SpellCheckLabels },
   { maxSuggestions = MAX_SUGGESTIONS }: { maxSuggestions?: number } = {},
 ): MenuItemConstructorOptions[] {
-  const spelling = spellingItems(params, handlers, labels, maxSuggestions);
+  const spelling = spellingItems({ params, handlers, labels, maxSuggestions });
   if (!params.isEditable) return spelling;
   const separator: MenuItemConstructorOptions[] = spelling.length > 0 ? [{ type: "separator" }] : [];
   return [...spelling, ...separator, ...editItems(params, handlers, labels)];
@@ -45,7 +45,7 @@ export interface SpellCheckMenuHandlers {
   selectAll: () => void;
 }
 
-function spellingItems(params: SpellCheckContextMenuParams, handlers: SpellCheckMenuHandlers, labels: SpellCheckLabels, maxSuggestions: number): MenuItemConstructorOptions[] {
+function spellingItems({ params, handlers, labels, maxSuggestions }: { params: SpellCheckContextMenuParams; handlers: SpellCheckMenuHandlers; labels: SpellCheckLabels; maxSuggestions: number }): MenuItemConstructorOptions[] {
   if (params.misspelledWord.length === 0) return [];
   const suggestions = params.dictionarySuggestions.slice(0, maxSuggestions);
   const suggestionItems: MenuItemConstructorOptions[] =

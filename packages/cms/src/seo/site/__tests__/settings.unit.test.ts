@@ -90,8 +90,8 @@ test("a patch decomposes into ordered writes through the injected set with the a
     ["sitemap_enabled", false],
   ]);
   assert.ok(recorded.writes.every((write) => write.requiredPermissionOverride === "admin.seo.manage"));
-  // One binding at registration, then one per chokepoint write.
-  assert.deepEqual(recorded.lookupRepos, Array(6).fill(principalRepo));
+  // One binding at registration, then one shared by the transaction's ordered writes.
+  assert.deepEqual(recorded.lookupRepos, Array(2).fill(principalRepo));
   assert.deepEqual(recorded.invalidations, [WORKSPACE]);
   assert.equal(result.titleTemplate, "%s | Site");
   assert.deepEqual(result.defaultRobots, { noindex: true, nofollow: false });
@@ -172,4 +172,33 @@ test("exact SEO limits are accepted and robots paths survive ledger readback", a
   assert.equal(settings.defaultDescription, defaultDescription);
   assert.deepEqual(settings.robotsRules, robotsRules);
   assert.deepEqual(recorded.invalidations, [WORKSPACE]);
+});
+
+test("an install with no registered SEO definitions uses safe defaults and no explicit robots override", async () => {
+  const deps = { settingsRepo: new InMemorySettingsRepo(), getEffective };
+  assert.deepEqual(await getSeoSettings(deps, { workspaceId: WORKSPACE }), {
+    titleTemplate: "%s", defaultDescription: undefined, defaultOgImage: undefined, twitterSite: undefined,
+    defaultRobots: { noindex: false, nofollow: false }, sitemapEnabled: true, robotsRules: [],
+  });
+  assert.equal(await isDefaultRobotsNoindexExplicitlySet({ deps, input: { workspaceId: WORKSPACE } }), false);
+});
+
+test("explicit undefined fields leave stored SEO values intact without creating ledger writes", async () => {
+  const { deps, recorded } = await makeDeps();
+  await setSeoSettings(deps, { workspaceId: WORKSPACE, callerPrincipalId: "editor", patch: { defaultDescription: "Stored description" } });
+  recorded.writes.length = 0;
+  const result = await setSeoSettings(deps, { workspaceId: WORKSPACE, callerPrincipalId: "editor", patch: { defaultDescription: undefined } });
+  assert.equal(result.defaultDescription, "Stored description");
+  assert.deepEqual(recorded.writes, []);
+  assert.deepEqual(recorded.invalidations, []);
+});
+
+test("a sitemap setting persists when the host has no invalidation hook", async () => {
+  const { deps, recorded } = await makeDeps();
+  const { invalidateSitemap: _hook, ...withoutHook } = deps;
+  const result = await setSeoSettings(withoutHook, { workspaceId: WORKSPACE, callerPrincipalId: "editor", patch: { sitemapEnabled: false } });
+  assert.equal(result.sitemapEnabled, false);
+  assert.equal((await getSeoSettings(deps, { workspaceId: WORKSPACE })).sitemapEnabled, false);
+  assert.deepEqual(recorded.writes.map(({ key, value }) => [key, value]), [["sitemap_enabled", false]]);
+  assert.deepEqual(recorded.invalidations, []);
 });

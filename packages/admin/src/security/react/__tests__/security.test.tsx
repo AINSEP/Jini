@@ -52,7 +52,7 @@ it('renders an injected denied security page even with read grants', () => {
 
 it('renders the injected access-token denial without requiring security ports', () => {
   const useAccessTokensTabHook: typeof useAccessTokensTab = () => ({
-    denied: true, loading: false, saving: false, rows: [], otherRows: [], otherPlaceholders: [], removalBody: null, accessRemoval: null, t: (key: string) => key, providers: [], categories: [],
+    denied: true, loading: false, saving: false, rows: [], otherRows: [], otherPlaceholders: [], removalBody: null, accessRemoval: null, t: (key: string) => key, categories: [],
     query: '', category: 'all', total: 0, matched: 0, removal: null, draft: null, errors: [], executionMode: null, groups: [], sections: [], pluginsHref: null, sharedKeys: null, hostingEmpty: false, countText: '0 tokens saved', canAddCustom: false,
     addCustom() {}, onQuery() {}, onCategory() {}, reload() {}, cancelRemove() {}, async confirmRemove() {}, controller: null,
   });

@@ -1,5 +1,6 @@
 /** Admin-only declaration diagnostics. Sampled HTML is inspected, never converted or returned rewritten. */
-import { CATEGORIES, type DeclaredScript } from '../contract.js';
+import type { DeclaredScript } from '../contract.js';
+import { consentCategoryRows } from '../contracts/policy.js';
 import { validateScripts } from '../contracts/scripts.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
@@ -41,29 +42,24 @@ function unmanagedWarnings({ html, available }: { html: string; available: numbe
   const nodes: Node[] = [...parse(html).childNodes];
   const warnings: ConsentWarning[] = [];
   while (nodes.length) {
-    const node = nodes.pop();
-    if (node === undefined) throw new Error('Consent readiness has no node to inspect');
+    // The length guard and this locally owned dense stack guarantee a node.
+    const node = nodes.pop()!;
     if (!('tagName' in node)) continue;
     const warning = unmanaged(node);
-    if (appendUnmanagedWarning(warning, warnings, available)) return { warnings, truncated: true };
+    if (warning) {
+      if (warnings.length === available) return { warnings, truncated: true };
+      warnings.push(warning);
+    }
     if (node.tagName !== 'template') nodes.push(...node.childNodes);
   }
   return { warnings, truncated: false };
 }
 
-function appendUnmanagedWarning(warning: ConsentWarning | null, warnings: ConsentWarning[], available: number): boolean {
-  if (!warning) return false;
-  if (warnings.length === available) return true;
-  warnings.push(warning);
-  return false;
-}
-
-const declarationOverflow = ({ scripts, limit }: { scripts: unknown; limit: number }, _optional = {}) => Array.isArray(scripts) && scripts.length > limit;
-
 /** Validate declarations and label gaps separately. No allowance simulation or page rewriting.
  * @complexity O(sample bytes + declarations), at most 1 MB and 200 returned diagnostic entries. */
 export function consentDeclarationReadiness({ html, scripts, runtimeSlot, problems: evidenceProblems = [] }: { html: string } & ConsentDeclarationEvidence, _options = {}) {
   const declarationLimit = runtimeSlot ? LIMIT : LIMIT - 1;
+  const overflow = Array.isArray(scripts) && scripts.length > declarationLimit;
   const input = Array.isArray(scripts) ? scripts.slice(0, declarationLimit) : scripts;
   const checked = validateScripts({ scripts: input });
   const declarations: DeclaredScript[] = checked.scripts.map(script => {
@@ -72,12 +68,12 @@ export function consentDeclarationReadiness({ html, scripts, runtimeSlot, proble
     return { ...script, src };
   });
   const problems: ConsentProblem[] = [...evidenceProblems, ...checked.problems].map(problem => typeof problem === 'string' ? { code: 'INVALID_SCRIPT_DECLARATION', message: problem } : problem);
-  const categories = CATEGORIES.map(id => ({ id, required: id === 'necessary', editable: false }));
+  const categories = consentCategoryRows({});
   if (Buffer.byteLength(html, 'utf8') > 1_000_000) return { declarations, warnings: [] as ConsentWarning[], categories, truncated: true,
     problems: [...problems, { code: 'PAGE_UNAVAILABLE', message: 'The page exceeds the 1 MB audit limit.' }] };
   const inventory = unmanagedWarnings({ html, available: LIMIT - declarations.length - (runtimeSlot ? 0 : 1) });
   if (!runtimeSlot) inventory.warnings.unshift({ code: 'MISSING_RUNTIME_SLOT', message: 'This full-document page or theme has no supported runtime loading slot. Review its authoring before moving this site.' });
-  const truncated = inventory.truncated || declarationOverflow({ scripts, limit: declarationLimit });
+  const truncated = inventory.truncated || overflow;
   if (truncated) problems.push({ code: 'INVENTORY_TRUNCATED', message: 'More than 200 diagnostic entries. Inspect a smaller page sample.' });
   return { declarations, warnings: inventory.warnings, categories, problems, truncated };
 }

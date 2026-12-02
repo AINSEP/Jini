@@ -1,14 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import type { PasswordHasherPort } from "../../core/ports.js";
-import type { SessionTokenPort } from "../../core/runtime-ports.js";
-import {
-  decideChallenge,
-  hashChallengeCode,
-  newChallengeSecrets,
-  verifyChallengeCode,
-  type AuthChallengeRecord,
-} from "../auth-challenge.js";
+import type { PasswordHasherPort } from "@jini-ai/core/contracts/site/user-management";
+import type { SessionTokenPort } from "@jini-ai/core/contracts/site/user-management-server";
+import { decideChallenge, hashChallengeCode, newChallengeSecrets, verifyChallengeCode, type AuthChallengeRecord } from "../auth-challenge.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";
 import { NodeSessionTokens } from "../session-tokens.js";
 

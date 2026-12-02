@@ -1,3 +1,4 @@
+import { upsertRecord } from "@jini-ai/core/records";
 import type { UUID } from "@jini-ai/core/primitives";
 import type { WidgetRegionBindingRepoPort } from "./ports.js";
 import type { WidgetRegionBindingRow, WidgetRegionKey } from "./types.js";
@@ -42,18 +43,10 @@ export class InMemoryWidgetRegionBindingRepo implements WidgetRegionBindingRepoP
       areaEntryId: required.areaEntryId,
       updatedAt: required.updatedAt,
     };
-    const index = this.rows.findIndex(
-      (existing) => existing.workspaceId === required.workspaceId && existing.regionKey === required.regionKey
-    );
-    if (index === -1) {
-      this.rows.push(row);
-    } else {
-      this.rows[index] = row;
-    }
+    upsertRecord({ records: this.rows, record: row, identity: { workspaceId: required.workspaceId, regionKey: required.regionKey } });
     return row;
   }
 
-  /** REQ-14 — a theme switch orphaned this region key: drop the binding row, retain the underlying `widget_area` entry (untouched by this port). */
   async markInactive(required: { workspaceId: UUID; regionKey: WidgetRegionKey }): Promise<void> {
     this.rows = this.rows.filter(
       (row) => !(row.workspaceId === required.workspaceId && row.regionKey === required.regionKey)

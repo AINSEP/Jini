@@ -4,7 +4,8 @@ import { ToolInputError } from "@jini-ai/core";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import { htmlToMarkdown } from "../html-to-markdown.js";
 import { MAX_IMAGES, MAX_LINKS } from "../html-document.js";
-import { fetchWebPage, isAllowedContentType, readWebFetchInput, type RenderedWebPage, type WebFetchEvent, type WebFetchPorts } from "../web-page.js";
+import { isAllowedContentType } from "../index.js";
+import { fetchWebPage, readWebFetchInput, type RenderedWebPage, type WebFetchEvent, type WebFetchPorts } from "../web-page.js";
 
 const url = "https://a.example/";
 function harness(response: HttpResponse) {
@@ -71,9 +72,12 @@ describe("URL pre-flight", () => {
   });
 });
 
-describe("isAllowedContentType", () => {
-  test.each([["", true], ["text/css", true], ["application/xhtml+xml", true], ["application/xml", true], ["application/json", true], ["application/rss+xml", true], ["application/ld+json", true], ["application/pdf", false], ["image/svg+xml", true], ["application/javascript", true], ["application/ecmascript", true], ["image/png", false], ["application/octet-stream", false], ["application/javascript-extra", false], ["image/svg+xml-extra", false]])("%s -> %s", (mediaType, expected) => {
-    expect(isAllowedContentType({ mediaType })).toBe(expected);
+describe("allowed response media types", () => {
+  test.each([["", true], ["text/css", true], ["application/xhtml+xml", true], ["application/xml", true], ["application/json", true], ["application/rss+xml", true], ["application/ld+json", true], ["application/pdf", false], ["image/svg+xml", true], ["application/javascript", true], ["application/ecmascript", true], ["image/png", false], ["application/octet-stream", false], ["application/javascript-extra", false], ["image/svg+xml-extra", false]])("%s -> %s", async (mediaType, expected) => {
+    const { ports } = harness(ok("readable", { "content-type": mediaType }));
+    const result = fetch(ports, { format: "raw" });
+    if (expected) await expect(result).resolves.toMatchObject({ content: "readable", untrusted: true });
+    else await expect(result).rejects.toThrow(new ToolInputError({ message: `web_fetch_page: '${mediaType}' is not a text page. Only HTML, text, XML, JSON and CSS can be read; use media_import_from_url for images.` }));
   });
 });
 
@@ -326,4 +330,10 @@ test("a rendered projection failure is observed as failed and keeps its precise 
 test("absent page facts are absent keys, not undefined values", async () => {
   const result = await fetch(harness({ status: 200, headers: { "content-type": "text/plain" }, bodyText: "x" }).ports, {});
   expect(["title", "description", "lang"].filter(key => key in result)).toEqual([]);
+});
+
+describe("isAllowedContentType", () => {
+  test.each([["", true], ["text/css", true], ["application/xhtml+xml", true], ["application/xml", true], ["application/json", true], ["application/rss+xml", true], ["application/ld+json", true], ["application/pdf", false], ["image/svg+xml", true], ["application/javascript", true], ["application/ecmascript", true], ["image/png", false], ["application/octet-stream", false], ["application/javascript-extra", false], ["image/svg+xml-extra", false]])("%s -> %s", (mediaType, expected) => {
+    expect(isAllowedContentType({ mediaType })).toBe(expected);
+  });
 });

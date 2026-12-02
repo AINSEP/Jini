@@ -47,7 +47,6 @@ import { planTraeInstall } from './trae/install.js';
 import { planVibeInstall } from './vibe/install.js';
 import { planPiInstall } from './pi/install.js';
 import { planHermesInstall } from './hermes/install.js';
-export { ANTIGRAVITY_MCP_CONFIG_SEGMENTS } from './antigravity/install.js';
 
 
 /**
@@ -83,7 +82,7 @@ export function isAgentSlug(args: { value: string }): args is { value: AgentSlug
 }
 
 /** The resolved stdio launch spec — mirrors the relevant fields of
- *  McpInstallPayload (command/args/env). */
+ *  command/args/env contract used by the runtime bridge. */
 export interface McpLaunchSpec {
   command: string;
   args: string[];

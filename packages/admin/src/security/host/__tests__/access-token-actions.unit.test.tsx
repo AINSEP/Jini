@@ -37,7 +37,7 @@ const sourceCredential = (over: Partial<AdminSourceControlCredentialSummary> = {
 const categories = [{ id: "all" as const, label: "All" }, { id: "hosting" as const, label: "Hosting" }];
 const providerCopy = { categories: [], publishPurposeLabel: "Hosting", sourceControlPurposeLabel: "Source control", customScopeGuidanceKey: "", customCredentialSubtitleKey: "Custom" };
 
-function setup(options: { projectKeysAvailable?: boolean; custom?: AdminCustomCredentialSummary[]; publish?: AdminPublishCredentialSummary[]; source?: AdminSourceControlCredentialSummary[]; onRefresh?: { current: (() => void) | null }; failingList?: "publish" | "custom"; pendingSourceProviders?: Promise<Array<{ id: string; label: string }>>; pendingPublishCredentials?: ReturnType<AccessTokensArgs["port"]["publish"]["list"]>; useFetchQuery?: AccessTokensArgs["hooks"]["useFetchQuery"] } = {}) {
+function setup(options: { projectKeysAvailable?: boolean; custom?: AdminCustomCredentialSummary[]; publish?: AdminPublishCredentialSummary[]; source?: AdminSourceControlCredentialSummary[]; onRefresh?: { current: (() => void) | null }; failingList?: "publish" | "custom" | "sourceControl"; pendingSourceProviders?: Promise<Array<{ id: string; label: string }>>; pendingPublishCredentials?: ReturnType<AccessTokensArgs["port"]["publish"]["list"]>; useFetchQuery?: AccessTokensArgs["hooks"]["useFetchQuery"] } = {}) {
   const port: AccessTokensArgs["port"] = {
     publish: {
       list: vi.fn(async () => ({ credentials: options.publish ?? [publishCredential()], executionMode: "hosted-api-only" as const })),
@@ -782,6 +782,109 @@ describe("access-token custom saves on an inventory that is not loaded", () => {
     expect(rows(hook).map((row) => row.id).sort()).toEqual(["cus-1", "pub-1"]);
     expect(requireRow(hook, "cus-1").name).toBe("Example API v2");
     expect(hook.result.current.groups?.find(group => group.info.kind === "custom")?.stale).toBe(true);
+  });
+});
+
+describe("access-token commands with an unavailable initial inventory", () => {
+  it.each([
+    { store: "publish", ref: HOST, id: "pub-2", ids: ["cus-1", "pub-2"],
+      input: { label: "Rescued", connection: { token: "tok-rescue" }, worksFor: ["host"] } },
+    { store: "sourceControl", ref: SOURCE, id: "src-2", ids: ["cus-1", "pub-1", "src-2"],
+      input: { label: "Rescued", connection: { token: "tok-rescue" } } },
+  ] as const)("seeds the $store inventory from a confirmed create after its initial read failed", async ({ store, ref, id, ids, input }) => {
+    const hook = setup({ failingList: store });
+    await waitFor(() => expect(hook.result.current.loadError).toBe(`Couldn't load saved access tokens: ${store} forbidden|t(unknown error)`));
+    expect(rows(hook).map(row => row.id)).not.toContain(id);
+    act(() => hook.result.current.setAddField(ref, { name: " Rescued ", token: "tok-rescue", worksFor: ["host"] }));
+    await act(async () => { await hook.result.current.createToken(ref); });
+
+    expect(vi.mocked(hook.port[store].create).mock.calls).toEqual([[input]]);
+    expect(rows(hook).map(row => row.id).sort()).toEqual([...ids]);
+    expect(requireRow(hook, id).name).toBe("Rescued");
+    expect(addForm(hook, ref.kind, ref.providerId)).toMatchObject({
+      visible: false, name: "", token: "", saving: false, error: null,
+    });
+    expect(requireRow(hook, "cus-1").name).toBe("Example API");
+  });
+
+  it("reconciles a hosting promotion with no initial inventory through an empty metadata list", async () => {
+    const hook = setup({ failingList: "publish" });
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: publish forbidden|t(unknown error)"));
+    const row: AccessTokenRow = {
+      kind: "publish", providerId: "host", id: "pub-1", name: "Main host key", rawLabel: "Main host key",
+      isDefault: false, createdAt: "2026-01-01", updatedAt: "2026-01-01", worksFor: ["host"],
+    };
+    const promoted = publishCredential({ isDefault: true });
+    const reconciled = { credentials: [promoted], executionMode: "hosted-api-only" as const };
+    let release!: (value: typeof reconciled) => void;
+    const reread = new Promise<typeof reconciled>(resolve => { release = resolve; });
+    vi.mocked(hook.port.publish.update).mockResolvedValueOnce(promoted);
+    vi.mocked(hook.port.publish.list).mockReturnValueOnce(reread);
+    vi.mocked(hook.deps.withPromotedDefault).mockImplementation(({ credentials, promoted }) =>
+      credentials.map(item => ({ ...item, isDefault: item.id === promoted.id })));
+
+    let pending!: Promise<void>;
+    act(() => { pending = hook.result.current.makeDefault(row); });
+    await waitFor(() => expect(hook.deps.withPromotedDefault).toHaveBeenCalledWith({ credentials: [], promoted }));
+    expect(hook.port.publish.update).toHaveBeenCalledExactlyOnceWith({ id: "pub-1", input: { isDefault: true } });
+    expect(rows(hook).map(row => row.id)).toEqual(["cus-1"]);
+    await act(async () => { release(reconciled); await pending; });
+    expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-1", "pub-1"]);
+    expect(requireRow(hook, "pub-1")).toMatchObject({ name: "Main host key", isDefault: true });
+    expect(rowState(hook, "pub-1")).toMatchObject({ saving: false, error: null });
+  });
+
+  it("reconciles a source-control promotion with no initial inventory through an empty metadata list", async () => {
+    const hook = setup({ failingList: "sourceControl" });
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: sourceControl forbidden|t(unknown error)"));
+    const row: AccessTokenRow = {
+      kind: "source-control", providerId: "source", id: "src-1", name: "Source key", rawLabel: "Source key",
+      isDefault: false, createdAt: "2026-01-01", updatedAt: "2026-01-01",
+    };
+    const promoted = sourceCredential({ isDefault: true });
+    const reconciled = { credentials: [promoted] };
+    let release!: (value: typeof reconciled) => void;
+    const reread = new Promise<typeof reconciled>(resolve => { release = resolve; });
+    vi.mocked(hook.port.sourceControl.update).mockResolvedValueOnce(promoted);
+    vi.mocked(hook.port.sourceControl.list).mockReturnValueOnce(reread);
+    vi.mocked(hook.deps.withPromotedDefault).mockImplementation(({ credentials, promoted }) =>
+      credentials.map(item => ({ ...item, isDefault: item.id === promoted.id })));
+
+    let pending!: Promise<void>;
+    act(() => { pending = hook.result.current.makeDefault(row); });
+    await waitFor(() => expect(hook.deps.withPromotedDefault).toHaveBeenCalledWith({ credentials: [], promoted }));
+    expect(hook.port.sourceControl.update).toHaveBeenCalledExactlyOnceWith({ id: "src-1", input: { isDefault: true } });
+    expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-1", "pub-1"]);
+    await act(async () => { release(reconciled); await pending; });
+    expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-1", "pub-1", "src-1"]);
+    expect(requireRow(hook, "src-1")).toMatchObject({ name: "Source key", isDefault: true });
+    expect(rowState(hook, "src-1")).toMatchObject({ saving: false, error: null });
+  });
+
+  it("does not invent custom inventory membership from a replacement before a successful inventory read", async () => {
+    const onRefresh: { current: (() => void) | null } = { current: null };
+    const hook = setup({ failingList: "custom", onRefresh });
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: custom forbidden|t(unknown error)"));
+    const row: AccessTokenRow = {
+      kind: "custom", providerId: "cus-1", id: "cus-1", name: "Example API", rawLabel: "Example API",
+      isDefault: false, createdAt: "2026-01-01", updatedAt: "2026-01-01", scope: "site", worksFor: [],
+    };
+    // The injected host readiness policy allows metadata-only updates from an imported row.
+    // A PUT response has no attachment inventory, so it must not fabricate membership or usage.
+    await act(async () => { await hook.result.current.replaceToken(row); });
+    expect(hook.port.custom.update).toHaveBeenCalledExactlyOnceWith({ id: "cus-1", input: {} });
+    expect(rows(hook).map(row => row.id)).toEqual(["pub-1"]);
+
+    vi.mocked(hook.port.custom.list).mockResolvedValue({ credentials: [customCredential({
+      username: "saved-user", usedBy: ["other-site"], usedByThisSite: false,
+    })] });
+    await act(async () => { onRefresh.current!(); });
+    await waitFor(() => expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-1", "pub-1"]));
+    expect(requireRow(hook, "cus-1")).toMatchObject({
+      name: "Example API", username: "saved-user", usedBy: ["other-site"], usedByThisSite: false,
+    });
+    expect(rowState(hook, "cus-1")).toMatchObject({ username: "saved-user", saving: false, error: null });
+    expect(hook.result.current.loadError).toBeNull();
   });
 });
 

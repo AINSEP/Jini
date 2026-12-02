@@ -63,30 +63,38 @@ export function RecurringSchedulePicker({
         onClick={picker.toggleOpen}
         disabled={disabled}
       >
-        {picker.open ? (
-          <div className="jini-schedule-picker__popover">
-            <ScheduleKindTabs kinds={kinds} active={picker.state.kind} onChange={picker.setKind} />
-
-            {showsWeekdayGrid({ kind: picker.state.kind }) ? (
-              <WeekdayGrid weekdays={weekdays} active={picker.state.weekday} onChange={picker.setWeekday} />
-            ) : null}
-
-            <ScheduleFields
-              state={picker.state}
-              timezones={picker.timezones}
-              onMinuteChange={picker.setMinute}
-              onTimeChange={picker.setTime}
-              onTimezoneChange={picker.setTimezone}
-            />
-
-            <div className="jini-schedule-picker__done">
-              <button type="button" className="jini-schedule-picker__done-btn" onClick={picker.commit}>
-                {t('Done')}
-              </button>
-            </div>
-          </div>
-        ) : null}
+        {picker.open ? <RecurringScheduleFields picker={picker} kinds={kinds} weekdays={weekdays} t={t} /> : null}
       </PillButton>
+    </div>
+  );
+}
+
+/** The configured field set commits through the same picker controller as the trigger. */
+function RecurringScheduleFields({ picker, kinds, weekdays, t }: {
+  picker: ReturnType<typeof useRecurringSchedulePicker>; kinds: ScheduleKindOption[];
+  weekdays: WeekdayOption[]; t: ReturnType<typeof useT>;
+}) {
+  return (
+    <div className="jini-schedule-picker__popover">
+      <ScheduleKindTabs kinds={kinds} active={picker.state.kind} onChange={picker.setKind} />
+
+      {showsWeekdayGrid({ kind: picker.state.kind }) ? (
+        <WeekdayGrid weekdays={weekdays} active={picker.state.weekday} onChange={picker.setWeekday} />
+      ) : null}
+
+      <ScheduleFields
+        state={picker.state}
+        timezones={picker.timezones}
+        onMinuteChange={picker.setMinute}
+        onTimeChange={picker.setTime}
+        onTimezoneChange={picker.setTimezone}
+      />
+
+      <div className="jini-schedule-picker__done">
+        <button type="button" className="jini-schedule-picker__done-btn" onClick={picker.commit}>
+          {t('Done')}
+        </button>
+      </div>
     </div>
   );
 }

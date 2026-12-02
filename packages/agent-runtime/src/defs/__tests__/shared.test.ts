@@ -2,19 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   buildClaudeMcpConfigArgs,
   parseLineSeparatedModels,
-  detectAcpModels,
-  parsePiModels,
-  execAgentFile,
   DEFAULT_MODEL_OPTION,
 } from '../shared.js';
 import { claudeAgentDef } from '../claude/index.js';
+import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 import { codebuddyAgentDef } from '../codebuddy/index.js';
 
-describe('shared re-exports', () => {
-  it('re-exports the injected ports and helpers unchanged', () => {
-    expect(typeof detectAcpModels).toBe('function');
-    expect(typeof parsePiModels).toBe('function');
-    expect(typeof execAgentFile).toBe('function');
+describe('shared default model option', () => {
+  it('exports the default CLI selection unchanged', () => {
     expect(DEFAULT_MODEL_OPTION).toEqual({ id: 'default', label: 'Default (CLI config)' });
   });
 });
@@ -77,20 +72,24 @@ describe('buildClaudeMcpConfigArgs', () => {
   });
 
   it('drops --strict-mcp-config for a trusted cli-parity bypass run with a staged path', () => {
-    expect(buildClaudeMcpConfigArgs({ runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }, { cliParity: true, permissionMode: 'bypass' })).toEqual(['--mcp-config', '/p/.mcp.json']);
+    const options: RuntimeBuildOptions = { cliParity: true, permissionMode: 'bypass' };
+    expect(claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options, runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }).filter(arg => arg === '--strict-mcp-config' || arg === '--mcp-config' || arg === '/p/.mcp.json')).toEqual(['--mcp-config', '/p/.mcp.json']);
   });
 
   // owner decision 2026-11-30: permission mode alone does not isolate personal MCP.
   it('inherits personal MCP outside bypass mode unless isolation is explicit', () => {
-    expect(buildClaudeMcpConfigArgs({ runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }, { cliParity: true, permissionMode: 'default' })).toEqual(['--mcp-config', '/p/.mcp.json']);
+    const options: RuntimeBuildOptions = { cliParity: true, permissionMode: 'restricted' };
+    expect(claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options, runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }).filter(arg => arg === '--strict-mcp-config' || arg === '--mcp-config' || arg === '/p/.mcp.json')).toEqual(['--mcp-config', '/p/.mcp.json']);
   });
 
   it('keeps --strict-mcp-config for a cli-parity bypass run whose native tool access is off', () => {
-    expect(buildClaudeMcpConfigArgs({ runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }, { cliParity: true, permissionMode: 'bypass', nativeToolAccess: false })).toEqual(['--strict-mcp-config', '--mcp-config', '/p/.mcp.json']);
+    const options: RuntimeBuildOptions = { cliParity: true, permissionMode: 'bypass', nativeToolAccess: false };
+    expect(claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options, runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }).filter(arg => arg === '--strict-mcp-config' || arg === '--mcp-config' || arg === '/p/.mcp.json')).toEqual(['--strict-mcp-config', '--mcp-config', '/p/.mcp.json']);
   });
 
   it('keeps --strict-mcp-config for a cli-parity bypass run whose user MCP is locked', () => {
-    expect(buildClaudeMcpConfigArgs({ runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }, { cliParity: true, permissionMode: 'bypass', nativeCapabilities: { userMcp: false } })).toEqual(['--strict-mcp-config', '--mcp-config', '/p/.mcp.json']);
+    const options: RuntimeBuildOptions = { cliParity: true, permissionMode: 'bypass', nativeCapabilities: { userMcp: false } };
+    expect(claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options, runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }).filter(arg => arg === '--strict-mcp-config' || arg === '--mcp-config' || arg === '/p/.mcp.json')).toEqual(['--strict-mcp-config', '--mcp-config', '/p/.mcp.json']);
   });
 
   it('emits nothing for a non-string path a loosely-typed caller might pass', () => {

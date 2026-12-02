@@ -13,16 +13,16 @@ import { Validator, type Schema } from "@cfworker/json-schema";
  */
 
 export const IMAGE_LIMITS = { maxOutputs: 8, maxDimension: 8192, maxSourceBytes: 25 * 1024 * 1024, maxInputPixels: 64_000_000, timeoutSeconds: 20 } as const;
-export type ImageLimits = { -readonly [K in keyof typeof IMAGE_LIMITS]: number };
+type ImageLimits = { -readonly [K in keyof typeof IMAGE_LIMITS]: number };
 
 const FORMATS = { png: ["png"], jpeg: ["jpg", "jpeg"], webp: ["webp"], avif: ["avif"], ico: ["ico"] } as const;
-export type ImageFormat = keyof typeof FORMATS;
+type ImageFormat = keyof typeof FORMATS;
 export const IMAGE_FORMATS = Object.keys(FORMATS) as ImageFormat[];
 export const IMAGE_CONTENT_TYPES: Record<ImageFormat, string> = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", avif: "image/avif", ico: "image/x-icon" };
 const SOURCE_FORMATS: ReadonlySet<string> = new Set(["png", "jpeg", "webp", "gif", "heif", "avif", "tiff", "svg"]);
 const DEFAULT_ICO_SIZES = [16, 32, 48];
 
-export interface ImageOutput {
+interface ImageOutput {
   path: string; format: ImageFormat; stripMetadata: boolean; icoSizes: number[];
   resize?: { width?: number; height?: number; fit?: "cover" | "contain" | "inside" | "outside" | "fill"; position?: string; withoutEnlargement?: boolean };
   extract?: { left: number; top: number; width: number; height: number };

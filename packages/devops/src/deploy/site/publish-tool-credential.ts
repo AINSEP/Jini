@@ -1,6 +1,6 @@
-import { PublishCredentialValidationError } from './publish-credentials/store-validation.js';
-import { deployTargetsLoader, requireStaticPublishTarget } from './publish-tool-execution.js';
-import { ToolInputError, requireInputRecord, type ToolHandler, type ToolRegistration } from '@jini-ai/core';
+import { PublishCredentialValidationError, isSecretField } from './publish-credentials/store-validation.js';
+import { requireStaticPublishTarget } from './publish-tool-execution.js';
+import { ToolInputError, requireInputRecord, type ToolHandler } from '@jini-ai/core';
 import { adaptLegacyAuthorize } from '@jini-ai/core';
 import { nowIso as clockNowIso } from '@jini-ai/core/primitives';
 import type { StaticPublishToolDeps } from './publish-tool-deps.js';
@@ -74,7 +74,7 @@ function buildProposeCredentialForm(required: {
     fields: credential.fields.flatMap((field): SecretCardField[] => {
       const base = { kind: "string" as const, name: field.name, label: field.label,
         ...(field.help !== undefined ? { hint: field.help } : {}), required: field.required };
-      if (field.secret === true || field.name === credential.tokenField) {
+      if (isSecretField({ field, spec: credential })) {
         // The store keeps exact blank secrets on update; the form must permit that submission too.
         const secret: SecretCardField = { ...base, secret: true, required: updating ? false : field.required, allowBlank: updating || !field.required };
         if (updating && !field.required && field.name !== credential.tokenField) {
@@ -136,7 +136,7 @@ async function saveProposedCredential(required: {
     repo,
     // Only this submitted secret card receives the trusted, grant-checked replacement port.
     allowSharedKeyReplacement: true,
-    loadDeployTargets: deployTargetsLoader(deps),
+    loadDeployTargets: deps.loadDeployTargets,
     sealer: deps.siteAssistantSecretSealer,
     keyring: deps.siteAssistantSecretKeyring,
     clock: deps.clock,
@@ -166,7 +166,8 @@ async function checkPublishReplacement({ deps, targetId, credential, connection 
   // A blank secret keeps the stored one (store.ts updatedConnection), so no working key is replaced.
   // A blank OPTIONAL secret is no reason to skip checking a replaced token.
   if (credential.fields.some(field => (field.secret === true && field.required || field.name === credential.tokenField) && !connection[field.name])) return;
-  const registry = await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId });
+  const loadDeployTargets = deps.loadDeployTargets;
+  const registry = await loadDeployTargets({ workspaceId: deps.workspaceId });
   if (!registry.get(targetId)?.module.verifyCredential) return;
   const verification = await verifySubmittedPublishCredential({
     deps: { ...deps.verificationPorts, loadDeployTargets: async () => registry, clock: { nowIso: () => clockNowIso({ clock: deps.clock }) },
@@ -196,12 +197,13 @@ async function saveProposeCredential(required: {
   // now authorizes the same post-save read-only check as the admin form. Model-only reads stay probe-free.
   let connection: 'saved' | 'connected' | 'auth' | 'timeout' | 'unreachable' = 'saved';
   try {
-    const registry = await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId });
+    const loadDeployTargets = deps.loadDeployTargets;
+    const registry = await loadDeployTargets({ workspaceId: deps.workspaceId });
     if (saveResult.usedByThisSite && registry.get(targetId)?.module.verifyCredential) {
       const verification = await verifyPublishCredentialById({
         ...deps.verificationPorts, ...deps.credentialSourceStorePorts, repo: deps.vendorCredentialSetRepo, sealer: deps.siteAssistantSecretSealer,
         cache: deps.publishCredentialVerificationCache, clock: { nowIso: () => clockNowIso({ clock: deps.clock }) },
-        loadDeployTargets: deployTargetsLoader(deps),
+        loadDeployTargets: deps.loadDeployTargets,
         ...(deps.observability === undefined ? {} : { observability: deps.observability }), ...(deps.fetchFn === undefined ? {} : { fetchFn: deps.fetchFn }),
       }, { workspaceId: deps.workspaceId, id: saveResult.credentialId });
       connection = credentialConnectionStatus({ verification, deps });
@@ -252,14 +254,15 @@ function credentialConnectionStatus({ verification, deps }: {
 export function buildPublishHostCredentialHandler({ deps, surfaces }: { deps: StaticPublishToolDeps; surfaces: AssistantSurfaceDeps }, _optional = {}): ToolHandler {
   return async (ctx, optional = {}) => {
       const raw = requireInputRecord({ input: ctx.input });
-      const { descriptor, credential } = requireCredentialTarget(raw, await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId }));
+      const loadDeployTargets = deps.loadDeployTargets;
+      const { descriptor, credential } = requireCredentialTarget(raw, await loadDeployTargets({ workspaceId: deps.workspaceId }));
       const prefill = readCredentialHints({ raw, descriptor, deps });
 
       await deps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "deployments.credentials.write" }, { entityType: SITE_PUBLISH_ENTITY });
 
       // Fail closed rather than degrade — identical posture to the execute-publish guard above.
       // The engine supplies a ToolInputError so the refusal remains caller-safe through transport.
-      const stored = await listPublishCredentials({ ...deps.credentialStorePorts, repo: deps.vendorCredentialSetRepo, loadDeployTargets: deployTargetsLoader(deps) }, { workspaceId: deps.workspaceId });
+      const stored = await listPublishCredentials({ ...deps.credentialStorePorts, repo: deps.vendorCredentialSetRepo, loadDeployTargets: deps.loadDeployTargets }, { workspaceId: deps.workspaceId });
       const updating = publishCredentialToUpdate({ rows: stored, targetId: descriptor.id }) !== undefined;
       const locale = await deps.resolveOperatorLocale({ deps, workspaceId: deps.workspaceId, principalId: ctx.principal.id });
       const pluginCard = await deps.findPluginCredentialCard({ loadCards: deps.loadPluginCredentialCards, workspaceId: deps.workspaceId, saveKind: 'publish-host', target: descriptor.id });

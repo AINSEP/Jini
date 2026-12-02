@@ -1,6 +1,6 @@
 import { createElement, forwardRef } from 'react';
 import type { Attributes } from 'react';
-import { useFacade, renderOverlay, useOverlayContainer } from './Kit.hooks.js';
+import { useFacade, renderOverlay } from './Kit.hooks.js';
 import type { ReactKitProps } from './types.js';
 import type { ImplementedComponentName } from '../kit-contract.js';
 type RefTargets = { Button: HTMLButtonElement; IconButton: HTMLButtonElement; TextField: HTMLInputElement;
@@ -8,9 +8,8 @@ type RefTargets = { Button: HTMLButtonElement; IconButton: HTMLButtonElement; Te
 function control<K extends keyof RefTargets>(required: { name: K }, _optional: Record<string, never> = {}) {
   const Facade = forwardRef<RefTargets[K], ReactKitProps[K]>(function KitFacade(props, ref) {
     const vm = useFacade({ name: required.name, props: { ...props, ref } as ReactKitProps[K] });
-    const container = useOverlayContainer({});
     const result = createElement(vm.Component, vm.props as Attributes & ReactKitProps[K]);
-    return required.name === 'Dialog' ? renderOverlay({ children: result, container }) : result;
+    return required.name === 'Dialog' ? renderOverlay({ children: result, container: vm.container }) : result;
   });
   Facade.displayName = required.name;
   return Facade;

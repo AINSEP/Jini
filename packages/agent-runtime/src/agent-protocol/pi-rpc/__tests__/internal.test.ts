@@ -1,5 +1,7 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { describe, expect, it } from 'vitest';
-import { isRecord, errorMessage, errorCode, getRecord } from '../internal.js';
+import { isRecord } from '@jini-ai/core/records';
+import { errorCode, getRecord } from '../internal.js';
 
 describe('isRecord', () => {
   it('returns true for plain objects and arrays', () => {
@@ -16,11 +18,11 @@ describe('isRecord', () => {
 
 describe('errorMessage', () => {
   it('returns the message of an Error instance', () => {
-    expect(errorMessage({ err: new Error('boom') })).toBe('boom');
+    expect(errorMessageOf({ error: new Error('boom') })).toBe('boom');
   });
   it('stringifies non-Error values', () => {
-    expect(errorMessage({ err: 'plain' })).toBe('plain');
-    expect(errorMessage({ err: 7 })).toBe('7');
+    expect(errorMessageOf({ error: 'plain' })).toBe('plain');
+    expect(errorMessageOf({ error: 7 })).toBe('7');
   });
 });
 

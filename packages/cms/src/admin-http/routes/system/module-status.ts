@@ -1,4 +1,5 @@
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
+import { requireAdminAuthorize } from "../../authorize.js";
+import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
 /**
@@ -22,12 +23,6 @@ export interface AdminModuleStatusRouteDeps {
 /** The fields of the authenticated principal this route's host ports read. */
 export interface ModuleStatusPrincipal { id: string }
 
-/** The handler's own authorizer; a spec mounted without one fails closed. */
-function requireAuthorize(authorize: JsonRouteAuthorize | undefined): JsonRouteAuthorize {
-  if (!authorize) throw new Error('module-status route has no authorizer');
-  return authorize;
-}
-
 /** `GET .../system/module-status`: the full readiness snapshot, 503 when a critical module failed.
  * @complexity O(1) plus the injected snapshot read.
  */
@@ -36,7 +31,7 @@ export const moduleStatusRoute = defineJsonRoute<Record<string, never>, ModuleSt
   path: '/api/admin/v1/workspaces/:workspaceId/system/module-status',
   parse: () => ok({ value: {} }),
   handle: async ({ deps, authorize }) => {
-    await requireAuthorize(authorize)({ permission: 'system.read', entityType: 'boot-module' });
+    await requireAdminAuthorize({ authorize, message: "module-status route has no authorizer" })({ permission: 'system.read', entityType: 'boot-module' });
     // Mirrors `/readyz`'s status-code mapping (`ops/health.ts`'s `registerReadyzRoute`): `ok:false`
     // in the snapshot means a CRITICAL module actually failed to come up, which is a real failure
     // state for the caller to notice programmatically (a monitoring probe polling this route, not

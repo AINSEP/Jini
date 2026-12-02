@@ -1,44 +1,33 @@
+import { elements, attribute } from "./form-tree.js";
 import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 import type { FieldDescriptor } from '../types.js';
 
 type Element = DefaultTreeAdapterMap['element'];
-type Node = DefaultTreeAdapterMap['childNode'];
-const attribute = (element: Element, name: string): string | undefined => element.attrs.find(item => item.name === name)?.value;
 function setAttribute(element: Element, name: string, value?: string): void {
   element.attrs = element.attrs.filter(item => item.name !== name);
   if (value !== undefined) element.attrs.push({ name, value });
-}
-function elements(nodes: readonly Node[]): Element[] {
-  const stack = [...nodes]; const found: Element[] = [];
-  while (stack.length) {
-    const node = stack.pop()!;
-    if (!('tagName' in node)) continue;
-    found.push(node);
-    if (node.tagName !== 'template') stack.push(...node.childNodes);
-  }
-  return found;
 }
 function optionText(element: Element): string {
   return element.childNodes.map(node => 'value' in node ? node.value : '').join('').trim();
 }
 function restoreSelect(element: Element, field: FieldDescriptor): void {
   const values = Array.isArray(field.default) ? field.default : [field.default];
-  for (const option of elements(element.childNodes).filter(node => node.tagName === 'option')) {
-    setAttribute(option, 'selected', values.includes(attribute(option, 'value') ?? optionText(option)) ? '' : undefined);
+  for (const option of elements({ nodes: element.childNodes }).filter(node => node.tagName === 'option')) {
+    setAttribute(option, 'selected', values.includes(attribute({ node: option, name: 'value' }) ?? optionText(option)) ? '' : undefined);
   }
   // A single select otherwise silently picks its first option when its former choice is gone.
-  if (field.default === undefined && attribute(element, 'multiple') === undefined) {
+  if (field.default === undefined && attribute({ node: element, name: 'multiple' }) === undefined) {
     const placeholder = parseFragment('<option value="" selected>Choose an option</option>').childNodes[0]!;
     placeholder.parentNode = element;
     element.childNodes.unshift(placeholder);
   }
 }
 function restoreInput(element: Element, field: FieldDescriptor): void {
-  const type = attribute(element, 'type')?.toLowerCase();
+  const type = attribute({ node: element, name: 'type' })?.toLowerCase();
   if (type === 'file') { setAttribute(element, 'value'); return; }
   if (type === 'radio' || type === 'checkbox') {
     const values = Array.isArray(field.default) ? field.default : [field.default];
-    setAttribute(element, 'checked', values.includes(attribute(element, 'value') ?? 'on') ? '' : undefined);
+    setAttribute(element, 'checked', values.includes(attribute({ node: element, name: 'value' }) ?? 'on') ? '' : undefined);
     return;
   }
   setAttribute(element, 'value', field.default === undefined ? undefined : String(field.default));
@@ -53,8 +42,8 @@ export function repopulateFormRetryHtml(
 ): string {
   const fragment = parseFragment(html);
   const byName = new Map(fields.map(field => [field.name ?? field.id, field]));
-  for (const element of elements(fragment.childNodes)) {
-    const field = byName.get(attribute(element, 'name') ?? '');
+  for (const element of elements({ nodes: fragment.childNodes })) {
+    const field = byName.get(attribute({ node: element, name: 'name' }) ?? '');
     if (!field) continue;
     if (element.tagName === 'input') restoreInput(element, field);
     else if (element.tagName === 'select') restoreSelect(element, field);

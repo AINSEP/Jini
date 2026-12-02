@@ -218,6 +218,6 @@ export function buildFsFilesRegistrations(
  * `server/runtime/composition/tool-catalog-manifest.ts`'s `installFirstPartyToolContributors()`, not
  * by importing this module.
  */
-export function contributeFsFilesTools(): ToolContributor<FsFilesToolDeps, AssistantSurfaceDeps> {
+export function contributeFsFilesTools(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<FsFilesToolDeps, AssistantSurfaceDeps> {
   return { domain: "fs-files", build: buildFsFilesRegistrations, risk: fsFilesDerivedRisk };
 }

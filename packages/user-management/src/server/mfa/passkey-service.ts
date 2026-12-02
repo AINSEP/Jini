@@ -1,8 +1,8 @@
-import { IdentityValidationError } from '../../core/types.js';
+import { IdentityValidationError } from '../../core/errors.js';
 import { createSessionForPrincipal } from '../auth-service.js';
 import { inIdentityTransaction } from '../identity-transaction.js';
 import { requireRecentOwnerAuthentication } from './service.js';
-import type { MfaScope, MfaPending } from './ports.js';
+import type { MfaScope, MfaPending } from "@jini-ai/core/contracts/site/user-management-server";
 import type { OwnerPasskeyDeps } from './passkey-ports.js';
 
 type Required<T> = { deps: OwnerPasskeyDeps; input: T };

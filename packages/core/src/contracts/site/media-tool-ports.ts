@@ -13,31 +13,26 @@ export interface MediaToolUploadInput {
   provenance?: MediaProvenance;
 }
 
-/** What `media_import_from_url` returns — the SAME shape `media_upload_asset`/`media_generate_asset`/
- *  `media_list_assets` return, so the model can chain straight into `media_update_metadata`/
- *  `media_trash_asset` off the returned `id` with no separate lookup, and use `publicUrl` to embed the
- *  image immediately. Declared locally for the same reason `media-generation`'s `GeneratedMediaView`
- *  is: `@jini-ai/cms/media`'s equivalent view type is an internal projection, not public surface. */
-export interface ImportedMediaView {
+/** Shared model-facing asset details; operation-specific URLs and presentation stay with callers. */
+export interface MediaToolSummary {
   id: string;
   createdBy: string | null;
-  /** The asset's short lookup name (2026-09-16) — a page marker can reference this instead of the
-   *  long `id`; mirrors `@jini-ai/cms/media`'s own `MediaToolView.slug` addition. */
   slug: string;
   title: string;
   alt: string;
   caption: string;
   credit: string;
-  /** Stored description: absent means never described; an empty string is an explicit clear. */
+  /** Absent means never described; an empty string is an explicit clear. */
   description?: string | undefined;
-  /** Recorded origin, independent of the authenticated creator and editable credit. */
   source?: MediaProvenance | undefined;
   sha256: string;
   status: string;
   version: number;
+}
+
+export interface ImportedMediaView extends MediaToolSummary {
   publicUrl: string | null;
-  /** The URL the bytes actually came from, after redirect resolution and normalization — so a
-   *  transcript records what was imported, not merely what was asked for. Empty for local files. */
+  /** Final resolved URL; empty for local files. */
   sourceUrl: string;
 }
 

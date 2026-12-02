@@ -56,8 +56,6 @@ export interface MailTestSendDeps {
 /** Where the message is meant to go, frozen before any approval card or send. */
 export interface MailTestSendPlan {
   to: string;
-  /** True when the caller chose the recipient; false for the operator's own address. */
-  chosen: boolean;
   approval: MailTestApproval;
   driver: string;
   /** Set when test mode will rewrite the recipient. */
@@ -76,11 +74,6 @@ export type MailTestSendResult =
   | Common & { outcome: "redirected"; redirectedTo: string; providerMessageId: string }
   /** Refused or failed; the code and message are the mailer's caller-safe ones. */
   | Common & { outcome: "failed" | "unknown"; errorCode: string; message: string; retryable: boolean; retryAfterMs?: number };
-
-/** The host's placeholder From, else the neutral one. @complexity O(1). */
-function fallbackSenderOf({ deps }: { deps: MailTestSendDeps }, _optional: Record<string, never> = {}): { email: string; name: string } {
-  return deps.mailTestFallbackSender ?? TEST_FALLBACK_SENDER;
-}
 
 const MAX_ADDRESS = 254;
 // One mailbox, no display name, no list: anything else is refused rather than guessed at.
@@ -126,10 +119,10 @@ export async function planMailTestSend(required: { principalId: string; to?: str
   const to = required.to ?? await operatorAddress({ deps: deps, principalId: required.principalId });
   const mode = deps.mailTestMode ? await deps.mailTestMode() : { mode: "off" as const };
   const identity = deps.mailSenderIdentity ?? createMailSenderIdentityResolver({ readDriver: () => deps.mailer.capabilities().driver });
-  const from = await identity.resolve({ workspaceId: deps.workspaceId, fallback: fallbackSenderOf({ deps }) });
+  const from = await identity.resolve({ workspaceId: deps.workspaceId, fallback: deps.mailTestFallbackSender ?? TEST_FALLBACK_SENDER });
   const providerId = deps.mailTestProvider ? await deps.mailTestProvider() : null;
   return {
-    to, chosen: required.to !== undefined, driver: deps.mailer.capabilities().driver,
+    to, driver: deps.mailer.capabilities().driver,
     approval: { providerId, driver: deps.mailer.capabilities().driver, from, mode: mode.mode, effectiveRecipient: mode.mode === "redirect" ? mode.to : to },
     ...(mode.mode === "redirect" ? { redirectTo: mode.to } : {}), ...(mode.mode === "capture" ? { capture: true } : {}),
   };
@@ -140,19 +133,11 @@ const REFUSALS: Readonly<Record<MailTestSendRefusal["reason"], { errorCode: stri
   rate_limited: { errorCode: "MAIL_TEST_RATE_LIMITED", message: "Too many test emails were sent recently; try again later." },
 };
 
-/** What the mailer's answer means for this plan, most local explanation first. */
-function outcomeOf({ plan, providerMessageId, mailer }: { plan: MailTestSendPlan; providerMessageId: string; mailer: MailerPort }, _options: Record<string, never> = {}): { outcome: "captured" | "console" | "accepted" } | { outcome: "redirected"; redirectedTo: string } {
-  if (providerMessageId.startsWith("captured:")) return { outcome: "captured" };
-  if (!isMailDeliveryAvailable({ mailer: fromPositionalMailer({ mailer }) })) return { outcome: "console" };
-  const redirectedTo = plan.redirectTo;
-  return redirectedTo === undefined ? { outcome: "accepted" } : { outcome: "redirected", redirectedTo };
-}
-
+/** Prefer the provider's capture result, then local delivery, then the planned redirect. */
 function successResult({ common, plan, providerMessageId, mailer }: { common: Common; plan: MailTestSendPlan; providerMessageId: string; mailer: MailerPort }, _options: Record<string, never> = {}): MailTestSendResult {
-  const result = outcomeOf({ plan: plan, providerMessageId: providerMessageId, mailer: mailer });
-  const { outcome } = result;
-  if (outcome === "captured" || outcome === "console") return { ...common, outcome: "captured", where: outcome === "console" ? "console" : "capture", providerMessageId };
-  if (result.outcome === "redirected") return { ...common, ...result, providerMessageId };
+  if (providerMessageId.startsWith("captured:")) return { ...common, outcome: "captured", where: "capture", providerMessageId };
+  if (!isMailDeliveryAvailable({ mailer: fromPositionalMailer({ mailer }) })) return { ...common, outcome: "captured", where: "console", providerMessageId };
+  if (plan.redirectTo !== undefined) return { ...common, outcome: "redirected", redirectedTo: plan.redirectTo, providerMessageId };
   return { ...common, outcome: "accepted", providerMessageId };
 }
 
@@ -229,9 +214,9 @@ function testSendFailureMessage({ errorCode }: { errorCode: string }, _optional:
 }
 
 /** Defaults: 5 deliberate tests in a burst, one more every 12 minutes; a second click within 15 s is a duplicate. */
-export const TEST_SEND_BURST = 5;
-export const TEST_SEND_REFILL_MS = 12 * 60_000;
-export const TEST_SEND_DUPLICATE_MS = 15_000;
+const TEST_SEND_BURST = 5;
+const TEST_SEND_REFILL_MS = 12 * 60_000;
+const TEST_SEND_DUPLICATE_MS = 15_000;
 
 /**
  * One site-wide token bucket plus a per-(operator, recipient) duplicate-click guard, in memory.

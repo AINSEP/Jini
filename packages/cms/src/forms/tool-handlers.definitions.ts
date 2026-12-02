@@ -9,7 +9,7 @@ import {
   type HostReadVocabulary,
   type ToolHandler,
 } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { FormProviderSelection } from "@jini-ai/core/contracts/forms";
 import { requireExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 import { FormFieldValidationError } from "./errors.js";
@@ -144,23 +144,20 @@ function requireFormsPatch(input: Record<string, unknown>): { name?: string; fie
   return patch;
 }
 
+function requireFormManagement({ deps, principalId }: { deps: FormsPackageToolDeps; principalId: string }): Promise<void> {
+  return requireToolPermission({
+    authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
+    workspaceId: deps.workspaceId, principalId, permission: "admin.forms.manage",
+  }, { entityType: "form_definition" });
+}
+
 export const formsListProvidersHandler = ({ deps }: FormsHandlerArgs, _optional = {}): ToolHandler => async (ctx) => {
-    await requireToolPermission({
-      authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
-      workspaceId: deps.workspaceId,
-      principalId: ctx.principal.id,
-      permission: "admin.forms.manage",
-    }, { entityType: "form_definition" });
+    await requireFormManagement({ deps, principalId: ctx.principal.id });
     return { providers: describeFormCollectionProviders({ providers: deps.formCollectionProviders?.() ?? createFormCollectionRegistry({}) }) };
 };
 
 export const formsListDefinitionsHandler = ({ deps }: FormsHandlerArgs, _optional = {}): ToolHandler => async (ctx) => {
-    await requireToolPermission({
-      authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
-      workspaceId: deps.workspaceId,
-      principalId: ctx.principal.id,
-      permission: "admin.forms.manage",
-    }, { entityType: "form_definition" });
+    await requireFormManagement({ deps, principalId: ctx.principal.id });
     const definitions = await deps.formDefinitionRepo.list({ workspaceId: deps.workspaceId });
     return { definitions: definitions.map(record => {
       const view = toFormDefinitionView(record);

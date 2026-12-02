@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { agentHandle, type AgentElementRole } from "@jini-ai/core/agent-handles";
+import { agentHandle, agentHandleProps } from "@jini-ai/core/agent-handles";
 import type { WidgetTypeKey as AdminWidgetType } from "../../../widgets/types.js";
 import type { useWidgetAddControl, useWidgetPickerDialog } from "./WidgetPickerDialog.hooks.js";
 import { interpolate, type Translate } from "@jini-ai/core/text";
@@ -46,18 +46,9 @@ type SelectOption = { value: string; label: string };
  * retain their own automatic handles.
  */
 
-/** `{...(base ? agentHandle(\`${base}-<suffix>\`, opts) : {})}` as a named helper — same
- *  complexity-budget rationale as `Select.tsx`'s `resolveSelectTriggerHandleProps`: this dialog
- *  spreads a conditional agent-handle six times, and each was its own branch in
- *  `WidgetPickerDialog`'s own cyclomatic count. `{}` (no markup) when `base` is unset, same as
- *  every inline occurrence it replaces. */
-function handleSpread({ base, suffix, opts }: { base: string | undefined; suffix: string; opts: { role: AgentElementRole; label: string } }, _options: Record<string, never> = {}): Record<string, unknown> {
-  return base ? agentHandle({ handle: `${base}-${suffix}` }, opts) : {};
-}
-
 /** `base ? \`${base}-<suffix>\` : undefined` as a named helper — the sub-handle string handed to a
  *  composed component (`Select`/`WidgetConfigFields`) rather than spread as `data-agent-*`
- *  attributes directly. Same rationale as {@link handleSpread}. */
+ *  attributes directly. The string stays optional when the host publishes no base. */
 function subHandle({ base, suffix }: { base: string | undefined; suffix: string }, _options: Record<string, never> = {}): string | undefined {
   return base ? `${base}-${suffix}` : undefined;
 }
@@ -81,7 +72,7 @@ export interface WidgetPickerDialogProps {
   useDialog: (props: Pick<WidgetPickerDialogProps, "widgetType" | "onUseExisting" | "onCreateNew" | "onCancel">) => ReturnType<typeof useWidgetPickerDialog>;
   kit: {
     Dialog: ComponentType<{ open: boolean; title: string; onClose: () => void; className: string; children?: ReactNode }>;
-    Select: ComponentType<{ id?: string; value: string; onChange: (value: string) => void; options: SelectOption[]; placeholder?: string; "aria-label"?: string; agentHandle?: string | undefined; t: Translate }>;
+    Select: ComponentType<{ id?: string; value: string; onChange: (value: string) => void; options: SelectOption[]; placeholder?: string; "aria-label"?: string; agentHandle?: string | undefined; translate: Translate }>;
     WidgetConfigFields: ComponentType<{ widgetType: AdminWidgetType; config: Record<string, unknown>; onChange: (config: Record<string, unknown>) => void; agentHandle?: string | undefined; t: Translate }>;
   };
   deps: Pick<Parameters<typeof useWidgetPickerDialog>[0]["deps"], "WIDGET_TYPE_OPTIONS" | "widgetTypeLabel" | "translateWidgets">;
@@ -141,7 +132,7 @@ function renderWidgetPickerFooter(
           className="btn-secondary"
           data-jini-autofocus=""
           onClick={props.onCancel}
-          {...handleSpread({ base, suffix: "cancel", opts: { role: "button", label: "Close without placing a widget" } })}
+          {...agentHandleProps({}, { base: base || undefined, action: "cancel", role: "button", label: "Close without placing a widget" })}
         >
           {t("Cancel")}
         </button>
@@ -169,7 +160,7 @@ function renderNewWidgetForm(
           ref={newTitleInputRef}
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
-          {...handleSpread({ base, suffix: "new-title", opts: { role: "field", label: "The new widget's title" } })}
+          {...agentHandleProps({}, { base: base || undefined, action: "new-title", role: "field", label: "The new widget's title" })}
         />
       </div>
       <WidgetConfigFields
@@ -179,7 +170,7 @@ function renderNewWidgetForm(
         agentHandle={subHandle({ base, suffix: "new-config" })}
         t={t}
       />
-      <button type="submit" {...handleSpread({ base, suffix: "new-submit", opts: { role: "button", label: "Create and place this widget" } })}>
+      <button type="submit" {...agentHandleProps({}, { base: base || undefined, action: "new-submit", role: "button", label: "Create and place this widget" })}>
         {t("Create and place")}
       </button>
     </form>
@@ -209,10 +200,10 @@ function renderExistingWidgetForm(
           options={toExistingOptions(instances)}
           placeholder={t("Choose a widget…")}
           agentHandle={subHandle({ base, suffix: "existing-select" })}
-          t={t}
+          translate={t}
         />
       </div>
-      <button type="submit" {...handleSpread({ base, suffix: "existing-submit", opts: { role: "button", label: "Use this widget" } })}>
+      <button type="submit" {...agentHandleProps({}, { base: base || undefined, action: "existing-submit", role: "button", label: "Use this widget" })}>
         {t("Use this widget")}
       </button>
     </form>
@@ -273,7 +264,7 @@ export function WidgetAddControl({ useAddControl, agentHandle: base, ...props }:
         options={typeOptions}
         aria-label={t("Widget type")}
         agentHandle={base ? `${base}-type` : undefined}
-        t={t}
+        translate={t}
       />
       <button
         type="button"
@@ -324,7 +315,7 @@ export function WidgetSelectionDialog({ useAddControl, agentHandle: base, onCanc
       <Select value={vm.selectedType}
         onChange={(value) => { vm.setSelectedType(value as AdminWidgetType); vm.setPickerType({ next: value as AdminWidgetType }); }}
         options={widgetTypeOptions({ locale: vm.locale, deps: props.deps })} aria-label={vm.t("Widget type")}
-        agentHandle={subHandle({ base, suffix: "type" })} t={vm.t} />
+        agentHandle={subHandle({ base, suffix: "type" })} translate={vm.t} />
       {vm.error ? <span className="save-error" role="alert">{vm.error}</span> : null}
       <WidgetPickerDialog key={`${vm.selectedType}:${vm.pickerType === null ? "settled" : "draft"}`}
         kit={props.kit} deps={props.deps}

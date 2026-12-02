@@ -1,3 +1,4 @@
+import { entityKey } from "./plan-rows.js";
 import { ToolInputError } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
 import { selectConnectedDestination, type PublishContentPeerRepoPort } from "./peer-registry.js";
@@ -118,12 +119,9 @@ function validReportRow(
 type PlanSelection = { selectedEntityKeys?: readonly string[]; overwriteEntityKeys?: readonly string[] };
 type ToolPlan = PublishToPeerPlan & { planId: string; planHash: string; details: PublishContentReport };
 type ToolPlanner = (selection?: PlanSelection) => Promise<ToolPlan>;
-type ToolReportRow = PublishReportRow;
 type SkippedItem = { entityKey: string; title: string | null; reason: string };
 /** What the final result builders share: the first plan, the plan that was confirmed, and what was skipped. */
 type PublishSummary = { initial: ToolPlan; confirmed: PublishContentPlanResult & { notSupportedByLive?: unknown }; selection: CriteriaSelection; skipped: SkippedItem[]; urls: Record<string, string> };
-type ToolPeer = PeerCallDeps;
-type ToolContentDeps<P> = PublishContentDeps<P>;
 
 /**
  * Builds the CMS-specific autonomous push, bound to a host's credential resolution, plan builder,
@@ -186,7 +184,7 @@ function heldBackRows({ raw }: { raw: PublishToPeerPlan }) {
 }
 
 async function planForTool<D extends PublishToolDeps<P>, P>(
-  { context, selection, host }: { context: { deps: D; peer: ToolPeer; contentDeps: ToolContentDeps<P>; principalId: string }; selection: PlanSelection; host: Pick<PublishToolHost<D, P>, "planPublishToPeer"> },
+  { context, selection, host }: { context: { deps: D; peer: PeerCallDeps; contentDeps: PublishContentDeps<P>; principalId: string }; selection: PlanSelection; host: Pick<PublishToolHost<D, P>, "planPublishToPeer"> },
   _optional: Record<string, never> = {},
 ): Promise<ToolPlan> {
   const { deps, peer, contentDeps, principalId } = context;
@@ -201,7 +199,7 @@ async function planForTool<D extends PublishToolDeps<P>, P>(
 
 /** Every unmatched row is deselected (so it is filtered out of the result lists), but only
  * one that would otherwise have been written is worth naming as excluded. */
-function excludedBySelection({ selectionRows, selection }: { selectionRows: readonly ToolReportRow[]; selection: CriteriaSelection }): SkippedItem[] {
+function excludedBySelection({ selectionRows, selection }: { selectionRows: readonly PublishReportRow[]; selection: CriteriaSelection }): SkippedItem[] {
   return selectionRows.filter(row => selection.deselectedKeys.has(row.key) && row.disposition === "publish").map(row => ({
     entityKey: row.key, title: row.entityLabel, reason: "Excluded by the requested selection."
   }));
@@ -229,7 +227,7 @@ async function confirmationPlan({ chosen, nothingSelected, selection, plan, host
   return confirmed;
 }
 
-async function confirmAndExecute({ peer, confirmed, host }: { peer: ToolPeer; confirmed: PublishContentPlanResult; host: Pick<PublishToolHost<never, never>, "peerTransport"> }): Promise<Record<string, unknown>> {
+async function confirmAndExecute({ peer, confirmed, host }: { peer: PeerCallDeps; confirmed: PublishContentPlanResult; host: Pick<PublishToolHost<never, never>, "peerTransport"> }): Promise<Record<string, unknown>> {
   const { confirmationToken } = await host.peerTransport.confirmPeerImport({ deps: peer, required: { planId: confirmed.planId, planHash: confirmed.planHash } });
   return host.peerTransport.executePeerImport({
     deps: peer,
@@ -240,12 +238,12 @@ async function confirmAndExecute({ peer, confirmed, host }: { peer: ToolPeer; co
   });
 }
 
-function legacyResult({ summary, selectionRows, execution }: { summary: PublishSummary; selectionRows: readonly ToolReportRow[]; execution: Record<string, unknown> }, _optional: Record<string, never> = {}) {
+function legacyResult({ summary, selectionRows, execution }: { summary: PublishSummary; selectionRows: readonly PublishReportRow[]; execution: Record<string, unknown> }, _optional: Record<string, never> = {}) {
   const { confirmed, selection, skipped, urls } = summary;
   skipped.push(...selectionRows.filter(row => row.disposition === "skipped" && !selection.deselectedKeys.has(row.key) && !selection.overwriteKeys.has(row.key)).map(row => ({ entityKey: row.key, title: row.entityLabel, reason: row.reason ?? "The live site skipped this item." })));
   return {
     published: [], skipped, unverified: confirmed.details.rows.filter(row => row.writes).map(row => ({
-      entityKey: `${row.entityType}:${row.entityId}`, title: row.entityLabel, publicUrl: urls[`${row.entityType}:${row.entityId}`] ?? null
+      entityKey: entityKey({ entityType: row.entityType, entityId: row.entityId }), title: row.entityLabel, publicUrl: urls[entityKey({ entityType: row.entityType, entityId: row.entityId })] ?? null
     })),
     runId: execution.runId, message: "The publish run completed, but this live site's version did not return per-item results. I could not verify which items landed. Update the live site to receive those results.",
     unmatchedItems: selection.unmatchedItems, unknownTypes: selection.unknownTypes, verificationProblems: execution.verificationProblems ?? []
@@ -286,11 +284,11 @@ function defaultPeerId({ peers }: { peers: Awaited<ReturnType<PublishContentPeer
 }
 
 function planningDeps<D extends PublishToolDeps<P>, P>({ deps, credential }: { deps: D; credential: PeerTransportCredential }, _optional: Record<string, never> = {}) {
-  const peer: ToolPeer = {
+  const peer: PeerCallDeps = {
     credential, httpClient: deps.publishContentPeerHttpClient,
     ...(deps.publishHistoryStore ? { publishHistory: { store: deps.publishHistoryStore, workspaceId: deps.workspaceId, clock: deps.clock, triggeredBy: "agent_tool" as const } } : {})
   };
-  const contentDeps: ToolContentDeps<P> = deps.makePublishContentDeps?.() ?? {
+  const contentDeps: PublishContentDeps<P> = deps.makePublishContentDeps?.() ?? {
     workspaceId: deps.workspaceId, clock: deps.clock,
     idGen: deps.idGen, ports: deps.publishContentPorts ?? {}
   };

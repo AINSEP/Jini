@@ -179,6 +179,13 @@ export function extractPostPlainText({ bodyJson }: { bodyJson: unknown }, _optio
   return parts.join("").replace(/\s+/g, " ").trim().slice(0, MAX_INDEXED_BODY_CHARS);
 }
 
+/** Select stored prose without changing each consumer's whitespace or length policy. */
+export function extractPostBodyPlainText({ post }: { post: {
+  bodyJson: unknown; bodyFormat?: "doc" | "html"; bodyHtml?: string | null;
+} }, _optional: Record<string, never> = {}): string {
+  return post.bodyFormat === "html" ? extractPlainTextFromHtml({ html: post.bodyHtml ?? "" }) : extractPostPlainText({ bodyJson: post.bodyJson });
+}
+
 /** The projection of a post that the search index actually stores — see the 0022 migration's own
  * header for why the body is stored as extracted text rather than indexed as raw JSON. */
 export interface PostSearchDocument {
@@ -202,13 +209,12 @@ export function toPostSearchDocument(post: {
   id: UUID; title: string; slug: string; bodyJson: unknown;
   bodyFormat?: "doc" | "html"; bodyHtml?: string | null;
 }, _optional: Record<string, never> = {}): PostSearchDocument {
+  const rawText = extractPostBodyPlainText({ post });
   return {
     postId: post.id,
     title: post.title,
     slug: post.slug,
-    bodyText: post.bodyFormat === "html"
-      ? extractPlainTextFromHtml({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim().slice(0, MAX_INDEXED_BODY_CHARS)
-      : extractPostPlainText({ bodyJson: post.bodyJson }),
+    bodyText: post.bodyFormat === "html" ? rawText.replace(/\s+/g, " ").trim().slice(0, MAX_INDEXED_BODY_CHARS) : rawText,
   };
 }
 
@@ -261,7 +267,8 @@ export async function searchAdminPosts(
   if (input.limit !== undefined && !Number.isFinite(input.limit)) {
     throw new PostValidationError("limit must be a finite number");
   }
-  const limit = clampLimit({ limit: input.limit ?? DEFAULT_POST_SEARCH_LIMIT });
+  // Floor fractions and clamp rather than refuse a request for more results than the hard cap.
+  const limit = Math.min(Math.max(Math.floor(input.limit ?? DEFAULT_POST_SEARCH_LIMIT), 1), MAX_POST_SEARCH_LIMIT);
 
   const hits = await deps.search.search({
     workspaceId: input.workspaceId,
@@ -272,10 +279,4 @@ export async function searchAdminPosts(
   });
 
   return { hits };
-}
-
-/** Clamps into `[1, MAX_POST_SEARCH_LIMIT]`, flooring fractions — see {@link MAX_POST_SEARCH_LIMIT}
- * for why an out-of-range request is clamped rather than rejected. */
-function clampLimit({ limit }: { limit: number }, _optional: Record<string, never> = {}): number {
-  return Math.min(Math.max(Math.floor(limit), 1), MAX_POST_SEARCH_LIMIT);
 }

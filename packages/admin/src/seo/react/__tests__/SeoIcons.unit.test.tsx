@@ -26,15 +26,4 @@ describe("SEO tab icons", () => {
     expect(svg.querySelectorAll("circle")).toHaveLength(circles);
     expect(svg.querySelectorAll("rect")).toHaveLength(rects);
   });
-
-  it.each([
-    ["defaults", SeoDefaultsIcon],
-    ["sitemap", SeoSitemapIcon],
-    ["entries", SeoEntriesIcon],
-  ] as const)("sizes the %s glyph from the size prop", (_name, Icon) => {
-    const { container } = render(<Icon size={24} />);
-    const svg = container.querySelector("svg")!;
-    expect(svg).toHaveAttribute("width", "24");
-    expect(svg).toHaveAttribute("height", "24");
-  });
 });

@@ -1,6 +1,6 @@
+import type { CredentialTokenHint } from "./site/secrets-credential-token.js";
 /** @agent-note Types only. The runtime parts come from the host; this area usually from `@jini-ai/agent-plugins`. */
 import type { KeyringPort, SealedSecret, SecretSealerPort, VaultPutRecord, VaultRepoPort } from "./vault.js";
-
 
 
 /** Extra public connection metadata, entered directly on the secure card. */
@@ -52,16 +52,7 @@ export interface PluginCredentialCard {
 
 /** @agent-note Types only. A safe token hint: the saved token's length and, for long tokens only,
  *  its last four characters. Computed by the vault when sealing; reading it never decrypts. */
-export interface CredentialSetTokenHint {
-  length: number;
-  last4: string | null;
-}
-
-/** @agent-note The store keyring as credential-set hosts supply it: the vault contract's `KeyringPort`
- *  itself (one owner, `./vault/ports`), so a host passes its one keyring object here unadapted and
- *  calls `activeKey({})`. A zero-argument redeclaration here split the two (XM-01/PK-02). Only key
- *  handles cross this port, never key bytes. */
-export type CredentialSetKeyringPort = KeyringPort;
+export type CredentialSetTokenHint = CredentialTokenHint;
 
 /** @agent-note The secret half a caller supplies. Only `token` is sealed; `username` is plaintext
  *  account metadata that the store keeps in row metadata, never inside the sealed payload. */
@@ -139,7 +130,10 @@ export interface CredentialSetProjectScope<C extends string = string> {
   readonly inventoryRepo?: Pick<CredentialSetRepoPort<C>, "listByWorkspace">;
   readonly createRepo?: CredentialSetRepoPort<C>;
   readonly sealer: SecretSealerPort;
-  readonly keyring: CredentialSetKeyringPort;
+  /** The store keyring is the vault contract's KeyringPort itself (one owner, ./vault/ports),
+   * so a host passes its one keyring object unadapted and calls activeKey({}). A zero-argument
+   * redeclaration split the two (XM-01/PK-02). Only key handles cross this port, never key bytes. */
+  readonly keyring: KeyringPort;
 }
 
 /**
@@ -240,7 +234,6 @@ export interface CredentialedRequestTarget {
   readonly url: URL;
 }
 
-export type CredentialedRequestErrorCategory = "validation" | "transport" | "egress-refused" | "not-found" | "unknown";
 
 /**
  * @agent-note `error` is the SAME object that was thrown (identity, class and message unchanged).

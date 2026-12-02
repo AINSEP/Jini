@@ -14,15 +14,14 @@
 // hook-testable in isolation.
 
 import {
-  useCallback,
   useEffect,
-  useRef,
   useState,
-  type MutableRefObject,
 } from 'react';
 
 import { Icon } from './Icon.js';
 import { withClassName } from '../../utils/class-names.js';
+import { useStableHandler } from '../hooks/useStableHandler.js';
+export { useLatestRef } from '../hooks/useStableHandler.js';
 
 export type ToastTone = 'default' | 'success' | 'error' | 'loading';
 export type ToastPlacement = 'bottom' | 'top';
@@ -123,20 +122,8 @@ export function toastClassName(options: {
 
 // --- Hooks (co-located, exported) -----------------------------------------
 
-/**
- * Holds the latest `value` in a ref, updated after every commit. Lets an
- * effect read the current value without listing it as a dependency (so the
- * effect's identity/lifetime stays stable across value churn).
- */
-export function useLatestRef<T>(value: T): MutableRefObject<T> {
-  const ref = useRef(value);
-  useEffect(() => {
-    ref.current = value;
-  }, [value]);
-  return ref;
-}
-
 export interface UseToastAutoDismissOptions {
+  useStableHandlerHook?: typeof useStableHandler;
   message: string;
   details?: string | null | undefined;
   code?: string | null | undefined;
@@ -147,10 +134,7 @@ export interface UseToastAutoDismissOptions {
 export interface UseToastAutoDismissResult {
   /** Whether the exit-fade class should currently be applied. */
   leaving: boolean;
-  /**
-   * Invoke the latest dismiss callback, if any. Used internally by the
-   * dismiss timer; exported so the no-callback guard is directly testable.
-   */
+  /** Invoke the latest dismiss callback, if any. */
   fireDismiss: () => void;
 }
 
@@ -166,12 +150,8 @@ export interface UseToastAutoDismissResult {
 export function useToastAutoDismiss(
   options: UseToastAutoDismissOptions,
 ): UseToastAutoDismissResult {
-  const { message, details, code, effectiveTtl, onDismiss } = options;
-  const onDismissRef = useLatestRef(onDismiss);
-  // Stable identity: reads the latest callback via the ref at fire time.
-  const fireDismiss = useCallback(() => {
-    onDismissRef.current?.();
-  }, [onDismissRef]);
+  const { message, details, code, effectiveTtl, onDismiss, useStableHandlerHook = useStableHandler } = options;
+  const fireDismiss = useStableHandlerHook({ handler: () => onDismiss?.() });
 
   // `hasDismiss` is a stable boolean: re-arm only when the callback appears
   // or disappears, not when its identity changes while staying defined.
@@ -196,14 +176,6 @@ export function useToastAutoDismiss(
 
 // --- Dumb component --------------------------------------------------------
 
-function ToastIcon({ iconName }: { iconName: ToastToneIcon }) {
-  return iconName ? (
-    <span className="jini-toast-icon" aria-hidden>
-      <Icon name={iconName} size={14} />
-    </span>
-  ) : null;
-}
-
 function ToastActionButton({ actionLabel, actionAriaLabel, onAction }: {
   actionLabel: string | null | undefined;
   actionAriaLabel: string | undefined;
@@ -224,23 +196,14 @@ function ToastActionButton({ actionLabel, actionAriaLabel, onAction }: {
 /** A code toast is pinned open, so it gets a labelled "Dismiss" button instead of the close glyph. */
 function ToastDismissButton({ code, onDismiss }: { code: string | null | undefined; onDismiss: (() => void) | undefined }) {
   if (!onDismiss) return null;
-  return code ? (
+  return (
     <button
       type="button"
-      className="jini-toast-dismiss"
+      className={code ? 'jini-toast-dismiss' : 'jini-toast-close'}
       onClick={onDismiss}
       aria-label="Dismiss"
     >
-      Dismiss
-    </button>
-  ) : (
-    <button
-      type="button"
-      className="jini-toast-close"
-      onClick={onDismiss}
-      aria-label="Dismiss"
-    >
-      <Icon name="close" size={13} />
+      {code ? 'Dismiss' : <Icon name="close" size={13} />}
     </button>
   );
 }
@@ -268,6 +231,7 @@ export function Toast({
 }: ToastProps) {
   const effectiveTtl = toastEffectiveTtl({ code, ttlMs });
   const { leaving } = useToastAutoDismissHook({ message, details, code, effectiveTtl, onDismiss });
+  const iconName = toastToneIcon(tone);
 
   return (
     <div
@@ -276,7 +240,11 @@ export function Toast({
       aria-live={toastAriaLive(role)}
     >
       <div className="jini-toast-body">
-        <ToastIcon iconName={toastToneIcon(tone)} />
+        {iconName ? (
+          <span className="jini-toast-icon" aria-hidden>
+            <Icon name={iconName} size={14} />
+          </span>
+        ) : null}
         <div className="jini-toast-message">{message}</div>
       </div>
       {details ? <div className="jini-toast-details">{details}</div> : null}

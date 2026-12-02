@@ -119,40 +119,43 @@ export function useCollectionEntryEditor<TEditor extends CollectionEntryBodyEdit
   { props, ...deps }: { props: CollectionEntryEditorProps } & CollectionEntryEditorDependencies<TEditor>,
   _optional: Record<string, never> = {},
 ): CollectionEntryEditorController<TEditor> {
+  const { port, navigate, locale, t, kit, entryLifecycleFailureMessage, versionConflictMessage, slugRedirectPath } = deps;
   const {
-    port, navigate, locale, t, kit, entryLifecycleFailureMessage, versionConflictMessage, slugRedirectPath, entry, setEntry, title, setTitle, slug, setSlug, extFields, setExtFields, message, setMessage, lastLifecycleOp,
+    entry, setEntry, title, setTitle, slug, setSlug, extFields, setExtFields, message, setMessage, lastLifecycleOp,
     setLastLifecycleOp, invalidFields, validationError, setValidationError, setFieldValidity, editor,
-  } = useCollectionEntryWorkingCopy({ deps });
+  } = useCollectionEntryWorkingCopy({ useBodyEditor: deps.useBodyEditor, ariaLabel: t({ key: "Content" }) });
   const { list, contentType, loaded, loadError } = useCollectionEntryQuery({ props, port, locale, kit });
   useCollectionEntrySeed({ setTitle, setSlug, setExtFields, editor, props, list, setEntry, navigate, slugRedirectPath });
   const { updateMutation, createMutation, lifecycleMutation } = useCollectionEntryMutations({ port, props });
+  function validateWorkingCopy() {
+    setMessage(null);
+    setValidationError(null);
+    if (invalidFields.size === 0) return true;
+    setValidationError(kit.translate({ locale, key: "Fix the invalid JSON before saving." }));
+    return false;
+  }
   const { saveExisting, save } = createCollectionEntrySave({
-    updateMutation, title, extFields, editor, setEntry, contentType, setMessage, setValidationError, invalidFields, locale, kit, entry, createMutation, props,
+    updateMutation, title, extFields, editor, setEntry, contentType, setMessage, validateWorkingCopy, entry, createMutation, props,
     slug, navigate,
   });
   const { toggleLifecycle } = createCollectionEntryLifecycle({
-    setMessage, setValidationError, invalidFields, locale, kit, setLastLifecycleOp, saveExisting, lifecycleMutation, setEntry, entry,
+    setMessage, validateWorkingCopy, setLastLifecycleOp, saveExisting, lifecycleMutation, setEntry, entry,
   });
-  return createCollectionEntryController({
-    updateMutation, createMutation, lifecycleMutation, validationError, locale, kit, entryLifecycleFailureMessage, versionConflictMessage, lastLifecycleOp,
-    contentType, entry, title, setTitle, slug, setSlug, extFields, setExtFields, message, loadError, loaded, editor, save, toggleLifecycle, setFieldValidity,
-    t,
-  });
+  return {
+    contentType, entry, title, setTitle, slug, setSlug, extFields, setExtFields, message, loadError, loaded,
+    editor, save, toggleLifecycle, setFieldValidity, t,
+    ...collectionEntryStatus({ updateMutation, createMutation, lifecycleMutation, validationError, locale, kit,
+      entryLifecycleFailureMessage, versionConflictMessage, lastLifecycleOp }),
+  };
 }
 
-function createCollectionEntryController<TEditor extends CollectionEntryBodyEditor>(
-  {
-    updateMutation, createMutation, lifecycleMutation, validationError, locale, kit, entryLifecycleFailureMessage, versionConflictMessage, lastLifecycleOp,
-    contentType, entry, title, setTitle, slug, setSlug, extFields, setExtFields, message, loadError, loaded, editor, save, toggleLifecycle, setFieldValidity, t,
-  }:
-    Pick<ReturnType<typeof useCollectionEntryMutations>, "updateMutation" | "createMutation" | "lifecycleMutation"> &
-    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "validationError" | "locale" | "kit" | "entryLifecycleFailureMessage" | "versionConflictMessage"
-    | "lastLifecycleOp" | "entry" | "title" | "setTitle" | "slug" | "setSlug" | "extFields" | "setExtFields" | "message" | "setFieldValidity" | "t"> &
-    { editor: TEditor | null } &
-    Pick<ReturnType<typeof useCollectionEntryQuery>, "contentType" | "loadError" | "loaded"> &
-    Pick<ReturnType<typeof createCollectionEntrySave>, "save"> &
-    Pick<ReturnType<typeof createCollectionEntryLifecycle>, "toggleLifecycle">
-): CollectionEntryEditorController<TEditor> {
+function collectionEntryStatus(
+  { updateMutation, createMutation, lifecycleMutation, validationError, locale, kit,
+    entryLifecycleFailureMessage, versionConflictMessage, lastLifecycleOp }:
+    ReturnType<typeof useCollectionEntryMutations> &
+    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "validationError" | "lastLifecycleOp"> &
+    Pick<CollectionEntryEditorDependencies, "locale" | "kit" | "entryLifecycleFailureMessage" | "versionConflictMessage">
+) {
   const saving = updateMutation.status === "pending" || createMutation.status === "pending";
   // Publish now folds a save into its lifecycle write (H2), so a second click must be blocked for
   // BOTH legs, not just the save leg `saving` alone would cover.
@@ -173,40 +176,16 @@ function createCollectionEntryController<TEditor extends CollectionEntryBodyEdit
     kit,
   });
 
-  return {
-    contentType,
-    entry,
-    title,
-    setTitle,
-    slug,
-    setSlug,
-    extFields,
-    setExtFields,
-    message,
-    error,
-    loadError,
-    loaded,
-    saving,
-    busy,
-    editor,
-    save,
-    toggleLifecycle,
-    setFieldValidity,
-    t,
-  };
+  return { saving, busy, error };
 }
 
 function createCollectionEntryLifecycle(
-  { setMessage, setValidationError, invalidFields, locale, kit, setLastLifecycleOp, saveExisting, lifecycleMutation, setEntry, entry }:
-    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "setMessage" | "setValidationError" | "invalidFields" | "locale" | "kit" | "setLastLifecycleOp"
-    | "setEntry" | "entry"> &
+  { setMessage, validateWorkingCopy, setLastLifecycleOp, saveExisting, lifecycleMutation, setEntry, entry }:
+    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "setMessage" | "setLastLifecycleOp" | "setEntry" | "entry"> &
+    { validateWorkingCopy: () => boolean } &
     Pick<ReturnType<typeof createCollectionEntrySave>, "saveExisting"> &
     Pick<ReturnType<typeof useCollectionEntryMutations>, "lifecycleMutation">
 ) {
-  const { publishWithSave } = createCollectionEntryPublisher({
-    setMessage, setValidationError, invalidFields, locale, kit, setLastLifecycleOp, saveExisting, lifecycleMutation, setEntry,
-  });
-
   async function toggleLifecycle({ op }: { op: "publish" | "unpublish" }, _optional = {}) {
     if (!entry) return;
     if (op === "publish") {
@@ -214,43 +193,16 @@ function createCollectionEntryLifecycle(
       return;
     }
     setLastLifecycleOp(op);
-    try {
-      const { entry: saved } = await lifecycleMutation.mutate({ input: { id: entry.id, op, expectedVersion: entry.version } });
-      setEntry(saved);
-      setMessage(`Entry ${op}ed · version ${saved.version}`);
-    } catch {
-      // already surfaced through lifecycleMutation.error -> error below
-    }
+    await writeCollectionEntryLifecycle({ current: entry, op, lifecycleMutation, setEntry, setMessage });
   }
-  return { toggleLifecycle };
-}
-
-function createCollectionEntryPublisher(
-  { setMessage, setValidationError, invalidFields, locale, kit, setLastLifecycleOp, saveExisting, lifecycleMutation, setEntry }:
-    Pick<Parameters<typeof createCollectionEntryLifecycle>[0], "setMessage" | "setValidationError" | "invalidFields" | "locale" | "kit" | "setLastLifecycleOp"
-    | "saveExisting" | "lifecycleMutation" | "setEntry">
-) {
-  /**
-   * H2 fix: Publish was wired straight to `lifecycleMutation`, so it published whatever was last
-   * SAVED, silently dropping any edit made since — the button's own label claims it saves "its
-   * current title, fields and body". This saves the working copy first (through `saveExisting`,
-   * shared with `save()`) and only publishes once that save lands, against the SAVE's own new
-   * version rather than the stale `entry.version` a same-tick save+publish would otherwise race.
-   * A save failure stops here (its own error already surfaces via `updateMutation.error`) and
-   * leaves the entry unpublished — the safe direction, per the plan's own fix note.
-   *
-   * @complexity Time/space: O(1) — at most two sequential mutation calls.
-   */
+  // H2: Publish saves the current title, fields and body before changing status, using the
+  // saved version for the lifecycle write. Failed saves leave the entry unpublished and
+  // surface through updateMutation.error. At most two sequential requests.
   async function publishWithSave(current: AdminEntry) {
     // No `if (!editor) return` guard here: the only caller, `toggleLifecycle`, already requires a
     // loaded `entry`, and `entry` is only ever seeded by the load effect above, which itself waits
     // for a live `editor` — so by the time Publish can run, the editor exists.
-    setMessage(null);
-    setValidationError(null);
-    if (invalidFields.size > 0) {
-      setValidationError(kit.translate({ locale: locale, key: "Fix the invalid JSON before saving." }));
-      return;
-    }
+    if (!validateWorkingCopy()) return;
     setLastLifecycleOp("publish");
     let saved: AdminEntry;
     try {
@@ -258,41 +210,39 @@ function createCollectionEntryPublisher(
     } catch {
       return; // already surfaced through updateMutation.error -> error below
     }
-    try {
-      const { entry: published } = await lifecycleMutation.mutate({ input: {
-        id: saved.id,
-        op: "publish",
-        expectedVersion: saved.version,
-      } });
-      setEntry(published);
-      setMessage(`Entry published · version ${published.version}`);
-    } catch {
-      // already surfaced through lifecycleMutation.error -> error below
-    }
+    await writeCollectionEntryLifecycle({ current: saved, op: "publish", lifecycleMutation, setEntry, setMessage });
   }
-  return { publishWithSave };
+  return { toggleLifecycle };
+}
+
+async function writeCollectionEntryLifecycle(
+  { current, op, lifecycleMutation, setEntry, setMessage }:
+    { current: AdminEntry; op: "publish" | "unpublish" } &
+    Pick<ReturnType<typeof useCollectionEntryMutations>, "lifecycleMutation"> &
+    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "setEntry" | "setMessage">
+) {
+  try {
+    const { entry: saved } = await lifecycleMutation.mutate({ input: { id: current.id, op, expectedVersion: current.version } });
+    setEntry(saved);
+    setMessage(`Entry ${op}ed · version ${saved.version}`);
+  } catch {
+    // The mutation retains its own error for the controller's error precedence.
+  }
 }
 
 function createCollectionEntrySave(
   {
-    updateMutation, title, extFields, editor, setEntry, contentType, setMessage, setValidationError, invalidFields, locale, kit, entry, createMutation, props,
+    updateMutation, title, extFields, editor, setEntry, contentType, setMessage, validateWorkingCopy, entry, createMutation, props,
     slug, navigate,
   }:
     Pick<ReturnType<typeof useCollectionEntryMutations>, "updateMutation" | "createMutation"> &
-    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "title" | "extFields" | "editor" | "setEntry" | "setMessage" | "setValidationError" | "invalidFields"
-    | "locale" | "kit" | "entry" | "slug" | "navigate"> &
+    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "title" | "extFields" | "editor" | "setEntry" | "setMessage" | "entry" | "slug"> &
+    Pick<CollectionEntryEditorDependencies, "navigate"> &
+    { validateWorkingCopy: () => boolean } &
     Pick<ReturnType<typeof useCollectionEntryQuery>, "contentType"> &
     { props: CollectionEntryEditorProps }
 ) {
-  /**
-   * Writes the existing entry's current working copy (title/fields/body) through `updateMutation`
-   * and mirrors the saved row into `entry` — the one place that write happens, shared by `save()`
-   * and H2's `publishWithSave()` (Publish must save the working copy before it publishes it; see
-   * this file's own module header / the H2 fix notes for why the two were unified rather than
-   * publish going straight to `lifecycleMutation` against the stale, already-loaded `entry.version`).
-   *
-   * @complexity Time/space: O(1) — one mutation call, one state write.
-   */
+  // Publish must write the working copy before its lifecycle leg uses the returned version.
   async function saveExisting(current: AdminEntry): Promise<AdminEntry> {
     const { entry: saved } = await updateMutation.mutate({ input: {
       target: { id: current.id, expectedVersion: current.version },
@@ -307,12 +257,7 @@ function createCollectionEntrySave(
 
   async function save() {
     if (!contentType || !editor) return;
-    setMessage(null);
-    setValidationError(null);
-    if (invalidFields.size > 0) {
-      setValidationError(kit.translate({ locale: locale, key: "Fix the invalid JSON before saving." }));
-      return;
-    }
+    if (!validateWorkingCopy()) return;
     try {
       if (entry) {
         const saved = await saveExisting(entry);
@@ -335,33 +280,26 @@ function createCollectionEntrySave(
 
 function useCollectionEntryMutations(
   { port, props }:
-    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "port"> &
+    Pick<CollectionEntryEditorDependencies, "port"> &
     { props: CollectionEntryEditorProps }
 ) {
+  const invalidation = { invalidates: [KEYS.entries({ contentTypeKey: props.contentTypeKey })] };
   const updateMutation = useFetchMutation({
-    run: ({ input }: { input: { target: { id: string; expectedVersion: number }; patch: { title?: string; fieldsJson?: unknown; bodyJson?: unknown } } }) =>
-      port.updateEntry({ target: input.target, patch: input.patch }),
-  }, {
-    invalidates: [KEYS.entries({ contentTypeKey: props.contentTypeKey })],
-  });
+    run: ({ input }: { input: Parameters<CollectionEntryEditorPort["updateEntry"]>[0] }) => port.updateEntry(input),
+  }, invalidation);
   const createMutation = useFetchMutation({
-    run: ({ input }: { input: { input: { type: string; slug: string; title: string }; options: { fieldsJson?: unknown; bodyJson?: unknown } } }) =>
-      port.createEntry({ input: input.input, options: input.options }),
-  }, {
-    invalidates: [KEYS.entries({ contentTypeKey: props.contentTypeKey })],
-  });
+    run: ({ input }: { input: Parameters<CollectionEntryEditorPort["createEntry"]>[0] }) => port.createEntry(input),
+  }, invalidation);
   const lifecycleMutation = useFetchMutation({
-    run: ({ input }: { input: { id: string; op: "publish" | "unpublish"; expectedVersion: number } }) => port.entryLifecycle(input),
-  }, {
-    invalidates: [KEYS.entries({ contentTypeKey: props.contentTypeKey })],
-  });
+    run: ({ input }: { input: Parameters<CollectionEntryEditorPort["entryLifecycle"]>[0] }) => port.entryLifecycle(input),
+  }, invalidation);
   return { updateMutation, createMutation, lifecycleMutation };
 }
 
 function useCollectionEntrySeed(
   { setTitle, setSlug, setExtFields, editor, props, list, setEntry, navigate, slugRedirectPath }:
-    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "setTitle" | "setSlug" | "setExtFields" | "editor" | "setEntry" | "navigate"
-    | "slugRedirectPath"> &
+    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "setTitle" | "setSlug" | "setExtFields" | "editor" | "setEntry"> &
+    Pick<CollectionEntryEditorDependencies, "navigate" | "slugRedirectPath"> &
     Pick<ReturnType<typeof useCollectionEntryQuery>, "list"> &
     { props: CollectionEntryEditorProps }
 ) {
@@ -410,7 +348,7 @@ function useCollectionEntrySeed(
 
 function useCollectionEntryQuery(
   { props, port, locale, kit }:
-    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "port" | "locale" | "kit"> &
+    Pick<CollectionEntryEditorDependencies, "port" | "locale" | "kit"> &
     { props: CollectionEntryEditorProps }
 ) {
   const list = useFetchQuery({
@@ -438,10 +376,9 @@ function useCollectionEntryQuery(
 }
 
 function useCollectionEntryWorkingCopy<TEditor extends CollectionEntryBodyEditor>(
-  { deps }:
-    { deps: CollectionEntryEditorDependencies<TEditor> }
+  { useBodyEditor, ariaLabel }:
+    Pick<CollectionEntryEditorDependencies<TEditor>, "useBodyEditor"> & { ariaLabel: string }
 ) {
-  const { port, navigate, locale, t, kit, entryLifecycleFailureMessage, versionConflictMessage, slugRedirectPath, useBodyEditor } = deps;
   const [entry, setEntry] = useState<AdminEntry | null>(null);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
@@ -481,9 +418,9 @@ function useCollectionEntryWorkingCopy<TEditor extends CollectionEntryBodyEditor
 
   // Names the body editor's `contenteditable`, which had none. The host's binding restates `role`
   // for the reason its post editor's own `editorProps.attributes` gives.
-  const editor = useBodyEditor({ ariaLabel: t({ key: "Content" }) });
+  const editor = useBodyEditor({ ariaLabel });
   return {
-    port, navigate, locale, t, kit, entryLifecycleFailureMessage, versionConflictMessage, slugRedirectPath, entry, setEntry, title, setTitle, slug, setSlug, extFields, setExtFields, message, setMessage, lastLifecycleOp,
+    entry, setEntry, title, setTitle, slug, setSlug, extFields, setExtFields, message, setMessage, lastLifecycleOp,
     setLastLifecycleOp, invalidFields, validationError, setValidationError, setFieldValidity, editor,
   };
 }

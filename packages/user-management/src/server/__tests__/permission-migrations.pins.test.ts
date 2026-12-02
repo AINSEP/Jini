@@ -1,13 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import { BUILTIN_PERMISSION_MIGRATIONS } from "../../core/builtin-permissions.js";
-import type { PolicyPermissionRecord } from "../../core/types.js";
-import {
-  createPermissionMigrationRegistry,
-  migrateDeprecatedPermissionGrants,
-  type MigrateDeprecatedPermissionGrantsDeps,
-  type PermissionMigration,
-} from "../permission-migrations.js";
+import type { PolicyPermissionRecord } from "@jini-ai/core/contracts/site/user-management";
+import { createPermissionMigrationRegistry, migrateDeprecatedPermissionGrants, type MigrateDeprecatedPermissionGrantsDeps, type PermissionMigration } from "../permission-migrations.js";
 import { buildTraceHarness, WORKSPACE, type TraceHarness } from "./identity-call-trace.fixture.js";
 
 /**

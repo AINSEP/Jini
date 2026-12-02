@@ -5,7 +5,7 @@
  * authority section — which is the registrar's truth that verification must read.
  */
 
-export const DNS_TYPE_NS = 2;
+const DNS_TYPE_NS = 2;
 const CLASS_IN = 1;
 const HEADER_BYTES = 12;
 const MAX_LABEL_BYTES = 63;

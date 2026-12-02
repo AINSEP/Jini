@@ -2,6 +2,7 @@
  * rationale moved with the browser opener to playwright-runtime.ts; context lifecycle is in
  * render-page.ts. Keeping one opener avoids a second vendor/browser stack for public reads. */
 import { buildPagePerformanceExpression, type PagePerformanceEvidence } from "./page-performance-script.js";
+import { errorMessageOf } from "@jini-ai/core/primitives";
 import type {
   CookieEvidence,
   ObservationPhase,
@@ -20,8 +21,6 @@ export { openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "./pla
 export type { PlaywrightLike, PlaywrightAdapterOptions } from "./playwright-runtime.js";
 export * from "./render-page.js";
 export { PageWorkTimeout } from "./page-work-budget.js";
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/web-evidence-playwright`; removed at the next major. */
-export type { AbortReason, RequestDecision, RequestRouterReport, RoutedRequest } from "@jini-ai/core/contracts/site/web-evidence-playwright";
 export * from "./request-guard.js";
 export * from "./lazy-browser.js";
 import { PageWorkBudget, PageWorkTimeout } from "./page-work-budget.js";
@@ -92,7 +91,7 @@ class PlaywrightSiteEvidenceBrowser implements SiteEvidenceBrowserPort {
           }
           return { ok: true, observation: { ...buildObservation({
             request, finalUrl, httpStatus: response.status(), headers: response.headers?.() ?? {},
-            title: structure.title, structure, cookies, requests, notes, consentPhase: phase,
+            structure, cookies, requests, notes, consentPhase: phase,
           }), ...(performance ? { performance } : {}) } };
         },
       }, {
@@ -103,7 +102,7 @@ class PlaywrightSiteEvidenceBrowser implements SiteEvidenceBrowserPort {
         onRequest: createRequestRecorder(requests, request, () => phase),
       });
     } catch (error) {
-      result = { ok: false, reason: `page capture failed after load or navigation: ${messageOf(error)}`, ...(error instanceof OffOriginNavigationError ? { offOriginUrl: error.origin } : {}) };
+      result = { ok: false, reason: `page capture failed after load or navigation: ${errorMessageOf({ error })}`, ...(error instanceof OffOriginNavigationError ? { offOriginUrl: error.origin } : {}) };
     } finally {
       abort.abort();
     }
@@ -134,7 +133,7 @@ class PlaywrightSiteEvidenceBrowser implements SiteEvidenceBrowserPort {
       matches = await budget.run({ work: () => page.locator!(selector).count() });
     } catch (error) {
       if (error instanceof PageWorkTimeout) throw error;
-      notes.push(`consent selector '${selector}' is not a usable selector on this page: ${messageOf(error)}`);
+      notes.push(`consent selector '${selector}' is not a usable selector on this page: ${errorMessageOf({ error })}`);
       return;
     }
 
@@ -157,7 +156,7 @@ class PlaywrightSiteEvidenceBrowser implements SiteEvidenceBrowserPort {
     } catch (error) {
       if (error instanceof PageWorkTimeout) throw error;
       notes.push(
-        `consent selector '${selector}' matched ${matches} element(s) but the click did not complete: ${messageOf(error)}. ` +
+        `consent selector '${selector}' matched ${matches} element(s) but the click did not complete: ${errorMessageOf({ error })}. ` +
           "Post-consent evidence below is incomplete and must not be read as showing what a real visitor would see.",
       );
     }
@@ -269,7 +268,6 @@ interface BuildObservationInput {
   readonly finalUrl: string;
   readonly httpStatus: number;
   readonly headers: Record<string, string>;
-  readonly title: string;
   readonly structure: PageStructureCapture;
   readonly cookies: readonly PwCookie[];
   readonly requests: readonly RequestEvidence[];
@@ -287,7 +285,7 @@ function buildObservation(input: BuildObservationInput): PageObservation {
       httpStatus: input.httpStatus,
       finalUrl: input.finalUrl,
       redirected: normalizeUrlForComparison(input.finalUrl) !== normalizeUrlForComparison(request.url),
-      title: input.title,
+      title: structure.title,
       lang: structure.lang,
       headers: Object.entries(input.headers).map(([name, value]) => ({ name, value })),
       textExcerpt: structure.textExcerpt,
@@ -356,8 +354,5 @@ function normalizeUrlForComparison(url: string): string {
   return url.endsWith("/") ? url.slice(0, -1) : url;
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 export { renderPublicPage, createJsonCapture, publicPageExpression } from "./public-page.js";
 export type { PublicPageInput, PublicPageCapture, CapturedJsonResponse } from "./public-page.js";

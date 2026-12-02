@@ -1,11 +1,12 @@
+import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { useEffect, useRef, type ChangeEvent } from 'react';
 import type { AgentHandleProps } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
 import { SecretInput, SecretTextarea } from '../../../../react/components/SecretInput.js';
 import { useSecretReveal as useSecretInputReveal } from '../../../../react/kit.js';
-import { sourceConfigAgentProps } from '../../agent-handles.js';
-import { maskFieldValue } from '../../rules.js';
-import type { SourceFieldSpec } from '../../types.js';
+import { sourceConfigFieldHandle } from '../../agent-handles.js';
+import { issueForField, maskFieldValue } from '../../rules.js';
+import type { SourceDraftValidation, SourceFieldSpec, SourceFieldValues } from '../../types.js';
 
 export interface SourceConfigFieldProps {
   spec: SourceFieldSpec;
@@ -80,17 +81,17 @@ export function SourceConfigField({ spec, value, error, disabled = false, idPref
     disabled,
     'aria-invalid': Boolean(error) || undefined,
     'aria-describedby': errorId,
-    ...sourceConfigAgentProps({ base: agentHandle, role: 'field', label: fieldLabel }),
+    ...agentHandleProps({}, { base: agentHandle, role: 'field', label: fieldLabel }),
     onChange: (event) => onChange(event.target.value),
   };
   // Labelled by the field it reveals, not by the live "Show"/"Hide" on its face: an agent label is
   // stable page ontology, so it must not flip every time the toggle is clicked.
-  const revealAgentProps = sourceConfigAgentProps({ base: agentHandle,
+  const revealAgentProps = agentHandleProps({}, { base: agentHandle,
     role: 'button',
     label: t('Show or hide {label}', { label: fieldLabel }),
     action: 'reveal',
   });
-  const reveal: RevealToggleProps = { revealed, disabled, agentProps: revealAgentProps, onToggle: toggleRevealed };
+  const reveal: RevealToggleProps = { revealed, agentProps: revealAgentProps, onToggle: toggleRevealed };
 
   return (
     <div className="jini-ui-source-config-field">
@@ -112,6 +113,34 @@ export function SourceConfigField({ spec, value, error, disabled = false, idPref
   );
 }
 
+/** Renders draft fields with the form's translator and validation visibility. */
+export function renderSourceConfigDraftFields(
+  { fieldSpecs, values, validation, agentHandle, onFieldChange, t }: {
+    fieldSpecs: readonly SourceFieldSpec[];
+    values: SourceFieldValues;
+    validation: SourceDraftValidation | undefined;
+    agentHandle: string | undefined;
+    onFieldChange: (key: string, value: string) => void;
+    t: ReturnType<typeof useT>;
+  },
+  options: Pick<SourceConfigFieldProps, 'disabled' | 'idPrefix'> = {},
+) {
+  return fieldSpecs.map((spec) => {
+    const issue = validation ? issueForField({ validation, fieldKey: spec.key }) : undefined;
+    return (
+      <SourceConfigField
+        key={spec.key}
+        spec={spec}
+        value={values[spec.key] ?? ''}
+        {...options}
+        onChange={(value) => onFieldChange(spec.key, value)}
+        {...(issue ? { error: t(issue.message, { label: t(spec.label) }) } : {})}
+        {...(agentHandle ? { agentHandle: sourceConfigFieldHandle({ base: agentHandle, fieldKey: spec.key }) } : {})}
+      />
+    );
+  });
+}
+
 type ControlChangeEvent = ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>;
 
 /** The props every control kind shares, in the attribute order each control has always rendered them. */
@@ -124,8 +153,7 @@ type SharedControlProps = {
 
 interface RevealToggleProps {
   revealed: boolean;
-  disabled: boolean;
-  agentProps: ReturnType<typeof sourceConfigAgentProps>;
+  agentProps: ReturnType<typeof agentHandleProps>;
   onToggle: () => void;
 }
 
@@ -181,17 +209,16 @@ interface FieldControlProps {
   shared: SharedControlProps;
   reveal: RevealToggleProps;
   isLockedSecret: boolean;
-  useTHook?: typeof useT;
 }
 
 /** Picks the control for `spec.kind`: a select, a (secret-)textarea, a password input, or a plain text/url input. */
-function SourceConfigFieldControl({ useTHook = useT, ...props }: FieldControlProps) {
+function SourceConfigFieldControl({ useTHook = useT, ...props }: FieldControlProps & { useTHook?: typeof useT }) {
   const t = useTHook();
   const { spec, value, inputId, shared } = props;
   const placeholder = spec.placeholder ? t(spec.placeholder) : undefined;
-  if (spec.kind === 'select') return <SelectControl spec={spec} value={value} inputId={inputId} shared={shared} placeholder={placeholder} />;
-  if (spec.kind === 'textarea' || spec.kind === 'secret-textarea') return <TextareaControl {...props} placeholder={placeholder} />;
-  if (spec.kind === 'password') return <PasswordControl {...props} placeholder={placeholder} />;
+  if (spec.kind === 'select') return <SelectControl spec={spec} value={value} inputId={inputId} shared={shared} placeholder={placeholder} t={t} />;
+  if (spec.kind === 'textarea' || spec.kind === 'secret-textarea') return <TextareaControl {...props} placeholder={placeholder} t={t} />;
+  if (spec.kind === 'password') return <PasswordControl {...props} placeholder={placeholder} label={t(spec.label)} />;
   return <input id={inputId} type={spec.kind === 'url' ? 'url' : 'text'} value={value} placeholder={placeholder} {...shared} />;
 }
 
@@ -201,9 +228,8 @@ function SelectControl({
   inputId,
   shared,
   placeholder,
-  useTHook = useT,
-}: Pick<FieldControlProps, 'spec' | 'value' | 'inputId' | 'shared'> & { placeholder: string | undefined } & { useTHook?: typeof useT }) {
-  const t = useTHook();
+  t,
+}: Pick<FieldControlProps, 'spec' | 'value' | 'inputId' | 'shared'> & { placeholder: string | undefined; t: ReturnType<typeof useT> }) {
   return (
     <select id={inputId} value={value} {...shared}>
       <option value="" disabled hidden>
@@ -218,8 +244,7 @@ function SelectControl({
   );
 }
 
-function TextareaControl({ spec, value, inputId, shared, reveal, isLockedSecret, placeholder, useTHook = useT }: FieldControlProps & { placeholder: string | undefined } & { useTHook?: typeof useT }) {
-  const t = useTHook();
+function TextareaControl({ spec, value, inputId, shared, reveal, isLockedSecret, placeholder, t }: FieldControlProps & { placeholder: string | undefined; t: ReturnType<typeof useT> }) {
   if (spec.kind !== 'secret-textarea') {
     return <span className="jini-source-config-field-row"><textarea id={inputId} value={value} placeholder={placeholder} {...shared} /></span>;
   }
@@ -247,14 +272,13 @@ function TextareaControl({ spec, value, inputId, shared, reveal, isLockedSecret,
   );
 }
 
-function PasswordControl({ spec, value, inputId, shared, reveal, placeholder, useTHook = useT }: FieldControlProps & { placeholder: string | undefined } & { useTHook?: typeof useT }) {
-  const t = useTHook();
+function PasswordControl({ value, inputId, shared, reveal, placeholder, label }: FieldControlProps & { placeholder: string | undefined; label: string }) {
   return (
     <span className="jini-source-config-field-row">
       <SecretInput
         id={inputId}
-        label={t(spec.label)}
-        aria-label={t(spec.label)}
+        label={label}
+        aria-label={label}
         revealed={reveal.revealed}
         onRevealedChange={reveal.onToggle}
         toggleAttrs={reveal.agentProps}

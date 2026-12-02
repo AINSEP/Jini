@@ -110,14 +110,13 @@ async function writeAndScanRoute(
   for (const url of extractAssetUrls({ html, prefixes: ctx.args.assetUrlPrefixes }, { format: routeAssetFormat({ path: route.path }) })) out.assets.add(url);
   enqueueDiscovered({ state, routes: ctx.args.discoverRoutes?.({ path: route.path, html }) ?? [] });
 }
-async function fetchAsset({ ctx, item, state }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl }, _optional = {}): Promise<{ asset: ExportedAsset; children: string[] } | { reason: string }> {
+async function fetchAsset({ ctx, item, state, outputFile }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl; outputFile: string }, _optional = {}): Promise<{ asset: ExportedAsset; children: string[] } | { reason: string }> {
   const { url } = item;
-  const outputFile = outputFileForUrl({ url });
   const response = await request(ctx, url);
   if (!response.ok) { await response.body?.cancel(); return { reason: `GET ${url} -> ${response.status}` }; }
   let data = await readAssetData({ response, state });
   const contentType = response.headers.get('content-type');
-  const children = assetChildren({ ctx, asset: { url, outputFile, data, contentType }, crawlCss: item.crawlCss });
+  const children = assetChildren({ ctx, url, data, contentType, crawlCss: item.crawlCss });
   if (/^(?:text\/css|application\/(?:[\w.+-]*\+)?json)\b/.test(contentType ?? '')) {
     data = Buffer.from(rewriteAssetBodyForBasePath({ body: data.toString('utf8'), contentType: contentType!, basePath: ctx.basePath }));
   }
@@ -125,30 +124,30 @@ async function fetchAsset({ ctx, item, state }: { ctx: RunContext; item: AssetQu
   return { asset: { url, outputFile, data, contentType }, children };
 }
 /** JSON dependencies are recursive within the crawl budget. CSS retains its single-hop policy. */
-function assetChildren(required: { ctx: RunContext; asset: ExportedAsset; crawlCss: boolean }, _optional = {}): string[] {
-  const { ctx, asset } = required;
-  if (/\bjson\b/i.test(asset.contentType ?? '')) return extractAssetUrls({ html: asset.data.toString('utf8'), prefixes: ctx.args.assetUrlPrefixes }, { format: 'json' });
-  if (!required.crawlCss) return [];
-  if (asset.url.split('?')[0]!.endsWith('.css')) return extractCssUrls({ css: asset.data.toString('utf8'), cssUrl: asset.url, prefixes: ctx.args.assetUrlPrefixes });
+function assetChildren(
+  { ctx, url, data, contentType, crawlCss }: { ctx: RunContext; url: string; data: Buffer; contentType: string | null; crawlCss: boolean }, _optional = {},
+): string[] {
+  if (/\bjson\b/i.test(contentType ?? '')) return extractAssetUrls({ html: data.toString('utf8'), prefixes: ctx.args.assetUrlPrefixes }, { format: 'json' });
+  if (crawlCss && url.split('?')[0]!.endsWith('.css')) return extractCssUrls({ css: data.toString('utf8'), cssUrl: url, prefixes: ctx.args.assetUrlPrefixes });
   return [];
 }
 function assetFailureReason(required: { ctx: RunContext; url: string; error: unknown }): string {
   const { ctx, url, error } = required;
   return error instanceof ExportPathError && ctx.args.assetPathFailureReason !== undefined ? ctx.args.assetPathFailureReason : failureReason(ctx, url, error);
 }
-/** Fetch one asset and queue its children, returning its physical output claim on success.
+/** Fetch one asset and queue its children before claiming the physical output.
  * Failed variants leave the destination available for another URL's retry. */
 async function fetchAndQueueAsset(
-  { ctx, item, state, succeeded }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl; succeeded: ExportedAsset[] }, _optional = {},
-): Promise<string | undefined> {
-  const outcome = await fetchAsset({ ctx, item, state });
+  { ctx, item, state, succeeded, outputFile }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl; succeeded: ExportedAsset[]; outputFile: string }, _optional = {},
+): Promise<boolean> {
+  const outcome = await fetchAsset({ ctx, item, state, outputFile });
   if ('reason' in outcome) {
     state.failed.push({ url: item.url, reason: outcome.reason });
-    return;
+    return false;
   }
   succeeded.push(outcome.asset);
   enqueueAssets({ state, urls: outcome.children, depth: item.depth + 1, crawlCss: false });
-  return outcome.asset.outputFile;
+  return true;
 }
 async function writeAssets({ ctx, initial }: { ctx: RunContext; initial: readonly string[] }, _optional = {}): Promise<{ succeeded: ExportedAsset[]; failed: FailedAsset[] }> {
   const succeeded: ExportedAsset[] = [];
@@ -160,9 +159,9 @@ async function writeAssets({ ctx, initial }: { ctx: RunContext; initial: readonl
     const { url } = item;
     try {
       // Query/cache variants share one static filename; report exactly the file the writer owns.
-      if (written.has(outputFileForUrl({ url }))) continue;
-      const outputFile = await fetchAndQueueAsset({ ctx, item, state, succeeded });
-      if (outputFile !== undefined) written.add(outputFile);
+      const outputFile = outputFileForUrl({ url });
+      if (written.has(outputFile)) continue;
+      if (await fetchAndQueueAsset({ ctx, item, state, succeeded, outputFile })) written.add(outputFile);
     } catch (error) { state.failed.push({ url, reason: assetFailureReason({ ctx, url, error }) }); }
   }
   return { succeeded, failed: state.failed };

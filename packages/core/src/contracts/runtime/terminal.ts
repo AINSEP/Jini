@@ -91,5 +91,3 @@ export interface TerminalService {
   shutdownActive(options?: { graceMs?: number }): Promise<void>;
   isTerminal(status: string): boolean;
 }
-
-export interface PtyPort { createTerminalService(required: CreateTerminalServiceOptions): TerminalService; }

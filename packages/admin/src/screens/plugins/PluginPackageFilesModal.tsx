@@ -1,7 +1,6 @@
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
-import type { Translate } from "@jini-ai/core/text";
 import { PackageFilesModal } from "./PackageFilesModal.js";
-import type { PackageFilesStatus, PackageFileView } from "./rules.js";
+import type { PluginPackageFilesController } from "./hooks/use-plugin-package-files.hooks.js";
 
 /**
  * @file The Plugins screen's read-only package-files viewer — the same `PackageFilesModal` the Agent
@@ -10,21 +9,11 @@ import type { PackageFilesStatus, PackageFileView } from "./rules.js";
  * Opened from a row's eye button on the Installed and Downloaded tabs (`PluginRow`'s `onInspect`).
  */
 
-/** What the host's wired package-files hook hands the modal: the listing, the selection and the bound translator. */
-export interface PluginPackageFiles {
-  readonly files: readonly PackageFileView[];
-  readonly selectedFile: PackageFileView | null;
-  readonly selectFile: (relativePath: string) => void;
-  readonly status: PackageFilesStatus | null;
-  readonly listNotice: string | null;
-  readonly t: Translate;
-}
-
-export interface PluginPackageFilesModalProps {
+interface PluginPackageFilesModalProps {
   readonly plugin: Pick<AdminPluginDto, "id" | "name">;
   readonly onClose: () => void;
   /** The host-bound listing hook (its request, locale and error describer); a test passes a fake. */
-  readonly useFiles: (required: { pluginId: string }, optional?: Record<string, never>) => PluginPackageFiles;
+  readonly useFiles: (required: { pluginId: string }, optional?: Record<string, never>) => PluginPackageFilesController;
 }
 
 export function PluginPackageFilesModal({ plugin, onClose, useFiles }: PluginPackageFilesModalProps) {

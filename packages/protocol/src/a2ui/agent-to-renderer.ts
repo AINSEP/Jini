@@ -40,7 +40,6 @@ export const WireComponentSchema = z
     component: z.string().min(1),
   })
   .passthrough();
-export type WireComponent = z.infer<typeof WireComponentSchema> & Record<string, unknown>;
 
 /** `agent_to_renderer.json#/$defs/ComponentsList` — "A list containing UI components for the surface." `minItems: 1`. */
 export const ComponentsListSchema = z.array(WireComponentSchema).min(1);
@@ -163,7 +162,6 @@ const MESSAGE_KEY_SCHEMAS = {
 type MessageKey = keyof typeof MESSAGE_KEY_SCHEMAS;
 /** Exported so `interpreter.ts` can look up "which of the *known* message-type keys is present" the same way this module's own dispatcher does, instead of guessing from raw object-key order (which could pick up an unrelated extra top-level key first). */
 export const AGENT_TO_RENDERER_MESSAGE_KEYS = Object.keys(MESSAGE_KEY_SCHEMAS) as MessageKey[];
-const MESSAGE_KEYS = AGENT_TO_RENDERER_MESSAGE_KEYS;
 
 export interface ParseFailure {
   readonly ok: false;
@@ -200,12 +198,12 @@ export function parseAgentToRendererMessage({ raw }: { raw: unknown }, _optional
     };
   }
 
-  const presentKeys = MESSAGE_KEYS.filter((key) => key in obj);
+  const presentKeys = AGENT_TO_RENDERER_MESSAGE_KEYS.filter((key) => key in obj);
   if (presentKeys.length === 0) {
     return {
       ok: false,
       code: 'NO_MESSAGE_KEY',
-      message: `envelope has "version" but none of the known message-type keys (${MESSAGE_KEYS.join(', ')})`,
+      message: `envelope has "version" but none of the known message-type keys (${AGENT_TO_RENDERER_MESSAGE_KEYS.join(', ')})`,
     };
   }
   if (presentKeys.length > 1) {
@@ -230,3 +228,5 @@ export function parseAgentToRendererMessage({ raw }: { raw: unknown }, _optional
   }
   return { ok: true, message: result.data };
 }
+
+export type WireComponent = z.infer<typeof WireComponentSchema> & Record<string, unknown>;

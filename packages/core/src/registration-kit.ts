@@ -199,9 +199,8 @@ export function requireNumber(requiredArgs: { input: Record<string, unknown>; ke
 
 export function requireObject(requiredArgs: { input: Record<string, unknown>; key: string }, optionalArgs: Record<string, never> = {}): Record<string, unknown> {
   const { input, key } = requiredArgs;
-  const value = input[key];
-  const candidate = { value };
-  if (!isRecord(candidate) || Array.isArray(candidate.value)) throw requiredFieldError({ input, key, kind: "object" });
+  const candidate = { value: input[key] };
+  if (!isNonArrayRecord(candidate)) throw requiredFieldError({ input, key, kind: "object" });
   return candidate.value;
 }
 

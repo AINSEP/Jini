@@ -24,7 +24,7 @@ import type {
   FieldDescriptor,
 } from '@jini-ai/core/agent-handles';
 import type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
-import type { AgentNavigationScreen } from './page-navigation.js';
+import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
 
 /** Filter for {@link PageDriver.findElements}. Both fields are optional; absent means "no filter". */
 export interface FindElementsFilter {

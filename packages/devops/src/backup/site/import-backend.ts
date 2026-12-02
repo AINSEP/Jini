@@ -201,7 +201,7 @@ type StartImportInput = { principalId: string; source: SiteImportSource; display
 type IndexSession = Extract<SiteImportRegistry["session"], { kind: "index" }>;
 
 /** The deadline every verify step runs under; five minutes covers a 300 MiB download plus verification. */
-const verifyDeadline = (options: { signal?: AbortSignal }) => deadlineSignal({ timeoutMs: 5 * 60_000 }, options);
+const VERIFY_TIMEOUT_MS = 5 * 60_000;
 
 /** Admits through the indexed history: a replayed request returns its first outcome, a new one verifies and stages. */
 async function startIndexedImport<W extends SiteImportWorkspace>({ ctx, session, input, parsed, options }: { ctx: ImportBackendContext<W>; session: IndexSession; input: StartImportInput; parsed: ParsedSiteImportInput; options: { signal?: AbortSignal } }): Promise<SiteImportView> {
@@ -217,7 +217,7 @@ async function startIndexedImport<W extends SiteImportWorkspace>({ ctx, session,
   ctx.optional.report?.({ importId: admitted.row.importId, status: admitted.row.status });
   ctx.registry.expire({});
   session.sweep({});
-  return traced({ ctx, name: "site.import.verify", run: () => verifyAndStage({ ctx, input: { row: admitted.row, parsed, signal: verifyDeadline(options) } }) });
+  return traced({ ctx, name: "site.import.verify", run: () => verifyAndStage({ ctx, input: { row: admitted.row, parsed, signal: deadlineSignal({ timeoutMs: VERIFY_TIMEOUT_MS }, options) } }) });
 }
 
 /** Rows written before the digest column carry no digest, so their sources are compared with the query stripped. */
@@ -237,7 +237,7 @@ async function startLegacyImport<W extends SiteImportWorkspace>({ ctx, input, pa
   if ("url" in parsed.source) requireStagingBudget({ registry: ctx.registry, host: ctx.host });
   const row: SiteImportRecord = { importId: randomUUID(), principalId: input.principalId, requestId: parsed.requestId, source: parsed.source, sourceDigest: importSourceDigest({ source: parsed.source }), displayName: parsed.displayName ?? "Imported site", newSiteId: null, newSiteName: null, status: "verifying", createdAt: new Date().toISOString(), expiresAt: Date.now() + 3600_000 };
   ctx.put(row);
-  return traced({ ctx, name: "site.import.verify", run: () => verifyAndStage({ ctx, input: { row, parsed, signal: verifyDeadline(options) } }) });
+  return traced({ ctx, name: "site.import.verify", run: () => verifyAndStage({ ctx, input: { row, parsed, signal: deadlineSignal({ timeoutMs: VERIFY_TIMEOUT_MS }, options) } }) });
 }
 
 async function startImportFromSource<W extends SiteImportWorkspace>({ ctx, input, options }: { ctx: ImportBackendContext<W>; input: StartImportInput; options: { signal?: AbortSignal } }): Promise<SiteImportView> {
@@ -346,7 +346,7 @@ export function createSiteImportBackend<W extends SiteImportWorkspace>(required:
   const { registry } = ctx;
   // Once indexed history is refused, failing closed is what prevents a second site: every method stops here.
   const available = () => { const error = required.authority.refusal({}); if (error) throw error; };
-  const backend: SiteImportBackend = {
+  return {
     upload: async (input) => { available(); return uploadImportArchive({ ctx, input }); },
     importBackup: async (input, options = {}) => { available(); return startImportFromSource({ ctx, input, options }); },
     completeOwner: async (input, options = {}) => { available(); return completeImportOwner({ ctx, input, options }); },
@@ -362,5 +362,4 @@ export function createSiteImportBackend<W extends SiteImportWorkspace>(required:
       } });
     },
   };
-  return backend;
 }

@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useToolTimeline } from '../useToolTimeline.js';
 import { DIRECT_MCP_EVENTS } from '../../../core/__tests__/fixtures/direct-mcp-events.js';
@@ -25,11 +25,10 @@ describe('useToolTimeline', () => {
       renderedIds.push(timeline.rows.map(row => row.id));
       return timeline;
     }, { initialProps: { current: stored.slice(0, 1) } });
-    act(() => result.current.toggle(bridgeId));
     for (let length = 2; length <= stored.length; length += 1) {
       rerender({ current: stored.slice(0, length) });
       expect(result.current.rows).toHaveLength(1);
-      expect(result.current.rows[0]).toMatchObject({ id: bridgeId, status: 'complete', expanded: true });
+      expect(result.current.rows[0]).toMatchObject({ id: bridgeId, status: 'complete' });
     }
     expect(renderedIds.every(ids => ids.length === 1 && ids[0] === bridgeId)).toBe(true);
     expect(result.current.rows[0]?.result).toEqual(stored[1]);
@@ -63,7 +62,7 @@ describe('useToolTimeline', () => {
     expect(result.current.rows).toHaveLength(1);
     expect(result.current.rows[0]).toMatchObject({
       id: '67fcf6dd-7237-4c6a-9ee3-f25130822bdf', name: 'assistant_ask_choice', status: 'complete',
-      renderProps: { result: expect.stringContaining('"choice":"about"'), isError: false },
+      result: { content: expect.stringContaining('"choice":"about"'), isError: false },
     });
   });
 
@@ -110,22 +109,6 @@ describe('useToolTimeline', () => {
       ['ad3e4275', 'content_stats', 'error'],
       ['81ef04f5', 'content_stats', 'complete'],
     ]);
-  });
-
-  it('toggle() flips a single row expanded state without affecting others', () => {
-    const { result } = renderHook(() => useToolTimeline({ events: events }, { defaultExpanded: false }));
-    expect(result.current.rows.every((r) => !r.expanded)).toBe(true);
-    act(() => result.current.toggle('t1'));
-    expect(result.current.rows.find((r) => r.id === 't1')?.expanded).toBe(true);
-    expect(result.current.rows.find((r) => r.id === 't2')?.expanded).toBe(false);
-  });
-
-  it('expandAll()/collapseAll() apply to every row', () => {
-    const { result } = renderHook(() => useToolTimeline({ events: events }));
-    act(() => result.current.expandAll());
-    expect(result.current.rows.every((r) => r.expanded)).toBe(true);
-    act(() => result.current.collapseAll());
-    expect(result.current.rows.every((r) => !r.expanded)).toBe(true);
   });
 
   it('returns no rows for undefined/empty events', () => {

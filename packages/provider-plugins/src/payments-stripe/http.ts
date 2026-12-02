@@ -8,7 +8,7 @@ const STATUS_CODES: Readonly<Record<number, PaymentErrorCode>> = {
 };
 
 /** Narrows parsed JSON objects without treating arrays or null as records. O(1) time/space. */
-function record({ value }: { value: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> | null {
+export function record({ value }: { value: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 

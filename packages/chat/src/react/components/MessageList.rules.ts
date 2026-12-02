@@ -6,9 +6,9 @@ import type { ChatMessage } from '../../core/index.js';
 
 /** Slack, in px, for treating "close enough to the bottom" as "at the bottom" — a fractional
  * scrollHeight/clientHeight rounding difference should not by itself stop the sticky-follow. */
-export const AT_BOTTOM_THRESHOLD_PX = 4;
+const AT_BOTTOM_THRESHOLD_PX = 4;
 
-export function isScrolledToBottom(el: { scrollHeight: number; scrollTop: number; clientHeight: number }): boolean {
+function isScrolledToBottom(el: { scrollHeight: number; scrollTop: number; clientHeight: number }): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_THRESHOLD_PX;
 }
 

@@ -1,3 +1,5 @@
+import type { RunLifecycle } from '../run-lifecycle.js';
+import type { RunByteJournal } from '../continuation/journal.js';
 import { appendSerialTask } from '@jini-ai/core/primitives';
 import { createMessageRelay } from './message-relay.js';
 import type { RunMessageRelay } from './message-relay.js';
@@ -49,4 +51,16 @@ export function createRunEventQueue(_required: Record<string, never>, _options =
   }
 
   return { enqueueEmit, getTail: () => emitQueue };
+}
+
+/** Journal before forwarding on the same FIFO, preserving untrusted byte provenance. */
+export function createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel }: {
+  runId: string; lifecycle: RunLifecycle; journal: RunByteJournal | undefined;
+  enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit']; channel: 'stdout' | 'stderr';
+}, _options = {}) {
+  return (chunk: Buffer | string): void => {
+    const text = chunk.toString('utf8');
+    if (journal) enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry({ channel, content: text }) }));
+    enqueueEmit(() => lifecycle.emit({ runId, input: { event: channel, data: { chunk: text } } }));
+  };
 }

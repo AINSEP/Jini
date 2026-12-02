@@ -10,40 +10,16 @@
  * from healthy ingestion (`receiving`), because a webhook nobody has called looks the same as a
  * broken one until the first event arrives.
  */
-import type {
-  OriginRegistryPort,
-  VerifiedOrigin,
-} from "@jini-ai/core/contracts/server/verified-origin";
+import { formatVerifiedOrigin } from "@jini-ai/core/contracts/server/verified-origin";
 import type { MailProviderConfiguration } from "@jini-ai/core/contracts/mail";
-import type { MailSuppressionAdminRepo } from "@jini-ai/core/contracts/site/platform-mail";
-import type { MailProviderControl } from "./mail-status.js";
+import type { MailFeedbackSetupDeps } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailFeedbackSetupDeps } from "@jini-ai/core/contracts/site/platform-mail";
 import type { MailFeedbackProviderSetup, MailFeedbackSetupReport, MailWebhookSecretSlot } from "@jini-ai/core/contracts/site/platform-mail";
-
-export interface MailFeedbackSetupDeps<TCredentialRepo = unknown> {
-  workspaceId: string;
-  mailProviderControl?: Pick<MailProviderControl, "describe">;
-  /** The host's credential store, handed back to {@link MailFeedbackSetupDeps.listCustomCredentials}. */
-  customCredentialSetRepo?: TCredentialRepo;
-  originRegistry?: Pick<OriginRegistryPort, "canonicalOrigin">;
-  mailSuppressionAdmin?: Pick<MailSuppressionAdminRepo, "lastFeedbackEvent">;
-  /** Host: safe summaries (label + update time, never a secret) of the saved credentials. */
-  listCustomCredentials(deps: { repo: TCredentialRepo }, input: { workspaceId: string }): Promise<readonly { label: string; updatedAt: string }[]>;
-  /** Host: the persisted current/previous signing-secret labels for a provider (product-prefixed). */
-  mailWebhookSecretLabels(required: { providerLabel: string }): readonly [string, string];
-}
-
-/** Mirrors `features/newsletter/confirmation.ts`'s private `composeOriginUrl` (default ports elided). */
-function originUrl(origin: VerifiedOrigin, _options: Record<string, never> = {}): string {
-  const matchesDefaultPort = (origin.scheme === "https" && origin.port === 443) || (origin.scheme === "http" && origin.port === 80);
-  const isDefaultPort = origin.port === undefined || matchesDefaultPort;
-  const authority = isDefaultPort ? origin.host : `${origin.host}:${origin.port}`;
-  return `${origin.scheme}://${authority}${origin.basePath ?? ""}`;
-}
 
 async function siteOrigin(deps: MailFeedbackSetupDeps, _options: Record<string, never> = {}): Promise<string | null> {
   if (!deps.originRegistry) return null;
   try {
-    return originUrl(await deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId }));
+    return formatVerifiedOrigin({ origin: await deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId }) });
   } catch {
     return null;
   }

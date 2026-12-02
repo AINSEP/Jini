@@ -3,13 +3,10 @@
  * delivery binding, its job status and safe error codes, the destination form/credential shapes, the
  * connection port and the publish-side receiver port. Moved from `@jini-ai/cms/forms`
  * (`delivery/types.ts`, `delivery/status.ts`, `destination-contracts.ts`), which re-exports them.
- * Types only (XP4).
+ * Also owns the runtime allowlist for ledger-safe delivery failures.
  *
- * Also carries the form-definition persistence shapes (`FormDefinitionRecord`,
- * `FormDefinitionRepoPort` and their closure), an additive copy of cms's `forms/types.ts` and
- * `forms/ports.ts`; cms keeps its identical declarations until the paired cutover. The owning
- * package derives `FieldType` from its runtime field registry (`keyof typeof FIELD_TYPE_REGISTRY`);
- * this file spells the same keys out, and the two must list the same members.
+ * Also owns the form-definition persistence shapes used by CMS and hosts. CMS retains the
+ * runtime field registry and checks it exhaustively against this shared field vocabulary.
  */
 
 import type { FormFieldDescriptor } from "../forms.js";
@@ -29,16 +26,11 @@ export interface FormDeliveryBinding {
 }
 
 /** The only error codes that may reach the outbox ledger or a status read. */
-export type FormDeliveryErrorCode =
-  | "authorization-required"
-  | "rate-limited"
-  | "configuration-invalid"
-  | "mapping-invalid"
-  | "resource-not-granted"
-  | "destination-limit"
-  | "outcome-unknown"
-  | "adapter-unavailable"
-  | "delivery-failed";
+export const FORM_DELIVERY_LEDGER_CODES = [
+  "authorization-required", "rate-limited", "configuration-invalid", "mapping-invalid", "resource-not-granted",
+  "destination-limit", "outcome-unknown", "adapter-unavailable", "delivery-failed",
+] as const;
+export type FormDeliveryErrorCode = (typeof FORM_DELIVERY_LEDGER_CODES)[number];
 
 export type FormDeliveryState = "pending" | "retrying" | "completed" | "failed";
 export interface FormDeliveryJobStatus {
@@ -121,7 +113,7 @@ export interface FormReceiverPort {
 
 // ---- Form definitions (`types.ts`, `ports.ts`) ----
 
-/** Mirrors `keyof typeof FIELD_TYPE_REGISTRY` in the owning package's `forms/field-registry.ts`. */
+/** CMS checks its runtime field registry exhaustively against these authored field keys. */
 export type FieldType =
   | "text" | "textarea" | "email" | "phone" | "url" | "number" | "range" | "date" | "time" | "datetime"
   | "select" | "multi-select" | "radio" | "checkbox" | "checkbox-group" | "toggle" | "file" | "hidden";

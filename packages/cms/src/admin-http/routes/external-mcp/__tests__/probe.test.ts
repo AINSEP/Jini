@@ -1,8 +1,12 @@
 import { expect, it, vi } from "vitest";
-import { externalMcpProbeRoute, registerExternalMcpProbeRoute } from "../probe.js";
+import { registerExternalMcpProbeRoute } from "../probe.js";
 
 it("direct grant precedes the one probe and only its projected result is returned", async () => {
   const probe = vi.fn(async () => ({ ok: false as const, status: 422, body: { safe: true } }));
+  const mount = vi.fn<Parameters<typeof registerExternalMcpProbeRoute>[0]["mount"]>();
+  registerExternalMcpProbeRoute({ mount, probe, operation: "probe" });
+  const externalMcpProbeRoute = mount.mock.calls[0]?.[0].spec;
+  if (!externalMcpProbeRoute) throw new Error("probe route did not mount");
   await expect(externalMcpProbeRoute.handle({ input: { serverId: "s" }, deps: { probe }, authorize: async () => { throw new Error("denied"); } })).rejects.toThrow("denied");
   expect(probe).not.toHaveBeenCalled();
   expect(await externalMcpProbeRoute.handle({ input: { serverId: "s" }, deps: { probe }, authorize: async () => {} })).toMatchObject({ value: { status: 422, body: { safe: true } } });

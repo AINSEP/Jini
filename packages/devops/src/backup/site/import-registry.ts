@@ -3,14 +3,13 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import type { FileLockPort } from "@jini-ai/core/contracts/runtime";
 import type { JsonFileRead } from "@jini-ai/core/contracts/site/fs-durable-json";
-import { payloadPaths, ensurePayloadNamespace, expirePayloads, countStagedPayloads, type ImportPayloadFs } from "./import-index/payload-namespace.js";
+import { IMPORT_ID, payloadPaths, ensurePayloadNamespace, expirePayloads, countStagedPayloads, type ImportPayloadFs } from "./import-index/payload-namespace.js";
 import type { SiteImportRecord, ImportHistoryPolicy } from "@jini-ai/core/contracts/site/site-import-history";
 import type { SqliteSyncClient } from "@jini-ai/core/contracts/storage";
 import type { ImportIndexStore } from "./import-index/store.js";
 import { SiteShareRefusal } from "./share-refusal.js";
 
 export interface SiteImportUpload { uploadId: string; principalId: string; createdAt: number; consumedBy?: string }
-const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 /** A staged upload is claimable for one hour after it is saved. */
 const UPLOAD_TTL_MS = 3600_000;
 /** The statuses whose import may still own a `<id>.stage` directory. */
@@ -31,7 +30,7 @@ export function importSourceDigest(required: { source: SiteImportRecord["source"
 /** The import id behind an `<id>.json` history record name; undefined for every other file. */
 function recordIdOf({ name }: { name: string }, _optional: Record<string, never> = {}): string | undefined {
   const id = name.slice(0, -5);
-  return name.endsWith(".json") && ID.test(id) ? id : undefined;
+  return name.endsWith(".json") && IMPORT_ID.test(id) ? id : undefined;
 }
 
 /** CMS import history and private staging. The injected payload ports own atomic JSON replacement and locking.
@@ -67,7 +66,7 @@ export class SiteImportRegistry {
     fs.chmodSync(this.directory, 0o700);
   }
   private file({ id, suffix }: { id: string; suffix: string }, _optional: Record<string, never> = {}) {
-    if (!ID.test(id)) throw new SiteShareRefusal({ code: "INVALID_INPUT", message: "Invalid import or upload id." });
+    if (!IMPORT_ID.test(id)) throw new SiteShareRefusal({ code: "INVALID_INPUT", message: "Invalid import or upload id." });
     return path.join(this.directory, id + suffix);
   }
   /** Reads one history record; an unreadable file is refused (with the caller's wording) and left in place. */

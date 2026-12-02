@@ -37,23 +37,17 @@ export function ScheduleSummary({ schedule, weekdays, useTHook = useT }: Schedul
   const t = useTHook();
   const parts = decomposeSchedule({ schedule }, { weekdays });
 
-  if (parts.kind === 'hourly') {
-    return (
-      <span className="jini-schedule-summary__segments">
-        <span className="jini-schedule-summary__freq">{t('Hourly')}</span>
-        <span className="jini-schedule-summary__sep">·</span>
-        <span className="jini-schedule-summary__time">:{parts.minute}</span>
-      </span>
-    );
-  }
-
   return (
     <span className="jini-schedule-summary__segments">
-      <span className="jini-schedule-summary__freq">{t(parts.freq)}</span>
+      <span className="jini-schedule-summary__freq">{t(parts.kind === 'hourly' ? 'Hourly' : parts.freq)}</span>
       <span className="jini-schedule-summary__sep">·</span>
-      <span className="jini-schedule-summary__time">{parts.time}</span>
-      <span className="jini-schedule-summary__sep">·</span>
-      <span className="jini-schedule-summary__tz">{parts.tz}</span>
+      <span className="jini-schedule-summary__time">{parts.kind === 'hourly' ? `:${parts.minute}` : parts.time}</span>
+      {parts.kind === 'timed' ? (
+        <>
+          <span className="jini-schedule-summary__sep">·</span>
+          <span className="jini-schedule-summary__tz">{parts.tz}</span>
+        </>
+      ) : null}
     </span>
   );
 }

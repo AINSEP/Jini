@@ -7,6 +7,8 @@ import { renderPublicPage, createJsonCapture, publicPageExpression } from "../pu
 import { openPlaywrightSiteEvidenceBrowser } from "../playwright-browser.js";
 import { collectPageEvidence } from "../collect-page-evidence.js";
 import { PageWorkBudget } from "../page-work-budget.js";
+import type { RenderBrowserPool, RenderBrowserLease } from "../lazy-browser.js";
+import { openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "../playwright-browser.js";
 
 function browserFixture({ targets = ["https://public.example/"], hangSelector = false, offsite = false, dataMethod = "GET", documentMethod = "GET", childFrame = false } = {}) {
   const events: string[] = [];
@@ -51,7 +53,8 @@ function browserFixture({ targets = ["https://public.example/"], hangSelector = 
     }; },
     close: async () => { events.push("browser-close"); },
   };
-  return { browser, page, events, contexts, requests };
+  const browserPool: RenderBrowserPool = { acquire: async () => ({ browser, release: () => { events.push("lease-release"); } }), close: () => browser.close() };
+  return { browser, page, events, contexts, requests, browserPool };
 }
 
 function guardedFixture() {
@@ -480,4 +483,44 @@ test("captureData false suppresses bodies and the unmatched inventory even with 
     moduleLoader: { load: async () => ({ chromium: { launch: async () => fake.browser } }) },
   });
   expect(result.data).toEqual([]); expect(result.dataUnmatched).toEqual([]); expect(result.dataTruncated).toBe(false);
+});
+
+test("public-page adapter captures JSON and a screenshot then releases context and the host lease", async () => {
+  const fake = browserFixture({ targets: ["https://public.example/", "https://data-provider.example/data"] });
+  const guard = guardedFixture(); const launches: unknown[] = [];
+  const opened = await openPlaywrightRenderBrowser({}, { launchOptions: PUBLIC_RENDER_LAUNCH_OPTIONS,
+    moduleLoader: { load: async () => ({ chromium: { launch: async options => { launches.push(options); return fake.browser; } } }) },
+  });
+  expect(opened.available).toBe(true);
+  const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 100, screenshot: true, waitFor: "#loaded" }, httpClient: guard.httpClient }, {
+    browserPool: fake.browserPool,
+  });
+  expect(result.text).toBe("Rendered"); expect(result.finalUrl).toBe("https://public.example/");
+  expect(result.data).toEqual([{ url: "https://data-provider.example/data", status: 200, body: '{"rows":[1,2]}', truncated: false }]);
+  expect(result.screenshot).toEqual({ mimeType: "image/jpeg", data: Buffer.from("jpeg").toString("base64") });
+  expect(fake.events).toContain("screenshot:jpeg");
+  expect(launches[0]).toMatchObject({ chromiumSandbox: true, args: expect.arrayContaining(["--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=<-loopback>"]) });
+  expect(fake.events.slice(-2)).toEqual(["context-close", "lease-release"]);
+});
+
+test("captureData and screenshot opt-outs omit data and images while a failed extraction still closes context and releases its lease", async () => {
+  const fake = browserFixture({ targets: ["https://public.example/", "https://provider.example/data"] });
+  const input = { url: "https://public.example/", maxChars: 100, waitFor: 0, captureData: false, dismissCookieBanners: false };
+  const result = await renderPublicPage({ input, httpClient: guardedFixture().httpClient }, { browserPool: fake.browserPool });
+  expect(result.data).toEqual([]); expect(result.dataTruncated).toBe(false); expect(result.screenshot).toBeUndefined();
+  expect(fake.events).not.toContain("dismiss");
+  const failing = browserFixture(); failing.page.evaluate = async () => { throw new Error("renderer crashed"); };
+  await expect(renderPublicPage({ input, httpClient: guardedFixture().httpClient }, { browserPool: failing.browserPool })).rejects.toThrow("renderer crashed");
+  expect(failing.events.slice(-2)).toEqual(["context-close", "lease-release"]);
+});
+
+test("the public deadline includes acquisition and releases a lease that appears after timeout", async () => {
+  const fake = browserFixture(); let finishAcquire!: (lease: RenderBrowserLease) => void;
+  const acquisition = new Promise<RenderBrowserLease>(resolve => { finishAcquire = resolve; });
+  const pending = renderPublicPage({ input: { url: "https://public.example/", maxChars: 100, waitFor: 0 }, httpClient: guardedFixture().httpClient }, { timeoutMs: 10, browserPool: { acquire: () => acquisition, close: async () => {} } });
+  const failure = await pending.then(() => { throw new Error("unexpected render"); }, error => error);
+  expect(failure).toBeInstanceOf(Error); expect(fake.contexts).toHaveLength(0);
+  finishAcquire({ browser: fake.browser, release: () => { fake.events.push("lease-release"); } });
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+  expect(fake.events).toEqual(["lease-release"]);
 });

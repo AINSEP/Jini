@@ -12,8 +12,9 @@ plus a `--<status>` modifier).
   `ServerConnectionStatus`; `null` hides the banner, and the copy may name the product).
 - **Needs mounted:** the host imports the stylesheet subpath. Theme tokens used: `--warning-bg`,
   `--warning`, `--jini-panel-shadow-banner`.
-- **Provides:** `ServerRestartingBanner`, `useServerConnectionBanner`, `ServerConnectionStatus`,
-  `ServerConnectionStatusPort`, `ServerConnectionBannerText`.
+- **Provides:** `ServerRestartingBanner`, `useServerConnectionBanner`,
+  `ServerConnectionStatusPort`, `ServerConnectionBannerText`. The status type is owned by
+  `@jini-ai/admin/browser/server-reconnect`.
 - **Never imports:** the host's reconnect store or request layer, product copy, or host theme CSS.
 
 ```tsx

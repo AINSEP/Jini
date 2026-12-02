@@ -14,27 +14,25 @@ export function createControllerStore<S extends object>(
   { initial }: { initial: S },
   _optional: Record<string, never> = {},
 ): WritableControllerStore<S> {
-  let state = Object.freeze(initial),
-    disposed = false;
+  let state = Object.freeze(initial);
   const listeners = new Set<() => void>();
   const abort = new AbortController();
   return {
     getSnapshot: () => state,
     subscribe: ({ listener }: { listener: () => void }) => {
-      if (!disposed) listeners.add(listener);
+      if (!abort.signal.aborted) listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
     },
     set: ({ patch }: { patch: Partial<S> }) => {
-      if (disposed) return;
+      if (abort.signal.aborted) return;
       state = Object.freeze({ ...state, ...patch });
       for (const listener of listeners) listener();
     },
     signal: abort.signal,
     dispose: () => {
-      if (disposed) return;
-      disposed = true;
+      if (abort.signal.aborted) return;
       abort.abort();
       listeners.clear();
     },

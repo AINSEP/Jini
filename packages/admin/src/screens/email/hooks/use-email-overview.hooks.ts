@@ -10,7 +10,7 @@ import { errorMessage, useLoad, type LoadView, type EmailLoadApiError } from "./
  * signed-in operator's own address (the server's default).
  */
 
-export type TestSendState =
+type TestSendState =
   | { kind: "idle" }
   | { kind: "sending" }
   | { kind: "done"; result: MailTestSendResult }
@@ -26,7 +26,7 @@ export interface EmailOverviewController {
 }
 
 /** The host's transport error class: `status` and `message`, plus the parsed error `body` a 429 carries. */
-export type EmailOverviewApiError = abstract new (...args: never[]) => Error & { readonly status: number; readonly body?: Record<string, unknown> };
+type EmailOverviewApiError = abstract new (...args: never[]) => Error & { readonly status: number; readonly body?: Record<string, unknown> };
 
 /**
  * @param required.api - the Email API port; a fake in tests.

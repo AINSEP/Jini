@@ -1,9 +1,6 @@
 /**
- * @file Agentic page-publication and site-guide contracts. Additive copy of the type declarations in
- * `@jini-ai/agentic/core` (`page-publication.ts`, `site-guide/types.ts`); that package keeps its
- * identical declarations, its runtime policy and its exports until the paired cutover.
- *
- * Read-only learning contracts. Hosts supply facts; plugins supply prose, never read effects.
+ * @file Shared page-publication and site-guide contracts. Runtime policy stays in Agentic.
+ * Hosts supply facts; plugins supply prose, never read effects.
  */
 
 /** Public annotations are eligibility only when present in a server-issued manifest. */

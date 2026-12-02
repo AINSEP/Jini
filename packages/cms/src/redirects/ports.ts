@@ -158,21 +158,20 @@ export interface RedirectHitEventPayload {
 }
 export type RedirectHitEvent = DomainEvent<RedirectHitEventPayload>;
 
-/**
- * Sync filter hook (lane 3): lets a plugin transform or short-circuit a
- * resolution — e.g. an i18n plugin rewriting the target per locale, or an SEO
- * plugin adding canonicalization. Declared-before-attached; ordered by explicit
- * priority. Conditional (geo/device/auth) redirects are the named v1-deferred
- * feature that lands ON this hook, not in core.
- */
-export interface RedirectResolveHookContext {
-  request: RedirectRequest;
-  /** The resolution core computed; the hook returns it unchanged or replaces it. */
-  resolution: RedirectResolution;
+/** Refusal evidence never exposes a redirect that bypassed the INV-03 gate. */
+export interface RedirectRefusal {
+  redirectId: UUID;
+  location: string;
+  reason: RedirectLocationRefusalReason;
 }
-export type RedirectResolveHook = (
-  ctx: RedirectResolveHookContext
-) => RedirectResolution | Promise<RedirectResolution>;
+export interface RedirectResolutionReport {
+  resolution: RedirectResolution;
+  refused: RedirectRefusal[];
+}
+/** The legacy resolver plus refusal evidence for adapters that must report declines. */
+export interface RedirectResolverWithRefusals extends RedirectResolver {
+  resolveWithRefusals(request: RedirectRequest, optional?: Record<string, never>): Promise<RedirectResolutionReport>;
+}
 
 // Structural host routing contracts: no dependency on a product routing registry.
 export interface RouteResolveContext {
@@ -188,21 +187,14 @@ export interface RouteResolveContext {
   readonly originOverride?: string;
 }
 
-/** Terminal decision a phase resolver may return; anything else falls through. */
-export type RouteResolvePhaseOutcome =
-  | { readonly kind: "redirect"; readonly location: string; readonly statusCode: number }
-  | { readonly kind: "resolved"; readonly path: string }
-  | { readonly kind: "not_found" };
-
-/** Payload handed to the bound {@link SlugChangeCapture} inside the rename transaction. */
-export interface SlugChangeCaptureInput {
-  readonly workspaceId: UUID;
-  readonly entryId: UUID;
-  readonly oldPath: string;
-  readonly newPath: string;
-  readonly actor: UUID;
-  readonly changeSetId?: UUID;
-}
+/**
+ * Sync filter hook (lane 3): lets a plugin transform or short-circuit a
+ * resolution — e.g. an i18n plugin rewriting the target per locale, or an SEO
+ * plugin adding canonicalization. Declared-before-attached; ordered by explicit
+ * priority. Conditional (geo/device/auth) redirects are the named v1-deferred
+ * feature that lands ON this hook, not in core.
+ */
+// Staged extension rationale retained; no runtime filter-hook registry is installed here.
 
 /**
  * The single named slot content's write chokepoint calls inside the rename
@@ -222,24 +214,7 @@ export interface SlugChangeCaptureInput {
  * enabled, a slug-changing rename with no bound capture MUST fail
  * `LINK_PRESERVATION_UNAVAILABLE` rather than silently skip the redirect. That
  * enforcement belongs to the content write chokepoint (which knows whether
- * preservation is enabled) and to Redirects (which doesn't exist yet in this
- * repo) — this library only exposes the registration slot.
+ * preservation is enabled) and to Redirects composition — the canonical
+ * routing owner exposes the registration slot.
  */
-export interface SlugChangeCapture {
-  onSlugChange(input: SlugChangeCaptureInput, optional?: Record<string, never>): Promise<void>;
-}
-
-/** Refusal evidence never exposes a redirect that bypassed the INV-03 gate. */
-export interface RedirectRefusal {
-  redirectId: UUID;
-  location: string;
-  reason: RedirectLocationRefusalReason;
-}
-export interface RedirectResolutionReport {
-  resolution: RedirectResolution;
-  refused: RedirectRefusal[];
-}
-/** The legacy resolver plus refusal evidence for adapters that must report declines. */
-export interface RedirectResolverWithRefusals extends RedirectResolver {
-  resolveWithRefusals(request: RedirectRequest, optional?: Record<string, never>): Promise<RedirectResolutionReport>;
-}
+// The canonical capture contract and registration slot live in ../routing/types.ts.

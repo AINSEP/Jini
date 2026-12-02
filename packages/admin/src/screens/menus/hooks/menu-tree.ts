@@ -13,13 +13,10 @@ export interface MenuItemIdSource {
   random: () => number;
 }
 
-function newItemId({ source }: { source: MenuItemIdSource }): string {
-  return source.crypto?.randomUUID?.() ?? `item-${source.nowMs()}-${source.random().toString(36).slice(2)}`;
-}
-
 /** A blank URL item with a fresh draft id. */
 export function newItem({ source }: { source: MenuItemIdSource }, _optional = {}): AdminMenuItem {
-  return { id: newItemId({ source }), label: "", target: { kind: "url", href: "" } };
+  const id = source.crypto?.randomUUID?.() ?? `item-${source.nowMs()}-${source.random().toString(36).slice(2)}`;
+  return { id, label: "", target: { kind: "url", href: "" } };
 }
 
 // ---------------------------------------------------------------------------
@@ -44,21 +41,16 @@ export function mapAtPath(
 
 export function removeAtPath({ items, path }: { items: AdminMenuItem[]; path: number[] }, _optional = {}): AdminMenuItem[] {
   if (path.length === 0) return items;
-  const [index, ...rest] = path;
-  if (rest.length === 0) return items.filter((_, i) => i !== index);
-  return items.map((item, i) =>
-    i === index ? { ...item, children: removeAtPath({ items: item.children ?? [], path: rest }) } : item
-  );
+  const index = path[path.length - 1];
+  if (path.length === 1) return items.filter((_, i) => i !== index);
+  return mapAtPath({ items, path: path.slice(0, -1), fn: (parent) => ({
+    ...parent, children: (parent.children ?? []).filter((_, i) => i !== index),
+  }) });
 }
 
 export function addChildAtPath({ items, path, createItem }: { items: AdminMenuItem[]; path: number[]; createItem: () => AdminMenuItem }, _optional = {}): AdminMenuItem[] {
   if (path.length === 0) return [...items, createItem()];
-  const [index, ...rest] = path;
-  return items.map((item, i) => {
-    if (i !== index) return item;
-    if (rest.length === 0) return { ...item, children: [...(item.children ?? []), createItem()] };
-    return { ...item, children: addChildAtPath({ items: item.children ?? [], path: rest, createItem: createItem }) };
-  });
+  return mapAtPath({ items, path, fn: (parent) => ({ ...parent, children: [...(parent.children ?? []), createItem()] }) });
 }
 
 function getChildrenAtPath({ items, path }: { items: AdminMenuItem[]; path: number[] }, _optional = {}): AdminMenuItem[] {

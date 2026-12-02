@@ -17,8 +17,6 @@ export interface SkillFilesystemPort {
   rename(required: { from: string; to: string }): Promise<void>;
   remove(required: { path: string }, optional?: { recursive?: boolean; force?: boolean }): Promise<void>;
 }
-/** Compatibility name used by the original node adapter and copied contract tests. */
-export type FilesystemPort = SkillFilesystemPort;
 /** Adapters must expose lstat semantics: symlinks are never classified as regular files/directories. */
 export interface SkillToolSource {
   id: string;

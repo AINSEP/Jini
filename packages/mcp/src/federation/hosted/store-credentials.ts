@@ -2,11 +2,11 @@ import { ExternalMcpValidationError } from "./validation-error.js";
 import { ExternalMcpSecretStoreUnconfiguredError } from "./unconfigured-error.js";
 import { externalMcpRecordHasStaticAccessToken, resolveExternalMcpOAuthStatus } from "./auth.js";
 import { parseExternalMcpJsonArray } from "./access.js";
-import { ENV_NAME_PATTERN, parseEnvBlock } from "./store-input.js";
-import { firstTrimmed } from "./store-oauth-fields.js";
+import { parseEnvBlock } from "./store-input.js";
+import { normalizeStoreCredential, resolveTokenEnvName } from "./store-oauth-fields.js";
 import type { ResolvedOAuthFields } from "./store-oauth-fields.js";
 import { EXTERNAL_MCP_VAULT_VERSION, openExternalMcpOAuthPayload, sealExternalMcpOAuthPayload, sealExternalMcpVaultPayload } from "./vault.js";
-import type { ExternalMcpIdentity, OpenDeps, SealDeps } from "./vault.js";
+import type { Identity, OpenDeps, SealDeps } from "./vault.js";
 import type { ExternalMcpAuthMode, ExternalMcpConfigFailure, ExternalMcpOAuthTokenResolverPort, ExternalMcpSealedOAuthPayload, ExternalMcpServerRecord, ExternalMcpTransport, SaveExternalMcpServerInput, SealedExternalMcpOAuth } from "@jini-ai/core/contracts/hosted-mcp";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 import type { HostedMcpStorePorts } from "./store-ports.js";
@@ -117,7 +117,7 @@ function carryForwardExternalMcpSealedEnv(
  *  @throws {ExternalMcpSecretStoreUnconfiguredError} When no site key is available to seal under. */
 async function sealFreshExternalMcpEnv(
   deps: SealDeps,
-  identity: ExternalMcpIdentity,
+  identity: Identity,
   rawEnv: string,
 ): Promise<{ readonly sealedEnv: SealedSecret | null; readonly envNames: string[]; readonly aadVersion: number }> {
   const env = parseEnvBlock({ text: rawEnv, ports: deps });
@@ -137,7 +137,7 @@ async function sealFreshExternalMcpEnv(
 export async function resolveExternalMcpSealedEnv(
   { deps, identity, rawEnv, existing }: {
     deps: SealDeps;
-    identity: ExternalMcpIdentity;
+    identity: Identity;
     rawEnv: string | undefined;
     existing: ExternalMcpServerRecord | null;
   },
@@ -159,18 +159,9 @@ export async function resolveExternalMcpSealedEnv(
  * @throws {ExternalMcpSecretStoreUnconfiguredError} When the blob cannot be opened or resealed.
  * @complexity O(1) — at most one unseal plus one seal.
  */
-async function resolveSealedOAuthBlob(
-  deps: SealDeps,
-  identity: ExternalMcpIdentity,
-  clientSecret: string | undefined,
-  carryToken: ExternalMcpServerRecord | null,
-): Promise<SealedExternalMcpOAuth> {
-  // Nothing to preserve and nothing to write: skip the keyring entirely rather than seal an empty
-  // object, which is what keeps a `none`/`static_env` row's OAuth blob genuinely absent.
-  if (carryToken === null && (clientSecret === undefined || clientSecret === "")) {
-    return { sealedOAuth: null, oauthAadVersion: EXTERNAL_MCP_VAULT_VERSION };
-  }
-
+async function resolveSealedOAuthBlob({ deps, identity, clientSecret, carryToken }: {
+  deps: SealDeps; identity: Identity; clientSecret: string | undefined; carryToken: ExternalMcpServerRecord | null;
+}): Promise<SealedExternalMcpOAuth> {
   const existingPayload = carryToken === null ? {} : await openExternalMcpOAuthPayload(deps, carryToken);
   let nextClientSecret = clientSecret;
   if (clientSecret === undefined) nextClientSecret = existingPayload.clientSecret;
@@ -186,11 +177,7 @@ async function resolveSealedOAuthBlob(
 export function normalizeExternalMcpAccessToken(
   { value, transport, credential }: { value: unknown; transport: string; credential: HostedMcpStorePorts["credential"] }, _optional = {},
 ): string {
-  try { return credential.normalize({ value, field: 'accessToken', hosted: transport !== 'stdio' }); }
-  catch (err) {
-    if (err instanceof credential.InputError) throw new ExternalMcpValidationError(err.message, err.field);
-    throw err;
-  }
+  return normalizeStoreCredential({ input: { value, field: 'accessToken', hosted: transport !== 'stdio' }, credential });
 }
 
 /**
@@ -207,7 +194,7 @@ export function normalizeExternalMcpAccessToken(
  */
 async function resolveSealedStaticAccessToken(
   deps: SealDeps,
-  identity: ExternalMcpIdentity,
+  identity: Identity,
   rawToken: string | undefined,
   existing: ExternalMcpServerRecord | null,
   transport: ExternalMcpTransport,
@@ -223,45 +210,13 @@ async function resolveSealedStaticAccessToken(
 }
 
 /**
- * Which child env variable receives a `stdio` + `static_env` row's access token. `null` for a hosted
- * row (its token travels in a header) and for a stdio row that neither holds a token nor names one.
- *
- * @throws {ExternalMcpValidationError} When a stdio row holds a token but names no variable, or an
- *   invalid one.
- * @complexity O(n) in the name length.
- */
-function resolveStaticAccessTokenEnvName(
-  transport: ExternalMcpTransport,
-  input: Pick<SaveExternalMcpServerInput, "accessTokenEnvName">,
-  existing: ExternalMcpServerRecord | null,
-  holdsToken: boolean,
-): string | null {
-  if (transport !== "stdio") return null;
-  const name = firstTrimmed({ candidates: [input.accessTokenEnvName, existing?.oauthTokenEnvName] });
-  if (name === "") {
-    if (!holdsToken) return null;
-    throw new ExternalMcpValidationError(
-      "a local command given an access token needs the name of the environment variable that receives it",
-      "accessTokenEnvName",
-    );
-  }
-  if (!ENV_NAME_PATTERN.test(name)) {
-    throw new ExternalMcpValidationError(
-      `'${name}' is not a valid environment variable name (letters, digits and underscore, not starting with a digit)`,
-      "accessTokenEnvName",
-    );
-  }
-  return name;
-}
-
-/**
  * The sealed-credential columns for one save, by auth mode: a `static_env` row's access token and its
  * variable name, or an `oauth`/`none` row's client secret and carried token set (nothing, for `none`).
  * Split out to keep {@link saveExternalMcpServer} under the shop's complexity ceiling.
  *
  * @complexity O(1) beyond at most one unseal and one seal.
  */
-export async function resolveSavedCredentialColumns({ deps, identity, context }: { deps: SealDeps; identity: ExternalMcpIdentity; context: {
+export async function resolveSavedCredentialColumns({ deps, identity, context }: { deps: SealDeps; identity: Identity; context: {
     readonly authMode: ExternalMcpAuthMode;
     readonly transport: ExternalMcpTransport;
     readonly input: SaveExternalMcpServerInput;
@@ -272,12 +227,13 @@ export async function resolveSavedCredentialColumns({ deps, identity, context }:
 ): Promise<SealedExternalMcpOAuth & { readonly oauthTokenEnvName: string | null }> {
   const { authMode, transport, input, oauthFields, keepToken, existing } = context;
   if (authMode !== "static_env") {
-    const sealed = await resolveSealedOAuthBlob(deps, identity, oauthFields.clientSecret, keepToken ? existing : null);
+    const sealed = await resolveSealedOAuthBlob({ deps, identity, clientSecret: oauthFields.clientSecret, carryToken: keepToken ? existing : null });
     return { ...sealed, oauthTokenEnvName: oauthFields.oauthTokenEnvName };
   }
   const sealed = await resolveSealedStaticAccessToken(deps, identity, input.accessToken, existing, transport);
   if (transport !== "stdio" && sealed.sealedOAuth === null) {
     throw new ExternalMcpValidationError("Enter a token. Spaces alone are not a token.", "accessToken");
   }
-  return { ...sealed, oauthTokenEnvName: resolveStaticAccessTokenEnvName(transport, input, existing, sealed.sealedOAuth !== null) };
+  return { ...sealed, oauthTokenEnvName: transport !== "stdio" ? null : resolveTokenEnvName({ candidates: [input.accessTokenEnvName, existing?.oauthTokenEnvName], field: "accessTokenEnvName",
+    missingMessage: "a local command given an access token needs the name of the environment variable that receives it" }, { required: sealed.sealedOAuth !== null }) };
 }

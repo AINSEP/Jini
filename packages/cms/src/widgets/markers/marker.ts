@@ -480,17 +480,14 @@ export function normalizeEmbedMarkerQuoting({ html }: { html: string }, _optiona
     const valueRange = (match as RegExpExecArray & { indices: RegExpIndicesArray }).indices[4];
     if (!valueRange) continue;
     const decoded = decodeAttributeValue(html.slice(...valueRange));
-    let validJson = true;
     try {
       JSON.parse(decoded);
     } catch {
-      validJson = false;
+      continue;
     }
-    if (validJson) {
-      // The value's quotes sit one character outside its capture group on either side.
-      result += `${html.slice(copiedUpTo, valueRange[0] - 1)}'${toSingleQuotedValue(decoded)}'`;
-      copiedUpTo = valueRange[1] + 1;
-    }
+    // The value's quotes sit one character outside its capture group on either side.
+    result += `${html.slice(copiedUpTo, valueRange[0] - 1)}'${toSingleQuotedValue(decoded)}'`;
+    copiedUpTo = valueRange[1] + 1;
   }
   return result + html.slice(copiedUpTo);
 }
@@ -643,7 +640,7 @@ export type EmbedMarkerTarget = { readonly key: EmbedMarkerTargetKey; readonly v
 
 /** `value` trimmed down to a usable target string, or `undefined` if it is not a non-empty string of
  *  at most {@link MAX_TARGET_VALUE_LENGTH} characters — the same absent-vs-present rule
- *  `packages/cms/src/widgets/html/html-embeds.ts`'s `normalizeEmbedId`/`normalizeEmbedSlug` apply to their own
+ *  `packages/cms/src/widgets/html/html-embeds.ts`'s `normalizeEmbedId` applies to its own
  *  config reads. @complexity O(1). */
 function normalizeTargetValue(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_TARGET_VALUE_LENGTH) return undefined;
@@ -785,13 +782,13 @@ export function withInnerContentFinal({ marker, inner }: { marker: EmbedMarker; 
  * wants that rule, so it lives here rather than being re-implemented per call site.
  *
  * Applies right-to-left so each splice leaves the earlier markers' offsets valid.
+ * A caller that already scanned the exact same HTML may pass that scan to reuse its offsets.
  */
 export function substituteMarkers(
   { html, resolve }: { html: string; resolve: (marker: EmbedMarker) => string | undefined },
-  _optional: Record<string, never> = {},
-
+  { scan }: { scan?: ScanEmbedMarkersResult } = {},
 ): string {
-  const { markers } = scanEmbedMarkers({ html: html });
+  const { markers } = scan ?? scanEmbedMarkers({ html });
   let out = html;
   for (let i = markers.length - 1; i >= 0; i -= 1) {
     // The reverse loop keeps i within the scanner result.

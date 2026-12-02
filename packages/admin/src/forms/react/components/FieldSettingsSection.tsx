@@ -4,7 +4,7 @@ import { useFieldSettingsView } from '../hooks/forms-view.hooks.js';
 import { FieldSettingsDefaultRows, FieldSettingsLimitRows, FieldSettingsOptionsRow, FieldSettingsTextRows, FieldSettingsUploadRows } from './FieldSettingsRows.js';
 import type { FieldAttributesDialogController } from '../hooks/use-field-attributes-dialog.hooks.js';
 
-export interface FieldSettingsSectionProps {
+interface FieldSettingsSectionProps {
   field: AdminFormField;
   controller: FieldAttributesDialogController;
   t: (key: string) => string;

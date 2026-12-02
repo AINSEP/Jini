@@ -1,3 +1,4 @@
+import { isValidHttpUrl as sharedIsValidHttpUrl, parseAdditionalHosts, invalidAdditionalHosts } from "./credential-forms.rules.js";
 import type { AdminCustomConnectionInput } from "./api/security-api.types.js";
 import type { AccessTokenFormFields } from "./access-token-providers.js";
 import type { AccessTokenRow, AccessTokenRowCategoryId } from "./access-token-rows.js";
@@ -12,49 +13,12 @@ export interface CustomCredentialFormFields {
   readonly baseUrl: string;
   /** Raw textarea input for extra allowed hosts beyond `baseUrl` (e.g. a provider whose
    *  API spans two hosts for one account) — one URL per line or comma-separated, operator's
-   *  choice; see {@link parseAdditionalHostsInput}. Always optional: a blank value means "no
+   *  choice; see {@link parseAdditionalHosts}. Always optional: a blank value means "no
    *  extra hosts", matching the server's `allowedOriginsFor`/`validateAdditionalHosts`
    *  omitted-is-not-an-error contract. */
   readonly additionalHosts: string;
   readonly token: string;
   readonly username: string;
-}
-
-/** Whether `value` parses as an absolute `http`/`https` URL — the client-side twin of
- *  the server's own `validateBaseUrl` (same accept/reject rule,
- *  duplicated rather than shared since server code never imports from the admin client). Checked
- *  explicitly rather than trusting "`new URL()` did not throw" — that constructor accepts far more
- *  schemes than this field should (`javascript:`, `mailto:`, a bare `file:`).
- *  @complexity O(1). */
-export function isValidHttpUrl({ value }: { value: string }, _options = {}): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-/** Splits {@link CustomCredentialFormFields.additionalHosts}'s raw textarea text into individual
- *  candidate host strings — one per line OR comma-separated (operator's choice, so pasting a
- *  provider's own docs either way just works), trimmed, with blank entries dropped. Does NOT
- *  validate each entry as a URL — see {@link invalidAdditionalHostsEntries} for that, kept
- *  separate so a caller that only needs the parsed list (e.g. building the wire payload) does not
- *  pay for a validation pass it does not need.
- *  @complexity O(n) in the raw text's own length. */
-export function parseAdditionalHostsInput({ raw }: { raw: string }, _options = {}): string[] {
-  return raw
-    .split(/[\n,]/)
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== "");
-}
-
-/** The parsed entries that fail {@link isValidHttpUrl} — surfaced as the "Additional hosts" field's
- *  own inline field error, the same pattern `baseUrlInvalid` already uses for Base URL. An empty
- *  field parses to zero entries and is never invalid (this field is entirely optional).
- *  @complexity O(n) in the number of parsed entries. */
-export function invalidAdditionalHostsEntries({ raw }: { raw: string }, _options = {}): string[] {
-  return parseAdditionalHostsInput({ raw }).filter((entry) => !isValidHttpUrl({ value: entry }));
 }
 
 /** Whether the "Add custom provider" dialog has enough typed to save — Name, a valid `http(s)`
@@ -67,8 +31,8 @@ export function invalidAdditionalHostsEntries({ raw }: { raw: string }, _options
 export function customCredentialReadyToSave(fields: CustomCredentialFormFields, _optional: Record<string, never> = {}): boolean {
   if (fields.name.trim() === "") return false;
   if (fields.token.trim() === "") return false;
-  if (!isValidHttpUrl({ value: fields.baseUrl.trim() })) return false;
-  return invalidAdditionalHostsEntries({ raw: fields.additionalHosts }).length === 0;
+  if (!sharedIsValidHttpUrl({ value: fields.baseUrl.trim() })) return false;
+  return invalidAdditionalHosts({ raw: fields.additionalHosts }).length === 0;
 }
 
 /** Whether `name` collides with another saved custom credential — workspace-wide (unlike
@@ -93,7 +57,7 @@ export function customCredentialNameTaken({ rows, name }: { rows: readonly Acces
  * bare-username check into the shared gate would make a stray character typed into that field on a
  * rename-only Save incorrectly enable a `PUT` with nothing else to send. A custom row is the opposite:
  * `AccessTokenRow.username` (2026-09-01) is a REAL persisted, independently-editable fact, and
- * the host's `replaceCustomCredential` needs a Save button that lights up for
+ * the host's custom replacement path needs a Save button that lights up for
  * "operator only fixed the username" the exact way it already does for "operator only renamed it" —
  * the live incident this whole field exists for (a saved credential with a wrong/missing username,
  * token already correct).
@@ -180,6 +144,21 @@ export function buildCustomCredentialUpdatePatch(
  *  empty/blank value" convention, and the server's own "omitted = no extra hosts" contract).
  *  @complexity O(n) in the raw text's own length. */
 export function buildAdditionalHostsInput({ raw }: { raw: string }, _options = {}): readonly string[] | undefined {
-  const parsed = parseAdditionalHostsInput({ raw });
+  const parsed = parseAdditionalHosts({ raw });
   return parsed.length > 0 ? parsed : undefined;
+}
+
+/** Accept only absolute HTTP(S) URLs; the shared rules own validation. */
+export function isValidHttpUrl(required: { value: string }, _optional = {}): boolean {
+  return sharedIsValidHttpUrl(required);
+}
+
+/** Split newline/comma input without validating, for callers building a wire payload. */
+export function parseAdditionalHostsInput(required: { raw: string }, _optional = {}): string[] {
+  return parseAdditionalHosts(required);
+}
+
+/** An optional blank list is valid; retain invalid entries for field-level errors. */
+export function invalidAdditionalHostsEntries(required: { raw: string }, _optional = {}): string[] {
+  return invalidAdditionalHosts(required);
 }

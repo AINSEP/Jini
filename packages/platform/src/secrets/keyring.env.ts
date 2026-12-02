@@ -1,3 +1,4 @@
+import { errorCodeOf } from "../fs/errno.js";
 import { defaultPlatformMessages, type PlatformMessages } from "../messages.js";
 /** Env/file root-key adapter and uncached inspection helpers. Raw keys never enter sealed records.
  * HKDF salts and source locations belong to the host. File generation refuses existing paths.
@@ -268,7 +269,7 @@ export interface RootKeyStatus {
   readonly keyFilePath: string;
 }
 
-export interface InspectRootKeyMaterialOptions {
+interface InspectRootKeyMaterialOptions {
   env: RootKeyEnvironmentPort;
   envVarName: string;
   keyFilePath: string;
@@ -296,12 +297,9 @@ function toActiveRootKeyMaterial(source: "env" | "file", raw: string): ActiveRoo
  * @complexity O(k) time/space for k key characters; at most one file read.
  * @example inspectRootKeyMaterial({ env, envVarName, keyFilePath })
  */
-export function inspectRootKeyMaterial(options: InspectRootKeyMaterialOptions): RootKeyStatus {
-  const { envVarName, keyFilePath } = options;
-  const raw = readActiveRootKeyMaterial({ env: options.env, envVarName, keyFilePath });
-
-  if (raw.hex) return { active: true, source: raw.source, fingerprint: fingerprintRootKeyHex({ hex: raw.hex }), keyFilePath };
-  return { active: false, source: raw.source, ...invalidFields(raw), keyFilePath };
+export function inspectRootKeyMaterial(options: InspectRootKeyMaterialOptions, _optional = {}): RootKeyStatus {
+  const { hex: _hex, ...status } = revealRootKeyMaterial(options);
+  return status;
 }
 
 function invalidFields(raw: ActiveRootKeyMaterial): { invalid?: true; reason?: RootKeyRejection } {
@@ -316,7 +314,7 @@ export interface RootKeyReveal extends RootKeyStatus {
  * @complexity O(k) time/space for k key characters; at most one file read and no writes.
  * @example revealRootKeyMaterial({ env, envVarName, keyFilePath })
  */
-export function revealRootKeyMaterial(options: InspectRootKeyMaterialOptions): RootKeyReveal {
+export function revealRootKeyMaterial(options: InspectRootKeyMaterialOptions, _optional = {}): RootKeyReveal {
   const { envVarName, keyFilePath } = options;
   const raw = readActiveRootKeyMaterial({ env: options.env, envVarName, keyFilePath });
 
@@ -346,16 +344,10 @@ export function generateFileRootKey(options: { keyFilePath: string }): Generated
   try {
     writeFileSync(keyFilePath, hex, { mode: 0o600, flag: "wx" });
   } catch (err) {
-    if (isAlreadyExistsError(err)) throw new RootKeyFileAlreadyExistsError({ keyFilePath });
+    if (["EEXIST", "ELOOP"].includes(errorCodeOf({ error: err }) ?? "")) throw new RootKeyFileAlreadyExistsError({ keyFilePath });
     throw err;
   }
   return { hex, fingerprint: fingerprintRootKeyHex({ hex }), keyFilePath };
-}
-
-function isAlreadyExistsError(err: unknown): boolean {
-  if (typeof err !== "object" || err === null || !("code" in err)) return false;
-  const code = (err as { code?: unknown }).code;
-  return code === "EEXIST" || code === "ELOOP";
 }
 
 /** Every source permission is explicit; checked in order so the first missing option is named. */

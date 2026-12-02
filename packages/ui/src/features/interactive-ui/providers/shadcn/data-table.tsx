@@ -1,25 +1,17 @@
 import { useMemo, useState } from 'react';
-import { getNumericColumnKeys, sortTableRows, type TableSort } from '../../table-data.js';
-import { clickableRowProps, type DataTableRowClick } from '../../table-row-activation.js';
+import type { DataTableProps as NativeDataTableProps } from '../native/data-table.js';
+import { type DataTableColumn, getNumericColumnKeys, sortTableRows, type TableSort } from '../../table-data.js';
+import { clickableRowProps } from '../../table-row-activation.js';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table.js';
 
 /** Header glyph per column sort state; `none` marks a sortable but unsorted column. */
 const SORT_GLYPHS: Record<TableSort['direction'] | 'none', string> = { ascending: '↑', descending: '↓', none: '↕' };
 
-export interface DataTableColumn {
-  readonly key: string;
-  readonly label: string;
-}
-
-export interface DataTableProps {
-  readonly columns: readonly DataTableColumn[];
-  readonly rows: readonly Record<string, unknown>[];
+export interface DataTableProps extends NativeDataTableProps {
   /** Local header sorting; defaults to true. Initial row order is always preserved. */
   readonly sortable?: boolean;
   /** Opt-in local paging; omitted means all rows, preserving existing callers. */
   readonly pageSize?: number;
-  /** Host-wired, not part of the agent-facing wire schema — see data-table.manifest.ts. */
-  readonly onRowClick?: DataTableRowClick;
 }
 
 function resolveTablePage({ pageSize, rowCount, requestedPage }: {
@@ -27,13 +19,11 @@ function resolveTablePage({ pageSize, rowCount, requestedPage }: {
   readonly rowCount: number;
   readonly requestedPage: number;
 }, _options = {}) {
-  const requestedSize = pageSize !== undefined && Number.isInteger(pageSize) && pageSize > 0 ? pageSize : null;
-  const paging = requestedSize !== null;
-  const size = requestedSize ?? Math.max(rowCount, 1);
-  const pageCount = Math.max(1, Math.ceil(rowCount / size));
+  if (pageSize === undefined || !Number.isInteger(pageSize) || pageSize <= 0) return null;
+  const pageCount = Math.max(1, Math.ceil(rowCount / pageSize));
   // Clamp during render so a smaller result set never shows a stale, empty page.
-  const page = paging ? Math.min(requestedPage, pageCount - 1) : 0;
-  return { paging, size, pageCount, page, start: page * size };
+  const page = Math.min(requestedPage, pageCount - 1);
+  return { pageCount, page, start: page * pageSize, end: Math.min((page + 1) * pageSize, rowCount) };
 }
 
 /** Composes shadcn's real `table.tsx` primitives into the same `columns`/`rows`/`onRowClick` contract `native.data-table` exposes. */
@@ -43,41 +33,20 @@ export function DataTable({ columns, rows, onRowClick, sortable = true, pageSize
   const numericKeys = useMemo(() => getNumericColumnKeys({ columns, rows }), [columns, rows]);
   const activeSort = sortable && columns.some((column) => column.key === sort?.key) ? sort : null;
   const sortedRows = useMemo(() => sortTableRows({ rows, sort: activeSort, numericKeys }), [rows, activeSort, numericKeys]);
-  const { paging, size, pageCount, page, start } = resolveTablePage({ pageSize, rowCount: rows.length, requestedPage });
-  const visibleRows = sortedRows.slice(start, start + size);
+  const pagination = resolveTablePage({ pageSize, rowCount: rows.length, requestedPage });
+  const visibleRows = pagination ? sortedRows.slice(pagination.start, pagination.end) : sortedRows;
 
   return (
     <div className="jini-ui-data-table-frame" data-table-provider="shadcn">
       <Table className="jini-ui-data-table">
-        <TableHeader>
-          <TableRow>
-            {columns.map((column) => {
-              const columnSort = activeSort?.key === column.key ? activeSort.direction : undefined;
-              return (
-              <TableHead key={column.key} scope="col" data-numeric={numericKeys.has(column.key)}
-                aria-sort={sortable ? (columnSort ?? 'none') : undefined}>
-                {sortable ? (
-                  <button type="button" className="jini-ui-data-table-sort" onClick={() => {
-                    setSort({ key: column.key, direction: activeSort?.key === column.key && activeSort.direction === 'ascending'
-                      ? 'descending' : 'ascending' });
-                    setPage(0);
-                  }}>
-                    <span>{column.label}</span>
-                    <span aria-hidden="true">{SORT_GLYPHS[columnSort ?? 'none']}</span>
-                  </button>
-                ) : column.label}
-              </TableHead>
-              );
-            })}
-          </TableRow>
-        </TableHeader>
+        <TableHeader><TableRow>
+          {columns.map((column) => <ColumnHeading key={column.key} column={column} sort={activeSort}
+            sortable={sortable} numeric={numericKeys.has(column.key)} onSort={(next) => { setSort(next); setPage(0); }} />)}
+        </TableRow></TableHeader>
         <TableBody>
           {rows.length === 0 && <TableRow><TableCell className="jini-ui-data-table-empty" colSpan={columns.length}>No results.</TableCell></TableRow>}
           {visibleRows.map(({ row, index }) => (
-            <TableRow
-              key={index}
-              {...clickableRowProps({ row, index }, { onRowClick })}
-            >
+            <TableRow key={index} {...clickableRowProps({ row, index }, { onRowClick })}>
               {columns.map((column) => (
                 <TableCell key={column.key} data-numeric={numericKeys.has(column.key)}>{String(row[column.key] ?? '')}</TableCell>
               ))}
@@ -85,15 +54,37 @@ export function DataTable({ columns, rows, onRowClick, sortable = true, pageSize
           ))}
         </TableBody>
       </Table>
-      {paging && (
+      {pagination && (
         <div className="jini-ui-data-table-pagination">
-          <span aria-live="polite">{rows.length === 0 ? 0 : start + 1}–{Math.min(start + size, rows.length)} of {rows.length} rows</span>
+          <span aria-live="polite">{rows.length === 0 ? 0 : pagination.start + 1}–{pagination.end} of {rows.length} rows</span>
           <div className="jini-ui-data-table-pagination-controls">
-            <button type="button" aria-label="Previous page" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-            <button type="button" aria-label="Next page" disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)}>Next</button>
+            <button type="button" aria-label="Previous page" disabled={pagination.page === 0} onClick={() => setPage(pagination.page - 1)}>Previous</button>
+            <button type="button" aria-label="Next page" disabled={pagination.page >= pagination.pageCount - 1} onClick={() => setPage(pagination.page + 1)}>Next</button>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+function ColumnHeading({ column, sort, sortable, numeric, onSort }: {
+  column: DataTableColumn;
+  sort: TableSort | null;
+  sortable: boolean;
+  numeric: boolean;
+  onSort: (sort: TableSort) => void;
+}) {
+  const direction = sort?.key === column.key ? sort.direction : undefined;
+  return (
+    <TableHead scope="col" data-numeric={numeric} aria-sort={sortable ? (direction ?? 'none') : undefined}>
+      {sortable ? (
+        <button type="button" className="jini-ui-data-table-sort" onClick={() => onSort({
+          key: column.key, direction: direction === 'ascending' ? 'descending' : 'ascending',
+        })}>
+          <span>{column.label}</span>
+          <span aria-hidden="true">{SORT_GLYPHS[direction ?? 'none']}</span>
+        </button>
+      ) : column.label}
+    </TableHead>
   );
 }

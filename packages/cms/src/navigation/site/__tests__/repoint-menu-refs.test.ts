@@ -329,3 +329,14 @@ test("empty menu collections and empty item arrays preserve the no-change contra
   assert.deepEqual(menuHoldersReferencing({ menus: [], ids: ["old"] }), []);
   assert.deepEqual(menuHoldersReferencing({ menus: [makeMenu({ id: "empty" })], ids: ["old"] }), []);
 });
+
+
+test("repointMenuItems() accepts replacement objects with entityKind bookkeeping", () => {
+  const target = { kind: "entryRef" as const, entryId: "page-old", entryType: "page", lastKnownHref: "/about" };
+  const result = repointMenuItems({
+    items: [{ id: "about", target }],
+    replacements: new Map([["page-old", { newId: "page-new", entityKind: "page" }]]),
+  });
+  assert.equal(result.count, 1);
+  assert.deepEqual(result.items[0]!.target, { ...target, entryId: "page-new" });
+});

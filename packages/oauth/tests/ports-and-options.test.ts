@@ -2,8 +2,10 @@ import { defaultOAuthMessages } from '../src/index.js';
 import { fixtureEntropy } from "./fixtures.js";
 import { expect, test } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { beginAuthorizationCode, completeAuthorizationCode, beginDeviceAuthorization, pollDeviceAuthorizationOnce, refreshAccessToken, createOAuthUrlGuard, createOAuthProviderRegistry, registerOAuthClientDynamically, createOAuthClientRegistrar, discoverAuthorizationServer, fetchAuthorizationServerMetadata, } from '../src/index.js';
-import { createPendingAuthorizationStore, createMemoryClientRegistrationCache, createMemoryTokenStore, } from '../src/testing/index.js';
+import { beginAuthorizationCode, completeAuthorizationCode, beginDeviceAuthorization, pollDeviceAuthorizationOnce, refreshAccessToken, createOAuthUrlGuard, createOAuthProviderRegistry, registerOAuthClientDynamically, discoverAuthorizationServer, fetchAuthorizationServerMetadata, } from '../src/index.js';
+import { createPendingAuthorizationStore } from '../src/pending-authorizations.js';
+import { createMemoryTokenStore, createMemoryClientRegistrationCache } from '../src/testing/index.js';
+import { createOAuthClientRegistrar } from '../src/registration-cache.js';
 import { createFetchDouble, createTestClock, TEST_CLIENT, TEST_PROVIDER } from './helpers.js';
 const options = {
     clientDisplayName: 'Example Client',
@@ -275,15 +277,6 @@ test('discovery follows an exact challenge, skips dead issuers and prefers chall
     ]);
     expect(result.resourceScopes).toEqual(['read', 'offline_access']);
     expect(result.server.tokenEndpoint).toBe(TEST_PROVIDER.tokenEndpoint);
-});
-test('path-bearing issuers explicitly opt into bare metadata fallback after inserted and appended candidates', async () => {
-    const http = createFetchDouble([{ status: 404 }, { status: 404 }, { status: 404 },
-        { json: { issuer: 'https://auth.example.com/tenant', token_endpoint: TEST_PROVIDER.tokenEndpoint } }]);
-    const result = await fetchAuthorizationServerMetadata({
-        guard, fetchFn: http.fetchFn, issuer: 'https://auth.example.com/tenant'
-    }, { allowOriginFallback: true });
-    expect(result.issuer).toBe('https://auth.example.com/tenant');
-    expect(http.requests[3]!.url).toBe('https://auth.example.com/.well-known/oauth-authorization-server');
 });
 
 // REGRESSION: fails if reserved-parameter copy still interpolates productName instead of host messages.

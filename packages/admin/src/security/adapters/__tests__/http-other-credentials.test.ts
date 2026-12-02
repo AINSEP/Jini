@@ -7,9 +7,6 @@ function transport(replies: unknown[]) {
   const port: SecurityTransportPort = { async request<T>(required: Parameters<SecurityTransportPort['request']>[0], _optional: RequestOptions = {}): Promise<T> { calls.push(required); return replies.shift() as T; } };
   return { port, calls };
 }
-type MediaOrder = 'in-place' | 'replaced-last';
-/** Every media write option a host can pass; the one-row wire must not depend on any of them. */
-const MEDIA_OPTIONS = [{}, { mediaOrder: 'in-place' as MediaOrder }, { mediaOrder: 'replaced-last' as MediaOrder }];
 describe('createHttpOtherCredentials (SEC-13)', () => {
   it('built-in MCP servers are not listed', async () => {
     const t = transport([{ servers: [{ serverId: 'host-tools', label: 'Renamed host', envNames: [], builtIn: true }, { serverId: 'user-server', label: 'Desktop', envNames: ['TOKEN'], builtIn: false }] }]);
@@ -17,19 +14,15 @@ describe('createHttpOtherCredentials (SEC-13)', () => {
     expect(rows.map(row => row.id)).toEqual(['user-server']);
   });
   describe('media keys go through the one-row routes, never a whole-map rewrite', () => {
-    it('Replace sends one PATCH naming only that provider, with only the typed key, in every write order', async () => {
-      for (const options of MEDIA_OPTIONS) {
-        const t = transport([{ a: { apiKeyConfigured: true } }]);
-        await createHttpOtherCredentials({ transport: t.port, workspacePath: '/w/' }, options).replace({ store: 'media-provider', id: 'a', token: 'fixture-token' });
-        expect(t.calls).toEqual([{ path: '/w/media/providers/a', method: 'PATCH', body: { apiKey: 'fixture-token' } }]);
-      }
+    it('Replace sends one PATCH naming only that provider, with only the typed key', async () => {
+      const t = transport([{ a: { apiKeyConfigured: true } }]);
+      await createHttpOtherCredentials({ transport: t.port, workspacePath: '/w/' }).replace({ store: 'media-provider', id: 'a', token: 'fixture-token' });
+      expect(t.calls).toEqual([{ path: '/w/media/providers/a', method: 'PATCH', body: { apiKey: 'fixture-token' } }]);
     });
-    it('Remove sends one DELETE naming only that provider, with no body, in every write order', async () => {
-      for (const options of MEDIA_OPTIONS) {
-        const t = transport([{}]);
-        await createHttpOtherCredentials({ transport: t.port, workspacePath: '/w' }, options).remove({ store: 'media-provider', id: 'b' });
-        expect(t.calls).toEqual([{ path: '/w/media/providers/b', method: 'DELETE' }]);
-      }
+    it('Remove sends one DELETE naming only that provider, with no body', async () => {
+      const t = transport([{}]);
+      await createHttpOtherCredentials({ transport: t.port, workspacePath: '/w' }).remove({ store: 'media-provider', id: 'b' });
+      expect(t.calls).toEqual([{ path: '/w/media/providers/b', method: 'DELETE' }]);
     });
     it('path-encodes the provider id so it names exactly one row', async () => {
       const t = transport([{}, {}]);

@@ -50,4 +50,3 @@ export function localeEntry<T>(
   }
   return entry;
 }
-

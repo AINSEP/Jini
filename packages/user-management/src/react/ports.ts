@@ -1,5 +1,4 @@
-import type { AdminUser } from "./models.js";
-import type { MembersPort, RolesPort, UsersPort } from "@jini-ai/core/contracts/site/user-management-react";
+import type { AdminUser, MembersPort, RolesPort, UsersPort } from "@jini-ai/core/contracts/site/user-management-react";
 export type { MembersPort, RolesPort, UsersPort } from "@jini-ai/core/contracts/site/user-management-react";
 
 export interface LoginPort {
@@ -7,9 +6,6 @@ export interface LoginPort {
   completeMfa?(input: { pendingToken: string; code: string }): Promise<{ user: AdminUser }>;
 }
 
-
-/** Compose once per host/workspace. Screens never choose an HTTP transport. */
-export interface IdentityAdminPort extends LoginPort, UsersPort, RolesPort, MembersPort {}
 
 /** The host owns event topics; subscribe binds only the current members scope. */
 export interface IdentityRefreshPort {

@@ -6,8 +6,9 @@ import {
   readFlagValue,
   readProcessStamp,
   readProcessStampFromCommand,
-  type ProcessStampContract,
-} from '../process.js';
+} from '../index.js';
+
+type ProcessStampContract<T extends object> = Parameters<typeof createProcessStampArgs<T>>[0]['contract'];
 
 type FakeStamp = { app: 'api' | 'ui'; namespace: string };
 
@@ -104,4 +105,3 @@ describe('@jini-ai/platform — process — matchesProcessStamp / matchesStamped
     );
   });
 });
-

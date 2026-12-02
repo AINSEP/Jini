@@ -1,5 +1,5 @@
 /** Cross-family host contract. Plugins ask the host; they never import another plugin family. */
-import type { PluginIdentityCandidate, PluginLookupPort } from '../site/plugin-directory.js';
+import type { PluginIdentityCandidate, PluginLookupPort } from '../../../plugin-directory.js';
 import type { InstalledAgentPlugin, SetAgentPluginEnabledInput as AgentPluginEnableInput, SetAgentPluginEnabledResult } from '../site/agent-plugins-lifecycle.js';
 import type { AccessApprovalResource } from '../../approval.js';
 import type { ToolExecutionContext, ToolExecutionOptions } from '../../tool-registry.js';
@@ -8,7 +8,7 @@ import type { SettingsRepoPort } from '../../settings/ports.js';
 import type { AuthorizeFn } from '../events.js';
 import type { UninstallAgentPluginRequired as JiniUninstallRequired, UninstallAgentPluginOptional, UninstallAgentPluginResult } from '../site/agent-plugins-lifecycle.js';
 
-export type { PluginLookupPort, PluginProvider } from '../site/plugin-directory.js';
+export type { PluginLookupPort, PluginProvider } from '../../../plugin-directory.js';
 /** One workspace's ENTIRE Agent Plugins tree — packages, data, and staging, all rooted under the
  * same `ws/<workspaceId>/` directory, so nothing in it is reachable from another workspace's own
  * layout without walking `..` out of it (see `layout.unit.test.ts`'s disjointness assertion). */
@@ -59,7 +59,7 @@ export interface OperatorLocaleDeps {
 /** The narrow slice of the route-deps bag this branch's handler reads. Structurally satisfied by
  *  `PluginsToolDeps` (`plugin-runtime/tool-registrations.ts`), which carries both fields among many
  *  others — this interface stays narrow so this module does not have to import that wider type. */
-export interface AgentPluginUninstallToolDeps extends OperatorLocaleDeps {
+export interface AgentPluginUninstallToolDeps {
   readonly agentPluginLayout: AgentPluginLayout;
   readonly authorize: AuthorizeFn;
   readonly workspaceId: string;

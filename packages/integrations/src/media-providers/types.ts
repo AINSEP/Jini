@@ -1,18 +1,9 @@
-/**
- * `@jini-ai/integrations/media-providers` core type system — the provider/model catalogue shape and the
- * pure, transport-free request-building types layered on top of it.
- *
- * Ported from OD's `apps/daemon/src/media/models.ts` (catalogue
- * shape) and `apps/daemon/src/media-adapters/types.ts` (capability +
- * request-builder shape) — see `archived provenance ledger` for the full provenance.
- * Neither origin file carries any OD domain noun; this is a product-neutral
- * multi-vendor media-generation type system, not an OD concept.
- */
+/** The media surfaces and audio families supported by the provider catalogue. */
 
 /** The three kinds of media this package's catalogue covers. */
 export type MediaSurface = 'image' | 'video' | 'audio';
 
-/** Sub-kind of `'audio'` — audio generation splits into three distinct model families. */
+/** Sub-kind of audio generation. */
 export type AudioKind = 'music' | 'speech' | 'sfx';
 
 // ── Request-builder layer (mirrors media-adapters/types.ts) ────────────────

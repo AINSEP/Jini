@@ -6,9 +6,9 @@ it("keeps a complete nonblank Integrations dictionary and binds restart copy for
   const productName = "Acme $& Console";
   const { t } = createProvidersDictionary({ commonDictionary: ADMIN_COMMON_I18N, productName });
   const restart = `Saved — restart ${productName} to connect`;
-  const pending = `Changes apply when ${productName} restarts`;
   const keys = Object.keys(t.dictionary.es!).sort();
-  expect(keys).toEqual(expect.arrayContaining(["Integrations", "Always allow", "Revoke", restart, pending]));
+  // w2-020 A-03 retired the pending sentence; the live status uses this restart copy.
+  expect(keys).toEqual(expect.arrayContaining(["Integrations", "Always allow", "Revoke", restart, "External MCP"]));
   expect(Object.keys(t.dictionary).sort()).toEqual(Object.keys(ADMIN_COMMON_I18N).sort());
   for (const [locale, entries] of Object.entries(t.dictionary)) {
     expect(Object.keys(entries).sort(), locale).toEqual(keys);
@@ -18,10 +18,9 @@ it("keeps a complete nonblank Integrations dictionary and binds restart copy for
       expect(value.match(/\{\w+\}/g) ?? [], `${locale}: ${key}`).toEqual([]);
     }
     expect(t({ locale, key: restart }), locale).toContain(productName);
-    expect(t({ locale, key: pending }), locale).toContain(productName);
   }
   expect(t({ locale: "es", key: restart })).toBe("Guardado — reinicia Acme $& Console para conectar");
-  expect(t({ locale: "es", key: pending })).toBe("Los cambios se aplican al reiniciar Acme $& Console");
+  expect(t({ locale: "es", key: "External MCP" })).toBe("MCP externo");
 });
 
 it("prefers provider copy over common copy and falls back to the host and source text on misses", () => {

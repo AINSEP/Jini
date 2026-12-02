@@ -5,7 +5,7 @@ import type { SourceReaderPort } from '../ports.js';
 export interface TierResult { ok: boolean; pctValue: number; detail: string }
 export interface FileTierEvaluation { file: string; unit: TierResult; integration: TierResult; ok: boolean }
 export interface TierThresholds { unit: number; integration: number }
-export interface DiffPort { changedFiles(args: { baseRef: string; repoRoot: string; sourceRoots: readonly string[] }): Promise<readonly string[]> }
+interface DiffPort { changedFiles(args: { baseRef: string; repoRoot: string; sourceRoots: readonly string[] }): Promise<readonly string[]> }
 
 /** Resolve event inputs without global environment access or a repository-specific fallback. */
 export function resolveBaseRef({ fallbackRef, remote }: { fallbackRef: string; remote: string }, {

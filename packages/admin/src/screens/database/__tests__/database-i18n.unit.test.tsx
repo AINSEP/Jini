@@ -40,12 +40,15 @@ describe("plan-ready message", () => {
   });
 
   // F4.2/F5.2: locale membership comes from the production dictionary, not a hand-kept test list.
-  it("has localized ceremony fragments for every supported non-English locale", () => {
+  it("has one localized plan placeholder for every supported non-English locale", () => {
     const locales = ADMIN_LOCALES.filter(({ code }) => code !== "en");
     expect(locales.map(({ code }) => code)).toContain("es");
     for (const { code } of locales) {
       const { container, unmount } = render(<div>{planReadyMessage({ locale: code, planId: "migration-17" })}</div>);
+      expect(container.querySelectorAll("code"), code).toHaveLength(1);
       expect(container.querySelector("code")?.textContent, code).toBe("migration-17");
+      expect(container.textContent, code).not.toContain("{planId}");
+      expect(container.textContent!.split("migration-17"), code).toHaveLength(2);
       expect(container.textContent, code).not.toContain("Plan ready (plan");
       expect(container.textContent!.length, code).toBeGreaterThan("migration-17".length);
       unmount();

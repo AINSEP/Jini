@@ -1,9 +1,10 @@
+import type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot } from "@jini-ai/core/contracts/standing-draft";
 import type { AdminPost, AdminPostCreateInput } from "./posts-api.types.js";
 
 /** The host's authenticated admin request — it owns the base URL, authentication, retries, error
  *  decoding and failure publishing (`options.failureEntry` names the entry a failure is reported
  *  under), so this client only names paths, methods and bodies. */
-export type PostsRequestFn = <T>(
+type PostsRequestFn = <T>(
   required: { path: string },
   optional?: {
     init?: RequestInit;
@@ -28,19 +29,10 @@ export interface PostsApiDeps {
   bodyFitsKeepalive: (required: { body: string }) => boolean;
 }
 
-/** One standing draft as `putAutosave` sends it. */
-export type PostAutosaveDraft = { bodyFormat: "doc"; bodyJson: Record<string, unknown>; title: string; slug: string; baseVersion: number } | {
-  bodyFormat: "html";
-  bodyHtml: string;
-  title: string;
-  slug: string;
-  baseVersion: number;
-};
-
 /** The admin API calls of the posts feature, bound to the host's injected collaborators.
  *  @example const postsApi = createPostsApi({ request, workspaceId, base, siteUrl, bodyFitsKeepalive }); */
 export function createPostsApi(deps: PostsApiDeps, _optional: Record<string, never> = {}) {
-  return { ...postsCrudCalls(deps), ...postsTemplatePreviewCall(deps), ...postsAutosaveCalls(deps) };
+  return { ...postsCrudCalls(deps), templatePreviewUrl: postsTemplatePreviewCall(deps), ...postsAutosaveCalls(deps) };
 }
 
 function postsCrudCalls({ request, workspaceId }: PostsApiDeps) {
@@ -59,9 +51,8 @@ function postsCrudCalls({ request, workspaceId }: PostsApiDeps) {
     // `409 VERSION_CONFLICT` when a newer save has superseded it. Purely additive and optional: a
     // caller that omits it (every caller but the post editor today, the page editor included)
     // gets exactly the last-write-wins behavior this method has always had.
-    updatePost: ({ id }: { id: string }, { options = {}, entry }: { options?: Partial<Pick<AdminPost, "title" | "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "publishAt" | "featuredMediaId" | "author" | "showAuthor">> & {
+    updatePost: ({ id }: { id: string }, { options = {}, entry }: { options?: Partial<AdminPostCreateInput> & {
         expectedVersion?: number;
-        hideCoverImageInBody?: boolean;
         slugFromTitle?: boolean;
       }; entry?: "page" } = {}
     ) =>
@@ -81,40 +72,38 @@ function postsCrudCalls({ request, workspaceId }: PostsApiDeps) {
 }
 
 function postsTemplatePreviewCall({ workspaceId, base, siteUrl }: PostsApiDeps) {
-  return {
-    // Template-preview fix (2026-08-11). Kind-blind like getPost/updatePost/deletePost — one
-    // route serves both editors' Preview tabs (the host's template-preview route's own file
-    // header explains why). NOT run through `request()`: the caller points an `<iframe src>` (or a
-    // hidden form's `action`) directly at this URL rather than fetching+parsing JSON, so this only
-    // builds the string.
-    //
-    // `templateChoice`'s tri-state (see `resolveTemplate`'s doc) is preserved through the query string:
-    // `null` omits the param entirely ("never chosen" — the theme's page shell for a Page, or the
-    // theme's first template for a Post), `""` sends `?templateChoice=` (a Post's diagnostic page;
-    // since the bare-page ruling, 2026-09-23, a Page's explicit "No template" — bare, no theme styles/
-    // scripts/header/footer), anything else sends that filename.
-    //
-    // `siteUrl(...)` wrapping (2026-08-12, owner-reported bug — mention links inside this preview
-    // navigated to a blank dev-server error page): every OTHER `base`-prefixed path in this client
-    // is fetched via `request()`, so staying relative and letting the admin dev server's `/api` proxy
-    // forward the bytes is correct for those. This one is different — its caller loads the RESPONSE as
-    // a real navigated HTML document (an `<iframe src>` or a form `target`ed at one), which makes this
-    // URL's origin the document's own base URI for every relative link INSIDE it. A relative path here
-    // resolves against the ADMIN dev server, which proxies only a small explicit allowlist (`/api`,
-    // `/agent-icons`, `/theme-assets`) — so `/theme-assets/...` links in the rendered page happened to
-    // keep working while a post/page mention's `<a href="/{slug}">` (the renderer's `"mention"` case)
-    // did not: `/{slug}` isn't in that allowlist, so the dev server 404s it with its stock "did you
-    // mean /admin/{slug}?" page instead of ever reaching this route. `siteUrl` (already used by the
-    // live-site branch's own iframe `src` for exactly this "escape the admin origin in dev" reason)
-    // makes this absolute in dev and a no-op in production, where the admin SPA, this API, and the
-    // public site are already the same origin.
-    templatePreviewUrl: ({ id, templateChoice }: { id: string; templateChoice: string | null }, _optional: Record<string, never> = {}) =>
-      siteUrl(
-        { path: `${base}/workspaces/${workspaceId}/posts/${encodeURIComponent(id)}/template-preview${
-          templateChoice === null ? "" : `?templateChoice=${encodeURIComponent(templateChoice)}`
-        }` }
-      ),
-  };
+  // Template-preview fix (2026-08-11). Kind-blind like getPost/updatePost/deletePost — one
+  // route serves both editors' Preview tabs (the host's template-preview route's own file
+  // header explains why). NOT run through `request()`: the caller points an `<iframe src>` (or a
+  // hidden form's `action`) directly at this URL rather than fetching+parsing JSON, so this only
+  // builds the string.
+  //
+  // `templateChoice`'s tri-state (see `resolveTemplate`'s doc) is preserved through the query string:
+  // `null` omits the param entirely ("never chosen" — the theme's page shell for a Page, or the
+  // theme's first template for a Post), `""` sends `?templateChoice=` (a Post's diagnostic page;
+  // since the bare-page ruling, 2026-09-23, a Page's explicit "No template" — bare, no theme styles/
+  // scripts/header/footer), anything else sends that filename.
+  //
+  // `siteUrl(...)` wrapping (2026-08-12, owner-reported bug — mention links inside this preview
+  // navigated to a blank dev-server error page): every OTHER `base`-prefixed path in this client
+  // is fetched via `request()`, so staying relative and letting the admin dev server's `/api` proxy
+  // forward the bytes is correct for those. This one is different — its caller loads the RESPONSE as
+  // a real navigated HTML document (an `<iframe src>` or a form `target`ed at one), which makes this
+  // URL's origin the document's own base URI for every relative link INSIDE it. A relative path here
+  // resolves against the ADMIN dev server, which proxies only a small explicit allowlist (`/api`,
+  // `/agent-icons`, `/theme-assets`) — so `/theme-assets/...` links in the rendered page happened to
+  // keep working while a post/page mention's `<a href="/{slug}">` (the renderer's `"mention"` case)
+  // did not: `/{slug}` isn't in that allowlist, so the dev server 404s it with its stock "did you
+  // mean /admin/{slug}?" page instead of ever reaching this route. `siteUrl` (already used by the
+  // live-site branch's own iframe `src` for exactly this "escape the admin origin in dev" reason)
+  // makes this absolute in dev and a no-op in production, where the admin SPA, this API, and the
+  // public site are already the same origin.
+  return ({ id, templateChoice }: { id: string; templateChoice: string | null }, _optional: Record<string, never> = {}) =>
+    siteUrl(
+      { path: `${base}/workspaces/${workspaceId}/posts/${encodeURIComponent(id)}/template-preview${
+        templateChoice === null ? "" : `?templateChoice=${encodeURIComponent(templateChoice)}`
+      }` }
+    );
 }
 
 function postsAutosaveCalls({ request, workspaceId, bodyFitsKeepalive }: PostsApiDeps) {
@@ -136,7 +125,7 @@ function postsAutosaveCalls({ request, workspaceId, bodyFitsKeepalive }: PostsAp
     // rescue — was the one most likely to be dropped. It is opt-in rather than always-on because
     // `keepalive` carries a 64 KiB body ceiling an ordinary request does not; see the injected
     // {@link PostsApiDeps.bodyFitsKeepalive} for what happens to a body over it.
-    putAutosave: ({ id, draft }: { id: string; draft: PostAutosaveDraft }, options: { keepalive?: boolean } = {}) => {
+    putAutosave: ({ id, draft }: { id: string; draft: StandingDraftAutosaveInput }, options: { keepalive?: boolean } = {}) => {
       const body = JSON.stringify(draft);
       return request<{ applied: boolean }>({ path: autosavePath(id) }, { init: {
         method: "PUT",
@@ -151,18 +140,7 @@ function postsAutosaveCalls({ request, workspaceId, bodyFitsKeepalive }: PostsAp
     // The recovery-banner check on editor mount — reads whatever standing draft is currently parked,
     // or `null` when there is nothing to offer.
     getAutosave: ({ id }: { id: string }, _optional: Record<string, never> = {}) =>
-      request<{
-        autosave: {
-          bodyFormat: "doc" | "html";
-          bodyJson?: Record<string, unknown>;
-          bodyHtml?: string;
-          title: string;
-          slug: string;
-          baseVersion: number;
-          savedAt: string;
-          savedByPrincipalId: string;
-        } | null;
-      }>({ path: autosavePath(id) }),
+      request<{ autosave: Omit<StandingDraftAutosaveSnapshot, "serverUpdatedAt"> | null }>({ path: autosavePath(id) }),
     // Clears the standing draft — called after a real Save/Publish succeeds, and on an explicit
     // operator Discard. Unconditional: there is no stale basis to guard against when the intent is
     // simply "there is no longer a draft to offer".
@@ -172,6 +150,3 @@ function postsAutosaveCalls({ request, workspaceId, bodyFitsKeepalive }: PostsAp
       } }),
   };
 }
-
-/** The bound client's shape, for hosts and ports that type against it. */
-export type PostsApi = ReturnType<typeof createPostsApi>;

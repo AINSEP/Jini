@@ -7,7 +7,7 @@
  * (`routes/publish-content/blob-put.ts` and `routes/media/upload.ts`) wrapped that call in a
  * try/catch that can never fire, which let corrupted payloads through as if they were valid.
  *
- * Adopts the same rule as Jini's module-private `Jini packages/daemon/src/http/connectors.ts` `isWellFormedBase64`:
+ * Shared with daemon storage uploads:
  * non-empty, a length that is a multiple of 4, and every character drawn from the standard
  * (non-URL) alphabet plus up to two trailing `=` pad characters. A round-trip canonical check
  * (decode, re-encode, compare) was considered and rejected: it costs an extra ~67 MB string at the
@@ -17,6 +17,12 @@
  */
 
 const STRICT_BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** Validate without allocating decoded bytes; parsers can refuse malformed storage writes first. */
+export function isWellFormedBase64({ value }: { value: string }, _optional: Record<string, never> = {}): boolean {
+  if (!value || value.length % 4 !== 0) return false;
+  return STRICT_BASE64_PATTERN.test(value);
+}
 
 /**
  * Decodes `value` as standard, padded base64, or returns `null` for anything that is not
@@ -28,6 +34,6 @@ const STRICT_BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
  * @complexity O(n) in `value`'s length — one regex pass plus one `Buffer.from` decode.
  */
 export function decodeStrictBase64({ value }: { value: string }, _optional = {}): Uint8Array | null {
-  if (!value || value.length % 4 !== 0 || !STRICT_BASE64_PATTERN.test(value)) return null;
+  if (!isWellFormedBase64({ value })) return null;
   return new Uint8Array(Buffer.from(value, "base64"));
 }

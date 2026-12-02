@@ -8,7 +8,7 @@ import { authorizePlugins, pluginIdParam, requireDiscovered, type PluginErrorCla
 export type PluginHookFailure = Error & { readonly pluginId: string };
 
 /** The unsaved entry one plugin's `beforeSave` filter runs on. */
-export interface PluginPreviewEntry {
+interface PluginPreviewEntry {
   id: string; workspaceId: string; title: string; metaDescription?: string; slug: string;
   status: "draft"; bodyJson: Readonly<Record<string, unknown>>; ext: Record<string, never>;
 }
@@ -25,23 +25,19 @@ export interface PluginPreviewRouteDeps {
   pluginHookFailedBody(err: PluginHookFailure, optional?: { publicText?: string }): object;
 }
 
-/** One previewable draft, as the admin editor sends it. */
-interface PreviewDraft { readonly postId?: string; readonly title: string; readonly metaDescription?: string; readonly slug?: string; readonly bodyJson: Readonly<Record<string, unknown>> }
-
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const areOptionalStrings = ({ values }: { values: unknown[] }, _optional = {}): boolean => values.every((value) => value === undefined || typeof value === "string");
 
-/** The body's draft, including the editor's unsaved meta description, or `null` when invalid. @complexity O(1). */
-function parsePreviewDraft({ body }: { body: unknown }, _optional = {}): PreviewDraft | null {
+/** Validate and normalize the unsaved entry; omitted id/slug use preview placeholders. @complexity O(1). */
+function parsePreviewDraft({ body }: { body: unknown }, _optional = {}): Omit<PluginPreviewEntry, "workspaceId"> | null {
   if (!isPlainObject(body)) return null;
   const { postId, title, slug, bodyJson, metaDescription } = body;
   if (typeof title !== "string" || !isPlainObject(bodyJson)) return null;
-  if (!areOptionalStrings({ values: [postId, slug, metaDescription] })) return null;
+  if (![postId, slug, metaDescription].every((value) => value === undefined || typeof value === "string")) return null;
   return {
-    title, bodyJson,
+    id: postId === undefined ? "preview" : postId as string,
+    title,
     ...(metaDescription === undefined ? {} : { metaDescription: metaDescription as string }),
-    ...(postId === undefined ? {} : { postId: postId as string }),
-    ...(slug === undefined ? {} : { slug: slug as string }),
+    slug: slug === undefined ? "" : slug as string, status: "draft", bodyJson, ext: {},
   };
 }
 
@@ -77,15 +73,6 @@ export const pluginPreviewStatusRoute = defineJsonRoute<{ pluginId: string }, { 
   },
 });
 
-/** The entry the filter runs on: an unsaved draft, so an absent id/slug get fixed placeholders. @complexity O(1). */
-function previewEntry({ draft, workspaceId }: { draft: PreviewDraft; workspaceId: string }, _optional = {}): PluginPreviewEntry {
-  return {
-    id: draft.postId ?? "preview", workspaceId, title: draft.title,
-    ...(draft.metaDescription === undefined ? {} : { metaDescription: draft.metaDescription }),
-    slug: draft.slug ?? "", status: "draft", bodyJson: draft.bodyJson, ext: {},
-  };
-}
-
 /**
  * `PLUGIN_PREVIEW` — runs ONE enabled plugin's `content.entry.beforeSave` filter on a draft and
  * returns that plugin's validated fields, without saving anything (the post editor's "Analyze now").
@@ -103,7 +90,8 @@ export const pluginPreviewRunRoute = defineJsonRoute<{ pluginId: string; body: u
       const draft = parsePreviewDraft({ body: input.body });
       if (!draft) rejectRoute({ status: 400, error: "title (string) and bodyJson (object) are required; postId, slug and metaDescription must be strings", code: "VALIDATION_ERROR" });
       requireDiscovered({ records: await deps.discoverPlugins(), pluginId: input.pluginId });
-      const fields = await deps.previewPluginBeforeSave(input.pluginId, previewEntry({ draft, workspaceId: deps.workspaceId }));
+      const { id, ...entry } = draft;
+      const fields = await deps.previewPluginBeforeSave(input.pluginId, { id, workspaceId: deps.workspaceId, ...entry });
       if (fields === null) rejectRoute({ status: 409, error: "plugin is not enabled", code: "PLUGIN_NOT_ENABLED" });
       return ok({ value: { pluginId: input.pluginId, fields } });
     } catch (err) {

@@ -1,13 +1,7 @@
 /**
- * @file The admin `menus` wire DTOs (ADR-029): the JSON bodies the menus admin routes answer with
- * and an admin client reads. Declared here, once, so the server serializer
- * (`@jini-ai/cms/admin-http/http/menus`) and any client mirror read the same shapes without the
- * client depending on CMS. Serialization and navigation rules stay in CMS; only the declarations
- * sit in Core.
- *
- * Core cannot import CMS, so the navigation unions are restated structurally here. CMS's
- * `admin-http/http/__tests__/menus.test.ts` pins them against `NavTarget`, `NavItemAttrs`,
- * `NavMenuMode` and `MenuStatus` in both directions; keep the two sides identical.
+ * @file Shared navigation targets, attributes and admin menu wire DTOs.
+ * CMS owns stored readonly trees, validation and serialization. The editor may bind the wire tree's
+ * target generic to its wider draft shape; route and projection tests still check the boundary.
  */
 
 import type { JsonObject } from '../../primitives/json.js';
@@ -111,11 +105,4 @@ export interface AdminAssignLocationEnvelope {
   menu: AdminMenuDto;
   binding: AdminMenuBindingDto;
   displacedMenu: AdminMenuDto | null;
-}
-
-/** `DELETE …/menus/:id` body: the trash acknowledgement. */
-export interface AdminTrashMenuEnvelope {
-  trashed: true;
-  id: string;
-  version: number | null;
 }

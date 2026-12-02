@@ -36,10 +36,6 @@ describe('issuer and endpoint policy retained from retired discovery', () => {
       .rejects.toMatchObject({ code: 'OAUTH_UNSAFE_ENDPOINT' });
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
-  it('requires an explicit none policy to retain unbound discovery', async () => {
-    const fetchFn = vi.fn(async () => Response.json({ ...metadata, issuer: 'https://other.example.com' }));
-    expect((await fetchAuthorizationServerMetadata({ issuer, fetchFn, guard }, { metadataPolicy: 'none' })).issuer).toBe('https://other.example.com');
-  });
   it.each([
     { issuer: 'https://other.example.com' },
     { token_endpoint: 'https://other.example.com/token' },
@@ -53,16 +49,14 @@ describe('issuer and endpoint policy retained from retired discovery', () => {
     const fetchFn = vi.fn(async () => Response.json(metadata));
     expect(await fetchAuthorizationServerMetadata({ issuer, fetchFn, guard })).toMatchObject({ issuer, tokenEndpoint: metadata.token_endpoint });
   });
-  it.each([undefined, 'none'] as const)('propagates default binding and explicit opt-out through the resource flow: %s', async metadataPolicy => {
+  it('propagates default binding through the resource flow', async () => {
     const { discoverAuthorizationServer } = await import('../src/index.js');
     const fetchFn = vi.fn(async ({ url }: { url: string | URL | Request }) =>
       String(url).includes('oauth-protected-resource')
         ? Response.json({ resource: 'https://resource.example.com/api', authorization_servers: [issuer, 'https://fallback.example.com'] })
         : Response.json({ ...metadata, issuer: 'https://other.example.com' }));
-    const result = discoverAuthorizationServer({ resourceUrl: 'https://resource.example.com/api', fetchFn, guard },
-      metadataPolicy === undefined ? {} : { metadataPolicy });
-    if (metadataPolicy === 'none') expect((await result).server.issuer).toBe('https://other.example.com');
-    else await expect(result).rejects.toMatchObject({ code: 'OAUTH_UNSAFE_ENDPOINT' });
+    const result = discoverAuthorizationServer({ resourceUrl: 'https://resource.example.com/api', fetchFn, guard });
+    await expect(result).rejects.toMatchObject({ code: 'OAUTH_UNSAFE_ENDPOINT' });
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
   it('threads the policy through protected-resource discovery', async () => {

@@ -1,5 +1,6 @@
+import { createToastService } from '../index.js';
 import { describe, it, expect, vi } from 'vitest';
-import { needs, planConfirm, createConfirmController, createToastService, kitSpec, KIT_CONTRACT } from '../index.js';
+import { needs, planConfirm, createConfirmController, kitSpec, KIT_CONTRACT } from '../index.js';
 describe('framework-free contract and confirmation rules', () => {
   it('declares implemented requirements and rejects planned or incompatible ones', () => {
     expect(needs({ id: 'composer', components: ['Button', 'TextArea'] }).components).toEqual(['Button', 'TextArea']);
@@ -39,6 +40,7 @@ describe('framework-free contract and confirmation rules', () => {
     expect(c.requestDismiss({ reason: 'close' })).toBe(true); expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
+
 describe('toast service ports', () => {
   it('publishes stable snapshots, replaces ids, schedules dismissal and disposes timers', () => {
     const scheduled = new Map<number, () => void>(); let next = 0;

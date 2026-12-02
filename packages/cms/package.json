@@ -13,6 +13,7 @@
     "kind": "content-model",
     "runtime": "universal",
     "entries": {
+      "./public-http/http/site/render/value-readers": "universal",
       "./posts/sql/repo": "node",
       "./posts/sql/repo.rows": "node",
       "./posts/repo.memory": "universal",
@@ -38,7 +39,6 @@
       "./admin-http/routes/assistant/stored-credential-probe": "universal",
       "./admin-http/routes/media/stored-media-response": "universal",
       "./admin-http/http/presentation": "universal",
-      "./themes/token-aliases": "universal",
       "./themes/theme-slots": "universal",
       "./publish/transfer": "universal",
       "./publish/transfer/blob-staging": "node",
@@ -68,7 +68,6 @@
       "./routing": "universal",
       "./routing/site/reserved-paths": "universal",
       "./media": "node",
-      "./settings": "universal",
       "./workspace": "universal",
       "./entries": "universal",
       "./content-types": "universal",
@@ -85,7 +84,6 @@
       "./react/posts/editor/notices/PostEditorSlugCollisionWarning": "browser",
       "./react/pages/PageExternalChangeBanner": "browser",
       "./react/media": "browser",
-      "./core/tools": "universal",
       "./trash": "universal",
       "./trash/site/adapters/plugin": "universal",
       "./trash/site/adapters/theme": "universal",
@@ -126,7 +124,6 @@
       "./media/cover-image": "node",
       "./forms": "universal",
       "./forms/field-length-caps": "universal",
-      "./forms/email-sender": "universal",
       "./forms/html": "node",
       "./forms/sql": "node",
       "./forms/express": "node",
@@ -142,12 +139,8 @@
       "./content-types/sql": "node",
       "./entries/sql": "node",
       "./trash/sql": "node",
-      "./redirects/express": "node",
-      "./redirects/spa": "universal",
-      "./redirects/host-config": "universal",
       "./seo": "universal",
       "./seo/content-analysis": "universal",
-      "./seo/dom": "browser",
       "./seo/cover-image": "node",
       "./widgets": "universal",
       "./widgets/markers": "universal",
@@ -188,15 +181,11 @@
       "./admin-http/routes/system/assistant-daemon": "universal",
       "./admin-http/routes/system/module-status": "universal",
       "./admin-http/http/entity-not-live": "universal",
-      "./admin-http/routes/assistant/execution-request-fields": "universal",
       "./admin-http/routes/settings/preview-feed-access": "universal",
       "./admin-http/sea-runtime": "node",
-      "./public-http/http/site/render/media-playback-copy": "universal",
-      "./public-http/http/site/render/value-readers": "universal",
+      "./core/value-readers": "universal",
       "./public-http/http/site/render/doc/doc-render-contract": "universal",
       "./public-http/http/site/render/doc/doc-nodes": "universal",
-      "./public-http/http/site/render/doc/media-ref": "universal",
-      "./public-http/http/site/render/doc/nodes-media": "universal",
       "./public-http/http/site/render/media-placeholder": "universal",
       "./public-http/routes/site/pages/listing/listing-state": "universal",
       "./public-http/routes/site/pages/redirect-phase": "universal",
@@ -224,7 +213,6 @@
       "./public-http/http/site/form-presentation-assets": "universal",
       "./public-http/http/site/render/widgets/placeholder": "universal",
       "./public-http/http/site/render/contact-form-widget": "universal",
-      "./public-http/http/site/render/widgets/media": "universal",
       "./public-http/http/site/render/widgets/social-entries": "universal",
       "./public-http/http/site/render/widgets/post-content": "universal",
       "./public-http/http/site/render/widgets/widget-render-contract": "universal",
@@ -236,7 +224,6 @@
       "./forms/site/import-remote-submissions": "universal",
       "./forms/site/mail-outbox-readiness": "universal",
       "./forms/destinations/pull": "universal",
-      "./forms/destinations/select": "universal",
       "./comments/site/comment-targets": "universal",
       "./admin-http/http/forms": "node",
       "./comments/site/ip-hash-salt": "node",
@@ -338,7 +325,6 @@
       "./admin-http/routes/site/profile": "universal",
       "./admin-http/routes/redirects/create": "universal",
       "./admin-http/http/plugin-hook-error": "universal",
-      "./admin-http/http/forms-write-error": "universal",
       "./admin-http/routes/posts/autosave": "universal",
       "./admin-http/routes/posts/create": "universal",
       "./admin-http/routes/posts/update": "universal",
@@ -550,7 +536,6 @@
       "./settings/site/settings-confirm-write": "universal",
       "./publish/content/type-registry": "universal",
       "./public-http/http/content/posts": "universal",
-      "./public-http/http/shared/post": "universal",
       "./public-http/http/site/render-context": "universal",
       "./public-http/http/site/render/components/layout": "universal",
       "./public-http/routes/site/pages/render-context/taxonomy": "universal",
@@ -566,7 +551,6 @@
       "./publish/trust/handshake-client": "node",
       "./publish/trust/keys": "node",
       "./publish/trust/provisioning": "universal",
-      "./publish/trust/provisioning-status": "universal",
       "./publish/trust/provisioning.node-io": "node",
       "./publish/trust/revocations": "universal",
       "./publish/trust/session": "node",
@@ -643,8 +627,6 @@
       "./media/publish-ports": "universal",
       "./redirects/publish-ports": "universal",
       "./navigation/publish-ports": "universal",
-      "./forms/publish-ports": "universal",
-      "./content-types/publish-ports": "universal",
       "./taxonomy/publish-ports": "universal",
       "./entries/publish-ports": "universal",
       "./widgets/publish-ports": "universal",
@@ -731,7 +713,6 @@
       "./react/publish-content/PublishSectionButton": "browser",
       "./publish/content/ui/PublishContentReportRow": "browser",
       "./posts/revision-thinning": "universal",
-      "./admin-http/routes/posts/revision-thinning": "universal",
       "./forms/destinations/connection-port": "universal",
       "./forms/destinations/port": "universal",
       "./media/site-generation/provider-credential-save": "universal",
@@ -759,6 +740,7 @@
       "./public-http/routes/site/products": "universal",
       "./public-http/routes/site/member-pages": "universal",
       "./public-http/routes/site/pages/response": "universal",
+      "./public-http/routes/site/pages/response-markup": "universal",
       "./public-http/http/site/render/page-body": "node",
       "./public-http/http/site/render/content-html": "universal",
       "./react/widgets/WidgetConfigFields/WidgetConfigFields": "browser",
@@ -792,6 +774,7 @@
       "./asset-transfer/copy-tool": "node",
       "./media/site-transform/tool": "node",
       "./media/site-generation/tool-registrations": "node",
+      "./media/site-generation/bindings-contracts": "universal",
       "./react/posts/editor/header/PostEditorActions": "browser",
       "./react/posts/editor/header/PostEditorHeader": "browser",
       "./react/posts/editor/view-bar/PostEditorViewBar": "browser",
@@ -874,9 +857,32 @@
       "./react/publish-content/hooks/publish-content-confirm.rules": "universal",
       "./react/publish-content/hooks/use-publish-content-confirm.hooks": "browser",
       "./core/days-remaining": "universal",
-      "./admin-http/routes/external-mcp/provider-refusal": "universal",
       "./publish/content/peer-transport-error": "universal",
-      "./publish/trust/handshake-error": "universal"
+      "./publish/trust/handshake-error": "universal",
+      "./themes/token-aliases": "universal",
+      "./forms/email-sender": "universal",
+      "./redirects/express": "node",
+      "./redirects/spa": "universal",
+      "./redirects/host-config": "universal",
+      "./seo/dom": "browser",
+      "./admin-http/routes/assistant/execution-request-fields": "universal",
+      "./admin-http/http/forms-write-error": "universal",
+      "./admin-http/routes/posts/revision-thinning": "universal",
+      "./admin-http/routes/external-mcp/provider-refusal": "universal",
+      "./core/tools": "universal",
+      "./forms/destinations/select": "universal",
+      "./public-http/http/shared/post": "universal",
+      "./public-http/http/site/render/doc/media-ref": "universal",
+      "./public-http/http/site/render/doc/nodes-media": "universal",
+      "./public-http/http/site/render/media-playback-copy": "universal",
+      "./public-http/http/site/render/widgets/media": "universal",
+      "./publish/trust/provisioning-status": "universal",
+      "./settings": "universal",
+      "./react/widgets/WidgetConfigFields/media-content-rules": "universal",
+      "./publish/content/tool-bindings": "universal",
+      "./site-inspection/tool-bindings": "universal",
+      "./public-http/routes/members/route-binding": "universal",
+      "./public-http/routes/site/media-serving-binding": "node"
     },
     "isolation": {
       "domains": {
@@ -1153,6 +1159,8 @@
         "src/publish/content/media-references.ts",
         "src/widgets/entry-refs-extractor.ts",
         "src/widgets/widget-slug-normalization.ts",
+        "src/widgets/widget-slug-lookup.ts",
+        "src/widgets/document-walk.ts",
         "src/widgets/types.ts",
         "src/posts/post.ts",
         "src/media/content-type-sniffer.ts",
@@ -1168,7 +1176,8 @@
         "src/widgets/html/plugin-export.ts",
         "src/widgets/html/legacy-widget-markers.ts",
         "src/widgets/html/server-fragment.ts",
-        "src/widgets/payload-fields.ts"
+        "src/widgets/payload-fields.ts",
+        "src/widgets/markers/limits.ts"
       ],
       "entries": {
         "./public-http/routes/site/pages/extra-head": "presentation",
@@ -1197,7 +1206,6 @@
         "./public-http/routes/site/pages/render-context/taxonomy": "widgets",
         "./publish/content/content-references": "widgets",
         "./admin-http/http/forms": "forms",
-        "./admin-http/http/forms-write-error": "forms",
         "./admin-http/http/menus": "navigation",
         "./admin-http/routes/menus/get-by-id": "navigation",
         "./admin-http/routes/menus/list": "navigation",
@@ -1388,6 +1396,7 @@
         "./react/widgets/EmbedInsertControl/EmbedInsertControl.hooks": "widgets",
         "./media/site/rendition-access": "media",
         "./public-http/routes/site/pages/response": "presentation",
+        "./public-http/routes/site/pages/response-markup": "$aggregate",
         "./public-http/http/site/render/page-body": "public-http",
         "./public-http/http/site/render/content-html": "public-http",
         "./public-http/http/site/render/components/marketing": "public-http",
@@ -1408,6 +1417,7 @@
         "./public-http/routes/site/pages/handlers/slug-routes": "presentation",
         "./html/site/safe-url": "media",
         "./admin-http/routes/media/provider-catalog": "media",
+        "./media/site/publish-content": "media",
         "./admin-http/routes/system/publish-credentials/list": "admin-http",
         "./public-http/http/site/render-site": "presentation",
         "./admin-http/routes/external-mcp/route-helpers": "admin-http",
@@ -1422,18 +1432,21 @@
         "./routing/public-path": "routing",
         "./react/posts/post-editor-input.rules": "posts",
         "./react/publish-content/hooks/publish-content-confirm.rules": "publish",
-        "./react/publish-content/hooks/use-publish-content-confirm.hooks": "publish"
+        "./react/publish-content/hooks/use-publish-content-confirm.hooks": "publish",
+        "./react/media": "media",
+        "./admin-http/http/forms-write-error": "forms",
+        "./public-http/routes/site/media-serving-binding": "media"
       }
     },
     "optionalPeers": {
-      "react": "opt-in: react cms ui; import @jini-ai/cms/react/media — React CMS UI could not load react. Install react to enable this feature, or check its installed version.",
-      "react-dom": "opt-in: react cms ui; import @jini-ai/cms/react/media — React CMS UI could not load react-dom. Install react-dom to enable this feature, or check its installed version.",
-      "sharp": "opt-in: image transformations; import @jini-ai/cms/media/node — Image transformations could not load sharp. Install sharp to enable this feature, or check its installed version and native binaries.",
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/cms/forms/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "dompurify": "opt-in: svg sanitization; import @jini-ai/cms/media — SVG sanitization could not load dompurify. Install dompurify to enable this feature, or check its installed version and native binaries.",
-      "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media — Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
-      "express": "opt-in: express route adapters; import @jini-ai/cms/forms/express — Express route adapters could not load express. Install express to enable this feature, or check its installed version.",
-      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/cms/media/site-transform/image-ops — JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries."
+      "react": "opt-in: react cms ui; import @jini-ai/cms/react/media \u2014 React CMS UI could not load react. Install react to enable this feature, or check its installed version.",
+      "react-dom": "opt-in: react cms ui; import @jini-ai/cms/react/media \u2014 React CMS UI could not load react-dom. Install react-dom to enable this feature, or check its installed version.",
+      "sharp": "opt-in: image transformations; import @jini-ai/cms/media/node \u2014 Image transformations could not load sharp. Install sharp to enable this feature, or check its installed version and native binaries.",
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/cms/forms/sql \u2014 SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "dompurify": "opt-in: svg sanitization; import @jini-ai/cms/media \u2014 SVG sanitization could not load dompurify. Install dompurify to enable this feature, or check its installed version and native binaries.",
+      "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media \u2014 Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
+      "express": "opt-in: express route adapters; import @jini-ai/cms/forms/express \u2014 Express route adapters could not load express. Install express to enable this feature, or check its installed version.",
+      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/cms/media/site-transform/image-ops \u2014 JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",
@@ -1441,15 +1454,15 @@
   "main": "./dist/core/index.js",
   "types": "./dist/core/index.d.ts",
   "exports": {
+    "./public-http/http/site/render/value-readers": {
+      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
+      "import": "./dist/public-http/http/site/render/value-readers.js",
+      "default": "./dist/public-http/http/site/render/value-readers.js"
+    },
     "./core/days-remaining": {
       "types": "./dist/core/days-remaining.d.ts",
       "import": "./dist/core/days-remaining.js",
       "default": "./dist/core/days-remaining.js"
-    },
-    "./admin-http/routes/external-mcp/provider-refusal": {
-      "types": "./dist/admin-http/routes/external-mcp/provider-refusal.d.ts",
-      "import": "./dist/admin-http/routes/external-mcp/provider-refusal.js",
-      "default": "./dist/admin-http/routes/external-mcp/provider-refusal.js"
     },
     "./publish/content/peer-transport-error": {
       "types": "./dist/publish/content/peer-transport-error.d.ts",
@@ -1585,11 +1598,6 @@
       "types": "./dist/admin-http/http/presentation.d.ts",
       "import": "./dist/admin-http/http/presentation.js",
       "default": "./dist/admin-http/http/presentation.js"
-    },
-    "./themes/token-aliases": {
-      "types": "./dist/themes/token-aliases.d.ts",
-      "import": "./dist/themes/token-aliases.js",
-      "default": "./dist/themes/token-aliases.js"
     },
     "./publish/transfer": {
       "types": "./dist/publish/transfer/index.d.ts",
@@ -1751,11 +1759,6 @@
       "import": "./dist/media/index.js",
       "default": "./dist/media/index.js"
     },
-    "./settings": {
-      "types": "./dist/settings/index.d.ts",
-      "import": "./dist/settings/index.js",
-      "default": "./dist/settings/index.js"
-    },
     "./workspace": {
       "types": "./dist/workspace/index.d.ts",
       "import": "./dist/workspace/index.js",
@@ -1805,11 +1808,6 @@
       "types": "./dist/presentation/index.d.ts",
       "import": "./dist/presentation/index.js",
       "default": "./dist/presentation/index.js"
-    },
-    "./core/tools": {
-      "types": "./dist/core/tools/index.d.ts",
-      "import": "./dist/core/tools/index.js",
-      "default": "./dist/core/tools/index.js"
     },
     "./media/import": {
       "types": "./dist/media/import/index.d.ts",
@@ -2041,11 +2039,6 @@
       "import": "./dist/forms/field-length-caps.js",
       "default": "./dist/forms/field-length-caps.js"
     },
-    "./forms/email-sender": {
-      "types": "./dist/forms/email-sender.d.ts",
-      "import": "./dist/forms/email-sender.js",
-      "default": "./dist/forms/email-sender.js"
-    },
     "./forms/html": {
       "types": "./dist/forms/html/index.d.ts",
       "import": "./dist/forms/html/index.js",
@@ -2057,9 +2050,9 @@
       "default": "./dist/forms/sql/index.js"
     },
     "./forms/express": {
-      "types": "./dist/forms/express/index.d.ts",
-      "import": "./dist/forms/express/index.js",
-      "default": "./dist/forms/express/index.js"
+      "types": "./dist/forms/express/handler.d.ts",
+      "import": "./dist/forms/express/handler.js",
+      "default": "./dist/forms/express/handler.js"
     },
     "./comments": {
       "types": "./dist/comments/index.d.ts",
@@ -2067,14 +2060,14 @@
       "default": "./dist/comments/index.js"
     },
     "./comments/sql": {
-      "types": "./dist/comments/sql/index.d.ts",
-      "import": "./dist/comments/sql/index.js",
-      "default": "./dist/comments/sql/index.js"
+      "types": "./dist/comments/sql/repo.d.ts",
+      "import": "./dist/comments/sql/repo.js",
+      "default": "./dist/comments/sql/repo.js"
     },
     "./comments/express": {
-      "types": "./dist/comments/express/index.d.ts",
-      "import": "./dist/comments/express/index.js",
-      "default": "./dist/comments/express/index.js"
+      "types": "./dist/comments/express/submit-handler.d.ts",
+      "import": "./dist/comments/express/submit-handler.js",
+      "default": "./dist/comments/express/submit-handler.js"
     },
     "./redirects": {
       "types": "./dist/redirects/index.d.ts",
@@ -2121,21 +2114,6 @@
       "import": "./dist/trash/sql/index.js",
       "default": "./dist/trash/sql/index.js"
     },
-    "./redirects/express": {
-      "types": "./dist/redirects/express/index.d.ts",
-      "import": "./dist/redirects/express/index.js",
-      "default": "./dist/redirects/express/index.js"
-    },
-    "./redirects/spa": {
-      "types": "./dist/redirects/spa/index.d.ts",
-      "import": "./dist/redirects/spa/index.js",
-      "default": "./dist/redirects/spa/index.js"
-    },
-    "./redirects/host-config": {
-      "types": "./dist/redirects/host-config/index.d.ts",
-      "import": "./dist/redirects/host-config/index.js",
-      "default": "./dist/redirects/host-config/index.js"
-    },
     "./seo": {
       "types": "./dist/seo/index.d.ts",
       "import": "./dist/seo/index.js",
@@ -2145,11 +2123,6 @@
       "types": "./dist/seo/content-analysis/index.d.ts",
       "import": "./dist/seo/content-analysis/index.js",
       "default": "./dist/seo/content-analysis/index.js"
-    },
-    "./seo/dom": {
-      "types": "./dist/seo/dom/index.d.ts",
-      "import": "./dist/seo/dom/index.js",
-      "default": "./dist/seo/dom/index.js"
     },
     "./seo/cover-image": {
       "types": "./dist/seo/cover-image.d.ts",
@@ -2331,11 +2304,6 @@
       "import": "./dist/admin-http/http/entity-not-live.js",
       "default": "./dist/admin-http/http/entity-not-live.js"
     },
-    "./admin-http/routes/assistant/execution-request-fields": {
-      "types": "./dist/admin-http/routes/assistant/execution-request-fields.d.ts",
-      "import": "./dist/admin-http/routes/assistant/execution-request-fields.js",
-      "default": "./dist/admin-http/routes/assistant/execution-request-fields.js"
-    },
     "./admin-http/routes/settings/preview-feed-access": {
       "types": "./dist/admin-http/routes/settings/preview-feed-access.d.ts",
       "import": "./dist/admin-http/routes/settings/preview-feed-access.js",
@@ -2346,45 +2314,25 @@
       "import": "./dist/admin-http/sea-runtime.js",
       "default": "./dist/admin-http/sea-runtime.js"
     },
-    "./public-http/http/site/render/media-playback-copy": {
-      "types": "./dist/public-http/http/site/render/media-playback-copy.d.ts",
-      "import": "./dist/public-http/http/site/render/media-playback-copy.js",
-      "default": "./dist/public-http/http/site/render/media-playback-copy.js"
-    },
     "./public-http/http/site/render/doc/doc-nodes": {
       "types": "./dist/public-http/http/site/render/doc/doc-nodes.d.ts",
       "import": "./dist/public-http/http/site/render/doc/doc-nodes.js",
       "default": "./dist/public-http/http/site/render/doc/doc-nodes.js"
-    },
-    "./public-http/http/site/render/doc/media-ref": {
-      "types": "./dist/public-http/http/site/render/doc/media-ref.d.ts",
-      "import": "./dist/public-http/http/site/render/doc/media-ref.js",
-      "default": "./dist/public-http/http/site/render/doc/media-ref.js"
-    },
-    "./public-http/http/site/render/doc/nodes-media": {
-      "types": "./dist/public-http/http/site/render/doc/nodes-media.d.ts",
-      "import": "./dist/public-http/http/site/render/doc/nodes-media.js",
-      "default": "./dist/public-http/http/site/render/doc/nodes-media.js"
     },
     "./public-http/http/site/render/media-placeholder": {
       "types": "./dist/public-http/http/site/render/media-placeholder.d.ts",
       "import": "./dist/public-http/http/site/render/media-placeholder.js",
       "default": "./dist/public-http/http/site/render/media-placeholder.js"
     },
-    "./public-http/http/site/render/value-readers": {
-      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
-      "import": "./dist/public-http/http/site/render/value-readers.js",
-      "default": "./dist/public-http/http/site/render/value-readers.js"
+    "./core/value-readers": {
+      "types": "./dist/core/value-readers.d.ts",
+      "import": "./dist/core/value-readers.js",
+      "default": "./dist/core/value-readers.js"
     },
     "./public-http/http/content/posts": {
       "types": "./dist/public-http/http/content/posts.d.ts",
       "import": "./dist/public-http/http/content/posts.js",
       "default": "./dist/public-http/http/content/posts.js"
-    },
-    "./public-http/http/shared/post": {
-      "types": "./dist/public-http/http/shared/post.d.ts",
-      "import": "./dist/public-http/http/shared/post.js",
-      "default": "./dist/public-http/http/shared/post.js"
     },
     "./public-http/http/site/render-context": {
       "types": "./dist/public-http/http/site/render-context.d.ts",
@@ -2571,11 +2519,6 @@
       "import": "./dist/public-http/http/site/render/contact-form-widget.js",
       "default": "./dist/public-http/http/site/render/contact-form-widget.js"
     },
-    "./public-http/http/site/render/widgets/media": {
-      "types": "./dist/public-http/http/site/render/widgets/media.d.ts",
-      "import": "./dist/public-http/http/site/render/widgets/media.js",
-      "default": "./dist/public-http/http/site/render/widgets/media.js"
-    },
     "./public-http/http/site/render/widgets/social-entries": {
       "types": "./dist/public-http/http/site/render/widgets/social-entries.d.ts",
       "import": "./dist/public-http/http/site/render/widgets/social-entries.js",
@@ -2630,11 +2573,6 @@
       "types": "./dist/forms/destinations/pull.d.ts",
       "import": "./dist/forms/destinations/pull.js",
       "default": "./dist/forms/destinations/pull.js"
-    },
-    "./forms/destinations/select": {
-      "types": "./dist/forms/destinations/select.d.ts",
-      "import": "./dist/forms/destinations/select.js",
-      "default": "./dist/forms/destinations/select.js"
     },
     "./comments/site/comment-targets": {
       "types": "./dist/comments/site/comment-targets.d.ts",
@@ -3135,11 +3073,6 @@
       "types": "./dist/admin-http/routes/redirects/create.d.ts",
       "import": "./dist/admin-http/routes/redirects/create.js",
       "default": "./dist/admin-http/routes/redirects/create.js"
-    },
-    "./admin-http/http/forms-write-error": {
-      "types": "./dist/admin-http/http/forms-write-error.d.ts",
-      "import": "./dist/admin-http/http/forms-write-error.js",
-      "default": "./dist/admin-http/http/forms-write-error.js"
     },
     "./admin-http/http/plugin-hook-error": {
       "types": "./dist/admin-http/http/plugin-hook-error.d.ts",
@@ -4226,11 +4159,6 @@
       "import": "./dist/publish/trust/provisioning.js",
       "default": "./dist/publish/trust/provisioning.js"
     },
-    "./publish/trust/provisioning-status": {
-      "types": "./dist/publish/trust/provisioning-status.d.ts",
-      "import": "./dist/publish/trust/provisioning-status.js",
-      "default": "./dist/publish/trust/provisioning-status.js"
-    },
     "./publish/trust/provisioning.node-io": {
       "types": "./dist/publish/trust/provisioning.node-io.d.ts",
       "import": "./dist/publish/trust/provisioning.node-io.js",
@@ -4610,16 +4538,6 @@
       "types": "./dist/navigation/publish-ports.d.ts",
       "import": "./dist/navigation/publish-ports.js",
       "default": "./dist/navigation/publish-ports.js"
-    },
-    "./forms/publish-ports": {
-      "types": "./dist/forms/publish-ports.d.ts",
-      "import": "./dist/forms/publish-ports.js",
-      "default": "./dist/forms/publish-ports.js"
-    },
-    "./content-types/publish-ports": {
-      "types": "./dist/content-types/publish-ports.d.ts",
-      "import": "./dist/content-types/publish-ports.js",
-      "default": "./dist/content-types/publish-ports.js"
     },
     "./taxonomy/publish-ports": {
       "types": "./dist/taxonomy/publish-ports.d.ts",
@@ -5051,11 +4969,6 @@
       "import": "./dist/posts/revision-thinning.js",
       "default": "./dist/posts/revision-thinning.js"
     },
-    "./admin-http/routes/posts/revision-thinning": {
-      "types": "./dist/admin-http/routes/posts/revision-thinning.d.ts",
-      "import": "./dist/admin-http/routes/posts/revision-thinning.js",
-      "default": "./dist/admin-http/routes/posts/revision-thinning.js"
-    },
     "./forms/destinations/connection-port": {
       "types": "./dist/forms/destinations/connection-port.d.ts",
       "import": "./dist/forms/destinations/connection-port.js",
@@ -5190,6 +5103,11 @@
       "types": "./dist/public-http/routes/site/pages/response.d.ts",
       "import": "./dist/public-http/routes/site/pages/response.js",
       "default": "./dist/public-http/routes/site/pages/response.js"
+    },
+    "./public-http/routes/site/pages/response-markup": {
+      "types": "./dist/public-http/routes/site/pages/response-markup.d.ts",
+      "import": "./dist/public-http/routes/site/pages/response-markup.js",
+      "default": "./dist/public-http/routes/site/pages/response-markup.js"
     },
     "./public-http/http/site/render/page-body": {
       "types": "./dist/public-http/http/site/render/page-body.d.ts",
@@ -5350,6 +5268,11 @@
       "types": "./dist/media/site-transform/tool.d.ts",
       "import": "./dist/media/site-transform/tool.js",
       "default": "./dist/media/site-transform/tool.js"
+    },
+    "./media/site-generation/bindings-contracts": {
+      "types": "./dist/media/site-generation/bindings-contracts.d.ts",
+      "import": "./dist/media/site-generation/bindings-contracts.js",
+      "default": "./dist/media/site-generation/bindings-contracts.js"
     },
     "./media/site-generation/tool-registrations": {
       "types": "./dist/media/site-generation/tool-registrations.d.ts",
@@ -5760,6 +5683,125 @@
       "types": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.d.ts",
       "import": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.js",
       "default": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.js"
+    },
+    "./themes/token-aliases": {
+      "types": "./dist/themes/token-aliases.d.ts",
+      "import": "./dist/themes/token-aliases.js",
+      "default": "./dist/themes/token-aliases.js"
+    },
+    "./forms/email-sender": {
+      "types": "./dist/forms/email-sender.d.ts",
+      "import": "./dist/forms/email-sender.js",
+      "default": "./dist/forms/email-sender.js"
+    },
+    "./redirects/express": {
+      "types": "./dist/redirects/express/index.d.ts",
+      "import": "./dist/redirects/express/index.js",
+      "default": "./dist/redirects/express/index.js"
+    },
+    "./redirects/spa": {
+      "types": "./dist/redirects/spa/index.d.ts",
+      "import": "./dist/redirects/spa/index.js",
+      "default": "./dist/redirects/spa/index.js"
+    },
+    "./redirects/host-config": {
+      "types": "./dist/redirects/host-config/index.d.ts",
+      "import": "./dist/redirects/host-config/index.js",
+      "default": "./dist/redirects/host-config/index.js"
+    },
+    "./seo/dom": {
+      "types": "./dist/seo/dom/index.d.ts",
+      "import": "./dist/seo/dom/index.js",
+      "default": "./dist/seo/dom/index.js"
+    },
+    "./admin-http/routes/external-mcp/provider-refusal": {
+      "types": "./dist/admin-http/routes/external-mcp/provider-refusal.d.ts",
+      "import": "./dist/admin-http/routes/external-mcp/provider-refusal.js",
+      "default": "./dist/admin-http/routes/external-mcp/provider-refusal.js"
+    },
+    "./admin-http/routes/assistant/execution-request-fields": {
+      "types": "./dist/admin-http/routes/assistant/execution-request-fields.d.ts",
+      "import": "./dist/admin-http/routes/assistant/execution-request-fields.js",
+      "default": "./dist/admin-http/routes/assistant/execution-request-fields.js"
+    },
+    "./admin-http/http/forms-write-error": {
+      "types": "./dist/admin-http/http/forms-write-error.d.ts",
+      "import": "./dist/admin-http/http/forms-write-error.js",
+      "default": "./dist/admin-http/http/forms-write-error.js"
+    },
+    "./admin-http/routes/posts/revision-thinning": {
+      "types": "./dist/admin-http/routes/posts/revision-thinning.d.ts",
+      "import": "./dist/admin-http/routes/posts/revision-thinning.js",
+      "default": "./dist/admin-http/routes/posts/revision-thinning.js"
+    },
+    "./core/tools": {
+      "types": "./dist/core/tools/index.d.ts",
+      "import": "./dist/core/tools/index.js",
+      "default": "./dist/core/tools/index.js"
+    },
+    "./forms/destinations/select": {
+      "types": "./dist/forms/destinations/select.d.ts",
+      "import": "./dist/forms/destinations/select.js",
+      "default": "./dist/forms/destinations/select.js"
+    },
+    "./public-http/http/shared/post": {
+      "types": "./dist/public-http/http/shared/post.d.ts",
+      "import": "./dist/public-http/http/shared/post.js",
+      "default": "./dist/public-http/http/shared/post.js"
+    },
+    "./public-http/http/site/render/doc/media-ref": {
+      "types": "./dist/public-http/http/site/render/doc/media-ref.d.ts",
+      "import": "./dist/public-http/http/site/render/doc/media-ref.js",
+      "default": "./dist/public-http/http/site/render/doc/media-ref.js"
+    },
+    "./public-http/http/site/render/doc/nodes-media": {
+      "types": "./dist/public-http/http/site/render/doc/nodes-media.d.ts",
+      "import": "./dist/public-http/http/site/render/doc/nodes-media.js",
+      "default": "./dist/public-http/http/site/render/doc/nodes-media.js"
+    },
+    "./public-http/http/site/render/media-playback-copy": {
+      "types": "./dist/public-http/http/site/render/media-playback-copy.d.ts",
+      "import": "./dist/public-http/http/site/render/media-playback-copy.js",
+      "default": "./dist/public-http/http/site/render/media-playback-copy.js"
+    },
+    "./public-http/http/site/render/widgets/media": {
+      "types": "./dist/public-http/http/site/render/widgets/media.d.ts",
+      "import": "./dist/public-http/http/site/render/widgets/media.js",
+      "default": "./dist/public-http/http/site/render/widgets/media.js"
+    },
+    "./publish/trust/provisioning-status": {
+      "types": "./dist/publish/trust/provisioning-status.d.ts",
+      "import": "./dist/publish/trust/provisioning-status.js",
+      "default": "./dist/publish/trust/provisioning-status.js"
+    },
+    "./settings": {
+      "types": "./dist/settings/index.d.ts",
+      "import": "./dist/settings/index.js",
+      "default": "./dist/settings/index.js"
+    },
+    "./react/widgets/WidgetConfigFields/media-content-rules": {
+      "types": "./dist/react/widgets/WidgetConfigFields/media-content-rules.d.ts",
+      "import": "./dist/react/widgets/WidgetConfigFields/media-content-rules.js",
+      "default": "./dist/react/widgets/WidgetConfigFields/media-content-rules.js"    },
+    "./publish/content/tool-bindings": {
+      "types": "./dist/publish/content/tool-bindings.d.ts",
+      "import": "./dist/publish/content/tool-bindings.js",
+      "default": "./dist/publish/content/tool-bindings.js"
+    },
+    "./site-inspection/tool-bindings": {
+      "types": "./dist/site-inspection/tool-bindings.d.ts",
+      "import": "./dist/site-inspection/tool-bindings.js",
+      "default": "./dist/site-inspection/tool-bindings.js"
+    },
+    "./public-http/routes/members/route-binding": {
+      "types": "./dist/public-http/routes/members/route-binding.d.ts",
+      "import": "./dist/public-http/routes/members/route-binding.js",
+      "default": "./dist/public-http/routes/members/route-binding.js"
+    },
+    "./public-http/routes/site/media-serving-binding": {
+      "types": "./dist/public-http/routes/site/media-serving-binding.d.ts",
+      "import": "./dist/public-http/routes/site/media-serving-binding.js",
+      "default": "./dist/public-http/routes/site/media-serving-binding.js"
     }
   },
   "files": [

@@ -3,14 +3,14 @@ import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import { requireAuthorizer } from './require-authorizer.js';
 
 /** The drift summary the introspection port reports, passed through verbatim (see the route doc). */
-export interface DatabaseSchemaStateSummary {
+interface DatabaseSchemaStateSummary {
   status: string;
   siteMeta: unknown;
   runtime: unknown;
 }
 
 /** The only deps this route reads. */
-export interface DatabaseSchemaStateRouteDeps {
+interface DatabaseSchemaStateRouteDeps {
   databaseIntrospection: { getSchemaState(): Promise<DatabaseSchemaStateSummary> };
 }
 

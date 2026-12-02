@@ -1,5 +1,5 @@
 import { Dialog } from "../../react/kit.js";
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { NewContentTypeDialogController } from "./hooks/use-new-content-type-dialog.hooks.js";
 import { ContentTypeFieldsSection } from "./ContentTypeFieldsSection.js";
 
@@ -19,11 +19,10 @@ export interface NewContentTypeDialogProps {
 }
 
 function renderNewContentTypeFields(
-  { label, t, setLabel, key, setKey, fields, fieldHandles, updateField, removeField, addField, error }:
+  { label, t, setLabel, key, setKey, fields, updateField, removeField, addField, error }:
     Pick<NewContentTypeDialogController, "label" | "setLabel" | "key" | "setKey" | "fields" | "updateField"
     | "removeField" | "addField" | "error"> &
-    Pick<NewContentTypeDialogProps, "t"> &
-    { fieldHandles: ReturnType<typeof buildAgentListHandles> }
+    Pick<NewContentTypeDialogProps, "t">
 ) {
   return (
     <div className="jini-dialog-body">
@@ -55,7 +54,6 @@ function renderNewContentTypeFields(
 
     <ContentTypeFieldsSection
       fields={fields}
-      fieldHandles={fieldHandles}
       idPrefix="ct-field"
       handlePrefix="new-content-type"
       showRemoveButton={fields.length > 1}
@@ -80,8 +78,6 @@ export function NewContentTypeDialog(props: NewContentTypeDialogProps) {
   const { onCreated, onCancel, t } = props;
   const { label, setLabel, key, setKey, fields, updateField, removeField, addField, error, saving, submit, cancel } =
     props.useNewContentTypeDialogHook({ onCreated, onCancel });
-  const fieldHandles = buildAgentListHandles({ prefix: "new-content-type-field", ids: fields.map((f) => String(f._rowId)) }
-  );
 
   return (
     <Dialog open title={t({ key: "New content type" })} onClose={() => cancel()} pending={saving}
@@ -93,7 +89,7 @@ export function NewContentTypeDialog(props: NewContentTypeDialogProps) {
           label: "New content type dialog — its label, key, and field schema",
         })}
       >
-        {renderNewContentTypeFields({ label, t, setLabel, key, setKey, fields, fieldHandles, updateField, removeField, addField, error })}
+        {renderNewContentTypeFields({ label, t, setLabel, key, setKey, fields, updateField, removeField, addField, error })}
         <div className="jini-dialog-footer jini-editor-actions">
           <button
             type="button"

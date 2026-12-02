@@ -1,3 +1,4 @@
+import { isNonArrayRecord, parseSchemaV1Document } from '@jini-ai/core/records';
 import path from 'node:path';
 
 import type { DeployConfigGeneratorModule } from './config-contracts.js';
@@ -35,7 +36,8 @@ export interface DeployConfigGeneratorRegistry {
 
 /** The export as a generator module, or the refusal reason. @complexity O(1). */
 export function asDeployConfigGeneratorModule({ exported: candidate }: { readonly exported: unknown }, _optional: Record<string, never> = {}): DeployConfigGeneratorModule | string {
-  if (!isPlainObject(candidate) || typeof candidate.render !== "function") return "its module has no render() function";
+  const holder = { value: candidate };
+  if (!isNonArrayRecord(holder) || typeof holder.value.render !== "function") return "its module has no render() function";
   return candidate as unknown as DeployConfigGeneratorModule;
 }
 
@@ -46,13 +48,9 @@ export function asDeployConfigGeneratorModule({ exported: candidate }: { readonl
  * @complexity O(g) in the declared generator count.
  */
 export function parseDeployConfigsFile({ raw }: { readonly raw: string }, _optional: Record<string, never> = {}): { readonly ok: true; readonly descriptors: readonly DeployConfigGeneratorDescriptor[] } | { readonly ok: false; readonly reason: string } {
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return { ok: false, reason: "not valid JSON" };
-  }
-  if (!isPlainObject(value) || value.schemaVersion !== 1) return { ok: false, reason: "schemaVersion must be 1" };
+  const parsed = parseSchemaV1Document({ raw });
+  if (!parsed.ok) return parsed;
+  const value = parsed.document;
   if (!Array.isArray(value.generators)) return { ok: false, reason: "generators must be an array" };
 
   const descriptors: DeployConfigGeneratorDescriptor[] = [];
@@ -67,24 +65,22 @@ export function parseDeployConfigsFile({ raw }: { readonly raw: string }, _optio
 
 /** One generator entry, or the reason it is invalid. @complexity O(1). */
 function parseDescriptor({ entry, at }: { entry: unknown; at: string }, _optional = {}): DeployConfigGeneratorDescriptor | string {
-  if (!isPlainObject(entry)) return `${at} must be an object`;
-  const { id, module } = entry;
-  if (!validGeneratorId({ id })) return `${at}.id must be a lowercase hyphenated id`;
-  const label = readGeneratorLabel({ label: entry.label });
+  const holder = { value: entry };
+  if (!isNonArrayRecord(holder)) return `${at} must be an object`;
+  const record = holder.value;
+  const { id, module } = record;
+  if (typeof id !== "string" || id.length > MAX_ID_LENGTH || !GENERATOR_ID_PATTERN.test(id)) return `${at}.id must be a lowercase hyphenated id`;
+  const label = readGeneratorLabel({ label: record.label });
   if (label === undefined) return `${at}.label must be a non-empty string`;
-  if (!validGeneratorModulePath({ module })) return `${at}.module must be a relative path ending in .mjs`;
-  const metadata = readPublishMetadata({ entry });
+  if (typeof module !== "string" || !module.endsWith(".mjs") || path.posix.isAbsolute(module)) return `${at}.module must be a relative path ending in .mjs`;
+  const metadata = readPublishMetadata({ entry: record });
   if (typeof metadata === "string") return `${at}.${metadata}`;
-  return { id: id as string, label, module: module as string, ...metadata };
+  return { id, label, module, ...metadata };
 }
 
 /** Keep label bounds and blank detection together without normalizing the stored label. */
 function readGeneratorLabel({ label }: { label: unknown }, _options = {}): string | undefined {
   return typeof label === "string" && label.trim() !== "" && label.length <= MAX_LABEL_LENGTH ? label : undefined;
-}
-
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Repo-relative declaration paths never escape to another drive or parent directory. */
@@ -102,13 +98,6 @@ function readPublishMetadata({ entry }: { entry: Readonly<Record<string, unknown
 }
 
 function validCandidatePath(value: unknown): boolean {
-  return isPlainObject(value) && isContainedDeployConfigPath({ value: value.path }) && typeof value.order === "number" && Number.isFinite(value.order);
-}
-
-/** Keep identity and module path clauses separate from descriptor assembly. O(length). */
-function validGeneratorId({ id }: { id: unknown }, _options = {}): boolean {
-  return typeof id === "string" && id.length <= MAX_ID_LENGTH && GENERATOR_ID_PATTERN.test(id);
-}
-function validGeneratorModulePath({ module }: { module: unknown }, _options = {}): boolean {
-  return typeof module === "string" && module.endsWith(".mjs") && !path.posix.isAbsolute(module);
+  const holder = { value };
+  return isNonArrayRecord(holder) && isContainedDeployConfigPath({ value: holder.value.path }) && typeof holder.value.order === "number" && Number.isFinite(holder.value.order);
 }

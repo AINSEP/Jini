@@ -8,6 +8,7 @@
  * records a revision. The id grammar is checked here on both sides: the typed write refuses a bad
  * id, and a read of a value stored any other way refuses it too rather than guessing a provider.
  */
+import { PROVIDER_ID_PATTERN } from '@jini-ai/core/provider-registry';
 import type { JsonValue } from "@jini-ai/core/primitives";
 import {
   SCOPE_BIT, ValueValidationFailedError,
@@ -18,20 +19,17 @@ import { BUILTIN_SEARCH_PROVIDER_ID } from "../index.js";
 export const SEARCH_SETTINGS_NAMESPACE = "core.search";
 export const SEARCH_PROVIDER_KEY = "provider";
 
-/** The provider registry's id grammar. */
-const PROVIDER_ID = /^[a-z][a-z0-9_]{0,63}$/;
-
 /** True for a value that can name a registered provider. @complexity O(1), bounded length. */
 export function isSearchProviderId(
   required: { value: unknown },
   _optional: Record<string, never> = {},
 ): required is { value: string } {
   const { value } = required;
-  return typeof value === "string" && PROVIDER_ID.test(value);
+  return typeof value === "string" && PROVIDER_ID_PATTERN.test(value);
 }
 
 const rejection = ({ value }: { value: unknown }, _optional = {}) =>
-  new ValueValidationFailedError(`value for '${SEARCH_SETTINGS_NAMESPACE}.${SEARCH_PROVIDER_KEY}' must match ${PROVIDER_ID.source}; got ${JSON.stringify(value).slice(0, 80)}`);
+  new ValueValidationFailedError(`value for '${SEARCH_SETTINGS_NAMESPACE}.${SEARCH_PROVIDER_KEY}' must match ${PROVIDER_ID_PATTERN.source}; got ${JSON.stringify(value).slice(0, 80)}`);
 
 /**
  * Register the definition without replacing an owner's stored value.

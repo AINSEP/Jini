@@ -93,19 +93,15 @@ export function useContentAnalysis(props: ContentAnalysisTarget, deps: ContentAn
     }
   }
 
+  const error = previewMutation.error ?? statusQuery.error;
   return {
     hidden: isContentAnalysisHidden(statusQuery),
     view: buildContentAnalysisView({ state: currentAnalysis({ post, fresh }), t }),
     analyzing: previewMutation.status === "pending",
-    error: describeCardError({ error: previewMutation.error ?? statusQuery.error, t }),
+    error: error ? describeAnalysisError({ error, t }) : null,
     analyze,
     t,
   };
-}
-
-/** The card's error line: the latest Analyze-now failure, else a failed status read. @complexity O(1). */
-function describeCardError({ error, t }: { error: unknown; t: Translate }, _optional = {}): string | null {
-  return error ? describeAnalysisError({ error, t }) : null;
 }
 
 /** The shape of the host's wired hook — `useContentAnalysis` with its port and locale bound — which

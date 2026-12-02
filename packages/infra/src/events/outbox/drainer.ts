@@ -1,12 +1,11 @@
+import type { Empty } from './ports.js';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import type { Empty, EventEnvelope, OutboxWorkerArgs, OutboxWorkerOptions, ScheduledTask, Scheduler } from './ports.js';
+import type { EventEnvelope, OutboxWorkerArgs, OutboxWorkerOptions, ScheduledTask, Scheduler } from './ports.js';
 import { DEFAULT_OUTBOX_DRAIN_INTERVAL_MS, resolvePolicy } from './policy.js';
 import { processOutbox } from './worker.js';
 
-export interface OutboxDrainer {
-  /** Stops scheduling drains, then resolves once a drain already running has settled. Idempotent. */
-  stop(): Promise<void>;
-}
+import type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
+export type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
 
 /** An inert, independently owned serial loop. Stopping is terminal, even before the first start. */
 export interface SerialPump {
@@ -128,13 +127,13 @@ export function startOutboxDrainer<Event extends EventEnvelope>(
       await optional.queueMetrics.metric({ name: 'outbox.queue_depth', value }, { kind: 'gauge' });
     } catch {} finally { inFlight = false; }
   }
-  const loop = createSchedulingLoop({ scheduler: required.scheduler, firstDelayMs: 0,
+  const pump = createSchedulingLoop({ scheduler: required.scheduler, firstDelayMs: 0,
     callback: async () => {
       const claimed = await processOutbox(required, policy);
       void sampleQueueDepth();
       return claimed;
     },
     nextDelayMs: claimed => (claimed ?? 0) >= policy.batchSize ? 0 : intervalMs, onError });
-  loop.start({});
-  return { stop: () => loop.stop({}) };
+  pump.start({});
+  return { stop: () => pump.stop({}) };
 }

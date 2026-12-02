@@ -27,17 +27,22 @@ export * from './connection-test.js';
 export * from './sse-decode.js';
 export * from './anthropic-messages.js';
 export { type OpenAiFunctionToolDef, type OpenAiToolCallParam, type OpenAiTextPart, type OpenAiImageUrlPart, type OpenAiContentPart, type OpenAiMessageParam, type OpenAiToolCall, type OpenAiToolResult, type OpenAiToolExecutor, type OpenAiTurnEndReason, type OpenAiTurnEvent, type OpenAiTurnOptions, type OpenAiTurnResult, type PendingToolCall, type OpenAiCompatibleRequestOutcome, type OpenAiCompatibleRequestInit, type OpenAiStreamState, type StrictToolRetryState } from './openai-chat-types.js';
-export { DEFAULT_OPENAI_MAX_TOKENS, openAiRequestUrl, openAiHeaders, openAiRequestBody, createStrictToolRetry, refreshOpenAiTools, openAiLoopExitReason, runOpenAiToolTurn } from './openai-chat.js';
-export { extractOpenAiErrorDetail, type OpenAiFrameResult, processOpenAiStreamFrame, runOpenAiCompatibleRequest } from './openai-chat-request.js';
-export { parseOpenAiSseData, applyOpenAiStreamUsage, firstOpenAiChoice, handleOpenAiTextContentDelta, newPendingOpenAiToolCall, accumulateOpenAiToolCallDelta, handleOpenAiChoiceDelta, resolveOpenAiToolCalls } from './openai-chat-stream.js';
+export { DEFAULT_OPENAI_MAX_TOKENS, openAiRequestUrl, openAiHeaders, openAiRequestBody, createStrictToolRetry, refreshOpenAiTools, runOpenAiToolTurn } from './openai-chat.js';
+export { type OpenAiFrameResult, processOpenAiStreamFrame, runOpenAiCompatibleRequest } from './openai-chat-request.js';
+export { applyOpenAiStreamUsage, firstOpenAiChoice, newPendingOpenAiToolCall, accumulateOpenAiToolCallDelta, handleOpenAiChoiceDelta, resolveOpenAiToolCalls } from './openai-chat-stream.js';
 export { invalidOpenAiContentPartReason, type SanitizedOpenAiToolResult, sanitizeOpenAiToolResult, type SplitOpenAiToolResultContent, splitOpenAiToolResultContent, type OpenAiToolExecutionOutcome, executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';
 export * from './google-messages.js';
 export * from './azure-chat.js';
 export * from './ollama-chat.js';
-export * from './elevenlabs.js';
 export * from './pkce.js';
 export * from './oauth-provider.js';
 export * from './oauth-callback-server.js';
 export * from './oauth-tokens.js';
 export * from './oauth-credentials.js';
 export * from './tool-turn.js';
+
+export * from './elevenlabs.js';
+
+export { extractProviderErrorDetail as extractOpenAiErrorDetail } from './response-text.js';
+export { openAiLoopExitReason } from './openai-chat.js';
+export { parseOpenAiSseData, handleOpenAiTextContentDelta } from './openai-chat-stream.js';

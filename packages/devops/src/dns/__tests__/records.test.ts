@@ -22,6 +22,11 @@ describe('chunkTxt', () => {
 // Regression (review 13-dns #9): equivalent IPv6 spellings compared unequal, so a satisfied AAAA
 // record was planned as an update and never verified as propagated.
 describe('IPv6 canonical form (RFC 5952)', () => {
+  test('rejects interface-scoped IPv6 literals in both DNS answers and requirements', () => {
+    expect(canonicalIpv6({ address: 'fe80::1%eth0' })).toBeUndefined();
+    expect(parseAnswerValue({ type: 'AAAA', text: ' FE80::1%ETH0 ' })).toBe('fe80::1%eth0');
+    expect(requirementValue({ record: { type: 'AAAA', name: 'host.example.test', value: 'fe80::1%eth0' } })).toBe('fe80::1%eth0');
+  });
   test.each([
     ['2001:0DB8:0000:0000:0000:0000:0000:0001', '2001:db8::1'],
     ['2001:db8::1', '2001:db8::1'],

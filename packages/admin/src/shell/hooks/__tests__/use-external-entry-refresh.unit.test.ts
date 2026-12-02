@@ -618,6 +618,36 @@ describe("useExternalEntryRefresh — pendingExternalVersion", () => {
 });
 
 describe("useExternalEntryRefresh — identity", () => {
+  it("ignores the old route's settlement counter and in-flight read, then checks a save on the new route", async () => {
+    const stale = deferred<TestRow>();
+    const current = deferred<TestRow>();
+    const fetchLatest = vi.fn<(input: { id: string }) => Promise<TestRow>>()
+      .mockReturnValueOnce(stale.promise).mockReturnValueOnce(current.promise);
+    const applyLatest = vi.fn();
+    const supersedeStandingDraftBasis = vi.fn();
+    const { result, rerender } = renderHook(({ routeIdentity, saveSettlement }) =>
+      useExternalEntryRefresh({
+        routeIdentity, saveSettlement, loaded: { id: "a", version: 1 }, fetchLatest,
+        isDirty: () => false, isSaving: () => false, applyLatest, supersedeStandingDraftBasis,
+        discardStandingDraft: async () => {}, onLoadLatestFailed: vi.fn(), useSettlementGeneration,
+      }), { initialProps: { routeIdentity: "route-a", saveSettlement: 0 }, wrapper });
+
+    act(() => result.current.checkForExternalChange());
+    rerender({ routeIdentity: "route-b", saveSettlement: 7 });
+    expect(fetchLatest.mock.calls).toEqual([[{ id: "a" }]]);
+    await act(async () => { stale.resolve({ id: "a", version: 2 }); await stale.promise; });
+    expect(applyLatest).not.toHaveBeenCalled();
+    expect(supersedeStandingDraftBasis).not.toHaveBeenCalled();
+    expect(result.current.pendingExternalVersion).toBeNull();
+
+    rerender({ routeIdentity: "route-b", saveSettlement: 8 });
+    expect(fetchLatest.mock.calls).toEqual([[{ id: "a" }], [{ id: "a" }]]);
+    await act(async () => { current.resolve({ id: "a", version: 3 }); await current.promise; });
+    expect(applyLatest.mock.calls).toEqual([[{ id: "a", version: 3 }]]);
+    expect(supersedeStandingDraftBasis.mock.calls).toEqual([[3]]);
+    expect(result.current.pendingExternalVersion).toBeNull();
+  });
+
   it("keeps checkForExternalChange's identity stable across renders", () => {
     const env = setup();
     const first = env.result.current.checkForExternalChange;

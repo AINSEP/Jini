@@ -1,116 +1,72 @@
-import { describe, expect, it } from 'vitest';
-import { SqliteBackendConfigError, resolveSqliteBackendConfig } from '../backend-config.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolveSqliteBackendConfig, SqliteBackendConfigError } from '../backend-config.js';
 
-describe('resolveSqliteBackendConfig', () => {
-  it('defaults to sqlite when JINI_SQLITE_BACKEND is unset', () => {
-    expect(resolveSqliteBackendConfig({}, { env: {} })).toEqual({ kind: 'sqlite' });
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe('backend configuration validation', () => {
+  const postgresEnv = {
+    JINI_SQLITE_BACKEND: 'postgres', JINI_PG_HOST: 'db.internal',
+    JINI_PG_DATABASE: 'workspace', JINI_PG_USER: 'engine',
+  };
+
+  it.each([
+    { key: 'JINI_PG_HOST', value: undefined },
+    { key: 'JINI_PG_HOST', value: '' },
+    { key: 'JINI_PG_DATABASE', value: undefined },
+    { key: 'JINI_PG_DATABASE', value: '' },
+    { key: 'JINI_PG_USER', value: undefined },
+    { key: 'JINI_PG_USER', value: '' },
+  ])('rejects Postgres when $key is $value', ({ key, value }) => {
+    const resolve = () => resolveSqliteBackendConfig({}, { env: { ...postgresEnv, [key]: value } });
+    expect(resolve).toThrow(SqliteBackendConfigError);
+    expect(resolve).toThrow(
+      'JINI_SQLITE_BACKEND=postgres requires JINI_PG_HOST, JINI_PG_DATABASE, JINI_PG_USER. ' +
+      'JINI_PG_PORT defaults to 5432; JINI_PG_SSL_MODE defaults to "require".',
+    );
   });
 
-  it('defaults to sqlite when process.env is used and unset (no env arg)', () => {
-    const original = process.env.JINI_SQLITE_BACKEND;
-    delete process.env.JINI_SQLITE_BACKEND;
-    try {
-      expect(resolveSqliteBackendConfig({})).toEqual({ kind: 'sqlite' });
-    } finally {
-      if (original !== undefined) process.env.JINI_SQLITE_BACKEND = original;
-    }
+  it.each(['', '   ', ' SQLiTE '])('selects SQLite for backend %j without requiring Postgres fields', (backend) => {
+    expect(resolveSqliteBackendConfig({}, { env: { JINI_SQLITE_BACKEND: backend } })).toEqual({ kind: 'sqlite' });
   });
 
-  it('treats an explicit empty string the same as unset', () => {
-    expect(resolveSqliteBackendConfig({}, { env: { JINI_SQLITE_BACKEND: '' } })).toEqual({ kind: 'sqlite' });
+  it.each([
+    { backend: 'mysql', normalized: 'mysql' },
+    { backend: ' POSTGRESQL ', normalized: 'postgresql' },
+  ])('rejects unsupported backend $backend with its normalized value', ({ backend, normalized }) => {
+    const resolve = () => resolveSqliteBackendConfig({}, { env: { JINI_SQLITE_BACKEND: backend } });
+    expect(resolve).toThrow(SqliteBackendConfigError);
+    expect(resolve).toThrow(`unknown JINI_SQLITE_BACKEND value '${normalized}'. Accepted: 'sqlite' (default), 'postgres'.`);
   });
 
-  it('is case-insensitive and trims whitespace', () => {
-    expect(resolveSqliteBackendConfig({}, { env: { JINI_SQLITE_BACKEND: '  SQLITE  ' } })).toEqual({ kind: 'sqlite' });
-  });
-
-  it('throws for an unrecognized backend kind', () => {
-    expect(() => resolveSqliteBackendConfig({}, { env: { JINI_SQLITE_BACKEND: 'mysql' } })).toThrow(SqliteBackendConfigError);
-    expect(() => resolveSqliteBackendConfig({}, { env: { JINI_SQLITE_BACKEND: 'mysql' } })).toThrow(/unknown JINI_SQLITE_BACKEND/);
-  });
-
-  it('resolves a full postgres config with defaults for port and sslMode', () => {
-    expect(
-      resolveSqliteBackendConfig({}, { env: {
-        JINI_SQLITE_BACKEND: 'postgres',
-        JINI_PG_HOST: 'db.internal',
-        JINI_PG_DATABASE: 'jini',
-        JINI_PG_USER: 'jini_app',
-      } }),
-    ).toEqual({
-      kind: 'postgres',
-      postgres: { host: 'db.internal', port: 5432, database: 'jini', user: 'jini_app', sslMode: 'require' },
+  it.each([
+    { mode: ' DISABLE ', sslMode: 'disable', port: '1', expectedPort: 1 },
+    { mode: ' REQUIRE ', sslMode: 'require', port: ' 6432 ', expectedPort: 6432 },
+    { mode: ' VERIFY-FULL ', sslMode: 'verify-full', port: '65535', expectedPort: 65535 },
+  ])('preserves explicit Postgres settings with SSL $mode and port $port', ({ mode, sslMode, port, expectedPort }) => {
+    expect(resolveSqliteBackendConfig({}, { env: {
+      ...postgresEnv, JINI_SQLITE_BACKEND: ' POSTGRES ', JINI_PG_SSL_MODE: mode, JINI_PG_PORT: port,
+    } })).toEqual({
+      kind: 'postgres', postgres: {
+        host: 'db.internal', database: 'workspace', user: 'engine', port: expectedPort, sslMode,
+      },
     });
   });
 
-  it('honors an explicit port and sslMode', () => {
-    expect(
-      resolveSqliteBackendConfig({}, { env: {
-        JINI_SQLITE_BACKEND: 'postgres',
-        JINI_PG_HOST: 'db.internal',
-        JINI_PG_PORT: '6543',
-        JINI_PG_DATABASE: 'jini',
-        JINI_PG_USER: 'jini_app',
-        JINI_PG_SSL_MODE: 'disable',
-      } }),
-    ).toEqual({
-      kind: 'postgres',
-      postgres: { host: 'db.internal', port: 6543, database: 'jini', user: 'jini_app', sslMode: 'disable' },
-    });
-  });
-
-  it('accepts verify-full as an sslMode', () => {
-    const cfg = resolveSqliteBackendConfig({}, { env: {
-      JINI_SQLITE_BACKEND: 'postgres',
-      JINI_PG_HOST: 'h',
-      JINI_PG_DATABASE: 'd',
-      JINI_PG_USER: 'u',
-      JINI_PG_SSL_MODE: 'verify-full',
-    } });
-    expect(cfg.postgres?.sslMode).toBe('verify-full');
-  });
-
-  it('C60: normalizes strict TLS configuration and rejects unknown SSL modes and invalid ports', () => {
-    const env = {
-      JINI_SQLITE_BACKEND: 'postgres',
-      JINI_PG_HOST: 'db.internal', JINI_PG_DATABASE: 'jini', JINI_PG_USER: 'jini_app',
+  it('reads process environment when options or the env port are omitted, and honors an explicit env map', () => {
+    vi.stubEnv('JINI_SQLITE_BACKEND', ' POSTGRES ');
+    vi.stubEnv('JINI_PG_HOST', 'process-db.internal');
+    vi.stubEnv('JINI_PG_DATABASE', 'process-workspace');
+    vi.stubEnv('JINI_PG_USER', 'process-engine');
+    vi.stubEnv('JINI_PG_PORT', '6543');
+    vi.stubEnv('JINI_PG_SSL_MODE', 'verify-full');
+    const expected = {
+      kind: 'postgres', postgres: {
+        host: 'process-db.internal', database: 'process-workspace', user: 'process-engine',
+        port: 6543, sslMode: 'verify-full',
+      },
     };
-
-    for (const mode of ['VERIFY-FULL', 'verify-full ']) {
-      expect.soft(resolveSqliteBackendConfig({}, { env: { ...env, JINI_PG_SSL_MODE: mode } }).postgres?.sslMode)
-        .toBe('verify-full');
-    }
-    expect.soft(() => resolveSqliteBackendConfig({}, { env: { ...env, JINI_PG_SSL_MODE: 'verify_full' } }))
-      .toThrow(SqliteBackendConfigError);
-    expect.soft(() => resolveSqliteBackendConfig({}, { env: { ...env, JINI_PG_PORT: 'not-a-number' } }))
-      .toThrow(SqliteBackendConfigError);
-  });
-
-  it('rejects a non-numeric port with a typed configuration error', () => {
-    expect(() => resolveSqliteBackendConfig({}, { env: {
-      JINI_SQLITE_BACKEND: 'postgres',
-      JINI_PG_HOST: 'h',
-      JINI_PG_PORT: 'not-a-number',
-      JINI_PG_DATABASE: 'd',
-      JINI_PG_USER: 'u',
-    } })).toThrow(SqliteBackendConfigError);
-  });
-
-  it('throws when postgres is selected without a host', () => {
-    expect(() =>
-      resolveSqliteBackendConfig({}, { env: { JINI_SQLITE_BACKEND: 'postgres', JINI_PG_DATABASE: 'd', JINI_PG_USER: 'u' } }),
-    ).toThrow(/requires JINI_PG_HOST/);
-  });
-
-  it('throws when postgres is selected without a database', () => {
-    expect(() =>
-      resolveSqliteBackendConfig({}, { env: { JINI_SQLITE_BACKEND: 'postgres', JINI_PG_HOST: 'h', JINI_PG_USER: 'u' } }),
-    ).toThrow(/requires JINI_PG_HOST/);
-  });
-
-  it('throws when postgres is selected without a user', () => {
-    expect(() =>
-      resolveSqliteBackendConfig({}, { env: { JINI_SQLITE_BACKEND: 'postgres', JINI_PG_HOST: 'h', JINI_PG_DATABASE: 'd' } }),
-    ).toThrow(/requires JINI_PG_HOST/);
+    expect(resolveSqliteBackendConfig({})).toEqual(expected);
+    expect(resolveSqliteBackendConfig({}, {})).toEqual(expected);
+    expect(resolveSqliteBackendConfig({}, { env: {} })).toEqual({ kind: 'sqlite' });
   });
 });

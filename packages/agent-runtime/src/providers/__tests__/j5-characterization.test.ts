@@ -4,7 +4,6 @@ import { once } from 'node:events';
 import { parseAIHubMixCatalog, aihubmixCatalogUrl } from '../aihubmix.js';
 import { pinnedFetch, type PinnedFetch } from '../connection-guard.js';
 import { testProviderConnection, type SupportedConnectionTestProtocol } from '../connection-test.js';
-import { createElevenLabsVoiceClient } from '../elevenlabs.js';
 import { runGoogleToolTurn, type GoogleTurnEvent } from '../google-messages.js';
 
 const probe = { protocol: 'openai' as const, baseUrl: 'https://provider.example/v1', apiKey: 'fixture-key', model: ' fixture-model ' };
@@ -17,10 +16,9 @@ describe('J5 behavior pins before cleanup', () => {
       { model_id: 'a', types: ' IMAGE_GENERATION, LLM ' }, { model_id: 'a', model_name: 'Chat' },
       { model_id: 'a', model_name: 'Duplicate' }, { model_id: ' b ', model_name: 2 },
       { model_id: 'c', types: null, model_name: '' }] };
-    expect(parseAIHubMixCatalog({ data }, { chatOnly: true })).toEqual([
+    expect(parseAIHubMixCatalog({ data })).toEqual([
       { id: 'a', label: 'Chat' }, { id: ' b ', label: ' b ' }, { id: 'c', label: 'c' },
     ]);
-    expect(parseAIHubMixCatalog({ data })[0]).toEqual({ id: 'a', label: 'a' });
     expect(parseAIHubMixCatalog({ data: { data: null } })).toEqual([]);
     expect(aihubmixCatalogUrl({ baseUrl: 'invalid', type: 'llm' })).toBe('https://aihubmix.com/api/v1/models?type=llm');
   });
@@ -88,15 +86,6 @@ describe('J5 behavior pins before cleanup', () => {
     expect(fetchFake.mock.calls[0]![1].dispatcher).toBeUndefined();
   });
 
-  it.each([
-    { payload: null, expected: [] }, { payload: {}, expected: [] },
-    { payload: { voices: null }, expected: [] }, { payload: { voices: [] }, expected: [] },
-    { payload: { voices: [null, {}, { voice_id: ' a ' }] }, expected: [{ voiceId: 'a', name: 'a' }] },
-  ])('normalizes ElevenLabs catalog envelopes %j', async ({ payload, expected }) => {
-    const client = createElevenLabsVoiceClient({ clock: { nowMs: () => 0 }, http: { send: async () => ({ status: 200, headers: {}, bodyText: JSON.stringify(payload) }) } });
-    const result = await client.listVoiceOptions({ workspaceKey: 'workspace', resolveCredentials: async () => ({ apiKey: 'fixture-key' }) });
-    expect(result).toEqual(expected);
-  });
 
   it.each([
     { parts: [{ text: 'answer' }], finishReason: 'STOP', end: 'stop' },
@@ -170,10 +159,4 @@ it('falls back to empty data when reading the response body fails', async () => 
   vi.spyOn(response, 'text').mockRejectedValue(new Error('body failed'));
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
   expect((await testProviderConnection(probe, { dnsLookup })).detail).toBe('Provider returned a 2xx response without assistant text');
-});
-
-it('retains an ElevenLabs credential echoed by an error body (reported, not fixed)', async () => {
-  const apiKey = 'fixture-voice-key';
-  const client = createElevenLabsVoiceClient({ clock: { nowMs: () => 0 }, http: { send: async () => ({ status: 401, headers: {}, bodyText: `invalid credential ${apiKey}` }) } });
-  await expect(client.listVoiceOptions({ workspaceKey: 'workspace', resolveCredentials: async () => ({ apiKey }) })).rejects.toThrow(`elevenlabs voices 401: invalid credential ${apiKey}`);
 });

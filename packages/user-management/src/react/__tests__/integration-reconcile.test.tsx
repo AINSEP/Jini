@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { FormEvent, ReactNode } from 'react';
 import { expect, test, vi } from 'vitest';
-import { FetchQueryProvider } from '@jini-ai/ui/panel-kit';
+import { FetchQueryProvider } from '@jini-ai/ui/fetch-query';
 import { realUmKit } from './fetch-query-support.js';
 import { UserManagementKitProvider } from '../kit.js';
 import { useUsers } from '../index.js';

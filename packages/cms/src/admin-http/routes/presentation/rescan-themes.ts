@@ -44,11 +44,11 @@ export const themeRescanRoute = defineJsonRoute<Record<string, never>, ThemeResc
   parse: () => ok({ value: {} }),
   handle: async ({ deps, authorize }) => {
     await authorizeThemeSet({ authorize });
-    const changed = deps.rescanThemes();
+    const { added, removed, total } = deps.rescanThemes();
     return ok({ value: {
-      added: changed.added,
-      removed: changed.removed,
-      total: changed.total,
+      added,
+      removed,
+      total,
       availableThemeIds: deps.catalogThemeIds(),
       // Two themes can claim the same id (ids are unique per folder, not globally), in which case
       // the site silently renders whichever sorts first. Reported here rather than swallowed,

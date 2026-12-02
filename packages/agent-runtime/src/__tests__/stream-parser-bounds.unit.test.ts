@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createClaudeStreamHandler } from '../claude-stream.js';
+import { createClaudeStreamHandler } from '../claude-stream-handler.js';
 import { createJsonEventStreamHandler } from '../json-event-stream.js';
 import { createQoderStreamHandler } from '../qoder-stream.js';
 

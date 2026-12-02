@@ -1,6 +1,6 @@
 import * as nodeFs from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { OAuthRandomBytes } from './ports.js';
+import type { OAuthRandomBytes } from '@jini-ai/core/contracts/oauth';
 import type { RegistrationCacheFilePort } from './file-registration-cache.js';
 /** The `node:fs/promises` operations this adapter performs; defaults to the real module. */
 export type NodeRegistrationCacheFs = Pick<typeof nodeFs, 'mkdir' | 'open' | 'readFile' | 'rename' | 'unlink'>;

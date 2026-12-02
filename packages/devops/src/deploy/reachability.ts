@@ -66,12 +66,9 @@ export interface ReachabilityOptions {
   protectedMessage?: string;
 }
 
-export interface ReachabilityWaitOptions {
-  timeoutMs?: number;
+export interface ReachabilityWaitOptions extends ReachabilityOptions {
   intervalMs?: number;
   providerLabel?: string;
-  detectProtected?: ProtectedResponseDetector;
-  protectedMessage?: string;
 }
 
 export interface ReachabilityWaitResult {

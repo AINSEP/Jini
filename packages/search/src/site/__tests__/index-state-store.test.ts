@@ -154,6 +154,7 @@ for (const dialect of embeddedDialects()) describe(`SqlSearchIndexStore [${diale
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: null, building: OTHER });
     assert.equal(await targets.promote({ siteId: "site-a", expected: TARGET }), false, "a stale expectation never switches");
     assert.deepEqual(await targets.promote({ siteId: "site-a", expected: OTHER }), { replaced: null });
+    assert.deepEqual(await targets.listRetired({ siteId: "site-a" }), []);
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: OTHER, building: null });
     assert.equal(await targets.promote({ siteId: "site-a", expected: OTHER }), false, "a second promote of the same build finds no building");
 
@@ -161,6 +162,7 @@ for (const dialect of embeddedDialects()) describe(`SqlSearchIndexStore [${diale
     await targets.setBuilding({ target: next });
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: OTHER, building: next }, "a rebuild keeps the active pointer");
     assert.deepEqual(await targets.promote({ siteId: "site-a", expected: next }), { replaced: OTHER });
+    assert.deepEqual(await targets.listRetired({ siteId: "site-a" }), [OTHER]);
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: next, building: null });
 
     await targets.setBuilding({ target: TARGET });

@@ -62,3 +62,28 @@ async function unlinkLocked(required: Parameters<typeof unlinkMemberIdentity>[0]
   await required.saveMember(member);
   return issueMemberSession({ deps: required.links, member, nowIso: now }, { userAgent: required.userAgent, ip: required.ip });
 }
+
+/** Bind the same live-session reader to rate-limit identity and unlink/reissue. The reader is
+ * deliberately invoked again inside the transaction by unlinkMemberIdentity: a stale preflight
+ * must never authorize a replacement session. Repositories and clocks remain host ports. */
+export function createMemberIdentityUnlinkRequests(required: {
+  workspaceId: () => string;
+  readCurrent: (required: { cookieHeader: string | undefined }) => ReturnType<Parameters<typeof unlinkMemberIdentity>[0]['readCurrent']>;
+  readProviderId: Parameters<typeof unlinkMemberIdentity>[0]['readProviderId'];
+  readLinks: () => MemberLoginLinkDeps;
+  readPasswordHash: Parameters<typeof unlinkMemberIdentity>[0]['readPasswordHash'];
+  revokeSessions: Parameters<typeof unlinkMemberIdentity>[0]['revokeSessions'];
+  saveMember: Parameters<typeof unlinkMemberIdentity>[0]['saveMember'];
+  nowIso: Parameters<typeof unlinkMemberIdentity>[0]['nowIso'];
+}, _optional: Record<string, never> = {}) {
+  return {
+    currentMemberId: async (input: { cookieHeader: string | undefined }) => (await required.readCurrent(input))?.member.id ?? null,
+    unlinkIdentity: (request: { cookieHeader: string | undefined; providerId: string | undefined; userAgent: string | undefined; ip: string }) => unlinkMemberIdentity({
+      get workspaceId() { return required.workspaceId(); }, providerId: request.providerId,
+      readCurrent: () => required.readCurrent({ cookieHeader: request.cookieHeader }), readProviderId: required.readProviderId,
+      get links() { return required.readLinks(); }, readPasswordHash: required.readPasswordHash,
+      revokeSessions: required.revokeSessions, saveMember: required.saveMember, nowIso: required.nowIso,
+      userAgent: request.userAgent, ip: request.ip,
+    }),
+  };
+}

@@ -1,5 +1,6 @@
 import { decodeMarkerHtmlAttribute } from './marker.js';
-import { isPlausibleMediaRefId } from './media-reference.js';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { isPlausibleMediaRefId, plausibleMediaRefId } from './media-reference.js';
 
 /** Inline gallery configuration; media resolution remains owned by the media embed pipeline. */
 export interface GalleryImage {
@@ -23,15 +24,6 @@ export interface GalleryConfig {
 }
 
 export const MAX_GALLERY_IMAGES = 50;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Same bounded, single-path-segment contract the media resolver accepts. No I/O. */
-function validMediaId(value: unknown): value is string {
-  return isPlausibleMediaRefId({ value });
-}
 
 /** Native URL parsing validates browser-loaded sources; hosts may enforce stricter URL policy. */
 function validSource(value: unknown): value is string {
@@ -73,18 +65,23 @@ function invalidAspectRatio(value: unknown): boolean {
 /** Validate one image independently so a bad sibling never hides another image's diagnostics. */
 function imageErrors(value: unknown, index: number): string[] {
   const path = `images[${index}]`;
-  if (!isRecord(value)) return [`${path} must be an object`];
+  const candidate = { value };
+  if (!isNonArrayRecord(candidate)) return [`${path} must be an object`];
+  const record = candidate.value;
   const errors: string[] = [];
-  if ((value.mediaId !== undefined) === (value.src !== undefined)) errors.push(`${path} requires exactly one of mediaId or src`);
-  if (value.mediaId !== undefined && !validMediaId(value.mediaId)) errors.push(`${path}.mediaId must be a nonempty media id of at most 200 characters, without slashes or whitespace`);
-  if (value.src !== undefined && !validSource(value.src)) errors.push(`${path}.src must be an HTTP(S) image URL without credentials, at most 2048 characters`);
-  errors.push(...stringFieldErrors({ record: value, keys: ['alt', 'caption'] }, { path }));
+  if ((record.mediaId !== undefined) === (record.src !== undefined)) errors.push(`${path} requires exactly one of mediaId or src`);
+  if (record.mediaId !== undefined && !isPlausibleMediaRefId({ value: record.mediaId })) errors.push(`${path}.mediaId must be a nonempty media id of at most 200 characters, without slashes or whitespace`);
+  if (record.src !== undefined && !validSource(record.src)) errors.push(`${path}.src must be an HTTP(S) image URL without credentials, at most 2048 characters`);
+  errors.push(...stringFieldErrors({ record, keys: ['alt', 'caption'] }, { path }));
   return errors;
 }
 
 function missingAltWarnings(images: readonly unknown[]): string[] {
-  return images.flatMap((image, index) => isRecord(image) && image.alt === undefined
-    ? [`images[${index}].alt is missing; supply alt text or an explicit empty string for a decorative image`] : []);
+  return images.flatMap((value, index) => {
+    const image = { value };
+    return isNonArrayRecord(image) && image.value.alt === undefined
+      ? [`images[${index}].alt is missing; supply alt text or an explicit empty string for a decorative image`] : [];
+  });
 }
 
 function validImageCount(images: unknown, { allowEmpty }: { allowEmpty: boolean }): images is unknown[] {
@@ -104,12 +101,14 @@ function legacyOptionErrors(config: Record<string, unknown>): string[] {
  * Explicit alt="" denotes decorative content. Unknown keys remain available to host authoring.
  * @complexity O(n) time and space for at most 50 images; oversized arrays are rejected before walking.
  */
-export function parseGalleryConfig({ config }: { config: unknown }, { allowEmpty = false }: { allowEmpty?: boolean } = {}): {
+export function parseGalleryConfig({ config: rawConfig }: { config: unknown }, { allowEmpty = false }: { allowEmpty?: boolean } = {}): {
   config?: GalleryConfig;
   errors: string[];
   warnings: string[];
 } {
-  if (!isRecord(config)) return { errors: ['gallery config must be an object'], warnings: [] };
+  const candidate = { value: rawConfig };
+  if (!isNonArrayRecord(candidate)) return { errors: ['gallery config must be an object'], warnings: [] };
+  const config = candidate.value;
   if (config.mode !== undefined || config.items !== undefined || config.html !== undefined) return parseMediaContent({ config });
   const images = config.images;
   if (!validImageCount(images, { allowEmpty })) {
@@ -132,27 +131,33 @@ function authoredItems(config: Record<string, unknown>): readonly unknown[] {
  * Images beyond the renderable image cap cannot render and do not expand the reference index.
  * @complexity O(min(n,50)) time and space over the authored image list; no I/O or resolution.
  */
-export function galleryMediaReferences({ config }: { config: unknown }, _optional: Record<string, never> = {}): readonly { mediaId: string; index: number }[] {
-  if (!isRecord(config)) return [];
+export function galleryMediaReferences({ config: rawConfig }: { config: unknown }, _optional: Record<string, never> = {}): readonly { mediaId: string; index: number }[] {
+  const candidate = { value: rawConfig };
+  if (!isNonArrayRecord(candidate)) return [];
+  const config = candidate.value;
   const refs: { mediaId: string; index: number }[] = [];
   for (const [index, item] of authoredItems(config).slice(0, MAX_GALLERY_IMAGES).entries()) {
-    const key = isRecord(item) ? item.slug ?? item.mediaId : undefined;
-    if (validMediaId(key)) refs.push({ mediaId: key, index });
+    const candidate = { value: item };
+    const mediaId = plausibleMediaRefId({ value: isNonArrayRecord(candidate) ? candidate.value.slug ?? candidate.value.mediaId : undefined });
+    if (mediaId !== undefined) refs.push({ mediaId, index });
   }
   if (typeof config.html === 'string') {
     for (const key of mediaHtmlSlugs({ html: config.html })) refs.push({ mediaId: key, index: refs.length });
   }
-  if (isRecord(config.content)) refs.push(...galleryMediaReferences({ config: config.content }));
+  const content = { value: config.content };
+  if (isNonArrayRecord(content)) refs.push(...galleryMediaReferences({ config: content.value }));
   return refs;
 }
 
 function mediaItemErrors(item: unknown, index: number): string[] {
   const path = `items[${index}]`;
-  if (!isRecord(item)) return [`${path} must be an object`];
+  const candidate = { value: item };
+  if (!isNonArrayRecord(candidate)) return [`${path} must be an object`];
+  const record = candidate.value;
   const errors: string[] = [];
-  if (!validMediaId(item.slug)) errors.push(`${path}.slug must be a nonempty slug of at most 200 characters without slashes or whitespace`);
-  if (item.src !== undefined || item.mediaId !== undefined) errors.push(`${path} uses slug, never src or mediaId`);
-  errors.push(...stringFieldErrors({ record: item, keys: ['alt', 'caption'] }, { path }));
+  if (!isPlausibleMediaRefId({ value: record.slug })) errors.push(`${path}.slug must be a nonempty slug of at most 200 characters without slashes or whitespace`);
+  if (record.src !== undefined || record.mediaId !== undefined) errors.push(`${path} uses slug, never src or mediaId`);
+  errors.push(...stringFieldErrors({ record, keys: ['alt', 'caption'] }, { path }));
   return errors;
 }
 
@@ -195,12 +200,12 @@ export function mediaHtmlSlugs({ html }: { html: string }, _optional: Record<str
   const keys: string[] = [];
   for (const match of html.matchAll(/\{\{media:([^{}]+)\}\}/g)) {
     const key = decodeMarkerHtmlAttribute({ value: match[1]! });
-    if (validMediaId(key)) keys.push(key);
+    if (isPlausibleMediaRefId({ value: key })) keys.push(key);
   }
   for (const match of html.matchAll(/\bdata-media-slug\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
     // Exactly one of the three value alternatives (double-quoted, single-quoted, bare) always matches.
     const key = decodeMarkerHtmlAttribute({ value: (match[1] ?? match[2] ?? match[3])! });
-    if (validMediaId(key)) keys.push(key);
+    if (isPlausibleMediaRefId({ value: key })) keys.push(key);
   }
   return keys;
 }

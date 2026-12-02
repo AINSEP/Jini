@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
 /**
  * @file The pure half of the form-destinations Agent Plugin contribution: the descriptor parser and
  * the module rules a loaded destination must meet. The host names the file, loads the contained
@@ -14,7 +15,7 @@ export type FormDestinationParseResult = { readonly ok: true; readonly descripto
 
 /** Validates a destination module's default export after the host's contained import. @complexity O(1). */
 export function asFormDestinationModule(required: { readonly exported: unknown }, _optional: Record<string, never> = {}): FormDestinationModule | string {
-  return isPlainObject(required.exported) ? required.exported as FormDestinationModule : "its module's default export is not an object";
+  return isNonArrayRecord({ value: required.exported }) ? required.exported as FormDestinationModule : "its module's default export is not an object";
 }
 
 /** The methods the descriptor's receive mode needs that the module lacks, as a reason, or nothing. @complexity O(1). */
@@ -38,11 +39,12 @@ export function parseFormDestinationsFile(required: { readonly raw: string }, _o
   } catch {
     return { ok: false, reason: "not valid JSON" };
   }
-  if (!isPlainObject(value) || value.schemaVersion !== 1) return { ok: false, reason: "schemaVersion must be 1" };
-  if (!Array.isArray(value.destinations)) return { ok: false, reason: "destinations must be an array" };
+  const record = { value };
+  if (!isNonArrayRecord(record) || record.value.schemaVersion !== 1) return { ok: false, reason: "schemaVersion must be 1" };
+  if (!Array.isArray(record.value.destinations)) return { ok: false, reason: "destinations must be an array" };
 
   const descriptors: FormDestinationDescriptor[] = [];
-  for (const [index, entry] of value.destinations.entries()) {
+  for (const [index, entry] of record.value.destinations.entries()) {
     const result = parseDescriptor(entry, `destinations[${index}]`);
     if (typeof result === "string") return { ok: false, reason: result };
     if (descriptors.some((seen) => seen.id === result.id)) return { ok: false, reason: `destinations[${index}].id '${result.id}' is declared twice` };
@@ -53,13 +55,14 @@ export function parseFormDestinationsFile(required: { readonly raw: string }, _o
 
 /** One descriptor entry, or the reason it is invalid. @complexity O(h) in the declared hosts. */
 function parseDescriptor(entry: unknown, at: string): FormDestinationDescriptor | string {
-  if (!isPlainObject(entry)) return `${at} must be an object`;
-  const { id, label, module } = entry;
+  const record = { value: entry };
+  if (!isNonArrayRecord(record)) return `${at} must be an object`;
+  const { id, label, module } = record.value;
   if (!isId(id)) return `${at}.id must be a lowercase hyphenated id`;
   if (!isLabel(label)) return `${at}.label must be a non-empty string`;
   // POSIX `isAbsolute` is exactly a leading "/"; this entry is universal, so it reads no `node:path`.
   if (typeof module !== "string" || !module.endsWith(".mjs") || module.startsWith("/")) return `${at}.module must be a relative path ending in .mjs`;
-  const options = parseReceiveOptions(entry, at);
+  const options = parseReceiveOptions(record.value, at);
   return typeof options === "string" ? options : { id, label, module, ...options };
 }
 
@@ -90,8 +93,4 @@ function isId(value: unknown): value is string {
 
 function isLabel(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "" && value.length <= MAX_LABEL_LENGTH;
-}
-
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

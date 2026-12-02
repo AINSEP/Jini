@@ -109,7 +109,7 @@ function Records(props: { dns: NonNullable<MailDnsStatus["dns"]>; locale: string
 }
 
 /** The same provider verdict is shown on Overview and Sender & DNS. */
-export function SenderDomain(props: { status: Pick<MailDnsStatus, "senderDomain" | "providerVerification">; locale: string }) {
+function SenderDomain(props: { status: Pick<MailDnsStatus, "senderDomain" | "providerVerification">; locale: string }) {
   const { status, locale } = props;
   if (!status.senderDomain) return null;
   const verdict = status.providerVerification ? PROVIDER_VERDICT[status.providerVerification.state] : undefined;

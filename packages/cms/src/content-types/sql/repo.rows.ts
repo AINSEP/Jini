@@ -53,24 +53,6 @@ export interface ContentTypeSqlRequired {
 export type ContentTypeTableViews = Record<string, ContentTypeTableRow>;
 export type ContentTypeRevisionTableViews = Record<string, ContentTypeRevisionTableRow>;
 
-/** `ContentTypeRecord` has no surrogate id, so the row's primary key is `${workspaceId}::${key}`. */
-export function syntheticId({ workspaceId, key }: { workspaceId: string; key: string }, _optional = {}): string {
-  return `${workspaceId}::${key}`;
-}
-
-/** The columns an existing row's save replaces — everything but the match key `id`. */
-export function updatableColumns(row: Insertable<ContentTypeTableRow>) {
-  return {
-    workspace_id: row.workspace_id,
-    key: row.key,
-    label: row.label,
-    fields_json: row.fields_json,
-    status: row.status,
-    version: row.version,
-    tombstoned_at: row.tombstoned_at,
-  };
-}
-
 /** The `content_type_revisions` row `appendRevision` writes (`seq` is database-assigned). */
 export function toRevisionRow(revision: ContentTypeRevisionInput, _optional: Record<string, never> = {}): Insertable<ContentTypeRevisionTableRow> {
   return {
@@ -90,8 +72,6 @@ export function toRevisionRow(revision: ContentTypeRevisionInput, _optional: Rec
 export interface ContentTypeRowMapper {
   toRecord(row: Selectable<ContentTypeTableRow>): ContentTypeRecord;
   toRow(record: ContentTypeRecord): Insertable<ContentTypeTableRow>;
-  toRevisionRow: typeof toRevisionRow;
-  updatableColumns: typeof updatableColumns;
 }
 
 /**
@@ -133,7 +113,7 @@ export function contentTypeRowMapper({ declaredOwners }: { declaredOwners: Reado
       throw new Error(`content type '${record.key}' declares owner '${record.owner}', but only these code-declared owners can be stored: ${declared}`);
     }
     return {
-      id: syntheticId({ workspaceId: record.workspaceId, key: record.key }),
+      id: `${record.workspaceId}::${record.key}`,
       workspace_id: record.workspaceId,
       key: record.key,
       label: record.label,
@@ -144,5 +124,5 @@ export function contentTypeRowMapper({ declaredOwners }: { declaredOwners: Reado
     };
   }
 
-  return { toRecord, toRow, toRevisionRow, updatableColumns };
+  return { toRecord, toRow };
 }

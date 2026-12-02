@@ -1,4 +1,4 @@
-import { adaptLegacyAuthorize, refuseUnexpectedKeys } from "@jini-ai/core";
+import { adaptLegacyAuthorize, refuseUnexpectedKeysPort } from "@jini-ai/core";
 import type { MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
 import type { MediaImportRefusalPorts } from "@jini-ai/core/contracts/site/media-tool-ports";
 import type { VideoImportOptions } from "../site/import-video-conversion.js";
@@ -18,7 +18,7 @@ export function bindMediaImportDeps<TVideo extends Pick<VideoImportOptions, "por
 ): Ports {
   return {
     get workspaceId() { return routeDeps.workspaceId; }, get authorize() { return adaptLegacyAuthorize({ authorize: routeDeps.authorize }); }, get tracker() { return routeDeps.tracker; }, get imageCodec() { return routeDeps.imageCodec; },
-    refuseUnexpectedKeys: (input, allowed) => refuseUnexpectedKeys({ input, allowed }),
+    refuseUnexpectedKeys: refuseUnexpectedKeysPort,
     refusals: { ...refusals, logEgressRefusal: ({ line }) => (routeDeps.mediaImportEgressRefusalLog ?? required.logEgressRefusal)(line) },
     storage: { upload: ({ input }, optional) => required.createConvertingUploader({ uploadDeps: { createHash: routeDeps.createHash, clock: routeDeps.clock, idGen: routeDeps.idGen, mediaRepo: routeDeps.mediaRepo, blobRepo: routeDeps.assetBlobRepo, renditionRepo: routeDeps.assetRenditionRepo, blobStore: routeDeps.blobStore, imageDescription: routeDeps.imageDescription }, caps: required.uploadCaps, mediaRepo: routeDeps.mediaRepo, clock: routeDeps.clock }, { video: videoImport })(input, optional),
       canUploadStagedVideo: async (_input, optional) => !!(await routeDeps.blobStore.resolveStagedWriter?.({}, optional)),

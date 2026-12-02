@@ -1,4 +1,6 @@
 export {
+  sourceConfigAddFormHandle,
+  sourceConfigItemHandles,
   sourceConfigActionHandle,
   sourceConfigAgentProps,
   sourceConfigFieldHandle,
@@ -50,14 +52,10 @@ export { useSourceConfigList, useWiredSourceConfigList } from './react/hooks/use
 export type {
   SourceConfigListCapabilities,
   SourceConfigListController,
-  UseSourceConfigListParams,
-  UseWiredSourceConfigListParams,
 } from './react/hooks/useSourceConfigList.js';
 export { useSourceConfigAddForm, useWiredSourceConfigAddForm } from './react/hooks/useSourceConfigAddForm.js';
 export type {
   SourceConfigAddFormController,
-  UseSourceConfigAddFormParams,
-  UseWiredSourceConfigAddFormParams,
 } from './react/hooks/useSourceConfigAddForm.js';
 export { SourceConfigField } from './react/components/SourceConfigField.js';
 export type { SourceConfigFieldProps } from './react/components/SourceConfigField.js';
@@ -66,7 +64,7 @@ export type { SourceConfigTestControlProps } from './react/components/SourceConf
 export { SourceConfigAddForm } from './react/components/SourceConfigAddForm.js';
 export type { SourceConfigAddFormBaseProps, SourceConfigAddFormProps } from './react/components/SourceConfigAddForm.js';
 export { SourceConfigItemCard } from './react/components/SourceConfigItemCard.js';
-export type { SourceConfigItemCardBaseProps, SourceConfigItemCardProps } from './react/components/SourceConfigItemCard.js';
+export type { SourceConfigItemCardProps } from './react/components/SourceConfigItemCard.js';
 export { SourceConfigListView } from './react/components/SourceConfigListView.js';
 export type { SourceConfigListViewProps } from './react/components/SourceConfigListView.js';
 export { SourceConfigList } from './react/components/SourceConfigList.js';

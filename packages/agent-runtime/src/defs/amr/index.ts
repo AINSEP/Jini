@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { execAgentFile } from '../shared.js';
+import { execAgentFile } from '../../invocation.js';
 import type { RuntimeAgentDef, RuntimeModelOption } from '@jini-ai/core/contracts/agents';
 
 const AMR_MODELS_TIMEOUT_MS = 10_000;
@@ -154,14 +154,7 @@ function collectChatModels(ids: ReadonlyArray<string | null>): RuntimeModelOptio
     seen.add(id);
     models.push({ id, label: id });
   }
-  return orderAmrChatModels(models);
-}
-
-// Discovered order is kept; the user's saved choice is preselected elsewhere. No hard-coded preference.
-function orderAmrChatModels(
-  models: RuntimeModelOption[],
-): RuntimeModelOption[] {
-  return [...models];
+  return models;
 }
 
 function sleep(ms: number): Promise<void> {

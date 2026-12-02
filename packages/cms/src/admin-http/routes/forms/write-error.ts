@@ -12,9 +12,7 @@ import {
 } from "../../../forms/index.js";
 
 /**
- * @file Shared error -> HTTP mapping for the admin `forms` write routes (errors.spec.md §2/§6), as
- * a status plus the flat body the host writes. Framework-neutral: a route spec throws it as a
- * refusal (`rejectFormsWriteError`); a host's own hand-written route writes the same pair itself.
+ * @file Shared error -> HTTP refusal mapping for the admin `forms` write routes (errors.spec.md §2/§6).
  */
 
 /** One mapped answer: the HTTP status and the exact JSON body. */
@@ -29,11 +27,7 @@ const FORMS_WRITE_ERROR_ANSWERS: ReadonlyArray<{ matches: (err: unknown) => bool
     code: "FORBIDDEN",
     details: { permission: err.permission, reason: err.reason },
   } }) },
-  { matches: (err) => err instanceof FormFieldValidationError, answer: (err: FormFieldValidationError, message) => ({ status: 400, body: {
-    error: message,
-    code: "FORMS_FIELD_VALIDATION_ERROR",
-    details: { fieldErrors: err.fieldErrors },
-  } }) },
+  { matches: (err) => err instanceof FormFieldValidationError, answer: (err: FormFieldValidationError, message) => formsFieldValidationAnswer({ error: message, fieldErrors: err.fieldErrors }) },
   { matches: (err) => err instanceof FormSlugConflictError, answer: (err: FormSlugConflictError, message) => ({ status: 409, body: { error: message, code: "FORMS_SLUG_CONFLICT", details: { slug: err.slug } } }) },
   { matches: (err) => err instanceof FormDefinitionNotFoundError, answer: (err: FormDefinitionNotFoundError, message) => ({ status: 404, body: { error: message, code: "FORMS_DEFINITION_NOT_FOUND" } }) },
   { matches: (err) => err instanceof FormSubmissionNotFoundError, answer: (err: FormSubmissionNotFoundError, message) => ({ status: 404, body: { error: message, code: "FORMS_SUBMISSION_NOT_FOUND" } }) },
@@ -62,4 +56,12 @@ export function rejectFormsWriteError({ err, outwardErrorMessage }: { err: unkno
   const answer = formsWriteErrorAnswer({ err, outwardErrorMessage });
   if (answer) throw new RouteRefusalError(answer);
   throw err;
+}
+
+
+/** Accept already chosen copy: writes redact through the host, while query errors use literal text. */
+export function formsFieldValidationAnswer({ error, fieldErrors }: {
+  error: string; fieldErrors: FormFieldValidationError["fieldErrors"];
+}, _optional: Record<string, never> = {}): FormsWriteErrorAnswer {
+  return { status: 400, body: { error, code: "FORMS_FIELD_VALIDATION_ERROR", details: { fieldErrors } } };
 }

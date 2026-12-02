@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import type { SlugChangeCaptureInput } from "../ports.js";
+import type { SlugChangeCaptureInput } from "../../routing/index.js";
 import { InMemoryRedirectRepo } from "../repo.memory.js";
 import { RedirectSlugChangeCapture } from "../capture.js";
 import type { RedirectDbHandle } from "../ports.internal.js";

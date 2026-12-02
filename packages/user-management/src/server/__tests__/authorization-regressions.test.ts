@@ -1,12 +1,24 @@
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { IdentityRepos } from '../../core/ports.js';
+import type { IdentityRepos } from '@jini-ai/core/contracts/site/user-management';
 import { isKnownPermission, listPermissions, registerPermission } from '../../core/permissions.js';
-import { IdentityValidationError, IdentityNotFoundError, IdentityTransactionRequiredError, OwnerRequiredError } from '../../core/types.js';
-import type { AuthServiceDeps } from '../auth-service.js';
+import {
+  IdentityValidationError,
+  IdentityNotFoundError,
+  IdentityTransactionRequiredError,
+  OwnerRequiredError,
+} from '../../core/errors.js';
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { authorize } from '../authorize.js';
-import { disablePrincipal, enablePrincipal, updateUser, resetUserPassword, deleteRole, deletePolicy } from '../admin-crud-service.js';
+import {
+  disablePrincipal,
+  enablePrincipal,
+  updateUser,
+  resetUserPassword,
+  deleteRole,
+  deletePolicy,
+} from '../admin-crud-service.js';
 import { assignRole, attachPolicy } from '../grant-service.js';
 import { parseIdentityToolInput } from '../agent-tool-input.js';
 import { createPermissionMigrationRegistry, migrateDeprecatedPermissionGrants } from '../permission-migrations.js';

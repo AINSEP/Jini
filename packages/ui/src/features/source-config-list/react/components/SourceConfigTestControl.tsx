@@ -1,5 +1,5 @@
+import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
-import { sourceConfigAgentProps } from '../../agent-handles.js';
 import type { SourceTestResult } from '../../types.js';
 
 export interface SourceConfigTestControlProps {
@@ -43,7 +43,7 @@ export function SourceConfigTestControl({ running, result, disabled = false, age
     <div className="jini-source-config-test-control">
       <div
         className="jini-source-config-test-control-status"
-        {...sourceConfigAgentProps({ base: agentHandle,
+        {...agentHandleProps({}, { base: agentHandle,
           role: 'status',
           label: t('Connection test result'),
           action: 'status',
@@ -54,7 +54,7 @@ export function SourceConfigTestControl({ running, result, disabled = false, age
       <button
         type="button"
         className="jini-source-config-test-button"
-        {...sourceConfigAgentProps({ base: agentHandle, role: 'button', label: t('Test connection') })}
+        {...agentHandleProps({}, { base: agentHandle, role: 'button', label: t('Test connection') })}
         onClick={onTest}
         disabled={disabled || running}
       >

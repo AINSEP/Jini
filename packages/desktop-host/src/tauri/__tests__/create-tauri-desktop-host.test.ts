@@ -43,7 +43,7 @@ describe('createTauriDesktopHost', () => {
     expect(host.ports.singleInstance.claim({ onSecondInstance: () => {} })).toBe(true);
     const window = await host.ports.windowLifecycle.createWindow({ url: 'https://example.test/' });
     expect(window.isDestroyed()).toBe(false);
-    await host.ports.shell.openExternal({ url: 'https://example.test' });
+    await host.ports.shell.openExternal!({ url: 'https://example.test' });
   });
 
   it('renderService, protocolHandler, and shell.recentDirs are honest NotImplementedError stubs, not fakes', async () => {

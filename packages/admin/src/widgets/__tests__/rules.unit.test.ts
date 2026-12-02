@@ -1,7 +1,8 @@
 import { buildDraftPlacement as buildPlacement } from "../rules.js";
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, type AdminWidget } from "../react/__tests__/fixtures/api.js";
+import { ApiError } from "../react/__tests__/fixtures/api.js";
+import type { AdminWidget } from "../models.js";
 import {
   buildDraftPlacement,
   isKnownWidgetType,

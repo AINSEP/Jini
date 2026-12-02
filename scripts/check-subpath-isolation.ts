@@ -208,8 +208,7 @@ function forbiddenImports(pkg: Package, entry: Entry): string[] | undefined {
  * Function/class bodies do not run on import; CLI main guards are deliberately explicit.
  * Module-local allocations (contexts, tokens, frozen catalogs) have no external effect.
  */
-function moduleEffects(file: string): string[] {
-  const source = parseSource({ file, source: readFileSync(file, 'utf8') });
+function moduleEffects(source: ts.SourceFile): string[] {
   const effects: string[] = [];
   function visit(node: ts.Node): void {
     if (ts.isFunctionLike(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node)) return;
@@ -226,8 +225,9 @@ function moduleEffects(file: string): string[] {
 }
 
 /**
- * Computes each source closure once per entry with cached import extraction.
- * O(entries × reachable edges), O(source files + closure output) space. No modules execute.
+ * Computes each source closure once per entry with cached source analysis, resolution and ownership.
+ * Caches live for one audit so edits and missing sources are checked again on the next call.
+ * O(entries × reachable edges), O(source files + edges + closure output) space. No modules execute.
  * Files and bare dependencies are retained as evidence for the report and install rule.
  */
 export function auditSubpathIsolation(
@@ -241,21 +241,41 @@ export function auditSubpathIsolation(
   const byName = new Map(packages.map(pkg => [pkg.manifest.name, pkg]));
   const imports = new Map<string, ImportRef[]>();
   const effects = new Map<string, string[]>();
+  const relativeTargets = new Map<string, string | undefined>();
+  const packageTargets = new Map<string, string[]>();
+  const domains = new Map<Package, Map<string, string | undefined>>();
+  const relativeFiles = new Map<string, string>();
   const closures: SubpathClosure[] = [];
   const findings: IsolationFinding[] = [];
   const seenFindings = new Set<string>();
+  function repoFile(file: string): string {
+    let path = relativeFiles.get(file);
+    if (path === undefined) {
+      path = relative(root, file).split('\\').join('/');
+      relativeFiles.set(file, path);
+    }
+    return path;
+  }
+  function domainOf(file: string, pkg: Package): string | undefined {
+    let cache = domains.get(pkg);
+    if (!cache) { cache = new Map(); domains.set(pkg, cache); }
+    if (!cache.has(file)) cache.set(file, inside(file, pkg.directory) ? owner(file, pkg) : undefined);
+    return cache.get(file);
+  }
   function add(pkg: Package, entry: string, kind: IsolationFinding['kind'], file: string, reason: string): void {
     const finding = {
       package: pkg.manifest.name, subpath: entry, kind,
       rule: `SI-${kind === 'a' ? 'domain' : kind === 'b' ? 'dependency' : kind}`,
-      file: relative(root, file).split('\\').join('/'), reason
+      file: repoFile(file), reason
     };
     const key = JSON.stringify(finding);
     if (!seenFindings.has(key)) { findings.push(finding); seenFindings.add(key); }
   }
   function resolveRelativeRuntimeImport(pkg: Package, entry: Entry, file: string, ref: ImportRef): string[] {
     let resolved: string[] = [];
-    const target = sourceFile(resolve(dirname(file), ref.specifier));
+    const base = resolve(dirname(file), ref.specifier);
+    if (!relativeTargets.has(base)) relativeTargets.set(base, sourceFile(base));
+    const target = relativeTargets.get(base);
     if (target) resolved = [target];
     else if (/\.(?:[cm]?js|jsx|tsx?|mts|cts)$/.test(ref.specifier))
       add(pkg, entry.subpath, 'resolution', file, `${entry.subpath}: cannot resolve ${ref.specifier}`);
@@ -268,7 +288,8 @@ export function auditSubpathIsolation(
     if (!ref.specifier.startsWith('node:') && !ref.specifier.startsWith('#')) {
       dependencies.add(packageName(ref.specifier));
       if (ref.specifier.startsWith('@jini-ai/')) {
-        resolved = resolvePackageImport(ref.specifier, byName);
+        if (!packageTargets.has(ref.specifier)) packageTargets.set(ref.specifier, resolvePackageImport(ref.specifier, byName));
+        resolved = packageTargets.get(ref.specifier)!;
         if (!resolved.length) add(pkg, entry.subpath, 'resolution', file,
           `${entry.subpath}: no source export for ${ref.specifier}`);
       }
@@ -278,8 +299,8 @@ export function auditSubpathIsolation(
 
   function enqueueTargets(pkg: Package, entry: Entry, file: string, ref: ImportRef, resolved: string[], pending: string[]): void {
     for (const target of resolved) {
-      const domain = inside(target, pkg.directory) ? owner(target, pkg) : undefined;
-      const sourceDomain = inside(file, pkg.directory) ? owner(file, pkg) : undefined;
+      const domain = domainOf(target, pkg);
+      const sourceDomain = domainOf(file, pkg);
       // Report the boundary crossing, not every internal edge after entering a sibling.
       if (entry.domain !== '$aggregate' && domain && domain !== 'core' && domain !== entry.domain
         && sourceDomain !== domain)
@@ -297,13 +318,18 @@ export function auditSubpathIsolation(
   }
 
   function auditFile(pkg: Package, entry: Entry, file: string, dependencies: Set<string>, pending: string[]): void {
-    const refs = imports.get(file) ?? extractImports({ absFilePath: file });
-    imports.set(file, refs);
+    let refs = imports.get(file);
+    if (!refs) {
+      const source = readFileSync(file, 'utf8');
+      const tree = parseSource({ file, source });
+      refs = extractImports({ absFilePath: file }, { tree });
+      imports.set(file, refs);
+      effects.set(file, moduleEffects(tree));
+    }
     // Only this package's own source gets attributed to it; dependencies have their
     // own package audit. Cache per file even when several entries reach that module.
     if (inside(file, pkg.directory)) {
-      const initializers = effects.get(file) ?? moduleEffects(file);
-      effects.set(file, initializers);
+      const initializers = effects.get(file)!;
       for (const effect of initializers) add(pkg, entry.subpath, 'c', file, `module top-level effect: ${effect}`);
     }
     for (const ref of refs) {
@@ -318,7 +344,7 @@ export function auditSubpathIsolation(
   function checkAggregate(pkg: Package, entry: Entry, visited: Set<string>): void {
     if (entry.domain === '$aggregate') {
       const domains = new Set([...visited].filter(file => inside(file, pkg.directory))
-        .map(file => owner(file, pkg)).filter(domain => domain && domain !== 'core'));
+        .map(file => domainOf(file, pkg)).filter(domain => domain && domain !== 'core'));
       if (domains.size > 1) add(pkg, entry.subpath, 'd', entry.files[0]!,
         `${entry.subpath} is an aggregate barrel for ${[...domains].sort().join(', ')}; independent subpaths must stand alone`);
     }
@@ -339,7 +365,7 @@ export function auditSubpathIsolation(
     }
     const closure = {
       package: pkg.manifest.name, subpath: entry.subpath, domain: entry.domain,
-      files: [...visited].map(file => relative(root, file).split('\\').join('/')).sort(),
+      files: [...visited].map(repoFile).sort(),
       dependencies: [...dependencies].sort()
     };
     closures.push(closure);

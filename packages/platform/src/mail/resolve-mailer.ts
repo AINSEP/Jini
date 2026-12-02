@@ -1,3 +1,4 @@
+import { isMailDeliveryAvailable } from "./delivery-availability.js";
 /**
  * Explicit lane selection, live credential rotation and cached provider status.
  * Saved keys never select a provider. Local fallback uses the catalog's console provider;
@@ -8,20 +9,20 @@
 import { ToolInputError } from "@jini-ai/core";
 import { createConsoleLogger, type HttpClientPort, type Logger } from "@jini-ai/core/primitives";
 import type { DomainRequirement } from "@jini-ai/core/provider-registry";
-import type { MailAdapterCredential } from "./adapter-module.js";
+import type { MailAdapterCredential } from "@jini-ai/core/contracts/mail";
 import { readMailDomain, type MailDomainReadCredentialPort } from "./domain-read.js";
 import type {
   MailCredentialFact, MailCredentialPort, MailProviderCatalog, MailProviderCheck,
   MailProviderConfigurationReport, MailProviderError, MailProviderSettingPort,
   MailStatusReport, SenderDomainVerification, SenderDomainVerificationPort,
-} from "./engine-contracts.js";
+} from "@jini-ai/core/contracts/mail";
 import { createTtlCache, MAIL_STATUS_TTL_MS } from "./mail-status-cache.js";
-import type { MailDeliveryLane, MailerPort } from "./ports.js";
+import type { MailDeliveryLane, MailerPort } from "@jini-ai/core/contracts/mail";
 import { credentialSecrets, safeMailProviderText } from "./provider-error.js";
-import { computeMailStatus, initialMailProviderSetting, type MailDomainState, type MailProviderCallContext, type MailProviderModule, type MailProviderSetting } from "./provider.js";
+import { computeMailStatus, type MailDomainState, type MailProviderCallContext, type MailProviderModule, type MailProviderSetting } from "./provider.js";
 import { laneForPurpose } from "./policy.js";
 import { createSenderDomainVerification } from "./sender-domain-verification.js";
-import type { MailerCapabilities, MailerSendResult } from "./types.js";
+import type { MailerCapabilities, MailerSendResult } from "@jini-ai/core/contracts/mail";
 
 /** Required host boundaries. HTTP is passed through unchanged; the engine never calls it. */
 export interface ResolveMailerDeps<TRecord extends MailCredentialFact = MailCredentialFact> {
@@ -90,7 +91,7 @@ export interface ResolvedMailer {
 export type CreatedResolvedMailer = ResolvedMailer & Required<Pick<ResolvedMailer, "effectiveProviderId">>;
 
 type ResolvedEntry = { mailer: MailerPort; label?: string; fingerprint: string };
-type RecordError = (error: Omit<MailProviderError, "at">) => void;
+type RecordError = (error: Pick<MailProviderError, "providerId" | "source">) => void;
 type CredentialLookup = { credential: MailAdapterCredential; reason?: undefined } | { credential?: undefined; reason: string };
 interface ResolverState {
   deps: Omit<ResolveMailerDeps, "listCredentialFacts" | "describeProviders">;
@@ -122,7 +123,7 @@ function observeFailures(required: { mailer: MailerPort; providerId: string; rec
   const { mailer, providerId, record, accepted } = required;
   const seen = (results: readonly MailerSendResult[]): void => {
     const failure = results.find(result => !result.ok);
-    if (failure && !failure.ok) { record({ providerId, source: "send", code: failure.errorCode, message: failure.message }); return; }
+    if (failure && !failure.ok) { record({ providerId, source: "send" }); return; }
     if (results.length > 0) accepted();
   };
   return {
@@ -146,7 +147,7 @@ function warnOnce({ state, key, message }: { state: ResolverState; key: string; 
 }
 
 /** Never retain provider/body details. Repeated checks must not hide a failed send. */
-function recordError({ state, error }: { state: ResolverState; error: Omit<MailProviderError, "at"> }): void {
+function recordError({ state, error }: { state: ResolverState; error: Pick<MailProviderError, "providerId" | "source"> }): void {
   const { providerId, source } = error;
   if (source === "check" && state.lastError?.source === "send") return;
   state.lastError = { providerId, source, message: source === "send" ? "The provider did not confirm acceptance. Check provider configuration." : "The provider configuration check could not complete.", at: new Date(state.nowMs()).toISOString() };
@@ -154,7 +155,7 @@ function recordError({ state, error }: { state: ResolverState; error: Omit<MailP
 
 /** First boot remains unconfigured even with saved keys; failed persistence is retried on a later read. */
 async function initialize(state: ResolverState): Promise<MailProviderSetting> {
-  const setting = initialMailProviderSetting({});
+  const setting: MailProviderSetting = { transactional: null, bulk: null };
   await state.deps.providerSetting.write({ setting }).catch(() => warnOnce({ state, key: "initialization", message: "[mail] the mail provider setting could not be saved; retrying on the next send" }));
   return setting;
 }
@@ -353,7 +354,8 @@ async function laneCredentials(required: { state: ResolverState; catalog: MailPr
   const ids = [...new Set([setting.transactional, setting.bulk].filter((id): id is string => id !== null))];
   const lookup = (id: string) => state.deps.credentials.resolve({ catalog, id }).catch((err: unknown) => {
     // Only a provider with a label reaches the store, so a thrown lookup has a defined label.
-    recordError({ state, error: { providerId: id, source: "check", message: state.deps.credentialFailureReason({ label: catalog.credentialLabelFor({ id })!, err }) } });
+    state.deps.credentialFailureReason({ label: catalog.credentialLabelFor({ id })!, err });
+    recordError({ state, error: { providerId: id, source: "check" } });
     return null;
   });
   const found = await Promise.all(ids.map(async id => [id, await lookup(id)] as const));
@@ -365,7 +367,7 @@ function statusCredentialFacts<TRecord extends MailCredentialFact>({ state, deps
   return deps.listCredentialFacts({}).catch((err: unknown) => {
     const logger = state.options.report ?? createConsoleLogger({ prefix: '' });
     logger.error({ message: '[mail] the saved mail credentials could not be listed' }, { error: err });
-    recordError({ state, error: { providerId: null, source: "check", message: 'The saved mail credentials could not be listed.' } });
+    recordError({ state, error: { providerId: null, source: "check" } });
     return [];
   });
 }
@@ -387,7 +389,7 @@ async function computeStatusReport<TRecord extends MailCredentialFact>(required:
   const credentials = await laneCredentials({ state, catalog, setting });
   const verdict = await senderDomainVerification();
   const domainState = statusDomainState(verdict.state);
-  if (verdict.state === "unknown") recordError({ state, error: { providerId: verdict.providerId, source: "check", message: "Provider domain check unavailable." } });
+  if (verdict.state === "unknown") recordError({ state, error: { providerId: verdict.providerId, source: "check" } });
   const status = computeMailStatus({ setting, registry: catalog.registry, hasCredential: id => credentials.has(id) }, domainState === undefined ? {} : { senderDomainState: domainState });
   const { providers } = deps.describeProviders({ catalog, records: rows, setting });
   return { ...status, providers, refusals: catalog.refusals, checkedAt, senderDomainVerification: verdict };
@@ -446,7 +448,7 @@ export function createResolvedMailer<TRecord extends MailCredentialFact = MailCr
     status: async (options = {}) => statusWithLastError({ state, report: await statusCache.get(options) }),
     describeProviders: () => describeProviders({ state, deps: required }),
     invalidate: () => { invalidate(state); statusCache.invalidate(); },
-    laneReady: async ({ lane }) => (await forLane({ state, lane })).capabilities({}).driver !== "console",
+    laneReady: async ({ lane }) => isMailDeliveryAvailable({ mailer: await forLane({ state, lane }) }),
     effectiveProviderId: async ({ lane }) => (await laneResolution({ state, lane })).providerId,
     checkProvider: input => checkProvider({ state, ...input }),
     domainRequirements: input => domainRequirements({ state, ...input, resolveDomainReadCredential }),

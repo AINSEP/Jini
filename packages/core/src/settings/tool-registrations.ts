@@ -1,3 +1,4 @@
+import { listSettingsDefinitions, readEffectiveSettings, readRawSetting } from "./read-service.js";
 import type { Clock, IdGenerator, JsonValue } from "../primitives/index.js";
 import { adaptLegacyAuthorize } from "../tool-permissions.js";
 /**
@@ -29,8 +30,8 @@ import {
   ValueValidationFailedError,
 } from "./errors.js";
 import type { SettingsRepoPort } from "./ports.js";
-import { getEffective, resolveDefinition, resolveDefinitionRaw } from "./settings.js";
-import { SCOPE_BIT, type SettingDefinitionRecord, type SettingValueRecord } from "./types.js";
+import { resolveDefinitionRaw } from "./settings.js";
+import { SCOPE_BIT, type SettingDefinitionRecord } from "./types.js";
 import { set as setSettingValue } from "./write-values.js";
 
 const CATALOG_BY_ID = indexCatalogById({ catalog: getSettingsAgentToolCatalog() });
@@ -68,17 +69,6 @@ export interface SettingsToolDeps {
  * two are data, not logic, so duplication carries no drift risk beyond a string comparison). */
 const CROSS_PRINCIPAL_SETTINGS_READ_PERMISSION = "settings.user.read";
 
-/**
- * Decides which principal's user layer a settings read tool may target — the tool-wiring twin of
- * a host's own HTTP admin layer's equivalent read-target resolver (see this file's header for why
- * it is duplicated rather than imported).
- *
- * @throws {ForbiddenError} (`core/commands`, via `requireToolPermission`) If `requestedPrincipalId`
- * names a different principal than the caller and the caller lacks `settings.user.read`.
- * @returns The principal id to read (`undefined` = skip the user layer entirely).
- * @complexity O(1); at most one `authorize()` call (none for a self-read or no-op read).
- * @overallScore 100
- */
 /** Why a dotted key did not resolve to exactly one namespace/key pair. */
 function dottedKeyMismatchMessage(matches: readonly { namespace: string; key: string }[]): string {
   if (matches.length === 0) {
@@ -88,26 +78,27 @@ function dottedKeyMismatchMessage(matches: readonly { namespace: string; key: st
   return `settings_set_value: dotted key is ambiguous (${candidates}). Send namespace and key explicitly.`;
 }
 
-async function resolveOwnOrOtherPrincipalRead(
-  routeDeps: SettingsToolDeps,
-  required: { requestedPrincipalId: string | undefined; callerPrincipalId: string }
-): Promise<string | undefined> {
-  const { requestedPrincipalId, callerPrincipalId } = required;
+/** Read admission preserves readiness, the base grant, parsing, then the cross-principal grant. */
+async function resolveOwnOrOtherPrincipalRead({ routeDeps, input, ctx, permission }: {
+  routeDeps: SettingsToolDeps; input: Record<string, unknown>; ctx: ToolHandlerContext; permission: string;
+}): Promise<{ workspaceId: string; principalId: string | undefined }> {
+  await routeDeps.settingsReady;
+  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission }, { entityType: "setting-value" });
+  const workspaceId = routeDeps.workspaceId;
+  const requestedPrincipalId = optionalString({ input, key: "principalId" });
+  const callerPrincipalId = ctx.principal.id;
   // Defaults to the CALLER, never to `undefined`. `undefined` does not mean "the caller" to
   // `getEffective` — it means "skip the user layer entirely" (`settings.ts`'s
   // `if (workspaceId && principalId)` guard), so an omitted `principalId` would otherwise make
   // every read tool report the workspace/global/default value while silently ignoring the
   // operator's own — a read tool that cannot see the layer the operator is actually looking at
   // does not fail loudly; it produces confident wrong answers.
-  const target = requestedPrincipalId ?? callerPrincipalId;
-  if (target === callerPrincipalId) return target;
-
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: callerPrincipalId, permission: CROSS_PRINCIPAL_SETTINGS_READ_PERMISSION }, { entityType: "setting-value" });
-  return requestedPrincipalId;
-}
-
-function layerValueOf(record: SettingValueRecord | null): JsonValue | null {
-  return record && record.state === "set" ? record.valueJson : null;
+  // An explicit empty string still needs the other-user grant.
+  const principalId = requestedPrincipalId ?? callerPrincipalId;
+  if (principalId !== callerPrincipalId) {
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: callerPrincipalId, permission: CROSS_PRINCIPAL_SETTINGS_READ_PERMISSION }, { entityType: "setting-value" });
+  }
+  return { workspaceId, principalId };
 }
 
 /**
@@ -212,20 +203,17 @@ async function findDottedKeySplits(routeDeps: SettingsToolDeps, dottedKey: strin
 
 type ToolHandlerContext = Parameters<ToolHandler>[0];
 
-async function listDefinitionsHandler(routeDeps: SettingsToolDeps, ctx: ToolHandlerContext) {
+async function listDefinitionsHandler({ routeDeps, ctx }: { routeDeps: SettingsToolDeps; ctx: ToolHandlerContext }) {
   const input = requireInputRecord({ input: ctx.input === undefined ? {} : ctx.input });
   const search = optionalString({ input, key: "search" })?.toLowerCase();
   const namespace = optionalString({ input, key: "namespace" });
   await routeDeps.settingsReady;
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "settings.read.definitions" }, { entityType: "setting-definition" });
 
-  const [platformDefs, siteDefs] = await Promise.all([
-    routeDeps.settingsRepo.listActiveDefinitions({ workspaceId: null }),
-    routeDeps.settingsRepo.listActiveDefinitions({ workspaceId: routeDeps.workspaceId }),
-  ]);
+  const combined = await listSettingsDefinitions({ repo: routeDeps.settingsRepo, workspaceId: routeDeps.workspaceId });
 
   // Filter only authorized workspace rows, before alias lookups; never search stored values.
-  const definitions = [...platformDefs, ...siteDefs]
+  const definitions = combined
     .filter((def) => namespace === undefined || def.namespace === namespace)
     .filter((def) => !search || `${def.namespace}.${def.key}`.toLowerCase().includes(search));
   const rules = agentWriteRules(routeDeps);
@@ -235,62 +223,29 @@ async function listDefinitionsHandler(routeDeps: SettingsToolDeps, ctx: ToolHand
   return { data };
 }
 
-async function getEffectiveHandler(routeDeps: SettingsToolDeps, ctx: ToolHandlerContext) {
+async function getEffectiveHandler({ routeDeps, ctx }: { routeDeps: SettingsToolDeps; ctx: ToolHandlerContext }) {
   const input = requireInputRecord({ input: ctx.input });
   const namespace = requireString({ input: input, key: "namespace" });
-  await routeDeps.settingsReady;
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "settings.read" }, { entityType: "setting-value" });
-
-  const workspaceId = routeDeps.workspaceId;
-  const principalId = await resolveOwnOrOtherPrincipalRead(routeDeps, {
-    requestedPrincipalId: optionalString({ input: input, key: "principalId" }),
-    callerPrincipalId: ctx.principal.id,
+  const { workspaceId, principalId } = await resolveOwnOrOtherPrincipalRead({
+    routeDeps, input, ctx, permission: "settings.read",
   });
 
-  const [platformDefs, siteDefs] = await Promise.all([
-    routeDeps.settingsRepo.listActiveDefinitions({ workspaceId: null }),
-    routeDeps.settingsRepo.listActiveDefinitions({ workspaceId }),
-  ]);
-  const keys = new Set([...platformDefs, ...siteDefs].filter((d) => d.namespace === namespace).map((d) => d.key));
-
-  const data: Array<{ key: string; value: unknown; sourceLayer: string; defVersion: number }> = [];
-  for (const key of keys) {
-    const resolved = await getEffective({ deps: { repo: routeDeps.settingsRepo }, namespace, key, scopeContext: { workspaceId, principalId } });
-    if (resolved) data.push({ key, value: resolved.value, sourceLayer: resolved.sourceLayer, defVersion: resolved.defVersion });
-  }
+  const data = await readEffectiveSettings({ repo: routeDeps.settingsRepo, namespace, workspaceId, principalId });
 
   return { data };
 }
 
-async function getRawHandler(routeDeps: SettingsToolDeps, ctx: ToolHandlerContext) {
+async function getRawHandler({ routeDeps, ctx }: { routeDeps: SettingsToolDeps; ctx: ToolHandlerContext }) {
   const input = requireInputRecord({ input: ctx.input });
   const namespace = requireString({ input: input, key: "namespace" });
   const key = requireString({ input: input, key: "key" });
-  await routeDeps.settingsReady;
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "settings.read.raw" }, { entityType: "setting-value" });
-
-  const workspaceId = routeDeps.workspaceId;
-  const principalId = await resolveOwnOrOtherPrincipalRead(routeDeps, {
-    requestedPrincipalId: optionalString({ input: input, key: "principalId" }),
-    callerPrincipalId: ctx.principal.id,
+  const { workspaceId, principalId } = await resolveOwnOrOtherPrincipalRead({
+    routeDeps, input, ctx, permission: "settings.read.raw",
   });
 
-  const definition = await resolveDefinition({ repo: routeDeps.settingsRepo }, { namespace, key, workspaceId });
-  if (!definition) throw new Error(`definition '${namespace}.${key}' was not found`);
-
-  const [globalValue, workspaceValue, userValue] = await Promise.all([
-    routeDeps.settingsRepo.getGlobalValue(definition.settingId),
-    routeDeps.settingsRepo.getWorkspaceValue({ workspaceId, settingId: definition.settingId }),
-    principalId ? routeDeps.settingsRepo.getUserValue({ workspaceId, principalId, settingId: definition.settingId }) : Promise.resolve(null),
-  ]);
-
-  return {
-    key: `${namespace}.${key}`,
-    global: layerValueOf(globalValue),
-    workspace: layerValueOf(workspaceValue),
-    user: layerValueOf(userValue),
-    default: definition.defaultValue,
-  };
+  const result = await readRawSetting({ repo: routeDeps.settingsRepo, namespace, key, workspaceId, principalId });
+  if (!result) throw new Error(`definition '${namespace}.${key}' was not found`);
+  return result;
 }
 
 async function setUiPreferenceHandler(routeDeps: SettingsToolDeps, ctx: ToolHandlerContext) {
@@ -358,9 +313,9 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps): ToolReg
   const handlers: Record<string, ToolHandler> = {
     settings_set_value: buildSettingsValueWriteHandler({ deps: routeDeps, toolId: "settings_set_value" }),
     settings_clear_value: buildSettingsValueWriteHandler({ deps: routeDeps, toolId: "settings_clear_value" }),
-    settings_list_definitions: (ctx) => listDefinitionsHandler(routeDeps, ctx),
-    settings_get_effective: (ctx) => getEffectiveHandler(routeDeps, ctx),
-    settings_get_raw: (ctx) => getRawHandler(routeDeps, ctx),
+    settings_list_definitions: (ctx) => listDefinitionsHandler({ routeDeps, ctx }),
+    settings_get_effective: (ctx) => getEffectiveHandler({ routeDeps, ctx }),
+    settings_get_raw: (ctx) => getRawHandler({ routeDeps, ctx }),
     settings_set_ui_preference: (ctx) => setUiPreferenceHandler(routeDeps, ctx),
   };
 

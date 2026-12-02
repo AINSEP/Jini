@@ -80,18 +80,6 @@ async function handleRequest({ state, request, response }: {
   await dispatchRequest({ state, request, response });
 }
 
-/** Read a POST body under a deadline; a refusal has already been written to the response. */
-async function readPostBody(request: IncomingMessage, response: ServerResponse): Promise<{ body: unknown } | undefined> {
-  // Bound slow authenticated senders too. This timer never limits tool execution.
-  const deadline = setTimeout(() => request.destroy(), 15_000);
-  deadline.unref();
-  let input: Awaited<ReturnType<typeof readBody>>;
-  try { input = await readBody({ request }); }
-  finally { clearTimeout(deadline); }
-  if ('status' in input) { response.writeHead(input.status, { Connection: 'close' }).end(); return undefined; }
-  return { body: input.body };
-}
-
 function connectSessionTransport(state: HttpServerState, sessionTransport: StreamableHTTPServerTransport): Promise<void> {
   return state.host.run({ transport: adaptSdkTransport({ transport: sessionTransport }) }).then(() => {
     const onmessage = sessionTransport.onmessage;
@@ -117,9 +105,14 @@ async function dispatchRequest({ state, request, response }: {
 }): Promise<void> {
   let body: unknown;
   if (request.method === 'POST') {
-    const read = await readPostBody(request, response);
-    if (!read) return;
-    body = read.body;
+    // Bound slow authenticated senders too. This timer never limits tool execution.
+    const deadline = setTimeout(() => request.destroy(), 15_000);
+    deadline.unref();
+    let input: Awaited<ReturnType<typeof readBody>>;
+    try { input = await readBody({ request }); }
+    finally { clearTimeout(deadline); }
+    if ('status' in input) { response.writeHead(input.status, { Connection: 'close' }).end(); return; }
+    body = input.body;
   }
   const { sessionTransport } = state;
   if (sessionTransport) {
@@ -235,7 +228,7 @@ export function createMcpHttpToolServerRuntime(required: McpToolServerRequiredAr
 ): McpHttpToolServerRuntime {
   const state: HttpRuntimeState = {
     required, options, start, host: undefined, starting: undefined, retry: undefined,
-    stopped: false, closing: undefined, listeners: new Set(), subscriptions: new Set(),
+    stopped: false, closing: undefined, subscriptions: new Map(),
   };
   return {
     subscribe({ listener }, _optional = {}) { return subscribeHttpCapability(state, listener); },
@@ -256,8 +249,7 @@ interface HttpRuntimeState {
   retry: ReturnType<typeof setTimeout> | undefined;
   stopped: boolean;
   closing: Promise<void> | undefined;
-  listeners: Set<(capability: Pick<McpHttpToolServerHandle, 'url' | 'token'>) => void>;
-  subscriptions: Set<() => void>;
+  subscriptions: Map<(capability: Pick<McpHttpToolServerHandle, 'url' | 'token'>) => void, () => void>;
 }
 
 /** Single-flight bind; errors expose no capability or native error text. O(1) beyond bind. */
@@ -269,7 +261,7 @@ function ensureListener(state: HttpRuntimeState): Promise<McpHttpToolServerHandl
   state.starting = start(required, options).then(async handle => {
     if (state.stopped) { await handle.close({}); return undefined; }
     state.host = handle;
-    for (const listener of state.listeners) listener({ url: handle.url, token: handle.token });
+    for (const listener of state.subscriptions.keys()) listener({ url: handle.url, token: handle.token });
     return handle;
   }).catch(() => {
     if (!state.stopped) {
@@ -289,8 +281,7 @@ function subscribeHttpCapability(state: HttpRuntimeState, listener: Parameters<M
   const unsubscribe = () => {
     cancelled = true;
     clearTimeout(deliveryRetry);
-    state.listeners.delete(deliver);
-    state.subscriptions.delete(unsubscribe);
+    state.subscriptions.delete(deliver);
   };
   /** Retry only capability delivery. A subscriber's error never changes the bound host. O(1). */
   function deliver(capability: Pick<McpHttpToolServerHandle, 'url' | 'token'>): void {
@@ -301,8 +292,7 @@ function subscribeHttpCapability(state: HttpRuntimeState, listener: Parameters<M
       deliveryRetry.unref();
     });
   }
-  state.listeners.add(deliver);
-  state.subscriptions.add(unsubscribe);
+  state.subscriptions.set(deliver, unsubscribe);
   if (state.host) deliver({ url: state.host.url, token: state.host.token });
   void ensureListener(state);
   return unsubscribe;
@@ -310,8 +300,7 @@ function subscribeHttpCapability(state: HttpRuntimeState, listener: Parameters<M
 
 function closeHttpRuntime(state: HttpRuntimeState): Promise<void> {
   state.stopped = true;
-  for (const unsubscribe of state.subscriptions) unsubscribe();
-  state.listeners.clear();
+  for (const unsubscribe of state.subscriptions.values()) unsubscribe();
   clearTimeout(state.retry);
   state.closing ??= (async () => { await state.starting; await state.host?.close({}); state.host = undefined; })();
   return state.closing;

@@ -1,5 +1,5 @@
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/skills-install`; removed at the next major. */
-export type { SkillInstallInput, SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
+/** SkillUploadFile remains published for existing host validation tests. */
+export type { SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 export * from "./validation.js";
 export * from "./ports.js";
 export * from "./archive.js";
@@ -12,3 +12,5 @@ export * from "./tool-registry-live-registration.js";
 export * from "./fetch-adapter.js";
 export * from "./node-filesystem.js";
 export * from "./yauzl-archive-reader.js";
+
+export type { SkillInstallInput } from '@jini-ai/core/contracts/site/skills-install';

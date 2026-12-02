@@ -29,16 +29,12 @@ interface LiveViewsState {
   readonly parked: Readonly<Record<string, ParkedView>>;
 }
 
-function sameIds({ a, b }: { a: readonly string[]; b: readonly string[] }, _options = {}): boolean {
-  return a.length === b.length && a.every((id, index) => id === b[index]);
-}
-
 /** Records a focus change and drops closed tabs, parked routes included; the same state if neither. */
 function syncLiveViews({ state, focusedId, openIds }: { state: LiveViewsState; focusedId: string | null; openIds: readonly string[] }, _options = {}): LiveViewsState {
   const order = liveViewOrder({ order: state.order, focusedId, openIds });
   const open = new Set(openIds);
   const stale = Object.keys(state.parked).filter((id) => !open.has(id));
-  if (sameIds({ a: order, b: state.order }) && stale.length === 0) return state;
+  if (order.length === state.order.length && order.every((id, index) => id === state.order[index]) && stale.length === 0) return state;
   const parked = Object.fromEntries(Object.entries(state.parked).filter(([id]) => open.has(id)));
   return { order, parked };
 }

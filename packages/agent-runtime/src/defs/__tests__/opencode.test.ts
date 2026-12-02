@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentCapabilities } from '../../capabilities.js';
+import { agentCapabilities } from '../../runtime-state.js';
 import { opencodeAgentDef } from '../opencode/index.js';
 import { DEFAULT_MODEL_OPTION, parseLineSeparatedModels } from '../shared.js';
 import { cliOutputDiscoveryDeps, discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
@@ -135,7 +135,6 @@ describe('opencodeAgentDef shape', () => {
     // current) so this fallback doesn't silently go stale the way
     // `claude-sonnet-4-5` did.
     expect(opencodeAgentDef.fallbackModels.map((m) => m.id)).toContain('anthropic/claude-sonnet-5');
-    expect(opencodeAgentDef.listModels?.parse).toBe(parseLineSeparatedModels);
     expect(opencodeAgentDef.promptViaStdin).toBe(true);
     expect(opencodeAgentDef.resumesSessionViaCli).toBe(true);
     expect(opencodeAgentDef.capturesSessionIdFromStream).toBe(true);

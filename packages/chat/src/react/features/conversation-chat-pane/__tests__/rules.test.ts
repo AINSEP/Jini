@@ -1,44 +1,30 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { conversationListView, selectionRunContext } from '../rules.js';
+import type { ChatPaneAgentSelection } from '../../chat-pane/types.js';
 
-const SUMMARIES = [
-  { id: 'c1', title: 'First', messageCount: 2, createdAt: 1, updatedAt: 2 },
-  { id: 'c2', title: null, messageCount: 0, createdAt: 3, updatedAt: 3 },
-] as const;
-
-describe('conversationListView', () => {
-  it('the conversation list gets a COPY of the readonly list: same items, same order, new array', () => {
-    const { listItems } = conversationListView({ conversations: SUMMARIES, activeId: null });
-    expect(listItems).not.toBe(SUMMARIES);
-    expect(listItems).toEqual(SUMMARIES);
-  });
-
-  it('no conversationId prop at all while nothing is active', () => {
-    const { conversationIdProp } = conversationListView({ conversations: SUMMARIES, activeId: null });
-    expect(conversationIdProp).toEqual({});
-    expect(Object.hasOwn(conversationIdProp, 'conversationId')).toBe(false);
-  });
-
-  it('the active conversation id is passed through when one is active', () => {
-    const { conversationIdProp } = conversationListView({ conversations: SUMMARIES, activeId: 'c2' });
-    expect(conversationIdProp).toEqual({ conversationId: 'c2' });
-  });
+it.each<{ selection: ChatPaneAgentSelection; expected: Record<string, string> }>([
+  { selection: { agentId: 'codex' }, expected: {} },
+  { selection: { agentId: 'codex', model: 'model-a' }, expected: { model: 'model-a' } },
+  { selection: { agentId: 'codex', reasoning: 'high' }, expected: { reasoning: 'high' } },
+  { selection: { agentId: 'codex', model: 'model-a', reasoning: 'high' }, expected: { model: 'model-a', reasoning: 'high' } },
+])('projects only explicitly selected model and reasoning into run context: $selection', ({ selection, expected }) => {
+  const before = { ...selection };
+  expect(selectionRunContext({ selection, prompt: 'Inspect this', workingDirectory: '/project' })).toStrictEqual(expected);
+  expect(selection).toEqual(before);
 });
 
-describe('selectionRunContext', () => {
-  const runInput = (selection: { agentId: string; model?: string; reasoning?: string }) =>
-    ({ prompt: 'hello', workingDirectory: null, selection });
+it('omits the conversation id for a new chat and copies the host list', () => {
+  const conversations = Object.freeze([
+    { id: 'a', title: 'First' }, { id: 'b', title: 'Second' },
+  ]);
+  const view = conversationListView({ conversations, activeId: null });
+  expect(view).toStrictEqual({ listItems: [{ id: 'a', title: 'First' }, { id: 'b', title: 'Second' }], conversationIdProp: {} });
+  expect(view.listItems).not.toBe(conversations);
+  view.listItems.pop();
+  expect(conversations).toEqual([{ id: 'a', title: 'First' }, { id: 'b', title: 'Second' }]);
+});
 
-  it('the run context is empty when the operator picked neither a model nor a reasoning level', () => {
-    const context = selectionRunContext(runInput({ agentId: 'claude' }));
-    expect(context).toEqual({});
-    expect(Object.hasOwn(context, 'model')).toBe(false);
-    expect(Object.hasOwn(context, 'reasoning')).toBe(false);
-  });
-
-  it('the run context carries each picked field and only that field', () => {
-    expect(selectionRunContext(runInput({ agentId: 'claude', model: 'opus' }))).toEqual({ model: 'opus' });
-    expect(selectionRunContext(runInput({ agentId: 'claude', reasoning: 'high' }))).toEqual({ reasoning: 'high' });
-    expect(selectionRunContext(runInput({ agentId: 'claude', model: 'opus', reasoning: 'high' }))).toEqual({ model: 'opus', reasoning: 'high' });
-  });
+it('preserves an explicit conversation id, including an empty host key', () => {
+  expect(conversationListView({ conversations: [], activeId: 'chat-b' }).conversationIdProp).toEqual({ conversationId: 'chat-b' });
+  expect(conversationListView({ conversations: [], activeId: '' }).conversationIdProp).toEqual({ conversationId: '' });
 });

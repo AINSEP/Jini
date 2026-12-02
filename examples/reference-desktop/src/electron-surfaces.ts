@@ -22,7 +22,6 @@ export function bindElectronApp({ app }: { app: ElectronModule['app'] }): Electr
       app.on('second-instance', () => listener());
     },
     getRecentDocuments: () => app.getRecentDocuments(),
-    addRecentDocument: ({ path }) => app.addRecentDocument(path),
   };
 }
 

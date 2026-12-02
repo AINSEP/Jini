@@ -1,3 +1,4 @@
+import { resolveRovingIndex } from '../../utils/roving-index.js';
 import { useCallback, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 export const MENU_ITEM_SELECTOR = '[role="menuitem"]:not(:disabled)';
@@ -9,19 +10,11 @@ const RECENT_LIST_SELECTOR = '[data-testid="working-dir-recent-list"]';
  * the "Choose folder" item is always rendered and never disabled. ArrowUp from `currentIndex` -1
  * (focus on no menu item) yields `count - 2`, pinned as-is by the component tests.
  */
-function resolveMenuNavigationIndex({ key, currentIndex, count }: { key: string; currentIndex: number; count: number }): number | null {
-  if (key === 'Home') return 0;
-  if (key === 'End') return count - 1;
-  if (key === 'ArrowDown') return (currentIndex + 1 + count) % count;
-  if (key === 'ArrowUp') return (currentIndex - 1 + count) % count;
-  return null;
-}
-
 /** Arrow/Home/End roving focus across the panel's enabled menu items; true when the key was handled. */
 function handleMenuNavigationKey({ event }: { event: ReactKeyboardEvent<HTMLDivElement> }): boolean {
   const menuItems = [...event.currentTarget.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)];
   const currentIndex = menuItems.indexOf(document.activeElement as HTMLElement);
-  const nextIndex = resolveMenuNavigationIndex({ key: event.key, currentIndex, count: menuItems.length });
+  const nextIndex = resolveRovingIndex({ key: event.key, currentIndex, count: menuItems.length });
   if (nextIndex === null) return false;
   event.preventDefault();
   menuItems[nextIndex]?.focus();

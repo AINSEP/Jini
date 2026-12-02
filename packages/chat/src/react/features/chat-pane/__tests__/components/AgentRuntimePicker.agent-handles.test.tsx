@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '../../../../__tests__/ui-kit-render-support.js';
 import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { createDomPageDriver } from '@jini-ai/agentic/dom';
 // Exercise the existing shared overlay context without adding a chat runtime dependency.
 import { KitProvider } from '@jini-ai/ui-kit/react';
@@ -12,6 +13,24 @@ const agents: ChatPaneAgent[] = [
 ];
 
 describe('AgentRuntimePicker agent handles', () => {
+  it('keeps the API model picker usable when agent handles are explicitly disabled', async () => {
+    const user = userEvent.setup();
+    const onByokModelChange = vi.fn();
+    render(<AgentRuntimePicker agentHandle={false} agents={agents} value={{ agentId: 'runtime/a' }}
+      onChange={vi.fn()} executionMode="api" apiModeAvailable
+      byokRuntime={{ model: 'model-a', models: [{ id: 'model-a', label: 'Model A' }, { id: 'model-b', label: 'Model B' }] }}
+      onByokModelChange={onByokModelChange} />);
+    await user.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+    const model = screen.getByRole('combobox', { name: 'Model: Model A' });
+    expect(model).not.toHaveAttribute('data-agent-element');
+    await user.click(model);
+    const option = screen.getByRole('option', { name: 'Model B' });
+    expect(option).not.toHaveAttribute('data-agent-element');
+    await user.click(option);
+    expect(onByokModelChange.mock.calls).toEqual([['model-b']]);
+    expect(document.querySelector('[data-agent-element]')).toBeNull();
+  });
+
   it('keeps portalled runtime rows in the provider overlay and preserves origin page identity for scoped driving', async () => {
     const root = document.createElement('main');
     const mount = document.createElement('section');

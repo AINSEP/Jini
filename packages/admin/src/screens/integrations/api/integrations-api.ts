@@ -1,5 +1,5 @@
 import type { AdminExternalMcpConnectStart, AdminExternalMcpServer, AdminExternalMcpServerInput, ExternalMcpDeleteEnvelope, ExternalMcpToolApprovalDto } from "@jini-ai/core/contracts/site/cms-external-mcp";
-import type { AdminExternalMcpAdmissionsSnapshot, AdminExternalMcpConfigFailure, AdminExternalMcpProbeResult, AdminFederatedAdmissionEntry, AdminToolRefusalReason } from "@jini-ai/core/contracts/hosted-mcp";
+import type { AdminExternalMcpAdmissionsSnapshot, AdminExternalMcpConfigFailure, AdminExternalMcpProbeResult, AdminFederatedAdmissionEntry } from "@jini-ai/core/contracts/hosted-mcp";
 import type { AdminWebhookDeliveryResponse, AdminWebhookSubscriptionResponse } from "@jini-ai/core/contracts/site/cms-integrations";
 import type { AgentPluginFiles, AgentPluginListRow } from "../../../agent-plugins/models.js";
 
@@ -8,14 +8,16 @@ import type { AgentPluginFiles, AgentPluginListRow } from "../../../agent-plugin
 export type IntegrationsRequestFn = <T>(required: { path: string }, optional?: { init?: RequestInit }) => Promise<T>;
 
 /** What the host injects into {@link createIntegrationsApi}. */
-export interface IntegrationsApiDeps {
+interface IntegrationsApiDeps {
   /** The host's authenticated admin request. */
   request: IntegrationsRequestFn;
   /** The workspace every integrations path is scoped under (`/workspaces/<id>/...`). */
   workspaceId: string;
 }
 
-/**
+/** The daemon sends admission arrays under a required report; keep malformed reports fail-fast.
+ * Older daemons omit isPreset, so its absence must survive normalization. */
+  /**
  * The wire shape `GET .../mcp-servers/admissions` (C-008) actually sends, BEFORE
  * `getExternalMcpAdmissions` normalizes it into {@link AdminFederatedAdmissionEntry} — one
  * entry per connection, exactly `federation-admissions-route.ts`'s own
@@ -44,35 +46,11 @@ interface RawAdmissionConnection {
   /** Absent for an older daemon build that predates this field — see
    *  {@link AdminFederatedAdmissionEntry.isPreset}'s own doc on why that must NOT default to `false`. */
   readonly isPreset?: boolean;
-  /**
-   * NOT optional here, and {@link flattenAdmissionConnection} reads into it unguarded — deliberately,
-   * unlike `isPreset` above. Proven from `bootstrap.ts`'s OWN construction code, not from a type
-   * declaration (a type declaration is exactly what lied about this shape last time): `attachFederatedMcpTools`
-   * only ever pushes a `reports` entry from inside `if (attached.report) reports.push({ connectionId,
-   * report: attached.report, isPreset })` — there is no code path that pushes an entry with no
-   * `report`. That gate has existed, unchanged, since the very first commit that introduced this
-   * `reports` shape (`e3843594`) — every daemon build in this repo's entire history that can produce a
-   * `reports` entry at all produces one with a real `report`. `isPreset` is optional because it was
-   * added LATER (`333eb70e`, 2026-09-07) and an already-running older daemon process predates it;
-   * `report` has no such history — it is not a "recently added field" case.
-   *
-   * A future entry that somehow arrives without one anyway (corrupt payload, a hand-rolled test double
-   * that skips this constraint) should throw here, not be silently read as "admitted nothing" — the
-   * same "every refusal is reportable, never silent" reasoning `external-mcp-admissions-rules.ts`'s own
-   * header states, and the reason `getExternalMcpAdmissions` does NOT also do `raw.report ?? {...}`
-   * next to its `raw.connections ?? []` guard: `?? []` there defends a shape a REAL test in this repo
-   * already sends (`api-long-tail-endpoints.unit.test.ts`'s shared empty-body fetch stub); no
-   * equivalent real producer of a report-less connection exists to defend against, so adding one would
-   * be a speculative branch with no provable correct behavior, not a fix for anything ever observed.
-   */
-  readonly report: {
-    readonly admitted: readonly { readonly remoteName: string; readonly writeAuthorized: boolean }[];
-    readonly refused: readonly { readonly remoteName: string; readonly reason: AdminToolRefusalReason }[];
-    readonly allowlistedButAbsent: readonly string[];
-    readonly writeAllowedButNotAllowlisted: readonly string[];
-  };
+  readonly report: Pick<AdminFederatedAdmissionEntry,
+    "admitted" | "refused" | "allowlistedButAbsent" | "writeAllowedButNotAllowlisted">;
 }
 
+/** Flatten the nested wire report without inventing defaults or copying its arrays. */
 /** Un-nests one {@link RawAdmissionConnection} into the flat {@link AdminFederatedAdmissionEntry}
  *  contract every other reader in this app is written against. `isPreset` is copied only when the
  *  wire actually sent it, never defaulted, for the same reason the type doc above states.
@@ -86,10 +64,10 @@ interface RawAdmissionConnection {
 function flattenAdmissionConnection(raw: RawAdmissionConnection): AdminFederatedAdmissionEntry {
   return {
     connectionId: raw.connectionId,
-    admitted: raw.report.admitted as { remoteName: string; writeAuthorized: boolean }[],
-    refused: raw.report.refused as { remoteName: string; reason: AdminToolRefusalReason }[],
-    allowlistedButAbsent: raw.report.allowlistedButAbsent as string[],
-    writeAllowedButNotAllowlisted: raw.report.writeAllowedButNotAllowlisted as string[],
+    admitted: raw.report.admitted,
+    refused: raw.report.refused,
+    allowlistedButAbsent: raw.report.allowlistedButAbsent,
+    writeAllowedButNotAllowlisted: raw.report.writeAllowedButNotAllowlisted,
     ...(raw.isPreset !== undefined ? { isPreset: raw.isPreset } : {}),
   };
 }
@@ -199,11 +177,7 @@ function createExternalMcpApi({ request, workspaceId }: IntegrationsApiDeps) {
     const raw = await request<{ connections?: RawAdmissionConnection[]; configFailures?: AdminExternalMcpConfigFailure[] }>(
       { path: `/workspaces/${workspaceId}/mcp-servers/admissions` },
     );
-    // `?? []` guards a malformed 200 (no `connections` key at all) — never reachable against the
-    // real C-008 route, which always sends `{ connections: [...] }` on 200 and answers a down/
-    // unreachable daemon with a 503 that `request()` already throws as an `ApiError` before this
-    // line runs (see this function's own doc). Kept anyway: a 200 with a missing `connections` key
-    // is a "we don't know" case, same as the 503 branch, not "the daemon reported zero admissions".
+    // Retain the legacy empty-body fallback; request failures (including 503) still propagate.
     return {
       connections: (raw.connections ?? []).map(flattenAdmissionConnection),
       // Not defaulted to `[]` here — see `AdminExternalMcpAdmissionsSnapshot.configFailures`'s own

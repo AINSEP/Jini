@@ -222,7 +222,7 @@ function ensureOverlayRule(doc: Document): void {
  * behind). The next pass of `applyCanvasEmbedPlaceholders` then wraps the moved marker again.
  */
 function removeStaleCards(body: HTMLElement): void {
-  for (const card of Array.from(body.querySelectorAll(`[${CARD_ROOT_MARKER}]`))) {
+  for (const card of body.querySelectorAll(`[${CARD_ROOT_MARKER}]`)) {
     const hasMarker = Array.from(card.children).some((child) => !child.hasAttribute(CARD_CHROME_MARKER));
     if (!hasMarker) card.remove();
   }
@@ -240,7 +240,7 @@ function removeStaleCards(body: HTMLElement): void {
  * @param describe - Host-supplied recognizer/labeler. Returning `undefined` means "not a marker this
  *   host owns" — the element is left completely untouched, no wrapping, no traversal into its own
  *   children skipped either (a marker's own children, if any, are themselves ordinary elements this
- *   function still visits, since `Array.from(body.querySelectorAll('*'))` is a flat snapshot of every
+ *   function still visits, since `body.querySelectorAll('*')` is a flat snapshot of every
  *   descendant, not a tree walk this function short-circuits).
  * @complexity O(n) over the number of elements under `body` for the scan, plus O(1) per matched marker
  *   for its card's fixed-size DOM (icon plus three text nodes) — independent of document size.
@@ -251,11 +251,8 @@ export function applyCanvasEmbedPlaceholders(
 ): void {
   const doc = body.ownerDocument;
   removeStaleCards(body);
-  // Snapshotted into an array before any mutation starts: this function inserts new ancestors as it
-  // goes, and a live `querySelectorAll` result must never be iterated while the tree it was taken over
-  // is being restructured underneath it — same discipline `applyCanvasContentWrapper` applies to
-  // `body.childNodes` for the same reason.
-  const candidates = Array.from(body.querySelectorAll('*'));
+  // querySelectorAll returns a static snapshot, safe across the DOM moves below.
+  const candidates = body.querySelectorAll('*');
 
   for (const el of candidates) {
     // Skip existing embed cards and all chrome before calling the host. Runtime cards still

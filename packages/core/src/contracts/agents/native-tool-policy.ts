@@ -13,9 +13,23 @@ export interface NativeCapabilities {
 
 /** Current run limits, shared by launch enforcement and browser preflight. */
 export interface NativeToolPolicyInput {
+  /** Explicit host grant for shell/direct edits. false must be enforced or launch refused.
+   * Does not lift environment, MCP, path, approval or sandbox security controls. */
   nativeToolAccess?: boolean;
+  /** Host-verified per-run overrides; false dimensions must be enforced or launch refused. */
   nativeCapabilities?: Partial<NativeCapabilities>;
+  /** Explicit trusted-host grant for hand-run CLI configuration and capabilities. */
   cliParity?: boolean;
+  // Every def that has one auto-approves its CLI's own permission prompts by default
+  // (`bypassPermissions` / `--yolo` / `--dangerously-skip-permissions`, depending on the CLI) —
+  // there is no TTY on a spawned subprocess to answer an interactive prompt, so a caller that
+  // never sets this gets exactly today's behavior unchanged. Pass `'restricted'` to opt a run
+  // OUT of that auto-approval; the def then omits its bypass flag, which typically means the
+  // underlying CLI denies/blocks actions that would otherwise need approval rather than prompting
+  // (still non-interactive-safe — just conservative instead of permissive). Not every def reads
+  // this: Codex already has its own distinct sandbox model (`workspace-write` by default,
+  // escalating to full access only via explicit env/platform conditions) and is unaffected either
+  // way; see `defs/codex/index.ts`'s `codexNeedsDangerFullAccessSandbox`.
   permissionMode?: 'bypass' | 'restricted';
 }
 

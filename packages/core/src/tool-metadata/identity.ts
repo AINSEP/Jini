@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** identity registration declarations; shared placement rationale lives in the host aggregator. */
 export const toolMetadata = {
   "identity_user_change_username": {
     search: {

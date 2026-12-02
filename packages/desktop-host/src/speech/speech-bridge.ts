@@ -16,6 +16,6 @@ export function createSpeechBridge({ ipcRenderer, channelNamespace }: { ipcRende
 export function exposeSpeechBridge({ contextBridge, ipcRenderer, channelNamespace, globalName }: {
   contextBridge: { exposeInMainWorld(args: { name: string; bridge: SpeechBridge }): void };
   ipcRenderer: SpeechRendererIpcPort; channelNamespace: string; globalName: string;
-}): void {
+}, _optional = {}): void {
   contextBridge.exposeInMainWorld({ name: globalName, bridge: createSpeechBridge({ ipcRenderer, channelNamespace }) });
 }

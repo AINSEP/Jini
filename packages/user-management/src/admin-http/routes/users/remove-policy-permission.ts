@@ -1,22 +1,20 @@
 import { defineJsonRoute, ok, routeReply, type RouteReply } from "@jini-ai/core/contracts/server";
 
-import type { IdentityTransactionPort, PolicyPermissionRepoPort } from "../../../core/ports.js";
-import { OwnerRequiredError } from "../../../core/types.js";
+import type { IdentityTransactionPort, PolicyPermissionRepoPort } from "@jini-ai/core/contracts/site/user-management";
+import { OwnerRequiredError } from "../../../core/errors.js";
 import type { removePolicyPermission } from "../../../server/admin-crud-service.js";
-import type { AuthServiceDeps } from "../../../server/auth-service.js";
-import {
-  ACCESS_FORBIDDEN, ACCESS_NOT_FOUND, ACCESS_OWNER_REQUIRED, ACCESS_VALIDATION, accessActorId, accessPathParam, rejectAccessError,
-  type AccessRoutePrincipal, type AccessServiceRouteDeps,
-} from "./access-shared.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import { accessPathParam, type AccessServiceRouteDeps } from "./access-shared.js";
+import { USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED, USER_VALIDATION, userActorId, rejectUserError, type UserRoutePrincipal } from "./shared.js";
 
 /** The host's owner test: does this principal hold the unconstrained `*` grant? (The host owns who is an owner.) */
-export type PrincipalHoldsOwnerWildcardFn = (
+type PrincipalHoldsOwnerWildcardFn = (
   required: { deps: AuthServiceDeps; workspaceId: string; principalId: string },
   optional?: Record<string, never>,
 ) => Promise<boolean>;
 
 /** The host's post-write invariant: throws `OwnerRequiredError` when no active owner would remain. */
-export type AssertActiveOwnerFloorFn = (
+type AssertActiveOwnerFloorFn = (
   required: { deps: AuthServiceDeps; workspaceId: string },
   optional?: Record<string, never>,
 ) => Promise<void>;
@@ -36,7 +34,7 @@ interface RemoveInput { policyId: string; policyPermissionId: string }
 /** This route's thrown error types onto the admin error envelope — the same mapping
  *  `delete-policy.ts` uses, minus `IdentityConflictError`: `removePolicyPermission` has no
  *  reference guard to violate (a permission row is a leaf, nothing points at it). */
-const POLICY_PERMISSION_REMOVE_ERRORS = [ACCESS_OWNER_REQUIRED, ACCESS_FORBIDDEN, ACCESS_VALIDATION, ACCESS_NOT_FOUND] as const;
+const POLICY_PERMISSION_REMOVE_ERRORS = [USER_OWNER_REQUIRED, USER_FORBIDDEN, USER_VALIDATION, USER_NOT_FOUND] as const;
 
 /** Only an owner may remove an unconstrained owner-`*` row: refused before the service runs.
  *  @complexity O(n) in the policy's row count plus the injected owner test. */
@@ -79,7 +77,7 @@ async function removeInTransaction({ deps, input, callerPrincipalId }: { deps: P
  * as an explicit bodiless `routeReply`, so the host writes a bare `send()` (the hand-written
  * route's `res.status(204).send()`), never a JSON body.
  */
-export const policyPermissionRemoveRoute = defineJsonRoute<RemoveInput, RouteReply, PolicyPermissionRemoveRouteDeps, AccessRoutePrincipal>({
+export const policyPermissionRemoveRoute = defineJsonRoute<RemoveInput, RouteReply, PolicyPermissionRemoveRouteDeps, UserRoutePrincipal>({
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions/:policyPermissionId",
   parse: (raw) => ok({ value: {
@@ -87,12 +85,12 @@ export const policyPermissionRemoveRoute = defineJsonRoute<RemoveInput, RouteRep
     policyPermissionId: accessPathParam({ params: raw.params, name: "policyPermissionId" }),
   } }),
   handle: async ({ input, deps, context }) => {
-    const callerPrincipalId = accessActorId({ context });
+    const callerPrincipalId = userActorId({ context });
     try {
       await removeInTransaction({ deps, input, callerPrincipalId });
       return ok({ value: routeReply({ status: 204 }) });
     } catch (err) {
-      return rejectAccessError({ err, mappings: POLICY_PERMISSION_REMOVE_ERRORS });
+      return rejectUserError({ err, rungs: POLICY_PERMISSION_REMOVE_ERRORS });
     }
   },
 });

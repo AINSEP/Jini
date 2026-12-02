@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChatPaneAgentControlOptions } from '../../react/features/chat-pane/types.js';
 
 /** One remote send request as an embedding page dispatches it on the widget's mount root. */
@@ -41,7 +42,7 @@ export function installEmbedSendBridge(args: InstallEmbedSendBridgeArgs, _option
     root.dispatchEvent(new (root.ownerDocument.defaultView!.Event)('jini-chat-open'));
     void Promise.resolve().then(() => send({ text: request.text })).then(
       () => request.done(),
-      (error: unknown) => request.done(error instanceof Error ? error.message : String(error)),
+      (error: unknown) => request.done(errorMessageOf({ error })),
     ).finally(() => { busy = false; });
   };
   root.addEventListener(requestEventName, listener);

@@ -51,6 +51,6 @@ export function createWidgetsLibraryController({ api }: { api: AdminWidgetsPort 
     setCreateType({ type }: { type: AdminWidgetType }, _optional: Record<string, never> = {}) { store.set({ patch: { createType: type } }); },
     requestTrash({ widget }: { widget: AdminWidget }, _optional: Record<string, never> = {}) { store.set({ patch: { error: null, pendingTrash: widget } }); },
     cancelTrash(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) { store.set({ patch: { pendingTrash: null } }); },
-    dispose(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) { generation++; store.dispose(); },
+    dispose: store.dispose,
   };
 }

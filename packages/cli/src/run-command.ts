@@ -26,7 +26,7 @@ import { getJsonFromDaemon, postJsonToDaemon } from './http.js';
 import { sanitizeUntrustedText, stripControlSequences } from '@jini-ai/core/text';
 import { renderUsage } from './usage.js';
 import type { CommandRegistry } from './command-registry.js';
-import { defaultWrite, errorOptions, transportOptions, type DaemonCallDeps } from './daemon-call-deps.js';
+import { defaultWrite, errorOptions, invalidFlag, printJsonResult, printUsageIfHelp as sharedPrintUsageIfHelp, transportOptions, type DaemonCallDeps } from './daemon-call-deps.js';
 
 export interface RunCommandDeps extends DaemonCallDeps {}
 
@@ -50,25 +50,10 @@ function missingInput(deps: RunCommandDeps, message: string): never {
   return exitWithStructuredError({ code: 'missing-input', message }, errorOptions({ deps }));
 }
 
-function invalidFlag(deps: RunCommandDeps, message: string): never {
-  return exitWithStructuredError({ code: 'invalid-flag', message }, errorOptions({ deps }));
-}
-
-function printJsonResult(deps: RunCommandDeps, value: unknown): void {
-  (deps.write ?? defaultWrite)({ text: `${JSON.stringify(value)}\n` });
-}
-
-/** Prints `usage` and reports `true` when `args` asks for help (`--help`/`-h` anywhere), so the command returns before touching the daemon. */
-function printUsageIfHelp({ args, usage }: { args: readonly string[]; usage: string }, deps: RunCommandDeps): boolean {
-  if (!args.includes('--help') && !args.includes('-h')) return false;
-  (deps.write ?? defaultWrite)({ text: `${usage}\n` });
-  return true;
-}
-
 /** `run start --context-ref <ref> [--agent-id <id>] [--idempotency-key <key>]` */
 export async function runStartCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_START_USAGE }, deps)) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_START_USAGE, deps })) return;
   const flags = parseFlags({ argv: args }, { string: new Set(['context-ref', 'agent-id', 'idempotency-key']) });
   const contextRef = flags['context-ref'];
   if (typeof contextRef !== 'string' || contextRef.length === 0) {
@@ -80,13 +65,13 @@ export async function runStartCommand({ args, resolveBaseUrl: resolveBaseUrlPort
 
   const baseUrl = await deps.resolveBaseUrl();
   const result = await postJsonToDaemon({ base: baseUrl, route: '/api/runs', body }, transportOptions({ deps }));
-  printJsonResult(deps, result);
+  printJsonResult({ deps, value: result });
 }
 
 /** `run list [--context-ref <ref>]` */
 export async function runListCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_LIST_USAGE }, deps)) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_LIST_USAGE, deps })) return;
   const flags = parseFlags({ argv: args }, { string: new Set(['context-ref']) });
   const contextRef = flags['context-ref'];
   const route = typeof contextRef === 'string' && contextRef.length > 0
@@ -95,13 +80,13 @@ export async function runListCommand({ args, resolveBaseUrl: resolveBaseUrlPort 
 
   const baseUrl = await deps.resolveBaseUrl();
   const result = await getJsonFromDaemon({ base: baseUrl, route }, transportOptions({ deps }));
-  printJsonResult(deps, result);
+  printJsonResult({ deps, value: result });
 }
 
 /** `run get <runId>` */
 export async function runGetCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_GET_USAGE }, deps)) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_GET_USAGE, deps })) return;
   const runId = positionalArgs({ argv: args })[0];
   if (typeof runId !== 'string' || runId.length === 0) {
     missingInput(deps, 'runId is required: run get <runId>');
@@ -109,13 +94,13 @@ export async function runGetCommand({ args, resolveBaseUrl: resolveBaseUrlPort }
 
   const baseUrl = await deps.resolveBaseUrl();
   const result = await getJsonFromDaemon({ base: baseUrl, route: `/api/runs/${encodeURIComponent(runId)}` }, transportOptions({ deps }));
-  printJsonResult(deps, result);
+  printJsonResult({ deps, value: result });
 }
 
 /** `run cancel <runId> [--reason <text>]` */
 export async function runCancelCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_CANCEL_USAGE }, deps)) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_CANCEL_USAGE, deps })) return;
   const flags = parseFlags({ argv: args }, { string: new Set(['reason']) });
   const runId = positionalArgs({ argv: args }, { string: new Set(['reason']) })[0];
   if (typeof runId !== 'string' || runId.length === 0) {
@@ -126,21 +111,14 @@ export async function runCancelCommand({ args, resolveBaseUrl: resolveBaseUrlPor
 
   const baseUrl = await deps.resolveBaseUrl();
   const result = await postJsonToDaemon({ base: baseUrl, route: `/api/runs/${encodeURIComponent(runId)}/cancel`, body }, transportOptions({ deps }));
-  printJsonResult(deps, result);
+  printJsonResult({ deps, value: result });
 }
 
 /** Cap on total buffered-but-not-yet-frame-terminated SSE text — a daemon that never sends a blank-line frame terminator must not grow this without bound (retains the historical 10 MiB-sized text cap; TextDecoder output is measured in UTF-16 units). */
 const MAX_SSE_BUFFER_CHARS = 10 * 1024 * 1024;
 
-/** One parsed SSE frame: the `data:` line(s) joined, plus optional `id`/`event` fields. */
-interface SseFrame {
-  readonly id?: string;
-  readonly event?: string;
-  readonly data: string;
-}
-
 /** Reads complete records; this adapter releases the lock without canceling the host's body. */
-async function* readSseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<SseFrame> {
+async function* readSseFrames({ body }: { body: ReadableStream<Uint8Array> }): AsyncGenerator<string> {
   const reader = body.getReader();
   async function* chunks(): AsyncGenerator<Uint8Array> {
     for (;;) {
@@ -154,8 +132,7 @@ async function* readSseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<
       flushFinalFrame: false, maxBufferChars: MAX_SSE_BUFFER_CHARS,
     })) {
       if (frame.dataLines.length === 0) continue;
-      yield { ...(frame.id !== undefined ? { id: frame.id } : {}),
-        ...(frame.event !== null ? { event: frame.event } : {}), data: frame.data };
+      yield frame.data;
     }
   } finally {
     reader.releaseLock();
@@ -163,9 +140,9 @@ async function* readSseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<
 }
 
 /** True when a parsed SSE frame's `data` is the canonical `RunProtocolEvent` terminal `'end'` event. */
-function isTerminalEventFrame(frame: SseFrame): boolean {
+function isTerminalEventFrame({ data }: { data: string }): boolean {
   try {
-    const parsed = JSON.parse(frame.data) as { kind?: unknown };
+    const parsed = JSON.parse(data) as { kind?: unknown };
     return parsed.kind === 'end';
   } catch {
     return false;
@@ -188,7 +165,7 @@ export async function watchRunEvents({ baseUrl, runId, args }: { baseUrl: string
 
   const resp = await fetchImpl(`${baseUrl}/api/runs/${encodeURIComponent(runId)}/events`, { headers });
   if (!resp.ok || resp.body === null) {
-    return structuredHttpFailure({ resp }, { fallbackCode: 'daemon-not-running', ...errorOptions({ deps }) });
+    return structuredHttpFailure({ resp }, errorOptions({ deps }));
   }
   try {
     await writeEventsUntilEnd({ body: resp.body, write });
@@ -208,16 +185,16 @@ function resumeHeaders(args: readonly string[]): Record<string, string> {
 
 /** Writes one control-sequence-stripped NDJSON line per SSE frame, stopping after the terminal `'end'` event or when the stream closes. */
 async function writeEventsUntilEnd({ body, write }: { body: ReadableStream<Uint8Array>; write: (requiredArgs: { text: string }) => void }): Promise<void> {
-  for await (const frame of readSseFrames(body)) {
-    write({ text: `${stripControlSequences({ text: frame.data })}\n` });
-    if (isTerminalEventFrame(frame)) return;
+  for await (const data of readSseFrames({ body })) {
+    write({ text: `${stripControlSequences({ text: data })}\n` });
+    if (isTerminalEventFrame({ data })) return;
   }
 }
 
 /** `run watch <runId> [--after-cursor <cursor>]` */
 export async function runWatchCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_WATCH_USAGE }, deps)) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_WATCH_USAGE, deps })) return;
   const runId = positionalArgs({ argv: args }, { string: new Set(['after-cursor']) })[0];
   if (typeof runId !== 'string' || runId.length === 0) {
     missingInput(deps, 'runId is required: run watch <runId>');
@@ -248,7 +225,12 @@ export function registerRunCommands({ registry, resolveBaseUrl: resolveBaseUrlPo
           (deps.write ?? defaultWrite)({ text: `${RUN_USAGE}\n` });
           return undefined;
         default:
-          return invalidFlag(deps, `unknown "run" subcommand: ${sub}`);
+          return invalidFlag({ deps, message: `unknown "run" subcommand: ${sub}` });
       }
-    } }, { usage: RUN_USAGE });
+    } });
+}
+
+/** Prints help before daemon discovery, using the shared command helper. */
+export function printUsageIfHelp({ args, usage }: { args: readonly string[]; usage: string }, deps: Pick<RunCommandDeps, 'write'> = {}): boolean {
+  return sharedPrintUsageIfHelp({ args, usage, deps });
 }

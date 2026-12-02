@@ -1,101 +1,215 @@
-/** The legacy raw-SQLite agent-session helpers, exercised against a real in-memory SQLite database. */
 import Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { SqliteDb } from '@jini-ai/core/contracts/storage';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  LEGACY_AGENT_SESSIONS_DDL,
-  clearAgentSession,
-  getAgentSession,
-  getAgentSessionRecord,
-  latestCompletedAssistantMessageId,
-  updateAgentSessionStableHash,
-  upsertAgentSession,
+  clearAgentSession, getAgentSession, getAgentSessionRecord,
+  latestCompletedAssistantMessageId, LEGACY_AGENT_SESSIONS_DDL,
+  updateAgentSessionStableHash, upsertAgentSession,
 } from '../sqlite.js';
 
-const MESSAGES_DDL = `CREATE TABLE messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
-  run_status TEXT, position INTEGER NOT NULL)`;
+const databases: Database.Database[] = [];
 
-let raw: Database.Database;
-let db: SqliteDb;
-beforeEach(() => {
-  raw = new Database(':memory:');
-  // The legacy table references the host's conversations table; a minimal one satisfies the FK.
-  raw.exec("CREATE TABLE conversations (id TEXT PRIMARY KEY); INSERT INTO conversations (id) VALUES ('c1'), ('c2');");
-  raw.exec(LEGACY_AGENT_SESSIONS_DDL);
-  raw.exec(MESSAGES_DDL);
-  db = raw as unknown as SqliteDb;
+function legacyFixture(_input: Record<string, never>) {
+  const db = new Database(':memory:');
+  databases.push(db);
+  db.pragma('foreign_keys=ON');
+  db.exec(`CREATE TABLE conversations (id TEXT PRIMARY KEY);
+    INSERT INTO conversations VALUES ('chat-1'), ('chat-2');
+    CREATE TABLE messages (
+      id TEXT PRIMARY KEY, conversation_id TEXT, role TEXT,
+      run_status TEXT, position INTEGER NOT NULL
+    );`);
+  db.exec(LEGACY_AGENT_SESSIONS_DDL);
+  return db;
+}
+
+afterEach(() => {
+  for (const db of databases.splice(0)) db.close();
+  vi.restoreAllMocks();
 });
-afterEach(() => { raw.close(); });
 
-const key = { conversationId: 'c1', agentId: 'a1' };
-const updatedAt = () => (raw.prepare('SELECT updated_at FROM agent_sessions WHERE conversation_id = ? AND agent_id = ?').get('c1', 'a1') as { updated_at: number }).updated_at;
-
-describe('legacy agent-session helpers', () => {
-  it('reads nothing for an unknown (conversation, agent) pair', () => {
-    expect(getAgentSession({ db, ...key })).toBeNull();
-    expect(getAgentSessionRecord({ db, ...key })).toBeNull();
+describe('rich legacy agent sessions', () => {
+  it('bootstraps idempotently and enforces required columns, pair uniqueness and conversation ownership', () => {
+    const db = legacyFixture({});
+    db.exec(LEGACY_AGENT_SESSIONS_DDL);
+    const insert = db.prepare(`INSERT INTO agent_sessions
+      (conversation_id, agent_id, session_id, updated_at) VALUES (?, ?, ?, ?)`);
+    insert.run('chat-1', 'agent-1', 'session-1', 101);
+    expect(() => insert.run('chat-1', 'agent-1', 'duplicate', 102))
+      .toThrow('UNIQUE constraint failed: agent_sessions.conversation_id, agent_sessions.agent_id');
+    expect(() => insert.run('chat-1', 'agent-2', null, 103))
+      .toThrow('NOT NULL constraint failed: agent_sessions.session_id');
+    expect(() => insert.run('chat-1', 'agent-2', 'missing-time', null))
+      .toThrow('NOT NULL constraint failed: agent_sessions.updated_at');
+    expect(() => insert.run(null, 'agent-2', 'missing-conversation', 103))
+      .toThrow('NOT NULL constraint failed: agent_sessions.conversation_id');
+    expect(() => insert.run('chat-1', null, 'missing-agent', 103))
+      .toThrow('NOT NULL constraint failed: agent_sessions.agent_id');
+    expect(() => insert.run('unknown', 'agent-2', 'orphan', 104))
+      .toThrow('FOREIGN KEY constraint failed');
+    insert.run('chat-1', 'agent-2', 'same-conversation', 105);
+    insert.run('chat-2', 'agent-1', 'same-agent', 106);
+    db.prepare('DELETE FROM conversations WHERE id = ?').run('chat-1');
+    expect(db.prepare('SELECT * FROM agent_sessions').all()).toEqual([{
+      conversation_id: 'chat-2', agent_id: 'agent-1', session_id: 'same-agent',
+      stable_prompt_hash: null, model: null, cwd: null, last_message_id: null, updated_at: 106,
+    }]);
   });
 
-  it('upserts every identity field, stamping updated_at from the injected clock, and replaces on conflict', () => {
-    upsertAgentSession({ db, input: { ...key, sessionId: 's1', stablePromptHash: 'h1', model: 'm1', cwd: '/w', lastMessageId: 'msg-1' } }, { nowMs: () => 1_000 });
-    expect(getAgentSession({ db, ...key })).toBe('s1');
-    expect(getAgentSessionRecord({ db, ...key })).toEqual({ sessionId: 's1', stablePromptHash: 'h1', model: 'm1', cwd: '/w', lastMessageId: 'msg-1' });
-    expect(updatedAt()).toBe(1_000);
-
-    upsertAgentSession({ db, input: { ...key, sessionId: 's2' } }, { nowMs: () => 2_000 });
-    expect(getAgentSessionRecord({ db, ...key })).toEqual({ sessionId: 's2', stablePromptHash: null, model: null, cwd: null, lastMessageId: null });
-    expect(updatedAt()).toBe(2_000);
+  it('returns null for missing pairs and rejects a non-text session identity', () => {
+    const db = legacyFixture({});
+    const scope = { db, conversationId: 'chat-1', agentId: 'agent-1' };
+    expect(getAgentSession(scope)).toBeNull();
+    expect(getAgentSessionRecord(scope)).toBeNull();
+    // SQLite's TEXT affinity still permits blobs in a non-STRICT legacy table.
+    db.prepare(`INSERT INTO agent_sessions
+      (conversation_id, agent_id, session_id, updated_at) VALUES (?, ?, ?, ?)`)
+      .run('chat-1', 'agent-1', Buffer.from('not-text'), 101);
+    expect(getAgentSession(scope)).toBeNull();
+    expect(getAgentSessionRecord(scope)).toBeNull();
   });
 
-  it('defaults updated_at to wall time when no clock is injected', () => {
-    const before = Date.now();
-    upsertAgentSession({ db, input: { ...key, sessionId: 's1' } });
-    expect(updatedAt()).toBeGreaterThanOrEqual(before);
-    updateAgentSessionStableHash({ db, ...key, stablePromptHash: 'h' });
-    expect(updatedAt()).toBeGreaterThanOrEqual(before);
+  it('upserts the complete resume identity and timestamp without changing neighboring pairs', () => {
+    const db = legacyFixture({});
+    const input = { conversationId: 'chat-1', agentId: 'agent-1', sessionId: 'before',
+      stablePromptHash: 'hash-before', model: 'model-before', cwd: '/before', lastMessageId: 'turn-before' };
+    upsertAgentSession({ db, input }, { nowMs: () => 101 });
+    upsertAgentSession({ db, input: { ...input, agentId: 'agent-2', sessionId: 'other-agent' } }, { nowMs: () => 102 });
+    upsertAgentSession({ db, input: { ...input, conversationId: 'chat-2', sessionId: 'other-chat' } }, { nowMs: () => 103 });
+    const nowMs = vi.fn(() => 909);
+    upsertAgentSession({ db, input: { ...input, sessionId: 'after', stablePromptHash: 'hash-after',
+      model: 'model-after', cwd: '/after', lastMessageId: 'turn-after' } }, { nowMs });
+    const scope = { db, conversationId: 'chat-1', agentId: 'agent-1' };
+    expect(getAgentSession(scope)).toBe('after');
+    expect(getAgentSessionRecord(scope)).toEqual({ sessionId: 'after', stablePromptHash: 'hash-after',
+      model: 'model-after', cwd: '/after', lastMessageId: 'turn-after' });
+    expect(db.prepare('SELECT updated_at FROM agent_sessions WHERE conversation_id = ? AND agent_id = ?')
+      .get('chat-1', 'agent-1')).toEqual({ updated_at: 909 });
+    expect(nowMs).toHaveBeenCalledTimes(1);
+    expect(getAgentSession({ ...scope, agentId: 'agent-2' })).toBe('other-agent');
+    expect(getAgentSession({ ...scope, conversationId: 'chat-2' })).toBe('other-chat');
   });
 
-  it('updates only the stable prompt hash (and updated_at) of an existing session', () => {
-    upsertAgentSession({ db, input: { ...key, sessionId: 's1', model: 'm1', cwd: '/w' } }, { nowMs: () => 1 });
-    updateAgentSessionStableHash({ db, ...key, stablePromptHash: 'h2' }, { nowMs: () => 5 });
-    expect(getAgentSessionRecord({ db, ...key })).toEqual({ sessionId: 's1', stablePromptHash: 'h2', model: 'm1', cwd: '/w', lastMessageId: null });
-    expect(updatedAt()).toBe(5);
+  it.each([
+    { label: 'omitted', fields: {}, expected: null },
+    { label: 'explicit null', fields: { stablePromptHash: null, model: null, cwd: null, lastMessageId: null }, expected: null },
+    { label: 'empty strings', fields: { stablePromptHash: '', model: '', cwd: '', lastMessageId: '' }, expected: '' },
+  ])('replaces old nullable metadata with $label', ({ fields, expected }) => {
+    const db = legacyFixture({});
+    const scope = { conversationId: 'chat-1', agentId: 'agent-1' };
+    upsertAgentSession({ db, input: { ...scope, sessionId: 'old', stablePromptHash: 'hash',
+      model: 'model', cwd: '/work', lastMessageId: 'turn' } }, { nowMs: () => 101 });
+    upsertAgentSession({ db, input: { ...scope, sessionId: 'new', ...fields } }, { nowMs: () => 202 });
+    expect(getAgentSessionRecord({ db, ...scope })).toEqual({ sessionId: 'new', stablePromptHash: expected,
+      model: expected, cwd: expected, lastMessageId: expected });
+    expect(db.prepare('SELECT stable_prompt_hash, model, cwd, last_message_id, updated_at FROM agent_sessions').get())
+      .toEqual({ stable_prompt_hash: expected, model: expected, cwd: expected, last_message_id: expected, updated_at: 202 });
   });
 
-  it('clears one pair without touching another agent in the same conversation', () => {
-    upsertAgentSession({ db, input: { ...key, sessionId: 's1' } });
-    upsertAgentSession({ db, input: { conversationId: 'c1', agentId: 'a2', sessionId: 's2' } });
-    clearAgentSession({ db, ...key });
-    expect(getAgentSession({ db, ...key })).toBeNull();
-    expect(getAgentSession({ db, conversationId: 'c1', agentId: 'a2' })).toBe('s2');
+  it.each(['stable_prompt_hash', 'model', 'cwd', 'last_message_id'] as const)
+    ('normalizes only malformed %s metadata while preserving valid identity fields', column => {
+      const db = legacyFixture({});
+      upsertAgentSession({ db, input: { conversationId: 'chat-1', agentId: 'agent-1', sessionId: 'session',
+        stablePromptHash: 'hash', model: 'model', cwd: '/work', lastMessageId: 'turn' } }, { nowMs: () => 101 });
+      // The column is from the closed test table above; the value remains bound.
+      db.prepare(`UPDATE agent_sessions SET ${column} = ?`).run(Buffer.from('malformed'));
+      const key = { stable_prompt_hash: 'stablePromptHash', model: 'model', cwd: 'cwd', last_message_id: 'lastMessageId' }[column];
+      expect(getAgentSessionRecord({ db, conversationId: 'chat-1', agentId: 'agent-1' }))
+        .toEqual({ sessionId: 'session', stablePromptHash: 'hash', model: 'model', cwd: '/work', lastMessageId: 'turn', [key]: null });
+    });
+
+  it('updates only the selected stable hash and timestamp, preserving all other resume fields', () => {
+    const db = legacyFixture({});
+    const input = { conversationId: 'chat-1', agentId: 'agent-1', sessionId: 'session',
+      stablePromptHash: 'old-hash', model: 'model', cwd: '/work', lastMessageId: 'turn' };
+    for (const fields of [{}, { agentId: 'agent-2' }, { conversationId: 'chat-2' }]) {
+      upsertAgentSession({ db, input: { ...input, ...fields } }, { nowMs: () => 101 });
+    }
+    const nowMs = vi.fn(() => 303);
+    updateAgentSessionStableHash({ db, conversationId: 'chat-1', agentId: 'agent-1', stablePromptHash: 'new-hash' }, { nowMs });
+    expect(getAgentSessionRecord({ db, conversationId: 'chat-1', agentId: 'agent-1' }))
+      .toEqual({ sessionId: 'session', stablePromptHash: 'new-hash', model: 'model', cwd: '/work', lastMessageId: 'turn' });
+    expect(db.prepare('SELECT conversation_id, agent_id, stable_prompt_hash, updated_at FROM agent_sessions ORDER BY conversation_id, agent_id').all())
+      .toEqual([
+        { conversation_id: 'chat-1', agent_id: 'agent-1', stable_prompt_hash: 'new-hash', updated_at: 303 },
+        { conversation_id: 'chat-1', agent_id: 'agent-2', stable_prompt_hash: 'old-hash', updated_at: 101 },
+        { conversation_id: 'chat-2', agent_id: 'agent-1', stable_prompt_hash: 'old-hash', updated_at: 101 },
+      ]);
+    expect(nowMs).toHaveBeenCalledTimes(1);
   });
 
-  it('finds the latest succeeded assistant turn, excluding the in-flight message and admitting only the named resumable failure', () => {
-    const insert = raw.prepare('INSERT INTO messages (id, conversation_id, role, run_status, position) VALUES (?, ?, ?, ?, ?)');
-    expect(latestCompletedAssistantMessageId({ db, conversationId: 'c1', excludeMessageId: 'none' })).toBeNull();
-    insert.run('m1', 'c1', 'assistant', 'succeeded', 1);
-    insert.run('u1', 'c1', 'user', 'succeeded', 2);
-    insert.run('m2', 'c1', 'assistant', 'failed', 3);
-    insert.run('m3', 'c1', 'assistant', null, 4);
-    insert.run('o1', 'c2', 'assistant', 'succeeded', 5);
-
-    expect(latestCompletedAssistantMessageId({ db, conversationId: 'c1', excludeMessageId: 'm3' })).toBe('m1');
-    expect(latestCompletedAssistantMessageId({ db, conversationId: 'c1', excludeMessageId: 'm3' }, { resumableMessageId: 'm2' })).toBe('m2');
-    expect(latestCompletedAssistantMessageId({ db, conversationId: 'c1', excludeMessageId: 'm1' })).toBeNull();
+  it('uses the default clock for legacy writes when no clock override is supplied', () => {
+    const db = legacyFixture({});
+    const now = vi.spyOn(Date, 'now').mockReturnValue(123456);
+    const scope = { conversationId: 'chat-1', agentId: 'agent-1' };
+    upsertAgentSession({ db, input: { ...scope, sessionId: 'session' } });
+    expect(db.prepare('SELECT updated_at FROM agent_sessions').get()).toEqual({ updated_at: 123456 });
+    now.mockReturnValue(234567);
+    updateAgentSessionStableHash({ db, ...scope, stablePromptHash: 'current' });
+    expect(db.prepare('SELECT stable_prompt_hash, updated_at FROM agent_sessions').get())
+      .toEqual({ stable_prompt_hash: 'current', updated_at: 234567 });
   });
 
-  it('treats a row whose columns are not strings as absent rather than trusting the type', () => {
-    raw.exec('DROP TABLE agent_sessions');
-    raw.exec(`CREATE TABLE agent_sessions (conversation_id TEXT, agent_id TEXT, session_id, stable_prompt_hash, model, cwd,
-      last_message_id, updated_at INTEGER, PRIMARY KEY (conversation_id, agent_id))`);
-    raw.prepare('INSERT INTO agent_sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('c1', 'a1', 42, 1, 2, 3, 4, 0);
-    expect(getAgentSession({ db, ...key })).toBeNull();
-    expect(getAgentSessionRecord({ db, ...key })).toBeNull();
-    raw.prepare('UPDATE agent_sessions SET session_id = ?').run('s1');
-    expect(getAgentSessionRecord({ db, ...key })).toEqual({ sessionId: 's1', stablePromptHash: null, model: null, cwd: null, lastMessageId: null });
-    raw.exec('DROP TABLE messages');
-    raw.exec('CREATE TABLE messages (id, conversation_id TEXT, role TEXT, run_status TEXT, position INTEGER)');
-    raw.prepare('INSERT INTO messages VALUES (?, ?, ?, ?, ?)').run(7, 'c1', 'assistant', 'succeeded', 1);
-    expect(latestCompletedAssistantMessageId({ db, conversationId: 'c1', excludeMessageId: 'x' })).toBeNull();
+  it('clears only the requested populated pair and remains idempotent', () => {
+    const db = legacyFixture({});
+    const scope = { db, conversationId: 'chat-1', agentId: 'agent-1' };
+    for (const input of [
+      { conversationId: 'chat-1', agentId: 'agent-1', sessionId: 'remove' },
+      { conversationId: 'chat-1', agentId: 'agent-2', sessionId: 'keep-agent' },
+      { conversationId: 'chat-2', agentId: 'agent-1', sessionId: 'keep-chat' },
+    ]) upsertAgentSession({ db, input }, { nowMs: () => 101 });
+    expect(getAgentSession(scope)).toBe('remove');
+    clearAgentSession(scope);
+    clearAgentSession(scope);
+    expect(getAgentSession(scope)).toBeNull();
+    expect(getAgentSessionRecord(scope)).toBeNull();
+    expect(db.prepare('SELECT conversation_id, agent_id, session_id FROM agent_sessions ORDER BY conversation_id, agent_id').all())
+      .toEqual([
+        { conversation_id: 'chat-1', agent_id: 'agent-2', session_id: 'keep-agent' },
+        { conversation_id: 'chat-2', agent_id: 'agent-1', session_id: 'keep-chat' },
+      ]);
+  });
+});
+
+describe('completed assistant cursor', () => {
+  it('chooses the greatest position in scope, ignoring other roles, unfinished turns and the excluded placeholder', () => {
+    const db = legacyFixture({});
+    const insert = db.prepare('INSERT INTO messages VALUES (?, ?, ?, ?, ?)');
+    for (const row of [
+      ['older', 'chat-1', 'assistant', 'succeeded', 10],
+      ['latest', 'chat-1', 'assistant', 'succeeded', 20],
+      ['failed', 'chat-1', 'assistant', 'failed', 30],
+      ['cancelled', 'chat-1', 'assistant', 'cancelled', 40],
+      ['in-flight', 'chat-1', 'assistant', null, 50],
+      ['user', 'chat-1', 'user', 'succeeded', 60],
+      ['foreign', 'chat-2', 'assistant', 'succeeded', 70],
+      ['excluded', 'chat-1', 'assistant', 'succeeded', 80],
+    ]) insert.run(...row);
+    expect(latestCompletedAssistantMessageId({ db, conversationId: 'chat-1', excludeMessageId: 'excluded' })).toBe('latest');
+  });
+
+  it('admits only the named resumable failed turn and still detects a later succeeded turn', () => {
+    const db = legacyFixture({});
+    db.exec(`INSERT INTO messages VALUES
+      ('succeeded', 'chat-1', 'assistant', 'succeeded', 10),
+      ('resumable', 'chat-1', 'assistant', 'failed', 20),
+      ('different-failure', 'chat-1', 'assistant', 'failed', 30),
+      ('cancelled', 'chat-1', 'assistant', 'cancelled', 40);`);
+    const scope = { db, conversationId: 'chat-1', excludeMessageId: 'in-flight' };
+    expect(latestCompletedAssistantMessageId(scope, { resumableMessageId: null })).toBe('succeeded');
+    expect(latestCompletedAssistantMessageId(scope, { resumableMessageId: 'resumable' })).toBe('resumable');
+    expect(latestCompletedAssistantMessageId({ ...scope, excludeMessageId: 'resumable' }, { resumableMessageId: 'resumable' })).toBe('succeeded');
+    db.exec("INSERT INTO messages VALUES ('advanced', 'chat-1', 'assistant', 'succeeded', 25)");
+    expect(latestCompletedAssistantMessageId(scope, { resumableMessageId: 'resumable' })).toBe('advanced');
+  });
+
+  it('returns null when there is no eligible turn or the selected legacy id is not text', () => {
+    const db = legacyFixture({});
+    const scope = { db, conversationId: 'chat-1', excludeMessageId: 'placeholder' };
+    expect(latestCompletedAssistantMessageId(scope)).toBeNull();
+    db.exec("INSERT INTO messages VALUES ('failed', 'chat-1', 'assistant', 'failed', 20)");
+    expect(latestCompletedAssistantMessageId(scope)).toBeNull();
+    db.prepare('INSERT INTO messages VALUES (?, ?, ?, ?, ?)')
+      .run(Buffer.from('not-text'), 'chat-1', 'assistant', 'succeeded', 30);
+    expect(latestCompletedAssistantMessageId(scope)).toBeNull();
   });
 });

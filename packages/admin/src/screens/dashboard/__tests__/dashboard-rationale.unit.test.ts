@@ -8,7 +8,7 @@ const source = readFileSync(fileURLToPath(new URL("../hooks/use-dashboard.hooks.
 
 it("keeps advisory site-key rationale beside the read and its unknown state", () => {
   expect(source).toContain('// Site-key plan §A.6 — same advisory shape as the password status read:\n  // a failed fetch means no banner, not an error card.\n  const siteKeyQueryFetch =');
-  expect(source).toContain('// undefined until the site-key status fetch settles (or forever if it fails).\n  // shouldShowSiteKeyBanner treats undefined as "don\'t show".\n  const siteKeyState =');
+  expect(source).toContain('// undefined until the site-key status fetch settles (or forever if it fails).\n  // siteKeyBanner treats undefined as "don\'t show".\n  const siteKeyState =');
 });
 
 it("removes detached descriptions of replaced read lifecycles", () => {

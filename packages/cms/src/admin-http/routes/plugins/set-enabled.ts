@@ -56,9 +56,13 @@ export interface PluginSetEnabledRouteDeps extends Pick<ExecuteCommandDeps, "clo
 /** One ladder rung; `code`/`details` read the error when the wire body carries its fields. */
 interface SetEnabledRung { is: PluginErrorClass; status: number; code: string | ((err: never) => string); details?: (err: never) => object }
 
-/** The ladder, top to bottom, exactly as the hand-written route ordered it. @complexity O(1). */
-function setEnabledRungs({ errors }: { errors: PluginSetEnabledErrors }, _optional: Record<string, never> = {}): readonly SetEnabledRung[] {
-  return [
+/**
+ * Refuses with the first matching rung as the flat `{ error, code[, details] }` body; anything
+ * unmapped is rethrown for the host's redacted 500. The table retains the original ladder order.
+ * @complexity O(n) in the rung count (eight).
+ */
+function rejectSetEnabledError({ err, errors }: { err: unknown; errors: PluginSetEnabledErrors }, _optional: Record<string, never> = {}): never {
+  const rungs: readonly SetEnabledRung[] = [
     { is: errors.toolAccessLowering, status: 503, code: (err: { code: string }) => err.code },
     { is: errors.install, status: 409, code: (err: { code: string }) => err.code },
     { is: ForbiddenError, status: 403, code: "FORBIDDEN", details: (err: ForbiddenError) => ({ permission: err.permission, reason: err.reason }) },
@@ -70,15 +74,7 @@ function setEnabledRungs({ errors }: { errors: PluginSetEnabledErrors }, _option
     { is: errors.conflict, status: 409, code: "PLUGIN_CONFLICT", details: (err: { pluginId: string; conflicts: readonly unknown[] }) => ({ pluginId: err.pluginId, conflicts: err.conflicts }) },
     { is: errors.load, status: 500, code: "PLUGIN_LOAD_FAILED", details: (err: { pluginId: string; reason: string }) => ({ pluginId: err.pluginId, reason: err.reason }) },
   ];
-}
-
-/**
- * Refuses with the first matching rung as the flat `{ error, code[, details] }` body; anything
- * unmapped is rethrown for the host's redacted 500.
- * @complexity O(n) in the rung count (eight).
- */
-function rejectSetEnabledError({ err, errors }: { err: unknown; errors: PluginSetEnabledErrors }, _optional: Record<string, never> = {}): never {
-  const rung = setEnabledRungs({ errors }).find((candidate) => err instanceof candidate.is);
+  const rung = rungs.find((candidate) => err instanceof candidate.is);
   if (!rung) throw err;
   const code = typeof rung.code === "string" ? rung.code : rung.code(err as never);
   const body = { error: (err as Error).message, code, ...(rung.details ? { details: rung.details(err as never) } : {}) };

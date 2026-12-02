@@ -1,15 +1,4 @@
-/**
- * @file Server-side identity seams: a member-login provider and the authentication service's
- * dependency bag.
- *
- * Additive verbatim copy of `LoginProvider`/`LoginProviderPreset` (`server/login-types.ts`),
- * `AuthServiceDeps` (`server/auth-service.ts`) and its small structural closure
- * (`core/runtime-ports.ts`'s `SessionTokenPort`/`UsernameChangePort`, `server/mfa/ports.ts`'s
- * `MfaStore` and scope rows) from `@jini-ai/user-management/server`; user-management keeps its
- * identical declarations and exports until the paired cutover. `IdentityRepos` and
- * `PasswordHasherPort` are referenced from the sibling `user-management` contract rather than
- * copied a second time.
- */
+/** Server-side login-provider contracts and authentication service dependencies. */
 import type { OAuthClientAuthMethod, OidcSigningAlgorithm } from "../oauth.js";
 import type { Clock, IdGenerator } from "../../primitives/index.js";
 import type { IdentityRepos, PasswordHasherPort } from "./user-management.js";

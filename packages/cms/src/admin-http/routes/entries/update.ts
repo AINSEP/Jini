@@ -1,22 +1,16 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { entriesDeps, entryWriteErrorStatus, updateEntry, type EntriesToolDeps } from "../../../entries/index.js";
-import { authorizeCollections, collectionsBody, collectionsPrincipal, rejectValidation, rejectWriteFailure, type CollectionsOutwardErrorDeps, type CollectionsRouteBody, type CollectionsRoutePrincipal, type OkValue, type OutboxDrainDeps } from "../content-types/collections-route.js";
-
-/** The deps this route reads. */
-export interface EntryUpdateRouteDeps extends EntriesToolDeps, OutboxDrainDeps, CollectionsOutwardErrorDeps {}
-
-/** The entry id plus the untyped PUT body. */
-export interface EntryUpdateInput extends CollectionsRouteBody { id: string }
+import { entriesDeps, entryWriteErrorStatus, updateEntry } from "../../../entries/index.js";
+import { authorizeCollections, collectionsBody, collectionsPrincipal, rejectValidation, rejectWriteFailure, type EntryWriteInput, type CollectionsRoutePrincipal, type OkValue, type EntryWriteRouteDeps } from "../content-types/collections-route.js";
 
 /** What a successful update answers. */
-export type EntryUpdateOutput = OkValue<Awaited<ReturnType<typeof updateEntry>>>;
+type EntryUpdateOutput = OkValue<Awaited<ReturnType<typeof updateEntry>>>;
 
 /**
  * @file design-spec.md §1.5/§1.9 — `PUT /api/admin/v1/entries/:id` (updates an entry's
  * title/fieldsJson, REQ-28). Gated by `admin.collections.manage`.
  */
-export const entryUpdateRoute = defineJsonRoute<EntryUpdateInput, EntryUpdateOutput, EntryUpdateRouteDeps, CollectionsRoutePrincipal>({
+export const entryUpdateRoute = defineJsonRoute<EntryWriteInput, EntryUpdateOutput, EntryWriteRouteDeps, CollectionsRoutePrincipal>({
   method: "put",
   path: "/api/admin/v1/entries/:id",
   parse: (raw) => ok({ value: { id: String(raw.params.id), body: collectionsBody({ raw }) } }),

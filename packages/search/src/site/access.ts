@@ -7,14 +7,16 @@
  * Fails closed: a key of another site or workspace, of an unknown collection, of a missing,
  * draft, trashed or still-scheduled row, or with an unreadable gate is never visible.
  */
+import { toIsoDateTime } from '@jini-ai/core/primitives';
 import type { Kysely } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import { encodeSearchKey, type SearchDocumentKey } from "../contract.js";
+import { encodeSearchKey } from "../contract.js";
+import type { SearchDocumentKey } from '@jini-ai/core/contracts/site/search';
 import type { SearchAccessPort } from "../ports.js";
 /** The member-context fields search reads; the host's member context satisfies it structurally. */
 type SearchMemberContext = { readonly isAuthenticated: boolean; readonly activeTierIds: readonly string[]; readonly isPaid: boolean };
 import {
-  CMS_SEARCH_COLLECTIONS, MEMBER_AUDIENCE, cmsSearchVisibility, isRowLive, toNowIso,
+  CMS_SEARCH_COLLECTIONS, MEMBER_AUDIENCE, cmsSearchVisibility, isRowLive,
   type CmsSearchKernel, type CmsSearchResolveMemberAccess, type CmsSearchRules,
 } from "./cms-document-source.js";
 
@@ -66,7 +68,7 @@ export function createCmsSearchAccessPort<DB>(
   const collections = optional.collections ?? CMS_SEARCH_COLLECTIONS;
   return {
     async visibleKeys({ siteId, keys, audiences }) {
-      const nowIso = toNowIso({ nowMs: now() });
+      const nowIso = toIsoDateTime({ epochMs: now() });
       const visible = new Set<string>();
       for (const [collection, group] of groupKeys({ siteId, keys, collections })) {
         const rows = await kernel.run(db => db.selectFrom("posts")

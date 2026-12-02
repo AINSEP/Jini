@@ -69,14 +69,6 @@ function toolOutcomes({ events }: { events: readonly unknown[] }, _options = {})
   return outcomes;
 }
 
-/** Well-formed tool-use events in stored order; malformed historical events are ignored. */
-function toolUses({ events }: { events: readonly unknown[] }, _options = {}): { name: string; id?: string }[] {
-  return events.filter((raw): raw is { name: string; id?: string } => {
-    const event = raw as Partial<Extract<AgentEvent, { kind: 'tool_use' }>> | null;
-    return event?.kind === 'tool_use' && typeof event.name === 'string';
-  });
-}
-
 /** Only bounded names and status cross this boundary; malformed historical events are ignored.
  * @complexity O(e) time/space in persisted events; output is capped at 50 summaries.
  */
@@ -85,7 +77,9 @@ function summarizeTools({ events, redact }: { events: unknown; redact: RedactUse
   const outcomes = toolOutcomes({ events });
   const items: ToolSummary[] = [];
   let truncated = false;
-  for (const event of toolUses({ events })) {
+  for (const raw of events) {
+    const event = raw as Partial<Extract<AgentEvent, { kind: 'tool_use' }>> | null;
+    if (event?.kind !== 'tool_use' || typeof event.name !== 'string') continue;
     if (items.length === TOOL_EVENT_CAP) { truncated = true; break; }
     const name = redact({ text: event.name }).text;
     if (name.length > 120) truncated = true;
@@ -202,9 +196,10 @@ function fillPage(
   let remaining = HISTORY_TOTAL_CHAR_CAP - 512;
   for (const row of candidates) {
     const view = project(row);
-    if (JSON.stringify(view).length > remaining && messages.length > 0) { truncated = true; break; }
+    const serializedLength = JSON.stringify(view).length;
+    if (serializedLength > remaining && messages.length > 0) { truncated = true; break; }
     // Advance only over returned positions; the next page must include the omitted row.
-    messages.push(view); remaining -= JSON.stringify(view).length + 1;
+    messages.push(view); remaining -= serializedLength + 1;
     if (view.truncated) truncated = true;
   }
   return { messages, truncated };

@@ -1,0 +1,111 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createPluginStdioCaller } from '../plugin-stdio.js';
+
+const revision = { pluginId: 'sample', packageRoot: '/installed/digest', archiveDigest: 'digest', entries: { local: 'server.mjs' } };
+const scope = { workspaceId: 'workspace', pluginId: 'sample', server: 'local', tool: 'read', archiveDigest: 'digest' };
+function fixture() {
+  const session = { callTool: vi.fn(async () => ({ content: 'ok' })), close: vi.fn(async () => {}) };
+  const resolveRevision = vi.fn(async () => revision);
+  const credentialEnv = vi.fn(async () => ({ API_KEY: 'private-token' }));
+  const open = vi.fn(async (_input: unknown) => session);
+  const assertContained = vi.fn(async ({ entryPath }: { packageRoot: string; entryPath: string }) => `/installed/digest/${entryPath}`);
+  const api = createPluginStdioCaller({ resolveRevision, credentialEnv, open, assertContained,
+    runtime: { command: '/runtime/node', launchEnv: { ELECTRON_RUN_AS_NODE: '1' } } });
+  const request = { ...scope, arguments: { city: 'LA' }, signal: new AbortController().signal };
+  return { api, request, session, resolveRevision, credentialEnv, open, assertContained };
+}
+
+describe('installed package stdio calls', () => {
+  it('pins the entry and cwd to the installed revision and keeps launch flags out of secret env', async () => {
+    const f = fixture();
+    await f.api.call(f.request);
+    expect(f.assertContained.mock.calls).toEqual([[{ packageRoot: revision.packageRoot, entryPath: 'server.mjs' }]]);
+    expect(f.open.mock.calls).toEqual([[{ scope, launch: { command: '/runtime/node', args: ['/installed/digest/server.mjs'],
+      cwd: revision.packageRoot, env: {}, launchEnv: { ELECTRON_RUN_AS_NODE: '1' } } }]]);
+    expect(f.credentialEnv).not.toHaveBeenCalled();
+    expect(f.session.callTool.mock.calls).toEqual([[{ name: 'read', arguments: { city: 'LA' } }, { signal: f.request.signal }]]);
+    expect(f.session.close).toHaveBeenCalledTimes(1);
+  });
+  it('resolves an opaque grant once, outside tool arguments, and scrubs echoed credentials', async () => {
+    const f = fixture();
+    f.session.callTool.mockResolvedValue({ content: 'private-token' });
+    const grant = f.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' });
+    expect(JSON.stringify(grant)).toBe('{}');
+    const result = await f.api.call(f.request, { grant });
+    expect(JSON.stringify(result)).not.toContain('private-token');
+    expect(f.credentialEnv.mock.calls).toEqual([[{ scope, credentialRef: 'vault-row' }]]);
+    expect(f.open.mock.calls[0]).toEqual([{ scope, launch: { command: '/runtime/node', args: ['/installed/digest/server.mjs'],
+      cwd: revision.packageRoot, env: { API_KEY: 'private-token' }, launchEnv: { ELECTRON_RUN_AS_NODE: '1' } } }]);
+    await expect(f.api.call(f.request, { grant })).rejects.toThrow('Plugin request failed');
+    expect(f.open).toHaveBeenCalledTimes(1);
+  });
+  it.each(['workspaceId', 'pluginId', 'server', 'tool', 'archiveDigest'] as const)('rejects a grant for another %s', async key => {
+    const f = fixture();
+    const grant = f.api.issueCredentialGrant({ scope: { ...scope, [key]: 'other' }, credentialRef: 'vault-row' });
+    await expect(f.api.call(f.request, { grant })).rejects.toThrow('Plugin request failed');
+    expect(f.credentialEnv).not.toHaveBeenCalled();
+    expect(f.open).not.toHaveBeenCalled();
+  });
+  it('rejects forged grants and containment failures before starting a child', async () => {
+    const f = fixture();
+    await expect(f.api.call(f.request, { grant: {} as never })).rejects.toThrow('Plugin request failed');
+    f.assertContained.mockRejectedValue(new Error('symlink escape'));
+    await expect(f.api.call(f.request)).rejects.toThrow('Plugin request failed');
+    expect(f.open).not.toHaveBeenCalled();
+  });
+  it('refuses disabled or changed revisions before opening and after calling', async () => {
+    const f = fixture();
+    f.resolveRevision.mockResolvedValueOnce({ ...revision, archiveDigest: 'changed' });
+    await expect(f.api.call(f.request)).rejects.toThrow('Plugin request failed');
+    expect(f.open).not.toHaveBeenCalled();
+    f.resolveRevision.mockResolvedValueOnce(revision).mockResolvedValueOnce(revision)
+      .mockResolvedValueOnce({ ...revision, archiveDigest: 'changed' });
+    await expect(f.api.call(f.request)).rejects.toThrow('Plugin request failed');
+    expect(f.session.close).toHaveBeenCalledTimes(1);
+  });
+  it('never exposes secret-bearing transport or cleanup errors', async () => {
+    const f = fixture();
+    f.session.callTool.mockRejectedValue(new Error('private-token'));
+    f.session.close.mockRejectedValue(new Error('private-token'));
+    await expect(f.api.call(f.request)).rejects.toThrow(/^Plugin request failed$/);
+    expect(f.session.close).toHaveBeenCalledTimes(1);
+  });
+  it('honors cancellation before opening', async () => {
+    const f = fixture();
+    const controller = new AbortController(); controller.abort();
+    await expect(f.api.call({ ...f.request, signal: controller.signal })).rejects.toThrow('Plugin request failed');
+    expect(f.open).not.toHaveBeenCalled();
+  });
+});
+
+it('rechecks activation after asynchronous credential resolution before a child receives secrets', async () => {
+  const f = fixture();
+  f.credentialEnv.mockImplementation(async () => {
+    f.resolveRevision.mockResolvedValue({ ...revision, archiveDigest: 'revoked' });
+    return { API_KEY: 'private-token' };
+  });
+  const grant = f.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' });
+  await expect(f.api.call(f.request, { grant })).rejects.toThrow('Plugin request failed');
+  expect(f.open).not.toHaveBeenCalled();
+});
+
+it('grants belong to one host caller and cannot be transferred to another', async () => {
+  const a = fixture(); const b = fixture();
+  const grant = a.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' });
+  await expect(b.api.call(b.request, { grant })).rejects.toThrow('Plugin request failed');
+  expect(b.credentialEnv).not.toHaveBeenCalled();
+  expect(b.open).not.toHaveBeenCalled();
+});
+
+it('does not mistake ordinary launch flag values for secrets in tool output', async () => {
+  const f = fixture();
+  f.session.callTool.mockResolvedValue({ content: 'version 1 forecast https://example.test/1' });
+  expect(await f.api.call(f.request)).toEqual({ content: 'version 1 forecast https://example.test/1' });
+});
+
+it('denies undeclared servers before credential resolution or spawning', async () => {
+  const f = fixture();
+  await expect(f.api.call({ ...f.request, server: 'undeclared' })).rejects.toThrow('Plugin request failed');
+  expect(f.credentialEnv).not.toHaveBeenCalled();
+  expect(f.open).not.toHaveBeenCalled();
+});

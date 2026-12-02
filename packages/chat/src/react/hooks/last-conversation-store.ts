@@ -17,6 +17,7 @@
  * identity (`scope`), which only the host knows — two users on one browser must never land in each
  * other's chat — so a host constructs one store per scope and passes it down.
  */
+import { browserStorage } from '../util/browser-storage.js';
 
 /**
  * Key prefix for the stored entry. Versioned (`.v1.`) so a future change to the stored shape can be
@@ -48,20 +49,6 @@ interface StoredLastConversation {
 }
 
 /**
- * The origin's `localStorage`, or `null` when it cannot be used — a non-browser runtime, or a
- * browser that throws on the property access itself (Safari and Chrome both do with site data
- * blocked), which is why this is a try/catch rather than a `typeof` check alone.
- * @complexity Time/space: O(1).
- */
-function browserStorage(): LastConversationStorage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Validates one parsed entry as this module's own envelope.
  * @complexity Time/space: O(1).
  */
@@ -89,7 +76,7 @@ export function createLastConversationStore(
   { storage }: { storage?: LastConversationStorage | null } = {},
 ): LastConversationStore {
   const key = `${LAST_CONVERSATION_STORAGE_PREFIX}${encodeURIComponent(scope)}`;
-  const resolve = (): LastConversationStorage | null => (storage === undefined ? browserStorage() : storage);
+  const resolve = (): LastConversationStorage | null => (storage === undefined ? browserStorage({}) : storage);
   const remove = (store: LastConversationStorage): void => {
     try {
       store.removeItem(key);

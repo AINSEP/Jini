@@ -8,20 +8,20 @@ import { MemorySettingsPanel, type MemorySettingsPanelProps } from '../../../rea
 import type { MemoryEntrySummary } from '../../../types.js';
 import { I18nProvider, type useT } from '../../../../i18n/index.js';
 
-const ENTRY: MemoryEntrySummary = { id: 'e1', name: 'Prefers tabs', description: 'd', type: 'feedback' };
-
 function props(overrides: Partial<MemorySettingsPanelProps> = {}): MemorySettingsPanelProps {
   return {
     enabled: true,
     onToggleEnabled: vi.fn(),
+    savedMemory: {
+      entries: [], filtered: [], visibleExtractions: [], filter: 'all', unifiedMemoryCount: 0,
+      onFilterChange: vi.fn(), onClearExtractions: vi.fn(),
+      onRefreshExtractions: vi.fn(), isRefreshing: false,
+      previewId: null, previewBody: null, nowClock: 0,
+      onOpenPreview: vi.fn(), onStartEdit: vi.fn(),
+      onDeleteEntry: vi.fn(), onDeleteExtraction: vi.fn(),
+    },
     topTab: 'memories',
     onTopTabChange: vi.fn(),
-    savedMemory: {
-      entries: [ENTRY], filtered: [ENTRY], visibleExtractions: [], filter: 'all', onFilterChange: vi.fn(),
-      unifiedMemoryCount: 1, onClearExtractions: vi.fn(), onRefreshExtractions: vi.fn(), isRefreshing: false,
-      previewId: null, previewBody: null, nowClock: 0,
-      onOpenPreview: vi.fn(), onStartEdit: vi.fn(), onDeleteEntry: vi.fn(), onDeleteExtraction: vi.fn(),
-    },
     howItWorks: {
       enabled: true,
       hookFlags: { chatExtractionEnabled: true, profileEnabled: false, rewriteEnabled: false, verifyEnabled: false },
@@ -39,7 +39,7 @@ describe('MemorySettingsPanel', () => {
     render(<MemorySettingsPanel {...props()} />);
     expect(screen.getByRole('tab', { name: 'Memories' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'How it works' })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByText('Prefers tabs')).toBeInTheDocument();
+    expect(screen.getByText('No saved memories yet')).toBeInTheDocument();
     expect(screen.queryByText('Onboarding')).toBeNull();
   });
 
@@ -48,7 +48,7 @@ describe('MemorySettingsPanel', () => {
     expect(screen.getByRole('tab', { name: 'How it works' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'How it works' })).toHaveClass('active');
     expect(screen.getByText('Onboarding')).toBeInTheDocument();
-    expect(screen.queryByText('Prefers tabs')).toBeNull();
+    expect(screen.queryByText('No saved memories yet')).toBeNull();
   });
 
   it('asks the host to switch views from either segment', async () => {
@@ -118,8 +118,9 @@ describe('MemorySettingsPanel', () => {
 it('the expanded memory section retains its layout', async () => {
   const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../settings/dialog/styles/settings-dialog.css'), 'utf8');
   const onToggleEnabled = vi.fn();
+  const entry: MemoryEntrySummary = { id: 'e1', name: 'Prefers tabs', description: 'd', type: 'feedback' };
   const { container } = render(<MemorySettingsPanel {...props({ onToggleEnabled, savedMemory: {
-    ...props().savedMemory, previewId: 'e1', previewBody: 'Full saved text',
+    ...props().savedMemory, entries: [entry], filtered: [entry], unifiedMemoryCount: 1, previewId: 'e1', previewBody: 'Full saved text',
   } })} />);
   expect(screen.getByText('Full saved text')).toBeInTheDocument();
   for (const token of ['jini-ui-memory-settings-panel', 'jini-ui-library-content', 'jini-ui-settings-section-card', 'jini-ui-toggle-switch', 'jini-ui-toggle-slider']) {

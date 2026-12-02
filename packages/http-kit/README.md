@@ -1,7 +1,7 @@
 # @jini-ai/http-kit
 
 Framework-level HTTP transport, guards and route-pack registration, with no domain.
-Request parsing, response serialization, same-origin validation, SSE and Express mounting
+Request parsing, response serialization, same-origin validation and Express mounting
 are reusable primitives. The host mounts them onto its own app; the package opens no listener.
 Daemon routes and their manifest now live in `@jini-ai/daemon/http`, and tool attenuation
 lives in `@jini-ai/daemon/read-only-tools`. CMS settings live in `@jini-ai/cms/http/settings`.
@@ -19,9 +19,9 @@ There is no daemon, agent-runtime or CMS dependency.
 ## Surface
 
 - The Express `mountJsonRoute` and its route-spec shapes; the framework-free vocabulary (`Result`, `jsonRoute`, `validationError`, `statusForError`, origin checks, SSE stream) is `@jini-ai/core/contracts/server`.
-- Express request parsing, `sendJson` and `sendApiError`.
+- Express request parsing and `sendApiError`.
 - Origin and bearer guards, including core's canonical origin validation and Node token comparison.
-- Cursor-aware and raw SSE primitives, route registration inventory and `mountPackHttp`.
+- Route registration inventory and `mountPackHttp`; SSE streams and reconnect cursors come from core.
 - `./rate-limit`, `./middleware`, `./observability` and `./range`.
 - `./dev-proxy` exports `createDevProxyRequestHandler({ devProxyUrl, basePath })`, `createDevProxyUpgradeListener({ devProxyUrl, basePath })` (the host decides whether to attach it; the module reads no environment), `resolveDevProxyPath({ url, basePath })` and `stripHopByHopHeaders(headers)`: a streaming same-origin reverse proxy to a frontend dev server, including the WebSocket HMR upgrade.
 
@@ -67,10 +67,9 @@ Bearer gates require their environment and token variable names in argument one;
 `timingSafeTokenMatch` binds core's injected comparison port to `node:crypto`.
 The async limiter uses core `Clock.nowMs()` and keeps non-empty-key validation.
 
-`./observability` supplies `applyRequestTracking` and
-`createRequestTrackingMiddleware` over core's
-`ObservabilityPort` (`Pick<ObservabilityPort, 'trackRequest'>`). Mount first to include refusals and unmatched
-requests; route labels are read at response completion.
+`./observability` supplies `logCompletedRequest`. The host tracks each request and supplies
+its request ID, bounded route pattern, status and elapsed time. Logging is disabled until
+the host opts into all requests or a slow-request threshold.
 
 
 ## Wiring

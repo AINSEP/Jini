@@ -3,12 +3,19 @@ import { submissionView } from "../../models.js";
 import type { FormsTrashPort } from "../../ports.js";
 import { useFormsPorts, useFormsOptions } from "./FormsPorts.hooks.js";
 import { useFormsController } from "./FormsPorts.hooks.js";
-import { createFormSubmissionDetailController, initialFormSubmissionDetailState, type FormSubmissionDetailState } from "../../controllers/form-submission-detail.controller.js";
+import { createFormsDraftStore } from "../../controllers/draft-store.js";
 import type { AdminFormSubmission } from "../../models.js";
 import { describeApiError as describeCoreApiError } from '@jini-ai/core/admin-runtime';
 const describeApiError = (e: unknown, fallback: string) => describeCoreApiError({ e, fallback });
 import { useFetchMutation, useFetchQuery, useInvalidate } from "../../../react/kit.js";
 import { KEYS, describeTrashError } from "../../rules.js";
+
+interface FormSubmissionDetailState {
+  confirmOpen: boolean;
+}
+function initialFormSubmissionDetailState(_required: Record<string, never>, _optional = {}): FormSubmissionDetailState {
+  return { confirmOpen: false };
+}
 
 /**
  * @file `FormSubmissionDetail`'s own state and delete action, so the detail view in
@@ -78,7 +85,7 @@ export function useFormSubmissionDetail(
 ): FormSubmissionDetailController {
   const { port, trash } = props;
   const t = props.t ?? ((key: string) => key);
-  const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormSubmissionDetailController({}), dependencies: [] });
+  const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsDraftStore({ initial: initialFormSubmissionDetailState({}) }), dependencies: [] });
   const state = stateSnapshot ?? initialFormSubmissionDetailState({});
   const confirmOpen = state.confirmOpen;
   const setConfirmOpen = (value: FormSubmissionDetailStateValue<"confirmOpen">) => stateController?.update({ key: "confirmOpen", value });

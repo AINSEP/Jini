@@ -12,7 +12,7 @@
  * as found — see `archived provenance ledger` for the full provenance table.
  */
 import type { AgentModelDiscoveryPort, RuntimeEnv, RuntimeModelOption, RuntimeReasoningOption } from './model-catalog.js';
-import type { NativeCapabilities } from './native-tool-policy.js';
+import type { NativeToolPolicyInput } from './native-tool-policy.js';
 
 export type RuntimeModelSource = 'live' | 'fallback';
 
@@ -53,7 +53,7 @@ export type RuntimeReasoningInModelId = {
   levels: readonly RuntimeReasoningOption[];
 };
 
-export type RuntimeBuildOptions = {
+export type RuntimeBuildOptions = NativeToolPolicyInput & {
   /** Executor-created per-run CLAUDE_CODE_TMPDIR; its /claude-<uid> child must fit 44 bytes. Absent grants no runtime scratch. */
   filesystemRuntimeTempBase?: string;
   /** Host folder boundary, independent of native grants; unsupported providers disclose the exception. */
@@ -66,30 +66,12 @@ export type RuntimeBuildOptions = {
   filesystemRuntimeReadPaths?: readonly string[];
   /** Host-validated owner-picked folders outside filesystemRoot: natively readable, never writable. */
   filesystemReadOnlyDirs?: readonly string[];
-  /** Host-verified per-run overrides; false dimensions must be enforced or launch refused. */
-  nativeCapabilities?: Partial<NativeCapabilities>;
-  /** Explicit host grant for shell/direct edits. false must be enforced or launch refused.
-   * Does not lift environment, MCP, path, approval or sandbox security controls. */
-  nativeToolAccess?: boolean;
-  /** Explicit trusted-host grant for hand-run CLI configuration and capabilities. */
-  cliParity?: boolean;
   /** Host-scoped capability flags; absent retains the published compatibility cache. */
   capabilities?: RuntimeCapabilityMap;
   model?: string | null;
   reasoning?: string | null;
-  // Every def that has one auto-approves its CLI's own permission prompts by default
-  // (`bypassPermissions` / `--yolo` / `--dangerously-skip-permissions`, depending on the CLI) —
-  // there is no TTY on a spawned subprocess to answer an interactive prompt, so a caller that
-  // never sets this gets exactly today's behavior unchanged. Pass `'restricted'` to opt a run
-  // OUT of that auto-approval; the def then omits its bypass flag, which typically means the
-  // underlying CLI denies/blocks actions that would otherwise need approval rather than prompting
-  // (still non-interactive-safe — just conservative instead of permissive). Not every def reads
-  // this: Codex already has its own distinct sandbox model (`workspace-write` by default,
-  // escalating to full access only via explicit env/platform conditions) and is unaffected either
-  // way; see `defs/codex/index.ts`'s `codexNeedsDangerFullAccessSandbox`.
-  permissionMode?: 'bypass' | 'restricted';
   // Text appended to the spawned CLI's own default system prompt (never replacing it), computed
-  // by the caller's `PromptAugmenter.systemOverlay()` (see `prompt-augmenter.ts`) if one is
+  // by the caller's `PromptAugmenter.systemOverlay()` (the core port) if one is
   // configured. Delivery is centralized, not per-def: `@jini-ai/daemon`'s
   // `resolveSystemPromptOverlayDelivery` reads this value directly (not via a def's own `buildArgs`
   // options argument) and dispatches on the target def's `RuntimeAgentDef.systemPromptDelivery`
@@ -477,6 +459,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    * `undefined` means the prompt's argv position is not promised, so no variant is ever substituted.
    */
   readonly argvPromptPosition?: 'last';
+  // RESTORED (merge-fix 1202): the restored ACP MCP assembly (`agent-runtime/src/mcp.ts`) reads this.
   mcpDiscovery?: string;
   // How the caller forwards the user's external MCP servers to this
   // runtime at spawn time. The shape of the injection is one of a small

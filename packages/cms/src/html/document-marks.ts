@@ -52,10 +52,6 @@ function renderHighlightMark({ html, attrs }: { html: string; attrs: JsonObject 
   return color ? `<mark style="background-color:${escapeHtml({ text: color })}">${html}</mark>` : `<mark>${html}</mark>`;
 }
 
-function renderLinkMark({ html, attrs, toAllowedHref }: { html: string; attrs: JsonObject; toAllowedHref: (required: { rawHref: unknown }, optional?: Record<string, never>) => string }, _optional = {}): string {
-  return `<a href="${escapeHtml({ text: toAllowedHref({ rawHref: attrs.href }) })}">${html}</a>`;
-}
-
 /** One renderer per mark `type`, keyed the same way {@link renderMarks} used to switch on the value
  *  inline — a lookup instead of an if/else-if chain so the chain's own length stops being the thing
  *  driving this function's complexity (see `renderMarks`'s own doc). Each entry receives the
@@ -77,19 +73,15 @@ export const MARK_RENDERERS: Record<string, (required: { html: string; attrs: Js
   superscript: ({ html }) => `<sup>${html}</sup>`,
   textStyle: renderTextStyleMark,
   highlight: renderHighlightMark,
-  link: renderLinkMark,
+  link: ({ html, attrs, toAllowedHref }) => `<a href="${escapeHtml({ text: toAllowedHref({ rawHref: attrs.href }) })}">${html}</a>`,
 };
-
-function markRendererFor({ mark }: { mark: JsonObject }): (typeof MARK_RENDERERS)[string] | undefined {
-  return typeof mark.type === "string" && Object.hasOwn(MARK_RENDERERS, mark.type) ? MARK_RENDERERS[mark.type] : undefined;
-}
 
 export function renderMarks({ text, marks, toAllowedHref }: { text: string; marks: JsonValue[] | undefined; toAllowedHref: (required: { rawHref: unknown }, optional?: Record<string, never>) => string }, _optional = {}): string {
   let html = escapeHtml({ text });
   for (const mark of marks ?? []) {
     if (!isNonArrayRecord({ value: mark })) continue;
     const record = mark as JsonObject;
-    const renderer = markRendererFor({ mark: record });
+    const renderer = typeof record.type === "string" && Object.hasOwn(MARK_RENDERERS, record.type) ? MARK_RENDERERS[record.type] : undefined;
     if (renderer) html = renderer({ html, attrs: isNonArrayRecord({ value: record.attrs }) ? record.attrs as JsonObject : {}, toAllowedHref });
   }
   return html;

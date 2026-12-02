@@ -1,6 +1,6 @@
 /** The human card behind the settings value-write tools' protected keys (`confirmWrite`). */
-import type { AccessApprovalResource, ToolExecutionContext, ToolExecutionOptions, ToolHandler } from "@jini-ai/core";
-import type { SettingsWriteConfirmation } from "@jini-ai/core/settings";
+import type { AccessApprovalResource, ToolExecutionContext, ToolHandler } from "@jini-ai/core";
+import type { SettingsToolDeps as CoreSettingsToolDeps } from "@jini-ai/core/settings";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { SurfaceDetail } from "@jini-ai/core/contracts/cards";
 import { prepareChatExecutionWrite } from "./chat-execution-write.js";
@@ -48,10 +48,6 @@ export type SettingsConfirmApprovalHandlerPort = (required: {
   run: (required: { ctx: ToolExecutionContext; prepared: SettingsConfirmPrepared }) => Promise<unknown>;
 }, optional: { declined: () => unknown }) => ToolHandler;
 
-/** A `SettingsToolDeps.confirmWrite` implementation. `options` is
- * declared optional so this still type-checks against a @jini-ai/cms whose confirmWrite takes one argument. */
-export type SettingsConfirmWriteFn = (request: SettingsWriteConfirmation, options?: ToolExecutionOptions) => Promise<boolean>;
-
 /** Build the settings tools' `confirmWrite` over the host's card transport, wording and runtime check.
  * Card parameters carry only a decision, never replacement setting coordinates or values.
  * @returns A confirmWrite resolving to the human decision; transport and storage failures propagate.
@@ -65,9 +61,8 @@ export function settingsConfirmWrite({ surfaces, routeDeps, approvalToolHandler,
   /** The agent runtime's selection validator, bound by the host (the same one its composer uses). */
   validateRuntimeSelection: ValidateRuntimeSelectionPort;
   copy: SettingsConfirmWriteCopy;
-}, _options = {}): SettingsConfirmWriteFn {
+}, _options = {}): NonNullable<CoreSettingsToolDeps["confirmWrite"]> {
   // `options` carries the transport's emitSurface; without it the card has no way to reach a human.
-  // Declared optional so this still type-checks against a @jini-ai/cms whose confirmWrite takes one argument.
   return async ({ ctx, toolId, namespace, key, scope, previous, expectedRevisionSeq, value, reason }, options) => {
     const request = { ctx, toolId, namespace, key, scope, value };
     const selectionSnapshot = await prepareChatExecutionWrite({ deps: routeDeps, request, validateRuntimeSelection });

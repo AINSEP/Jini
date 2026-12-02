@@ -189,18 +189,6 @@ function getCacheStore(repo: SettingsRepoPort): SettingsCacheStore {
   return store;
 }
 
-function namespaceEpoch(store: SettingsCacheStore, namespace: string): number {
-  return store.epoch.get(namespace) ?? 0;
-}
-
-function workspaceCachePart(workspaceId: string | null | undefined): string {
-  return workspaceId ?? "platform";
-}
-
-function definitionCacheKey(workspaceId: string | null, namespace: string, key: string, epoch: number): string {
-  return `def:${workspaceCachePart(workspaceId)}:${namespace}:${key}:e${epoch}`;
-}
-
 /**
  * Bumps the namespace's definition-cache epoch (lazy invalidation) — every
  * previously-cached definition-cache entry for this
@@ -211,7 +199,7 @@ function definitionCacheKey(workspaceId: string | null, namespace: string, key: 
  */
 export function invalidateDefinitionNamespaceCache({ repo, namespace }: { repo: SettingsRepoPort; namespace: string }, _optional: Record<string, never> = {}): void {
   const store = getCacheStore(repo);
-  store.epoch.set(namespace, namespaceEpoch(store, namespace) + 1);
+  store.epoch.set(namespace, (store.epoch.get(namespace) ?? 0) + 1);
 }
 
 /**
@@ -297,8 +285,8 @@ export async function resolveDefinition(
   input: { namespace: string; key: string; workspaceId: string | null }
 ): Promise<SettingDefinitionRecord | null> {
   const store = getCacheStore(deps.repo);
-  const epoch = namespaceEpoch(store, input.namespace);
-  const cacheKey = definitionCacheKey(input.workspaceId, input.namespace, input.key, epoch);
+  const epoch = store.epoch.get(input.namespace) ?? 0;
+  const cacheKey = `def:${input.workspaceId ?? "platform"}:${input.namespace}:${input.key}:e${epoch}`;
   if (store.definitions.has(cacheKey)) return store.definitions.get(cacheKey)!;
 
   const found = await resolveDefinitionRaw(deps, input);
@@ -347,16 +335,8 @@ export async function getEffective(
   if (!definition) return null;
 
   const hit = await firstSetLayer(deps.repo, definition.settingId, input.scopeContext);
-  if (hit) return { value: coerceToVersion(definition, hit.record, coercers), sourceLayer: hit.sourceLayer, defVersion: definition.version };
+  if (hit) return { value: coerceToVersion({ definition, record: hit.record }, { coercers }), sourceLayer: hit.sourceLayer, defVersion: definition.version };
   return { value: definition.defaultValue, sourceLayer: "default", defVersion: definition.version };
-}
-
-/** A value stored under an older definition version is coerced in memory (no write-back). O(1). */
-function coerceToVersion(definition: SettingDefinitionRecord, record: SettingValueRecord, coercers?: ReadonlyMap<string, SettingCoercer>): JsonValue {
-  if (record.defVersion === definition.version) return record.valueJson;
-  const tag = definition.coercionTag ?? "identity";
-  const coercer = coercers?.get(tag) ?? BUILTIN_COERCERS.get(tag) ?? BUILTIN_COERCERS.get("identity")!;
-  return coercer({ value: record.valueJson });
 }
 
 /**
@@ -382,4 +362,12 @@ async function firstSetLayer(
   }
   const global = await repo.getGlobalValue(settingId);
   return global?.state === "set" ? { record: global, sourceLayer: "global" } : null;
+}
+
+/** A value stored under an older definition version is coerced in memory (no write-back). O(1). */
+function coerceToVersion({ definition, record }: { definition: SettingDefinitionRecord; record: SettingValueRecord }, { coercers }: { coercers?: ReadonlyMap<string, SettingCoercer> | undefined } = {}): JsonValue {
+  if (record.defVersion === definition.version) return record.valueJson;
+  const tag = definition.coercionTag ?? "identity";
+  const coercer = coercers?.get(tag) ?? BUILTIN_COERCERS.get(tag) ?? BUILTIN_COERCERS.get("identity")!;
+  return coercer({ value: record.valueJson });
 }

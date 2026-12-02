@@ -1,5 +1,6 @@
 /** Mutable runtime data belongs to one host. Compatibility functions use defaultRuntimeState. */
-import type { AcpModelProbe, RuntimeAgentDef, RuntimeCapabilityMap, RuntimeModelOption, ModelCacheEntry, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
+
+import type { AcpModelProbe, RuntimeCapabilityMap, RuntimeModelOption, ModelCacheEntry, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 import type { DetectedAgent } from './types.js';
 
 export interface AgentRuntimeState {
@@ -16,7 +17,7 @@ export interface AgentRuntimeState {
   discoveryDeps?: ModelDiscoveryDeps;
   readonly modelCatalog: Map<string, ModelCacheEntry>;
   readonly executable: {
-    /** Env var names consulted by detection-home/resource-root resolution. Overridable via `configureExecutableResolutionEnv`. */
+    /** Env var names consulted by detection-home/resource-root resolution. */
     envNames: { agentHomeEnvVar: string; resourceRootEnvVar: string };
     toolchainKey: string | null; toolchainDirs: string[] | null; toolchainDirsAt: number;
   };
@@ -27,11 +28,13 @@ export interface AgentRuntimeState {
  * Returns empty owned maps; no I/O. @complexity O(1) initialization; retained data grows with probes. */
 export function createAgentRuntimeState(_required: Record<string, never>, _optional: Record<string, never> = {}): AgentRuntimeState {
   const state: AgentRuntimeState = {
-    detections: new Map(), capabilities: new Map(), capabilityProbes: new Map(), liveModelCache: new Map(), liveModelOrder: new Map(),
+    detections: new Map(), capabilities: new Map(), capabilityProbes: new Map(),
+    liveModelCache: new Map(), liveModelOrder: new Map(),
     claudeModels: new Map(), modelCatalog: new Map(),
     executable: { envNames: { agentHomeEnvVar: 'AGENT_RUNTIME_HOME', resourceRootEnvVar: 'AGENT_RUNTIME_RESOURCE_ROOT' }, toolchainKey: null, toolchainDirs: null, toolchainDirsAt: 0 },
     clear() {
-      state.detections.clear(); state.capabilities.clear(); state.capabilityProbes.clear(); state.liveModelCache.clear(); state.liveModelOrder.clear();
+      state.detections.clear(); state.capabilities.clear(); state.capabilityProbes.clear();
+      state.liveModelCache.clear(); state.liveModelOrder.clear();
       state.claudeModels.clear(); state.modelCatalog.clear();
       state.executable.toolchainKey = null; state.executable.toolchainDirs = null; state.executable.toolchainDirsAt = 0;
     },
@@ -39,3 +42,6 @@ export function createAgentRuntimeState(_required: Record<string, never>, _optio
   return state;
 }
 export const defaultRuntimeState = createAgentRuntimeState({});
+
+/** Compatibility view of the default host capability map. */
+export const agentCapabilities = defaultRuntimeState.capabilities;

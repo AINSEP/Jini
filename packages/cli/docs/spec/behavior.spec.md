@@ -9,14 +9,12 @@ spec_mode: reverse_spec
 
 ## Parsing and precedence
 
-- WHEN either declared flag set is non-empty, parseFlags shall throw for an unknown `--name`; otherwise it shall accept arbitrary long flags and infer a following value unless that value begins `--`.
-- WHEN a declared string flag has no following token, the parser shall throw. A following flag-shaped token still counts as its value. Inline `--name=value` shall remain a string even for a declared boolean flag.
+- WHEN parseFlags sees an undeclared `--name`, it shall throw. Every accepted flag takes a string value.
+- WHEN a declared string flag has no following token, the parser shall throw. A following flag-shaped token still counts as its value. Inline `--name=value` shall remain a string.
 - WHEN a flag repeats, its last value shall win. Short `-x` tokens shall be ignored by parseFlags and collected by positionalArgs.
-- WHERE stopAtDoubleDash is true, positionalArgs shall collect all tokens after `--` verbatim; the default is false.
-- WHEN coerceCliValue receives exactly true/false or a decimal matching `^-?\d+(\.\d+)?$`, it shall produce a boolean/number; other strings shall pass through.
-- WHEN URL resolution runs, it shall choose non-empty flagUrl, then configured envVarName, then discovery, then defaultUrl, in that order. Discovery shall receive timeoutMs (default 800); the resolver shall not enforce that deadline itself.
+- WHEN URL resolution runs, it shall choose non-empty flagUrl, then configured envVarName, then discovery, in that order. If none resolves a URL, it shall throw.
 - IF a resolved URL is remote and non-HTTPS, THEN the resolver shall call the warning sink; it shall not refuse the URL. Invalid URLs produce no policy warning.
-- WHEN input contains both inline text and a file flag, inline shall win. Empty prompt shall fall through to file or null; empty body shall count as supplied. File path `-` shall select stdin.
+- WHEN input contains both inline text and a file flag, inline shall win. Empty prompt shall fall through to file or null. File path `-` shall select stdin.
 
 ## Defaults and limits
 
@@ -35,7 +33,7 @@ WHEN control stripping runs, it shall preserve tab/LF/CR. Redaction shall preser
 
 ## Commands and ordering
 
-The registry shall preserve insertion order and refuse duplicate registration unless override is true. Dispatch shall scan for the first token not beginning `-`, skipping known valueFlags' values, and pass every other token to the handler in original order. It shall not remove global flags for nested handlers.
+The registry shall refuse every duplicate command registration. Dispatch shall scan for the first token not beginning `-` and pass every other token to the handler in original order. The binary removes its own global flag values before dispatch.
 
 The binary shall remove --daemon-url/--data-dir/--registry-path and their values before dispatch. Root help and version aliases shall be recognized as the first token. Library import shall not execute the binary.
 

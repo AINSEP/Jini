@@ -6,10 +6,10 @@ export const DOMAIN = "database-transfer";
 export const PLAN_TOOL_ID = "database_transfer_plan";
 export const STATUS_TOOL_ID = "database_transfer_status";
 const NO_INPUT_SCHEMA = { type: "object", additionalProperties: false, properties: {} } as const;
-/** Owner-only: in no built-in role but the owner's `*`. */ 
+/** Owner-only: in no built-in role but the owner's `*`. */
 export const RUN_PERMISSION = "database-transfer.run";
 export const SNAPSHOT_SCOPE_ID = "database-transfer";
-/** Postgres 14, the oldest this copy is tested against. */ 
+/** Postgres 14, the oldest this copy is tested against. */
 export const MIN_SERVER_VERSION_NUM = 140000;
 
 import { defaultDbMessages, type DbTransferMessages } from "../core/messages.js";

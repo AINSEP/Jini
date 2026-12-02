@@ -7,7 +7,7 @@ type RootKeyView = ReturnType<typeof useRootKeyTab>;
 const state = vi.hoisted((): { vm: RootKeyView | null } => ({ vm: null }));
 const noop = () => {};
 function view(over: Partial<RootKeyView> = {}): RootKeyView {
-  return { denied: false, loading: false, saving: false, status: undefined, error: undefined, result: undefined, scopeNotice: 'Scope notice', token: '', confirm: '', confirming: false, preview: undefined, locked: false, canGenerate: false, canConfirm: false,
+  return { denied: false, loading: false, saving: false, status: undefined, error: undefined, result: undefined, scopeNotice: 'Scope notice', token: '', confirm: '', confirming: false, preview: undefined, locked: false, canGenerate: false,
     productionNote: undefined, badge: undefined, sourceNote: undefined, fingerprintLabel: 'Fingerprint', fingerprintHint: 'Hint',
     canReveal: false, revealing: false, revealError: null, revealedValue: null, revealLabels: { reveal: 'Reveal', hide: 'Hide', copy: 'Copy' },
     onToken: noop, onConfirmText: noop, generate: noop, unlock: noop, previewFresh: noop, cancelFresh: noop, confirmFresh: async () => {}, reveal: noop, hide: noop, copy: noop, ...over };

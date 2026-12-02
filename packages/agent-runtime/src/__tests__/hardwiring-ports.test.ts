@@ -7,7 +7,7 @@ import { bindRuntimeAgentDef } from '../runtime-def-binding.js';
 import { getRememberedLiveModels, isKnownModel, rememberLiveModels, resolveModelForAgent } from '../models.js';
 import { loadClaudeCodeModels, type ClaudeCodeModelIo } from '../claude-code-models.js';
 import { ensureAgentCapabilities } from '../detection.js';
-import { configureExecutableResolutionEnv, userToolchainBinDirs } from '../executables.js';
+import { userToolchainBinDirs } from '../executables.js';
 import { buildExecutableDiagnostic } from '../diagnostics.js';
 import { getAgentDef } from '../registry.js';
 import { getRuntimeModelDiscoveryDeps } from '../model-discovery-adapters.js';
@@ -58,8 +58,8 @@ it('keeps executable configuration and toolchain caches per host', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'hwb-toolchain-'));
   try {
     const a = createAgentRuntimeState({}); const b = createAgentRuntimeState({});
-    configureExecutableResolutionEnv({ overrides: { agentHomeEnvVar: 'HOST_A_HOME' } }, { state: a });
-    configureExecutableResolutionEnv({ overrides: { agentHomeEnvVar: 'HOST_B_HOME' } }, { state: b });
+    a.executable.envNames.agentHomeEnvVar = 'HOST_A_HOME';
+    b.executable.envNames.agentHomeEnvVar = 'HOST_B_HOME';
     const env = { HOST_A_HOME: join(dir, 'a'), HOST_B_HOME: join(dir, 'b') };
     const first = userToolchainBinDirs({}, { state: a, env });
     const second = userToolchainBinDirs({}, { state: b, env });

@@ -2,7 +2,7 @@ import { OAUTH_PROTOCOL_ERROR_CODES } from './protocol-error-codes.js';
 import type { DynamicClientRegistrationDeps, DynamicClientRegistrationInput } from '@jini-ai/core/contracts/oauth';
 export type { DynamicClientRegistrationDeps, DynamicClientRegistrationInput } from '@jini-ai/core/contracts/oauth';
 import { defaultOAuthMessages } from './messages.js';
-import type { OAuthRequiredArgs, OAuthOptionalArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 import {
     dynamicClientRegistrationRequest, processDynamicClientRegistrationResponse,
     customFetch, allowInsecureRequests, ResponseBodyError, OperationProcessingError, RESPONSE_IS_NOT_CONFORM,
@@ -10,11 +10,10 @@ import {
 /** One-attempt RFC 7591 registration. Public clients use PKCE; a volunteered secret is returned for the application to protect. */
 import { assertOAuthAppOptions } from "./options.js";
 import { MAX_OAUTH_RESPONSE_BYTES, readOptionalString } from "./bounded-json.js";
-import { assertSafeProviderEndpoint } from "./endpoint-safety.js";
 import { adaptOAuthResponse, OAuthError } from "./errors.js";
-import type { OAuthClientAuthMethod, RegisteredOAuthClient } from "./ports.js";
+import type { OAuthClientAuthMethod, RegisteredOAuthClient } from '@jini-ai/core/contracts/oauth';
 import { createOAuthCustomFetch } from './guarded-transport.js';
-export type { RegisteredOAuthClient } from "./ports.js";
+export type { RegisteredOAuthClient } from '@jini-ai/core/contracts/oauth';
 const DEFAULT_REGISTRATION_TIMEOUT_MS = 15000;
 const SUPPORTED_AUTH_METHODS: readonly OAuthClientAuthMethod[] = ["none", "client_secret_post", "client_secret_basic"];
 function readOptionalNumber(value: unknown): number | null {
@@ -38,7 +37,7 @@ function resolveAuthMethod({ document }: { document: Record<string, unknown> },
 export async function registerOAuthClientDynamically(requiredArgs: OAuthRequiredArgs<DynamicClientRegistrationDeps & DynamicClientRegistrationInput>, optionalArgs: OAuthOptionalArgs<DynamicClientRegistrationDeps & DynamicClientRegistrationInput> = {}): Promise<RegisteredOAuthClient> {
     assertOAuthAppOptions(requiredArgs.options);
     const input = { ...optionalArgs, ...requiredArgs };
-    const endpoint = assertSafeProviderEndpoint({ raw: input.registrationEndpoint, label: 'registration endpoint', guard: input.guard });
+    const endpoint = input.guard.assertSafeUrl({ raw: input.registrationEndpoint, label: 'registration endpoint' });
     const guardedFetch = createOAuthCustomFetch({
         ...requiredArgs, timeoutMs: optionalArgs.timeoutMs ?? DEFAULT_REGISTRATION_TIMEOUT_MS,
         endpointLabel: 'registration endpoint', responseMessages: {
@@ -103,32 +102,24 @@ function registrationMetadata({ input }: { input: DynamicClientRegistrationDeps 
 function registrationError({ error, status }: { error: unknown; status: number | undefined },
     optionalArgs: Pick<DynamicClientRegistrationInput, 'messages'> = {}): OAuthError {
     if (error instanceof OAuthError) return error;
-    if (error instanceof ResponseBodyError) {
-        const recognized = OAUTH_PROTOCOL_ERROR_CODES.has(error.error);
+    const isBodyError = error instanceof ResponseBodyError;
+    if (isBodyError || (error instanceof OperationProcessingError && error.code === RESPONSE_IS_NOT_CONFORM)) {
+        const recognized = isBodyError && OAUTH_PROTOCOL_ERROR_CODES.has(error.error);
         return new OAuthError({
             code: 'OAUTH_PROVIDER_REJECTED',
-            message: recognized ? `the authorization server refused the client registration (HTTP ${status}, ${error.error})`
-                : `the authorization server refused the client registration (HTTP ${status})`,
+            message: `the authorization server refused the client registration (HTTP ${status}${recognized ? `, ${error.error}` : ''})`,
             operatorAction: (optionalArgs.messages ?? defaultOAuthMessages).registrationRejectedAction,
-        }, { providerErrorCode: recognized ? error.error : 'invalid_provider_error' });
-    }
-    if (error instanceof OperationProcessingError && error.code === RESPONSE_IS_NOT_CONFORM) {
-        return new OAuthError({ code: 'OAUTH_PROVIDER_REJECTED',
-            message: `the authorization server refused the client registration (HTTP ${status})`,
-            operatorAction: (optionalArgs.messages ?? defaultOAuthMessages).registrationRejectedAction });
+        }, isBodyError ? { providerErrorCode: recognized ? error.error : 'invalid_provider_error' } : {});
     }
     return malformedRegistrationError({ error });
-}
-function registrationFailureMessage({ invalidInput, missingId }: { invalidInput: boolean; missingId: boolean }): string {
-    if (invalidInput) return 'the OAuth client registration configuration is invalid';
-    return missingId ? 'the client registration response contained no client id' : 'the client registration endpoint did not return a JSON object';
 }
 function malformedRegistrationError({ error }: { error: unknown }): OAuthError {
     const invalidInput = error instanceof TypeError;
     const missingId = error instanceof Error && error.message.includes('"client_id"');
     return new OAuthError({
         code: invalidInput ? 'OAUTH_INVALID_REQUEST' : 'OAUTH_MALFORMED_RESPONSE',
-        message: registrationFailureMessage({ invalidInput, missingId }),
+        message: invalidInput ? 'the OAuth client registration configuration is invalid'
+            : missingId ? 'the client registration response contained no client id' : 'the client registration endpoint did not return a JSON object',
         operatorAction: invalidInput ? "Check this provider's registration endpoint and initial access token."
             : "This server's dynamic client registration endpoint is not behaving like an RFC 7591 endpoint.",
     });

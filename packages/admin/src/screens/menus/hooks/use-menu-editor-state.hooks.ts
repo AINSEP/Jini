@@ -105,7 +105,7 @@ export function useMenuItemActions({ state, itemIdSource }: { state: MenuEditorS
     setItems((prev) => moveAtPath({ items: prev, path: path, direction: direction }));
   }
   function addRootItem() {
-    setItems((prev) => [...prev, newItem({ source: itemIdSource })]);
+    addChildAt({ path: [] });
   }
   return { changeAt, removeAt, addChildAt, moveAt, addRootItem };
 }

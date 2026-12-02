@@ -1,3 +1,4 @@
+import type { SeoSitemapDeps } from "../../../seo/sitemap.js";
 import type { RouteInputContext } from "@jini-ai/core/contracts/server";
 
 /**
@@ -6,6 +7,17 @@ import type { RouteInputContext } from "@jini-ai/core/contracts/server";
  * from. The host owns the cache policy, the readiness gate and the failure copy: a thrown error reaches the
  * host's failure writer, so these specs never write an error body of their own.
  */
+
+/** Shared host inputs for the feed and LLM index documents. */
+export interface SeoDocumentRouteDeps {
+  readonly workspaceId: string;
+  /** Resolves once the SEO ports are ready to read. */
+  readonly seoReady: Promise<void>;
+  /** The `Cache-Control` value of a successful answer. */
+  readonly cacheControl: string;
+  readonly seoDeps: SeoSitemapDeps;
+  readonly resolveSiteTitle: (required: { workspaceId: string }) => Promise<string>;
+}
 
 /** A public SEO raw route, in the exact shape `@jini-ai/http-kit`'s `RawRouteSpec` mounts, kept structural so
  *  this domain package never imports the server toolkit. It always opts into the host's request facts. */

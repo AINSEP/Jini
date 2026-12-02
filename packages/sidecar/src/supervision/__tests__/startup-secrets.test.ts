@@ -139,3 +139,19 @@ test('a spawned child authenticates from IPC while its environment and grandchil
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 }, 10_000);
+
+test.each([
+  { label: 'null', payload: null }, { label: 'string', payload: 'credential text' },
+  { label: 'number', payload: 17 }, { label: 'boolean', payload: true }, { label: 'array', payload: [] },
+])(
+  'rejects a non-record startup IPC payload $label and removes the receiver', async ({ payload }) => {
+    const parent = new Peer(); const child = new Peer(); parent.other = child; child.other = parent;
+    // Deliberately inject malformed wire data, including null, through the typed handler seam.
+    const delivery = createNodeIpcChannel({ peer: parent }, { channel: 'startup-secrets', handle: async () => payload as Serializable });
+    try {
+      await expect(receiveNodeStartupSecrets({ peer: child })).rejects.toEqual(new Error('Invalid startup credentials'));
+      expect(child.listenerCount('message')).toBe(0);
+      expect(child.listenerCount('disconnect')).toBe(0);
+    } finally { delivery.dispose({}); }
+  },
+);

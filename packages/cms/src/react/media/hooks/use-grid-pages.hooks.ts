@@ -50,7 +50,6 @@ export interface GridPages {
   loadingMore: boolean;
   loadMoreError: Error | null;
   loadMore: () => Promise<void>;
-  retryLoadMore: () => Promise<void>;
 }
 
 /** Pages after page one, valid only for the page-one answer (`base`) they were read after. */
@@ -64,13 +63,6 @@ function mergeRows({ first, more }: { first: MediaGridPage; more: MorePages | nu
   return [...first.media, ...(more?.rows ?? [])].filter((item) => !seen.has(item.id) && Boolean(seen.add(item.id)));
 }
 
-/** The more-pages state, only while it belongs to the page-one answer on screen. @complexity O(1). */
-function currentMore({ data, state }: { data: MediaGridPage | undefined; state: MorePages }, _optional: Record<string, never> = {}): MorePages | null {
-  // The one stale guard: rows and the cursor are shown only for the page-one answer they were read after,
-  // so a response that lands after a tab, sort or refresh change is stored under a base nobody renders.
-  return state.base === data && data !== undefined ? state : null;
-}
-
 /** Rows, cursor and deep-link presence for one render. @complexity O(n) in loaded rows. */
 function deriveGridView({ data, settled, state, itemId }: { data: MediaGridPage | undefined; settled: MediaGridPage | undefined; state: MorePages; itemId: string | null }, _optional: Record<string, never> = {}) {
   // Why-comment — a new tab or order is a new cache key with no page one yet. Dropping to `null` there
@@ -79,38 +71,19 @@ function deriveGridView({ data, settled, state, itemId }: { data: MediaGridPage 
   // and never re-ordered anything. The last settled page stays on screen until the new one lands; it
   // never pages, since its cursor belongs to the view it was read for.
   const shown = data ?? settled;
-  const more = currentMore({ data, state });
+  // Additional pages belong to the current first-page response only.
+  const more = data !== undefined && state.base === data ? state : null;
   const items = shown ? mergeRows({ first: shown, more }) : null;
-  return { shown, more, items, cursor: nextCursor({ data, more }), loaded: isLoaded({ items, itemId }) };
-}
-
-/** The cursor for the next page: the more-pages cursor, else page one's own. @complexity O(1). */
-function nextCursor({ data, more }: { data: MediaGridPage | undefined; more: MorePages | null }, _optional: Record<string, never> = {}): string | null {
-  if (more) return more.cursor;
-  return data?.nextCursor ?? null;
-}
-
-/** Whether a deep-linked asset is among the loaded rows. @complexity O(n) in loaded rows. */
-function isLoaded({ items, itemId }: { items: AdminMedia[] | null; itemId: string | null }, _optional: Record<string, never> = {}): boolean {
-  if (itemId === null || items === null) return false;
-  return items.some((item) => item.id === itemId);
-}
-
-/** The exact lookup's asset, only for a deep link that is not among the loaded rows. @complexity O(1). */
-function exactItemFor({ loaded, exactPage }: { loaded: boolean; exactPage: MediaGridPage | undefined }, _optional: Record<string, never> = {}): AdminMedia | null {
-  return loaded ? null : exactPage?.media[0] ?? null;
+  // A null cursor from the last loaded page is final, even when page one had a cursor.
+  const cursor = more === null ? data?.nextCursor ?? null : more.cursor;
+  const loaded = itemId !== null && (items?.some((item) => item.id === itemId) ?? false);
+  return { shown, more, items, cursor, loaded };
 }
 
 /** The server-answered fields the screen reads, never counted from loaded rows. @complexity O(1). */
 function summarizeGrid({ shown, more, cursor }: { shown: MediaGridPage | undefined; more: MorePages | null; cursor: string | null }, _optional: Record<string, never> = {}) {
   const pending = more ?? NO_MORE;
-  return { ...pageSummary({ shown }), hasMore: cursor !== null, loadingMore: pending.loading, loadMoreError: pending.error };
-}
-
-/** Page one's server counts and untyped-MIME flag; none before page one lands. @complexity O(1). */
-function pageSummary({ shown }: { shown: MediaGridPage | undefined }, _optional: Record<string, never> = {}) {
-  if (!shown) return { counts: null, hasUntypedActive: false };
-  return { counts: shown.counts ?? null, hasUntypedActive: shown.hasUntypedActive ?? false };
+  return { counts: shown?.counts ?? null, hasUntypedActive: shown?.hasUntypedActive ?? false, hasMore: cursor !== null, loadingMore: pending.loading, loadMoreError: pending.error };
 }
 
 /**
@@ -147,11 +120,10 @@ export function useGridPages(required: GridPagesDeps, optional: { itemId?: strin
 
   return {
     items,
-    exactItem: exactItemFor({ loaded, exactPage: exact.data }),
+    exactItem: loaded ? null : exact.data?.media[0] ?? null,
     ...summarizeGrid({ shown, more, cursor }),
     retentionDays: tab === "trash" ? (first.data?.retentionDays ?? null) : null,
     error: first.error,
     loadMore,
-    retryLoadMore: loadMore,
   };
 }

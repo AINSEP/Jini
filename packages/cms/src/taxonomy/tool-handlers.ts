@@ -13,7 +13,7 @@
  * human and executes as the agent acting for them.
  */
 import { AGENT_TOOL_PRINCIPAL_KIND, optionalString, requireInputRecord, requireString, ToolInputError, type HumanConfirmer, type ToolExecutionContext, type ToolHandler, hostReadRef, resolveHostReadText } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { listTaxonomiesWithTerms } from "./list.js";
 import { confirmMergeTerm, executeMergeTerm, planMergeTerm } from "./merge-term.js";
 import { toTaxonomyOutbox } from "./repo.memory.js";
@@ -39,7 +39,7 @@ async function requireTaggableContentType(
 
 /** Shared dependency bag for `write-service.ts` calls — every mutating handler here takes this
  * identical shape, mirroring each admin route's own inline construction. */
-function taxonomyDeps(routeDeps: TaxonomyPackageToolDeps): WriteServiceDeps {
+function taxonomyDeps({ routeDeps }: { routeDeps: TaxonomyPackageToolDeps }) {
   return {
     authorize: (params) => routeDeps.authorize({ ...params, workspaceId: routeDeps.workspaceId }),
     clock: routeDeps.clock,
@@ -52,17 +52,10 @@ function taxonomyDeps(routeDeps: TaxonomyPackageToolDeps): WriteServiceDeps {
     outbox: toTaxonomyOutbox(routeDeps),
     workspaceId: routeDeps.workspaceId,
     ...routeDeps.contentTargetPorts(),
-  };
+  } satisfies WriteServiceDeps;
 }
 
 const termName = async ({ deps, id }: { deps: TaxonomyPackageToolDeps; id: string }, _optional = {}) => (await deps.termRepo.findById({ id }))?.name ?? `${id} (not found)`;
-
-function mergeHooksFor(
-  { deps, ctx, fromTermId, intoTermId }: { deps: TaxonomyPackageToolDeps; ctx: { principal: { id: string } }; fromTermId: string; intoTermId: string },
-  _optional = {},
-) {
-  return deps.mergeTermHooks({ fromTermId, intoTermId, actorId: ctx.principal.id });
-}
 
 /** Uses the live, workspace-bound repository, including its parent-taxonomy Trash filter. */
 export const taxonomyGetTermHandler = ({ deps, hostReads }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
@@ -101,7 +94,7 @@ export const taxonomyGetAssignedTermsHandler = ({ deps }: TaxonomyHandlerArgs): 
 export const taxonomyCreateTaxonomyHandler = ({ deps }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
   const taxonomy = await createTaxonomy({
-    deps: taxonomyDeps(deps),
+    deps: taxonomyDeps({ routeDeps: deps }),
     principalId: ctx.principal.id,
     actor: deps.mutationActor?.({ principalId: ctx.principal.id }),
     name: requireString({ input: input, key: "name" }),
@@ -113,7 +106,7 @@ export const taxonomyCreateTaxonomyHandler = ({ deps }: TaxonomyHandlerArgs): To
 export const taxonomyCreateTermHandler = ({ deps }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
   const term = await createTerm({
-    deps: taxonomyDeps(deps),
+    deps: taxonomyDeps({ routeDeps: deps }),
     principalId: ctx.principal.id,
     actor: deps.mutationActor?.({ principalId: ctx.principal.id }),
     taxonomyId: requireString({ input: input, key: "taxonomyId" }),
@@ -125,7 +118,7 @@ export const taxonomyCreateTermHandler = ({ deps }: TaxonomyHandlerArgs): ToolHa
 export const taxonomyRenameTermHandler = ({ deps }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
   const term = await renameTerm({
-    deps: { ...taxonomyDeps(deps), terms: deps.termRepo, transaction: (required) => deps.taxonomyRepo.transaction(required) },
+    deps: { ...taxonomyDeps({ routeDeps: deps }), transaction: (required) => deps.taxonomyRepo.transaction(required) },
     principalId: ctx.principal.id,
     actor: deps.mutationActor?.({ principalId: ctx.principal.id }),
     termId: requireString({ input: input, key: "termId" }),
@@ -134,19 +127,24 @@ export const taxonomyRenameTermHandler = ({ deps }: TaxonomyHandlerArgs): ToolHa
   return { term };
 };
 
-export const taxonomyAssignTermsHandler = ({ deps }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
-  const input = requireInputRecord({ input: ctx.input });
-  const contentType = requireString({ input: input, key: "contentType" });
-  const contentId = requireString({ input: input, key: "contentId" });
+/** Keep both tools' parse failures ahead of authorization and side effects. */
+function parseAssignmentInput({ input: raw }: { input: unknown }) {
+  const input = requireInputRecord({ input: raw });
+  const contentType = requireString({ input, key: "contentType" });
+  const contentId = requireString({ input, key: "contentId" });
   if (!Array.isArray(input.termIds) || !input.termIds.every((id: unknown) => typeof id === "string")) {
     throw new ToolInputError({ message: "'termIds' (string array) is required" });
   }
-  const termIds = input.termIds as string[];
+  return { contentType, contentId, termIds: input.termIds as string[] };
+}
+
+export const taxonomyAssignTermsHandler = ({ deps }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
+  const { contentType, contentId, termIds } = parseAssignmentInput({ input: ctx.input });
 
   // The content's own edit permission first, as the admin route does; assignTerms then checks
   // admin.taxonomy.manage itself.
   await deps.authorizeContentEdit({ principalId: ctx.principal.id, contentType });
-  const writeDeps = taxonomyDeps(deps);
+  const writeDeps = taxonomyDeps({ routeDeps: deps });
   await assignTerms({
     deps: { ...writeDeps, authorize: async params => {
       const result = await writeDeps.authorize(params);
@@ -161,21 +159,11 @@ export const taxonomyAssignTermsHandler = ({ deps }: TaxonomyHandlerArgs): ToolH
 };
 
 export const taxonomyUnassignTermsHandler = ({ deps }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
-  const input = requireInputRecord({ input: ctx.input });
-  const contentType = requireString({ input: input, key: "contentType" });
-  const contentId = requireString({ input: input, key: "contentId" });
-  if (!Array.isArray(input.termIds) || !input.termIds.every((id: unknown) => typeof id === "string")) {
-    throw new ToolInputError({ message: "'termIds' (string array) is required" });
-  }
-  const termIds = input.termIds as string[];
+  const { contentType, contentId, termIds } = parseAssignmentInput({ input: ctx.input });
 
   await deps.authorizeContentEdit({ principalId: ctx.principal.id, contentType });
-  // `taxonomyDeps(deps)` is typed as the base `WriteServiceDeps` (its `entryTerms` narrowed
-  // to plain `EntryTermRepoPort`), but `unassignTerms` needs the `UnassignableEntryTermRepoPort`
-  // capability too — override `entryTerms` back to `deps.entryTermRepo`'s own wider type
-  // rather than widening `taxonomyDeps`'s return type for every OTHER handler that doesn't need it.
   const { removedTermIds } = await unassignTerms({
-    deps: { ...taxonomyDeps(deps), entryTerms: deps.entryTermRepo },
+    deps: taxonomyDeps({ routeDeps: deps }),
     principalId: ctx.principal.id,
     actor: deps.mutationActor?.({ principalId: ctx.principal.id }),
     contentType,
@@ -187,45 +175,30 @@ export const taxonomyUnassignTermsHandler = ({ deps }: TaxonomyHandlerArgs): Too
 };
 
 export const taxonomyPlanMergeTermHandler = ({ deps }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
-  const input = requireInputRecord({ input: ctx.input });
-  const fromTermId = requireString({ input: input, key: "fromTermId" });
-  const intoTermId = requireString({ input: input, key: "intoTermId" });
+  const { plan } = await planAssistantMerge({ deps, ctx, input: requireInputRecord({ input: ctx.input }) });
+  return plan;
+};
 
-  const hooks = mergeHooksFor({ deps, ctx, fromTermId, intoTermId });
-
-  // No explicit pre-check here: `gateway.ts`'s plan() calls authorize() unconditionally, BEFORE
-  // hooks.computePlan() ever runs (see `taxonomyDerivedRisk`'s comment for this tool). Adding a
-   // second check here would be a forbidden duplicate evaluator.
-  return planMergeTerm({
-    principalId: ctx.principal.id,
-    principalKind: AGENT_TOOL_PRINCIPAL_KIND,
+async function planAssistantMerge({ deps, ctx, input }: {
+  deps: TaxonomyPackageToolDeps; ctx: ToolExecutionContext; input: Record<string, unknown>;
+}, _optional = {}) {
+  const fromTermId = requireString({ input, key: "fromTermId" });
+  const intoTermId = requireString({ input, key: "intoTermId" });
+  const hooks = deps.mergeTermHooks({ fromTermId, intoTermId, actorId: ctx.principal.id });
+  const plan = await planMergeTerm({
     fromTermId,
     intoTermId,
     computeOverlap: async () => ({ overlappingContentCount: await deps.entryTermRepo.countOverlap({ fromTermId, intoTermId }) }),
-    gatewayPlan: async () =>
-      deps.mergeGateway.plan({
-        principalId: ctx.principal.id,
-        principalKind: AGENT_TOOL_PRINCIPAL_KIND,
-        hooks,
-      }),
+    planWithGateway: () =>
+      deps.mergeGateway.plan({ principalId: ctx.principal.id, principalKind: AGENT_TOOL_PRINCIPAL_KIND, hooks }),
   });
-};
+  return { hooks, plan, fromTermId, intoTermId };
+}
 
 async function mergePrepare({ deps, ctx }: { deps: TaxonomyPackageToolDeps; ctx: ToolExecutionContext }, _optional = {}): Promise<TaxonomyMergePrepared> {
   const input = requireInputRecord({ input: ctx.input });
   deps.refuseUnexpectedKeys(input, ["fromTermId", "intoTermId"]);
-  const fromTermId = requireString({ input: input, key: "fromTermId" });
-  const intoTermId = requireString({ input: input, key: "intoTermId" });
-  const hooks = mergeHooksFor({ deps, ctx, fromTermId, intoTermId });
-  const plan = await planMergeTerm({
-    principalId: ctx.principal.id,
-    principalKind: AGENT_TOOL_PRINCIPAL_KIND,
-    fromTermId,
-    intoTermId,
-    computeOverlap: async () => ({ overlappingContentCount: await deps.entryTermRepo.countOverlap({ fromTermId, intoTermId }) }),
-    gatewayPlan: async () =>
-      deps.mergeGateway.plan({ principalId: ctx.principal.id, principalKind: AGENT_TOOL_PRINCIPAL_KIND, hooks }),
-  });
+  const { hooks, plan, fromTermId, intoTermId } = await planAssistantMerge({ deps, ctx, input });
   return { hooks, plan, fromName: await termName({ deps, id: fromTermId }), intoName: await termName({ deps, id: intoTermId }) };
 }
 

@@ -1,3 +1,6 @@
+import type { ChatPaneTransportInput, useChatPaneTransport } from './hooks/useChatPaneTransport.hooks.js';
+import type { ChatPaneReadiness } from './readiness.js';
+import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { useAgentHandle } from '@jini-ai/ui';
 import type { useT } from '../../hooks/context.js';
@@ -143,17 +146,26 @@ export interface ChatPaneAgentBridgeAccess {
   respondError: (invocationId: string, message: string) => Promise<void>;
 }
 
-/** Enables the chat pane's agent-control surface (`agent-tools.ts`'s `CHAT_PANE_AGENT_TOOLS`). */
+/** Enables the chat pane's agent-control surface (`@jini-ai/chat`'s `CHAT_CAPABILITIES`). */
 export interface ChatPaneAgentControlOptions {
   /** Defaults to `false` — agent control is opt-in. */
   enabled?: boolean;
   /** Wires the daemon-relayed transports (HTTP route table, MCP stdio server) in addition to in-page WebMCP. */
   bridgeAccess?: ChatPaneAgentBridgeAccess;
   /**
-   * Registers this pane's own actions with the in-page WebMCP surface (`document.modelContext`).
-   * Defaults to `false`; forwarded verbatim to `useChatPaneAgentControl`'s own `webmcp` option — see
-   * that hook's doc for why the default is a security position, not caution, and kept separate from
-   * `enabled`/`bridgeAccess` rather than implied by them.
+   * Register these tools with the in-page WebMCP surface (`document.modelContext`). Defaults to
+   * `false`, and that default is a security position rather than caution.
+   *
+   * The daemon-relayed channel routes every call through `ToolExecutor` — policy, confirmation,
+   * timeout, audit. A WebMCP call cannot: it originates inside the page from a browser-native
+   * caller, with no run and no principal to authorize against, so there is nothing for the gate to
+   * decide on and no run to attribute the action to. Routing it through the daemon would mean
+   * inventing both, which is worse than not gating — an invented principal is a gate that says yes.
+   *
+   * So a host that turns this on is accepting that anything able to reach `document.modelContext`
+   * — a browser extension, another script on the page — can drive this pane ungated. That is a
+   * legitimate choice for a trusted first-party surface and a bad one for a page hosting untrusted
+   * content, which is exactly why it has to be the host's call and not a default.
    */
   webmcp?: boolean;
 }
@@ -194,7 +206,7 @@ export interface ChatPaneComposerHandle {
 export type TypedAnswerDelivery = 'delivered' | 'not-pending' | 'failed';
 
 /** Why the pane did not send a typed answer — shown to the human until the next send or reset. */
-export type TypedAnswerNotice = Exclude<TypedAnswerDelivery, 'delivered'>;
+export type TypedAnswerNotice = 'failed';
 
 /**
  * Delivers text typed into the composer to the question the running agent is waiting on.
@@ -229,6 +241,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   useChatPaneComposerPlaceholderHook?: typeof useChatPaneComposerPlaceholder;
   useChatPaneRuntimeInventoryHook?: typeof useChatPaneRuntimeInventory;
   useChatPaneHook?: typeof useChatPane;
+  useChatPaneTransportHook?: typeof useChatPaneTransport;
+  useQueuedMessagesHook?: typeof useQueuedMessages;
   useChatPaneAgentControlHook?: typeof useChatPaneAgentControl;
   useChatPaneFileDropHook?: typeof useChatPaneFileDrop;
   useChatPaneControlsHeightHook?: typeof useChatPaneControlsHeight;
@@ -239,7 +253,10 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
 
   /** Automation base for the package-owned composer and runtime picker; false opts out. */
   agentHandle?: string | false | undefined;
-  transport: ChatTransport;
+  /** Explicit transport override. Omit to use AG-UI with assistantTransportPorts. */
+  transport?: ChatTransport;
+  assistantTransportPorts?: ChatPaneTransportInput['assistantTransportPorts'];
+  assistantTransportOptions?: ChatPaneTransportInput['assistantTransportOptions'];
   /** Host-localized text shown verbatim while the active run is awaiting acceptance.
    * Omit to use the translated `Sending…` label; ignored once sending ends. */
   sendingLabel?: string;
@@ -261,6 +278,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   /** Opt-in agent-control surface: WebMCP tool registration plus, when `bridgeAccess` is supplied, the daemon-relayed transports. */
   agentControl?: ChatPaneAgentControlOptions;
   onActivityChange?: (activity: ChatPaneActivity) => void;
+  onReadinessChange?: (readiness: ChatPaneReadiness) => void;
+  resolveRetryContext?: import('../../hooks/useConversation.js').UseConversationOptions['resolveRetryContext'];
   /** Fires with the full message list whenever it changes — the read side of an otherwise write-only pane, for a host that needs to inspect or test what the conversation actually contains. */
   onMessagesChange?: (messages: ChatMessage[]) => void;
   /** Host-only request surfaces enter the current transcript through its existing sandbox renderer. */
@@ -305,7 +324,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   /**
    * Called instead of queueing when the human types while the running agent is holding a question
    * open in the transcript (an interactive surface whose call to `deliverTypedAnswer.toolName` has
-   * not returned — `isAwaitingTypedAnswer`) and the turn carries no attachments. `'delivered'` clears the draft
+   * not returned — `findAwaitedTypedAnswerId`) and the turn carries no attachments. `'delivered'` clears the draft
    * (only if unchanged since it went out). A definitive `'not-pending'` refusal falls back once to
    * the ordinary message queue without a notice; a failure or throw retains the draft with a notice.
    * Terminal runs and answered or superseded cards do not accept typed answers.

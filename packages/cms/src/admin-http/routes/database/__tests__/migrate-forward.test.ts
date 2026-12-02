@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   databaseMigrateForwardConfirmRoute, databaseMigrateForwardExecuteRoute, databaseMigrateForwardPlanRoute,
   type DatabaseMigrateForwardConfirmRouteDeps, type DatabaseMigrateForwardExecuteRouteDeps, type DatabaseMigrateForwardPlanRouteDeps,
-  type MigrateForwardErrorClasses,
 } from "../migrate-forward.js";
+
+type MigrateForwardErrorClasses = Parameters<typeof databaseMigrateForwardPlanRoute.handle>[0]["deps"]["migrateForwardErrors"];
 
 class RestorePointUnavailable extends Error {}
 class MigrationInFlight extends Error {}

@@ -75,8 +75,8 @@ it('required integration peers keep their approved adapter boundary, never the n
 it.each([
   ['db', 'better-sqlite3'], ['db', 'pg'], ['db', '@electric-sql/pglite'], ['server', 'node-pty'],
   ['capability-providers', 'ws'], ['user-management', 'argon2'], ['cms', 'sharp'],
-  ['cms', 'jsdom'], ['ui', '@excalidraw/excalidraw'], ['ui', 'grapesjs'],
-  ['ui', 'shiki'], ['sandbox', '@e2b/code-interpreter'],
+  ['cms', 'jsdom'], ['ui', 'grapesjs'],
+  ['ui', '@excalidraw/excalidraw'], ['ui', 'shiki'], ['sandbox', '@e2b/code-interpreter'],
   // Host frameworks used only by opt-in subpaths or types must not be auto-installed by npm/pnpm.
   ['cms', 'express'], ['commerce', 'express'], ['commerce', 'react'],
   ['admin', 'react'], ['chat', 'react'], ['user-management', 'react'], ['vibecoding', 'react'],
@@ -88,7 +88,7 @@ it.each([
   expect(manifest.dependencies?.[dependency]).toBeUndefined();
 });
 // smol-toml moved with the codex defs from daemon to agent-runtime (688e593bb9).
-it.each([['agent-runtime', 'smol-toml'], ['cms', 'mammoth'], ['cms', 'unpdf'],
+it.each([['chat', '@ag-ui/core'], ['agent-runtime', 'smol-toml'], ['cms', 'mammoth'], ['cms', 'unpdf'],
   ['agent-runtime', '@jini-ai/integrations'],
   ['agent-runtime', '@jini-ai/platform'],
   ['mcp', '@modelcontextprotocol/sdk'], ['mcp', '@cfworker/json-schema'],
@@ -112,11 +112,11 @@ it('feature load messages match the owning manifest classifications', async () =
   const { loadOptionalPeer } = await import('../../packages/core/src/optional-peer.js');
   const { default: ts } = await import('typescript');
   const sites = [
-    'capability-providers/src/adapters/ws/index.ts', 'cms/src/media/image-transformer.sharp.ts',
+    'cms/src/media/image-transformer.sharp.ts',
     'cms/src/media/document-ingress.ts', 'cms/src/media/sanitize-svg.ts',
     'server/src/adapters/node-pty.ts',
-    'integrations/src/media-providers/sqlite-driver.adapter.ts', 'platform/src/asset-cache.adapter.ts',
-    'ui/src/renderers/shiki.ts', 'user-management/src/server/hasher.ts',
+    'integrations/src/media-providers/sqlite-driver.adapter.ts',
+    'user-management/src/server/hasher.ts',
   ];
   for (const file of sites) {
     const manifest = JSON.parse(readFileSync(new URL(`../../packages/${file.split('/')[0]}/package.json`, import.meta.url), 'utf8'));
@@ -206,7 +206,8 @@ it.each([['ui', 'react'], ['ui', 'react-dom'], ['server', 'express'],
 
 // The Express credential middleware moved to http-kit, so the daemon no longer declares express as a
 // runtime peer or dependency (it stays a dev dependency for its own tests), and ui no longer loads lexical.
-it.each([['daemon', 'express'], ['ui', 'lexical']])('%s no longer declares %s as a runtime peer or dependency', async (directory, dependency) => {
+it.each([['daemon', 'express'], ['ui', 'lexical'],
+  ['integrations', '@cfworker/json-schema'], ['capability-providers', 'better-sqlite3']])('%s no longer declares %s as a runtime peer or dependency', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
   expect(manifest.peerDependencies?.[dependency]).toBeUndefined();

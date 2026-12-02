@@ -85,7 +85,9 @@ describe("createCommentsModule entry gate", () => {
     for (const entry of [{ status: "draft", publishedAt: null }, { status: "unpublished", publishedAt: daysAgo(1) }]) {
       const { module, commentRepo } = makeModule({ entry });
       assert.deepEqual(await module.ingressPolicy.submit(submission()), { ok: false, reason: "entry-closed" }, entry.status);
-      assert.deepEqual(await commentRepo.listThreadForEntry({ workspaceId: WS, entryId: "entry-1", includeStatuses: ["pending", "approved", "spam", "trash"] }), []);
+      for (const status of ["pending", "approved", "spam", "trash"] as const) {
+        assert.equal(await commentRepo.countByStatus({ workspaceId: WS, status }), 0);
+      }
     }
   });
 

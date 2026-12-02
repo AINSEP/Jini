@@ -1,5 +1,5 @@
 import type { CredentialWarning } from "./credential-warnings.js";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { SiteShareRegistry, newShareIdentity, type SiteShareRecord } from "./share-registry.js";
 import type { ShareDelivery } from "./share-hosting.js";
@@ -34,7 +34,7 @@ function privateExportMetadata(required: { sealedPassword?: SiteShareRecord["sea
 
 /** The one receiver for locally generated and authenticated management-uploaded artifacts. */
 export async function receiveSiteShareArtifact(required: { host: ShareServiceHost; registry: SiteShareRegistry; site: string; token: string; file: string; archive: Buffer }, optional: { storage?: SiteShareRecord["storage"]; shareId?: string; expiresAt?: string | null | undefined; sealedPassword?: SiteShareRecord["sealedPassword"] | undefined; notices?: readonly string[] | undefined; notes?: readonly string[] | undefined; credentialWarnings?: readonly CredentialWarning[] | undefined } = {}): Promise<SiteShareRecord> {
-  const row: SiteShareRecord = { shareId: optional.shareId ?? newShareIdentity({}).shareId, token: required.token, site: required.site, file: required.file, bytes: required.archive.length, sha256: createHash("sha256").update(required.archive).digest("hex"), url: null, status: "active", createdAt: new Date().toISOString(), revokedAt: null, ...(optional.storage ? { storage: optional.storage } : {}), ...(optional.expiresAt ? { expiresAt: optional.expiresAt } : {}), ...privateExportMetadata(optional) };
+  const row: SiteShareRecord = { shareId: optional.shareId ?? randomUUID(), token: required.token, site: required.site, file: required.file, bytes: required.archive.length, sha256: createHash("sha256").update(required.archive).digest("hex"), url: null, status: "active", createdAt: new Date().toISOString(), revokedAt: null, ...(optional.storage ? { storage: optional.storage } : {}), ...(optional.expiresAt ? { expiresAt: optional.expiresAt } : {}), ...privateExportMetadata(optional) };
   if (!required.host.shareFile.test(row.file)) throw new SiteShareRefusal({ code: "INVALID_INPUT", message: "Invalid share file name." });
   await required.registry.reserveToken(row);
   try {
@@ -105,13 +105,12 @@ async function deliverShare(required: { host: ShareServiceHost; registry: SiteSh
     // A failed public upload must be removed too. Keep its locator if deletion fails, so revoke
     // can retry; the failure is never reported as a successful link.
     await registry.put({ record: { ...row, status: "failed", storage: { ...row.storage, provider: delivery.provider, key, ...(uploadedUrl ? { url: uploadedUrl } : {}) } } });
-    await purgeFailedDelivery({ host: required.host, registry, row, delivery, key, uploadedUrl });
-    if (error instanceof SiteShareRefusal) throw error;
+    await purgeFailedDelivery({ host: required.host, row, delivery, key, uploadedUrl });
     throw error;
   }
 }
 
-async function purgeFailedDelivery(required: { host: ShareServiceHost; registry: SiteShareRegistry; row: SiteShareRecord; delivery: ShareDelivery; key: string; uploadedUrl: string | null }): Promise<void> {
+async function purgeFailedDelivery(required: { host: ShareServiceHost; row: SiteShareRecord; delivery: ShareDelivery; key: string; uploadedUrl: string | null }): Promise<void> {
   const { delivery, key, uploadedUrl } = required;
   try {
     if (!isOwnShareFolder({ host: required.host, storage: delivery })) {

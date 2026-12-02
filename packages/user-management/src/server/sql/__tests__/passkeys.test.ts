@@ -19,6 +19,7 @@ test("save, list (ordered, scoped), counter bump and remove/clear", async () => 
   await store.save(cred);
   await store.save({ ...cred, id: "a0", publicKey: "pk0" });
   await store.save({ ...cred, workspaceId: "w2", id: "zz" });
+  await store.save({ ...cred, principalId: "other", id: "other-key" });
   assert.deepEqual((await store.list(scope)).map(c => c.id), ["a0", "c1"]);
   await store.save({ ...cred, counter: 9 });
   assert.equal((await store.list(scope)).find(c => c.id === "c1")?.counter, 9);
@@ -28,6 +29,7 @@ test("save, list (ordered, scoped), counter bump and remove/clear", async () => 
   assert.deepEqual((await store.list(scope)).map(c => c.id), ["a0"]);
   await store.clear(scope);
   assert.deepEqual(await store.list(scope), []);
+  assert.deepEqual((await store.list({ ...scope, principalId: "other" })).map(c => c.id), ["other-key"]);
   assert.equal((await store.list({ workspaceId: "w2", principalId: "owner" })).length, 1);
 });
 

@@ -1,7 +1,7 @@
 import { humanConfirmedHandler, requireInputRecord, type HumanConfirmationAnswer, type HumanConfirmer } from './registration-kit.js';
 import { ToolInputError } from './tool-registry.js';
-import { describeErrorForLog } from './model-facing-tool-errors.js';
 import type { ToolExecutionContext, ToolExecutionOptions, ToolHandler, ToolRegistration } from './tool-registry.js';
+import { describeErrorForLog } from './model-facing-tool-errors.js';
 import type { IdGenerator } from './primitives/ids.js';
 import { isNonArrayRecord } from './records.js';
 
@@ -219,6 +219,20 @@ export function expandBatchContexts(
   return contexts;
 }
 
+/** Shared scalar/batch preparation; validation runs before the serial loop in both execution paths.
+ * Abort remains owned by createApprovalHandler before and after preparation.
+ * @complexity O(input bytes) validation plus at most maxItems ordered preparation calls. */
+export async function prepareBatchEntries<TPrepared>(
+  { ctx, steps, maxItems }: { ctx: ToolExecutionContext; steps: Pick<ApprovalSteps<TPrepared, unknown>, 'prepare'>; maxItems: number },
+  options: ToolExecutionOptions = {},
+): Promise<{ batch: boolean; entries: { ctx: ToolExecutionContext; prepared: TPrepared }[] }> {
+  const input = requireInputRecord({ input: ctx.input });
+  if (!Object.hasOwn(input, 'items')) return { batch: false, entries: [{ ctx, prepared: await steps.prepare({ ctx }, options) }] };
+  const entries: { ctx: ToolExecutionContext; prepared: TPrepared }[] = [];
+  for (const itemCtx of expandBatchContexts({ ctx, input, maxItems })) entries.push({ ctx: itemCtx, prepared: await steps.prepare({ ctx: itemCtx }, options) });
+  return { batch: true, entries };
+}
+
 /** Prepare every item before asking once for the complete batch. Reuses the single-call approval
  * lifecycle, including its detached inputs, authenticated confirmer and abort checks.
  * Single inputs preserve their result shape. Batch effects run in order and stop on the first
@@ -233,17 +247,9 @@ export function createBatchApprovalHandler<TPrepared, TDescription>(
   },
   { maxItems = 25 }: { maxItems?: number } = {},
 ): ToolHandler {
-  type Entry = { ctx: ToolExecutionContext; prepared: TPrepared };
-  type Batch = { batch: boolean; entries: Entry[] };
+  type Batch = { batch: boolean; entries: { ctx: ToolExecutionContext; prepared: TPrepared }[] };
   return createApprovalHandler<Batch, TDescription>({
-    prepare: async ({ ctx }, options) => {
-      const input = requireInputRecord({ input: ctx.input });
-      if (!Object.hasOwn(input, 'items')) return { batch: false, entries: [{ ctx, prepared: await steps.prepare({ ctx }, options) }] };
-      const contexts = expandBatchContexts({ ctx, input, maxItems });
-      const entries: Entry[] = [];
-      for (const itemCtx of contexts) entries.push({ ctx: itemCtx, prepared: await steps.prepare({ ctx: itemCtx }, options) });
-      return { batch: true, entries };
-    },
+    prepare: ({ ctx }, options) => prepareBatchEntries({ ctx, steps, maxItems }, options),
     describe: async ({ prepared }, options) => {
       const plans: ApprovalPlan<TDescription>[] = [];
       for (const entry of prepared.entries) plans.push(await steps.describe(entry, options));
@@ -310,12 +316,11 @@ export function createApprovalProposalStore<TDescription>(
   { responseTool, messages, ids, scheduler }: { responseTool: string; messages: { closed: string; pending: string; missing: string }; ids: IdGenerator; scheduler: ApprovalSchedulerPort },
   _optional = {},
 ) {
-  type Snapshot = ProposalSnapshot<TDescription>;
-  let snapshot: Snapshot = { pending: null, error: null };
+  let snapshot: ProposalSnapshot<TDescription> = { pending: null, error: null };
   let action: ProposedAction | null = null;
   let detach: (() => void) | null = null;
   const listeners = new Set<() => void>();
-  const publish = (next: Snapshot) => { snapshot = next; for (const listener of listeners) listener(); };
+  const publish = (next: ProposalSnapshot<TDescription>) => { snapshot = next; for (const listener of listeners) listener(); };
   const clear = (answer: ApprovalAnswer = { confirmed: false, reason: 'abandoned' }) => {
     const decide = action?.decide;
     detach?.(); detach = null; action = null; publish({ pending: null, error: null });
@@ -353,8 +358,7 @@ export function createApprovalProposalStore<TDescription>(
       catch (error) { publish({ ...snapshot, error: `The approved action stopped with an error (${describeErrorForLog({ err: error })}).` }); throw error; }
     },
   };
-  const request = (required: { description: TDescription; signal: AbortSignal }, optional: { timeoutMs?: number } = {}) =>
-    requestAppDialogDecision({ proposer: store, scheduler, ...required }, optional);
+  const request = (required: { description: TDescription; signal: AbortSignal }, optional: { timeoutMs?: number } = {}) => requestAppDialogDecision({ proposer: store, scheduler, ...required }, optional);
   return { ...store, request };
 }
 

@@ -106,46 +106,11 @@ export function MediaProvidersTab({
   // whole button rather than being silently persisted alongside the good ones.
   const blockedByInvalidBaseUrl = invalidBaseUrlProviderIds({ providers }).length > 0;
 
-  return (
-    <section className="jini-settings-section jini-settings-media-providers">
-      <TabHead labels={resolved} loading={load.status === 'loading'} onReload={reload} agentHandle={agentHandle} />
-
-      {load.status === 'unreachable' ? (
-        <p className="jini-hint jini-hint-error" role="alert">
-          {resolved.unreachableLabel}
-        </p>
-      ) : null}
-
-      {!hasAnyConfigured ? <p className="jini-hint">{resolved.emptyStateLabel}</p> : null}
-
-      <div className="jini-media-provider-list">
-        {orderedCatalog.map((option, index) => (
-          <MediaProviderCard
-            key={option.id}
-            option={option}
-            entry={providers[option.id] ?? {}}
-            labels={resolved}
-            t={t}
-            pending={pendingProviderIds.has(option.id)}
-            keyVisible={visibleApiKeys.has(option.id)}
-            showDividerBefore={isDividerBefore({ option, previousOption: orderedCatalog[index - 1], pinnedIdSet })}
-            providerHandle={providerHandles?.[index]}
-            onUpdate={(patch) => updateProvider(option.id, patch)}
-            onClear={() => clearProvider(option.id)}
-            onToggleKeyVisible={() => toggleKeyVisible(option.id)}
-          />
-        ))}
-      </div>
-
-      <SaveRow
-        labels={resolved}
-        save={save}
-        disabled={!hasPendingChanges || blockedByInvalidBaseUrl}
-        onSave={saveChanges}
-        agentHandle={agentHandle}
-      />
-    </section>
-  );
+  return <MediaProvidersTabView labels={resolved} load={load} save={save} reload={reload} agentHandle={agentHandle}
+    hasAnyConfigured={hasAnyConfigured} orderedCatalog={orderedCatalog} providers={providers} t={t}
+    pendingProviderIds={pendingProviderIds} visibleApiKeys={visibleApiKeys} pinnedIdSet={pinnedIdSet} providerHandles={providerHandles}
+    updateProvider={updateProvider} clearProvider={clearProvider} toggleKeyVisible={toggleKeyVisible}
+    saveDisabled={!hasPendingChanges || blockedByInvalidBaseUrl} saveChanges={saveChanges} />;
 }
 
 /**
@@ -234,5 +199,46 @@ function SaveRow({
         </span>
       ) : null}
     </div>
+  );
+}
+
+type MediaProvidersTabViewProps = Pick<ReturnType<typeof useMediaProvidersTab>, 'providers' | 'load' | 'save' | 'hasAnyConfigured' | 'pendingProviderIds' | 'updateProvider' | 'clearProvider' | 'saveChanges' | 'reload'> & {
+  labels: ResolvedMediaProvidersTabLabels; agentHandle: string | undefined; t: ReturnType<typeof useT>;
+  orderedCatalog: readonly MediaProviderOption[]; visibleApiKeys: ReadonlySet<string>; pinnedIdSet: ReadonlySet<string>;
+  providerHandles: readonly string[] | undefined; toggleKeyVisible: (id: string) => void; saveDisabled: boolean;
+};
+
+function MediaProvidersTabView({ labels, load, save, reload, agentHandle, hasAnyConfigured, orderedCatalog, providers, t,
+  pendingProviderIds, visibleApiKeys, pinnedIdSet, providerHandles, updateProvider, clearProvider, toggleKeyVisible,
+  saveDisabled, saveChanges }: MediaProvidersTabViewProps) {
+  return (
+    <section className="jini-settings-section jini-settings-media-providers">
+      <TabHead labels={labels} loading={load.status === 'loading'} onReload={reload} agentHandle={agentHandle} />
+
+      {load.status === 'unreachable' ? <p className="jini-hint jini-hint-error" role="alert">{labels.unreachableLabel}</p> : null}
+
+      {!hasAnyConfigured ? <p className="jini-hint">{labels.emptyStateLabel}</p> : null}
+
+      <div className="jini-media-provider-list">
+        {orderedCatalog.map((option, index) => (
+          <MediaProviderCard
+            key={option.id}
+            option={option}
+            entry={providers[option.id] ?? {}}
+            labels={labels}
+            t={t}
+            pending={pendingProviderIds.has(option.id)}
+            keyVisible={visibleApiKeys.has(option.id)}
+            showDividerBefore={isDividerBefore({ option, previousOption: orderedCatalog[index - 1], pinnedIdSet })}
+            providerHandle={providerHandles?.[index]}
+            onUpdate={(patch) => updateProvider(option.id, patch)}
+            onClear={() => clearProvider(option.id)}
+            onToggleKeyVisible={() => toggleKeyVisible(option.id)}
+          />
+        ))}
+      </div>
+
+      <SaveRow labels={labels} save={save} disabled={saveDisabled} onSave={saveChanges} agentHandle={agentHandle} />
+    </section>
   );
 }

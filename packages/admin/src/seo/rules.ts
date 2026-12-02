@@ -156,7 +156,7 @@ export function filterSitemapEntries({ entries, query }: { entries: readonly Sit
  * `MediaRefField`'s ref-building/preview logic (`ogImage`/`twitterImage`/`defaultOgImage` all
  * share this shape — SPEC intent: "make the OG image selectable, with a preview"). The reference
  * format itself is NOT reinvented here — it is verified, not guessed, against the one function that
- * actually parses it server-side: `resolveSeoImageRef` (`packages/cms/src/seo/media.ts`)
+ * actually parses it server-side: `resolveSeoImageDetails` (`packages/cms/src/seo/media.ts`)
  * accepts either an already-absolute URL, passed through unchanged, or a bare `{assetId}:{transformName}`
  * pair split on the FIRST `:`. `isAbsoluteMediaRef`/`parseMediaRefAssetId` below duplicate that
  * parsing rather than import across the app boundary (the admin UI has no dependency on the host server)
@@ -170,14 +170,14 @@ export function filterSitemapEntries({ entries, query }: { entries: readonly Sit
  *  post body's image node. */
 const SEO_IMAGE_TRANSFORM = "public";
 
-/** Mirrors `resolveSeoImageRef`'s own `isAbsoluteUrl` (`packages/cms/src/seo/media.ts`) —
+/** Mirrors `resolveSeoImageDetails`'s own `isAbsoluteUrl` (`packages/cms/src/seo/media.ts`) —
  *  see this section's file-header doc for why this is a duplicate, not an import. */
 const ABSOLUTE_URL_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
 function isAbsoluteMediaRef(value: string): boolean {
   return ABSOLUTE_URL_PATTERN.test(value) || value.startsWith("//");
 }
 
-/** Mirrors `resolveSeoImageRef`'s own `parseMediaRefParts`, narrowed to just the `assetId` half —
+/** Mirrors `resolveSeoImageDetails`'s own `parseMediaRefParts`, narrowed to just the `assetId` half —
  *  all `MediaRefField`'s preview needs. Returns `null` for an absolute URL (nothing to parse) or a
  *  malformed ref (no `:`, or nothing on one side of it). */
 function parseMediaRefAssetId(ref: string): string | null {
@@ -280,12 +280,12 @@ function urlFileName(value: string): string {
 
 /** Builds the `{slug}:public` reference `MediaRefField` writes into the field on selection —
  *  prefers the asset's readable slug over its id (readable-slugs S5b, 2026-09-23), matching
- *  `resolveSeoImageRef`'s own id-or-slug lookup server-side (`findMediaByIdOrSlug`,
+ *  `resolveSeoImageDetails`'s own id-or-slug lookup server-side (`findMediaByIdOrSlug`,
  *  `packages/cms/src/seo/media.ts`, S4) so a saved override reads as a slug, not an opaque
  *  uuid. Falls back to `id` when `slug` is empty — defensive only; a real upload always derives one
  *  (`deriveUniqueMediaSlug`). Same `transformName: "public"` `EmbedInsertControl.tsx` already writes
  *  for an inserted image node. An old stored `{assetId}:public` value keeps resolving regardless
- *  (S4's `resolveSeoImageRef` accepts either spelling) — this only changes what gets WRITTEN next. */
+ *  (S4's `resolveSeoImageDetails` accepts either spelling) — this only changes what gets WRITTEN next. */
 export function buildMediaRef({ item }: { item: { id: string; slug?: string } }, _optional: Record<string, never> = {}): string {
   const key = item.slug || item.id;
   return `${key}:${SEO_IMAGE_TRANSFORM}`;
@@ -301,7 +301,7 @@ export function buildMediaRef({ item }: { item: { id: string; slug?: string } },
  *  value — the caller renders no preview then, rather than a broken `<img>`. `typeof value !==
  *  "string"` also resolves to `null` rather than throwing — `MediaRefField`'s `value` prop is a
  *  `fieldValue(key, resolved) ?? ""` fallback chain (`react/pages/SeoPage.tsx`), where `??` does not replace a
- *  non-nullish-but-wrong-typed result from a misbehaving caller; matches `resolveSeoImageRef`'s own
+ *  non-nullish-but-wrong-typed result from a misbehaving caller; matches `resolveSeoImageDetails`'s own
  *  "never throws over one bad reference" contract (`packages/cms/src/seo/media.ts`).
  *
  * @complexity O(1) — string parsing only, no I/O (the returned URL is a template; the browser

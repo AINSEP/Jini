@@ -8,7 +8,7 @@ import { PageWorkBudget, PageWorkTimeout } from "./page-work-budget.js";
 
 export interface CapturedJsonResponse { url: string; status: number; body: string; truncated: boolean }
 /** A deliberately omitted JSON body; size is the byte count observed by the bounded transport. */
-export interface UnmatchedJsonResponse { url: string; status: number; size: number }
+interface UnmatchedJsonResponse { url: string; status: number; size: number }
 export interface PublicPageInput {
   url: string; maxChars: number; waitFor?: string | number; dismissCookieBanners?: boolean; captureData?: boolean; screenshot?: boolean;
   /** URL substrings, or full-URL globs with `*` matching any characters; alternatives are ORed. */

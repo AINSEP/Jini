@@ -28,10 +28,7 @@ import { MEDIA_EDIT_PANEL_I18N } from "./media-edit-panel-i18n.js";
 import { MEDIA_HTML_ATTRIBUTES_I18N } from "./media-html-attributes-i18n.js";
 import { MEDIA_DIALOGS_BASE_I18N } from "./media-dialogs-i18n.js";
 import { MEDIA_HOOKS_I18N } from "./media-hooks-i18n.js";
-import {
-  MEDIA_AUDIT_STRINGS, MEDIA_IMPORT_STRINGS, MEDIA_PROVENANCE_STRINGS, MEDIA_DIALOG_STRINGS,
-  MEDIA_TRASH_STRINGS, MEDIA_SHAPE_STRINGS, MEDIA_LINK_STRINGS, MEDIA_TOOLBAR_STRINGS,
-} from "./media-addons-i18n.js";
+import { MEDIA_ADDONS_I18N } from "./media-addons-i18n.js";
 
 /**
  * The composed Media dictionary plus the translator the host's hooks, `rules.ts` and screens call:
@@ -49,8 +46,7 @@ export function createMediaDictionary(
     {
       overlays: [
         MEDIA_TOOLBAR_BASE_I18N, MEDIA_EDIT_PANEL_I18N, MEDIA_HTML_ATTRIBUTES_I18N, MEDIA_DIALOGS_BASE_I18N, MEDIA_HOOKS_I18N,
-        MEDIA_AUDIT_STRINGS, MEDIA_IMPORT_STRINGS, MEDIA_PROVENANCE_STRINGS, MEDIA_DIALOG_STRINGS,
-        MEDIA_TRASH_STRINGS, MEDIA_SHAPE_STRINGS, MEDIA_LINK_STRINGS, MEDIA_TOOLBAR_STRINGS, productEntries,
+        MEDIA_ADDONS_I18N, productEntries,
       ],
     },
   );

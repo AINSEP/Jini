@@ -52,10 +52,8 @@ export class StorageOpError extends Error {
  * A guard each op calls first: neither SQLite nor Postgres can `VACUUM` inside a transaction.
  * @throws {Error} when `kernel` is inside a transaction.
  */
-export function outsideTransactionOf({ kernel }: { kernel: KyselyKernel<unknown> }, _optional: Record<string, never> = {}): (op: keyof StorageOps) => void {
-  return (op) => {
-    if (kernel.inTransaction()) throw new Error(`storage op ${op} must be called outside a transaction`);
-  };
+export function assertOutsideTransaction({ kernel, op }: { kernel: KyselyKernel<unknown>; op: keyof StorageOps }, _optional: Record<string, never> = {}): void {
+  if (kernel.inTransaction()) throw new Error(`storage op ${op} must be called outside a transaction`);
 }
 
 /**
@@ -74,4 +72,11 @@ export async function verifyLedgerReadBack({ kernel, ledgerTable }: { kernel: Ky
     throw new StorageOpError(`the migration ledger ${ledgerTable} cannot be read back: ${(err as Error).message}`);
   }
   if (anyStep.length === 0) throw new StorageOpError(`the migration ledger ${ledgerTable} is empty after compacting`);
+}
+
+/** A callable guard for hosts; read the live transaction state on every invocation. */
+export function outsideTransactionOf({ kernel }: { kernel: KyselyKernel<unknown> }, _optional: Record<string, never> = {}): (op: keyof StorageOps) => void {
+  return (op) => {
+    assertOutsideTransaction({ kernel, op });
+  };
 }

@@ -1,3 +1,4 @@
+import { REMOTE_TOOL_NAME_PATTERN } from "./remote-tool-name.js";
 import type { FederationRefusalMessages } from "./messages.js";
 import type { FederatedAdmissionReport, ToolRefusalReason } from "./trust.js";
 import { federatedToolId } from "./trust.js";
@@ -43,7 +44,7 @@ import { federatedToolId } from "./trust.js";
  *
  * R-C. THE REMOTE'S BYTES ARE NEVER TRUSTED. A refused `remoteName` is third-party text on a direct
  * path into the system prompt, and `invalid-remote-tool-name` is BY DEFINITION the refusal
- * whose name failed {@link SAFE_REMOTE_NAME} — arbitrary attacker-chosen bytes. Every name
+ * whose name failed {@link REMOTE_TOOL_NAME_PATTERN} — arbitrary attacker-chosen bytes. Every name
  * here is re-checked against that pattern and replaced with a description rather than escaped
  * when it fails, matching `trust.ts`'s own "refused rather than escaped, because every escaping
  * scheme is a place to get it wrong later" for the identical reason one layer earlier.
@@ -75,10 +76,10 @@ export interface FederationAdmissionSnapshotEntry {
 /** What KIND of disagreement between operator intent and the gate's decision an item records.
  *  Three, not one, because the operator fix differs for each: a refusal needs a grant, an absent
  *  allowlist entry needs a correction, and an inert write grant needs a second listing. */
-export type FederationRefusalKind = "refused" | "allowlisted-but-absent" | "write-allowed-but-not-allowlisted";
+type FederationRefusalKind = "refused" | "allowlisted-but-absent" | "write-allowed-but-not-allowlisted";
 
 /** One thing the operator asked for that the running assistant does not have. */
-export interface FederationRefusalItem {
+interface FederationRefusalItem {
   readonly connectionId: string;
   /** Already sanitized per R-C — safe to render and safe to put in a prompt. */
   readonly remoteName: string;
@@ -90,13 +91,6 @@ export interface FederationRefusalItem {
   readonly explanation: string;
 }
 
-/** R-C's gate, deliberately identical to `trust.ts`'s `REMOTE_TOOL_NAME_PATTERN`. Kept as its own
- *  literal rather than imported: that constant is private to the trust tier and exporting it to
- *  make a prompt-safety check reuse it would widen a security module's surface for a consumer that
- *  only needs the same ANSWER, not the same binding. The two must not drift — a name this file
- *  accepts that the gate would reject is a prompt-injection hole — which is why the equivalence is
- *  its own test rather than a comment. */
-const SAFE_REMOTE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 
 /** R-D's cap. Enough that a real misconfiguration is fully listed, small enough that a hostile
  *  server cannot buy prompt real estate by advertising junk. */
@@ -110,7 +104,7 @@ const MAX_ITEMS_IN_PREFIX = 10;
  */
 export function safeRemoteName({ remoteName, messages }: { remoteName: unknown; messages: FederationRefusalMessages }): string {
   if (typeof remoteName !== "string") return messages.unprintableName;
-  return SAFE_REMOTE_NAME.test(remoteName) ? remoteName : messages.unprintableName;
+  return REMOTE_TOOL_NAME_PATTERN.test(remoteName) ? remoteName : messages.unprintableName;
 }
 
 /**
@@ -187,22 +181,18 @@ function refusalItems(entry: FederationAdmissionSnapshotEntry, messages: Federat
  *  `writeAllowedButNotAllowlisted`, which exist precisely so config that can never take effect is
  *  reported rather than silently inert. This file is where that reporting finally reaches a reader
  *  who is not tailing a terminal. */
-function driftItems(entry: FederationAdmissionSnapshotEntry, messages: FederationRefusalMessages): FederationRefusalItem[] {
-  const absent = entry.report.allowlistedButAbsent.map((name): FederationRefusalItem => ({
+function driftItems({ entry, messages }: { entry: FederationAdmissionSnapshotEntry; messages: FederationRefusalMessages }): FederationRefusalItem[] {
+  const lists: readonly { names: readonly string[]; kind: FederationRefusalKind; explanation: string }[] = [
+    { names: entry.report.allowlistedButAbsent, kind: "allowlisted-but-absent", explanation: messages.absentExplanation },
+    { names: entry.report.writeAllowedButNotAllowlisted, kind: "write-allowed-but-not-allowlisted", explanation: messages.inertWriteGrantExplanation },
+  ];
+  return lists.flatMap(({ names, kind, explanation }) => names.map((name): FederationRefusalItem => ({
     connectionId: entry.connectionId,
-    remoteName: safeRemoteName({ remoteName: name, messages: messages }),
-    kind: "allowlisted-but-absent",
+    remoteName: safeRemoteName({ remoteName: name, messages }),
+    kind,
     reason: null,
-    explanation: messages.absentExplanation,
-  }));
-  const inert = entry.report.writeAllowedButNotAllowlisted.map((name): FederationRefusalItem => ({
-    connectionId: entry.connectionId,
-    remoteName: safeRemoteName({ remoteName: name, messages: messages }),
-    kind: "write-allowed-but-not-allowlisted",
-    reason: null,
-    explanation: messages.inertWriteGrantExplanation,
-  }));
-  return [...absent, ...inert];
+    explanation,
+  })));
 }
 
 /**
@@ -220,7 +210,7 @@ function driftItems(entry: FederationAdmissionSnapshotEntry, messages: Federatio
  */
 export function summarizeFederatedRefusals({ snapshot, messages }: { snapshot: readonly FederationAdmissionSnapshotEntry[]; messages: FederationRefusalMessages }
 ): readonly FederationRefusalItem[] {
-  return snapshot.flatMap((entry) => [...refusalItems(entry, messages), ...driftItems(entry, messages)]);
+  return snapshot.flatMap((entry) => [...refusalItems(entry, messages), ...driftItems({ entry, messages })]);
 }
 
 /** One refused federated tool CALL, resolved by the exact id a caller attempted — the call-time
@@ -228,7 +218,7 @@ export function summarizeFederatedRefusals({ snapshot, messages }: { snapshot: r
  *  Deliberately its own shape rather than a reused `FederationRefusalItem`: this one ALWAYS carries
  *  an explanation (R-B does not apply to an attempt — see {@link explainFederatedToolRefusal}), and
  *  it is resolved from one id on demand rather than built by iterating every refusal up front. */
-export interface FederatedToolRefusalLookup {
+interface FederatedToolRefusalLookup {
   readonly connectionId: string;
   /** Already sanitized per R-C — safe to render and safe to put in a message a model reads. */
   readonly remoteName: string;

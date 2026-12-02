@@ -88,7 +88,6 @@ export const PLUGINS_DICT_PART_1: Record<string, Record<string, string>> = {
     "No plugin.json found. Put plugin.json at the top of the .zip, or inside one folder.": "No se encontró plugin.json. Ponlo en la raíz del .zip o dentro de una sola carpeta.",
     "plugin.json is not a valid Agent Plugin manifest.": "plugin.json no es un manifiesto válido de Plugin de agentes.",
     "This file is not a readable .zip.": "Este archivo no es un .zip legible.",
-    "A different plugin with this name is already installed.": "Ya hay instalado otro plugin con este nombre.",
     "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.": "El .zip es demasiado grande al descomprimirse: como máximo 4096 archivos, 16 MiB por archivo y 64 MiB en total.",
     "You don't have permission to install plugins.": "No tienes permiso para instalar plugins.",
     "This .zip contains files or links that plugins may not include.": "Este .zip contiene archivos o enlaces que los plugins no pueden incluir.",
@@ -113,7 +112,6 @@ export const PLUGINS_DICT_PART_1: Record<string, Record<string, string>> = {
     "Upload .zip (max 32 MiB)": "Subir .zip (máx. 32 MiB)",
     "ZIP exceeds the upload or expanded package size limit.": "El ZIP supera el límite de carga o de tamaño del paquete descomprimido.",
     // Local folder install consent and errors (owner-approved plan, 2026-09-22).
-    "Install plugin": "Instalar plugin",
     "Folder on this server": "Carpeta en este servidor",
     "Replace existing version": "Reemplazar la versión existente",
     "Preview plugin": "Revisar plugin",
@@ -151,13 +149,8 @@ export const PLUGINS_DICT_PART_1: Record<string, Record<string, string>> = {
     // i18n sweep 2026-09-22: Plugins/Agent Plugins tab labels and copy — previously called
     // by t() with no dictionary entry in this locale at all.
     "Portable packages installed for this workspace.": "Paquetes portables instalados para este espacio de trabajo.",
-    "This deletes the plugin's files from this site. This cannot be undone — reinstalling starts from scratch.": "Esto elimina los archivos del plugin de este sitio. No se puede deshacer; al reinstalar se empieza desde cero.",
-    "This turns it off: its skills stop reaching the assistant on the next run, and it drops off the Installed tab. ": "Esto lo desactiva: sus habilidades dejarán de llegar al asistente en la próxima ejecución y desaparecerá de la pestaña Instalados. ",
-    "It stays right here on Downloaded and can be enabled again any time.": "Seguirá aquí mismo en Descargados y podrás activarlo de nuevo en cualquier momento.",
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "Este paquete viene con {productName}; no se puede eliminar por completo, solo desactivar.",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "Sus habilidades dejarán de llegar al asistente en la próxima ejecución. El paquete permanece en el disco y puede activarse de nuevo.",
-    Enable: "Activar",
-    Disable: "Desactivar",
     "Turn off": "Desactivar",
     "Move to trash": "Mover a la papelera",
     "This plugin is already in the Trash. Restore or delete it there first.": "Este plugin ya está en la Papelera. Restáuralo o elimínalo allí primero.",
@@ -182,13 +175,8 @@ export const PLUGINS_DICT_PART_1: Record<string, Record<string, string>> = {
     "Disabled": "Desactivado",
     "Uninstall": "Desinstalar",
     "unavailable": "no disponible",
-    Errors: "Errores",
     "Agent Plugins": "Plugins de agentes",
-    "Agent Plugins is coming soon.": "Los plugins de agentes estarán disponibles próximamente.",
-    "This is from the": "Esto proviene del",
     "Agent Plugins open standard": "estándar abierto Agent Plugins",
-    "— packaging skills, tools, and MCP servers into portable plugins.":
-    "— que empaqueta habilidades, herramientas y servidores MCP en plugins portables.",
 
     // AgentPlugins.tsx's Downloaded/Installed tab split (2026-09-09) — new strings that split
     // introduced. Downloaded's own lede/empty-state reuse pre-split keys verbatim (see this file's
@@ -197,9 +185,6 @@ export const PLUGINS_DICT_PART_1: Record<string, Record<string, string>> = {
     Downloaded: "Descargado",
     "Downloaded Agent Plugins": "Plugins de agentes descargados",
     "Every package downloaded to this workspace.": "Todos los paquetes descargados en este espacio de trabajo.",
-    "No Agent Plugins are enabled for this workspace.": "No hay Plugins de agentes activados en este espacio de trabajo.",
-    "These plugins are enabled. Their skills reach the assistant's prompt on every run.":
-      "Estos plugins están activados. Sus habilidades llegan al prompt del asistente en cada ejecución.",
     // 2026-09-13: Installed lists every installed Agent Plugin, switched on or off.
     "Every plugin installed in this workspace. Only switched-on plugins reach the assistant's prompt.":
       "Todos los plugins instalados en este espacio de trabajo. Solo los activados llegan al prompt del asistente.",
@@ -247,8 +232,6 @@ export const PLUGINS_DICT_PART_1: Record<string, Record<string, string>> = {
 
     // PackageFilesModal / PluginPackageFilesModal (2026-09-13).
     "package files": "archivos del paquete",
-    "Read-only source bundled with {productName}; this plugin is not executed from this screen.": "Código fuente de solo lectura incluido con {productName}; este plugin no se ejecuta desde esta pantalla.",
-    "No source files are catalogued for this package.": "No hay archivos de código fuente catalogados para este paquete.",
     "Package files": "Archivos del paquete",
     "Loading package files…": "Cargando archivos del paquete…",
     "No files to show for this plugin.": "No hay archivos para mostrar de este plugin.",

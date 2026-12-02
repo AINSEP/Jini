@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { ensureSettingDefinitions, getEffective, InMemorySettingsRepo, resolveDefinitionRaw, set } from "@jini-ai/core/settings";
+import { clear, ensureSettingDefinitions, getEffective, InMemorySettingsRepo, resolveDefinitionRaw, set } from "@jini-ai/core/settings";
 import { nowIso } from "@jini-ai/core/primitives";
 
 import {
@@ -133,3 +133,38 @@ test("an explicit title wins while a workspace is pending and an unusable fallba
   assert.equal(await resolveSiteTitle(deps, { workspaceId: "ws-pending" }), "Editorial title");
   assert.equal(await resolveSiteTitle(deps, { workspaceId: "ws-new" }), LEGACY);
 });
+
+test("preservation with no pending work performs no definition lookup, writes or summary report", async () => {
+  const l = ledger();
+  assert.deepEqual(await preserveLegacySiteTitles(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY }), {
+    pinnedWorkspaceIds: [], skippedWorkspaceIds: [], failedWorkspaceIds: [],
+  });
+  assert.deepEqual(l.calls, []);
+  assert.deepEqual(l.summaries, []);
+  assert.deepEqual(l.failures, []);
+});
+
+for (const cleared of [false, true]) {
+  test(`preservation skips an owner's ${cleared ? "cleared" : "set"} workspace title and resolves its marker once`, async () => {
+    const l = ledger(["ws-owner"]);
+    await ensureSiteTitleSettingDefinition(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY });
+    const deps = { repo: l.settingsRepo, clock, ids, principals, authorize: async () => ({ allowed: true, reason: "owner" }) };
+    const input = { namespace: "core.site", key: "title", scope: "workspace" as const, workspaceId: "ws-owner", callerPrincipalId: "owner" };
+    await set({ deps, input: { ...input, value: "Owner title" } });
+    if (cleared) await clear({ deps, input });
+    const definition = await resolveDefinitionRaw({ repo: l.settingsRepo }, { namespace: "core.site", key: "title", workspaceId: null });
+    assert.ok(definition);
+    const before = await l.settingsRepo.getWorkspaceValue({ workspaceId: "ws-owner", settingId: definition.settingId });
+    const result = await preserveLegacySiteTitles(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY });
+    assert.deepEqual(result, { pinnedWorkspaceIds: [], skippedWorkspaceIds: ["ws-owner"], failedWorkspaceIds: [] });
+    assert.deepEqual(await l.settingsRepo.getWorkspaceValue({ workspaceId: "ws-owner", settingId: definition.settingId }), before);
+    assert.equal(await resolveSiteTitle(resolveDeps(l, "Site name"), { workspaceId: "ws-owner" }), cleared ? "Site name" : "Owner title");
+    assert.deepEqual(await l.preservationStore.listPendingWorkspaceIds(), []);
+    assert.deepEqual(await preserveLegacySiteTitles(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY }), {
+      pinnedWorkspaceIds: [], skippedWorkspaceIds: [], failedWorkspaceIds: [],
+    });
+    assert.deepEqual(l.calls, ["ensure", "resolveDefinitionRaw", "getEffective"]);
+    assert.deepEqual(l.summaries, [result]);
+    assert.deepEqual(l.failures, []);
+  });
+}

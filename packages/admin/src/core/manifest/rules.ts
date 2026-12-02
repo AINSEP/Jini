@@ -1,3 +1,5 @@
+import type { AdminNavGroup, AdminNavItem } from "@jini-ai/core/contracts/site/nav";
+export type { AdminNavGroup, AdminNavItem };
 /**
  * @file Pure functions over a panel set: what mounts, what the sidebar shows, what an agent may
  * reach. No DOM, no React, no I/O — every function here is a total function of its arguments,
@@ -5,7 +7,7 @@
  */
 
 import { hasPermission } from '@jini-ai/core/admin-runtime';
-import type { AdminNavEntry, AdminPanel } from './types.js';
+import type { AdminPanel } from './types.js';
 
 /** What the host has actually wired, as seen by the registry. */
 export interface AdminRegistryContext {
@@ -37,21 +39,6 @@ export function resolvePanels<T>(
     if (!capabilitiesMet) return false;
     return (panel.permissions ?? []).every((p) => hasPermission({ permissions, permission: p }));
   });
-}
-
-/** A sidebar group, ready to render. */
-export interface AdminNavGroup {
-  /** Group heading; absent for the ungrouped top row. */
-  readonly label?: string;
-  readonly items: readonly AdminNavItem[];
-}
-
-/** A sidebar row. `href` is a **route path** (`/settings`), never a URL — the shell applies the
- *  base. Conflating the two is what produced the reference implementation's
- *  `/admin/#/section/settings` URLs. */
-export interface AdminNavItem extends AdminNavEntry {
-  readonly id: string;
-  readonly href: string;
 }
 
 /**
@@ -172,7 +159,6 @@ export function resolveAgentPageId<T>(
   return matched?.agentPageId ?? panel.id;
 }
 
-
 /** Extend the existing page projection with descriptions, templates and entity contracts.
  * Host aliases come from its router adapter, keeping one route owner. Runtime fallback protects
  * older/untyped panels; compile-time contracts and host drift tests require descriptions. @complexity O(p * r) for p panels. */
@@ -209,7 +195,6 @@ function projectAgentScreen<T>(
     entityTargets: entitiesForPage({ id, panel }).map(entity => ({ type: entity.type, routeTemplate: template(entity.pattern) })),
   };
 }
-
 
 /** A secondary destination reports its own page identity, so it must not advertise an editor
  * whose route reports the parent page instead. */

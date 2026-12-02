@@ -9,7 +9,7 @@ import { authorizeComments, commentsActorId, type CommentsRoutePrincipal } from 
 /** The deps this route reads. The settings ledger write is the host's (it owns the layered settings
  *  store, its clock/ids and the per-key authorization), injected as one function already bound to
  *  those collaborators. */
-export interface CommentsPutSettingsRouteDeps {
+interface CommentsPutSettingsRouteDeps {
   /** Words a classified error for the caller (see {@link OutwardErrorMessage}). */
   outwardErrorMessage: OutwardErrorMessage;
   workspaceId: string;
@@ -22,7 +22,7 @@ export interface CommentsPutSettingsRouteDeps {
 }
 
 /** The untyped partial patch; the settings write validates each key it is handed. */
-export interface CommentsPutSettingsInput { patch: Partial<CommentsSettings> }
+interface CommentsPutSettingsInput { patch: Partial<CommentsSettings> }
 
 /** PUT (partial) workspace-level `comments.*` settings (SPEC-035, ADR-028 Settings Layered
  * Ledger wiring for Comments). Mirrors the seo settings PUT route's exact shape. */

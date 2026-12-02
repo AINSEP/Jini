@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
-import * as widgets from '../index.js';
+import { createWidgetRegionsController } from '../controllers/regions.controller.js';
+import { widgetApiError, resolveWidgetRegionSaveError } from '../rules.js';
+import { widgetsEnglish } from '../messages.en.js';
+import { widgetsModule } from '../widgets.module.js';
+import { widgetsApiToken, widgetsEventsToken, widgetsNavigationToken } from '../ports.js';
 import { createHttpWidgetsApi, type WidgetsTransportPort } from '../adapters/http.js';
 import { createMemoryWidgetsApi } from '../adapters/memory.js';
 
@@ -63,7 +67,7 @@ describe('createMemoryWidgetsApi regions', () => {
 describe('widget regions controller', () => {
   it('describes a plain load failure with its own message', async () => {
     const api = { ...createMemoryWidgetsApi({}), listWidgetRegions: () => Promise.reject(new AdminApiError({ message: 'regions offline', status: 503 })) };
-    const controller = widgets.createWidgetRegionsController({ api });
+    const controller = createWidgetRegionsController({ api });
     await controller.load({});
     expect(controller.getSnapshot().error).toBe('regions offline');
   });
@@ -71,7 +75,7 @@ describe('widget regions controller', () => {
   it('ignores a bind with a blank region key', async () => {
     const api = createMemoryWidgetsApi({});
     const bind = vi.spyOn(api, 'bindWidgetRegion');
-    const controller = widgets.createWidgetRegionsController({ api });
+    const controller = createWidgetRegionsController({ api });
     controller.setNewRegionKey({ value: '   ' });
     await controller.bind({});
     expect(bind).not.toHaveBeenCalled();
@@ -80,7 +84,7 @@ describe('widget regions controller', () => {
 
   it('describes a plain bind failure with its own message', async () => {
     const api = { ...createMemoryWidgetsApi({}), bindWidgetRegion: () => Promise.reject(new AdminApiError({ message: 'bind transport down', status: 503 })) };
-    const controller = widgets.createWidgetRegionsController({ api });
+    const controller = createWidgetRegionsController({ api });
     controller.setNewRegionKey({ value: 'header' });
     await controller.bind({});
     expect(controller.getSnapshot()).toMatchObject({ error: 'bind transport down', binding: false, newRegionKey: 'header' });
@@ -94,7 +98,7 @@ describe('widget regions controller', () => {
       listWidgetRegions: () => Promise.reject(new TypeError('secret-host refused')),
       bindWidgetRegion: () => Promise.reject(new Error('token=abc leaked')),
     };
-    const controller = widgets.createWidgetRegionsController({ api }, { t: key => `fr:${key}`, navigate });
+    const controller = createWidgetRegionsController({ api }, { t: key => `fr:${key}`, navigate });
     await controller.load({});
     expect(controller.getSnapshot()).toMatchObject({ regions: null, error: 'fr:failed to load regions' });
     controller.setNewRegionKey({ value: 'sidebar' });
@@ -112,7 +116,7 @@ describe('widget regions controller', () => {
   it('keeps the typed key and reports a failed bind without navigating', async () => {
     const api = createMemoryWidgetsApi({ regions: [{ workspaceId: 'fake-ws', regionKey: 'footer', areaEntryId: 'a1', updatedAt: 'then', placementCount: 0 }] });
     const navigate = vi.fn();
-    const controller = widgets.createWidgetRegionsController({ api }, { navigate });
+    const controller = createWidgetRegionsController({ api }, { navigate });
     controller.setNewRegionKey({ value: 'footer' });
     await controller.bind({});
     expect(controller.getSnapshot()).toMatchObject({ newRegionKey: 'footer', binding: false, error: 'Region already bound' });
@@ -123,28 +127,28 @@ describe('widget regions controller', () => {
 describe('widgets rules and messages', () => {
   it('adopts a host error that carries a numeric status as an API error', () => {
     const hostError = Object.assign(new Error('gone'), { status: 410, code: 'WIDGETS_GONE' });
-    const adopted = widgets.widgetApiError({ error: hostError });
+    const adopted = widgetApiError({ error: hostError });
     expect(adopted).toBeInstanceOf(AdminApiError);
     expect(adopted).toMatchObject({ message: 'gone', status: 410, code: 'WIDGETS_GONE' });
-    expect(widgets.widgetApiError({ error: new Error('plain') })).toBeNull();
+    expect(widgetApiError({ error: new Error('plain') })).toBeNull();
   });
 
   it('explains a region version conflict, and falls back for an opaque failure', () => {
     const conflict = new AdminApiError({ message: 'conflict', status: 409 }, { code: 'WIDGETS_AREA_CONFLICT' });
-    expect(widgets.resolveWidgetRegionSaveError({ error: conflict })).toBe('This region changed since you loaded it, refresh and try again.');
-    expect(widgets.resolveWidgetRegionSaveError({ error: 'opaque' }, { t: key => `fr:${key}` })).toBe('fr:save failed');
+    expect(resolveWidgetRegionSaveError({ error: conflict })).toBe('This region changed since you loaded it, refresh and try again.');
+    expect(resolveWidgetRegionSaveError({ error: 'opaque' }, { t: key => `fr:${key}` })).toBe('fr:save failed');
   });
 
   it('returns an unknown key untouched and interpolates only supplied variables', () => {
-    expect(widgets.widgetsEnglish('No such message')).toBe('No such message');
-    expect(widgets.widgetsEnglish('Hello {name}', { name: 'Ada' })).toBe('Hello Ada');
+    expect(widgetsEnglish('No such message')).toBe('No such message');
+    expect(widgetsEnglish('Hello {name}', { name: 'Ada' })).toBe('Hello Ada');
   });
 
-  it('publishes the module with its ports and editor routes', () => {
-    expect(widgets.widgetsApiToken).toEqual({ id: 'admin.widgets.api', version: 1, cardinality: 'one' });
-    expect(widgets.widgetsModule.optional).toEqual({ widgetsEvents: widgets.widgetsEventsToken, widgetsNavigation: widgets.widgetsNavigationToken });
-    expect(widgets.widgetsEditorPaths).toEqual(['/widgets/new', '/widgets/:widgetId']);
-    expect(widgets.widgetsAgentPageIds.region).toBe('widget-regions');
+  it('registers the module with its ports and editor routes', () => {
+    expect(widgetsApiToken).toEqual({ id: 'admin.widgets.api', version: 1, cardinality: 'one' });
+    expect(widgetsModule.optional).toEqual({ widgetsEvents: widgetsEventsToken, widgetsNavigation: widgetsNavigationToken });
+    expect(widgetsModule.pages.editor.path).toBe('/widgets/:widgetId');
+    expect(widgetsModule.pages.region).toMatchObject({ path: '/widgets/regions/:regionKey', agentReachable: true });
   });
 });
 
@@ -156,7 +160,7 @@ it("keeps the latest regions after an old lookup fails and aborts pending loads 
   const pending = new Promise<{ regions: [] }>(resolve => { done = resolve; });
   const listWidgetRegions = vi.fn<typeof memory.listWidgetRegions>().mockReturnValueOnce(old)
     .mockImplementationOnce(memory.listWidgetRegions).mockReturnValueOnce(pending);
-  const controller = widgets.createWidgetRegionsController({ api: { ...memory, listWidgetRegions } });
+  const controller = createWidgetRegionsController({ api: { ...memory, listWidgetRegions } });
   const first = controller.load();
   await controller.load();
   expect(controller.getSnapshot().regions?.map(({ regionKey }) => regionKey)).toEqual(["footer"]);
@@ -176,7 +180,7 @@ it("keeps the latest regions after an old lookup fails and aborts pending loads 
 it("writes a trimmed region key to the in-memory service, clears it and navigates to the bound region", async () => {
   const api = createMemoryWidgetsApi({});
   const navigate = vi.fn();
-  const controller = widgets.createWidgetRegionsController({ api }, { navigate });
+  const controller = createWidgetRegionsController({ api }, { navigate });
   controller.setNewRegionKey({ value: "  footer-widgets  " });
   await controller.bind();
   const { regions } = await api.listWidgetRegions({});

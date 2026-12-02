@@ -124,7 +124,10 @@ export function parsePublishContentToolInput({ input, capabilityId }: { input: R
   if (types !== undefined) criteria.types = types;
   const items = readOptionalStringArray({ input, field: "items", capabilityId });
   if (items !== undefined) criteria.items = items;
-  const overwrite = readOptionalBoolean({ input, field: "overwrite", capabilityId });
+  const overwrite = input.overwrite;
+  if (overwrite !== undefined && typeof overwrite !== "boolean") {
+    throw new Error(`${capabilityId}: 'overwrite' must be a boolean`);
+  }
   if (overwrite !== undefined) criteria.overwrite = overwrite;
   return criteria;
 }
@@ -137,17 +140,6 @@ function readOptionalStringArray({ input, field, capabilityId }: { input: Record
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) {
     throw new Error(`${capabilityId}: '${field}' must be an array of strings`);
-  }
-  return value;
-}
-
-/** `overwrite` off a raw tool-call input — `undefined` when absent, thrown by name when present but
- *  not a boolean. @complexity O(1). */
-function readOptionalBoolean({ input, field, capabilityId }: { input: Record<string, unknown>; field: "overwrite"; capabilityId: string }, _optional = {}): boolean | undefined {
-  const value = input[field];
-  if (value === undefined) return undefined;
-  if (typeof value !== "boolean") {
-    throw new Error(`${capabilityId}: '${field}' must be a boolean`);
   }
   return value;
 }

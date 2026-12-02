@@ -54,10 +54,6 @@ function isClientResponse(res: unknown): res is ClientResponsePort {
   return typeof res === 'object' && res !== null && 'headersSent' in res;
 }
 
-function wantsEventStream({ req }: { req: ProxiedRequestPort }): boolean {
-  return String(req.headers.accept ?? '').includes('text/event-stream');
-}
-
 /**
  * Install the dropped-upstream handling on `proxy`.
  *
@@ -84,7 +80,7 @@ export function installUpstreamCloseHandling({ proxy, refusal }: { proxy: ProxyE
   });
   proxy.on('error', (error, req, res) => {
     if (!isClientResponse(res) || res.headersSent) return;
-    if (wantsEventStream({ req })) {
+    if (String(req.headers.accept ?? '').includes('text/event-stream')) {
       res.destroy();
       return;
     }

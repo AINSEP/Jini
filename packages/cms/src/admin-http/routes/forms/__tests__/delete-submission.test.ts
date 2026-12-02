@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { formsDeleteSubmissionRoute, type FormsDeleteSubmissionRouteDeps } from "../delete-submission.js";
+import { formsDeleteSubmissionRoute } from "../delete-submission.js";
 import { denyingAuthorize, PRINCIPAL, raw, recordingAuthorize, refusalOf, seededRepos, WORKSPACE_ID } from "./helpers.js";
+
+type FormsDeleteSubmissionRouteDeps = Parameters<typeof formsDeleteSubmissionRoute.handle>[0]["deps"];
 
 async function deps(overrides: Partial<FormsDeleteSubmissionRouteDeps> = {}): Promise<FormsDeleteSubmissionRouteDeps & { removed: unknown[] }> {
   const removed: unknown[] = [];

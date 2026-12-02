@@ -101,11 +101,6 @@ export function createBoundConfirmations<TOwner>(deps: BoundConfirmationsDeps<TO
   const turns = new Set<string>();
   const quotaCounts = new Map<string, number>();
 
-  /** Claimed replies are still held streams until finally, so count runs rather than live bearers. */
-  function atCapacity({ binding }: { binding: BoundConfirmationBinding<TOwner> }, _optional = {}): boolean {
-    return turns.size >= limits.maxHeld || turns.has(binding.runId) || (quotaCounts.get(binding.quotaKey) ?? 0) >= limits.perQuotaKey;
-  }
-
   function releaseHeld({ binding }: { binding: BoundConfirmationBinding<TOwner> }, _optional = {}): void {
     turns.delete(binding.runId);
     const remaining = quotaCounts.get(binding.quotaKey)! - 1;
@@ -116,8 +111,9 @@ export function createBoundConfirmations<TOwner>(deps: BoundConfirmationsDeps<TO
   return {
     async request(required, _optional = {}) {
       const { binding, signal } = required;
+      // Claimed replies still hold streams until finally releases them, so count runs.
       const quotaCount = quotaCounts.get(binding.quotaKey) ?? 0;
-      if (signal?.aborted || binding.owner === null || atCapacity({ binding })) return false;
+      if (signal?.aborted || binding.owner === null || turns.size >= limits.maxHeld || turns.has(binding.runId) || quotaCount >= limits.perQuotaKey) return false;
       // Identity here is the unguessable human-only exchange ID, not a principal. The server retains
       // the full execution binding; caller input can supply none of these fields.
       const exchange = exchanges.open({ binding: { principalId, toolId: binding.executionId, channel },

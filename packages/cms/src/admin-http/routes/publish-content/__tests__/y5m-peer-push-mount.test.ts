@@ -1,17 +1,29 @@
 import { expect, it, vi } from 'vitest';
 import { registerPublishContentPeerPushRoutes, respondWithPeerActionError } from '../peer-transport.js';
-import { createMappedErrorResponse } from '../route-helpers.js';
 import { PublishContentPeerNotFoundError } from '../../../../publish/content/peers.js';
 
-it('preserves absent mapper facts and returns a reporter-bound redacted failure', () => {
+it('preserves absent incident facts and returns a reporter-bound redacted failure', () => {
   const incident = vi.fn(() => ({ status: 500, body: { error: 'Private failure (error bound-id)', requestId: 'bound-id' } }));
-  const mapped = createMappedErrorResponse({ incident, operation: 'routes/publish-content/route-helpers' });
   const error = new Error('private credential');
-  expect(mapped({ err: error, table: [] })).toEqual({ status: 500, body: { error: 'Private failure (error bound-id)', requestId: 'bound-id' } });
+  const json = vi.fn();
+  respondWithPeerActionError({ err: error, incident, operation: 'routes/publish-content/route-helpers', json });
+  expect(json).toHaveBeenCalledWith({ error: 'Private failure (error bound-id)', requestId: 'bound-id' }, 500);
   expect(incident).toHaveBeenCalledWith(error, { operation: 'routes/publish-content/route-helpers', message: undefined, method: undefined, route: undefined, discloseDetails: undefined });
-  const json = vi.fn(); incident.mockClear();
+  json.mockClear(); incident.mockClear();
   respondWithPeerActionError({ err: new PublishContentPeerNotFoundError({ message: 'missing' }), incident, operation: 'routes/publish-content/route-helpers', json });
   expect(incident).not.toHaveBeenCalled(); expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'PEER_NOT_FOUND' }), 404);
+});
+
+it('passes registered incident facts and optional private failure copy through unchanged', () => {
+  const error = new Error('private credential');
+  const incident = vi.fn(() => ({ status: 500, body: { error: 'redacted', requestId: 'incident-id' } }));
+  const json = vi.fn();
+  const facts = { operation: 'routes/publish-content/route-helpers', method: 'POST', route: '/api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/push/execute', discloseDetails: false };
+  respondWithPeerActionError({ err: error, incident, json, ...facts }, { message: 'Private send failure' });
+  expect(incident).toHaveBeenCalledTimes(1);
+  expect(incident).toHaveBeenCalledWith(error, { ...facts, message: 'Private send failure' });
+  expect(json).toHaveBeenCalledTimes(1);
+  expect(json).toHaveBeenCalledWith({ error: 'redacted', requestId: 'incident-id' }, 500);
 });
 
 it('mounts once, preflights before authorization, and isolates overwrite admission per request', async () => {

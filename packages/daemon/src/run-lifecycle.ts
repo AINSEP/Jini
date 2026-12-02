@@ -1,3 +1,4 @@
+import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `RunLifecycle` — start/stream/cancel/resume a run keyed on an opaque
  * `contextRef` (extraction-plan §2.1: runs key on an opaque `contextRef`,
@@ -14,7 +15,6 @@
  * agent/stdout/stderr/error events, observes cancellation via
  * `onCancelRequested`, and calls `finish()` once it knows the real outcome.
  */
-import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 import type {
   RunAgentPayload,
   RunCancelRequest,
@@ -228,8 +228,8 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const enforceTerminalCap = createTerminalCapEnforcer({ terminalRunOrder, maxTerminalRuns, evictTerminalRun });
   const trackTerminalRun = createTerminalRunTracker({ terminalRunOrder, terminalRetentionMs, evictTerminalRun, enforceTerminalCap });
   const untrackTerminalRun = createTerminalRunUntracker({ removeFromTerminalOrder });
-  const handleInactivityTimeout = createInactivityTimeoutHandler({ input, getLifecycle: () => lifecycle });
-  const handleSlowRunNotice = createSlowRunNoticeHandler({ input, getLifecycle: () => lifecycle });
+  const handleInactivityTimeout = createInactivityTimeoutHandler({ reportInternalError, getLifecycle: () => lifecycle });
+  const handleSlowRunNotice = createSlowRunNoticeHandler({ reportInternalError, getLifecycle: () => lifecycle });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun });
   const lifecycle: RunLifecycle = {
     rehydrate: createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle: () => lifecycle }),

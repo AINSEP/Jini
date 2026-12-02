@@ -10,7 +10,6 @@ import { SEO_KEYS } from './SeoQuery.hooks.js';
 import type { MediaRefFieldController, SeoTranslator } from '../../models.js';
 import type { AdminSeoPort } from '../../ports.js';
 import { useSeoPorts, useSeoOptions } from './SeoPorts.hooks.js';
-export type { MediaRefFieldController } from '../../models.js';
 export function useMediaRefField(
   { value, onChange, api }: { value: string; onChange: (value: string) => void; api: AdminSeoPort }, { t }: { t?: SeoTranslator | undefined } = {},
 ): MediaRefFieldController {
@@ -40,9 +39,9 @@ export function useWiredMediaRefField({ value, onChange }: { value: string; onCh
   return useMediaRefField({ value, onChange, api }, { t });
 }
 /** Slot or existing promise picker; no picker implementation is forked into SEO. */
-export function useMediaRefPresentation({ value }: { value: string }, _optional: Record<string, never> = {}) {
+export function useMediaRefPresentation(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
   const { slots } = useSeoOptions();
-  return { Picker: slots?.MediaPickerDialog, storedReference: isStoredMediaRef({ value }) };
+  return { Picker: slots?.MediaPickerDialog };
 }
 export function handleSpread({ base, suffix, label }: { base?: string; suffix: string; label: string }, _optional: Record<string, never> = {}): Record<string, unknown> {
   return base ? agentHandle({ handle: `${base}-${suffix}` }, { role: 'button', label }) : {};

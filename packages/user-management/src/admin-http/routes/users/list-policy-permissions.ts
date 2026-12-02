@@ -1,9 +1,10 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import type { PolicyPermissionRepoPort, PolicyRepoPort } from "../../../core/ports.js";
-import type { PolicyPermissionRecord } from "../../../core/types.js";
-import { accessPathParam, authorizeRoleManage, type AccessRoutePrincipal } from "./access-shared.js";
+import type { PolicyPermissionRepoPort, PolicyRepoPort } from "@jini-ai/core/contracts/site/user-management";
+import type { PolicyPermissionRecord } from "@jini-ai/core/contracts/site/user-management";
+import { accessPathParam, authorizeRoleManage } from "./access-shared.js";
+import { type UserRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the workspace, the policy lookup and its permission rows. */
 export interface PolicyPermissionListRouteDeps {
@@ -26,7 +27,7 @@ export interface PolicyPermissionListRouteDeps {
  * there is no identity transition to call.
  */
 export const policyPermissionListRoute = defineJsonRoute<
-  { policyId: string }, { policyPermissions: PolicyPermissionRecord[] }, PolicyPermissionListRouteDeps, AccessRoutePrincipal
+  { policyId: string }, { policyPermissions: PolicyPermissionRecord[] }, PolicyPermissionListRouteDeps, UserRoutePrincipal
 >({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions",

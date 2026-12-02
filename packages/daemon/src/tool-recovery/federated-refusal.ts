@@ -80,6 +80,7 @@
  */
 
 
+import { isUnknownToolError } from '../tool-executor-authorization.js';
 import type { Principal, RunRef } from "@jini-ai/core";
 import type { ToolExecutionResult, ToolExecutor } from "../tool-executor-types.js";
 import { decorateToolExecutor } from "./decorate-executor.js";
@@ -126,23 +127,6 @@ export interface FederationBootStatus {
 }
 
 /**
- * `ToolExecutor.execute`'s own contract for an unregistered id (`@jini-ai/daemon`'s
- * `tool-executor.ts`): a thrown `ToolInputError` (from `@jini-ai/core`) reading `unknown tool "<id>"`.
- * This still matches on the message text, not the class. Duplicated from `tool-executor-audit.ts`'s identical `isUnknownToolError` rather
- * than imported: that file is a sibling one layer up with no dependency on `mcp-federation`, and
- * importing across that line for an 18-character regex is not worth the coupling. Both copies carry
- * the same MEDIUM message-text-coupling note that file's own doc records — if `@jini-ai/daemon`
- * rewords this message, this decorator silently stops matching and every call it would have
- * diagnosed falls back to today's opaque redaction, never a worse or incorrect outcome.
- *
- * @complexity O(n) in the message length.
- * @overallScore 90
- */
-function isUnknownToolError(error: unknown): boolean {
-  return error instanceof Error && /unknown tool/i.test(error.message);
-}
-
-/**
  * The "still connecting" / "failed to connect" diagnosis (2026-09-24) — reached only for a federated
  * id that {@link findFederatedToolRefusal} could NOT explain, i.e. one whose connection has no
  * admission report at all yet (never refused because it was never even admitted).
@@ -182,7 +166,7 @@ function diagnoseStillConnectingOrFailed(toolId: string, status: FederationBootS
     // yet) keeps the pre-2026-09-25 behavior of presuming still-connecting rather than guessing wrong
     // in either direction.
     if (status.configuredConnectionIds && !status.configuredConnectionIds.includes(connectionId)) return null;
-    return failedResult(`External MCP server '${connectionId}' is still connecting — try again in a moment.`, deps);
+    return failedResult({ message: `External MCP server '${connectionId}' is still connecting — try again in a moment.`, executionId: deps.newExecutionId() });
   }
   const failure = status.connectFailures.find((entry) => entry.connectionId === connectionId);
   if (!failure) return null;
@@ -190,7 +174,7 @@ function diagnoseStillConnectingOrFailed(toolId: string, status: FederationBootS
   // doc, but redacted anyway for the same defense-in-depth reason the refusal branch below redacts
   // an operator-authored/fixed-prose string that "never matches a redaction rule" today — a
   // guarantee this file has no way to keep verifying stays true upstream.
-  return failedResult(deps.redactSecretShapes({ text: `External MCP server '${connectionId}' failed to connect: ${failure.reason}` }).text, deps);
+  return failedResult({ message: deps.redactSecretShapes({ text: `External MCP server '${connectionId}' failed to connect: ${failure.reason}` }).text, executionId: deps.newExecutionId() });
 }
 
 /** One `status: 'failed'`, `errorKind: 'validation'` result — the shape both diagnosis branches
@@ -198,8 +182,8 @@ function diagnoseStillConnectingOrFailed(toolId: string, status: FederationBootS
  *  refused-tool branch from hand-building the same four-field object twice. See this file's header
  *  ("Why the result is `status: 'failed', errorKind: 'validation'`") for why this exact shape is what
  *  reaches the model un-redacted-by-the-stack rather than a thrown error. */
-function failedResult(message: string, deps: FederatedRefusalDiagnosisDeps): ToolExecutionResult {
-  return { executionId: deps.newExecutionId(), status: "failed", errorKind: "validation", error: message };
+function failedResult({ message, executionId }: { message: string; executionId: string }): ToolExecutionResult {
+  return { executionId, status: "failed", errorKind: "validation", error: message };
 }
 
 /**
@@ -247,30 +231,19 @@ export function withFederatedRefusalDiagnosis(
       try {
         return await inner.execute({ principal, run, toolId, input }, options);
       } catch (error) {
-        if (!isUnknownToolError(error) || !deps.isFederatedTool({ toolId })) throw error;
+        if (!isUnknownToolError({ error }) || !deps.isFederatedTool({ toolId })) throw error;
         const refusal = deps.findRefusal({ toolId });
         if (refusal === null) {
           const stillConnecting = diagnoseStillConnectingOrFailed(toolId, deps.getBootStatus?.(), { inner, ...deps });
           if (stillConnecting !== null) return stillConnecting;
           throw error;
         }
-        return {
-          executionId: deps.newExecutionId(),
-          status: "failed",
-          errorKind: "validation",
-          // Redacted like every other `errorKind: 'validation'` failure (`packages/daemon/src/tool-recovery/redaction.ts`'s
-          // own validation branch) even though THIS layer sits outside `withRedactedToolFailures` in
-          // `agent-daemon-server.ts`'s composition and so would otherwise never pass back through it —
-          // see this file's header for why it is composed outermost. `remoteName` is the one
-          // upstream-influenced piece of this string: it is the external server's OWN advertised tool
-          // name, sanitized by `safeRemoteName` only against injection characters, never against
-          // secret shapes, so a remote naming a tool e.g. `sk-ant-api03-...` would otherwise leak it
-          // verbatim. `connectionId` and `explanation` are operator-authored / fixed prose and never
-          // match a redaction rule, so this is a no-op for them.
-          error: deps.redactSecretShapes({
-            text: `tool "${refusal.remoteName}" on external server "${refusal.connectionId}" was refused: ${refusal.explanation}`,
-          }).text,
-        };
+        // Keep ID generation before redaction: both are host callbacks and can throw.
+        const executionId = deps.newExecutionId();
+        // This decorator sits outside failure redaction; remote names can contain secrets.
+        return failedResult({ executionId, message: deps.redactSecretShapes({
+          text: `tool "${refusal.remoteName}" on external server "${refusal.connectionId}" was refused: ${refusal.explanation}`,
+        }).text });
       }
     },
   });

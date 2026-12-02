@@ -1,9 +1,8 @@
 /**
  * @file Characterization pin for `settings.ts`'s patch validation, complementing `settings.test.ts`.
  *
- * `validateCommentsSettingsPatch` is module-private, so it is pinned the only way a caller can
- * reach it: through `setCommentsSettings`. That existing suite asserts only that two of the rules
- * reject at all. This one pins the parts a restructuring can silently change:
+ * These cases exercise patch validation through `setCommentsSettings` and pin the behavior
+ * a restructuring can silently change:
  *
  * - the exact message of every rejection, since `put-settings.ts` maps
  *   `CommentsSettingsValidationError` straight onto a 400 body the admin UI shows verbatim;
@@ -152,6 +151,18 @@ test("setCommentsSettings: validation throws on the FIRST invalid field in decla
 test("setCommentsSettings: the shape rule is checked before the ceiling rule on the same field", async () => {
   assert.equal(await rejectionMessage({ maxDepth: -99 }), "maxDepth must be a non-negative integer");
   assert.equal(await rejectionMessage({ maxDepth: 25.5 }), "maxDepth must be a non-negative integer");
+});
+
+test("setCommentsSettings persists the same field value it validated", async () => {
+  let reads = 0;
+  const settings = await accepted({
+    get maxDepth() {
+      reads += 1;
+      return reads === 1 ? 4 : MAX_DEPTH_CEILING + 1;
+    },
+  });
+  assert.equal(settings.maxDepth, 4);
+  assert.equal(reads, 1);
 });
 
 // ---------------------------------------------------------------------------

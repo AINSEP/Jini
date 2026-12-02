@@ -1,135 +1,51 @@
 import { useId, type ReactNode } from 'react';
 import { WorkingDirPicker } from '@jini-ai/ui';
-import { Composer } from '../../../components/Composer.js';
+import { Composer, type ComposerProps } from '../../../components/Composer.js';
 import { Icon } from '../../../components/Icon.js';
 import type { ComposerSlots } from '../../../slots.js';
 import { definedProps } from '../../../util/defined-props.js';
 import type { ChatPaneProps, ChatPaneWorkingDirectoryAccess } from '../types.js';
 import type { UseChatPaneResult } from '../hooks/useChatPane.hooks.js';
-import type { ChatPaneFileDropTargetProps, UseChatPaneFileDropResult } from '../hooks/useChatPaneFileDrop.hooks.js';
+import type { UseChatPaneFileDropResult } from '../hooks/useChatPaneFileDrop.hooks.js';
 import { chatPaneSendBlockerNeedsNotice, describeChatPaneSendBlocker } from '../rules.js';
 type WorkingDirectoryControlPlacement = 'below' | 'composer' | 'none';
 
-interface ChatPaneWorkingDirectoryBlockProps {
+interface WorkingDirectoryControlsInput {
   workingDirectoryAccess: ChatPaneWorkingDirectoryAccess | undefined;
   workingDirectoryControlPlacement: WorkingDirectoryControlPlacement;
   pane: UseChatPaneResult;
   t: (key: string) => string;
 }
 
-function ChatPaneWorkingDirectoryBlock({
-  workingDirectoryAccess,
-  workingDirectoryControlPlacement,
-  pane,
-  t,
-}: ChatPaneWorkingDirectoryBlockProps): ReactNode {
-  if (workingDirectoryAccess && workingDirectoryControlPlacement === 'below') {
-    return (
-      <div className="jini-chat-pane__workdir">
-        <WorkingDirPicker
-          workingDir={pane.workingDirectory}
-          recentDirs={[...pane.recentDirectories]}
-          onPickDirectory={() => void pane.pickWorkingDirectory()}
-          onSelectRecent={(directory) => void pane.selectRecentDirectory(directory)}
-          placement="up"
-          onClear={pane.clearWorkingDirectory}
-          invalid={pane.workingDirectoryInvalid}
-          onOpen={() => void pane.openWorkingDirectoryPicker()}
-          labels={{ trigger: t('Select working directory') }}
-        />
-      </div>
-    );
-  }
-  // Three cases render nothing here, for different reasons:
-  // - No native `workingDirectoryAccess`: the static text line this replaced is gone entirely —
-  //   see `ChatPaneComposerArea` below, which threads `pane.workingDirectory` and
-  //   `pane.selectRecentDirectory` into `Composer`'s own folder-icon (popover) trigger instead.
-  // - `workingDirectoryAccess` present but `workingDirectoryControlPlacement === 'composer'`: the
-  //   host asked for the control next to "+" instead — `resolveComposerWorkingDirectory` wires
-  //   `Composer`'s trigger straight to `pane.pickWorkingDirectory` in that case, so rendering this
-  //   block too would put up a second, competing control below the composer.
-  // - `workingDirectoryControlPlacement === 'none'`: the host asked for no working-directory
-  //   control anywhere — `resolveComposerWorkingDirectory` supplies neither composer handler in
-  //   this case either, so `Composer`'s own folder-icon gate (`onChangeWorkingDirectory ||
-  //   onPickWorkingDirectory`) renders nothing too. Nothing here has a trigger to defer to.
-  // In every case but `'none'`, the trigger this defers to already covers both "nothing set yet"
-  // and "a value is set", so this block has nothing left to render.
-  return null;
-}
-
-/** `uploadAttachments === undefined` gates BOTH of these — a temporarily-disabled composer still
- * consumes a file drop so the browser cannot navigate away to the local file (see
- * `useChatPaneFileDrop`'s module doc), so the drop handlers stay attached even when the picker
- * itself is hidden. Shared here so `ChatPaneComposerArea` pays for the branch once, at module
- * scope, instead of per call site. */
-function resolveDropTargetProps(
-  uploadAttachments: ChatPaneProps['uploadAttachments'],
-  fileDrop: UseChatPaneFileDropResult,
-): ChatPaneFileDropTargetProps | Record<string, never> {
-  return uploadAttachments === undefined ? {} : fileDrop.targetProps;
-}
-
-function resolveComposerAttachmentPicker(
-  uploadAttachments: ChatPaneProps['uploadAttachments'],
-  pane: UseChatPaneResult,
-  attachmentAccept: ChatPaneProps['attachmentAccept'],
-): { attachmentPicker?: { onFiles: (files: File[]) => void; uploading: boolean; accept?: string } } {
-  if (uploadAttachments === undefined) return {};
-  return {
-    attachmentPicker: definedProps({ source: {
-      onFiles: pane.addAttachments,
-      uploading: pane.isUploadingAttachments,
-      accept: attachmentAccept,
-    } }),
-  };
-}
-
-/**
- * Resolves which of `Composer`'s two mutually-exclusive working-directory props (if either) this
- * render should supply, mirroring `ChatPaneWorkingDirectoryBlock`'s own four-way branch above so
- * the two never disagree about which control owns the composer's folder-icon slot:
- *
- * - `workingDirectoryControlPlacement === 'none'`: neither prop, regardless of whether
- *   `workingDirectoryAccess` is present — the host asked for no working-directory control
- *   anywhere, so `Composer`'s own gate (`onChangeWorkingDirectory || onPickWorkingDirectory`)
- *   renders nothing. Checked first because it overrides both cases below.
- * - No `workingDirectoryAccess`: the composer's lightweight text-input popover, via
- *   `onChangeWorkingDirectory`. `pane.selectRecentDirectory` is reused as the plain setter here
- *   rather than inventing one — `useChatPaneWorkingDirectory`'s own doc confirms it already writes
- *   the value directly (no native validation) whenever `access` is absent, which is exactly this
- *   case.
- * - `workingDirectoryAccess` present and `workingDirectoryControlPlacement === 'composer'`: the
- *   SAME folder-icon trigger, but wired to `onPickWorkingDirectory` instead — clicking it invokes
- *   the native OS dialog (`pane.pickWorkingDirectory`) directly, with no popover in between.
- * - `workingDirectoryAccess` present and placement is (default) `'below'`: neither prop — the
- *   composer renders no folder icon at all, and `ChatPaneWorkingDirectoryBlock` renders the richer
- *   `WorkingDirPicker` below instead, unchanged from every host's prior behavior.
- */
-function resolveComposerWorkingDirectory(
-  workingDirectoryAccess: ChatPaneWorkingDirectoryAccess | undefined,
-  workingDirectoryControlPlacement: 'below' | 'composer' | 'none',
-  pane: UseChatPaneResult,
-): {
-  workingDirectory?: string | null;
-  onChangeWorkingDirectory?: (workingDirectory: string) => void;
-  onPickWorkingDirectory?: () => void;
+/** Choose one control owner; the below picker retains its validation, polling and clear handlers. */
+function resolveWorkingDirectoryControls({ workingDirectoryAccess, workingDirectoryControlPlacement, pane, t }: WorkingDirectoryControlsInput, _optional = {}): {
+  composer?: Pick<ComposerProps, 'workingDirectory' | 'onChangeWorkingDirectory' | 'onPickWorkingDirectory'>;
+  below?: ReactNode;
 } {
-  if (workingDirectoryControlPlacement === 'none') {
-    return {};
-  }
-  if (!workingDirectoryAccess) {
-    return {
-      workingDirectory: pane.workingDirectory,
-      onChangeWorkingDirectory: (directory: string) => void pane.selectRecentDirectory(directory),
-    };
-  }
-  if (workingDirectoryControlPlacement === 'composer') {
-    return {
-      workingDirectory: pane.workingDirectory,
-      onPickWorkingDirectory: () => void pane.pickWorkingDirectory(),
-    };
-  }
-  return {};
+  if (workingDirectoryControlPlacement === 'none') return {};
+  if (!workingDirectoryAccess) return { composer: {
+    workingDirectory: pane.workingDirectory,
+    onChangeWorkingDirectory: (directory) => void pane.selectRecentDirectory(directory),
+  } };
+  if (workingDirectoryControlPlacement === 'composer') return { composer: {
+    workingDirectory: pane.workingDirectory,
+    onPickWorkingDirectory: () => void pane.pickWorkingDirectory(),
+  } };
+  // The remaining placement is 'below'; no second renderer needs to repeat this decision.
+  return { below: (
+    <div className="jini-chat-pane__workdir">
+      <WorkingDirPicker
+        workingDir={pane.workingDirectory}
+        recentDirs={[...pane.recentDirectories]}
+        onPickDirectory={() => void pane.pickWorkingDirectory()}
+        onSelectRecent={(directory) => void pane.selectRecentDirectory(directory)}
+        onClear={pane.clearWorkingDirectory}
+        invalid={pane.workingDirectoryInvalid}
+        onOpen={() => void pane.openWorkingDirectoryPicker()}
+        labels={{ trigger: t('Select working directory') }}
+      />
+    </div>
+  ) };
 }
 
 interface ChatPaneComposerAreaProps {
@@ -178,19 +94,21 @@ export function ChatPaneComposerArea({
 }: ChatPaneComposerAreaProps): ReactNode {
   const sendDisabledReasonId = useId();
   const { sendDisabledReason, showsNotice } = resolveSendBlockerNotice({ pane, unavailable, t });
+  const directory = resolveWorkingDirectoryControls({ workingDirectoryAccess, workingDirectoryControlPlacement, pane, t });
   return (
     <div
       className={`jini-chat-pane__drop-target${fileDrop.draggingFiles ? ' is-dragging-files' : ''}`}
       data-testid="chat-pane-file-drop-target"
       data-dragging-files={fileDrop.draggingFiles ? 'true' : 'false'}
-      {...resolveDropTargetProps(uploadAttachments, fileDrop)}
+      // A disabled composer still consumes drops to prevent browser navigation to a file.
+      {...(uploadAttachments === undefined ? {} : fileDrop.targetProps)}
     >
       {fileDrop.draggingFiles ? (
         <span className="jini-chat-pane__drop-announcement" role="status">
           {t('Drop files to attach')}
         </span>
       ) : null}
-      <ChatPaneComposerBlocker pane={pane} t={t} sendDisabledReasonId={sendDisabledReasonId}
+      <ChatPaneComposerBlocker uploadsPending={pane.sendBlocker === 'uploads-pending'} sendDisabledReasonId={sendDisabledReasonId}
         sendDisabledReason={sendDisabledReason} showsNotice={showsNotice} />
       <Composer
         report={report}
@@ -207,26 +125,24 @@ export function ChatPaneComposerArea({
         onCancel={pane.conversation.cancel}
         {...definedProps({ source: { placeholder } })}
         slots={slots}
-        {...resolveComposerAttachmentPicker(uploadAttachments, pane, attachmentAccept)}
-        {...resolveComposerWorkingDirectory(workingDirectoryAccess, workingDirectoryControlPlacement, pane)}
+        {...(uploadAttachments === undefined ? {} : { attachmentPicker: {
+          onFiles: pane.addAttachments, uploading: pane.isUploadingAttachments,
+          ...definedProps({ source: { accept: attachmentAccept } }),
+        } })}
+        {...directory.composer}
       />
-      <ChatPaneWorkingDirectoryBlock
-        workingDirectoryAccess={workingDirectoryAccess}
-        workingDirectoryControlPlacement={workingDirectoryControlPlacement}
-        pane={pane}
-        t={t}
-      />
+      {directory.below}
     </div>
   );
 }
 
-function ChatPaneComposerBlocker({ pane, t, sendDisabledReasonId, sendDisabledReason, showsNotice }: {
-  pane: UseChatPaneResult; t: (key: string) => string; sendDisabledReasonId: string;
+function ChatPaneComposerBlocker({ uploadsPending, sendDisabledReasonId, sendDisabledReason, showsNotice }: {
+  uploadsPending: boolean; sendDisabledReasonId: string;
   sendDisabledReason: string | undefined; showsNotice: boolean;
 }): ReactNode {
   return showsNotice ? (
         <div id={sendDisabledReasonId} className="jini-chat-pane__status jini-chat-pane__blocker" role="status">
-          {pane.sendBlocker === 'uploads-pending' ? <Icon name="spinner" size={13} /> : null}
+          {uploadsPending ? <Icon name="spinner" size={13} /> : null}
           <span>{sendDisabledReason}</span>
         </div>
   ) : null;

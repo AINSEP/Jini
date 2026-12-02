@@ -1,3 +1,4 @@
+import type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/deployment-admin";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,19 +42,13 @@ import { join } from "node:path";
  * skipping the check.
  */
 
-export interface DockerfileSourceSnapshot {
-  exists: boolean;
-  /** `null` when `exists` is false — never an empty string standing in for "missing". */
-  contents: string | null;
-  /**
-   * A content-derived optimistic-concurrency token: `"<sha256 of contents>"` (RFC 9110 strong
-   * validator quoting) when the file exists, or {@link MISSING_DOCKERFILE_ETAG} when it does not.
-   * Always recomputed from whatever is actually on disk at read time — never persisted, never
-   * cached across calls. Pass the value observed here back as `ifMatch` to
-   * {@link writeDockerfileSourceWithIfMatch} to prove a write is based on the CURRENT contents.
-   */
-  etag: string;
-}
+/** `DockerfileSourceSnapshot.etag` is a content-derived optimistic-concurrency token:
+ * `"<sha256 of contents>"` (RFC 9110 strong validator quoting) when the file exists, or
+ * {@link MISSING_DOCKERFILE_ETAG} when it does not. Always recomputed from whatever is actually
+ * on disk at read time — never persisted, never cached across calls. Pass the observed value
+ * back as `ifMatch` (the HTTP `If-Match` header) to {@link writeDockerfileSourceWithIfMatch}
+ * to prove a write is based on the CURRENT contents. */
+export type { DockerfileSourceSnapshot };
 
 /** The one path either read/write function in this module ever touches — never derived from
  *  caller input. */
@@ -109,7 +104,7 @@ export function writeDockerfileSource({ contents }: { contents: string }, _optio
 
 /** {@link writeDockerfileSourceWithIfMatch}'s result: a discriminated union rather than a thrown
  *  error, matching this file's `{exists, contents}`-shaped-return style and this codebase's existing
- *  `{ok:false, error}` convention (e.g. `dockerfile-source.ts`'s own `parseWriteRequestBody`) — a
+ *  `{ok:false, error}` convention (e.g. `publish-site/trigger.ts`'s body validation) — a
  *  version mismatch is an expected, name-able outcome for this function's callers, not an
  *  exceptional one, so neither the HTTP route nor the agent tool needs a try/catch just to turn it
  *  into their own 412/conflict-message shape. */

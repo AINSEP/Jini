@@ -1,4 +1,4 @@
-import type { PrincipalKind } from "./types.js";
+import type { PrincipalKind } from "@jini-ai/core/contracts/site/user-management";
 
 /**
  * @file Which principal kinds may exercise operator permissions at all.
@@ -26,7 +26,7 @@ import type { PrincipalKind } from "./types.js";
  * @complexity O(1).
  */
 export function principalKindMayExercisePermission(
-  required: { kind: PrincipalKind; permission: string },
+  required: { kind: PrincipalKind; permission?: string },
   _optional: Record<string, never> = {}
 ): boolean {
   return required.kind !== "member";

@@ -1,3 +1,7 @@
+import type { VaultCopyInput as VaultCopyPortInput, VaultPutInput, VaultRotateOptions } from "@jini-ai/core/contracts/site/secrets-credential-sets";
+export type { VaultPutInput, VaultRotateOptions };
+/** Copy uses this concrete service for guarded source reads; shared consumers use Core’s structural port. */
+export type VaultCopyInput = Omit<VaultCopyPortInput, "source"> & { source: SecretsVaultService };
 import type { KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";
 import { credentialTokenHint } from "../credential-token.js";
 import { buildVaultAad } from "./vault.aad.js";
@@ -32,42 +36,6 @@ export interface VaultServiceDeps {
   now: (input: VaultOptions) => string;
   newId: (input: VaultOptions) => string;
 }
-export interface VaultPutInput extends VaultContext {
-  /** Omit for creation with an injected ID. Replacement requires id and expectedRevision. */
-  id?: string;
-  expectedRevision: number | null;
-  provider: string | null;
-  label: string;
-  meta: unknown;
-  /** null clears; omitted on replacement preserves the envelope/hint without opening or sealing.
-   * Creation requires a payload (which may be null). Payloads are always sealed JSON.
-   */
-  payload?: VaultMeta | null | undefined;
-  /** Omitted preserves same-group default status; creation/provider moves let the repository
-   * apply its first-row rule. Explicit false opts out; true selects the destination default.
-   */
-  isDefault?: boolean | undefined;
-  /** A host-selected token, never a URI or serialized connection object. */
-  hintToken?: string;
-}
-export interface VaultCopyInput {
-  /** This service owns the source repository, authorization and keyring-backed sealer. */
-  source: SecretsVaultService;
-  sourceContext: VaultContext;
-  targetContext: VaultContext;
-  ids: readonly string[];
-  overwrite: boolean;
-  /** Optional selection-time guard; otherwise the revisions read by this operation are used. */
-  sourceRevisions?: Readonly<Record<string, number>>;
-}
-
-export interface VaultRotateOptions {
-  /** Opens the STORED row when it was sealed under a key the service's own `sealer` cannot open any
-   * more (a key switch). It is used for that one read only: the service's `sealer` still seals the new
-   * envelope and verifies it, so `deps.sealer.open` always means "open with the current keyring". */
-  sourceOpener?: Pick<SecretSealerPort, "open">;
-}
-
 type CopyResultBody = Pick<VaultCopyResult, "status" | "last4" | "reasonCode">;
 type CopyRowInput = VaultCopyInput & { id: string };
 type Envelope = Pick<VaultRecord, "sealed" | "last4" | "tokenLength">;
@@ -156,8 +124,9 @@ export class SecretsVaultService {
     const record = await this.deps.repo.find({ workspaceId: input.workspaceId, id: input.id });
     if (!record) return null;
     if (buildVaultAad(input) !== buildVaultAad(record)) throw new VaultError({ code: "context" });
+    if (parseMeta) return this.parse(record);
     assertContext(record);
-    return parseMeta ? this.parse(record) : record;
+    return record;
   }
   private async seal(input: { context: VaultIdentity; payload: VaultMeta | null }): Promise<VaultRecord["sealed"]> {
     if (input.payload === null) return null;
@@ -286,6 +255,7 @@ export class SecretsVaultService {
     const parsed = this.parse(record);
     return { summary: summary(parsed), payload: await this.open(parsed) };
   }
+
 
   /** Copy selected rows into this service without exposing plaintext or envelopes. Each ID is
    * attempted once; failures are isolated and raw adapter/policy/crypto errors never escape.

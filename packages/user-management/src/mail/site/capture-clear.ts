@@ -1,4 +1,8 @@
-import { MAIL_CAPTURE_CLEAR_PERMISSION, type MailCaptureClearPlan, type MailCaptureClearResult } from "@jini-ai/core/contracts/mail";
+import {
+  MAIL_CAPTURE_CLEAR_PERMISSION,
+  type MailCaptureClearPlan,
+  type MailCaptureClearBinding,
+} from "@jini-ai/core/contracts/mail";
 
 /**
  * @file "Clear all" captured test emails (owner decision 2026-11-23, bt2-todos G7-7/848): the plan
@@ -20,11 +24,7 @@ export interface MailCaptureClearDeps {
   checkPermission: (required: { principalId: string; permission: string }) => Promise<{ allowed: boolean; reason: string }>;
 }
 
-export interface MailCaptureClearBinding {
-  plan: MailCaptureClearPlan;
-  revision: string;
-  clear: () => Promise<MailCaptureClearResult>;
-}
+export type { MailCaptureClearBinding } from "@jini-ai/core/contracts/mail";
 
 /**
  * Plans clearing the captured test emails of `workspaceId` as `principalId`.

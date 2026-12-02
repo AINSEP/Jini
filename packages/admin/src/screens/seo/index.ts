@@ -9,12 +9,9 @@
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import type { ModulePanelHook } from '../module-panel.js';
 
-/** The host's module-panel hook (shared shape: `../module-panel.ts`). */
-export type SeoModulePanelHook = ModulePanelHook;
-
 /** Mount the existing SEO route through its Jini settings page, preserving the tabId prop. */
 export function Seo(
-  { tabId, useModulePanel, ModuleLoading }: { tabId: string | null; useModulePanel: SeoModulePanelHook; ModuleLoading: ComponentType },
+  { tabId, useModulePanel, ModuleLoading }: { tabId: string | null; useModulePanel: ModulePanelHook; ModuleLoading: ComponentType },
   _optional: Record<string, never> = {},
 ): ReactNode {
   const query = new URLSearchParams();

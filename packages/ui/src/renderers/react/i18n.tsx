@@ -1,14 +1,6 @@
-/**
- * Minimal generic i18n context, local to this package (no dependency on
- * `@jini-ai/ui` — see this package's "Allowed deps" in
- * `ADS-memory/reports/jini-port/recon/r4b-webui-design.md` §1, which does not include
- * `@jini-ai/ui`). Same "context + host-injected dictionary, zero-cost
- * passthrough when unconfigured" shape as `@jini-ai/ui`'s
- * `features/i18n`, kept intentionally tiny since this package only has a
- * handful of user-facing strings (fallback/loading text in
- * `ArtifactView`/`SrcDocSandbox`).
- */
+/** Renderer-local dictionaries use the shared UI interpolation and stable fallback translator. */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { interpolate, translateKey } from '../../features/i18n/interpolate.js';
 
 export type TranslationVars = Record<string, string | number>;
 export interface TranslationDict {
@@ -31,7 +23,7 @@ export interface I18nProviderProps {
 export function I18nProvider({ dictionary, children }: I18nProviderProps) {
   const value = useMemo<I18nContextValue>(
     () => ({
-      t: (key: string, vars?: TranslationVars) => interpolate(dictionary?.[key] ?? key, vars),
+      t: (key: string, vars?: TranslationVars) => interpolate({ template: dictionary?.[key] ?? key, vars }),
     }),
     [dictionary],
   );
@@ -39,7 +31,7 @@ export function I18nProvider({ dictionary, children }: I18nProviderProps) {
 }
 
 const PASSTHROUGH: I18nContextValue = {
-  t: (key, vars) => interpolate(key, vars),
+  t: translateKey,
 };
 
 /** Reads the active `{ t }`. Falls back to a passthrough translator when no {@link I18nProvider} is mounted. */
@@ -50,12 +42,4 @@ export function useI18n(): I18nContextValue {
 /** Convenience for call sites that only need the translator function. */
 export function useT(): I18nContextValue['t'] {
   return useI18n().t;
-}
-
-function interpolate(template: string, vars: TranslationVars | undefined): string {
-  if (!vars) return template;
-  return template.replace(/\{(\w+)\}/g, (_match, name: string) => {
-    const value = vars[name];
-    return value == null ? `{${name}}` : String(value);
-  });
 }

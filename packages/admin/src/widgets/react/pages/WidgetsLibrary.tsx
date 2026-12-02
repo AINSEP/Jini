@@ -1,13 +1,10 @@
 import { useWidgetsLibraryView } from '../hooks/page-views.hooks.js';
-import { TrashWidgetDialog } from '../components/TrashWidgetDialog.js';
+import { ConfirmDialog } from "../../../react/components/ConfirmDialog/ConfirmDialog.js";
 import { widgetsLibraryColumns } from '../components/WidgetTableColumns.js';
 import { WidgetsLibraryHeader } from '../components/WidgetPageHeaders.js';
 import { useWidgetsOptions } from '../hooks/WidgetsPorts.hooks.js';
-import { type AdminWidgetType } from "../../models.js";
 
 import { DataTable } from "../../../react/components/DataTable.js";
-import { agentHandle } from "@jini-ai/core/agent-handles";
-import { widgetTypeLabel } from "../../rules.js";
 import { useWiredWidgetsLibrary } from "../hooks/use-widgets-library.hooks.js";
 
 /**
@@ -32,10 +29,9 @@ export interface WidgetsLibraryProps {
   useWidgetsOptionsHook?: typeof useWidgetsOptions | undefined;
 }
 
-export { WidgetsLibraryNotices } from '../components/WidgetsLibraryNotices.js';
 import { WidgetsLibraryNotices } from '../components/WidgetsLibraryNotices.js';
 
-export function WidgetsLibrary({ useWidgetsLibraryHook = useWiredWidgetsLibrary, useWidgetsLibraryViewHook = useWidgetsLibraryView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetsLibraryProps = {}) {
+export default function WidgetsLibrary({ useWidgetsLibraryHook = useWiredWidgetsLibrary, useWidgetsLibraryViewHook = useWidgetsLibraryView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetsLibraryProps = {}) {
   const { widgetTypes, headerActions, statusLabel } = useWidgetsOptionsHook();
   const {
     widgets,
@@ -73,9 +69,13 @@ export function WidgetsLibrary({ useWidgetsLibraryHook = useWiredWidgetsLibrary,
         }
         columns={widgetsLibraryColumns({ t, widgetTypes, statusLabel, rowHandleById, requestTrash })}
       />
-      <TrashWidgetDialog t={t} pendingTrash={pendingTrash} trashing={trashing} confirmTrash={confirmTrash} cancelTrash={cancelTrash} />
+      <ConfirmDialog
+        open={pendingTrash !== null} agentHandle="widgets-trash"
+        title={t("Move to trash?")}
+        body={pendingTrash ? <p>{t('Move "{title}" to trash?').replace("{title}", () => pendingTrash.title)}</p> : null}
+        confirmLabel={t("Move to trash")} destructive pending={trashing}
+        onConfirm={confirmTrash} onCancel={cancelTrash}
+      />
     </div>
   );
 }
-
-export default WidgetsLibrary;

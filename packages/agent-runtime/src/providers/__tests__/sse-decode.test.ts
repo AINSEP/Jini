@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeSseStream, decodeSseFrames, parseSseRecord } from '../sse-decode.js';
+import { decodeSseStream, decodeSseFrames, parseSseRecord } from '@jini-ai/core/primitives';
 
 async function collect(source: AsyncIterable<Uint8Array | string>) {
   const out: Array<{ event: string | null; data: string }> = [];

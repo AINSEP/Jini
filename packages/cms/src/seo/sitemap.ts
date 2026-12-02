@@ -42,7 +42,7 @@ export interface SeoSitemapDeps extends GetEntryMetaDeps {
 
 /** One publish-eligible, indexable entry: the raw post row plus its fully-resolved `SeoMeta`
  *  (title/description/canonical/robots — everything {@link getEntryMeta} computes). */
-export interface IndexableEntry {
+interface IndexableEntry {
   readonly post: PostRecord;
   readonly meta: SeoMeta;
 }
@@ -204,53 +204,28 @@ function createSitemapCollector(deps: SeoSitemapDeps, sitemapCollectHooks: Sitem
   return computeSitemapEntries;
 }
 
-function createScheduledGoLiveFinder(deps: SeoSitemapDeps) {
-  /** The earliest go-live instant still ahead of `nowIso`, or `undefined` when nothing is scheduled.
-   *  @complexity O(n) in the workspace's post count. */
-  function nextScheduledGoLive(posts: readonly PostRecord[], nowIso: string): string | undefined {
-    let next: string | undefined;
-    for (const post of posts) {
-      if (deps.postRepo.isTrashed({ post }) || !deps.liveness.isScheduledAt({ post, nowIso })) continue;
-      if (next === undefined || post.publishAt! < next) next = post.publishAt!;
-    }
-    return next;
+/** The earliest future go-live instant. Keep the independent post read used for cache expiry.
+ * @complexity O(n) in the workspace's post count. */
+function nextScheduledGoLive({ deps, posts, nowIso }: { deps: SeoSitemapDeps; posts: readonly PostRecord[]; nowIso: string }): string | undefined {
+  let next: string | undefined;
+  for (const post of posts) {
+    if (deps.postRepo.isTrashed({ post }) || !deps.liveness.isScheduledAt({ post, nowIso })) continue;
+    if (next === undefined || post.publishAt! < next) next = post.publishAt!;
   }
-
-  return nextScheduledGoLive;
+  return next;
 }
 
-function createSeoSubscriptionsFactory(invalidateSitemapCache: (input: { workspaceId: UUID }) => void) {
+function createSitemapCache({ deps, computeSitemapEntries }: { deps: SeoSitemapDeps; computeSitemapEntries: ReturnType<typeof createSitemapCollector> }) {
   /**
-   * REQ-10 — the 3 outbox-event subscription handlers (idempotent per
-   * the outbox contract): any `entry.published`/`entry.updated`/`entry.unpublished`
-   * delivery invalidates that workspace's sitemap cache entry. Wired to
-   * `bus.subscribe` at the host app's `src/server/runtime/composition/app.ts` boot (T038).
-   */
-  function createSeoEventSubscriptions(_required: Record<string, never>, _optional: Record<string, never> = {}): SeoEventSubscriptions {
-    const handler = async (event: { workspaceId: UUID }, _optional: Record<string, never> = {}) => {
-      invalidateSitemapCache({ workspaceId: event.workspaceId });
-    };
-    return { onEntryPublished: handler, onEntryUpdated: handler, onEntryUnpublished: handler, onSitemapInvalidated: handler };
-  }
-
-  return createSeoEventSubscriptions;
-}
-
-function createSitemapCache(deps: SeoSitemapDeps, computeSitemapEntries: ReturnType<typeof createSitemapCollector>) {
-  /** Cached value is the `JSON.stringify`d `SitemapEntry[]` for that workspace. */
-  const sitemapCache = new Map<string, string>();
-  /** Only the most recently started build may publish into a workspace cache. */
-  const sitemapBuilds = new Map<string, symbol>();
-  /**
+   * Each serialized snapshot carries its scheduled expiry.
    * Scheduled publishing (2026-10-05): the earliest future `publishAt` seen when a workspace's entry
    * was built. Nothing emits an event when a scheduled post goes live (there is no job — see
    * `contracts/core/scheduled-publish.ts`), so the cached sitemap simply stops being trusted at that
    * instant and the next read rebuilds it.
    */
-  const sitemapExpiry = new Map<string, string>();
-
-  const nextScheduledGoLive = createScheduledGoLiveFinder(deps);
-
+  const sitemapCache = new Map<string, { entries: string; expiry: string | undefined }>();
+  /** Only the most recently started build may publish into a workspace cache. */
+  const sitemapBuilds = new Map<string, symbol>();
   /** Builds and (when still the latest build) caches one workspace's sitemap, with its expiry. */
   async function rebuildSitemapCache(workspaceId: UUID): Promise<SitemapEntry[]> {
     const key = cacheKey(workspaceId);
@@ -258,11 +233,9 @@ function createSitemapCache(deps: SeoSitemapDeps, computeSitemapEntries: ReturnT
     sitemapBuilds.set(key, build);
     const nowIso = deps.clock.nowIso();
     const entries = await computeSitemapEntries(workspaceId, nowIso);
-    const expiry = nextScheduledGoLive(await deps.postRepo.list({ workspaceId }), nowIso);
+    const expiry = nextScheduledGoLive({ deps, posts: await deps.postRepo.list({ workspaceId }), nowIso });
     if (sitemapBuilds.get(key) === build) {
-      sitemapCache.set(key, JSON.stringify(entries));
-      if (expiry === undefined) sitemapExpiry.delete(key);
-      else sitemapExpiry.set(key, expiry);
+      sitemapCache.set(key, { entries: JSON.stringify(entries), expiry });
     }
     return entries;
   }
@@ -277,9 +250,9 @@ function createSitemapCache(deps: SeoSitemapDeps, computeSitemapEntries: ReturnT
     if (optional.renderBaseUrl) return computeSitemapEntries(input.workspaceId, deps.clock.nowIso(), { ...deps, renderBaseUrl: optional.renderBaseUrl });
     const key = cacheKey(input.workspaceId);
     const cached = sitemapCache.get(key);
-    const expiry = sitemapExpiry.get(key);
+    const expiry = cached?.expiry;
     const expired = expiry !== undefined && deps.clock.nowIso() >= expiry;
-    if (cached !== undefined && !expired) return JSON.parse(cached) as SitemapEntry[];
+    if (cached !== undefined && !expired) return JSON.parse(cached.entries) as SitemapEntry[];
     return rebuildSitemapCache(input.workspaceId);
   }
 
@@ -292,10 +265,15 @@ function createSitemapCache(deps: SeoSitemapDeps, computeSitemapEntries: ReturnT
   function invalidateSitemapCache(input: { workspaceId: UUID }, _optional: Record<string, never> = {}): void {
     sitemapCache.delete(cacheKey(input.workspaceId));
     sitemapBuilds.delete(cacheKey(input.workspaceId));
-    sitemapExpiry.delete(cacheKey(input.workspaceId));
   }
 
-  const createSeoEventSubscriptions = createSeoSubscriptionsFactory(invalidateSitemapCache);
+  /** Each subscription set shares one handler; all four event deliveries invalidate locally. */
+  function createSeoEventSubscriptions(_required: Record<string, never>, _optional: Record<string, never> = {}): SeoEventSubscriptions {
+    const handler = async (event: { workspaceId: UUID }, _optional: Record<string, never> = {}) => {
+      invalidateSitemapCache({ workspaceId: event.workspaceId });
+    };
+    return { onEntryPublished: handler, onEntryUpdated: handler, onEntryUnpublished: handler, onSitemapInvalidated: handler };
+  }
 
   return { buildSitemap, regenerateSitemapCache, invalidateSitemapCache, createSeoEventSubscriptions };
 }
@@ -305,13 +283,11 @@ export function createSitemapService(required: { deps: SeoSitemapDeps }, _option
   const { deps } = required;
   const { sitemapCollectHooks, registerSitemapCollectHook, resetSitemapCollectHooksForTests } = createSitemapHooks();
   const computeSitemapEntries = createSitemapCollector(deps, sitemapCollectHooks);
-  const { buildSitemap, regenerateSitemapCache, invalidateSitemapCache, createSeoEventSubscriptions } = createSitemapCache(deps, computeSitemapEntries);
+  const { buildSitemap, regenerateSitemapCache, invalidateSitemapCache, createSeoEventSubscriptions } = createSitemapCache({ deps, computeSitemapEntries });
 
   return {
     registerSitemapCollectHook, resetSitemapCollectHooksForTests,
     buildSitemap, regenerateSitemapCache, invalidateSitemapCache, createSeoEventSubscriptions,
-    computeIndexableEntries: (input: { workspaceId: UUID; nowIso?: string }, optional: Record<string, never> = {}) => computeIndexableEntries({ deps, input }, optional),
-    buildRobots: (input: { workspaceId: UUID }, optional: Record<string, never> = {}) => buildRobots({ deps, input }, optional),
     requestSitemapInvalidation: (required: { deps: Omit<SitemapInvalidationDeps, "invalidateSitemapCache">; input: { workspaceId: UUID } }, optional: Record<string, never> = {}) => requestSitemapInvalidation({ deps: { ...required.deps, invalidateSitemapCache }, input: required.input }, optional),
   };
 }

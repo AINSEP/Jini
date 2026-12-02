@@ -207,7 +207,7 @@ export function describeRestoreReport(
   { translate, report }: { translate: Translate; report: { restored: number; results: readonly { outcome: AdminTrashRestoreOutcome }[] } },
   _optional: Record<string, never> = {}
 ): string {
-  return describeBatch(translate, report.restored, report.results.length, "restored");
+  return describeBatch({ translate, succeeded: report.restored, total: report.results.length, verb: "restored" });
 }
 
 /** @complexity O(n) in the result count. */
@@ -215,7 +215,7 @@ export function describePurgeReport(
   { translate, report }: { translate: Translate; report: { purged: number; results: readonly { outcome: AdminTrashPurgeOutcome }[] } },
   _optional: Record<string, never> = {}
 ): string {
-  const summary = describeBatch(translate, report.purged, report.results.length, "deleted");
+  const summary = describeBatch({ translate, succeeded: report.purged, total: report.results.length, verb: "deleted" });
   return report.results.some(result => result.outcome === "still-referenced")
     ? `${summary} ${translate("Items still in use were not deleted.")}`
     : summary;
@@ -226,23 +226,11 @@ export function describePurgeReport(
  *
  * @complexity O(1).
  */
-function describeBatch(translate: Translate, succeeded: number, total: number, verb: "restored" | "deleted"): string {
-  if (succeeded === total) {
-    return verb === "restored" ? translate("Restored.") : translate("Deleted permanently.");
-  }
-  if (succeeded === 0) {
+function describeBatch({ translate, succeeded, total, verb }: { translate: Translate; succeeded: number; total: number; verb: "restored" | "deleted" }): string {
+  // An empty report is full success; only a nonempty all-failed report uses the failure sentence.
+  if (succeeded === 0 && total !== 0) {
     return verb === "restored" ? translate("Nothing was restored.") : translate("Nothing was deleted.");
   }
-  return verb === "restored"
-    ? `${translate("Restored.")} ${succeeded}/${total}`
-    : `${translate("Deleted permanently.")} ${succeeded}/${total}`;
+  const success = verb === "restored" ? translate("Restored.") : translate("Deleted permanently.");
+  return succeeded === total ? success : `${success} ${succeeded}/${total}`;
 }
-
-/**
- * Why one item did not move, in the operator's words.
- *
- * `forbidden` gets a distinct sentence on purpose: "it failed" and "you are not allowed to do that"
- * ask for different next steps.
- *
- * @complexity O(1).
- */

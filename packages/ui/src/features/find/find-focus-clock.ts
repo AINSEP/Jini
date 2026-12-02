@@ -1,4 +1,4 @@
-import type { FindQueryClock } from './find-query-scheduler.js';
+import { liveFindQueryClock, type FindQueryClock } from './find-query-scheduler.js';
 
 /**
  * The timing slice the find hooks drive: the clock their focus-reclaim window is measured on, the
@@ -17,6 +17,5 @@ export const liveFindClock: FindFocusClock = {
   now: () => performance.now(),
   requestFrame: ({ callback }) => requestAnimationFrame(callback),
   cancelFrame: ({ frame }) => cancelAnimationFrame(frame),
-  schedule: ({ callback, delay }, _options = {}) => setTimeout(callback, delay),
-  cancel: ({ timer }, _options = {}) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+  ...liveFindQueryClock,
 };

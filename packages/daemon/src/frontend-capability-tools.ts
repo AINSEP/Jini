@@ -90,10 +90,10 @@ export interface CreateFrontendCapabilityRegistrationsOptions {
   readonly capabilities: readonly FrontendCapabilitySpec[];
   /** @default {@link denyAllFrontendCapabilityPolicy} — see its doc for why a permissive default was rejected. */
   readonly policy?: ToolPolicy;
-  /** @default {@link DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS} — see the module doc for why this is defaulted rather than optional. */
-  readonly timeoutMs?: number;
   /** Passed through to every descriptor. Frontend output is untrusted text; a host that reads it back into a prompt should bound it. */
   readonly maxOutputBytes?: number;
+  /** @default DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -133,8 +133,8 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
     registry,
     capabilities,
     policy = denyAllFrontendCapabilityPolicy,
-    timeoutMs = DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
     maxOutputBytes,
+    timeoutMs = DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
   } = options;
 
   return capabilities.map((capability) => ({
@@ -156,7 +156,8 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
     // and a cancelled run both reach the pending invocation without this module owning a timer.
     handler: async (ctx, options) => {
       // page.approval advertises the bound tab's human dialog, not an executable tool.
-      if (capability.requiresFrontendApproval && registry.sessionFor({ runId: ctx.run.id }) && !registry.capabilitiesFor({ runId: ctx.run.id }).includes('page.approval')) {
+      const session = capability.requiresFrontendApproval ? registry.sessionFor({ runId: ctx.run.id }) : undefined;
+      if (session && !session.capabilities.includes('page.approval')) {
         throw new Error('Attached frontend has no page approval dialog; reload the page.');
       }
       return registry.invoke(

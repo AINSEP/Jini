@@ -1,4 +1,5 @@
-import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+import type { Logger } from '@jini-ai/core/primitives';
+import { runChatHostEffect } from '../hooks/run-chat-host-effect.js';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_CONVERSATION_TITLE_LENGTH } from '../../core/conversation-title.js';
 import type { ConversationTitleEditorProps } from './ConversationTitleEditor.js';
@@ -18,12 +19,10 @@ export function useConversationTitleEditor({ title, onCommit, onCancel }: Pick<C
       onCancel();
       return;
     }
-    try {
-      await onCommit(next);
-    } catch (error) {
-      const logger = report ?? createConsoleLogger({ prefix: '' });
-      logger.error({ message: '[@jini-ai/chat] ConversationTitleEditor onCommit host effect failed:' }, { error });
-    }
+    await runChatHostEffect({
+      message: '[@jini-ai/chat] ConversationTitleEditor onCommit host effect failed:',
+      effect: () => onCommit(next),
+    }, { report });
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

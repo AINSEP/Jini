@@ -43,10 +43,8 @@ export function createDirectoryRunningLock(
     file: DurableJsonFile; isAlive: (required: { pid: number }) => boolean; remove: () => void;
   }, { bootIdentity }: { bootIdentity?: () => BootIdentity | undefined } = {},
 ): DirectoryRunningLock {
-  const readOwner = (): RunningOwner | null => readRunningOwner({ file });
-  const readRecord = (): DirectoryRunningRecord | null => readRunningRecord({ file });
   function readLive(cleanup = true): DirectoryRunningRecord | null {
-    const record = readOwner();
+    const record = readRunningOwner({ file });
     if (!record) return null;
     const earlierBoot = fromEarlierBoot({ boot: bootIdentity?.(), bootId: record.bootId, atMs: Date.parse(record.started) });
     if (!earlierBoot && isAlive({ pid: record.pid })) {
@@ -81,7 +79,7 @@ export function createDirectoryRunningLock(
     release({ token }, _optional = {}) {
       if (file.read({}).state === "missing") return;
       // Release removes only its own record; stale cleanup of a different owner belongs to read/claim.
-      file.withLock({ critical: () => { if (readRecord()?.token === token) remove(); } });
+      file.withLock({ critical: () => { if (readRunningRecord({ file })?.token === token) remove(); } });
     },
   };
 }
@@ -109,9 +107,4 @@ function validRunningIdentity({ record }: { record: Omit<DirectoryRunningRecord,
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
-}
-
-// A portless maintenance owner excludes writers but can never be an attach target.
-export function isServeRecord({ record }: { record: DirectoryRunningRecord }, _optional = {}): boolean {
-  return record.purpose === undefined || record.purpose === "serve";
 }

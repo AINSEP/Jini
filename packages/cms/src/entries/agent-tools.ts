@@ -7,7 +7,7 @@ import type { AgentToolDefinition } from "@jini-ai/core";
  * Purpose:
  * A static, in-process catalog describing every agent-callable tool this domain exposes. Every
  * entry maps 1:1 onto a real exported function of `packages/cms/src/entries/write-service.ts` (`createEntry`,
- * `updateEntry`, `publishEntry`, `unpublishEntry`) or `packages/cms/src/entries/list.ts` (`listEntries`) —
+ * `updateEntry`, `publishEntry`, `unpublishEntry`) or the injected entry list port —
  * this catalog never names an operation the domain cannot perform.
  *
  * Naming and scope — a real discrepancy from this dispatch's own brief, disclosed rather than

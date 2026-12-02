@@ -1,9 +1,14 @@
+import { readOptionalString, validateSupportedProtocol } from "./execution-request-fields.js";
 import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import type { RuntimeAgentDef, RuntimeModelOption } from "@jini-ai/core/contracts/agents";
 import type { AssistantProbeVerdictDto } from "@jini-ai/core/contracts/site/cms-assistant";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { readOptionalString, validateSupportedProtocol, type SupportedExecutionProtocol } from "./execution-request-fields.js";
+import type { ProbeCredentialResolution, ResolveProbeCredentialInput } from "./stored-credential-probe.js";
+
+const SUPPORTED_EXECUTION_PROTOCOLS = ["anthropic", "openai", "azure", "google"] as const;
+export type SupportedExecutionProtocol = (typeof SUPPORTED_EXECUTION_PROTOCOLS)[number];
+
 
 /**
  * @file Shared guards, types and pure decisions for the four "Execution mode" probe route specs
@@ -20,7 +25,7 @@ import { readOptionalString, validateSupportedProtocol, type SupportedExecutionP
 export interface AssistantExecutionRoutePrincipal { id: string }
 
 /** The one entity type every execution probe authorizes against. */
-export const ASSISTANT_EXECUTION_ENTITY_TYPE = "assistant-execution";
+const ASSISTANT_EXECUTION_ENTITY_TYPE = "assistant-execution";
 
 /**
  * Asks for the host's assistant-management permission on `assistant-execution`. Probes act on no
@@ -59,25 +64,8 @@ export type ExecutionDetectedAgent = Pick<RuntimeAgentDef, "id" | "name" | "reas
   authMessage?: string;
 };
 
-/** A rejection from the host's stored-credential chokepoint: the flat 400 body, never the key. */
-export interface ProbeCredentialRejection { error: string; code: string }
-
-/** Which `(apiKey, baseUrl)` pair a BYOK probe sends, or the 400 the host's chokepoint answers instead. */
-export type ProbeCredentialResolution =
-  | { ok: true; apiKey: string; baseUrl: string }
-  | { ok: false; failure: ProbeCredentialRejection };
-
-/** The request facts the host's credential chokepoint decides from. `principalId` is the session's, never the body's. */
-export interface ProbeCredentialRequest {
-  requestedBaseUrl: string;
-  typedKey: string;
-  useStoredCredential: boolean;
-  useAdminStoredCredential: boolean;
-  principalId: string;
-}
-
 /** The host's single chokepoint deciding WHICH key a BYOK probe sends and WHERE it may send it. */
-export type ResolveProbeCredentialFn = (required: ProbeCredentialRequest, optional?: Record<string, never>) => Promise<ProbeCredentialResolution>;
+export type ResolveProbeCredentialFn = (required: Required<ResolveProbeCredentialInput>, optional?: Record<string, never>) => Promise<ProbeCredentialResolution>;
 
 /** The body fields both BYOK probes (`list-models`, `test-connection`) read, already narrowed. */
 export interface ProbeRequestFields {
@@ -113,20 +101,9 @@ export function readProbeRequestFields({ rawBody }: { rawBody: unknown }, _optio
 
 /** Refuses an unsupported provider protocol with the shared flat 400 body; narrows it otherwise. @complexity O(1). */
 export function supportedProtocolOrReject({ protocol }: { protocol: string }, _optional: Record<string, never> = {}): SupportedExecutionProtocol {
-  const protocolError = validateSupportedProtocol({ protocol });
-  if (protocolError) rejectRoute({ status: 400, ...protocolError });
+  const failure = validateSupportedProtocol({ protocol });
+  if (failure) rejectRoute({ status: 400, ...failure });
   return protocol as SupportedExecutionProtocol;
-}
-
-/** The credential request a probe sends: body facts plus the SESSION principal, never one from the body. @complexity O(1). */
-export function probeCredentialRequest(
-  { fields, principalId }: { fields: ProbeRequestFields; principalId: string },
-  _optional: Record<string, never> = {},
-): ProbeCredentialRequest {
-  return {
-    requestedBaseUrl: fields.baseUrl, typedKey: fields.typedKey,
-    useStoredCredential: fields.useStoredCredential, useAdminStoredCredential: fields.useAdminStoredCredential, principalId,
-  };
 }
 
 /**
@@ -136,7 +113,7 @@ export function probeCredentialRequest(
  * @complexity O(1) plus the injected chokepoint.
  */
 export async function resolveProbeCredentialOrReject(
-  { resolve, request }: { resolve: ResolveProbeCredentialFn; request: ProbeCredentialRequest },
+  { resolve, request }: { resolve: ResolveProbeCredentialFn; request: Required<ResolveProbeCredentialInput> },
   _optional: Record<string, never> = {},
 ): Promise<{ apiKey: string; baseUrl: string }> {
   const credential = await resolve(request);
@@ -203,5 +180,16 @@ export function resolveTestAgentOutcome({ agent, model }: { agent: ExecutionDete
   return {
     ok: true,
     message: describeAgent({ agent }) + (model ? ` is installed and authenticated, and offers '${model}'.` : " is installed and authenticated."),
+  };
+}
+
+/** The credential request a probe sends: body facts plus the SESSION principal, never one from the body. @complexity O(1). */
+export function probeCredentialRequest(
+  { fields, principalId }: { fields: ProbeRequestFields; principalId: string },
+  _optional: Record<string, never> = {},
+): Required<ResolveProbeCredentialInput> {
+  return {
+    requestedBaseUrl: fields.baseUrl, typedKey: fields.typedKey,
+    useStoredCredential: fields.useStoredCredential, useAdminStoredCredential: fields.useAdminStoredCredential, principalId,
   };
 }

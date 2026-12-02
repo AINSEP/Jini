@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { ContentTypeFieldDef, ContentTypeFieldKind } from "../content-types/types.js";
 
 /**
@@ -43,10 +44,6 @@ export interface ValidateFieldsResult {
   fieldErrors: FieldValidationError[];
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Maximum nesting depth a `json` field's value may reach.
  *
@@ -68,7 +65,7 @@ const MAX_JSON_NODES = 10_000;
 /**
  * True only for objects that are structurally plain — prototype `Object.prototype` or `null`.
  *
- * Stricter than this module's {@link isPlainObject}, and deliberately so: a `Map`, `Set`, or class
+ * Stricter than the shallow {@link isNonArrayRecord} guard, and deliberately so: a `Map`, `Set`, or class
  * instance passes a `typeof === "object"` test and then `JSON.stringify`s to `{}`, silently
  * discarding every value it held. A `Date` survives, but as a string — its type changes at the
  * storage boundary, so a later read gets a different kind of value than the one written. Both are
@@ -226,9 +223,10 @@ export function validateFieldsAgainstSchema(required: {
  */
 function readOwnerBag(required: { fieldsJson: unknown; owner: string }): Record<string, unknown> | undefined {
   const { fieldsJson, owner } = required;
-  const ext = isPlainObject(fieldsJson) ? fieldsJson.ext : undefined;
-  const ownerBag = isPlainObject(ext) ? ext[owner] : undefined;
-  return isPlainObject(ownerBag) ? ownerBag : undefined;
+  const fields = { value: fieldsJson };
+  const ext = { value: isNonArrayRecord(fields) ? fields.value.ext : undefined };
+  const ownerBag = { value: isNonArrayRecord(ext) ? ext.value[owner] : undefined };
+  return isNonArrayRecord(ownerBag) ? ownerBag.value : undefined;
 }
 
 /**
@@ -246,10 +244,9 @@ function collectSubmittedKeyErrors(required: { schema: ContentTypeFieldDef[]; ow
       fieldErrors.push({ field: key, reason: "unrecognized field: not present in the current content-type schema" });
     } else if (!conformsToKind(value, def.kind)) {
       fieldErrors.push({ field: key, reason: `value does not conform to the declared kind '${def.kind}'` });
-    } else {
-      // A recognized value that conforms to its kind adds no validation error.
     }
   }
+  // A recognized value that conforms to its kind adds no validation error.
   return fieldErrors;
 }
 
@@ -277,7 +274,7 @@ function collectMissingRequiredErrors(required: { schema: ContentTypeFieldDef[];
 export function selectVisibleEntryFields(required: {
   entry: { fieldsJson: unknown };
   contentType: { fields: ContentTypeFieldDef[] };
-}): Record<string, unknown> {
+}, _optional: Record<string, never> = {}): Record<string, unknown> {
   const site = readOwnerBag({ fieldsJson: required.entry.fieldsJson, owner: "site" });
   const allowedNames = new Set(required.contentType.fields.map((f) => f.name));
 

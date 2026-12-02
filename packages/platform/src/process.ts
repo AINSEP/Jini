@@ -1,16 +1,14 @@
 /**
  * @module process
  *
- * OS process lifecycle and stamp primitives: encode/decode `--flag=value`
- * process stamps and match them against a contract, spawn background and logged
- * child processes, probe liveness, enumerate process snapshots (POSIX `ps` /
- * Windows `Get-CimInstance`), walk a process tree, and stop a set of PIDs with
- * SIGTERM-then-SIGKILL escalation.
+ * OS process lifecycle and stamp primitives: construct, decode and match host-defined stamps,
+ * spawn background and logged child processes, probe liveness, enumerate snapshots,
+ * and stop a set of PIDs with SIGTERM-then-SIGKILL escalation.
  *
- * Uses `command` for invocation construction and `shell`'s direct buffered
- * executor for bounded usage samples; keeps a private `errorCode` copy.
+ * Uses `command` for invocation construction and a bounded shared probe for usage samples.
  */
-import { spawn, type ChildProcess, type StdioOptions } from "node:child_process";
+import { errorCodeOf } from "@jini-ai/core/primitives";
+import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { windowsPowerShell } from "./windows-system-tools.js";
 
@@ -21,14 +19,11 @@ import { execFileBuffered } from "./shell.js";
 import { topReadings } from "./process-top-footprint.js";
 import { listPosixProcessSnapshots, listWindowsProcessSnapshots, parsePsUsage, parseCimUsage, processUsageCommand, processProbeOutput, parsePrivateWorkingSets, assertPrivateMemorySample } from "./process-probes.js";
 
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/platform-process`; removed at the next major. */
-export type { ProcessPrivateMemory, ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
+type ProcessStampShape = object;
 
-export type ProcessStampShape = object;
+type ProcessStampField<TStamp extends ProcessStampShape> = Extract<keyof TStamp, string>;
 
-export type ProcessStampField<TStamp extends ProcessStampShape> = Extract<keyof TStamp, string>;
-
-export type ProcessStampContract<
+type ProcessStampContract<
   TStamp extends ProcessStampShape,
   TCriteria extends Partial<TStamp> = Partial<TStamp>,
 > = {
@@ -37,6 +32,9 @@ export type ProcessStampContract<
   stampFields: readonly ProcessStampField<TStamp>[];
   stampFlags: { readonly [K in ProcessStampField<TStamp>]: string };
 };
+
+/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/platform-process`; removed at the next major. */
+export type { ProcessPrivateMemory, ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
 
 export type SpawnProcessRequest = CommandInvocationRequest & {
   cwd?: string;
@@ -53,13 +51,24 @@ export type ProcessUsageOptions = {
   timeoutMs?: number;
 };
 
-export type StampedProcessMatchCriteria<TStamp extends ProcessStampShape> = Partial<TStamp>;
-
-/** @internal Extract a Node `error.code` as a string, or `null` when the value carries no code. */
-function errorCode(error: unknown): string | null {
-  if (typeof error !== "object" || error == null || !("code" in error)) return null;
-  const code = (error as { code?: unknown }).code;
-  return code == null ? null : String(code);
+/**
+ * Read the value of a CLI flag from an argument list, supporting both the
+ * `--flag value` and inline `--flag=value` forms.
+ *
+ * @param args - The argument list to search.
+ * @param flagName - The flag name (including any leading dashes).
+ * @returns The flag's value, or `null` when the flag is absent.
+ */
+export function readFlagValue({ args, flagName }: { args: readonly string[]; flagName: string }, _optional: Record<string, never> = {}): string | null {
+  const inlinePrefix = `${flagName}=`;
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === flagName) return args[index + 1] ?? null;
+    if (typeof argument === "string" && argument.startsWith(inlinePrefix)) {
+      return argument.slice(inlinePrefix.length);
+    }
+  }
+  return null;
 }
 
 /**
@@ -85,28 +94,8 @@ export function createProcessStampArgs<TStamp extends ProcessStampShape>(
 }
 
 /** @internal Split a command line string into whitespace-separated argument tokens. */
-function commandArgs(command: string): string[] {
+function commandArgs({ command }: { command: string }, _optional: Record<string, never> = {}): string[] {
   return command.trim().split(/\s+/).filter((part) => part.length > 0);
-}
-
-/**
- * Read the value of a CLI flag from an argument list, supporting both the
- * `--flag value` and inline `--flag=value` forms.
- *
- * @param args - The argument list to search.
- * @param flagName - The flag name (including any leading dashes).
- * @returns The flag's value, or `null` when the flag is absent.
- */
-export function readFlagValue({ args, flagName }: { args: readonly string[]; flagName: string }, _optional: Record<string, never> = {}): string | null {
-  const inlinePrefix = `${flagName}=`;
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index];
-    if (argument === flagName) return args[index + 1] ?? null;
-    if (typeof argument === "string" && argument.startsWith(inlinePrefix)) {
-      return argument.slice(inlinePrefix.length);
-    }
-  }
-  return null;
 }
 
 /**
@@ -142,7 +131,7 @@ export function readProcessStampFromCommand<TStamp extends ProcessStampShape>(
   { command, contract }: { command: string; contract: ProcessStampContract<TStamp> },
   _optional: Record<string, never> = {},
 ): TStamp | null {
-  return readProcessStamp({ args: commandArgs(command), contract });
+  return readProcessStamp({ args: commandArgs({ command }), contract });
 }
 
 /**
@@ -184,17 +173,28 @@ export function matchesStampedProcess<TStamp extends ProcessStampShape, TCriteri
   return stamp != null && matchesProcessStamp({ stamp, criteria, contract });
 }
 
-/** @internal Build the stdio triple for a spawned process, routing stdout/stderr to a log fd when provided. */
-function createLoggedStdio(logFd?: number | null): StdioOptions {
-  return logFd == null ? ["ignore", "ignore", "ignore"] : ["ignore", logFd, logFd];
-}
-
 /** @internal Resolve once the child emits `spawn`, or reject on the child's `error` event. */
 async function waitForChildSpawn(child: ChildProcess): Promise<void> {
   await new Promise<void>((resolveSpawn, rejectSpawn) => {
     child.once("error", rejectSpawn);
     child.once("spawn", resolveSpawn);
   });
+}
+
+/** Shared spawn setup; the public wrappers own their PID errors and unref behavior. */
+async function spawnPreparedProcess({ request, detached }: { request: SpawnProcessRequest; detached: boolean }): Promise<{ child: ChildProcess; command: string }> {
+  const invocation = createCommandInvocation(request);
+  const { logFd } = request;
+  const child = spawn(invocation.command, invocation.args, {
+    cwd: request.cwd,
+    detached: request.detached ?? detached,
+    env: request.env,
+    stdio: logFd == null ? ["ignore", "ignore", "ignore"] : ["ignore", logFd, logFd],
+    windowsHide: process.platform === "win32",
+    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+  });
+  await waitForChildSpawn(child);
+  return { child, command: invocation.command };
 }
 
 /**
@@ -206,17 +206,8 @@ async function waitForChildSpawn(child: ChildProcess): Promise<void> {
  * @throws If the child fails to spawn or reports no pid.
  */
 export async function spawnBackgroundProcess(request: SpawnProcessRequest): Promise<{ pid: number }> {
-  const invocation = createCommandInvocation(request);
-  const child = spawn(invocation.command, invocation.args, {
-    cwd: request.cwd,
-    detached: request.detached ?? true,
-    env: request.env,
-    stdio: createLoggedStdio(request.logFd),
-    windowsHide: process.platform === "win32",
-    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
-  });
-  await waitForChildSpawn(child);
-  if (child.pid == null) throw new Error(`failed to spawn background process: ${invocation.command}`);
+  const { child, command } = await spawnPreparedProcess({ request, detached: true });
+  if (child.pid == null) throw new Error(`failed to spawn background process: ${command}`);
   child.unref();
   return { pid: child.pid };
 }
@@ -230,17 +221,8 @@ export async function spawnBackgroundProcess(request: SpawnProcessRequest): Prom
  * @throws If the child fails to spawn or reports no pid.
  */
 export async function spawnLoggedProcess(request: SpawnProcessRequest): Promise<ChildProcess> {
-  const invocation = createCommandInvocation(request);
-  const child = spawn(invocation.command, invocation.args, {
-    cwd: request.cwd,
-    detached: request.detached ?? false,
-    env: request.env,
-    stdio: createLoggedStdio(request.logFd),
-    windowsHide: process.platform === "win32",
-    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
-  });
-  await waitForChildSpawn(child);
-  if (child.pid == null) throw new Error(`failed to spawn process: ${invocation.command}`);
+  const { child, command } = await spawnPreparedProcess({ request, detached: false });
+  if (child.pid == null) throw new Error(`failed to spawn process: ${command}`);
   return child;
 }
 
@@ -257,7 +239,7 @@ export function isProcessAlive(pid: number | null | undefined): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return errorCode(error) !== "ESRCH";
+    return errorCodeOf({ error }) !== "ESRCH";
   }
 }
 
@@ -269,12 +251,7 @@ export function isProcessAlive(pid: number | null | undefined): boolean {
  * @returns `true` if the process is gone by the deadline, otherwise `false`.
  */
 export async function waitForProcessExit(pid: number | null | undefined, timeoutMs = 5000): Promise<boolean> {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < timeoutMs) {
-    if (!isProcessAlive(pid)) return true;
-    await sleep(100);
-  }
-  return !isProcessAlive(pid);
+  return (await waitForProcessesToExit({ pids: [pid] }, { timeoutMs })).length === 0;
 }
 
 /**
@@ -314,12 +291,8 @@ export async function listProcessUsage(
   const windows = (input.platform ?? process.platform) === "win32";
   const { command, args } = processUsageCommand({ windows });
   try {
-    const result = await (input.run ?? execFileBuffered)(command, args, {
-      encoding: "utf8", timeout: options.timeoutMs ?? 5000, maxBuffer: 8 * 1024 * 1024,
-      windowsHide: true,
-    });
-    if (!result.ok) return [];
-    const { stdout } = result;
+    const stdout = await processProbeOutput({ command, args, run: input.run ?? execFileBuffered }, options);
+    if (stdout === null) return [];
     return windows ? parseCimUsage({ stdout }) : parsePsUsage({ stdout });
   } catch {
     return [];
@@ -376,13 +349,13 @@ function signalProcesses(pids: number[], signal: NodeJS.Signals): void {
     try {
       process.kill(pid, signal);
     } catch (error) {
-      if (errorCode(error) !== "ESRCH") throw error;
+      if (errorCodeOf({ error }) !== "ESRCH") throw error;
     }
   }
 }
 
 /** @internal Poll until all PIDs exit or the timeout elapses; returns the PIDs still alive. */
-async function waitForProcessesToExit(pids: number[], timeoutMs = 5000): Promise<number[]> {
+async function waitForProcessesToExit<Pid extends number | null | undefined>({ pids }: { pids: Pid[] }, { timeoutMs = 5000 } = {}): Promise<Pid[]> {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
     const remaining = pids.filter(isProcessAlive);
@@ -407,12 +380,12 @@ export async function stopProcesses(pids: Array<number | null | undefined>): Pro
     return { alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] };
   }
   signalProcesses(uniquePids, "SIGTERM");
-  const remainingAfterTerm = await waitForProcessesToExit(uniquePids);
+  const remainingAfterTerm = await waitForProcessesToExit({ pids: uniquePids });
   if (remainingAfterTerm.length === 0) {
     return { alreadyStopped: false, forcedPids: [], matchedPids: uniquePids, remainingPids: [], stoppedPids: uniquePids };
   }
   signalProcesses(remainingAfterTerm, "SIGKILL");
-  const remainingAfterKill = await waitForProcessesToExit(remainingAfterTerm);
+  const remainingAfterKill = await waitForProcessesToExit({ pids: remainingAfterTerm });
   const stoppedPids = uniquePids.filter((pid) => !remainingAfterKill.includes(pid));
   return { alreadyStopped: false, forcedPids: remainingAfterTerm, matchedPids: uniquePids, remainingPids: remainingAfterKill, stoppedPids };
 }

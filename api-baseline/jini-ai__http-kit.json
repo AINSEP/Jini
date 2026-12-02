@@ -12,7 +12,6 @@
    "Clock": "interface:7229e2675d",
    "CounterStore": "interface:09e952eedd",
    "CounterWindow": "interface:addca4e755",
-   "CreateSseChannelOptions": "interface:30c311a7c4",
    "DaemonAuthRequired": "interface:07290521ae",
    "ErrorResponseFactory": "type:7bca76d8d1",
    "InstallRouteRegistrationGuardOptions": "interface:8f1f6ec850",
@@ -22,13 +21,11 @@
    "RateLimitProfile": "interface:371075b603",
    "RawRouteSpec": "interface:073092e314",
    "RouteInternalErrorContext": "interface:a7266168db",
-   "RouteInternalErrorSink": "type:4919a01145",
    "RouteMountOptions": "interface:6bd7ba7c85",
    "RouteRegistration": "interface:dd8f03278d",
    "RouteRequestOptIns": "interface:d69dca3ffe",
    "RunAccessDecision": "type:8c32e6c63b",
    "RunOwnershipRequired": "interface:aea1c988a8",
-   "SseChannel": "interface:0f3bbfc83b",
    "StrictBearerTokenDeps": "interface:202e2692f9",
    "TrustProxySetting": "type:4402ca5eb5",
    "applyRequestTracking": "function:ac06147353",
@@ -120,8 +117,6 @@
  "./observability": {
   "types": "./dist/observability.d.ts",
   "symbols": {
-   "applyRequestTracking": "function:ac06147353",
-   "createRequestTrackingMiddleware": "function:d8e6648f69",
    "logCompletedRequest": "function:621db323d4"
   }
  },
@@ -157,13 +152,7 @@
  "./settings": {
   "types": "./dist/settings/index.d.ts",
   "symbols": {
-   "PrincipalResolver": "type:37660976cc",
-   "Scheduler": "interface:51c8453667",
    "SettingsErrorMapping": "interface:828bcf14f3",
-   "SettingsHttpOptions": "interface:6b40d1ee6a",
-   "SettingsHttpRequired": "interface:83b3e83fd3",
-   "SettingsRoutes": "interface:0bf9d5477a",
-   "registerSettingsRoutes": "function:70c12d6341",
    "respondToSettingsError": "function:bb37e9c016"
   }
  }

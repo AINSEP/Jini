@@ -67,7 +67,6 @@ export type ClosableEventLog = EventLog & { close?: (requiredArgs: Record<string
 
 export interface JiniKernelBase {
   readonly eventLog: ClosableEventLog;
-  readonly journalEventLog: ClosableEventLog;
   readonly lifecycle: RunLifecycle;
   readonly agentExecutor: AgentExecutor;
   /** One runtime shared by this kernel's discovery and executor paths. */
@@ -155,11 +154,6 @@ function createKernelAgentRuntime(
   });
 }
 
-/** The shared binding of a native runtime to the executor's port; the compiler proves it matches, with no cast. */
-function bindNativeAgentRuntime({ runtime }: { runtime: NativeAgentRuntime }, _optional: Record<string, never> = {}): AgentRuntimePort {
-  return createAgentRuntimeBindings({ runtime }) satisfies AgentRuntimePort;
-}
-
 /** The OS-facing ports one agent executor needs, all host-injected; only the command shell is bound here, to the resolved env. */
 function hostAgentExecutorRuntime({ hostEnv, osPorts }: { hostEnv: NodeJS.ProcessEnv; osPorts: KernelOsPorts }, _optional: Record<string, never> = {}): AgentExecutorRuntimePorts {
   const { spawn, processes, fileLock, writer } = osPorts;
@@ -180,7 +174,6 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
   const sqliteStorage = options.storage.kind === 'sqlite' ? options.storage : null;
   const dataDir = sqliteStorage?.dataDir ?? null;
   const eventsDbPath = dataDir === null ? null : join(dataDir, 'events.db');
-
   // One acquisition block, one cleanup path — and **every** acquisition is inside it. Opening even
   // the first event log outside the block would reintroduce exactly the leak this shape exists to
   // prevent: `events.db` opens, `journal.db` fails (corrupt file, or a directory sitting where a
@@ -199,20 +192,14 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
     opened.push(log);
     return log;
   };
-
   let sqlite: KernelSqliteAccess | null = null;
   let featureConnection: SqliteDb | undefined;
-  let eventLog!: ClosableEventLog;
-  let journalEventLog!: ClosableEventLog;
-  let lifecycle!: RunLifecycle;
-  let disposeTracing!: () => void;
-  let journal!: ReturnType<typeof createRunByteJournal>;
   try {
-    eventLog = openEventLog(eventsDbPath);
+    const eventLog = openEventLog(eventsDbPath);
     // Gap 1's byte journal gets its own store, deliberately separate from `eventLog`: that log
     // replays every entry it holds to SSE subscribers as a `RunProtocolEvent`, and a journal entry
     // has no corresponding protocol-event kind.
-    journalEventLog = openEventLog(dataDir === null ? null : join(dataDir, 'journal.db'));
+    const journalEventLog = openEventLog(dataDir === null ? null : join(dataDir, 'journal.db'));
 
     if (sqliteStorage && eventsDbPath !== null && dataDir !== null) {
       // A *second* connection to the same `events.db` the log above owns — safe: both run in WAL
@@ -224,14 +211,14 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
       sqlite = { connection: featureConnection, eventsDbPath, dataDir };
     }
 
-    journal = createRunByteJournal({ eventLog: journalEventLog });
-    ({ lifecycle, disposeTracing } = tracedIfConfigured(createRunLifecycle({ eventLog }), options.aiTrace));
+    const journal = createRunByteJournal({ eventLog: journalEventLog });
+    const { lifecycle, disposeTracing } = tracedIfConfigured(createRunLifecycle({ eventLog }), options.aiTrace);
     await lifecycle.rehydrate({});
+    return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite };
   } catch (error) {
     await closeFailedAcquisition({ featureConnection, opened });
     throw error;
   }
-  return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite };
 }
 
 function bindKernelExecutor(
@@ -245,7 +232,7 @@ function bindKernelExecutor(
   const {
     runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts: options.osPorts }),
     runtimeState: _state, codexDisablePlugins: _codex, piGracefulShutdownMs: _pi,
-    bindAgentRuntime = bindNativeAgentRuntime, ...executorOptions
+    bindAgentRuntime = createAgentRuntimeBindings satisfies NonNullable<KernelAgentRuntimeOptions['bindAgentRuntime']>, ...executorOptions
   } = options.agentExecutor ?? {};
   return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: bindAgentRuntime({ runtime: agentRuntime }) }, {
     ...executorOptions, journal, classifyFailure: classifyRunFailureForRetry,
@@ -286,7 +273,7 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
     const services = createDaemonRunServices({ lifecycle });
     const agentExecutor = bindKernelExecutor({ options, agentRuntime, services, journal });
     return {
-      eventLog, journalEventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
+      eventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
       registry: services.registry,
       toolExecutor: services.toolExecutor,
       close: kernelCloser({ agentRuntime, storage }),

@@ -3,7 +3,7 @@ import { DefinitionNotFoundError, DefinitionTombstonedError, PrincipalNotFoundEr
 import { resolveDefinitionRaw, validateValueAgainstSchema } from "./settings.js";
 import { SCOPE_BIT, type SettingScope } from "./types.js";
 import type { SettingsWriteServiceDeps } from './write-service.js';
-import { type SettingsValueWriteOptions, assertTargetWorkspaceMatchesAuth, authorizeValueWrite, derivePermissionFor, writeValueRevision } from './write-value-revisions.js';
+import { type SettingsValueWriteOptions, authorizeValueWrite, writeValueRevision } from './write-value-revisions.js';
 export interface SetValueRequired {
   deps: SettingsWriteServiceDeps;
   input: {
@@ -108,7 +108,7 @@ async function assertTargetPrincipalInWorkspace(
 export async function set(required: SetValueRequired, optional: SettingsValueWriteOptions = {}): Promise<{ value: JsonValue; revisionSeq: number }> {
   const { deps, input } = required;
 
-  await authorizeValueWrite({ deps, input, permission: input.requiredPermissionOverride ?? derivePermissionFor({ input }) });
+  await authorizeValueWrite({ deps, input }, { permission: input.requiredPermissionOverride });
 
   const definition = await resolveScopedDefinitionOrThrow(deps, input);
 
@@ -131,13 +131,9 @@ export async function set(required: SetValueRequired, optional: SettingsValueWri
 
 export interface ClearValueRequired {
   deps: SettingsWriteServiceDeps;
-  input: {
-    namespace: string;
-    key: string;
-    scope: SettingScope;
-    workspaceId?: UUID | undefined;
-    principalId?: UUID | undefined;
-    callerPrincipalId: UUID;
+  input: Pick<SetValueRequired["input"],
+    "namespace" | "key" | "scope" | "workspaceId" | "principalId" | "callerPrincipalId" | "authWorkspaceId"
+  > & {
     /** Set by `resetNamespace` when looping `clear` in its own reset-authorized context — bypasses the inner authorize re-check, still writes a normal revision. See docs/decisions/DR-003-settings-ledger-invariants.md. */
     skipAuthorize?: boolean | undefined;
     /** Set by a caller that has ALREADY opened a transaction around this write —
@@ -145,8 +141,6 @@ export interface ClearValueRequired {
      *  because an ambient one cannot tell a genuine nesting from a concurrent
      *  unrelated transaction and silently merges the two. */
     skipTransaction?: boolean | undefined;
-    /** See `SetValueRequired.input.authWorkspaceId`'s doc. Optional/additive. */
-    authWorkspaceId?: UUID | undefined;
   };
 }
 
@@ -160,7 +154,7 @@ export interface ClearValueRequired {
 export async function clear(required: ClearValueRequired, optional: SettingsValueWriteOptions = {}): Promise<{ revisionSeq: number }> {
   const { deps, input } = required;
 
-  if (!input.skipAuthorize) await authorizeValueWrite({ deps, input, permission: derivePermissionFor({ input }) });
+  if (!input.skipAuthorize) await authorizeValueWrite({ deps, input });
 
   const definition = await resolveScopedDefinitionOrThrow(deps, input);
   await assertTargetPrincipalInWorkspace(deps, input);

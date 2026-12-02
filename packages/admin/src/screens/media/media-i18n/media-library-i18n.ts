@@ -6,14 +6,12 @@
 export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   es: {
     Content: "Contenido",
-    Media: "Multimedia",
     "Upload and manage image and video assets used across the site.":
       "Sube y administra los recursos de imagen y video usados en todo el sitio.",
     // Tab strip (`use-media-tabs.hooks.ts`'s `MEDIA_TABS`)
     All: "Todos",
     Images: "Imágenes",
     Videos: "Videos",
-    "Media providers": "Proveedores de medios",
     "External Providers": "Proveedores externos",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Aún no hay imágenes.",
@@ -29,13 +27,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   id: {
     Content: "Konten",
-    Media: "Media",
     "Upload and manage image and video assets used across the site.":
       "Unggah dan kelola aset gambar dan video yang digunakan di seluruh situs.",
     All: "Semua",
     Images: "Gambar",
     Videos: "Video",
-    "Media providers": "Penyedia media",
     "External Providers": "Penyedia Eksternal",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Belum ada gambar.",
@@ -51,13 +47,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   de: {
     Content: "Inhalt",
-    Media: "Medien",
     "Upload and manage image and video assets used across the site.":
       "Lade Bild- und Video-Assets hoch und verwalte sie, die auf der gesamten Website verwendet werden.",
     All: "Alle",
     Images: "Bilder",
     Videos: "Videos",
-    "Media providers": "Medienanbieter",
     "External Providers": "Externe Anbieter",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Noch keine Bilder.",
@@ -73,13 +67,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   "zh-CN": {
     Content: "内容",
-    Media: "媒体",
     "Upload and manage image and video assets used across the site.":
       "上传并管理整个网站使用的图片和视频资源。",
     All: "全部",
     Images: "图片",
     Videos: "视频",
-    "Media providers": "媒体提供商",
     "External Providers": "外部服务商",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "还没有图片。",
@@ -95,13 +87,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   "zh-TW": {
     Content: "內容",
-    Media: "媒體",
     "Upload and manage image and video assets used across the site.":
       "上傳並管理整個網站使用的圖片和影片資源。",
     All: "全部",
     Images: "圖片",
     Videos: "影片",
-    "Media providers": "媒體提供商",
     "External Providers": "外部服務商",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "還沒有圖片。",
@@ -117,13 +107,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   "pt-BR": {
     Content: "Conteúdo",
-    Media: "Mídia",
     "Upload and manage image and video assets used across the site.":
       "Envie e gerencie os recursos de imagem e vídeo usados em todo o site.",
     All: "Todos",
     Images: "Imagens",
     Videos: "Vídeos",
-    "Media providers": "Provedores de mídia",
     "External Providers": "Provedores externos",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Ainda não há imagens.",
@@ -139,13 +127,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   ru: {
     Content: "Контент",
-    Media: "Медиа",
     "Upload and manage image and video assets used across the site.":
       "Загружайте и управляйте изображениями и видео, используемыми на всём сайте.",
     All: "Все",
     Images: "Изображения",
     Videos: "Видео",
-    "Media providers": "Провайдеры медиа",
     "External Providers": "Внешние провайдеры",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Изображений пока нет.",
@@ -161,13 +147,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   fa: {
     Content: "محتوا",
-    Media: "رسانه",
     "Upload and manage image and video assets used across the site.":
       "دارایی‌های تصویر و ویدئوی استفاده‌شده در سراسر سایت را بارگذاری و مدیریت کنید.",
     All: "همه",
     Images: "تصاویر",
     Videos: "ویدئوها",
-    "Media providers": "ارائه‌دهندگان رسانه",
     "External Providers": "ارائه‌دهندگان خارجی",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "هنوز تصویری وجود ندارد.",
@@ -183,13 +167,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   ar: {
     Content: "المحتوى",
-    Media: "الوسائط",
     "Upload and manage image and video assets used across the site.":
       "ارفع وأدر أصول الصور والفيديو المستخدمة في جميع أنحاء الموقع.",
     All: "الكل",
     Images: "الصور",
     Videos: "مقاطع الفيديو",
-    "Media providers": "مزوّدو الوسائط",
     "External Providers": "المزودون الخارجيون",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "لا توجد صور بعد.",
@@ -205,13 +187,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   ja: {
     Content: "コンテンツ",
-    Media: "メディア",
     "Upload and manage image and video assets used across the site.":
       "サイト全体で使用される画像・動画アセットをアップロードして管理します。",
     All: "すべて",
     Images: "画像",
     Videos: "動画",
-    "Media providers": "メディアプロバイダー",
     "External Providers": "外部プロバイダー",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "画像はまだありません。",
@@ -227,13 +207,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   ko: {
     Content: "콘텐츠",
-    Media: "미디어",
     "Upload and manage image and video assets used across the site.":
       "사이트 전체에서 사용되는 이미지 및 동영상 자산을 업로드하고 관리하세요.",
     All: "전체",
     Images: "이미지",
     Videos: "동영상",
-    "Media providers": "미디어 제공업체",
     "External Providers": "외부 공급자",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "아직 이미지가 없습니다.",
@@ -249,13 +227,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   pl: {
     Content: "Treść",
-    Media: "Multimedia",
     "Upload and manage image and video assets used across the site.":
       "Przesyłaj i zarządzaj zasobami obrazów i wideo używanymi w całej witrynie.",
     All: "Wszystkie",
     Images: "Obrazy",
     Videos: "Filmy",
-    "Media providers": "Dostawcy mediów",
     "External Providers": "Zewnętrzni dostawcy",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Brak obrazów.",
@@ -271,13 +247,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   hu: {
     Content: "Tartalom",
-    Media: "Média",
     "Upload and manage image and video assets used across the site.":
       "Töltsd fel és kezeld a webhely egészén használt kép- és videótartalmakat.",
     All: "Összes",
     Images: "Képek",
     Videos: "Videók",
-    "Media providers": "Médiaszolgáltatók",
     "External Providers": "Külső szolgáltatók",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Még nincsenek képek.",
@@ -293,13 +267,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   fr: {
     Content: "Contenu",
-    Media: "Médias",
     "Upload and manage image and video assets used across the site.":
       "Téléversez et gérez les ressources images et vidéo utilisées sur l'ensemble du site.",
     All: "Tous",
     Images: "Images",
     Videos: "Vidéos",
-    "Media providers": "Fournisseurs de médias",
     "External Providers": "Fournisseurs externes",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Aucune image pour l'instant.",
@@ -315,13 +287,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   uk: {
     Content: "Вміст",
-    Media: "Медіа",
     "Upload and manage image and video assets used across the site.":
       "Завантажуйте та керуйте зображеннями й відео, які використовуються на всьому сайті.",
     All: "Усі",
     Images: "Зображення",
     Videos: "Відео",
-    "Media providers": "Постачальники медіа",
     "External Providers": "Зовнішні провайдери",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Зображень поки немає.",
@@ -337,13 +307,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   tr: {
     Content: "İçerik",
-    Media: "Medya",
     "Upload and manage image and video assets used across the site.":
       "Site genelinde kullanılan görsel ve video varlıklarını yükleyin ve yönetin.",
     All: "Tümü",
     Images: "Görseller",
     Videos: "Videolar",
-    "Media providers": "Medya sağlayıcıları",
     "External Providers": "Harici Sağlayıcılar",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Henüz görsel yok.",
@@ -359,13 +327,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   th: {
     Content: "เนื้อหา",
-    Media: "สื่อ",
     "Upload and manage image and video assets used across the site.":
       "อัปโหลดและจัดการไฟล์รูปภาพและวิดีโอที่ใช้ทั่วทั้งเว็บไซต์",
     All: "ทั้งหมด",
     Images: "รูปภาพ",
     Videos: "วิดีโอ",
-    "Media providers": "ผู้ให้บริการสื่อ",
     "External Providers": "ผู้ให้บริการภายนอก",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "ยังไม่มีรูปภาพ",
@@ -381,13 +347,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   it: {
     Content: "Contenuti",
-    Media: "Contenuti multimediali",
     "Upload and manage image and video assets used across the site.":
       "Carica e gestisci le risorse immagine e video usate in tutto il sito.",
     All: "Tutti",
     Images: "Immagini",
     Videos: "Video",
-    "Media providers": "Fornitori di contenuti multimediali",
     "External Providers": "Provider esterni",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "Ancora nessuna immagine.",
@@ -403,13 +367,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   hi: {
     Content: "सामग्री",
-    Media: "मीडिया",
     "Upload and manage image and video assets used across the site.":
       "साइट भर में उपयोग की जाने वाली इमेज और वीडियो एसेट अपलोड और प्रबंधित करें।",
     All: "सभी",
     Images: "इमेज",
     Videos: "वीडियो",
-    "Media providers": "मीडिया प्रदाता",
     "External Providers": "बाहरी प्रदाता",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "अभी तक कोई इमेज नहीं है।",
@@ -425,13 +387,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   ur: {
     Content: "مواد",
-    Media: "میڈیا",
     "Upload and manage image and video assets used across the site.":
       "سائٹ بھر میں استعمال ہونے والے امیج اور ویڈیو اثاثے اپ لوڈ اور منظم کریں۔",
     All: "تمام",
     Images: "تصاویر",
     Videos: "ویڈیوز",
-    "Media providers": "میڈیا فراہم کنندگان",
     "External Providers": "بیرونی فراہم کنندگان",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "ابھی تک کوئی تصویر نہیں ہے۔",
@@ -447,13 +407,11 @@ export const MEDIA_LIBRARY_I18N: Record<string, Record<string, string>> = {
   },
   bn: {
     Content: "কন্টেন্ট",
-    Media: "মিডিয়া",
     "Upload and manage image and video assets used across the site.":
       "সাইটজুড়ে ব্যবহৃত ছবি এবং ভিডিও সম্পদ আপলোড ও পরিচালনা করুন।",
     All: "সব",
     Images: "ছবি",
     Videos: "ভিডিও",
-    "Media providers": "মিডিয়া প্রদানকারী",
     "External Providers": "বাহ্যিক প্রদানকারী",
     // Type-filter tabs (`rules.ts`'s `filterMediaByTab`)
     "No images yet.": "এখনও কোনও ছবি নেই।",

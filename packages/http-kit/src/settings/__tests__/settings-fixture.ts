@@ -1,27 +1,13 @@
+import type { SettingsPermissions } from "@jini-ai/core/settings";
 import { EventEmitter } from "node:events";
 import type { Request, Response } from "express";
 import { vi } from "vitest";
 import type { SettingsHttpRequired } from "../index.js";
-import type { SettingsPermissions } from "@jini-ai/core/settings";
-
 export const permissions: SettingsPermissions = {
   read: "prefs.read", readRaw: "prefs.raw", readDefinitions: "prefs.list", readOtherUser: "prefs.other.read",
   manageDefinitions: "prefs.manage", writeGlobal: "prefs.global", writeWorkspace: "prefs.workspace",
   writeUserSelf: "prefs.self", writeUserOther: "prefs.other", reset: { global: "reset.all", workspace: "reset.workspace", user: "reset.self" },
 };
-export function createCapturingResponse() {
-  const capture = { statusCode: 200, jsonBody: undefined as unknown, frames: "", headers: {} as Record<string, string> };
-  const emitter = new EventEmitter();
-  const res = Object.assign(emitter, {
-    headersSent: false, destroyed: false, writableEnded: false,
-    status(code: number) { capture.statusCode = code; return this; },
-    json(body: unknown) { capture.jsonBody = body; return this; },
-    writeHead(code: number, headers: Record<string, string>) { capture.statusCode = code; capture.headers = headers; this.headersSent = true; return this; },
-    write(frame: string) { capture.frames += frame; return true; },
-    end: vi.fn(function (this: { writableEnded: boolean }) { this.writableEnded = true; }),
-  });
-  return { res: res as unknown as Response, capture };
-}
 type Handler = (request: Request, response: Response) => Promise<void>;
 interface SettingsFixture {
   deps: SettingsHttpRequired;
@@ -35,6 +21,19 @@ interface SettingsFixture {
   }>;
 }
 
+export function createCapturingResponse() {
+  const capture = { statusCode: 200, jsonBody: undefined as unknown, frames: "", headers: {} as Record<string, string> };
+  const emitter = new EventEmitter();
+  const res = Object.assign(emitter, {
+    headersSent: false, destroyed: false, writableEnded: false,
+    status(code: number) { capture.statusCode = code; return this; },
+    json(body: unknown) { capture.jsonBody = body; return this; },
+    writeHead(code: number, headers: Record<string, string>) { capture.statusCode = code; capture.headers = headers; this.headersSent = true; return this; },
+    write(frame: string) { capture.frames += frame; return true; },
+    end: vi.fn(function (this: { writableEnded: boolean }) { this.writableEnded = true; }),
+  });
+  return { res: res as unknown as Response, capture };
+}
 /** Name the fixture's public Express types so declarations never expose pnpm's internal paths. */
 export function fixture(): SettingsFixture {
   const handlers = new Map<string, Handler>();
@@ -68,5 +67,6 @@ export function fixture(): SettingsFixture {
   }
   return { deps, handlers, scheduled, cancelled, invoke };
 }
+
 /** Drain asynchronous fake scheduler callbacks without running real timers or binding ports. */
 export async function settle() { for (let i = 0; i < 12; i++) await Promise.resolve(); }

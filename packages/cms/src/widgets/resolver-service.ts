@@ -30,7 +30,7 @@ export const HTML_EMBED_RESOLVERS: Readonly<Record<string, HtmlEmbedResolver>> =
   // resolver. Reached from here, every plugin occurrence keeps its authored fallback.
   plugin: async () => new Map(),
   widget: (refs, deps, context) => resolveWidgetTypeEmbeds({ refs, deps, context }),
-  form: (refs, _deps, context) => resolveFormTypeEmbeds({ refs, _deps, context }),
+  form: (refs, _deps, context) => resolveFormTypeEmbeds({ refs, context }),
   taxonomy: (refs, deps) => resolveTaxonomyEmbeds({ refs, deps }),
   media: async (refs, deps, context) => {
     const inline = refs.filter(ref => ref.config?.content !== undefined || ref.config?.items !== undefined || ref.config?.html !== undefined);
@@ -107,11 +107,3 @@ export const HTML_EMBED_RESOLVERS: Readonly<Record<string, HtmlEmbedResolver>> =
  * byline rendered correctly.
  */
 export const THEME_OWNED_MARKER_TYPES: ReadonlySet<string> = new Set(["partial", "menu", "post-previews", "collection", "featured-image", "post-author", "comments"]);
-
-
-/**
- * `isPageEmbedType` (the "does this stage OWN the marker type" question, with its own doc) lives in
- * the dependency-free `page-embed-types.ts` so `render.ts` and the theme render workers can ask it
- * without loading this file's service graph. Re-exported so existing importers keep working.
- */
-export { isPageEmbedType } from "./page-embed-types.js";

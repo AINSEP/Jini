@@ -28,25 +28,20 @@ export interface WidgetInstanceEditorController {
   /** Bound translator — `WidgetInstanceEditor.tsx`'s only source of UI copy; see this file's own
    *  header. */
   t: Translate;
-  /** The raw resolved locale — exposed only because `widgetTypeLabel` (`packages/admin/src/widgets/rules.ts`) genuinely
-   *  needs it, not `t`. */
-  locale: string;
 }
 import { useEffect, useRef } from 'react';
 import { useDirtyGuard } from '../../../react/kit.js';
 import { useWidgetsController } from './WidgetsPorts.hooks.js';
-import { createWidgetInstanceEditorController } from '../../controllers/instance-editor.controller.js';
+import { createWidgetInstanceEditorController, createWidgetEditorState } from '../../controllers/instance-editor.controller.js';
 import type { AdminWidgetsPort } from '../../ports.js';
 import type { WidgetEditorParams, WidgetSlugRedirectPath } from '../../models.js';
 import { widgetsEnglish } from '../../messages.en.js';
 import { widgetEntityKey } from '../../rules.js';
 import { useWidgetsPorts, useWidgetsOptions } from './WidgetsPorts.hooks.js';
 import { useWidgetsNavigate } from './navigation.hooks.js';
-export type WidgetInstanceEditorHookProps = WidgetEditorParams;
-export function staleVersionMessage({ t = widgetsEnglish }: { t?: Translate | undefined } = {}, _optional: Record<string, never> = {}): string { return t('This widget changed since you loaded it, refresh and try again.'); }
 export function useWidgetInstanceEditor(
   { params, api, defaultConfig }: { params: WidgetEditorParams; api: AdminWidgetsPort; defaultConfig: (type: AdminWidgetType) => Record<string, unknown> },
-  { t = widgetsEnglish, locale = 'en', navigate, slugRedirectPath }: { t?: Translate | undefined; locale?: string | undefined; navigate?: ((path: string, options?: { replace?: boolean }) => void) | undefined; slugRedirectPath?: WidgetSlugRedirectPath | undefined } = {},
+  { t = widgetsEnglish, navigate, slugRedirectPath }: { t?: Translate | undefined; navigate?: ((path: string, options?: { replace?: boolean }) => void) | undefined; slugRedirectPath?: WidgetSlugRedirectPath | undefined } = {},
 ): WidgetInstanceEditorController {
   const cachedApi = useWidgetInstanceQuery({ api, widgetId: params.widgetId });
   const paramsRef = useRef(params);
@@ -61,14 +56,14 @@ export function useWidgetInstanceEditor(
     if (paramsRef.current.widgetId === params.widgetId && paramsRef.current.widgetType === params.widgetType) return;
     paramsRef.current = params; controller?.setParams({ params });
   }, [controller, params.widgetId, params.widgetType]);
-  const state = snapshot ?? { isNew: params.widgetId === null, widget: null, whereUsed: { count: 0, references: [] }, title: '', config: params.widgetId === null ? defaultConfig(params.widgetType ?? 'text') : {}, message: null, error: null, fieldErrors: [], loading: params.widgetId !== null, saving: false, widgetType: params.widgetId === null ? params.widgetType : undefined };
+  const state = snapshot ?? createWidgetEditorState({ params, defaultConfig });
   // New unsaved widgets have no original to compare with and leave without a prompt.
   const { confirmLeave } = useDirtyGuard({ current: { title: state.title, config: state.config }, original: state.widget ? { title: state.widget.title, config: state.widget.config } : null }, { host: window, translate: t });
-  return { ...state, widgetType: state.widgetType as AdminWidgetType | null, setTitle: title => controller?.setTitle({ title }), setConfig: config => controller?.setConfig({ config }), save: async () => { await controller?.save(); }, confirmLeave, t, locale };
+  return { ...state, widgetType: state.widgetType as AdminWidgetType | null, setTitle: title => controller?.setTitle({ title }), setConfig: config => controller?.setConfig({ config }), save: async () => { await controller?.save(); }, confirmLeave, t };
 }
 export function useWiredWidgetInstanceEditor(params: WidgetEditorParams): WidgetInstanceEditorController {
   const { widgetsApi: api, widgetsNavigation } = useWidgetsPorts();
-  const { t, locale, defaultConfig, slugRedirectPath, navigationBase = '/admin' } = useWidgetsOptions();
+  const { t, defaultConfig, slugRedirectPath, navigationBase = '/admin' } = useWidgetsOptions();
   const navigate = useWidgetsNavigate({ navigation: widgetsNavigation, navigationBase });
-  return useWidgetInstanceEditor({ params, api, defaultConfig }, { t, locale, navigate, slugRedirectPath });
+  return useWidgetInstanceEditor({ params, api, defaultConfig }, { t, navigate, slugRedirectPath });
 }

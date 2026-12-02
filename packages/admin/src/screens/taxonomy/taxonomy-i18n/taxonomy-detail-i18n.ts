@@ -6,11 +6,9 @@
 export const TAXONOMY_DETAIL_I18N: Record<string, Record<string, string>> = {
   es: {
     // TermDetailPanel
-    Status: "Estado",
     Parent: "Elemento superior",
     Version: "Versión",
     Rename: "Renombrar",
-    Save: "Guardar",
     // Delete dialogs
     "Delete term": "Eliminar término",
     "Delete taxonomy": "Eliminar taxonomía",

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { packageName } from './package-name.js';
 import { isBuiltin } from 'node:module';
 import { optionalPeerClassification, type OptionalPeerManifest } from './optional-peers.js';
 import type { PackagingFilesystemPort, ImportReaderPort, RuntimeResolverPort } from './ports.js';
@@ -17,7 +18,6 @@ export interface StagedClosureInput {
 export interface StagedClosureAudit { problems: string[]; optIns: string[]; checked: number }
 const codeFile = (file: string) => /\.[cm]?[jt]sx?$/.test(file) && !/\.d\.[cm]?ts$/.test(file) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file);
 const inside = (root: string, target: string) => target === root || target.startsWith(root + path.sep);
-const packageName = (specifier: string) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
 
 /** Scan trees once, never following a symlink outside the stage. O(files), O(files) output. */
 function codeFiles(required: { directory: string; root: string; fs: PackagingFilesystemPort }): string[] {
@@ -63,7 +63,7 @@ function exemption(required: { file: string; specifier: string; root: string; fs
   if (specifier.startsWith('.') || specifier.startsWith('#') || path.isAbsolute(specifier)) return undefined;
   const manifest = manifestOwner(required);
   if (!manifest?.name?.startsWith('@jini-ai/')) return undefined;
-  return optionalPeerClassification({ manifest, name: packageName(specifier) });
+  return optionalPeerClassification({ manifest, name: packageName({ specifier }) });
 }
 /** Check one edge using Node's actual import/require conditions; ancestor resolution is rejected. */
 function resolveEdge(required: { file: string; specifier: string; kind: 'import' | 'require'; input: StagedClosureInput }): string {
@@ -109,15 +109,12 @@ export function auditStagedClosure(input: StagedClosureInput, _options: Record<s
       if (codeFile(target) && owned) queue.push(target);
     } catch (error) { failure(file, ref.specifier, location, error); }
   }
-  function scan(file: string): void {
-    const source = Buffer.from(input.fs.read({ path: file })).toString('utf8');
-    for (const ref of input.imports.references!({ file, source })) checkReference(file, ref);
-  }
   while (queue.length) {
     const file = queue.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    scan(file);
+    const source = Buffer.from(input.fs.read({ path: file })).toString('utf8');
+    for (const ref of input.imports.references!({ file, source })) checkReference(file, ref);
   }
   return { problems, optIns, checked: seen.size };
 }

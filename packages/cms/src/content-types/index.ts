@@ -9,7 +9,6 @@
 export type {
   ContentTypeFieldKind,
   IndexableFieldKind,
-  StorageOnlyFieldKind,
   ContentTypeFieldDef,
   ContentTypeStatus,
   ContentTypeRecord,
@@ -24,9 +23,7 @@ export type {
  */
 export {
   CONTENT_TYPE_FIELD_KINDS,
-  CONTENT_TYPE_SCALAR_KINDS,
   INDEXABLE_FIELD_KINDS,
-  STORAGE_ONLY_FIELD_KINDS,
   isContentTypeFieldKind,
   isIndexableFieldKind,
 } from "./types.js";
@@ -74,7 +71,6 @@ export { contentTypeWriteErrorStatus } from "./write-error-status.js";
  * needs in order to generate the same index names this module expects to find. The index-name
  * builder returns a promise: await its Web Crypto hash before passing the name to DDL.
  */
-export type { FieldIndexState, FieldIndexTransition } from "./index-provisioning.js";
 export {
   IDENTIFIER_GRAMMAR_PATTERN,
   validateIdentifierGrammar,
@@ -98,10 +94,7 @@ export { registerContentType, updateContentTypeFields } from "./write-service.js
 
 export type {
   LifecycleTransitionInput,
-  DeprecateContentTypeRequired,
-  ReactivateContentTypeRequired,
   TeardownIndexProvisionerPort,
-  TombstoneContentTypeRequired,
 } from "./lifecycle.js";
 export {
   deprecateContentType,
@@ -111,30 +104,12 @@ export {
 
 export type {
   ContentTypeLifecycleOp,
-  ContentTypeLifecycleHandler,
   LifecycleDispatchDeps,
-  LifecycleDispatchInput,
 } from "./lifecycle-dispatch.js";
 export {
-  CONTENT_TYPE_LIFECYCLE_OP_NAMES,
   CONTENT_TYPE_LIFECYCLE_OPS,
   parseContentTypeLifecycleOp,
 } from "./lifecycle-dispatch.js";
-
-/**
- * Cleanup is the permanent-removal path for a tombstoned type. Both halves are gateway-mediated:
- * this module never performs the destructive removal on its own authority, it plans and then
- * forwards a redeemed confirmation token.
- */
-export type {
-  CleanupEligibilityCheckRepoPort,
-  PlanCleanupGatewayPort,
-  PlanCleanupRequired,
-  ExecuteCleanupGatewayPort,
-  CleanupRemovalRepoPort,
-  ExecuteCleanupRequired,
-} from "./cleanup.js";
-export { planCleanup, executeCleanup } from "./cleanup.js";
 
 /**
  * The in-memory repository and the no-op index provisioner. The latter is the correct
@@ -168,3 +143,19 @@ export {
 /**
  * There is no SQLite adapter export here, deliberately — same reason as `../entries/index.js`.
  */
+
+export type {
+  CleanupEligibilityCheckRepoPort,
+  PlanCleanupGatewayPort,
+  PlanCleanupRequired,
+  ExecuteCleanupGatewayPort,
+  CleanupRemovalRepoPort,
+  ExecuteCleanupRequired,
+} from "./cleanup.js";
+
+/**
+ * Cleanup is the permanent-removal path for a tombstoned type. Both halves are gateway-mediated:
+ * this module never performs the destructive removal on its own authority, it plans and then
+ * forwards a redeemed confirmation token.
+ */
+export { planCleanup, executeCleanup } from "./cleanup.js";

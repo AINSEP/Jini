@@ -1,4 +1,5 @@
-import { defineJsonRoute, ok, routeReply, type JsonRouteSpec, type RateLimiter, type Result, type RouteInputContext, type RouteReply } from "@jini-ai/core/contracts/server";
+import type { PublishChallengeResponse } from "../../../publish/trust/challenge.js";
+import { ok, routeReply, type JsonRouteSpec, type RateLimiter, type Result, type RouteInputContext, type RouteReply } from "@jini-ai/core/contracts/server";
 
 /**
  * @file Zero-setup publishing auth — the destination's three unauthenticated handshake routes
@@ -22,7 +23,7 @@ import { defineJsonRoute, ok, routeReply, type JsonRouteSpec, type RateLimiter, 
  */
 
 /** A flat `{ error, code }` answer; the host supplies each one's wording. */
-export interface PublishTrustHandshakeBody { readonly error: string; readonly code: string }
+interface PublishTrustHandshakeBody { readonly error: string; readonly code: string }
 
 /** The host's fixed answers. `refused` is identical for every rejection on purpose: "unknown nonce"
  *  and "expired nonce" must not be distinguishable, and neither must "no grant configured" and "a
@@ -43,7 +44,7 @@ export interface PublishTrustHandshakeBaseDeps {
 }
 
 /** The host's per-client limiter, shared by challenge and session (one key, one budget). */
-export type PublishTrustHandshakeLimiter = Pick<RateLimiter, "check">;
+type PublishTrustHandshakeLimiter = Pick<RateLimiter, "check">;
 
 /** The deps `GET /identity` reads. */
 export interface PublishTrustIdentityRouteDeps extends PublishTrustHandshakeBaseDeps { readonly workspaceId: string }
@@ -54,32 +55,23 @@ export interface PublishTrustChallengeRouteDeps extends PublishTrustHandshakeBas
   issueChallenge(args: { targetInstallationId: string }): Promise<{ nonce: string; targetInstallationId: string; expiresAtIso: string }>;
 }
 
-/** A signed challenge response, narrowed from the untrusted body by {@link asChallengeResponse}. */
-export interface PublishTrustChallengeResponse {
-  readonly nonce: string;
-  readonly sourceInstallationId: string;
-  readonly generation: number;
-  readonly capabilities: readonly string[];
-  readonly signatureB64u: string;
-}
-
 /** The host's grant, opaque here: the spec only hands it back to the host's own checks. */
-export interface PublishTrustGrantHandle { readonly sourceInstallationId: string }
+interface PublishTrustGrantHandle { readonly sourceInstallationId: string }
 
 /** The verified claims a session is minted from. */
-export interface PublishTrustVerifiedResponse { readonly sourceInstallationId: string; readonly capabilities: readonly string[]; readonly generation: number }
+interface PublishTrustVerifiedResponse { readonly sourceInstallationId: string; readonly capabilities: readonly string[]; readonly generation: number }
 
 /** The deps `POST /session` reads. Method syntax: the host's narrower grant/capability types bind directly. */
 export interface PublishTrustSessionRouteDeps extends PublishTrustHandshakeBaseDeps {
   readonly limiter: PublishTrustHandshakeLimiter;
   findGrant(args: { sourceInstallationId: string }): Promise<PublishTrustGrantHandle | null>;
   isGrantActive(args: { grant: PublishTrustGrantHandle }): boolean;
-  verifyResponse(args: { grant: PublishTrustGrantHandle; targetInstallationId: string; response: PublishTrustChallengeResponse }): Promise<{ ok: true; verified: PublishTrustVerifiedResponse } | { ok: false }>;
+  verifyResponse(args: { grant: PublishTrustGrantHandle; targetInstallationId: string; response: PublishChallengeResponse }): Promise<{ ok: true; verified: PublishTrustVerifiedResponse } | { ok: false }>;
   mintSession(args: PublishTrustVerifiedResponse & { targetInstallationId: string }): Promise<{ token: string; payload: { expiresAtIso: string; capabilities: readonly string[] } }>;
 }
 
 /** What `parse` hands every handler: the request facts it needs, and the untrusted body. */
-export interface PublishTrustHandshakeInput { readonly clientAddress: string; readonly origin: string; readonly body: unknown }
+interface PublishTrustHandshakeInput { readonly clientAddress: string; readonly origin: string; readonly body: unknown }
 
 type HandshakeResult = Result<RouteReply<unknown>>;
 
@@ -101,7 +93,7 @@ function isStringArray({ value }: { value: unknown }, _optional: Record<string, 
  *
  * @complexity O(1).
  */
-export function asChallengeResponse({ body }: { body: unknown }, _optional: Record<string, never> = {}): PublishTrustChallengeResponse | null {
+export function asChallengeResponse({ body }: { body: unknown }, _optional: Record<string, never> = {}): PublishChallengeResponse | null {
   if (typeof body !== "object" || body === null) return null;
   const candidate = body as Record<string, unknown>;
   if (typeof candidate.nonce !== "string") return null;
@@ -158,47 +150,41 @@ async function rateLimited({ limiter, clientAddress }: { limiter: PublishTrustHa
   });
 }
 
-const reply = (status: number, body: unknown): RouteReply<unknown> => routeReply<unknown>({ status, body });
-
 /** `GET /identity` — this install's id, workspace and origin. */
 export const publishTrustIdentityRoute: JsonRouteSpec<PublishTrustHandshakeInput, RouteReply<unknown>, PublishTrustIdentityRouteDeps> & { readonly requestFacts: true } = {
-  ...defineJsonRoute<PublishTrustHandshakeInput, RouteReply<unknown>, PublishTrustIdentityRouteDeps>({
-    method: "get",
-    path: IDENTITY_PATH,
-    parse: parseHandshake,
-    handle: ({ input, deps }) => answered({ deps, method: "GET", path: IDENTITY_PATH, run: async () => {
-      const installationId = await deps.installationId();
-      if (installationId === null) return reply(503, deps.copy.noSiteKey);
-      return reply(200, { installationId, workspaceId: deps.workspaceId, origin: input.origin });
-    } }),
-  }),
+  method: "get",
+  path: IDENTITY_PATH,
+  parse: parseHandshake,
+  handle: ({ input, deps }) => answered({ deps, method: "GET", path: IDENTITY_PATH, run: async () => {
+    const installationId = await deps.installationId();
+    if (installationId === null) return routeReply<unknown>({ status: 503, body: deps.copy.noSiteKey });
+    return routeReply<unknown>({ status: 200, body: { installationId, workspaceId: deps.workspaceId, origin: input.origin } });
+  } }),
   requestFacts: true,
 };
 
 /** `POST /challenge` — issue a nonce bound to this install's audience. */
 export const publishTrustChallengeRoute: JsonRouteSpec<PublishTrustHandshakeInput, RouteReply<unknown>, PublishTrustChallengeRouteDeps> & { readonly requestFacts: true } = {
-  ...defineJsonRoute<PublishTrustHandshakeInput, RouteReply<unknown>, PublishTrustChallengeRouteDeps>({
-    method: "post",
-    path: CHALLENGE_PATH,
-    parse: parseHandshake,
-    handle: ({ input, deps }) => answered({ deps, method: "POST", path: CHALLENGE_PATH, run: async () => {
-      const limited = await rateLimited({ limiter: deps.limiter, clientAddress: input.clientAddress });
-      if (limited) return limited;
-      const targetInstallationId = await deps.installationId();
-      if (targetInstallationId === null) return reply(503, deps.copy.noSiteKey);
-      const record = await deps.issueChallenge({ targetInstallationId });
-      // The audience travels with the nonce so the source can build the canonical string without a
-      // second round trip. It is not a secret and is the same value `/identity` already states.
-      return reply(200, { nonce: record.nonce, targetInstallationId: record.targetInstallationId, expiresAt: record.expiresAtIso });
-    } }),
-  }),
+  method: "post",
+  path: CHALLENGE_PATH,
+  parse: parseHandshake,
+  handle: ({ input, deps }) => answered({ deps, method: "POST", path: CHALLENGE_PATH, run: async () => {
+    const limited = await rateLimited({ limiter: deps.limiter, clientAddress: input.clientAddress });
+    if (limited) return limited;
+    const targetInstallationId = await deps.installationId();
+    if (targetInstallationId === null) return routeReply<unknown>({ status: 503, body: deps.copy.noSiteKey });
+    const record = await deps.issueChallenge({ targetInstallationId });
+    // The audience travels with the nonce so the source can build the canonical string without a
+    // second round trip. It is not a secret and is the same value `/identity` already states.
+    return routeReply<unknown>({ status: 200, body: { nonce: record.nonce, targetInstallationId: record.targetInstallationId, expiresAt: record.expiresAtIso } });
+  } }),
   requestFacts: true,
 };
 
 /** Grant lookup, expiry, verification and minting, in that order, for a well-shaped response.
  * @complexity O(1) plus the host's collaborators. */
 async function openSession(
-  { deps, response, targetInstallationId }: { deps: PublishTrustSessionRouteDeps; response: PublishTrustChallengeResponse; targetInstallationId: string },
+  { deps, response, targetInstallationId }: { deps: PublishTrustSessionRouteDeps; response: PublishChallengeResponse; targetInstallationId: string },
   _optional: Record<string, never> = {},
 ): Promise<RouteReply<unknown>> {
   const grant = await deps.findGrant({ sourceInstallationId: response.sourceInstallationId });
@@ -206,31 +192,29 @@ async function openSession(
   // answered with the same refusal as a bad signature so this route cannot be used to ask
   // "has anyone provisioned publishing here yet?" — nor, by naming installation ids one at a
   // time, "is THIS publisher allowed here?".
-  if (!grant || !deps.isGrantActive({ grant })) return reply(401, deps.copy.refused);
+  if (!grant || !deps.isGrantActive({ grant })) return routeReply<unknown>({ status: 401, body: deps.copy.refused });
   const verification = await deps.verifyResponse({ grant, targetInstallationId, response });
-  if (!verification.ok) return reply(401, deps.copy.refused);
+  if (!verification.ok) return routeReply<unknown>({ status: 401, body: deps.copy.refused });
   const { sourceInstallationId, capabilities, generation } = verification.verified;
   const { token, payload } = await deps.mintSession({ sourceInstallationId, targetInstallationId, capabilities, generation });
-  return reply(200, { token, expiresAt: payload.expiresAtIso, capabilities: payload.capabilities });
+  return routeReply<unknown>({ status: 200, body: { token, expiresAt: payload.expiresAtIso, capabilities: payload.capabilities } });
 }
 
 /** `POST /session` — verify the signed challenge response and mint a short-lived session token. */
 export const publishTrustSessionRoute: JsonRouteSpec<PublishTrustHandshakeInput, RouteReply<unknown>, PublishTrustSessionRouteDeps> & { readonly requestFacts: true } = {
-  ...defineJsonRoute<PublishTrustHandshakeInput, RouteReply<unknown>, PublishTrustSessionRouteDeps>({
-    method: "post",
-    path: SESSION_PATH,
-    parse: parseHandshake,
-    handle: ({ input, deps }) => answered({ deps, method: "POST", path: SESSION_PATH, run: async () => {
-      const limited = await rateLimited({ limiter: deps.limiter, clientAddress: input.clientAddress });
-      if (limited) return limited;
-      const response = asChallengeResponse({ body: input.body });
-      if (!response) return reply(401, deps.copy.refused);
-      // Before the grant lookup: a keyless site answers 503 whatever the source, so the status cannot
-      // tell a prober which installation ids hold a grant.
-      const targetInstallationId = await deps.installationId();
-      if (targetInstallationId === null) return reply(503, deps.copy.noSiteKey);
-      return openSession({ deps, response, targetInstallationId });
-    } }),
-  }),
+  method: "post",
+  path: SESSION_PATH,
+  parse: parseHandshake,
+  handle: ({ input, deps }) => answered({ deps, method: "POST", path: SESSION_PATH, run: async () => {
+    const limited = await rateLimited({ limiter: deps.limiter, clientAddress: input.clientAddress });
+    if (limited) return limited;
+    const response = asChallengeResponse({ body: input.body });
+    if (!response) return routeReply<unknown>({ status: 401, body: deps.copy.refused });
+    // Before the grant lookup: a keyless site answers 503 whatever the source, so the status cannot
+    // tell a prober which installation ids hold a grant.
+    const targetInstallationId = await deps.installationId();
+    if (targetInstallationId === null) return routeReply<unknown>({ status: 503, body: deps.copy.noSiteKey });
+    return openSession({ deps, response, targetInstallationId });
+  } }),
   requestFacts: true,
 };

@@ -42,7 +42,6 @@ export interface FieldAttributesDialogController {
 export function useFieldAttributesDialog(props: {
   field: AdminFormField;
   onSave: (patch: Partial<AdminFormField>) => void;
-  onCancel: () => void;
 }, { usePorts = useFormsPorts }: { usePorts?: typeof useFormsPorts } = {}): FieldAttributesDialogController {
   const { formsCatalog: catalog } = usePorts();
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFieldAttributesDialogController({ field: props.field, catalog }), dependencies: [] });

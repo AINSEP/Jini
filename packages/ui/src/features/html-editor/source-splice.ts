@@ -27,7 +27,6 @@ import type { DefaultTreeAdapterMap } from 'parse5';
  */
 
 type Parse5Node = DefaultTreeAdapterMap['node'];
-type Parse5ParentNode = DefaultTreeAdapterMap['parentNode'];
 type Parse5Element = DefaultTreeAdapterMap['element'];
 
 /** Tags GrapesJS never represents as ordinary tree components — never indexed, never a path slot. */
@@ -41,7 +40,7 @@ const UNINDEXED_TAGS: ReadonlySet<string> = new Set(['style', 'script']);
 export type ElementPath = readonly number[];
 
 /** One element's source byte range, as located in the original HTML string that was indexed. */
-export interface ElementSourceRange {
+interface ElementSourceRange {
   /** Byte offset of the first character of the element's inner content (just after `startTag`). */
   readonly start: number;
   /** Byte offset just past the element's inner content (just before `endTag`, if any). */
@@ -57,10 +56,6 @@ export function pathKey({ path }: { path: ElementPath }, _optional: Record<strin
 
 function isElement(node: Parse5Node): node is Parse5Element {
   return 'tagName' in node;
-}
-
-function hasChildNodes(node: Parse5Node): node is Parse5ParentNode {
-  return 'childNodes' in node;
 }
 
 function recordInnerRange(
@@ -95,7 +90,8 @@ function indexChildren(children: readonly Parse5Node[], parentPath: ElementPath,
     const currentPath = [...parentPath, elementIndex];
     recordInnerRange({ node, currentPath, out }, {});
 
-    if (hasChildNodes(node)) indexChildren(node.childNodes, currentPath, out);
+    // parse5 default-adapter elements always own childNodes, including void/implicit elements.
+    indexChildren(node.childNodes, currentPath, out);
     elementIndex++;
   }
 }

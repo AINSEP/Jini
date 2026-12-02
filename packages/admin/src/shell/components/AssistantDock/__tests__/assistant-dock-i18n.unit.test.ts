@@ -18,7 +18,11 @@ describe("ASSISTANT_DOCK_DICT after the locale-group split", () => {
   it("keeps all 21 locales in the original order, each with the same neutral key set", () => {
     expect(Object.keys(ASSISTANT_DOCK_DICT)).toEqual(LOCALES);
     const esKeys = Object.keys(ASSISTANT_DOCK_DICT.es!).sort();
-    expect(esKeys).toHaveLength(42);
+    // w2-028 A02/A03 retired Workspace chat and Close assistant; Close AI chat survives.
+    expect(esKeys).toHaveLength(40);
+    expect(esKeys).not.toContain("Workspace chat");
+    expect(esKeys).not.toContain("Close assistant");
+    expect(ASSISTANT_DOCK_DICT.es!["Close AI chat"]).toBe("Cerrar chat de IA");
     for (const locale of LOCALES) expect(Object.keys(ASSISTANT_DOCK_DICT[locale]!).sort()).toEqual(esKeys);
   });
 
@@ -72,8 +76,8 @@ describe("createChatI18nAdapter", () => {
 });
 
 describe("the conversation row's pin tooltip", () => {
-  it("translates desktop/site creation and ownership labels in every dock locale", () => {
-    const keys = ["New desktop chat", "New site chat", "Desktop chat", "Site chat"];
+  it("translates desktop/site ownership labels in every dock locale", () => {
+    const keys = ["Desktop chat", "Site chat"];
     for (const locale of LOCALES) {
       const adapter = createChatI18nAdapter({ locale, ...NO_HOST, ...SETTINGS });
       for (const key of keys) {
@@ -82,8 +86,7 @@ describe("the conversation row's pin tooltip", () => {
       }
     }
     const es = createChatI18nAdapter({ locale: "es", ...NO_HOST, ...SETTINGS });
-    expect(keys.map(key => es.t(key))).toEqual(["Nuevo chat de escritorio", "Nuevo chat del sitio", "Chat de escritorio", "Chat del sitio"]);
-    expect(createChatI18nAdapter({ locale: "en", ...NO_HOST, ...SETTINGS }).t("New desktop chat")).toBe("New desktop chat");
+    expect(keys.map(key => es.t(key))).toEqual(["Chat de escritorio", "Chat del sitio"]);
   });
 
   it("is translated in every dock locale, so the icon's hover text is never English-only", () => {
@@ -93,5 +96,24 @@ describe("the conversation row's pin tooltip", () => {
       expect(adapter.t("Unpin"), locale).not.toBe("Unpin");
     }
     expect(createChatI18nAdapter({ locale: "fr", ...NO_HOST, ...SETTINGS }).t("Unpin")).toBe("Désépingler");
+  });
+});
+
+// Folder labels belong to the chat adapter, including its English key fallback.
+describe("folder chip copy", () => {
+  it("keeps translated, nonempty path/count templates in every chat locale", () => {
+    const keys = ["Folders ({count})", "Copy folder path: {path}", "Remove folder: {path}"];
+    for (const locale of ["en", ...LOCALES]) {
+      const adapter = createChatI18nAdapter({ locale, ...NO_HOST, ...SETTINGS });
+      for (const key of keys) {
+        const text = adapter.t(key);
+        expect(text, `${locale}: ${key}`).toBeTruthy();
+        expect(text).toContain(key.includes("{count}") ? "{count}" : "{path}");
+        if (locale !== "en") expect(text).not.toBe(key);
+        const translated = adapter.t(key, { count: 3, path: "/workspace/folder" });
+        expect(translated).toContain(key.includes("{count}") ? "3" : "/workspace/folder");
+        expect(translated).not.toMatch(/\{(?:count|path)\}/);
+      }
+    }
   });
 });

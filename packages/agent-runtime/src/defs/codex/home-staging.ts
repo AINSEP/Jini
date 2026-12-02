@@ -99,12 +99,10 @@ function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inherit
   existingRaw: string | undefined; entry: CodexBridgeEntry | CodexHttpEndpoint; inheritUserConfig: boolean; inheritUserMcp: boolean; sourceHome: string;
   toolApprovalOwner?: CodexToolApprovalOwner;
 }): string {
-  const build = () => buildCodexHomeConfigToml({ existingRaw, entry, inheritUserMcp, inheritUserSettings: inheritUserConfig, toolApprovalOwner });
-  if (inheritUserMcp) return build();
   const path = join(sourceHome, 'config.toml');
-  assertCodexHomeConfigParses({ raw: existingRaw, path });
-  const homeConfig = build();
-  assertStagedHomeIsolated({ homeConfig, path });
+  if (!inheritUserMcp) assertCodexHomeConfigParses({ raw: existingRaw, path });
+  const homeConfig = buildCodexHomeConfigToml({ existingRaw, entry, inheritUserMcp, inheritUserSettings: inheritUserConfig, toolApprovalOwner });
+  if (!inheritUserMcp) assertStagedHomeIsolated({ homeConfig, path });
   return homeConfig;
 }
 
@@ -139,17 +137,14 @@ function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inherit
  * @overallScore 100/100
  */
 async function prepareCodexHomeForRun(
-  runId: string,
-  entry: CodexBridgeEntry | CodexHttpEndpoint,
-  sourceCodexHomeDir: string,
-  seams: CodexHomeSeams,
-  inheritUserConfig = true,
-  inheritUserMcp = true,
-  toolApprovalOwner?: CodexToolApprovalOwner,
+  { runId, entry, sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp, toolApprovalOwner }: {
+    runId: string; entry: CodexBridgeEntry | CodexHttpEndpoint; sourceCodexHomeDir: string; seams: CodexHomeSeams;
+    inheritUserConfig: boolean; inheritUserMcp: boolean; toolApprovalOwner?: CodexToolApprovalOwner;
+  },
 ): Promise<PreparedCodexHome> {
   // Stricter than `@jini-ai/agent-runtime`'s `prepareAgentLogFile`/`preparePromptFileForAgent`
   // labels (which keep dots): this prefix stages a directory that ends up holding a copied Codex
-  // login credential, so it gets `mcpJsonPathForRun`'s tighter discipline instead — dots stripped
+  // login credential, so it gets `buildClaudeMcpDelivery`'s tighter discipline instead — dots stripped
   // too, not just path separators, so a run id like `../../etc/evil` cannot leave even a cosmetic
   // `..` substring in the mkdtemp prefix.
   const safeRunId = runId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80) || 'run';
@@ -161,7 +156,6 @@ async function prepareCodexHomeForRun(
   } catch {
     // No config yet (fresh Codex install) or unreadable — start from just this run's block,
     // matching writeMcpJsonForRun's identical "missing file" handling.
-    existingConfigRaw = undefined;
   }
   const content = buildStagedCodexConfig({ existingRaw: existingConfigRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome: sourceCodexHomeDir, toolApprovalOwner });
   const dir = await seams.mkdtemp({ prefix: `jini-codex-home-${safeRunId}-` });
@@ -193,7 +187,7 @@ function codexInheritance(input: { readonly nativeToolAccess?: boolean | undefin
   return { settings: nativeAllowed && input.nativeCapabilities?.userSettings !== false, mcp: nativeAllowed && input.nativeCapabilities?.userMcp !== false };
 }
 
-export type CodexHomeStageResult =
+type CodexHomeStageResult =
   | { readonly kind: 'staged'; readonly home: PreparedCodexHome }
   | { readonly kind: 'refused'; readonly message: string };
 
@@ -213,15 +207,13 @@ export async function stageCodexHome(input: {
 }, _optional: Record<string, never> = {}): Promise<CodexHomeStageResult> {
   const inherit = codexInheritance(input);
   try {
-    const home = await prepareCodexHomeForRun(
-      input.runId,
-      input.entry,
-      resolveSourceCodexHomeDir({ hostEnv: input.hostEnv }),
-      resolveCodexHomeSeams(input.io),
-      inherit.settings,
-      inherit.mcp,
-      input.toolApprovalOwner,
-    );
+    const home = await prepareCodexHomeForRun({
+      runId: input.runId, entry: input.entry,
+      sourceCodexHomeDir: resolveSourceCodexHomeDir({ hostEnv: input.hostEnv }),
+      seams: resolveCodexHomeSeams(input.io),
+      inheritUserConfig: inherit.settings, inheritUserMcp: inherit.mcp,
+      toolApprovalOwner: input.toolApprovalOwner,
+    });
     return { kind: 'staged', home };
   } catch (err) {
     if (err instanceof CodexMcpIsolationError) return { kind: 'refused', message: codexIsolationRefusalMessage({ reason: err.message }) };

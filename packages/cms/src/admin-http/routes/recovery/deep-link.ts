@@ -31,7 +31,7 @@ export const recoveryDeepLinkRoute = defineJsonRoute<RecoveryDeepLinkInput, unkn
     await authorize({ permission: "backup.read", entityType: "restore-point" });
 
     const body = (input ?? {}) as { envelope?: unknown };
-    const envelope = body.envelope as object | undefined;
+    const envelope = body.envelope;
     if (!envelope || typeof envelope !== "object") {
       rejectRoute({ status: 400, error: "'envelope' (object) is required", code: "VALIDATION_ERROR" });
     }

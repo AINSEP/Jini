@@ -105,8 +105,8 @@ import { basename, extname, resolve } from 'node:path';
 import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
 import { jsonResponse, readJsonBody, readQuery, statusForError } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { AttachmentRejectedError, type AttachmentRejectionReason, type StoredAttachment } from './attachment-types.js';
-import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
+import { AttachmentRejectedError, type AttachmentRejectionReason } from './attachment-types.js';
+import type { StoredAttachment, AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { detectAttachmentKind } from './attachment-signatures.js';
 import { writeBoundedAttachmentBody } from './attachment-body.js';
 
@@ -180,7 +180,7 @@ export interface AttachmentsHttpDeps {
    * returns the larger number for those names. Wins over {@link maxAttachmentBytes} when given.
    */
   readonly maxAttachmentBytesFor?: (file: { readonly name: string }) => number;
-  /** Capability ids one `DELETE` may name. Defaults to 10, matching the store's batch cap. */
+  /** Capability ids one DELETE may name. Defaults to 10, matching the store batch cap. */
   readonly maxCleanupPaths?: number;
   /**
    * Rejects a request whose `Origin`/`Host` is not the local daemon's, as every other mutating
@@ -214,7 +214,7 @@ export interface AttachmentCall {
 }
 
 export function reportInternalError(
-  { deps, host, source, error, batchId }: AttachmentCall & { readonly source: AttachmentsInternalErrorContext['source']; readonly error: unknown; readonly batchId: string | null },
+  { host, source, error, batchId }: Pick<AttachmentCall, 'host'> & { readonly source: AttachmentsInternalErrorContext['source']; readonly error: unknown; readonly batchId: string | null },
   _optional: Record<string, never> = {},
 ): ApiError {
   const message = source === 'attachment-upload'
@@ -232,12 +232,12 @@ export const failureAnswer = ({ status, error }: { readonly status: number; read
  * while an integrity failure or any unexpected error is redacted to a generic `INTERNAL_ERROR`.
  */
 export function respondToUploadFailure(
-  { deps, host, error, batchId, source }: AttachmentCall & { readonly error: unknown; readonly batchId: string | null; readonly source: AttachmentsInternalErrorContext['source'] },
+  { host, error, batchId, source }: Pick<AttachmentCall, 'host'> & { readonly error: unknown; readonly batchId: string | null; readonly source: AttachmentsInternalErrorContext['source'] },
 ): Response {
   if (error instanceof AttachmentRejectedError && REJECTION_STATUS[error.reason] !== 500) {
     return failureAnswer({ status: REJECTION_STATUS[error.reason], error: apiErrorForRejection(error) });
   }
-  return failureAnswer({ status: 500, error: reportInternalError({ deps, host, source, error, batchId }) });
+  return failureAnswer({ status: 500, error: reportInternalError({ host, source, error, batchId }) });
 }
 
 export interface AttachmentUploadResponse {
@@ -262,20 +262,6 @@ function refusalBeforeUpload(
     return new AttachmentRejectedError({ reason: 'attachment-body-consumed', message: `the request body was already consumed before ${ATTACHMENTS_ROUTE_PATH} received it — mount this route pack before any global body parser, or scope that parser to skip this path` });
   }
   return undefined;
-}
-
-/** The chunks of a web request body, as an async sequence the bounded writer can consume. */
-async function* bodyChunks({ body }: { readonly body: ReadableStream<Uint8Array> }): AsyncGenerator<Uint8Array> {
-  const reader = body.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      yield value;
-    }
-  } finally {
-    reader.releaseLock();
-  }
 }
 
 /**
@@ -314,7 +300,10 @@ async function storeAttachmentUpload(
 ): Promise<Response> {
   await deps.store.pruneExpired({});
   const { path, handle } = await openAttachmentUpload({ store: deps.store, batchId, name });
-  const upload = await writeBoundedAttachmentBody({ request: bodyChunks({ body: request.body }), filePath: path, maxBytes: maxAttachmentBytes }, { handle });
+  // Acquire the reader inside the writer's try so even a locked body closes/removes the file.
+  // Early exit releases the lock without cancelling the host's request stream.
+  const chunks = { [Symbol.asyncIterator]: () => request.body.values({ preventCancel: true }) };
+  const upload = await writeBoundedAttachmentBody({ request: chunks, filePath: path, maxBytes: maxAttachmentBytes }, { handle });
   if (upload.size === 0) {
     await rm(path, { force: true });
     return failureAnswer({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: 'Attachment is empty' }) });
@@ -350,12 +339,12 @@ export async function handleAttachmentUpload(
   // Every refusal below goes through `respondToUploadFailure`, so the reason -> status/code mapping
   // lives in exactly one place rather than being partly inlined here.
   const refusal = refusalBeforeUpload({ request, state, maxConcurrentUploads });
-  if (refusal !== undefined) return respondToUploadFailure({ deps, host, error: refusal, batchId, source: 'attachment-upload' });
+  if (refusal !== undefined) return respondToUploadFailure({ host, error: refusal, batchId, source: 'attachment-upload' });
   state.activeUploads += 1;
   try {
     return await storeAttachmentUpload({ request: request as Request & { readonly body: ReadableStream<Uint8Array> }, locals, deps, batchId, name, maxAttachmentBytes });
   } catch (error) {
-    return respondToUploadFailure({ deps, host, error, batchId, source: 'attachment-upload' });
+    return respondToUploadFailure({ host, error, batchId, source: 'attachment-upload' });
   } finally {
     state.activeUploads -= 1;
     // Removes the batch directory when this failed upload left it empty. Passing no paths is
@@ -390,6 +379,6 @@ export async function handleAttachmentCleanup(
     await deps.store.deleteUnclaimed({ batchId: body.batchId, paths: body.paths });
     return jsonResponse({ status: 204, body: undefined });
   } catch (error) {
-    return respondToUploadFailure({ deps, host, error, batchId: body.batchId, source: 'attachment-cleanup' });
+    return respondToUploadFailure({ host, error, batchId: body.batchId, source: 'attachment-cleanup' });
   }
 }

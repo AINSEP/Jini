@@ -4,7 +4,6 @@ import * as seo from '../index.js';
 describe('@jini-ai/admin/seo public surface', () => {
   it('exports exactly these runtime names', () => {
     expect(Object.keys(seo).sort()).toEqual([
-      'SEO_TAB_IDS',
       'actionLabel',
       'buildMediaRef',
       'buildSeoSettingsPatch',

@@ -10,7 +10,7 @@ function claudeConfigFiles({ env, context, user, root }: ConfigPaths): ConfigFil
     ...(sources.includes('project') ? [json({ path: root('.claude/settings.json') })] : []),
     ...(sources.includes('local') ? [json({ path: root('.claude/settings.local.json') })] : [])];
 }
-export const claudeModelConfig: ModelConfigAdapter = {
+export const claudeModelConfig = {
   files: claudeConfigFiles,
   modelEnv: ['ANTHROPIC_MODEL'],
   projectRoot: true,
@@ -18,4 +18,4 @@ export const claudeModelConfig: ModelConfigAdapter = {
     if (!context.settings) return null;
     return context.settings.trim().startsWith('{') ? context.settings : deps.fs.read(context.settings, { signal });
   },
-};
+} satisfies ModelConfigAdapter;

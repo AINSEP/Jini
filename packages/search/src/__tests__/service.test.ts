@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createProviderRegistry, providerOk, providerRejected, providerUnknown } from '@jini-ai/core/provider-registry';
-import { SEARCH_CONTRACT, type SearchHit, type SearchPage, type SearchProvider, type SearchQuery } from '../contract.js';
+import { SEARCH_CONTRACT } from '../contract.js';
+import type { SearchHit, SearchPage, SearchProvider, SearchQuery } from '@jini-ai/core/contracts/site/search';
 import { createSearchService, type SearchServiceOptional } from '../service.js';
 import type { SearchSiteTargets, SearchTarget } from '../ports.js';
 import { contextFor, key, makeAccess, makeProvider, makeState, makeTargets, SITE, WS } from './fakes/index.js';

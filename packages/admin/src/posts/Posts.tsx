@@ -3,9 +3,8 @@ import type { AdminPost } from "./api/posts-api.types.js";
 import type { PostsController } from "./hooks/use-posts.hooks.js";
 import type { RowMenuItem } from "../react/components/RowMenu/RowMenu.js";
 import type { DataTableSortState } from "../core/data-table/types.js";
-import { createPostsTranslator } from "./Posts.hooks.js";
 import { PostsColumns } from "./PostsColumns.js";
-import { PostsTrashConfirm } from "./PostsTrashConfirm.js";
+import { ListTrashConfirm } from "../react/components/ConfirmDialog/ListTrashConfirm.js";
 
 /**
  * @file The Posts list screen — markup only.
@@ -77,7 +76,7 @@ export function Posts({ hooks, kit, deps }: PostsProps, _optional = {}) {
     rowMenuHandleById,
   } = hooks.usePostsHook({});
   const locale = hooks.useLocaleHook();
-  const t = createPostsTranslator({ locale, translate: deps.translate });
+  const t = (key: string) => deps.translate({ locale, key });
   const [sort, setSort] = useState<DataTableSortState>(deps.sorting.DEFAULT_ADMIN_POST_SORT);
 
   // `postsListNotice` answers non-null exactly when `posts` is null, so gating on `!posts` returns
@@ -91,7 +90,7 @@ export function Posts({ hooks, kit, deps }: PostsProps, _optional = {}) {
       <PostsColumns posts={posts} error={error} creating={creating} createPost={createPost}
         rowMenuHandleById={rowMenuHandleById} togglePostPublish={togglePostPublish} setPendingDelete={setPendingDelete}
         locale={locale} t={t} sort={sort} setSort={setSort} kit={kit} deps={deps} />
-      <PostsTrashConfirm pendingDelete={pendingDelete} rowSavingId={rowSavingId} removePost={removePost} setPendingDelete={setPendingDelete} t={t} />
+      <ListTrashConfirm pendingDelete={pendingDelete} rowSavingId={rowSavingId} onConfirm={removePost} onCancel={() => setPendingDelete(null)} t={t} agentHandle="posts-delete" />
     </div>
   );
 }

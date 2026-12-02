@@ -1,10 +1,10 @@
 import { customFetch, tokenRevocation } from 'openid-client';
-import type { OAuthOptionalArgs, OAuthRequiredArgs } from './args.js';
+import type { OAuthOptionalArgs, OAuthRequiredArgs } from '@jini-ai/core/contracts/oauth';
 import { MAX_OAUTH_RESPONSE_BYTES } from './bounded-json.js';
-import { assertSafeProviderEndpoint } from './endpoint-safety.js';
+
 import { OAuthError } from './errors.js';
 import { createOAuthCustomFetch } from './guarded-transport.js';
-import type { OAuthClient, OAuthHttpPorts, OAuthTokenTypeHint } from './ports.js';
+import type { OAuthClient, OAuthHttpPorts, OAuthTokenTypeHint } from '@jini-ai/core/contracts/oauth';
 import { createOAuthClientConfiguration, DEFAULT_TOKEN_REQUEST_TIMEOUT_MS } from './token-endpoint.js';
 
 export interface RevokeOAuthTokenInput {
@@ -20,7 +20,7 @@ export interface RevokeOAuthTokenInput {
 export async function revokeOAuthToken(requiredArgs: OAuthRequiredArgs<OAuthHttpPorts & RevokeOAuthTokenInput>,
     optionalArgs: OAuthOptionalArgs<OAuthHttpPorts & RevokeOAuthTokenInput> = {}): Promise<void> {
     const { client, token, guard, fetchFn } = requiredArgs;
-    const endpoint = assertSafeProviderEndpoint({ raw: requiredArgs.revocationEndpoint, label: 'revocation endpoint', guard });
+    const endpoint = guard.assertSafeUrl({ raw: requiredArgs.revocationEndpoint, label: 'revocation endpoint' });
     const guardedFetch = createOAuthCustomFetch({
         fetchFn, guard, timeoutMs: optionalArgs.timeoutMs ?? DEFAULT_TOKEN_REQUEST_TIMEOUT_MS,
         endpointLabel: 'revocation endpoint', responseMessages: {

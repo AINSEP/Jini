@@ -22,7 +22,9 @@
  * Every fault (bad JSON, bad entry, duplicate id, bad export, restricted vendor, id mismatch) is a
  * refusal string, never a throw: a broken plugin must not crash boot.
  */
-import { SEARCH_CONTRACT, type SearchProvider } from './contract.js';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { SEARCH_CONTRACT } from './contract.js';
+import type { SearchProvider } from '@jini-ai/core/contracts/site/search';
 import { validateSearchProvider } from './registry.js';
 
 export const SEARCH_PROVIDER_MANIFEST_SCHEMA_VERSION = 1;
@@ -39,16 +41,14 @@ export type SearchManifestParseResult =
   | { readonly ok: true; readonly descriptors: readonly SearchProviderDescriptor[] }
   | { readonly ok: false; readonly reason: string };
 
-type Shape = Readonly<Record<string, unknown>>;
-const isRecord = (value: unknown): value is Shape => typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** Relative, forward-looking `.mjs` path; on-disk containment is still enforced by the loader at import. */
 const isRelativeModule = (value: string): boolean => value.endsWith('.mjs') && !/^([/\\]|[A-Za-z]:)/.test(value);
 
 /** One manifest entry, or why it is invalid. Unknown keys are ignored (only these three are kept). */
 function parseEntry(entry: unknown, index: number): SearchProviderDescriptor | string {
-  if (!isRecord(entry)) return `providers[${index}] must be an object`;
-  const { id, label, module } = entry;
+  const holder = { value: entry };
+  if (!isNonArrayRecord(holder)) return `providers[${index}] must be an object`;
+  const { id, label, module } = holder.value;
   if (typeof id !== 'string') return `providers[${index}].id must be a string`;
   if (typeof label !== 'string' || label.trim() === '') return `providers[${index}].label must be a non-empty string`;
   if (typeof module !== 'string' || !isRelativeModule(module)) return `providers[${index}].module must be a relative .mjs path`;
@@ -65,8 +65,9 @@ function parseJson(raw: string): unknown {
  * @complexity O(entries).
  */
 export function parseSearchProviderManifest(required: { readonly raw: string }, _optional: Record<string, never> = {}): SearchManifestParseResult {
-  const manifest = parseJson(required.raw);
-  if (!isRecord(manifest)) return { ok: false, reason: 'it must be a JSON object' };
+  const holder = { value: parseJson(required.raw) };
+  if (!isNonArrayRecord(holder)) return { ok: false, reason: 'it must be a JSON object' };
+  const manifest = holder.value;
   if (manifest.schemaVersion !== SEARCH_PROVIDER_MANIFEST_SCHEMA_VERSION) return { ok: false, reason: `schemaVersion must be ${SEARCH_PROVIDER_MANIFEST_SCHEMA_VERSION}` };
   if (!Array.isArray(manifest.providers)) return { ok: false, reason: 'providers must be an array' };
   const descriptors: SearchProviderDescriptor[] = [];

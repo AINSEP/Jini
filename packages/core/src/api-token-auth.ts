@@ -32,7 +32,7 @@ export interface ApiTokenAuthArgs {
 }
 
 /** Whether the API auth gate has been explicitly force-disabled. */
-export function isApiAuthDisabled({ config, env }: ApiTokenAuthArgs): boolean {
+export function isApiAuthDisabled({ config, env }: ApiTokenAuthArgs, _optional = {}): boolean {
   return isTruthyEnvFlag({ value: env[config.disableEnvVar] });
 }
 

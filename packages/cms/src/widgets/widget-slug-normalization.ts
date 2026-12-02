@@ -1,3 +1,4 @@
+import { lookupWidgetSlugIds } from "./widget-slug-lookup.js";
 /**
  * @file Write-time normalisation of slug-only widget markers.
  *
@@ -17,7 +18,7 @@ import { WIDGET_CONTENT_TYPE } from "./types.js";
 /** The one repo capability this needs: the same slug lookup render-time resolution uses. */
 export type WidgetSlugLookupPort = Pick<EntryRepoPort, "findBySlug">;
 
-export interface NormalizeWidgetSlugMarkersRequired {
+interface NormalizeWidgetSlugMarkersRequired {
   readonly deps: { readonly entryRepo: WidgetSlugLookupPort };
   readonly input: { readonly workspaceId: UUID; readonly html: string };
 }
@@ -51,13 +52,7 @@ export async function normalizeWidgetSlugMarkers(
   const slugs = new Set(markers.map(slugOnlyWidgetSlug).filter((slug): slug is string => slug !== undefined));
   if (slugs.size === 0) return input.html;
 
-  const idBySlug = new Map<string, UUID>();
-  await Promise.all(
-    Array.from(slugs).map(async (slug) => {
-      const entry = await deps.entryRepo.findBySlug({ workspaceId: input.workspaceId, type: WIDGET_CONTENT_TYPE, slug });
-      if (entry) idBySlug.set(slug, entry.id);
-    }),
-  );
+  const idBySlug = await lookupWidgetSlugIds({ entryRepo: deps.entryRepo, workspaceId: input.workspaceId, slugs });
   if (idBySlug.size === 0) return input.html;
 
   return substituteMarkers({

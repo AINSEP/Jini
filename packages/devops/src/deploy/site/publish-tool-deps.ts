@@ -6,7 +6,6 @@ import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confir
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import type { SurfaceCardsPort, SurfaceCardSecretDeps, SurfaceCardSecretOptions, SecretCardForm, SurfaceOutcomeSpec } from '@jini-ai/core/contracts/cards';
 import type { PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
-import type { ToolFailureDiagnostic } from '@jini-ai/core/contracts/site/daemon-tool-recovery';
 import type { CredentialTokenHint } from '@jini-ai/core/contracts/site/secrets-credential-token';
 import type { UIResource } from '@jini-ai/core/contracts/site/protocol-mcp-ui';
 import type { LoadInstalledDeployTargets } from "@jini-ai/devops/deploy/site/deploy-targets/types";
@@ -15,8 +14,6 @@ export type HostGatewayDeps = object;
 type WithHostGatewayDeps<T> = Omit<T, 'deps'> & { deps: HostGatewayDeps };
 import type { OperatorLocaleDeps } from '@jini-ai/core/contracts/headless/plugin-host';
 import type { Clock } from "@jini-ai/core/primitives";
-import type { ExportReport as BaseExportReport } from '../../static-export/contracts.js';
-type ExportReport = BaseExportReport & { consentWarning?: string };
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { SecretSealerPort } from "@jini-ai/core/contracts/vault";
@@ -27,16 +24,10 @@ import type { DeployTargetRegistry } from "@jini-ai/devops/deploy/site/deploy-ta
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { PublishCredentialVerificationCache, VerifyPublishCredentialDeps } from './static-publish/verify.js';
 import type { PublishHistoryStore } from './static-publish/publish-history.js';
-import type { StaticPublishDeps } from './static-publish/adapter.js';
+import type { ExportSiteBoundFn, StaticPublishDeps } from './static-publish/adapter.js';
 import type { DbPublishCredentialSourceDeps } from './static-publish/credentials.js';
 import type { PublishCredentialSource } from "@jini-ai/devops/deploy/site/static-publish/types";
 
-
-
-/** Composition-root-bound export operation, typed locally to avoid cross-feature type coupling.
- * The composition root closes over full application dependencies; this feature passes only options.
- */
-type ExportSiteBoundFn = (options: { outputDir: string; clean?: boolean; basePath?: string }) => Promise<ExportReport>;
 
 
 /** Only ports the tool handlers read, declared structurally without importing RouteDeps.

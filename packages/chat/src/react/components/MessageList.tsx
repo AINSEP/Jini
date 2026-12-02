@@ -9,28 +9,17 @@
  * scroll-anchoring state lives in `useMessageListAutoScroll`
  * (`MessageList.hooks.ts`); see that file for why it is presentational.
  */
-import { FolderChips } from './FolderChips.js';
 import { memo, useMemo } from 'react';
 import { projectAcceptedInputMessages } from '../../core/accepted-input.js';
-import type { ChatAttachment, ChatMessage } from '../../core/index.js';
+import type { ChatMessage } from '../../core/index.js';
 import { isTerminalRunStatus } from '../../core/index.js';
 import type { ChatUsageSummary } from '../../core/turn-usage.js';
 import { useT } from '../hooks/context.js';
 import { useMessageListAutoScroll, useConversationUsage } from './MessageList.hooks.js';
 import { MessageRow, type MessageRowProps } from './MessageRow.js';
-import { SentAttachmentButton } from './SentAttachment.js';
-import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
-import { useAttachmentGallery } from './AttachmentGallery.hooks.js';
+import { QueuedUserMessage, type PendingPrompt, type QueuedUserMessageProps } from './QueuedUserMessage.js';
 
-interface PendingPrompt {
-  id?: string;
-  text: string;
-  folders?: string[];
-  attachments?: ChatAttachment[];
-  onCancel: () => void;
-}
-
-export interface MessageListProps extends Pick<MessageRowProps, 'projectFileNames' | 'onRequestOpenFile' | 'renderAttachment' | 'showUsageTotal' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'sendingLabel'> {
+export interface MessageListProps extends Pick<MessageRowProps, 'projectFileNames' | 'onRequestOpenFile' | 'renderAttachment' | 'showUsageTotal' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'sendingLabel'>, Pick<QueuedUserMessageProps, 'useTHook' | 'useAttachmentGalleryHook'> {
   messages: ChatMessage[];
   isStreaming?: boolean;
   /** Mirrors `useConversation().scrollIntent` — when `true`, this component scrolls to the bottom on mount/update. */
@@ -48,6 +37,9 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
   pendingPrompts?: readonly PendingPrompt[];
 }
 
+type TranscriptRowProps = Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled'
+  | 'pendingPrompt' | 'pendingPrompts' | 'useTHook' | 'useAttachmentGalleryHook'>;
+
 function renderMessageRow(
   { message, isLast, isStreaming, usageSummary, sending, showAccessNotice }: {
     message: ChatMessage;
@@ -57,7 +49,7 @@ function renderMessageRow(
     isStreaming: boolean;
     usageSummary: ChatUsageSummary | undefined;
   },
-  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, ...rowProps }: Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled' | 'pendingPrompt' | 'pendingPrompts'> = {},
+  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, ...rowProps }: TranscriptRowProps = {},
 ) {
   const runStreaming = isLast && isStreaming && !isTerminalRunStatus({ status: message.runStatus });
   return (
@@ -78,9 +70,31 @@ function renderMessageRow(
   );
 }
 
+function renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps }: {
+  messages: ChatMessage[]; isStreaming: boolean; usageByMessage: Map<string, ChatUsageSummary>; rowProps: TranscriptRowProps;
+}, _options = {}) {
+  const accessNoticeId = firstAccessNotice({ messages });
+  return messages.map((message, index) => renderMessageRow({
+    message,
+    showAccessNotice: message.id === accessNoticeId,
+    isLast: message.id === messages[messages.length - 1]?.id,
+    // A reply's start is accepted together with its user turn. A run id also proves acceptance
+    // after reload, when a legacy pending flag can survive.
+    sending: message.runId === undefined && messages[index - 1]?.inputPending === true,
+    isStreaming,
+    usageSummary: usageByMessage.get(message.id),
+  }, rowProps));
+}
+
+function firstAccessNotice({ messages }: { messages: ChatMessage[] }, _options = {}) {
+  // Derive from saved events so replay/remount does not repeat the notice.
+  return messages.find(message => message.role === 'assistant'
+    && message.events?.some(event => event.kind === 'status' && event.label === 'full_cli_access' && event.detail))?.id;
+}
+
 /** Hooks MessageList calls; defaults to the real ones, a test hands in fakes. */
-export const defaultMessageListHooks = { useConversationUsage, useMessageListAutoScroll };
-export type MessageListHooks = typeof defaultMessageListHooks;
+const defaultMessageListHooks = { useConversationUsage, useMessageListAutoScroll };
+type MessageListHooks = typeof defaultMessageListHooks;
 
 /**
  * Memoized: the pane re-renders on every composer keystroke, and re-rendering a long transcript
@@ -95,13 +109,12 @@ export const MessageList = memo(function MessageList({
   onScrolled,
   pendingPrompt,
   pendingPrompts,
+  useTHook,
+  useAttachmentGalleryHook,
   hooks = defaultMessageListHooks, ...rowProps
 }: MessageListProps & { hooks?: MessageListHooks | undefined }) {
   const messages = useMemo(() => projectAcceptedInputMessages({ messages: sourceMessages }), [sourceMessages]);
   const usageByMessage = hooks.useConversationUsage({ messages });
-  // Derive from the conversation's saved events, so replay/remount does not repeat the notice.
-  const accessNoticeId = useMemo(() => messages.find(message => message.role === 'assistant'
-    && message.events?.some(event => event.kind === 'status' && event.label === 'full_cli_access' && event.detail))?.id, [messages]);
   const { containerRef, onScroll, awayFromLatest, jumpToLatest, scrollable, jumpToTop } = hooks.useMessageListAutoScroll({ messages, scrollIntent }, onScrolled !== undefined ? { onScrolled } : {});
 
   return (
@@ -113,18 +126,11 @@ export const MessageList = memo(function MessageList({
       data-agent-role="list"
       data-agent-label="The conversation transcript, oldest message first"
     >
-      {messages.map((message, index) => renderMessageRow({
-        message,
-        showAccessNotice: message.id === accessNoticeId,
-        isLast: message.id === messages[messages.length - 1]?.id,
-        // A reply's start is accepted together with its user turn (`inputPending` clears then).
-        // A run id also proves acceptance after reload, when a legacy pending flag can survive.
-        sending: message.runId === undefined && messages[index - 1]?.inputPending === true,
-        isStreaming,
-        usageSummary: usageByMessage.get(message.id),
-      }, rowProps))}
+      {renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps })}
       {(pendingPrompts ?? (pendingPrompt ? [pendingPrompt] : [])).map((prompt, index) => (
-        <QueuedMessage key={prompt.id ?? index} prompt={prompt} renderAttachment={rowProps.renderAttachment} />
+        <QueuedUserMessage key={prompt.id ?? index} prompt={prompt} renderAttachment={rowProps.renderAttachment}
+          legacyReceipt={pendingPrompts === undefined && prompt.onSendNow === undefined}
+          useTHook={useTHook} useAttachmentGalleryHook={useAttachmentGalleryHook} />
       ))}
       {awayFromLatest ? <JumpArrow direction="down" onJump={jumpToLatest} />
         : scrollable ? <JumpArrow direction="up" onJump={jumpToTop} /> : null}
@@ -151,49 +157,6 @@ function JumpArrow({ direction, onJump, useTHook = useT }: { direction: 'up' | '
             : <><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></>}
         </svg>
       </button>
-    </div>
-  );
-}
-
-/** Hooks QueuedMessage calls; defaults to the real ones, a test hands in fakes. */
-const defaultQueuedMessageHooks = { useT, useAttachmentGallery };
-type QueuedMessageHooks = typeof defaultQueuedMessageHooks;
-
-/** One cancelable queue receipt; attachment rendering reuses the sent-message preview owner. */
-function QueuedMessage({ prompt, renderAttachment, hooks = defaultQueuedMessageHooks }: {
-  prompt: PendingPrompt; renderAttachment: MessageRowProps['renderAttachment'];
-} & { hooks?: QueuedMessageHooks | undefined }) {
-  const t = hooks.useT();
-  const attachments = prompt.attachments ?? [];
-  const gallery = hooks.useAttachmentGallery({ attachments });
-  return (
-    <div
-      className="jini-chat-pane__queued"
-      role="status"
-      aria-label={t('Message queued — not yet sent, will send once the current run finishes')}
-      data-testid="chat-pane-queued"
-      data-agent-element="chat-message-pending"
-      data-agent-role="region"
-      data-agent-label="A message queued to send once the current run finishes"
-    >
-      <div className="jini-chat-pane__status">{t('Queued — sends when this reply finishes')}</div>
-      {prompt.folders?.length ? <div className="jini-message-attachments"><FolderChips folders={prompt.folders} /></div> : null}
-      <div className="jini-chat-pane__queued-text">{prompt.text}</div>
-      {attachments.length > 0 && <div className="jini-message-attachments">
-        {attachments.map(attachment => <SentAttachmentButton key={attachment.path} attachment={attachment}
-          onOpen={gallery.open} renderAttachment={renderAttachment} />)}
-      </div>}
-      {gallery.opened !== null && <AttachmentPreviewModal attachment={gallery.opened} onClose={gallery.close} navigation={gallery.navigation} />}
-      <div className="jini-chat-pane__queued-actions">
-        <button
-          type="button"
-          className="jini-chat-pane__queued-cancel"
-          onClick={() => prompt.onCancel()}
-          title={t('Cancel queued message')}
-        >
-          {t('Cancel')}
-        </button>
-      </div>
     </div>
   );
 }

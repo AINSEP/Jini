@@ -1,12 +1,8 @@
+import type { AdminPluginFilesEnvelope } from '@jini-ai/core/contracts/site/cms-plugins';
 import type { SkillInstallPayload } from "@jini-ai/core/contracts/site/skill-install";
 import type { InstalledSkill } from "@jini-ai/core/contracts/site/installed-skill";
 
-export type SkillFiles = {
-  readonly toolId: string;
-  readonly files: readonly { readonly relativePath: string; readonly sizeBytes: number; readonly content: string | null; readonly omitted: "binary" | "too-large" | "symlink" | "unreadable" | null }[];
-  readonly truncated: boolean;
-  readonly limits: { readonly maxFiles: number; readonly maxEntries: number; readonly maxFileBytes: number; readonly maxTotalBytes: number };
-};
+export type SkillFiles = Pick<AdminPluginFilesEnvelope, "files" | "truncated" | "limits"> & { readonly toolId: string };
 export function createSkillsApi({ request: authenticatedAdminRequest, workspaceId, notifyChanged, formatDraft, invalidGuidanceError }: {
   request: <T>(required: { path: string; method: string; body?: unknown }) => Promise<T>;
   workspaceId: string;

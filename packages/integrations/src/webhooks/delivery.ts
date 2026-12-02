@@ -390,7 +390,7 @@ async function recordDeliveryOutcome(
     nextAttemptAt,
   }, { claimedAttempts: row.attempts, ...(isExhausted ? { deadAtIso: failedAtIso } : {}) });
 
-  return isExhausted ? "dead" : "failed";
+  return nextStatus;
 }
 
 type DeliveryAttemptOutcome =

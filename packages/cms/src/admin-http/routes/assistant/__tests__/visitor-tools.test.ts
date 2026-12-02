@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   ADMIN_VISITOR_TOOLS_PATH, assistantVisitorToolsConfigureRoute, assistantVisitorToolsListRoute, type VisitorToolsConfigureRouteDeps,
-  type VisitorToolsConfigureRoutePort, type VisitorToolsListRouteDeps, type VisitorToolsListRoutePort, type VisitorToolsManagementRoutePort,
+  type VisitorToolsConfigureRoutePort, type VisitorToolsListRouteDeps, type VisitorToolsListRoutePort,
 } from "../visitor-tools.js";
 import type { AssistantErrorMapping } from "../shared.js";
 import { PRINCIPAL, raw, refusalOf, WORKSPACE_ID } from "./settings-helpers.js";
+
+type VisitorToolsManagementRoutePort = VisitorToolsListRoutePort & VisitorToolsConfigureRoutePort;
 
 /** @file The visitor-tools admin pair: list and configure over the injected management service. */
 
@@ -68,8 +70,8 @@ describe("visitor-tools routes", () => {
       prepare: async (input) => { calls.push({ prepare: input }); return { prepared: true }; },
       apply: async (input) => { calls.push({ apply: input }); return VIEW; },
     };
-    const listDeps: VisitorToolsListRouteDeps = { workspaceId: WORKSPACE_ID, visitorToolsManagement: () => reader, errorMappings: LADDER };
-    const configureDeps: VisitorToolsConfigureRouteDeps = { workspaceId: WORKSPACE_ID, visitorToolsManagement: () => writer, errorMappings: LADDER };
+    const listDeps: VisitorToolsListRouteDeps = { visitorToolsManagement: () => reader, errorMappings: LADDER };
+    const configureDeps: VisitorToolsConfigureRouteDeps = { visitorToolsManagement: () => writer, errorMappings: LADDER };
     expect(await assistantVisitorToolsListRoute.handle({ input: {}, deps: listDeps, context: PRINCIPAL })).toEqual({ ok: true, value: { data: VIEW } });
     expect(await assistantVisitorToolsConfigureRoute.handle({ input: { body: { toolId: "site" } }, deps: configureDeps, context: PRINCIPAL })).toEqual({ ok: true, value: { data: VIEW } });
     expect(calls).toEqual([

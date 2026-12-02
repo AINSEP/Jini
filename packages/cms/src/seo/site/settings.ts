@@ -1,3 +1,5 @@
+import { boundedStringRefusal } from "../string-refusal.js";
+import { toMsClock } from "../../core/clock.js";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, JsonValue, UUID } from "@jini-ai/core/primitives";
 import type { PrincipalRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import type {
@@ -87,7 +89,7 @@ export interface EnsureSeoSettingDefinitionsInput {
 function callerWriteServiceDeps(deps: SeoSettingsWriteDeps) {
   return {
     repo: deps.settingsRepo,
-    clock: jiniClock({ clock: deps.clock }),
+    clock: toMsClock({ clock: deps.clock }),
     ids: deps.ids,
     authorize: deps.authorize,
     principals: deps.createPrincipalLookup({ repo: deps.principals }),
@@ -109,7 +111,7 @@ export async function ensureSeoSettingDefinitions(
   input: EnsureSeoSettingDefinitionsInput
 ): Promise<void> {
   await deps.ensureSettingDefinitions(
-    { ...deps, clock: jiniClock({ clock: deps.clock }), principals: deps.createPrincipalLookup({ repo: deps.principals }) },
+    { ...deps, clock: toMsClock({ clock: deps.clock }), principals: deps.createPrincipalLookup({ repo: deps.principals }) },
     { namespace: SEO_NAMESPACE, definitions: SEO_DEFINITIONS, ownerKind: "site", ...input },
   );
 }
@@ -254,13 +256,8 @@ function validateBoundedNullableString(
   { value, fieldLabel, maxLength }: { value: string | null | undefined; fieldLabel: string; maxLength: number },
   _optional = {}
 ): void {
-  if (value === undefined || value === null) return;
-  if (typeof value !== "string") {
-    throw new SeoSettingsValidationError(`${fieldLabel} must be a string`);
-  }
-  if (value.length > maxLength) {
-    throw new SeoSettingsValidationError(`${fieldLabel} must be at most ${maxLength} characters`);
-  }
+  const refusal = boundedStringRefusal({ value, fieldLabel, maxLength });
+  if (refusal) throw new SeoSettingsValidationError(refusal);
 }
 
 function validateDefaultRobots({ defaultRobots }: { defaultRobots: RobotsDirective | undefined }, _optional = {}): void {
@@ -272,12 +269,6 @@ function validateDefaultRobots({ defaultRobots }: { defaultRobots: RobotsDirecti
     typeof defaultRobots.nofollow !== "boolean"
   ) {
     throw new SeoSettingsValidationError("defaultRobots requires boolean noindex/nofollow");
-  }
-}
-
-function validateSitemapEnabled(_required: Record<string, never> = {}, { sitemapEnabled }: { sitemapEnabled?: boolean | undefined } = {}): void {
-  if (sitemapEnabled !== undefined && typeof sitemapEnabled !== "boolean") {
-    throw new SeoSettingsValidationError("sitemapEnabled must be a boolean");
   }
 }
 
@@ -317,53 +308,33 @@ function validateSeoSettingsPatch(patch: SeoSettingsPatch): void {
   validateBoundedNullableString({ value: patch.defaultOgImage, fieldLabel: "defaultOgImage", maxLength: DEFAULT_OG_IMAGE_MAX_LENGTH });
   validateBoundedNullableString({ value: patch.twitterSite, fieldLabel: "twitterSite", maxLength: TWITTER_SITE_MAX_LENGTH });
   validateDefaultRobots({ defaultRobots: patch.defaultRobots });
-  validateSitemapEnabled({}, { sitemapEnabled: patch.sitemapEnabled });
+  if (patch.sitemapEnabled !== undefined && typeof patch.sitemapEnabled !== "boolean") {
+    throw new SeoSettingsValidationError("sitemapEnabled must be a boolean");
+  }
   validateRobotsRules({ robotsRules: patch.robotsRules });
 }
 
 type SeoSettingWrite = { key: SeoSettingKey; value: JsonValue };
 
-/**
- * `title_template`/`default_description`/`default_og_image`/`twitter_site` each decompose 1:1
- * into a single ledger write; the latter three ride the `""`-means-absent sentinel on write
- * (see `SEO_DEFINITIONS`' doc comment) via `normalize`, `titleTemplate` does not need it.
- */
-const SCALAR_FIELD_WRITERS: ReadonlyArray<{
-  patchKey: "titleTemplate" | "defaultDescription" | "defaultOgImage" | "twitterSite";
-  settingKey: SeoSettingKey;
-  normalize?: (required: { value: string | null | undefined }, optional?: Record<string, never>) => JsonValue;
-}> = [
-  { patchKey: "titleTemplate", settingKey: "title_template" },
-  { patchKey: "defaultDescription", settingKey: "default_description", normalize: ({ value }) => value ?? "" },
-  { patchKey: "defaultOgImage", settingKey: "default_og_image", normalize: ({ value }) => value ?? "" },
-  { patchKey: "twitterSite", settingKey: "twitter_site", normalize: ({ value }) => value ?? "" },
-];
-
-function buildScalarWrites(patch: SeoSettingsPatch): SeoSettingWrite[] {
-  const writes: SeoSettingWrite[] = [];
-  for (const field of SCALAR_FIELD_WRITERS) {
-    const raw = patch[field.patchKey];
-    if (raw === undefined) continue;
-    writes.push({ key: field.settingKey, value: field.normalize ? field.normalize({ value: raw }) : raw });
-  }
-  return writes;
+/** Omitted values leave the ledger alone; null clears a nullable scalar to its empty sentinel. */
+function settingWrite({ key, value }: { key: SeoSettingKey; value: JsonValue | undefined }): SeoSettingWrite[] {
+  return value === undefined ? [] : [{ key, value: value ?? "" }];
 }
 
-/** `defaultRobots` decomposes into 2 ledger writes (Decision §3's mapping table). */
-function buildDefaultRobotsWrites({ defaultRobots }: { defaultRobots: RobotsDirective | undefined }, _optional = {}): SeoSettingWrite[] {
-  if (defaultRobots === undefined) return [];
+/** Ledger order remains scalars, both robots flags, sitemap toggle, then rules. */
+function buildSettingWrites({ patch }: { patch: SeoSettingsPatch }): SeoSettingWrite[] {
   return [
-    { key: "default_robots_noindex", value: defaultRobots.noindex },
-    { key: "default_robots_nofollow", value: defaultRobots.nofollow },
+    ...settingWrite({ key: "title_template", value: patch.titleTemplate }),
+    ...settingWrite({ key: "default_description", value: patch.defaultDescription }),
+    ...settingWrite({ key: "default_og_image", value: patch.defaultOgImage }),
+    ...settingWrite({ key: "twitter_site", value: patch.twitterSite }),
+    ...(patch.defaultRobots === undefined ? [] : [
+      { key: "default_robots_noindex" as const, value: patch.defaultRobots.noindex },
+      { key: "default_robots_nofollow" as const, value: patch.defaultRobots.nofollow },
+    ]),
+    ...settingWrite({ key: "sitemap_enabled", value: patch.sitemapEnabled }),
+    ...settingWrite({ key: "robots_rules", value: patch.robotsRules as unknown as JsonValue | undefined }),
   ];
-}
-
-function buildSitemapEnabledWrites(_required: Record<string, never> = {}, { sitemapEnabled }: { sitemapEnabled?: boolean | undefined } = {}): SeoSettingWrite[] {
-  return sitemapEnabled === undefined ? [] : [{ key: "sitemap_enabled", value: sitemapEnabled }];
-}
-
-function buildRobotsRulesWrites({ robotsRules }: { robotsRules: RobotsRule[] | undefined }, _optional = {}): SeoSettingWrite[] {
-  return robotsRules === undefined ? [] : [{ key: "robots_rules", value: robotsRules as unknown as JsonValue }];
 }
 
 /** REQ-11/15 chokepoint write: validate ALL fields (all-or-nothing) -> decompose -> N ledger `set()` calls. */
@@ -379,21 +350,16 @@ export async function setSeoSettings(deps: SeoSettingsWriteDeps, input: SetSeoSe
   });
   if (ogImageRefusal) throw new SeoSettingsValidationError(ogImageRefusal);
 
-  // Order matches the original field-by-field pushes exactly (scalars, then defaultRobots'
-  // 2 writes, then sitemapEnabled, then robotsRules) — write order is preserved on purpose.
-  const writes: SeoSettingWrite[] = [
-    ...buildScalarWrites(input.patch),
-    ...buildDefaultRobotsWrites({ defaultRobots: input.patch.defaultRobots }),
-    ...buildSitemapEnabledWrites({}, { sitemapEnabled: input.patch.sitemapEnabled }),
-    ...buildRobotsRulesWrites({ robotsRules: input.patch.robotsRules }),
-  ];
+  const writes = buildSettingWrites({ patch: input.patch });
 
   // One transaction around all the writes (as core's resetNamespace does), so the patch lands
   // all-or-nothing and an overlapping save cannot interleave between, e.g., defaultRobots' two keys.
   await deps.settingsRepo.transaction(async () => {
+    if (writes.length === 0) return;
+    const writeDeps = callerWriteServiceDeps(deps);
     for (const write of writes) {
       await deps.set({
-        deps: callerWriteServiceDeps(deps),
+        deps: writeDeps,
         input: {
           namespace: SEO_NAMESPACE,
           key: write.key,
@@ -423,9 +389,4 @@ export async function setSeoSettings(deps: SeoSettingsWriteDeps, input: SetSeoSe
   }
 
   return getSeoSettings({ settingsRepo: deps.settingsRepo, getEffective: deps.getEffective }, { workspaceId: input.workspaceId });
-}
-
-/** The host's ISO-clock adapter; the shared clock contract/rationale lives in Jini core/primitives. */
-function jiniClock({ clock }: { clock: ClockPort | { nowIso(): string } }, _optional = {}): ClockPort {
-  return "nowMs" in clock ? clock : { nowMs: () => Date.parse(clock.nowIso()) };
 }

@@ -334,7 +334,7 @@ describe('official fixture: contact_form_example.jsonl (a real, complete message
 
     const deleteResult = interpreter.applyAgentMessage({ raw: line4 });
     expect(deleteResult.rendererMessages).toEqual([]);
-    expect(interpreter.listSurfaceIds({})).toEqual([]);
+    expect(interpreter.getSurface({ surfaceId: 'contact_form_1' })).toBeUndefined();
   });
 });
 

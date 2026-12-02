@@ -40,6 +40,20 @@ Ports (`ports.ts`), all injected:
   `revoke({ token })` (throw unless the provider confirmed; a retry may resend a token the provider
   already revoked, so treat "token already invalid" as success).
 
+## Shared-owner disconnect binding
+
+The `@jini-ai/integrations/api-connections/shared-oauth-disconnect` Node entry exports
+`createNodeSharedOAuthDisconnect({ ownerWorkspaceId, copy }, { digest? })`. It returns
+`inspectSharedOAuthDisconnect(required, optional)` and `disconnectSharedOAuth(required, { revoke? })`.
+Each call supplies storage, attachments, transaction, clock and credential identity; apply also
+supplies the reviewed revision and digest. The factory binds only the host's owner workspace
+and fixed error copy. Its default digest is SHA-256 hex, preserving existing confirmations.
+The optional digest port replaces that algorithm for both review and apply.
+
+The existing unbound operations remain available for hosts injecting every dependency per call.
+Grant removal and the generation stop remain atomic, ahead of provider revocation; a failed or
+unavailable revoke hook leaves tokens disabled and available for an explicit retry.
+
 ## Client kind vs auth method
 
 `deps.clientKind` says how the app is registered; `deps.client.authMethod` says how it

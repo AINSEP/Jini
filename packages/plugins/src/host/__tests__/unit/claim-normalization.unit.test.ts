@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeIdentifier, normalizeRoute } from '../../claim-conflicts.js';
+import { normalizeIdentifier, normalizeRoute, resolveClaimConflicts } from '../../claim-conflicts.js';
 
 /** L2 §4 claim-conflicts: route keys normalise trim/case/slashes/params exactly, and the param
  *  regex is anchored (a segment merely CONTAINING `:` or braces is a literal). */
@@ -31,5 +31,18 @@ describe('normalizeRoute', () => {
 describe('normalizeIdentifier', () => {
   it('trims and lower-cases', () => {
     expect(normalizeIdentifier({ key: '  Foo_Bar ' })).toEqual(['foo_bar']);
+  });
+});
+
+describe('claim identifier normalization through conflicts', () => {
+  it('trims and lower-cases', () => {
+    const result = resolveClaimConflicts({ owners: [
+      { id: 'first', claims: [{ kind: 'tool', key: '  Foo_Bar ', mode: 'exclusive' }] },
+      { id: 'second', claims: [{ kind: 'tool', key: 'foo_bar', mode: 'exclusive' }] },
+    ] });
+    expect(result.accepted).toEqual(['first']);
+    expect([...result.refused]).toEqual([['second', [{
+      ownerId: 'second', kind: 'tool', key: 'foo_bar', heldBy: 'first', heldKey: '  Foo_Bar ',
+    }]]]);
   });
 });

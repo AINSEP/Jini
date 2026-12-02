@@ -1,4 +1,5 @@
 import type { ParsedRegion } from "@jini-ai/core/contracts/site/html-region-ports";
+import { isValidRegionHandle, type HtmlRegionParser } from "../regions.js";
 /**
  * @module html/node/parse5-region-parser
  *
@@ -67,7 +68,7 @@ import { defaultTreeAdapter, html, parseFragment, type DefaultTreeAdapterTypes, 
 
 import type { HtmlRegionScan, HtmlTopLevelElement, ScannedRegion } from "@jini-ai/core/contracts/site/html-region-ports";
 
-import { AGENT_ELEMENT_ATTRIBUTE, isValidRegionHandle, type HtmlRegionParser } from "../regions.js";
+import { AGENT_ELEMENT_ATTRIBUTE } from "@jini-ai/core/agent-handles";
 
 // parse5's package.json `exports` map publishes only its top-level entry — a deep import like
 // `parse5/dist/tree-adapters/default.js` resolves under `moduleResolution: "Bundler"` at typecheck
@@ -119,7 +120,7 @@ function* walkNodes(root: Parse5Node): Generator<Parse5Node> {
   while (pending.length > 0) {
     const node = pending.pop() as Parse5Node; // Nonempty stack on this branch.
     yield node;
-    const children = childrenOf(node);
+    const children = "content" in node ? node.content.childNodes : "childNodes" in node ? node.childNodes : [];
     for (let index = children.length - 1; index >= 0; index -= 1) pending.push(children[index] as Parse5Node);
   }
 }
@@ -188,12 +189,6 @@ function analyzeRegion(element: Parse5Element, handle: string): ScannedRegion {
     ...(label === undefined ? {} : { label }),
     ...(problem === undefined ? {} : { problem }),
   };
-}
-
-/** A template's content children, an ordinary node's children, or none for a leaf. */
-function childrenOf(node: Parse5Node): readonly unknown[] {
-  if ("content" in node) return node.content.childNodes;
-  return "childNodes" in node ? node.childNodes : [];
 }
 
 /** Direct fragment children in source order; implied closes suffice for tagging advice, not edits. */

@@ -1,3 +1,7 @@
+import { readOptionalString } from './optional-fields.js';
+import { parseIdParam } from './resource-request.js';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 /**
  * @module memory
  *
@@ -49,6 +53,7 @@
  */
 import { createApiError } from '@jini-ai/protocol';
 import {
+  withHostReporter,
   createSseStream,
   defineJsonRoute,
   err,
@@ -61,7 +66,7 @@ import {
   type SseEvent,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gated, gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { SSE_CHARSET_HEADERS } from './sse-wire.js';
 
 // ---------------------------------------------------------------------------
@@ -128,12 +133,7 @@ export interface MemoryExtractionLog {
   clear(): number;
 }
 
-export interface MemoryVerifyLog {
-  readonly events: MemoryChangeEmitter;
-  list(): readonly unknown[];
-  remove({ id }: { id: string }): number;
-  clear(): number;
-}
+export type MemoryVerifyLog = MemoryExtractionLog;
 
 export interface MemoryHttpDeps {
   readonly notes: MemoryNoteStore;
@@ -156,21 +156,6 @@ export interface MemoryInternalErrorContext {
   readonly error: unknown;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/** Reads an optional string field: absent (`undefined`) passes through, anything else that is not a string — `null` included — is refused. */
-function readOptionalString(body: Record<string, unknown>, key: string): Result<string | undefined> {
-  const value = body[key];
-  if (value === undefined || typeof value === 'string') return ok({ value });
-  return err({ error: validationError({ message: `${key} must be a string when provided` }) });
-}
-
 /** Reads a required, non-empty string field, refusing with a per-field validation issue. */
 function readRequiredString(body: Record<string, unknown>, key: string): Result<string> {
   const value = body[key];
@@ -188,11 +173,6 @@ function storeFailure({ deps, source, error }: { readonly deps: MemoryRouteDeps;
     { report: { source, error }, logSource: source, message: 'The memory store could not complete the request. Copy the request ID and report this problem.' }
   );
   return err({ error: failure });
-}
-
-function parseIdParam(input: RouteInputContext): Result<string> {
-  const id = input.params.id;
-  return typeof id === 'string' && id.length > 0 ? ok({ value: id }) : err({ error: validationError({ message: 'id must be a non-empty path parameter' }) });
 }
 
 // ---------------------------------------------------------------------------
@@ -260,10 +240,11 @@ export interface MemoryUpdateTreeNodeResponse {
 function parseUpdateTreeNode(input: RouteInputContext): Result<MemoryUpdateTreeNodeInput> {
   const parsedId = parseIdParam(input);
   if (!parsedId.ok) return parsedId;
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const patch: MemoryTreeNodePatch = {};
   for (const key of ['name', 'description', 'type', 'body'] as const) {
-    const value = readOptionalString(input.body, key);
+    const value = readOptionalString({ body: bodyRecord.value, key });
     if (!value.ok) return value;
     if (value.value !== undefined) (patch as Record<string, string>)[key] = value.value;
   }
@@ -285,7 +266,7 @@ export const memoryUpdateTreeNodeRoute = defineJsonRoute<
       return ok({ value: { entry, tree } });
     } catch (error) {
       // The store's one expected refusal keeps its own answer; anything else is a store failure.
-      if (errorMessage(error) === 'note not found') return err({ error: createApiError({ code: 'NOT_FOUND', message: 'note not found' }) });
+      if (errorMessageOf({ error }) === 'note not found') return err({ error: createApiError({ code: 'NOT_FOUND', message: 'note not found' }) });
       return storeFailure({ deps, source: 'memory/tree-node-update', error });
     }
   },
@@ -310,8 +291,9 @@ export interface MemoryIndexResponse {
  * produces by chance.
  */
 function parseIndexBody(input: RouteInputContext): Result<string> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const index = input.body.index;
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const index = bodyRecord.value.index;
   if (typeof index !== 'string') {
     return err({
       error: validationError({ message: 'index must be a string — send an explicit empty string to clear it' }, {
@@ -347,10 +329,11 @@ export interface MemoryConfigResponse {
 }
 
 function parseConfigPatch(input: RouteInputContext): Result<Partial<MemoryNoteStoreOptions>> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  if (input.body.enabled === undefined) return ok({ value: {} });
-  if (typeof input.body.enabled !== 'boolean') return err({ error: validationError({ message: 'enabled must be a boolean when provided' }) });
-  return ok({ value: { enabled: input.body.enabled } });
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  if (bodyRecord.value.enabled === undefined) return ok({ value: {} });
+  if (typeof bodyRecord.value.enabled !== 'boolean') return err({ error: validationError({ message: 'enabled must be a boolean when provided' }) });
+  return ok({ value: { enabled: bodyRecord.value.enabled } });
 }
 
 export const memoryWriteConfigRoute = defineJsonRoute<Partial<MemoryNoteStoreOptions>, MemoryConfigResponse, MemoryRouteDeps>({
@@ -375,59 +358,35 @@ export interface MemoryExtractionsResponse {
   readonly extractions: readonly unknown[];
 }
 
-export const memoryListExtractionsRoute = defineJsonRoute<void, MemoryExtractionsResponse, MemoryRouteDeps>({
-  method: 'get',
-  path: '/api/memory/extractions',
-  parse: () => ok({ value: undefined }),
-  handle: async ({ input: _input, deps }) => ok({ value: { extractions: deps.extractions.list() } }),
-});
-
 export interface MemoryRemovedResponse {
   readonly removed: number;
 }
-
-export const memoryClearExtractionsRoute = defineJsonRoute<void, MemoryRemovedResponse, MemoryRouteDeps>({
-  method: 'delete',
-  path: '/api/memory/extractions',
-  parse: () => ok({ value: undefined }),
-  handle: async ({ input: _input, deps }) => ok({ value: { removed: deps.extractions.clear() } }),
-}, { requireSameOrigin: true });
-
-export const memoryRemoveExtractionRoute = defineJsonRoute<string, MemoryRemovedResponse, MemoryRouteDeps>({
-  method: 'delete',
-  path: '/api/memory/extractions/:id',
-  parse: parseIdParam,
-  handle: async ({ input: id, deps }) => ok({ value: { removed: deps.extractions.remove({ id }) } }),
-}, { requireSameOrigin: true });
-
-// ---------------------------------------------------------------------------
-// Verification history: GET/DELETE /api/memory/verifications, DELETE .../:id
-// ---------------------------------------------------------------------------
 
 export interface MemoryVerificationsResponse {
   readonly verifications: readonly unknown[];
 }
 
-export const memoryListVerificationsRoute = defineJsonRoute<void, MemoryVerificationsResponse, MemoryRouteDeps>({
-  method: 'get',
-  path: '/api/memory/verifications',
-  parse: () => ok({ value: undefined }),
-  handle: async ({ input: _input, deps }) => ok({ value: { verifications: deps.verifications.list() } }),
-});
+/** The histories share operations; each still reads its own store and keeps its own event feed. */
+function createHistoryRoutes<Key extends 'extractions' | 'verifications'>({ key }: { readonly key: Key }) {
+  const path = `/api/memory/${key}`;
+  return {
+    list: defineJsonRoute<void, Readonly<Record<Key, readonly unknown[]>>, MemoryRouteDeps>({
+      method: 'get', path, parse: () => ok({ value: undefined }),
+      handle: async ({ deps }) => ok({ value: { [key]: deps[key].list() } as Readonly<Record<Key, readonly unknown[]>> }),
+    }),
+    clear: defineJsonRoute<void, MemoryRemovedResponse, MemoryRouteDeps>({
+      method: 'delete', path, parse: () => ok({ value: undefined }),
+      handle: async ({ deps }) => ok({ value: { removed: deps[key].clear() } }),
+    }, { requireSameOrigin: true }),
+    remove: defineJsonRoute<string, MemoryRemovedResponse, MemoryRouteDeps>({
+      method: 'delete', path: `${path}/:id`, parse: parseIdParam,
+      handle: async ({ input: id, deps }) => ok({ value: { removed: deps[key].remove({ id }) } }),
+    }, { requireSameOrigin: true }),
+  };
+}
 
-export const memoryClearVerificationsRoute = defineJsonRoute<void, MemoryRemovedResponse, MemoryRouteDeps>({
-  method: 'delete',
-  path: '/api/memory/verifications',
-  parse: () => ok({ value: undefined }),
-  handle: async ({ input: _input, deps }) => ok({ value: { removed: deps.verifications.clear() } }),
-}, { requireSameOrigin: true });
-
-export const memoryRemoveVerificationRoute = defineJsonRoute<string, MemoryRemovedResponse, MemoryRouteDeps>({
-  method: 'delete',
-  path: '/api/memory/verifications/:id',
-  parse: parseIdParam,
-  handle: async ({ input: id, deps }) => ok({ value: { removed: deps.verifications.remove({ id }) } }),
-}, { requireSameOrigin: true });
+export const { list: memoryListExtractionsRoute, clear: memoryClearExtractionsRoute, remove: memoryRemoveExtractionRoute } = createHistoryRoutes({ key: 'extractions' });
+export const { list: memoryListVerificationsRoute, clear: memoryClearVerificationsRoute, remove: memoryRemoveVerificationRoute } = createHistoryRoutes({ key: 'verifications' });
 
 // ---------------------------------------------------------------------------
 // Entry CRUD: POST /api/memory, GET/PUT/DELETE /api/memory/:id
@@ -446,14 +405,15 @@ export interface MemoryEntryResponse {
 }
 
 function parseEntryInput(input: RouteInputContext): Result<MemoryEntryInput> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const name = readRequiredString(input.body, 'name');
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const name = readRequiredString(bodyRecord.value, 'name');
   if (!name.ok) return name;
-  const type = readRequiredString(input.body, 'type');
+  const type = readRequiredString(bodyRecord.value, 'type');
   if (!type.ok) return type;
-  const description = readOptionalString(input.body, 'description');
+  const description = readOptionalString({ body: bodyRecord.value, key: 'description' });
   if (!description.ok) return description;
-  const body = readOptionalString(input.body, 'body');
+  const body = readOptionalString({ body: bodyRecord.value, key: 'body' });
   if (!body.ok) return body;
   return ok({
     value: {

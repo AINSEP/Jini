@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { buildFormSurface, renderFormDocument, type FormSurfaceSpec } from '../../surfaces/form.js';
-import { MCP_UI_PREFERRED_FRAME_SIZE_META_KEY } from '@jini-ai/protocol/mcp-ui';
 import { SURFACE_NOT_PENDING_ERROR_CODE } from '../../surfaces/document.js';
 import { mountSurface } from './mount-surface.js';
 
@@ -670,7 +669,7 @@ describe('buildFormSurface', () => {
 
   it('carries a preferred frame size when one is asked for', () => {
     const resource = buildFormSurface({ ...SPEC, uri: 'ui://example-host/schedule/p1', preferredFrameSize: ['500px', '600px'] });
-    expect(resource.resource._meta).toEqual({ [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['500px', '600px'] });
+    expect(resource.resource._meta).toEqual({ 'mcpui.dev/ui-preferred-frame-size': ['500px', '600px'] });
   });
 });
 
@@ -690,7 +689,8 @@ it('an alternative submit action collects checked fields and carries its own act
 
 // Exact hashes include the intended detail-layout fix (c4c19234) and shared requiredUnless script
 // (4b31ffd20), plus live requiredWhen marks, saved-value presence and input-driven requirement refresh,
-// and the shared coarse-pointer 44px rule (1e4b1d4ba); all other emitted bytes stay pinned.
+// and the shared coarse-pointer 44px rule (1e4b1d4ba); all other emitted bytes stay pinned. (w2-150's
+// reworded sandbox comment was reverted with MCP_UI_VIEW_SANDBOX in a742ca6ea, so these are main's hashes.)
 describe('renderFormDocument exact output', () => {
   const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
   const cases: ReadonlyArray<readonly [string, FormSurfaceSpec, string]> = [

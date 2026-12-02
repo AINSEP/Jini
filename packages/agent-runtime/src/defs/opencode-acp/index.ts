@@ -11,7 +11,6 @@ export const opencodeAcpAgentDef = {
   bin: opencodeAgentDef.bin,
   fallbackBins: opencodeAgentDef.fallbackBins,
   versionArgs: ['--version'],
-  listModels: opencodeAgentDef.listModels,
   fallbackModels: opencodeAgentDef.fallbackModels,
   fallbackModelsAssertedAt: opencodeAgentDef.fallbackModelsAssertedAt,
   buildArgs: () => ['acp'],

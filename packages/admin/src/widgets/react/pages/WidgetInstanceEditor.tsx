@@ -16,10 +16,8 @@ import { useWiredWidgetInstanceEditor } from "../hooks/use-widget-instance-edito
  * extraction, the known-type check, and the type label live in `../../rules.ts`.
  */
 
-export { widgetInstanceGuard } from '../../rules.js';
 import { WhereUsedBanner, WidgetInstanceGuardNotice } from '../components/WidgetInstanceNotices.js';
 
-import { type Translate } from '@jini-ai/core/text';
 export interface WidgetInstanceEditorProps {
   widgetId: string | null;
   widgetType: string | null;
@@ -32,34 +30,17 @@ export interface WidgetInstanceEditorProps {
   useWidgetsOptionsHook?: typeof useWidgetsOptions | undefined;
 }
 
-export function WidgetInstanceEditor({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook = useWiredWidgetInstanceEditor, useWidgetInstanceEditorViewHook = useWidgetInstanceEditorView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetInstanceEditorProps) {
+export default function WidgetInstanceEditor({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook = useWiredWidgetInstanceEditor, useWidgetInstanceEditorViewHook = useWidgetInstanceEditorView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetInstanceEditorProps) {
   const { slots: { ConfigFields: WidgetConfigFields }, widgetTypes } = useWidgetsOptionsHook();
-  const {
-    isNew,
-    widget,
-    whereUsed,
-    title,
-    setTitle,
-    config,
-    setConfig,
-    message,
-    error,
-    fieldErrors,
-    saving,
-    save,
-    t,
-    gate,
-    onBackClick,
+  const { isNew, widget, whereUsed, title, setTitle, config, setConfig, message, error,
+    fieldErrors, saving, save, t, gate, onBackClick,
   } = useWidgetInstanceEditorViewHook({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook, widgetTypes });
 
   if (gate.guard !== null) return <WidgetInstanceGuardNotice guard={gate.guard} t={t} />;
-  // `widgetInstanceGuard`'s "no-type" case already covers a null `widgetType` above, but TS can't
+  // `widgetEditorGate`'s "no-type" case already covers a null `widgetType` above, but TS can't
   // see through that opaque function call; `widgetEditorGate` hands back the narrowed type so the
   // JSX below needs neither a `!` assertion nor a never-taken null check.
   const { widgetType } = gate;
-
-  // The host slot binds shared-component translations; screen copy uses the module t.
-  const sharedT: Translate = t;
 
   return (
     <div className="page">
@@ -82,13 +63,7 @@ export function WidgetInstanceEditor({ widgetId, widgetType: queryWidgetType, us
       <p className="muted-cell">{t("Type:")} {widgetTypeLabel({ widgetType, types: widgetTypes }, { t })}</p>
 
       <div className="widget-config-form">
-        <WidgetConfigFields
-          widgetType={widgetType}
-          config={config}
-          onChange={setConfig}
-          agentHandle="widget-instance-config"
-          t={sharedT}
-        />
+        <WidgetConfigFields widgetType={widgetType} config={config} onChange={setConfig} agentHandle="widget-instance-config" t={t} />
         {fieldErrors.map((fe, i) => (
           <p key={i} className="save-error" role="alert">
             {fe.field}: {fe.reason}
@@ -98,5 +73,3 @@ export function WidgetInstanceEditor({ widgetId, widgetType: queryWidgetType, us
     </div>
   );
 }
-
-export default WidgetInstanceEditor;

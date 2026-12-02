@@ -50,7 +50,7 @@ export interface MediaPreviewController {
 
 /** What {@link useMediaPreview} needs from the outside world — just the one URL builder, unlike
  *  its sibling hooks which also read/write media metadata. */
-export interface UseMediaPreviewDependencies {
+interface UseMediaPreviewDependencies {
   port: Pick<MediaPort, "mediaOriginalUrl">;
 }
 

@@ -4,16 +4,17 @@
  */
 const STRICT_IPV4 = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/;
 
+function isLoopbackLiteral({ address }: { address: string }): boolean {
+  return address === '::1' || address === '0:0:0:0:0:0:0:1' || (STRICT_IPV4.test(address) && address.startsWith('127.'));
+}
+
 /** True when `hostname` is `localhost`, an IPv6 loopback literal, or a `127.0.0.0/8` IPv4 literal. */
 export function isLoopbackHostname({ hostname }: { readonly hostname: unknown }, _optional: Record<string, never> = {}): boolean {
   const normalized = String(hostname || '')
     .toLowerCase()
     .replace(/^\[|\]$/g, '')
     .replace(/\.$/, '');
-  if (normalized === 'localhost') return true;
-  if (normalized === '::1' || normalized === '0:0:0:0:0:0:0:1') return true;
-  if (STRICT_IPV4.test(normalized)) return normalized === '127.0.0.1' || normalized.startsWith('127.');
-  return false;
+  return normalized === 'localhost' || isLoopbackLiteral({ address: normalized });
 }
 
 /**
@@ -26,7 +27,5 @@ export function isLoopbackPeerAddress({ address }: { readonly address: unknown }
   const normalized = address.trim().toLowerCase().replace(/^\[|\]$/g, '');
   if (!normalized) return false;
   if (normalized.startsWith('::ffff:')) return isLoopbackPeerAddress({ address: normalized.slice('::ffff:'.length) });
-  if (normalized === '::1' || normalized === '0:0:0:0:0:0:0:1') return true;
-  if (STRICT_IPV4.test(normalized)) return normalized === '127.0.0.1' || normalized.startsWith('127.');
-  return false;
+  return isLoopbackLiteral({ address: normalized });
 }

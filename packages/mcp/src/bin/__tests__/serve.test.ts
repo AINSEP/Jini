@@ -276,9 +276,7 @@ describe('serve() — wiring, with a fully-injected fake createMcpToolServer', (
     const resolved = await seenOptions!.resolveBaseUrl();
     expect(resolved).toBe('http://resolved.example');
     expect(resolveDaemonUrl).toHaveBeenCalledWith({}, {
-      flagUrl: null,
       env: { [RUN_ID_ENV_VAR]: 'run-1', [DAEMON_URL_ENV_VAR]: 'http://from-env.example' },
-      envVarName: DAEMON_URL_ENV_VAR,
       warn: expect.any(Function),
     });
   });

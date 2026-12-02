@@ -19,7 +19,7 @@ type RowMenuWindow = Pick<Window, 'innerHeight' | 'innerWidth' | 'addEventListen
 type RowMenuDocument = Pick<Document, 'addEventListener' | 'removeEventListener'>;
 
 /** What `useRowMenu` hands `RowMenu` — and the shape an injected `useRowMenu` fake must return. */
-export interface RowMenuState {
+interface RowMenuState {
   readonly open: boolean;
   readonly position: Position | null;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
@@ -69,8 +69,7 @@ function openMenuPosition({ trigger, menu, window }: {
  * not a child, so it does not track the anchor's position on its own the way an in-flow popup would.
  *
  * Click-outside and Escape close. Escape is document-scoped so it also works after focus
- * moves away from the popup. Scoped to the open window only, same lifecycle discipline as
- * `ConfirmButton`'s armed-only document listeners — a closed, idle `RowMenu` costs nothing beyond
+ * moves away from the popup. Listeners exist only while open — a closed, idle `RowMenu` costs nothing beyond
  * its trigger button even with many mounted per table.
  *
  * @complexity O(1) per call and per scroll/resize/mousedown event.

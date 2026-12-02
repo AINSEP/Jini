@@ -53,9 +53,9 @@ These are also the operations re-exported internally by `src/api.ts`; that file 
 | `invalidPendingAuthorizationState` | `({}) => OAuthError`; constructs, does not throw. |
 | `parseResourceMetadataUrl` | `({wwwAuthenticate: string}) => string \| null`. |
 | `parseWwwAuthenticateScopes` | `({wwwAuthenticate: string}) => readonly string[]`. |
-| `fetchAuthorizationServerMetadata` | `({fetchFn, guard, issuer}, {timeoutMs?, metadataPolicy?, allowOriginFallback?} = {}) => Promise<DiscoveredAuthorizationServer>`. |
+| `fetchAuthorizationServerMetadata` | `({fetchFn, guard, issuer}, {timeoutMs?, metadataPolicy?} = {}) => Promise<DiscoveredAuthorizationServer>`. |
 | `discoverProtectedResourceMetadata` | `({fetchFn, guard, resourceUrl}, {wwwAuthenticate?, timeoutMs?} = {}) => Promise<DiscoveredProtectedResource \| null>`. |
-| `discoverAuthorizationServer` | `({fetchFn, guard, resourceUrl}, {wwwAuthenticate?, timeoutMs?, metadataPolicy?, allowOriginFallback?} = {}) => Promise<{server: DiscoveredAuthorizationServer, resourceScopes: readonly string[]}>`. |
+| `discoverAuthorizationServer` | `({fetchFn, guard, resourceUrl}, {wwwAuthenticate?, timeoutMs?, metadataPolicy?} = {}) => Promise<{server: DiscoveredAuthorizationServer, resourceScopes: readonly string[]}>`. |
 | `registerOAuthClientDynamically` | `({fetchFn, guard, options, registrationEndpoint, scopes}, {grantTypes?, responseTypes?, tokenEndpointAuthMethod?, authMethodsSupported?, initialAccessToken?, timeoutMs?, messages?} = {}) => Promise<RegisteredOAuthClient>`. |
 | `createOAuthClientRegistrar` | `({fetchFn, guard, options, cache, clock}) => OAuthClientRegistrar`. Methods `getOrRegister({issuer, registrationEndpoint, scopes}, registrationOptions = {}) => Promise<RegisteredOAuthClient>` and `invalidate(sameRequired, sameOptions = {}) => Promise<void>`. Options are the dynamic-registration options above. |
 | `createFileClientRegistrationCache` | `({filePath: string, fileIO}) => ClientRegistrationCache`. |
@@ -92,7 +92,7 @@ These stores are independent process-local instances; no durable or encrypted st
 
 ## `/discovery-policy`
 
-`createIssuerBoundDiscoveryPolicy({}) => OAuthDiscoveryPolicy`. The port has `assertMetadata({issuer: string, document: Readonly<Record<string, unknown>>}) => void`. Authorization-server discovery enables this policy by default; pass an alternate policy in `metadataPolicy` or explicitly select `metadataPolicy: "none"` to disable issuer binding.
+`createIssuerBoundDiscoveryPolicy({}) => OAuthDiscoveryPolicy`. The port has `assertMetadata({issuer: string, document: Readonly<Record<string, unknown>>}) => void`. Authorization-server discovery enables this policy by default; pass an alternate policy in `metadataPolicy`.
 
 ```ts
 import { fetchAuthorizationServerMetadata } from '@jini-ai/oauth';
@@ -149,7 +149,7 @@ The consumer supplies the named provider, client, policy, owner identity and cal
 
 `generateOAuthState({ randomBytesFn }, { stateBytes = 32 } = {}): string` uses supplied entropy; this state helper does not validate the requested byte count. `buildOAuthAuthorizationUrl({ authorizationEndpoint, clientId, redirectUri, state, codeChallenge }, { scope?: string, resource?: string } = {}): string` builds fixed-issuer S256 authorization parameters. `exchangeOAuthAuthorizationCode({ fetchFn, guard, clock, tokenEndpoint, client, redirectUri, code, codeVerifier }, { resource?, timeoutMs? } = {}): Promise<OAuthTokenSet>` uses the main guarded bounded parser. No provider-primitives entry, raw wire-token response type or standalone pending-cache factory remains.
 
-Root `defaultOAuthMessages`/`OAuthMessages` supply replaceable prose for browser and dynamic-registration flows through optional messages. `clientDisplayName`/`softwareId`/redirectUris remain required wire identity; productName is removed. Authorization-server metadata defaults to issuer binding and path candidates only; `allowOriginFallback: true` permits origin-wide discovery explicitly. Clock samples are epoch milliseconds; ISO token lifetimes are formatted through core.
+Root `defaultOAuthMessages`/`OAuthMessages` supply replaceable prose for browser and dynamic-registration flows through optional messages. `clientDisplayName`/`softwareId`/redirectUris remain required wire identity; productName is removed. Authorization-server metadata defaults to issuer binding and path candidates only; origin-wide fallback for path-scoped issuers is retired. Clock samples are epoch milliseconds; ISO token lifetimes are formatted through core.
 
 ## Supplementary public contracts
 

@@ -6,7 +6,7 @@ import { authorizeChangeSet, changeSetIdParam, type ChangeSetRoutePrincipal } fr
 
 /** The deps this route reads. The two DTO functions are the host's change-set response serializers
  *  (the header one is shared with the host's agent tool, so both stay host-side and are injected). */
-export interface ChangeSetGetRouteDeps {
+interface ChangeSetGetRouteDeps {
   workspaceId: string;
   changeSets: Pick<ChangeSetRepoPort, "findById">;
   toChangeSetHeader: (required: { changeSet: ChangeSetRecord }) => object;

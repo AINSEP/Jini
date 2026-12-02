@@ -9,7 +9,7 @@
  * ```
  *
  * That one line is the whole wire-up for composer drag-and-drop and the file picker — `ChatPane`
- * gates both on `uploadAttachments` being present (see `ChatPane.tsx`'s `resolveDropTargetProps`).
+ * gates both on `uploadAttachments` being present (see `ChatPaneComposerArea`'s upload-port gate).
  *
  * **Why the client enforces quotas at all**, when the daemon enforces them anyway: a user who drags
  * in a 400 MB video should be told immediately, not after the browser has finished streaming it to
@@ -28,7 +28,7 @@
  * daemon then claims, draining the request stream before the upload route can read a byte. A fixed
  * octet-stream type is immune to every body parser.
  */
-import { describeUploadOverLimit } from "@jini-ai/core/text";
+import { describeUploadOverLimit, formatByteLimit } from "@jini-ai/core/text";
 import type { ChatAttachment } from '@jini-ai/chat';
 import type { ChatPaneAttachmentUploadOptions, ChatPaneProps } from './types.js';
 
@@ -68,12 +68,6 @@ const DEFAULTS = {
 
 const BATCH_USAGE_TTL_MS = 60 * 60 * 1_000;
 const MAX_TRACKED_BATCHES = 100;
-
-/** Renders a byte cap the way a person reads it, so the message a user sees says "20 MB". */
-function formatByteLimit(bytes: number): string {
-  const megabytes = bytes / (1024 * 1024);
-  return Number.isInteger(megabytes) ? `${megabytes} MB` : `${bytes} bytes`;
-}
 
 interface BatchUsage {
   count: number;
@@ -134,7 +128,7 @@ function assertWithinQuota({ files, current, incomingBytes, quota }: {
     throw new Error(`You can attach at most ${quota.maxAttachmentCount} files to one message.`);
   }
   if (current.bytes + incomingBytes > quota.maxBatchBytes) {
-    throw new Error(`Attachments for one message must total ${formatByteLimit(quota.maxBatchBytes)} or less.`);
+    throw new Error(`Attachments for one message must total ${formatByteLimit({ bytes: quota.maxBatchBytes })} or less.`);
   }
 }
 
@@ -299,14 +293,7 @@ export function createDaemonAttachmentUploader({ baseUrl, fetch }: { baseUrl: st
       timeoutMs,
     );
     const uploaded: Array<ChatAttachment | undefined> = Array.from({ length: files.length }, () => undefined);
-    const settled = (): ChatAttachment[] =>
-      uploaded.filter((attachment): attachment is ChatAttachment => attachment !== undefined);
-
-    // The failure is captured rather than rethrown from inside the `try`, so that the timer/listener
-    // teardown in `finally` has exactly two reachable paths (the turn succeeded, or it did not)
-    // instead of a third that a rethrowing `catch` would create and nothing could ever exercise.
-    let failure: unknown;
-    let succeeded = false;
+    let failure: { error: unknown } | undefined;
     try {
       const firstError = await uploadInOrder({
         files,
@@ -316,18 +303,18 @@ export function createDaemonAttachmentUploader({ baseUrl, fetch }: { baseUrl: st
         uploadOne: (file) => uploadOneAttachment({ file, batchId, signal: controller.signal, send, endpoint }),
       });
       throwIfUploadFailed({ firstError, signal: controller.signal });
-      succeeded = true;
     } catch (error) {
-      failure = error;
+      failure = { error };
     } finally {
       globalThis.clearTimeout(timeout);
       unlinkParentAbort();
     }
-    if (succeeded) return settled();
+    const attachments = uploaded.filter((attachment): attachment is ChatAttachment => attachment !== undefined);
+    if (failure === undefined) return attachments;
     // Roll the reservation back only after the daemon-side files are gone, so a retry of this turn
     // starts from a clean slate on both sides.
-    await deletePartialAttachments({ batchId, attachments: settled(), send, endpoint });
+    await deletePartialAttachments({ batchId, attachments, send, endpoint });
     batchUsage.set(batchId, current);
-    throw failure;
+    throw failure.error;
   };
 }

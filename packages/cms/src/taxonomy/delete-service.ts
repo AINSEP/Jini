@@ -1,5 +1,4 @@
 import type { MutationActor, TransactionalRepoPort } from "@jini-ai/core/contracts/events";
-import { checkedMutationActor } from "../core/mutation-actor.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 // Type-only — `list.ts` imports `Taxonomy`/`Term` back from this file, so a value-level import
 // here would be circular. `DeleteTaxonomyRequired.deps.terms` needs `TermListPort.listByTaxonomy`
@@ -8,6 +7,7 @@ import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { TermListPort } from "./list.js";
 
 import type { WriteServiceDeps } from "./write-contracts.js";
+import { recordTaxonomyRemoval } from "./taxonomy-trash-follow-ups.js";
 import { TaxonomyRecordNotFoundError, TermRecordNotFoundError, authorizeTaxonomyManage } from "./write-validation.js";
 
 /**
@@ -37,8 +37,7 @@ export interface AssignmentCountEntryTermRepoPort {
   /** Count of `entry_terms` rows currently pointing at `termId` — the guard `deleteTerm` (and, by
    * summing across a taxonomy's member terms, `deleteTaxonomy`) uses to refuse destroying an
    * assignment live content still depends on. Deliberately the opposite direction from
-   * `onContentDeleted` above: that subscriber cleans up `entry_terms` when CONTENT goes away
-   * (content is the thing being removed, so orphaned assignment rows are safe to sweep silently);
+   * removing a content item: orphaned assignment rows no longer describe live content;
    * here the TAXONOMY/TERM is what would be removed while the content stays live, so a silent
    * sweep would delete a real, still-visible link out from under an unrelated content item —
    * refusing the delete instead is the correct direction. */
@@ -126,10 +125,7 @@ export async function deleteTerm(
   _optional: Record<string, never> = {}
 ): Promise<{ deletedTermId: string }> {
   const { deps, principalId, termId } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   return deps.transaction({
     fn: async () => {
@@ -151,25 +147,11 @@ export async function deleteTerm(
 
       await deps.terms.delete({ id: termId });
 
-      const now = kernelNowIso({ clock: deps.clock });
-      await deps.revisions.insert({
-        taxonomyId: current.taxonomyId,
-        op: "delete",
+      await recordTaxonomyRemoval({
+        deps, actorId: principalId, actor, at: kernelNowIso({ clock: deps.clock }),
+        removal: { name: "taxonomy.term_deleted", termId, taxonomyId: current.taxonomyId },
         previousState: { termId, name: current.name ?? null },
-        actorId: principalId,
-        recordedAt: now,
-      });
-      await deps.stampWatermark({});
-      await deps.outbox.enqueue({
-        event: {
-          name: "taxonomy.term_deleted",
-          termId,
-          taxonomyId: current.taxonomyId,
-          actorId: principalId,
-          ...(actor ? { actor } : {}),
-          occurredAt: now,
-        }
-      });
+      }, { stampWatermark: (input) => deps.stampWatermark(input) });
 
       return { deletedTermId: termId };
     }
@@ -215,10 +197,7 @@ export async function deleteTaxonomy(
   _optional: Record<string, never> = {}
 ): Promise<{ deletedTaxonomyId: string; deletedTermIds: string[] }> {
   const { deps, principalId, taxonomyId } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   return deps.transaction({
     fn: async () => {
@@ -245,24 +224,11 @@ export async function deleteTaxonomy(
 
       const now = kernelNowIso({ clock: deps.clock });
       const deletedTermIds = memberTerms.map((term) => term.id);
-      await deps.revisions.insert({
-        taxonomyId,
-        op: "delete",
+      await recordTaxonomyRemoval({
+        deps, actorId: principalId, actor, at: now,
+        removal: { name: "taxonomy.deleted", taxonomyId, deletedTermIds },
         previousState: { deletedTermIds },
-        actorId: principalId,
-        recordedAt: now,
-      });
-      await deps.stampWatermark({});
-      await deps.outbox.enqueue({
-        event: {
-          name: "taxonomy.deleted",
-          taxonomyId,
-          deletedTermIds,
-          actorId: principalId,
-          ...(actor ? { actor } : {}),
-          occurredAt: now,
-        }
-      });
+      }, { stampWatermark: (input) => deps.stampWatermark(input) });
 
       return { deletedTaxonomyId: taxonomyId, deletedTermIds };
     }

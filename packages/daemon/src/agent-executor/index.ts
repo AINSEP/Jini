@@ -50,7 +50,7 @@
  * `agy` reads on its own startup, so two concurrent runs race on it.
  *
  * Both are now met through **declarative `RuntimeAgentDef` fields this driver
- * reads generically** — `needsAgentLogFile`, `stdoutPolicy`, `runtimeLock` —
+ * reads generically** — `needsAgentLogFile`, `stdoutPolicy` —
  * not a `def.id === 'antigravity'` branch. That mirrors how all 14 of the
  * def's other optional behavior flags (`promptViaFile`, `authProbe`,
  * `capturesSessionIdFromStream`, …) already work, and it is a deliberate
@@ -80,9 +80,8 @@
  * port with no default of its own in this module (`undefined` stays
  * byte-identical to pre-gap-4 behavior — every `'failed'` outcome
  * resumable:false). OD's ~20-vendor-CLI text-matching failure classifier was
- * deliberately never ported (see `run/core/failure-taxonomy.ts`'s own doc and
- * `archived provenance ledger`). The real zero-config classifier lives in `@jini-ai/daemon`'s
- * `run/core/retry.ts` (`resumableFromProcessExit`/`classifyProcessExitFailure`)
+ * deliberately never ported (see the `archived provenance ledger`). The real zero-config classifier lives in `@jini-ai/daemon`'s
+ * `run/core/retry.ts` (`resumableFromProcessExit`)
  * and is wired in by `@jini-ai/server`'s `createLocalNodeDaemon` — see that
  * package's own archived provenance ledger, and `run/core/retry.ts`'s own doc for the
  * classification policy and its 2026-07-22 merge-time reconciliation against
@@ -97,8 +96,6 @@ export {
   type AgentExecutorErrorCode,
   AgentExecutorError,
   type AgentExecutorRunInput,
-  type ArgvPromptVariant,
-  type ArgvPromptVariants,
   type AgentExecutor,
   type UserMessageDelivery,
   type CollectProcessTreePidsPort,

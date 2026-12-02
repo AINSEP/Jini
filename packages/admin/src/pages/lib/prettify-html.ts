@@ -116,22 +116,6 @@ function consumeDoctype({ html, i, length, tokens }: { html: string; i: number; 
   return stop;
 }
 
-/** Tag metadata derived from one matched `<tag ...>` string — split out of {@link consumeTag} so its
- *  own ternary chain scores independently. `tagName` is {@link TAG_PATTERN}'s own capture group: the
- *  pattern only matches when a name is present, so (unlike the earlier re-match of `raw` with an
- *  `?.[1] ?? ""` fallback) there is no "no name" case to handle. */
-function parseTagMeta({ raw, tagName }: { raw: string; tagName: string }, _options = {}): {
-  name: string;
-  tagKind: "open" | "close" | "self-close";
-} {
-  const isClose = raw.startsWith("</");
-  const isSelfClose = !isClose && raw.endsWith("/>");
-  const name = tagName.toLowerCase();
-  const openKind: "open" | "self-close" = isSelfClose ? "self-close" : "open";
-  const tagKind: "open" | "close" | "self-close" = isClose ? "close" : openKind;
-  return { name, tagKind };
-}
-
 /** Consumes a {@link RAW_TEXT_ELEMENTS} element's entire opaque body as a second token, immediately
  *  after its opening tag — split out of {@link consumeTag}, called only when that tag just opened one,
  *  so its content is never re-tokenized as markup (see the file header). */
@@ -155,8 +139,9 @@ function consumeTag({ html, i, length, tokens }: { html: string; i: number; leng
   if (!match) return null;
 
   const raw = match[0];
-  // TAG_PATTERN's group 1 is not optional, so a match always carries the tag name.
-  const { name, tagKind } = parseTagMeta({ raw, tagName: match[1]! });
+  // Group 1 always names the tag; closing syntax takes precedence over a trailing slash.
+  const name = match[1]!.toLowerCase();
+  const tagKind = raw.startsWith("</") ? "close" : raw.endsWith("/>") ? "self-close" : "open";
   tokens.push({ kind: "tag", text: raw, tagKind, name });
   const next = i + raw.length;
 
@@ -207,36 +192,9 @@ function tokenizeHtml({ html }: { html: string }, _options = {}): Token[] {
   return tokens;
 }
 
-/** Whether `token` is a CLOSING tag for a block element — {@link prettifyHtml}'s own stack-pop
- *  trigger, split out (with {@link isOpeningBlockTag} and {@link isZeroGapBlockBoundary} below) so
- *  their `&&` chains score against these small top-level predicates instead of `prettifyHtml` itself.
- *  A type predicate (not a plain `boolean`) so callers that check this before reading `token.name`
- *  (there's no `name` on the `"other"` branch of {@link Token}) keep that narrowing. */
-function isClosingBlockTag(token: Token): token is Extract<Token, { kind: "tag" }> {
-  return token.kind === "tag" && token.tagKind === "close" && BLOCK_ELEMENTS.has(token.name);
-}
-
-/** Whether `token` is an OPENING tag for a block element that isn't void — {@link prettifyHtml}'s own
- *  stack-push trigger (a void element has no children to indent, so it never opens a new depth). */
-function isOpeningBlockTag(token: Token): token is Extract<Token, { kind: "tag" }> {
-  return (
-    token.kind === "tag" &&
-    token.tagKind === "open" &&
-    BLOCK_ELEMENTS.has(token.name) &&
-    !VOID_ELEMENTS.has(token.name)
-  );
-}
-
-/** The one place {@link prettifyHtml} inserts whitespace: two block-element tags with zero characters
- *  between them in the source — see the file header for why this specific boundary is safe to fill.
- *  `prev === undefined` (the very first token) replaces the original `idx > 0` guard: `tokens[-1]` is
- *  already `undefined` in JS, so the caller can pass `tokens[idx - 1]` directly without computing `idx > 0`. */
-function isBlockTag(token: Token): boolean {
-  return token.kind === "tag" && BLOCK_ELEMENTS.has(token.name);
-}
-
-function isZeroGapBlockBoundary({ prev, token }: { prev: Token | undefined; token: Token }, _options = {}): boolean {
-  return prev !== undefined && isBlockTag(prev) && isBlockTag(token);
+/** Block membership narrows tag tokens for both indentation and zero-gap boundaries. */
+function isBlockTag(token: Token | undefined): token is Extract<Token, { kind: "tag" }> {
+  return token?.kind === "tag" && BLOCK_ELEMENTS.has(token.name);
 }
 
 /**
@@ -257,27 +215,25 @@ export function prettifyHtml({ html }: { html: string }, _options = {}): string 
 
   const tokens = tokenizeHtml({ html });
   const stack: string[] = [];
-  let depth = 0;
   let out = "";
 
   for (const [idx, token] of tokens.entries()) {
+    if (!isBlockTag(token)) { out += token.text; continue; }
 
     // Mirrors `prettifyCss`'s `}` handling: a closing tag renders at its PARENT's depth, so the
     // stack pops (and depth drops) before this token's own indent is computed below.
-    if (isClosingBlockTag(token) && stack[stack.length - 1] === token.name) {
+    if (token.tagKind === "close" && stack[stack.length - 1] === token.name) {
       stack.pop();
-      depth = Math.max(0, depth - 1);
     }
 
-    if (isZeroGapBlockBoundary({ prev: tokens[idx - 1], token })) {
-      out += "\n" + INDENT.repeat(depth);
+    if (isBlockTag(tokens[idx - 1])) {
+      out += "\n" + INDENT.repeat(stack.length);
     }
 
     out += token.text;
 
-    if (isOpeningBlockTag(token)) {
+    if (token.tagKind === "open" && !VOID_ELEMENTS.has(token.name)) {
       stack.push(token.name);
-      depth++;
     }
   }
 

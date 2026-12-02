@@ -1,3 +1,4 @@
+import { REMOTE_TOOL_NAME_PATTERN } from "../remote-tool-name.js";
 /** Shared external-MCP access vocabulary and pure row projections. Persistence remains in the
  * external-MCP service and is supplied to plugin consumers through their MCP port. */
 import { createHash } from "node:crypto";
@@ -21,10 +22,6 @@ interface ExternalMcpAdmissionSource {
 type ExternalMcpAccessRecord = ExternalMcpAdmissionSource & Omit<ExternalMcpAccessSnapshot, "admissionRevision">;
 
 const MAX_ALLOWED_TOOLS = 64;
-/** Matches `trust.ts`'s own `REMOTE_TOOL_NAME_PATTERN`. Restated rather than imported because that
- *  constant is private to the trust tier; the host's store conformance tests asserts the two
- *  agree by round-tripping a name through `admitRemoteTools`. */
-const REMOTE_TOOL_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 /** Decode stored list columns; strict grant readers refuse malformed state. O(n) JSON bytes. */
 /** @agent-note Pure decode of a saved JSON list column. Strict mode throws `ToolInputError` (model-facing, neutral wording); non-strict fails closed to `[]`. */
 export function parseExternalMcpJsonArray({ raw }: { raw: string | null }, { strict = false }: { strict?: boolean | undefined } = {}): string[] {
@@ -198,15 +195,22 @@ export function parseWriteAllowedToolNames({ raw }: { raw: string }, _optional: 
  * @complexity O(n) in the number of write-authorized names.
  */
 export function assertWriteAllowlistSubset(writeAllowedToolNames: readonly string[], allowedToolNames: readonly string[]): void {
-  const allowed = new Set(allowedToolNames);
-  for (const name of writeAllowedToolNames) {
-    if (!allowed.has(name)) {
-      throw new ExternalMcpValidationError(
-        `'${name}' is authorized to write but is not in the allowlist — a tool must be allowlisted before it can be write-authorized`,
-        "writeAllowedToolNames",
-      );
-    }
+  const invalid = firstUnlistedWriteIndex({ writeAllowedToolNames, allowedToolNames });
+  if (invalid !== -1) {
+    throw new ExternalMcpValidationError(
+      `'${writeAllowedToolNames[invalid]}' is authorized to write but is not in the allowlist — a tool must be allowlisted before it can be write-authorized`,
+      "writeAllowedToolNames",
+    );
   }
+}
+
+/** The first write grant missing from the tool allowlist, or -1. */
+export function firstUnlistedWriteIndex(
+  { writeAllowedToolNames, allowedToolNames }: { writeAllowedToolNames: readonly string[]; allowedToolNames: readonly string[] },
+  _optional = {},
+): number {
+  const allowed = new Set(allowedToolNames);
+  return writeAllowedToolNames.findIndex(name => !allowed.has(name));
 }
 
 /** Whether two tool-name lists name the same SET of tools, ignoring order — the write list is a set

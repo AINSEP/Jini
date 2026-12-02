@@ -6,7 +6,7 @@ import { ToolInputError } from "@jini-ai/core";
 import { writeDuringOthersRollback } from "../../core/__tests__/support/concurrent-rollback.js";
 
 import { InMemoryCommentRepo } from "../repo.memory.js";
-import { commentRepoFor } from "../sql/index.js";
+import { commentRepoFor } from "../sql/repo.js";
 import { eachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
 import type { CommentRepoPort } from "../ports.js";
@@ -201,6 +201,7 @@ function runSuite(label: string, makeRepo: () => CommentRepoPort | Promise<Comme
 
     assert.equal(await repo.countByStatus({ workspaceId: WORKSPACE_ID, status: "pending" }), 2);
     assert.equal(await repo.countByStatus({ workspaceId: WORKSPACE_ID, status: "pending", entryId: "entry-1" }), 1);
+    assert.equal(await repo.countByStatus({ workspaceId: WORKSPACE_ID, status: "approved" }), 1);
     assert.equal(await repo.countByStatus({ workspaceId: "workspace-2", status: "pending" }), 2);
   });
 

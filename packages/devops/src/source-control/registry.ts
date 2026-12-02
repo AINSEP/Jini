@@ -1,12 +1,9 @@
-import type { SourceControlProviderOperations, DescriptorExtensionReader, LoadedSourceControlProvider, ProviderCatalogPort, SourceControlProvider, SourceControlProviderDescriptor, SourceControlProviderKit, SourceControlProviderModule, SourceControlProviderRegistry } from './contracts.js';
+import type { SourceControlProviderOperations, SourceControlProviderRegistry, LoadedSourceControlProvider, ProviderCatalogPort, SourceControlProviderModule, DescriptorExtensionReader, SourceControlProviderDescriptor, SourceControlProviderKit } from './contracts.js';
+import { isNonArrayRecord, parseSchemaV1Document } from '@jini-ai/core/records';
+import { descriptorLabel } from '../core/descriptor-fields.js';
 import { repositoryPathContained } from './repository-path.js';
 
 type ParseResult = { ok: true; descriptors: SourceControlProviderDescriptor[] } | { ok: false; reason: string };
-function object(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === 'object' && !Array.isArray(value); }
-/** Shared relative-path rule: no backslash, colon or control character; no empty, `.` or `..` segment. */
-function safeRelativePath(value: string): boolean {
-  return repositoryPathContained({ path: value });
-}
 /** True for `https://host[:port]` exactly — what `new URL(x).origin` gives back. @complexity O(1). */
 function httpsOrigin(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -19,7 +16,7 @@ export interface DescriptorPathPolicy {
 }
 function folderPathAllowed(entry: unknown, policy: DescriptorPathPolicy): boolean {
   if (typeof entry !== 'string' || entry.length > 200) return false;
-  return policy.folderPath ? policy.folderPath({ path: entry }) : safeRelativePath(entry);
+  return policy.folderPath ? policy.folderPath({ path: entry }) : repositoryPathContained({ path: entry });
 }
 function pathList(value: unknown, policy: DescriptorPathPolicy = {}): value is string[] {
   return Array.isArray(value) && value.length <= 20 && value.every(entry => folderPathAllowed(entry, policy));
@@ -27,22 +24,19 @@ function pathList(value: unknown, policy: DescriptorPathPolicy = {}): value is s
 function providerId(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 64 && !/\s/.test(value) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }
-function providerLabel(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= 100;
-}
 function optionalPositiveInteger(value: unknown): boolean {
   return value === undefined || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0);
 }
 function moduleAllowed(value: unknown, policy: DescriptorPathPolicy): boolean {
   // The `.mjs` rule holds even when a trusted policy replaces the relative-path rule.
   if (typeof value !== 'string' || !value.endsWith('.mjs')) return false;
-  return policy.modulePath ? policy.modulePath({ path: value }) : safeRelativePath(value);
+  return policy.modulePath ? policy.modulePath({ path: value }) : repositoryPathContained({ path: value });
 }
 /** Field checks in declaration order; each runs only after every earlier one passed. */
 function descriptorFieldError(entry: Record<string, unknown>, at: string, policy: DescriptorPathPolicy): string | undefined {
   const checks: ReadonlyArray<readonly [() => boolean, string]> = [
     [() => providerId(entry.id), `${at}.id must be a lowercase hyphenated id`],
-    [() => providerLabel(entry.label), `${at}.label must be a non-empty string`],
+    [() => descriptorLabel({ value: entry.label }) !== undefined, `${at}.label must be a non-empty string`],
     [() => httpsOrigin(entry.apiOrigin), `${at}.apiOrigin must be an https origin with no path`],
     [() => optionalPositiveInteger(entry.maxFileBytes), `${at}.maxFileBytes must be a positive integer`],
     [() => entry.reservedPaths === undefined || pathList(entry.reservedPaths, policy), `${at}.reservedPaths must be a list of at most 20 relative folder paths`],
@@ -51,24 +45,26 @@ function descriptorFieldError(entry: Record<string, unknown>, at: string, policy
   ];
   return checks.find(([passes]) => !passes())?.[1];
 }
-function parseDescriptor(entry: unknown, at: string, readExtensions: DescriptorExtensionReader, policy: DescriptorPathPolicy): SourceControlProviderDescriptor | string {
-  if (!object(entry)) return `${at} must be an object`;
-  const fieldError = descriptorFieldError(entry, at, policy);
+function parseDescriptor({ entry, at, readExtensions, policy }: { entry: unknown; at: string; readExtensions: DescriptorExtensionReader; policy: DescriptorPathPolicy }): SourceControlProviderDescriptor | string {
+  const holder = { value: entry };
+  if (!isNonArrayRecord(holder)) return `${at} must be an object`;
+  const value = holder.value;
+  const fieldError = descriptorFieldError(value, at, policy);
   if (fieldError !== undefined) return fieldError;
-  const extras = readExtensions({ entry, at });
+  const extras = readExtensions({ entry: value, at });
   if (!extras.ok) return extras.reason;
-  const { id, label, apiOrigin, maxFileBytes, reservedPaths, workflowPaths, module } = entry as Record<string, unknown> & { id: string; label: string; apiOrigin: string; module: string };
+  const { id, label, apiOrigin, maxFileBytes, reservedPaths, workflowPaths, module } = value as Record<string, unknown> & { id: string; label: string; apiOrigin: string; module: string };
   return { ...extras.extensions, id, label, apiOrigin, module, ...(typeof maxFileBytes === 'number' ? { maxFileBytes } : {}), ...(pathList(reservedPaths, policy) ? { reservedPaths } : {}), ...(pathList(workflowPaths, policy) ? { workflowPaths } : {}) };
 }
 /** Parse generic host facts; the caller validates credential/i18n extensions. Unknown keys are ignored. */
 export function parseSourceControlProvidersFile(required: { raw: string; readExtensions: DescriptorExtensionReader }, optional: DescriptorPathPolicy = {}): ParseResult {
-  let value: unknown;
-  try { value = JSON.parse(required.raw); } catch { return { ok: false, reason: 'not valid JSON' }; }
-  if (!object(value) || value.schemaVersion !== 1) return { ok: false, reason: 'schemaVersion must be 1' };
+  const parsed = parseSchemaV1Document({ raw: required.raw });
+  if (!parsed.ok) return parsed;
+  const value = parsed.document;
   if (!Array.isArray(value.providers)) return { ok: false, reason: 'providers must be an array' };
   const descriptors: SourceControlProviderDescriptor[] = [];
   for (const [index, entry] of value.providers.entries()) {
-    const descriptor = parseDescriptor(entry, `providers[${index}]`, required.readExtensions, optional);
+    const descriptor = parseDescriptor({ entry, at: `providers[${index}]`, readExtensions: required.readExtensions, policy: optional });
     if (typeof descriptor === 'string') return { ok: false, reason: descriptor };
     if (descriptors.some(prior => prior.id === descriptor.id)) return { ok: false, reason: `providers[${index}].id '${descriptor.id}' is declared twice` };
     descriptors.push(descriptor);
@@ -76,9 +72,10 @@ export function parseSourceControlProvidersFile(required: { raw: string; readExt
   return { ok: true, descriptors };
 }
 export function sourceControlProviderModuleError({ value }: { value: unknown }, _optional = {}): string | null {
-  if (!object(value) || typeof value.create !== 'function') return 'its module has no create() function';
-  if (value.validateTarget !== undefined && typeof value.validateTarget !== 'function') return "its module's validateTarget is not a function";
-  if (value.supportsFolder !== undefined && typeof value.supportsFolder !== 'boolean') return "its module's supportsFolder is not a boolean";
+  const holder = { value };
+  if (!isNonArrayRecord(holder) || typeof holder.value.create !== 'function') return 'its module has no create() function';
+  if (holder.value.validateTarget !== undefined && typeof holder.value.validateTarget !== 'function') return "its module's validateTarget is not a function";
+  if (holder.value.supportsFolder !== undefined && typeof holder.value.supportsFolder !== 'boolean') return "its module's supportsFolder is not a boolean";
   return null;
 }
 type CatalogItem = Awaited<ReturnType<ProviderCatalogPort['list']>>[number];
@@ -151,23 +148,12 @@ export interface SharedBuildProviderArgs<Kit = SourceControlProviderKit, Operati
   noProviderMessage(required: { registry: Registry; providerId?: string }): string;
 }
 
-export type BuildSourceControlProviderResult = { ok: true; provider: SourceControlProvider } | { ok: false; message: string; refusals: readonly string[] };
-export interface BuildProviderArgs {
-  workspaceId: string; providerId: string; kit: SourceControlProviderKit;
-  load(required: { workspaceId: string }): Promise<SourceControlProviderRegistry>;
-  noProviderMessage(required: { registry: SourceControlProviderRegistry; providerId: string }): string;
-}
 /** Operator navigation/copy is supplied by the host, with no descriptor or product defaults. */
 export async function buildSourceControlProvider<Kit = SourceControlProviderKit, Operations = SourceControlProviderOperations, Registry extends SharedProviderRegistry<Kit, Operations> = SharedProviderRegistry<Kit, Operations>>(required: Omit<SharedBuildProviderArgs<Kit, Operations, Registry>, "noProviderMessage"> & { providerId: string; noProviderMessage(required: { registry: Registry; providerId: string }): string }, _optional = {}) {
   const registry = await required.load({ workspaceId: required.workspaceId });
   const loaded = registry.get({ providerId: required.providerId });
   if (!loaded) return { ok: false as const, message: required.noProviderMessage({ registry, providerId: required.providerId }), refusals: registry.refusals };
   return { ok: true as const, provider: buildLoadedSourceControlProvider<Kit, Operations>({ loaded, kit: required.kit }) };
-}
-export interface BuildProvidersArgs {
-  workspaceId: string; kit: SourceControlProviderKit;
-  load(required: { workspaceId: string }): Promise<SourceControlProviderRegistry>;
-  noProviderMessage(required: { registry: SourceControlProviderRegistry }): string;
 }
 /** Build every enabled provider over the same guarded kit, in catalog order. */
 export async function buildSourceControlProviders<Kit = SourceControlProviderKit, Operations = SourceControlProviderOperations, Registry extends SharedProviderRegistry<Kit, Operations> = SharedProviderRegistry<Kit, Operations>>(required: SharedBuildProviderArgs<Kit, Operations, Registry>, _optional = {}) {

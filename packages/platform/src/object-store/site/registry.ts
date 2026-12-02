@@ -4,7 +4,7 @@ import path from "node:path";
 import { createObjectStoreRegistry, OBJECT_STORE_CONTRACT, objectStoreProviderFault, type ObjectStoreProvider } from "@jini-ai/core/object-store";
 import type { ProviderDefinition, ProviderRegistry } from "@jini-ai/core/provider-registry";
 
-import { parseObjectStoresFile as parseObjectStoreDescriptors, type ObjectStoreDescriptor, type ObjectStoreEnvDeclaration, type ObjectStoresParseResult } from "../descriptors.js";
+import { parseObjectStoresFile as parseObjectStoreDescriptors, type ObjectStoreEnvDeclaration, type ObjectStoresParseResult } from "../descriptors.js";
 import { createLocalFsObjectStoreProvider } from "../local-fs.js";
 
 /**
@@ -41,13 +41,13 @@ export interface LoadedObjectStoreRegistry<Host> {
 }
 
 /** One plugin's loaded provider, as the host's contribution loader returns it. */
-export interface LoadedObjectStoreContribution<Host> { readonly contract: string; readonly pluginId: string; readonly definition: ProviderDefinition<SiteObjectStoreProvider<Host>> }
-export interface LoadedObjectStoreContributions<Host> { readonly items: readonly LoadedObjectStoreContribution<Host>[]; readonly refusals: readonly string[] }
+interface LoadedObjectStoreContribution<Host> { readonly contract: string; readonly pluginId: string; readonly definition: ProviderDefinition<SiteObjectStoreProvider<Host>> }
+interface LoadedObjectStoreContributions<Host> { readonly items: readonly LoadedObjectStoreContribution<Host>[]; readonly refusals: readonly string[] }
 /** A trusted bundled plugin package: whose it is and where its files live. */
-export interface ObjectStoreSourcePlugin { readonly pluginId: string; readonly packageRoot: string }
+interface ObjectStoreSourcePlugin { readonly pluginId: string; readonly packageRoot: string }
 
 /** The spec handed to the injected `defineProviderContribution` (agent-plugins' shared seam). */
-export interface ObjectStoreContributionSpec<Host> {
+interface ObjectStoreContributionSpec<Host> {
   readonly contract: string;
   readonly filename: string;
   readonly parse: (input: { readonly raw: string }) => ObjectStoresParseResult;
@@ -55,19 +55,19 @@ export interface ObjectStoreContributionSpec<Host> {
 }
 
 /** The agent-plugins contribution seam, bound by the host. */
-export interface ObjectStoreContributionPorts<Host, Definition> {
+interface ObjectStoreContributionPorts<Host, Definition> {
   readonly defineProviderContribution: (spec: ObjectStoreContributionSpec<Host>) => Definition;
   readonly contributeProviders: (required: { readonly registry: ProviderRegistry<SiteObjectStoreProvider<Host>>; readonly loaded: LoadedObjectStoreContributions<Host> }) => { readonly refusals: readonly string[] };
 }
 
 /** The host's bundled-source enumerator (trusted, immutable product sources only). */
-export type BundledObjectStoreSources = (required: { readonly sourceRoot: string; readonly filename: string }) => readonly ObjectStoreSourcePlugin[];
+type BundledObjectStoreSources = (required: { readonly sourceRoot: string; readonly filename: string }) => readonly ObjectStoreSourcePlugin[];
 
 /** The shared contribution definition for {@link OBJECT_STORES_FILENAME}. @complexity O(1). */
 function objectStoreContribution<Host, Definition>(required: Pick<ObjectStoreContributionPorts<Host, Definition>, "defineProviderContribution">, _optional: Record<string, never> = {}): Definition {
   return required.defineProviderContribution({
     contract: OBJECT_STORE_CONTRACT, filename: OBJECT_STORES_FILENAME,
-    parse: ({ raw }) => parseObjectStoreDescriptors({ raw }),
+    parse: parseObjectStoreDescriptors,
     validate: ({ exported }) => objectStoreProviderFault({ provider: exported }) ?? exported as SiteObjectStoreProvider<Host>,
   });
 }
@@ -130,7 +130,9 @@ export function readBundledObjectStoreEnvDeclarations(required: { readonly sourc
   for (const plugin of required.bundledContributionSources({ sourceRoot: required.sourceRoot, filename: OBJECT_STORES_FILENAME })) {
     const parsed = parseObjectStoreDescriptors({ raw: readFileSync(path.join(plugin.packageRoot, OBJECT_STORES_FILENAME), "utf8") });
     if (!parsed.ok) throw new Error(`Object store env declarations from '${plugin.pluginId}' were not loaded: ${parsed.reason}`);
-    appendDeclaredEnvironments({ descriptors: parsed.descriptors, entries });
+    for (const descriptor of parsed.descriptors) {
+      if (descriptor.env) entries.push({ ...descriptor.env, providerId: descriptor.id });
+    }
   }
   const selectors = new Set<string>();
   for (const entry of entries) {
@@ -138,10 +140,4 @@ export function readBundledObjectStoreEnvDeclarations(required: { readonly sourc
     selectors.add(entry.selector);
   }
   return entries;
-}
-
-function appendDeclaredEnvironments({ descriptors, entries }: { descriptors: readonly ObjectStoreDescriptor[]; entries: ObjectStoreEnvDeclaration[] }, _options = {}): void {
-  for (const descriptor of descriptors) {
-    if (descriptor.env) entries.push({ ...descriptor.env, providerId: descriptor.id });
-  }
 }

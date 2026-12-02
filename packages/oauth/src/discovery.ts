@@ -7,14 +7,14 @@ import { resourceDiscoveryRequest, processResourceDiscoveryResponse,
     // @ts-expect-error Upstream exports its skip-check sentinel at runtime but omits its public type.
     _nodiscoverycheck,
     customFetch as resourceCustomFetch, allowInsecureRequests as allowInsecureResourceRequests } from 'oauth4webapi';
-import type { OAuthRequiredArgs, OAuthOptionalArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 import { trimCharsEnd } from '@jini-ai/core/primitives';
 import { MAX_OAUTH_RESPONSE_BYTES, readOptionalString, readStringArray } from './bounded-json.js';
 import { createIssuerBoundDiscoveryPolicy, type OAuthDiscoveryPolicy } from './discovery-policy.js';
-import { assertOAuthResponseNotRedirect, assertSafeProviderEndpoint } from './endpoint-safety.js';
+import { assertOAuthResponseNotRedirect } from './endpoint-safety.js';
 import { OAuthError } from './errors.js';
 import { createOAuthCustomFetch } from './guarded-transport.js';
-import type { OAuthUrlGuard } from './ports.js';
+import type { OAuthUrlGuard } from '@jini-ai/core/contracts/oauth';
 
 const DISCOVERY_TIMEOUT_MS = 10000;
 export interface DiscoveredProtectedResource {
@@ -79,17 +79,16 @@ async function fetchMetadataDocument({ deps, candidate, timeoutMs }: {
             operatorAction: 'Check that this server publishes OAuth metadata, or type its endpoints by hand.' });
     }
 }
-function authorizationServerMetadataCandidates(issuer: URL, allowOriginFallback: boolean): readonly URL[] {
+function authorizationServerMetadataCandidates({ issuer }: { issuer: URL }): readonly URL[] {
     const suffix = trimCharsEnd({ text: issuer.pathname, chars: '/' });
-    // Exhaust RFC 8414 and both OIDC path layouts before an explicitly permitted origin fallback.
+    // Keep discovery within the requested issuer path across RFC 8414 and both OIDC layouts.
     const paths = [`/.well-known/oauth-authorization-server${suffix}`, `/.well-known/openid-configuration${suffix}`];
     if (suffix) paths.push(`${suffix}/.well-known/openid-configuration`);
-    if (suffix && allowOriginFallback) paths.push('/.well-known/oauth-authorization-server', '/.well-known/openid-configuration');
     return paths.map(path => new URL(path, issuer));
 }
 function readDiscoveredEndpoint(document: Record<string, unknown>, key: string, guard: OAuthUrlGuard): string | null {
     const endpoint = readOptionalString({ value: document[key] });
-    if (endpoint !== null) assertSafeProviderEndpoint({ raw: endpoint, label: `discovered ${key.replaceAll('_', ' ')}`, guard });
+    if (endpoint !== null) guard.assertSafeUrl({ raw: endpoint, label: `discovered ${key.replaceAll('_', ' ')}` });
     return endpoint;
 }
 function isTerminalDiscoveryFailure(error: unknown): error is OAuthError {
@@ -127,13 +126,12 @@ export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscov
     readonly issuer: string;
 }, optionalArgs: {
     readonly timeoutMs?: number;
-    /** Issuer binding is enabled unless the host explicitly selects "none". */
-    readonly metadataPolicy?: OAuthDiscoveryPolicy | 'none';
-    readonly allowOriginFallback?: boolean;
+    /** Issuer binding is enabled by default; hosts can inject their metadata policy. */
+    readonly metadataPolicy?: OAuthDiscoveryPolicy;
 } = {}): Promise<DiscoveredAuthorizationServer> {
-    const issuer = assertSafeProviderEndpoint({ raw: requiredArgs.issuer, label: 'authorization server issuer', guard: requiredArgs.guard });
-    const policy = optionalArgs.metadataPolicy === 'none' ? null : optionalArgs.metadataPolicy ?? createIssuerBoundDiscoveryPolicy({});
-    for (const candidate of authorizationServerMetadataCandidates(issuer, optionalArgs.allowOriginFallback === true)) {
+    const issuer = requiredArgs.guard.assertSafeUrl({ raw: requiredArgs.issuer, label: 'authorization server issuer' });
+    const policy = optionalArgs.metadataPolicy ?? createIssuerBoundDiscoveryPolicy({});
+    for (const candidate of authorizationServerMetadataCandidates({ issuer })) {
         let document: Record<string, unknown>;
         try {
             document = await fetchMetadataDocument({ deps: requiredArgs, candidate, timeoutMs: optionalArgs.timeoutMs ?? DISCOVERY_TIMEOUT_MS });
@@ -142,7 +140,7 @@ export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscov
             continue;
         }
         // A policy failure is terminal and sees the unmodified document, before facade narrowing.
-        policy?.assertMetadata({ issuer: requiredArgs.issuer, document });
+        policy.assertMetadata({ issuer: requiredArgs.issuer, document });
         const server = projectAuthorizationServerMetadata({ document, requiredArgs });
         if (server !== null) return server;
     }
@@ -151,13 +149,13 @@ export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscov
 export async function discoverProtectedResourceMetadata(requiredArgs: OAuthDiscoveryDeps & {
     readonly resourceUrl: string;
 }, optionalArgs: { readonly wwwAuthenticate?: string; readonly timeoutMs?: number } = {}): Promise<DiscoveredProtectedResource | null> {
-    const resource = assertSafeProviderEndpoint({ raw: requiredArgs.resourceUrl, label: 'protected resource URL', guard: requiredArgs.guard });
+    const resource = requiredArgs.guard.assertSafeUrl({ raw: requiredArgs.resourceUrl, label: 'protected resource URL' });
     const advertised = optionalArgs.wwwAuthenticate === undefined ? null : parseResourceMetadataUrl({ wwwAuthenticate: optionalArgs.wwwAuthenticate });
     const suffix = trimCharsEnd({ text: resource.pathname, chars: '/' });
     // RFC 9728 inserts the path after the well-known segment. Retain the root fallback.
     const candidates = advertised === null
         ? [...new Set([`/.well-known/oauth-protected-resource${suffix}`, '/.well-known/oauth-protected-resource'])].map(path => new URL(path, resource))
-        : [assertSafeProviderEndpoint({ raw: advertised, label: 'protected resource metadata endpoint', guard: requiredArgs.guard })];
+        : [requiredArgs.guard.assertSafeUrl({ raw: advertised, label: 'protected resource metadata endpoint' })];
     for (const candidate of candidates) {
         try {
             const document = await fetchMetadataDocument({ deps: requiredArgs, candidate,
@@ -175,7 +173,7 @@ export async function discoverProtectedResourceMetadata(requiredArgs: OAuthDisco
     return null;
 }
 export async function discoverAuthorizationServer(requiredArgs: OAuthRequiredArgs<OAuthDiscoveryDeps & DiscoverAuthorizationServerInput>, optionalArgs: OAuthOptionalArgs<OAuthDiscoveryDeps & DiscoverAuthorizationServerInput> = {}): Promise<DiscoveredOAuthConfiguration> {
-    const resource = assertSafeProviderEndpoint({ raw: requiredArgs.resourceUrl, label: 'protected resource URL', guard: requiredArgs.guard });
+    const resource = requiredArgs.guard.assertSafeUrl({ raw: requiredArgs.resourceUrl, label: 'protected resource URL' });
     const metadata = await discoverProtectedResourceMetadata(requiredArgs, optionalArgs);
     const scopes = optionalArgs.wwwAuthenticate === undefined ? [] : parseWwwAuthenticateScopes({ wwwAuthenticate: optionalArgs.wwwAuthenticate });
     const resourceScopes = selectResourceScopes({ scopes, metadata });
@@ -194,7 +192,7 @@ export async function discoverAuthorizationServer(requiredArgs: OAuthRequiredArg
 
 function safeAdvertisedIssuers({ metadata, guard }: { metadata: DiscoveredProtectedResource | null; guard: OAuthDiscoveryDeps['guard'] }): string[] {
     return (metadata?.authorizationServers ?? []).filter(issuer => {
-        try { assertSafeProviderEndpoint({ raw: issuer, label: 'authorization server issuer', guard }); return true; }
+        try { guard.assertSafeUrl({ raw: issuer, label: 'authorization server issuer' }); return true; }
         catch { return false; }
     });
 }

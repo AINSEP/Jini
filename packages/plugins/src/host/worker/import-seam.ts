@@ -24,7 +24,7 @@ import type { PluginCapability, PluginManifest } from "../manifest.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { Tier2CallRunner, Tier2PluginRef } from "./protocol.js";
+import { invalidReply, type Tier2CallRunner, type Tier2PluginRef } from "./protocol.js";
 
 export interface CreateTier2ImportSeamRequired {
   readonly pluginSdkBinding: PluginSdkBinding;
@@ -34,15 +34,11 @@ export interface CreateTier2ImportSeamRequired {
   readonly runCall: Tier2CallRunner;
 }
 
-export interface CreateTier2ImportSeamOptional {
+interface CreateTier2ImportSeamOptional {
   /** Maps the loader's entry path to what the worker imports. A site plugin passes its
    * integrity-checked module snapshot here (the loader skips its own snapshot when an import seam
    * is injected); a built-in omits it and the worker imports `entryPath` itself. */
   readonly resolveWorkerEntry?: (required: { entryPath: string }, optional?: Record<string, never>) => Promise<string>;
-}
-
-function invalidReply(): Error {
-  return new Error("invalid tier-2 worker reply");
 }
 
 /**

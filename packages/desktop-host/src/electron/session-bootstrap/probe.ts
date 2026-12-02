@@ -16,7 +16,8 @@
  * on every open. Fails to `false`, never rejects, for any transport outcome: "cannot confirm" and
  * "not authenticated" both mean "redeem and try".
  */
-import type { CookieJarSession, SessionNet, SessionResponse } from './types.js';
+import { exchangeSessionRequest } from './exchange.js';
+import type { CookieJarSession, SessionNet } from './types.js';
 
 /**
  * Whether `required.session`'s jar holds at least one cookie named `required.cookieName`.
@@ -44,14 +45,10 @@ export async function probeSession<TSession>(required: {
 }, _optional: Record<string, never> = {}): Promise<boolean> {
   if (!(await hasSessionCookie({ session: required.session, cookieName: required.cookieName }))) return false;
 
-  return new Promise((resolve) => {
-    const request = required.net.request({ method: 'GET', url: required.url, session: required.session, useSessionCookies: true });
-    request.on('response', (response: SessionResponse) => {
-      // Drained rather than parsed. Only the STATUS is the answer; the principal is not ours.
-      response.on('data', () => {});
-      response.on('end', () => resolve(response.statusCode === 200));
-    });
-    request.on('error', () => resolve(false));
-    request.end();
+  // The exchange drains through end; the probe needs only its status verdict, never error copy.
+  const outcome = await exchangeSessionRequest({
+    net: required.net, session: required.session, method: 'GET', url: required.url,
+    label: '', describeError: () => '',
   });
+  return outcome.ok;
 }

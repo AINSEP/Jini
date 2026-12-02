@@ -38,9 +38,9 @@
  * cannot collide with the add form's `<base>-add` handle. See {@link sourceConfigItemHandles} for
  * why cards are keyed by id rather than list position.
  */
-import { agentHandle, buildAgentListHandles } from '@jini-ai/core/agent-handles';
+import { agentHandleProps, agentSubHandle, buildAgentListHandles } from '@jini-ai/core/agent-handles';
 import type { AgentElementRole, AgentHandleProps } from '@jini-ai/core/agent-handles';
-import { trimChars } from '../../utils/trim-chars.js';
+import { trimChars } from '@jini-ai/core/text';
 
 /** Segments of a derived handle: `<base>-field-<key>` and `<base>-<action>` share one joiner. */
 const HANDLE_SEPARATOR = '-';
@@ -77,7 +77,7 @@ function sanitizeHandleSegment(segment: string): string {
     .replace(/([a-z0-9])([A-Z])/g, (_match, first, second) => `${first}${HANDLE_SEPARATOR}${second}`)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, HANDLE_SEPARATOR);
-  return trimChars({ value: separated, chars: '-' });
+  return trimChars({ text: separated, chars: '-' });
 }
 
 /**
@@ -94,7 +94,7 @@ function sanitizeHandleSegment(segment: string): string {
  * @complexity O(1).
  */
 export function sourceConfigActionHandle({ base, action }: { base: string; action: string }, _optional: Record<string, never> = {}): string {
-  return `${base}${HANDLE_SEPARATOR}${action}`;
+  return agentSubHandle({ base, action });
 }
 
 /**
@@ -177,8 +177,6 @@ export interface SourceConfigAgentPropsOptions {
 export function sourceConfigAgentProps(
   { base, ...options }: { base: string | undefined } & SourceConfigAgentPropsOptions, _optional: Record<string, never> = {}
 ): AgentHandleProps | Record<string, never> {
-  if (base === undefined) return {};
-  const handle = options.action === undefined ? base : sourceConfigActionHandle({ base, action: options.action });
-  // `role` and `label` are required by SourceConfigAgentPropsOptions, so both are always forwarded.
-  return agentHandle({ handle: handle }, { role: options.role, label: options.label });
+  // Use the canonical opt-in markup builder; validation and action semantics stay shared.
+  return agentHandleProps({}, { base, ...options });
 }

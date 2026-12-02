@@ -15,3 +15,25 @@ it('renders host-only request cards in the same transcript and disposes its list
   ] }]);
   hook.unmount(); expect(dispose).toHaveBeenCalledOnce();
 });
+
+it('preserves the complete payload of a non-MCP host surface without starting a run', () => {
+  const listeners = new Set<(emission: SurfaceEmission) => void>();
+  const transport = createFakeChatTransport();
+  const dispose = vi.fn((listener: (emission: SurfaceEmission) => void) => { listeners.delete(listener); });
+  const subscribeToSurfaces = (listener: (emission: SurfaceEmission) => void) => {
+    listeners.add(listener);
+    return () => dispose(listener);
+  };
+  const hook = renderHook(() => useChatPane({ transport, agents: [], subscribeToSurfaces }));
+  const payload = { message: { surfaceId: 'preview', components: [{ id: 'heading', text: 'Review deployment' }] }, revision: 2 };
+  expect(listeners.size).toBe(1);
+  act(() => { for (const receive of listeners) receive({ channel: 'a2ui', payload }); });
+  const messages = hook.result.current.conversation.messages;
+  expect(messages).toHaveLength(1);
+  expect(messages[0]).toMatchObject({ role: 'assistant', content: '', events: [{ kind: 'ext', name: 'a2ui', data: payload }] });
+  expect(messages[0]).not.toHaveProperty('runId');
+  expect(transport.calls).toEqual([]);
+  hook.unmount();
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(listeners.size).toBe(0);
+});

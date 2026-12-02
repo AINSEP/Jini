@@ -2,7 +2,7 @@ import { createToolRegistry } from "@jini-ai/core";
 import { createToolExecutor } from "@jini-ai/daemon";
 import { expect, test } from "vitest";
 import { createDeployPublishToolRegistration, DEPLOY_PUBLISH_TOOL_ID } from "../tool.js";
-import type { DeployPublishOptions, DeployTarget } from "../types.js";
+import type { DeployPublishOptions, DeployTarget } from "../../core/deploy-types.js";
 
 test("BUG Q-JB04-20: cancelling deploy.publish during target preparation prevents publication", async () => {
   const controller = new AbortController();

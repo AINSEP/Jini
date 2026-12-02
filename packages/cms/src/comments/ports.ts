@@ -17,7 +17,6 @@
  * INTERFACES + TYPES ONLY — no feature logic lives here.
  */
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
-import type { DomainEvent } from "@jini-ai/core/contracts/events";
 import type {
   CommentRecord,
   CommentStatus,
@@ -180,11 +179,3 @@ export type CommentEventName =
   | "comments.marked_spam"
   | "comments.trashed"
   | "comments.purged";
-
-export interface CommentEventPayload {
-  commentId: UUID;
-  entryId: UUID;
-  status: CommentStatus;
-}
-
-export type CommentDomainEvent = DomainEvent<CommentEventPayload> & { name: CommentEventName };

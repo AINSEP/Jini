@@ -1,18 +1,14 @@
+import type { ShadcnChoiceOption } from './radio-group-field.manifest.js';
 import { useState } from 'react';
 import { resolveSelectOriginPage } from '../../../../react/components/select-popover.js';
 import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
 import { useAgentHandle, type AgentControlProps } from '../../../../react/hooks/useAgentHandle.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select.js';
 
-export interface SelectOption {
-  readonly value: string;
-  readonly label: string;
-}
-
 /** Host-wired `onValueChange`, not part of the agent-facing wire schema — see select-field.manifest.ts. */
-export interface SelectFieldProps extends AgentControlProps {
+interface SelectFieldProps extends AgentControlProps {
   readonly portalContainer?: Element | DocumentFragment | null | undefined;
-  readonly options: readonly SelectOption[];
+  readonly options: readonly ShadcnChoiceOption[];
   readonly value?: string;
   readonly placeholder?: string;
   readonly disabled?: boolean;

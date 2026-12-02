@@ -16,6 +16,7 @@
       "./glue": "universal",
       "./host": "universal",
       "./host/node": "node",
+      "./host/node/archive-reader": "node",
       "./host/worker": "node",
       "./host/sql": "node",
       "./host/tools": "node",
@@ -76,6 +77,11 @@
       "types": "./dist/host/node/index.d.ts",
       "import": "./dist/host/node/index.js",
       "default": "./dist/host/node/index.js"
+    },
+    "./host/node/archive-reader": {
+      "types": "./dist/host/node/archive-reader.d.ts",
+      "import": "./dist/host/node/archive-reader.js",
+      "default": "./dist/host/node/archive-reader.js"
     },
     "./host/worker": {
       "types": "./dist/host/worker/index.d.ts",

@@ -1,3 +1,5 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
+import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 /** @module agent-protocol/acp/session-run
  * Per-session run context and lifecycle helpers for `attachAcpSession`.
  * Holds the mutable session flags (finished/fatal/aborted, stage watchdog,
@@ -10,15 +12,14 @@ import path from 'node:path';
 import type { JsonRpcId, UnknownRecord, TimerHandle, AcpChildProcess } from './types.js';
 import {
   createToolCallTextSuppressor,
-  type ArtifactTextSuppressor,
 } from './text-suppression.js';
-import type { createJsonLineStream } from '../core/index.js';
+import type { createJsonLineStream } from '../core/json-line-stream.js';
 import {
   ACP_RAW_EVENT_SHAPE_DIAGNOSTIC_LIMIT,
-  ACP_PROTOCOL_VERSION,
+  acpInitializeParams,
   AMR_STDERR_RETRY_TAIL_LIMIT,
 } from './constants.js';
-import { errorMessage, asObject } from './json.js';
+import { asObject } from './json.js';
 import {
   sendRpc,
   sendRpcResult,
@@ -243,7 +244,7 @@ export function writeRpc({ run, ...rpc }: { run: AcpRun } & { id: JsonRpcId; met
   try {
     sendRpc({ writable: run.stdin, id: rpc.id, method: rpc.method, params: rpc.params });
   } catch (err) {
-    failRun({ run, message: `stdin write failed: ${errorMessage({ err })}` });
+    failRun({ run, message: `stdin write failed: ${errorMessageOf({ error: err })}` });
   }
 }
 
@@ -414,7 +415,7 @@ function flushPendingVisibleText(run: AcpRun): void {
   const flushedToolText = run.toolCallTextSuppressor.flush();
   noteToolCallTextSuppression(run, { reason: 'tool_call_xml_flush' });
   const flushedText = flushedToolText
-    ? (run.state.dsmlArtifactSuppressor?.strip(flushedToolText) ?? flushedToolText)
+    ? (run.state.dsmlArtifactSuppressor?.strip({ text: flushedToolText }) ?? flushedToolText)
     : '';
   if (flushedText) {
     emitVisibleTextDelta(run, { delta: flushedText });
@@ -527,11 +528,7 @@ export function sendInitialize({ run }: { run: AcpRun }, _optional: Record<strin
   writeRpc({ run,
     id: 1,
     method: 'initialize',
-    params: {
-      protocolVersion: ACP_PROTOCOL_VERSION,
-      clientCapabilities: { terminal: false },
-      clientInfo: { name: run.resolved.clientName, version: run.resolved.clientVersion },
-    },
+    params: acpInitializeParams({ clientName: run.resolved.clientName }, { clientVersion: run.resolved.clientVersion }),
     timeoutLabel: 'initialize',
   });
 }

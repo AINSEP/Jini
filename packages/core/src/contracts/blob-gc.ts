@@ -4,7 +4,7 @@
  *
  * Enumeration rule (the J1 contract gap): every listing port a collector reads — owned blobs, the
  * purge journal — is scoped by `workspaceId`, and a collector never enumerates across workspaces. So
- * the WORKSPACE IS BOUND WHEN THE COLLECTOR IS BUILT (`BlobGcScope`), not supplied per pass: the pass
+ * the WORKSPACE IS BOUND WHEN THE COLLECTOR IS BUILT by the host, not supplied per pass: the pass
  * methods take only their run controls (`signal`, limits) and list `{ workspaceId: scope.workspaceId }`.
  * A host serving many workspaces builds one collector per workspace; there is no "all workspaces"
  * listing, because one tenant's pass must never be able to read or remove another tenant's keys.
@@ -41,11 +41,6 @@ export type BlobStorageKeyFor = (
   required: { workspaceId: string; sha256: string },
   optional?: Record<string, never>,
 ) => string;
-
-/** The one workspace a collector is bound to at construction; every listing it makes uses this id. */
-export interface BlobGcScope {
-  readonly workspaceId: string;
-}
 
 /** What a journaled key held for its owner: the asset's original bytes or one derived rendition. */
 export type BlobJournalRole = "original" | "rendition";

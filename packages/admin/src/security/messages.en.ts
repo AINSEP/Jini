@@ -1,4 +1,4 @@
-export const securityMessagesEn = { security: 'Secrets', accessTokens: 'Access tokens', rootKey: 'Root key', denied: 'Permission denied', loading: 'Loading credentials…', remove: 'Remove credential', replace: 'Replace', save: 'Save', cancel: 'Cancel',
+export const securityMessagesEn = { security: 'Secrets', accessTokens: 'Access tokens', rootKey: 'Root key', denied: 'Permission denied', loading: 'Loading credentials…', cancel: 'Cancel',
   kicker: 'Settings', description: 'Every saved credential and the key that protects them, in one place.', tabsLabel: 'Security views',
   accessTokensHandleLabel: 'Switch to the Access tokens tab', rootKeyHandleLabel: 'Switch to the Root key tab',
   tokenCountOne: '{count} token saved', tokenCountMany: '{count} tokens saved',

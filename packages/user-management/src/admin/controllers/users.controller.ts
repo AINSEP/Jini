@@ -1,7 +1,7 @@
 import type { UsersApiPort, UsersSafetyPort } from '../ports.js';
 import type { AdminOperator, CallerInfo, UsersState, UsersDraft, UserAction } from '../models.js';
 import { hasAdminGrant, userActionAllowed, describePeopleError } from '../people.rules.js';
-import { createControllerStore } from './controller-store.js';
+import { createControllerStore } from '@jini-ai/core/admin-runtime';
 const initial: UsersState = {
   users: null, roles: null, policies: null, caller: null, error: null, rowError: null, formError: null,
   grantError: null, passwordError: null, notice: null, formOpen: false, saving: false, grantSaving: false,
@@ -17,7 +17,8 @@ function createUsersState({ api, safety }: { api: UsersApiPort; safety: UsersSaf
   onOwnPasswordResetClosed: ((required: Record<string, never>, optional?: Record<string, never>) => void) | undefined;
 }) {
   const grants = Object.freeze([...permissions]);
-  const store = createControllerStore<UsersState>({ initial });
+  const stateStore = createControllerStore<UsersState>({ initial: { ...initial } });
+  const store = { ...stateStore, active: (_required: Record<string, never> = {}) => !stateStore.signal.aborted, call: { signal: stateStore.signal } };
   const set = (patch: Partial<UsersState>) => store.set({ patch });
   const read = store.getSnapshot, call = store.call;
   const row = (principalId: string) => read({}).users?.find(u => u.principalId === principalId);
@@ -29,7 +30,7 @@ function createUsersState({ api, safety }: { api: UsersApiPort; safety: UsersSaf
 
 type UsersContext = ReturnType<typeof createUsersState>;
 
-function createUserPanelWrites(api: UsersApiPort, call: ReturnType<typeof createControllerStore<UsersState>>['call']) {
+function createUserPanelWrites(api: UsersApiPort, call: { signal: AbortSignal }) {
   /** Per-kind panel writes: the authority checked, the selection that must be present, the call,
    * and the selection cleared on success (email keeps its field, but still notifies). */
   const panelWrites: Readonly<Record<'email' | 'role' | 'policy', {

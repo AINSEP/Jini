@@ -167,6 +167,28 @@ it("plan rethrows an unexpected catalog failure after closing what it opened", a
   expect(h.calls.filter(call => call.startsWith("closed:"))).toEqual(["closed:chat", "closed:content"]);
 });
 
+it("a row-count failure closes every opened snapshot and a later plan can succeed", async () => {
+  const h = harness(); h.useDestination();
+  const openSource = h.ports.openSource;
+  const fault = new Error("content row count failed");
+  h.ports.openSource = bytes => {
+    const source = openSource(bytes);
+    return { ...source, countRows: (table: string, keep?: string) => {
+      if (table === 'content') throw fault;
+      return source.countRows(table, keep);
+    } };
+  };
+  await expect(h.call("database_transfer_plan")).rejects.toBe(fault);
+  expect(h.calls.filter(call => call.startsWith("closed:"))).toEqual(["closed:content", "closed:chat"]);
+  expect(h.runs).toEqual([]);
+  expect(h.calls.filter(call => call.startsWith("script:"))).toEqual([]);
+  h.ports.openSource = openSource;
+  expect(await h.call("database_transfer_plan")).toMatchObject({ planned: true, tableCount: 2, rowCount: 6 });
+  expect(h.calls.filter(call => call.startsWith("closed:"))).toEqual([
+    "closed:content", "closed:chat", "closed:content", "closed:chat",
+  ]);
+});
+
 // --- database_transfer_run ----------------------------------------------------------------------
 
 it("run copies a content-only plan as one source", async () => {

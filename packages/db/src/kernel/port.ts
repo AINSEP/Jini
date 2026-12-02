@@ -1,6 +1,6 @@
 import type { Kysely, RawBuilder } from "kysely";
-import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 export type { RawBuilder } from "kysely";
+import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 
 /**
  * @file `@jini-ai/db`'s kernel: the neutral `@jini-ai/core/contracts/storage` {@link StorageKernel} bound to a Kysely

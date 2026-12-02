@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateArea, evaluateFloor } from '../floors.js';
 import { isIntegrationTestFile, isMeasurableSourceFile, loadRouteCoverage, mergeCoverage, parseLcov, toRepoRelative } from '../lcov.js';
-import type { FileCoverage, SourceClassificationRules } from '../lcov.js';
+import type { FileCoverage } from '../lcov.js';
+type SourceClassificationRules = Parameters<typeof isMeasurableSourceFile>[0]['rules'];
 
 /** L9 §8.10: a coverage gate must not accept NaN/negative/>100 floors, and path grammar
  *  (backslashes, trailing slashes, directory boundaries, anchors) is pinned case by case. */

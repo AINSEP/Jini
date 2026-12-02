@@ -4,7 +4,7 @@ import { type Translate } from '@jini-ai/core/text';
 import { SkillUploadFailure } from "./skill-upload.js";
 
 /** The host's transport error class, read only for the server incident ID its JSON body may carry. */
-export type SkillFailureApiError = abstract new (...args: never[]) => Error & { readonly body?: Readonly<Record<string, unknown>> | undefined };
+type SkillFailureApiError = abstract new (...args: never[]) => Error & { readonly body?: Readonly<Record<string, unknown>> | undefined };
 /** Format Skills failures at the admin disclosure boundary, preserving the server incident ID.
  * @param input Original failure, operation fallback and the current feature translator, plus the host's
  *   transport error class, its error describer and its product redaction options (bound by the host).

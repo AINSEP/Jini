@@ -3,7 +3,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { authorizeSkills, rejectSkillInput, rejectSkillInputError, skillToolIdParam, type SkillInputErrorTest, type SkillRoutePrincipal } from "./shared.js";
 
 /** Writes one skill's enabled flag. Injected: the flag lives in the host's skill layout on disk. */
-export type SkillSetEnabledFn = (required: { workspaceId: string; toolId: string; enabled: boolean }) => Promise<void>;
+type SkillSetEnabledFn = (required: { workspaceId: string; toolId: string; enabled: boolean }) => Promise<void>;
 
 /** The deps this route reads. */
 export interface SkillSetEnabledRouteDeps {

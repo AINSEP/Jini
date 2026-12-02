@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** deployments registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   "deployment_get_static_publish_status": {
     search: { keywords: "publish deployment job progress timeout finished uploaded files did it land status result" },
@@ -42,7 +41,6 @@ export const toolMetadata = {
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-  // --- deployments / static publish -----------------------------------------------------------------------
   // Readiness wording and actual hosting targets keep publication distinct from observation tools.
   "deployment_get_static_publish_capabilities": {
     search: {

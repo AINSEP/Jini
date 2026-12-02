@@ -26,39 +26,32 @@ function attachResourcePolicy(webContents: ElectronWebContentsLike, policy: Rend
   } });
 }
 
-function createHiddenWindow({ createBrowserWindow, options }: {
-  createBrowserWindow: ElectronBrowserWindowFactory;
-  options: RenderOptions;
-}, _options = {}): ElectronBrowserWindowLike {
-  return createBrowserWindow({}, {
-    show: false,
-    width: options.viewport?.width ?? 1024,
-    height: options.viewport?.height ?? 768,
-    webPreferences: { javascript: options.resourcePolicy?.javascript ?? true },
-  });
-}
-
 /** Allocate, load and consume one hidden window, always destroying it on failure or deadline.
  * @throws RenderServiceError on abort/timeout; native failures propagate to the adapter edge.
  * @complexity O(1) lifecycle work, apart from the injected renderer operation.
  */
 export async function withRenderWindow<T>(
-  { createBrowserWindow, html = '', url, options, prepare, run }: {
+  { createBrowserWindow, html, url, options, prepare, run }: {
     createBrowserWindow: ElectronBrowserWindowFactory;
-    html?: string; url?: string; options: RenderOptions;
+    options: RenderOptions;
     prepare?: (win: ElectronBrowserWindowLike) => Promise<void>;
     run: (win: ElectronBrowserWindowLike) => Promise<T>;
-  }, _options = {},
+  } & ({ html: string; url?: never } | { html?: never; url: string }), _options = {},
 ): Promise<T> {
   if (options.signal?.aborted) throw new RenderServiceError({ code: 'aborted', message: 'render aborted before starting' });
-  const win = createHiddenWindow({ createBrowserWindow, options });
+  const win = createBrowserWindow({}, {
+    show: false,
+    width: options.viewport?.width ?? 1024,
+    height: options.viewport?.height ?? 768,
+    webPreferences: { javascript: options.resourcePolicy?.javascript ?? true },
+  });
   try {
     const task = (async () => {
       await prepare?.(win);
       if (options.signal?.aborted || win.isDestroyed()) throw new RenderServiceError({ code: 'aborted', message: 'render aborted during preparation' });
       // Both paths share timeout and destruction ownership. URL capture's own factory installs
       // its strict policy before loading; HTML retains its established data-document policy.
-      if (url === undefined) {
+      if (html !== undefined) {
         attachResourcePolicy(win.webContents, options.resourcePolicy);
         const loaded = waitForLoad(win.webContents);
         await win.loadURL({ url: htmlToDataUrl({ html }) });

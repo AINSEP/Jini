@@ -34,7 +34,7 @@ import {
   type RefObject,
 } from 'react';
 
-import { orderChatPaneAgents } from '../rules.js';
+import { isSelectableAgent, orderChatPaneAgents } from '../rules.js';
 import type {
   ByokRuntimeSummary,
   ChatPaneAgent,
@@ -44,18 +44,6 @@ import type {
 
 /** Everything in the popover a roving/trapping key handler is allowed to move focus between. */
 const FOCUSABLE_CONTROLS = 'button:not(:disabled), select:not(:disabled), input:not(:disabled)';
-
-/**
- * Resolves the user-facing label for a selected model or reasoning option.
- *
- * @complexity Time: O(n) in the supplied option count; space: O(1).
- * @overallScore 100/100
- */
-export function runtimeOptionLabel({ options, value, fallback }: { options: readonly { id: string; label: string }[] | undefined; value: string | undefined; fallback: string }
-): string {
-  if (!value || value === 'default') return fallback;
-  return options?.find((option) => option.id === value)?.label ?? value;
-}
 
 /**
  * Computes a viewport-bounded fixed position for the body-portaled picker, centred on the trigger
@@ -108,7 +96,7 @@ export function runtimePopoverPosition(
  * modal-ish dialog). Returns the index to wrap TO, or `null` when `Tab` should behave natively
  * (not at an edge). `currentIndex` may be `-1` (active element not in `controls`); `atStart`/
  * `atEnd` below only matter when it legitimately is 0 or `count - 1`. */
-export function resolveTabWrapIndex({ shiftKey, currentIndex, count }: { shiftKey: boolean; currentIndex: number; count: number }): number | null {
+function resolveTabWrapIndex({ shiftKey, currentIndex, count }: { shiftKey: boolean; currentIndex: number; count: number }): number | null {
   if (shiftKey && currentIndex === 0) return count - 1;
   if (!shiftKey && currentIndex === count - 1) return 0;
   return null;
@@ -140,7 +128,7 @@ export function resolvePopoverKeyAction({ key, shiftKey, isButtonTarget, current
 }
 
 /** Builds the one-line "which runtime am I talking to" summary shown in the popover head. */
-export function runtimeSummaryText({ selectedAgent, modelLabel, t }: { selectedAgent: ChatPaneAgent | undefined; modelLabel: string; t: (key: string) => string }
+function runtimeSummaryText({ selectedAgent, modelLabel, t }: { selectedAgent: ChatPaneAgent | undefined; modelLabel: string; t: (key: string) => string }
 ): string {
   if (selectedAgent === undefined) return t('No agent selected');
   const version = selectedAgent.version ? ` · ${selectedAgent.version}` : '';
@@ -158,7 +146,7 @@ export function runtimeSummaryText({ selectedAgent, modelLabel, t }: { selectedA
  *
  * @complexity Time/space: O(1).
  */
-export function byokSummaryText({ byokRuntime, t }: { byokRuntime: ByokRuntimeSummary | undefined; t: (key: string) => string }
+function byokSummaryText({ byokRuntime, t }: { byokRuntime: ByokRuntimeSummary | undefined; t: (key: string) => string }
 ): { title: string; modelLabel: string; summary: string } {
   const title = byokRuntime?.providerLabel?.trim() || t('API · BYOK');
   const model = byokRuntime?.model?.trim();
@@ -166,7 +154,7 @@ export function byokSummaryText({ byokRuntime, t }: { byokRuntime: ByokRuntimeSu
   return { title, modelLabel, summary: `${title} · ${modelLabel}` };
 }
 
-export interface UseAgentRuntimePickerOptions {
+interface UseAgentRuntimePickerOptions {
   agents: readonly ChatPaneAgent[];
   value: ChatPaneAgentSelection;
   placement: RuntimePickerPlacement;
@@ -239,20 +227,12 @@ export function useAgentRuntimePicker({
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
   const orderedAgents = useMemo(
-    () => orderChatPaneAgents({ agents: agents.filter((agent) => agent.available !== false && agent.id !== 'gemini') }),
+    () => orderChatPaneAgents({ agents: agents.filter(isSelectableAgent) }),
     [agents],
   );
   const selectedAgent = orderedAgents.find((agent) => agent.id === value.agentId);
 
-  // `selectedAgent` stays resolved in BOTH modes on purpose — the CLI selection is still the stored
-  // one, and switching back to Local CLI must not have silently lost it. What changes in `'api'` is
-  // only what gets DESCRIBED, because none of the CLI's labels are true of an API turn.
-  const localModelLabel = pickerModelLabel(selectedAgent, value.model, t);
-  const byok = byokSummaryText({ byokRuntime: byokRuntime, t: t });
-  const isApi = executionMode === 'api';
-  const modelLabel = isApi ? byok.modelLabel : localModelLabel;
-  const runtimeSummary = isApi ? byok.summary : runtimeSummaryText({ selectedAgent: selectedAgent, modelLabel: localModelLabel, t: t });
-  const triggerTitle = isApi ? byok.title : (selectedAgent?.name ?? t('Choose agent'));
+  const { modelLabel, runtimeSummary, triggerTitle } = runtimePickerLabels({ selectedAgent, value, t, executionMode, byokRuntime });
 
   // Read during render rather than in an effect: the popover only mounts once `open` is true, which
   // is itself a re-render, and `triggerRef` is populated at the first commit — so by the time this
@@ -267,6 +247,20 @@ export function useAgentRuntimePicker({
     setOpen((current) => !current);
   }, []);
 
+  useRuntimePopoverDismissal({ open, triggerRef, popoverRef, setOpen, focusTrigger });
+  useRuntimePopoverPosition({ open, placement, triggerRef, setPosition });
+  useRuntimePopoverFocus({ open, position, popoverRef });
+  const handlePopoverKeyDown = useRuntimePopoverKeyboard({ popoverRef });
+
+  return {
+    dialogId, open, position, triggerRef, popoverRef, orderedAgents, selectedAgent,
+    modelLabel, runtimeSummary, triggerTitle, originTheme, toggleOpen, handlePopoverKeyDown,
+  };
+}
+
+function useRuntimePopoverDismissal({ open, triggerRef, popoverRef, setOpen, focusTrigger }: Pick<UseAgentRuntimePickerResult, 'open' | 'triggerRef' | 'popoverRef'> & {
+  setOpen: (open: boolean) => void; focusTrigger: () => void;
+}) {
   useEffect(() => {
     if (!open) return undefined;
     const closeOnOutsidePointer = (event: MouseEvent) => {
@@ -299,12 +293,17 @@ export function useAgentRuntimePicker({
     };
   }, [focusTrigger, open]);
 
+}
+
+function useRuntimePopoverPosition({ open, placement, triggerRef, setPosition }: Pick<UseAgentRuntimePickerResult, 'open' | 'triggerRef'> & {
+  placement: RuntimePickerPlacement; setPosition: (position: CSSProperties) => void;
+}) {
   useEffect(() => {
     if (!open) return undefined;
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       const bounds = triggerRef.current?.closest('.jini-composer')?.getBoundingClientRect();
-      if (rect) setPosition(runtimePopoverPosition({ trigger: rect, placement: placement }, bounds ? { bounds } : {}));
+      if (rect) setPosition(runtimePopoverPosition({ trigger: rect, placement }, bounds ? { bounds } : {}));
     };
     update();
     window.addEventListener('resize', update);
@@ -316,6 +315,9 @@ export function useAgentRuntimePicker({
     };
   }, [open, placement]);
 
+}
+
+function useRuntimePopoverFocus({ open, position, popoverRef }: Pick<UseAgentRuntimePickerResult, 'open' | 'position' | 'popoverRef'>) {
   useEffect(() => {
     if (!open || !position) return;
     const popover = popoverRef.current;
@@ -324,6 +326,9 @@ export function useAgentRuntimePicker({
     (selectedRadio ?? fallback)?.focus();
   }, [open, position]);
 
+}
+
+function useRuntimePopoverKeyboard({ popoverRef }: Pick<UseAgentRuntimePickerResult, 'popoverRef'>) {
   const handlePopoverKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     // No `?? []` fallback for a null ref: this handler is only ever reachable via the
     // `onKeyDown` React wires to the exact element `popoverRef` is attached to, and
@@ -339,20 +344,21 @@ export function useAgentRuntimePicker({
     event.preventDefault();
     controls[nextIndex]?.focus();
   }, []);
+  return handlePopoverKeyDown;
+}
 
-  return {
-    dialogId,
-    open,
-    position,
-    triggerRef,
-    popoverRef,
-    orderedAgents,
-    selectedAgent,
-    modelLabel,
-    runtimeSummary,
-    triggerTitle,
-    originTheme,
-    toggleOpen,
-    handlePopoverKeyDown,
-  };
+function runtimePickerLabels({ selectedAgent, value, t, executionMode, byokRuntime }: Pick<UseAgentRuntimePickerOptions, 'value' | 't' | 'executionMode' | 'byokRuntime'> & {
+  selectedAgent: ChatPaneAgent | undefined;
+}) {
+  // `selectedAgent` stays resolved in BOTH modes on purpose — the CLI selection is still the stored
+  // one, and switching back to Local CLI must not have silently lost it. What changes in `'api'` is
+  // only what gets DESCRIBED, because none of the CLI's labels are true of an API turn.
+  const localModelLabel = pickerModelLabel(selectedAgent, value.model, t);
+  const byok = byokSummaryText({ byokRuntime: byokRuntime, t: t });
+  const isApi = executionMode === 'api';
+  const modelLabel = isApi ? byok.modelLabel : localModelLabel;
+  const runtimeSummary = isApi ? byok.summary : runtimeSummaryText({ selectedAgent: selectedAgent, modelLabel: localModelLabel, t: t });
+  const triggerTitle = isApi ? byok.title : (selectedAgent?.name ?? t('Choose agent'));
+
+  return { modelLabel, runtimeSummary, triggerTitle };
 }

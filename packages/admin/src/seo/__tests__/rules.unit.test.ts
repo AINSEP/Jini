@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { actionLabel, buildMediaRef, orEmpty, overrideOrClear, resolveMediaRefPreviewUrl, sortIssuesBySeverity } from "../react/__tests__/harness/rules.js";
-import { buildSeoSettingsPatch, describeMediaRef, shareImageWarning, resolveMediaRefPreviewUrl as resolvePreviewUrl, entryPickerOptions, scoreTone, inheritedXFor, ogImageInherited, xIsCustomized, xResolvedValue } from "../rules.js";
+import { buildMediaRef, overrideOrClear, resolveMediaRefPreviewUrl, sortIssuesBySeverity } from "../react/__tests__/harness/rules.js";
+import { actionLabel, orEmpty, buildSeoSettingsPatch, describeMediaRef, shareImageWarning, resolveMediaRefPreviewUrl as resolvePreviewUrl, entryPickerOptions, scoreTone, inheritedXFor, ogImageInherited, xIsCustomized, xResolvedValue } from "../rules.js";
 import type { SeoEntryMeta } from "../models.js";
 import type { SeoIssue } from "../models.js";
 
@@ -51,20 +51,6 @@ describe("sortIssuesBySeverity", () => {
   });
 });
 
-describe("orEmpty", () => {
-  it("returns the value unchanged when set", () => {
-    expect(orEmpty("hello")).toBe("hello");
-  });
-
-  it("returns '' for undefined", () => {
-    expect(orEmpty(undefined)).toBe("");
-  });
-
-  it("does not fall back for an explicit empty string", () => {
-    expect(orEmpty("")).toBe("");
-  });
-});
-
 describe("overrideOrClear", () => {
   it("maps an emptied box to null — the wire sentinel that REMOVES the override", () => {
     // Not `""`: `setEntrySeoOverrides` stores `""` as a genuine override and `getEntryMeta`
@@ -93,18 +79,8 @@ describe("overrideOrClear", () => {
   });
 });
 
-describe("actionLabel", () => {
-  it("returns the pending label while pending", () => {
-    expect(actionLabel(true, "Saving…", "Save")).toBe("Saving…");
-  });
-
-  it("returns the idle label when not pending", () => {
-    expect(actionLabel(false, "Saving…", "Save")).toBe("Save");
-  });
-});
-
 describe("buildMediaRef", () => {
-  // readable-slugs S5b: prefers the slug over the id, matching resolveSeoImageRef's own id-or-slug
+  // readable-slugs S5b: prefers the slug over the id, matching resolveSeoImageDetails's own id-or-slug
   // lookup (`apps/website/src/features/seo/media.ts`, S4) — a saved SEO image reference now reads
   // as a slug in the field, not an opaque uuid.
   it("prefers the slug over the id — '{slug}:public'", () => {
@@ -409,4 +385,11 @@ describe('remaining rules.ts boundaries', () => {
   it('defaults an absent title template field to "%s"', () => {
     expect(buildSeoSettingsPatch({ form: new FormData() }).titleTemplate).toBe('%s');
   });
+});
+
+it('preserves empty default input values and pending action labels', () => {
+  expect(orEmpty({ value: undefined })).toBe('');
+  expect(orEmpty({ value: 'Site description' })).toBe('Site description');
+  expect(actionLabel({ pending: true, pendingLabel: 'Saving…', idleLabel: 'Save' })).toBe('Saving…');
+  expect(actionLabel({ pending: false, pendingLabel: 'Saving…', idleLabel: 'Save' })).toBe('Save');
 });

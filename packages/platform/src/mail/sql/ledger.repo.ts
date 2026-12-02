@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import type { Kysely, RawBuilder } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import type { MailDeliveryLane, MailLedgerOutcome, MailSendLedgerPort } from "../ports.js";
+import type { MailDeliveryLane, MailLedgerOutcome, MailSendLedgerPort } from "@jini-ai/core/contracts/mail";
 
 /** The content database kernel. Generic so a typed `ContentKernel` fits: these tables are raw SQL,
  * outside the generated Kysely types, so only `query`/`execute`/`transaction`/`lockKey` are used. */

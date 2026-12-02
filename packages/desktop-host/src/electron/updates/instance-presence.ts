@@ -39,12 +39,24 @@ export function isPidAlive({ pid, probe }: { pid: number; probe: (args: { pid: n
   catch (error) { return (error as NodeJS.ErrnoException)?.code === 'EPERM'; }
 }
 
+/** Only PID-named JSON files participate; temporary writer files remain invisible. */
+export function isPresenceFileName({ name }: { name: string }): boolean {
+  return /^\d+\.json$/.test(name);
+}
+
+/** Both readers use finite timestamps and require the record to belong to its filename. */
+export function isPresenceRecord(args: { value: unknown; name: string }): args is { value: InstanceRecord; name: string } {
+  const record = args.value as InstanceRecord | null;
+  if (!record || typeof record !== 'object') return false;
+  const numeric = [record.pid, record.startedAt, record.heartbeatAt].every(v => typeof v === 'number' && Number.isFinite(v));
+  return numeric && args.name === `${record.pid}.json`;
+}
+
 /** Unreadable, partial and malformed records are ignored rather than deleted. @complexity O(n) in text length. */
-function parseRecord(text: string): InstanceRecord | null {
+function parseRecord({ text, name }: { text: string; name: string }): InstanceRecord | null {
   try {
-    const record = JSON.parse(text) as InstanceRecord;
-    if (!record || ![record.pid, record.startedAt, record.heartbeatAt].every(value => typeof value === 'number' && Number.isFinite(value))) return null;
-    return record;
+    const candidate = { value: JSON.parse(text) as unknown, name };
+    return isPresenceRecord(candidate) ? candidate.value : null;
   } catch { return null; }
 }
 
@@ -68,26 +80,26 @@ export function createFileInstancePresence({ directory, filesystem, isAlive, wri
     remove,
     readLive() {
       let names: string[];
-      try { names = filesystem.readdirSync({ path: directory }).filter(name => /^\d+\.json$/.test(name)); }
+      try { names = filesystem.readdirSync({ path: directory }).filter(name => isPresenceFileName({ name })); }
       catch { return []; }
-      return collectLiveRecords(names, { directory, filesystem, isAlive }, remove);
+      return collectLiveRecords({ names, directory, filesystem, isAlive, remove });
     },
   };
 }
 
-function collectLiveRecords(
-  names: string[],
-  { directory, filesystem, isAlive }: Pick<FileInstancePresenceInput, 'directory' | 'filesystem' | 'isAlive'>,
-  remove: InstancePresencePort['remove'],
+function collectLiveRecords({ names, directory, filesystem, isAlive, remove }:
+  Pick<FileInstancePresenceInput, 'directory' | 'filesystem' | 'isAlive'> & {
+    names: string[]; remove: InstancePresencePort['remove'];
+  },
 ): InstanceRecord[] {
   const live: InstanceRecord[] = [];
   for (const name of names) {
     let record: InstanceRecord | null;
-    try { record = parseRecord(filesystem.readFileSync({ path: path.join(directory, name), encoding: 'utf8' })); }
+    try { record = parseRecord({ text: filesystem.readFileSync({ path: path.join(directory, name), encoding: 'utf8' }), name }); }
     catch { continue; }
     // Leave unreadable/malformed records alone: a sibling may be writing on a filesystem
     // without atomic rename. Remove confirmed dead PIDs so crashes do not linger.
-    if (record !== null && name === `${record.pid}.json`) {
+    if (record !== null) {
       if (isAlive({ pid: record.pid })) live.push(record);
       else remove({ pid: record.pid });
     }

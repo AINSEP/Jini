@@ -14,7 +14,7 @@
  * re-exported from the package barrel — only `attachAcpSession` and the
  * public types are part of this package's supported surface.
  */
-import { createJsonLineStream } from '../core/index.js';
+import { createJsonLineStream } from '../core/json-line-stream.js';
 import type { UnknownRecord } from './types.js';
 import { DEFAULT_STAGE_TIMEOUT_MS } from './constants.js';
 import { asObject } from './json.js';

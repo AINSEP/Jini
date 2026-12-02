@@ -7,7 +7,7 @@ import type { NewsletterList } from "../../http/newsletter.js";
  */
 
 /** A list write's result: the list as it now stands. */
-export interface NewsletterListResult { list: NewsletterList }
+interface NewsletterListResult { list: NewsletterList }
 
 /** The host's `saveList`: create a list (these routes never pass an `id`, so it never overwrites). */
 export type NewsletterSaveListFn = (

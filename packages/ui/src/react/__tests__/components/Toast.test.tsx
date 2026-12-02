@@ -135,6 +135,20 @@ describe('useToastAutoDismiss', () => {
     expect(() => act(() => result.current.fireDismiss())).not.toThrow();
   });
 
+  it('the timer invokes the latest committed callback at the original deadline', () => {
+    const first = vi.fn();
+    const latest = vi.fn();
+    const { rerender } = renderHook(
+      ({ onDismiss }) => useToastAutoDismiss({ message: 'x', effectiveTtl: 1000, onDismiss }),
+      { initialProps: { onDismiss: first } },
+    );
+    act(() => vi.advanceTimersByTime(500));
+    rerender({ onDismiss: latest });
+    act(() => vi.advanceTimersByTime(500));
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledTimes(1);
+  });
+
   it('re-arms and clears the leaving flag when the message changes', () => {
     const onDismiss = vi.fn();
     const { result, rerender } = renderHook(

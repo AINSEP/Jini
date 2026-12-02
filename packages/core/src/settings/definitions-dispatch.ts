@@ -1,5 +1,5 @@
 import type { JsonValue, UUID } from "../primitives/index.js";
-import type { SettingOwnerKind, SettingValueSchema } from "./types.js";
+import type { SettingValueSchema } from "./types.js";
 import { renameDefinition } from "./write-definition-rename.js";
 import { retypeDefinition } from "./write-definition-retype.js";
 import { deprecateDefinition, tombstoneDefinition } from "./write-definition-status.js";
@@ -24,7 +24,6 @@ import type { SettingsWriteServiceDeps } from "./write-service.js";
 export interface DefinitionOpRequestItem {
   namespace: string;
   key: string;
-  ownerKind: SettingOwnerKind;
   workspaceId: UUID | null;
   newNamespace?: string;
   newKey?: string;
@@ -67,6 +66,16 @@ export function parseNonRegisterDefinitionOp({ op }: { op: string }, _optional: 
     : null;
 }
 
+function definitionWriteInput({ ctx, item }: Parameters<DefinitionOpHandler>[0]) {
+  return {
+    namespace: item.namespace,
+    key: item.key,
+    workspaceId: item.workspaceId,
+    callerPrincipalId: ctx.callerPrincipalId,
+    authWorkspaceId: ctx.authWorkspaceId,
+  };
+}
+
 /**
  * Op name -> handler, keyed only by {@link NonRegisterDefinitionOp} (never an arbitrary string —
  * see {@link parseNonRegisterDefinitionOp}). Still built `Object.create(null)`-based as
@@ -79,13 +88,9 @@ const nonRegisterDefinitionOps = {
     await renameDefinition({
       deps: ctx.deps,
       input: {
-        namespace: item.namespace,
-        key: item.key,
-        workspaceId: item.workspaceId,
+        ...definitionWriteInput({ ctx, item }),
         newNamespace: item.newNamespace ?? "",
         newKey: item.newKey ?? "",
-        callerPrincipalId: ctx.callerPrincipalId,
-        authWorkspaceId: ctx.authWorkspaceId,
       },
     });
   },
@@ -93,41 +98,25 @@ const nonRegisterDefinitionOps = {
     await retypeDefinition({
       deps: ctx.deps,
       input: {
-        namespace: item.namespace,
-        key: item.key,
-        workspaceId: item.workspaceId,
+        ...definitionWriteInput({ ctx, item }),
         schema: item.schemaJson as SettingValueSchema,
         defaultValue: item.defaultJson ?? null,
         coercionTag: resolveCoercionTag(item.coercionJson),
         newNamespace: item.newNamespace,
         newKey: item.newKey,
-        callerPrincipalId: ctx.callerPrincipalId,
-        authWorkspaceId: ctx.authWorkspaceId,
       },
     });
   },
   deprecate: async ({ ctx, item }) => {
     await deprecateDefinition({
       deps: ctx.deps,
-      input: {
-        namespace: item.namespace,
-        key: item.key,
-        workspaceId: item.workspaceId,
-        callerPrincipalId: ctx.callerPrincipalId,
-        authWorkspaceId: ctx.authWorkspaceId,
-      },
+      input: definitionWriteInput({ ctx, item }),
     });
   },
   tombstone: async ({ ctx, item }) => {
     await tombstoneDefinition({
       deps: ctx.deps,
-      input: {
-        namespace: item.namespace,
-        key: item.key,
-        workspaceId: item.workspaceId,
-        callerPrincipalId: ctx.callerPrincipalId,
-        authWorkspaceId: ctx.authWorkspaceId,
-      },
+      input: definitionWriteInput({ ctx, item }),
     });
   },
 } satisfies Record<NonRegisterDefinitionOp, DefinitionOpHandler>;

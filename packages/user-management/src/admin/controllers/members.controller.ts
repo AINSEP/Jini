@@ -1,11 +1,12 @@
 import type { MembersApiPort, MembersRefreshPort } from '../ports.js';
 import type { MembersState, MemberRowState } from '../models.js';
 import { hasAdminGrant, describePeopleError } from '../people.rules.js';
-import { createControllerStore } from './controller-store.js';
+import { createControllerStore } from '@jini-ai/core/admin-runtime';
 const emptyRow: MemberRowState = Object.freeze({ disabling: false, resending: false, error: null, notice: null });
 function createMembersState(api: MembersApiPort, permissions: readonly string[]) {
   const grants = Object.freeze([...permissions]);
-  const store = createControllerStore<MembersState>({ initial: { members: null, nextCursor: null, error: null, rows: {}, expandedId: null, detailById: {}, detailError: null, detailLoadingId: null, pending: null, confirming: false } });
+  const stateStore = createControllerStore<MembersState>({ initial: { members: null, nextCursor: null, error: null, rows: {}, expandedId: null, detailById: {}, detailError: null, detailLoadingId: null, pending: null, confirming: false } });
+  const store = { ...stateStore, active: (_required: Record<string, never> = {}) => !stateStore.signal.aborted, call: { signal: stateStore.signal } };
   const read = store.getSnapshot, call = store.call, set = (patch: Partial<MembersState>) => store.set({ patch });
   const report = (error: unknown, fallback: string) => describePeopleError({ error, fallback });
   const list = () => read({}).members ?? [];

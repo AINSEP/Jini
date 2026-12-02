@@ -36,23 +36,17 @@ Root namespace exports `filesystem`, `guardedHttp`, `mail`, `smtp`, `secrets`, `
 | `listProcessSnapshots` | `(): Promise<ProcessSnapshot[]>` | Native ps or PowerShell |
 | `collectProcessTreePids` | `(required: { processes: ProcessSnapshot[]; rootPids: (number | null | undefined)[] }, optional: Record<string, never> = {}): number[]` | Supplied process snapshot |
 | `stopProcesses` | `(pids: (number | null | undefined)[]): Promise<StopProcessesResult>` | Native signal escalation |
-| `pathContains` | `({ root, target }: { root: string; target: string }, _optional: Record<string, never> = {}): boolean` | Lexical resolved paths |
-| `atomicCopyFile` | `({ sourcePath, destinationPath }: { sourcePath: string; destinationPath: string }, options: AtomicCopyFileOptions = {}): Promise<AtomicCopyFileResult>` | Optional overwrite, default false |
-| `removePathBestEffort` | `({ path }: { path: string }, options: RemovePathBestEffortOptions = {}): Promise<RemovePathBestEffortResult>` | Recursive default true |
-| `readLogTail` | `({ filePath }: { filePath: string }, { maxLines = 80 }: { maxLines?: number | undefined } = {}): Promise<string[]>` | Native filesystem |
 | `waitForHttpOk` | `({ url }: { url: string }, { timeoutMs = 20000, probe }: HttpWaitOptions = {}): Promise<true>` | Global fetch; retry interval 150 ms |
 | `execFileBuffered` | `(command: string, args: readonly string[], opts: ExecFileOptions = {}): Promise<BufferedCommandResult>` | Native child execution; timeout 120000 ms, buffer 1 MiB |
 | `execCommandViaLoginShell` | `({ command, args }: { command: string; args: readonly string[] }, opts: ExecFileOptions = {}): Promise<BufferedCommandResult>` | Native child execution; timeout 120000 ms, buffer 1 MiB |
 
 Types: `CommandInvocation` is `{ command, args, windowsVerbatimArguments? }`; `CommandInvocationRequest` is its input shape. `SystemProxyCommandRunner(command, args): string` and `ResolveSystemProxyEnvOptions` allow proxy command injection. `ProcessStampShape`, `ProcessStampField`, `ProcessStampContract`, and `StampedProcessMatchCriteria` carry generic stamp contracts. A stamp contract supplies `normalizeStamp(input)`, `normalizeStampCriteria(input?)`, `stampFields`, and `stampFlags`.
 
-`SpawnProcessRequest` adds `cwd?`, `detached?`, `logFd?: number | null` to command inputs. `ProcessSnapshot` is `{ pid, ppid, command }`. `StopProcessesResult` has `alreadyStopped` and arrays `matchedPids`, `stoppedPids`, `forcedPids`, `remainingPids`. `AtomicCopyFileResult` is `{ bytesCopied, replaced }`; removal returns `{ removed, error? }`. `HttpWaitOptions` has optional timeoutMs. `BufferedCommandResult` is `{ code: string | number | null | undefined, error: Error | null, ok, stderr, stdout }`. All named types in these paragraphs are root exports.
+`SpawnProcessRequest` adds `cwd?`, `detached?`, `logFd?: number | null` to command inputs. `ProcessSnapshot` is `{ pid, ppid, command }`. `StopProcessesResult` has `alreadyStopped` and arrays `matchedPids`, `stoppedPids`, `forcedPids`, `remainingPids`. `HttpWaitOptions` has optional timeoutMs. `BufferedCommandResult` is `{ code: string | number | null | undefined, error: Error | null, ok, stderr, stdout }`. All named types in these paragraphs are root exports.
 
 ```ts
-import { createCommandInvocation, atomicCopyFile, removePathBestEffort } from '@jini-ai/platform';
+import { createCommandInvocation } from '@jini-ai/platform';
 const invocation = createCommandInvocation({ command: 'worker', args: ['--mode=batch'] });
-await atomicCopyFile({ sourcePath: '/var/lib/app/source.bin', destinationPath: '/var/lib/app/output.bin' }, { overwrite: false });
-await removePathBestEffort({ path: '/var/lib/app/temporary' });
 ```
 
 ## ./fetch-with-timeout (also root)
@@ -64,29 +58,10 @@ import { fetchWithTimeout, FETCH_TIMEOUT_MS } from '@jini-ai/platform/fetch-with
 const response = await fetchWithTimeout({ url: 'https://example.test/status', timeoutMs: FETCH_TIMEOUT_MS.QUICK }, { init: {} });
 ```
 
-`createDeadlineSignal({ waitMs: number }, options?: DeadlineSignalOptions): { signal: AbortSignal; dispose(): void }`
-and `DeadlineSignalOptions` are exported here and from the root. Options accept `signal?: AbortSignal`,
-`startedAt?: number`, `now?: () => number` (default `Date.now`), and
-`wait?: ({ ms, signal }: { ms: number; signal: AbortSignal }) => Promise<void>` (default real timers).
-The host wait resolves after `ms` and must release its timer and settle on signal abort.
-Elapsed time is subtracted once; the remaining delay is clamped to zero and must be a safe integer.
-Zero expires asynchronously. Parent cancellation preserves its reason; deadline expiry uses
-`DOMException` with name `TimeoutError`; host wait failures propagate as the signal's abort reason.
-Disposal is idempotent, cancels the pending wait, and detaches parent listeners without aborting
-the returned signal. Parent abort and deadline completion also release these resources.
-
-```ts
-import { createDeadlineSignal } from '@jini-ai/platform/fetch-with-timeout';
-const { signal, dispose } = createDeadlineSignal({ waitMs: 25_000 });
-try {
-  await fetch('https://example.test/status', { signal });
-} finally {
-  dispose();
-}
-```
-
-Prerelease migration: rc.1/rc.2 callers that used the return value as an `AbortSignal`
-must destructure `{ signal, dispose }` and dispose in `finally`.
+`fetchTextWithTimeout({ url, timeoutMs, init? }, { fetch?, maxResponseBytes?, strictUtf8? })`
+returns `{ response, text }`, consuming the body within the request's timeout scope. Byte limits
+reject observed overflow with `ResponseLimitExceededError`; strict UTF-8 rejects malformed input.
+Exact-cap success requires EOF. Reads race cancellation and always release their reader.
 
 ## Root: paths, toolchains, sandbox environment
 
@@ -121,20 +96,19 @@ Resource-root options contain `configured?` and `safeBases?`; plugin-preview opt
 
 ```ts
 interface TerminalService {
-  create(options: CreateTerminalOptions): Promise<TerminalSession>;
-  get(id: string): TerminalSession | null;
-  list(filter?: { projectId?: string | null }): TerminalSession[];
+  create(options: CreateTerminalOptions): Promise<TerminalSessionState>;
+  get(id: string): TerminalSessionState | null;
+  list(): TerminalSessionState[];
   write(id: string, input: string): boolean;
   resize(id: string, cols: number, rows: number): boolean;
   kill(id: string, signal?: string): boolean;
   attach(id: string, lastEventId: number, sink: TerminalSseSink): 'attached' | 'ended' | 'not-found';
   detach(id: string, sink: TerminalSseSink): void;
   shutdownActive(options?: { graceMs?: number }): Promise<void>;
-  isTerminal(status: string): boolean;
 }
 ```
 
-`CreateTerminalOptions` requires `cwd`, with optional projectId/cols/rows/shell. A `TerminalSession` is a metadata snapshot with ID, nullable projectId, cwd/shell, dimensions, running/exited status, createdAt/updatedAt, nullable exitCode/signal. `TerminalSseSink.send(event, data, id): void` and `end(): void` receive data/exit records. `TerminalEventRecord` has ID/event/data/timestamp/byteLength; `TerminalEventData` is `{ data: string } | { code: number | null, signal: string | null }`.
+`CreateTerminalOptions` requires `cwd`, with optional cols/rows/shell. A `TerminalSessionState` is a metadata snapshot with ID, cwd/shell, dimensions, running/exited status, createdAt/updatedAt, nullable exitCode/signal. `TerminalSseSink.send(event, data, id): void` and `end(): void` receive data/exit records. `TerminalEventRecord` has ID/event/data/timestamp/byteLength; `TerminalEventData` is `{ data: string } | { code: number | null, signal: string | null }`.
 
 `PtySpawn(shell, args, options: PtySpawnOptions): PtyProcess` receives name/dimensions/cwd/env. The process provides onData/onExit/write/resize/kill. All named terminal types are root exports.
 
@@ -147,7 +121,7 @@ const session = await terminals.create({ cwd: '/var/lib/app/workspace' });
 await terminals.shutdownActive();
 ```
 
-## Root: downloads, cache, signing, blob stores
+## Root: cache, signing, blob stores
 
 `./asset-cache` exposes the existing asset-cache functions and types directly; their root exports
 remain available. The regular dependency `undici@^7.25.0` is installed with platform and its
@@ -157,11 +131,6 @@ undici's `Agent`/`Dispatcher` types.
 
 | Export | Current signature / return | Required inputs and ports |
 |---|---|---|
-| `managedDownload` | `(options: ManagedDownloadOptions): Promise<ManagedDownloadResult>` | basePath/bucket/fileName/payload; optional fetch/maxAttempts/onProgress/signal |
-| `downloadCopyAndClear` | `(options: DownloadCopyAndClearOptions): Promise<DownloadCopyAndClearResult>` | Download options plus outputPath |
-| `inspectManagedDownload` | `(options: RemoveManagedDownloadOptions): Promise<ManagedDownloadInspection>` | basePath/bucket/fileName |
-| `removeManagedDownload` | `(options: RemoveManagedDownloadOptions): Promise<RemoveManagedDownloadResult>` | Same |
-| `pruneManagedDownloads` | `(options: PruneManagedDownloadsOptions): Promise<PruneManagedDownloadsResult>` | basePath; optional now/olderThanMs |
 | `createAssetCache` | `(required: AssetCacheOptions, options: { dispatcher?: Dispatcher } = {}): AssetCache` | cacheDir; optional maxBytes/fetchTimeoutMs/fetchImpl/lookupImpl/dispatcher |
 | `createAssetCacheDispatcher` | `({}, { lookupImpl? } = {}): Agent` | Optional DNS callback adapter; uses platform's required undici dependency |
 | `AssetCache.close` | `(): Promise<void>` | Closes the default dispatcher; the host owns injected dispatchers |
@@ -177,7 +146,6 @@ undici's `Agent`/`Dispatcher` types.
 | `new LocalBlobStorage` | `(root: string)` | Filesystem root |
 | `new S3BlobStorage` | `(options: S3BlobStorageOptions)` | bucket/region/credentials; optional prefix/endpoint/fetchFn/now |
 
-`ManagedDownloadPayload` is `{ url, checksum: ManagedDownloadChecksum, headers? }`; checksum is `{ algorithm: 'sha256' | 'sha512', value: string }`. `ManagedDownloadProgress` reports receivedBytes/sessionReceivedBytes/optional totalBytes. Download result has bucket/fileName/path/bytes/checksum/reusedComplete/resumed/urlDigest. Copy result has bytes/outputPath/reusedComplete/resumed and cleanup removed/deferred with optional warning. Inspection has bucket/fileName/path/complete and manifest complete/missing/partial/unreadable; removal returns `{ removed }`; prune returns `{ removed, warnings }`. Error codes and class are `MANAGED_DOWNLOAD_ERROR_CODES`, `ManagedDownloadErrorCode`, `ManagedDownloadError`; all named download types above are exported.
 
 `AssetCacheOptions` defaults to 64 MiB per asset and 15000 ms per fetch. `AssetCacheResult` is `{ buf: Buffer, contentType: string }`. `AssetCacheError` is exported. No cache route is mounted automatically. An injected dispatcher must enforce the same connection-time public-address validation; providing it avoids loading undici.
 
@@ -231,7 +199,7 @@ reader.list({}, {});
 
 `createNodeDurableJsonPorts({}): DurableJsonPorts` supplies native synchronous adapters. `createDurableJsonFile(required: DurableJsonPorts & { filePath: string, notices: DurableJsonNotices }, { pollMs = 10, staleMs = 30000 } = {}): DurableJsonFile` requires filesystem/clock/sleep/process/random/report ports. Notices supply `prefix` and `lockTimeout({ lockPath, waitMs }): string`.
 
-`DurableJsonFile.read({}): JsonFileRead`, `tempPath({}, { pid? }?): string`, `write({ value: unknown }): void`, `quarantine({ notice: QuarantineNotice }): boolean`, and `withLock<T>({ critical: () => T }, optional: FileLockOptions = {}): T`. FileLockOptions has waitMs, default 5000. `JsonFileRead` discriminates ok/value, missing, unreadable/optional text. Quarantine notice supplies label/consequence. All named types and helpers are exported.
+`DurableJsonFile.read({}): JsonFileRead`, `tempPath({}, { pid? }?): string`, `write({ value: unknown }): void`, `quarantine({ notice: QuarantineNotice }): boolean`, and `withLock<T>({ critical: () => T }, optional: FileLockOptions = {}): T`. FileLockOptions has waitMs, default 5000. `JsonFileRead` discriminates ok/value, missing, unreadable/optional text. Quarantine notice supplies label/consequence. Import `FileLockOptions`, `JsonFileRead`, and `QuarantineNotice` from `@jini-ai/core/contracts/site/fs-durable-json`; the platform entry exports its own factory and port types.
 
 `salvageJsonPrefix({ text: string }, { maxAttempts = 1000 } = {}): unknown` returns a parsed recoverable prefix or undefined.
 
@@ -317,7 +285,7 @@ interface MailerPort {
 
 Required send fields: message, idempotencyKey, workspaceId, sourceContext `{ module, ref? }`; batch uses messages instead of message. Optional fields: timeoutMs, purpose transactional/bulk/feature string, lane interactive/notification. OutboundEmail requires workspaceId/to/from/subject, optional replyTo/html/text/headers/attachments. EmailAddress is email/name; EmailAttachment is filename/contentType/contentBase64. Success result contains ok true/providerMessageId/acceptedAt; failure contains ok false/retryable/errorCode/message. Capabilities declare driver/supportsIdempotencyKey/supportsWebhookFeedback/maxBatchSize/supportsAttachments; feedback describes delivered/bounced/complained events.
 
-Mail type exports: OutboundEmail, EmailAddress, EmailAttachment, MailerSendOptions/Result, MailerCapabilities, MailerFeedbackEvent, MailerDelivery, MailerOptional, MailerSendRequired, MailerBatchRequired; MailerPort, ConsoleMailerAdapter and InMemoryMailerAdapter (type aliases only), core Clock with nowMs() (not re-exported), DeliveryReadinessPolicy. `MailSuppressionRepoPort` provides isSuppressed/suppress with workspace/address/scope and reason; `MailSendDedupRepoPort` provides wasSent/markSent with workspace/key. The gate does not invoke those ports.
+Mail type exports: OutboundEmail, EmailAddress, EmailAttachment, MailerSendOptions/Result, MailerCapabilities, MailerFeedbackEvent, MailerDelivery, MailerOptional, MailerSendRequired, MailerBatchRequired; MailerPort, core Clock with nowMs() (not re-exported), DeliveryReadinessPolicy. `MailSuppressionRepoPort` provides isSuppressed/suppress with workspace/address/scope and reason; `MailSendLedgerPort` atomically reserves deliveries and records sent, failed or unknown outcomes. The gate does not invoke those ports.
 
 Adapter type exports: MailAdapterCredential (token, optional baseUrl/username), MailAdapterKit (httpClient), MailAdapterCreateContext (credential/kit), MailAdapterModule with `create(context): MailerPort`. There is no concrete provider adapter on `./mail`.
 

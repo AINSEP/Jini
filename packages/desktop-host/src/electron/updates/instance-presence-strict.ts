@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isPresenceFileName, isPresenceRecord } from './instance-presence.js';
 import type { PresenceFilesystemPort } from './instance-presence.js';
 import type { InstanceRecord } from './update-policy.js';
 
@@ -18,15 +19,8 @@ export interface ReadPresenceStrictInput {
   liveness: (args: { pid: number }) => boolean;
 }
 
-function isRecord(value: unknown, name: string): value is InstanceRecord {
-  const record = value as InstanceRecord | null;
-  if (!record || typeof record !== 'object') return false;
-  const numeric = [record.pid, record.startedAt, record.heartbeatAt].every(v => typeof v === 'number' && Number.isFinite(v));
-  return numeric && name === `${record.pid}.json`;
-}
-
 type RecordRead = { state: 'record'; record: InstanceRecord } | { state: 'gone' } | { state: 'bad'; reason: string };
-function readRecord(name: string, { directory, fs }: Pick<ReadPresenceStrictInput, 'directory' | 'fs'>): RecordRead {
+function readRecord({ name, directory, fs }: Pick<ReadPresenceStrictInput, 'directory' | 'fs'> & { name: string }): RecordRead {
   let parsed: unknown;
   try { parsed = JSON.parse(fs.readFileSync({ path: path.join(directory, name), encoding: 'utf8' })); }
   catch (error) {
@@ -34,7 +28,8 @@ function readRecord(name: string, { directory, fs }: Pick<ReadPresenceStrictInpu
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return { state: 'gone' };
     return { state: 'bad', reason: `presence record ${name} unreadable` };
   }
-  return isRecord(parsed, name) ? { state: 'record', record: parsed } : { state: 'bad', reason: `presence record ${name} malformed` };
+  const candidate = { value: parsed, name };
+  return isPresenceRecord(candidate) ? { state: 'record', record: candidate.value } : { state: 'bad', reason: `presence record ${name} malformed` };
 }
 
 /** Live presence records, or `unknown` on any unreadable/malformed record or non-ENOENT directory error.
@@ -49,8 +44,8 @@ export function readPresenceStrict({ directory, fs, liveness }: ReadPresenceStri
     return { state: 'unknown', reason: `presence directory unreadable (${errorCode ?? 'error'})` };
   }
   const live: InstanceRecord[] = [];
-  for (const name of names.filter(entry => /^\d+\.json$/.test(entry))) {
-    const read = readRecord(name, { directory, fs });
+  for (const name of names.filter(name => isPresenceFileName({ name }))) {
+    const read = readRecord({ name, directory, fs });
     if (read.state === 'bad') return { state: 'unknown', reason: read.reason };
     if (read.state === 'record' && liveness({ pid: read.record.pid })) live.push(read.record);
   }

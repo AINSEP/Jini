@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { PUBLISH_CONTENT_BLOB_PROBE_MAX_SHAS, isValidSha256Hex } from "../../../publish/transfer/blob-staging.js";
-import type { PublishRoutePrincipal } from "./transport-shared.js";
+import { authorizePublishContent, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * @file Task 6 of the publish-content (Publish Content) feature —
@@ -35,9 +35,6 @@ export interface BlobsProbeRouteDeps {
   blobStore: { exists(required: { storageKey: string }): Promise<boolean> };
 }
 
-/** The request body; validated after authorization, so the raw value is carried through `parse`. */
-type BlobsProbeInput = unknown;
-
 /** Body-shape validation extracted from the handler for a single early-return gate: `shas` must be
  *  a non-empty array, within the resource-bounds cap, of strings that each look like a sha256 hex
  *  digest. Returns the validated array, or a human-readable error string to send as a 400.
@@ -60,13 +57,12 @@ function validateProbeShas({ rawBody }: { rawBody: unknown }, _options: Record<s
 }
 
 /** `POST .../publish-content/blobs/probe` — `publish_content.apply` (guarded, no entity type), then the missing shas. */
-export const blobsProbeRoute = defineJsonRoute<BlobsProbeInput, { missing: string[] }, BlobsProbeRouteDeps, PublishRoutePrincipal>({
+export const blobsProbeRoute = defineJsonRoute<unknown, { missing: string[] }, BlobsProbeRouteDeps, PublishRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/publish-content/blobs/probe",
   parse: ({ body }) => ok({ value: body }),
   handle: async ({ input, deps, authorize }) => {
-    if (!authorize) throw new Error("publish-content admin route has no authorizer");
-    await authorize({ permission: "publish_content.apply" });
+    await authorizePublishContent({ authorize, permission: "publish_content.apply" });
     const validated = validateProbeShas({ rawBody: input });
     if ("error" in validated) return rejectRoute({ status: 400, error: validated.error });
     const missing: string[] = [];

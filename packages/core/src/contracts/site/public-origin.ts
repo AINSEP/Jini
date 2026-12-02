@@ -4,18 +4,16 @@ export function resolvePublicOrigin({ configured: raw, derivedPublicOrigin, inva
   invalidConfiguredOrigin(input: { configured: string; reason: 'url' | 'protocol' }): undefined;
 }, _optional = {}): string | undefined {
   const configured = raw?.trim();
-  let origin: string | undefined;
-  if (configured) {
-    let url: URL | undefined;
-    try {
-      url = new URL(configured);
-    } catch {
-      url = undefined;
-    }
-    if (url === undefined) origin = invalidConfiguredOrigin({ configured, reason: 'url' });
-    else if (url.protocol !== 'http:' && url.protocol !== 'https:') origin = invalidConfiguredOrigin({ configured, reason: 'protocol' });
-    else origin = url.origin;
+  const fallback = derivedPublicOrigin || undefined;
+  if (!configured) return fallback;
+  let url: URL;
+  try {
+    url = new URL(configured);
+  } catch {
+    return invalidConfiguredOrigin({ configured, reason: 'url' }) ?? fallback;
   }
-  origin ??= derivedPublicOrigin || undefined;
-  return origin;
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return invalidConfiguredOrigin({ configured, reason: 'protocol' }) ?? fallback;
+  }
+  return url.origin;
 }

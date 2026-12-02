@@ -1,6 +1,6 @@
 import type { RowMenuItem } from "../react/components/RowMenu/RowMenu.js";
 
-import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { buildAgentListHandleMap } from "@jini-ai/core/agent-handles";
 
 import { t as translate } from "./pages-i18n.js";
 import type { PageListRow } from "./hooks/pages-port.hooks.js";
@@ -53,14 +53,12 @@ export interface PageRowMenuHandlers<Row extends PageListRow = PageListRow> {
  */
 export function pageRowMenuItems<Row extends PageListRow>({ page, handlers, locale }: { page: Row; handlers: PageRowMenuHandlers<Row>; locale: string }, _options = {}): RowMenuItem[] {
   const t = ({ key }: { key: string }, _options = {}): string => translate({ locale: locale, key: key });
-  const items: RowMenuItem[] = [{ key: "edit", label: t({ key: "Edit" }), onSelect: () => handlers.onEdit({ page }) }];
-  items.push(
-    page.status === "published"
-      ? { key: "unpublish", label: t({ key: "Unpublish" }), onSelect: () => handlers.onTogglePublish(page) }
-      : { key: "publish", label: t({ key: "Publish" }), onSelect: () => handlers.onTogglePublish(page) }
-  );
-  items.push({ key: "delete", label: t({ key: "Delete" }), destructive: true, onSelect: () => handlers.onDelete(page) });
-  return items;
+  const published = page.status === "published";
+  return [
+    { key: "edit", label: t({ key: "Edit" }), onSelect: () => handlers.onEdit({ page }) },
+    { key: published ? "unpublish" : "publish", label: t({ key: published ? "Unpublish" : "Publish" }), onSelect: () => handlers.onTogglePublish(page) },
+    { key: "delete", label: t({ key: "Delete" }), destructive: true, onSelect: () => handlers.onDelete(page) },
+  ];
 }
 
 /**
@@ -78,9 +76,5 @@ export function pageRowMenuItems<Row extends PageListRow>({ page, handlers, loca
  */
 export function buildPageRowMenuHandleMap({ pages }: { pages: readonly Pick<PageListRow, "id">[] | null }, _options = {}): Map<string, string> {
   if (!pages) return new Map();
-  const handles = buildAgentListHandles({ prefix: "pages-row", ids: pages.map((page) => page.id) }
-  );
-  // `buildAgentListHandles` returns exactly one handle per id, in order, so `handles[index]` is
-  // always present; the `!` only satisfies `noUncheckedIndexedAccess` (same as the comments queue).
-  return new Map(pages.map((page, index) => [page.id, handles[index]!]));
+  return buildAgentListHandleMap({ prefix: "pages-row", ids: pages.map((page) => page.id) });
 }

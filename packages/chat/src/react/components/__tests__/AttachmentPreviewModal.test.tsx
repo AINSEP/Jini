@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatAttachment } from '../../../core/index.js';
@@ -93,6 +94,24 @@ describe('AttachmentPreviewModal', () => {
 
       expect(screen.queryByRole('img')).not.toBeInTheDocument();
       expect(screen.getByText('A preview is not available for this file.')).toBeInTheDocument();
+    });
+
+    it('revokes each Strict Mode URL and previews the next image after a decode failure', () => {
+      let created = 0;
+      createObjectURL.mockImplementation(() => `blob:image-${++created}`);
+      const first: ChatAttachment = { path: 'attachment:first', name: 'first.png', kind: 'image' };
+      const second: ChatAttachment = { path: 'attachment:second', name: 'second.png', kind: 'image' };
+      cacheAttachmentPreviewSource({ path: first.path, file: new File(['first'], first.name) });
+      cacheAttachmentPreviewSource({ path: second.path, file: new File(['second'], second.name) });
+      const onClose = vi.fn();
+      const view = render(<StrictMode><AttachmentPreviewModal attachment={first} onClose={onClose} /></StrictMode>);
+      expect(createObjectURL.mock.calls.length).toBeGreaterThan(1);
+      fireEvent.error(screen.getByRole('img', { name: first.name }));
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      view.rerender(<StrictMode><AttachmentPreviewModal attachment={second} onClose={onClose} /></StrictMode>);
+      expect(screen.getByRole('img', { name: second.name })).toHaveAttribute('src', `blob:image-${created}`);
+      view.unmount();
+      expect(revokeObjectURL.mock.calls.map(([url]) => url)).toEqual(createObjectURL.mock.results.map(({ value }) => value));
     });
 
     it('revokes the object URL on unmount', () => {

@@ -58,23 +58,21 @@ export interface SiteDiscoveryLanes<T> {
 export function createSiteDiscoveryLanes<T>({ discover }: {
   discover: (required: { scanRoots: string[] | undefined; signal: AbortSignal }) => Promise<T>;
 }, _optional = {}): SiteDiscoveryLanes<T> {
-  let siteDiscoveryAbort: AbortController | undefined;
-  let siteValidationAbort: AbortController | undefined;
+  const lanes: { discovery?: AbortController; validation?: AbortController } = {};
   return {
     // `async`: a synchronous throw from `discover` still rejects, so a failed background discovery
     // never throws into the boot sequence that started it without awaiting.
     async discoverSites({ scanRoots }, _options = {}) {
       // Picker validation must not cancel a live rescan, or be cancelled by one.
-      if (scanRoots) siteValidationAbort?.abort();
-      else siteDiscoveryAbort?.abort();
+      const lane = scanRoots ? "validation" : "discovery";
+      lanes[lane]?.abort();
       const current = new AbortController();
-      if (scanRoots) siteValidationAbort = current;
-      else siteDiscoveryAbort = current;
+      lanes[lane] = current;
       return discover({ scanRoots, signal: current.signal });
     },
     abortAll(_required = {}, _options = {}) {
-      siteDiscoveryAbort?.abort();
-      siteValidationAbort?.abort();
+      lanes.discovery?.abort();
+      lanes.validation?.abort();
     },
   };
 }

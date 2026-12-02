@@ -67,7 +67,7 @@ export interface FileDropzoneProps {
 }
 
 export const defaultFileDropzoneHooks = { useT, useGlobalKeydown };
-export type FileDropzoneHooks = typeof defaultFileDropzoneHooks;
+type FileDropzoneHooks = typeof defaultFileDropzoneHooks;
 
 /** The heading above the zone; a bare zone has none. */
 function FileDropzoneLabel({ label, t }: { label: string | undefined; t: (key: string) => string }) {
@@ -94,44 +94,27 @@ function FileDropzoneBrowseFolder({ onBrowseFolder, t }: { onBrowseFolder: (() =
  * drag/drop + click-to-browse resolving to a flat `File[]` — configured
  * differently; see `070311a07^:packages/ui/source-map.md` (section "features/file-dropzone/") for the full writeup.
  */
-export function FileDropzone({
-  label,
-  prompt,
-  helper,
-  accept,
-  directory,
-  enablePaste = false,
-  files,
-  onRemove,
-  names,
-  onRemoveName,
-  onFiles,
-  onZoneClick,
-  onError,
-  onProcessingStart,
-  onBrowseFolder,
-  secondaryAction,
-  useFileDropzone: useFileDropzoneHook = useFileDropzone,
-  useFileDropzonePreviews: useFileDropzonePreviewsHook = useFileDropzonePreviews,
-  hooks = defaultFileDropzoneHooks,
-}: FileDropzoneProps) {
+function useFileDropzoneViewModel(props: FileDropzoneProps) {
+  const hooks = props.hooks ?? defaultFileDropzoneHooks;
   const t = hooks.useT();
   const [lightboxFile, setLightboxFile] = useState<File | null>(null);
-
-  const dropzone = useFileDropzoneHook({ onFiles, onZoneClick, onError, onProcessingStart, enablePaste });
-  const previews = useFileDropzonePreviewsHook(files ?? NO_FILES);
-
+  const useDropzone = props.useFileDropzone ?? useFileDropzone;
+  const usePreviews = props.useFileDropzonePreviews ?? useFileDropzonePreviews;
+  const { onFiles, onZoneClick, onError, onProcessingStart, enablePaste = false } = props;
+  const dropzone = useDropzone({ onFiles, onZoneClick, onError, onProcessingStart, enablePaste });
+  const previews = usePreviews(props.files ?? NO_FILES);
   hooks.useGlobalKeydown({
-    handler: (event) => {
-      if (event.key === 'Escape') setLightboxFile(null);
-    },
+    handler: (event) => { if (event.key === 'Escape') setLightboxFile(null); },
   }, { enabled: lightboxFile !== null });
+  return { t, dropzone, previews, lightboxFile, setLightboxFile };
+}
 
+export function FileDropzone(props: FileDropzoneProps) {
+  const { t, dropzone, previews, lightboxFile, setLightboxFile } = useFileDropzoneViewModel(props);
+  const { label, prompt, helper, accept, directory, enablePaste = false, names, onRemoveName, onBrowseFolder } = props;
   const isSimpleVariant = names !== undefined;
-  // The helper renders inside the zone for the thumbnail-grid variant, and as a
-  // paragraph under the staged names for the simple (`names`) variant.
+  // The helper renders inside the zone for thumbnails, below staged names for the simple variant.
   const helperText = helper ? t(helper) : undefined;
-
   return (
     <div className="jini-file-dropzone">
       <FileDropzoneLabel label={label} t={t} />
@@ -146,17 +129,11 @@ export function FileDropzone({
         />
         <FileDropzoneBrowseFolder onBrowseFolder={onBrowseFolder} t={t} />
       </div>
-
       <FileDropzoneStaged
+        {...props}
         previews={previews}
         lightboxFile={lightboxFile}
         setLightboxFile={setLightboxFile}
-        secondaryAction={secondaryAction}
-        label={label}
-        names={names}
-        onRemoveName={onRemoveName}
-        files={files}
-        onRemove={onRemove}
         simpleHelper={isSimpleVariant ? helperText : undefined}
       />
     </div>

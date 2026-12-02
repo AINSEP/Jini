@@ -41,9 +41,22 @@ export const ACP_ARTIFACT_ECHO_START_RE = new RegExp(
   String.raw`^\s*(?:${ACP_ARTIFACT_OPEN_PATTERN}|${ACP_GENERATED_FILE_PREFIX_PATTERN}${ACP_ARTIFACT_OPEN_PATTERN})`,
   'i',
 );
-/** Maximum number of `acp_raw_event_shape` and `acp_artifact_text_suppression` diagnostic events emitted per session to avoid flooding the event stream. */
+/** Shared cap for incremental artifact and tool-call suppression diagnostics. */
 export const ACP_RAW_EVENT_SHAPE_DIAGNOSTIC_LIMIT = 8;
-/** Maximum number of bytes retained from stderr to detect AMR retry/failure signals; older bytes are discarded to bound memory use. */
-export const AMR_STDERR_RETRY_TAIL_LIMIT = 16_000;
 /** Normalised token IDs that identify a model-selection config option in an ACP `session/new` response's `configOptions` array. */
 export const MODEL_CONFIG_OPTION_IDS: ReadonlySet<string> = new Set(['model', 'models', 'modelid', 'modelids']);
+
+/** Session and metadata handshakes differ only in their fixed client name. */
+export function acpInitializeParams({ clientName }: { clientName: string }, { clientVersion = 'runtime-adapter' }: { clientVersion?: string } = {}) {
+  return { protocolVersion: ACP_PROTOCOL_VERSION, clientCapabilities: { terminal: false },
+    clientInfo: { name: clientName, version: clientVersion } };
+}
+
+/** Internal errors for an unrelated request are bridge cleanup noise. */
+export function isUnexpectedAcpInternalError({ code, id, expectedId }: {
+  code: unknown; id: unknown; expectedId: unknown;
+}): boolean {
+  return code === -32603 && id !== expectedId;
+}
+
+export const AMR_STDERR_RETRY_TAIL_LIMIT = 16_000;

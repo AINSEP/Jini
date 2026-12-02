@@ -2,8 +2,10 @@ import { once } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { inspect } from 'node:util';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRedactedOutputSink, installConsoleTee, type CaptureFailure, type ConsoleTeeBuffer, type TeeableConsole } from '../console-tee.js';
+import { createRedactedOutputSink, installConsoleTee, type InstallConsoleTeeOptional, type ConsoleTeeBuffer, type TeeableConsole } from '../console-tee.js';
 import { redactText } from '../redaction.js';
+
+type CaptureFailure = Parameters<NonNullable<InstallConsoleTeeOptional['onFailure']>>[0];
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -253,4 +255,21 @@ it('reports each failed capture step by stage, with the original error, without 
   stream.end('raw\n');
   await once(stream, 'finish');
   expect(sinkFailures.map(f => [f.stage, (f.error as Error).message])).toEqual([['redact', 'sink redactor']]);
+});
+
+it('keeps console calls and later child lines flowing after redaction and buffer failures', async () => {
+  const { target, calls } = fakeConsole();
+  const buffer: ConsoleTeeBuffer = { append: () => { throw new Error('buffer full'); } };
+  installConsoleTee({ buffer }, { target, redact: ({ text }) => { if (text === 'bad') throw new Error('redactor'); return text; } });
+  target.log('bad');
+  target.log('good');
+  expect(calls.map(([, args]) => args[0])).toEqual(['[log redaction failed]', 'good']);
+  const lines: string[] = [];
+  const stream = createRedactedOutputSink({ sink: { write: (line: string) => { lines.push(line); return true; } }, redact: ({ text }) => {
+    if (text === 'raw') throw new Error('sink redactor');
+    return text;
+  } });
+  stream.end('raw\ngood\n');
+  await once(stream, 'finish');
+  expect(lines).toEqual(['[output redaction failed]\n', 'good\n']);
 });

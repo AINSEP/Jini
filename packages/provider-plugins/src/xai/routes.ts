@@ -1,129 +1,27 @@
 /**
  * @module xai/routes
+ * xAI OAuth sign-in/status/disconnect and Responses-API X search, with host-injected OAuth,
+ * clock, URL guard and incident reporting. Wire shapes: packages/server/openapi/xai.yaml.
+ * Provenance: OD apps/daemon/src/routes/xai.ts; 5bd5e6b3d^:packages/http/source-map.md, row 27.
  *
- * `POST /api/xai/oauth/start`, `POST /api/xai/oauth/complete`, `POST /api/xai/oauth/cancel`,
- * `GET /api/xai/auth/status`, `POST /api/xai/oauth/disconnect`, `POST /api/xai/search` — ported
- * from OD's real `apps/daemon/src/routes/xai.ts` (read directly in the sibling
- * `/Users/la/Desktop/Programming/OSS-Repos/open-design` checkout on this machine, per this repo's
- * "verify against the real source, don't guess" convention), and from that same file's own
- * `5bd5e6b3d^:packages/http/source-map.md` routes-classification row #27 ("MIXED, OD-leaning... the OAuth
- * start/complete/status/cancel/disconnect shape is a recognizable generic pattern, but this file is
- * fused to a transitional xAI PoC arrangement"). Deliberately left out of the 2026-07-22
- * azure/google/ollama/connectors/health/research route-parity pass pending a product decision on
- * whether to build xAI OAuth support at all — approved after that pass landed; this is that build.
+ * The PoC client id is registered with http://127.0.0.1:56121/callback, so its loopback
+ * defaults stay fixed. Hosts may override them for their own registration or tests.
+ * Mounted routes share one pending-auth cache and listener slot across the entire OAuth flow.
+ * Direct handlers also resolve defaults; multi-call tests must supply shared state explicitly.
  *
- * **Reused `@jini-ai/agent-runtime`'s existing generic OAuth+PKCE machinery instead of building a
- * second OAuth stack.** `packages/agent-runtime/src/providers/{pkce,oauth-provider,oauth-callback-
- * server,oauth-tokens,oauth-credentials}.ts` (all ported 2026-07-18, see that package's
- * `archived provenance ledger` "providers/ — LLM-provider integrations" section) already generalized this exact
- * origin file's OAuth sibling files — OD's `integrations/xai-oauth.ts` → `oauth-provider.ts`
- * (`beginOAuthPkce`/`completeOAuthPkce`/`refreshOAuthPkceToken`, config-driven via
- * `OAuthPkceProviderConfig`, with `XAI_OAUTH_PROVIDER_CONFIG` kept as the concrete xAI preset the
- * origin actually shipped), `integrations/xai-oauth-server.ts` → `oauth-callback-server.ts`
- * (`startOAuthCallbackListener`, de-branded, `host`/`port`/`path` now caller-supplied instead of
- * xAI-hardcoded constants), `integrations/xai-tokens.ts` → `oauth-tokens.ts`
- * (`getStoredOAuthToken`/`setStoredOAuthToken`/`clearStoredOAuthToken`, filename now a parameter),
- * `integrations/xai-credentials.ts` → `oauth-credentials.ts` (`resolveOAuthBearer`, refresh-on-read).
- * That prior port had **no HTTP route consumer anywhere** — this file is the first one. Nothing new
- * was built for PKCE/callback-listener/token-storage/refresh; this module supplies only the pieces
- * that machinery doesn't already have an opinion on: xAI's concrete `providerConfig`/callback
- * host-port-path defaults (still overridable — see `XaiHttpDeps`), the HTTP wire shapes
- * (`RouteInputContext` parsing, `Result`/`ApiError` responses, `requireSameOrigin`), and the
- * `x_search` Responses-API call itself (genuinely xAI-specific, no existing home in
- * `@jini-ai/agent-runtime`).
- *
- * **The one genuinely xAI-specific quirk carried over verbatim: the fixed loopback port.** xAI's
- * PoC `client_id` (`XAI_OAUTH_PROVIDER_CONFIG.clientId`, reused from NousResearch/hermes-agent —
- * xAI does not yet publish a public client-registration flow) has its `redirect_uri` locked to
- * `http://127.0.0.1:56121/callback` server-side; a daemon can't register its own. `oauth-callback-
- * server.ts` already made `host`/`port`/`path` generic parameters rather than hardcoded constants,
- * so this file just supplies xAI's fixed values as `XaiHttpDeps`' (overridable, for tests) default
- * (`XAI_OAUTH_REDIRECT_HOST`/`_PORT`/`_PATH`, all from `@jini-ai/agent-runtime`) — no new
- * listener-mechanics code needed.
- *
- * **Dropped: OD's "SuperGrok subscription" gate.** The origin's `POST /api/xai/search` resolved
- * credentials through OD's own multi-source cascade (`resolveProviderConfig(..., 'grok')`:
- * OD-native OAuth token → a separate "Hermes" tool's `auth.json` → `OD_GROK_API_KEY` env var →
- * `XAI_API_KEY` env var) and returned a 401 with product-specific copy
- * ("sign in with your SuperGrok subscription...") when nothing resolved. Both are OD product/billing
- * decisions, not generic engine concerns — a SuperGrok subscription is an OD-specific entitlement
- * concept this daemon route pack does not model. This port checks only "is an xAI OAuth account
- * connected" (via `resolveOAuthBearer` against this file's own token store) and returns a clean
- * `NOT_CONFIGURED` (503) when it isn't; if a connected account isn't actually entitled to
- * `x_search`, xAI's own `/responses` endpoint returns its own real error, which this route surfaces
- * through the same SEC-005 `INTERNAL_ERROR` path as any other upstream failure — no hardcoded
- * pre-flight entitlement check is layered on top of xAI's own answer.
- *
- * **Wire shapes changed from OD's snake_case request body to this package's established camelCase
- * convention** (`allowedXHandles`/`excludedXHandles`/`fromDate`/`toDate`/
- * `enableImageUnderstanding`/`enableVideoUnderstanding`, matching `media.ts`/`connectors.ts`'s own
- * camelCase JSON surfaces) — converted to xAI's real snake_case (`allowed_x_handles`, ...) only when
- * building the actual upstream `x_search` tool payload, the same "camelCase API surface, vendor
- * snake_case is an internal implementation detail" split `research.ts` already applies to Tavily's
- * `search_depth`/`max_results`.
- *
- * **State sharing across requests, resolved once, not per-call.** Unlike `research.ts`'s
- * `resolveCredentials` (stateless — a fresh default is harmless every call) or `connectors.ts`'s
- * per-capability `deps.auth`/`deps.storage` (genuinely-optional-forever, not defaulted at all), this
- * file's `pending` (`PendingAuthCache`) and `listenerRef` (the in-flight loopback listener slot) are
- * mutable state that must be the *same instance* across `oauth/start` → `oauth/complete`/
- * `oauth/cancel`/`oauth/disconnect` calls for the dance to work at all — a fresh `PendingAuthCache`
- * minted independently on every request would mean `start` and `complete` never see each other's
- * state. `xaiRoutes` resolves every optional default exactly once (`resolveXaiHttpDeps`)
- * and hands that single resolved object to every mounted route, so a zero-config
- * `xaiRoutes({ deps: {}, host })` call still shares one cache/listener-slot across the whole
- * mounted lifetime. Each route's own `handle` also calls `resolveXaiHttpDeps` at its top (a
- * defensive, idempotent pass-through when deps are already concrete) purely so individual routes
- * stay directly unit-testable without going through `xaiRoutes` first, matching every other
- * route pack in this package's own test convention — a test exercising a multi-call flow (e.g.
- * start then complete) must pass the same concrete `pending`/`listenerRef` across both calls, the
- * same way a real mounted server does.
- *
- * **SEC-005 throughout**: every thrown error (listener bind failure, token-exchange/refresh
- * failure, token read/write failure, the `x_search` upstream call) is converted to a redacted,
- * correlation-id-bearing generic `INTERNAL_ERROR` before reaching the caller — the HTTP *response*
- * never carries the raw error regardless of source. For the two paths that actually touch an
- * untrusted upstream response body — token exchange/refresh (`handleListenerCallback`/
- * `xaiOauthCompleteRoute`) and `callXaiSearch` (which sends this file's own just-issued bearer
- * token as a header, the highest-risk path) — `redactSecrets` (reused from `@jini-ai/core`'s
- * `connection-guard.ts`, already this package's `research.ts` precedent) additionally strips any
- * Bearer/api-key-shaped text out of the message before it is even logged to the host's own sink
- * (`callXaiSearch`'s own inline redaction; token exchange/refresh failures reach the host sink as the
- * original error, which the host redacts under its own policy), belt-and-braces beyond the generic-message
- * substitution the caller already gets. Purely local failures (a listener-bind `EADDRINUSE`, an
- * `fs` read/write error) carry no upstream text and are passed through to the sink unredacted — the
- * generic response substitution alone already satisfies SEC-005 for those. The one deliberate
- * exception: `completeOAuthPkce`'s own "state not found or expired" / "state mismatch" validation
- * errors (thrown before any network call, carrying no secret) are surfaced verbatim as
- * `BAD_REQUEST` — a legitimate client-correctable error, not an internal failure to redact.
- *
- * **Two known, deliberate, non-functional divergences from OD's exact wire text, both confirmed
- * against the real OD daemon (2026-07-22 live-parity pass) and left as-is:**
- * 1. `GET /api/xai/auth/status` when disconnected: OD's real handler (`routes/xai.ts:205-207`)
- *    returns only `{ connected: false, listening }` — `expiresAt`/`scope`/`savedAt` are *omitted*
- *    entirely, confirmed live (`{"connected":false,"listening":false}`, no other keys). This file's
- *    `XaiAuthStatusResponse` always includes those three keys, set to `null` when disconnected —
- *    a deliberate stable-typed-envelope choice (avoids an `expiresAt?: number` optional-vs-null split
- *    for callers) consistent with this package's established camelCase/typed-shape departures from
- *    OD elsewhere in this same file; not changed to avoid weakening the typed response contract.
- * 2. The "state not found or expired" / "state mismatch" `BAD_REQUEST` text
- *    (`@jini-ai/agent-runtime`'s `oauth-provider.ts`) reads `xai OAuth state ...` (lowercase, from the
- *    generic `providerId: 'xai'` config field shared across providers), where OD's real, hardcoded
- *    string (`integrations/xai-oauth.ts:131,134-136`) reads `xAI OAuth state ...` (mixed-case, a
- *    literal specific to that one file). Confirmed live (`{"error":"xAI OAuth state not found or
- *    expired"}` from the real daemon). Purely cosmetic — same meaning, same `BAD_REQUEST` classifi-
- *    cation either way (`xaiOauthCompleteRoute`'s own prefix check uses the same `providerId` for
- *    both generation and matching, so it's internally self-consistent) — and the casing lives in
- *    `@jini-ai/agent-runtime`'s already-shipped generic module, outside this file's own scope to alter
- *    without special-casing one provider's capitalization inside otherwise-generic code.
+ * Internal failures use the host's generic, correlation-bearing incident response. Search errors
+ * are redacted of the bearer token before reporting; OAuth errors use the host's redaction policy.
+ * Pre-network OAuth-state validation failures remain client-correctable BAD_REQUEST responses.
+ * Search checks connected credentials; entitlement decisions belong to the upstream provider.
  */
 import { redactSecrets } from '@jini-ai/core';
+import { firstOptionalFieldError, type OptionalFieldCheck } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import type { BaseUrlGuardPort } from '@jini-ai/core/contracts/agents';
 import { createApiError } from '@jini-ai/protocol';
-import { defineJsonRoute, jsonRoute, validationError, err, ok, type JsonRouteSpec, type ReportRouteInternalError, type Result, type RouteHostContext, type RouteInputContext, type ServerRoute } from '@jini-ai/core/contracts/server';
+import { defineJsonRoute, hostedJsonRoute, withHostReporter, validationError, err, ok, type JsonRouteSpec, type ReportRouteInternalError, type Result, type RouteHostContext, type RouteInputContext, type ServerRoute } from '@jini-ai/core/contracts/server';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import type {
-  OAuthCallbackListener, OAuthCallbackOutcome, OAuthPendingAuthorizations, OAuthPkceFlowPort, OAuthPkceProviderConfig, OAuthTokenResponse, ResolvedOAuthCredential, StoredOAuthToken,
+  OAuthCallbackListener, OAuthCallbackOutcome, OAuthPendingAuthorizations, OAuthPkceFlowPort, OAuthPkceProviderConfig, OAuthTokenResponse, StoredOAuthToken,
 } from './oauth-port.js';
 import { XAI_OAUTH_PROVIDER_CONFIG, XAI_OAUTH_REDIRECT_HOST, XAI_OAUTH_REDIRECT_PATH, XAI_OAUTH_REDIRECT_PORT } from './preset.js';
 
@@ -136,7 +34,7 @@ export interface XaiRouteHost {
 }
 
 /** Plain words per failing operation; the caller also gets the request ID. */
-const XAI_FAILURE_MESSAGES: Readonly<Record<XaiInternalErrorContext['source'], string>> = {
+const XAI_FAILURE_MESSAGES: Readonly<Record<XaiErrorSource, string>> = {
   'oauth-start': 'xAI sign-in could not start. Try again; if it keeps failing, copy the request ID and report this problem.',
   'oauth-complete': 'xAI sign-in could not be completed. Try again; if it keeps failing, copy the request ID and report this problem.',
   'oauth-disconnect': 'xAI could not be disconnected. Try again; if it keeps failing, copy the request ID and report this problem.',
@@ -155,11 +53,7 @@ const DEFAULT_SEARCH_MODEL = 'grok-4.20-reasoning';
 /** Deadline for one xAI search request, covering the response body as well as the request. Matches `research.ts`'s `DEFAULT_TAVILY_TIMEOUT_MS` — the two outbound-provider paths in this package should not disagree about how long a stalled upstream may pin a handler. */
 const DEFAULT_SEARCH_TIMEOUT_MS = 30_000;
 
-export interface XaiInternalErrorContext {
-  readonly source: 'oauth-start' | 'oauth-complete' | 'oauth-disconnect' | 'auth-status' | 'search';
-  readonly correlationId: string;
-  readonly error: unknown;
-}
+type XaiErrorSource = 'oauth-start' | 'oauth-complete' | 'oauth-disconnect' | 'auth-status' | 'search';
 
 export interface XaiHttpDeps {
   /** The OAuth+PKCE mechanics, bound by the host (agent-runtime's functions). Required: this plugin imports no implementation. */
@@ -215,15 +109,24 @@ interface ResolvedXaiHttpDeps {
 
 /** The one incident owner for every xAI route failure (local wrapper: it picks the message). */
 function reportXaiInternalError(
-  { resolved, source, error }: { readonly resolved: Pick<ResolvedXaiHttpDeps, 'reportInternalError'>; readonly source: XaiInternalErrorContext['source']; readonly error: unknown },
+  { resolved, source, error }: { readonly resolved: Pick<ResolvedXaiHttpDeps, 'reportInternalError'>; readonly source: XaiErrorSource; readonly error: unknown },
   _optional: Record<string, never> = {},
 ): ReturnType<typeof createApiError> {
-  return resolved.reportInternalError<Omit<XaiInternalErrorContext, 'correlationId'>>({ report: { source, error }, logSource: `xai/${source}`, message: XAI_FAILURE_MESSAGES[source] });
+  return resolved.reportInternalError({ report: { source, error }, logSource: `xai/${source}`, message: XAI_FAILURE_MESSAGES[source] });
 }
 
 /** Resolves every optional `XaiHttpDeps` field to a concrete value. Idempotent — calling this again on an already-resolved object (e.g. `xaiRoutes`'s own single resolution, passed through to each route's `handle`) is a harmless pass-through. See module doc on why stateful fields (`pending`/`listenerRef`) must be resolved once per registration, not once per request. */
 function resolveXaiHttpDeps(deps: XaiHttpDeps): ResolvedXaiHttpDeps {
-  return { ...resolveOAuthFlowDeps(deps), ...resolveStorageAndSearchDeps(deps) };
+  return {
+    ...resolveOAuthFlowDeps(deps),
+    dataDir: deps.dataDir ?? process.cwd(),
+    tokenFileName: deps.tokenFileName ?? DEFAULT_TOKEN_FILE_NAME,
+    searchBaseUrl: deps.searchBaseUrl ?? DEFAULT_SEARCH_BASE_URL,
+    searchDefaultModel: deps.searchDefaultModel ?? DEFAULT_SEARCH_MODEL,
+    fetchImpl: deps.fetchImpl ?? fetch,
+    searchTimeoutMs: deps.searchTimeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS,
+    reportInternalError: deps.reportInternalError,
+  };
 }
 
 /** The OAuth dance's provider, loopback-callback and in-flight state defaults. */
@@ -238,19 +141,6 @@ function resolveOAuthFlowDeps(deps: XaiHttpDeps): Pick<ResolvedXaiHttpDeps, 'pro
     oauth: deps.oauth,
     baseUrlGuard: deps.baseUrlGuard,
     now: deps.now,
-  };
-}
-
-/** Token storage, search transport and error-sink defaults. */
-function resolveStorageAndSearchDeps(deps: XaiHttpDeps): Pick<ResolvedXaiHttpDeps, 'dataDir' | 'tokenFileName' | 'searchBaseUrl' | 'searchDefaultModel' | 'fetchImpl' | 'searchTimeoutMs' | 'reportInternalError'> {
-  return {
-    dataDir: deps.dataDir ?? process.cwd(),
-    tokenFileName: deps.tokenFileName ?? DEFAULT_TOKEN_FILE_NAME,
-    searchBaseUrl: deps.searchBaseUrl ?? DEFAULT_SEARCH_BASE_URL,
-    searchDefaultModel: deps.searchDefaultModel ?? DEFAULT_SEARCH_MODEL,
-    fetchImpl: deps.fetchImpl ?? fetch,
-    searchTimeoutMs: deps.searchTimeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS,
-    reportInternalError: deps.reportInternalError,
   };
 }
 
@@ -326,7 +216,9 @@ export function toStoredOAuthToken({ tokenResp, nowMs }: { tokenResp: OAuthToken
   return stored;
 }
 
-async function persistToken(resolved: ResolvedXaiHttpDeps, tokenResp: OAuthTokenResponse): Promise<void> {
+/** Both completion paths consume the OAuth state before saving with the host's clock. */
+async function completeAndPersistToken({ resolved, state, code }: { resolved: ResolvedXaiHttpDeps; state: string; code: string }): Promise<void> {
+  const tokenResp = await resolved.oauth.complete({ config: resolved.providerConfig, pending: resolved.pending, state, code }, { fetchImpl: resolved.fetchImpl });
   const stored = toStoredOAuthToken({ tokenResp, nowMs: resolved.now() });
   await resolved.oauth.tokens.set({ dataDir: resolved.dataDir, fileName: resolved.tokenFileName, token: stored });
 }
@@ -339,15 +231,7 @@ async function handleListenerCallback(resolved: ResolvedXaiHttpDeps, outcome: OA
     return;
   }
   try {
-    const tokenResp = await resolved.oauth.complete({
-config: resolved.providerConfig,
-pending: resolved.pending,
-state: outcome.state,
-code: outcome.code
-}, {
-fetchImpl: resolved.fetchImpl
-});
-    await persistToken(resolved, tokenResp);
+    await completeAndPersistToken({ resolved, state: outcome.state, code: outcome.code });
   } catch (error) {
     reportXaiInternalError({ resolved, source: 'oauth-start', error });
   }
@@ -368,42 +252,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * instead of failing with "state not found or expired" — proving OD's server-side trim, not just its
  * request-body parsing, is load-bearing. This file's own three `nonEmptyString` call sites
  * (`state`/`code` in `parseXaiOauthComplete`, `query` in `parseXaiSearch`) are exactly OD's three
- * trimmed fields — `fromDate`/`toDate`/`model` deliberately go through `parseOptionalString` instead,
- * which does not trim, matching OD's own untrimmed `from_date`/`to_date`/`model` handling. */
+ * trimmed fields — `fromDate`/`toDate`/`model` deliberately remain untrimmed, matching OD's own untrimmed `from_date`/`to_date`/`model` handling. */
 function nonEmptyString(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function parseOptionalString(body: Record<string, unknown>, key: string): Result<string | undefined> {
-  const value = body[key];
-  if (value === undefined) return ok({ value: undefined });
-  if (typeof value !== 'string') return err({ error: validationError({ message: `${key} must be a string when provided` }) });
-  return ok({ value });
-}
-
-function parseOptionalBoolean(body: Record<string, unknown>, key: string): Result<boolean | undefined> {
-  const value = body[key];
-  if (value === undefined) return ok({ value: undefined });
-  if (typeof value !== 'boolean') return err({ error: validationError({ message: `${key} must be a boolean when provided` }) });
-  return ok({ value });
-}
-
-function parseOptionalStringArray(body: Record<string, unknown>, key: string): Result<readonly string[] | undefined> {
-  const value = body[key];
-  if (value === undefined) return ok({ value: undefined });
-  if (!Array.isArray(value) || !value.every((v) => typeof v === 'string')) {
-    return err({ error: validationError({ message: `${key} must be an array of strings when provided` }) });
-  }
-  return ok({ value: value as string[] });
-}
-
 // ---------------------------------------------------------------------------
 // POST /api/xai/oauth/start
 // ---------------------------------------------------------------------------
 
-export interface XaiOauthStartResponse {
+interface XaiOauthStartResponse {
   readonly authorizeUrl: string;
   readonly state: string;
   readonly callback: { readonly host: string; readonly port: number };
@@ -460,7 +320,7 @@ export const xaiOauthStartRoute = defineJsonRoute<void, XaiOauthStartResponse, X
 // POST /api/xai/oauth/complete
 // ---------------------------------------------------------------------------
 
-export interface XaiOkResponse {
+interface XaiOkResponse {
   readonly ok: true;
 }
 
@@ -482,15 +342,7 @@ export const xaiOauthCompleteRoute = defineJsonRoute<XaiOauthCompleteRequest, Xa
   method: 'post', path: '/api/xai/oauth/complete', parse: parseXaiOauthComplete, handle: async ({ input: { state, code }, deps }) => {
     const resolved = resolveXaiHttpDeps(deps);
     try {
-      const tokenResp = await resolved.oauth.complete({
-config: resolved.providerConfig,
-pending: resolved.pending,
-state,
-code
-}, {
-fetchImpl: resolved.fetchImpl
-});
-      await persistToken(resolved, tokenResp);
+      await completeAndPersistToken({ resolved, state, code });
       // We won the race against the loopback listener (or it was never going to resolve in the
       // first place); shut it down so the next `oauth/start` has a clean slate — matching OD's
       // origin behavior on a successful manual paste-back.
@@ -501,7 +353,7 @@ fetchImpl: resolved.fetchImpl
       // `completeOAuthPkce`'s own pre-network validation errors ("state not found or expired",
       // "state mismatch...") carry no secret and are a legitimate client-correctable failure —
       // surfaced verbatim as BAD_REQUEST rather than folded into the SEC-005 INTERNAL_ERROR path
-      // below (see module doc's "SEC-005 throughout" section). Exact-prefix match, not substring:
+      // below. Exact-prefix match, not substring:
       // pkce.ts#tokenRequest's upstream-error message ("token endpoint rejected request: ...")
       // can legitimately contain the substring "OAuth state" inside an attacker-influenced token
       // endpoint error body, which must never be reflected raw to the caller.
@@ -532,7 +384,7 @@ export const xaiOauthCancelRoute = defineJsonRoute<void, XaiOkResponse, XaiHttpD
 // GET /api/xai/auth/status
 // ---------------------------------------------------------------------------
 
-export interface XaiAuthStatusResponse {
+interface XaiAuthStatusResponse {
   readonly connected: boolean;
   readonly expiresAt: number | null;
   readonly scope: string | null;
@@ -600,24 +452,24 @@ function parseXaiSearch(input: RouteInputContext): Result<XaiSearchRequest> {
   const query = nonEmptyString(body.query);
   if (!query) return err({ error: validationError({ message: 'query must be a non-empty string' }, { issues: [{ path: 'query', message: 'required non-empty string' }] }) });
 
+  const error = firstOptionalFieldError({ record: body, checks: XAI_SEARCH_OPTIONAL_FIELDS });
+  if (error) return err({ error });
   const fields: Record<string, unknown> = {};
-  for (const [key, parse] of XAI_SEARCH_OPTIONAL_FIELDS) {
-    const parsed = parse(body, key);
-    if (!parsed.ok) return parsed;
-    if (isProvidedSearchValue(parsed.value)) fields[key] = parsed.value;
+  for (const [key] of XAI_SEARCH_OPTIONAL_FIELDS) {
+    if (isProvidedSearchValue(body[key])) fields[key] = body[key];
   }
   return ok({ value: { query, ...fields } });
 }
 
 /** Table order is the validation order: the first failing field is the one a caller sees. */
-const XAI_SEARCH_OPTIONAL_FIELDS: ReadonlyArray<readonly [Exclude<keyof XaiSearchRequest, 'query'>, (body: Record<string, unknown>, key: string) => Result<unknown>]> = [
-  ['allowedXHandles', parseOptionalStringArray],
-  ['excludedXHandles', parseOptionalStringArray],
-  ['fromDate', parseOptionalString],
-  ['toDate', parseOptionalString],
-  ['enableImageUnderstanding', parseOptionalBoolean],
-  ['enableVideoUnderstanding', parseOptionalBoolean],
-  ['model', parseOptionalString],
+const XAI_SEARCH_OPTIONAL_FIELDS: readonly OptionalFieldCheck[] = [
+  ['allowedXHandles', (value) => Array.isArray(value) && value.every((v) => typeof v === 'string'), 'allowedXHandles must be an array of strings when provided'],
+  ['excludedXHandles', (value) => Array.isArray(value) && value.every((v) => typeof v === 'string'), 'excludedXHandles must be an array of strings when provided'],
+  ['fromDate', (value) => typeof value === 'string', 'fromDate must be a string when provided'],
+  ['toDate', (value) => typeof value === 'string', 'toDate must be a string when provided'],
+  ['enableImageUnderstanding', (value) => typeof value === 'boolean', 'enableImageUnderstanding must be a boolean when provided'],
+  ['enableVideoUnderstanding', (value) => typeof value === 'boolean', 'enableVideoUnderstanding must be a boolean when provided'],
+  ['model', (value) => typeof value === 'string', 'model must be a string when provided'],
 ];
 
 /** An empty string or empty handle list counts as not provided (dropped from the request); `false` is kept. */
@@ -626,7 +478,7 @@ function isProvidedSearchValue(value: unknown): boolean {
   return value !== undefined && value !== '';
 }
 
-export interface XaiSearchResponse {
+interface XaiSearchResponse {
   readonly answer: string;
   readonly citations: readonly string[];
   readonly model: string;
@@ -763,21 +615,12 @@ export const xaiSearchRoute = defineJsonRoute<XaiSearchRequest, XaiSearchRespons
   method: 'post', path: '/api/xai/search', parse: parseXaiSearch, handle: async ({ input: request, deps }) => {
     const resolved = resolveXaiHttpDeps(deps);
 
-    let credential: ResolvedOAuthCredential | null;
     try {
-      credential = await resolved.oauth.resolveBearer({ config: resolved.providerConfig, tokenFileName: resolved.tokenFileName, dataDir: resolved.dataDir }, { fetchImpl: resolved.fetchImpl });
-    } catch (error) {
-      return err({ error: reportXaiInternalError({ resolved, source: 'search', error }) });
-    }
-    if (!credential) {
-      // No entitlement gate here — see module doc's "Dropped: OD's SuperGrok subscription gate"
-      // section. This is only "no connected/refreshable xAI account," an honest, non-exceptional
-      // NOT_CONFIGURED (503), matching `research.ts`'s "capability exists, reachable, inert until
-      // configured" shape.
-      return err({ error: createApiError({ code: 'NOT_CONFIGURED', message: 'no xAI account connected — sign in via /api/xai/oauth/start first' }) });
-    }
-
-    try {
+      const credential = await resolved.oauth.resolveBearer({ config: resolved.providerConfig, tokenFileName: resolved.tokenFileName, dataDir: resolved.dataDir }, { fetchImpl: resolved.fetchImpl });
+      if (!credential) {
+        // Missing credentials are a normal 503; upstream owns entitlement decisions.
+        return err({ error: createApiError({ code: 'NOT_CONFIGURED', message: 'no xAI account connected — sign in via /api/xai/oauth/start first' }) });
+      }
       const result = await callXaiSearch(resolved, credential.accessToken, request);
       return ok({ value: result });
     } catch (error) {
@@ -785,17 +628,6 @@ export const xaiSearchRoute = defineJsonRoute<XaiSearchRequest, XaiSearchRespons
     }
   }
 }, { requireSameOrigin: true });
-
-/** `deps` with the host's reporter added, without copying `deps`: every member stays readable through the original object. */
-function withHostReporter<Deps extends object>({ deps, host }: { readonly deps: Deps; readonly host: XaiRouteHost }, _optional: Record<string, never> = {}): Deps & { readonly reportInternalError: ReportRouteInternalError } {
-  return Object.create(deps, { reportInternalError: { value: host.reportInternalError, enumerable: true } }) as Deps & { readonly reportInternalError: ReportRouteInternalError };
-}
-
-/** One JSON spec as a server route: the host's body limit bounds (never replaces) the spec's, and the host's reporter is applied. The same-origin check is the JSON route's own, driven by `requireSameOrigin`. */
-function hostedJsonRoute<I, O>({ spec, deps, host }: { readonly spec: JsonRouteSpec<I, O, XaiHttpDeps>; readonly deps: XaiHttpDeps; readonly host: XaiRouteHost }, _optional: Record<string, never> = {}): ServerRoute {
-  const maxBodyBytes = Math.min(spec.maxBodyBytes ?? host.jsonBodyMaxBytes, host.jsonBodyMaxBytes);
-  return jsonRoute({ spec: { ...spec, maxBodyBytes }, deps, reportInternalError: host.reportInternalError }, { host: host.context });
-}
 
 /** Every xAI route as data, each behind the same-origin gate its spec declares. Defaults are resolved once per call, so the routes share one pending-auth cache and listener slot. Internal failures are reported through the host's reporter. */
 export function xaiRoutes({ deps, host }: { readonly deps: Omit<XaiHttpDeps, 'reportInternalError'>; readonly host: XaiRouteHost }, _optional: Record<string, never> = {}): ServerRoute[] {

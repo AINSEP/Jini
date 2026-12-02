@@ -7,12 +7,12 @@ import { DEPLOYMENT_AUDIT_TRANSLATIONS } from "./deployment-i18n/deployment-audi
 import { DEPLOYMENT_CANDIDATE_GAP_TRANSLATIONS } from "./deployment-i18n/deployment-candidate-gap.js";
 import { DEPLOYMENT_CREDENTIAL_TRANSLATIONS } from "./deployment-i18n/deployment-credential.js";
 
-import { interpolate, localeEntry, createDictionaryTranslator } from '@jini-ai/core/text';
+import { interpolate, localeEntry, createDictionaryTranslator, mergeLocaleOverlays } from '@jini-ai/core/text';
 /**
- * @file Translations for the Deployment panel (`/admin/deployment`) — five tabs (Overview, Static
- * Site, Full Site, Dockerfile, History). Same shape as `integrations-i18n.tsx`/`recovery-i18n.tsx`:
+ * @file Translations for the Deployment panel (`/admin/deployment`) — four tabs (Overview, Static
+ * Site, Dockerfile, History). Same shape as `integrations-i18n.tsx`/`recovery-i18n.tsx`:
  * a flat `DICT[locale][englishKey] = translation` map, `t = createDictionaryTranslator(DICT)`, and
- * two `{error}`-carrying templates handled the same way `actionsForWebhookLabel` handles its own
+ * `{error}`-carrying templates handled the same way `actionsForWebhookLabel` handles its own
  * (`interpolate` + a per-locale template map, not embedded in the flat dict).
  *
  * Every string here is chrome/explanatory copy, not data — the actual runtime values (paths, env
@@ -27,16 +27,9 @@ const DEPLOYMENT_TRANSLATIONS: Record<string, Record<string, string>> = {
   ...DEPLOYMENT_TH_IT_HI_UR_BN,
 };
 
-const DEPLOYMENT_DICT: Record<string, Record<string, string>> = Object.fromEntries(
-  Object.entries(DEPLOYMENT_TRANSLATIONS).map(([locale, entries]) => [
-    locale,
-    {
-      ...entries,
-      ...DEPLOYMENT_AUDIT_TRANSLATIONS[locale],
-      ...DEPLOYMENT_CANDIDATE_GAP_TRANSLATIONS[locale],
-      ...DEPLOYMENT_CREDENTIAL_TRANSLATIONS[locale],
-    },
-  ]),
+const DEPLOYMENT_DICT = mergeLocaleOverlays(
+  { base: DEPLOYMENT_TRANSLATIONS },
+  { overlays: [DEPLOYMENT_AUDIT_TRANSLATIONS, DEPLOYMENT_CANDIDATE_GAP_TRANSLATIONS, DEPLOYMENT_CREDENTIAL_TRANSLATIONS] },
 );
 
 /** Per-locale entries a host layers over this dictionary: the strings that name its product, its
@@ -60,7 +53,7 @@ export function createDeploymentTranslator({ hostDictionary }: { hostDictionary:
 /**
  * "{count} lines" for the Dockerfile viewer's header.
  *
- * Takes a bound `t` rather than a `locale` and its own per-locale template map (the shape the two
+ * Takes a bound `t` rather than a `locale` and its own per-locale template map (the shape the
  * error messages below use) because its only caller, `DockerfileSourceViewer`, receives `t` from the
  * hook and has no locale in hand. Routing through the same dictionary keeps the string translatable
  * on exactly the same terms as every other string on these tabs: absent from a locale's map, `t`
@@ -70,6 +63,11 @@ export function createDeploymentTranslator({ hostDictionary }: { hostDictionary:
  */
 export function dockerfileLineCountLabel({ translate, count }: { translate: (key: string) => string; count: number }, _options = {}): string {
   return interpolate({ template: translate("{count} lines"), vars: { count: String(count) } });
+}
+
+function deploymentErrorFormatter({ table }: { table: Record<string, string> }) {
+  return ({ locale, error }: { locale: string; error: string }, _options = {}): string =>
+    interpolate({ template: localeEntry({ table, locale }), vars: { error } });
 }
 
 /** The Overview tab's load-error banner — embeds `describeApiError`'s already-formatted message
@@ -99,9 +97,7 @@ const OVERVIEW_LOAD_ERROR_TEMPLATE: Record<string, string> = {
   bn: "ডিপ্লয়মেন্ট অবস্থা লোড করা যায়নি ({error})।",
 };
 
-export function deploymentOverviewLoadErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: OVERVIEW_LOAD_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const deploymentOverviewLoadErrorMessage = deploymentErrorFormatter({ table: OVERVIEW_LOAD_ERROR_TEMPLATE });
 
 /** The Dockerfile tab's load-error banner — same shape as {@link deploymentOverviewLoadErrorMessage}. */
 const DOCKERFILE_LOAD_ERROR_TEMPLATE: Record<string, string> = {
@@ -129,9 +125,7 @@ const DOCKERFILE_LOAD_ERROR_TEMPLATE: Record<string, string> = {
   bn: "Dockerfile লোড করা যায়নি ({error})।",
 };
 
-export function dockerfileLoadErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: DOCKERFILE_LOAD_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const dockerfileLoadErrorMessage = deploymentErrorFormatter({ table: DOCKERFILE_LOAD_ERROR_TEMPLATE });
 
 /**
  * The Dockerfile tab's SAVE-error banner (2026-08-15, tab went from read-only to editable) — same
@@ -155,9 +149,7 @@ const DOCKERFILE_SAVE_ERROR_TEMPLATE: Record<string, string> = {
   "pt-BR": "Não foi possível salvar o Dockerfile ({error}).",
 };
 
-export function dockerfileSaveErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: DOCKERFILE_SAVE_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const dockerfileSaveErrorMessage = deploymentErrorFormatter({ table: DOCKERFILE_SAVE_ERROR_TEMPLATE });
 
 /** The Static Site tab's export-status LOAD-error banner (the initial `GET .../system/export` this
  *  hook reads on mount to seed `run` — see `use-static-export.hooks.ts`'s header) — distinct from
@@ -173,9 +165,7 @@ const EXPORT_LOAD_ERROR_TEMPLATE: Record<string, string> = {
   "pt-BR": "Não foi possível carregar o status da exportação ({error}).",
 };
 
-export function exportLoadErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: EXPORT_LOAD_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const exportLoadErrorMessage = deploymentErrorFormatter({ table: EXPORT_LOAD_ERROR_TEMPLATE });
 
 /**
  * The Static Site tab's "Build static export" trigger-error banner (2026-08-15, the button went
@@ -196,9 +186,7 @@ const EXPORT_TRIGGER_ERROR_TEMPLATE: Record<string, string> = {
   "pt-BR": "Não foi possível iniciar a exportação ({error}).",
 };
 
-export function exportTriggerErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: EXPORT_TRIGGER_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const exportTriggerErrorMessage = deploymentErrorFormatter({ table: EXPORT_TRIGGER_ERROR_TEMPLATE });
 
 /**
  * The Static Site tab's export POLL-error banner — shown only once the poll loop's own bound gives
@@ -213,9 +201,7 @@ const EXPORT_POLL_ERROR_TEMPLATE: Record<string, string> = {
   en: "Lost track of this export's status and stopped checking ({error}). It may still be running — try again in a moment.",
 };
 
-export function exportPollErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: EXPORT_POLL_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const exportPollErrorMessage = deploymentErrorFormatter({ table: EXPORT_POLL_ERROR_TEMPLATE });
 
 /** The Static Site tab's publish-status LOAD-error banner (the initial `GET .../system/publish` this
  *  hook reads on mount to seed `run` — see `use-static-publish.hooks.ts`'s header) — distinct from
@@ -231,9 +217,7 @@ const PUBLISH_LOAD_ERROR_TEMPLATE: Record<string, string> = {
   "pt-BR": "Não foi possível carregar o status da publicação ({error}).",
 };
 
-export function publishLoadErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: PUBLISH_LOAD_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const publishLoadErrorMessage = deploymentErrorFormatter({ table: PUBLISH_LOAD_ERROR_TEMPLATE });
 
 /** The Static Site tab's publish-preview error banner — a failed `GET .../system/publish/preview`
  *  itself (network/auth/500), distinct from `preview.validationError` (a normal, expected outcome
@@ -249,9 +233,7 @@ const PUBLISH_PREVIEW_ERROR_TEMPLATE: Record<string, string> = {
   "pt-BR": "Não foi possível verificar este destino ({error}).",
 };
 
-export function publishPreviewErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: PUBLISH_PREVIEW_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const publishPreviewErrorMessage = deploymentErrorFormatter({ table: PUBLISH_PREVIEW_ERROR_TEMPLATE });
 
 /** The Static Site tab's "Publish" trigger-error banner — same shape and same "409 while already
  *  running" coverage as {@link exportTriggerErrorMessage}, kept as its own template (rather than
@@ -268,9 +250,7 @@ const PUBLISH_TRIGGER_ERROR_TEMPLATE: Record<string, string> = {
   "pt-BR": "Não foi possível iniciar a publicação ({error}).",
 };
 
-export function publishTriggerErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: PUBLISH_TRIGGER_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const publishTriggerErrorMessage = deploymentErrorFormatter({ table: PUBLISH_TRIGGER_ERROR_TEMPLATE });
 
 /** The Static Site tab's publish POLL-error banner — same split and same 2026-08-15 fix
  *  {@link exportPollErrorMessage} documents for the export half of this tab, applied to
@@ -280,9 +260,7 @@ const PUBLISH_POLL_ERROR_TEMPLATE: Record<string, string> = {
   en: "Lost track of this publish's status and stopped checking ({error}). It may still be running — try again in a moment.",
 };
 
-export function publishPollErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: PUBLISH_POLL_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const publishPollErrorMessage = deploymentErrorFormatter({ table: PUBLISH_POLL_ERROR_TEMPLATE });
 
 /**
  * The credential section's LOAD-error banner (`GET .../system/publish/credentials`) — same split
@@ -294,9 +272,7 @@ const PUBLISH_CREDENTIALS_LOAD_ERROR_TEMPLATE: Record<string, string> = {
   en: "Could not load publish credentials ({error}).",
 };
 
-export function publishCredentialsLoadErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: PUBLISH_CREDENTIALS_LOAD_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const publishCredentialsLoadErrorMessage = deploymentErrorFormatter({ table: PUBLISH_CREDENTIALS_LOAD_ERROR_TEMPLATE });
 
 /**
  * One provider row's save-error banner (flat per-provider credential list, 2026-08-15 redesign —
@@ -309,9 +285,7 @@ const PUBLISH_CREDENTIAL_SAVE_ERROR_TEMPLATE: Record<string, string> = {
   en: "Could not save this token ({error}).",
 };
 
-export function publishCredentialSaveErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: PUBLISH_CREDENTIAL_SAVE_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const publishCredentialSaveErrorMessage = deploymentErrorFormatter({ table: PUBLISH_CREDENTIAL_SAVE_ERROR_TEMPLATE });
 
 /** One provider row's re-verify-error banner — same shape as {@link PUBLISH_CREDENTIAL_SAVE_ERROR_TEMPLATE}
  *  one function up, for the separate "Verify" action `CredentialStepDone` (`StaticSiteTab.tsx`) adds
@@ -323,9 +297,7 @@ const PUBLISH_CREDENTIAL_VERIFY_ERROR_TEMPLATE: Record<string, string> = {
   en: "Could not verify this token ({error}).",
 };
 
-export function publishCredentialVerifyErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: PUBLISH_CREDENTIAL_VERIFY_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const publishCredentialVerifyErrorMessage = deploymentErrorFormatter({ table: PUBLISH_CREDENTIAL_VERIFY_ERROR_TEMPLATE });
 
 /** The "which saved token publishes" picker's failed-switch banner — same shape as
  *  {@link PUBLISH_CREDENTIAL_SAVE_ERROR_TEMPLATE}. Its second sentence is the point: a refused
@@ -335,6 +307,4 @@ const PUBLISH_CREDENTIAL_SELECT_ERROR_TEMPLATE: Record<string, string> = {
   en: "Could not switch the publishing token ({error}). Publishing still uses the one shown.",
 };
 
-export function publishCredentialSelectErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: PUBLISH_CREDENTIAL_SELECT_ERROR_TEMPLATE, locale }), vars: { error } });
-}
+export const publishCredentialSelectErrorMessage = deploymentErrorFormatter({ table: PUBLISH_CREDENTIAL_SELECT_ERROR_TEMPLATE });

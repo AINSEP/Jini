@@ -17,8 +17,6 @@
  * the import graph stays clean, so that mistake fails a test rather than a downstream bundle.
  */
 export * from './types.js';
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/media-providers-catalog`; removed at the next major. */
-export type { MediaModel, MediaProvider } from '@jini-ai/core/contracts/site/media-providers-catalog';
 export { CONFIGURABLE_MEDIA_PROVIDER_CATALOG } from './configurable-catalog.js';
 export * from './providers.js';
 export * from './image-model-ids.js';

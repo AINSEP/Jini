@@ -10,15 +10,8 @@
  * itself depend on `@jini-ai/protocol`.
  */
 
-/**
- * One tool-result content block a `tool_result` event may carry alongside its flattened `content`
- * string, for a renderer to display directly. Ported (not imported) from
- * `@jini-ai/daemon`'s `tool-result-media.ts` — this module's own doc explains why chat-core does
- * not depend on `@jini-ai/protocol` (or, by the same reasoning, on `@jini-ai/daemon`), the same
- * "translate the wire, don't import it" posture `assistant-ag-ui.ts` documents for its own port of
- * this package's vocabulary in the other direction. Keep in sync by hand if the daemon's shape
- * changes — the image arm has two required and two optional fields, so drift is easy to spot in review.
- */
+/** One renderable tool-result block. The daemon derives its projector arms from this union;
+ * transports still validate protocol input before constructing display events. */
 export type ToolResultMediaBlock =
   | { readonly type: 'text'; readonly text: string }
   | {

@@ -4,7 +4,7 @@
  * state changes) without importing React: `desktop-host` has no UI dependency.
  */
 
-export interface Store<T> {
+interface Store<T> {
   subscribe(listener: () => void): () => void;
   getSnapshot(): T;
   /** Replace the snapshot and tell every subscriber. */

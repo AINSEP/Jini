@@ -50,3 +50,19 @@ test("restoration reads the configured key and current displays through ports", 
   assert.deepEqual(restoreWindowBounds({ store, display, key: "window:a", fallback: { width: 800, height: 600 } }), { width: 800, height: 600 });
   assert.deepEqual(reads, ["window:a"]); assert.equal(displayReads, 1);
 });
+
+
+test("restoration honors a host's minimum visible overlap", () => {
+  const stored = { x: -950, y: 0, width: 1000, height: 600 };
+  const required = { store: { read: () => stored, write: () => {} }, display: { getAllDisplays: () => [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }] }, key: 'window:custom', fallback: { width: 800, height: 600 } };
+  assert.deepEqual(restoreWindowBounds(required), { width: 800, height: 600 });
+  assert.deepEqual(restoreWindowBounds(required, { minOnscreenPx: 50 }), stored);
+});
+
+test("the host can cap spelling alternatives and still invoke the chosen suggestion", () => {
+  const replaced: string[] = [];
+  const menu = buildSpellCheckMenuTemplate({ params: { isEditable: false, misspelledWord: 'wrd', dictionarySuggestions: ['word', 'ward', 'wired'], editFlags: { canCut: false, canCopy: false, canPaste: false, canSelectAll: false } }, handlers: { replace: ({ word }) => { replaced.push(word); }, addToDictionary: () => {}, cut: () => {}, copy: () => {}, paste: () => {}, selectAll: () => {} }, labels: { noSuggestions: 'None', addToDictionary: 'Remember', cut: 'Cut', copy: 'Copy', paste: 'Paste', selectAll: 'All' } }, { maxSuggestions: 2 });
+  assert.deepEqual(menu.map(item => item.label ?? item.type), ['word', 'ward', 'separator', 'Remember']);
+  menu[1]?.click?.();
+  assert.deepEqual(replaced, ['ward']);
+});
