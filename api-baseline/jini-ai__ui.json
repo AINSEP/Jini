@@ -1646,7 +1646,14 @@
    "useScrollJump": "function:f731c66bd2",
    "useSeeMoreClamp": "function:8284be2278",
    "useSelectDropdown": "function:fcd3d885b7",
-   "useSuggestInput": "function:7f904eeba8"
+   "useSuggestInput": "function:7f904eeba8",
+   "computePosition": "function:41f413a072",
+   "buildOptionId": "function:3d350e6622",
+   "edgeHighlightIndex": "function:3ae8cd02e4",
+   "highlightedOptionOrNull": "function:c4999d2453",
+   "applyHighlightKey": "function:eac9d90941",
+   "focusableInDomOrder": "function:cae1c6e58b",
+   "resolveTabTarget": "function:ddf996a34a"
   }
  },
  "./admin-widgets.css": {

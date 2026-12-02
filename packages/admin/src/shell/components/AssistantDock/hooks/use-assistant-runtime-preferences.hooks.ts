@@ -81,3 +81,5 @@ export function useAssistantRuntimePreferences(
 
   return { preferences, update, saveFailed };
 }
+
+export type { AssistantRuntimePreferences } from '../assistant-runtime-preferences.js';

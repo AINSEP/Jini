@@ -12,6 +12,8 @@ export interface CredentialStorePort {
   remove(required: { id: string }, optional?: RequestOptions): Promise<void>;
   /** The list plus store-level facts. Optional: a port with only `list` still loads. */
   snapshot?(required: Record<string, never>, optional?: RequestOptions): Promise<CredentialStoreSnapshot>;
+  /** Publish only: re-checks one saved credential at its provider now. A failed check still resolves with its status. */
+  verify?(required: { id: string }, optional?: RequestOptions): Promise<AdminPublishCredentialVerification>;
 }
 type PublishCredentialWrite = { credential: AdminPublishCredentialSummary; verification?: AdminPublishCredentialVerification };
 type PublishCredentialBody = { label: string; connection: AdminPublishConnectionInput; isDefault?: boolean; worksFor?: string[] };

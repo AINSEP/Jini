@@ -78,8 +78,8 @@ export interface KitConversationListProps {
   onSelect: (id: string) => void; onCreate: () => void | Promise<void>; onDelete?: (id: string) => void | Promise<void>;
   /** Explicit host-owned destinations replace New; disabled states can differ by destination. */
   creationActions?: {
-    desktop: { onCreate: () => void | Promise<void>; disabled?: boolean };
-    site: { onCreate: () => void | Promise<void>; disabled?: boolean };
+    desktop: { onCreate: () => void | Promise<void>; disabled?: boolean; label?: string };
+    site: { onCreate: () => void | Promise<void>; disabled?: boolean; label?: string };
   } | undefined;
   onRename?: (id: string, title: string) => void | Promise<void>; onSearch?: (query: string) => Promise<KitConversationListItem[]>;
   confirmDelete?: (item: KitConversationListItem) => boolean | Promise<boolean>; createDisabled?: boolean; emptyState?: ReactNode;

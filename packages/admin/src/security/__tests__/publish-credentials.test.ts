@@ -54,16 +54,18 @@ describe('createHttpPublishCredentials (W1–W5, shared with Deployment)', () =>
 });
 
 describe('Security API publish store carries executionMode, credentialType, worksFor and verification', () => {
-  it('snapshot and create project server facts without secrets', async () => {
-    const t = transport([{ credentials: [raw], executionMode: 'self-hosted-cli' }, { credential: raw, verification: wireVerification }, { credentials: [raw] }]);
+  it('snapshot, create and verify project server facts without secrets; only publish can verify', async () => {
+    const t = transport([{ credentials: [raw], executionMode: 'self-hosted-cli' }, { credential: raw, verification: wireVerification }, { verification: wireVerification }, { credentials: [raw] }]);
     const api = createHttpSecurityApi({ transport: t.port, workspacePath: '/w' });
     const snap = await api.publish.snapshot!({});
     expect(snap.executionMode).toBe('self-hosted-cli');
     expect(snap.rows[0]).toMatchObject({ kind: 'publish', credentialType: 'vendor', worksFor: ['git'] });
     const row = await api.publish.create({ label: 'Production', connection: { providerId: 'cdn', token: SECRET } });
     expect(row.lastVerification).toEqual(verification);
+    expect(await api.publish.verify!({ id: 'a/b' })).toEqual(verification);
+    expect(t.calls[2]).toEqual({ method: 'POST', path: '/w/system/publish/credentials/a%2Fb/verify' });
     const source = await api.sourceControl.snapshot!({});
-    expect('executionMode' in source).toBe(false);
+    expect('executionMode' in source).toBe(false); expect(api.sourceControl.verify).toBeUndefined();
     expect(JSON.stringify([snap, row, source])).not.toContain(SECRET);
   });
 });
@@ -78,7 +80,7 @@ describe('memory publish credentials', () => {
 describe('access-tokens controller publish facts', () => {
   const providers: CredentialProvider[] = [{ kind: 'publish', id: 'cdn', label: 'CDN', vendorLabel: 'CDN vendor', category: 'hosting', tokenField: 'token', fields: [] }];
   const permissions = ['security.read', 'system.publish'];
-  it('reads executionMode from the publish snapshot and keeps a save result per row across refetch', async () => {
+  it('reads executionMode from the publish snapshot and keeps a save or verify result per row across refetch', async () => {
     const log = vi.spyOn(console, 'log'), warn = vi.spyOn(console, 'warn'), error = vi.spyOn(console, 'error');
     const memory = createMemorySecurityApi({ providers, executionMode: 'hosted-api-only' });
     const api = { ...memory, publish: { ...memory.publish, create: async (...args: Parameters<typeof memory.publish.create>) => ({ ...(await memory.publish.create(...args)), lastVerification: verification as never }) } };
@@ -88,9 +90,13 @@ describe('access-tokens controller publish facts', () => {
     expect(await c.save({})).toBe(true);
     const row = c.getSnapshot().rows[0]!;
     expect(c.getSnapshot().verifications[`publish:${row.id}`]).toEqual(verification);
-    await c.load({});
-    expect(c.getSnapshot().verifications[`publish:${row.id}`]).toEqual(verification);
+    expect(await c.verify({ row })).toBe(true);
+    expect(c.getSnapshot().verifications[`publish:${row.id}`]).toMatchObject({ status: 'valid' });
     expect(JSON.stringify(c.getSnapshot())).not.toContain(SECRET);
     for (const spy of [log, warn, error]) expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET);
+  });
+  it('a store without verify refuses to verify', async () => {
+    const c = createAccessTokensController({ api: createMemorySecurityApi({ providers, rows: [{ kind: 'source-control', id: 's', providerId: 'git', label: 'Git', configured: true, isDefault: true, createdAt: 'c', updatedAt: 'u' }] }), permissions: [...permissions, 'source-control.credentials.write'] });
+    await c.load({}); expect(await c.verify({ row: c.getSnapshot().rows[0]! })).toBe(false);
   });
 });

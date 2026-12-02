@@ -165,3 +165,5 @@ export const initialSeoEntryState: SeoEntryState = { resolved: null, analysis: n
 export function describeSeoError({ error, fallback }: { error: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
   return error instanceof Error ? error.message : fallback;
 }
+
+export const initialEntryPickerState: { entries: readonly AdminPost[] | null; error: string | null } = { entries: null, error: null };

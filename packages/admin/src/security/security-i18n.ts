@@ -15,12 +15,13 @@ const SECURITY_DICT: Record<string, Record<string, string>> = { ...SECURITY_DICT
 /** What `createSecurityDictionary` returns: the translator plus the helpers that name the product. */
 export interface SecurityDictionary {
   t: DictionaryTranslator;
+  copyKeysUpgradeMessage: (args: { site: string; t: (key: string) => string }, _options?: object) => string;
   removeDialogTitle: (args: { locale: string; name: string }, _options?: object) => string;
   removeDialogBody: (args: { locale: string; credentialLabel: string; vendor: string }, _options?: object) => string;
   otherCredentialRemoveDialogBody: (args: { locale: string; store: { id: string; purposeLabel: string } }, _options?: object) => string;
 }
 
-/** The host binds its commonDictionary and product name once. `t` is the bound translator; the three helpers beside it
+/** The host binds its commonDictionary and product name once. `t` is the bound translator; the four helpers beside it
  *  are the copy that names the product inside a template or a lookup key, so they close over `productName`. */
 export function createSecurityDictionary(
   { commonDictionary, productName }: { commonDictionary: LocaleDictionary; productName: string },
@@ -30,10 +31,16 @@ export function createSecurityDictionary(
   const bindName = (text: string): string => text.split("{productName}").join(productName);
   return {
     t: createDictionaryTranslator({ featureDictionary }, { commonDictionary }),
+    copyKeysUpgradeMessage,
     removeDialogTitle,
     removeDialogBody,
     otherCredentialRemoveDialogBody,
   };
+
+  /** One complete template preserves the reviewed upgrade instruction. */
+  function copyKeysUpgradeMessage({ site, t }: { site: string; t: (key: string) => string }, _options = {}): string {
+    return interpolate({ template: t(bindName("Start {site} once in {productName} to upgrade it, then copy.")), vars: { site } });
+  }
 
   /** The Remove confirm dialog's three pieces of copy (`rules.ts`'s own "Remove from {productName}, never
    *  Revoke" load-bearing constraint — `development/todos.md:1208`) — kept as templates rather than

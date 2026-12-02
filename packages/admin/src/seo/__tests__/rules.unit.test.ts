@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { buildMediaRef, overrideOrClear, resolveMediaRefPreviewUrl, sortIssuesBySeverity } from "../react/__tests__/harness/rules.js";
-import { buildSeoSettingsPatch, describeMediaRef, shareImageWarning, resolveMediaRefPreviewUrl as resolvePreviewUrl, entryPickerOptions, scoreTone, inheritedXFor, ogImageInherited, xIsCustomized, xResolvedValue } from "../rules.js";
+import { actionLabel, orEmpty, buildSeoSettingsPatch, describeMediaRef, shareImageWarning, resolveMediaRefPreviewUrl as resolvePreviewUrl, entryPickerOptions, scoreTone, inheritedXFor, ogImageInherited, xIsCustomized, xResolvedValue } from "../rules.js";
 import type { SeoEntryMeta } from "../models.js";
 import type { SeoIssue } from "../models.js";
 
@@ -385,4 +385,11 @@ describe('remaining rules.ts boundaries', () => {
   it('defaults an absent title template field to "%s"', () => {
     expect(buildSeoSettingsPatch({ form: new FormData() }).titleTemplate).toBe('%s');
   });
+});
+
+it('preserves empty default input values and pending action labels', () => {
+  expect(orEmpty({ value: undefined })).toBe('');
+  expect(orEmpty({ value: 'Site description' })).toBe('Site description');
+  expect(actionLabel({ pending: true, pendingLabel: 'Saving…', idleLabel: 'Save' })).toBe('Saving…');
+  expect(actionLabel({ pending: false, pendingLabel: 'Saving…', idleLabel: 'Save' })).toBe('Save');
 });

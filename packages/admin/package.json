@@ -811,7 +811,11 @@
       "./screens/menus/menus-i18n/menus-list-i18n": "universal",
       "./screens/menus/menus-i18n/menus-page-link-i18n": "universal",
       "./screens/settings/UserInterfaceSettingsPanel.hooks": "universal",
-      "./screens/skills/skills-visuals": "browser"
+      "./screens/skills/skills-visuals": "browser",
+      "./seo/conformance": "universal",
+      "./shell/components/Select/Select.hooks": "browser",
+      "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
+      "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser"
     },
     "isolation": {
       "shared": [
@@ -5074,6 +5078,26 @@
       "types": "./dist/screens/skills/skills-visuals.d.ts",
       "import": "./dist/screens/skills/skills-visuals.js",
       "default": "./dist/screens/skills/skills-visuals.js"
+    },
+    "./seo/conformance": {
+      "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
+      "import": "./dist/seo/conformance/seo-api.conformance.js",
+      "default": "./dist/seo/conformance/seo-api.conformance.js"
+    },
+    "./shell/components/Select/Select.hooks": {
+      "types": "./dist/shell/components/Select/Select.hooks.d.ts",
+      "import": "./dist/shell/components/Select/Select.hooks.js",
+      "default": "./dist/shell/components/Select/Select.hooks.js"
+    },
+    "./shell/components/AssistantDock/hooks/chat-package-kind": {
+      "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
+      "import": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js",
+      "default": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js"
+    },
+    "./shell/components/AssistantDock/hooks/execution-config-refresh": {
+      "types": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts",
+      "import": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js",
+      "default": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js"
     }
   },
   "files": [

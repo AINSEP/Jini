@@ -120,19 +120,19 @@ export function defaultDevicePreviewDevice({ isPhone }: { isPhone: boolean }): D
  * The selected device plus its pixel width. View state only; the viewport check is read once, on
  * mount, so rotating or resizing later never overrides a device the operator picked.
  *
- * The preview opens at Mobile on a phone viewport, else Desktop.
+ * @param initial - The device to open at. @default Mobile on a phone viewport, else Desktop
  * @param optional.isPhone - Whether the viewport is phone-width. @default matchMedia (640px)
  * @complexity O(1).
  */
 export function useDevicePreviewDevice(
-  _required: Record<string, never> = {},
+  initial?: DevicePreviewDevice,
   { isPhone = matchesPhoneViewport }: { readonly isPhone?: () => boolean } = {},
 ): {
   device: DevicePreviewDevice;
   setDevice: (value: DevicePreviewDevice) => void;
   width: number;
 } {
-  const [device, setDevice] = useState<DevicePreviewDevice>(() => defaultDevicePreviewDevice({ isPhone: isPhone() }));
+  const [device, setDevice] = useState<DevicePreviewDevice>(() => initial ?? defaultDevicePreviewDevice({ isPhone: isPhone() }));
   return { device, setDevice, width: DEVICE_PREVIEW_WIDTHS[device] };
 }
 
