@@ -5,8 +5,9 @@
  * server that decodes one JSON frame per connection (UTF-8 safe across chunk
  * boundaries), runs a handler, and replies `{ok,result}`/`{ok:false,error}`, plus
  * a client request with timeout. Includes opt-in structured tracing (gated by
- * `JINI_JSON_IPC_TRACE`) and stale-socket cleanup before binding. The trace
- * sequence counter is module-private singleton state. Depends on `node:fs`,
+ * `JINI_JSON_IPC_TRACE`) and stale-socket cleanup before binding. Trace state
+ * (gate + id sequence) lives in a `createJsonIpcTracer()` instance a caller may
+ * inject; without one, servers and clients share a default tracer. Depends on `node:fs`,
  * `node:net`, `node:path`, `node:string_decoder`, the shared net close helper,
  * the IPC-path recognizer, and the public IPC types.
  */
@@ -35,23 +36,37 @@ const DEFAULT_MAX_FRAME_BYTES = 1_000_000;
  *  newline-terminated frame within this window is dropped rather than held open forever. */
 const DEFAULT_IDLE_TIMEOUT_MS = 30_000;
 
-let jsonIpcTraceSeq = 0;
-
-/**
- * @internal Whether JSON-IPC tracing is enabled via `JINI_JSON_IPC_TRACE`.
- */
-function jsonIpcTraceEnabled(): boolean {
-  const value = process.env.JINI_JSON_IPC_TRACE;
-  return value === "1" || value === "true" || value === "yes";
+/** JSON-IPC trace state: the `JINI_JSON_IPC_TRACE` gate and the per-connection trace-id sequence. */
+export interface JsonIpcTracer {
+  /** Whether tracing is on; read live from the tracer's env so a toggle applies to the next event. */
+  enabled(): boolean;
+  /** Allocate the next trace id (`ipc-<pid>-<n>`), unique among ids this tracer issues. */
+  nextTraceId(): string;
 }
 
 /**
- * @internal Allocate a per-connection trace id.
+ * Create a tracer owning its own id sequence. `env` is consulted on every `enabled()` call
+ * (not snapshotted), so mutating the injected env object toggles tracing at runtime.
  */
-function nextJsonIpcTraceId(): string {
-  jsonIpcTraceSeq += 1;
-  return `ipc-${process.pid}-${jsonIpcTraceSeq}`;
+export function createJsonIpcTracer(
+  _required: Record<string, never> = {},
+  { env = process.env }: { env?: NodeJS.ProcessEnv } = {},
+): JsonIpcTracer {
+  let seq = 0;
+  return {
+    enabled() {
+      const value = env.JINI_JSON_IPC_TRACE;
+      return value === "1" || value === "true" || value === "yes";
+    },
+    nextTraceId() {
+      seq += 1;
+      return `ipc-${process.pid}-${seq}`;
+    },
+  };
 }
+
+/** Shared by servers and clients that inject no tracer, so their trace ids stay unique process-wide. */
+const defaultJsonIpcTracer = createJsonIpcTracer();
 
 /**
  * @internal Elapsed milliseconds since `startedAt` (an hrtime bigint).
@@ -81,8 +96,12 @@ function summarizeJsonIpcMessage(message: unknown): Record<string, unknown> {
 /**
  * @internal Emit a trace line to stderr when tracing is enabled.
  */
-function traceJsonIpc(event: string, details: Record<string, unknown>, { ports }: { ports?: IpcFailurePorts } = {}): void {
-  if (!jsonIpcTraceEnabled()) return;
+function traceJsonIpc(
+  event: string,
+  details: Record<string, unknown>,
+  { ports, tracer = ports?.tracer ?? defaultJsonIpcTracer }: { ports?: IpcFailurePorts; tracer?: JsonIpcTracer } = {},
+): void {
+  if (!tracer.enabled()) return;
   if (ports?.mode === "reporter") {
     // Reporter mode keeps the host's one logger the only sink: no raw console write. `error` and
     // `message` are payload keys a logger describes as a bare type, so the class label moves to a
@@ -193,15 +212,18 @@ export interface JsonIpcServerOptions {
   };
   /** Where server-side warnings (and, in reporter mode, traces) go. Defaults to the console logger. */
   logger?: Pick<Logger, "error" | "warn">;
+  /** Trace gate + id sequence. Defaults to the shared tracer reading `process.env`. */
+  tracer?: JsonIpcTracer;
 }
 
 /** How a connection reports a failure, chosen once per server so no inner function re-decides it. */
 type IpcFailurePorts =
-  | { mode: "legacy"; logger: Pick<Logger, "error" | "warn"> }
+  | { mode: "legacy"; logger: Pick<Logger, "error" | "warn">; tracer: JsonIpcTracer }
   | {
       mode: "reporter";
       errors: NonNullable<JsonIpcServerOptions["errors"]>;
       logger: Pick<Logger, "error" | "warn">;
+      tracer: JsonIpcTracer;
     };
 type ReporterIpcPorts = Extract<IpcFailurePorts, { mode: "reporter" }>;
 
@@ -223,10 +245,12 @@ export async function createJsonIpcServer({
   handler: JsonIpcHandler;
   socketPath: string;
 }, optional: JsonIpcServerOptions = {}): Promise<JsonIpcServerHandle> {
-  const { maxFrameBytes = DEFAULT_MAX_FRAME_BYTES, idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS, errors, logger } = optional;
+  const { maxFrameBytes = DEFAULT_MAX_FRAME_BYTES, idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS, errors, logger, tracer = defaultJsonIpcTracer } = optional;
   // The mode is decided here, once: every connection below receives the same ports object.
   const sink = logger ?? createConsoleLogger({ prefix: "" });
-  const ports: IpcFailurePorts = errors === undefined ? { mode: "legacy", logger: sink } : { mode: "reporter", errors, logger: sink };
+  const ports: IpcFailurePorts = errors === undefined
+    ? { mode: "legacy", logger: sink, tracer }
+    : { mode: "reporter", errors, logger: sink, tracer };
   await prepareIpcPath({ socketPath });
   const server = createNetServer((socket) => {
     bindJsonIpcSocket({ socket, socketPath, handler, maxFrameBytes, idleTimeoutMs, ports });
@@ -264,7 +288,7 @@ function bindJsonIpcSocket({ socket, socketPath, handler, maxFrameBytes, idleTim
   // as `???`/`◆?◆?◆?` in exported CJK artifacts). StringDecoder holds an
   // incomplete trailing sequence until the next chunk completes it.
   const decoder = new StringDecoder("utf8");
-  const traceId = nextJsonIpcTraceId();
+  const traceId = ports.tracer.nextTraceId();
   const startedAt = process.hrtime.bigint();
   traceJsonIpc("server.connection", { socketPath, traceId }, { ports });
 
@@ -427,14 +451,14 @@ async function dispatchLegacy({ socket, socketPath, handler, traceId, startedAt,
       message: messageSummary,
       socketPath,
       traceId,
-    });
+    }, { tracer: ports.tracer });
     const result = await handler({ message });
     traceJsonIpc("server.handler_success", {
       durationMs: jsonIpcTraceDurationMs(startedAt),
       message: messageSummary,
       socketPath,
       traceId,
-    });
+    }, { tracer: ports.tracer });
     socket.end(`${JSON.stringify({ ok: true, result })}\n`);
   } catch (error) {
     // SEC-004: a handler failure can embed paths, credentials, or other host detail (the
@@ -448,7 +472,7 @@ async function dispatchLegacy({ socket, socketPath, handler, traceId, startedAt,
       message: messageSummary,
       socketPath,
       traceId,
-    });
+    }, { tracer: ports.tracer });
     socket.end(
       `${JSON.stringify({
         ok: false,
@@ -536,11 +560,11 @@ async function dispatchViaReporter({ socket, socketPath, handler, traceId, start
  */
 export async function requestJsonIpc<T = any>(
   { socketPath, payload }: { socketPath: string; payload: unknown },
-  { timeoutMs = 1500 }: { timeoutMs?: number } = {},
+  { timeoutMs = 1500, tracer = defaultJsonIpcTracer }: { timeoutMs?: number; tracer?: JsonIpcTracer } = {},
 ): Promise<T> {
   return await new Promise<T>((resolveRequest, rejectRequest) => {
     const socket = createConnection(socketPath);
-    const traceId = nextJsonIpcTraceId();
+    const traceId = tracer.nextTraceId();
     const startedAt = process.hrtime.bigint();
     let buffer = "";
     // See the server reader above: decode UTF-8 across chunk boundaries so a
@@ -548,8 +572,8 @@ export async function requestJsonIpc<T = any>(
     const decoder = new StringDecoder("utf8");
     const messageSummary = summarizeJsonIpcMessage(payload);
     const trace = (event: string, extra: Record<string, unknown> = {}) =>
-      traceJsonIpc(event, { durationMs: jsonIpcTraceDurationMs(startedAt), message: messageSummary, socketPath, traceId, ...extra });
-    traceJsonIpc("client.connect_start", { message: messageSummary, socketPath, timeoutMs, traceId });
+      traceJsonIpc(event, { durationMs: jsonIpcTraceDurationMs(startedAt), message: messageSummary, socketPath, traceId, ...extra }, { tracer });
+    traceJsonIpc("client.connect_start", { message: messageSummary, socketPath, timeoutMs, traceId }, { tracer });
     const settlement = createJsonIpcSettlement();
     settlement.armTimeout(timeoutMs, () => {
       trace("client.timeout", { timeoutMs });
