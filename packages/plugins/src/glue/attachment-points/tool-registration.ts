@@ -35,9 +35,6 @@ export function mergeGlueToolRegistrations(
   const registeredModuleIds: string[] = [];
   const quarantined: GlueToolQuarantineEntry[] = [];
 
-  const quarantine = (moduleId: string, reason: GlueToolQuarantineReason, detail: string): void => {
-    quarantined.push({ moduleId, reason, detail });
-  };
   const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
   // A module either registers all its tools or is quarantined with the reason; core ids and
@@ -72,7 +69,7 @@ export function mergeGlueToolRegistrations(
 
   for (const module of glueModules) {
     const failure = registerModule(module);
-    if (failure) quarantine(module.moduleId, failure.reason, failure.detail);
+    if (failure) quarantined.push({ moduleId: module.moduleId, reason: failure.reason, detail: failure.detail });
     else registeredModuleIds.push(module.moduleId);
   }
 

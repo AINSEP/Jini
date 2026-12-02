@@ -5,7 +5,7 @@ import type { assertCallerHasAnyPermission } from "../../../server/grant-service
 import type { AdminUserResponse } from "../../http/users.js";
 import {
   adminUserForPrincipal, principalIdParam, rejectUserError, rejectUserInTrash, USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED, USER_VALIDATION,
-  userActorId, hostRung, type AssertUserAccountActionFn, type HostErrorPredicate, type UserErrorRung, type IdentityServicesFn, type IsInTrashFn,
+  userActorId, hostRung, type AssertUserAccountActionFn, type HostErrorPredicate, type IdentityServicesFn, type IsInTrashFn,
   type UserRoutePrincipal,
 } from "./shared.js";
 
@@ -24,11 +24,6 @@ export interface UserEnableRouteDeps {
   assertUserAccountAction: AssertUserAccountActionFn;
   /** Matches the host's "user is in the Trash" error, which its Trash index may throw itself. */
   isUserInTrashError: HostErrorPredicate;
-}
-
-/** This route's ladder, in the hand-written order; the in-Trash rung is the host's class. @complexity O(1). */
-function userEnableErrors({ deps }: { deps: UserEnableRouteDeps }, _optional: Record<string, never> = {}): readonly UserErrorRung[] {
-  return [hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), USER_FORBIDDEN, USER_VALIDATION, USER_NOT_FOUND, USER_OWNER_REQUIRED];
 }
 
 /**
@@ -63,7 +58,7 @@ export const userEnableRoute = defineJsonRoute<{ principalId: string }, { user: 
       } });
       return ok({ value: { user: await adminUserForPrincipal({ repos: services.repos, workspaceId, principal }) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: userEnableErrors({ deps }) });
+      return rejectUserError({ err, rungs: [hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), USER_FORBIDDEN, USER_VALIDATION, USER_NOT_FOUND, USER_OWNER_REQUIRED] });
     }
   },
 });

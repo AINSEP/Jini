@@ -24,12 +24,8 @@ export function formatTime12h({ time }: { time: string }, _optional: Record<stri
   const h = Number(m[1]);
   const mm = m[2];
   const suffix = h >= 12 ? 'PM' : 'AM';
-  return `${to12Hour(h)}:${mm} ${suffix}`;
-}
-
-function to12Hour(h: number): number {
-  if (h === 0) return 12;
-  return h > 12 ? h - 12 : h;
+  const hour = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return `${hour}:${mm} ${suffix}`;
 }
 
 function weekdayLongName(weekday: Weekday, weekdays: WeekdayOption[]): string {

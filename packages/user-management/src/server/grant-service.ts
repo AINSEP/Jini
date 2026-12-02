@@ -14,7 +14,6 @@ import {
   OwnerRequiredError,
 } from "../core/errors.js";
 import {
-  type PolicyPermissionRecord,
   type PolicyRecord,
   type PrincipalPolicyRecord,
   type PrincipalRecord,
@@ -143,18 +142,6 @@ export function inAuthorizedIdentityTransaction<T>(
   } });
 }
 
-/** True iff `effectiveRows` contains an unconstrained hold of `permission` — an exact match with
- * `resourceType`/`constraintJson` both null, or the owner wildcard `*` (which counts as an
- * unconstrained hold of every permission).
- * See docs/decisions/DR-002-grant-authority-and-admin-safety.md.
- */
-function holdsUnconstrained(effectiveRows: readonly PolicyPermissionRecord[], permission: string): boolean {
-  if (hasUnconstrainedWildcard({ rows: effectiveRows })) return true;
-  return effectiveRows.some(
-    (row) => row.permission === permission && row.resourceType == null && row.constraintJson == null
-  );
-}
-
 /**
  * The grant-authority clamp (feature.spec.md, state.spec §3
  * `ASSIGN_ROLE`/`ATTACH_POLICY` rows): every permission in `conferredPermissions`
@@ -165,7 +152,7 @@ function holdsUnconstrained(effectiveRows: readonly PolicyPermissionRecord[], pe
  * `GRANT_EXCEEDS_ISSUER`) naming every offending permission, and writes no
  * grant row (caller does the write only after this resolves).
  *
- * @complexity O(resolveEffectivePermissions) + O(k) local filtering, k =
+ * @complexity O(resolveEffectivePermissions) + O(n + k) local work, n = effective rows, k =
  * `conferredPermissions.length` (bounded by one role's/policy's permission
  * rows — a handful, per `identity/INFO.md`'s scale assumptions).
  * @overallScore 100
@@ -187,9 +174,9 @@ export async function assertGrantClamp(required: {
     workspaceId,
   });
 
-  const offendingPermissions = distinctPermissions.filter(
-    (permission) => !holdsUnconstrained(effectiveRows, permission)
-  );
+  // Index only unconstrained grants once; scoped/conditional wildcards confer no authority.
+  const held = new Set(effectiveRows.filter(row => row.resourceType == null && row.constraintJson == null).map(row => row.permission));
+  const offendingPermissions = held.has("*") ? [] : distinctPermissions.filter(permission => !held.has(permission));
   if (offendingPermissions.length > 0) {
     throw new GrantExceedsIssuerError({ message: `principal '${callerPrincipalId}' cannot grant permission(s) it does not hold unconstrained: ${offendingPermissions.join(", ")}`, offendingPermissions: offendingPermissions });
   }

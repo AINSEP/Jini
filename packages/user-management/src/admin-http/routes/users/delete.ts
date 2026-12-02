@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import {
   hostRung, principalIdParam, rejectUserError, USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED, USER_VALIDATION, userActorId,
-  type HostErrorPredicate, type UserErrorRung, type UserRoutePrincipal,
+  type HostErrorPredicate, type UserRoutePrincipal,
 } from "./shared.js";
 
 /**
@@ -28,14 +28,6 @@ export interface UserDeleteRouteDeps {
   isUserDeleteUnsupportedError: HostErrorPredicate;
 }
 
-/** This route's ladder, in the hand-written order. @complexity O(1). */
-function userDeleteErrors({ deps }: { deps: UserDeleteRouteDeps }, _optional: Record<string, never> = {}): readonly UserErrorRung[] {
-  return [
-    USER_FORBIDDEN, hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND,
-    hostRung({ matches: deps.isUserDeleteUnsupportedError, status: 501, code: "NOT_SUPPORTED" }),
-  ];
-}
-
 /**
  * DELETE users/:principalId — moves a user to the Trash (delete-user plan v2, decisions 4/5/7, and
  * the OWNER DECISION 2026-09-24 that supersedes decision 1). Gated by the caller being the owner or
@@ -56,7 +48,10 @@ export const userDeleteRoute = defineJsonRoute<{ principalId: string }, undefine
       await deps.trashUser({ workspaceId: deps.workspaceId, callerPrincipalId, principalId: input.principalId, seededOwnerPrincipalId });
       return ok({ value: undefined });
     } catch (err) {
-      return rejectUserError({ err, rungs: userDeleteErrors({ deps }) });
+      return rejectUserError({ err, rungs: [
+        USER_FORBIDDEN, hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND,
+        hostRung({ matches: deps.isUserDeleteUnsupportedError, status: 501, code: "NOT_SUPPORTED" }),
+      ] });
     }
   },
 }, { successStatus: 204 });

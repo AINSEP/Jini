@@ -44,12 +44,6 @@ function clampDeliveriesLimit({ requested }: { requested: number | undefined }, 
   return Math.min(Math.floor(requested), MAX_DELIVERIES_LIMIT);
 }
 
-/** Whether a webhook target URL may be called from this workspace, per the verified-origin registry. */
-function egressTargetCheck(routeDeps: WebhooksPackageToolDeps) {
-  return ({ url }: { url: string }, _optional = {}) =>
-    routeDeps.originRegistry.isAllowedEgressTarget({ context: { workspaceId: routeDeps.workspaceId }, url: url });
-}
-
 /** What every tool handler factory is given: the route deps and the confirmation surface store. */
 interface WebhookHandlerArgs {
   deps: WebhooksPackageToolDeps;
@@ -59,7 +53,9 @@ interface WebhookHandlerArgs {
 
 /** The deps bag the subscription write-service takes, over the route deps and its egress check. */
 function subscriptionServiceDeps(deps: WebhooksPackageToolDeps, _optional = {}) {
-  return { clock: deps.clock, repo: deps.webhookSubscriptionRepo, idGenerator: deps.idGen, isAllowedTarget: egressTargetCheck(deps) };
+  return { clock: deps.clock, repo: deps.webhookSubscriptionRepo, idGenerator: deps.idGen,
+    isAllowedTarget: ({ url }: { url: string }, _optional = {}) => deps.originRegistry.isAllowedEgressTarget({ context: { workspaceId: deps.workspaceId }, url }),
+  };
 }
 
 export const webhooksListSubscriptionsHandler = ({ deps }: WebhookHandlerArgs, _optional = {}): ToolHandler => async (ctx) => {

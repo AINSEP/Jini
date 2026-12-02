@@ -70,10 +70,6 @@ function isEnvName(value: unknown, suffix: '_ID' | '_SECRET', namespace: string)
   return typeof value === 'string' && value.startsWith(namespace) && CLIENT_ENV_REST_PATTERN.test(value.slice(namespace.length)) && value.endsWith(suffix);
 }
 
-function isOriginList(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.length <= MAX_ORIGINS && value.every(isOrigin);
-}
-
 /** Both runtime clients, or why one is invalid. @complexity O(o) origins. */
 function parseClients(clients: Readonly<Record<string, unknown>>, at: string, namespace: string): ApiConnectionDeclaration['clients'] | string {
   const web = parseClient(clients.web, `${at}.clients.web`, namespace);
@@ -92,7 +88,7 @@ function parseClient(value: unknown, at: string, namespace: string): ApiConnecti
   const { clientIdEnv, clientSecretEnv, redirectOrigins } = holder.value;
   if (!isEnvName(clientIdEnv, '_ID', namespace)) return `${at}.clientIdEnv must name a ${namespace}…_CLIENT_ID setting`;
   if (clientSecretEnv !== undefined && !isEnvName(clientSecretEnv, '_SECRET', namespace)) return `${at}.clientSecretEnv must name a ${namespace}…_CLIENT_SECRET setting`;
-  if (redirectOrigins !== undefined && !isOriginList(redirectOrigins)) return `${at}.redirectOrigins must be a list of origins`;
+  if (redirectOrigins !== undefined && !isBoundedList(redirectOrigins, MAX_ORIGINS, isOrigin)) return `${at}.redirectOrigins must be a list of origins`;
   return { clientIdEnv, ...(clientSecretEnv === undefined ? {} : { clientSecretEnv }), ...(redirectOrigins === undefined ? {} : { redirectOrigins }) };
 }
 

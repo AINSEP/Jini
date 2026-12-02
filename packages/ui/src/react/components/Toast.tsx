@@ -173,14 +173,6 @@ export function useToastAutoDismiss(
 
 // --- Dumb component --------------------------------------------------------
 
-function ToastIcon({ iconName }: { iconName: ToastToneIcon }) {
-  return iconName ? (
-    <span className="jini-toast-icon" aria-hidden>
-      <Icon name={iconName} size={14} />
-    </span>
-  ) : null;
-}
-
 function ToastActionButton({ actionLabel, actionAriaLabel, onAction }: {
   actionLabel: string | null | undefined;
   actionAriaLabel: string | undefined;
@@ -236,6 +228,7 @@ export function Toast({
 }: ToastProps) {
   const effectiveTtl = toastEffectiveTtl({ code, ttlMs });
   const { leaving } = useToastAutoDismissHook({ message, details, code, effectiveTtl, onDismiss });
+  const iconName = toastToneIcon(tone);
 
   return (
     <div
@@ -244,7 +237,11 @@ export function Toast({
       aria-live={toastAriaLive(role)}
     >
       <div className="jini-toast-body">
-        <ToastIcon iconName={toastToneIcon(tone)} />
+        {iconName ? (
+          <span className="jini-toast-icon" aria-hidden>
+            <Icon name={iconName} size={14} />
+          </span>
+        ) : null}
         <div className="jini-toast-message">{message}</div>
       </div>
       {details ? <div className="jini-toast-details">{details}</div> : null}

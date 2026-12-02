@@ -200,47 +200,42 @@ async function admit({ state, timeoutMs, ...input }: {
   return item.lease;
 }
 
-function createProviderDeadline(state: ProviderHostState, initializeTimeoutMs: number) {
+/** Settle on the factory, retirement or deadline; admit() still releases late results. */
+function untilRetiredOrDeadline({ state, initializeTimeoutMs, produced, snapshot, abandon }: {
+  state: ProviderHostState; initializeTimeoutMs: number;
+  produced: Promise<PluginProviderLease | undefined>; snapshot: PluginContributionsSnapshot; abandon: () => void;
+}, _optional = {}): Promise<PluginProviderLease | undefined> {
   const { current, wakers } = state;
-  /** Settle on the factory, retirement (undefined) or the deadline; admit() still releases late results. */
-  return function untilRetiredOrDeadline(input: {
-    produced: Promise<PluginProviderLease | undefined>; snapshot: PluginContributionsSnapshot; abandon: () => void;
-  }): Promise<PluginProviderLease | undefined> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let wake!: () => void;
-    const stopped = new Promise<undefined>((resolve, reject) => {
-      wake = () => { if (!current(input.snapshot)) { input.abandon(); resolve(undefined); } };
-      timer = setTimeout(() => {
-        input.abandon();
-        reject(new PluginProviderError({ message: 'provider initialization timed out' }));
-      }, initializeTimeoutMs);
-    });
-    wakers.add(wake);
-    // The factory may already have retired the generation (e.g. a borrowed callback shut the host down).
-    wake();
-    return Promise.race([input.produced, stopped]).finally(() => { wakers.delete(wake); clearTimeout(timer); });
-  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wake!: () => void;
+  const stopped = new Promise<undefined>((resolve, reject) => {
+    wake = () => { if (!current(snapshot)) { abandon(); resolve(undefined); } };
+    timer = setTimeout(() => {
+      abandon();
+      reject(new PluginProviderError({ message: 'provider initialization timed out' }));
+    }, initializeTimeoutMs);
+  });
+  wakers.add(wake);
+  // The factory may already have retired the generation (e.g. a borrowed callback shut the host down).
+  wake();
+  return Promise.race([produced, stopped]).finally(() => { wakers.delete(wake); clearTimeout(timer); });
 }
 
-function createProviderInitializer({ state, contracts, required, timeoutMs, untilRetiredOrDeadline }: {
+async function initializeProvider({ state, contracts, required, timeoutMs, initializeTimeoutMs, input }: {
   state: ProviderHostState; contracts: Map<string, PluginProviderContract>;
-  required: Parameters<typeof createPluginProviderHost>[0]; timeoutMs: number;
-  untilRetiredOrDeadline: ReturnType<typeof createProviderDeadline>;
-}) {
-  return async function initialize(
-    input: Parameters<PluginProviderHost['initialize']>[0], options: NonNullable<Parameters<PluginProviderHost['initialize']>[1]> = {},
-  ): Promise<PluginProviderLease | undefined> {
-    if (state.lifecycle.closed) throw new PluginProviderError({ message: 'provider host is closed' });
-    const contract = contracts.get(input.contract);
-    if (!contract) throw new PluginProviderError({ message: `unknown provider contract '${input.contract}'` });
-    const selected = findProvider({ required, input });
-    if (!selected) return undefined;
-    const { snapshot, provider } = selected;
-    let abandoned = false;
-    const produced = Promise.resolve(provider.factory(input.input, { ...(contract.context ? { context: contract.context } : {}), ...(options.factoryOptions ?? {}) }))
-      .then(resource => admit({ state, timeoutMs, resource, contract, snapshot, provider, abandoned: () => abandoned }));
-    return untilRetiredOrDeadline({ produced, snapshot, abandon: () => { abandoned = true; } });
-  };
+  required: Parameters<typeof createPluginProviderHost>[0]; timeoutMs: number; initializeTimeoutMs: number;
+  input: Parameters<PluginProviderHost['initialize']>[0];
+}, options: NonNullable<Parameters<PluginProviderHost['initialize']>[1]> = {}): Promise<PluginProviderLease | undefined> {
+  if (state.lifecycle.closed) throw new PluginProviderError({ message: 'provider host is closed' });
+  const contract = contracts.get(input.contract);
+  if (!contract) throw new PluginProviderError({ message: `unknown provider contract '${input.contract}'` });
+  const selected = findProvider({ required, input });
+  if (!selected) return undefined;
+  const { snapshot, provider } = selected;
+  let abandoned = false;
+  const produced = Promise.resolve(provider.factory(input.input, { ...(contract.context ? { context: contract.context } : {}), ...(options.factoryOptions ?? {}) }))
+    .then(resource => admit({ state, timeoutMs, resource, contract, snapshot, provider, abandoned: () => abandoned }));
+  return untilRetiredOrDeadline({ state, initializeTimeoutMs, produced, snapshot, abandon: () => { abandoned = true; } });
 }
 
 function createProviderShutdown(state: ProviderHostState): PluginProviderHost['dispose'] {
@@ -278,7 +273,8 @@ export function createPluginProviderHost(required: {
   const initializeTimeoutMs = timeoutOption(optional.initializeTimeoutMs, 10_000, 'initialization');
   const contracts = createProviderContracts(required.contracts);
   const state = createProviderHostState(required, optional);
-  const untilRetiredOrDeadline = createProviderDeadline(state, initializeTimeoutMs);
-  const initialize = createProviderInitializer({ state, contracts, required, timeoutMs, untilRetiredOrDeadline });
-  return { initialize, dispose: createProviderShutdown(state) };
+  return {
+    initialize: (input, options = {}) => initializeProvider({ state, contracts, required, timeoutMs, initializeTimeoutMs, input }, options),
+    dispose: createProviderShutdown(state),
+  };
 }

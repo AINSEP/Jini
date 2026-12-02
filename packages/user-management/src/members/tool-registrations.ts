@@ -131,26 +131,16 @@ export const membersDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new 
  * @overallScore 100
  */
 function toMemberToolView(member: MemberRecord) {
-  const view: {
-    id: string;
-    email: string;
-    status: MemberRecord["status"];
-    name?: string;
-    emailVerifiedAt?: string;
-    createdAt: string;
-    updatedAt: string;
-    version: number;
-  } = {
+  return {
     id: member.id,
     email: member.email,
     status: member.status,
     createdAt: member.createdAt,
     updatedAt: member.updatedAt,
     version: member.version,
+    ...(member.name ? { name: member.name } : {}),
+    ...(member.emailVerifiedAt ? { emailVerifiedAt: member.emailVerifiedAt } : {}),
   };
-  if (member.name) view.name = member.name;
-  if (member.emailVerifiedAt) view.emailVerifiedAt = member.emailVerifiedAt;
-  return view;
 }
 
 /**

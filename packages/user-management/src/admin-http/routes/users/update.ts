@@ -35,11 +35,6 @@ export interface UserUpdateRouteDeps {
  */
 interface UserUpdateInput { principalId: string; email: string | undefined; username: string | undefined; usernameIsInvalid: boolean; expectedVersion?: unknown }
 
-/** This route's ladder, in the hand-written order; the in-Trash rung is the host's class. @complexity O(1). */
-function userUpdateErrors({ deps }: { deps: UserUpdateRouteDeps }, _optional: Record<string, never> = {}): readonly UserErrorRung[] {
-  return [USER_VERSION_CONFLICT, USER_CONFLICT_OWN_CODE, USER_VALIDATION, hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED];
-}
-
 /**
  * Loads the principal record plus role/policy links and builds the admin response shape.
  * `updateUser` returns only the updated `UserRecord`; the response also needs the paired
@@ -105,7 +100,7 @@ export const userUpdateRoute = defineJsonRoute<UserUpdateInput, { user: AdminUse
       const { user } = await updateInTransaction({ deps, services, callerPrincipalId, input });
       return ok({ value: { user: await assembleUpdatedUserResponse({ services, workspaceId: deps.workspaceId, principalId: input.principalId, user }) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: userUpdateErrors({ deps }) });
+      return rejectUserError({ err, rungs: [USER_VERSION_CONFLICT, USER_CONFLICT_OWN_CODE, USER_VALIDATION, hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED] });
     }
   },
 });

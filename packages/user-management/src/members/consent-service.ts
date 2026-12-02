@@ -34,6 +34,7 @@ import {
   type ConsentEvidence,
   type ConsentPurpose,
   type MemberConsentRecord,
+  type ConsentRevisionOp,
 } from "./types.js";
 
 /** Deps `consent-service.ts` needs — a distinct bundle from `MembersWriteServiceDeps` (no mailer/sessions/tiers). */
@@ -80,6 +81,32 @@ function buildPendingConsent({ deps, input, existing, nowIso }: {
   return consent;
 }
 
+/** Save the value and its audit snapshot in the same transaction; failures propagate. O(1). */
+async function persistConsent({ deps, input, existing, consent, nowIso, op, originModule }: {
+  deps: ConsentServiceDeps;
+  input: { workspaceId: string; memberId: string; purpose: ConsentPurpose };
+  existing: MemberConsentRecord | null;
+  consent: MemberConsentRecord;
+  nowIso: string;
+  op: ConsentRevisionOp;
+  originModule: string;
+}, _optional: Record<string, never> = {}): Promise<void> {
+  await deps.consents.transaction({ fn: async () => {
+    await deps.consents.save(consent);
+    await deps.consents.appendRevision({
+      workspaceId: input.workspaceId,
+      memberId: input.memberId,
+      consentId: consent.id,
+      purpose: input.purpose,
+      op,
+      beforeJson: existing ? { status: existing.status } : null,
+      afterJson: { status: consent.status },
+      originModule,
+      createdAt: nowIso,
+    });
+  } });
+}
+
 /**
  * Begin a consent request: creates (or resets) a `status: 'pending'` row for
  * `(memberId, purpose)` and appends a `consent_request` revision, in the same
@@ -110,20 +137,8 @@ export async function requestConsent(required: {
 
   const consent = buildPendingConsent({ deps, input, existing, nowIso });
 
-  await deps.consents.transaction({ fn: async () => {
-    await deps.consents.save(consent);
-    await deps.consents.appendRevision({
-      workspaceId: input.workspaceId,
-      memberId: input.memberId,
-      consentId: consent.id,
-      purpose: input.purpose,
-      op: "consent_request",
-      beforeJson: existing ? { status: existing.status } : null,
-      afterJson: { status: consent.status },
-      originModule: input.originModule,
-      createdAt: nowIso,
-    });
-  } });
+  await persistConsent({ deps, input, existing, consent, nowIso,
+    op: "consent_request", originModule: input.originModule });
 
   return { consent };
 }
@@ -172,20 +187,8 @@ export async function confirmConsent(required: {
     version: existing.version + 1,
   };
 
-  await deps.consents.transaction({ fn: async () => {
-    await deps.consents.save(consent);
-    await deps.consents.appendRevision({
-      workspaceId: input.workspaceId,
-      memberId: input.memberId,
-      consentId: consent.id,
-      purpose: input.purpose,
-      op: "consent_confirm",
-      beforeJson: { status: existing.status },
-      afterJson: { status: consent.status },
-      originModule: input.originModule,
-      createdAt: nowIso,
-    });
-  } });
+  await persistConsent({ deps, input, existing, consent, nowIso,
+    op: "consent_confirm", originModule: input.originModule });
 
   return { consent };
 }
@@ -229,22 +232,9 @@ export async function revokeConsent(required: {
     version: existing.version + 1,
   };
 
-  await deps.consents.transaction({ fn: async () => {
-    await deps.consents.save(consent);
-    await deps.consents.appendRevision({
-      workspaceId: input.workspaceId,
-      memberId: input.memberId,
-      consentId: consent.id,
-      purpose: input.purpose,
-      op: "consent_revoke",
-      beforeJson: { status: existing.status },
-      afterJson: { status: consent.status },
-      // No caller-supplied originModule for revoke (Decision §4's signature has none) — attribute
-      // to the module that owns this chokepoint itself.
-      originModule: "members",
-      createdAt: nowIso,
-    });
-  } });
+  // Revocation is attributed to this owner, not a caller-supplied module.
+  await persistConsent({ deps, input, existing, consent, nowIso,
+    op: "consent_revoke", originModule: "members" });
 
   return { consent };
 }

@@ -161,7 +161,7 @@ export function renderOutcomeDocument(spec: SurfaceOutcomeSpec): string {
 
   const actions = outcomeActions(spec);
   const bodyHtml = [
-    renderSurfaceHeader(spec.description === undefined ? { title: spec.title } : { title: spec.title, description: spec.description }),
+    renderSurfaceHeader(spec),
     renderDetailList({ details: spec.details ?? [] }, { layout: 'outcome' }),
     statusHtml,
     actions.length === 0 ? '' : renderActions({ actions }),

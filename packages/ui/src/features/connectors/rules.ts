@@ -1,15 +1,9 @@
 /** Connector callback-origin validation and search/display sorting; no React, transport or DOM. */
 import type {
   Connector,
-  ConnectorAction,
-  ConnectorActionFlags,
-  ConnectorAuthorizationPending,
-  ConnectorAuthorizationPendingState,
-  ConnectorActionResult,
   ConnectorStatusMap,
   ConnectorPanelAlert,
   ConnectorStatus,
-  ProviderTab,
 } from './types.js';
 import { omitKeys } from '@jini-ai/core/records';
 

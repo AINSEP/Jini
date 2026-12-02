@@ -124,9 +124,9 @@ export class DefaultMemberAccessResolver implements MemberAccessResolver {
    * fail-closed on any visibility value outside the known union (ADR-021 §8
    * lineage) — an unparseable/unknown value denies with no teaser.
    *
-   * Dispatches to one per-visibility decision function below (extracted so this
-   * function stays pure sequencing — each branch's logic, including its own
-   * `@complexity`, lives with its own decision).
+   * Constant public/unknown results stay at dispatch; member and entitlement
+   * helpers own the predicates that distinguish sign-in and upgrade responses.
+   * Every branch remains pure and returns a fresh decision object.
    *
    * @complexity O(t·a), t = `access.tierIds?.length`, a = `context.activeTierIds.length`
    *   (both small, editorial/entitlement data).
@@ -136,7 +136,7 @@ export class DefaultMemberAccessResolver implements MemberAccessResolver {
 
     switch (access.visibility) {
       case "public":
-        return decidePublicAccess();
+        return { allowed: true, visibility: "public", reason: "public", teaser: false };
       case "members":
         return decideMembersAccess(context);
       case "paid":
@@ -145,15 +145,10 @@ export class DefaultMemberAccessResolver implements MemberAccessResolver {
         return decideEntitlementAccess({ visibility: "tiers", context,
           isEntitled: (access.tierIds ?? []).some(tierId => context.activeTierIds.includes(tierId)) });
       default:
-        return decideUnknownVisibilityAccess(access.visibility);
+        // Unknown or malformed visibility denies access without exposing a teaser.
+        return { allowed: false, visibility: access.visibility, reason: "unknown_visibility", teaser: false };
     }
   }
-}
-
-/** `visibility: "public"` always allows, with no context to consult.
- *  @complexity O(1). */
-function decidePublicAccess(): MemberAccessDecision {
-  return { allowed: true, visibility: "public", reason: "public", teaser: false };
 }
 
 /** `visibility: "members"` allows any authenticated member regardless of paid status.
@@ -174,17 +169,6 @@ function decideEntitlementAccess({ visibility, context, isEntitled }: {
   }
   return { allowed: false, visibility,
     reason: context.isAuthenticated ? "upgrade_required" : "sign_in_required", teaser: true };
-}
-
-/** Fail-closed: any value outside the known `MemberContentVisibility` union denies, no teaser.
- *  @complexity O(1). */
-function decideUnknownVisibilityAccess(visibility: MemberContentVisibility): MemberAccessDecision {
-  return {
-    allowed: false,
-    visibility,
-    reason: "unknown_visibility",
-    teaser: false,
-  };
 }
 
 /**

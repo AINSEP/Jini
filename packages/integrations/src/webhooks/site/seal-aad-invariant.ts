@@ -24,13 +24,9 @@ export function findSealCallsInSource(
   const source = ast.createSourceFile(displayPath, sourceText, ast.ScriptTarget.Latest, true, scriptKind);
   const violations: SealViolation[] = [];
 
-  function lineOf({ pos }: { pos: number }, _optional: Record<string, never> = {}): number {
-    return source.getLineAndCharacterOfPosition(pos).line + 1;
-  }
-
   function visit(node: ts.Node): void {
     if (ast.isCallExpression(node) && ast.isPropertyAccessExpression(node.expression) && node.expression.name.text === "seal") {
-      const violation = checkSealCallArguments({ call: node, source, displayPath, lineOf, ast, isExempt });
+      const violation = checkSealCallArguments({ call: node, source, displayPath, ast, isExempt });
       if (violation) violations.push(violation);
     }
     ast.forEachChild(node, visit);
@@ -64,7 +60,6 @@ function checkSealCallArguments(
     call,
     source,
     displayPath,
-    lineOf,
     ast,
     isExempt,
   }: {
@@ -73,11 +68,10 @@ function checkSealCallArguments(
     call: ts.CallExpression;
     source: ts.SourceFile;
     displayPath: string;
-    lineOf: ({ pos }: { pos: number }) => number;
   },
   _optional: Record<string, never> = {}
 ): SealViolation | null {
-  const line = lineOf({ pos: call.getStart(source) });
+  const line = source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1;
   const text = call.getText(source).replace(/\s+/g, " ").trim();
 
   if (isExempt({ displayPath, text })) return null;

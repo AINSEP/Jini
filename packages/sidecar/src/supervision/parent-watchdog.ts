@@ -40,16 +40,12 @@ export interface ParentWatchdogPorts {
 
 const POLL_INTERVAL_MS = 3_000;
 
-function errnoCode({ error }: { error: unknown }, _optional = {}): string | undefined {
-  return (error as NodeJS.ErrnoException).code;
-}
-
 // Probe before accepting the boot parent as the reparenting baseline.
 function parentGoneAtBoot({ ports, bootPpid }: { ports: ParentWatchdogPorts; bootPpid: number }): boolean {
   try {
     ports.signalZero(bootPpid);
   } catch (error) {
-    if (errnoCode({ error }) === "ESRCH") {
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") {
       ports.report({ kind: "parent-gone-at-boot", parentPid: bootPpid });
       ports.exit(1);
       return true;
@@ -73,7 +69,7 @@ function checkDevSupervisor({ ports, devSupervisorPid }: { ports: ParentWatchdog
   try {
     ports.signalZero(devSupervisorPid);
   } catch (error) {
-    if (errnoCode({ error }) !== "ESRCH") {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
       // Permission errors do not establish death.
       return;
     }

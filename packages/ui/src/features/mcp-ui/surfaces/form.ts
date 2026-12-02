@@ -86,9 +86,7 @@ function formBodyHtml(spec: FormSurfaceSpec, text: FormText): string {
     .join('\n');
   const warning = spec.warning === undefined ? '' : `<p class="mcpui-warning">${escapeHtml({ text: spec.warning })}</p>`;
   return [
-    renderSurfaceHeader(
-      spec.description === undefined ? { title: spec.title } : { title: spec.title, description: spec.description },
-    ),
+    renderSurfaceHeader(spec),
     renderDetailList({ details: spec.details ?? [] }),
     `<form id="${FORM_ELEMENT_ID}" novalidate>\n<fieldset class="mcpui-fields">\n${controls}\n</fieldset>\n${warning}\n${renderActions({ actions: formActions(spec) })}\n</form>`,
     renderStatusRegion(),

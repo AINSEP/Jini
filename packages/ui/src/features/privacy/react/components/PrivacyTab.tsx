@@ -65,7 +65,7 @@ function ToggleRow({ label, hint, checked, onChange, agentHandle }: ToggleRowPro
   );
 }
 
-function resolveConsentLabels(
+function resolveLabels(
   { labels }: { labels: PrivacyTabLabels },
   { t }: { t: ReturnType<typeof useT> },
 ) {
@@ -77,6 +77,7 @@ function resolveConsentLabels(
     metricsHint: labels.metricsHint ?? t('Feature usage and performance data, with no personal content.'),
     contentLabel: labels.contentLabel ?? t('Conversation and tool content'),
     contentHint: labels.contentHint ?? t('Helps improve model quality. Off by default.'),
+    ...resolveInstallationLabels({ labels }, { t }),
   };
 }
 
@@ -105,14 +106,11 @@ export function PrivacyTab({ state, onChange, labels, now = Date.now, agentHandl
   const t = useTHook();
   const decided = hasMadeConsentDecision(state);
 
-  const labelOverrides = labels ?? {};
   const {
     consentKicker, consentLead, consentFooter,
     metricsLabel, metricsHint, contentLabel, contentHint,
-  } = resolveConsentLabels({ labels: labelOverrides }, { t });
-  const {
     installationIdLabel, installationIdHint, optedOutLabel, deleteMyDataLabel,
-  } = resolveInstallationLabels({ labels: labelOverrides }, { t });
+  } = resolveLabels({ labels: labels ?? {} }, { t });
 
   return (
     <section className="jini-settings-section jini-settings-privacy">

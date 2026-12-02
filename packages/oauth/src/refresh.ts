@@ -51,17 +51,6 @@ async function markNeedsReauthBestEffort({ ctx, key, reason }: { ctx: RefreshCtx
         return error;
     }
 }
-async function failMissingRefreshToken({ ctx, key, current }: {
-  ctx: RefreshCtx;
-  key: string;
-  current: OAuthTokenSet;
-}): Promise<never> {
-    const reason = isHardExpired(current, readNowIso({ clock: ctx.deps.clock }))
-        ? "the provider issued no refresh token and the access token has expired"
-        : "the provider issued no refresh token and the access token is due for refresh";
-    const writeFailure = await markNeedsReauthBestEffort({ ctx, key, reason });
-    throw needsReauthError("no refresh token", { cause: writeFailure });
-}
 async function redeemRefreshToken({ ctx, key, refreshToken }: {
   ctx: RefreshCtx;
   key: string;
@@ -88,8 +77,13 @@ async function performRefresh({ ctx, key, current }: {
   key: string;
   current: OAuthTokenSet;
 }): Promise<string> {
-    if (current.refreshToken === null)
-        return failMissingRefreshToken({ ctx, key, current });
+    if (current.refreshToken === null) {
+        const reason = isHardExpired(current, readNowIso({ clock: ctx.deps.clock }))
+            ? "the provider issued no refresh token and the access token has expired"
+            : "the provider issued no refresh token and the access token is due for refresh";
+        const writeFailure = await markNeedsReauthBestEffort({ ctx, key, reason });
+        throw needsReauthError("no refresh token", { cause: writeFailure });
+    }
     const rotated = await redeemRefreshToken({ ctx, key, refreshToken: current.refreshToken });
     // Never hand out a rotated token before storage knows its new refresh token.
     await ctx.deps.port.persist({

@@ -47,8 +47,6 @@ export interface ResourceTableProps<M extends ResourceReading, P extends Resourc
 
 type Shared<M extends ResourceReading, P extends ResourceProcessRow> = Pick<ResourceTableProps<M, P>, 'labels' | 'format'> & { hidden: string };
 
-const hiddenClass = (host: string | undefined) => (host ? `jini-resources-table__hidden ${host}` : 'jini-resources-table__hidden');
-
 /** A dash for an unknown reading, spoken as "unavailable", never a zero. O(1). */
 function Unknown({ label, hidden }: { label: string; hidden: string }) {
   return <><span aria-hidden="true">—</span><span className={hidden}>{label}</span></>;
@@ -87,7 +85,8 @@ function ResourceGroupRows<M extends ResourceReading, P extends ResourceProcessR
 
 /** Process | PID | Memory | CPU, grouped by owner; stateless, so the host owns polling and Stop. O(s+p). */
 export function ResourceTable<M extends ResourceReading, P extends ResourceProcessRow>({ groups, onStop, labels, format, classNames = {} }: ResourceTableProps<M, P>) {
-  const hidden = hiddenClass(classNames.visuallyHidden);
+  const host = classNames.visuallyHidden;
+  const hidden = host ? `jini-resources-table__hidden ${host}` : 'jini-resources-table__hidden';
   return <table className="jini-resources-table">
     <caption className={hidden}>{labels.caption}</caption>
     <thead><tr>

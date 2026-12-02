@@ -127,16 +127,6 @@ export interface InstallConsoleTeeOptional {
   readonly redact?: (required: { text: string }, optional?: Record<string, never>) => string;
 }
 
-function safeAppend(
-  { buffer, level, source, message }: { buffer: ConsoleTeeBuffer; level: ConsoleTeeLevel; source: string; message: string },
-): void {
-  try {
-    buffer.append({ level, source, message });
-  } catch {
-    // Losing one captured line is acceptable; throwing out of console.error is not.
-  }
-}
-
 /**
  * Wraps console.debug/log/info/warn/error so each call is also appended to the buffer.
  * The original method receives the formatted, redacted string before the buffer copy is appended.
@@ -162,7 +152,12 @@ export function installConsoleTee(required: InstallConsoleTeeRequired, optional:
         // Formatting or redaction failure must never send the raw arguments to a log shipper.
       }
       original.call(target, message);
-      safeAppend({ buffer: required.buffer, level: LEVEL_BY_METHOD[method], source, message });
+      const buffer = required.buffer;
+      try {
+        buffer.append({ level: LEVEL_BY_METHOD[method], source, message });
+      } catch {
+        // Losing one captured line is acceptable; throwing out of console.error is not.
+      }
     };
   }
   return () => {

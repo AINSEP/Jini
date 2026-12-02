@@ -25,20 +25,18 @@ function externalMcpFailure({ record, reason }: { record: ExternalMcpServerRecor
  * stale hand-typed copy of the same name in the pasted block.
  */
 async function resolveStdioTarget(
-  record: ExternalMcpServerRecord,
-  env: Record<string, string>,
-  authMode: ExternalMcpAuthMode,
-  oauth: ExternalMcpOAuthTokenResolverPort | undefined,
-  staticAccessToken: string | null,
-  ports: HostedMcpStorePorts,
+  { record, env, authMode, oauth, staticAccessToken, ports }: {
+    record: ExternalMcpServerRecord; env: Record<string, string>; authMode: ExternalMcpAuthMode;
+    oauth: ExternalMcpOAuthTokenResolverPort | undefined; staticAccessToken: string | null; ports: HostedMcpStorePorts;
+  }, _optional = {},
 ): Promise<{ readonly ok: true; readonly target: ExternalMcpServerTarget } | { readonly ok: false; readonly failure: ExternalMcpConfigFailure }> {
   if (!record.command) return externalMcpFailure({ record, reason: "no command is configured to launch it" });
 
-  const withStaticToken = withStaticAccessToken(record, env, authMode, staticAccessToken);
-  if (withStaticToken === null) {
-    return externalMcpFailure({ record, reason: "no environment variable name is configured to receive its access token" });
+  let resolvedEnv = env;
+  if (authMode === "static_env" && staticAccessToken !== null) {
+    if (!record.oauthTokenEnvName) return externalMcpFailure({ record, reason: "no environment variable name is configured to receive its access token" });
+    resolvedEnv = { ...env, [record.oauthTokenEnvName]: staticAccessToken };
   }
-  let resolvedEnv = withStaticToken;
   if (authMode === "oauth") {
     if (!record.oauthTokenEnvName) {
       return externalMcpFailure({ record, reason: "no environment variable name is configured to receive its OAuth access token" });
@@ -99,25 +97,6 @@ function hostedTokenFailure({ authorization, credential }: { authorization: stri
   return null;
 }
 
-/**
- * `env` with a `static_env` row's access token applied under its variable name — LAST, as the OAuth
- * token is in {@link resolveStdioTarget}, so a stale pasted copy of the same variable cannot shadow it.
- *
- * @returns `env` unchanged when the row holds no static token; `null` when it holds one but names no
- *   variable to put it in (the save path refuses that, so reaching it means another writer).
- * @complexity O(n) in the env variable count.
- */
-function withStaticAccessToken(
-  record: Pick<ExternalMcpServerRecord, "oauthTokenEnvName">,
-  env: Record<string, string>,
-  authMode: ExternalMcpAuthMode,
-  staticAccessToken: string | null,
-): Record<string, string> | null {
-  if (authMode !== "static_env" || staticAccessToken === null) return env;
-  if (!record.oauthTokenEnvName) return null;
-  return { ...env, [record.oauthTokenEnvName]: staticAccessToken };
-}
-
 /** Resolves one ENABLED record into either a usable config or a failure entry, for
  *  {@link readEnabledExternalMcpConfigs}'s loop. */
 async function resolveExternalMcpConfig(
@@ -140,7 +119,7 @@ async function resolveExternalMcpConfig(
   if (!staticToken.ok) return externalMcpFailure({ record, reason: staticToken.reason });
   const resolved =
     transport === "stdio"
-      ? await resolveStdioTarget(record, opened.env, authMode, oauth, staticToken.token, deps)
+      ? await resolveStdioTarget({ record, env: opened.env, authMode, oauth, staticAccessToken: staticToken.token, ports: deps })
       : await resolveHttpTarget(record, authMode, oauth, staticToken.token, deps);
   if (!resolved.ok) return resolved;
 

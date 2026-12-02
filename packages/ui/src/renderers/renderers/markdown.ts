@@ -41,7 +41,6 @@ function escapeTableCodePipes({ markdown }: { markdown: string }): string {
 
       if (!inTable) return line;
 
-      if (isTableDelimiter(line)) return line;
       if (line.includes('|')) return escapeCodeSpanPipes(line);
       inTable = false;
       return line;
@@ -50,7 +49,7 @@ function escapeTableCodePipes({ markdown }: { markdown: string }): string {
 }
 
 function isLikelyTableHeader(line: string): boolean {
-  return line.includes('|') && line.trim().replace(/^\|/, '').replace(/\|$/, '').includes('|');
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').includes('|');
 }
 
 function isTableDelimiter(line: string): boolean {
