@@ -192,14 +192,14 @@ export interface SettingsDialogTab<TId extends string = string> {
 export interface SettingsDialogShellProps {
   readonly tabs: readonly SettingsDialogTab[]; readonly initialActiveTabId?: string; readonly activeTabId?: string;
   readonly onActiveTabIdChange?: (tabId: string) => void; readonly onClose?: () => void; readonly presentation?: 'modal' | 'inline';
-  readonly fullscreenEnabled?: boolean;
+  readonly welcome?: boolean; readonly defaultSidebarCollapsed?: boolean; readonly fullscreenEnabled?: boolean; readonly defaultFullscreen?: boolean;
   readonly chromeExtra?: ReactNode; readonly dialogAriaLabelledBy?: string; readonly className?: string;
   /** Chrome labels the shell renders itself; mirrors the UI owner's `TabbedDialogChromeLabels` (all optional). */
   readonly labels?: SettingsDialogChromeLabels | undefined;
 }
-/** Kit mirror of the UI shell's chrome labels (kicker and close/fullscreen/sidebar labels). */
+/** Kit mirror of the UI shell's chrome labels (kicker, welcome copy, close/fullscreen/sidebar labels). */
 export interface SettingsDialogChromeLabels {
-  readonly kicker?: string;
+  readonly kicker?: string; readonly welcomeKicker?: string; readonly welcomeTitle?: string; readonly welcomeSubtitle?: string;
   readonly closeLabel?: string; readonly fullscreenLabel?: string; readonly exitFullscreenLabel?: string;
   readonly collapseSidebarLabel?: string; readonly expandSidebarLabel?: string; readonly sidebarAriaLabel?: string;
 }

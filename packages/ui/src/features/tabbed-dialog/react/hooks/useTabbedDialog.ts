@@ -20,6 +20,8 @@ export interface UseTabbedDialogParams<T extends TabbedDialogTabMeta> {
    *  the shell without a close button (a host embedding the shell inline,
    *  not as a modal). */
   onClose?: (() => void) | undefined;
+  defaultSidebarCollapsed?: boolean | undefined;
+  defaultFullscreen?: boolean | undefined;
 }
 
 export interface TabbedDialogController {
@@ -45,7 +47,9 @@ export function useTabbedDialog<T extends TabbedDialogTabMeta>({
   activeTabId: controlledActiveTabId,
   onActiveTabIdChange,
   onClose,
-}: UseTabbedDialogParams<T>): TabbedDialogController {
+  defaultSidebarCollapsed = false,
+  defaultFullscreen = false,
+}: UseTabbedDialogParams<T>, _optional: Record<string, never> = {}): TabbedDialogController {
   const [uncontrolledActiveTabId, setUncontrolledActiveTabId] = useState<string | null>(() =>
     resolveInitialActiveTabId({ tabs }, { initialTabId: initialActiveTabId }),
   );
@@ -57,10 +61,10 @@ export function useTabbedDialog<T extends TabbedDialogTabMeta>({
     onActiveTabIdChange?.(tabId);
   };
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(defaultSidebarCollapsed);
   const toggleSidebarCollapsed = () => setSidebarCollapsed((current) => !current);
 
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(defaultFullscreen);
   const toggleFullscreen = () => setFullscreen((current) => !current);
 
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -81,13 +85,6 @@ export function useTabbedDialog<T extends TabbedDialogTabMeta>({
   // hook's own doc comment names for this exact hook.
   useDismissOnOutsideOrEscape({ onDismiss: () => onClose?.() }, { enabled: Boolean(onClose) });
 
-  return {
-    activeTabId,
-    setActiveTabId,
-    sidebarCollapsed,
-    toggleSidebarCollapsed,
-    fullscreen,
-    toggleFullscreen,
-    contentRef,
-  };
+  return { activeTabId, setActiveTabId, sidebarCollapsed, toggleSidebarCollapsed,
+    fullscreen, toggleFullscreen, contentRef };
 }

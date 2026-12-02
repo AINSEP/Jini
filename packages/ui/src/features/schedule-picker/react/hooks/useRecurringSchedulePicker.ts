@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import type { RefObject, Dispatch, SetStateAction } from 'react';
 import { useDismissOnOutsideOrEscape } from '../../../../browser/index.js';
 import { detectLocalTimezone, listSupportedTimezones } from '../../../../utils/timezone.js';
 import {
@@ -13,11 +13,16 @@ import type { ScheduleEditorState, ScheduleValue } from '../../types.js';
 export interface UseRecurringSchedulePickerParams {
   value: ScheduleValue;
   onChange: (next: ScheduleValue) => void;
+  /** Timezone list for the timezone `<select>`. Defaults to every timezone
+   *  the runtime knows about (via `listSupportedTimezones()`), deduplicated
+   *  against the runtime's own detected timezone. */
+  timezones?: string[] | undefined;
 }
 
 export interface UseRecurringSchedulePickerResult {
   open: boolean;
   toggleOpen: () => void;
+  close: () => void;
   containerRef: RefObject<HTMLDivElement | null>;
   state: ScheduleEditorState;
   timezones: string[];
@@ -44,7 +49,8 @@ export interface UseRecurringSchedulePickerResult {
 export function useRecurringSchedulePicker({
   value,
   onChange,
-}: UseRecurringSchedulePickerParams): UseRecurringSchedulePickerResult {
+  timezones,
+}: UseRecurringSchedulePickerParams, _optional: Record<string, never> = {}): UseRecurringSchedulePickerResult {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -53,24 +59,16 @@ export function useRecurringSchedulePicker({
   );
 
   const resolvedTimezones = useMemo(() => {
+    if (timezones && timezones.length > 0) return timezones;
     const local = detectLocalTimezone();
     return Array.from(new Set([local, ...listSupportedTimezones()]));
-  }, []);
+  }, [timezones]);
 
   useDismissOnOutsideOrEscape({ onDismiss: () => setOpen(false) }, { enabled: open, containerRef });
 
-  const toggleOpen = () => {
-    setOpen((current) => {
-      const next = !current;
-      if (next) {
-        // Re-sync the editor state from the latest committed value each time
-        // the popover opens, so an external change to `value` (e.g. a reset)
-        // is reflected instead of showing stale in-progress edits.
-        setState((current2) => scheduleEditorStateFromValue({ value, base: current2 }));
-      }
-      return next;
-    });
-  };
+  const toggleOpen = () => toggleScheduleEditor({ value, setState, setOpen });
+
+  const close = () => setOpen(false);
 
   const commit = () => {
     onChange(buildScheduleValue(state));
@@ -80,6 +78,7 @@ export function useRecurringSchedulePicker({
   return {
     open,
     toggleOpen,
+    close,
     containerRef,
     state,
     timezones: resolvedTimezones,
@@ -90,4 +89,21 @@ export function useRecurringSchedulePicker({
     setTimezone: (timezone) => setState((current) => ({ ...current, timezone })),
     commit,
   };
+}
+
+/** Re-open from the latest committed value rather than stale in-progress edits. */
+function toggleScheduleEditor({ value, setState, setOpen }: {
+  value: ScheduleValue; setState: Dispatch<SetStateAction<ScheduleEditorState>>;
+  setOpen: Dispatch<SetStateAction<boolean>>;
+}, _optional: Record<string, never> = {}) {
+  setOpen((current) => {
+    const next = !current;
+    if (next) {
+      // Re-sync the editor state from the latest committed value each time
+      // the popover opens, so an external change to `value` (e.g. a reset)
+      // is reflected instead of showing stale in-progress edits.
+      setState((currentState) => scheduleEditorStateFromValue({ value, base: currentState }));
+    }
+    return next;
+  });
 }

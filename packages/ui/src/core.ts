@@ -14,6 +14,10 @@
 // provide. List the framework-free files by name instead.
 
 export type { TabbedDialogChromeLabels, TabbedDialogTabMeta } from './features/tabbed-dialog/types.js';
+export type {
+  TabbedDialogChromeLabels as SettingsDialogChromeLabels,
+  TabbedDialogTabMeta as SettingsDialogTabMeta,
+} from './features/tabbed-dialog/types.js';
 export { findActiveTab, resolveInitialActiveTabId } from './features/tabbed-dialog/rules.js';
 export {
   isAllowedEndpointUrl,
@@ -245,3 +249,27 @@ export { createFakeMediaProviderRowsPort } from './features/media-providers/depe
 export { DEFAULT_MEDIA_PROVIDER_CATALOG } from './features/media-providers/constants.js';
 
 export { testStatusLabel } from './features/notifications/rules.js';
+
+// --- privacy ---
+export type { PrivacyConsentState, TelemetryPreferences } from './features/privacy/types.js';
+export {
+  generateInstallationId,
+  hasMadeConsentDecision,
+  isSharingEnabled,
+  nextStateForDeclineAll,
+  nextStateForDeleteMyData,
+  nextStateForShareAll,
+  nextStateForTelemetryPatch,
+} from './features/privacy/rules.js';
+
+
+// --- source-config-list ---
+// Full surface of the source-config-list domain logic. `export *`, matching the old ui-core
+// source-config-list barrel: the React side imports these modules directly, so an omission here
+// silently becomes a broken import there.
+export * from './features/source-config-list/agent-handles.js';
+export * from './features/source-config-list/constants.js';
+export * from './features/source-config-list/dependencies.js';
+export * from './features/source-config-list/ports.js';
+export * from './features/source-config-list/rules.js';
+export * from './features/source-config-list/types.js';

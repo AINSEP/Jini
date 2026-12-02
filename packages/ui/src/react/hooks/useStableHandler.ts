@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 
 /**
  * Identity-stable delegate for an event handler that closes over fresh state
@@ -11,9 +11,19 @@ import { useCallback, useEffect, useRef } from 'react';
 export function useStableHandler<Args extends unknown[], Result>(
   { handler }: { handler: (...args: Args) => Result },
 ): (...args: Args) => Result {
-  const ref = useRef(handler);
-  useEffect(() => {
-    ref.current = handler;
-  });
+  const ref = useLatestRef(handler);
   return useCallback((...args: Args) => ref.current(...args), []);
+}
+
+/**
+ * Holds the latest `value` in a ref, updated after every commit. Lets an
+ * effect read the current value without listing it as a dependency (so the
+ * effect's identity/lifetime stays stable across value churn).
+ */
+export function useLatestRef<T>(value: T): MutableRefObject<T> {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  }, [value]);
+  return ref;
 }

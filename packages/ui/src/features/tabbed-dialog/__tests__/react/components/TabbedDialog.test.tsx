@@ -119,6 +119,12 @@ describe('TabbedDialog', () => {
     expect(screen.queryByLabelText('Fullscreen')).not.toBeInTheDocument();
   });
 
+  it('renders the welcome hero instead of the per-tab header when welcome=true', () => {
+    render(<TabbedDialog tabs={makeTabs()} welcome />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Get started' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Appearance' })).not.toBeInTheDocument();
+  });
+
   it('renders host-supplied chromeExtra', () => {
     render(<TabbedDialog tabs={makeTabs()} chromeExtra={<div data-testid="autosave-pill">Saved</div>} />);
     expect(screen.getByTestId('autosave-pill')).toBeInTheDocument();
@@ -143,8 +149,12 @@ describe('TabbedDialog', () => {
       <TabbedDialog
         tabs={makeTabs()}
         onClose={() => {}}
+        welcome
         labels={{
           kicker: 'Custom kicker',
+          welcomeKicker: 'Custom welcome kicker',
+          welcomeTitle: 'Custom welcome title',
+          welcomeSubtitle: 'Custom welcome subtitle',
           closeLabel: 'Dismiss',
           fullscreenLabel: 'Go big',
           exitFullscreenLabel: 'Go small',
@@ -154,7 +164,9 @@ describe('TabbedDialog', () => {
         }}
       />,
     );
-    expect(screen.getByText('Custom kicker')).toBeInTheDocument();
+    expect(screen.getByText('Custom welcome kicker')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Custom welcome title' })).toBeInTheDocument();
+    expect(screen.getByText('Custom welcome subtitle')).toBeInTheDocument();
     expect(screen.getByLabelText('Dismiss')).toBeInTheDocument();
     expect(screen.getByLabelText('Go big')).toBeInTheDocument();
     expect(screen.getByLabelText('Hide sections')).toBeInTheDocument();

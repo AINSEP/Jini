@@ -21,6 +21,7 @@ import {
 import { Icon } from './Icon.js';
 import { withClassName } from '../../utils/class-names.js';
 import { useStableHandler } from '../hooks/useStableHandler.js';
+export { useLatestRef } from '../hooks/useStableHandler.js';
 
 export type ToastTone = 'default' | 'success' | 'error' | 'loading';
 export type ToastPlacement = 'bottom' | 'top';
@@ -133,6 +134,8 @@ export interface UseToastAutoDismissOptions {
 export interface UseToastAutoDismissResult {
   /** Whether the exit-fade class should currently be applied. */
   leaving: boolean;
+  /** Invoke the latest dismiss callback, if any. */
+  fireDismiss: () => void;
 }
 
 /**
@@ -168,7 +171,7 @@ export function useToastAutoDismiss(
     };
   }, [message, details, code, effectiveTtl, hasDismiss, fireDismiss]);
 
-  return { leaving };
+  return { leaving, fireDismiss };
 }
 
 // --- Dumb component --------------------------------------------------------

@@ -13,6 +13,9 @@ describe('resolveTabbedDialogLabels', () => {
   it('translates every default and leaves the kicker empty when no labels are given', () => {
     expect(resolveTabbedDialogLabels({ t })).toEqual({
       kicker: '',
+      welcomeKicker: 't:Welcome',
+      welcomeTitle: 't:Get started',
+      welcomeSubtitle: 't:Set up your preferences before you begin.',
       closeLabel: 't:Close',
       fullscreenLabel: 't:Fullscreen',
       exitFullscreenLabel: 't:Exit fullscreen',

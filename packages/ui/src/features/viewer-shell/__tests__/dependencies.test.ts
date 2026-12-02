@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createBrowserViewerClipboard } from '../dependencies.js';
+import { createBrowserViewerClipboard, createDefaultViewerShellDependencies } from '../dependencies.js';
 
 describe('createBrowserViewerClipboard', () => {
   it('delegates to navigator.clipboard.writeText', async () => {
@@ -10,5 +10,12 @@ describe('createBrowserViewerClipboard', () => {
     expect(result).toBe(true);
     expect(writeText).toHaveBeenCalledWith('hello');
     vi.unstubAllGlobals();
+  });
+});
+
+describe('createDefaultViewerShellDependencies', () => {
+  it('wires a real browser clipboard by default', () => {
+    const deps = createDefaultViewerShellDependencies();
+    expect(typeof deps.clipboard.copyText).toBe('function');
   });
 });

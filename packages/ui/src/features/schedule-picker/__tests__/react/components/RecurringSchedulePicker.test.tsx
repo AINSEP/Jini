@@ -69,6 +69,28 @@ describe('RecurringSchedulePicker', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('disables the trigger when disabled', () => {
+    const value: ScheduleValue = { kind: 'hourly', minute: 0 };
+    render(<RecurringSchedulePicker value={value} onChange={vi.fn()} disabled />);
+    expect(screen.getByRole('button')).toBeDisabled();
+  });
+
+  it('accepts a custom kinds/weekdays/timezones configuration', async () => {
+    const value: ScheduleValue = { kind: 'weekly', weekday: 1, time: '09:00', timezone: 'UTC' };
+    render(
+      <RecurringSchedulePicker
+        value={value}
+        onChange={vi.fn()}
+        kinds={[{ kind: 'weekly', label: 'Weekly' }]}
+        weekdays={[{ value: 1, short: 'M', long: 'Mon-day' }]}
+        timezones={['UTC']}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /Mon-day at/ }));
+    expect(screen.queryByRole('tab', { name: 'Hourly' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'M' })).toBeInTheDocument();
+  });
+
   it('uses all default tabs and Sunday-first weekday labels', async () => {
     const value: ScheduleValue = { kind: 'weekly', weekday: 1, time: '09:00', timezone: 'UTC' };
     render(<RecurringSchedulePicker value={value} onChange={vi.fn()} />);

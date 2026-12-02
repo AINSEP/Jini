@@ -1,3 +1,5 @@
+/** Stable per-(id, action) tracking keeps one card's Refresh from disabling another card's Remove. */
+export { isActionPending, pendingActionKey, withoutPendingAction, withPendingAction } from '../../utils/pending-actions.js';
 /**
  * Pure logic for the generic source-config-list primitive. No React, no
  * transport, no DOM — see `archived UI provenance ledger` for full provenance.
@@ -56,7 +58,8 @@ export function validateSourceDraft(
       issues.push({ field: spec.key, message: '{label} is required.' });
       continue;
     }
-    // Source endpoints use the shared policy, including private-host protection.
+    // Same endpoint policy as execution/media-provider tabs: a scheme-only
+    // check accepted private address space for operator-supplied endpoints.
     if (spec.kind === 'url' && trimmed && !isAllowedEndpointUrl({ raw: trimmed })) {
       issues.push({ field: spec.key, message: '{label} must be a valid http:// or https:// URL.' });
     }

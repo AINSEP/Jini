@@ -1,3 +1,4 @@
+import { SourceConfigTrustOptions } from '../react/components/SourceConfigTrustOptions.js';
 import type { ComponentProps } from 'react';
 import { render, screen } from '../../../__tests__/ui-kit-render-support.js';
 import userEvent from '@testing-library/user-event';
@@ -25,6 +26,7 @@ const FR: TranslationDict = {
   'Select…': 'Choisissez…',
   'Adding…': 'Ajout…',
   Cancel: 'Annuler',
+  Trusted: 'Fiable',
   '{label} is required.': '{label} est obligatoire.',
 };
 
@@ -77,7 +79,7 @@ describe('SourceConfigAddForm translation hook', () => {
       <SourceConfigItemCard
         source={{ id: 'saved', label: 'Server', fields: {} }}
         fieldSpecs={[URL_FIELD]}
-        capabilities={{ canTest: false, canUpdate: true }}
+        capabilities={{ canRefresh: false, canSetTrust: false, canTest: false, canUpdate: true }}
         removing={false}
         testing={false}
         updating={false}
@@ -134,5 +136,20 @@ describe('SourceConfigTestControl translation hook', () => {
   it('renders the translated button label from the real provider, not the key', () => {
     render(inFrench(<SourceConfigTestControl running={false} onTest={vi.fn()} />));
     expect(screen.getByRole('button', { name: 'Tester' })).toBeInTheDocument();
+  });
+});
+
+const TRUST_OPTIONS = [{ value: 'trusted', label: 'Trusted' }];
+describe('SourceConfigTrustOptions translation hook', () => {
+  it('renders the translator supplied through useTHook for the placeholder and each option', () => {
+    render(<select><SourceConfigTrustOptions trustOptions={TRUST_OPTIONS} useTHook={useQuotingT} /></select>);
+    expect(screen.getByText('«Select…»')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '«Trusted»' })).toBeInTheDocument();
+  });
+
+  it('renders translated options from the real provider, not the keys', () => {
+    render(inFrench(<select><SourceConfigTrustOptions trustOptions={TRUST_OPTIONS} /></select>));
+    expect(screen.getByRole('option', { name: 'Fiable' })).toBeInTheDocument();
+    expect(screen.getByText('Choisissez…')).toBeInTheDocument();
   });
 });

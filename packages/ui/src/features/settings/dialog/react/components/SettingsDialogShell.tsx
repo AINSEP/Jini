@@ -12,6 +12,13 @@ import type { TabbedDialogChromeLabels } from '../../../../tabbed-dialog/types.j
 export type SettingsDialogTab<TId extends string = string> = TabbedDialogTab<TId>;
 
 /**
+ * Alias of `TabbedDialogProps` — see that interface for the field-by-field docs. Kept as its
+ * own name (rather than inlining `TabbedDialogProps` at every host call site) purely for
+ * call-site continuity; `SettingsDialogShell` adds no fields of its own.
+ */
+export type SettingsDialogShellProps<T extends SettingsDialogTab = SettingsDialogTab> = TabbedDialogProps<T>;
+
+/**
  * Settings-flavoured `TabbedDialog` (`../../../../tabbed-dialog/`): the same generic tabbed
  * modal/inline shell, pre-configured with the label defaults a Settings screen wants —
  * `t('Settings')` as the kicker, `t('Settings sections')` as the sidebar's accessible name,
@@ -28,7 +35,7 @@ export type SettingsDialogTab<TId extends string = string> = TabbedDialogTab<TId
  * Every other prop passes straight through to `TabbedDialog` unchanged — this component
  * owns no shell state and renders no shell markup of its own.
  */
-export function SettingsDialogShell<T extends TabbedDialogTab>({ useTHook = useT, ...props }: TabbedDialogProps<T> & { useTHook?: typeof useT }) {
+export function SettingsDialogShell<T extends SettingsDialogTab>({ useTHook = useT, ...props }: SettingsDialogShellProps<T> & { useTHook?: typeof useT }) {
   const t = useTHook();
   const labels: TabbedDialogChromeLabels = {
     kicker: t('Settings'),

@@ -13,6 +13,7 @@ import {
   toastFadeDelay,
   toastShouldAutoDismiss,
   toastToneIcon,
+  useLatestRef,
   useToastAutoDismiss,
 } from '../../components/Toast.js';
 
@@ -69,6 +70,21 @@ describe('Toast pure helpers', () => {
   });
 });
 
+// --- useLatestRef -----------------------------------------------------------
+
+describe('useLatestRef', () => {
+  it('exposes the initial value and updates to the latest after re-render', () => {
+    const { result, rerender } = renderHook(({ v }) => useLatestRef(v), {
+      initialProps: { v: 1 },
+    });
+    expect(result.current.current).toBe(1);
+    rerender({ v: 2 });
+    expect(result.current.current).toBe(2);
+    rerender({ v: 3 });
+    expect(result.current.current).toBe(3);
+  });
+});
+
 // --- useToastAutoDismiss ----------------------------------------------------
 
 describe('useToastAutoDismiss', () => {
@@ -101,6 +117,22 @@ describe('useToastAutoDismiss', () => {
     renderHook(() => useToastAutoDismiss({ message: 'x', effectiveTtl: 0, onDismiss }));
     act(() => vi.advanceTimersByTime(60_000));
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('fireDismiss invokes the latest callback when present', () => {
+    const onDismiss = vi.fn();
+    const { result } = renderHook(() =>
+      useToastAutoDismiss({ message: 'x', effectiveTtl: 0, onDismiss }),
+    );
+    act(() => result.current.fireDismiss());
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('fireDismiss is a safe no-op when no callback is present (defensive guard)', () => {
+    const { result } = renderHook(() =>
+      useToastAutoDismiss({ message: 'x', effectiveTtl: 0 }),
+    );
+    expect(() => act(() => result.current.fireDismiss())).not.toThrow();
   });
 
   it('the timer invokes the latest committed callback at the original deadline', () => {
@@ -287,7 +319,7 @@ describe('Toast', () => {
 
 describe('Toast with hook override prop', () => {
   it('uses useToastAutoDismiss hook prop to render normal non-leaving state (state 1)', () => {
-    const customHook = () => ({ leaving: false });
+    const customHook = () => ({ leaving: false, fireDismiss: vi.fn() });
 
     const { container } = render(
       <Toast message="Test Toast" useToastAutoDismiss={customHook} />,
@@ -299,7 +331,7 @@ describe('Toast with hook override prop', () => {
   });
 
   it('uses useToastAutoDismiss hook prop to render leaving animation state (state 2)', () => {
-    const customHook = () => ({ leaving: true });
+    const customHook = () => ({ leaving: true, fireDismiss: vi.fn() });
 
     const { container } = render(
       <Toast message="Test Toast" useToastAutoDismiss={customHook} />,

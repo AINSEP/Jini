@@ -40,6 +40,9 @@ export interface TabbedDialogTabMeta<TId extends string = string> {
  *  `useT()` too. */
 export interface TabbedDialogChromeLabels {
   kicker?: string;
+  welcomeKicker?: string;
+  welcomeTitle?: string;
+  welcomeSubtitle?: string;
   closeLabel?: string;
   fullscreenLabel?: string;
   exitFullscreenLabel?: string;

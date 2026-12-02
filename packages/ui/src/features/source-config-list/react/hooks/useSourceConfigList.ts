@@ -17,8 +17,8 @@ import type {
 
 export interface SourceConfigListCapabilities {
   canTest: boolean;
-  canRefresh?: boolean;
-  canSetTrust?: boolean;
+  canRefresh: boolean;
+  canSetTrust: boolean;
   canUpdate: boolean;
 }
 
@@ -30,6 +30,7 @@ export interface SourceConfigListController<TSource extends SourceConfigItem> {
   sources: TSource[];
   loading: boolean;
   error: string | null;
+  pendingKeys: ReadonlySet<string>;
   testResults: Record<string, SourceTestResult>;
   capabilities: SourceConfigListCapabilities;
   isPending: (id: string, kind: SourceActionKind) => boolean;
@@ -234,8 +235,8 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
     () => ({
       canTest: Boolean(port.testSource),
       canUpdate: Boolean(port.updateSource),
-      ...(port.refreshSource ? { canRefresh: true } : {}),
-      ...(port.setTrust ? { canSetTrust: true } : {}),
+      canRefresh: Boolean(port.refreshSource),
+      canSetTrust: Boolean(port.setTrust),
     }),
     [port],
   );
@@ -246,6 +247,7 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
     sources,
     loading,
     error,
+    pendingKeys,
     testResults,
     capabilities,
     isPending,

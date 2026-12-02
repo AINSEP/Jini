@@ -45,10 +45,15 @@ export interface TabbedDialogProps<T extends TabbedDialogTab = TabbedDialogTab> 
    * hides the rest of the page from assistive tech.
    */
   presentation?: 'modal' | 'inline';
+  /** Renders the tall centered hero (kicker/title/subtitle) instead of the
+   *  normal per-tab header — e.g. a first-run "Welcome" variant. */
+  welcome?: boolean;
+  defaultSidebarCollapsed?: boolean;
   /** Shows the fullscreen toggle button and applies its expanded state as a
    *  modifier class. Defaults to `true`; a host with no use for fullscreen
    *  can turn it off. */
   fullscreenEnabled?: boolean;
+  defaultFullscreen?: boolean;
   labels?: TabbedDialogChromeLabels;
   /** Extra chrome rendered in the top-right strip, alongside the fullscreen
    *  toggle and close button — e.g. a host's own autosave-status indicator.
@@ -77,84 +82,53 @@ export interface TabbedDialogProps<T extends TabbedDialogTab = TabbedDialogTab> 
  * real tabs were already separate files the original component merely mounted — the shell
  * itself never reached into a tab's internals.
  */
-export function TabbedDialog<T extends TabbedDialogTab>({
-  tabs,
-  initialActiveTabId,
-  activeTabId: controlledActiveTabId,
-  onActiveTabIdChange,
-  onClose,
-  presentation,
-  fullscreenEnabled = true,
-  labels,
-  chromeExtra,
-  dialogAriaLabelledBy = 'tabbed-dialog-title',
-  className,
-  useTHook = useT,
-  useTabbedDialogHook = useTabbedDialog,
-}: TabbedDialogProps<T> & { useTHook?: typeof useT; useTabbedDialogHook?: typeof useTabbedDialog }) {
+export function TabbedDialog<T extends TabbedDialogTab>(props: TabbedDialogProps<T> & {
+  useTHook?: typeof useT; useTabbedDialogHook?: typeof useTabbedDialog;
+}) {
+  const { onClose, presentation, labels, useTHook = useT, useTabbedDialogHook = useTabbedDialog } = props;
   const isModal = resolveIsModal({ hasOnClose: Boolean(onClose) }, { presentation });
   const t = useTHook();
-  const shell = useTabbedDialogHook({
-    tabs,
-    initialActiveTabId,
-    activeTabId: controlledActiveTabId,
-    onActiveTabIdChange,
-    onClose,
-  });
-
-  const activeTab = findActiveTab({ tabs, activeTabId: shell.activeTabId });
+  const shell = useTabbedDialogHook(props);
   const resolvedLabels = resolveTabbedDialogLabels({ t }, { labels });
-
-  const body = (
-    <div
-      className={buildTabbedDialogClassName(shell, { className })}
-      {...dialogRootRoleProps({ isModal })}
-      aria-labelledby={dialogAriaLabelledBy}
-    >
-      <TabbedDialogChrome
-        chromeExtra={chromeExtra}
-        fullscreenEnabled={fullscreenEnabled}
-        fullscreen={shell.fullscreen}
-        onToggleFullscreen={shell.toggleFullscreen}
-        onClose={onClose}
-        labels={resolvedLabels}
-      />
-
-      <TabbedDialogHeader id={dialogAriaLabelledBy} activeTab={activeTab} labels={resolvedLabels} />
-
-      <div className="jini-tabbed-dialog-body">
-        <TabbedDialogSidebar
-          tabs={tabs}
-          activeTabId={shell.activeTabId}
-          isModal={isModal}
-          collapsed={shell.sidebarCollapsed}
-          onToggleCollapsed={shell.toggleSidebarCollapsed}
-          onSelect={shell.setActiveTabId}
-          labels={resolvedLabels}
-        />
-
-        <div className="jini-tabbed-dialog-content" ref={shell.contentRef}>
-          {activeTab?.panel}
-        </div>
-      </div>
-    </div>
-  );
+  const body = <TabbedDialogContent {...props} shell={shell} isModal={isModal} resolvedLabels={resolvedLabels} />;
 
   // Inline presentation returns the panel bare: no fixed-position backdrop, no
   // `aria-modal`, no click-outside handler. Wrapping it anyway is what made an
   // embedded shell paint a full-viewport overlay over its own host's chrome.
   if (!isModal) return body;
-
   return (
-    <div
-      className="jini-tabbed-dialog-backdrop"
-      onClick={onClose}
+    <div className="jini-tabbed-dialog-backdrop" onClick={onClose}
       // `settings-dialog-backdrop`, not `tabbed-dialog-backdrop` — same reasoning as the
       // nav-item testid in `TabbedDialogSidebar.tsx`: kept unchanged so a downstream consumer's existing Playwright specs and unit
       // tests keep matching it.
-      data-testid="settings-dialog-backdrop"
-    >
+      data-testid="settings-dialog-backdrop">
       {body}
+    </div>
+  );
+}
+
+/** Shell markup shares the same state and labels in inline, modal and welcome presentations. */
+function TabbedDialogContent<T extends TabbedDialogTab>({
+  tabs, onClose, welcome = false, fullscreenEnabled = true, chromeExtra,
+  dialogAriaLabelledBy = 'tabbed-dialog-title', className, shell, isModal, resolvedLabels,
+}: TabbedDialogProps<T> & {
+  shell: ReturnType<typeof useTabbedDialog>; isModal: boolean;
+  resolvedLabels: ReturnType<typeof resolveTabbedDialogLabels>;
+}) {
+  const activeTab = findActiveTab({ tabs, activeTabId: shell.activeTabId });
+  return (
+    <div className={buildTabbedDialogClassName(shell, { className })}
+      {...dialogRootRoleProps({ isModal })} aria-labelledby={dialogAriaLabelledBy}>
+      <TabbedDialogChrome chromeExtra={chromeExtra} fullscreenEnabled={fullscreenEnabled}
+        fullscreen={shell.fullscreen} onToggleFullscreen={shell.toggleFullscreen}
+        onClose={onClose} labels={resolvedLabels} />
+      <TabbedDialogHeader id={dialogAriaLabelledBy} welcome={welcome} activeTab={activeTab} labels={resolvedLabels} />
+      <div className="jini-tabbed-dialog-body">
+        <TabbedDialogSidebar tabs={tabs} activeTabId={shell.activeTabId} isModal={isModal}
+          collapsed={shell.sidebarCollapsed} onToggleCollapsed={shell.toggleSidebarCollapsed}
+          onSelect={shell.setActiveTabId} labels={resolvedLabels} />
+        <div className="jini-tabbed-dialog-content" ref={shell.contentRef}>{activeTab?.panel}</div>
+      </div>
     </div>
   );
 }

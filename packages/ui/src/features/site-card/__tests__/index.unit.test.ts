@@ -28,6 +28,9 @@ describe('site-card public entry', () => {
       closeMenuThen: rules.closeMenuThen,
       duplicateDisplayNames: rules.duplicateDisplayNames,
       useSitePreview: preview.useSitePreview,
+      previewFetchPlan: preview.previewFetchPlan,
+      nextPreviewUrl: preview.nextPreviewUrl,
+      resolveSiteCardPreview: cardPreview.resolveSiteCardPreview,
       useSiteCardPreview: cardPreview.useSiteCardPreview,
       useReturnToSiteListOnCreate: createdReturn.useReturnToSiteListOnCreate,
     };
