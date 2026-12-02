@@ -1003,6 +1003,9 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `MigrateDeprecatedPermissionGrantsDeps` | deps | interface | `packages/user-management/src/server/permission-migrations.ts:52` |
 | `OwnerRecoveryDeps` | deps | interface | `packages/user-management/src/server/recovery-codes.ts:17` |
 | `SeedIdentityDeps` | deps | interface | `packages/user-management/src/server/seed.ts:167` |
+| `NewsletterDeliveryBindingPorts` | port | interface | `packages/user-management/src/newsletter/delivery/tool-bindings.ts:16` |
+| `NewsletterDeliveryHostBindings` | deps | type | `packages/user-management/src/newsletter/delivery/tool-bindings.ts:10` |
+| `BoundNewsletterDeliveryToolDeps` | deps | type | `packages/user-management/src/newsletter/delivery/tool-bindings.ts:14` |
 
 ## @jini-ai/vibecoding
 

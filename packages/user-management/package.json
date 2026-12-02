@@ -161,6 +161,7 @@
       "./members/tool-registrations": "universal",
       "./newsletter/tool-registrations": "universal",
       "./newsletter/delivery/tool-registrations": "universal",
+      "./newsletter/delivery/tool-bindings": "universal",
       "./identity/sql/kernel-user-purge": "universal",
       "./admin": "universal",
       "./admin/react": "browser",
@@ -954,6 +955,11 @@
       "types": "./dist/newsletter/delivery/tool-registrations.d.ts",
       "import": "./dist/newsletter/delivery/tool-registrations.js",
       "default": "./dist/newsletter/delivery/tool-registrations.js"
+    },
+    "./newsletter/delivery/tool-bindings": {
+      "types": "./dist/newsletter/delivery/tool-bindings.d.ts",
+      "import": "./dist/newsletter/delivery/tool-bindings.js",
+      "default": "./dist/newsletter/delivery/tool-bindings.js"
     },
     "./identity/sql/kernel-user-purge": {
       "types": "./dist/identity/sql/kernel-user-purge.d.ts",
