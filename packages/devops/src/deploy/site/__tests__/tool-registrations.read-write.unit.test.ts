@@ -84,3 +84,16 @@ it('omits unset export options and exposes independently classified deployment t
     deployment_get_dockerfile: 'none', deployment_set_dockerfile: 'mutates-durable-state',
   });
 });
+
+it('a stale write after Dockerfile deletion reports absence and a usable replacement etag', async () => {
+  const f = fixture();
+  const current = { exists: false as const, contents: null, etag: 'W/"missing"' };
+  f.writeDockerfileSourceWithIfMatch.mockReturnValueOnce({ ok: false, reason: 'conflict', current });
+  await expect(f.tool('deployment_set_dockerfile')(f.ctx({ contents: 'FROM alpine\n', ifMatch: 'old' })))
+    .rejects.toMatchObject({ constructor: ToolInputError, message:
+      "deployment_set_dockerfile: refused — the Dockerfile changed on the server since your 'ifMatch' ('old') was read; its current etag is now 'W/\"missing\"'. " +
+      "The file's CURRENT contents (as of right now, echoed here so you don't have to call deployment_get_dockerfile again just to see them) are:\n\n(the file does not exist)\n\n" +
+      "Reconcile your intended change against these current contents, then retry deployment_set_dockerfile with contents built on top of them and ifMatch set to 'W/\"missing\"'. If you want to confirm nothing has changed a second time before retrying, call deployment_get_dockerfile again first. This will not resolve on retry with the same ifMatch.",
+    });
+  expect(f.writeDockerfileSourceWithIfMatch).toHaveBeenCalledExactlyOnceWith({ contents: 'FROM alpine\n', ifMatch: 'old' });
+});

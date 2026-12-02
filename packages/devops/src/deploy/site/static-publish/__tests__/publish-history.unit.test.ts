@@ -88,3 +88,28 @@ test('refuses the 201st destination instead of truncating the published destinat
   assert.equal(urls.includes('https://site-200.example.test'), true);
   assert.equal(urls.includes('https://site-201.example.test'), false);
 });
+
+test('unknown workspaces have no live URLs or rows and cannot see an existing workspace', async () => {
+  const store = newHistory();
+  await store.recordSuccess({ workspaceId: 'private', entry });
+  assert.deepEqual(await store.listLiveUrls({ workspaceId: 'missing' }), []);
+  assert.deepEqual(await store.list({ workspaceId: 'missing' }), []);
+  assert.deepEqual(await store.listDestinationHistory({ workspaceId: 'missing' }), []);
+  assert.deepEqual(await store.listLiveUrls({ workspaceId: 'private' }), ['https://docs.example.test']);
+});
+
+test('mixed projection refuses unconfirmed legacy rows even when a history adapter returns them', async () => {
+  const store = newHistory();
+  // A legacy adapter can return rows predating the selection eligibility rule.
+  const rows: PublishHistoryEntry[] = [
+    { ...entry, kind: 'peer', target: 'connected', reachable: false },
+    { ...entry, kind: 'deploy', status: 'uploaded', reachable: false },
+    { ...entry, kind: 'deploy', projectName: 'Live', url: 'https://live.example.test' },
+  ];
+  const historyStore = Object.assign(store, { listDestinationHistory: async () => rows });
+  assert.deepEqual(await listPublishDestinations({ workspaceId: 'ws', historyStore, registry: publishFixture().registry,
+    peerKind: 'peer', peers: [{ id: 'connected', label: 'Connected', baseUrl: 'https://connected.example.test' }] }), [
+    { id: 'deploy:host:Live', kind: 'deploy', target: 'host', label: 'Live', url: 'https://live.example.test',
+      status: 'confirmed', lastPublishedAt: '2026-11-25T00:00:01Z' },
+  ]);
+});

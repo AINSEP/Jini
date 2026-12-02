@@ -112,3 +112,39 @@ test('unexpected publish rejection is sanitized in the job and not recorded as p
   expect(redactSecretShapes).toHaveBeenCalledExactlyOnceWith({ text: 'provider returned private-value' });
   expect(await historyStore.list({ workspaceId: f.input.workspaceId })).toEqual([]);
 });
+
+test('root destinations omit basePath and pass empty metadata to the destination mapper', async () => {
+  const f = publishFixture();
+  const historyStore = newHistory();
+  const { basePath: _basePath, ...module } = f.target.module;
+  const destinationConfig = vi.fn(() => ({ bucket: 'root-bucket' }));
+  const target = { ...f.target, module: { ...module, destinationConfig } };
+  f.loadDeployTargets.mockResolvedValue({ ...f.registry, get: id => id === 'host' ? target : undefined });
+  await new Promise<void>(resolve => {
+    startPublishRun({ deps: f.deps, input: f.input, clock, historyStore }, { onSettled: () => resolve() });
+  });
+  expect(getPublishJobSnapshot({ deps: f.deps, workspaceId: 'workspace-7' })).toMatchObject({
+    status: 'completed', result: { ok: true, url: f.url },
+  });
+  expect(destinationConfig).toHaveBeenCalledExactlyOnceWith({});
+  expect(await historyStore.getLast({ workspaceId: 'workspace-7', target: 'host' })).toEqual({
+    target: 'host', projectName: 'Studio', url: f.url, status: 'ready', reachable: true,
+    publishedAt: startedAtIso, triggeredBy: 'admin_ui', configFields: { bucket: 'root-bucket' },
+  });
+});
+
+test('unexpected Error rejection redacts its message before exposing the errored job', async () => {
+  const f = publishFixture();
+  const historyStore = newHistory();
+  const redactSecretShapes = vi.fn(() => ({ text: 'safe error' }));
+  const deps = { ...f.deps, redactSecretShapes, tracker: { ...f.tracker,
+    trace: async () => { throw new Error('secret-bearing message'); } } };
+  await new Promise<void>(resolve => {
+    startPublishRun({ deps, input: f.input, clock, historyStore }, { onSettled: () => resolve() });
+  });
+  expect(getPublishJobSnapshot({ deps, workspaceId: 'workspace-7', jobId: 'run-8' })).toMatchObject({
+    status: 'errored', error: 'safe error', finishedAtIso: startedAtIso,
+  });
+  expect(redactSecretShapes).toHaveBeenCalledExactlyOnceWith({ text: 'secret-bearing message' });
+  expect(await historyStore.list({ workspaceId: 'workspace-7' })).toEqual([]);
+});

@@ -1,8 +1,28 @@
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
+import type { DigestCryptoPort } from '@jini-ai/core/records';
 import { expect, test } from 'vitest';
 import { composePublishCredentialSource, type DbPublishCredentialSourceDeps } from '../credentials.js';
 import { createDbPublishCredentialSource, createEnvPublishCredentialSource, projectConnectionForPublish, redactDeployTargetMessage, toDeployTargetCredential } from "../credentials.js";
 import { credentialFixture, credentialSpec } from "./credential.fixture.js";
+
+test('composition forwards the injected digest port to environment fallback readiness and resolution', async () => {
+  const f = credentialFixture();
+  const input = { workspaceId: 'workspace-7', target: 'host' };
+  const basis = { kind: 'env', fingerprint: 'd1df7aaca5072566d982d08e7faaf75255b750850fb31046841143edfdd372da' };
+  // Record which port performed the hash as well as the stable credential identity.
+  const digest = webcrypto.subtle.digest.bind(webcrypto.subtle);
+  const calls: string[] = [];
+  const crypto: DigestCryptoPort = { subtle: { digest: async (algorithm, data) => {
+    calls.push(String(algorithm));
+    return digest(algorithm, data);
+  } } };
+  const injected = composePublishCredentialSource({ workspaceId: 'workspace-7', executionMode: 'self-hosted-cli',
+    dbDeps: f.dbDeps, env: { PRIMARY_KEY: 'env-only', PUBLISH_ACCOUNT: 'operator' }, crypto });
+  expect(await injected.resolve(input)).toEqual({ ok: true, token: 'env-only', account: 'operator', basis });
+  expect(await injected.isConfigured(input)).toEqual({ configured: true, basis });
+  expect(calls).toEqual(['SHA-256', 'SHA-256']);
+});
 
 test('an explicit unavailable connection never falls back to environment credentials', async () => {
   const dbDeps = { describeCredential: async () => null, resolveForPublish: async () => null,

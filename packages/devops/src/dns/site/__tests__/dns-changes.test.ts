@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
 import { domainDnsInstructions, inspectDomainDns, planDomainDns, verifyDomainDns, verifyDueDomainBindings } from '../dns-changes.js';
 import { dnsFixture, hostname, mailRequirement, now, ns1, siteRequirement } from './site-dns.fixture.js';
-import { providerOk } from "@jini-ai/core/provider-registry";
+import { providerOk, providerUnknown } from "@jini-ai/core/provider-registry";
 import { createDnsProviderRegistry } from "../../registry.js";
 import { createManualDnsProvider } from "../../manual.js";
 import type { DnsProvider } from "../../contract.js";
@@ -178,4 +178,116 @@ test('providers without their own instructions get canonical rows for the tracke
     instructions: { zone: hostname, rows: [{ name: hostname, type: 'A', host: '@', action: 'add', value: '192.0.2.18' }] },
   });
   expect((await f.bindings.get({ hostname }))?.version).toBe(2);
+});
+
+async function managedFixture(required: Pick<DnsProvider, 'findZone' | 'listRecords'>) {
+  const f = dnsFixture({ ns: { [hostname]: [ns1] } });
+  const { binding } = await verifyDomainDns(request, f.deps);
+  await f.bindings.put({ binding: { ...binding, providerId: 'managed', version: 2 }, now, expectedVersion: 1 });
+  const provider = { ...createManualDnsProvider({ resolver: f.resolver }), id: 'managed', ...required };
+  const registry = createDnsProviderRegistry({ resolver: f.resolver }, { seed: [provider] });
+  return { ...f, ports: { ...f.deps, registry } };
+}
+
+test.each(['missing', 'unreadable'] as const)('uses the saved zone when provider discovery is %s', async mode => {
+  const findZone = vi.fn<DnsProvider['findZone']>().mockResolvedValue(mode === 'missing'
+    ? providerOk({ value: null }) : providerUnknown({ code: 'offline', message: 'Zone API unavailable' }));
+  const listRecords = vi.fn<DnsProvider['listRecords']>();
+  const f = await managedFixture({ findZone, listRecords });
+  const saved = await f.bindings.get({ hostname });
+  if (!saved) throw new Error('Missing saved binding');
+  await f.bindings.put({ binding: { ...saved, zone: 'saved.example.test', version: 3 }, now, expectedVersion: 2 });
+  const result = await planDomainDns({ hostname }, f.ports);
+  expect(result).toMatchObject({ zone: 'saved.example.test', zoneFound: false, delegation: null,
+    plan: { inventory: 'unknown', changes: [] },
+  });
+  expect(result.blockers).toContainEqual({ code: 'zone_not_found', name: hostname,
+    message: `No DNS zone serving ${hostname} could be found, so its current records were not read.`,
+    suggestion: 'Check that the domain is registered and has nameservers, then plan again.',
+  });
+  expect(findZone).toHaveBeenCalledExactlyOnceWith(f.deps.context, { hostname });
+  expect(listRecords).not.toHaveBeenCalled();
+  expect((await f.bindings.get({ hostname }))?.version).toBe(3);
+});
+
+test.each(['missing', 'unreadable'] as const)('a %s child lookup does not prove a separate delegated authority', async mode => {
+  const child = `www.${hostname}`;
+  const findZone = vi.fn<DnsProvider['findZone']>(async (_context, input) => input.hostname === hostname
+    ? providerOk({ value: { zone: hostname, ref: 'managed-zone' } })
+    : mode === 'missing' ? providerOk({ value: null }) : providerUnknown({ code: 'offline', message: 'Cannot locate child' }));
+  const listRecords = vi.fn<DnsProvider['listRecords']>().mockResolvedValue(providerOk({ value: { records: [], inventory: 'complete' } }));
+  const f = await managedFixture({ findZone, listRecords });
+  const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, records: [{ type: 'A', name: child, value: '192.0.2.19' }] }] }, f.ports);
+  expect(result.blockers).toEqual([]);
+  expect(result.plan).toMatchObject({ inventory: 'complete', changes: [{ op: 'create', after: { name: child, type: 'A', values: ['192.0.2.19'] } }] });
+  expect(findZone.mock.calls).toEqual([[f.deps.context, { hostname }], [f.deps.context, { hostname: child }]]);
+  expect(listRecords).toHaveBeenCalledExactlyOnceWith(f.deps.context, { zoneRef: 'managed-zone', names: [child] });
+});
+
+test('a parent with no serving zone adds no CAA restriction and is never listed', async () => {
+  const findZone = vi.fn<DnsProvider['findZone']>(async (_context, input) => providerOk({ value: input.hostname === hostname ? { zone: hostname, ref: 'managed-zone' } : null }));
+  const listRecords = vi.fn<DnsProvider['listRecords']>().mockResolvedValue(providerOk({ value: { records: [], inventory: 'complete' } }));
+  const f = await managedFixture({ findZone, listRecords });
+  const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, caa: { issuer: 'ca.test' } }] }, f.ports);
+  expect(result.blockers).toEqual([]);
+  expect(result.plan).toMatchObject({ inventory: 'complete', changes: [{ op: 'create', after: { type: 'A', name: hostname, values: ['192.0.2.18'] } }] });
+  expect(findZone.mock.calls).toEqual([[f.deps.context, { hostname }], [f.deps.context, { hostname: 'example.test' }]]);
+  expect(listRecords).toHaveBeenCalledExactlyOnceWith(f.deps.context, { zoneRef: 'managed-zone', names: [hostname] });
+});
+
+test.each(['zone-unknown', 'zone-thrown', 'records-unknown', 'records-thrown', 'records-partial'] as const)(
+  'an unread CAA ancestor blocks writes instead of becoming an empty restriction: %s', async failure => {
+    const findZone = vi.fn<DnsProvider['findZone']>(async (_context, input) => {
+      if (input.hostname === hostname) return providerOk({ value: { zone: hostname, ref: 'managed-zone' } });
+      if (failure === 'zone-thrown') throw new Error('zone transport failed');
+      return failure === 'zone-unknown' ? providerUnknown({ code: 'offline', message: 'Unread zone' })
+        : providerOk({ value: { zone: 'example.test', ref: 'parent-zone' } });
+    });
+    const listRecords = vi.fn<DnsProvider['listRecords']>(async (_context, input) => {
+      if (input.zoneRef === 'managed-zone') return providerOk({ value: { records: [], inventory: 'complete' } });
+      if (failure === 'records-thrown') throw new Error('record transport failed');
+      return failure === 'records-partial' ? providerOk({ value: { records: [], inventory: 'partial' } })
+        : providerUnknown({ code: 'offline', message: 'Unread records' });
+    });
+    const f = await managedFixture({ findZone, listRecords });
+    const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, caa: { issuer: 'ca.test' } }] }, f.ports);
+    expect(result.plan.inventory).toBe(failure === 'records-partial' ? 'partial' : 'unknown');
+    expect(result.plan.changes).toEqual([]);
+    expect(result.blockers.map(blocker => blocker.code)).toContain('inventory_incomplete');
+    expect(findZone.mock.calls).toEqual([[f.deps.context, { hostname }], [f.deps.context, { hostname: 'example.test' }]]);
+    expect(listRecords.mock.calls).toEqual([
+      [f.deps.context, { zoneRef: 'managed-zone', names: [hostname] }],
+      ...(!failure.startsWith('zone-') ? [[f.deps.context, { zoneRef: 'parent-zone', names: ['example.test'] }]] : []),
+    ]);
+  });
+
+test('CAA inside the target zone uses its opaque zone reference and excludes unrelated record types', async () => {
+  const child = `*.api.${hostname}`;
+  const findZone = vi.fn<DnsProvider['findZone']>(async (_context, input) => providerOk({ value: input.hostname === 'example.test' ? null : { zone: hostname, ref: 'managed-zone' } }));
+  const listRecords = vi.fn<DnsProvider['listRecords']>(async (_context, input) => providerOk({ value: {
+    records: input.names[0] === `api.${hostname}` ? [
+      { type: 'CAA', name: `api.${hostname}`, ttl: 300, values: [{ flags: 0, tag: 'issue', value: 'other-ca.test' }] },
+      { type: 'TXT', name: `api.${hostname}`, ttl: 300, values: ['not a CAA restriction'] },
+    ] : [], inventory: 'complete',
+  } }));
+  const f = await managedFixture({ findZone, listRecords });
+  const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, caa: { issuer: 'expected-ca.test' }, records: [{ type: 'A', name: child, value: '192.0.2.18' }] }] }, f.ports);
+  expect(result.plan.inventory).toBe('complete');
+  expect(result.blockers).toContainEqual(expect.objectContaining({ code: 'caa_excludes_issuer', name: child }));
+  expect(result.plan.preserved).toEqual([{ type: 'CAA', name: `api.${hostname}`, ttl: 300, values: [{ flags: 0, tag: 'issue', value: 'other-ca.test' }] }]);
+  expect(listRecords.mock.calls).toEqual([
+    [f.deps.context, { zoneRef: 'managed-zone', names: [child] }],
+    [f.deps.context, { zoneRef: 'managed-zone', names: [hostname] }],
+    [f.deps.context, { zoneRef: 'managed-zone', names: [`api.${hostname}`] }],
+  ]);
+});
+
+test('a failed primary inventory read cannot produce DNS mutations', async () => {
+  const findZone = vi.fn<DnsProvider['findZone']>().mockResolvedValue(providerOk({ value: { zone: hostname, ref: 'managed-zone' } }));
+  const listRecords = vi.fn<DnsProvider['listRecords']>().mockRejectedValue(new Error('provider offline'));
+  const f = await managedFixture({ findZone, listRecords });
+  const result = await planDomainDns(request, f.ports);
+  expect(result.plan).toMatchObject({ inventory: 'unknown', changes: [] });
+  expect(result.blockers.map(blocker => blocker.code)).toContain('inventory_incomplete');
+  expect(listRecords).toHaveBeenCalledExactlyOnceWith(f.deps.context, { zoneRef: 'managed-zone', names: [hostname] });
 });
