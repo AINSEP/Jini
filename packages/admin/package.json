@@ -213,6 +213,7 @@
       "./shell/hooks/use-content-refresh-subscription.hooks": "browser",
       "./shell/hooks/use-agent-screen-context.hooks": "browser",
       "./shell/lib/stream-activity": "browser",
+      "./shell/lib/durable-run-subscription": "browser",
       "./shell/lib/assistant-prompt-bus": "browser",
       "./shell/lib/browser-stream": "browser",
       "./shell/lib/credential-card-guidance": "browser",
@@ -979,6 +980,7 @@
         "./shell/hooks/use-content-refresh-subscription.hooks": "browser",
         "./shell/hooks/use-agent-screen-context.hooks": "browser",
         "./shell/lib/stream-activity": "browser",
+        "./shell/lib/durable-run-subscription": "browser",
         "./shell/lib/assistant-prompt-bus": "browser",
         "./shell/lib/browser-stream": "browser",
         "./shell/lib/credential-card-guidance": "browser",
@@ -2159,6 +2161,11 @@
       "types": "./dist/shell/hooks/use-agent-screen-context.hooks.d.ts",
       "import": "./dist/shell/hooks/use-agent-screen-context.hooks.js",
       "default": "./dist/shell/hooks/use-agent-screen-context.hooks.js"
+    },
+    "./shell/lib/durable-run-subscription": {
+      "types": "./dist/shell/lib/durable-run-subscription.d.ts",
+      "import": "./dist/shell/lib/durable-run-subscription.js",
+      "default": "./dist/shell/lib/durable-run-subscription.js"
     },
     "./shell/lib/stream-activity": {
       "types": "./dist/shell/lib/stream-activity.d.ts",
