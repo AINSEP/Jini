@@ -150,6 +150,22 @@ export interface MembersToolDeps {
   magicLinkPerEmailLimiter: MagicLinkRateLimiter;
 }
 
+/** Host-owned vocabulary and mail delivery are bound once at composition time. */
+export type MembersToolHostBindings = Pick<MembersToolDeps, "catalog" | "hostReads" | "mailTransport">;
+export type MembersToolRuntimeDeps = Omit<MembersToolDeps, keyof MembersToolHostBindings>;
+
+/** Keep host vocabulary and delivery out of the shared assistant dependency bag. */
+export function createMembersToolContributor(
+  requiredArgs: MembersToolHostBindings,
+  _optionalArgs: Record<string, never> = {},
+): ToolContributor<MembersToolRuntimeDeps, unknown> {
+  return {
+    domain: "members",
+    build: (deps) => buildMembersRegistrations({ ...deps, ...requiredArgs }),
+    risk: membersDerivedRisk,
+  };
+}
+
 /**
  * This wiring layer's OWN risk classification, authored from what each handler below actually
  * calls. See `DerivedRiskByToolId` in the kit for why it is independent of the catalog's own
