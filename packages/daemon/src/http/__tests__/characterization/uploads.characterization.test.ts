@@ -53,7 +53,7 @@ beforeEach(async () => {
   store = { ...disk, pruneExpired: async (...args: Parameters<AttachmentStore['pruneExpired']>) => { await beforeStoring(); return disk.pruneExpired(...args); } };
   harness = await startRouteHarness({}, { familyDeps: { attachments: {
     store, acquireActivity, maxAttachmentBytes: MAX_ATTACHMENT_BYTES, maxAttachmentBytesFor: undefined,
-    maxConcurrentUploads: undefined, requireSameOrigin: undefined, resolveOwnerId: undefined,
+    maxConcurrentUploads: undefined, maxCleanupPaths: undefined, requireSameOrigin: undefined, resolveOwnerId: undefined,
   } } });
 });
 afterEach(async () => {
