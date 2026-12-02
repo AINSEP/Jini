@@ -17,28 +17,32 @@ function row(entityType: string, entityId: string, outcome: PublishContentOutcom
 }
 const report = (...rows: PublishContentOutcomeRow[]): PublishContentReport => ({ refused: false, rows } as unknown as PublishContentReport);
 
-interface Setup { peers?: unknown[]; mode?: string; planRows?: PublishContentOutcomeRow[]; executeReport?: unknown; omitReport?: boolean; extraItemNames?: Record<string, string[]>; notSupported?: { entityType: string; count: number }[]; liveCanOverwrite?: boolean; failConfirmation?: { cause: unknown } }
+interface Setup { peers?: unknown[]; mode?: string; planRows?: PublishContentOutcomeRow[]; executeReport?: unknown; omitReport?: boolean; extraItemNames?: Record<string, string[]>; notSupported?: { entityType: string; count: number }[]; liveCanOverwrite?: boolean; failConfirmation?: { cause: unknown }; planOverride?: Record<string, unknown>; forceConflicts?: boolean; deps?: Partial<PublishToolDeps<P>> }
 function setup(options: Setup = {}) {
-  const calls = { plan: [] as unknown[], confirm: [] as unknown[], execute: [] as unknown[], credential: [] as unknown[] };
+  const calls = { plan: [] as unknown[], planDeps: [] as unknown[], confirm: [] as unknown[], execute: [] as unknown[], credential: [] as unknown[] };
   const rows = options.planRows ?? [row("page", "a"), row("page", "b")];
   let lastKept = rows;
   const deps = {
     workspaceId: "ws", clock: { now: () => new Date(0) }, idGen: { newId: () => "id" },
     publishContentPeerRepo: { listByWorkspace: async () => options.peers ?? [peerRow("peer-1")] },
     publishContentPeerHttpClient: { send: async () => ({ status: 200, headers: {}, bodyText: "{}" }) },
+    ...options.deps,
   } as unknown as PublishToolDeps<P>;
   const host: PublishToolHost<PublishToolDeps<P>, P> = {
     resolveRuntimeMode: () => options.mode ?? "local",
     resolveCredential: async required => { calls.credential.push(required.input); return { id: required.input.id, label: "Live", baseUrl: BASE_URL, remoteWorkspaceId: "r", apiKey: "k" }; },
     planPublishToPeer: (async (required: { deps: unknown }, selection: { selectedEntityKeys?: string[]; overwriteEntityKeys?: string[] } = {}) => {
       calls.plan.push(selection);
+      calls.planDeps.push(required);
       const keys = selection.selectedEntityKeys;
-      const kept = keys ? rows.filter(r => keys.includes(`${r.entityType}:${r.entityId}`) || !r.writes) : rows;
+      const filtered = keys ? rows.filter(r => keys.includes(`${r.entityType}:${r.entityId}`) || !r.writes) : rows;
+      const kept = filtered.map(r => options.forceConflicts && selection.overwriteEntityKeys?.includes(`${r.entityType}:${r.entityId}`)
+        ? { ...r, outcome: "forced" as const, writes: true, canOverwrite: false } : r);
       lastKept = kept;
       return { planId: "plan-1", planHash: "hash-1", bundleId: "bundle-1", liveCanOverwrite: options.liveCanOverwrite ?? true, notSupportedByLive: options.notSupported ?? [],
         publicUrls: Object.fromEntries(rows.map(r => [`${r.entityType}:${r.entityId}`, `${BASE_URL}/${r.entityId}`])),
         itemNames: { ...Object.fromEntries(rows.map(r => [`${r.entityType}:${r.entityId}`, [`Name ${r.entityId}`]])), ...options.extraItemNames },
-        details: { ...report(...kept), refused: false }, ...(selection.overwriteEntityKeys ? { overwriteEntityKeys: selection.overwriteEntityKeys } : {}) };
+        details: { ...report(...kept), refused: false }, ...(selection.overwriteEntityKeys ? { overwriteEntityKeys: selection.overwriteEntityKeys } : {}), ...options.planOverride };
     }) as never,
     peerTransport: {
       confirmPeerImport: (async (required: { required: unknown }) => { calls.confirm.push(required.required); return { confirmationToken: "token-1" }; }) as never,
@@ -56,7 +60,7 @@ function setup(options: Setup = {}) {
     criteriaCapabilityId: CAPABILITY,
   };
   const publish = createPublishContentFromTool<PublishToolDeps<P>, P>({ host });
-  return { calls, run: (input: Record<string, unknown> = {}) => publish({ deps, principalId: "user-1" }, input) as Promise<any> };
+  return { calls, host, deps, run: (input: Record<string, unknown> = {}) => publish({ deps, principalId: "user-1" }, input) as Promise<any> };
 }
 
 describe("publishContentFromTool", () => {
@@ -182,4 +186,137 @@ it.each([
   await expect(t.run()).rejects.toThrow(new ToolInputError({ message: expected }));
   expect(t.calls.confirm).toEqual([]);
   expect(t.calls.execute).toEqual([]);
+});
+
+it.each([
+  { error: "opaque parser failure", expected: "Invalid publish selection." },
+  { error: new Error("Use a recognized filter."), expected: "Use a recognized filter." },
+])("preserves safe criteria errors without requiring a capability prefix ($expected)", async ({ error, expected }) => {
+  const f = setup();
+  f.host.ui.parsePublishContentToolInput = () => { throw error; };
+  await expect(f.run()).rejects.toThrow(new ToolInputError({ message: expected }));
+  expect(f.calls.plan).toEqual([]);
+  expect(f.calls.credential).toEqual([]);
+});
+
+it.each([
+  { input: { items: Array(1001).fill("a") }, message: "'items' must be an array of at most 1000 non-empty strings." },
+  { input: { items: ["a", 2] }, message: "'items' must be an array of at most 1000 non-empty strings." },
+  { input: { peerId: 42 }, message: "'peerId' must be a non-empty string." },
+])("refuses malformed tool selection before planning ($message)", async ({ input, message }) => {
+  const f = setup();
+  await expect(f.run(input)).rejects.toThrow(new ToolInputError({ message }));
+  expect(f.calls.credential).toEqual([]);
+  expect(f.calls.plan).toEqual([]);
+});
+
+it("excludes an explicitly named item from both execution and published results", async () => {
+  const f = setup();
+  const result = await f.run({ excludeItems: ["page:b"] });
+  expect(result.published).toEqual([{ entityKey: "page:a", title: "a", outcome: "created", publicUrl: `${BASE_URL}/a` }]);
+  expect(result.skipped).toEqual([{ entityKey: "page:b", title: "b", reason: "Excluded by the requested selection." }]);
+  expect(f.calls.plan).toEqual([{}, { selectedEntityKeys: ["page:a"] }]);
+});
+
+it.each([{ planId: null }, { planHash: 3 }])("rejects invalid remote plan identifiers %j without confirmation", async planOverride => {
+  const f = setup({ planOverride });
+  await expect(f.run()).rejects.toThrow("The live site returned an invalid publish plan.");
+  expect(f.calls.confirm).toEqual([]);
+  expect(f.calls.execute).toEqual([]);
+});
+
+it.each([
+  { refused: "false", rows: [] }, { refused: false, rows: [null] },
+  { refused: false, rows: [{ entityType: "page", entityId: 3, writes: true, outcome: "created" }] },
+  { refused: false, rows: [{ entityType: "page", entityId: "a", writes: "yes", outcome: "created" }] },
+  { refused: false, rows: [{ entityType: "page", entityId: "a", writes: false, outcome: "invented" }] },
+])("rejects untrusted row metadata %j", async executeReport => {
+  await expect(setup({ executeReport }).run()).rejects.toThrow("The live site returned an invalid publish report.");
+});
+
+it("supplies the standard refusal when the live report omits a reason", async () => {
+  await expect(setup({ executeReport: { refused: true, rows: [] } }).run()).rejects.toThrow("The live site refused this publish.");
+});
+
+it("keeps unsupported items with no names visible in skipped results", async () => {
+  const f = setup({ planRows: [row("page", "a")], extraItemNames: { "widget:w": [] }, notSupported: [{ entityType: "widget", count: 1 }] });
+  const result = await f.run();
+  expect(result.skipped).toEqual([{ entityKey: "widget:w", title: "w", reason: "The live site's build does not support this kind of content yet." }]);
+  expect(result.message).toBe(`Published 1 item to ${BASE_URL}. Skipped 1.`);
+});
+
+it("executes a consistent overwrite replan with exactly its forced entity keys", async () => {
+  const f = setup({ planRows: [row("page", "a", "conflict", { canOverwrite: true })], forceConflicts: true });
+  const result = await f.run({ overwrite: true });
+  expect(f.calls.plan).toEqual([{}, { overwriteEntityKeys: ["page:a"] }]);
+  expect(f.calls.execute).toEqual([{ bundleId: "bundle-1", confirmationToken: "token-1", overwriteEntityKeys: ["page:a"] }]);
+  expect(result.published).toEqual([{ entityKey: "page:a", title: "a", outcome: "forced", publicUrl: `${BASE_URL}/a` }]);
+});
+
+it("reports legacy skipped and unverified rows separately and uses null for absent public URLs", async () => {
+  const f = setup({ omitReport: true, planRows: [row("page", "a"), row("page", "b", "conflict", { reason: "Live edit." }), row("page", "c", "unchanged")], planOverride: { publicUrls: {} } });
+  const result = await f.run();
+  expect(result.published).toEqual([]);
+  expect(result.unverified).toEqual([{ entityKey: "page:a", title: "a", publicUrl: null }]);
+  expect(result.skipped).toEqual([{ entityKey: "page:b", title: "b", reason: "Live edit." }]);
+  expect(result.verificationProblems).toEqual([]);
+});
+
+it("keeps unchanged rows out of published results and tolerates missing URL and optional execution metadata", async () => {
+  const f = setup({ planRows: [row("page", "a"), row("page", "b", "unchanged")], planOverride: { publicUrls: {}, itemNames: {} } });
+  f.host.peerTransport.executePeerImport = async () => ({ report: report(row("page", "a"), row("page", "b", "unchanged")) });
+  const result = await f.run();
+  expect(result.published).toEqual([{ entityKey: "page:a", title: "a", outcome: "created", publicUrl: null }]);
+  expect(result.unchanged).toEqual([{ entityKey: "page:b", title: "b" }]);
+  expect(result.runId).toBeNull();
+  expect(result.verificationProblems).toEqual([]);
+});
+
+it("hands the host projection and optional history recorder through to the planner", async () => {
+  const clock = { nowMs: () => 0 };
+  const projection = { workspaceId: "projection", clock, idGen: { newId: () => "projection-id" }, ports: {} };
+  const store: NonNullable<PublishToolDeps<P>["publishHistoryStore"]> = { recordSuccess: async () => { throw new Error("planner must not write publish history"); } };
+  const makePublishContentDeps = vi.fn(() => projection);
+  const f = setup({ deps: { publishHistoryStore: store, makePublishContentDeps } });
+  await f.run();
+  expect(makePublishContentDeps).toHaveBeenCalledExactlyOnceWith();
+  expect(f.calls.planDeps).toEqual([{
+    deps: { ...f.deps, publishContentDeps: projection }, principalId: "user-1",
+    peer: { credential: { id: "peer-1", label: "Live", baseUrl: BASE_URL, remoteWorkspaceId: "r", apiKey: "k" },
+      httpClient: f.deps.publishContentPeerHttpClient,
+      publishHistory: { store, workspaceId: "ws", clock: f.deps.clock, triggeredBy: "agent_tool" } },
+  }]);
+});
+
+it("retains planned public URLs when confirmation returns only the shared plan contract", async () => {
+  const f = setup();
+  f.host.ui.preparePublishConfirmation = async ({ plan }) => ({
+    planId: plan.planId, planHash: plan.planHash, bundleId: plan.bundleId, details: plan.details, liveCanOverwrite: plan.liveCanOverwrite,
+  });
+  const result = await f.run();
+  expect(result.published).toEqual([
+    { entityKey: "page:a", title: "a", outcome: "created", publicUrl: `${BASE_URL}/a` },
+    { entityKey: "page:b", title: "b", outcome: "created", publicUrl: `${BASE_URL}/b` },
+  ]);
+  expect(result.notSupportedByLive).toEqual([]);
+});
+
+it("uses the provided port bag when no host projection factory is installed", async () => {
+  const ports: P = {};
+  const f = setup({ deps: { publishContentPorts: ports } });
+  await f.run();
+  expect(f.calls.planDeps).toHaveLength(1);
+  expect(f.calls.planDeps[0]).toMatchObject({ deps: { publishContentDeps: {
+    workspaceId: "ws", clock: f.deps.clock, idGen: f.deps.idGen, ports,
+  } } });
+});
+
+it("does not list an overwritten initial conflict as skipped when an old peer returns no apply report", async () => {
+  const f = setup({ omitReport: true, forceConflicts: true, planRows: [row("page", "a", "conflict", { canOverwrite: true })] });
+  f.host.peerTransport.executePeerImport = async () => ({ runId: "legacy-run" });
+  const result = await f.run({ overwrite: true });
+  expect(result.published).toEqual([]);
+  expect(result.skipped).toEqual([]);
+  expect(result.unverified).toEqual([{ entityKey: "page:a", title: "a", publicUrl: `${BASE_URL}/a` }]);
+  expect(result.verificationProblems).toEqual([]);
 });

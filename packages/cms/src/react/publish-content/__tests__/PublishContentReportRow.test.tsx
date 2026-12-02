@@ -73,3 +73,17 @@ it('shows dependency reasons on read-only carried rows and scopes overwrite to t
   expect(overwrite).toBeChecked();
   expect(included).not.toBeChecked();
 });
+
+it('names an overwrite without a retired holder and prevents activation while locked', () => {
+  const f = fixture();
+  const conflict: PublishReportRow = { ...page, outcome: 'conflict', disposition: 'skipped', dispositionLabel: 'Skipped',
+    selectable: false, appliesOnExecute: false, overwritable: true };
+  const view: RowView = { ...f.view, selectionEnabled: false, overwriteOfferKeys: new Set([page.key]), overwriteKeys: new Set([page.key]) };
+  const t = (key: string) => key === 'Overwrite on live' ? 'Remplacer en ligne' : key;
+  const screen = render(<table><tbody><PublishContentReportRow row={conflict} view={view} t={t} /></tbody></table>);
+  const overwrite = screen.getByRole('checkbox', { name: 'Remplacer en ligne' });
+  expect(overwrite).toBeChecked();
+  expect(overwrite).toBeDisabled();
+  overwrite.click();
+  expect(f.onToggleOverwrite).not.toHaveBeenCalled();
+});

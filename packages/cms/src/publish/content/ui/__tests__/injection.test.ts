@@ -131,3 +131,30 @@ test("derives each section’s scope from the singular/plural labels and preserv
   assert.equal(publishSectionForEntityTypes({ entityTypes: ["widget", "gear"], sections: TEST_SECTIONS }), undefined);
   assert.equal(publishEntityTypePluralLabel({ entityType: "exhibit", sections: TEST_SECTIONS }), "exhibit");
 });
+
+test.each([
+  { items: ["   "], expectedDeselected: ["widget:w1", "gear:g1"], unmatched: ["   "] },
+  { items: ["  Friendly alias  "], expectedDeselected: ["gear:g1"], unmatched: [] },
+  { items: ["gear:g1"], expectedDeselected: ["widget:w1"], unmatched: [] },
+  { items: ["w1"], expectedDeselected: ["gear:g1"], unmatched: [] },
+])("selects by actual names, ids and keys without treating blank names as wildcards ($items)", ({ items, expectedDeselected, unmatched }) => {
+  const rows = toPublishReportRows({ report: report(
+    row({ entityType: "widget", entityId: "w1", entityLabel: "Widget one", outcome: "created" }),
+    row({ entityType: "gear", entityId: "g1", entityLabel: "Gear one", outcome: "created" }),
+  ), policy: TEST_POLICY }).map(r => r.key === "widget:w1" ? { ...r, names: ["Friendly alias"] } : r);
+  const selected = applyPublishCriteria({ rows, criteria: { items }, typeAliases: {} });
+  assert.deepEqual([...selected.deselectedKeys], expectedDeselected);
+  assert.deepEqual(selected.unmatchedItems, unmatched);
+});
+
+test.each(["", "null", "[]", "false", '"page"'])("ignores non-object query criteria %j", raw => {
+  assert.equal(decodePublishCriteriaFromQuery({ raw, limits: { maxQueryLength: 200, maxListLength: 3, maxEntryLength: 5 } }), null);
+});
+
+test("discards invalid query entries and fields without inventing a filter", () => {
+  const limits = { maxQueryLength: 1000, maxListLength: 2, maxEntryLength: 5 };
+  const decode = ({ value }: { value: unknown }) => decodePublishCriteriaFromQuery({ raw: encodeURIComponent(JSON.stringify(value)), limits });
+  assert.deepEqual(decode({ value: { types: [null, 2, "", "longer"], items: "bad", overwrite: "true", extra: true } }), {});
+  assert.deepEqual(decode({ value: { types: ["page", "menu", "post"], items: [null, "about", "", "home"], overwrite: true } }),
+    { types: ["page", "menu"], items: ["about", "home"], overwrite: true });
+});

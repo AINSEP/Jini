@@ -1,13 +1,14 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { InMemoryChangeSetRepo } from '../../../core/commands/repo.memory.js';
 import { PublishContentApplyRowError, type PackedEntity } from '../../transfer/index.js';
-import { createRepoPublishHandler, type RepoPublishTypeConfig } from '../repo-handler.js';
+import { createRepoPublishHandler, gatewayDeps, type RepoPublishTypeConfig } from '../repo-handler.js';
 import type { PublishContentDeps } from '../type-registry.js';
 
 type Row = { id: string; slug: string; title: string; version: number; trashed: boolean };
 type Ports = { rows: Map<string, Row> };
 type Host = { notes?: Ports };
 type Config = RepoPublishTypeConfig<Row, Ports, Host>;
+afterEach(() => vi.restoreAllMocks());
 
 const entity: PackedEntity = { entityType: 'note', id: 'subject', schemaVersion: 1, hashVersion: 1,
   contentHash: 'fixture-hash', requiredBlobs: [], state: { slug: 'guide', title: 'Incoming' } };
@@ -116,4 +117,46 @@ it.each(['restore', 'remove'] as const)('reverses side effects before it has to 
   expect(calls).toEqual(['undo-second', 'undo-first', mode]);
   expect(f.rows.get('subject')).toEqual(mode === 'restore' ? stored : undefined);
   expect(await f.changeSets.listByWorkspace({ workspaceId: 'w' })).toEqual([]);
+});
+
+it.each(['changeSets', 'authorize', 'outbox'] as const)('refuses incomplete gateway wiring with missing %s', missing => {
+  const f = setup();
+  const deps = { ...f.deps };
+  delete deps[missing];
+  expect(() => gatewayDeps({ deps, entityType: 'note' })).toThrow(
+    'publish-content: note.apply() requires PublishContentDeps.changeSets/authorize/outbox — wire it from the apply-loop composition root (features/publish-content/apply-loop.ts).');
+  expect(f.rows.size).toBe(0);
+});
+
+it('preserves mapped row errors and non-Error failures without wrapping them', async () => {
+  const write = vi.fn<Config['write']>();
+  const f = setup({ write });
+  const blocked = new PublishContentApplyRowError({ rowOutcome: 'blocked', message: 'This item is protected.' });
+  write.mockRejectedValueOnce(blocked).mockRejectedValueOnce('storage went away');
+  await expect(f.apply(undefined)).rejects.toBe(blocked);
+  await expect(f.apply(undefined)).rejects.toBe('storage went away');
+  expect([...f.rows]).toEqual([]);
+});
+
+it('maps only a configured blocked error and leaves an unrelated error untouched', async () => {
+  class Refused extends Error {}
+  const write = vi.fn<Config['write']>();
+  const f = setup({ write, errors: { blocked: [Refused] } });
+  const unknown = new Error('unexpected storage failure');
+  write.mockRejectedValueOnce(new Refused('Note is locked.')).mockRejectedValueOnce(unknown);
+  await expect(f.apply(undefined)).rejects.toThrow(new PublishContentApplyRowError({ rowOutcome: 'blocked', message: 'Note is locked.' }));
+  await expect(f.apply(undefined)).rejects.toBe(unknown);
+  expect([...f.rows]).toEqual([]);
+});
+
+it('omits an absent display label while keeping a supplied label on its own packed entity', async () => {
+  const f = setup({ displayLabel: ({ row }) => row.id === 'named' ? 'Display name' : undefined });
+  f.rows.set('subject', stored);
+  f.rows.set('named', { ...stored, id: 'named' });
+  const packed: PackedEntity[] = [];
+  for await (const item of f.built.pack()) packed.push(item);
+  const byId = new Map(packed.map(item => [item.id, item]));
+  expect(byId.get('subject')).not.toHaveProperty('displayLabel');
+  expect(byId.get('named')?.displayLabel).toBe('Display name');
+  expect([...byId.keys()]).toEqual(['subject', 'named']);
 });

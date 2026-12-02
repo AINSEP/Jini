@@ -13,6 +13,10 @@ import type { PublishContentOutcomeRow, PublishContentReport } from "../plan-row
 import type { PublishContentPeerRecord } from "../peer-registry.js";
 import { COMMITTED_JSON_CODEC, createFileProvisioning } from "../../trust/provisioning.js";
 import { PublishTrustHandshakeError } from "../../trust/handshake-error.js";
+import { PublishContentPeerNotFoundError, PublishContentPeerCredentialMissingError, PublishContentPeerSecretStoreUnconfiguredError } from "../peers.js";
+import { PublishContentPeerTransportError } from "../peer-transport-error.js";
+import { nowIso } from "@jini-ai/core/primitives";
+import { InMemoryOutbox } from "../../../redirects/__tests__/support/events.fixture.js";
 
 const ctx = (input: unknown): ToolExecutionContext => {
   // `kind` rides along at runtime as hosts send it; core's `Principal` does not declare it.
@@ -307,4 +311,140 @@ it.each([
   f.deps.connectDestination = async () => { throw error; };
   expect(await f.handler("publish_content_connect")(ctx({ siteUrl: "https://store.example" }))).toEqual({ connected: false, message, nextStep });
   expect(await f.deps.publishContentPeerRepo.listByWorkspace({ workspaceId: "w" })).toEqual([]);
+});
+
+it("refuses a connection with no contributed content types before granting trust", async () => {
+  const f = connectionFixture();
+  f.deps.listPublishContentContributors = () => [];
+  const connect = vi.fn<PublishContentToolDeps["connectDestination"]>();
+  f.deps.connectDestination = connect;
+  expect(await f.handler("publish_content_connect")(ctx({ siteUrl: "https://store.example" }))).toEqual({
+    connected: false, message: "There is nothing on this site that can be copied to a live site yet.",
+    nextStep: "Add something to this site first, then come back.",
+  });
+  expect(connect).not.toHaveBeenCalled();
+});
+
+it("uses the discovered candidate for a blank URL and keeps readable handshake guidance", async () => {
+  const f = connectionFixture();
+  const findPublishCandidate = vi.fn(async () => "https://candidate.example");
+  f.deps.findPublishCandidate = findPublishCandidate;
+  const connect = vi.fn<PublishContentToolDeps["connectDestination"]>(async () => {
+    throw new PublishTrustHandshakeError({ failure: "refused", message: "Please update the live site." });
+  });
+  f.deps.connectDestination = connect;
+  const registrations = buildPublishContentRegistrations({ routeDeps: f.deps, surfaces: { surfaceExchanges: {} as never } });
+  const handler = registrations.find(item => item.descriptor.id === "publish_content_connect")!.handler;
+  expect(await handler(ctx({ siteUrl: "  " }))).toEqual({ connected: false, message: "Please update the live site.",
+    nextStep: "Check the address and that the site is online, then try connecting again." });
+  expect(findPublishCandidate).toHaveBeenCalledExactlyOnceWith();
+  expect(connect.mock.calls[0]?.[0].input).toEqual({ baseUrl: "https://candidate.example", entityTypes: ["post"] });
+});
+
+it("compensates a saved grant when destination persistence fails, then preserves the original failure", async () => {
+  const f = connectionFixture();
+  let granted = false;
+  const fault = new Error("peer database unavailable");
+  const target = { kind: "test", path: "/fixture/publish-trust.json", nextStep: "Deploy again." };
+  f.deps.connectDestination = async () => {
+    granted = true;
+    return { identity: { installationId: "live", workspaceId: "remote", origin: "https://store.example" },
+      baseUrl: "https://store.example", changed: true, target, nextStep: "Deploy again." };
+  };
+  f.deps.publishContentPeerRepo.insert = async () => { expect(granted).toBe(true); throw fault; };
+  const disconnect = vi.fn<PublishContentToolDeps["disconnectDestination"]>(async () => {
+    granted = false; return { changed: true, target };
+  });
+  f.deps.disconnectDestination = disconnect;
+  await expect(f.handler("publish_content_connect")(ctx({ siteUrl: "https://store.example" }))).rejects.toBe(fault);
+  expect(granted).toBe(false);
+  expect(disconnect).toHaveBeenCalledExactlyOnceWith({ deps: {
+    httpClient: f.deps.publishContentPeerHttpClient, protocol: f.deps.publishTrustProtocol,
+    keyring: f.deps.siteAssistantSecretKeyring, provisioning: f.deps.publishTrustProvisioning,
+    clock: f.deps.clock, nowIso, workspaceId: "w",
+  } });
+  expect(await f.deps.publishContentPeerRepo.listByWorkspace({ workspaceId: "w" })).toEqual([]);
+});
+
+it("uses a sole credentialed destination when no connected destination exists", async () => {
+  const f = fixture();
+  f.rows.splice(0, 1);
+  await f.handler("publish_content_plan_pull")(ctx({}));
+  expect(f.pullAndStageFromPeer).toHaveBeenCalledExactlyOnceWith({ deps: f.deps, input: { peerId: "explicit", principalId: "agent" } });
+});
+
+it.each([undefined, {}])("returns no gaps when the host has no audit port (%j)", async projection => {
+  const f = fixture();
+  if (projection) f.deps.makePublishContentDeps = () => ({ workspaceId: "w", ports: {}, clock: f.deps.clock, idGen: f.deps.idGen });
+  expect(await f.handler("publish_backstop_gaps")(ctx(undefined))).toEqual({ gaps: [] });
+});
+
+it.each([
+  { name: "expired bundle", error: new PublishContentBundleNotFoundError({ message: "bundle missing" }), expected: "This pull plan was not found or has expired. Run publish_content_plan_pull again." },
+  { name: "removed destination", error: new PublishContentPeerNotFoundError({ message: "gone" }), expected: "The saved destination was removed. Choose a saved peerId or connect the live site again." },
+  { name: "missing credential", error: new PublishContentPeerCredentialMissingError({ message: "Reconnect this destination." }), expected: "Reconnect this destination." },
+  { name: "missing key store", error: new PublishContentPeerSecretStoreUnconfiguredError({ message: "Configure the publishing key store." }), expected: "Configure the publishing key store." },
+  { name: "handshake refusal", error: new PublishTrustHandshakeError({ failure: "refused", message: "The live site refused the handshake." }), expected: "The live site refused the handshake." },
+  { name: "transport refusal", error: new PublishContentPeerTransportError({ code: "PEER_UNREACHABLE", message: "The live site is offline.", redact: ({ text }) => ({ text }) }), expected: "The live site is offline." },
+])("maps $name to its model-facing tool error", async ({ error, expected }) => {
+  const f = fixture();
+  f.pullAndStageFromPeer.mockRejectedValueOnce(error);
+  await expect(f.handler("publish_content_plan_pull")(ctx({}))).rejects.toThrow(new ToolInputError({ message: expected }));
+  expect(f.gateway.plan).not.toHaveBeenCalled();
+});
+
+it("preserves plugin refusals through the injected error presenter and propagates unknown failures", async () => {
+  const f = fixture();
+  const pluginFailure = new Error("plugin veto");
+  const presented = new ToolInputError({ message: "This plugin refused the import." });
+  const present = vi.fn<PublishContentToolDeps["toModelFacingPluginHookError"]>(() => presented);
+  f.deps.isPluginHookFailedError = error => error === pluginFailure;
+  f.deps.toModelFacingPluginHookError = present;
+  f.pullAndStageFromPeer.mockRejectedValueOnce(pluginFailure).mockRejectedValueOnce("driver stopped");
+  await expect(f.handler("publish_content_plan_pull")(ctx({}))).rejects.toBe(presented);
+  expect(present).toHaveBeenCalledExactlyOnceWith({ err: pluginFailure });
+  await expect(f.handler("publish_content_plan_pull")(ctx({}))).rejects.toBe("driver stopped");
+  expect(present).toHaveBeenCalledTimes(1);
+});
+
+it.each(["connected", "credentialed", "candidate"] as const)("reads readiness from the %s destination without unnecessary candidate discovery", async scenario => {
+  const f = fixture();
+  const findPublishCandidate = vi.fn(async () => "https://candidate.example");
+  if (scenario === "credentialed") f.rows.splice(0, 1);
+  if (scenario === "candidate") f.rows.splice(0);
+  const registrations = buildPublishContentRegistrations({ routeDeps: { ...f.deps, findPublishCandidate }, surfaces: { surfaceExchanges: {} as never } });
+  const status = registrations.find(r => r.descriptor.id === "publish_content_status")!.handler;
+  expect(await status(ctx({}))).toEqual(scenario === "candidate"
+    ? { ready: false, verdict: "not-connected", summary: "Connect", missing: "Link", nextStep: "Connect" }
+    : { ready: true, verdict: "ready", summary: "Ready", missing: null, nextStep: null });
+  expect(findPublishCandidate.mock.calls).toEqual(scenario === "candidate" ? [[]] : []);
+});
+
+it("passes the explicit host content projection and seed reader into fresh pull hooks", async () => {
+  const f = fixture();
+  const projection = { workspaceId: "w", clock: f.deps.clock, idGen: f.deps.idGen, ports: { custom: "host port" } };
+  const makePublishContentDeps = vi.fn(() => projection);
+  f.deps.makePublishContentDeps = makePublishContentDeps;
+  f.deps.publishContentSeedHash = async () => "seed-hash";
+  await f.handler("publish_content_plan_pull")(ctx({}));
+  expect(makePublishContentDeps).toHaveBeenCalledExactlyOnceWith();
+  expect(f.deps.buildPublishContentImportHooks).toHaveBeenCalledExactlyOnceWith({
+    workspaceId: "w", bundleId: "bundle", actorId: "agent", actor: { id: "agent", kind: "agent" }, clock: f.deps.clock, idGen: f.deps.idGen,
+    planHashOf: f.deps.planHashOf, resolveActorClassIdentity: f.deps.resolveActorClassIdentity, catalog: { build: f.deps.buildPublishContentCatalog },
+    publishContentDeps: { ...projection, authorize: f.deps.authorize }, bundleRepo: f.deps.publishContentBundleRepo,
+    baselineRepo: f.deps.publishContentBaselineRepo, blobStore: f.deps.blobStore, dbOps: f.deps.dbOps,
+    restorePointsRepo: f.deps.restorePointsRepo, applyPort: f.deps.publishContentApplyPort, getSeedHash: f.deps.publishContentSeedHash,
+  });
+});
+
+it("builds fallback pull hooks with the host ports, before-save hook and outbox", async () => {
+  const f = fixture();
+  f.deps.publishContentPorts = { existing: "host port" };
+  f.deps.pluginBeforeSaveHook = async () => ({});
+  f.deps.outbox = new InMemoryOutbox();
+  await f.handler("publish_content_plan_pull")(ctx({}));
+  expect(f.deps.buildPublishContentImportHooks).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    publishContentDeps: { workspaceId: "w", clock: f.deps.clock, idGen: f.deps.idGen,
+      ports: { existing: "host port", hooks: { beforeSave: f.deps.pluginBeforeSaveHook } }, outbox: f.deps.outbox, authorize: f.deps.authorize },
+  }));
 });
