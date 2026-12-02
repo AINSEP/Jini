@@ -4,6 +4,15 @@ Site backup/share helpers that stay neutral about the host's archive layout, lim
 
 ## Wiring
 
+- `./backup/site/service-bindings` (`createSiteBackupServiceBindings`, node) composes the existing
+  `createSiteBackupService` with the shared push job registry, uploader, commit helper, reserved-path
+  rule, size formatter and scope defaults. A service owns one registry so later polls resume the same
+  upload. Hosts still inject every credential/provider port, HTTP policy, database projection,
+  archive layout/manifest policy, filesystem read, key-status lookup, clock, log sink and product text.
+- `./backup/site/tool-registrations` exports `createSiteBackupModelFacingErrors`: pass the host's
+  permission and validation error constructors. Secret-store/decryption errors stay outside this
+  allowlist, so their raw text cannot become a model-facing validation message. Existing catalog IDs,
+  schemas and risk classifications are unchanged.
 - `./backup/site/share-refusal` — the one `SiteShareRefusal` class and `archiveRefusalName`; hosts import it from here so `instanceof` has a single class. `./backup/site/archive-media` (`bufferArchiveMedia`) takes the required `host` field (`operations`, `paths`, `sharePolicy`: media sniffing/sanitizing/keys, portable-path policy, and the capped ledger/blob reads that carry the host's limits). `./backup/site/static-export-selection` takes the required `policy` field (`validateSharePath`, `sharePathAlias`, and the host's `invalidInput` refusal that owns the message).
 - `./backup/site/credential-warnings` — `warnCredentialContent` and `addCredentialWarning` take the
   host's secret-shape scanner as the required `redactSecretShapes` field (a `CredentialRedactor`:

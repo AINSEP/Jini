@@ -7,6 +7,9 @@ import * as sourceControl from '../source-control/entry.js';
 import * as staticExport from '../static-export/entry.js';
 import * as electron from '../packaging/electron/entry.js';
 import { bindSourceControlCredentials, bindSourceControlCredentialStore } from '../source-control/site/credential-bindings.js';
+import * as agentJobs from '../agent-jobs/entry.js';
+import { createSiteBackupServiceBindings } from '../backup/site/service-bindings.js';
+import { createSiteBackupModelFacingErrors } from '../backup/site/tool-registrations.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const subpaths = {
@@ -16,6 +19,8 @@ const subpaths = {
   './static-export/node': 'static-export/node-adapters',
   './packaging/electron': 'packaging/electron/entry',
   './packaging/electron/typescript': 'packaging/electron/typescript',
+  './agent-jobs': 'agent-jobs/entry',
+  './backup/site/service-bindings': 'backup/site/service-bindings',
 };
 
 test('publishes the credential host binding factories with universal runtime metadata', () => {
@@ -46,6 +51,9 @@ test('public entry points expose orchestration', () => {
   expect(typeof sourceControl.commitSiteToSourceControl).toBe('function');
   expect(typeof staticExport.exportSite).toBe('function');
   expect(typeof electron.verifyAsarAgainstSource).toBe('function');
+  expect(typeof agentJobs.runAgentJobs).toBe('function');
+  expect(typeof createSiteBackupServiceBindings).toBe('function');
+  expect(typeof createSiteBackupModelFacingErrors).toBe('function');
 });
 
 test('static-site screen and controller subpaths retain browser runtime metadata and declarations', () => {
