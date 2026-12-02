@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { RunStartPayload } from '@jini-ai/protocol';
 import type { TerminalRunOutcome } from './close-status.js';
 import type { EventLog, EventLogEntry } from './event-log.js';
-import type { RunLifecycle, StartRunInput, StartRunResult } from './run-lifecycle.js';
+import type { CreateRunLifecycleInput, RunLifecycle, StartRunInput, StartRunResult } from './run-lifecycle.js';
 import type { createRunEventWriter } from './run-lifecycle-events.js';
 import type { RunRecord, createRunLookup } from './run-lifecycle-registry.js';
 import {

@@ -66,12 +66,14 @@ function executeGrant(
     const body = await readBody({ request, host: deps.host });
     const scope = scopeFields({ body });
     const session = deps.sessions.resolve({ ...scope, principal, id: params.grantId ?? '' });
-    const executionId = stringField({ body, key: 'executionId' });
+    // executionId stays a required wire field (the remote client correlates and cancels by it),
+    // so it is still validated here; the local writer never reads it, so it is not forwarded.
+    stringField({ body, key: 'executionId' });
     const toolId = stringField({ body, key: 'toolId' });
     const stream = createLineStream({ scheduler: deps.host.scheduler, signal: request.signal });
     // The existing wire writer preserves surface/call ordering and never retries uncertain writes.
     void writeToolExecution({ stream, executor: session.executor, call: {
-      executionId, toolId, input: body.input, principal, run: { id: session.runId },
+      toolId, input: body.input, principal, run: { id: session.runId },
     } });
     return stream.response;
   };

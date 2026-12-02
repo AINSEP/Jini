@@ -46,8 +46,8 @@ function dispatch(kind: 'acp' | 'pi', rig: Rig, attaches: {
 
 function sessions(abort = vi.fn()) {
   return {
-    acp: { abort, completedSuccessfully: () => true, getDurableSessionId: () => null },
-    pi: { abort, hasFatalError: () => true },
+    acp: { abort, completedSuccessfully: () => true, hasFatalError: () => false, getDurableSessionId: () => null },
+    pi: { abort, hasFatalError: () => true, getLastSessionPath: () => null },
   };
 }
 

@@ -1697,6 +1697,7 @@ function createFakeAttachAcpSession({ options, attachCalls, abort }: { options: 
       throw options.attachThrows;
     }
     const controller: AcpSessionController = {
+      hasFatalError: () => false,
       getDurableSessionId: () => options.durableSessionId ?? null,
       completedSuccessfully: () => options.completedSuccessfully ?? true,
       abort,
@@ -2177,6 +2178,7 @@ function createPiRpcHarness(options: PiRpcHarnessOptions = {}): PiRpcHarness {
     }
     const session: PiRpcSession = {
       hasFatalError: () => options.hasFatalError ?? false,
+      getLastSessionPath: () => null,
       abort,
     };
     return session;

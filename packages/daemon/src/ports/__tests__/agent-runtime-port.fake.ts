@@ -30,6 +30,7 @@ function fakeDefsAndLaunch(log: (member: string, required: unknown, optional?: u
         return { configuredOverridePath: null, pathResolvedPath: path, selectedPath: path, launchPath: path, launchKind: 'selected', childPathPrepend: ['/fake/bin'], diagnostic: null };
       },
       applyEnv(required, optional) { log('launch.applyEnv', required, optional); return { ...required.env }; },
+      toolchainBinDirs(required, optional) { log('launch.toolchainBinDirs', required, optional); return []; },
       hostEnvNames() { log('launch.hostEnvNames', undefined); return []; },
       planRun(required) { log('launch.planRun', required); return { verdict: 'RUN', loadsOwn: false, bridged: false }; },
       resolveNativeToolPolicy(required) { log('launch.resolveNativeToolPolicy', required); return required.policy; },
@@ -48,6 +49,7 @@ function fakeFilesystemAndModels(log: (member: string, required: unknown, option
       validateLaunch(required) { log('filesystem.validateLaunch', required); return required.filesystemRoot; },
       validateReadOnlyExtraDirs(required, optional) { log('filesystem.validateReadOnlyExtraDirs', required, optional); return [...required.dirs]; },
       async assertSupport(required) { log('filesystem.assertSupport', required); return true; },
+      createSupportProbe() { log('filesystem.createSupportProbe', undefined); return async (required) => { log('filesystem.supportProbe', required); return true; }; },
       runtimePaths(required) { log('filesystem.runtimePaths', required); return [required.launchPath]; },
       settings(required, optional) { log('filesystem.settings', required, optional); return '{}'; },
     },
