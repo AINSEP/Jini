@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TabBar, type TabBarTab } from "../../react/components/TabBar.js";
-import { resolveTabBarKeyTarget, useTabBarKeyboard } from "../../react/components/TabBar.hooks.js";
+import { resolveTabBarKeyTarget, useTabBarKeyboard } from "../../index.js";
 
 const tabs: readonly TabBarTab[] = [
   { id: "disabled-first", label: "Disabled first", disabled: true },

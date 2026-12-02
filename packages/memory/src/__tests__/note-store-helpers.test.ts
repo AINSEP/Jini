@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isValidUpsertInput } from '../index.js';
 import { assertSafeSubdir } from '../note-subdir.js';
+import { isValidUpsertInput } from '../index.js';
 import { createNoteStore, type NoteChangeEvent, type NoteStore } from '../note-store.js';
 
 const config = { validTypes: ['user'], defaultType: 'user' };

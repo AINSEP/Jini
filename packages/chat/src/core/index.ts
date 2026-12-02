@@ -26,7 +26,12 @@ export * from './compact-events.js';
 /** Chat-pane capability manifest. Generic agent-control vocabulary, markup and projections are
  * owned by @jini-ai/agentic; import them there so non-chat callers stay independent of chat. */
 export { CHAT_CAPABILITIES } from './agentic/chat-capabilities.js';
-/** Neutral history ports; the host binds owner scope and authenticated storage. */
+/**
+ * Durable chat history — the storage-neutral `ChatHistoryStore` port and the local title
+ * heuristic. Types and pure functions only, so this package stays framework-free and
+ * `runtime: universal`; the SQLite implementation lives in `@jini-ai/chat/store/sqlite`'s `chat-history`
+ * module, and a host binds it to its own authentication.
+ */
 export type * from '@jini-ai/chat/store';
 export * from './persistence/title.js';
 
