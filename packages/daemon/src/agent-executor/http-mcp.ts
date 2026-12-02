@@ -45,6 +45,7 @@ function httpLaunchOptions({ def, runId, injection }: {
     ...(supportsMessageRelay({ def }) ? { messageRelayNonce: randomBytes(24).toString('hex') } : {}),
     ...(injection.startupToolIds ? { startupToolIds: injection.startupToolIds({ runId }) } : {}),
     ...(injection.diagnosticToolIds ? { diagnosticToolIds: injection.diagnosticToolIds() } : {}),
+    ...(injection.componentCatalog === undefined ? {} : { componentCatalog: injection.componentCatalog }),
   };
 }
 

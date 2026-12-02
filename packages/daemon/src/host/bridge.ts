@@ -3,39 +3,66 @@ import type { Principal } from '@jini-ai/core';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { delegatedToolRoutes } from '../http/delegated-tools.js';
 import { toolCatalogRoutes, type ToolCatalogQuery } from '../http/tool-catalog.js';
+import { componentCatalogRoutes, type ComponentCatalogQuery } from '../http/component-catalog.js';
+import type { DaemonRouteHost } from '../http/route-host.js';
 import { authorizeRunBearer, type RunScopedCredentials } from '../run-credentials.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import type { DaemonRunServices } from '../run-services.js';
+import { ClientFacingError, withRouteMiddleware } from '@jini-ai/core/contracts/server';
+import type { RunToolViews } from './run-tools.js';
 import { assistantHostError, type AssistantBridgeAppPort, type Pad } from './ports.js';
 
 type PreparedApp = Awaited<ReturnType<AssistantBridgeAppPort['prepare']>>;
 export type ListenerLease = Awaited<ReturnType<PreparedApp['listen']>>;
+type BridgeAuthenticate = Parameters<AssistantBridgeAppPort['prepare']>[0]['authenticate'];
+
+/** Reuse the live-run bearer gate even when an adapter dispatches routes directly. */
+function componentRoutes({ catalog, host, authenticate }: {
+  catalog: ComponentCatalogQuery | undefined; host: DaemonRouteHost; authenticate: BridgeAuthenticate;
+}) {
+  if (catalog === undefined) return [];
+  return componentCatalogRoutes({ deps: { catalog }, host }).map(route => withRouteMiddleware({ route,
+    middleware: [({ request, next }) => {
+      const decision = authenticate({ authorization: request.headers.get('authorization') ?? undefined });
+      return decision.allowed ? next() : Response.json({ error: decision.error }, { status: decision.status });
+    }],
+  }));
+}
 
 export async function listenForBridge(
-  { app, reporter, principal, lifecycle, services, credentials, catalog, correlation }: {
+  { app, reporter, principal, lifecycle, services, credentials, catalogFor, toolViews, correlation, componentCatalog }: {
     app: AssistantBridgeAppPort;
     reporter: ErrorReporter;
     principal: Principal;
     lifecycle: RunLifecycle;
     services: DaemonRunServices;
     credentials: RunScopedCredentials;
-    catalog: ToolCatalogQuery;
+    catalogFor: (required: { runId: string }) => ToolCatalogQuery;
+    toolViews: Pick<RunToolViews<unknown>, 'get'>;
     correlation: DelegatedResultCorrelation | undefined;
+    componentCatalog?: ComponentCatalogQuery;
   },
   _optional: Pad = {},
 ): Promise<ListenerLease> {
-  const prepared = await app.prepare({
-    reporter,
-    authenticate: ({ authorization }, _optional = {}) => authorizeRunBearer({ authorization, runScopedCallers: credentials }),
-  });
+  const authenticate: BridgeAuthenticate = ({ authorization }, _optional = {}) => authorizeRunBearer({ authorization, runScopedCallers: credentials });
+  const prepared = await app.prepare({ reporter, authenticate });
   const host = prepared.routeHost;
   const { registry, toolExecutor } = services;
   prepared.mount({ routes: [
-    ...toolCatalogRoutes({ deps: { catalog, unscoped: true }, host }),
+    ...componentRoutes({ catalog: componentCatalog, host, authenticate }),
+    ...toolCatalogRoutes({ deps: { catalogFor: ({ request }) => {
+      const decision = authorizeRunBearer({ authorization: request.headers.get('authorization') ?? undefined, runScopedCallers: credentials });
+      if (!decision.allowed) throw new ClientFacingError({ apiError: { code: 'UNAUTHORIZED', message: decision.error } });
+      return catalogFor({ runId: decision.caller.runId });
+    } }, host }),
     ...delegatedToolRoutes({ deps: {
       lifecycle, toolExecutor, toolRegistry: registry, resolvePrincipal: () => principal,
       ...(correlation === undefined ? {} : { delegatedResultCorrelation: correlation }),
-    }, host }, { runScopedCallers: credentials }),
+    }, host }, { runScopedCallers: credentials, toolsForRun: ({ runId }) => {
+      const view = toolViews.get({ runId });
+      if (!view) throw new ClientFacingError({ apiError: { code: 'NOT_FOUND', message: 'run tool view is unavailable' } });
+      return view;
+    } }),
   ] });
   return prepared.listen({ host: '127.0.0.1', port: 0 });
 }

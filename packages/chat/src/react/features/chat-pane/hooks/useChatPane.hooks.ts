@@ -1,3 +1,4 @@
+import { useQueuedMessages } from './useQueuedMessages.hooks.js';
 import { acceptedInputEvent, acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../../../core/accepted-input.js';
 import type { SurfaceEmission } from '@jini-ai/core';
 import type { UserTextRedaction, UserTextRedactionOptions } from '../../../../core/user-text-redaction.js';
@@ -50,6 +51,7 @@ import {
 } from './useChatPaneWorkingDirectory.hooks.js';
 
 export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report'> {
+  useQueuedMessagesHook?: typeof useQueuedMessages;
   transport: ChatTransport;
   agents: readonly ChatPaneAgent[];
   initialMessages?: ChatMessage[];
@@ -144,6 +146,11 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
   queuedPrompt: string | null;
   /** Individual queued messages, in send order, with their own staged files. */
   queuedMessages: readonly AcceptedChatInput[];
+  /** Stops the current reply, then sends only this unsent local input. */
+  sendQueuedMessageNow: (input: { id: string }, options?: {}) => Promise<void>;
+  queuedMessageBusyId: string | null;
+  queuedMessageError: Error | null;
+  queuedMessageActionsDisabled: boolean;
   /** Drops only the named queued message. */
   cancelQueuedMessage: (input: { id: string }, options?: {}) => void;
   /** Drops the queued prompt without ever sending it. */
@@ -767,9 +774,54 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   }, [composer, conversation, options.onActivityChange, options.runContext, recordAcceptedInput, finishPromptSend,
     selection, sendBlocker, workingDirectoryState.workingDirectory]);
 
+  /** Abort only uploads owned by the removed inputs; late completions must not refill the composer. */
+  const discardQueuedUploads = useCallback(({ id }: { id?: string }, _options = {}) => {
+    for (const [controller, owner] of queuedUploadOwnersRef.current) {
+      if (id !== undefined && owner !== id) continue;
+      controller.abort();
+      activeUploadsRef.current.delete(controller);
+      queuedUploadOwnersRef.current.delete(controller);
+    }
+    setActiveUploadCount(activeUploadsRef.current.size);
+  }, []);
+
+  const sendQueuedInput = useCallback(async ({ input }: { input: AcceptedChatInput }, _options = {}) => {
+    const blocker = isChatPaneQueueableBlocker({ blocker: sendBlocker }) ? null : sendBlocker;
+    assertPromptSendable({ trimmed: input.text.trim(), sendBlocker: blocker });
+    if (activeUploadsRef.current.size > 0) throw new Error('Attachments are still uploading. Retry Send now.');
+    if (startingPromptRef.current) throw new Error('Another message is still being sent. Retry Send now.');
+    startingPromptRef.current = true;
+    try {
+      const context = resolveRunContext({ context: options.runContext,
+        input: { prompt: input.text, selection, workingDirectory: workingDirectoryState.workingDirectory } });
+      let accepted = false;
+      options.onActivityChange?.('queued');
+      await conversation.sendMessage(input.text, definedProps({ source: {
+        acceptedInputs: [input], attachments: input.attachments, folders: input.folders,
+        secretRedaction: input.secretRedaction, agentId: selection.agentId, context,
+        onAccepted: () => { accepted = true; },
+      } }));
+      if (!accepted) throw new Error('Queued message was not accepted. Retry Send now.');
+    } finally { startingPromptRef.current = false; }
+  }, [conversation.sendMessage, options.onActivityChange, options.runContext, selection,
+    sendBlocker, workingDirectoryState.workingDirectory]);
+
+  /** Only unsent inputs own removable uploads; daemon-accepted fallback copies stay private. */
+  const removeQueuedInput = useCallback(({ id }: { id: string }, _options = {}) => {
+    discardQueuedUploads({ id });
+    setQueuedInputs(inputs => inputs.filter(input => input.id !== id));
+  }, [discardQueuedUploads]);
+  const useQueuedMessagesHook = options.useQueuedMessagesHook ?? useQueuedMessages;
+  const queueActions = useQueuedMessagesHook({ inputs: queuedInputs, conversationId: options.conversationId,
+    ready: () => activeUploadsRef.current.size === 0 && attachmentError === null
+      && !startingPromptRef.current && !deliveringTypedAnswerRef.current
+      && (sendBlocker === null || isChatPaneQueueableBlocker({ blocker: sendBlocker })),
+    stopCurrentReply: conversation.cancelAndWait, sendInput: sendQueuedInput, removeInput: removeQueuedInput });
+
   const sendPrompt = useCallback(async (prompt: string) => {
+    if (queueActions.isReserved()) throw new Error('A queued message action is pending. Retry when it settles.');
     await sendGuardedPrompt({ redaction: guard.redact({ text: prompt.trim() }, {}) });
-  }, [guard.redact, sendGuardedPrompt]);
+  }, [guard.redact, sendGuardedPrompt, queueActions]);
 
   // Owner, 2026-10-27: the sent text sat in the composer for seconds until the server accepted the
   // run. The composer empties on send; the text waits here until the start is accepted or refused.
@@ -960,7 +1012,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   const send = useCallback(async () => {
     const uploadingWhileStreaming = conversation.isStreaming && activeUploadsRef.current.size > 0;
     const prompt = composerPrompt(composer) || (uploadingWhileStreaming ? ATTACHMENTS_ONLY_PROMPT : '');
-    if (!prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
+    if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
     // Until upload completes, an empty attachment list is not evidence of a text-only answer.
@@ -989,6 +1041,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     options.deliverTypedAnswer,
     sendBlocker,
     sendOrdinaryTurn,
+    queueActions,
   ]);
 
   const retrySend = useCallback(async () => {
@@ -997,46 +1050,33 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
       await send();
       return;
     }
-    if (sendBlocker !== null || startingPromptRef.current) return;
+    if (queueActions.isReserved() || sendBlocker !== null || startingPromptRef.current) return;
     await sendGuardedPrompt({ redaction: refused.redaction, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
-  }, [send, sendBlocker, sendGuardedPrompt]);
+  }, [send, sendBlocker, sendGuardedPrompt, queueActions]);
 
   const sendAsNewMessage = useCallback(async () => {
     const prompt = composerPrompt(composer);
-    if (!prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
+    if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
     await sendOrdinaryTurn(prompt);
-  }, [composer, guard.clearNotice, sendOrdinaryTurn]);
+  }, [composer, guard.clearNotice, sendOrdinaryTurn, queueActions]);
 
   // A send shortcut must honor the same mid-run delivery contract as the Send button.
-  // Unsupported agents wait behind the current reply; only the explicit Stop action cancels it.
+  // Unsupported agents wait behind the current reply; explicit Stop and queued Send now cancel it.
   const interruptSend = useCallback(() => { void send(); }, [send]);
 
-  /** Abort only uploads owned by the removed inputs; late completions must not refill the composer. */
-  const discardQueuedUploads = useCallback(({ id }: { id?: string }, _options = {}) => {
-    for (const [controller, owner] of queuedUploadOwnersRef.current) {
-      if (id !== undefined && owner !== id) continue;
-      controller.abort();
-      activeUploadsRef.current.delete(controller);
-      queuedUploadOwnersRef.current.delete(controller);
-    }
-    setActiveUploadCount(activeUploadsRef.current.size);
-  }, []);
 
   const cancelQueued = useCallback(() => {
+    queueActions.reset();
     submittedComposerRef.current = null;
     queuedForLiveDeliveryRef.current = false;
     queuedConversationIdRef.current = undefined;
     discardQueuedUploads({});
     setQueuedInputs([]);
-  }, [discardQueuedUploads]);
+  }, [discardQueuedUploads, queueActions.reset]);
 
-  const cancelQueuedMessage = useCallback(({ id }: { id: string }, _options = {}) => {
-    submittedComposerRef.current = null;
-    discardQueuedUploads({ id });
-    setQueuedInputs(inputs => inputs.filter(input => input.id !== id));
-  }, [discardQueuedUploads]);
+  const cancelQueuedMessage = queueActions.remove;
 
   // Upload-waiting sends can steer once the image arrives. Other queued turns wait for a fully
   // clear blocker. Clear the slot before awaiting so re-renders cannot send it twice.
@@ -1052,7 +1092,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
       cancelQueued();
       return;
     }
-    if (activeUploadCount > 0 || attachmentError !== null) return;
+    if (queueActions.isReserved() || startingPromptRef.current || activeUploadCount > 0 || attachmentError !== null) return;
     const target = queuedMidRunTarget({
       liveDelivery: queuedForLiveDeliveryRef.current,
       queuedInputs,
@@ -1061,19 +1101,22 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
       messages: conversation.messages,
     });
     if (target === null && (sendBlocker !== null || awaitingRunReceipts({ inputs: queuedInputs, messages: conversation.messages }))) return;
+    const releaseFlush = queueActions.beginFlush();
+    if (releaseFlush === null) return;
     queuedForLiveDeliveryRef.current = false;
     const inputs = queuedInputs;
     const attachments = inputs.flatMap(input => input.attachments);
     setQueuedInputs([]);
     if (target !== null) {
-      void sendIntoRunningTurn({ ...target, turn: queuedTurn, inputs, attachments });
+      void sendIntoRunningTurn({ ...target, turn: queuedTurn, inputs, attachments }).finally(releaseFlush);
       return;
     }
-    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments });
+    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments }).finally(releaseFlush);
   }, [activeUploadCount, attachmentError, cancelQueued, queuedInputs, conversation.messages,
-    options.conversationId, options.deliverMidRunMessage, queuedTurn, sendBlocker, sendGuardedPrompt, sendIntoRunningTurn]);
+    options.conversationId, options.deliverMidRunMessage, queuedTurn, sendBlocker, sendGuardedPrompt, sendIntoRunningTurn, queueActions]);
 
   const reset = useCallback(() => {
+    queueActions.reset();
     submittedComposerRef.current = null;
     attachmentGenerationRef.current += 1;
     attachmentBatchIdRef.current = createChatLocalId({});
@@ -1095,7 +1138,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     queuedUploadOwnersRef.current.clear();
     setQueuedInputs([]);
     refusedSendRef.current = null;
-  }, [composer, conversation, guard.clearNotice, options.initialMessages]);
+  }, [composer, conversation, guard.clearNotice, options.initialMessages, queueActions.reset]);
 
   return {
     secretRedacted: guard.secretRedacted,
@@ -1106,7 +1149,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     selectedAgent,
     agents: options.agents,
     activity,
-    canSend,
+    canSend: canSend && !queueActions.isReserved(),
     sendBlocker,
     isUploadingAttachments: activeUploadCount > 0,
     attachmentError,
@@ -1120,6 +1163,11 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     // Accepted live messages already have queued bubbles in the transcript. Their private fallback
     // copy must not create a second composer row whose Cancel button cannot revoke daemon input.
     queuedMessages: queuedInputs.filter(input => input.liveMessageId === undefined),
+    sendQueuedMessageNow: queueActions.sendNow,
+    queuedMessageBusyId: queueActions.busyId,
+    queuedMessageError: queueActions.error,
+    queuedMessageActionsDisabled: !((sendBlocker === null || isChatPaneQueueableBlocker({ blocker: sendBlocker }))
+      && activeUploadCount === 0 && attachmentError === null) || queueActions.busyId !== null,
     cancelQueuedMessage,
     cancelQueued,
     typedAnswerNotice,

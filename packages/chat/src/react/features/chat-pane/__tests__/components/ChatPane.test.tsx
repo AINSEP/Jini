@@ -1076,32 +1076,28 @@ describe('ChatPane', () => {
     // Regression test: the queued-prompt strip's rules used to live ONLY in reference.css, an
     // opt-in stylesheet no host actually imports (the published 0.3.2 tarball does not even ship
     // the file) — CHAT_PANE_STYLES, injected automatically into every host by ChatPane.tsx, had
-    // zero '.jini-chat-pane__queued*' rules. Every host rendered the strip unstyled, which in one
+    // zero queue rules. Every host rendered the strip unstyled, which in one
     // host meant `<button>` fell through to that host's own global button styling and painted as
     // a large primary-colored pill overlapping the transcript. Asserts the rules now live in the
     // sheet every host actually gets, not just the opt-in one most hosts never import.
-    // Updated when the strip moved from a composer-area banner into the transcript itself
-    // (MessageList.tsx's pendingPrompt row): it now copies .jini-message-user .jini-message-content's
-    // bubble geometry (asserted separately below isn't needed — the shared max-width/border-radius
-    // values live in that class, not duplicated here) and is right-aligned like a real user message,
-    // with a dashed border and reduced opacity standing in for the old boxed-strip-plus-label
-    // treatment as the "not yet sent" signal — a sent bubble has neither.
-    it('marks the queued bubble as pending — right-aligned like a real message, with a dashed border and reduced opacity a sent bubble never carries', () => {
-      const rowRule = CHAT_PANE_STYLES.match(/\.jini-chat-pane__queued \{([^}]*)\}/)?.[1] ?? '';
-      expect(rowRule).toMatch(/align-items:\s*flex-end/);
-
-      const textRule = CHAT_PANE_STYLES.match(/\.jini-chat-pane__queued-text \{([^}]*)\}/)?.[1] ?? '';
-      expect(textRule).toMatch(/border:\s*1px dashed/);
-      expect(textRule).toMatch(/background:\s*var\(--jini-chat-subtle\)/);
-      expect(textRule).toMatch(/opacity:\s*\.\d+/);
+    // Q2 uses the common user bubble, with the delivery tag inside that bubble.
+    it('uses the shared user bubble geometry and styles the internal Queued tag', () => {
+      const bubbleRule = CHAT_PANE_STYLES.match(/\.jini-message-user \.jini-message-content \{([^}]*)\}/)?.[1] ?? '';
+      expect(bubbleRule).toMatch(/margin-left:\s*auto/);
+      expect(bubbleRule).toMatch(/background:\s*var\(--jini-chat-user-bubble,/);
+      expect(bubbleRule).toMatch(/max-width:\s*88%/);
+      const tagRule = CHAT_PANE_STYLES.match(/\.jini-message-queue-tag \{([^}]*)\}/)?.[1] ?? '';
+      expect(tagRule).toMatch(/display:\s*block/);
+      expect(tagRule).toMatch(/border:\s*1px solid currentColor/);
+      expect(tagRule).toMatch(/font-size:\s*11px/);
     });
 
     // The specific failure an operator hit live: without an explicit reset, a host's own global
-    // `button` styling (background/border/padding/border-radius/bold text) turns this plain-text
-    // cancel affordance into a full pill-shaped button. Asserting the reset directly (not just
+    // `button` styling (background/border/padding/border-radius/bold text) turns an icon
+    // action into a full pill-shaped button. Asserting the reset directly (not just
     // that some rule exists) is what stops that exact regression from recurring silently.
-    it('resets the queued-cancel button so a host global `button` style cannot repaint it as a pill', () => {
-      const cancelRule = CHAT_PANE_STYLES.match(/\.jini-chat-pane__queued-cancel \{([^}]*)\}/)?.[1] ?? '';
+    it('resets queue action buttons so a host global `button` style cannot repaint them as pills', () => {
+      const cancelRule = CHAT_PANE_STYLES.match(/\.jini-message-queue-action \{([^}]*)\}/)?.[1] ?? '';
       expect(cancelRule).toMatch(/background:\s*none/);
       expect(cancelRule).toMatch(/border:\s*0/);
       expect(cancelRule).toMatch(/padding:\s*\S+/);
@@ -1110,9 +1106,12 @@ describe('ChatPane', () => {
       expect(cancelRule).toMatch(/font-weight:\s*\S+/);
     });
 
-    it('queued-cancel is big enough to hit: 32px tall, 44px on a touch screen', () => {
-      expect(CHAT_PANE_STYLES.match(/\.jini-chat-pane__queued-cancel \{([^}]*)\}/)?.[1]).toMatch(/min-height:\s*32px/);
-      expect(CHAT_PANE_STYLES).toMatch(/@media \(pointer: coarse\) \{\s*\.jini-chat-pane__queued-cancel \{[^}]*min-height:\s*44px/);
+    it('queue actions retain keyboard focus and 32px targets, enlarged to 44px on touch screens', () => {
+      const actionRule = CHAT_PANE_STYLES.match(/\.jini-message-queue-action \{([^}]*)\}/)?.[1];
+      expect(actionRule).toMatch(/min-height:\s*32px/);
+      expect(actionRule).toMatch(/min-width:\s*32px/);
+      expect(CHAT_PANE_STYLES).toMatch(/@media \(pointer: coarse\) \{\s*\.jini-chat-pane \.jini-message-queue-action \{[^}]*min-height:\s*44px;\s*min-width:\s*44px/);
+      expect(CHAT_PANE_STYLES.match(/\.jini-message-queue-action:focus-visible \{([^}]*)\}/)?.[1]).toMatch(/outline:\s*2px solid/);
     });
   });
 
@@ -1430,7 +1429,8 @@ describe('ChatPane per-message queue', () => {
     expect(bubbles[0]!.querySelector('.jini-message-attachment-chip')).toBeNull();
     expect(bubbles[1]).toHaveTextContent('add the footer icons');
     expect(bubbles[1]!.querySelector('[aria-label="Open footer.png"]')).toBeInTheDocument();
-    expect(bubbles.map(bubble => bubble.querySelectorAll('button[title="Cancel queued message"]').length)).toEqual([1, 1]);
+    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Remove queued message' }).textContent)).toEqual(['×', '×']);
+    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Send now' }).textContent)).toEqual(['↑', '↑']);
     expect(screen.queryByTestId('composer-attachment-tray')).toBeNull();
   });
 
@@ -1457,7 +1457,7 @@ describe('ChatPane per-message queue', () => {
 
   it.each([0, 1])('cancels only queued message %s and delivers only the surviving message and its files', async index => {
     const { transport, image } = await queueOwnerMessages({});
-    await userEvent.click(screen.getAllByTitle('Cancel queued message')[index]!);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Remove queued message' })[index]!);
     const remaining = screen.getAllByTestId('chat-pane-queued');
     expect(remaining).toHaveLength(1);
     expect(remaining[0]).toHaveTextContent(index === 0 ? 'add the footer icons' : 'were you stuck?');
@@ -1469,12 +1469,48 @@ describe('ChatPane per-message queue', () => {
 
   it('canceling the last bubble empties the queue and never sends either message', async () => {
     const { transport } = await queueOwnerMessages({});
-    await userEvent.click(screen.getAllByTitle('Cancel queued message')[0]!);
-    await userEvent.click(screen.getByTitle('Cancel queued message'));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Remove queued message' })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove queued message' }));
     expect(screen.queryAllByTestId('chat-pane-queued')).toHaveLength(0);
     expect(screen.queryByTestId('composer-attachment-tray')).toBeNull();
     act(() => transport.finish());
     expect(transport.calls).toHaveLength(1);
+  });
+
+  it('sends only the clicked queued bubble after stopping, with its files and the composer draft intact', async () => {
+    const { transport, image } = await queueOwnerMessages({});
+    let finishStop!: () => void;
+    transport.stopRun = vi.fn(() => new Promise<void>(resolve => { finishStop = resolve; }));
+    transport.fetchRunStatus = vi.fn(async () => 'canceled' as const);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'still composing' } });
+    const queued = screen.getAllByTestId('chat-pane-queued');
+    await userEvent.click(within(queued[1]!).getByRole('button', { name: 'Send now' }));
+    await waitFor(() => expect(transport.stopRun).toHaveBeenCalledTimes(1));
+    expect(transport.calls).toHaveLength(1);
+    expect(queued[1]).toHaveAttribute('aria-busy', 'true');
+    expect(queued[0]).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getAllByRole('button', { name: 'Send now' }).every(button => (button as HTMLButtonElement).disabled)).toBe(true);
+    await act(async () => finishStop());
+    await waitFor(() => expect(transport.calls).toHaveLength(2));
+    expect(transport.calls[1]!.input.history.at(-1)?.content).toBe('add the footer icons');
+    expect(transport.calls[1]!.input.attachments).toEqual([image]);
+    expect(screen.getByTestId('chat-pane-queued')).toHaveTextContent('were you stuck?');
+    expect(screen.getByRole('textbox')).toHaveValue('still composing');
+  });
+
+  it('shows a failed Send now and keeps the queued bubble available for retry', async () => {
+    const { transport } = await queueOwnerMessages({});
+    transport.stopRun = vi.fn(async () => { throw new Error('Could not stop the current reply'); });
+    await userEvent.click(screen.getAllByRole('button', { name: 'Send now' })[1]!);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not stop the current reply');
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Send now' })[1]).toBeEnabled();
+    expect(transport.calls).toHaveLength(1);
+    transport.stopRun = vi.fn(async () => {});
+    transport.fetchRunStatus = vi.fn(async () => 'canceled' as const);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Send now' })[1]!);
+    await waitFor(() => expect(transport.calls).toHaveLength(2));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 

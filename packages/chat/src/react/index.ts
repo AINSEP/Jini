@@ -14,6 +14,7 @@ export type { ChatPermissionsPort, ChatSettingsSection } from './components/Chat
 // preserves existing imports; new hosts should import the port from chat/core directly.
 export type {
   ChatTransport,
+  DuplicateRunSettlement,
   FeedbackChange,
   OnFeedback,
   ReattachRunOptions,
@@ -155,6 +156,7 @@ export type {
   RunStreamStatus,
   StartRunOptions,
   UseRunStreamResult,
+  UseRunStreamOptions,
 } from './hooks/useRunStream.js';
 export {
   useConversation,

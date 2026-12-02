@@ -31,6 +31,8 @@
       "./server/ag-ui": "universal",
       "./server/ag-ui/resume": "universal",
       "./server/ag-ui/run-input": "universal",
+      "./server/run-finalizer": "universal",
+      "./server/turn-dedupe": "universal",
       "./react/embed": "browser",
       "./transports/http": "universal",
       "./transports/ag-ui": "universal",
@@ -57,7 +59,6 @@
       "./store/legacy/sqlite": "node",
       "./react/conversation-chat-pane": "browser",
       "./react/chat-pane": "browser",
-      "./server/run-finalizer": "universal",
       "./transports/fetch-sse": "universal",
       "./store/attempt-base-retention": "node"
     },
@@ -175,6 +176,16 @@
       "types": "./dist/core/ag-ui/run-input.d.ts",
       "import": "./dist/core/ag-ui/run-input.js",
       "default": "./dist/core/ag-ui/run-input.js"
+    },
+    "./server/turn-dedupe": {
+      "types": "./dist/server/turn-dedupe.d.ts",
+      "import": "./dist/server/turn-dedupe.js",
+      "default": "./dist/server/turn-dedupe.js"
+    },
+    "./server/run-finalizer": {
+      "types": "./dist/server/run-finalizer/entry.d.ts",
+      "import": "./dist/server/run-finalizer/entry.js",
+      "default": "./dist/server/run-finalizer/entry.js"
     },
     "./react/embed": {
       "types": "./dist/embed-widget/react/embed.d.ts",
@@ -297,11 +308,6 @@
       "types": "./dist/react/chat-pane.d.ts",
       "import": "./dist/react/chat-pane.js",
       "default": "./dist/react/chat-pane.js"
-    },
-    "./server/run-finalizer": {
-      "types": "./dist/server/run-finalizer/entry.d.ts",
-      "import": "./dist/server/run-finalizer/entry.js",
-      "default": "./dist/server/run-finalizer/entry.js"
     },
     "./transports/fetch-sse": {
       "types": "./dist/embed-widget/transports/fetch-sse.d.ts",
@@ -445,6 +451,12 @@
       "server/ag-ui/run-input": [
         "./dist/core/ag-ui/run-input.d.ts"
       ],
+      "server/turn-dedupe": [
+        "./dist/server/turn-dedupe.d.ts"
+      ],
+      "server/run-finalizer": [
+        "./dist/server/run-finalizer/entry.d.ts"
+      ],
       "react/embed": [
         "./dist/embed-widget/react/embed.d.ts"
       ],
@@ -504,9 +516,6 @@
       ],
       "react/chat-pane": [
         "./dist/react/chat-pane.d.ts"
-      ],
-      "server/run-finalizer": [
-        "./dist/server/run-finalizer/entry.d.ts"
       ],
       "transports/fetch-sse": [
         "./dist/embed-widget/transports/fetch-sse.d.ts"

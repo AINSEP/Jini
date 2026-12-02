@@ -74,3 +74,5 @@ export {
   AgentRuntimePicker,
 } from './components/AgentRuntimePicker.js';
 export { ChatPane } from './components/ChatPane.js';
+
+export { useQueuedMessages, type UseQueuedMessagesOptions } from './hooks/useQueuedMessages.hooks.js';

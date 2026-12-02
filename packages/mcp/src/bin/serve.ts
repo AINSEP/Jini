@@ -78,6 +78,8 @@ export const DAEMON_TOKEN_ENV_VAR = 'JINI_DAEMON_TOKEN';
 export const DELEGATED_TOOL_TIMEOUT_ENV_VAR = 'JINI_DELEGATED_TOOL_TIMEOUT_MS';
 /** JSON array of host-selected visible registry IDs; never sourced from diagnostic IDs. */
 export const STARTUP_TOOL_IDS_ENV_VAR = 'JINI_STARTUP_TOOL_IDS';
+/** Trusted host capability: 0 omits component discovery, 1 enables it; unset preserves legacy hosts. */
+export const COMPONENT_CATALOG_ENV_VAR = 'JINI_COMPONENT_CATALOG';
 
 const SERVER_NAME = 'jini-mcp';
 export interface ServeDeps {
@@ -184,6 +186,7 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   // env var existed. See DAEMON_TOKEN_ENV_VAR's doc for why an unset value is not a startup failure.
   const assembled = await assembleRunToolHost({ runId, resolveBaseUrl }, {
     ...delegatedGatewayOptions,
+    componentCatalog: componentCatalogEnabled({ env }),
     ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
       messageRelayNonce: messageRelay?.nonce } }),
     startupToolIds: parseLaunchToolIds({ env, key: STARTUP_TOOL_IDS_ENV_VAR }),
@@ -192,6 +195,14 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   await createMcpToolServer(assembled.required, { ...assembled.options,
     ...withoutUndefined({ source: { stdin: deps.stdin, stdout: deps.stdout } }),
   }).run({});
+}
+
+/** A malformed trusted capability must not silently enable unusable discovery tools. */
+function componentCatalogEnabled({ env }: { env: NodeJS.ProcessEnv }): boolean {
+  const flag = env[COMPONENT_CATALOG_ENV_VAR];
+  if (flag === undefined || flag === '1') return true;
+  if (flag === '0') return false;
+  throw new Error(`${COMPONENT_CATALOG_ENV_VAR} must be 0 or 1`);
 }
 
 /** Enable both relay surfaces only for a trusted spawn flag with its per-run nonce.

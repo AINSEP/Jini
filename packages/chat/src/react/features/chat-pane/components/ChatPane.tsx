@@ -155,6 +155,7 @@ function buildChatPaneArguments({ p, runtimeView, apiModeConfigured }: {
 }, _optional = {}) {
   return definedProps({ source: {
     transport: p.transport,
+    useQueuedMessagesHook: p.useQueuedMessagesHook,
     report: p.report,
     agents: runtimeView.agents,
     initialMessages: p.initialMessages,

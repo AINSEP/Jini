@@ -391,3 +391,4 @@ export { resolveContainedAttachmentPath, isChatAttachmentSidecarShape } from './
 export type { RunCancellationService } from './cancel-owned-runs.js';
 
 export { cancelRunsOwnedBy } from './cancel-owned-runs.js';
+export * from './host-tool-session-routes.js';

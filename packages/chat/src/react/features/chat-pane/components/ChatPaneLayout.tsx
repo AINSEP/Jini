@@ -73,14 +73,16 @@ function ChatPaneSuggestionsRow({ suggestions, onSelect, t }: ChatPaneSuggestion
 
 export function useChatPaneTranscriptProps(
   { pane }: { pane: UseChatPaneResult },
-  { projectFileNames }: { projectFileNames?: ChatPaneProps['projectFileNames'] },
+  { projectFileNames }: { projectFileNames?: ChatPaneProps['projectFileNames'] } = {},
 ) {
-  // `MessageList` is memoized so a composer keystroke does not re-render the transcript; this
-  // prop would otherwise be a fresh object on every render and defeat it.
-  const { queuedMessages, cancelQueuedMessage } = pane;
+  // `MessageList` is memoized so a composer keystroke does not re-render the transcript; these two
+  // props would otherwise be fresh objects on every render and defeat it.
+  const { queuedMessages, cancelQueuedMessage, sendQueuedMessageNow, queuedMessageBusyId, queuedMessageActionsDisabled } = pane;
   const pendingPrompts = useMemo(
-    () => queuedMessages.map(input => ({ ...input, onCancel: () => cancelQueuedMessage({ id: input.id }) })),
-    [queuedMessages, cancelQueuedMessage],
+    () => queuedMessages.map(input => ({ ...input, onCancel: () => cancelQueuedMessage({ id: input.id }),
+      onSendNow: () => void sendQueuedMessageNow({ id: input.id }),
+      busy: input.id === queuedMessageBusyId, disabled: queuedMessageActionsDisabled })),
+    [queuedMessages, cancelQueuedMessage, sendQueuedMessageNow, queuedMessageBusyId, queuedMessageActionsDisabled],
   );
   const projectFileNameSet = useMemo(
     () => (projectFileNames === undefined ? undefined : new Set(projectFileNames)),
@@ -187,40 +189,53 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
 
 function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fileDrop, inventory, t, slots, composerPlaceholder,
   selectSuggestion, controlsRef,
-}: ChatPaneLayoutProps & { selectSuggestion: (suggestion: string) => void; controlsRef: RefObject<HTMLDivElement | null> }) {
+}: ChatPaneLayoutProps & { selectSuggestion: (suggestion: string) => void; controlsRef: RefObject<HTMLDivElement | null> }, _options = {}) {
   return (
-        <div className="jini-chat-pane__controls" ref={controlsRef}>
-          {showsControlsSuggestions(surface.embed, pane.conversation.messages.length, p.emptyState) && (
-            <ChatPaneSuggestionsRow suggestions={p.suggestions} onSelect={selectSuggestion} t={t} />
-          )}
-          {pane.secretRedacted ? (
-            <div className="jini-chat-pane__status jini-chat-pane__status--dismissible" role="status">
-              <span>{t(SECRET_REDACTED_NOTICE)}</span>
-              <button type="button" className="jini-chat-pane__error-action" onClick={pane.dismissSecretRedacted}>{t('Dismiss')}</button>
-            </div>
-          ) : null}
-          <ChatPaneStatusMessages
-            unavailable={unavailable}
-            scanningAgents={runtimeView.scanningAgents}
-            connectingAgents={runtimeView.connectingAgents}
-            executionMode={p.executionMode}
-            apiModeAvailable={p.apiModeAvailable}
-            onExecutionModeChange={p.onExecutionModeChange}
-            sendError={pane.conversation.sendError}
-            onRetrySend={() => void pane.retrySend()}
-            attachmentError={pane.attachmentError}
-            dropReadError={fileDrop.dropReadError}
-            workingDirectoryError={pane.workingDirectoryError}
-            workingDirectoryPending={pane.workingDirectoryPending}
-            workingDirectoryInvalid={pane.workingDirectoryInvalid}
-            runtimeInventoryError={inventory.runtimeInventoryError}
-            typedAnswerNotice={pane.typedAnswerNotice}
-            t={t}
-          />
-          <ChatPaneComposerArea report={p.report} agentHandle={base ? `${base}-composer` : false} fileDrop={fileDrop}
-            uploadAttachments={surface.uploadAttachments} pane={pane} disabled={p.disabled} unavailable={unavailable}
-            placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept}
-            workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement} t={t} />
+    <div className="jini-chat-pane__controls" ref={controlsRef}>
+      {showsControlsSuggestions(surface.embed, pane.conversation.messages.length, p.emptyState) && (
+        <ChatPaneSuggestionsRow suggestions={p.suggestions} onSelect={selectSuggestion} t={t} />
+      )}
+      <ChatPaneControlNotices p={p} pane={pane} runtimeView={runtimeView} unavailable={unavailable}
+        fileDrop={fileDrop} inventory={inventory} t={t} />
+      <ChatPaneComposerArea report={p.report} agentHandle={base ? `${base}-composer` : false} fileDrop={fileDrop}
+        uploadAttachments={surface.uploadAttachments} pane={pane} disabled={p.disabled} unavailable={unavailable}
+        placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept}
+        workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement} t={t} />
+    </div>
+  );
+}
+
+function ChatPaneControlNotices({ p, pane, runtimeView, unavailable, fileDrop, inventory, t }: Pick<ChatPaneLayoutProps,
+  'p' | 'pane' | 'runtimeView' | 'unavailable' | 'fileDrop' | 'inventory' | 't'>, _options = {}) {
+  return (
+    <>
+      {pane.secretRedacted ? (
+        <div className="jini-chat-pane__status jini-chat-pane__status--dismissible" role="status">
+          <span>{t(SECRET_REDACTED_NOTICE)}</span>
+          <button type="button" className="jini-chat-pane__error-action" onClick={pane.dismissSecretRedacted}>{t('Dismiss')}</button>
         </div>
+      ) : null}
+      {pane.queuedMessageError && <div className="jini-chat-pane__error" role="alert">
+        {t('Queued message could not be sent. Try Send now again.')} {pane.queuedMessageError.message}
+      </div>}
+      <ChatPaneStatusMessages
+        unavailable={unavailable}
+        scanningAgents={runtimeView.scanningAgents}
+        connectingAgents={runtimeView.connectingAgents}
+        executionMode={p.executionMode}
+        apiModeAvailable={p.apiModeAvailable}
+        onExecutionModeChange={p.onExecutionModeChange}
+        sendError={pane.conversation.sendError}
+        onRetrySend={() => void pane.retrySend()}
+        attachmentError={pane.attachmentError}
+        dropReadError={fileDrop.dropReadError}
+        workingDirectoryError={pane.workingDirectoryError}
+        workingDirectoryPending={pane.workingDirectoryPending}
+        workingDirectoryInvalid={pane.workingDirectoryInvalid}
+        runtimeInventoryError={inventory.runtimeInventoryError}
+        typedAnswerNotice={pane.typedAnswerNotice}
+        t={t}
+      />
+    </>
   );
 }

@@ -57,6 +57,47 @@ describeEachDialect<Bundle>({ title: "trash repo", options: { tables: ["trashed_
     ]);
   });
 
+  // Stored deadlines are promises, including nonstandard historical windows.
+  test.each([
+    ["60-day", "2026-11-19T12:00:00.000Z", "2026-11-19T11:59:59.999Z"],
+    ["nonstandard", "2026-11-07T03:04:05.006Z", "2026-11-07T03:04:05.005Z"],
+  ] as const)("a historical %s row is due only at its exact stored UTC deadline", async (_label, purgeAfter, justBefore) => {
+    const { repo } = make();
+    const row = item("historical", { trashedAt: "2026-09-20T12:00:00.000Z", purgeAfter });
+    await repo.insert({ row });
+    const day30 = "2026-10-20T12:00:00.000Z";
+    assert.deepEqual((await repo.list({ workspaceId: WS, now: day30, limit: 10 })).items, [row]);
+    assert.deepEqual(await repo.claimDue({
+      now: day30, leaseOwner: "sweeper", leaseUntil: "2026-12-01T00:00:00.000Z", limit: 10,
+    }), []);
+    assert.deepEqual(await repo.claimDue({
+      now: justBefore, leaseOwner: "sweeper", leaseUntil: "2026-12-01T00:00:00.000Z", limit: 10,
+    }), []);
+    assert.deepEqual(await repo.claimDue({
+      now: purgeAfter, leaseOwner: "sweeper", leaseUntil: "2026-12-01T00:00:00.000Z", limit: 10,
+    }), [{ id: row.id, workspaceId: WS, entityType: "post", entityId: row.entityId, entityVersion: 3 }]);
+    assert.deepEqual((await repo.list({ workspaceId: WS, now: purgeAfter, limit: 10 })).items, []);
+    assert.deepEqual(await repo.findByEntity({ workspaceId: WS, entityType: "post", entityId: row.entityId }), row);
+  });
+
+  test("duplicate insertion with a 30-day deadline cannot shorten a stored 60-day deadline", async () => {
+    const { repo } = make();
+    const row = item("original", {
+      trashedAt: "2026-09-20T12:00:00.000Z", purgeAfter: "2026-11-19T12:00:00.000Z",
+    });
+    await repo.insert({ row });
+    // A fresh id still conflicts on entity identity, as a repeated service removal would.
+    await repo.insert({ row: { ...row, id: "duplicate", purgeAfter: "2026-10-20T12:00:00.000Z" } });
+    assert.deepEqual(await repo.findByEntity({ workspaceId: WS, entityType: "post", entityId: row.entityId }), row);
+    assert.deepEqual(await repo.findByIds({ workspaceId: WS, ids: ["duplicate"] }), []);
+    assert.deepEqual(await repo.claimDue({
+      now: "2026-10-20T12:00:00.000Z", leaseOwner: "sweeper", leaseUntil: "2026-12-01T00:00:00.000Z", limit: 10,
+    }), []);
+    assert.deepEqual(await repo.claimDue({
+      now: row.purgeAfter, leaseOwner: "sweeper", leaseUntil: "2026-12-01T00:00:00.000Z", limit: 10,
+    }), [{ id: row.id, workspaceId: WS, entityType: "post", entityId: row.entityId, entityVersion: 3 }]);
+  });
+
   test("list hides expired rows, is workspace-scoped, newest first, filterable by type, and its cursor walks every row once", async () => {
     const { repo } = make();
     for (const [id, at] of [["a", "2026-10-01T00:00:00.000Z"], ["b", "2026-10-02T00:00:00.000Z"], ["c", "2026-10-03T00:00:00.000Z"]] as const) await repo.insert({ row: item(id, { trashedAt: at }) });

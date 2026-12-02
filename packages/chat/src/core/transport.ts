@@ -24,6 +24,13 @@
 import type { ChatAttachment, ChatMessage, ChatRunStatus } from './messages.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
+/** Acknowledgement of an already admitted attempt; carries no new reply or terminal success. */
+export interface DuplicateRunSettlement {
+  readonly outcome: 'duplicate';
+  /** Filled by the hook from the active StartRunInput when available. */
+  readonly attemptId?: string;
+}
+
 /**
  * Per-run event handlers a `ChatTransport` invokes as a run streams.
  * Mirrors `DaemonStreamHandlers` (`onAgentEvent`/`onToolInputDelta`) plus the
@@ -31,6 +38,10 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
  * via `extends`.
  */
 export interface RunHandlers {
+  /** Terminal no-op for repeated delivery of one attempt; use instead of onDone/onError.
+   * A transport still resolves startRun's compatibility result; consumers ignore that runId.
+   */
+  onDuplicate?: (settlement: DuplicateRunSettlement) => void;
   /** Authoritative saved projection; may advance an attempt without ending its message. */
   onCheckpoint?: (message: ChatMessage) => void;
   /** Fired once per renderable unit of agent output. */
@@ -55,6 +66,10 @@ export interface RunHandlers {
 export type RunContext = Record<string, unknown>;
 
 export interface StartRunInput {
+  /** Original user row identity; retained across explicit Retry. */
+  userMessageId?: string;
+  /** One provider attempt. Reuse on network resend; allocate anew on explicit Retry. */
+  attemptId?: string;
   /** The logical assistant message identity, allocated before acceptance. */
   assistantMessageId?: string;
   history: ChatMessage[];
@@ -95,6 +110,7 @@ export interface ReattachRunOptions {
  * that performs I/O receives this port — none constructs its own transport.
  */
 export interface ChatTransport {
+  /** After onDuplicate, the compatibility runId result is ignored; no new run was accepted. */
   startRun(input: StartRunInput, handlers: RunHandlers): Promise<{ runId: string }>;
   /**
    * Resume listening to an already-started run (reconnect/replay).
@@ -103,6 +119,8 @@ export interface ChatTransport {
    * only way a caller can detach. See {@link ReattachRunOptions.signal}.
    */
   reattachRun(runId: string, handlers: RunHandlers, options?: ReattachRunOptions): Promise<void>;
+  /** Daemon adapters require a terminal status even when a lookup temporarily returns null. */
+  requiresTerminalConfirmation?: (runId: string) => boolean;
   fetchRunStatus(runId: string): Promise<ChatRunStatus | null>;
   stopRun(runId: string): Promise<void>;
   reportFeedback?(change: FeedbackChange): Promise<void>;

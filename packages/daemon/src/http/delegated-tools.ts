@@ -483,7 +483,7 @@ function authenticateDelegatedRun(
  */
 export function delegatedToolRoutes(
   { deps, host }: { readonly deps: Omit<DelegatedToolsHttpDeps, 'reportInternalError'>; readonly host: DaemonRouteHost },
-  { runScopedCallers }: { readonly runScopedCallers?: RunScopedCallerResolver } = {},
+  { runScopedCallers, toolsForRun }: { readonly runScopedCallers?: RunScopedCallerResolver; readonly toolsForRun?: (required: { runId: string }) => { registry: Pick<ToolRegistry, 'list'>; executor: ToolExecutor } } = {},
 ): DaemonRoute[] {
   const spec: typeof delegatedToolExecuteRoute = runScopedCallers === undefined ? delegatedToolExecuteRoute : {
     ...delegatedToolExecuteRoute,
@@ -491,5 +491,13 @@ export function delegatedToolRoutes(
       authenticate: ({ raw, request }) => authenticateDelegatedRun({ request, body: raw.body, runScopedCallers }),
     },
   };
-  return [gatedJsonRoute({ spec, deps: withHostReporter({ deps, host }), host })];
+  const scopedSpec: typeof spec = toolsForRun === undefined ? spec : {
+    ...spec,
+    handle: (args, options) => {
+      const tools = toolsForRun({ runId: args.input.runId });
+      // The reporter wrapper inherits the other host ports; a spread would silently discard them.
+      return spec.handle({ ...args, deps: Object.assign(Object.create(args.deps) as DelegatedToolsHttpDeps, { toolRegistry: tools.registry, toolExecutor: tools.executor }) }, options);
+    },
+  };
+  return [gatedJsonRoute({ spec: scopedSpec, deps: withHostReporter({ deps, host }), host })];
 }
