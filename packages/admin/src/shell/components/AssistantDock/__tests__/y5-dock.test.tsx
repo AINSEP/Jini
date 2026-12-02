@@ -339,8 +339,8 @@ test("without a principal or deep-link ports the deep link gets an empty princip
 test("supplied deep-link ports replace every host default", () => {
   const deepLink = vi.fn();
   const ports = { lookupConversation: vi.fn(async () => false), replaceQuery: vi.fn(), notify: vi.fn(), openDock: vi.fn() };
-  renderHook(() => useAssistantDockState({ ...input, props: { query: null, principalId: "owner", useConversationDeepLink: deepLink, deepLinkPorts: ports } }));
-  expect(deepLink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ principalId: "owner", ...ports }));
+  renderHook(() => useAssistantDockState({ ...input, props: { query: null, conversationQueryKey: "thread", principalId: "owner", useConversationDeepLink: deepLink, deepLinkPorts: ports } }));
+  expect(deepLink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ principalId: "owner", queryKey: "thread", ...ports }));
 });
 
 test("the pane shows a translated page-activation error and gives the settings dialog the dock translator", () => {

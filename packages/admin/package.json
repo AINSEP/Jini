@@ -777,7 +777,8 @@
       "./source-control/react": "browser",
       "./source-control/adapters/http": "universal",
       "./source-control/adapters/memory": "universal",
-      "./source-control/conformance": "universal"
+      "./source-control/conformance": "universal",
+      "./screens/settings/settings-ui-bindings": "browser"
     },
     "isolation": {
       "shared": [
@@ -1109,7 +1110,8 @@
         "./browser/settings-events": "browser",
         "./react/shell/Placeholder": "browser",
         "./react/shell/appearance": "browser",
-        "./shell/components/MailStatusBanner/MailStatusBanner": "browser"
+        "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
+        "./screens/settings/settings-ui-bindings": "browser"
       }
     },
     "optionalPeers": {
@@ -4870,6 +4872,11 @@
       "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
       "import": "./dist/source-control/conformance/source-control-api.conformance.js",
       "default": "./dist/source-control/conformance/source-control-api.conformance.js"
+    },
+    "./screens/settings/settings-ui-bindings": {
+      "types": "./dist/screens/settings/settings-ui-bindings.d.ts",
+      "import": "./dist/screens/settings/settings-ui-bindings.js",
+      "default": "./dist/screens/settings/settings-ui-bindings.js"
     }
   },
   "files": [
@@ -5471,6 +5478,9 @@
       ],
       "react/settings/SettingsPageLayout": [
         "./dist/react/settings/SettingsPageLayout.d.ts"
+      ],
+      "screens/settings/settings-ui-bindings": [
+        "./dist/screens/settings/settings-ui-bindings.d.ts"
       ]
     }
   },

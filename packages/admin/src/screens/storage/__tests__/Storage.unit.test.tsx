@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createStorageClient, type RetentionPassResult, type StorageClient, type StorageReport } from "../api/storage-api.js";
 import { createScreenshotCleanupClient, type ScreenshotCleanupClient } from "../api/screenshot-cleanup-api.js";
-import { bindStorageScreen, createStorageReporter } from "../storage-screen-bindings.js";
+import { bindStorageScreen, createStorageDocumentTitle, createStorageReporter } from "../storage-screen-bindings.js";
 import { StorageScreen } from "../StorageScreen.js";
 import { useWiredStorage } from "../hooks/use-storage.hooks.js";
 import { useScreenshotCleanup } from "../hooks/use-screenshot-cleanup.hooks.js";
@@ -54,6 +54,15 @@ function harness() {
 }
 
 afterEach(() => { cleanup(); });
+
+it("names a screen through the injected document and restores its previous title", () => {
+  const document = { title: "Previous page" };
+  const setTitle = createStorageDocumentTitle({ document, titleSuffix: " — Host Admin" });
+  const restore = setTitle({ title: "Storage" });
+  expect(document.title).toBe("Storage — Host Admin");
+  restore();
+  expect(document.title).toBe("Previous page");
+});
 
 describe("StorageScreen", () => {
   it("Storage names its tab and restores the previous title on unmount", () => {
