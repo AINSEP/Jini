@@ -24,7 +24,8 @@
       "./native-permissions": "universal",
       "./cli-probe-cache": "node",
       "./custom-instructions": "universal",
-      "./inventory": "universal"
+      "./inventory": "universal",
+      "./providers/sse-decode": "universal"
     },
     "isolation": {
       "forbidden": {
@@ -104,6 +105,11 @@
       "types": "./dist/inventory/index.d.ts",
       "import": "./dist/inventory/index.js",
       "default": "./dist/inventory/index.js"
+    },
+    "./providers/sse-decode": {
+      "types": "./dist/providers/sse-decode.d.ts",
+      "import": "./dist/providers/sse-decode.js",
+      "default": "./dist/providers/sse-decode.js"
     }
   },
   "typesVersions": {
@@ -134,6 +140,9 @@
       ],
       "inventory": [
         "./dist/inventory/index.d.ts"
+      ],
+      "providers/sse-decode": [
+        "./dist/providers/sse-decode.d.ts"
       ]
     }
   },

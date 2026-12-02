@@ -72,4 +72,4 @@ function createAgentInventory(ports: AgentRuntimePorts, _optional = {}): (requir
   return ({ rescan }) => (rescan || cached === null ? probe() : cached);
 }
 
-export { createAgentInventory };
+export { createAgentInventory, summarizeAgent };

@@ -1,6 +1,3 @@
-import { codexBundleCandidates } from '../defs/codex/executable-resolution.js';
-import { resolveDetectionHome } from '../executable-helpers.js';
-import { defaultRuntimeState } from '../runtime-state.js';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   agentBinEnvKey,
   agentSearchDirs,
+  codexAppBundleCandidates,
+  configureExecutableResolutionEnv,
   inspectAgentExecutableResolution,
   resolveAgentExecutable,
   resolveAmrOpenCodeExecutable,
@@ -47,6 +46,7 @@ beforeEach(() => {
   isolatedHome = mkdtempSync(path.join(tmpdir(), 'agent-runtime-host-env-test-'));
   env = { HOME: isolatedHome, AGENT_RUNTIME_HOME: isolatedHome, PATH: '', PATHEXT: '.COM;.EXE;.BAT;.CMD' };
   // Reset the injectable env-var-name overrides between tests via owned
+  // state: configureExecutableResolutionEnv() mutates that state's names.
   state = createAgentRuntimeState({});
 });
 
@@ -203,11 +203,19 @@ describe('resolveOnPath / agentSearchDirs', () => {
   });
 });
 
-describe('userToolchainBinDirs', () => {
+describe('userToolchainBinDirs / configureExecutableResolutionEnv', () => {
   it('scopes to the override home and passes an empty env when agentHomeEnvVar is set', () => {
     env.AGENT_RUNTIME_HOME = '/fake/override/home';
     const dirs = userToolchainBinDirs({}, { env, state });
     expect(Array.isArray(dirs)).toBe(true);
+  });
+
+  it('honors a custom agentHomeEnvVar name via configureExecutableResolutionEnv', () => {
+    configureExecutableResolutionEnv({ overrides: { agentHomeEnvVar: 'MY_CUSTOM_HOME_VAR' } }, { state });
+    env.MY_CUSTOM_HOME_VAR = '/another/fake/home';
+    const dirs = userToolchainBinDirs({}, { env, state });
+    expect(Array.isArray(dirs)).toBe(true);
+    delete env.MY_CUSTOM_HOME_VAR;
   });
 
   it('falls back to the injected HOME when no override is configured', () => {
@@ -678,7 +686,7 @@ describe('codexAppBundleExecutable (via resolveAgentExecutable)', () => {
   });
 });
 
-describe('codexBundleCandidates', () => {
+describe('codexAppBundleCandidates', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -687,7 +695,7 @@ describe('codexBundleCandidates', () => {
     const originalPlatform = process.platform;
     Object.defineProperty(process, 'platform', { value: 'linux' });
     try {
-      expect(codexBundleCandidates({ options: { env, state }, services: { resolveDetectionHome } })).toEqual([]);
+      expect(codexAppBundleCandidates({}, { env, state })).toEqual([]);
     } finally {
       Object.defineProperty(process, 'platform', { value: originalPlatform });
     }
@@ -698,7 +706,7 @@ describe('codexBundleCandidates', () => {
     const originalPlatform = process.platform;
     Object.defineProperty(process, 'platform', { value: 'darwin' });
     try {
-      const candidates = codexBundleCandidates({ options: { env, state }, services: { resolveDetectionHome } });
+      const candidates = codexAppBundleCandidates({}, { env, state });
       expect(candidates.some((c) => c.startsWith('/Applications'))).toBe(true);
       expect(candidates.some((c) => c.includes('Applications') && !c.startsWith('/Applications'))).toBe(true);
     } finally {
@@ -711,7 +719,7 @@ describe('codexBundleCandidates', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin' });
     env.AGENT_RUNTIME_HOME = '/fake/override/home';
     try {
-      const candidates = codexBundleCandidates({ options: { env, state }, services: { resolveDetectionHome } });
+      const candidates = codexAppBundleCandidates({}, { env, state });
       expect(candidates.every((c) => !c.startsWith('/Applications/'))).toBe(true);
       expect(candidates[0]).toContain('/fake/override/home');
     } finally {
@@ -778,39 +786,66 @@ describe('executable resolution characterization', () => {
       expect(resolveAmrOpenCodeExecutable({})).toBe(path.join(dir, 'opencode'));
     });
 
-    it('codexBundleCandidates honors the process.env agent-home override on darwin', () => {
+    it('codexAppBundleCandidates honors the process.env agent-home override on darwin', () => {
       onPlatform('darwin');
-      expect(codexBundleCandidates({ options: { env: process.env, state: defaultRuntimeState }, services: { resolveDetectionHome } })).toEqual([path.join(dir, ...bundleSuffix)]);
+      expect(codexAppBundleCandidates()).toEqual([path.join(dir, ...bundleSuffix)]);
+    });
+
+    it('configureExecutableResolutionEnv mutates the shared default state when no state is passed', async () => {
+      const { defaultRuntimeState } = await import('../runtime-state.js');
+      const saved = { ...defaultRuntimeState.executable.envNames };
+      try {
+        configureExecutableResolutionEnv({ overrides: { agentHomeEnvVar: 'CHAR_HOME', resourceRootEnvVar: 'CHAR_ROOT' } });
+        expect(defaultRuntimeState.executable.envNames).toEqual({ agentHomeEnvVar: 'CHAR_HOME', resourceRootEnvVar: 'CHAR_ROOT' });
+      } finally {
+        Object.assign(defaultRuntimeState.executable.envNames, saved);
+      }
     });
   });
 
   describe('detection home fallback chain (override → HOME → USERPROFILE → os.homedir)', () => {
     it('uses USERPROFILE when neither the override nor HOME is set', () => {
       onPlatform('darwin');
-      const candidates = codexBundleCandidates({ options: { env: { USERPROFILE: dir }, state }, services: { resolveDetectionHome } });
+      const candidates = codexAppBundleCandidates({}, { env: { USERPROFILE: dir }, state });
       expect(candidates).toEqual([path.join('/Applications', ...bundleSuffix.slice(1)), path.join(dir, ...bundleSuffix)]);
     });
 
     it('uses os.homedir() when no home variable is set at all', async () => {
       onPlatform('darwin');
       const { homedir } = await import('node:os');
-      const candidates = codexBundleCandidates({ options: { env: {}, state }, services: { resolveDetectionHome } });
+      const candidates = codexAppBundleCandidates({}, { env: {}, state });
       expect(candidates).toEqual([path.join('/Applications', ...bundleSuffix.slice(1)), path.join(homedir(), ...bundleSuffix)]);
     });
 
     it('lets the agent-home override win over HOME', () => {
       onPlatform('darwin');
-      const candidates = codexBundleCandidates({ options: { env: { HOME: '/char/home', AGENT_RUNTIME_HOME: dir }, state }, services: { resolveDetectionHome } });
+      const candidates = codexAppBundleCandidates({}, { env: { HOME: '/char/home', AGENT_RUNTIME_HOME: dir }, state });
       expect(candidates).toEqual([path.join(dir, ...bundleSuffix)]);
     });
   });
 
-  describe('standard resource-root env var', () => {
+  describe('custom resource-root env var name', () => {
     it('resolveAmrOpenCodeExecutable reads the bundled companion under the configured resourceRootEnvVar', () => {
+      configureExecutableResolutionEnv({ overrides: { resourceRootEnvVar: 'CHAR_RESOURCE_ROOT' } }, { state });
       const companion = path.join(dir, 'bin', 'libexec', 'opencode');
       mkdirSync(companion, { recursive: true });
       makeExecutable(path.join(companion, 'opencode'));
-      expect(resolveAmrOpenCodeExecutable({}, { env: { ...env, AGENT_RUNTIME_RESOURCE_ROOT: dir }, state })).toBe(path.join(companion, 'opencode'));
+      expect(resolveAmrOpenCodeExecutable({}, { env: { ...env, CHAR_RESOURCE_ROOT: dir }, state })).toBe(path.join(companion, 'opencode'));
+    });
+
+    it('ignores the default AGENT_RUNTIME_RESOURCE_ROOT once a custom name is configured', () => {
+      configureExecutableResolutionEnv({ overrides: { resourceRootEnvVar: 'CHAR_RESOURCE_ROOT' } }, { state });
+      const companion = path.join(dir, 'bin', 'libexec', 'opencode');
+      mkdirSync(companion, { recursive: true });
+      makeExecutable(path.join(companion, 'opencode'));
+      withIsolatedToolchain(dir, () => {
+        expect(resolveAmrOpenCodeExecutable({}, { env: { ...env, AGENT_RUNTIME_RESOURCE_ROOT: dir }, state })).toBeNull();
+      });
+    });
+
+    it('leaves both names unchanged when overrides are empty', () => {
+      configureExecutableResolutionEnv({ overrides: { agentHomeEnvVar: '', resourceRootEnvVar: '' } }, { state });
+      expect(state.executable.envNames).toEqual({ agentHomeEnvVar: 'AGENT_RUNTIME_HOME', resourceRootEnvVar: 'AGENT_RUNTIME_RESOURCE_ROOT' });
     });
   });
 

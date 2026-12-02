@@ -83,3 +83,10 @@ export * from './opencode-log.js';
 export { opencodeAcpAgentDef } from './defs/opencode-acp/index.js';
 
 export * from './providers/elevenlabs.js';
+
+export * from './mmd-routes.js';
+export * from './mcp.js';
+export * from './model-registry.js';
+export * from './pi-models.js';
+export * from './prompt-augmenter.js';
+export { parsePiModels as parsePiRpcModels } from './pi-models.js';

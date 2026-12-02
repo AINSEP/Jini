@@ -57,7 +57,7 @@ function finishEvent({ outcome, visible, required }: {
 
 /** Emit one ordered text/tool segment with at most one terminal and no whitespace-only success. */
 export function createAgUiTextSegment(
-  required: TextSegmentInput, _optional: Record<string, never> = {},
+  required: TextSegmentInput, { parentRunId }: { parentRunId?: string } = {},
 ): AgUiTextSegment {
   const { threadId, runId, ids, customEventNames, writeEvent, copy } = required;
   const state = createAgUiTranslationState({ ids, customEventNames });
@@ -75,7 +75,7 @@ export function createAgUiTextSegment(
     start(_required, _optional = {}): void {
       if (started || terminal) return;
       started = true;
-      writeEvent({ event: { type: EventType.RUN_STARTED, threadId, runId } }, {});
+      writeEvent({ event: { type: EventType.RUN_STARTED, threadId, runId, ...(parentRunId === undefined ? {} : { parentRunId }) } }, {});
     },
     text({ delta }, _optional = {}): void {
       if (terminal) return;

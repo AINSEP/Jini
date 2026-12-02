@@ -19,3 +19,5 @@ export {
   type PiRpcSession,
   type PiRpcSessionOptions,
 } from './pi-rpc/index.js';
+
+export { parsePiModels } from './pi-rpc/models.js';

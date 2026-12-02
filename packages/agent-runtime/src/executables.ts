@@ -16,7 +16,8 @@ import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js'
  * 2. De-branded: the origin's product-prefixed agent-home / resource-root
  *    env var names and its sandbox-runtime-config integration (an
  *    OD-daemon-level subsystem out of this package's charter) are replaced
- *    by `AGENT_RUNTIME_HOME` /
+ *    by `configureExecutableResolutionEnv()` — an injectable pair of
+ *    env-var names, defaulting to `AGENT_RUNTIME_HOME` /
  *    `AGENT_RUNTIME_RESOURCE_ROOT`, with no sandbox dependency. See
  *    `archived provenance ledger` for the exact original names.
  */
@@ -29,7 +30,7 @@ import { expandHomePath } from './paths.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { ExecutableResolutionHelpers, ResolvedExecutableOptions } from './executable-helpers.js';
 import { packagedAmrExecutable, resolveAmrCompanion } from './defs/amr/executable-resolution.js';
-import { codexAppBundleExecutable } from './defs/codex/executable-resolution.js';
+import { codexAppBundleExecutable, codexBundleCandidates } from './defs/codex/executable-resolution.js';
 
 import { codexBinEnvKey } from './defs/codex/executable.js';
 import { crushBinEnvKey } from './defs/crush/executable.js';
@@ -297,4 +298,31 @@ export function inspectAgentExecutableResolution({ def }: { def: RuntimeAgentDef
     selectedPath:
       configuredOverridePath || builtInPath || pathResolvedPath || appBundlePath,
   };
+}
+
+/**
+ * Override the env var names `resolveDetectionHome` / the packaged-binary
+ * lookup read. The host application (e.g. the OD adapter) calls this once
+ * at startup if it wants its own namespaced env vars instead of the
+ * generic defaults.
+ */
+export function configureExecutableResolutionEnv({ overrides }: { overrides: {
+  agentHomeEnvVar?: string;
+  resourceRootEnvVar?: string;
+} }, { state = defaultRuntimeState }: { state?: AgentRuntimeState } = {}): void {
+  const executableResolutionEnv = state.executable.envNames;
+  if (overrides.agentHomeEnvVar) executableResolutionEnv.agentHomeEnvVar = overrides.agentHomeEnvVar;
+  if (overrides.resourceRootEnvVar) executableResolutionEnv.resourceRootEnvVar = overrides.resourceRootEnvVar;
+}
+
+
+
+export { resolveDetectionHome };
+// The no-override `/Applications` branch cannot be
+// exercised through `resolveAgentExecutable` deterministically (it would
+// depend on the host actually having `/Applications/Codex.app`), so tests
+// assert the built candidate list directly to catch a path typo or
+// ordering regression in the common real-world install case.
+export function codexAppBundleCandidates(_required: Record<string, never> = {}, options: ExecutableResolutionOptions = {}): string[] {
+  return codexBundleCandidates({ options: withDefaults(options), services: EXECUTABLE_HELPERS });
 }

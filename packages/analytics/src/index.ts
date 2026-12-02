@@ -11,3 +11,5 @@ export {
   type AnalyticsForwarderCredential, type AnalyticsForwarderModule, type BoundAnalyticsForwarder,
   type AnalyticsForwardReport, type AnalyticsForwardLimiter,
 } from "./forwarding.js";
+
+export { selectAnalyticsForwarder } from "./forwarding.js";

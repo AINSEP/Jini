@@ -97,3 +97,5 @@ export function createLocalAnalyticsSink(
     all: () => sink.all({}),
   };
 }
+
+export { analyticsPrivacyPolicy };

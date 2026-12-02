@@ -66,3 +66,9 @@ export type { AgentNavigationScreen, AgentEntityTarget, ResolvedPageEntity, Page
 export type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
 export * from './page-publication.js';
 export * from './published-page-input.js';
+
+export { describeFieldRefusal, describeFieldReadRefusal } from './guards.js';
+export { isValidWebMcpToolName, WebMcpConfirmationRequiredError, InvalidWebMcpToolNameError } from './webmcp.js';
+export { toAgUiTool, toAgUiTools, createAgUiToolResult, AG_UI_TOOL_CALL_EVENTS } from './ag-ui.js';
+export { createGenUiEncoder } from './gen-ui/index.js';
+export { defaultAgenticMessages } from './messages.js';

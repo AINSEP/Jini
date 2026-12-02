@@ -53,6 +53,8 @@ export interface IngestContext {
   readonly ip: string;
   /** User-Agent — used for device/browser/os classification, then dropped. */
   readonly userAgent: string;
+  /** Accept-Language — advisory locale hint for hosts opting into collection, then dropped. */
+  readonly acceptLanguage?: string | null;
   /** Request receipt time. */
   readonly receivedAt: ISODateTime;
 }

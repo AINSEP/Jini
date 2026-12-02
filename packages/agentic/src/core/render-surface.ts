@@ -176,3 +176,6 @@ export async function withA2uiExchange<T>(
     exchange.close({});
   }
 }
+
+export { renderA2uiSurface } from './render-one-shot.js';
+export type { RenderA2uiSurfaceOutcome } from './render-one-shot.js';

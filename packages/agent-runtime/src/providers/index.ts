@@ -24,7 +24,7 @@ export * from './aihubmix.js';
 export * from './connection-guard.js';
 export * from './model-catalog.js';
 export * from './connection-test.js';
-export { parseSseJsonRecord } from './sse-decode.js';
+export * from './sse-decode.js';
 export * from './anthropic-messages.js';
 export { type OpenAiFunctionToolDef, type OpenAiToolCallParam, type OpenAiTextPart, type OpenAiImageUrlPart, type OpenAiContentPart, type OpenAiMessageParam, type OpenAiToolCall, type OpenAiToolResult, type OpenAiToolExecutor, type OpenAiTurnEndReason, type OpenAiTurnEvent, type OpenAiTurnOptions, type OpenAiTurnResult, type PendingToolCall, type OpenAiCompatibleRequestOutcome, type OpenAiCompatibleRequestInit, type OpenAiStreamState, type StrictToolRetryState } from './openai-chat-types.js';
 export { DEFAULT_OPENAI_MAX_TOKENS, openAiRequestUrl, openAiHeaders, openAiRequestBody, createStrictToolRetry, refreshOpenAiTools, runOpenAiToolTurn } from './openai-chat.js';
@@ -42,3 +42,7 @@ export * from './oauth-credentials.js';
 export * from './tool-turn.js';
 
 export * from './elevenlabs.js';
+
+export { extractProviderErrorDetail as extractOpenAiErrorDetail } from './response-text.js';
+export { openAiLoopExitReason } from './openai-chat.js';
+export { parseOpenAiSseData, handleOpenAiTextContentDelta } from './openai-chat-stream.js';

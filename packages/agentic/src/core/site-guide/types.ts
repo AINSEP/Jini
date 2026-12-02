@@ -19,7 +19,7 @@ export interface SiteGuidePorts {
   readonly facts: SiteFactsPort;
   readonly authorize: (input: { readonly caller: GuideCaller; readonly permission: string }, options?: Record<string, never>) => Promise<boolean>;
   readonly loadContributions?: (input: { readonly caller: GuideCaller }, options?: Record<string, never>) => Promise<GuideContributionResult>;
-  readonly builtInTopics: readonly GuideTopic[];
+  readonly builtInTopics?: readonly GuideTopic[];
 }
 export interface GuideTopicView {
   readonly id: string;

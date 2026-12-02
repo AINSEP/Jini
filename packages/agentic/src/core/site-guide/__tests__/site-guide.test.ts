@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSiteGuide, SiteGuideInputError } from '../site-guide.js';
-import type { GuideTopic } from '@jini-ai/core/contracts/site/agentic-core';
-import type { GuideContributionResult, SiteGuidePorts } from '../types.js';
+import type { GuideContributionResult, GuideTopic, SiteGuidePorts } from '../types.js';
 
 const caller = { principalId: 'editor' };
 const form: GuideTopic = {
@@ -22,8 +21,8 @@ function fixture(options: { grants?: string[]; contributions?: GuideContribution
 }
 
 describe('site guide read-only contract', () => {
-  it('works without plugins and defers live facts until explain', async () => {
-    const guide = createSiteGuide({ builtInTopics: [{ id: 'site', title: 'How this site works', summary: 'Learn the available building blocks before planning or building.', explanation: 'Host introduction.', permissions: [], pointers: [], workflows: [] }], authorize: async () => false, facts: { read: async () => ({ site: { status: 'ok', data: { enabled: false } } }) } });
+  it('works without a plugin or host cards and defers live facts until explain', async () => {
+    const guide = createSiteGuide({ authorize: async () => false, facts: { read: async () => ({ site: { status: 'ok', data: { enabled: false } } }) } });
     expect(await guide.run({ caller, operation: 'overview' })).toEqual({
       operation: 'overview', topics: [{ id: 'site', title: 'How this site works', summary: 'Learn the available building blocks before planning or building.', source: 'core' }],
       facts: {}, enrichment: 'ok',
