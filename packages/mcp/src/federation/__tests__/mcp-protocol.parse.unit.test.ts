@@ -3,15 +3,15 @@ import { describe, expect, it } from "vitest";
 import { parseCallToolResult, parseInitializeResult, parseToolsListPage } from "../mcp-protocol.js";
 
 describe("parseInitializeResult", () => {
-  it("reads the protocol version when it is well-typed", () => {
+  it("reads the protocol version and server identity when they are well-typed", () => {
     expect(parseInitializeResult({ result: { protocolVersion: "2025-06-18", serverInfo: { name: "files", version: "1.2.0" } } }))
-      .toEqual({ protocolVersion: "2025-06-18" });
+      .toEqual({ protocolVersion: "2025-06-18", info: { name: "files", version: "1.2.0" } });
   });
 
   it("defaults every field it cannot trust instead of carrying a wrong type through", () => {
     expect(parseInitializeResult({ result: { protocolVersion: 20250618, serverInfo: { name: 7, version: null } } }))
-      .toEqual({ protocolVersion: "" });
-    expect(parseInitializeResult({ result: "not an object" })).toEqual({ protocolVersion: "" });
+      .toEqual({ protocolVersion: "", info: { name: undefined, version: undefined } });
+    expect(parseInitializeResult({ result: "not an object" })).toEqual({ protocolVersion: "", info: { name: undefined, version: undefined } });
   });
 });
 

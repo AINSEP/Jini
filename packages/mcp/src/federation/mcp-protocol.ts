@@ -64,9 +64,12 @@ export class McpProtocolError extends Error {
  */
 export class McpAuthFailedError extends McpProtocolError {}
 
-/** The negotiated HTTP protocol version, used for subsequent request headers. */
+/** The server's half of a completed handshake: the negotiated version (used for HTTP request
+ *  headers) and its self-reported identity. Untrusted, like everything else it sends — recorded
+ *  for diagnostics and audit, never acted on. */
 export interface McpServerIdentity {
   readonly protocolVersion: string;
+  readonly info: { name?: string | undefined; version?: string | undefined };
 }
 
 export function asRecord({ value }: { value: unknown }): Record<string, unknown> | null {
@@ -81,11 +84,16 @@ export function buildInitializeParams({ clientInfo }: { clientInfo: McpClientInf
   return { protocolVersion: CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo };
 }
 
-/** Narrows an `initialize` result into the negotiated protocol version. */
+/** Narrows an `initialize` result into the server's self-reported identity. */
 export function parseInitializeResult({ result }: { result: unknown }): McpServerIdentity {
   const record = asRecord({ value: result });
+  const info = asRecord({ value: record?.serverInfo });
   return {
     protocolVersion: typeof record?.protocolVersion === "string" ? record.protocolVersion : "",
+    info: {
+      name: typeof info?.name === "string" ? info.name : undefined,
+      version: typeof info?.version === "string" ? info.version : undefined,
+    },
   };
 }
 

@@ -140,7 +140,7 @@ export async function createSqliteMediaTaskStore(
   initializeMediaTaskSchema(db);
   const statements = prepareMediaTaskStatements(db);
   const writeRow = createMediaTaskRowWriter(statements);
-  const transactions = createMediaTaskWriteTransactions(db, statements, writeRow);
+  const transactions = createMediaTaskWriteTransactions({ db, statements, writeRow });
   const reconcileTxn = createMediaTaskReconcileTransaction({ db, statements, writeRow });
   return createMediaTaskMethods({ db, statements, transactions: { ...transactions, reconcileTxn } });
 }
