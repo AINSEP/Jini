@@ -37,6 +37,9 @@ The host still owns deadlines, result size limits, credential custody and tool a
 Call `definePluginServiceContribution` with `kind` (`channel`, `feed-parser`, or
 `offline-schema-upgrade`), host scope, descriptor filename, parser and adapter validator.
 Descriptors use the existing `{ id, module, label? }` provider contribution shape.
+Service IDs may contain hyphens. When contributing directly to a core provider registry,
+choose IDs in that registry's stricter `[a-z][a-z0-9_]{0,63}` grammar; loading a service
+does not change registry admission rules.
 Modules default-export a synchronous `{ create({ scope }) }` factory. The factory returns
 an adapter implementing the host's contract; the injected validator checks that adapter.
 Factories receive only captured host scope. Bind additional host capabilities in the

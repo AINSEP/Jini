@@ -435,6 +435,10 @@ Reference host: **Tovu**,
 `apps/website/src/server/runtime/composition/modules/assistant-ag-ui.ts`. Its composition shows
 where HTTP, identity, daemon acceptance and response lifetime belong; those remain outside Jini.
 
+The process-local admission guard in `src/server/turn-dedupe.ts` was extracted from
+Tovu's `visitor-turn-dedupe.ts`. Consumer provenance lives here so the reusable source
+remains neutral; hosts still own validation and scope policy.
+
 For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explicitly selects the
 **deprecated** legacy daemon stream. It remains available so hosts can migrate stream endpoints.
 `getAgUiEnabled: () => false` also preserves the old host switch during that window; the explicit

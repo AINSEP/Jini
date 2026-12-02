@@ -64,5 +64,6 @@ export function evaluateNumericFormula({ expression, inputs }: {
 /** Namespaced extension to the basic catalog; runs only in the local renderer. */
 export const numericFormulaFunction: FunctionSpec = {
   returnType: 'number', callableFrom: 'rendererOnly',
+  missingBindings: 'null',
   impl: ({ expression, ...inputs }) => evaluateNumericFormula({ expression, inputs }),
 };

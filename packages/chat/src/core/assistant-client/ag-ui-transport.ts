@@ -145,7 +145,10 @@ interface DurableTurn {
  * forwarded to both `collected` (the final transcript `onDone` receives) and `handlers.onEvent`
  * (live rendering).
  */
-function handleAgUiEvent({ event, ctx, onLiveEvent }: { event: AgUiEvent; ctx: AgUiEventContext; onLiveEvent?: AgUiClientPorts["onLiveEvent"] }, _optional: Record<string, never> = {}): void {
+function handleAgUiEvent({ event, ctx, onLiveEvent, omitInitialTextBoundary }: {
+  event: AgUiEvent; ctx: AgUiEventContext; onLiveEvent?: AgUiClientPorts["onLiveEvent"];
+  omitInitialTextBoundary?: boolean;
+}, _optional: Record<string, never> = {}): void {
   if (event.type === EventType.RUN_ERROR) {
     if (event.code === "abort") {
       ctx.finish();
@@ -162,6 +165,10 @@ function handleAgUiEvent({ event, ctx, onLiveEvent }: { event: AgUiEvent; ctx: A
   }
   if (onLiveEvent?.({ event })) return;
   for (const translated of translateAgUiEventToAgentEvent({ event, state: ctx.state }, {})) {
+    // Fetch runs already open a fresh reply. Only later text messages need a separator;
+    // custom SDK clients retain their original complete wire projection.
+    if (omitInitialTextBoundary && ctx.collected.length === 0
+      && translated.kind === 'status' && translated.code === 'step_start') continue;
     ctx.collected.push(translated);
     ctx.handlers.onEvent(translated);
   }
@@ -376,7 +383,8 @@ function receiveFrame(
     if (waitsForLaunchedRunStart({ turn, frame, runAgentInput })) return;
     noteStart(turn.runId);
   }
-  handleAgUiEvent({ event: frame, onLiveEvent: ports.onLiveEvent, ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
+  handleAgUiEvent({ event: frame, onLiveEvent: ports.onLiveEvent, omitInitialTextBoundary: ports.createAgent === undefined,
+    ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
 }
 
 function runStreamError({ error }: { error: unknown }, _optional: Record<string, never> = {}): Error {

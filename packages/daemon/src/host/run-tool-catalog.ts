@@ -11,7 +11,14 @@ export type RunToolCatalogFor<Scope> = (
 function descriptorEntry(
   { tool, original }: { tool: ToolDescriptor; original: ToolCatalogEntry | null }, _optional: Pad = {},
 ): ToolCatalogEntry {
-  return Object.freeze({ ...original, ...tool, description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run' });
+  // Keep an existing adapter's public entry shape. Descriptor defaults (e.g. readOnly) are
+  // execution policy, not new response fields. Schema and host-reviewed metadata stay pinned.
+  const { metadata: _adapterMetadata, ...entry } = original ?? tool;
+  return Object.freeze({ ...entry, id: tool.id,
+    description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run',
+    ...(tool.inputSchema === undefined ? {} : { inputSchema: tool.inputSchema }),
+    ...(tool.metadata === undefined ? {} : { metadata: tool.metadata }),
+  });
 }
 
 /** Only captured host metadata survives a ranked adapter's result. */

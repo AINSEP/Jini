@@ -476,7 +476,10 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   useEffect(() => { options.onReadinessChange?.(readiness); }, [readiness, options.onReadinessChange]);
   const conversation = useConversationHook(definedProps({ source: {
     transport: options.transport, report: options.report,
-    resolveRetryContext: options.resolveRetryContext, turnReady: readiness.status === 'ready',
+    resolveRetryContext: options.resolveRetryContext,
+    // Legacy transport-only hosts have no picker inventory. Pane sends still use sendBlocker;
+    // direct conversation sends retain the transport's runtime-default behavior.
+    turnReady: options.agents.length === 0 || readiness.status === 'ready',
     redactUserText: options.redactUserText,
     onSecretRedacted: guard.notifyRedaction,
     initialMessages: options.initialMessages,

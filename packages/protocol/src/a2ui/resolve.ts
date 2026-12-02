@@ -137,10 +137,14 @@ function lookUpCallableImpl(call: FunctionCall, ctx: ResolveContext): ResolveFai
 }
 
 /** Resolves every arg value in key order, stopping at the first failure. */
-function resolveArgs(args: FunctionCall['args'], ctx: ResolveContext): ResolveFailure | { readonly ok: true; readonly value: Record<string, unknown> } {
+function resolveArgs(args: FunctionCall['args'], ctx: ResolveContext, missingBindings?: FunctionSpec['missingBindings']): ResolveFailure | { readonly ok: true; readonly value: Record<string, unknown> } {
   const resolvedArgs: Record<string, unknown> = {};
   for (const [key, argValue] of Object.entries(args ?? {})) {
     const argResult = resolveArgValue(argValue, ctx);
+    if (!argResult.ok && argResult.reason === 'PATH_NOT_FOUND' && missingBindings === 'null') {
+      resolvedArgs[key] = null;
+      continue;
+    }
     if (!argResult.ok) return argResult;
     resolvedArgs[key] = argResult.value;
   }
@@ -152,7 +156,7 @@ function resolveFunctionCall(call: FunctionCall, ctx: ResolveContext): ResolveRe
 
   const lookup = lookUpCallableImpl(call, ctx);
   if (!lookup.ok) return lookup;
-  const argsResult = resolveArgs(call.args, ctx);
+  const argsResult = resolveArgs(call.args, ctx, ctx.catalog.functions.get(call.call)?.missingBindings);
   if (!argsResult.ok) return argsResult;
   // `impl` is host-supplied code handed agent-supplied arguments, and this module validates
   // neither against the other (the catalog's per-function arg schemas are not implemented — see

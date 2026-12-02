@@ -129,6 +129,7 @@ export const MessageList = memo(function MessageList({
       {renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps })}
       {(pendingPrompts ?? (pendingPrompt ? [pendingPrompt] : [])).map((prompt, index) => (
         <QueuedUserMessage key={prompt.id ?? index} prompt={prompt} renderAttachment={rowProps.renderAttachment}
+          legacyStatus={pendingPrompts === undefined}
           useTHook={useTHook} useAttachmentGalleryHook={useAttachmentGalleryHook} />
       ))}
       {awayFromLatest ? <JumpArrow direction="down" onJump={jumpToLatest} />

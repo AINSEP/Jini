@@ -175,7 +175,9 @@ function makeHandlers({ session, generation }: { session: RunStreamSession; gene
     onDone: finalEvents => {
       if (isStale()) return;
       outcome.terminal = true;
-      releaseTerminalRun({ refs });
+      // Delivery completion is not the canonical terminal receipt. An already pending Stop
+      // must still settle before a queued send can take ownership of the next run.
+      refs.awaitCancellation = null;
       setState(previous => ({ ...previous, status: previous.status === 'error' || previous.status === 'canceled' ? previous.status : 'done', events: mergeRunEvents({ saved: previous.events, incoming: finalEvents }, {}) }));
     },
   };

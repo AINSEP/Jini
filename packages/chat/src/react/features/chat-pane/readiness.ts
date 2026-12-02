@@ -1,5 +1,4 @@
-import { modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
-import { isConcretePickerModel, pickerModelOptions } from './model-options.js';
+import { isConcretePickerModel, modelReasoningOptions, pickerModelOptions } from './model-options.js';
 import type { ChatPaneAgent, ChatPaneAgentSelection } from './types.js';
 
 export type ChatPaneReadinessReason = 'no-agent-selected' | 'agent-unavailable'
