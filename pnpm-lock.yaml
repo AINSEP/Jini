@@ -556,6 +556,9 @@ importers:
 
   packages/chat:
     dependencies:
+      '@ag-ui/core':
+        specifier: 1.0.4
+        version: 1.0.4(zod@4.6.7)
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
@@ -575,9 +578,6 @@ importers:
         specifier: ^4.6.6
         version: 4.6.7
     devDependencies:
-      '@ag-ui/core':
-        specifier: 1.0.4
-        version: 1.0.4(zod@4.6.7)
       '@electric-sql/pglite':
         specifier: 0.5.8
         version: 0.5.8
