@@ -86,6 +86,18 @@ describe('handleResourceRead', () => {
     expect(result).toEqual({ contents: [{ uri: 'jini://a', text: '{}', mimeType: 'application/json' }] });
   });
 
+  it('lets a per-read mimeType override the resource def\'s own default', async () => {
+    const resources = buildResourceIndex({ resources: [
+      makeResource({
+        uri: 'jini://a',
+        mimeType: 'application/json',
+        read: () => ({ text: 'plain', mimeType: 'text/plain' }),
+      }),
+    ] });
+    const result = await handleResourceRead({ uri: 'jini://a', resources, ctx });
+    expect(result).toEqual({ contents: [{ uri: 'jini://a', text: 'plain', mimeType: 'text/plain' }] });
+  });
+
   it('passes the context through to read', async () => {
     let seenCtx: unknown;
     const resources = buildResourceIndex({ resources: [

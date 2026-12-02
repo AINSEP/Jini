@@ -4,11 +4,17 @@ const hoisted = vi.hoisted(() => ({ getDaemonJson: vi.fn() }));
 const { getDaemonJson } = hoisted;
 vi.mock('../../daemon-client.js', () => hoisted);
 
-import { activeContextResource } from '../active-resource.js';
+import { activeContextResource, KERNEL_RESOURCES } from '../active-resource.js';
 import { buildResourceIndex, handleResourceRead } from '../../resource-protocol.js';
 import type { McpToolContext } from '../../tool-protocol.js';
 
 const ctx: McpToolContext = { baseUrl: 'http://d.example', fetchImpl: fetch };
+
+describe('KERNEL_RESOURCES', () => {
+  it('exports exactly the active-context resource', () => {
+    expect(KERNEL_RESOURCES).toEqual([activeContextResource]);
+  });
+});
 
 describe('activeContextResource', () => {
   it('declares a jini:// uri and a JSON mimeType', () => {

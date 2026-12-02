@@ -4,7 +4,8 @@ import { expect, test } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { beginAuthorizationCode, completeAuthorizationCode, beginDeviceAuthorization, pollDeviceAuthorizationOnce, refreshAccessToken, createOAuthUrlGuard, createOAuthProviderRegistry, registerOAuthClientDynamically, discoverAuthorizationServer, fetchAuthorizationServerMetadata, } from '../src/index.js';
 import { createPendingAuthorizationStore } from '../src/pending-authorizations.js';
-import { createMemoryTokenStore } from './fixtures/token-store.js';
+import { createMemoryTokenStore, createMemoryClientRegistrationCache } from '../src/testing/index.js';
+import { createOAuthClientRegistrar } from '../src/registration-cache.js';
 import { createFetchDouble, createTestClock, TEST_CLIENT, TEST_PROVIDER } from './helpers.js';
 const options = {
     clientDisplayName: 'Example Client',
@@ -187,6 +188,51 @@ test('malformed resource indicators keep their typed input error on device and r
         resource: '/relative'
     })).rejects.toMatchObject({ code: 'OAUTH_INVALID_REQUEST' });
     expect(http.requests).toHaveLength(0);
+});
+test('a registrar reuses its injected cache, coalesces concurrent calls and separates redirect identities', async () => {
+    const cache = createMemoryClientRegistrationCache({});
+    const http = createFetchDouble([{ status: 201, json: { client_id: 'registered' } }]);
+    const deps = { cache, clock: createTestClock(), guard, fetchFn: http.fetchFn, options };
+    const registrar = createOAuthClientRegistrar(deps);
+    const input = { issuer: 'https://auth.example.com', registrationEndpoint: 'https://auth.example.com/register', scopes: ['read'] };
+    const [a, b] = await Promise.all([registrar.getOrRegister(input), registrar.getOrRegister(input)]);
+    expect(a.clientId).toBe('registered');
+    expect(b).toEqual(a);
+    const freshInstance = createOAuthClientRegistrar(deps);
+    expect(await freshInstance.getOrRegister(input)).toEqual(a);
+    expect(http.requests).toHaveLength(1);
+    await createOAuthClientRegistrar({ ...deps, options: { ...options, redirectUris: ['https://app.example.com/other'] } }).getOrRegister(input);
+    expect(http.requests).toHaveLength(2);
+});
+test('failed registration is never cached and an expired secret is registered again', async () => {
+    const clock = createTestClock('2026-08-25T12:00:00.000Z');
+    const http = createFetchDouble([
+        { status: 400, json: { error: 'invalid_client_metadata' } },
+        { status: 201, json: { client_id: 'first', client_secret: 'secret', client_secret_expires_at: clock.nowMs() / 1000 + 1 } },
+        { status: 201, json: { client_id: 'second' } },
+    ]);
+    const registrar = createOAuthClientRegistrar({ cache: createMemoryClientRegistrationCache({}), clock, guard, fetchFn: http.fetchFn, options });
+    const input = { issuer: 'https://auth.example.com', registrationEndpoint: 'https://auth.example.com/register', scopes: [] };
+    await expect(registrar.getOrRegister(input)).rejects.toMatchObject({ code: 'OAUTH_PROVIDER_REJECTED' });
+    expect((await registrar.getOrRegister(input)).clientId).toBe('first');
+    clock.advance(1000);
+    expect((await registrar.getOrRegister(input)).clientId).toBe('second');
+    expect(http.requests).toHaveLength(3);
+});
+test('the app can invalidate a refused cached client without changing other registration identities', async () => {
+    const http = createFetchDouble([{ status: 201, json: { client_id: 'initial' } }, { status: 201, json: { client_id: 'other-scope' } }, { status: 201, json: { client_id: 'replacement' } }]);
+    const registrar = createOAuthClientRegistrar({
+        cache: createMemoryClientRegistrationCache({}), clock: createTestClock(), guard, fetchFn: http.fetchFn, options,
+    });
+    const input = { issuer: 'https://auth.example.com', registrationEndpoint: 'https://auth.example.com/register', scopes: [] };
+    const other = { ...input, scopes: ['other'] };
+    expect((await registrar.getOrRegister(input)).clientId).toBe('initial');
+    expect((await registrar.getOrRegister(input)).clientId).toBe('initial');
+    expect((await registrar.getOrRegister(other)).clientId).toBe('other-scope');
+    await registrar.invalidate(input);
+    expect((await registrar.getOrRegister(input)).clientId).toBe('replacement');
+    expect((await registrar.getOrRegister(other)).clientId).toBe('other-scope');
+    expect(http.requests).toHaveLength(3);
 });
 test('the memory token store owns snapshots and compare-and-set leases per key', async () => {
     const store = createMemoryTokenStore({});

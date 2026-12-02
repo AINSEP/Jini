@@ -28,6 +28,9 @@
    "SandboxEnvConfig": "interface:1b6114fb67",
    "SandboxRuntimeConfig": "interface:f87d0cfb59",
    "SandboxRuntimeRoots": "interface:ec89ea395a",
+   "SigV4Credentials": "interface:951ac1d865",
+   "SignSigV4Input": "interface:11bab35255",
+   "SignSigV4Result": "interface:0aa0d21120",
    "SpawnProcessRequest": "type:b605501d11",
    "StampedProcessMatchCriteria": "type:a722538029",
    "SystemProxyCommandRunner": "type:bc4bca27fb",
@@ -37,6 +40,7 @@
    "atomicCopyFile": "function:42f5c26dd4",
    "createCommandInvocation": "function:9b016d8d79",
    "createDeadlineSignal": "function:2cd572f392",
+   "createPackageManagerInvocation": "function:d003f8ef99",
    "createProcessStampArgs": "function:3a3d1c1a64",
    "createTerminalService": "function:dc42b02aff",
    "createValidatingLookup": "function:910a0f0f3f",
@@ -83,6 +87,7 @@
    "sandboxImportAllowedRoots": "function:8a4c846bae",
    "sandboxImportedProjectRootUnavailableReason": "function:ef171c5ec0",
    "secrets": "namespace:da39a3ee5e",
+   "signSigV4": "function:dd449be188",
    "smtp": "namespace:da39a3ee5e",
    "spawnBackgroundProcess": "function:d7f8c00a98",
    "spawnHelperCandidatePaths": "function:f578d48a42",
@@ -91,11 +96,7 @@
    "terminalSessionState": "function:857e17ecd8",
    "waitForHttpOk": "function:6a35e503cb",
    "waitForProcessExit": "function:2fc69c98e9",
-   "wellKnownUserToolchainBins": "function:3fcfc86ff3",
-   "signSigV4": "function:dd449be188",
-   "SigV4Credentials": "interface:951ac1d865",
-   "SignSigV4Input": "interface:11bab35255",
-   "SignSigV4Result": "interface:0aa0d21120"
+   "wellKnownUserToolchainBins": "function:3fcfc86ff3"
   }
  },
  "./child-environment": {
@@ -110,7 +111,8 @@
  "./command": {
   "types": "./dist/command.d.ts",
   "symbols": {
-   "createCommandInvocation": "function:9b016d8d79"
+   "createCommandInvocation": "function:9b016d8d79",
+   "createPackageManagerInvocation": "function:d003f8ef99"
   }
  },
  "./fetch-with-timeout": {

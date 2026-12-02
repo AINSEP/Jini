@@ -65,3 +65,6 @@ export type {
   NoteDraft,
 } from './extract-facts.js';
 export { DEFAULT_MAX_FACTS, DEFAULT_SYSTEM_PROMPT, extractFacts, factToNoteDraft } from './extract-facts.js';
+
+export { hasInvalidSubdirLength, isReservedRelativeSegment, containsPathSeparatorOrNul, isMultiSegmentOrAbsoluteWin32Path } from './note-subdir.js';
+export { isValidUpsertInput, resolveUpsertEntryId, buildUpsertChangeEvent } from './note-upsert.js';

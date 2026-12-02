@@ -66,3 +66,5 @@ export type { AgentNavigationScreen, AgentEntityTarget, ResolvedPageEntity, Page
 export type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
 export * from './page-publication.js';
 export * from './published-page-input.js';
+
+export { isValidWebMcpToolName } from './webmcp.js';

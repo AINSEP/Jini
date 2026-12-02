@@ -1,8 +1,8 @@
 # MCP API
 
 Public callable boundaries take a required object and an optional settings object. Native
-SDK, fetch, stream, and process signatures remain inside adapters. Retired exports and their restore paths are recorded in
-[w2-125](../../development/cut-log/w2-125.md).
+SDK, fetch, stream, and process signatures remain inside adapters. Restoration decisions and retained
+type-only cuts are recorded in [w2-125](../../development/cut-log/w2-125.md).
 Effectful lifecycle operations receive an empty required object. Native SDK callbacks and
 zero-argument getters retain their ABI.
 
@@ -39,8 +39,9 @@ createExecuteDelegatedToolTool({ runId }, { generateToolUseId, delegatedToolTime
 ```
 
 `requireString({ value, name })` returns the validated string. `isAgentSlug(args)` narrows
-`args.value`. Root exports include server-required-arguments,
-delegated-tool-required-arguments, owned-install file ports, and idle-timer port types.
+`args.value`. The root exposes JSON install/apply/remove/verification, idle-exit and text-reference
+helpers, run tools, resource definitions, catalog arrays, and delegated-tool factories. Hosts can
+infer argument contracts from these functions; unused root type-only aliases remain retired.
 
 ```ts
 const ask = createAskChoiceTool({

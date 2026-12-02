@@ -14,7 +14,10 @@ import type { FederatedMcpConnectionConfig, McpLaunchSpec } from "./ports.js";
  * REQUIRES it. Nothing in `mcp-federation/` should be readable as "host app's assistant needs Supabase".
  *
  * What stays here is the scaffolding a SECOND preset would otherwise have to duplicate: the
- * resolved-connection shape and the shared timeout/size ceilings.
+ * resolved-connection shape, the shared timeout/size ceilings, and the three env-parsing helpers
+ * (enabled-flag, comma list, positive int). Their semantics are the load-bearing part — see each
+ * one's own comment — and having exactly one implementation of them is what makes two presets behave
+ * the same way about the same kind of setting.
  *
  * Architectural role:
  * Configuration resolution. Pure apart from reading an injected env bag. No I/O.
@@ -50,3 +53,30 @@ export const FEDERATED_CONNECTION_DEFAULTS = {
   maxResultBytes: 64 * 1024,
   maxTools: 32,
 } as const;
+
+/** `1`/`true`/`yes`/`on`, case-insensitive. Anything else — including unset — is off, because the
+ * default for connecting an assistant to a third party must be "no". */
+export function isFederationEnabled({ value }: { value: string | undefined }): boolean {
+  if (typeof value !== "string") return false;
+  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
+}
+
+/** `undefined` (use the preset's default) is distinguished from `""` (an operator explicitly
+ * allowing nothing), so setting the variable empty is a working way to disable every tool without
+ * unsetting the connection. */
+export function parseAllowedToolNames({ value }: { value: string | undefined }): string[] | null {
+  if (typeof value !== "string") return null;
+  return value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+/** Malformed and non-positive values fall back rather than throw: a mistyped timeout should not be
+ * the difference between having federation and not, whereas a mistyped credential or project scope
+ * (which a preset validates itself) should be. */
+export function positiveIntOrDefault({ value, fallback }: { value: string | undefined; fallback: number }): number {
+  if (typeof value !== "string") return fallback;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}

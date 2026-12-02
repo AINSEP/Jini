@@ -9,7 +9,7 @@ import { RUN_TOOLS } from './tools/run-tools.js';
 import { describeToolTool, TOOL_CATALOG_TOOLS } from './tools/tool-catalog-tools.js';
 import { COMPONENT_CATALOG_TOOLS } from './tools/component-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from './tools/delegated-tool.js';
-import { activeContextResource } from './resources/active-resource.js';
+import { KERNEL_RESOURCES } from './resources/active-resource.js';
 import { createSiteGuideResource } from './resources/site-guide-resource.js';
 
 const SERVER_NAME = 'jini-mcp';
@@ -61,6 +61,9 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
   let resolved: Promise<string> | undefined;
   // Startup discovery and subsequent execution must use the same resolved daemon.
   const resolveBaseUrl = () => resolved ??= Promise.resolve().then(input.resolveBaseUrl);
+  // Drops `undefined` values so an absent dependency leaves no key at all — required under
+  // `exactOptionalPropertyTypes`, and it keeps built option objects byte-identical to the
+  // pre-injection shape when nothing is overridden.
   const delegatedGatewayOptions = withoutUndefined({ source: { generateToolUseId: options.generateToolUseId,
     delegatedToolTimeoutMs: options.delegatedToolTimeoutMs, delegatedResultMarkers: options.delegatedResultMarkers } });
   const messageRelay = relayForRun({ runId, nonce: options.messageRelayNonce });
@@ -68,7 +71,7 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
     tools: [...buildTools({ runId, delegatedGatewayOptions }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
   // Absent credential => no authHeaders, preserving unauthenticated loopback hosts.
   const serverOptions: McpToolServerOptions = {
-    resources: [activeContextResource, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
+    resources: [...KERNEL_RESOURCES, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
     ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
       fetchImpl: options.fetchImpl, diagnosticToolIds: options.diagnosticToolIds } }),
