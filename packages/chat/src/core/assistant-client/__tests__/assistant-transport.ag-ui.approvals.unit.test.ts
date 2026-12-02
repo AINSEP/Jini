@@ -274,6 +274,27 @@ it("one answer wins across double click and Stop", async () => {
   expect(handlers.onError).not.toHaveBeenCalled();
 });
 
+it("the cancel signal aborts an approval resume waiting for its first frame and finishes without a missing-reply error", async () => {
+  const { client, handlers, observers, input, aborts, inputs } = composed();
+  const cancel = new AbortController();
+  const started = client.startAgUiRun({ input: { ...input, cancelSignal: cancel.signal }, handlers });
+  observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-1" });
+  observers[0]!.next(wireInterrupt("ag-1"));
+  await expect(started).resolves.toEqual({ runId: "ag-1" });
+  const answer = client.approvals.answer({ exchangeId: "exchange", allow: true });
+  expect(inputs[1]).toEqual({ threadId: "thread", runId: "ag-2", parentRunId: "ag-1", state: null,
+    messages: [], context: [], tools: [], forwardedProps: {}, resume: [{ interruptId: "pause", status: "resolved", payload: "allow" }] });
+  cancel.abort();
+  expect(aborts[0]).not.toHaveBeenCalled();
+  expect(aborts[1]).toHaveBeenCalledExactlyOnceWith();
+  expect(client.approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
+  observers[1]!.error(new DOMException("Request aborted", "AbortError"));
+  expect(await answer).toBe(false);
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
+  expect(handlers.onError).not.toHaveBeenCalled();
+  expect(handlers.onEvent).not.toHaveBeenCalled();
+});
+
 it("failed or superseded turns cannot retain an answer right", async () => {
   const { client, handlers, observers, input } = composed();
   const first = client.startAgUiRun({ input, handlers });
