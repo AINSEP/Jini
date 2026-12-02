@@ -169,4 +169,3 @@ test("a policy refusal raised by the reader passes through unchanged", async () 
   const refusing: PluginArchiveReaderPort = { async *entries() { throw new PluginInstallError("READER_CODE", "reader said no"); } };
   await assert.rejects(readPluginArchive({ archive: EMPTY, reader: refusing }), { code: "READER_CODE", message: "reader said no" });
 });
-
