@@ -46,4 +46,14 @@ export async function withinRateLimit({ deps }: { deps: {
   retryAfter: (value: string) => void;
   json: (body: unknown, status: number) => void;
   message: string;
+} }, _optional = {}): Promise<boolean> {
+  const result = await deps.check();
+  if (result.allowed) return true;
+  deps.retryAfter(String(result.retryAfterSeconds));
+  deps.json({
+    error: deps.message,
+    code: "RATE_LIMIT_EXCEEDED",
+    details: { retryAfterSeconds: result.retryAfterSeconds },
+  }, 429);
+  return false;
 }
