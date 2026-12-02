@@ -8,6 +8,14 @@ const runner = vi.hoisted(() => ({ run: vi.fn(async (_args: ExportSiteArgs, _opt
 })) }));
 vi.mock("../../entry.js", () => ({ exportSite: runner.run }));
 
+// The runner contract accepts an array or a deferred function since restore job-17; the site
+// exporter must pass the deferred form (declarations are read after the app opens), so these
+// tests fail loudly on the array form instead of silently accepting it.
+async function deferredAssetUrls(args: ExportSiteArgs): Promise<readonly string[]> {
+  if (typeof args.assetUrls !== "function") throw new Error("Expected the site exporter to pass asset URLs as a deferred function.");
+  return args.assetUrls();
+}
+
 test("only the active theme's single-slash root-relative scripts are selected", () => {
   const themes = [{ manifest: { id: "active", scripts: [
     { src: "/theme-assets/active.js" }, { src: "//external.example/script.js" },
@@ -113,7 +121,7 @@ test.each([false, true])("clean=%s and missing consent assets preserve the expli
   await exportHostSite({ routeDeps: withoutConsent, outputDir: "/unused-export", clean });
   const [args, options] = runner.run.mock.calls.at(-1)!;
   expect(options).toEqual({ clean });
-  expect(await args.assetUrls!()).toEqual(["/theme-assets/active.js"]);
+  expect(await deferredAssetUrls(args)).toEqual(["/theme-assets/active.js"]);
 });
 
 test("a consent provider without an exportAssets hook still exports the declared theme assets", async () => {
@@ -121,7 +129,7 @@ test("a consent provider without an exportAssets hook still exports the declared
   const { exportAssets: _assets, ...cookieConsent } = routeDeps.cookieConsent!;
   await exportHostSite({ routeDeps: { ...routeDeps, cookieConsent }, outputDir: "/unused-export" });
   const [args] = runner.run.mock.calls.at(-1)!;
-  expect(await args.assetUrls!()).toEqual(["/theme-assets/active.js"]);
+  expect(await deferredAssetUrls(args)).toEqual(["/theme-assets/active.js"]);
 });
 
 test("404 policy accepts only 4xx statuses and describes rejected probes and thrown values exactly", async () => {

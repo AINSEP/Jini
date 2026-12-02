@@ -274,7 +274,7 @@ test.each([undefined, '{}', '{"name":"host"}'])('missing peers remain errors wit
   });
   assert.deepEqual(result, { checked: 1, optIns: [], problems: ['main.js:1 -> optional-peer: peer not installed'] });
   assert.deepEqual(requests, [{ fromFile: file, specifier: 'optional-peer', kind: 'import' }]);
-  assert.deepEqual(fs.calls.filter(call => call.op === 'read').map(call => call.path),
+  assert.deepEqual(fs.calls.flatMap(call => call.op === 'read' ? [call.path] : []),
     manifest === undefined ? [file] : [file, '/stage/package.json']);
 });
 

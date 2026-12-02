@@ -24,7 +24,7 @@ function cardFixture({ target = credentialTarget("host", "vendor"), values = { t
   let cardOptions: Parameters<SurfaceCardsPort["defineSecretCardTool"]>[1];
   const defineSecretCardTool: SurfaceCardsPort["defineSecretCardTool"] = (spec, options) => {
     cardOptions = options;
-    return { toolId: spec.toolId, handler: () => async ctx => {
+    return { toolId: spec.toolId, secretFieldNames: prep => spec.form({ prep }).fields.filter(field => field.secret).map(field => field.name), handler: () => async ctx => {
       const prep = await spec.prepare({ ctx }); forms.push(spec.form({ prep }));
       const saved = await spec.save({ prep, values, signal: ctx.signal });
       const run = { status: "saved" as const, saved };

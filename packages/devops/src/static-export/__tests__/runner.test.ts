@@ -447,7 +447,8 @@ test('explicit manifest assets invisible in JSON are fetched once with ordinary 
 
 test('explicit asset paths cannot fetch external origins or escape the output directory', async () => {
   const f = fixture();
-  f.args.assetUrls = ['https://outside.example/tracker.js', '/../private.js'];
+  const assetUrls = ['https://outside.example/tracker.js', '/../private.js'];
+  f.args.assetUrls = assetUrls;
   const report = await exportSite(f.args);
   assert.equal(report.assets.failed.length, 2);
   assert.deepEqual(report.assets.failed.map(asset => asset.url), assetUrls);
