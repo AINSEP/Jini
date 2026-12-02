@@ -120,3 +120,7 @@ export * from './defs/vibe/index.js';
 export { createJsonLineStream, buildAcpSessionNewParams, normalizeModels, detectAcpModels, noopAccountFailureClassifier, mapPiRpcEvent, parsePiModels as parsePiRpcModels } from './agent-protocol/index.js';
 // Capability state is exported by runtime-state; keep one canonical map owner.
 export * from './pi-models.js';
+export * from './mmd-routes.js';
+export * from './mcp.js';
+export * from './model-registry.js';
+export * from './prompt-augmenter.js';

@@ -1,8 +1,8 @@
 import path from "node:path";
 import { validateGitHubSkillSource, type GitHubSkillSource } from "./github.js";
-import type { SkillFilesystemPort } from "./ports.js";
+import type { SkillFilesystemPort, SkillSourceValidatorPort } from "./ports.js";
 
-export interface SkillState { readonly enabled: boolean; readonly source: "uploaded" | GitHubSkillSource }
+export interface SkillState<Source extends object = GitHubSkillSource> { readonly enabled: boolean; readonly source: "uploaded" | GitHubSkillSource | Source }
 
 /**
  * The engine's own persisted install-state file name inside each skill folder. A host that already
@@ -20,13 +20,13 @@ const INVALID_STATE = "Invalid skill installation record.";
  * Read order is `stateFileName`, then each of `legacyStateFileNames`; the first file that EXISTS is the
  * record, so a present-but-broken new file fails closed rather than falling back to a stale legacy one.
  */
-export async function readSkillState(required: { directory: string; stateFileName: string; legacyStateFileNames?: readonly string[] | undefined; filesystem: SkillFilesystemPort }, _optional: Record<string, never> = {}): Promise<SkillState> {
+export async function readSkillState<Source extends object = GitHubSkillSource>(required: { directory: string; stateFileName: string; legacyStateFileNames?: readonly string[] | undefined; filesystem: SkillFilesystemPort; validateSource?: SkillSourceValidatorPort | undefined }, _optional: Record<string, never> = {}): Promise<SkillState<Source>> {
   const bytes = await readFirstStateFile({ ...required, names: [required.stateFileName, ...required.legacyStateFileNames ?? []] });
   if (bytes === undefined) return { enabled: true, source: "uploaded" };
-  // Only missing filesystem records get legacy defaults; invalid provenance fails closed.
+  // Only missing filesystem records get legacy defaults; provider validation errors must fail closed.
   const state: unknown = JSON.parse(Buffer.from(bytes).toString("utf8"));
-  if (!isSkillState({ value: state })) throw new Error(INVALID_STATE);
-  return state as SkillState;
+  if (!isSkillState({ value: state, validateSource: required.validateSource ?? validateGitHubSkillSource })) throw new Error(INVALID_STATE);
+  return state as SkillState<Source>;
 }
 
 /** The bytes of the first named state file that exists, or `undefined` when none does. */
@@ -46,11 +46,11 @@ async function readFirstStateFile({ directory, names, filesystem }: { directory:
   return undefined;
 }
 
-/** A boolean enabled plus uploaded or pinned GitHub provenance. */
-function isSkillState({ value }: { value: unknown }, _optional: Record<string, never> = {}): boolean {
+/** A boolean enabled plus uploaded or provenance accepted by the owning provider. */
+function isSkillState({ value, validateSource }: { value: unknown; validateSource: SkillSourceValidatorPort }, _optional: Record<string, never> = {}): boolean {
   const state = value as { enabled?: unknown; source?: unknown } | null;
   if (!state || typeof state.enabled !== "boolean") return false;
   if (state.source === "uploaded") return true;
   if (!state.source || typeof state.source !== "object" || Array.isArray(state.source)) return false;
-  return validateGitHubSkillSource({ source: state.source }, {});
+  return validateSource({ source: state.source }, {});
 }

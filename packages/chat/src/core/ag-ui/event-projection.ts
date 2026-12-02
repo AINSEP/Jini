@@ -12,7 +12,7 @@ import { readSseFrames, readTerminalReason, translateRunFrame, type RunFrameCarr
 import { confirmationInterrupt } from './resume.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-export { confirmationInterrupt } from './resume.js';
+export { confirmationInterrupt, readConfirmationResume, createAgUiPauseStore } from './resume.js';
 
 export interface EventIdGenerator {
   next(args: { prefix: string; ordinal: number }): string;

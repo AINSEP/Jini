@@ -228,3 +228,9 @@ export async function runOpenAiToolTurn(requiredArgs: Pick<OpenAiTurnOptions, Op
     request: input => runSingleOpenAiRequest({ ...input, options, retry }),
   });
 }
+
+import { providerToolLoopExitReason } from './tool-loop-verdict.js';
+/** Preserve the OpenAI outcome contract over the shared provider loop verdict. */
+export function openAiLoopExitReason({ outcome, toolTurns, maxToolTurns }: { outcome: OpenAiCompatibleRequestOutcome; toolTurns: number; maxToolTurns: number }, _optional = {}): OpenAiTurnEndReason | null {
+  return providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns, maxToolTurns });
+}

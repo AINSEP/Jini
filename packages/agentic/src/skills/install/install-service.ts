@@ -3,50 +3,71 @@ import { SkillInputError, validateSkillFiles } from "./validation.js";
 import type { SkillInstallInput, SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 import { readSkillArchive } from "./archive.js";
 import { fetchGitHubSkill, type GitHubSkillSource } from "./github.js";
-import type { InstalledSkill } from "@jini-ai/core/contracts/site/installed-skill";
 import { readSkillState } from "./state.js";
 import type { SkillInstallDeps } from "./ports.js";
 import { hasSeparatorOrNul } from "./unsafe-chars.js";
 
-export interface ManagedSkill extends Readonly<InstalledSkill<"uploaded" | GitHubSkillSource>> {}
+export interface ManagedSkill<Source extends object = GitHubSkillSource> { readonly toolId: string; readonly name: string; readonly description: string; readonly enabled: boolean; readonly source: "uploaded" | GitHubSkillSource | Source }
 /** A fetched and fully validated skill package, not yet written. Holding the validated bytes (not
  * the source) means commitSkillInstall writes exactly what was validated, with no second fetch. */
-export interface PreparedSkillInstall {
-  readonly toolId: string; readonly name: string; readonly description: string; readonly source: ManagedSkill["source"];
+export interface PreparedSkillInstall<Source extends object = GitHubSkillSource> {
+  readonly toolId: string; readonly name: string; readonly description: string; readonly source: ManagedSkill<Source>["source"];
   readonly files: ReturnType<typeof validateSkillFiles>["files"];
 }
 /** Fetch/decode and validate before asking for mutation approval. No filesystem writes. */
-export async function prepareSkillInstall(required: { input: SkillInstallInput; deps: Pick<SkillInstallDeps, "fetch" | "archiveReader" | "yamlReader" | "toolId"> }, _optional = {}): Promise<PreparedSkillInstall> {
+export async function prepareSkillInstall<Source extends object = GitHubSkillSource>(required: { input: SkillInstallInput; deps: Pick<SkillInstallDeps<Source>, "fetch" | "fetchSource" | "validateSource" | "archiveReader" | "yamlReader" | "toolId"> }, _optional = {}): Promise<PreparedSkillInstall<Source>> {
   const { input, deps } = required;
   let upload: readonly SkillUploadFile[];
-  let source: ManagedSkill["source"] = "uploaded";
-  if ("url" in input) throw new SkillInputError({ message: "A skill source provider is required for URL installation." });
-  if ("githubUrl" in input) {
-    if (!deps.fetch) throw new SkillInputError({ message: "A legacy GitHub fetch transport is required." });
-    ({ files: upload, source } = await fetchGitHubSkill({ githubUrl: input.githubUrl, fetch: deps.fetch }));
-  }
+  let source: ManagedSkill<Source>["source"] = "uploaded";
+  if ("url" in input || "githubUrl" in input) ({ files: upload, source } = await fetchRemoteSkill({ input, deps }));
   else if ("archiveBase64" in input) upload = await readSkillArchive({ base64: input.archiveBase64, archiveReader: deps.archiveReader });
   else upload = input.files;
   const validated = validateSkillFiles({ files: upload, yamlReader: deps.yamlReader });
   return { ...validated, toolId: deps.toolId({ name: validated.name }), source };
 }
-export interface SkillInstaller {
-  commitSkillInstall(required: { workspaceId: string; prepared: PreparedSkillInstall }): Promise<ManagedSkill>;
-  listManagedSkills(required: { workspaceId: string }): Promise<ManagedSkill[]>;
+/** Source selection only; installation validation and mutation stay in the existing lifecycle.
+ * Normalized URLs never fall back to GitHub. An injected provider owns legacy aliases too.
+ * @throws SkillInputError for missing provider configuration or refused provenance.
+ */
+async function fetchRemoteSkill<Source extends object>({ input, deps }: {
+  input: { readonly url: string } | { readonly githubUrl: string };
+  deps: Pick<SkillInstallDeps<Source>, "fetch" | "fetchSource" | "validateSource">;
+}, _optional: Record<string, never> = {}): Promise<{ readonly files: readonly SkillUploadFile[]; readonly source: GitHubSkillSource | Source }> {
+  if (deps.fetchSource) {
+    if (!deps.validateSource) throw new SkillInputError({ message: "Skill source provenance validation is required." });
+    const result = await deps.fetchSource({ url: "url" in input ? input.url : input.githubUrl }, {});
+    if (!isSourceObject(result.source) || !deps.validateSource({ source: result.source }, {})) throw new SkillInputError({ message: "Invalid skill source provenance." });
+    return result;
+  }
+  if ("url" in input) throw new SkillInputError({ message: "A skill source provider is required for URL installation." });
+  if (!deps.fetch) throw new SkillInputError({ message: "A legacy GitHub fetch transport is required." });
+  return fetchGitHubSkill({ githubUrl: input.githubUrl, fetch: deps.fetch });
+}
+
+function isSourceObject(source: unknown): boolean {
+  return !!source && typeof source === "object" && !Array.isArray(source);
+}
+
+export interface SkillInstaller<Source extends object = GitHubSkillSource> {
+  prepareSkillInstall(required: SkillInstallInput): Promise<PreparedSkillInstall<Source>>;
+  commitSkillInstall(required: { workspaceId: string; prepared: PreparedSkillInstall<Source> }): Promise<ManagedSkill<Source>>;
+  installSkill(required: SkillInstallInput): Promise<ManagedSkill<Source>>;
+  listManagedSkills(required: { workspaceId: string }): Promise<ManagedSkill<Source>[]>;
   setSkillEnabled(required: { workspaceId: string; toolId: string; enabled: boolean }): Promise<void>;
   uninstallSkill(required: { workspaceId: string; toolId: string }): Promise<void>;
 }
 
-type InstallerDeps = Pick<SkillInstallDeps, "layout" | "filesystem" | "ids" | "toolSourceLoader">;
+type OnChanged = (required: { workspaceId: string; toolId: string }) => void | Promise<void>;
 
 /** The ports and instance-local mutation queues one installer shares across its operations. */
-interface InstallerEnv {
-  deps: InstallerDeps;
+interface InstallerEnv<Source extends object> {
+  deps: SkillInstallDeps<Source>;
+  onChanged: OnChanged | undefined;
   queues: Map<string, Promise<unknown>>;
 }
 
-function layoutFor({ env, workspaceId }: {
-  env: InstallerEnv;
+function layoutFor<Source extends object>({ env, workspaceId }: {
+  env: InstallerEnv<Source>;
   workspaceId: string;
 }) {
   const layout = env.deps.layout.resolve({ workspaceId });
@@ -58,8 +79,8 @@ function layoutFor({ env, workspaceId }: {
 }
 
 /** Serializes mutations in this server without leaving persistent locks after a crash. */
-async function locked<T>({ env, workspaceId, work }: {
-  env: InstallerEnv;
+async function locked<Source extends object, T>({ env, workspaceId, work }: {
+  env: InstallerEnv<Source>;
   workspaceId: string;
   work: () => Promise<T>;
 }): Promise<T> {
@@ -70,18 +91,18 @@ async function locked<T>({ env, workspaceId, work }: {
   finally { if (env.queues.get(key) === result) env.queues.delete(key); }
 }
 
-async function listManagedSkills({ env, required }: { env: InstallerEnv; required: { workspaceId: string } }): Promise<ManagedSkill[]> {
+async function listManagedSkills<Source extends object>({ env, required }: { env: InstallerEnv<Source>; required: { workspaceId: string } }, _optional = {}): Promise<ManagedSkill<Source>[]> {
   const { deps } = env;
   const layout = layoutFor({ env, workspaceId: required.workspaceId });
   const sources = await deps.toolSourceLoader.load(required, { includeDisabled: true });
   return Promise.all(sources.map(async skill => {
     const directory = containedDirectory(layout.workspaceRoot, skill.directory);
     return { toolId: skill.id, name: skill.skillName, description: skill.description,
-      ...await readSkillState({ directory, stateFileName: layout.stateFileName, legacyStateFileNames: layout.legacyStateFileNames, filesystem: deps.filesystem }) };
+      ...await readSkillState<Source>({ directory, stateFileName: layout.stateFileName, legacyStateFileNames: layout.legacyStateFileNames, filesystem: deps.filesystem, validateSource: deps.validateSource }) };
   }));
 }
 
-async function managedDirectory({ env, required }: { env: InstallerEnv; required: { workspaceId: string; toolId: string } }): Promise<string> {
+async function managedDirectory<Source extends object>({ env, required }: { env: InstallerEnv<Source>; required: { workspaceId: string; toolId: string } }, _optional = {}): Promise<string> {
   const { deps } = env;
   const skill = (await deps.toolSourceLoader.load({ workspaceId: required.workspaceId }, { includeDisabled: true })).find(source => source.id === required.toolId);
   if (!skill) throw new SkillInputError({ message: "Skill was not found." });
@@ -90,8 +111,16 @@ async function managedDirectory({ env, required }: { env: InstallerEnv; required
   return directory;
 }
 
+async function notifyChanged<Source extends object>({ env, workspaceId, toolId }: {
+  env: InstallerEnv<Source>;
+  workspaceId: string;
+  toolId: string;
+}): Promise<void> {
+  await env.onChanged?.({ workspaceId, toolId });
+}
+
 /** Writes the validated files plus the state file into `staging`; the caller owns cleanup. */
-async function writeStagedSkill({ env, staged }: { env: InstallerEnv; staged: { staging: string; layout: ReturnType<typeof layoutFor>; prepared: PreparedSkillInstall } }): Promise<void> {
+async function writeStagedSkill<Source extends object>({ env, staged }: { env: InstallerEnv<Source>; staged: { staging: string; layout: ReturnType<typeof layoutFor>; prepared: PreparedSkillInstall<Source> } }, _optional = {}): Promise<void> {
   const { filesystem } = env.deps;
   const { staging, layout, prepared } = staged;
   for (const [relative, bytes] of prepared.files) {
@@ -102,7 +131,7 @@ async function writeStagedSkill({ env, staged }: { env: InstallerEnv; staged: { 
   await filesystem.writeFile({ path: path.join(staging, layout.stateFileName), bytes: Buffer.from(JSON.stringify({ enabled: true, source: prepared.source })), exclusive: true, mode: 0o600 });
 }
 
-async function commitSkillInstall({ env, input }: { env: InstallerEnv; input: { workspaceId: string; prepared: PreparedSkillInstall } }): Promise<ManagedSkill> {
+async function commitSkillInstall<Source extends object>({ env, input }: { env: InstallerEnv<Source>; input: { workspaceId: string; prepared: PreparedSkillInstall<Source> } }, _optional = {}): Promise<ManagedSkill<Source>> {
   const { filesystem } = env.deps;
   const validated = input.prepared;
   const { toolId, source } = validated;
@@ -118,17 +147,18 @@ async function commitSkillInstall({ env, input }: { env: InstallerEnv; input: { 
     try {
       await writeStagedSkill({ env, staged: { staging, layout, prepared: validated } });
       await filesystem.rename({ from: staging, to: path.join(layout.workspaceRoot, validated.name) });
+      await notifyChanged({ env, workspaceId: input.workspaceId, toolId });
       return { toolId, name: validated.name, description: validated.description, enabled: true, source };
     } finally { await filesystem.remove({ path: staging }, { recursive: true, force: true }); }
   },
   });
 }
 
-async function writeSkillEnabledState({ env, input }: { env: InstallerEnv; input: { workspaceId: string; toolId: string; enabled: boolean } }): Promise<void> {
+async function writeSkillEnabledState<Source extends object>({ env, input }: { env: InstallerEnv<Source>; input: { workspaceId: string; toolId: string; enabled: boolean } }, _optional = {}): Promise<void> {
   const { deps } = env;
   const directory = await managedDirectory({ env, required: input });
   const layout = layoutFor({ env, workspaceId: input.workspaceId });
-  const state = await readSkillState({ directory, stateFileName: layout.stateFileName, legacyStateFileNames: layout.legacyStateFileNames, filesystem: deps.filesystem });
+  const state = await readSkillState<Source>({ directory, stateFileName: layout.stateFileName, legacyStateFileNames: layout.legacyStateFileNames, filesystem: deps.filesystem, validateSource: deps.validateSource });
   const id = deps.ids.next({});
   if (!id || hasSeparatorOrNul({ value: id })) throw new SkillInputError({ message: "Invalid skill temporary id." });
   const temporary = path.join(directory, `.skill-state-${id}.tmp`);
@@ -140,34 +170,45 @@ async function writeSkillEnabledState({ env, input }: { env: InstallerEnv; input
   finally { await deps.filesystem.remove({ path: temporary }, { force: true }); }
 }
 
-async function setSkillEnabled({ env, input }: { env: InstallerEnv; input: { workspaceId: string; toolId: string; enabled: boolean } }): Promise<void> {
+async function setSkillEnabled<Source extends object>({ env, input }: { env: InstallerEnv<Source>; input: { workspaceId: string; toolId: string; enabled: boolean } }, _optional = {}): Promise<void> {
   if (typeof input.enabled !== "boolean") throw new SkillInputError({ message: "enabled must be a boolean." });
   await locked({
     env,
     workspaceId: input.workspaceId,
-    work: () => writeSkillEnabledState({ env, input }),
+    work: async () => {
+    await writeSkillEnabledState({ env, input: input });
+    await notifyChanged({ env, workspaceId: input.workspaceId, toolId: input.toolId });
+  },
   });
 }
 
-async function uninstallSkill({ env, input }: { env: InstallerEnv; input: { workspaceId: string; toolId: string } }): Promise<void> {
+async function uninstallSkill<Source extends object>({ env, input }: { env: InstallerEnv<Source>; input: { workspaceId: string; toolId: string } }, _optional = {}): Promise<void> {
   await locked({
     env,
     workspaceId: input.workspaceId,
-    work: async () => env.deps.filesystem.remove({ path: await managedDirectory({ env, required: input }) }, { recursive: true }),
+    work: async () => {
+    await env.deps.filesystem.remove({ path: await managedDirectory({ env, required: input }) }, { recursive: true });
+    await notifyChanged({ env, workspaceId: input.workspaceId, toolId: input.toolId });
+  },
   });
 }
 
 /** Validate before writes; publish via rename, with instance-local queues keyed by resolved root.
  * Cross-process exclusivity remains the host filesystem/layout adapter's responsibility.
  */
-export function createSkillInstaller(deps: InstallerDeps, _optional: Record<string, never> = {}): SkillInstaller {
-  const env: InstallerEnv = { deps, queues: new Map() };
-  return {
-    listManagedSkills: required => listManagedSkills({ env, required }),
-    commitSkillInstall: input => commitSkillInstall({ env, input }),
-    setSkillEnabled: input => setSkillEnabled({ env, input }),
-    uninstallSkill: input => uninstallSkill({ env, input }),
+export function createSkillInstaller<Source extends object = GitHubSkillSource>(deps: SkillInstallDeps<Source>, optional: { onChanged?: (required: { workspaceId: string; toolId: string }) => void | Promise<void> } = {}): SkillInstaller<Source> {
+  const env: InstallerEnv<Source> = { deps, onChanged: optional.onChanged, queues: new Map() };
+  const installer: SkillInstaller<Source> = {
+    listManagedSkills: required => listManagedSkills({ env, required: required }),
+    prepareSkillInstall: input => prepareSkillInstall({ input, deps }),
+    async installSkill(input) {
+      return installer.commitSkillInstall({ workspaceId: input.workspaceId, prepared: await prepareSkillInstall({ input, deps }) });
+    },
+    commitSkillInstall: input => commitSkillInstall({ env, input: input }),
+    setSkillEnabled: input => setSkillEnabled({ env, input: input }),
+    uninstallSkill: input => uninstallSkill({ env, input: input }),
   };
+  return installer;
 }
 
 function containedDirectory(root: string, directory: string): string {

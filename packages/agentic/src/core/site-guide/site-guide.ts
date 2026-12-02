@@ -50,7 +50,7 @@ function combineTopics({ builtIns, contributions }: { builtIns: readonly GuideTo
 export function createSiteGuide(ports: SiteGuidePorts, options: { readonly readTimeoutMs?: number } = {}): SiteGuide {
   const timeoutMs = options.readTimeoutMs ?? 5_000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new SiteGuideInputError({ message: 'readTimeoutMs must be a positive finite number' });
-  const builtIns = ports.builtInTopics;
+  const builtIns = ports.builtInTopics ?? MINIMAL_TOPICS;
   if (builtIns.length > 256 || new Set(builtIns.map(topic => topic.id)).size !== builtIns.length) throw new SiteGuideInputError({ message: 'Built-in topics must have unique ids and contain at most 256 cards' });
   return { async run(input, _options = {}): Promise<GuideResult> {
     assertGuideInput(input);
@@ -139,3 +139,9 @@ async function readFacts({ ports, caller, topicIds, timeoutMs }: { ports: SiteGu
     return Object.fromEntries(topicIds.map(id => [id, read[id] ?? { ...unavailable }]));
   } catch { return Object.fromEntries(topicIds.map(id => [id, { ...unavailable }])); }
 }
+
+const MINIMAL_TOPICS: readonly GuideTopic[] = [{
+  id: 'site', title: 'How this site works', summary: 'Learn the available building blocks before planning or building.',
+  explanation: 'Read the live facts, then consult the host topics and their tools. Missing or forbidden facts are unknown, not disabled capabilities.',
+  permissions: [], pointers: [], workflows: [],
+}];

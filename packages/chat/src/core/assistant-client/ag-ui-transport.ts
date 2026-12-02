@@ -39,6 +39,7 @@ export interface AgUiClient {
 export interface AgUiClientPorts {
  /** Observe the request and raw, SDK-validated frame before durable delivery drops it. */
  readonly observe?: (required: { threadId: string; event: unknown; input: RunAgentInput }, optional: Record<string, never>) => void;
+ readonly onLiveEvent?: (required: { event: AgUiEvent }) => boolean;
  readonly endpoint: string; readonly runIdPrefix: string; readonly customEventNames: CustomEventNames;
  readonly mintId: (required: Record<string, never>, optional: Record<string, never>) => string;
  readonly createAgent: (required: { url: string; threadId: string }, optional: Record<string, never>) => AgUiClient;
@@ -129,13 +130,15 @@ interface DurableTurn {
  * forwarded to both `collected` (the final transcript `onDone` receives) and `handlers.onEvent`
  * (live rendering).
  */
-function handleAgUiEvent({ event, ctx }: { event: AgUiEvent; ctx: AgUiEventContext }, _optional: Record<string, never> = {}): void {
+function handleAgUiEvent({ event, ctx, onLiveEvent }: { event: AgUiEvent; ctx: AgUiEventContext; onLiveEvent?: AgUiClientPorts["onLiveEvent"] }, _optional: Record<string, never> = {}): void {
   if (event.type === EventType.RUN_ERROR || event.type === EventType.RUN_FINISHED) {
+    if (event.type === EventType.RUN_FINISHED) onLiveEvent?.({ event });
     const error = streamFrameError(event);
     if (error) ctx.handlers.onError(error);
     ctx.finish();
     return;
   }
+  if (onLiveEvent?.({ event })) return;
   for (const translated of translateAgUiEventToAgentEvent({ event, state: ctx.state }, {})) {
     ctx.collected.push(translated);
     ctx.handlers.onEvent(translated);
@@ -252,17 +255,19 @@ function isDurableSegmentEnd({ event }: { event: AgUiEvent }): boolean {
 
 /** Durable mode settles start only on acceptance; returns the canonical ID once, else undefined. */
 function durableStartEvent(
-  { turn, event, runAgentInput }: { turn: AgUiRunTurn; event: AgUiEvent; runAgentInput: RunAgentInput },
+  { turn, event, runAgentInput, ports }: { turn: AgUiRunTurn; event: AgUiEvent; runAgentInput: RunAgentInput; ports: AgUiClientPorts },
   _optional: Record<string, never> = {},
 ): { accepted?: AcceptedAgUiRun; drop: boolean } {
   const durable = turn.durable;
   if (!durable) return { drop: false };
   if (durable.accepted) {
+    ports.onLiveEvent?.({ event });
     if (isDurableSegmentEnd({ event })) settleRunOnce({ turn });
     return { drop: true };
   }
   if (event.type !== EventType.RUN_STARTED) return { drop: false };
   const accepted = acceptDurableTurn({ turn, durable, event, runAgentInput });
+  if (accepted) ports.onLiveEvent?.({ event });
   return accepted ? { accepted, drop: true } : { drop: false };
 }
 
@@ -328,7 +333,7 @@ function observeFrame(
   { turn, event, runAgentInput, ports }: { turn: AgUiRunTurn; event: AgUiEvent; runAgentInput: RunAgentInput; ports: AgUiClientPorts },
 ): ReturnType<typeof durableStartEvent> {
   ports.observe?.({ threadId: runAgentInput.threadId, event, input: runAgentInput }, {});
-  return durableStartEvent({ turn, event, runAgentInput });
+  return durableStartEvent({ turn, event, runAgentInput, ports });
 }
 
 function receiveFrame(
@@ -349,7 +354,7 @@ function receiveFrame(
     if (waitsForLaunchedRunStart({ turn, frame, runAgentInput })) return;
     noteStart(turn.runId);
   }
-  handleAgUiEvent({ event: frame, ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
+  handleAgUiEvent({ event: frame, onLiveEvent: ports.onLiveEvent, ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
 }
 
 function runStreamError({ error }: { error: unknown }, _optional: Record<string, never> = {}): Error {
@@ -468,7 +473,7 @@ function runClient(
     ...(binding ? { durableLocalCli: true } : {}),
     isAcceptedAgUiRun: ({ runId }): boolean => acceptedRuns.has(runId),
     isAgUiRunId: ({ runId }): boolean => runId.startsWith(ports.runIdPrefix),
-    handleAgUiEvent: ({ event, ctx }): void => handleAgUiEvent({ event, ctx }),
+    handleAgUiEvent: ({ event, ctx }): void => handleAgUiEvent({ event, ctx, onLiveEvent: ports.onLiveEvent }),
     startAgUiRun: ({ input, handlers, durable }): Promise<{ runId: string }> =>
       startRun({ ports, turns, input, handlers, durable, acceptedRuns }, prepareStart ? { prepare: prepareStart } : {}),
     resumeAgUiRun: ({ input, handlers, threadId, parentRunId, resume }): Promise<{ runId: string }> =>
@@ -531,3 +536,5 @@ export function createAgUiApprovalRunClient(
     await Promise.all([main, client.stopAgUiRun({ runId: resumeRunId }, optional)]);
   } };
 }
+
+export { guardTerminalOutcome };

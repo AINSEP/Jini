@@ -56,7 +56,7 @@ function parseAgUiMessage({ entry }: { entry: unknown }, _optional: Record<strin
  *  re-sends its whole history, so an unbounded one makes every later message in a long chat more
  *  expensive than the last.
  *  @complexity O(h) time and space in the supplied history. */
-function resolveAgUiMessages(
+export function resolveAgUiMessages(
   { raw, maxHistoryMessages }: { raw: unknown; maxHistoryMessages: number },
   _optional: Record<string, never> = {},
 ): AgUiChatMessage[] {

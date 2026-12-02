@@ -42,6 +42,8 @@ type AnalyticsIngestPorts = Omit<AnalyticsIngestRouteDeps, keyof VisitorAnalytic
 /** The deps this route reads. Every request-bound value is a closure the host binds for THAT request. */
 export interface AnalyticsIngestBeaconRouteDeps {
   readonly ingest: AnalyticsIngestPorts;
+  /** Opt in to collecting the advisory locale hint for transient ingest context. */
+  readonly collectAcceptLanguage?: boolean;
   /** One in-flight cap per mounted route, shared by every request's vendor calls (the host builds it once). */
   readonly limiter: AnalyticsForwardLimiter;
   /** The host's browser contribution; when it contributes, it owns vendor pageviews. */
@@ -107,6 +109,7 @@ function buildContext({ headers, deps, receivedAt }: { headers: Readonly<Record<
   return {
     ip: deps.clientAddress() ?? "",
     userAgent: headers["user-agent"] ?? "",
+    ...(deps.collectAcceptLanguage ? { acceptLanguage: headers["accept-language"] ?? null } : {}),
     receivedAt,
   };
 }
@@ -138,7 +141,7 @@ async function ingestBeacon({ deps, beacon, context }: { deps: AnalyticsIngestBe
 export const analyticsIngestRoute: AnalyticsPublicRawRoute<AnalyticsIngestBeaconRouteDeps> = {
   method: "post",
   path: "/_analytics/e",
-  readHeaders: ["dnt", "sec-gpc", "user-agent"],
+  readHeaders: ["dnt", "sec-gpc", "user-agent", "accept-language"],
   handle: async ({ raw, deps }) => {
     const headers = raw.headers ?? {};
     // Browser headers are authoritative even if the body omits or contradicts its privacy signal.

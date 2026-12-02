@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { SurfaceEmission, SurfaceExchangeStore } from '@jini-ai/core';
 import { A2UI_DISPLAY_ONLY_PROPERTY, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
-import { createRenderUiToolRegistrations } from '../render-surface.js';
-import { renderA2uiSurface } from '../render-one-shot.js';
+import { createRenderUiToolRegistrations, renderA2uiSurface } from '../render-surface.js';
 
 // The host supplies the protocol collaborators; the helpers never import them.
 const protocol = { parseAgentMessage: parseAgentToRendererMessage };

@@ -65,3 +65,13 @@ export function resolveOpenAiToolCalls({ pending }: { pending: ReadonlyMap<numbe
     return { id: call.id, name: call.name, input: input === undefined ? {} : input };
   });
 }
+
+export { parseSseJsonRecord as parseOpenAiSseData } from './sse-decode.js';
+/**
+ * Feeds one text delta through the role-marker guard and emits the safe portion. Returns
+ * `'break'` once the guard flags contamination (the caller ends the turn immediately), otherwise
+ * `'continue'` — same contract as `anthropic-messages.ts#handleAnthropicTextDelta`.
+ */
+export function handleOpenAiTextContentDelta({ state, content, onEvent }: { state: OpenAiStreamState; content: string; onEvent: (event: OpenAiTurnEvent) => void }, _optional: Record<string, never> = {}): 'continue' | 'break' {
+  return emitGuardedTextDelta({ state, text: content, onEvent });
+}

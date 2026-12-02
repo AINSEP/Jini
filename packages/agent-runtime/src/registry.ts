@@ -159,3 +159,6 @@ export function agentSupportsChromeIntegration(
   const def = getDef({ id: agentId });
   return def !== null && runtimeSupportsChromeIntegration({ def });
 }
+
+/** Published built-in catalog; the host registry uses these same definitions. */
+export const BASE_AGENT_DEFS = AGENT_DEFS;

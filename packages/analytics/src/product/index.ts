@@ -28,7 +28,7 @@ export { createAiGenerationSink } from "./ai-generations.js";
 export { fanOutProductAnalytics } from "./fanout.js";
 export { freezeProductEventCatalog, projectDeclaredProductEvent } from "./projection.js";
 export type { ProductEventCatalog } from "./projection.js";
-export { injectBrowserAnalytics } from './browser.js';
+export { injectBrowserAnalytics, renderBrowserAnalytics, resolveBrowserAnalyticsMode } from './browser.js';
 
 const NOOP: ProductAnalyticsPort = Object.freeze({ capture: () => {}, identify: () => {} });
 

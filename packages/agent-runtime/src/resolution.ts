@@ -3,6 +3,7 @@
  * Resolve saved agent selections and absolute executable paths against the registry.
  */
 import { getAgentDef } from './registry.js';
+import { resolveAgentExecutable } from './executables.js';
 
 /** Resolve a saved selection against the host's registry; retired ids use its default.
  * `onFallback` reports the first stale selection once per resolver, keeping repeated turns quiet
@@ -28,4 +29,13 @@ export function createAgentSelectionResolver(
     }
     return defaultAgentId;
   };
+}
+
+// Used by the chat handler so spawn() gets the same executable that
+// detection reported as available — fixes Windows ENOENT when the bare
+// bin name isn't on the child process's PATH.
+export function resolveAgentBin({ id }: { id: string }, { configuredEnv = {} }: { configuredEnv?: Record<string, string> } = {}) {
+  const def = getAgentDef({ id: id });
+  if (!def?.bin) return null;
+  return resolveAgentExecutable({ def: def }, { configuredEnv: configuredEnv });
 }

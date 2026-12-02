@@ -176,3 +176,5 @@ async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompat
 
   return { finishReason: state.finishReason, toolCalls: resolvedToolCalls, text: state.fullText };
 }
+
+export { extractProviderErrorDetail as extractOpenAiErrorDetail } from './response-text.js';

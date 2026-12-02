@@ -1,11 +1,11 @@
+import { toForwardedHit, DEFAULT_MAX_FORWARDS_IN_FLIGHT, type AnalyticsForwarder, type ForwardedHit } from "../forwarding.js";
 import { describe, expect, it } from "vitest";
 import { providerOk, providerRejected, providerUnknown, type ProviderContext, type ProviderResult } from "@jini-ai/core/provider-registry";
 import {
   ANALYTICS_FORWARDER_CONTRACT, asAnalyticsForwarderModule, asAnalyticsIngestHook, composeBeforeIngestHooks,
-  cacheAnalyticsProviderLoad, createAnalyticsForwarderRegistry, createAnalyticsForwardLimiter, DEFAULT_ANALYTICS_PROVIDERS_TTL_MS, createFanOutAnalyticsSink, LocalBufferSink,
+  cacheAnalyticsProviderLoad, createAnalyticsForwarderRegistry, createAnalyticsForwardLimiter, DEFAULT_ANALYTICS_PROVIDERS_TTL_MS, createFanOutAnalyticsSink, LocalBufferSink, selectAnalyticsForwarder,
   type AnalyticsForwarderModule, type NormalizedHit,
 } from "../index.js";
-import { toForwardedHit, DEFAULT_MAX_FORWARDS_IN_FLIGHT, type AnalyticsForwarder, type ForwardedHit } from "../forwarding.js";
 
 const hit = (path = "/a"): NormalizedHit => ({
   workspaceId: "ws-1", occurredAt: "2026-10-21T10:00:00.000Z", kind: "pageview", path, referrerHost: "ref.example",
@@ -100,8 +100,8 @@ describe("module validators", () => {
   });
 });
 
-describe("createAnalyticsForwarderRegistry", () => {
-  it("registers seeds, validates shape, and looks up by id", () => {
+describe("createAnalyticsForwarderRegistry + selectAnalyticsForwarder", () => {
+  it("registers seeds, validates shape, and selects by id", () => {
     const vendor = module(recordingForwarder().forwarder);
     const registry = createAnalyticsForwarderRegistry({}, { seed: [{ id: "plausible", provider: vendor }] });
     expect(registry.contract).toBe(ANALYTICS_FORWARDER_CONTRACT);
@@ -110,6 +110,12 @@ describe("createAnalyticsForwarderRegistry", () => {
     expect(registry.refusals()[0]?.message).toContain("its module has no create() function");
     expect(() => registry.register({ definition: { id: "worse", provider: {} as AnalyticsForwarderModule } })).toThrow(/create\(\)/);
 
+    expect(selectAnalyticsForwarder({ registry, sinkId: "local" })).toEqual({});
+    expect(selectAnalyticsForwarder({ registry, sinkId: "" })).toEqual({});
+    expect(selectAnalyticsForwarder({ registry, sinkId: "plausible" }).entry?.id).toBe("plausible");
+    expect(selectAnalyticsForwarder({ registry, sinkId: "posthog" })).toEqual({
+      warning: "analytics sink 'posthog' is not installed; hits stay in the built-in sink only",
+    });
   });
 
   it("starts empty without a seed", () => {

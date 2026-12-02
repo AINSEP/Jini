@@ -12,3 +12,5 @@ export * from "./tool-registry-live-registration.js";
 export * from "./fetch-adapter.js";
 export * from "./node-filesystem.js";
 export * from "./yauzl-archive-reader.js";
+
+export type { SkillInstallInput } from '@jini-ai/core/contracts/site/skills-install';

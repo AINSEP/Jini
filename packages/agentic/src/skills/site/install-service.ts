@@ -17,7 +17,7 @@ function preparationDependencies({ host }: { host: SkillSiteHost }, optional: { 
 function dependencies(input: SkillSiteContext): Parameters<typeof createSkillInstaller>[0] {
   const layout = input.skillLayout;
   const binding = input.siteBinding;
-  return { filesystem: layout.host.filesystem,
+  return { ...preparationDependencies({ host: layout.host }), filesystem: layout.host.filesystem,
     ids: { next: () => randomUUID() },
     layout: { resolve: ({ workspaceId }) => ({ workspaceRoot: layout.forWorkspace({ workspaceId }).root, stagingRoot: path.join(layout.root, ".staging"), stateFileName: SKILL_STATE_FILE_NAME, legacyStateFileNames: layout.host.legacyStateFileNames }) },
     toolSourceLoader: { load: async (input, optional) => (await loadInstalledSkillToolSources({ ...input, ...optional, skillLayout: layout, siteBinding: binding })).map(source => {
