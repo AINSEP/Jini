@@ -22,7 +22,7 @@ function isSubscriberRow(row: unknown): row is { subscriberId: string } {
  * 400 before the permission check; an empty array passes, because the batch-size bound is the
  * service's rule. A row's own `source` is ignored: every imported row is recorded as `import`.
  */
-export const newsletterImportSubscriptionsRoute = defineJsonRoute<{ listId: string; subscribers: { subscriberId: string; source: "import" }[] }, NewsletterImportOutcome, NewsletterImportSubscriptionsRouteDeps, NewsletterRoutePrincipal>({
+export const newsletterImportSubscriptionsRoute = defineJsonRoute<{ listId: string; subscriberIds: string[] }, NewsletterImportOutcome, NewsletterImportSubscriptionsRouteDeps, NewsletterRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions/import",
   parse: (raw) => {
@@ -30,14 +30,14 @@ export const newsletterImportSubscriptionsRoute = defineJsonRoute<{ listId: stri
     if (!Array.isArray(subscribers) || !subscribers.every(isSubscriberRow)) {
       rejectRoute({ status: 400, error: "subscribers must be an array of { subscriberId }", code: "VALIDATION_ERROR" });
     }
-    return ok({ value: { listId: String(raw.params.listId), subscribers: subscribers.map((row) => ({ subscriberId: row.subscriberId, source: "import" as const })) } });
+    return ok({ value: { listId: String(raw.params.listId), subscriberIds: subscribers.map((row) => row.subscriberId) } });
   },
   handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });
     const { created, failed } = await deps.importSubscriptions({
       workspaceId: deps.workspaceId,
       listId: input.listId,
-      subscribers: input.subscribers,
+      subscribers: input.subscriberIds.map((subscriberId) => ({ subscriberId, source: "import" as const })),
     });
     return ok({ value: { created, failed } });
   } }),

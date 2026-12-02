@@ -4,7 +4,8 @@ import { isLoopbackHostname } from '@jini-ai/core/net';
  *
  * Generic daemon-URL resolution, generalized from OD's
  * `apps/daemon/src/daemon-url.ts` (see `archived provenance ledger`). The *order* —
- * explicit flag, then an env var, then an injected discovery probe — is the reusable part. OD's own implementation
+ * explicit flag, then an env var, then an injected discovery probe, then a
+ * caller-supplied default — is the reusable part. OD's own implementation
  * hardcodes its sidecar IPC protocol and a `pnpm exec tools-dev status`
  * fallback; neither belongs in a product-neutral package, so both are
  * replaced with an injected `discover` callback the caller (e.g. a future
@@ -22,9 +23,14 @@ export interface ResolveDaemonUrlOptions {
   envVarName?: string;
   /**
    * Optional discovery probe (e.g. a sidecar IPC status roundtrip). Return
-   * `null` when nothing was discovered so resolution reports no daemon URL.
+   * `null` when nothing was discovered so resolution falls through to
+   * `defaultUrl`.
    */
-  discover?: (requiredArgs: { env: NodeJS.ProcessEnv }) => Promise<string | null>;
+  discover?: (requiredArgs: { env: NodeJS.ProcessEnv }, optionalArgs: { timeoutMs: number }) => Promise<string | null>;
+  /** Discovery timeout in ms. Defaults to 800ms so an absent daemon doesn't stall CLI startup. */
+  timeoutMs?: number;
+  /** Returned when the flag, env, and discovery steps all come up empty. */
+  defaultUrl?: string;
   /**
    * Non-fatal sink for {@link daemonUrlPolicyWarning}, called once resolution
    * succeeds. Defaults to a no-op. A user's own daemon may legitimately run
@@ -37,22 +43,24 @@ export interface ResolveDaemonUrlOptions {
  * Resolve a daemon HTTP base URL for a CLI client command.
  *
  * Resolution order: `flagUrl`, then `env[envVarName]` (when `envVarName` is
- * given), then `discover()` (when given). Throws when
- * every step is exhausted — a silent
+ * given), then `discover()` (when given), then `defaultUrl`. Throws when
+ * every step is exhausted and no `defaultUrl` was supplied — a silent
  * `http://127.0.0.1:0`-style fallback would be worse than a clear error,
  * and this package has no locked default port to fall back to on its own.
  */
 export async function resolveDaemonUrl(required: { env: NodeJS.ProcessEnv }, options: ResolveDaemonUrlOptions = {}): Promise<string> {
   const { env } = required;
   // `??` short-circuits, so discover() is only probed when flag and env both came up empty.
+  // defaultUrl is taken as-is (even `''`): only `undefined` skips it.
   const url =
     nonEmpty(options.flagUrl ?? null) ??
     envCandidate({ env }, options) ??
-    (await discoverCandidate({ env }, options));
+    (await discoverCandidate({ env }, options)) ??
+    options.defaultUrl;
   if (url === undefined) {
     throw new Error(
       'no daemon URL resolved: pass flagUrl, set envVarName on a populated env var, ' +
-        'or supply a discover() probe.',
+        'supply a discover() probe, or provide defaultUrl.',
     );
   }
   const warning = daemonUrlPolicyWarning({ url });
@@ -70,12 +78,12 @@ function envCandidate({ env }: { env: NodeJS.ProcessEnv }, { envVarName }: Resol
   return envVarName === undefined ? undefined : nonEmpty(env[envVarName] ?? null);
 }
 
-/** The discovery step: one injected probe when supplied; the probe owns its I/O policy. */
+/** The discovery step: one `discover()` probe with the caller timeout (default 800ms), when a probe was given. */
 async function discoverCandidate(
   { env }: { env: NodeJS.ProcessEnv },
-  { discover }: ResolveDaemonUrlOptions,
+  { discover, timeoutMs }: ResolveDaemonUrlOptions,
 ): Promise<string | undefined> {
-  return discover === undefined ? undefined : nonEmpty(await discover({ env }));
+  return discover === undefined ? undefined : nonEmpty(await discover({ env }, { timeoutMs: timeoutMs ?? 800 }));
 }
 
 // Matches a scheme + userinfo prefix (`scheme://user:pass@`) on a URL string that failed to

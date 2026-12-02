@@ -35,11 +35,15 @@ export async function runWithExternalMcpRateLimit({ deps, run }: {
   };
   run: () => Promise<void>;
 }, _optional = {}): Promise<void> {
-  const result = await deps.check();
-  if (!result.allowed) {
-    deps.retryAfter(String(result.retryAfterSeconds));
-    deps.json({ error: deps.message, code: "RATE_LIMIT_EXCEEDED", details: { retryAfterSeconds: result.retryAfterSeconds } }, 429);
-    return;
-  }
+  if (!(await withinRateLimit({ deps }))) return;
   await run();
+}
+
+/** Answers the shared limiter check, writing the 429 itself. `Retry-After` is set so a client can
+ *  back off correctly instead of hammering. */
+export async function withinRateLimit({ deps }: { deps: {
+  check: () => Promise<RateLimitResult>;
+  retryAfter: (value: string) => void;
+  json: (body: unknown, status: number) => void;
+  message: string;
 }

@@ -34,17 +34,30 @@ const FORMS_WRITE_ERROR_ANSWERS: ReadonlyArray<{ matches: (err: unknown) => bool
 ];
 
 /**
+ * The status and body for a recognized forms/core write error; `undefined` for an unrecognized
+ * error (the caller falls through to its own generic 500). The classification (status, code,
+ * details) stays here; the `error` copy is the host's `outwardErrorMessage` for the error.
+ *
+ * @complexity O(n) in the fixed mapping table length.
+ */
+export function formsWriteErrorAnswer({ err, outwardErrorMessage }: { err: unknown; outwardErrorMessage: OutwardErrorMessage }, _optional: Record<string, never> = {}): FormsWriteErrorAnswer | undefined {
+  const entry = FORMS_WRITE_ERROR_ANSWERS.find((candidate) => candidate.matches(err));
+  // Every matched class is an `Error` subclass, so the host port always receives one.
+  return entry ? entry.answer(err as never, outwardErrorMessage({ error: err as Error })) : undefined;
+}
+
+/**
  * Refuses with the mapped answer; anything unmapped is rethrown unchanged so the host's error
  * port answers it as an unexpected failure.
  *
  * @complexity O(n) in the fixed mapping table length.
  */
 export function rejectFormsWriteError({ err, outwardErrorMessage }: { err: unknown; outwardErrorMessage: OutwardErrorMessage }, _optional: Record<string, never> = {}): never {
-  const entry = FORMS_WRITE_ERROR_ANSWERS.find((candidate) => candidate.matches(err));
-  if (!entry) throw err;
-  // Every matched class is an `Error` subclass, so the host port always receives one.
-  throw new RouteRefusalError(entry.answer(err as never, outwardErrorMessage({ error: err as Error })));
+  const answer = formsWriteErrorAnswer({ err, outwardErrorMessage });
+  if (answer) throw new RouteRefusalError(answer);
+  throw err;
 }
+
 
 /** Accept already chosen copy: writes redact through the host, while query errors use literal text. */
 export function formsFieldValidationAnswer({ error, fieldErrors }: {

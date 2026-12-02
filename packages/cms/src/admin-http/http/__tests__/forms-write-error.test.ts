@@ -6,7 +6,7 @@ import { RecordVersionConflictError, versionConflictBody } from "@jini-ai/core/o
 
 import { ForbiddenError } from "../../../core/index.js";
 import { FormDefinitionNotFoundError, FormFieldValidationError, FormSlugConflictError, FormSubmissionNotFoundError } from "../../../forms/index.js";
-import { rejectFormsWriteError } from "../../routes/forms/write-error.js";
+import { formsWriteErrorAnswer, rejectFormsWriteError } from "../../routes/forms/write-error.js";
 
 const outwardErrorMessage = ({ error }: { error: Error }) => error.message;
 
@@ -30,6 +30,7 @@ const errorCases = [
 describe("rejectFormsWriteError", () => {
   for (const { label, error, status, body } of errorCases) {
     it(`sends exact ${label} status and details`, () => {
+      expect(formsWriteErrorAnswer({ err: error, outwardErrorMessage })).toEqual({ status, body });
       assert.throws(() => rejectFormsWriteError({ err: error, outwardErrorMessage }), (refusal: unknown) => {
         assert.ok(refusal instanceof RouteRefusalError);
         expect(refusal.response).toEqual({ status, body });
@@ -49,6 +50,7 @@ describe("rejectFormsWriteError", () => {
 
   it("rethrows an unknown error unchanged so the host can answer its generic 500", () => {
     const err = new Error("private db path");
+    expect(formsWriteErrorAnswer({ err, outwardErrorMessage })).toBeUndefined();
     assert.throws(() => rejectFormsWriteError({ err, outwardErrorMessage }), (refusal: unknown) => {
       expect(refusal).toBe(err);
       return true;

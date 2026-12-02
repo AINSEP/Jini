@@ -3,7 +3,7 @@ import type { AssistantProbeVerdictDto } from "@jini-ai/core/contracts/site/cms-
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import {
-  authorizeAssistantExecution, executionActorId, readProbeRequestFields, resolveProbeCredentialOrReject,
+  authorizeAssistantExecution, executionActorId, probeCredentialRequest, readProbeRequestFields, resolveProbeCredentialOrReject,
   supportedProtocolOrReject, type AssistantExecutionRoutePrincipal, type ProbeRequestFields, type ResolveProbeCredentialFn, type SupportedExecutionProtocol,
 } from "./execution-shared.js";
 
@@ -56,7 +56,7 @@ export const assistantTestConnectionRoute = defineJsonRoute<TestConnectionInput,
     const protocol = supportedProtocolOrReject({ protocol: input.protocol });
     if (!input.baseUrl.trim() || !input.model.trim()) rejectRoute({ status: 400, error: "baseUrl and model are required", code: "VALIDATION_ERROR" });
     const credential = await resolveProbeCredentialOrReject({
-      resolve: deps.resolveProbeCredential, fields: input, principalId,
+      resolve: deps.resolveProbeCredential, request: probeCredentialRequest({ fields: input, principalId }),
     });
     const result = await deps.testConnection(
       { protocol, baseUrl: credential.baseUrl, apiKey: credential.apiKey, model: input.model },

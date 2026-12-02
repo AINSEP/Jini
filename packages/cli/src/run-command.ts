@@ -26,7 +26,7 @@ import { getJsonFromDaemon, postJsonToDaemon } from './http.js';
 import { sanitizeUntrustedText, stripControlSequences } from '@jini-ai/core/text';
 import { renderUsage } from './usage.js';
 import type { CommandRegistry } from './command-registry.js';
-import { defaultWrite, errorOptions, invalidFlag, printJsonResult, printUsageIfHelp, transportOptions, type DaemonCallDeps } from './daemon-call-deps.js';
+import { defaultWrite, errorOptions, invalidFlag, printJsonResult, printUsageIfHelp as sharedPrintUsageIfHelp, transportOptions, type DaemonCallDeps } from './daemon-call-deps.js';
 
 export interface RunCommandDeps extends DaemonCallDeps {}
 
@@ -53,7 +53,7 @@ function missingInput(deps: RunCommandDeps, message: string): never {
 /** `run start --context-ref <ref> [--agent-id <id>] [--idempotency-key <key>]` */
 export async function runStartCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_START_USAGE, deps })) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_START_USAGE, deps })) return;
   const flags = parseFlags({ argv: args }, { string: new Set(['context-ref', 'agent-id', 'idempotency-key']) });
   const contextRef = flags['context-ref'];
   if (typeof contextRef !== 'string' || contextRef.length === 0) {
@@ -71,7 +71,7 @@ export async function runStartCommand({ args, resolveBaseUrl: resolveBaseUrlPort
 /** `run list [--context-ref <ref>]` */
 export async function runListCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_LIST_USAGE, deps })) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_LIST_USAGE, deps })) return;
   const flags = parseFlags({ argv: args }, { string: new Set(['context-ref']) });
   const contextRef = flags['context-ref'];
   const route = typeof contextRef === 'string' && contextRef.length > 0
@@ -86,7 +86,7 @@ export async function runListCommand({ args, resolveBaseUrl: resolveBaseUrlPort 
 /** `run get <runId>` */
 export async function runGetCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_GET_USAGE, deps })) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_GET_USAGE, deps })) return;
   const runId = positionalArgs({ argv: args })[0];
   if (typeof runId !== 'string' || runId.length === 0) {
     missingInput(deps, 'runId is required: run get <runId>');
@@ -100,7 +100,7 @@ export async function runGetCommand({ args, resolveBaseUrl: resolveBaseUrlPort }
 /** `run cancel <runId> [--reason <text>]` */
 export async function runCancelCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_CANCEL_USAGE, deps })) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_CANCEL_USAGE, deps })) return;
   const flags = parseFlags({ argv: args }, { string: new Set(['reason']) });
   const runId = positionalArgs({ argv: args }, { string: new Set(['reason']) })[0];
   if (typeof runId !== 'string' || runId.length === 0) {
@@ -194,7 +194,7 @@ async function writeEventsUntilEnd({ body, write }: { body: ReadableStream<Uint8
 /** `run watch <runId> [--after-cursor <cursor>]` */
 export async function runWatchCommand({ args, resolveBaseUrl: resolveBaseUrlPort }: { args: readonly string[]; resolveBaseUrl: RunCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<RunCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: RunCommandDeps = { resolveBaseUrl: resolveBaseUrlPort, ...optionalArgs };
-  if (printUsageIfHelp({ args, usage: RUN_WATCH_USAGE, deps })) return;
+  if (sharedPrintUsageIfHelp({ args, usage: RUN_WATCH_USAGE, deps })) return;
   const runId = positionalArgs({ argv: args }, { string: new Set(['after-cursor']) })[0];
   if (typeof runId !== 'string' || runId.length === 0) {
     missingInput(deps, 'runId is required: run watch <runId>');
@@ -228,4 +228,9 @@ export function registerRunCommands({ registry, resolveBaseUrl: resolveBaseUrlPo
           return invalidFlag({ deps, message: `unknown "run" subcommand: ${sub}` });
       }
     } });
+}
+
+/** Prints help before daemon discovery, using the shared command helper. */
+export function printUsageIfHelp({ args, usage }: { args: readonly string[]; usage: string }, deps: Pick<RunCommandDeps, 'write'> = {}): boolean {
+  return sharedPrintUsageIfHelp({ args, usage, deps });
 }

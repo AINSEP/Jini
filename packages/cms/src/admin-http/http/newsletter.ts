@@ -58,3 +58,8 @@ export interface NewsletterSubscription {
   listId: string;
   subscriberId: string;
 }
+
+/** `{ data: T }` envelope — api.spec.md §5's `CampaignResponse`/`NewsletterListResponse`/etc. shape. */
+export function toDataResponse<T>({ data }: { data: T }, _optional: Record<string, never> = {}): { data: T } {
+  return { data };
+}

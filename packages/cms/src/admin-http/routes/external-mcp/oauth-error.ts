@@ -1,3 +1,4 @@
+import { externalMcpProviderRefusal } from "./provider-refusal.js";
 import type { ExternalMcpOAuthDisconnectRouteDeps } from './oauth-disconnect.js';
 import { invalidServerAnswer, secretStoreAnswer } from './error-answers.js';
 
@@ -18,14 +19,10 @@ export function classifyExternalMcpOAuthError({ error, deps }: {
   if (deps.isSecretStoreUnconfiguredError(candidate)) return secretStoreAnswer(candidate);
   if (deps.isOAuthError(candidate)) {
     const { err } = candidate;
-    return {
-      // Network failures warrant retry; a provider refusal requires configuration changes.
-      status: err.code === 'OAUTH_PROVIDER_UNREACHABLE' ? 502 : 400,
-      body: { error: err.message, code: err.code, details: {
-        retryable: err.retryable, operatorAction: err.operatorAction,
-        ...(err.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: err.retryAfterSeconds }),
-      } },
-    };
+    const reply = externalMcpProviderRefusal({ error: { code: err.code, message: err.message, retryable: err.retryable, operatorAction: err.operatorAction,
+      ...(err.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: err.retryAfterSeconds }),
+    } });
+    return { status: reply.status, body: reply.body };
   }
   return undefined;
 }

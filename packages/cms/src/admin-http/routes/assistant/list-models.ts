@@ -3,7 +3,7 @@ import type { AssistantListModelsResponseDto } from "@jini-ai/core/contracts/sit
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import {
-  authorizeAssistantExecution, executionActorId, readProbeRequestFields, resolveProbeCredentialOrReject,
+  authorizeAssistantExecution, executionActorId, probeCredentialRequest, readProbeRequestFields, resolveProbeCredentialOrReject,
   supportedProtocolOrReject, type AssistantExecutionRoutePrincipal, type ProbeRequestFields, type ResolveProbeCredentialFn, type SupportedExecutionProtocol,
 } from "./execution-shared.js";
 
@@ -75,7 +75,7 @@ export const assistantListModelsRoute = defineJsonRoute<ProbeRequestFields, Assi
     const protocol = supportedProtocolOrReject({ protocol: input.protocol });
     if (!input.baseUrl.trim()) rejectRoute({ status: 400, error: "baseUrl is required", code: "VALIDATION_ERROR" });
     const credential = await resolveProbeCredentialOrReject({
-      resolve: deps.resolveProbeCredential, fields: input, principalId,
+      resolve: deps.resolveProbeCredential, request: probeCredentialRequest({ fields: input, principalId }),
     });
     return ok({ value: await fetchListModelsResponse({ protocol, credential, apiVersion: input.apiVersion, deps }) });
   },

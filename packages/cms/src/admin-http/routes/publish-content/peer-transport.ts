@@ -195,7 +195,7 @@ export const peerPushExecuteRoute = defineJsonRoute<{ peerId: string; body: unkn
 });
 
 /** The typed errors a peer action answers with their own message. */
-const PEER_ACTION_ERRORS: readonly MappedErrorClass[] = [
+export const PEER_ACTION_ERRORS: readonly MappedErrorClass[] = [
   [PublishContentPeerNotFoundError, 404, "PEER_NOT_FOUND"],
   // A connected destination's handshake. 502 for the same reason a transport error is: this
   // instance is fine and the request was well-formed — the far side (or the path to it) is what

@@ -13,6 +13,7 @@ describe('resolveDaemonUrl', () => {
     const url = await resolveDaemonUrl({ env: { JINI_DAEMON_URL: 'http://env.example' } }, {
       flagUrl: 'http://flag.example',
       envVarName: 'JINI_DAEMON_URL',
+      defaultUrl: 'http://default.example',
     });
     expect(url).toBe('http://flag.example');
   });
@@ -33,8 +34,10 @@ describe('resolveDaemonUrl', () => {
   });
 
   it('skips the env step entirely when envVarName is omitted', async () => {
-    const url = await resolveDaemonUrl({ env: { JINI_DAEMON_URL: 'http://env.example' } }, { discover: async () => 'http://discovered.example' });
-    expect(url).toBe('http://discovered.example');
+    const url = await resolveDaemonUrl({ env: { JINI_DAEMON_URL: 'http://env.example' } }, {
+      defaultUrl: 'http://default.example',
+    });
+    expect(url).toBe('http://default.example');
   });
 
   it('falls through to discover() when the env var is unset or empty', async () => {
@@ -44,10 +47,28 @@ describe('resolveDaemonUrl', () => {
       discover,
     });
     expect(url).toBe('http://discovered.example');
-    expect(discover).toHaveBeenCalledWith({ env: { JINI_DAEMON_URL: '' } });
+    expect(discover).toHaveBeenCalledWith({ env: { JINI_DAEMON_URL: '' } }, { timeoutMs: 800 });
   });
 
-  it('throws when every step is exhausted', async () => {
+  it('passes a custom timeoutMs through to discover()', async () => {
+    const discover = vi.fn(async () => 'http://discovered.example');
+    await resolveDaemonUrl({ env: {} }, { discover, timeoutMs: 50 });
+    expect(discover).toHaveBeenCalledWith({ env: {} }, { timeoutMs: 50 });
+  });
+
+  it('falls through to defaultUrl when discover() resolves null', async () => {
+    const discover = vi.fn(async () => null);
+    const url = await resolveDaemonUrl({ env: {} }, { discover, defaultUrl: 'http://default.example' });
+    expect(url).toBe('http://default.example');
+  });
+
+  it('falls through to defaultUrl when discover() resolves an empty string', async () => {
+    const discover = vi.fn(async () => '');
+    const url = await resolveDaemonUrl({ env: {} }, { discover, defaultUrl: 'http://default.example' });
+    expect(url).toBe('http://default.example');
+  });
+
+  it('throws when every step is exhausted and no defaultUrl is given', async () => {
     await expect(resolveDaemonUrl({ env: {} }, {})).rejects.toThrow('no daemon URL resolved');
   });
 

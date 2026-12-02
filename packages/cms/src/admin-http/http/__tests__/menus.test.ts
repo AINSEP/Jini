@@ -3,7 +3,7 @@ import type { AdminMenuAttrsDto, AdminMenuDto, AdminMenuTargetDto } from "@jini-
 
 import type { MenuStatus, NavItemAttrs, NavMenuMode, NavTarget } from "../../../navigation/index.js";
 import {
-  parseMenuHtmlAuthoring, toAdminAssignLocationResponse, toAdminMenuDto, toAdminMenuResponse, toAdminTrashMenuResponse,
+  parseMenuHtmlAuthoring, toAdminAssignLocationResponse, toAdminMenuBindingDto, toAdminMenuDto, toAdminMenuResponse, toAdminTrashMenuResponse,
 } from "../menus.js";
 import { authorizeMenuHtml, menuIdParam } from "../../routes/menus/shared.js";
 import { fakeMenu, fakeMenuDto, RAW_HTML_PERMISSION } from "../../routes/menus/__tests__/helpers.js";
@@ -21,7 +21,7 @@ describe("menus wire DTOs", () => {
     expect(toAdminMenuDto({ menu })).toEqual({ ...fakeMenuDto({ doc: menu.doc }), items: [], mode: "html", html: "<a>x</a>" });
     expect(toAdminMenuResponse({ menu })).toEqual({ menu: toAdminMenuDto({ menu }) });
     const binding = { workspaceId: "ws-1", locationKey: "header", menuId: "m1", boundAt: "t", extra: 1 } as never;
-    expect(toAdminAssignLocationResponse({ menu, binding, displacedMenu: null }).binding).toEqual({ workspaceId: "ws-1", locationKey: "header", menuId: "m1", boundAt: "t" });
+    expect(toAdminMenuBindingDto({ binding })).toEqual({ workspaceId: "ws-1", locationKey: "header", menuId: "m1", boundAt: "t" });
     expect(parseMenuHtmlAuthoring({ body: { mode: "html", other: 1 } })).toEqual({ mode: "html" });
     expect(menuIdParam({ params: {} })).toBe("");
     expect(menuIdParam({ params: { menuId: "m1" } })).toBe("m1");

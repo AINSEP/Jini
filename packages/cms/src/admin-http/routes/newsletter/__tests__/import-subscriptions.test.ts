@@ -12,9 +12,9 @@ describe("newsletterImportSubscriptionsRoute", () => {
     expect([route.method, route.path, route.successStatus, route.maxBodyBytes]).toEqual(["post", "/api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions/import", 207, undefined]);
   });
 
-  it("normalizes subscribers in order to import records and drops every other row field", () => {
-    expect(route.parse(raw(params, { subscribers: [{ subscriberId: "a", source: "api", extra: 1 }, { subscriberId: "b" }] }))).toEqual({ ok: true, value: { listId: "list-1", subscribers: [{ subscriberId: "a", source: "import" }, { subscriberId: "b", source: "import" }] } });
-    expect(route.parse(raw({}, { subscribers: [] }))).toEqual({ ok: true, value: { listId: "undefined", subscribers: [] } });
+  it("parses the subscriber ids in order and drops every other row field", () => {
+    expect(route.parse(raw(params, { subscribers: [{ subscriberId: "a", source: "api", extra: 1 }, { subscriberId: "b" }] }))).toEqual({ ok: true, value: { listId: "list-1", subscriberIds: ["a", "b"] } });
+    expect(route.parse(raw({}, { subscribers: [] }))).toEqual({ ok: true, value: { listId: "undefined", subscriberIds: [] } });
   });
 
   it.each<readonly [string, unknown]>([
@@ -33,7 +33,7 @@ describe("newsletterImportSubscriptionsRoute", () => {
     const calls: unknown[] = [];
     const outcome = { created: [{ id: "s1" }], failed: [{ index: 1, code: "NEWSLETTER_SUBSCRIBER_NOT_FOUND", message: "subscriber b was not found" }] };
     const deps = { ...baseDeps(), importSubscriptions: async (input: unknown) => { calls.push(input); return outcome; } };
-    const result = await route.handle({ input: { listId: "list-1", subscribers: [{ subscriberId: "a", source: "import" }, { subscriberId: "b", source: "import" }] }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
+    const result = await route.handle({ input: { listId: "list-1", subscriberIds: ["a", "b"] }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
     expect(calls).toEqual([{ workspaceId: WORKSPACE_ID, listId: "list-1", subscribers: [{ subscriberId: "a", source: "import" }, { subscriberId: "b", source: "import" }] }]);
     expect(result).toEqual({ ok: true, value: outcome });
   });

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { PayloadTooLargeError, readPromptFromFlags } from '../prompt.js';
+import { describe, expect, it, vi } from 'vitest';
+import { PayloadTooLargeError, readBodyFromFlags, readPromptFromFlags } from '../prompt.js';
 
 /**
  * A minimal, manually-triggerable `AbortSignal`-shaped fake: a real `AbortController` always
@@ -250,6 +250,179 @@ describe('readPromptFromFlags', () => {
       await expect(readPromptFromFlags({ flags: { 'prompt-file': '-' } }, { signal: fakeSignal })).rejects.toThrow(
         'stdin read aborted',
       );
+    } finally {
+      Object.defineProperty(process, 'stdin', { value: original, configurable: true });
+    }
+  });
+});
+
+describe('readBodyFromFlags', () => {
+  it('returns --body verbatim when set', async () => {
+    const result = await readBodyFromFlags({ flags: { body: 'hello' } });
+    expect(result).toBe('hello');
+  });
+
+  it('treats an empty --body as provided (unlike readPromptFromFlags), short-circuiting before --body-file', async () => {
+    const readFile = async () => 'should not be read';
+    const result = await readBodyFromFlags({ flags: { body: '', 'body-file': '/tmp/x.md' } }, { readFile });
+    expect(result).toBe('');
+  });
+
+  it('returns undefined when neither --body nor --body-file is set', async () => {
+    const result = await readBodyFromFlags({ flags: {} });
+    expect(result).toBeUndefined();
+  });
+
+  it('reads from the injected readFile for a real path', async () => {
+    const readFile = async ({ path }: { path: string }) => `contents of ${path}`;
+    const result = await readBodyFromFlags({ flags: { 'body-file': '/tmp/x.md' } }, { readFile });
+    expect(result).toBe('contents of /tmp/x.md');
+  });
+
+  it('reads an empty --body-file path via the injected readFile (no early return, unlike prompt)', async () => {
+    const readFile = async ({ path }: { path: string }) => `contents of "${path}"`;
+    const result = await readBodyFromFlags({ flags: { 'body-file': '' } }, { readFile });
+    expect(result).toBe('contents of ""');
+  });
+
+  it('reads from the injected readStdin for "-"', async () => {
+    const readStdin = async () => 'stdin contents';
+    const result = await readBodyFromFlags({ flags: { 'body-file': '-' } }, { readStdin });
+    expect(result).toBe('stdin contents');
+  });
+
+  it('prefers --body over --body-file', async () => {
+    const readFile = async () => 'should not be read';
+    const result = await readBodyFromFlags({ flags: { body: 'b', 'body-file': '/tmp/x.md' } }, { readFile });
+    expect(result).toBe('b');
+  });
+
+  it('uses the real node:fs/promises readFile by default', async () => {
+    const { writeFile, mkdtemp, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = await mkdtemp(join(tmpdir(), 'jini-cli-body-'));
+    const file = join(dir, 'body.txt');
+    await writeFile(file, 'from real disk', 'utf8');
+    try {
+      const result = await readBodyFromFlags({ flags: { 'body-file': file } });
+      expect(result).toBe('from real disk');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('uses the real async-iterator stdin reader by default when body-file is "-"', async () => {
+    // Exercise the default readStdin factory without touching real stdin: stub
+    // process.stdin as a minimal async-iterable yielding two chunks.
+    const fakeStdin = {
+      [Symbol.asyncIterator]: async function* () {
+        yield 'piped ';
+        yield 'in';
+      },
+    } as unknown as NodeJS.ReadStream;
+    const original = process.stdin;
+    Object.defineProperty(process, 'stdin', { value: fakeStdin, configurable: true });
+    try {
+      const result = await readBodyFromFlags({ flags: { 'body-file': '-' } });
+      expect(result).toBe('piped in');
+    } finally {
+      Object.defineProperty(process, 'stdin', { value: original, configurable: true });
+    }
+  });
+
+  it('rejects with PayloadTooLargeError when a --body-file exceeds maxBytes', async () => {
+    const { writeFile, mkdtemp, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = await mkdtemp(join(tmpdir(), 'jini-cli-body-cap-'));
+    const file = join(dir, 'body.txt');
+    await writeFile(file, 'this is way more than five bytes', 'utf8');
+    try {
+      await expect(readBodyFromFlags({ flags: { 'body-file': file } }, { maxBytes: 5 })).rejects.toThrow(PayloadTooLargeError);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects the default async-iterator stdin reader once the byte cap is exceeded', async () => {
+    const fakeStdin = {
+      [Symbol.asyncIterator]: async function* () {
+        yield 'way ';
+        yield 'more than five bytes';
+      },
+      destroy: () => {},
+    } as unknown as NodeJS.ReadStream;
+    const original = process.stdin;
+    Object.defineProperty(process, 'stdin', { value: fakeStdin, configurable: true });
+    try {
+      await expect(readBodyFromFlags({ flags: { 'body-file': '-' } }, { maxBytes: 5 })).rejects.toThrow(PayloadTooLargeError);
+    } finally {
+      Object.defineProperty(process, 'stdin', { value: original, configurable: true });
+    }
+  });
+
+  it('cancels the default async-iterator stdin reader via an already-aborted signal', async () => {
+    const fakeStdin = {
+      [Symbol.asyncIterator]: async function* () {
+        yield 'piped ';
+        yield 'in';
+      },
+      destroy: () => {},
+    } as unknown as NodeJS.ReadStream;
+    const original = process.stdin;
+    Object.defineProperty(process, 'stdin', { value: fakeStdin, configurable: true });
+    try {
+      const controller = new AbortController();
+      controller.abort();
+      await expect(readBodyFromFlags({ flags: { 'body-file': '-' } }, { signal: controller.signal })).rejects.toThrow(controller.signal.reason.message);
+    } finally {
+      Object.defineProperty(process, 'stdin', { value: original, configurable: true });
+    }
+  });
+
+  it('registers a real abort listener on the default async-iterator stdin reader, fires and cleans it up on a mid-read abort', async () => {
+    let resumeGen: (() => void) | undefined;
+    const destroy = vi.fn();
+    const fakeStdin = {
+      [Symbol.asyncIterator]: async function* () {
+        yield 'first ';
+        await new Promise<void>((resolve) => {
+          resumeGen = resolve;
+        });
+        yield 'second';
+      },
+      destroy,
+    } as unknown as NodeJS.ReadStream;
+    const original = process.stdin;
+    Object.defineProperty(process, 'stdin', { value: fakeStdin, configurable: true });
+    try {
+      const { signal, fire } = makeFakeSignal();
+      const pending = readBodyFromFlags({ flags: { 'body-file': '-' } }, { signal });
+      // Let the first chunk flow through the async iterator before the generator parks on the
+      // controlled promise (proves the "not yet aborted" path ran for real, not just abort-before-start).
+      await new Promise((r) => setTimeout(r, 0));
+      fire(new Error('aborted mid-read'));
+      expect(destroy).toHaveBeenCalledWith(expect.any(Error));
+      resumeGen?.();
+      await expect(pending).rejects.toThrow('aborted mid-read');
+    } finally {
+      Object.defineProperty(process, 'stdin', { value: original, configurable: true });
+    }
+  });
+
+  it('decodes a real Buffer chunk from the default async-iterator stdin reader (not just the string chunks every other fixture yields)', async () => {
+    const fakeStdin = {
+      [Symbol.asyncIterator]: async function* () {
+        yield Buffer.from('buffered ', 'utf8');
+        yield Buffer.from('bytes', 'utf8');
+      },
+    } as unknown as NodeJS.ReadStream;
+    const original = process.stdin;
+    Object.defineProperty(process, 'stdin', { value: fakeStdin, configurable: true });
+    try {
+      const result = await readBodyFromFlags({ flags: { 'body-file': '-' } });
+      expect(result).toBe('buffered bytes');
     } finally {
       Object.defineProperty(process, 'stdin', { value: original, configurable: true });
     }
