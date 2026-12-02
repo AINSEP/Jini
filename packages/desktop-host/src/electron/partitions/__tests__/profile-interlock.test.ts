@@ -77,6 +77,138 @@ async function claimsInsidePass(interlock: PartitionInterlock) {
 }
 
 describe('acquireSiteSession and siteSession', () => {
+  it('skips open maintenance while another holder has published only an intent', async () => {
+    const w = world(), maintenance: string[] = [], self = proc(w, { maintenance });
+    const sibling = proc(w, { pid: 200 });
+    self.interlock.registerHolder(); sibling.interlock.registerHolder();
+    const file = '/profile/partition-interlock/holders/200-c8ab.json';
+    const record = JSON.parse(await w.fs.readFile({ path: file })) as Record<string, unknown>;
+    w.fs.writeFileSync({ path: file, data: JSON.stringify({ ...record, intents: [DIR], held: [] }) });
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(maintenance).toEqual([]);
+    expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
+  });
+
+  it('registers one heartbeat and unregisters idempotently without resurrecting its holder', async () => {
+    const w = world(), self = proc(w);
+    expect(self.interlock.registerHolder()).toEqual({ state: 'registered' });
+    expect(self.interlock.registerHolder()).toEqual({ state: 'registered' });
+    expect(w.scheduler.timers.map(timer => timer.ms)).toEqual([5000]);
+    self.interlock.unregisterHolder();
+    self.interlock.unregisterHolder();
+    w.scheduler.tick();
+    await flush();
+    expect(await self.interlock.readHoldersStrict()).toEqual({ state: 'ok', value: [] });
+    await expect(self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' }))
+      .rejects.toThrow('Cannot write to the settings folder (/profile/partition-interlock).');
+    expect(w.scheduler.timers.map(timer => timer.cancelled)).toEqual([true]);
+  });
+
+  it('rejects unmanaged acquisition before publishing an intent or invalidating retirement', async () => {
+    const w = world(), self = proc(w);
+    self.interlock.registerHolder();
+    const before = await self.interlock.readHoldersStrict();
+    await expect(self.interlock.acquireSiteSession({ partition: 'persist:unmanaged', subjectDir: '/s' }))
+      .rejects.toThrow(MESSAGES.refused);
+    expect(self.invalidated).toEqual([]);
+    expect(await self.interlock.readHoldersStrict()).toEqual(before);
+  });
+
+  it.each([
+    '{', '{"v":1,"lockToken":"x","target":42,"seq":1}',
+    '{"v":2,"lockToken":"x","target":"*","seq":1}',
+    '{"v":1,"target":"*","seq":1}', '{"v":1,"lockToken":"x","target":"*"}',
+  ])
+  ('waits on a malformed fence until it is explicitly cleared: %s', async text => {
+    const w = world(), self = proc(w), target = '/profile/partition-interlock/target.json';
+    self.interlock.registerHolder();
+    w.fs.writeFileSync({ path: target, data: text });
+    let reads = 0;
+    w.fs.gate = async (op, file) => {
+      if (op === 'read' && file === target && ++reads === 2)
+        w.fs.writeFileSync({ path: target, data: JSON.stringify({ v: 1, lockToken: 'x', target: null, seq: 2 }) });
+    };
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(reads).toBe(2);
+    expect(w.clock.mono()).toBe(50);
+    expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
+  });
+
+  it('waits on an unreadable target and retries when the read recovers', async () => {
+    const w = world(), self = proc(w), target = '/profile/partition-interlock/target.json';
+    self.interlock.registerHolder();
+    let reads = 0;
+    w.fs.gate = async (op, file) => {
+      if (op === 'read' && file === target && ++reads === 1) throw new Error('disk offline');
+    };
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(reads).toBe(2);
+    expect(w.clock.mono()).toBe(50);
+  });
+
+  it.each(['other-target', 'free-lock', 'different-token'] as const)('ignores a fence with %s', async scenario => {
+    const w = world(), self = proc(w);
+    self.interlock.registerHolder();
+    w.fs.writeFileSync({ path: '/profile/partition-interlock/target.json', data: JSON.stringify({
+      v: 1, lockToken: 'old', target: scenario === 'other-target' ? 'site-other' : DIR, seq: 2,
+    }) });
+    if (scenario !== 'free-lock') w.lock.owners.set('/profile/partition-interlock/writer.lock', 'current');
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(w.clock.mono()).toBe(0);
+    expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
+  });
+
+  it('reports an intent withdrawal failure while preserving the original refusal', async () => {
+    const w = world(), cause = new Error('retirement unavailable');
+    const self = proc(w, { invalidateRetirement: async () => { throw cause; } });
+    self.interlock.registerHolder();
+    let publishes = 0;
+    w.fs.gate = async (op, target) => {
+      if (op === 'rename' && target.endsWith('/100-64ab.json') && ++publishes === 2) throw new Error('withdraw offline');
+    };
+    await expect(self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' }))
+      .rejects.toMatchObject({ name: 'PartitionOpenRefusedError', message: MESSAGES.refused, cause });
+    expect(self.logs).toEqual([{ event: 'intent-withdraw-failed', partition: DIR, detail: 'Error: withdraw offline' }]);
+    expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ intents: [DIR], held: [] }] });
+    expect(() => self.interlock.siteSession({ partition: P })).toThrow(PartitionNotHeldError);
+  });
+
+  it('keeps a session usable and the durable intent protective when publishing held fails', async () => {
+    const w = world(), self = proc(w);
+    self.interlock.registerHolder();
+    let publishes = 0;
+    w.fs.gate = async (op, target) => {
+      if (op === 'rename' && target.endsWith('/100-64ab.json') && ++publishes === 2)
+        throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    };
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
+    expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ intents: [DIR], held: [] }] });
+    expect(self.logs).toEqual([{ event: 'held-publish-failed', partition: DIR, detail: 'ENOSPC' }]);
+  });
+
+  it('serializes a queued retry after an earlier acquisition fails', async () => {
+    const w = world(), gate = deferred(), calls: unknown[] = [];
+    const self = proc(w, { invalidateRetirement: async input => {
+      calls.push(input);
+      if (calls.length === 1) { await gate.promise; throw new Error('first attempt failed'); }
+    } });
+    self.interlock.registerHolder();
+    const first = self.interlock.acquireSiteSession({ partition: P, subjectDir: '/first' });
+    const rejected = expect(first).rejects.toThrow(MESSAGES.refused);
+    const second = self.interlock.acquireSiteSession({ partition: P, subjectDir: '/retry' });
+    await flush();
+    expect(calls).toEqual([{ partition: DIR, subjectDir: '/first', reason: 'reacquired' }]);
+    gate.resolve();
+    await rejected;
+    expect(await second).toEqual({ state: 'held', partition: DIR });
+    expect(calls).toEqual([
+      { partition: DIR, subjectDir: '/first', reason: 'reacquired' },
+      { partition: DIR, subjectDir: '/retry', reason: 'reacquired' },
+    ]);
+    expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ intents: [], held: [DIR] }] });
+  });
+
   it('refuses an open without a durable intent and omits the failed intent from the next heartbeat', async () => {
     const w = world(), self = proc(w);
     self.interlock.registerHolder();
@@ -255,6 +387,31 @@ describe('acquireSiteSession and siteSession', () => {
 });
 
 describe('claims and strict readers', () => {
+  it('preserves a writer callback failure and clears its fence before releasing the lock', async () => {
+    const w = world(), self = proc(w), error = new Error('pass failed');
+    self.interlock.registerHolder();
+    await expect(self.interlock.withPartitionWriter({ run: async ctx => {
+      expect(await ctx.resolveRoot()).toEqual({ state: 'absent' });
+      await ctx.assertHeld();
+      throw error;
+    } })).rejects.toBe(error);
+    expect(JSON.parse(await w.fs.readFile({ path: '/profile/partition-interlock/target.json' })))
+      .toEqual({ v: 1, lockToken: 't1', target: null, seq: 2 });
+    expect(await w.lock.readToken({ lockPath: '/profile/partition-interlock/writer.lock' })).toEqual({ state: 'free' });
+    expect(self.logs).toEqual([]);
+  });
+
+  it('preserves a successful writer result when the target-clear write fails', async () => {
+    const w = world(), self = proc(w);
+    self.interlock.registerHolder();
+    w.fs.gate = async (op, target) => {
+      if (op === 'write' && target.endsWith('.2.tmp')) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    };
+    expect(await self.interlock.withPartitionWriter({ run: async () => 'completed' })).toEqual({ state: 'ran', value: 'completed' });
+    expect(self.logs).toEqual([{ event: 'target-clear-failed', detail: 'ENOSPC' }]);
+    expect(await w.lock.readToken({ lockPath: '/profile/partition-interlock/writer.lock' })).toEqual({ state: 'free' });
+  });
+
   it('returns the full live presence record while dropping dead and unrelated entries', () => {
     const w = world();
     const directory = '/profile/presence';
@@ -343,6 +500,34 @@ describe('claims and strict readers', () => {
 });
 
 describe('partition root', () => {
+  it.each([
+    [Object.assign(new Error('denied'), { code: 'EPERM' }), 'EPERM'],
+    [new Error('offline'), 'error'],
+  ])('reports root resolution and enumeration failures %s', async (error, code) => {
+    const fs = rootFs();
+    fs.realpath = async () => { throw error; };
+    expect(await resolvePartitionRoot({ sessionDataDir: '/s', fs }))
+      .toEqual({ state: 'unknown', reason: `partitions root unreadable (${code})` });
+    fs.readdir = async () => { throw error; };
+    expect(await listCandidates({ root: '/s/Partitions', fs, isManaged }))
+      .toEqual({ state: 'unknown', reason: `partitions root unreadable (${code})` });
+  });
+
+  it('skips managed files and vanished directories while admitting the remaining directory', async () => {
+    const fs = rootFs(), file = `site-${'c'.repeat(32)}`, vanished = `site-${'d'.repeat(32)}`;
+    fs.files.set(`/s/Partitions/${file}`, 'ordinary file');
+    fs.mkdirSync({ path: `/s/Partitions/${vanished}` });
+    const lstat = fs.lstat.bind(fs);
+    fs.lstat = async input => {
+      if (input.path.endsWith(vanished)) throw new Error('vanished');
+      return lstat(input);
+    };
+    expect(await listCandidates({ root: '/s/Partitions', fs, isManaged })).toEqual({
+      state: 'ok', candidates: [{ name: DIR, path: `/s/Partitions/${DIR}` }],
+      skipped: [{ name: file, reason: 'not-directory' }, { name: vanished, reason: 'unreadable' }],
+    });
+  });
+
   function rootFs() {
     const w = world();
     for (const dir of ['/s/Partitions', `/s/Partitions/${DIR}`, '/elsewhere/real']) w.fs.mkdirSync({ path: dir });

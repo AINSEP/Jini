@@ -63,6 +63,13 @@ function bootRequired(over: { holders?: StrictRead<HolderRecord[]>; bytes?: Size
 }
 
 describe('applyDesktopCacheLimits', () => {
+  it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])('refuses invalid cache cap %s without appending a switch', cacheBytes => {
+    const calls: string[][] = [];
+    expect(applyDesktopCacheLimits({ appendSwitch: (name, value) => { calls.push([name, value]); }, evidence: GO, cacheBytes }))
+      .toEqual({ state: 'skipped', reason: 'invalid-bytes' });
+    expect(calls).toEqual([]);
+  });
+
   it('T-1.2 NO-GO evidence ⇒ no switch', () => {
     for (const cap of ['no-go', 'unknown'] as const) {
       const calls: string[][] = [];
@@ -78,6 +85,41 @@ describe('applyDesktopCacheLimits', () => {
 });
 
 describe('clearPartitionCacheOnce at boot', () => {
+  it.each([
+    ['ENOENT', 'missing'], ['EPERM', 'busy'], ['EACCES', 'busy'], ['EIO', 'failed'],
+  ])('keeps %s cache failures pending as %s', async (code, reason) => {
+    const w = bootRequired();
+    w.fs.fail.set(`${ROOT}/${NAME}/Cache`, [code]);
+    expect(await clearPartitionCacheOnce(w.required)).toEqual({ state: 'pending', reason });
+    expect(w.fs.renamed).toEqual([]);
+    expect(await w.marker.readCacheClear({ partition: NAME }))
+      .toEqual({ state: 'pending', capBytes: 32 * MiB, attempts: 1, lastReason: reason });
+  });
+
+  it('classifies an uncoded rename failure as failed and retries next start', async () => {
+    const w = bootRequired();
+    w.fs.atRename = async () => { throw new Error('offline'); };
+    expect(await clearPartitionCacheOnce(w.required)).toEqual({ state: 'pending', reason: 'failed' });
+    expect(w.fs.renamed).toEqual([]);
+    w.fs.atRename = async () => {};
+    expect(await clearPartitionCacheOnce(w.required)).toEqual({
+      state: 'cleared', mode: 'one-time', bytes: 100 * MiB, aside: `${ROOT}/.removing/${NAME}.Cache.ab12`,
+    });
+    expect(await w.marker.readCacheClear({ partition: NAME })).toEqual({ state: 'done', capBytes: 32 * MiB });
+  });
+
+  it('re-measures when marker reads reject and records measurement rejection as pending', async () => {
+    const w = bootRequired(), measured: unknown[] = [];
+    const marker = { ...w.marker, readCacheClear: async (): Promise<never> => { throw new Error('unavailable'); } };
+    expect(await clearPartitionCacheOnce({ ...w.required, marker, measure: async input => {
+      measured.push(input); throw new Error('walk failed');
+    } })).toEqual({ state: 'pending', reason: 'unmeasured' });
+    expect(measured).toEqual([{ path: `${ROOT}/${NAME}/Cache` }]);
+    expect(await w.marker.readCacheClear({ partition: NAME }))
+      .toEqual({ state: 'pending', capBytes: 32 * MiB, attempts: 1, lastReason: 'unmeasured' });
+    expect(w.fs.renamed).toEqual([]);
+  });
+
   it('T-1.3 a busy partition is retried next start', async () => {
     const w = bootRequired();
     w.fs.fail.set(`${ROOT}/${NAME}/Cache`, ['EBUSY']);
