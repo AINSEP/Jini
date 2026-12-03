@@ -1,6 +1,6 @@
 /** Transport selection routes each kernel to its dialect adapter without I/O. */
 import { expect, it, vi } from 'vitest';
-import { createAgentSessionStoreForKernel } from '../kernel.js';
+import { createAgentSessionStoreForKernel } from '../sql/kernel.js';
 
 const testClock = { nowMs: () => Date.now() };
 const kernelOf = (dialect: string, transport: string) => ({ dialect, transport, run: vi.fn(), execute: vi.fn(), close: vi.fn() });

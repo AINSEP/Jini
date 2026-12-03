@@ -1,4 +1,4 @@
-import type { ConversationSummary } from '../conversation-store.js';
+import type { ConversationSummary } from '../../conversation-store.js';
 import type { ConversationDatabase, Pad, SqliteConversationContext, TranscriptMessage } from './sqlite-types.js';
 import { requireConversation } from './sqlite-queries.js';
 import { encodeConversationJson } from './sqlite-validation.js';

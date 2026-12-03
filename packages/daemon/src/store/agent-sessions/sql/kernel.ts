@@ -2,9 +2,9 @@
 import type { Clock } from '@jini-ai/core/primitives';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Kysely } from 'kysely';
-import type { AgentSessionStore } from './ports.js';
-import { createSqlAgentSessionStore, validateSessionKernel, type AgentSessionDatabase } from './sql.js';
-export type { AgentSessionDatabase } from './sql.js';
+import type { AgentSessionStore } from '../ports.js';
+import { createSqlAgentSessionStore, validateSessionKernel, type AgentSessionDatabase } from './repo.js';
+export type { AgentSessionDatabase } from './repo.js';
 
 /**
  * Selects the simple session-id adapter by the borrowed kernel's transport, so a host that can open

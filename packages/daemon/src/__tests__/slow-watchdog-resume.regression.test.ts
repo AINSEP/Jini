@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { expect, it, vi } from 'vitest';
-import { createSqliteEventLog } from '../store/event-log/sqlite.js';
+import { createSqliteEventLog } from '../store/event-log/sql/sqlite.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.

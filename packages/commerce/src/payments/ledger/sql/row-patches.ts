@@ -1,21 +1,8 @@
-import { type PaymentRecord, type AttemptRecord, type RefundRecord, type DisputeRecord } from './row-records.js';
+import type { PaymentPatch, AttemptPatch, RefundPatch, DisputePatch } from "../row-records.js";
 import { type PaymentsTable, type AttemptsTable, type RefundsTable, type DisputesTable } from './row-tables.js';
 import { encodeColumns } from './rows.js';
 // ---------------------------------------------------------------------------------------------
 // Patches: the fields an update may change, mapped to their columns.
-
-export type PaymentPatch = Partial<
-  Pick<
-    PaymentRecord,
-    | "partyId" | "capturedMinor" | "intentStatus" | "refundedMinor" | "refundHeldMinor" | "disputedMinor" | "status"
-    | "providerRef" | "nextActionJson" | "feeCurrency" | "feeMinor" | "netCurrency" | "netMinor"
-    | "settlementCurrency" | "settlementMinor"
-  >
-> & { readonly updatedAt: number };
-
-export type AttemptPatch = Partial<Pick<AttemptRecord, "outcome" | "errorCode" | "errorMessage" | "dispatchJson" | "recoveryAttempts" | "recoveryClaimUntil">> & { readonly updatedAt: number };
-export type RefundPatch = Partial<Pick<RefundRecord, "status" | "providerRefundRef" | "reason">> & { readonly updatedAt: number };
-export type DisputePatch = Partial<Pick<DisputeRecord, "status" | "amountMinor" | "dueBy">> & { readonly updatedAt: number };
 
 export const PAYMENT_PATCH_COLUMNS: Readonly<Record<keyof PaymentPatch, keyof PaymentsTable>> = {
   partyId: "party_id",

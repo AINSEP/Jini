@@ -6,9 +6,9 @@ import { describe, test } from "vitest";
 
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { openPostgresKernel } from "@jini-ai/db/kernel/postgres";
-import { COMMERCE_PAYMENTS_LEDGER_TABLE, migrateCommercePayments } from "../migrations/index.js";
-import { sqlPaymentsLedger } from "../repo.sql.js";
-import { LEDGER_TABLES } from "../rows.js";
+import { COMMERCE_PAYMENTS_LEDGER_TABLE, migrateCommercePayments } from "../sql/migrations/index.js";
+import { sqlPaymentsLedger } from "../sql/repo.sql.js";
+import { LEDGER_TABLES } from "../sql/rows.js";
 import { ledgerContract } from "./ledger-contract.js";
 import { runMigrations } from "@jini-ai/db/migrate";
 

@@ -1,5 +1,5 @@
 import type { Selectable } from 'kysely';
-import type { ConversationSummary } from '../conversation-store.js';
+import type { ConversationSummary } from '../../conversation-store.js';
 import type { ConversationDatabase, Pad, SqliteConversationDatabase } from './sqlite-types.js';
 import { SQLITE_CONVERSATION_LEDGER_TABLE, SQLITE_CONVERSATION_MIGRATIONS } from './migrations/index.js';
 

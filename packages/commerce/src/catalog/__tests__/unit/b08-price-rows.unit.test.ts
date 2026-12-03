@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { toPriceRecord, toPriceRow } from "../../repo.rows.js";
+import { toPriceRecord, toPriceRow } from "../../sql/repo.rows.js";
 
 const record = {
   id: "zero-price", workspaceId: "shop-west", productId: "intro-product", unitAmount: { minorUnits: 0, currency: "KES" },

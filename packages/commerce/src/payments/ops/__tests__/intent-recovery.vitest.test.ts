@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import { sql } from "kysely";
 import { openPostgresKernel } from "@jini-ai/db/kernel/postgres";
 import { openSqliteFileKernel } from "@jini-ai/db/kernel/sqlite";
-import { migrateCommercePayments, sqlPaymentsLedger } from "../../ledger/sql.js";
+import { migrateCommercePayments, sqlPaymentsLedger } from "../../ledger/sql/index.js";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { LedgerTx, PaymentsLedger } from "../../ledger/repo.js";
 import { createPaymentsOperator } from "../service.js";

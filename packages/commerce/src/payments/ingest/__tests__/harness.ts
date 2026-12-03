@@ -26,7 +26,7 @@ export async function openLedger(kind: LedgerKind): Promise<PaymentsLedger> {
   if (kind === "memory") return memoryPaymentsLedger();
   // Loaded lazily: the SQL adapter (and its migrations) is only needed by the SQLite runs.
   const [{ default: Database }, { openMemorySqliteKernel }, { migrateCommercePayments, sqlPaymentsLedger }] = await Promise.all([
-    import("better-sqlite3"), import("@jini-ai/db/kernel/sqlite"), import("../../ledger/sql.js"),
+    import("better-sqlite3"), import("@jini-ai/db/kernel/sqlite"), import("../../ledger/sql/index.js"),
   ]);
   const kernel = openMemorySqliteKernel<unknown>({ open: (filePath, options) => new Database(filePath, options) });
   await migrateCommercePayments({ kernel, runMigrations });

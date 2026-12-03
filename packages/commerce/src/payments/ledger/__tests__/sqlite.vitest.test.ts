@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { LedgerConstraintError } from "../repo.js";
-import { constraintKindOf, migrateCommercePayments, sqlPaymentsLedger } from "../sql.js";
+import { constraintKindOf, migrateCommercePayments, sqlPaymentsLedger } from "../sql/index.js";
 import { ledgerContract, payment } from "./ledger-contract.js";
 import { runMigrations } from "@jini-ai/db/migrate";
 

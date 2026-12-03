@@ -2,7 +2,8 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { sql, type Kysely } from "kysely";
 import type { CommerceKernel } from "./database.js";
 import { toPriceRecord, toProductRecord } from "./repo.rows.js";
-import { toSiteProduct, toSiteProducts, type StorefrontSiteProduct } from "./storefront.js";
+import type { CommerceStorefrontRepoPort } from "../ports.js";
+import { toSiteProduct, toSiteProducts } from "../storefront.js";
 
 /** The catalog deliberately exposes only one bounded page of purchasable one-time products. */
 export const STOREFRONT_PRODUCT_LIMIT = 24;
@@ -17,10 +18,7 @@ export const STOREFRONT_PRODUCT_LIMIT = 24;
 export function commerceStorefrontFor<DB>(
   { kernel, workspaceId }: { kernel: StorageKernel<Kysely<DB>, DB>; workspaceId: string },
   _optional: Record<string, never> = {},
-): {
-  listProducts(required?: Record<string, never>, optional?: Record<string, never>): Promise<StorefrontSiteProduct[]>;
-  findProduct(required: { idOrSlug: string }, optional?: Record<string, never>): Promise<StorefrontSiteProduct | null>;
-} {
+): CommerceStorefrontRepoPort {
   const catalog = kernel as unknown as CommerceKernel;
   return { listProducts: async (_required = {}, _options = {}) => {
     const products = await catalog.run(db => db.selectFrom("commerce_products").selectAll()

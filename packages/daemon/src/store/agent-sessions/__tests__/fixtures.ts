@@ -5,8 +5,8 @@ import { sql } from 'kysely';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
-import { createAgentSessionStoreForKernel } from '../kernel.js';
-import type { AgentSessionDatabase } from '../sql.js';
+import { createAgentSessionStoreForKernel } from '../sql/kernel.js';
+import type { AgentSessionDatabase } from '../sql/repo.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
 const testClock = { nowMs: () => Date.now() };

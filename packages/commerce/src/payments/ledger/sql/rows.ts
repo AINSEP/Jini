@@ -16,8 +16,8 @@
  *   in both adapters, so a fraction or an unsafe number is refused before it reaches storage.
  */
 import type { ColumnType } from "kysely";
-import type { PaymentMode } from "../contract/scope.js";
-import { type PaymentRecord, type AttemptRecord, type RefundRecord, type DisputeRecord, type EvidenceRecord, type InboxRecord, type OutboxRecord, type QuarantineRecord, type OperatorActionRecord } from './row-records.js';
+import type { PaymentMode } from "../../contract/scope.js";
+import { type PaymentRecord, type AttemptRecord, type RefundRecord, type DisputeRecord, type EvidenceRecord, type InboxRecord, type OutboxRecord, type QuarantineRecord, type OperatorActionRecord } from '../row-records.js';
 import { type PaymentsTable, type AttemptsTable, type RefundsTable, type DisputesTable, type EvidenceTable, type InboxTable, type OutboxTable, type QuarantineTable, type OperatorActionsTable } from './row-tables.js';
 // ---------------------------------------------------------------------------------------------
 // The one integer decoder.

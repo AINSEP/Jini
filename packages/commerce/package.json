@@ -16,6 +16,7 @@
       "./http/purchase": "universal",
       ".": "universal",
       "./repo": "node",
+      "./catalog/sql": "node",
       "./payments/testkit": "node",
       "./http": "node",
       "./react": "browser",
@@ -28,12 +29,15 @@
       "./checkout-browser": "universal"
     },
     "isolation": {
+      "entries": {
+        "./catalog/sql": "repo"
+      },
       "shared": [
         "src/money"
       ]
     },
     "optionalPeers": {
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/commerce/payments/ledger/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/commerce/catalog/sql or @jini-ai/commerce/payments/ledger/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
       "express": "opt-in: express commerce routes; import @jini-ai/commerce/http — Express commerce routes could not load express. Install express to enable this feature, or check its installed version.",
       "react": "opt-in: react commerce ui; import @jini-ai/commerce/react — React commerce UI could not load react. Install react to enable this feature, or check its installed version."
     }
@@ -52,9 +56,14 @@
       "default": "./dist/index.js"
     },
     "./repo": {
-      "types": "./dist/catalog/repo.d.ts",
-      "import": "./dist/catalog/repo.js",
-      "default": "./dist/catalog/repo.js"
+      "types": "./dist/catalog/sql/repo.d.ts",
+      "import": "./dist/catalog/sql/repo.js",
+      "default": "./dist/catalog/sql/repo.js"
+    },
+    "./catalog/sql": {
+      "types": "./dist/catalog/sql/repo.d.ts",
+      "import": "./dist/catalog/sql/repo.js",
+      "default": "./dist/catalog/sql/repo.js"
     },
     "./payments/testkit": {
       "types": "./dist/payments/testkit/index.d.ts",
@@ -87,9 +96,9 @@
       "default": "./dist/tools.js"
     },
     "./payments/ledger/sql": {
-      "types": "./dist/payments/ledger/sql.d.ts",
-      "import": "./dist/payments/ledger/sql.js",
-      "default": "./dist/payments/ledger/sql.js"
+      "types": "./dist/payments/ledger/sql/index.d.ts",
+      "import": "./dist/payments/ledger/sql/index.js",
+      "default": "./dist/payments/ledger/sql/index.js"
     },
     "./payments/tools": {
       "types": "./dist/payments/tools/index.d.ts",

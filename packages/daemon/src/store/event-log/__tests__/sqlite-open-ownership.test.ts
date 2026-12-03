@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
-import { createSqliteEventLog, openSqliteEventLog } from '../sqlite.js';
+import { createSqliteEventLog, openSqliteEventLog } from '../sql/sqlite.js';
 
 /**
  * @file R8a step 0 (R9): who opens, configures and closes the event-log connection. The opener is

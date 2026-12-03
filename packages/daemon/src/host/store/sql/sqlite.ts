@@ -2,7 +2,7 @@ import type { Kysely } from 'kysely';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
-import type { ConversationIdPort } from './json.js';
+import type { ConversationIdPort } from '../json.js';
 import type {
   ConversationDatabase, Pad, SqliteConversationContext, SqliteConversationDatabase,
   SqliteConversationStore, TranscriptMessage,

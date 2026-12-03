@@ -8,13 +8,13 @@ import { describe, expect, test } from "vitest";
 import { listTables } from "@jini-ai/db/kernel";
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { MigrationChecksumError, runMigrations, sourceChecksum } from "@jini-ai/db/migrate";
-import { PAYMENTS_LEDGER_ID, paymentsLedger } from "../migrations/0001_payments_ledger.js";
-import { PAYMENTS_OPERATOR_ACTIONS_ID } from "../migrations/0002_payments_operator_actions.js";
-import { PAYMENTS_ATTEMPT_RECOVERY_ID } from "../migrations/0004_payments_attempt_recovery.js";
-import { PAYMENTS_INTENT_REPLAY_ID } from "../migrations/0005_payments_intent_replay.js";
-import { COMMERCE_PAYMENTS_MIGRATION_CHECKSUMS, COMMERCE_PAYMENTS_SOURCE_DIGESTS } from "../migrations/checksums.js";
-import { LEDGER_INTEGER_COLUMNS, LEDGER_TABLE_RULES, LEDGER_TABLES } from "../rows.js";
-import { sqlPaymentsLedger } from "../repo.sql.js";
+import { PAYMENTS_LEDGER_ID, paymentsLedger } from "../sql/migrations/0001_payments_ledger.js";
+import { PAYMENTS_OPERATOR_ACTIONS_ID } from "../sql/migrations/0002_payments_operator_actions.js";
+import { PAYMENTS_ATTEMPT_RECOVERY_ID } from "../sql/migrations/0004_payments_attempt_recovery.js";
+import { PAYMENTS_INTENT_REPLAY_ID } from "../sql/migrations/0005_payments_intent_replay.js";
+import { COMMERCE_PAYMENTS_MIGRATION_CHECKSUMS, COMMERCE_PAYMENTS_SOURCE_DIGESTS } from "../sql/migrations/checksums.js";
+import { LEDGER_INTEGER_COLUMNS, LEDGER_TABLE_RULES, LEDGER_TABLES } from "../sql/rows.js";
+import { sqlPaymentsLedger } from "../sql/repo.sql.js";
 import { payment } from "./ledger-contract.js";
 
 /**
@@ -40,7 +40,7 @@ function appendToMap(text: string, name: string, lines: string): string {
   return `${text.slice(0, end)}\n${lines.replace(/\n$/, "")}${text.slice(end)}`;
 }
 
-const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../migrations");
+const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../sql/migrations");
 const CHECKSUMS_FILE = path.join(MIGRATIONS_DIR, "checksums.ts");
 
 /** Normalized step source: block and line comments removed, whitespace collapsed. The steps hold no `//` in strings. */
@@ -57,7 +57,7 @@ function derive(id: string): string {
 const STEP_IDS = fs.readdirSync(MIGRATIONS_DIR).filter((name) => /^\d{4}_[a-z0-9_]+\.ts$/.test(name)).map((name) => name.slice(0, -3)).sort();
 
 // `index.ts` refuses to load while a step is unpinned, so it is imported only after the pin check.
-const history = () => import("../migrations/index.js");
+const history = () => import("../sql/migrations/index.js");
 
 function openKernel() {
   return openMemorySqliteKernel<unknown>({ open: (filePath, options) => new Database(filePath, options) });

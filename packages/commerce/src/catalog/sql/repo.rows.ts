@@ -1,9 +1,9 @@
 import type { Insertable, Selectable } from "kysely";
 
-import { money, type Money } from "../money/money.js";
+import { money, type Money } from "../../money/money.js";
 import type { CommerceDatabase as ContentDatabase } from "./database.js";
-import { CommerceCurrencyMismatchError } from "./errors.js";
-import type { CommerceWebhookEventRepoPort } from "./ports.js";
+import { CommerceCurrencyMismatchError } from "../errors.js";
+import type { CommerceWebhookEventRepoPort } from "../ports.js";
 import type {
   CommerceBillingInterval,
   CommerceOrderItemRecord,
@@ -16,7 +16,7 @@ import type {
   CommerceProductRecord,
   CommerceProductSpec,
   CommerceProductStatus,
-} from "./types.js";
+} from "../types.js";
 
 /**
  * @file Row mapping for the `commerce_*` tables, shared by every dialect: the columns are the

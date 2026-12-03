@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createSqliteConversationStore } from '../store/sqlite.js';
+import { createSqliteConversationStore } from '../store/sql/sqlite.js';
 import { fixture, gap, type Message } from './sqlite-conversation-fixture.js';
 
 it('creates blank conversations, orders summaries, renames and removes without crossing conversations', async () => {

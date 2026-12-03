@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { toWebhookEventRow } from "../../repo.rows.js";
+import { toWebhookEventRow } from "../../sql/repo.rows.js";
 
 test("webhook row preserves provider event identity, raw payload and independent occurrence and receipt times", () => {
   // F1.2/F4.3: existing inbox tests check status but would miss a dropped payload or swapped times.

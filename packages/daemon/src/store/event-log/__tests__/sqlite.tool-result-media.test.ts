@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openSqliteEventLog as createInjectedEventLog, type SqliteEventLog, type SqliteEventLogOptions } from '../sqlite.js';
+import { openSqliteEventLog as createInjectedEventLog, type SqliteEventLog, type SqliteEventLogOptions } from '../sql/sqlite.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
 const testClock = { nowMs: () => Date.now() };

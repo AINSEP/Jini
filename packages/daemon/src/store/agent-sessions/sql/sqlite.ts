@@ -181,13 +181,13 @@ export function clearAgentSession({ db, conversationId, agentId }: { readonly db
   ).run(conversationId, agentId);
 }
 
-export { LEGACY_AGENT_SESSIONS_DDL } from './schema.js';
+export { LEGACY_AGENT_SESSIONS_DDL } from '../schema.js';
 
 import type { Clock } from '@jini-ai/core/primitives';
-import type { AgentSessionStore } from './ports.js';
-import { createSqlAgentSessionStore, validateSessionKernel, type AgentSessionDatabase } from './sql.js';
+import type { AgentSessionStore } from '../ports.js';
+import { createSqlAgentSessionStore, validateSessionKernel, type AgentSessionDatabase } from './repo.js';
 import type { Kysely } from 'kysely';
-export type { AgentSessionDatabase } from './sql.js';
+export type { AgentSessionDatabase } from './repo.js';
 /** Simple session-id mapping over a borrowed, migrated kernel; the host supplies the core Clock. */
 export function createSqliteAgentSessionStore<DB extends AgentSessionDatabase>(input:{kernel:StorageKernel<Kysely<DB>, DB>;clock:Clock},_optional={}):AgentSessionStore {
  validateSessionKernel({ kernel: input.kernel, dialect: 'sqlite', transports: ['better-sqlite3'] });

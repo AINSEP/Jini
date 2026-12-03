@@ -1,8 +1,8 @@
 import { expect, test, vi } from "vitest";
 import Database from "better-sqlite3";
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
-import { sqlPaymentsLedger } from "../repo.sql.js";
-import { migrateCommercePayments } from "../migrations/index.js";
+import { sqlPaymentsLedger } from "../sql/repo.sql.js";
+import { migrateCommercePayments } from "../sql/migrations/index.js";
 import { runMigrations } from "@jini-ai/db/migrate";
 
 test("an empty attempt operation selection returns no rows without reading the database", async () => {

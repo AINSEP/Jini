@@ -1,7 +1,7 @@
 /** Price mappings borrow the host schema and use its five-part primary key for atomic upserts. */
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { CommerceKernel } from "./database.js";
-import type { CommercePriceProviderRefRepoPort } from "./ports.js";
+import type { CommercePriceProviderRefRepoPort } from "../ports.js";
 import type { Kysely } from "kysely";
 
 /**

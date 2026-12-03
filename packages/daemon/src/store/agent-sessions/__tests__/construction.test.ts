@@ -1,6 +1,6 @@
 /** C2 factory validation accepts supported transports, and never opens/configures/closes a host kernel. */
 import { expect, it, vi } from 'vitest';
-import { createAgentSessionStoreForKernel } from '../kernel.js';
+import { createAgentSessionStoreForKernel } from '../sql/kernel.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
 const testClock = { nowMs: () => Date.now() };

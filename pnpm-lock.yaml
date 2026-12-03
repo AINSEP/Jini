@@ -907,9 +907,6 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
-      '@jini-ai/db':
-        specifier: workspace:^
-        version: link:../db
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform

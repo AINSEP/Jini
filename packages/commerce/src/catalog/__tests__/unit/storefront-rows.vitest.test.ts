@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { CommerceCurrencyMismatchError, pickDisplayPrice, toSiteProduct, toSiteProducts } from "../../../index.js";
 import type { CommerceOrderItemRecord, CommerceOrderRecord, CommercePriceRecord, CommerceProductRecord } from "../../../index.js";
 import { toOrderItemRecord, toOrderItemRow, toOrderRecord, toOrderRow, toPriceRecord, toPriceRow,
-  toProductImageRecord, toProductImageRow, toProductRecord, toProductRow, toWebhookEventRow } from "../../repo.rows.js";
+  toProductImageRecord, toProductImageRow, toProductRecord, toProductRow, toWebhookEventRow } from "../../sql/repo.rows.js";
 
 const AT = "2026-10-21T09:00:00.000Z";
 const product: CommerceProductRecord = { id: "product-a", workspaceId: "ws-a", name: "Notebook", slug: "linen-notebook",

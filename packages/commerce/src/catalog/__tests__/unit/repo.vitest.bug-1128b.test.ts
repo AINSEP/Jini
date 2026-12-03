@@ -2,8 +2,8 @@ import Database from "better-sqlite3";
 import { sql } from "kysely";
 import { expect, test } from "vitest";
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
-import type { CommerceDatabase } from "../../database.js";
-import { commercePriceRepoFor } from "../../repo.js";
+import type { CommerceDatabase } from "../../sql/database.js";
+import { commercePriceRepoFor } from "../../sql/repo.js";
 import type { CommercePriceRecord } from "../../types.js";
 
 test("BUG Q-JB02-14: replaying an old active price leaves it archived after replacement", async () => {

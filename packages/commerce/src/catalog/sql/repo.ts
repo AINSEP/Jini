@@ -4,7 +4,7 @@ export type { CommerceKernel, CommerceDatabase } from "./database.js";
 export { commercePriceProviderRefRepoFor } from "./repo.price-refs.js";
 export { commerceOrderPaymentRepoFor } from "./repo.order-payments.js";
 import type { CommerceKernel as ContentKernel } from "./database.js";
-import { CommerceProductSlugConflictError } from "./errors.js";
+import { CommerceProductSlugConflictError } from "../errors.js";
 import type {
   ApplyProviderEventResult,
   CommerceOrderRepoPort,
@@ -13,7 +13,7 @@ import type {
   CommerceProductRepoPort,
   CommerceWebhookEventRepoPort,
   MarkOrderPaidResult,
-} from "./ports.js";
+} from "../ports.js";
 import {
   toOrderItemRecord,
   toOrderItemRow,
@@ -33,7 +33,7 @@ import type {
   CommercePriceRecord,
   CommerceProductImageRecord,
   CommerceProductRecord,
-} from "./types.js";
+} from "../types.js";
 import type { Kysely } from "kysely";
 
 /**
@@ -358,4 +358,4 @@ export function commerceWebhookEventRepoFor<DB>({ kernel }: { kernel: StorageKer
   return new SqlCommerceWebhookEventRepo({ kernel: kernel as unknown as ContentKernel });
 }
 
-export * from "./merchant-drain.js";
+export * from "../merchant-drain.js";
