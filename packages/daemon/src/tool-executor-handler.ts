@@ -1,3 +1,4 @@
+import { recordedToolIncident, ReportedToolError } from './tool-recovery/incident.js';
 import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError } from '@jini-ai/core';
 import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutorExecute, AdmittedCall } from './tool-executor-types.js';
 import type { createExecutionTerminal, createExecutionSettleOutput, createExecutionFailureResult } from './tool-executor-output.js';
@@ -97,7 +98,10 @@ export function createExecutionNestedFailureMessage({ options }: { options: Crea
   return nestedFailureMessage;
 }
 
-export function createExecutionNestedInvoker({ getExecute, nestedFailureMessage }: { getExecute: () => ExecutorExecute; nestedFailureMessage: ReturnType<typeof createExecutionNestedFailureMessage> }) {
+export function createExecutionNestedInvoker(
+  { getExecute, nestedFailureMessage }: { getExecute: () => ExecutorExecute; nestedFailureMessage: ReturnType<typeof createExecutionNestedFailureMessage> },
+  { settleNestedFailure }: { settleNestedFailure?: CreateToolExecutorOptions['settleNestedFailure'] } = {},
+): (required: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal }, optional: { emitSurface?: SurfaceEmitter | undefined }) => NonNullable<ToolExecutionOptions['invokeTool']> {
   /** The handler's `invokeTool` port: a nested call through this same executor and its gates. */
   function nestedInvoker(
     { principal, run, toolId, invocationRegistry, signal }: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal },
@@ -107,8 +111,14 @@ export function createExecutionNestedInvoker({ getExecute, nestedFailureMessage 
       const selectedRegistry = nestedToolId === toolId || invocationRegistry.has({ toolId: nestedToolId }) ? invocationRegistry : nestedRegistry;
       const result = await getExecute()({ principal, run, toolId: nestedToolId, input: nestedInput }, { signal, ...surfaceOption(emitSurface), invocationRegistry: selectedRegistry });
       if (result.status === 'completed') return result.output;
-      const message = nestedFailureMessage({ result, toolId: nestedToolId, run, principal });
-      throw result.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message);
+      const failure = settleNestedFailure?.({ result, toolId: nestedToolId, runId: run.id }) ?? result;
+      const errorId = recordedToolIncident({ result: failure });
+      // A propagated incident is the same occurrence even though the parent has its own audit.
+      if (errorId !== undefined) {
+        throw new ReportedToolError({ errorId }, failure.error === undefined ? {} : { message: failure.error });
+      }
+      const message = nestedFailureMessage({ result: failure, toolId: nestedToolId, run, principal });
+      throw failure.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message);
     };
   }
   return nestedInvoker;

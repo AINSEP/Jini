@@ -4,6 +4,7 @@
  * delegates a single request to daemon-client; target-route same-origin and bearer-auth gates
  * remain authoritative. See daemonCallOptions for shared auth and cancellation propagation.
  */
+import { ToolInputError } from '@jini-ai/core';
 import { getDaemonJson, postDaemonJson } from '../daemon-client.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolDef } from '../tool-protocol.js';
 
@@ -114,7 +115,7 @@ async function fetchActiveContext(ctx: Parameters<McpToolDef['handler']>[0]['ctx
   try {
     return await getDaemonJson<ActiveContextPayload>({ baseUrl: ctx.baseUrl, route: '/api/active' }, daemonCallOptions({ ctx }));
   } catch (err) {
-    if ((err as { status?: unknown } | null)?.status === 404) throw new Error(ACTIVE_CONTEXT_NOT_SUPPORTED);
+    if ((err as { status?: unknown } | null)?.status === 404) throw new ToolInputError({ message: ACTIVE_CONTEXT_NOT_SUPPORTED });
     throw err;
   }
 }

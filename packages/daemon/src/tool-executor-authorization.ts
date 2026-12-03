@@ -41,7 +41,7 @@ export function createExecutionAuthorizationFailure({ failureResult, operational
   /** Terminal result for an authorization gate that threw, keeping a typed normalization error's message. */
   return function authorizationFailure({ executionId, error }: { executionId: string; error: unknown }): ToolExecutionResult {
     if (error instanceof ToolInputNormalizationError) return failureResult({ executionId, err: error, timedOut: false, aborted: false });
-    return operationalFailure({ executionId, error: 'authorization failed' });
+    return operationalFailure({ executionId, error: 'authorization failed', cause: error });
   };
 }
 

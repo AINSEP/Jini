@@ -291,3 +291,33 @@ describe('schema-on-error discipline (matches page-executor.ts for page.*)', () 
     expect(execute).toHaveBeenCalledWith({ id: 'page.fill', args: { element: 'x', text: 'hello' } });
   });
 });
+
+it.each(['action', 'approval'] as const)('reports a rejected %s with safe browser tool copy', async (step) => {
+  const errorId = 'ERR-0040-0000-0000-0000';
+  const failure = new Error('private browser state');
+  const record = vi.fn(() => ({ errorId }));
+  const execute = vi.fn(async () => { throw failure; });
+  const tool = toWebMcpTool({ capability: { ...HIGHLIGHT, requiresConfirmation: true }, execute }, {
+    reporter: { record },
+    requestUserInteraction: async () => { if (step === 'approval') throw failure; return true; },
+  });
+  await expect(tool.execute({ handle: 'target' })).rejects.toThrow(
+    `The browser action could not finish. Share the error reference with support. (error ${errorId})`,
+  );
+  expect(record).toHaveBeenCalledExactlyOnceWith(
+    { error: failure, operation: 'browser.tool', step: step === 'action' ? 'Run browser action' : 'Request browser approval' },
+  );
+  expect(execute).toHaveBeenCalledTimes(step === 'action' ? 1 : 0);
+});
+
+it('keeps invalid input and declined approval out of incident reporting', async () => {
+  const record = vi.fn();
+  const execute = vi.fn();
+  const tool = toWebMcpTool({ capability: { ...HIGHLIGHT, requiresConfirmation: true }, execute }, {
+    reporter: { record }, requestUserInteraction: async () => false,
+  });
+  await expect(tool.execute({})).rejects.toThrow(/Expected input/);
+  await expect(tool.execute({ handle: 'target' })).rejects.toThrow(WebMcpConfirmationRequiredError);
+  expect(record).not.toHaveBeenCalled();
+  expect(execute).not.toHaveBeenCalled();
+});

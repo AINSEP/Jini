@@ -2,6 +2,7 @@ import { createReporterRouteInternalError } from '@jini-ai/http-kit';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createToolRegistry, type Principal } from '@jini-ai/core';
+import { createDaemonRunServices } from '../../run-services.js';
 import { createInMemoryEventLog, createRunLifecycle, createToolExecutor, type ToolExecutionResult, type ToolExecutor } from '../../index.js';
 import { delegatedToolErrorDisclosure } from '../../tool-recovery/redaction.js';
 import { withToolCallObservability } from '../../tool-recovery/observability.js';
@@ -41,7 +42,7 @@ describe('delegated tool route: one incident, one id', () => {
   it("a thrown tool error answered by the delegated route keeps the decorator's id and is reported once", async () => {
     const { rec, call } = wired({ inner: executorDoing(async () => { throw new Error('db down'); }) });
     const result = await call();
-    expect(result).toEqual({ ok: false, error: { code: 'INTERNAL_ERROR', message: `Error ${IDS[0]}: db down`, requestId: IDS[0] } });
+    expect(result).toEqual({ ok: false, error: { code: 'INTERNAL_ERROR', message: `The tool could not finish. Share the error reference with support. (error ${IDS[0]})`, requestId: IDS[0] } });
     expect(rec.entries).toHaveLength(1);
     expect(rec.reports).toHaveLength(1);
   });
@@ -80,4 +81,30 @@ describe('delegated tool route: one incident, one id', () => {
     expect(result).toEqual({ ok: false, error: { code: 'INTERNAL_ERROR', message: `${GENERIC} (error ${IDS[0]})`, requestId: IDS[0] } });
     expect(rec.entries).toHaveLength(1);
   });
+});
+
+it('records a failed recovery separately and retains the original interruption reference', async () => {
+  const execute = vi.fn<ToolExecutor['execute']>().mockResolvedValue({ executionId: 'x', status: 'timed-out' });
+  const recoverInterruptedTool = vi.fn(async () => { throw new Error('private recovery state'); });
+  const { rec, call } = wired({ inner: executorDoing(execute), disclose: false }, { recoverInterruptedTool });
+  await expect(call()).resolves.toEqual({ ok: false, error: { code: 'INTERNAL_ERROR', message: `${GENERIC} (error ${IDS[0]})`, requestId: IDS[0] } });
+  expect(rec.entries.map(entry => [entry.meta?.errorId, entry.meta?.step])).toEqual([[IDS[0], 'Run tool'], [IDS[1], 'Recover interrupted tool']]);
+  expect(execute).toHaveBeenCalledOnce();
+  expect(recoverInterruptedTool).toHaveBeenCalledOnce();
+});
+
+it('uses the default run services incident for a delegated failure without recording it again', async () => {
+  const rec = createRecordingReporter({ ids: IDS, iso: '2026-12-01T00:00:00Z' });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: 'delegated-default' });
+  const { registry, toolExecutor } = createDaemonRunServices({ lifecycle }, { toolFailureReporter: rec.reporter });
+  const handler = vi.fn(async () => { throw new Error('private delegated tool state'); });
+  registry.register({ descriptor: { id: 'broken' }, policy: { authorize: () => 'allow' }, handler });
+  const result = await delegatedToolExecuteRoute.handle({
+    input: { runId: run.id, toolUseId: 'delegated-1', toolId: 'broken', input: {} },
+    deps: { lifecycle, toolExecutor, resolvePrincipal: () => PRINCIPAL, reportInternalError: createReporterRouteInternalError({ reporter: rec.reporter }) },
+  });
+  expect(result).toEqual({ ok: false, error: { code: 'INTERNAL_ERROR', message: `${GENERIC} (error ${IDS[0]})`, requestId: IDS[0] } });
+  expect(handler).toHaveBeenCalledOnce();
+  expect(rec.reports.map(report => report.context.incidentId)).toEqual(IDS.slice(0, 1));
 });

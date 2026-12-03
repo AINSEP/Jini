@@ -1,3 +1,6 @@
+import { ToolRpcError } from '../remote-tool-executor.js';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncidentId } from './incident.js';
 /**
  * @file Every tool call as one observed operation. The executor is the one chokepoint every
  * delegated, BYOK and visitor tool call already passes through, so instrumenting it here covers
@@ -18,7 +21,7 @@ import type { ObservabilityPort, OperationAttributes, OperationTracker } from "@
 import { endOnce, NOOP_OPERATION_TRACKER, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ToolExecutionResult, ToolExecutionStatus, ToolExecutor } from "../tool-executor-types.js";
 import { decorateToolExecutor } from "./decorate-executor.js";
-import { readToolErrorId, type RedactedToolExecutionResult } from "../core/tool-error-id.js";
+import { readToolErrorId } from "../core/tool-error-id.js";
 
 export const TOOL_CALL_OPERATION = "tool.call";
 
@@ -114,22 +117,29 @@ function recordSafely({ reporter, required, options }: { reporter: ToolFailureRe
 
 /** Metrics only for an observed call; the fixed `tool.calls`/`tool.failures` counters. */
 function settleToolCallMetrics({ settlement, failureKind }: { settlement: ToolCallSettlement; failureKind: ToolFailureKind | undefined }): void {
-  if (settlement.metrics) recordToolCallMetrics({ observability: settlement.metrics, toolId: settlement.attributes["tool.id"], failureKind });
+  const { metrics, attributes } = settlement;
+  if (!metrics) return;
+  // Metrics run after settlement. A sink fault cannot replace the action's outcome.
+  orFallbackSync({
+    work: () => recordToolCallMetrics({ observability: metrics, toolId: attributes["tool.id"], failureKind }),
+    fallback: undefined, step: 'Measure tool call',
+  });
 }
 
-/** A throw from below: an internal one is recorded with the ORIGINAL object, so a later boundary
- * recording the same object (the delegated route's describer) gets this id back and writes nothing.
- * The tracker is passed explicitly: the record runs after `tracker.run` has returned, so an
- * ambient span would be gone and the report would lose the operation's trace ids. */
-function settleThrownToolCall({ error, settlement }: { error: unknown; settlement: ToolCallSettlement }): void {
+/** Record the original cause while the tool tracker is available. A wrapper carries ownership
+ * forward because a later route or stream may have a different reporter occurrence scope. */
+function settleThrownToolCall({ error, settlement }: { error: unknown; settlement: ToolCallSettlement }): unknown {
   const { reporter, tracker, attributes } = settlement;
   // An unknown tool id throws ToolInputError: the same caller mistake as a validation failure.
   const errorKind = error instanceof ToolInputError ? "validation" : "internal";
-  if (errorKind === "internal") {
-    recordSafely({ reporter, required: { error, step: TOOL_STEP, operation: TOOL_CALL_OPERATION, tracker }, options: { attributes: { ...attributes, "tool.error_kind": errorKind } } });
-  }
+  const errorId = errorKind === 'internal' && !(error instanceof ReportedToolError)
+    ? recordSafely({ reporter, required: { error, step: TOOL_STEP, operation: TOOL_CALL_OPERATION, tracker }, options: { attributes: { ...attributes, "tool.error_kind": errorKind } } })
+    : undefined;
   endOnce({ tracker, verdict: { outcome: "threw", failed: true, attributes: { "tool.error_kind": errorKind } } });
   settleToolCallMetrics({ settlement, failureKind: errorKind === "validation" ? "input" : "internal" });
+  // The delegated bridge uses the typed transport decision to distinguish safe retry from an unknown write.
+  if (error instanceof ToolRpcError || typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return error;
+  return new ReportedToolError({ errorId }, { cause: error });
 }
 
 /** Records a failed or timed-out result and returns the result the caller sees. A failed result
@@ -139,20 +149,14 @@ function settleThrownToolCall({ error, settlement }: { error: unknown; settlemen
  * the audit row and the delegated route to reuse. */
 function reportResultFailure({ result, errorKind, settlement }: { result: ToolExecutionResult; errorKind: string | undefined; settlement: ToolCallSettlement }): ToolExecutionResult {
   if (errorKind !== "internal" && result.status !== "timed-out") return result;
+  if (recordedToolIncident({ result }) !== undefined) return result;
   const { reporter, tracker, attributes } = settlement;
   const stamped = readToolErrorId({ result });
   // The text is what the layer below left: already redacted, so only redacted words are wrapped.
   const error = new ToolExecutionFailure(result.error ?? result.status);
   const recordAttributes = { ...attributes, "tool.execution_id": result.executionId, ...(errorKind ? { "tool.error_kind": errorKind } : {}) };
   const errorId = recordSafely({ reporter, required: { error, step: TOOL_STEP, operation: TOOL_CALL_OPERATION, tracker }, options: { ...(stamped ? { errorId: stamped } : {}), attributes: recordAttributes } });
-  return stamped === undefined ? stampTimeout({ result, errorId }) : result;
-}
-
-/** A timed-out result gains the id its record was written under; a breached reporter leaves it as is. */
-function stampTimeout({ result, errorId }: { result: ToolExecutionResult; errorId: string | undefined }): ToolExecutionResult {
-  if (result.status !== "timed-out" || errorId === undefined) return result;
-  const stamped: RedactedToolExecutionResult = { ...result, errorId };
-  return stamped;
+  return typeof errorId === 'string' && isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
 }
 
 /** A settled result: record (denied, cancelled and validation results never record), end once, count. */
@@ -173,11 +177,18 @@ function settleToolResult({ result, settlement }: { result: ToolExecutionResult;
  * @param required The already-redacted nested result and its fixed attributes.
  * @complexity O(1) plus the reporter's own cost.
  */
-export function reportNestedFailure({ reporter, result, attributes }: { reporter: ToolFailureReporter; result: ToolExecutionResult; attributes: OperationAttributes }, _optional = {}): void {
-  if (errorKindOf(result) !== "internal") return;
+type NestedFailure = { reporter: ToolFailureReporter; result: ToolExecutionResult; attributes: OperationAttributes };
+
+export function reportNestedFailure(required: NestedFailure, _optional = {}): void {
+  settleReportedNestedFailure(required);
+}
+
+export function settleReportedNestedFailure({ reporter, result, attributes }: NestedFailure, _optional = {}): ToolExecutionResult {
+  if (errorKindOf(result) !== "internal" || recordedToolIncident({ result }) !== undefined) return result;
   const errorId = readToolErrorId({ result });
-  recordSafely({ reporter, required: { error: new ToolExecutionFailure(result.error ?? result.status), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
+  const recorded = recordSafely({ reporter, required: { error: new ToolExecutionFailure(result.error ?? result.status), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
     options: { ...(errorId ? { errorId } : {}), attributes: { ...attributes, "tool.execution_id": result.executionId, "tool.error_kind": "internal" } } });
+  return typeof recorded === 'string' && isToolIncidentId({ value: recorded }) ? stampToolIncident({ result, errorId: recorded }) : result;
 }
 
 interface ToolCallObservation {
@@ -200,8 +211,7 @@ async function observeToolCall({ observation, required, options }: { observation
   try {
     result = await tracker.run(() => inner.execute(required, options));
   } catch (error) {
-    settleThrownToolCall({ error, settlement });
-    throw error;
+    throw settleThrownToolCall({ error, settlement });
   }
   return settleToolResult({ result, settlement });
 }
@@ -218,8 +228,7 @@ async function observeToolCall({ observation, required, options }: { observation
  * @param required The executor, the host reporter and the optional span/metric ports.
  * @param optional `isRegisteredTool`: the host's registry check; without it only the id's shape is checked.
  *   `observabilityEnabled`: the live tracing switch, which turns spans and metrics off but never recording.
- * @returns A drop-in `ToolExecutor`; results and throws pass through unchanged (except that a timed-out
- *   result gains its `errorId`); other methods delegate.
+ * @returns A drop-in `ToolExecutor` whose recorded failures carry incident ownership across boundaries.
  * @complexity O(1) beyond `inner`'s own cost.
  */
 export function withToolCallObservability({ inner, reporter, observability }: { inner: ToolExecutor; reporter: ToolFailureReporter; observability?: ToolCallObservability | undefined }, { isRegisteredTool, observabilityEnabled }: { isRegisteredTool?: IsRegisteredTool; observabilityEnabled?: () => boolean } = {}): ToolExecutor {

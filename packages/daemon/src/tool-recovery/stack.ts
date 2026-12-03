@@ -59,9 +59,10 @@ import { withReadOnlyToolConstraint } from "../core/read-only-tools.js";
 import { withToolAttemptAudit } from "../core/tool-audit.js";
 import { withToolFailureRecovery, type ToolFailureRecoveryDeps } from "./recovery.js";
 import { withRedactedToolFailures, redactFailedResult, type RedactedToolFailuresDeps } from "./redaction.js";
+import { recordedToolIncident } from "./incident.js";
 import { readToolErrorId } from "../core/tool-error-id.js";
 import { withSurfaceExchangeLifetime } from './surface-lifetime.js';
-import { reportNestedFailure, toolCallLabel, withToolCallObservability, type IsRegisteredTool } from "./observability.js";
+import { settleReportedNestedFailure, toolCallLabel, withToolCallObservability, type IsRegisteredTool } from "./observability.js";
 
 export interface AssistantToolExecutorDeps extends Omit<ToolFailureRecoveryDeps, "registry"> {
   readonly registry: ToolRegistry;
@@ -86,10 +87,10 @@ function auditOptions(audit: NonNullable<AssistantToolExecutorDeps['toolAttemptA
 
 /** A nested failure: redacted and minted here, then recorded once, because a nested call goes to the
  * bare executor and never passes the observation decorator that records every other failure. */
-function redactAndReportNested({ result, toolId, runId, deps, isRegisteredTool }: { result: ToolExecutionResult; toolId: string; runId: string; deps: AssistantToolExecutorDeps; isRegisteredTool: IsRegisteredTool }): string | undefined {
+function redactAndReportNested({ result, toolId, runId, deps, isRegisteredTool }: { result: ToolExecutionResult; toolId: string; runId: string; deps: AssistantToolExecutorDeps; isRegisteredTool: IsRegisteredTool }): ToolExecutionResult {
+  if (result.status !== 'failed' || result.errorKind !== 'internal' || recordedToolIncident({ result }) !== undefined) return result;
   const redacted = redactFailedResult({ result, toolId, deps: deps.toolFailures });
-  reportNestedFailure({ reporter: deps.reporter, result: redacted, attributes: { "tool.id": toolCallLabel({ toolId }, { isRegisteredTool }), "agent.run.id": runId } });
-  return redacted.error;
+  return settleReportedNestedFailure({ reporter: deps.reporter, result: redacted, attributes: { "tool.id": toolCallLabel({ toolId }, { isRegisteredTool }), "agent.run.id": runId } });
 }
 
 /** One registry and innermost read-only gate protect original, remedy and retry alike.
@@ -101,7 +102,7 @@ export function createAssistantToolExecutor(deps: AssistantToolExecutorDeps, _op
   const guarded = withReadOnlyToolConstraint({ inner: createToolExecutor({ registry: deps.registry }, {
     ...(deps.prepareGuidance ? { prepareGuidance: deps.prepareGuidance } : {}),
     ...(deps.outputValidation ? { outputValidation: deps.outputValidation } : {}),
-    redactNestedFailure: ({ result, toolId, runId }) => redactAndReportNested({ result, toolId, runId, deps, isRegisteredTool }),
+    settleNestedFailure: ({ result, toolId, runId }) => redactAndReportNested({ result, toolId, runId, deps, isRegisteredTool }),
   }),
     registry: deps.registry, idGenerator: { newId: deps.newExecutionId }, messages: deps.readOnlyMessages }, {});
   const redacted = withRedactedToolFailures({ inner: guarded, ...deps.toolFailures }, {});

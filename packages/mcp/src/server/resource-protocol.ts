@@ -9,7 +9,11 @@
  * `ReadResourceRequestSchema` handlers, exactly as `tool-protocol.js` is
  * wired to `ListToolsRequestSchema`/`CallToolRequestSchema`.
  */
-import { sanitizeUntrustedText } from '@jini-ai/core/text';
+import { ToolInputError } from '@jini-ai/core';
+import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
+import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
+import { mcpFailureReference } from './tool-protocol.js';
+import { mcpInternalError } from './adapters/sdk-server.js';
 import type { ReadResourceResult, Resource } from './adapters/sdk-wire.js';
 import type { McpToolContext } from './tool-protocol.js';
 
@@ -63,9 +67,7 @@ export function buildResourceIndex({ resources }: { resources: readonly McpResou
  * content shape; an unknown uri or a read failure is meant to surface as a JSON-RPC error response,
  * matching both the MCP spec's `resources/read` contract and the OD origin's own
  * `ReadResourceRequestSchema` handler (which likewise just threw a plain `Error` on an unrecognized
- * uri). The thrown message is passed through {@link sanitizeUntrustedText} unconditionally before
- * it leaves this function, the same conservative posture `handleToolCall` uses — a `read`
- * implementation may re-throw text that traces back to an untrusted daemon response.
+ * uri). A reader outage is recorded and returned with fixed words and its reference.
  */
 export async function handleResourceRead(
   { uri, resources, ctx }: { uri: string; resources: ReadonlyMap<string, McpResourceDef>; ctx: McpToolContext },
@@ -78,8 +80,10 @@ export async function handleResourceRead(
   try {
     result = await resource.read({ ctx: ctx });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new Error(sanitizeUntrustedText({ text: message }));
+    if (err instanceof ToolInputError || err instanceof RouteRefusalError) throw err;
+    if (err instanceof ClientFacingError && statusForError({ error: err.apiError }) < 500) throw err;
+    const errorId = mcpFailureReference({ error: err, step: 'Read MCP resource', operation: 'mcp.resource.read', ctx });
+    throw mcpInternalError({ message: `The resource could not be read. Share the error reference with support. (error ${errorId})` });
   }
   const mimeType = result.mimeType ?? resource.mimeType;
   return {

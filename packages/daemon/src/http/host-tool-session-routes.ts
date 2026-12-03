@@ -6,7 +6,7 @@ import {
 import { createHostToolSessions, type HostToolSessions } from '../host-tool-sessions.js';
 import type { DaemonRouteHost } from './route-host.js';
 import { createLineStream } from './line-stream.js';
-import { writeToolExecution } from './tool-execution-stream.js';
+import { streamFailureReporter, writeToolExecution } from './tool-execution-stream.js';
 
 export { createHostToolSessions };
 export type { HostToolScope, HostToolSessionInfo, HostToolSession, HostToolSessions, HostToolSessionsRequired } from '../host-tool-sessions.js';
@@ -74,7 +74,7 @@ function executeGrant(
     // The existing wire writer preserves surface/call ordering and never retries uncertain writes.
     void writeToolExecution({ stream, executor: session.executor, call: {
       toolId, input: body.input, principal, run: { id: session.runId },
-    } });
+    } }, { reportFailure: streamFailureReporter(deps.host, { source: 'host-tool-session' }) });
     return stream.response;
   };
 }

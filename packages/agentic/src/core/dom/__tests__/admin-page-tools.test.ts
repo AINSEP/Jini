@@ -147,12 +147,13 @@ describe("admin page WebMCP", () => {
     expect(f.driver.click).not.toHaveBeenCalled();
   });
 
-  it("retains Jini navigation and credential-field refusals", async () => {
+  it("blocks unpublished navigation and credential fields with safe browser error copy", async () => {
     const f = fixture();
-    await expect(f.tool("page.navigate").execute({ page: "https://evil.example" })).rejects.toThrow(new Error('"https://evil.example" is not a published page. Available: pages (Pages)'));
+    const message = 'The browser action could not finish. Share the error reference with support. (error ERR-0000-0000-0000-0000)';
+    await expect(f.tool("page.navigate").execute({ page: "https://evil.example" })).rejects.toThrow(new Error(message));
     expect(f.driver.navigate).not.toHaveBeenCalled();
     vi.mocked(f.driver.describeField).mockResolvedValue({ type: "password", name: "password" });
-    await expect(f.tool("page.fill").execute({ handle: "save", text: "secret" })).rejects.toThrow(new Error('refusing to fill "save": this field type can never be filled by an agent'));
+    await expect(f.tool("page.fill").execute({ handle: "save", text: "secret" })).rejects.toThrow(new Error(message));
     expect(f.driver.fill).not.toHaveBeenCalled();
     expect(f.requestPageAction).not.toHaveBeenCalled();
   });

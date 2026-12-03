@@ -92,11 +92,12 @@ test("timed-out is failed and reported; denied, confirmation-denied and cancelle
   ]);
 });
 
-test("a throw is rethrown unchanged; ToolInputError (unknown tool) is validation and unreported, anything else is reported", async () => {
+test("throws keep their typed refusal or carry the recorded incident and original cause", async () => {
   for (const [error, kind, reported] of [[new ToolInputError({ message: 'unknown tool "x"' }), "validation", 0], [new Error("db down"), "internal", 1]] as const) {
     const fake = createFakePort(); const rec = recording();
     const executor = withToolCallObservability({ inner: executorReturning(() => { throw error; }), reporter: rec.reporter, observability: fake.port }, {});
-    await expect(executor.execute(CALL)).rejects.toBe(error);
+    if (reported) await expect(executor.execute(CALL)).rejects.toMatchObject({ cause: error, errorId: IDS[0] });
+    else await expect(executor.execute(CALL)).rejects.toBe(error);
     expect(fake.operations[0]?.end).toEqual({ outcome: "threw", failed: true, attributes: { "tool.error_kind": kind } });
     expect(rec.reports.length).toBe(reported);
     expect(rec.hostRecords().length).toBe(reported);
@@ -133,7 +134,9 @@ test('records exactly one classified counter per non-canceled tool failure', asy
     const metric = vi.fn();
     const executor = withToolCallObservability({ inner: executorReturning(() => result),
       reporter: recording().reporter, observability: { ...createFakePort().port, metric, supportsMetric: true } });
-    expect(await executor.execute(CALL)).toBe(result);
+    const settled = await executor.execute(CALL);
+    if (kind === 'internal') expect(settled).toEqual({ ...result, errorId: IDS[0] });
+    else expect(settled).toBe(result);
     expect(metric.mock.calls).toEqual([
       [{ name: 'tool.calls', value: 1 }, { kind: 'counter', attributes: { 'tool.id': 'pages_list' } }],
       ...(kind === undefined ? [] : [[{ name: 'tool.failures', value: 1 }, { kind: 'counter', attributes: { 'tool.id': 'pages_list', kind } }]]),
@@ -143,7 +146,8 @@ test('records exactly one classified counter per non-canceled tool failure', asy
     const metric = vi.fn();
     const executor = withToolCallObservability({ inner: executorReturning(() => { throw error; }),
       reporter: recording().reporter, observability: { ...createFakePort().port, metric, supportsMetric: true } });
-    await expect(executor.execute(CALL)).rejects.toBe(error);
+    if (kind === 'internal') await expect(executor.execute(CALL)).rejects.toMatchObject({ cause: error, errorId: IDS[0] });
+    else await expect(executor.execute(CALL)).rejects.toBe(error);
     expect(metric.mock.calls).toEqual([
       [{ name: 'tool.calls', value: 1 }, { kind: 'counter', attributes: { 'tool.id': 'pages_list' } }],
       [{ name: 'tool.failures', value: 1 }, { kind: 'counter', attributes: { 'tool.id': 'pages_list', kind } }],
@@ -221,7 +225,7 @@ test("an internal failure gives one report tagged with the result's id and end({
   const fake = createFakePort(); const rec = recording();
   const result = { executionId: "e", status: "failed", error: `Error ${TAGGED}: boom`, errorId: TAGGED } as ToolExecutionResult;
   const settled = await withToolCallObservability({ inner: executorReturning(() => result), reporter: rec.reporter, observability: fake.port }, {}).execute(CALL);
-  expect(settled).toBe(result);
+  expect(settled).toEqual(result);
   expect(rec.reports.map((report) => report.context.incidentId)).toEqual([TAGGED]);
   expect(rec.hostRecords().map((entry) => entry.meta?.errorId)).toEqual([TAGGED]);
   expect(fake.operations[0]?.end).toEqual({ outcome: "failed", failed: true, attributes: { "tool.error_kind": "internal" } });
@@ -250,7 +254,7 @@ test("with observability disabled a failed tool still writes one host record", a
     const rec = recording();
     const executor = withToolCallObservability({ inner: executorReturning(() => failed), reporter: rec.reporter, ...("observability" in wiring ? { observability: wiring.observability } : {}) },
       "off" in wiring ? { observabilityEnabled: () => false } : {});
-    expect(await executor.execute(CALL)).toBe(failed);
+    expect(await executor.execute(CALL)).toEqual(failed);
     expect(rec.hostRecords().map((entry) => entry.meta?.errorId)).toEqual([TAGGED]);
   }
   expect(trackOperation).not.toHaveBeenCalled();
@@ -261,7 +265,7 @@ test("the report carries the operation tracker's trace ids", async () => {
   const sentinel: TraceIds = { traceId: "sentinel-trace", spanId: "sentinel-span" };
   const observability = { trackOperation: () => ({ run: <T>(fn: () => T) => fn(), end: () => {}, traceIds: () => sentinel }) };
   const error = new Error("db down");
-  await expect(withToolCallObservability({ inner: executorReturning(() => { throw error; }), reporter: rec.reporter, observability }, {}).execute(CALL)).rejects.toBe(error);
+  await expect(withToolCallObservability({ inner: executorReturning(() => { throw error; }), reporter: rec.reporter, observability }, {}).execute(CALL)).rejects.toMatchObject({ cause: error, errorId: IDS[0] });
   expect(rec.reports).toHaveLength(1);
   expect(rec.reports[0]?.context.trace).toBe(sentinel);
 });
@@ -278,9 +282,13 @@ test("a timed-out result is recorded once and stamped with the recorded id", asy
 test("a thrown tool error described after the decorator is recorded once under the decorator's id", async () => {
   const rec = recording();
   const error = new Error("db down");
-  await expect(withToolCallObservability({ inner: executorReturning(() => { throw error; }), reporter: rec.reporter }, {}).execute(CALL)).rejects.toBe(error);
+  const executor = withToolCallObservability({ inner: executorReturning(() => { throw error; }), reporter: rec.reporter });
+  const failure: unknown = await executor.execute(CALL).catch((reason: unknown) => reason);
+  expect(failure).toMatchObject({ cause: error, errorId: IDS[0] });
   const disclosure = delegatedToolErrorDisclosure({ reporter: rec.reporter, redactSecretShapes: ({ text }) => ({ text, redactions: 0 }) });
-  expect(disclosure.describeInternalError({ source: "delegated-tools", runId: "run-1", toolId: "pages_list", error })).toEqual({ errorId: IDS[0], message: `Error ${IDS[0]}: db down` });
+  expect(disclosure.describeInternalError({ source: "delegated-tools", runId: "run-1", toolId: "pages_list", error: failure })).toEqual({
+    errorId: IDS[0], message: `The tool could not finish. Share the error reference with support. (error ${IDS[0]})`,
+  });
   expect(rec.hostRecords()).toHaveLength(1);
   expect(rec.reports).toHaveLength(1);
 });

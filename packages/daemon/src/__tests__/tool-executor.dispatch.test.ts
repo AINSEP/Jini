@@ -1,3 +1,6 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { createDaemonRunServices } from '../run-services.js';
+import { createInMemoryEventLog, createRunLifecycle } from '../index.js';
 /**
  * Pins every dispatch path of `ToolExecutor.execute()` — each terminal state, the order of audit
  * transitions on the way there, and the nested `invokeTool` port — so the function can be split
@@ -409,4 +412,42 @@ describe('ToolExecutor.execute — nested invokeTool port', () => {
 
     expect((await executor.execute({ principal, run, toolId: 'parent', input: {} })).status).toBe('cancelled');
   });
+});
+
+it('records an unexpected tool failure at settlement and keeps its text out of the result and audit', async () => {
+  const errorId = 'ERR-0010-0000-0000-0000';
+  const { reporter, entries, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { registry, toolExecutor } = createDaemonRunServices({ lifecycle }, { toolFailureReporter: reporter });
+  registry.register(tool('broken', async () => { throw new Error('private tenant label'); }));
+  registry.register(tool('invalid', async () => { throw new ToolInputError({ message: 'Supply a title.' }); }));
+
+  const result = await toolExecutor.execute({ principal, run, toolId: 'broken', input: {} });
+  const message = `The tool could not finish. Share the error reference with support. (error ${errorId})`;
+  expect(result).toEqual({ executionId: result.executionId, status: 'failed', errorKind: 'internal', error: message, errorId });
+  expect(toolExecutor.getAuditRecord({ executionId: result.executionId })?.events.at(-1)?.detail).toBe(message);
+  const refusal = await toolExecutor.execute({ principal, run, toolId: 'invalid', input: {} });
+  expect(refusal).toMatchObject({ status: 'failed', errorKind: 'validation', error: 'Supply a title.' });
+  expect(entries).toHaveLength(1);
+  expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
+});
+
+it.each([false, true])('keeps a child incident when a parent propagates it, and records a distinct parent fault (%s)', async (parentFails) => {
+  const ids = ['ERR-0110-0000-0000-0000', 'ERR-0111-0000-0000-0000'];
+  const { reporter, reports } = createRecordingReporter({ ids, iso: '2026-12-01T00:00:00Z' });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { registry, toolExecutor } = createDaemonRunServices({ lifecycle }, { toolFailureReporter: reporter });
+  const child = vi.fn(async () => { throw new Error('private child state'); });
+  registry.register(tool('child', child));
+  registry.register(tool('parent', async (_ctx, options) => {
+    try { await options?.invokeTool?.({ toolId: 'child', input: {} }); }
+    catch (error) {
+      if (parentFails) throw new Error('private parent state');
+      throw error;
+    }
+  }));
+  const result = await toolExecutor.execute({ principal, run, toolId: 'parent', input: {} });
+  expect(result).toMatchObject({ status: 'failed', errorId: ids[parentFails ? 1 : 0] });
+  expect(reports.map(report => report.context.incidentId)).toEqual(parentFails ? ids : ids.slice(0, 1));
+  expect(child).toHaveBeenCalledOnce();
 });

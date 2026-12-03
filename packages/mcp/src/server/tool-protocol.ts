@@ -44,14 +44,18 @@
  * responsibility ( Decision 4), not this generic wrapper's.
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
-import { batchOutcomeFor, isNonArrayRecord, normalizeToolInput, withNormalizationNotes, type ToolDescriptor } from '@jini-ai/core';
+import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
+import { ToolInputError, batchOutcomeFor, isNonArrayRecord, normalizeToolInput, withNormalizationNotes, type ToolDescriptor } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { Validator, type Schema } from '@cfworker/json-schema';
 import { isPassthroughContentBlock, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
-import { safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
+import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { reclassifyToolError, type ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
 import { scopeNestedSchemaRefs } from './schema-ref-scope.js';
 
 export const READ_ONLY_ANNOTATIONS = {
@@ -68,6 +72,8 @@ export type ToolPublication = { readonly wireName: string } | { readonly skipped
 
 /** What every tool handler receives alongside its parsed arguments. */
 export interface McpToolContext {
+  readonly reporter?: Pick<ErrorReporter, 'record'>;
+
   /** Resolve MCP-local names through the hosting server; undefined leaves daemon dispatch intact. */
   readonly callLocalTool?: (required: {
     name: string; input: Record<string, unknown>; requireReadOnly: boolean;
@@ -134,6 +140,9 @@ export function daemonCallOptions({ ctx }: { ctx: McpToolContext }, _options = {
  * protocol objects themselves.
  */
 export interface McpToolDef<Args extends Record<string, unknown> = Record<string, unknown>> extends McpToolArgumentContract {
+  /** Domain refusals whose words have been reviewed for model-facing output. */
+  readonly modelFacingErrors?: readonly ModelFacingErrorRule[];
+
   readonly name: string;
   readonly description: string;
   readonly annotations?: Tool['annotations'];
@@ -198,7 +207,7 @@ export function errorResult({ message }: { message: string }): CallToolResult {
 /** Returns a validated non-empty string, or throws the existing caller-facing error. */
 export function requireString({ value, name }: { value: unknown; name: string }): string {
   if (typeof value !== 'string' || value.length === 0) {
-    throw new Error(`${name} is required (string).`);
+    throw new ToolInputError({ message: `${name} is required (string).` });
   }
   return value;
 }
@@ -284,7 +293,7 @@ function normalizationErrorResult(
   { tool, error, diagnosticToolIds }: { tool: McpToolDef; error: unknown; diagnosticToolIds: readonly string[] },
   _options: Record<string, never> = {},
 ): CallToolResult {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = error instanceof ToolInputError ? error.message : 'Supply a valid JSON object.';
   const diagnostic = tool.argumentNormalization?.schemaInput ? withArgumentContract({ message, inputSchema: wireInputSchema(tool) }) : message;
   return errorResult({ message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: diagnostic }, { diagnosticToolIds, maxLength: 4608 })}` });
 }
@@ -295,13 +304,8 @@ function normalizationErrorResult(
  * declared `inputSchema`, runs its handler, and converts the outcome to a `CallToolResult` — an
  * unknown tool name, a schema violation, or a thrown error all produce an `{isError:true}` result
  * rather than rejecting, matching MCP's convention that tool failures are protocol-level results,
- * not JSON-RPC errors. Schema validation runs before every handler unconditionally: a caller (an
- * agent, not this repo's own code) supplies `rawArgs`, so a handler must never be trusted to check
- * its own declared contract on the untrusted-input path. Both a validation failure's message and a
- * thrown error's message are sanitized before reaching the result: either can end up echoing
- * caller- or daemon-supplied text. Handler errors reuse {@link safeDiagnostic} so a second
- * pass retains slugs/tool IDs while masking the configured auth-header credential. The validation prefix uses the
- * registered tool name outside sanitization so long gateway names are not mistaken for secrets.
+ * not JSON-RPC errors. Schema validation runs before every handler. Declared refusals retain
+ * bounded guidance. Unexpected handler errors carry fixed copy and an incident reference.
  */
 export async function handleToolCall(
   { name, tools, ctx }: { name: string; tools: ReadonlyMap<string, McpToolDef>; ctx: McpToolContext },
@@ -336,7 +340,34 @@ export async function handleToolCall(
     const result = await tool.handler({ args: validatedArgs, ctx: ctx });
     return okResult({ payload: withNormalizationNotes({ output: result, notes: normalizationNotes }) });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return errorResult({ message: safeDiagnostic({ text: message }, daemonCallOptions({ ctx })) });
+    return toolCallFailure({ error: reclassifyToolError({ err, rules: tool.modelFacingErrors ?? [] }), ctx });
   }
+}
+
+export function mcpFailureReference(
+  { error, step, operation, ctx }: { error: unknown; step: string; operation: string; ctx: McpToolContext },
+): string {
+  const upstream = readDaemonIncident({ error });
+  if (upstream) return upstream;
+  const options = daemonCallOptions({ ctx });
+  const secrets = Object.values(options.headers ?? {});
+  const exactSecrets = secrets.flatMap(value => [value, value.replace(/^(?:Bearer|Basic)\s+/i, '')]);
+  const report = orFallbackSync({
+    work: () => ctx.reporter?.record({ error, step, operation }, { exactSecrets }),
+    fallback: undefined, step,
+  });
+  return report?.errorId ?? UNAVAILABLE_ERROR_ID;
+}
+
+function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }): CallToolResult {
+  const daemonRefusal = error instanceof DaemonHttpError && error.status >= 400 && error.status < 500
+    && error.code !== 'TOOL_EXECUTION_FAILED';
+  if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
+    return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
+  }
+  if (error instanceof ToolInputError || daemonRefusal) {
+    return errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
+  }
+  const errorId = mcpFailureReference({ error, step: 'Run MCP tool', operation: 'mcp.tool.call', ctx });
+  return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
 }

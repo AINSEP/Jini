@@ -1,0 +1,51 @@
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import type { ToolExecutionResult } from '../tool-executor-types.js';
+import type { ToolFailureReporter } from './observability.js';
+
+const toolIncident = Symbol('tool incident');
+const ID_PATTERN = /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/;
+
+export function isToolIncidentId({ value }: { value: string }): boolean {
+  return ID_PATTERN.test(value);
+}
+
+export function toolIncidentMessage({ errorId }: { errorId: string }): string {
+  return `The tool could not finish. Share the error reference with support. (error ${errorId})`;
+}
+
+/** A printable ID alone is public data. Only the settlement owner or a trusted peer stamps it. */
+export function stampToolIncident({ result, errorId }: { result: ToolExecutionResult; errorId: string }): ToolExecutionResult {
+  const stamped = { ...result, errorId };
+  if (errorId === UNAVAILABLE_ERROR_ID) return stamped;
+  return Object.defineProperty(stamped, toolIncident, { value: errorId });
+}
+
+export function recordedToolIncident({ result }: { result: ToolExecutionResult }): string | undefined {
+  return (result as ToolExecutionResult & { [toolIncident]?: string })[toolIncident];
+}
+
+export class ReportedToolError extends Error {
+  override readonly name = 'ToolExecutionFailure';
+  readonly code = 'INTERNAL_ERROR';
+  readonly errorId: string;
+
+  constructor(
+    { errorId }: { errorId: string },
+    { message = toolIncidentMessage({ errorId }), cause }: { message?: string; cause?: unknown } = {},
+  ) {
+    super(message, { cause });
+    this.errorId = errorId;
+  }
+}
+
+export function recordToolIncident(
+  { error, step, executionId }: { error: unknown; step: string; executionId: string },
+  { reporter }: { reporter?: ToolFailureReporter | undefined } = {},
+): string {
+  const recorded = orFallbackSync({
+    work: () => reporter?.record({ error, step, operation: 'tool.call' }, { attributes: { 'tool.execution_id': executionId } }),
+    fallback: undefined, step,
+  });
+  return recorded?.errorId ?? UNAVAILABLE_ERROR_ID;
+}

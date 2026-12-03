@@ -1,3 +1,6 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { ToolInputError } from '@jini-ai/core';
+import { createExecuteDelegatedToolTool } from '../tools/delegated-tool.js';
 import { describe, expect, it } from 'vitest';
 import {
   buildToolIndex,
@@ -61,11 +64,11 @@ it.each([
   expect(result).toEqual({ isError: true, content: [{ type: 'text', text: `HTTP 400: ${diagnostic} [redacted] [redacted] api_key=[redacted] [redacted] https://files.example/download` }] });
 });
 
-it('protects raw handler errors at the final catch, retaining identifiers and the output cap', async () => {
+it('bounds typed handler refusals while retaining identifiers and masking credentials', async () => {
   const token = 'bare-run-credential';
   const diagnostic = 'ToolExecutor: unknown tool "agent_plugin_cloudflare"';
   const tools = buildToolIndex({ tools: [makeTool({ name: 'gateway', handler: () => {
-    throw new Error(`${diagnostic} ${token} api_key=short https://files.example/x?signature=secret ${'word '.repeat(150)}`);
+    throw new ToolInputError({ message: `${diagnostic} ${token} api_key=short https://files.example/x?signature=secret ${'word '.repeat(150)}` });
   } })] });
   const result = await handleToolCall({ name: 'gateway', tools, ctx: { ...ctx, authHeaders: { Authorization: `Bearer ${token}` } } });
   expect(result.isError).toBe(true);
@@ -421,25 +424,25 @@ describe('handleToolCall', () => {
     expect(second).toEqual(okResult({ payload: { received: { runId: 'r2' } } }));
   });
 
-  it('converts a thrown Error into an isError result with the (sanitized) message', async () => {
-    const tools = buildToolIndex({ tools: [makeTool({ name: 't', handler: () => { throw new Error('runId is required (string).'); } })] });
+  it('returns the exact caller-facing text of a typed refusal', async () => {
+    const tools = buildToolIndex({ tools: [makeTool({ name: 't', handler: () => { throw new ToolInputError({ message: 'runId is required (string).' }); } })] });
     const result = await handleToolCall({ name: 't', tools, ctx }, { rawArgs: {} });
     expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'runId is required (string).' }] });
   });
 
-  it('converts a thrown non-Error value into an isError result via String()', async () => {
+  it('uses fixed copy for a thrown non-Error value', async () => {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
     const tools = buildToolIndex({ tools: [makeTool({ name: 't', handler: () => { throw 'oops'; } })] });
     const result = await handleToolCall({ name: 't', tools, ctx }, { rawArgs: {} });
-    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'oops' }] });
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'The tool could not finish. Share the error reference with support. (error ERR-0000-0000-0000-0000)' }] });
   });
 
-  it('sanitizes a secret-looking thrown message before it reaches the result', async () => {
+  it('keeps a secret-bearing untyped handler error out of its exact public result', async () => {
     const tools = buildToolIndex({ tools: [
       makeTool({ name: 't', handler: () => { throw new Error('daemon 400: apikey=abcdefghijklmnopqrstuvwxyz123456'); } }),
     ] });
     const result = await handleToolCall({ name: 't', tools, ctx }, { rawArgs: {} });
-    expect((result.content[0] as { text: string }).text).toContain('[redacted]');
+    expect(result).toEqual(errorResult({ message: 'The tool could not finish. Share the error reference with support. (error ERR-0000-0000-0000-0000)' }));
   });
 
   it('awaits an async handler', async () => {
@@ -576,10 +579,10 @@ describe('argument normalization and diagnostics (characterization)', () => {
     expect(await callEcho({ inputSchema: schema }, { 'a/b~c': 'x' })).toEqual({ isError: true, text: 'invalid arguments for echo: change `a/b~c`: Instance type "string" is invalid. Expected "number".' });
   });
 
-  it('stringifies a non-Error thrown while reading the arguments', async () => {
+  it('refuses malformed arguments without forwarding the getter failure', async () => {
     // Malformed-input fixture: a getter that throws a bare string, which JSON-RPC input never carries.
     const rawArgs = Object.defineProperty({}, 'a', { enumerable: true, get: () => { throw 'getter blew up'; } }) as Record<string, unknown>;
-    expect(await callEcho({}, rawArgs)).toEqual({ isError: true, text: 'invalid arguments for echo: getter blew up' });
+    expect(await callEcho({}, rawArgs)).toEqual({ isError: true, text: 'invalid arguments for echo: Supply a valid JSON object.' });
   });
 
   it('describes a root-level violation as `arguments`', async () => {
@@ -632,4 +635,28 @@ it('returns typed content while dropping malformed structured metadata', () => {
     .toStrictEqual({ content, isError: true });
   expect(okResult({ payload: { content, structuredContent: { source: 'report' } } }))
     .toStrictEqual({ content, structuredContent: { source: 'report' } });
+});
+
+it('reports a local fault once and preserves an authenticated daemon incident without reporting it again', async () => {
+  const localId = 'ERR-0100-0000-0000-0000';
+  const upstreamId = 'ERR-0200-0000-0000-0000';
+  const { reporter, reports } = createRecordingReporter({ ids: [localId], iso: '2026-12-01T00:00:00Z' });
+  const refusal = makeTool({ name: 'refusal', handler: () => { throw new ToolInputError({ message: 'Supply a title.' }); } });
+  const broken = makeTool({ name: 'broken', handler: () => { throw new Error('private tenant label'); } });
+  const gateway = createExecuteDelegatedToolTool({ runId: 'run-1' }, { generateToolUseId: () => 'call-1' });
+  const tools = buildToolIndex({ tools: [refusal, broken, gateway] });
+  const fetchImpl = async (): Promise<Response> => Response.json({
+    error: { code: 'INTERNAL_ERROR', message: 'upstream private label', requestId: upstreamId },
+  }, { status: 500 });
+  const context = { ...ctx, reporter, fetchImpl, authHeaders: { Authorization: 'Bearer scoped-token' } };
+  const call = (name: string, rawArgs: Record<string, unknown> = {}) => handleToolCall({ name, tools, ctx: context }, { rawArgs });
+
+  expect(await call('refusal')).toEqual(errorResult({ message: 'Supply a title.' }));
+  expect(reports).toHaveLength(0);
+  expect(await call('broken')).toEqual(errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${localId})` }));
+  expect(reports.map(report => report.context.incidentId)).toEqual([localId]);
+  expect(await call(gateway.name, { toolId: 'probe', input: {} })).toEqual(
+    errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${upstreamId})` }),
+  );
+  expect(reports).toHaveLength(1);
 });

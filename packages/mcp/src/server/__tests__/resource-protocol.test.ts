@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { describe, expect, it } from 'vitest';
 import {
   buildResourceIndex,
@@ -115,28 +116,44 @@ describe('handleResourceRead', () => {
     expect(result).toEqual({ contents: [{ uri: 'jini://a', text: 'async-ok' }] });
   });
 
-  it('converts a thrown Error from read into a rejected promise with the (sanitized) message', async () => {
+  it('returns fixed copy when read throws an Error', async () => {
     const resources = buildResourceIndex({ resources: [
       makeResource({ uri: 'jini://a', read: () => { throw new Error('boom'); } }),
     ] });
-    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow('boom');
+    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow('The resource could not be read. Share the error reference with support. (error ERR-0000-0000-0000-0000)');
   });
 
-  it('converts a thrown non-Error value from read via String()', async () => {
+  it('returns fixed copy when read throws a non-Error value', async () => {
     const resources = buildResourceIndex({ resources: [
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       makeResource({ uri: 'jini://a', read: () => { throw 'oops'; } }),
     ] });
-    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow('oops');
+    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow('The resource could not be read. Share the error reference with support. (error ERR-0000-0000-0000-0000)');
   });
 
-  it('sanitizes a secret-looking thrown message before it leaves the function', async () => {
+  it('keeps a secret-bearing reader error out of the MCP response', async () => {
     const resources = buildResourceIndex({ resources: [
       makeResource({
         uri: 'jini://a',
         read: () => { throw new Error('daemon 400: apikey=abcdefghijklmnopqrstuvwxyz123456'); },
       }),
     ] });
-    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow('[redacted]');
+    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow('The resource could not be read. Share the error reference with support. (error ERR-0000-0000-0000-0000)');
   });
+});
+
+it('records a resource outage once and returns an MCP internal error with the same reference', async () => {
+  const errorId = 'ERR-0300-0000-0000-0000';
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
+  const resources = buildResourceIndex({ resources: [
+    makeResource({ uri: 'jini://outage', read: () => { throw new Error('private path /srv/customers'); } }),
+  ] });
+  const context = { ...ctx, reporter };
+  await expect(handleResourceRead({ uri: 'jini://missing', resources, ctx: context })).rejects.toThrow('unsupported resource URI: jini://missing');
+  expect(reports).toHaveLength(0);
+  await expect(handleResourceRead({ uri: 'jini://outage', resources, ctx: context })).rejects.toMatchObject({
+    code: -32603,
+    message: `The resource could not be read. Share the error reference with support. (error ${errorId})`,
+  });
+  expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
 });

@@ -186,3 +186,22 @@ test("the assembled stack hands its output validation to the bare executor", asy
   expect(result).toMatchObject({ status: "completed", output: "raw" });
   expect(reportMismatch.mock.calls).toEqual([[{ toolId: "shaped", code: "TOOL_OUTPUT_SCHEMA_MISMATCH" }]]);
 });
+
+test.each([false, true])('shares the nested report only when a parent propagates it (%s)', async (parentFails) => {
+  const ids = ['ERR-0130-0000-0000-0000', 'ERR-0131-0000-0000-0000'];
+  let minted = 0;
+  const mintErrorId = vi.fn(() => ids[minted++]!);
+  const { executor, registry, reports } = assemble({ toolFailures: { mintErrorId } });
+  registry.register({ descriptor: { id: 'child' }, policy: { authorize: () => 'allow' },
+    handler: async () => { throw new Error('child failed'); } });
+  registry.register({ descriptor: { id: 'parent' }, policy: { authorize: () => 'allow' }, handler: async (_ctx, options) => {
+    try { return await options?.invokeTool?.({ toolId: 'child', input: {} }); }
+    catch (error) {
+      if (parentFails) throw new Error('parent failed separately');
+      throw error;
+    }
+  } });
+  const result = await executor.execute({ ...call, toolId: 'parent' });
+  expect(result).toMatchObject({ status: 'failed', errorId: ids[parentFails ? 1 : 0] });
+  expect(reports.map(report => report.context.incidentId)).toEqual(parentFails ? ids : ids.slice(0, 1));
+});

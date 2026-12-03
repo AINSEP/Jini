@@ -3,11 +3,13 @@ import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToolExecutor } from '../../tool-executor-types.js';
 import { createHostToolSessions, registerHostToolSessionRoutes } from '../host-tool-session-routes.js';
-import { fakeDaemonRouteHost } from './fakes/route-host.js';
+import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
 
-function setup() {
+function setup({ withReporter = false } = {}) {
   const endpoint = createInMemoryServer();
-  const host = fakeDaemonRouteHost();
+  const reporter = createRouteTestErrors();
+  const fallback = fakeDaemonRouteHost();
+  const host = withReporter ? { ...fallback, reportInternalError: reporter.reportInternalError } : fallback;
   let time = 100;
   let next = 0;
   const release = vi.fn();
@@ -26,7 +28,7 @@ function setup() {
     method, headers: { 'x-test-owner-session': owner, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }));
   const issue = () => request('', 'POST', { workspaceId: 'workspace', runId: 'run', principal: { id: 'forged' } });
-  return { endpoint, sessions, request, issue, execute, prepare, release, host, advance: (ms: number) => { time += ms; host.scheduler.advance(ms); } };
+  return { endpoint, sessions, request, issue, execute, prepare, release, host, reporter, advance: (ms: number) => { time += ms; host.scheduler.advance(ms); } };
 }
 const scope = '?workspaceId=workspace&runId=run';
 const execution = { workspaceId: 'workspace', runId: 'run', executionId: 'exec', toolId: 'site.write', input: {}, principal: { id: 'forged' } };
@@ -100,12 +102,16 @@ describe('authenticated host tool grants', () => {
     await f.sessions.close({});
   });
 
-  it('forwards executor errors once through the existing wire format', async () => {
-    const f = setup();
-    f.execute.mockRejectedValueOnce(new Error('site unavailable'));
+  it('records a grant executor throw once and sends one safe terminal frame', async () => {
+    const f = setup({ withReporter: true });
+    f.execute.mockRejectedValueOnce(new Error('private grant execution detail'));
     await f.issue();
     const response = await f.request('/grant-1/executions', 'POST', execution);
-    expect(JSON.parse((await response.text()).trim())).toEqual({ type: 'throw', error: { name: 'Error', message: 'site unavailable' } });
+    const errorId = 'ERR-AAAA-BBBB-CCCC-0001';
+    expect(JSON.parse((await response.text()).trim())).toEqual({ type: 'throw', error: { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR',
+      errorId, message: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
+    } });
+    expect(f.reporter.reports.map(report => report.context.incidentId)).toEqual([errorId]);
     expect(f.execute).toHaveBeenCalledTimes(1);
     await f.sessions.close({});
   });

@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { errorMessageOf } from '@jini-ai/core/primitives';
+import { ToolInputError } from '@jini-ai/core';
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { toWebMcpTool, type WebMcpToolRegistration } from '@jini-ai/agentic/core';
+import type { CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 
 import { useChatSurfaces } from '../../../surfaces.js';
 import { CHAT_CAPABILITIES } from '@jini-ai/chat';
@@ -7,11 +11,17 @@ import type { ChatPaneAgentBridgeAccess, ChatPaneAgentControlOptions, ChatPaneAg
 import { definedProps } from '../../../util/defined-props.js';
 import type { UseChatPaneResult } from './useChatPane.hooks.js';
 
-export type UseChatPaneAgentControlOptions = ChatPaneAgentControlOptions;
+import { describeChatPaneSendBlocker } from '../rules.js';
+
+export type UseChatPaneAgentControlOptions = ChatPaneAgentControlOptions & {
+  readonly reporter?: Pick<ErrorReporter, 'record'>;
+};
+
+type Reporter = UseChatPaneAgentControlOptions['reporter'];
 
 function requireStringField(input: Record<string, unknown>, key: string): string {
   const value = input[key];
-  if (typeof value !== 'string' || value.length === 0) throw new Error(`"${key}" is required`);
+  if (typeof value !== 'string' || value.length === 0) throw new ToolInputError({ message: `"${key}" is required` });
   return value;
 }
 
@@ -23,7 +33,7 @@ function optionalStringField(input: Record<string, unknown>, key: string): strin
 /** Gate for capabilities whose manifest entry sets `requiresConfirmation`. */
 function requireConfirmation(input: Record<string, unknown>, what: string): void {
   if (input['confirm'] !== true) {
-    throw new Error(`"confirm" must be true — ${what} is destructive and needs explicit acknowledgement`);
+    throw new ToolInputError({ message: `"confirm" must be true — ${what} is destructive and needs explicit acknowledgement` });
   }
 }
 
@@ -54,7 +64,12 @@ function summarizeContent(content: string): {
  * `sendPrompt` is what makes the agent-driven path deterministic.
  */
 async function sendMessageAction(pane: UseChatPaneResult, input: Record<string, unknown>): Promise<unknown> {
-  await pane.sendPrompt(requireStringField(input, 'prompt'));
+  const prompt = requireStringField(input, 'prompt');
+  if (!prompt.trim()) throw new ToolInputError({ message: 'cannot send: the prompt is empty' });
+  if (pane.sendBlocker !== null) {
+    throw new ToolInputError({ message: `cannot send: ${describeChatPaneSendBlocker(pane.sendBlocker)}` });
+  }
+  await pane.sendPrompt(prompt);
   return { sent: true };
 }
 
@@ -77,13 +92,10 @@ async function selectAgentAction(pane: UseChatPaneResult, input: Record<string, 
   const agent = pane.agents.find((candidate) => candidate.id === agentId);
   if (agent === undefined) {
     const known = pane.agents.map((candidate) => candidate.id).join(', ');
-    throw new Error(`unknown agent "${agentId}" — this pane offers: ${known || 'none'}`);
+    throw new ToolInputError({ message: `unknown agent "${agentId}" — this pane offers: ${known || 'none'}` });
   }
   if (agent.available === false) {
-    throw new Error(
-      `agent "${agentId}" is not available on this machine`
-      + (agent.diagnostic === undefined ? '' : ` (${agent.diagnostic})`),
-    );
+    throw new ToolInputError({ message: `agent "${agentId}" is not available on this machine` });
   }
   const model = optionalStringField(input, 'model');
   const reasoning = optionalStringField(input, 'reasoning');
@@ -111,10 +123,10 @@ async function resetConversationAction(pane: UseChatPaneResult, input: Record<st
 async function setWorkingDirectoryAction(pane: UseChatPaneResult, input: Record<string, unknown>): Promise<unknown> {
   const path = requireStringField(input, 'path');
   if (!pane.recentDirectories.includes(path)) {
-    throw new Error(
-      'path must be one of the already-approved recentDirectories from chat.get_state; '
-      + 'a new directory can only be approved by the user through the host picker',
-    );
+    throw new ToolInputError({
+      message: 'path must be one of the already-approved recentDirectories from chat.get_state. '
+        + 'A new directory can only be approved by the user through the host picker.',
+    });
   }
   await pane.selectRecentDirectory(path);
   return { ok: true };
@@ -164,8 +176,9 @@ async function runChatPaneAction(
   id: string,
   input: Record<string, unknown>,
 ): Promise<unknown> {
-  const handler = CHAT_PANE_ACTION_HANDLERS[id];
-  if (!handler) throw new Error(`unknown chat capability: ${id}`);
+  if (!Object.hasOwn(CHAT_PANE_ACTION_HANDLERS, id)) throw new ToolInputError({ message: 'Choose a registered chat action.' });
+  const handler = CHAT_PANE_ACTION_HANDLERS[id]!;
+
   return handler(pane, input);
 }
 
@@ -180,27 +193,96 @@ async function runChatPaneAction(
  * invocation left hanging.
  */
 async function deliverBridgeAction(
-  pane: UseChatPaneResult,
-  bridge: ChatPaneAgentBridgeAccess,
-  action: ChatPaneAgentToolAction,
+  { pane, bridge, action }: { pane: UseChatPaneResult; bridge: ChatPaneAgentBridgeAccess; action: ChatPaneAgentToolAction },
+  { reporter }: { reporter: Reporter },
 ): Promise<void> {
+  const { invocationId, capabilityId, input } = action;
+  const capability = CHAT_CAPABILITIES.find(tool => tool.id === capabilityId);
+  if (!capability) {
+    await deliverActionError({ bridge, invocationId, message: 'Choose a registered chat action.' }, { reporter });
+    return;
+  }
+  const tool = createChatActionTool({ capability, readPane: () => pane, readReporter: () => reporter }, { invocationId });
   let output: unknown;
   try {
-    output = await runChatPaneAction(pane, action.capabilityId, action.input);
-  } catch (error) {
-    await bridge.respondError(action.invocationId, errorMessageOf({ error })).catch(() => undefined);
+    output = await tool.execute(input);
+  } catch (failure) {
+    // WebMCP execution emits either a typed refusal or its fixed incident copy.
+    const message = (failure as Error).message;
+    await deliverActionError({ bridge, invocationId, message }, { reporter });
     return;
   }
   try {
-    await bridge.respondSuccess(action.invocationId, output);
-  } catch (deliveryError) {
-    await bridge
-      .respondError(
-        action.invocationId,
-        `action succeeded but the result could not be delivered: ${errorMessageOf({ error: deliveryError })}`,
-      )
-      .catch(() => undefined);
+    await bridge.respondSuccess(invocationId, output);
+  } catch (error) {
+    const errorId = reportDeliveryFailure({ error, invocationId, step: 'Deliver action result' }, { reporter });
+    // The action may have written state. The fallback only answers the invocation.
+    const message = `The action completed, but its result could not be delivered. (error ${errorId})`;
+    await deliverActionError({ bridge, invocationId, message }, { reporter });
   }
+}
+
+function reportDeliveryFailure(
+  { error, invocationId, step }: { error: unknown; invocationId: string; step: string },
+  { reporter }: { reporter: Reporter },
+): string {
+  const recorded = orFallbackSync({
+    work: () => reporter?.record({ error, step, operation: 'chat.agent-control' }, { attributes: { 'tool.invocation_id': invocationId } }),
+    fallback: undefined, step,
+  });
+  return recorded?.errorId ?? UNAVAILABLE_ERROR_ID;
+}
+
+async function deliverActionError(
+  { bridge, invocationId, message }: { bridge: ChatPaneAgentBridgeAccess; invocationId: string; message: string },
+  { reporter }: { reporter: Reporter },
+): Promise<void> {
+  await orFallback({ work: () => bridge.respondError(invocationId, message), fallback: undefined, step: 'Deliver action error' }, {
+    observe: ({ error, step }) => reportDeliveryFailure({ error, invocationId, step }, { reporter }),
+  });
+}
+
+function createChatActionTool(
+  { capability, readPane, readReporter }: { capability: CapabilityDef; readPane: () => UseChatPaneResult; readReporter: () => Reporter },
+  { invocationId }: { invocationId?: string } = {},
+): WebMcpToolRegistration {
+  return toWebMcpTool({
+    // The pane's explicit confirmation field remains the gate for reset on both entry points.
+    capability: { ...capability, requiresConfirmation: false },
+    execute: ({ id, args }) => runChatPaneAction(readPane(), id, args),
+  }, { reporter: {
+    record: (request, options) => readReporter()?.record(request, invocationId === undefined ? options : {
+      ...options, attributes: { ...options?.attributes, 'tool.invocation_id': invocationId },
+    }) ?? { errorId: UNAVAILABLE_ERROR_ID },
+  } });
+}
+
+function registerChatBrowserTools(
+  { surfaces, readPane, readReporter }: { surfaces: ReturnType<typeof useChatSurfaces>; readPane: () => UseChatPaneResult; readReporter: () => Reporter },
+  _optional = {},
+): (() => void) | undefined {
+  const modelContext = surfaces.page.getModelContext({
+    host: { candidates: () => [
+      (globalThis as { document?: { modelContext?: unknown } }).document?.modelContext,
+      (globalThis as { navigator?: { modelContext?: unknown } }).navigator?.modelContext,
+    ] },
+  });
+  if (!modelContext) return undefined;
+  const controller = new AbortController();
+  for (const capability of CHAT_CAPABILITIES) {
+    const tool = createChatActionTool({ capability, readPane, readReporter });
+    void orFallback({
+      work: () => modelContext.registerTool({ tool }, { signal: controller.signal }),
+      fallback: undefined, step: 'Register chat browser tool',
+    }, { observe: ({ error, step }) => {
+      if (!controller.signal.aborted) readReporter()?.record({ error, step, operation: 'browser.tool' });
+    } });
+  }
+  return () => {
+    // Aborting the signal is the native cleanup path. Polyfills may also need explicit unregister.
+    controller.abort();
+    for (const tool of CHAT_CAPABILITIES) modelContext.unregisterTool?.({ name: tool.id });
+  };
 }
 
 /**
@@ -220,6 +302,8 @@ export function useChatPaneAgentControl({ pane }: { pane: UseChatPaneResult }, o
 ): void {
   const surfaces = useChatSurfaces();
   const enabled = options.enabled ?? false;
+  const reporterRef = useRef(options.reporter);
+  reporterRef.current = options.reporter;
   const paneRef = useRef(pane);
   paneRef.current = pane;
   const bridgeAccessRef = useRef(options.bridgeAccess);
@@ -234,45 +318,15 @@ export function useChatPaneAgentControl({ pane }: { pane: UseChatPaneResult }, o
 
     const cleanups: Array<() => void> = [];
 
-    // Not registered unless the host opted in: see `webmcp`'s own doc for why this path cannot be
-    // gated and therefore must not be on by default.
-    // Feature-detect the draft surface through its shared owner; no `@mcp-b/*` dependency.
-    const modelContext = options.webmcp === true ? surfaces.page.getModelContext({
-      host: { candidates: () => [
-        (globalThis as { document?: { modelContext?: unknown } }).document?.modelContext,
-        (globalThis as { navigator?: { modelContext?: unknown } }).navigator?.modelContext,
-      ] },
-    }) : undefined;
-    if (modelContext) {
-      const controller = new AbortController();
-      for (const tool of CHAT_CAPABILITIES) {
-        // `registerTool` is async per the draft IDL, and a polyfill may return undefined instead.
-        // Normalize both, then swallow: registration is best-effort, and a rejected one must not
-        // surface as an unhandled rejection from a React effect.
-        const registered = modelContext.registerTool(
-          { tool: {
-            name: tool.id,
-            description: tool.description,
-            inputSchema: tool.inputSchema,
-            execute: (args) => runChatPaneAction(paneRef.current, tool.id, args ?? {}),
-          } },
-          { signal: controller.signal },
-        );
-        void Promise.resolve(registered).catch(() => undefined);
-      }
-      cleanups.push(() => {
-        // Aborting the signal is the spec cleanup path; unregisterTool is optional for polyfills.
-        controller.abort();
-        if (modelContext.unregisterTool) {
-          for (const tool of CHAT_CAPABILITIES) modelContext.unregisterTool({ name: tool.id });
-        }
-      });
+    if (options.webmcp === true) {
+      const cleanup = registerChatBrowserTools({ surfaces, readPane: () => paneRef.current, readReporter: () => reporterRef.current });
+      if (cleanup) cleanups.push(cleanup);
     }
 
     const subscribedBridge = bridgeAccessRef.current;
     if (subscribedBridge) {
       const unsubscribe = subscribedBridge.subscribe((action) => {
-        void deliverBridgeAction(paneRef.current, subscribedBridge, action);
+        void deliverBridgeAction({ pane: paneRef.current, bridge: subscribedBridge, action }, { reporter: reporterRef.current });
       });
       cleanups.push(unsubscribe);
     }

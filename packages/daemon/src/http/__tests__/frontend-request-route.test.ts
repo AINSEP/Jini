@@ -3,25 +3,27 @@ import { createInMemoryServer } from '@jini-ai/core/contracts/server/testing';
 import type { ToolExecutor } from "../../tool-executor-types.js";
 import { describeRoutes } from '../route-table.js';
 import { frontendRequestRoutes } from '../frontend-request-route.js';
-import { fakeDaemonRouteHost } from './fakes/route-host.js';
+import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
 import { readFrames } from './fakes/sse-reader.js';
 
 const owner = { workspaceId: 'workspace', principalId: 'human', tabId: 'tab' };
 const ENVELOPE = { capabilityId: 'page.click', input: { handle: 'delete' }, bindToken: 'token' };
 
-function fixture() {
+function fixture({ withReporter = false } = {}) {
   const release = vi.fn();
   const bindRequest = vi.fn((_required: Record<string, unknown>) => release);
   const execute = vi.fn<ToolExecutor['execute']>(async () => ({ status: 'completed', executionId: 'e', output: { clicked: true } }));
   const resolveOwner = vi.fn(async (_input: unknown) => owner as typeof owner | null);
-  const host = fakeDaemonRouteHost();
+  const reporter = createRouteTestErrors();
+  const fallback = fakeDaemonRouteHost();
+  const host = withReporter ? { ...fallback, reportInternalError: reporter.reportInternalError } : fallback;
   const routes = frontendRequestRoutes({ path: '/page-requests', control: { bindRequest } as never,
     executor: { execute } as never, resolveOwner, capabilityIds: ['page.click'], host }, { newRequestId: () => 'request-1' });
   const { server, fetch } = createInMemoryServer();
   for (const route of routes) server.route(route);
   const post = (body: unknown, { signal, headers = {}, locals }: { signal?: AbortSignal; headers?: Record<string, string>; locals?: Record<string, unknown> } = {}) => fetch(
     new Request('http://local/page-requests', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), ...(signal ? { signal } : {}) }), locals ? { locals } : {});
-  return { routes, host, post, execute, release, bindRequest, resolveOwner };
+  return { routes, host, reporter, post, execute, release, bindRequest, resolveOwner };
 }
 
 const lines = async (response: Response): Promise<unknown[]> => (await readFrames({ response }, { separator: '\n' }).rest()).map(frame => JSON.parse(frame));
@@ -92,10 +94,14 @@ describe('authenticated runless frontend request', () => {
     expect(f.bindRequest).not.toHaveBeenCalled(); expect(f.execute).not.toHaveBeenCalled();
   });
 
-  it('refuses a token that belongs to another tab before any effect', async () => {
-    const f = fixture(); f.bindRequest.mockImplementation(() => { throw new Error('wrong owner'); });
+  it('records a rejected frontend binding before any effect and sends safe terminal copy', async () => {
+    const f = fixture({ withReporter: true }); f.bindRequest.mockImplementation(() => { throw new Error('private owner details'); });
     const response = await f.post(ENVELOPE);
-    expect(await lines(response)).toMatchObject([{ type: 'throw', error: { name: 'Error', message: 'wrong owner' } }]);
+    const errorId = 'ERR-AAAA-BBBB-CCCC-0001';
+    expect(await lines(response)).toEqual([{ type: 'throw', error: { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR', errorId,
+      message: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
+    } }]);
+    expect(f.reporter.reports.map(report => report.context.incidentId)).toEqual([errorId]);
     expect(f.execute).not.toHaveBeenCalled();
   });
 

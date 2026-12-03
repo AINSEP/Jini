@@ -136,9 +136,17 @@ function annotatedActionExecutionScript(): string {
             return { activated: true };
           }
         };
+        function registrationFailed() {
+          // An abort caused by refresh or page teardown is an expected end to registration.
+          if (controller.signal.aborted) return;
+          controller.abort();
+          try {
+            window.dispatchEvent(new window.CustomEvent(config.diagnosticEvent, { detail: 'WEBMCP_REGISTRATION_FAILED' }));
+          } catch (_) { /* A host diagnostic sink cannot interrupt the remaining registrations. */ }
+        }
         try {
-          Promise.resolve(context.registerTool(tool, { signal: controller.signal })).catch(function () { controller.abort(); });
-        } catch (_) { controller.abort(); }
+          Promise.resolve(context.registerTool(tool, { signal: controller.signal })).catch(registrationFailed);
+        } catch (_) { registrationFailed(); }
       });
     }
     window.addEventListener('pagehide', stop);
@@ -163,8 +171,8 @@ export function createAnnotatedActionsScript(
     confirmationMessage?: string;
     confirmationMessages?: Readonly<Record<string, string>>;
   },
-  _optional: Record<string, never> = {},
+  { diagnosticEvent = 'jini:webmcp-diagnostic' }: { diagnosticEvent?: string } = {},
 ): string {
-  const config = JSON.stringify({ preferenceKey, confirmationMessage, confirmationMessages }).replace(/</g, '\\u003c');
+  const config = JSON.stringify({ preferenceKey, confirmationMessage, confirmationMessages, diagnosticEvent }).replace(/</g, '\\u003c');
   return annotatedActionLifecycleScript() + annotatedActionDescriptorScript() + annotatedActionDiscoveryScript() + annotatedActionExecutionScript() + config + ');';
 }

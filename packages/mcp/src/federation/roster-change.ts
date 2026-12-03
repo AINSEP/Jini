@@ -1,3 +1,4 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { ToolAccessChange } from "@jini-ai/core/contracts/site/daemon";
 
 /**
@@ -46,6 +47,11 @@ export interface McpRosterChangeBusDeps {
   readonly defaultWaitMs?: number;
 }
 
+interface McpRosterRefreshOptions {
+  /** Optional diagnostic sink for refresh faults. Lowering still refuses through its own contract. */
+  readonly onRefreshFailure?: (required: { error: unknown }) => void | Promise<void>;
+}
+
 /** One instance-owned roster-change fan-out. */
 export interface McpRosterChangeBus {
   /** Registers a reaction under `key`; re-registering the same key REPLACES the earlier listener. */
@@ -85,10 +91,17 @@ function awaitLowering(args: { listeners: readonly McpRosterChangeListener[]; lo
 
 /** Best-effort refresh: `allSettled`, so one throwing or rejecting listener never stops the rest,
  *  capped at `waitMs` so a listener cannot hold a caller open indefinitely. */
-function awaitRefresh({ listeners, waitMs }: { listeners: readonly McpRosterChangeListener[]; waitMs: number }): Promise<void> {
+function awaitRefresh(
+  { listeners, waitMs }: { listeners: readonly McpRosterChangeListener[]; waitMs: number },
+  { onRefreshFailure }: McpRosterRefreshOptions = {},
+): Promise<void> {
   return new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, waitMs);
-    void Promise.allSettled(listeners.map(listener => invokeSafely(listener))).then(() => {
+    const refresh = (listener: McpRosterChangeListener): Promise<unknown> => invokeSafely(listener).catch(error => {
+      // Observe even after the refresh deadline. Reporting has its own lifetime and cannot delay fan-out.
+      void orFallback({ work: () => onRefreshFailure?.({ error }), fallback: undefined, step: 'Report roster refresh' });
+    });
+    void Promise.all(listeners.map(refresh)).then(() => {
       clearTimeout(timer);
       resolve();
     });
@@ -101,7 +114,7 @@ function awaitRefresh({ listeners, waitMs }: { listeners: readonly McpRosterChan
  *
  * @complexity `notify` is O(1) plus the cost of every registered listener, in parallel, once.
  */
-export function createMcpRosterChangeBus(deps: McpRosterChangeBusDeps, _optional = {}): McpRosterChangeBus {
+export function createMcpRosterChangeBus(deps: McpRosterChangeBusDeps, optional: McpRosterRefreshOptions = {}): McpRosterChangeBus {
   const listenersByKey = new Map<string, McpRosterChangeListener>();
   const defaultWaitMs = deps.defaultWaitMs ?? DEFAULT_WAIT_MS;
   return {
@@ -116,7 +129,7 @@ export function createMcpRosterChangeBus(deps: McpRosterChangeBusDeps, _optional
         await awaitLowering({ listeners, lowered: options.lowered, waitMs, createLoweringError: deps.createLoweringError });
         return;
       }
-      await awaitRefresh({ listeners, waitMs });
+      await awaitRefresh({ listeners, waitMs }, optional);
     },
     reset() {
       listenersByKey.clear();

@@ -1,3 +1,4 @@
+import { createDaemonRunServices } from '../../run-services.js';
 /**
  * Contract tests for the remote tool RPC: `toolExecutionRoutes` (server end, mounted through the Node bridge
  * as a host mounts it) and `createRemoteToolExecutor` (client end), in-process on an ephemeral 127.0.0.1 port.
@@ -162,10 +163,40 @@ describe('remote tool RPC — results', () => {
     expect([remote.name, remote.message]).toEqual([local.name, local.message]);
   });
 
-  it('keeps name and code of any other far throw', async () => {
-    const throwing: ToolExecutor = { ...executorWith(), execute: async () => { throw Object.assign(new RangeError('boom'), { code: 'E_BOOM' }); } };
-    const { baseUrl } = await serve({ executor: throwing });
-    await expect(client(baseUrl).execute({ principal, run, toolId: 'x', input: {} })).rejects.toMatchObject({ name: 'RangeError', message: 'boom', code: 'E_BOOM' });
+  it.each(['executor', 'context'])('replaces a private %s throw with one wire incident', async (source) => {
+    const fixture = createRouteTestErrors();
+    const fault = Object.assign(new RangeError(`private ${source} label`), { code: 'E_PRIVATE' });
+    const executor = { ...executorWith(), execute: vi.fn(async () => { throw fault; }) };
+    const { baseUrl } = await serve({ executor }, {
+      reportInternalError: fixture.reportInternalError,
+      ...(source === 'context' ? { runWithContext: async () => { throw fault; } } : {}),
+    });
+    const errorId = 'ERR-AAAA-BBBB-CCCC-0001';
+    await expect(client(baseUrl).execute({ principal, run, toolId: 'x', input: {} })).rejects.toMatchObject({
+      name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR', errorId,
+      message: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
+    });
+    expect(executor.execute).toHaveBeenCalledTimes(source === 'executor' ? 1 : 0);
+    expect(fixture.reports.map(report => report.context.incidentId)).toEqual([errorId]);
+  });
+
+  it('projects an already recorded executor result without a second wire incident', async () => {
+    const fixture = createRouteTestErrors();
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const { registry, toolExecutor } = createDaemonRunServices({ lifecycle }, { toolFailureReporter: fixture.reporter });
+    registry.register(tool('broken', async () => { throw new Error('private tool state'); }));
+    const { baseUrl } = await serve({ executor: toolExecutor }, { reportInternalError: fixture.reportInternalError });
+    const response = await fetch(`${baseUrl}/internal/tool-executions`, { method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ executionId: 'client', principal, run, toolId: 'broken', input: {} }),
+    });
+    const errorId = 'ERR-AAAA-BBBB-CCCC-0001';
+    const frames = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+    expect(frames).toEqual([{ type: 'result', result: {
+      executionId: frames[0]?.result.executionId, status: 'failed', errorKind: 'internal', errorId,
+      error: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
+    } }]);
+    expect(fixture.reports.map(report => report.context.incidentId)).toEqual([errorId]);
   });
 
   it('delivers every surface, in order, before the result settles', async () => {

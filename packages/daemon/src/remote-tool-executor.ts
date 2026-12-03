@@ -1,3 +1,5 @@
+import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
+import { isToolIncidentId, ReportedToolError, stampToolIncident, toolIncidentMessage } from './tool-recovery/incident.js';
 /**
  * @module remote-tool-executor
  *
@@ -68,6 +70,7 @@ export interface ToolExecutionWireError {
   readonly name: string;
   readonly message: string;
   readonly code?: string;
+  readonly errorId?: string;
 }
 
 /** One NDJSON line of a tool-execution response. */
@@ -123,7 +126,10 @@ const LINE_SHAPES: ReadonlyMap<unknown, (line: Record<string, unknown>) => boole
 ]);
 
 /** Parses one NDJSON line; `null` means malformed, which the caller treats as outcome unknown. */
-export function parseToolExecutionLine({ text }: { readonly text: string }, _optional: Record<string, never> = {}): ToolExecutionWireLine | null {
+export function parseToolExecutionLine(
+  { text }: { readonly text: string },
+  { authenticatedPeer }: { readonly authenticatedPeer?: true } = {},
+): ToolExecutionWireLine | null {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -132,20 +138,42 @@ export function parseToolExecutionLine({ text }: { readonly text: string }, _opt
   }
   const candidate = { value };
   const valid = isNonArrayRecord(candidate) && LINE_SHAPES.get(candidate.value.type)?.(candidate.value) === true;
-  return valid ? value as unknown as ToolExecutionWireLine : null;
+  if (!valid) return null;
+  const line = value as ToolExecutionWireLine;
+  if (!authenticatedPeer || line.type !== 'result') return line;
+  return { ...line, result: readPeerResult({ result: line.result }) };
 }
 
 /**
  * Turns a far-side throw back into an error a local caller can branch on. `ToolInputError` keeps its
  * class, because the in-process executor throws it for an unknown tool id and callers test it with
- * `instanceof`. Anything else becomes a plain `Error` carrying the same name, message and code.
+ * `instanceof`. For an authenticated peer, a typed incident frame also preserves ownership.
  */
-export function rehydrateToolExecutionError({ error }: { readonly error: ToolExecutionWireError }, _optional: Record<string, never> = {}): Error {
-  if (error.name === 'ToolInputError') return new ToolInputError({ message: error.message });
+export function rehydrateToolExecutionError(
+  { error }: { readonly error: ToolExecutionWireError },
+  { authenticatedPeer }: { readonly authenticatedPeer?: true } = {},
+): Error {
+  const known = rehydrateKnownToolError({ error });
+  if (known) return known;
+  if (error.code === 'INTERNAL_ERROR' && error.name === 'ToolExecutionFailure' && typeof error.errorId === 'string' && isToolIncidentId({ value: error.errorId })) {
+    return authenticatedPeer ? new ReportedToolError({ errorId: error.errorId }) : new Error(toolIncidentMessage({ errorId: error.errorId }));
+  }
   const rebuilt = new Error(error.message) as Error & { code?: string };
   rebuilt.name = typeof error.name === 'string' ? error.name : 'Error';
   if (typeof error.code === 'string') rebuilt.code = error.code;
   return rebuilt;
+}
+
+function rehydrateKnownToolError({ error }: { error: ToolExecutionWireError }): Error | undefined {
+  if (error.name === 'ToolInputError') return new ToolInputError({ message: error.message });
+  if (error.name === 'ClientFacingError' && typeof error.code === 'string') {
+    const apiError = { code: error.code, message: error.message };
+    if (statusForError({ error: apiError }) < 500) return new ClientFacingError({ apiError });
+  }
+  if (error.name === 'ToolRpcError' && (error.code === 'TOOL_NOT_DISPATCHED' || error.code === 'TOOL_OUTCOME_UNKNOWN')) {
+    return new ToolRpcError({ code: error.code, message: error.message });
+  }
+  return undefined;
 }
 
 function rpcError(code: ToolRpcErrorCode, detail: string, cause?: unknown): ToolRpcError {
@@ -196,7 +224,7 @@ function readToolStream(
   let surfaces: Promise<void> = Promise.resolve();
   const onLine = (text: string): void => {
     if (terminal || text.trim() === '') return;
-    const line = parseToolExecutionLine({ text });
+    const line = parseToolExecutionLine({ text }, { authenticatedPeer: true });
     if (line === null) { terminal = true; fail('malformed response line'); return; }
     if (line.type === 'surface') {
       surfaces = surfaces.then(() => emitSurface?.(line.emission)).catch(() => undefined);
@@ -222,7 +250,16 @@ function readToolStream(
 
 function settleTerminal(line: TerminalWireLine, settlers: CallSettlers): void {
   if (line.type === 'result') settlers.resolve(line.result);
-  else settlers.reject(rehydrateToolExecutionError({ error: line.error }));
+  else settlers.reject(rehydrateToolExecutionError({ error: line.error }, { authenticatedPeer: true }));
+}
+
+/** Only callers that authenticated the peer may promote an ID from a typed terminal result. */
+function readPeerResult({ result }: { result: ToolExecutionResult }): ToolExecutionResult {
+  const { errorId, status, errorKind } = result;
+  if (typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return result;
+  if (status === 'timed-out') return stampToolIncident({ result, errorId });
+  if (status !== 'failed' || errorKind === 'validation') return result;
+  return stampToolIncident({ result: { ...result, error: toolIncidentMessage({ errorId }) }, errorId });
 }
 
 /** Starts one POST that settles through `settlers`; returns a cancel that destroys it and resolves `cancelled`. */

@@ -154,3 +154,29 @@ describe('annotated browser actions', () => {
     s.cleanup();
   });
 });
+
+it.each(['sync', 'async'] as const)('emits one fixed registration diagnostic for a %s failure and aborts the registration', async (mode) => {
+  document.body.innerHTML = '<button type="button" data-toolname="toggle" data-tooldescription="Toggle">Toggle</button>';
+  const failure = new Error('private native details');
+  const signals: AbortSignal[] = [];
+  const diagnostic = vi.fn<(event: Event) => void>();
+  Object.defineProperty(document, 'modelContext', { configurable: true, value: {
+    registerTool: (_tool: unknown, options: { signal: AbortSignal }) => {
+      signals.push(options.signal);
+      if (mode === 'sync') throw failure;
+      return Promise.reject(failure);
+    },
+  } });
+  window.addEventListener('test:action-diagnostic', diagnostic);
+  try {
+    window.eval(createAnnotatedActionsScript({}, { diagnosticEvent: 'test:action-diagnostic' }));
+    await Promise.resolve();
+    expect(diagnostic).toHaveBeenCalledOnce();
+    expect(diagnostic.mock.calls[0]?.[0]).toHaveProperty('detail', 'WEBMCP_REGISTRATION_FAILED');
+    expect(signals.map(signal => signal.aborted)).toEqual([true]);
+  } finally {
+    window.dispatchEvent(new Event('pagehide'));
+    window.removeEventListener('test:action-diagnostic', diagnostic);
+    Reflect.deleteProperty(document, 'modelContext');
+  }
+});

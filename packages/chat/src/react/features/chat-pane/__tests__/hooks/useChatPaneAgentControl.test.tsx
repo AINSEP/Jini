@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { act, waitFor } from '@testing-library/react';
 import { getAgentModelContext } from '@jini-ai/agentic/dom';
 import { fakeChatSurfaces, renderHookWithChatSurfaces } from '../../../../__tests__/fake-chat-surfaces.js';
@@ -16,8 +17,7 @@ import { useChatPaneAgentControl } from '../../hooks/useChatPaneAgentControl.hoo
 const agents: ChatPaneAgent[] = [
   { id: 'codex', name: 'Codex CLI', available: true },
   { id: 'offline', name: 'Offline CLI', available: false },
-  // Unavailable *and* able to say why — a refusal should pass that reason through rather than
-  // making the caller guess whether the runtime is missing, unauthenticated, or misconfigured.
+  // Runtime diagnostics may include private host details and must stay off agent surfaces.
   { id: 'unauthed', name: 'Unauthed CLI', available: false, diagnostic: 'run `unauthed login` first' },
 ];
 
@@ -73,6 +73,7 @@ function renderControlledPane(
     directoryExists?: boolean;
     recentDirectories?: readonly string[];
     bridgeAccess?: ChatPaneAgentBridgeAccess;
+    reporter?: Pick<ErrorReporter, 'record'>;
     /** Overrides the runtime inventory — a pane with none is a real state (daemon offline). */
     agents?: readonly ChatPaneAgent[];
   } = {},
@@ -101,6 +102,7 @@ function renderControlledPane(
       // These cases are about what the WebMCP surface does once a host has accepted it, so they
       // opt in. That it is *not* on by default has its own case at the bottom of this file.
       webmcp: options.webmcp ?? true,
+      ...(options.reporter ? { reporter: options.reporter } : {}),
       ...(options.bridgeAccess === undefined ? {} : { bridgeAccess: options.bridgeAccess }),
     });
     return pane;
@@ -114,6 +116,29 @@ afterEach(() => {
 });
 
 describe('useChatPaneAgentControl — registration lifecycle', () => {
+  it.each(['sync', 'async'] as const)('observes a %s native registration failure and cleans up the lifetime', async (mode) => {
+    const error = new Error('private native diagnostic');
+    const signals: AbortSignal[] = [];
+    const record = vi.fn(() => ({ errorId: 'ERR-0070-0000-0000-0000' }));
+    const unregisterTool = vi.fn();
+    const registerTool = vi.fn((_tool: unknown, { signal }: { signal: AbortSignal }) => {
+      signals.push(signal);
+      if (signals.length > 1) return Promise.resolve();
+      if (mode === 'sync') throw error;
+      return Promise.reject(error);
+    });
+    Object.defineProperty(document, 'modelContext', { configurable: true, value: { registerTool, unregisterTool } });
+
+    const { view } = renderControlledPane({ reporter: { record } });
+    await waitFor(() => expect(record).toHaveBeenCalledExactlyOnceWith({
+      error, operation: 'browser.tool', step: 'Register chat browser tool',
+    }));
+    expect(registerTool).toHaveBeenCalledTimes(CHAT_CAPABILITIES.length);
+    view.unmount();
+    expect(signals.map(signal => signal.aborted)).toEqual(CHAT_CAPABILITIES.map(() => true));
+    expect(unregisterTool.mock.calls).toEqual(CHAT_CAPABILITIES.map(tool => [tool.id]));
+  });
+
   it('registers and revokes WebMCP tools when the host changes its opt-in', () => {
     const context = installModelContext();
     const transport = createFakeChatTransport();
@@ -339,22 +364,46 @@ describe('useChatPaneAgentControl — bridge response delivery', () => {
     return { bridge, emit: (action: ChatPaneAgentToolAction) => emit?.(action) };
   }
 
-  it('reports a failed delivery as a delivery failure, not as a failed action', async () => {
-    installModelContext();
+  it('records a rejected action and its failed error reply with the same invocation', async () => {
     const { bridge, emit } = createBridge();
-    bridge.respondSuccess.mockRejectedValueOnce(new Error('socket closed'));
-    const { pane } = renderControlledPane({ bridgeAccess: bridge });
+    const fault = new Error('private action text');
+    const delivery = new Error('private relay address');
+    const ids = ['ERR-0050-0000-0000-0000', 'ERR-0051-0000-0000-0000'];
+    const record = vi.fn<ErrorReporter['record']>(() => ({ errorId: ids.shift()! }));
+    const { pane } = renderControlledPane({ bridgeAccess: bridge, reporter: { record } });
+    vi.spyOn(pane().composer, 'setDraft').mockImplementation(() => { throw fault; });
+    bridge.respondError.mockRejectedValueOnce(delivery);
 
-    await act(async () => {
-      emit({ invocationId: 'inv-1', capabilityId: 'chat.get_state', input: {} });
-      await Promise.resolve();
-    });
+    await act(async () => emit({ invocationId: 'inv-fault', capabilityId: 'chat.set_draft', input: { text: 'draft' } }));
 
-    await waitFor(() => expect(bridge.respondError).toHaveBeenCalledTimes(1));
-    // The action itself succeeded — the old `.then(...).catch(...)` chain reported this as an
-    // execution failure because the delivery rejection landed in the same catch.
-    expect(bridge.respondError.mock.calls[0]?.[1]).toMatch(/could not be delivered/);
-    expect(pane().activity).not.toBe('failed');
+    expect(bridge.respondError).toHaveBeenCalledExactlyOnceWith('inv-fault',
+      'The browser action could not finish. Share the error reference with support. (error ERR-0050-0000-0000-0000)');
+    expect(record.mock.calls).toEqual([
+      [{ error: fault, operation: 'browser.tool', step: 'Run browser action' }, { attributes: { 'tool.invocation_id': 'inv-fault' } }],
+      [{ error: delivery, operation: 'chat.agent-control', step: 'Deliver action error' }, { attributes: { 'tool.invocation_id': 'inv-fault' } }],
+    ]);
+    expect(bridge.respondSuccess).not.toHaveBeenCalled();
+  });
+
+  it('keeps a completed write when delivery fails and never runs the action again', async () => {
+    const { bridge, emit } = createBridge();
+    const errorId = 'ERR-0052-0000-0000-0000';
+    const record = vi.fn(() => ({ errorId }));
+    const failure = new Error('private relay socket');
+    bridge.respondSuccess.mockRejectedValueOnce(failure);
+    const { pane } = renderControlledPane({ bridgeAccess: bridge, reporter: { record } });
+    const setDraft = vi.spyOn(pane().composer, 'setDraft');
+
+    await act(async () => emit({ invocationId: 'inv-1', capabilityId: 'chat.set_draft', input: { text: 'kept draft' } }));
+
+    expect(setDraft).toHaveBeenCalledExactlyOnceWith('kept draft');
+    expect(pane().composer.draft).toBe('kept draft');
+    expect(bridge.respondSuccess).toHaveBeenCalledExactlyOnceWith('inv-1', { ok: true });
+    expect(bridge.respondError).toHaveBeenCalledExactlyOnceWith('inv-1',
+      `The action completed, but its result could not be delivered. (error ${errorId})`);
+    expect(record).toHaveBeenCalledExactlyOnceWith(
+      { error: failure, operation: 'chat.agent-control', step: 'Deliver action result' }, { attributes: { 'tool.invocation_id': 'inv-1' } },
+    );
   });
 
   it('reports an execution failure through respondError and survives a dead channel', async () => {
@@ -555,7 +604,7 @@ describe('useChatPaneAgentControl — remaining capabilities', () => {
     renderControlledPane();
 
     await expect(context.tools.get('chat.select_agent')?.execute({ agentId: 'unauthed' }))
-      .rejects.toThrow('agent "unauthed" is not available on this machine (run `unauthed login` first)');
+      .rejects.toThrow('agent "unauthed" is not available on this machine');
   });
 
   it('cancels an in-flight run', async () => {

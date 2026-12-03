@@ -3,16 +3,67 @@
  * they happen, then exactly one terminal line (`result` or `throw`). The route returns the stream's
  * response straight away, so the headers leave before the work finishes; this function is the work.
  */
-import type { SurfaceEmitter } from '@jini-ai/core';
+import { redactSecrets, ToolInputError, type SurfaceEmitter } from '@jini-ai/core';
+import { ClientFacingError, statusForError, type ReportRouteInternalError } from '@jini-ai/core/contracts/server';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { ToolRpcError } from '../remote-tool-executor.js';
+import { isToolIncidentId, recordedToolIncident, ReportedToolError, toolIncidentMessage } from '../tool-recovery/incident.js';
 import type { ToolExecutionResult, ToolExecutor } from "../tool-executor-types.js";
 import type { ToolExecutionWireError, ToolExecutionWireRequest } from '../remote-tool-executor.js';
 import type { LineStream } from './line-stream.js';
 
-/** An error as the caller sees it: name, message and an optional string `code`. Never the stack. */
-function wireError({ error }: { error: unknown }, _optional: Record<string, never> = {}): ToolExecutionWireError {
-  if (!(error instanceof Error)) return { name: 'Error', message: String(error) };
-  const code = (error as { code?: unknown }).code;
-  return { name: error.name, message: error.message, ...(typeof code === 'string' ? { code } : {}) };
+type StreamFailure = (required: { error: unknown; step: string }) => { errorId: string };
+
+export function streamFailureReporter(
+  { reportInternalError }: { reportInternalError: ReportRouteInternalError },
+  { source }: { source: string },
+): StreamFailure {
+  return ({ error, step }) => {
+    const reported = orFallbackSync({
+      work: () => reportInternalError({ report: { source, error, step }, logSource: source, message: 'The tool could not finish. Share the error reference with support.' }),
+      fallback: undefined, step,
+    });
+    const id = reported?.requestId;
+    return { errorId: typeof id === 'string' && isToolIncidentId({ value: id }) ? id : UNAVAILABLE_ERROR_ID };
+  };
+}
+
+function wireError(
+  { error }: { error: unknown },
+  { reportFailure }: { reportFailure?: StreamFailure | undefined } = {},
+): ToolExecutionWireError {
+  if (error instanceof ToolInputError) return { name: 'ToolInputError', message: error.message };
+  if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
+    return { name: 'ClientFacingError', code: error.apiError.code, message: error.apiError.message };
+  }
+  if (error instanceof ToolRpcError) {
+    const message = error.code === 'TOOL_NOT_DISPATCHED'
+      ? 'The remote tool call did not start.' : 'The remote tool call outcome is unknown. Check what happened before repeating the call.';
+    return { name: 'ToolRpcError', code: error.code, message };
+  }
+  const errorId = error instanceof ReportedToolError ? error.errorId
+    : reportFailure?.({ error, step: 'Dispatch tool request' }).errorId ?? UNAVAILABLE_ERROR_ID;
+  return { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR', message: toolIncidentMessage({ errorId }), errorId };
+}
+
+function wireResult(
+  { result }: { result: ToolExecutionResult },
+  { reportFailure }: { reportFailure?: StreamFailure | undefined } = {},
+): ToolExecutionResult {
+  const { executionId, status, normalizationNotes, errorKind } = result;
+  if (status === 'timed-out' || status === 'cancelled') {
+    const errorId = recordedToolIncident({ result });
+    return { executionId, status, ...(errorId === undefined ? {} : { errorId }) };
+  }
+  if (status !== 'failed') return result;
+  if (errorKind === 'validation') {
+    return { executionId, status, errorKind, error: redactSecrets({ input: result.error ?? 'Check the tool input.' }), ...(normalizationNotes ? { normalizationNotes } : {}) };
+  }
+  const errorId = recordedToolIncident({ result }) ?? reportFailure?.({
+    error: new Error('Executor returned an unreported internal failure'), step: 'Settle tool request',
+  }).errorId ?? UNAVAILABLE_ERROR_ID;
+  return { executionId, status, errorKind: 'internal', errorId, error: toolIncidentMessage({ errorId }) };
 }
 
 /** Runs one call inside host context (e.g. an AsyncLocalStorage scope) built from the wire `context`. */
@@ -25,7 +76,7 @@ export type RunWithToolContext = <T>(required: { readonly context: unknown; read
  */
 export async function writeToolExecution(
   { stream, call, executor }: { readonly stream: LineStream; readonly call: Omit<ToolExecutionWireRequest, 'executionId'>; readonly executor: Pick<ToolExecutor, 'execute'> },
-  { runWithContext }: { readonly runWithContext?: RunWithToolContext } = {},
+  { runWithContext, reportFailure }: { readonly runWithContext?: RunWithToolContext | undefined; readonly reportFailure?: StreamFailure | undefined } = {},
 ): Promise<void> {
   let settled = false;
   const emitSurface: SurfaceEmitter = async (emission) => { if (!settled) stream.write({ line: { type: 'surface', emission } }); };
@@ -36,9 +87,11 @@ export async function writeToolExecution(
   try {
     if (stream.signal.aborted) return;
     const result = runWithContext ? await runWithContext({ context: call.context, fn: run }) : await run();
-    stream.write({ line: { type: 'result', result } });
+    settled = true;
+    stream.write({ line: { type: 'result', result: wireResult({ result }, { reportFailure }) } });
   } catch (error) {
-    stream.write({ line: { type: 'throw', error: wireError({ error }) } });
+    settled = true;
+    stream.write({ line: { type: 'throw', error: wireError({ error }, { reportFailure }) } });
   } finally {
     settled = true;
     stream.end();

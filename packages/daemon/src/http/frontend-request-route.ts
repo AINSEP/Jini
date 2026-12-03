@@ -8,7 +8,7 @@ import type { FrontendSessionOwner } from '../frontend-session-registry.js';
 import type { ToolExecutor } from "../tool-executor-types.js";
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, type DaemonRoute } from './route-table.js';
-import { writeToolExecution } from './tool-execution-stream.js';
+import { streamFailureReporter, writeToolExecution } from './tool-execution-stream.js';
 
 export interface FrontendRequestRoutesRequired {
   /** Where the route is mounted (`POST`). */
@@ -73,7 +73,7 @@ function streamCapability({ request, host, control, executor, owner, envelope, r
   // The route answers now, so the headers leave before the work does; `writeToolExecution` never rejects.
   void writeToolExecution({ stream, executor: boundExecutor, call: {
     run: { id: runId }, principal: { id: owner.principalId }, toolId: envelope.capabilityId, input: envelope.input,
-  } });
+  } }, { reportFailure: streamFailureReporter(host, { source: 'frontend-request' }) });
   return stream.response;
 }
 

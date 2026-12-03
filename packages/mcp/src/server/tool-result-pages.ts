@@ -1,3 +1,4 @@
+import { ToolInputError } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { McpToolDef } from './tool-protocol.js';
@@ -67,7 +68,7 @@ function createReadToolResult(saved: Map<string, string>): McpToolDef {
     handler({ args }) {
       const resultId = args['resultId'] as string;
       const text = saved.get(resultId);
-      if (text === undefined) throw new Error('Saved result is unavailable in this run. Repeat the original tool call with a narrower query.');
+      if (text === undefined) throw new ToolInputError({ message: 'Saved result is unavailable in this run. Repeat the original tool call with a narrower query.' });
       const offset = (args['offset'] as number | undefined) ?? 0;
       if (offset > text.length) throw new RangeError('offset exceeds the saved result length.');
       const end = Math.min(text.length, offset + ((args['limit'] as number | undefined) ?? 4000));

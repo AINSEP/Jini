@@ -1,3 +1,4 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import { requireInputRecord, requireString, redactSecrets, ToolInputError, type ToolHandler } from '@jini-ai/core';
 import { adaptLegacyAuthorize } from '@jini-ai/core';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
@@ -187,9 +188,18 @@ export function externalMcpAccessHandler({ routeDeps, surfaces }: { routeDeps: E
       const lowers = !prepared.access.enabled || prepared.previous.allowedToolNames.some(name => !prepared.access.allowedToolNames.includes(name)) ||
         prepared.previous.writeAllowedToolNames.some(name => !prepared.access.writeAllowedToolNames.includes(name));
       if (lowers) await routeDeps.notifyExternalMcpRosterChanged({ lowered: { serverIds: [prepared.id] } });
-      else void routeDeps.notifyExternalMcpRosterChanged();
+      else refreshExternalMcpRoster({ routeDeps });
       return { saved: true, server: { serverId: prepared.id, ...prepared.access } };
     },
   }, { flag: 'saved' });
 }
 
+/** The write is already committed. A failed refresh is evidence for operators, not a failed write. */
+export function refreshExternalMcpRoster(
+  { routeDeps }: { routeDeps: Pick<ExternalMcpToolDeps, 'notifyExternalMcpRosterChanged' | 'reporter'> },
+  _optional = {},
+): void {
+  void orFallback({
+    work: () => routeDeps.notifyExternalMcpRosterChanged(), fallback: undefined, step: 'Refresh MCP roster',
+  }, { observe: ({ error, step }) => routeDeps.reporter?.record({ error, step, operation: 'mcp.roster.refresh' }) });
+}

@@ -324,6 +324,21 @@ test('OAuth start uses the route-provided callback and invalid configuration is 
   ]);
 });
 
+test('a connected device result survives a rejected roster refresh', async () => {
+  type OAuth = NonNullable<ExternalMcpToolDeps['externalMcpOAuth']>;
+  const fault = new Error('private refresh details');
+  const record = vi.fn(() => ({ errorId: 'ERR-0060-0000-0000-0000' }));
+  const pollDeviceAuthorization = vi.fn<OAuth['pollDeviceAuthorization']>().mockResolvedValue({ status: 'connected' });
+  const externalMcpOAuth: OAuth = { beginConnect: vi.fn(), pollDeviceAuthorization, completeAuthorizationCallback: vi.fn(),
+    disconnect: vi.fn(), reportAuthFailure: vi.fn(), tokenResolver: { resolveAccessToken: vi.fn() } };
+  const notifyExternalMcpRosterChanged = vi.fn(async () => { throw fault; });
+  const f = registrationsFixture(accessRecord(), { externalMcpOAuth, notifyExternalMcpRosterChanged, reporter: { record } });
+  await expect(f.invoke('external_mcp_oauth_poll_device', { id: 'server' })).resolves.toEqual({ status: 'connected' });
+  expect(pollDeviceAuthorization).toHaveBeenCalledOnce();
+  expect(notifyExternalMcpRosterChanged).toHaveBeenCalledOnce();
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: fault, step: 'Refresh MCP roster', operation: 'mcp.roster.refresh' });
+});
+
 test('only successful device authorization notifies the roster', async () => {
   type OAuth = NonNullable<ExternalMcpToolDeps['externalMcpOAuth']>;
   const pollDeviceAuthorization = vi.fn<OAuth['pollDeviceAuthorization']>()
@@ -373,6 +388,32 @@ test.each([
   expect(f.requireToolPermission.mock.calls.map(([auth, entity]) => [auth.principalId, auth.permission, entity]))
     .toEqual(Array.from({ length: 2 }, () => ['person', 'admin.integrations.manage', { entityType: 'external-mcp-server', entityId: 'server' }]));
   expect(knownNames.mock.calls).toEqual(lower ? [] : [[{ serverId: 'server', admissionRevision: snapshot.admissionRevision }]]);
+});
+
+test.each([false, true])('keeps access lowering awaited and contains a committed access increase (%s)', async (lower) => {
+  const fault = new Error('roster unavailable');
+  const record = vi.fn(() => ({ errorId: 'ERR-0061-0000-0000-0000' }));
+  const saved = { ...accessRecord(), allowedToolNames: '["read","edit"]' };
+  const applyExternalMcpAccess = vi.fn<ExternalMcpToolDeps['applyExternalMcpAccess']>().mockResolvedValue(undefined);
+  const approvalToolHandler: ExternalMcpToolDeps['approvalToolHandler'] = steps => async ctx => {
+    const prepared = await steps.prepare({ ctx }, {});
+    return steps.run({ ctx, prepared, confirmer: { id: 'person', kind: 'user' } }, {});
+  };
+  const f = registrationsFixture(saved, {
+    approvalToolHandler, applyExternalMcpAccess, reporter: { record },
+    notifyExternalMcpRosterChanged: async () => { throw fault; }, externalMcpKnownToolNames: () => ['read', 'edit'],
+  });
+  const call = f.invoke('external_mcp_save', { id: 'server', ...(lower ? { enabled: false } : { writeAllowedToolNames: 'edit' }) });
+  if (lower) {
+    await expect(call).rejects.toBe(fault);
+    expect(record).not.toHaveBeenCalled();
+  } else {
+    await expect(call).resolves.toStrictEqual({
+      saved: true, server: { serverId: 'server', enabled: true, allowedToolNames: ['read', 'edit'], writeAllowedToolNames: ['edit'] },
+    });
+    expect(record).toHaveBeenCalledExactlyOnceWith({ error: fault, step: 'Refresh MCP roster', operation: 'mcp.roster.refresh' });
+  }
+  expect(applyExternalMcpAccess).toHaveBeenCalledOnce();
 });
 
 test('access review refuses a missing row before preparing or applying a card', async () => {
@@ -460,6 +501,21 @@ test.each([
   expect(externalMcpProbe).toHaveBeenCalledExactlyOnceWith({ serverId: 'server' });
   expect(notifyExternalMcpRosterChanged).toHaveBeenCalledExactlyOnceWith();
   expect(f.outcome).toHaveBeenCalledExactlyOnceWith({ state: 'success', title: `fr:${title}`, message: `fr:one stored credential. fr:${copy}` });
+});
+
+test('keeps a committed connection save when roster refresh rejects', async () => {
+  const fault = new Error('private refresh state');
+  const record = vi.fn(() => ({ errorId: 'ERR-0062-0000-0000-0000' }));
+  const server = { serverId: 'server', enabled: true } as Awaited<ReturnType<ExternalMcpToolDeps['saveExternalMcpServer']>>;
+  const saveExternalMcpServer = vi.fn<ExternalMcpToolDeps['saveExternalMcpServer']>().mockResolvedValue(server);
+  const notifyExternalMcpRosterChanged = vi.fn(async () => { throw fault; });
+  const f = configurationFixture({ status: 'submitted', values: { url: 'https://docs.example/mcp' } }, {
+    saveExternalMcpServer, notifyExternalMcpRosterChanged, reporter: { record },
+  });
+  await expect(f.save()).resolves.toMatchObject({ saved: true, server });
+  expect(saveExternalMcpServer).toHaveBeenCalledOnce();
+  expect(notifyExternalMcpRosterChanged).toHaveBeenCalledOnce();
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: fault, step: 'Refresh MCP roster', operation: 'mcp.roster.refresh' });
 });
 
 test('the submitted configuration cannot change its bound ID and the outcome identifies the invalid field', async () => {

@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createApiError } from '@jini-ai/protocol';
 import { splitServerFixture } from '../../__tests__/args-fixtures.js';
 /**
@@ -211,9 +212,12 @@ describe('createMcpToolServer — wire-level (real SDK Client + Server + InMemor
   });
 
   it('produces a proper MCP-shaped {isError:true} CallToolResult — not a rejected promise or a JSON-RPC-level error — when a tool handler throws', async () => {
-    const { client, runPromise } = await bootWireServer({ tools: [throwingTool()] });
+    const errorId = 'ERR-0120-0000-0000-0000';
+    const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
+    const { client, runPromise } = await bootWireServer({ tools: [throwingTool()], reporter });
     const result = await client.callTool({ name: 'boom', arguments: {} });
-    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'handler exploded' }] });
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: `The tool could not finish. Share the error reference with support. (error ${errorId})` }] });
+    expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
     await closeDown(runPromise);
   });
 
@@ -279,11 +283,15 @@ describe('createMcpToolServer — wire-level (real SDK Client + Server + InMemor
   });
 
   it('surfaces a real JSON-RPC error response — an McpError, not a soft result — when a resource read handler throws', async () => {
-    const { client, runPromise } = await bootWireServer({ resources: [throwingResource()] });
+    const errorId = 'ERR-0121-0000-0000-0000';
+    const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
+    const { client, runPromise } = await bootWireServer({ resources: [throwingResource()], reporter });
     const rejection: unknown = await client.readResource({ uri: 'jini://boom' }).catch((e: unknown) => e);
     expect(rejection).toBeInstanceOf(McpError);
     expect((rejection as McpError).code).toBe(ErrorCode.InternalError);
-    expect((rejection as McpError).message).toContain('read exploded');
+    expect((rejection as McpError).message).toBe(`MCP error -32603: The resource could not be read. Share the error reference with support. (error ${errorId})`);
+    expect((rejection as McpError).message).not.toContain('read exploded');
+    expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
     await closeDown(runPromise);
   });
 

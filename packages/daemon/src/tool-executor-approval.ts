@@ -120,9 +120,9 @@ export function createExecutionConfirmGate({ approvalStateChange, requestConfirm
     try {
       approvalStateChange({ ...state, pending: true });
       confirmation = await requestConfirmation(request);
-    } catch {
+    } catch (cause) {
       // Same reasoning as the authorization gate: terminal, recorded, and generic.
-      return operationalFailure({ executionId, error: 'confirmation failed' });
+      return operationalFailure({ executionId, error: 'confirmation failed', cause });
     } finally {
       approvalStateChange({ ...state, pending: false });
     }

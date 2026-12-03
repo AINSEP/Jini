@@ -1,3 +1,4 @@
+import { recordedToolIncident, ReportedToolError } from './incident.js';
 /**
  * @file Blanks secret-shaped values out of a FAILED tool's error text and mints a durable, copyable
  * error ID for the ones that need server-side follow-up — the 2026-09-16 owner decision ("hide
@@ -112,6 +113,7 @@ function delegatedErrorId({ context, reporter, text }: { context: DelegatedInter
  * @complexity O(reason length) for the redaction pass.
  */
 export function describeDelegatedInternalError({ context, reporter, redactSecretShapes }: DelegatedToolErrorDisclosureDeps & { context: DelegatedInternalErrorContext }, _optional = {}): DelegatedToolErrorDisclosureResult {
+  if (context.error instanceof ReportedToolError) return { errorId: context.error.errorId, message: context.error.message };
   let reason = delegatedInternalErrorReason(context);
   if ((context.status === "timed-out" || context.status === "cancelled") && context.recoveryMessage) reason = context.recoveryMessage;
   const { text } = redactSecretShapes({ text: reason });
@@ -168,6 +170,7 @@ export interface RedactedToolFailuresDeps {
  * @complexity O(1) plus {@link redactSecretShapes}'s own O(text length) pass.
  */
 export function redactFailedResult({ result, toolId, deps }: { result: ToolExecutionResult; toolId: string; deps: RedactedToolFailuresDeps }, _optional: Record<string, never> = {}): ToolExecutionResult {
+  if (recordedToolIncident({ result }) !== undefined) return result;
   if (result.errorKind === "validation") {
     if (result.error === undefined) return result;
     return { ...result, error: deps.redactSecretShapes({ text: result.error }).text };

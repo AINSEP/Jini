@@ -71,7 +71,7 @@ import { createExecutionExecute } from './tool-executor-invocation.js';
  * @complexity Known-id `execute` adds schema-guided normalization to the handler's cost; unknown ids scan O(n) descriptors for hints. `resumeConfirmation`/`cancel`/`getAuditRecord` are O(1) map lookups.
  * @overallScore 100/100
  */
-export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "maxAuditRecords" | "outputValidation"> = {}): ToolExecutor {
+export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation"> = {}): ToolExecutor {
   const options: CreateToolExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers, cancelledConfirmations } = createExecutionState(options);
   const approvalStateChange = createExecutionApprovalStateChange({ approvalWaits });
@@ -82,8 +82,8 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const openAudit = createExecutionOpenAudit({ audits, appendEvent });
   const authorize = createExecutionAuthorize({ delegate });
   const terminal = createExecutionTerminal({ appendEvent });
-  const operationalFailure = createExecutionOperationalFailure({ appendEvent });
-  const failureResult = createExecutionFailureResult({ terminal, appendEvent });
+  const operationalFailure = createExecutionOperationalFailure({ appendEvent }, options.failureReporting);
+  const failureResult = createExecutionFailureResult({ terminal, appendEvent }, { failureReporting: options.failureReporting });
   const resumeConfirmation = createExecutionResumeConfirmation({ pendingConfirmations });
   const cancel = createExecutionCancel({ activeControllers, pendingConfirmations, cancelledConfirmations });
   const watchTransportAbort = createExecutionWatchTransportAbort({ cancel });
@@ -93,7 +93,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const prepareGuidanceSafely = createExecutionPrepareGuidanceSafely({ options });
   const wantsGuidance = createExecutionWantsGuidance({ options });
   const nestedFailureMessage = createExecutionNestedFailureMessage({ options });
-  const nestedInvoker = createExecutionNestedInvoker({ getExecute: () => execute, nestedFailureMessage });
+  const nestedInvoker = createExecutionNestedInvoker({ getExecute: () => execute, nestedFailureMessage }, { settleNestedFailure: options.settleNestedFailure });
   const settleOutput = createExecutionSettleOutput({ terminal, failureResult, appendEvent }, { outputValidation: options.outputValidation });
   const runHandler = createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult });
   const execute = createExecutionExecute({ registry, openAudit, terminal, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler });

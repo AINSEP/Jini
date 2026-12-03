@@ -9,7 +9,7 @@
  * See docs/decisions/DR-005-proxy-argument-shapes.md.
  */
 import type { OutputUnit } from '@cfworker/json-schema';
-import { decodeToolInputObject, isNonArrayRecord, unwrapToolInputEnvelope } from '@jini-ai/core';
+import { ToolInputError, decodeToolInputObject, isNonArrayRecord, unwrapToolInputEnvelope } from '@jini-ai/core';
 import { missingArgumentGuidance } from '@jini-ai/core/tool-input-repairs';
 import type { Tool } from './adapters/sdk-wire.js';
 
@@ -55,7 +55,7 @@ function applyAliases({ args, aliases }: { args: Record<string, unknown>; aliase
   for (const [alias, canonical] of Object.entries(aliases)) {
     if (!Object.hasOwn(args, alias)) continue;
     if (Object.hasOwn(args, canonical) && args[canonical] !== args[alias]) {
-      throw new Error(`rename \`${alias}\` to \`${canonical}\` and supply only one value for \`${canonical}\``);
+      throw new ToolInputError({ message: `rename \`${alias}\` to \`${canonical}\` and supply only one value for \`${canonical}\`` });
     }
     args[canonical] = args[alias];
     delete args[alias];
@@ -87,11 +87,11 @@ function coerceIntegerStrings({ args, properties }: { args: Record<string, unkno
 function foldExtraKeysIntoInput({ args, extraKeys }: { args: Record<string, unknown>; extraKeys: readonly string[] }): void {
   const checked = { value: Object.hasOwn(args, 'input') ? args.input : {} };
   if (!isNonArrayRecord(checked)) {
-    throw new Error("put the tool's own arguments inside `input`; replace `input` with a JSON object");
+    throw new ToolInputError({ message: "put the tool's own arguments inside `input`; replace `input` with a JSON object" });
   }
   const input = checked.value;
   if (extraKeys.some((key) => Object.hasOwn(input, key))) {
-    throw new Error("put the tool's own arguments inside `input`");
+    throw new ToolInputError({ message: "put the tool's own arguments inside `input`" });
   }
   args.input = { ...input, ...Object.fromEntries(extraKeys.map((key) => [key, args[key]])) };
   for (const key of extraKeys) delete args[key];
@@ -109,7 +109,7 @@ function assertNoMisplacedInputKey({ args, schema }: { args: Record<string, unkn
   const input = { value: args.input };
   if (!isNonArrayRecord(input) || Object.hasOwn(properties, 'input')) return;
   const misplaced = Object.keys(input.value).find((key) => Object.hasOwn(properties, key));
-  if (misplaced !== undefined) throw new Error(`move \`input.${misplaced}\` to top-level \`${misplaced}\``);
+  if (misplaced !== undefined) throw new ToolInputError({ message: `move \`input.${misplaced}\` to top-level \`${misplaced}\`` });
 }
 
 /**
@@ -139,7 +139,7 @@ export function normalizeToolArguments(
   _options: Record<string, never> = {},
 ): Record<string, unknown> {
   const checked = { value: rawArgs };
-  if (!isNonArrayRecord(checked)) throw new Error('replace `arguments` with a JSON object');
+  if (!isNonArrayRecord(checked)) throw new ToolInputError({ message: 'replace `arguments` with a JSON object' });
   const args = argumentSource({ tool, rawArgs: checked.value });
   const properties = tool.inputSchema.properties ?? {};
   applyAliases({ args, aliases: tool.argumentNormalization?.aliases ?? {} });
@@ -151,7 +151,7 @@ export function normalizeToolArguments(
     assertNoMisplacedInputKey({ args, schema: tool.inputSchema });
   }
   const undefinedKey = Object.keys(args).find((key) => args[key] === undefined);
-  if (undefinedKey !== undefined) throw new Error(`remove \`${undefinedKey}\` or supply a JSON value instead of undefined`);
+  if (undefinedKey !== undefined) throw new ToolInputError({ message: `remove \`${undefinedKey}\` or supply a JSON value instead of undefined` });
   return args;
 }
 

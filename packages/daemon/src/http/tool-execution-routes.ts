@@ -31,7 +31,7 @@ import type { DaemonRouteHost } from './route-host.js';
 import { createLineStream } from './line-stream.js';
 import { DEFAULT_TOOL_EXEC_TOKEN_ENV_VAR, toolExecutionCallerRefusal } from './tool-execution-caller.js';
 import { gated, type DaemonRoute } from './route-table.js';
-import { writeToolExecution, type RunWithToolContext } from './tool-execution-stream.js';
+import { streamFailureReporter, writeToolExecution, type RunWithToolContext } from './tool-execution-stream.js';
 
 export { TOOL_EXECUTIONS_ROUTE_PATH };
 export const TOOL_CATALOG_ROUTE_PATH = '/internal/tool-catalog';
@@ -148,7 +148,7 @@ function executionRoute(
     }
     const stream = createLineStream({ scheduler: host.scheduler, signal: request.signal });
     // Not awaited: the answer's headers must leave before the tool finishes. It never rejects (a failure is the stream's `throw` line).
-    void writeToolExecution({ stream, call, executor }, runWithContext === undefined ? {} : { runWithContext });
+    void writeToolExecution({ stream, call, executor }, { runWithContext, reportFailure: streamFailureReporter(host, { source: 'tool-execution' }) });
     return stream.response;
   };
 }

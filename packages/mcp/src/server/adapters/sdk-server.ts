@@ -1,7 +1,7 @@
 import type { Readable, Writable } from 'node:stream';
 import { Server, type ServerOptions } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema, type Implementation, type CallToolResult, type ListResourcesResult, type ListToolsResult, type ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
+import { ErrorCode, CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema, type Implementation, type CallToolResult, type ListResourcesResult, type ListToolsResult, type ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import type { McpTransportLike } from '../ports.js';
 import type { CallProgressExtra } from '../call-progress.js';
 import { adaptSdkTransport, resolveSdkTransport } from './sdk-transport.js';
@@ -72,4 +72,9 @@ export function bindSdkResourceHandlers({ server, listResources, readResource }:
 }, _optional: Record<string, never> = {}): void {
   server.setRequestHandler({ schema: ListResourcesRequestSchema, handler: listResources });
   server.setRequestHandler({ schema: ReadResourceRequestSchema, handler: readResource() });
+}
+
+/** Supply the SDK's numeric code and plain detail. The client adds the protocol prefix. */
+export function mcpInternalError({ message }: { message: string }): Error & { code: ErrorCode } {
+  return Object.assign(new Error(message), { code: ErrorCode.InternalError });
 }

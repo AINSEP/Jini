@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
 import { toolMetadata } from '@jini-ai/core/tool-metadata/external-mcp';
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireNoInput, requireString, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type ToolExecutionContext, type ToolContributor } from '@jini-ai/core';
@@ -13,9 +14,11 @@ import type { externalMcpAccessSnapshot, ExternalMcpValidationError, applyExtern
 import type { HostedMcpTokenHint } from '../federation/hosted/store-ports.js';
 import { buildExternalMcpSaveForm, mergeExternalMcpSavePrefill, EXTERNAL_MCP_SAVE_TOOL_ID, type ExternalMcpSaveInput } from './save-form.js';
 import { buildModelSaveInput, buildSaveExternalMcpServerInputFromFormParams } from './save-input.js';
-import { isExternalMcpAccessInput, externalMcpAccessHandler, authorizeMcpAccess, requireMcpSaveApprover, requireKnownMcpSave, currentMcpSaveRecord, ExternalMcpSaveBasisChangedError } from './access-review.js';
+import { refreshExternalMcpRoster, isExternalMcpAccessInput, externalMcpAccessHandler, authorizeMcpAccess, requireMcpSaveApprover, requireKnownMcpSave, currentMcpSaveRecord, ExternalMcpSaveBasisChangedError } from './access-review.js';
 
 export interface ExternalMcpToolDeps extends BaseExternalMcpToolDeps {
+  readonly reporter?: Pick<ErrorReporter, 'record'>;
+
   externalMcpAccessSnapshot: typeof externalMcpAccessSnapshot;
   ExternalMcpValidationError: typeof ExternalMcpValidationError;
   applyExternalMcpAccess: typeof applyExternalMcpAccess;
@@ -93,7 +96,7 @@ async function saveSubmittedExternalMcpConfiguration(
   // Same roster-change fan-out `put.ts`/`oauth-callback.ts` fire on their own save/connect success —
   // see `external-mcp-roster-change.ts`'s own header. Fire-and-forget: this chat-surface save
   // already succeeded and is durable regardless of whether any registered runtime reloads cleanly.
-  if (server.enabled) void routeDeps.notifyExternalMcpRosterChanged();
+  if (server.enabled) refreshExternalMcpRoster({ routeDeps });
   else await routeDeps.notifyExternalMcpRosterChanged({ lowered: { serverIds: [server.serverId] } });
   const { connection, connectionCode } = await probeSavedExternalMcpConfiguration({
     server, routeDeps, locale,
@@ -306,7 +309,7 @@ async function pollExternalMcpDeviceAuthorization(
   }
   const result = await routeDeps.externalMcpOAuth.pollDeviceAuthorization({ serverId: id });
   // Match the callback's roster fan-out only when the device authorization becomes usable.
-  if (result.status === "connected") void routeDeps.notifyExternalMcpRosterChanged();
+  if (result.status === "connected") refreshExternalMcpRoster({ routeDeps });
   return result;
 }
 

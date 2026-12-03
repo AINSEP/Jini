@@ -22,9 +22,11 @@ const DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
  */
 export class DaemonHttpError extends Error {
   readonly status: number;
-  constructor({ message, status }: { message: string; status: number }) {
+  readonly code: string | undefined;
+  constructor({ message, status }: { message: string; status: number }, { code }: { code?: string | undefined } = {}) {
     super(message);
     this.status = status;
+    this.code = code;
     this.name = 'DaemonHttpError';
   }
 }
@@ -54,7 +56,7 @@ export interface DaemonRequestOptions {
 }
 
 interface DaemonErrorEnvelope {
-  error?: { code?: unknown; message?: unknown };
+  error?: { code?: unknown; message?: unknown; requestId?: unknown };
 }
 
 /** Rejects up front when a declared `content-length` already exceeds the cap; a missing or non-numeric header defers to the byte-counted read. */
@@ -167,6 +169,37 @@ function formatDaemonHttpError({ status, data }: { status: number; data: unknown
   return safeDiagnostic({ text: detail ? `HTTP ${status}: ${detail}` : `HTTP ${status}` }, options);
 }
 
+/** Constructed only while decoding a typed response from the configured authenticated daemon. */
+class RecordedDaemonHttpError extends DaemonHttpError {
+  readonly incidentId: string;
+
+  constructor(required: { status: number; message: string }, { incidentId, code }: { incidentId: string; code: string }) {
+    super(required, { code });
+    this.incidentId = incidentId;
+  }
+}
+
+export function readDaemonIncident({ error }: { error: unknown }): string | undefined {
+  return error instanceof RecordedDaemonHttpError ? error.incidentId : undefined;
+}
+
+function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, options: DaemonRequestOptions): DaemonHttpError {
+  const envelope = (data as DaemonErrorEnvelope | null)?.error;
+  const code = typeof envelope?.code === 'string' ? envelope.code : undefined;
+  const required = { message: formatDaemonHttpError({ status: resp.status, data }, options), status: resp.status };
+  const incidentId = envelope?.requestId;
+  const typed = (resp.status === 500 && code === 'INTERNAL_ERROR') || (resp.status === 422 && code === 'TOOL_EXECUTION_FAILED');
+  if (typed && code !== undefined && typeof incidentId === 'string'
+    && /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(incidentId) && daemonResponseAuthenticated({ resp, options })) {
+    return new RecordedDaemonHttpError(required, { incidentId, code });
+  }
+  return new DaemonHttpError(required, { code });
+}
+
+function daemonResponseAuthenticated({ resp, options }: { resp: Response; options: DaemonRequestOptions }): boolean {
+  return !resp.redirected && Object.entries(options.headers ?? {}).some(([name, value]) => CREDENTIAL_HEADER_RE.test(name) && value.length > 0);
+}
+
 interface DaemonRequestInit {
   readonly method: 'GET' | 'POST';
   readonly body?: unknown;
@@ -235,7 +268,7 @@ async function requestDaemonJson(
 
     const data = await readBodyOrExplain({ resp, url, maxResponseBytes: options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES }, options);
     if (!resp.ok) {
-      throw new DaemonHttpError({ message: formatDaemonHttpError({ status: resp.status, data }, options), status: resp.status });
+      throw daemonHttpError({ resp, data }, options);
     }
     return data;
   } finally {

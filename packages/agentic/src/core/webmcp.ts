@@ -47,6 +47,9 @@
  *    `"<id>: <reason>. Expected input: <schema>"` shape `page-executor.ts` already uses for
  *    `page.*` — one discipline, not two.
  */
+import { ToolInputError } from '@jini-ai/core';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { findCapabilityInputError, type CapabilityDef, type CapabilityInputSchema } from '@jini-ai/core/contracts/capabilities';
 
 /** The registration object `registerTool` accepts. WebMCP names the schema field `inputSchema`. */
@@ -130,6 +133,8 @@ export interface WebMcpUserInteraction {
 export type RequestUserInteraction = (interaction: WebMcpUserInteraction) => Promise<boolean>;
 
 export interface ToWebMcpToolOptions {
+  readonly reporter?: Pick<ErrorReporter, 'record'>;
+
   readonly requestUserInteraction?: RequestUserInteraction;
   /**
    * `ModelContextTool.title`. Meaningful per-capability, so pass this through {@link toWebMcpTool}
@@ -196,6 +201,55 @@ export class InvalidWebMcpToolNameError extends Error {
   }
 }
 
+function reportBrowserActionFailure(
+  { error, step }: { error: unknown; step: 'Run browser action' | 'Request browser approval' },
+  { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
+): Error {
+  const report = orFallbackSync({
+    work: () => reporter?.record({ error, step, operation: 'browser.tool' }),
+    fallback: undefined, step,
+  });
+  return new Error(`The browser action could not finish. Share the error reference with support. (error ${report?.errorId ?? UNAVAILABLE_ERROR_ID})`);
+}
+
+async function requestApproval(
+  { capability, args }: WebMcpUserInteraction,
+  { requestUserInteraction }: ToWebMcpToolOptions,
+): Promise<void> {
+  if (!requestUserInteraction) {
+    throw new WebMcpConfirmationRequiredError({ capabilityId: capability.id, reason: 'no-handler' });
+  }
+  if (await requestUserInteraction({ capability, args }) !== true) {
+    throw new WebMcpConfirmationRequiredError({ capabilityId: capability.id, reason: 'declined' });
+  }
+}
+
+function webMcpExecution(
+  { capability, execute }: { capability: CapabilityDef; execute: (required: { id: string; args: Record<string, unknown> }) => Promise<unknown> },
+  options: ToWebMcpToolOptions,
+): WebMcpToolRegistration['execute'] {
+  return async args => {
+    const input = args ?? {};
+    // Host approval and execution can fail independently. Refusals remain typed at either step.
+    let step: 'Run browser action' | 'Request browser approval' = 'Run browser action';
+    try {
+      const inputError = findCapabilityInputError({ capability, input });
+      if (inputError !== null) {
+        throw new ToolInputError({ message: `${capability.id}: ${inputError}. Expected input: ${JSON.stringify(capability.inputSchema)}` });
+      }
+      if (capability.requiresConfirmation === true) {
+        step = 'Request browser approval';
+        await requestApproval({ capability, args: input }, options);
+        step = 'Run browser action';
+      }
+      return await execute({ id: capability.id, args: input });
+    } catch (error) {
+      if (error instanceof ToolInputError || error instanceof WebMcpConfirmationRequiredError) throw error;
+      throw reportBrowserActionFailure({ error, step }, { reporter: options.reporter });
+    }
+  };
+}
+
 /**
  * Projects one capability into a WebMCP registration.
  *
@@ -240,29 +294,7 @@ export function toWebMcpTool({ capability, execute }: { capability: CapabilityDe
     ...(title !== undefined ? { title } : {}),
     description: capability.description,
     inputSchema: capability.inputSchema,
-    execute: async (args) => {
-      const input = args ?? {};
-
-      // Schema-on-error, matching page-executor.ts's discipline for page.* — WebMCP defines no
-      // input validation of its own, so a wrong-schema call would otherwise reach `execute` (or a
-      // confirmation prompt for one) with bad arguments instead of a same-turn correctable error.
-      const inputError = findCapabilityInputError({ capability, input });
-      if (inputError !== null) {
-        throw new Error(`${capability.id}: ${inputError}. Expected input: ${JSON.stringify(capability.inputSchema)}`);
-      }
-
-      if (capability.requiresConfirmation === true) {
-        const { requestUserInteraction } = options;
-        if (!requestUserInteraction) {
-          throw new WebMcpConfirmationRequiredError({ capabilityId: capability.id, reason: 'no-handler' });
-        }
-        const approved = await requestUserInteraction({ capability, args: input });
-        if (approved !== true) {
-          throw new WebMcpConfirmationRequiredError({ capabilityId: capability.id, reason: 'declined' });
-        }
-      }
-      return execute({ id: capability.id, args: input });
-    },
+    execute: webMcpExecution({ capability, execute }, options),
     annotations: resolvedAnnotations,
     ...(registerOptions !== undefined ? { registerOptions } : {}),
   };

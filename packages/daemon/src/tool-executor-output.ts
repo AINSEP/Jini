@@ -1,3 +1,7 @@
+import { redactSecrets } from '@jini-ai/core';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './tool-recovery/incident.js';
+import type { CreateToolExecutorOptions } from './tool-executor-types.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ToolExecutionErrorKind, ToolOutputValidation } from './tool-executor-types.js';
 import { withNormalizationNotes, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
@@ -32,20 +36,51 @@ export function createExecutionTerminal({ appendEvent }: { appendEvent: ReturnTy
   return terminal;
 }
 
-export function createExecutionOperationalFailure({ appendEvent }: { appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
+type FailureReporting = CreateToolExecutorOptions['failureReporting'];
+type GateFailure = { executionId: string; error: 'authorization failed' | 'confirmation failed'; cause: unknown };
+
+export function createExecutionOperationalFailure(
+  { appendEvent }: { appendEvent: ReturnType<typeof createExecutionAppendEvent> },
+  { reporter }: NonNullable<FailureReporting> = {},
+): (required: GateFailure) => ToolExecutionResult {
   /** Records an operational (non-decision) failure under a fixed message that never carries the exception text. */
-  function operationalFailure({ executionId, error }: { executionId: string; error: 'authorization failed' | 'confirmation failed' }): ToolExecutionResult {
+  function operationalFailure({ executionId, error, cause }: GateFailure): ToolExecutionResult {
+    if (reporter) {
+      const step = error === 'authorization failed' ? 'Authorize tool' : 'Confirm tool';
+      const result = safeInternalFailure({ executionId, err: cause, step }, { reporter });
+      appendEvent(executionId, 'failed', result.error);
+      return result;
+    }
     appendEvent(executionId, 'failed', error);
     return { executionId, status: 'failed', error };
   }
   return operationalFailure;
 }
 
-export function createExecutionFailureResult({ terminal, appendEvent }: { terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
+function safeInternalFailure(
+  { executionId, err, step, normalizationNotes }: { executionId: string; err: unknown; step: string; normalizationNotes?: readonly string[] },
+  { reporter }: NonNullable<FailureReporting> = {},
+): ToolExecutionResult {
+  const errorId = recordToolIncident({ error: err, step, executionId }, { reporter });
+  const result: ToolExecutionResult = { executionId, status: 'failed', errorKind: 'internal', error: toolIncidentMessage({ errorId }), errorId,
+    ...(normalizationNotes?.length ? { normalizationNotes } : {}) };
+  // A downstream boundary can still record this when no incident owner was available here.
+  return errorId === UNAVAILABLE_ERROR_ID ? result : stampToolIncident({ result, errorId });
+}
+
+type FailureResult = (
+  required: { executionId: string; err: unknown; timedOut: boolean; aborted: boolean },
+  optional?: { normalizationNotes?: readonly string[]; guidance?: string },
+) => ToolExecutionResult;
+
+export function createExecutionFailureResult(
+  { terminal, appendEvent }: { terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent> },
+  { failureReporting }: { failureReporting?: FailureReporting } = {},
+): FailureResult {
   /**
    * Classifies a handler rejection into its terminal result, recording the matching transition.
-   * Prepared `guidance` is appended to a `failed` result's error (never to its audit detail) — a
-   * rejected write still returns a model-visible result; do not lose prepared guidance there.
+   * Caller refusals and the legacy disclosure path retain prepared guidance in the result.
+   * Incident copy remains fixed and the audit records the same reference.
    */
   function failureResult(
     { executionId, err, timedOut, aborted }: { executionId: string; err: unknown; timedOut: boolean; aborted: boolean },
@@ -53,13 +88,35 @@ export function createExecutionFailureResult({ terminal, appendEvent }: { termin
   ): ToolExecutionResult {
     if (timedOut) return terminal({ executionId, status: 'timed-out' });
     if (aborted) return terminal({ executionId, status: 'cancelled' });
-    const message = withNormalizationNotes({ output: err instanceof Error ? err.message : String(err), notes: normalizationNotes }) as string;
-    appendEvent(executionId, 'failed', message);
+    if (err instanceof ReportedToolError) {
+      const error = err.message;
+      appendEvent(executionId, 'failed', error);
+      return stampToolIncident({ result: { executionId, status: 'failed', errorKind: 'internal', error }, errorId: err.errorId });
+    }
     const errorKind: ToolExecutionErrorKind = err instanceof ToolInputError ? 'validation' : 'internal';
-    const error = guidance ? `${message}\n\n${guidance}` : message;
-    return { executionId, status: 'failed', error, errorKind, ...(normalizationNotes.length ? { normalizationNotes } : {}) };
+    if (failureReporting && errorKind === 'internal') {
+      const result = safeInternalFailure({ executionId, err, step: 'Run tool', normalizationNotes }, failureReporting);
+      appendEvent(executionId, 'failed', result.error);
+      return result;
+    }
+    const result = legacyFailureResult({ executionId, err, errorKind, normalizationNotes, guidance }, { redact: failureReporting !== undefined });
+    appendEvent(executionId, 'failed', result.auditDetail);
+    return result.result;
   }
   return failureResult;
+}
+
+function legacyFailureResult(
+  { executionId, err, errorKind, normalizationNotes, guidance }: {
+    executionId: string; err: unknown; errorKind: ToolExecutionErrorKind; normalizationNotes: readonly string[]; guidance: string;
+  },
+  { redact = false }: { redact?: boolean } = {},
+): { result: ToolExecutionResult; auditDetail: string } {
+  const detail = err instanceof Error ? err.message : String(err);
+  const text = redact ? redactSecrets({ input: detail }) : detail;
+  const auditDetail = withNormalizationNotes({ output: text, notes: normalizationNotes }) as string;
+  const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
+  return { auditDetail, result: { executionId, status: 'failed', error, errorKind, ...(normalizationNotes.length ? { normalizationNotes } : {}) } };
 }
 
 const UNEXPECTED_RESULT = 'The tool returned an unexpected result.';

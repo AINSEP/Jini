@@ -1,3 +1,4 @@
+import type { ToolFailureReporter } from './tool-recovery/observability.js';
 import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 export type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { ToolAuthorizationContext } from '@jini-ai/core';
@@ -82,6 +83,7 @@ export interface ToolExecutionResult {
   readonly output?: unknown;
   readonly truncated?: boolean;
   readonly error?: string;
+  readonly errorId?: string;
   /** Set only when `status === 'failed'` — see {@link ToolExecutionErrorKind}. */
   readonly errorKind?: ToolExecutionErrorKind;
 }
@@ -118,11 +120,16 @@ export interface ToolOutputValidation {
 }
 
 export interface CreateToolExecutorOptions {
+  /** Report original faults before projecting their safe result and audit detail. */
+  readonly failureReporting?: { readonly reporter?: ToolFailureReporter | undefined };
+
   readonly prepareGuidance?: PrepareToolGuidance;
   /** Omit to settle every output unchecked, which is also what a tool with no `outputSchema` gets. */
   readonly outputValidation?: ToolOutputValidation;
   /** Host redaction for nested internal failures only; top-level failures keep their wrapper path. */
   readonly redactNestedFailure?: (required: { result: ToolExecutionResult; toolId: string; runId: string; principalId: string }) => string | undefined;
+  /** Settle a nested call before its result is raised in the parent handler. */
+  readonly settleNestedFailure?: (required: { result: ToolExecutionResult; toolId: string; runId: string }) => ToolExecutionResult;
   readonly registry: ToolRegistry;
   readonly delegate?: ExecutionDelegate;
   /** Injectable clock for audit timestamps — defaults to `Date.now`. Test-only hook. */

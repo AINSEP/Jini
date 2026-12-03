@@ -1,3 +1,5 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { ToolInputError } from '@jini-ai/core';
 /**
  * @module @jini-ai/mcp/server/tool-server
  * Transport-neutral hosting for an explicit tool list, with an optional stdio lifecycle.
@@ -40,6 +42,7 @@ export interface McpToolServerRequiredArgs {
 
 /** Opt-in stdio guards; omitting all three keeps SDK limits, concurrency and immediate EOF closure. */
 export interface McpToolServerOptions extends StdioHostingOptions {
+  readonly reporter?: Pick<ErrorReporter, 'record'>;
   /** Set only by relay-enabled spawns; native input engines incur no extra request or tool. */
   readonly messageRelay?: McpMessageRelay;
   /** Keep oversized text in this run and advertise read_tool_result instead of CLI spill files. */
@@ -105,6 +108,7 @@ export interface McpToolServerHandle {
 function buildToolContext({ resolvedBaseUrl }: { resolvedBaseUrl: string }, options: McpToolServerOptions): McpToolContext {
   return {
     ...(options.diagnosticToolIds !== undefined ? { diagnosticToolIds: options.diagnosticToolIds } : {}),
+    ...(options.reporter ? { reporter: options.reporter } : {}),
     baseUrl: String(resolvedBaseUrl).replace(/\/$/, ''),
     fetchImpl: options.fetchImpl ?? fetch,
     ...(options.authHeaders !== undefined ? { authHeaders: options.authHeaders } : {}),
@@ -270,7 +274,7 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
       const tool = toolIndex.get(resolveMcpToolName({ name }, { isRegistered: candidate => toolIndex.has(candidate) }));
       if (!tool) return undefined;
       if (requireReadOnly && tool.annotations?.readOnlyHint !== true) {
-        throw new Error(`Tool "${name}" is not declared read-only; use execute_delegated_tool.`);
+        throw new ToolInputError({ message: `Tool "${name}" is not declared read-only; use execute_delegated_tool.` });
       }
       checkedMessages = tool.name === 'check_messages';
       // Keep nesting bounded: a local gateway's own handler receives the base context.

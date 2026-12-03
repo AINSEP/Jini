@@ -1,3 +1,5 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
+import { recordedToolIncident, ReportedToolError, toolIncidentMessage } from '../tool-recovery/incident.js';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 import { toolOperationDenied } from './tool-operation-denied.js';
 import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
@@ -53,7 +55,7 @@ import { resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../co
 import { withValidationGuidance } from './validation-guidance.js';
 import type { ToolFamilyPort } from '../core/tool-family.js';
 import type { DelegatedToolErrorDisclosureResult } from '../tool-recovery/redaction.js';
-import { readToolErrorId, TOOL_ERROR_ID_PATTERN } from '../core/tool-error-id.js';
+import { TOOL_ERROR_ID_PATTERN } from '../core/tool-error-id.js';
 
 export interface DelegatedToolExecuteRequest {
   readonly runId: string;
@@ -267,6 +269,10 @@ function trustedStampedId(context: DelegatedToolsInternalErrorContext): string |
 function reportInternalError({ deps, report }: { readonly deps: DelegatedToolsHttpDeps; readonly report: DelegatedToolsInternalErrorContext }, _optional: Record<string, never> = {}): ReturnType<typeof createApiError> {
   // Every caller either omits `status` or sets it, so spreading keeps "absent" absent; the report then
   // reaches the describer as is, with no second spread here.
+  if (report.error instanceof ReportedToolError) {
+    const { errorId } = report.error;
+    return createApiError({ code: 'INTERNAL_ERROR', message: toolIncidentMessage({ errorId }) }, { requestId: errorId });
+  }
   const described = describeSafely(deps, report);
   if (described !== undefined) return createApiError({ code: 'INTERNAL_ERROR', message: described.message }, { requestId: described.errorId });
   const stamped = trustedStampedId(report);
@@ -278,7 +284,7 @@ function reportInternalError({ deps, report }: { readonly deps: DelegatedToolsHt
 
 /** The in-process stamped id of a settled result, spread-ready so an unstamped result adds no field. */
 function stampedIdOf(result: ToolExecutionResult): { readonly errorId?: string } {
-  const errorId = readToolErrorId({ result });
+  const errorId = recordedToolIncident({ result });
   return errorId === undefined ? {} : { errorId };
 }
 
@@ -362,7 +368,8 @@ function failedResultToApiError(
     return createApiError({ code: 'BAD_REQUEST', message: result.error ?? 'invalid tool input' });
   }
   if (result.error && deps.isModelSafeToolFailure?.({ result }) === true) {
-    return createApiError({ code: 'TOOL_EXECUTION_FAILED', message: result.error });
+    const errorId = recordedToolIncident({ result });
+    return createApiError({ code: 'TOOL_EXECUTION_FAILED', message: result.error }, errorId === undefined ? {} : { requestId: errorId });
   }
   return reportInternalError({ deps, report: { source: 'delegated-tool-execute', error: result.error ?? result.status, runId, toolId, status: 'failed', ...stampedIdOf(result) } });
 }
@@ -377,8 +384,13 @@ async function toolExecutionResultWithRecovery(deps: DelegatedToolsHttpDeps, req
   const { principal, runId, toolId, result } = required;
   let recoveryMessage: string | undefined;
   if (result.status === 'timed-out' || result.status === 'cancelled') {
-    try { recoveryMessage = await deps.recoverInterruptedTool?.({ principal, runId, toolId, result }); }
-    catch { /* Recovery cannot change the interrupted write or expose its own failure. */ }
+    recoveryMessage = await orFallback({
+      work: () => deps.recoverInterruptedTool?.({ principal, runId, toolId, result }),
+      fallback: undefined, step: 'Recover interrupted tool',
+    }, { observe: ({ error, step }) => {
+      // A failed recovery read owns a separate incident. The original write is never replayed.
+      deps.reportInternalError({ report: { source: 'delegated-tool-recovery', error, runId }, logSource: step, message: 'The tool outcome could not be checked.' });
+    } });
   }
   return toolExecutionResultToApiResult(deps, { runId, toolId, result, ...(recoveryMessage ? { recoveryMessage } : {}) });
 }
