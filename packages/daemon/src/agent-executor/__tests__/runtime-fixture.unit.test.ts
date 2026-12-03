@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { AgentRuntimePort } from '../../ports/agent-runtime.js';
-import { selectAgentExecutorHostEnv } from '../launch.js';
+import { selectAgentExecutorHostEnv } from '../launch-admission.js';
 import { createDef } from './r8a-rig.js';
 import { agentRuntimeFixture, boundInstructionsDocument, boundMcpBridge, boundMcpConfigFile, runtimeFixture } from './runtime-fixture.js';
 

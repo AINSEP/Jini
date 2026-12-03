@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
 
@@ -22,6 +22,50 @@ export interface PreviewEmbeds {
     useThemePreviewFrameHook: (required: { liveUrl: string; templateUrl: string; canShowLiveSite: boolean }, optional: { navigation: "entry" }) => { liveUrl: string; templateUrl: string; canShowLiveSite: boolean; revision: string | number };
   };
 }
+
+type PagePreviewProps = PreviewEmbeds & {
+  html: string;
+  bodyJson?: Record<string, unknown> | undefined;
+  width: number;
+  slug: string;
+  /** Cache-busts the live-site branch's `src` — see `PagePreviewFrame`'s own doc. */
+  version: number;
+  status: "draft" | "published";
+  dirty: boolean;
+  contentDirty: boolean;
+  /** Pre-built by `usePageEditor` — see this function's own doc, branch 2. */
+  templatePreviewUrl: string;
+  /** Owned by `usePageEditor` — see `PageEditorController.previewFormRef`'s own doc for why the
+   *  debounced auto-submit effect that reaches through this ref lives there, not here. */
+  previewFormRef: (node: HTMLFormElement | null) => void;
+  /** The hidden form's `target` and the iframe's `name` it submits into — must match at submit time. */
+  previewFormTarget: string;
+  /** Frame element to measure and its live-measured width — both owned by `usePageEditor`
+   *  (`hooks/use-page-editor.hooks.ts`), not local state, so they survive this component's own
+   *  mount/unmount as the operator switches tabs. `frameRef` is a CALLBACK ref, not a `RefObject` —
+   *  see that hook's own comment on why the measuring effect there is keyed on the frame node itself
+   *  rather than `view` or an empty dependency array. */
+  frameRef: (node: HTMLDivElement | null) => void;
+  paneWidth: number;
+  /** Preview fullscreen (2026-09-16) — see `PageEditorController.previewExpanded`'s own doc for the
+   *  state's lifetime, and this component's own doc for what expanding does and does NOT change. */
+  expanded: boolean;
+  /** `usePageEditor`'s `togglePreviewExpanded`, bound to the single `.page-preview-fab` this
+   *  component renders in BOTH states. Nothing in `PageEditor`'s toolbar toggles it. */
+  onToggleExpanded: () => void;
+  /** Per-tab scroll memory — see `PageEditorController.onPreviewFrameLoad`'s own doc. Wired to both
+   *  `PagePreviewFrame` branches' `<iframe onLoad>` below. */
+  onFrameLoad: (iframe: HTMLIFrameElement) => void;
+  /** REQUIRED hook prop: the theme preview refresh hook, bound at the editor's composition point so
+   *  tests can drive `revision` without the live theme-refresh channel. */
+  kit: { DevicePreviewFrame: ComponentType<{ width: number; frameRef: (node: HTMLDivElement | null) => void; paneWidth: number; expanded?: boolean; children: ReactNode }> };
+  deps: {
+    videoLink: (required: { id: string }) => string;
+    pagePreviewYoutubeIds: typeof import("./lib/page-preview-youtube.js").pagePreviewYoutubeIds;
+    previewIframeSandbox: string;
+  };
+  t: Translate;
+};
 
 /**
  * Renders the page at a fixed viewport width and scales the whole thing down to fit the pane.
@@ -87,72 +131,10 @@ export interface PreviewEmbeds {
  * scaled-down behavior it already had. `pages.css`'s `.page-preview-expanded .page-preview-scaler`
  * centres it; see that rule for why `auto` margins are the right tool for both regimes.
  */
-export function PagePreview({
-  html,
-  bodyJson,
-  width,
-  slug,
-  version,
-  status,
-  dirty,
-  contentDirty,
-  templatePreviewUrl,
-  previewFormRef,
-  previewFormTarget,
-  frameRef,
-  paneWidth,
-  expanded,
-  onToggleExpanded,
-  onFrameLoad,
-  pageId,
-  templateChoice,
-  hooks,
-  kit,
-  deps,
-  t,
-}: PreviewEmbeds & {
-  html: string;
-  bodyJson?: Record<string, unknown> | undefined;
-  width: number;
-  slug: string;
-  /** Cache-busts the live-site branch's `src` — see `PagePreviewFrame`'s own doc. */
-  version: number;
-  status: "draft" | "published";
-  dirty: boolean;
-  contentDirty: boolean;
-  /** Pre-built by `usePageEditor` — see this function's own doc, branch 2. */
-  templatePreviewUrl: string;
-  /** Owned by `usePageEditor` — see `PageEditorController.previewFormRef`'s own doc for why the
-   *  debounced auto-submit effect that reaches through this ref lives there, not here. */
-  previewFormRef: (node: HTMLFormElement | null) => void;
-  /** The hidden form's `target` and the iframe's `name` it submits into — must match at submit time. */
-  previewFormTarget: string;
-  /** Frame element to measure and its live-measured width — both owned by `usePageEditor`
-   *  (`hooks/use-page-editor.hooks.ts`), not local state, so they survive this component's own
-   *  mount/unmount as the operator switches tabs. `frameRef` is a CALLBACK ref, not a `RefObject` —
-   *  see that hook's own comment on why the measuring effect there is keyed on the frame node itself
-   *  rather than `view` or an empty dependency array. */
-  frameRef: (node: HTMLDivElement | null) => void;
-  paneWidth: number;
-  /** Preview fullscreen (2026-09-16) — see `PageEditorController.previewExpanded`'s own doc for the
-   *  state's lifetime, and this component's own doc for what expanding does and does NOT change. */
-  expanded: boolean;
-  /** `usePageEditor`'s `togglePreviewExpanded`, bound to the single `.page-preview-fab` this
-   *  component renders in BOTH states. Nothing in `PageEditor`'s toolbar toggles it. */
-  onToggleExpanded: () => void;
-  /** Per-tab scroll memory — see `PageEditorController.onPreviewFrameLoad`'s own doc. Wired to both
-   *  `PagePreviewFrame` branches' `<iframe onLoad>` below. */
-  onFrameLoad: (iframe: HTMLIFrameElement) => void;
-  /** REQUIRED hook prop: the theme preview refresh hook, bound at the editor's composition point so
-   *  tests can drive `revision` without the live theme-refresh channel. */
-  kit: { DevicePreviewFrame: ComponentType<{ width: number; frameRef: (node: HTMLDivElement | null) => void; paneWidth: number; expanded?: boolean; children: ReactNode }> };
-  deps: {
-    videoLink: (required: { id: string }) => string;
-    pagePreviewYoutubeIds: typeof import("./lib/page-preview-youtube.js").pagePreviewYoutubeIds;
-    previewIframeSandbox: string;
-  };
-  t: Translate;
-}) {
+export function PagePreview(props: PagePreviewProps): ReactElement {
+  const { html, bodyJson, width, slug, version, status, dirty, templatePreviewUrl, previewFormRef,
+    previewFormTarget, frameRef, paneWidth, expanded, onToggleExpanded, onFrameLoad, pageId,
+    templateChoice, hooks, kit, deps, t } = props;
   const { usePreviewEmbedIds, useThemePreviewFrameHook } = hooks;
   const { DevicePreviewFrame } = kit;
   const { pagePreviewYoutubeIds, previewIframeSandbox } = deps;
@@ -275,22 +257,7 @@ function PagePreviewFab({ expanded, onToggle, t }: { expanded: boolean; onToggle
   );
 }
 
-/**
- * The two-way surface choice from `PagePreview`'s own doc comment (live site / template preview), as
- * a top-level function so its branching scores independently of `PagePreview`'s own complexity — same
- * pattern `PageEditorToolbarEnd` above uses for `PageEditor`'s own render branches.
- */
-function PagePreviewFrame({
-  previewIframeSandbox,
-  fresh,
-  slug,
-  version,
-  html,
-  previewFormRef,
-  previewFormTarget,
-  onFrameLoad,
-  t,
-}: {
+type PagePreviewFrameProps = {
   previewIframeSandbox: string;
   /** `useThemePreviewFrame`'s result, owned by `PagePreview` (shared with the embed lookup). */
   fresh: { liveUrl: string; templateUrl: string; canShowLiveSite: boolean };
@@ -304,7 +271,14 @@ function PagePreviewFrame({
    *  branches' `onLoad` below: cross-origin (the live-site branch) it silently does nothing. */
   onFrameLoad: (iframe: HTMLIFrameElement) => void;
   t: Translate;
-}) {
+};
+
+/**
+ * The two-way surface choice from `PagePreview`'s own doc comment (live site / template preview), as
+ * a top-level function so its branching scores independently of `PagePreview`'s own complexity — same
+ * pattern `PageEditorToolbarEnd` above uses for `PageEditor`'s own render branches.
+ */
+function PagePreviewFrame({ previewIframeSandbox, fresh, slug, version, html, previewFormRef, previewFormTarget, onFrameLoad, t }: PagePreviewFrameProps): ReactElement {
   if (fresh.canShowLiveSite) {
     return (
       <iframe

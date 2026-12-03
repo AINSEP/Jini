@@ -5,7 +5,8 @@ import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { expect, it } from 'vitest';
-import { resolveRunEnv, selectAgentExecutorHostEnv, resolveSystemPromptOverlayDelivery } from '../launch.js';
+import { resolveRunEnv, selectAgentExecutorHostEnv } from '../launch-admission.js';
+import { resolveSystemPromptOverlayDelivery } from '../launch-arguments.js';
 import { createAgentRuntimeState } from '@jini-ai/agent-runtime';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 

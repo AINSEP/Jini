@@ -1,0 +1,192 @@
+import type { ChildProcess } from 'node:child_process';
+import type { ModelCatalogSnapshot, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
+import type { AgentRuntimePort } from '../ports/agent-runtime.js';
+import { runAcpDispatch } from './acp-events.js';
+import { writePromptToStdin } from './child-input.js';
+import { wireChildLifecycle } from './child-lifecycle.js';
+import type {
+  AgentExecutorRunInput,
+  ChildDrivenStreamFormat,
+  McpBridgeDelivery,
+  StdinCloseHandle,
+  SupportedStreamFormat,
+  SystemPromptOverlayDelivery,
+} from './contracts.js';
+import type { ExecutorScope } from './launch.js';
+import { probeMcpBridge } from './mcp-bridge-probe.js';
+import { supportsMessageRelay, type RunMessageRelay } from './message-relay.js';
+import { runPiRpcDispatch } from './pi-rpc-events.js';
+
+/** A relay needs both a delivered bridge and a runtime that understands it. Pure, O(1). */
+function canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }: {
+  def: RuntimeAgentDef; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
+}, _options = {}): boolean {
+  return (mcpBridge !== null || httpMcp === true) && supportsMessageRelay({ def });
+}
+
+/** Named predicate replacing an inline `streamFormat === 'acp-json-rpc' || streamFormat === 'pi-rpc'` check — the two formats that own their own prompt/event protocol and skip `wireChildLifecycle`. */
+export function isStdinDrivenFormat(args: { readonly streamFormat: SupportedStreamFormat }): args is { readonly streamFormat: ChildDrivenStreamFormat } {
+  const { streamFormat } = args;
+  return streamFormat !== 'acp-json-rpc' && streamFormat !== 'pi-rpc';
+}
+
+/** Keep receiver-bound runtime identity and process cleanup identical across the three drivers. */
+function driverLifecycleDeps({ scope, cleanupStagedFiles }: { scope: ExecutorScope; cleanupStagedFiles: () => Promise<void> }, _options = {}) {
+  return {
+    lifecycle: scope.lifecycle, ...scope.processTree, cleanupStagedFiles,
+    identityKind: (required: Parameters<AgentRuntimePort['models']['identityKind']>[0]) => scope.agentRuntime.models.identityKind(required),
+    onCleanupFailure: scope.onCleanupFailure, journal: scope.options.journal,
+    classifyFailure: scope.options.classifyFailure,
+  };
+}
+
+function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }: {
+  scope: ExecutorScope; input: AgentExecutorRunInput; def: RuntimeAgentDef; mcpBridge: McpBridgeDelivery | null;
+  httpMcp: boolean; modelCatalog: ModelCatalogSnapshot | undefined;
+}, _optional = {}) {
+  return {
+    ...(scope.options.delegatedResultCorrelation ? { delegatedResultCorrelation: scope.options.delegatedResultCorrelation } : {}),
+    ...(scope.options.stdoutJournalBlobs ? { stdoutJournalBlobs: scope.options.stdoutJournalBlobs } : {}),
+    ...(canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
+    ...(input.model ? { startingModel: input.model } : {}),
+    ...(modelCatalog ? { modelCatalog } : {}),
+  };
+}
+
+export function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId }: { scope: ExecutorScope;
+  input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
+  modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
+  writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
+  newMessageId: () => string;
+  resolveBridgeProbeEntry: () => Parameters<typeof wireChildLifecycle>[0]['bridgeProbeEntry'];
+}, _options = {}): StdinCloseHandle | null {
+  const formatForStdin = { streamFormat };
+  const stdinHandle = isStdinDrivenFormat(formatForStdin)
+    ? wireChildLifecycle({
+        ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
+        continuation: scope.options.continuation,
+        ...runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }),
+        runId: input.runId,
+        def,
+        streamFormat: formatForStdin.streamFormat,
+        child,
+        streams: scope.agentRuntime.streams,
+        strategies: scope.agentRuntime.strategies,
+        bufferedStdoutMaxBytes: scope.bufferedStdoutMaxBytes,
+        expectsJiniBridge: writtenMcpJsonPath !== undefined || httpMcp === true,
+        bridgeProbeEntry: resolveBridgeProbeEntry(),
+        probeMcpBridge: scope.options.probeMcpBridge ?? (({ entry }) => probeMcpBridge({ entry, spawn: scope.runtime.spawn, hostEnv: scope.hostEnv })),
+      })
+    : null;
+
+  // Registered with the lifecycle wiring above, before the spawn-confirmation await, so a child
+  // that closes immediately never leaves a stale entry behind.
+  const runId = input.runId;
+  scope.liveRunInputs.set(runId, stdinHandle ? stdinHandle.sendUserMessage : async ({ text, id = newMessageId(), attachmentIds }, { imageContents } = {}) => {
+    return scope.liveRunRelays.get(runId)?.enqueue({ id, text, hasAttachments: (attachmentIds?.length ?? 0) > 0 || (imageContents?.length ?? 0) > 0 }) ?? 'unsupported';
+  });
+  child.once('close', () => { scope.liveRunInputs.delete(runId); scope.liveRunRelays.delete(runId); });
+  return stdinHandle;
+}
+
+async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }: { scope: ExecutorScope;
+  input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
+  cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
+  mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
+}, _options = {}) {
+  await runAcpDispatch({ input: {
+      runId: input.runId,
+      agentId: def.id,
+      child,
+  // `overlayDelivery.promptPrefix` applied to `input.prompt`, NOT `overlayDelivery.prompt`:
+  // this call site deliberately sends the raw input prompt rather than the image-delivery
+  // rewrite (see `resolveImageDeliveryAndArgvBudget`'s call site above — an ACP def delivers
+  // images natively and must never also get `'prompt-path'`'s appended paths), and the prefix
+  // is the part of the overlay decision that applies to whatever prompt text a transport was
+  // already sending. `''` for `reasonix` (env-var) and any resumed ACP session, so those keep
+  // sending byte-identical text and never receive the overlay twice.
+      prompt: `${overlayDelivery.promptPrefix}${input.prompt}`,
+      cwd: input.cwd,
+      permissionMode: input.permissionMode,
+      cliParity: input.cliParity,
+      model: input.model,
+      effort: input.reasoning,
+      resumeSessionId: input.resumeSessionId, resumesViaAcpLoad: def.resumesSessionViaAcpLoad === true,
+      ...(modelCatalog ? { modelCatalog } : {}),
+      imagePaths: input.imagePaths ?? [],
+      envFormat: def.acpMcpEnvFormat,
+      mcpBridge,
+    }, deps: {
+      ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
+      attachAcpSession: (required, optional) => scope.agentRuntime.sessions.attachAcp(required, optional),
+      ...(mcpBridge && supportsMessageRelay({ def }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
+      onPermissionRequest: scope.options.acpPermissionHandler,
+      releaseStagedResources,
+      failBeforeSpawn: scope.failBeforeSpawn,
+    } }
+  );
+}
+
+async function dispatchPiPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, overlayDelivery }: { scope: ExecutorScope;
+  input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
+  cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
+  overlayDelivery: SystemPromptOverlayDelivery;
+}, _options = {}) {
+  await runPiRpcDispatch({ input: {
+      runId: input.runId,
+      agentId: def.id,
+      child,
+      // Same reasoning as the ACP call site above. `pi` declares an `'append-flag'` strategy,
+      // so its prefix is `''` and this stays byte-identical to the raw prompt — the overlay
+      // rides `--append-system-prompt` instead, exactly once.
+      prompt: `${overlayDelivery.promptPrefix}${input.prompt}`,
+      cwd: input.cwd,
+      model: input.model,
+      ...(modelCatalog ? { modelCatalog } : {}),
+      imagePaths: input.imagePaths ?? [],
+      uploadRoot: input.uploadRoot,
+    }, deps: {
+      ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
+      attachPiRpcSession: (required, optional) => scope.agentRuntime.sessions.attachPiRpc(required, optional),
+      releaseStagedResources,
+      failBeforeSpawn: scope.failBeforeSpawn,
+    } }
+  );
+}
+
+function dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery, stdinHandle }: {
+  input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; overlayDelivery: SystemPromptOverlayDelivery;
+  imageDelivery: ImagePromptDelivery; stdinHandle: StdinCloseHandle | null;
+}, _options = {}) {
+  // The overlay reaches stdin only for a def that declares stdin as its prompt transport. The
+  // four `plain`-format defs that use argv (three) or a staged file (one) still write to and
+  // close stdin here,
+  // because this driver always spawns with `stdio: ['pipe','pipe','pipe']` and their CLIs need
+  // the EOF — but their prompt already carried the overlay through argv or the staged file, so
+  // sending the overlaid text here too would deliver it twice. This is the one place the
+  // resolver's own `''`-prefix rule is not sufficient on its own: those four defs are on the
+  // fallback strategy, so their prefix is genuinely non-empty; what makes stdin the wrong
+  // channel for them is the def's declared transport, not the strategy.
+  const stdinPrompt = def.promptViaStdin === true ? overlayDelivery.prompt : imageDelivery.prompt;
+  if (input.imageContents !== undefined) stdinHandle!.imageContents = input.imageContents;
+  writePromptToStdin({ def, child, prompt: stdinPrompt, handle: stdinHandle! });
+}
+
+/** Hand the prompt to the spawned child over its stream format's own channel. */
+export async function dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }: { scope: ExecutorScope;
+  streamFormat: SupportedStreamFormat; input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess;
+  modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
+  mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
+  imageDelivery: ImagePromptDelivery; stdinHandle: StdinCloseHandle | null;
+}, _options = {}): Promise<void> {
+  if (streamFormat === 'acp-json-rpc') {
+    await dispatchAcpPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }, {});
+    return;
+  }
+  if (streamFormat === 'pi-rpc') {
+    await dispatchPiPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, overlayDelivery }, {});
+    return;
+  }
+  dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery, stdinHandle }, {});
+}

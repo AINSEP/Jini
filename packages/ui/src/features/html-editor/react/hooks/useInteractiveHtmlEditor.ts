@@ -1,5 +1,5 @@
 import type { Logger } from '@jini-ai/core/primitives';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import grapesjs, { type Component, type Editor } from 'grapesjs';
 import { applyCanvasContentWrapper } from '../../canvas-content-wrapper.js';
 import { applyCanvasEmbedPlaceholders, type CanvasEmbedPlaceholderDescriptor } from '../../canvas-embed-placeholders.js';
@@ -271,6 +271,218 @@ export interface InteractiveEditorOptions {
   onSerializationError?: ((error: EditorSourceError) => void) | undefined;
 }
 
+type MountInput = {
+  wrapper: HTMLDivElement;
+  html: string;
+  isProtectedElement: ((el: Element) => boolean) | undefined;
+  canvasStyling: CanvasStyling;
+  describeEmbedPlaceholder: ((el: Element) => CanvasEmbedPlaceholderDescriptor | undefined) | undefined;
+  options: InteractiveEditorOptions;
+  setSourceError: (message: string) => void;
+  onChangeRef: { current: (html: string) => void };
+  flushRef: { current: () => Promise<string | undefined> };
+};
+type ReportSourceError = (error: EditorSourceError) => void;
+
+function mountInteractiveEditor({
+  wrapper, html, isProtectedElement, canvasStyling, describeEmbedPlaceholder,
+  options, setSourceError, onChangeRef, flushRef,
+}: MountInput): (() => void) | undefined {
+  const sourcePlan = prepareEditorSource({ html }, { isProtectedElement, describeHostElement: describeEmbedPlaceholder, translate: options.translate });
+  let integrityFailure: EditorSourceError | undefined;
+  const reportSourceError = (error: EditorSourceError) => {
+    integrityFailure = error;
+    setSourceError(options.translate?.(error.message) ?? error.message);
+    options.onSerializationError?.(error);
+  };
+  if (!sourcePlan.ok) {
+    reportSourceError(new EditorSourceError({ message: sourcePlan.problem }, {}));
+    return undefined;
+  }
+  const mountEl = document.createElement('div');
+  mountEl.style.height = '100%';
+  wrapper.appendChild(mountEl);
+  let editor: Editor;
+  try { editor = initInteractiveHtmlEditor(mountEl, sourcePlan, canvasStyling, { ...options, onSerializationError: reportSourceError }); }
+  catch { reportSourceError(new EditorSourceError()); mountEl.remove(); return undefined; }
+  const canvas = prepareCanvas({
+    editor, sourcePlan, canvasStyling, describeEmbedPlaceholder, reportSourceError,
+  });
+  const stopChanges = wireEditorChanges({
+    editor, sourcePlan, html, options, onChangeRef, flushRef, reportSourceError,
+    getIntegrityFailure: () => integrityFailure, scheduleCardRepair: canvas.scheduleCardRepair,
+  });
+  canvas.startCanvas();
+  return () => {
+    stopChanges();
+    canvas.stopCanvas();
+    editor.destroy();
+    mountEl.remove();
+  };
+}
+
+function prepareCanvas({
+  editor, sourcePlan, canvasStyling, describeEmbedPlaceholder, reportSourceError,
+}: Pick<MountInput, "canvasStyling" | "describeEmbedPlaceholder"> & {
+  editor: Editor;
+  sourcePlan: PreparedEditorSource;
+  reportSourceError: ReportSourceError;
+}) {
+  const decorate = () => {
+    protectTextAncestors({ editor }, {});
+    const describe = sourcePlan.instances.length ? protectedCanvasDescriber({ editor }, {}) : describeEmbedPlaceholder;
+    if (describe) applyCanvasEmbedPlaceholders({ body: editor.Canvas.getBody(), describe });
+  };
+  // Set inside `handleLoad`, once the canvas body exists — see `revealCanvasWhenStylesheetsSettle`.
+  // `undefined` until then (or if `load` never fires before unmount), so cleanup below guards it.
+  let cancelStylesheetWait: (() => void) | undefined;
+  let canvasWindow: Window | null | undefined;
+  // Embed placeholder cards live only in the canvas DOM, so a structural edit (delete, move, clone,
+  // undo) can leave one stale. Repaired on the tick after the edit, once GrapesJS has rendered it;
+  // see `applyCanvasEmbedPlaceholders`. Only after `load`: before it, adds are the initial parse.
+  let loaded = false;
+  let cardRepair: ReturnType<typeof setTimeout> | undefined;
+  const scheduleCardRepair = () => {
+    if (!loaded || cardRepair !== undefined) return;
+    cardRepair = setTimeout(() => {
+      cardRepair = undefined;
+      decorate();
+    }, 0);
+  };
+
+  // `load` fires once the canvas's initial component render is done (`editor.Canvas.getBody()` is
+  // populated) — see `applyCanvasContentWrapper`'s own file header for why the wrap has to happen
+  // here, against the live canvas, rather than folded into `components` above. Embed placeholders
+  // piggyback on this SAME handler/event rather than a second `editor.on('load', ...)` registration
+  // — see `applyCanvasEmbedPlaceholders`'s own file header for its matching export-safety argument.
+  // Applied AFTER the content wrapper so a placeholder can sit correctly however deep the wrapper
+  // chain nests its marker, though nothing about either function actually depends on this order.
+  const handleLoad = () => {
+    if (sourcePlan.instances.length) {
+      try { assertPreparedSourceModel({ editor, sourcePlan }, {}); }
+      catch { reportSourceError(new EditorSourceError()); return; }
+    }
+    const body = editor.Canvas.getBody();
+    applyCanvasContentWrapper({ body, chain: canvasStyling.contentWrapper });
+    decorate();
+    // Runs LAST, after both decorations above — see `revealCanvasWhenStylesheetsSettle`'s own doc
+    // for why that order matters even in the zero-stylesheet case.
+    cancelStylesheetWait = revealCanvasWhenStylesheetsSettle(editor, body, decorate);
+    loaded = true;
+    // An iframe window's native resize event already covers canvas-width changes. Reuse it
+    // instead of maintaining a second ResizeObserver lifecycle for the same view geometry.
+    canvasWindow = editor.Canvas.getDocument()?.defaultView;
+    canvasWindow?.addEventListener('resize', scheduleCardRepair);
+  };
+  const stopCanvas = () => {
+    editor.off('load', handleLoad);
+    cancelStylesheetWait?.();
+    canvasWindow?.removeEventListener('resize', scheduleCardRepair);
+    clearTimeout(cardRepair);
+  };
+  return { scheduleCardRepair, startCanvas: () => editor.on('load', handleLoad), stopCanvas };
+}
+
+function createEditorSerializer({
+  editor, html, sourcePlan, dirty, options, reportSourceError, hasStructuralChange,
+}: Pick<MountInput, 'html' | 'options'> & {
+  editor: Editor;
+  sourcePlan: PreparedEditorSource;
+  dirty: Map<string, DirtyTextEdit>;
+  reportSourceError: ReportSourceError;
+  hasStructuralChange: () => boolean;
+}): () => string {
+  return () => {
+    try {
+      // No separate marker-leak check here: `serializeEditorSource` already throws an
+      // `EditorSourceError` when its result carries `sourcePlan.markerAttribute`, so a second
+      // identical check on the same result could never fire.
+      return serializeEditorSource({ editor, html, edits: dirty, sourcePlan }, { structuralChange: hasStructuralChange() ? 'structural change' : undefined, report: options.report });
+    } catch (error) {
+      const failure = error instanceof EditorSourceError ? error : new EditorSourceError();
+      reportSourceError(failure);
+      throw failure;
+    }
+  };
+}
+
+function wireEditorChanges({
+  editor, sourcePlan, html, options, onChangeRef, flushRef, reportSourceError, getIntegrityFailure, scheduleCardRepair,
+}: Pick<MountInput, "html" | "options" | "onChangeRef" | "flushRef"> & {
+  editor: Editor;
+  sourcePlan: PreparedEditorSource;
+  reportSourceError: ReportSourceError;
+  getIntegrityFailure: () => EditorSourceError | undefined;
+  scheduleCardRepair: () => void;
+}): () => void {
+  // Splice bookkeeping — see `serializeWithSplice`'s own doc for how these two are used. Plain
+  // closure state scoped to this one mount-only effect run (like `editor`/`mountEl` above), not
+  // `useRef`: nothing outside this effect ever reads them.
+  const dirty = new Map<string, DirtyTextEdit>();
+  let structuralChange = false;
+  // True once `update` has fired at least once this mount — see `flush`'s "nothing to flush" guard
+  // below for why this is tracked separately from `dirty`/`structuralChange` (a style/attribute-only
+  // edit fires `update` with neither of those set, and still must not be silently dropped).
+  let changed = false;
+  const serialize = createEditorSerializer({ editor, html, sourcePlan, dirty, options, reportSourceError,
+    hasStructuralChange: () => structuralChange });
+
+  const handleUpdate = () => {
+    changed = true;
+    try { onChangeRef.current(serialize()); } catch { /* Source error is already visible; retain the last intact working copy. */ }
+  };
+  // `component:update:content` fires with the changed component itself as its argument (GrapesJS's
+  // general `component:update:{propertyName}` pattern); `rte:disable` fires with `(view, rte)` —
+  // the view whose RTE session just closed, `view.model` being the component it edited. Both name
+  // the SAME kind of thing (a text component whose content just changed) through two different
+  // GrapesJS code paths (a direct model update vs. the RTE toolbar's close), so both feed the one
+  // `recordDirtyTextEdit` sink rather than each growing their own tracking.
+  const handleContentUpdate = (component: Component) => recordDirtyTextEdit(component, dirty);
+  const handleRteDisable = (view: { model?: Component }) => recordDirtyTextEdit(view?.model, dirty);
+  // A block move, copy or delete (the Interactive tab keeps all three, owner decision 2026-09-23)
+  // fires `component:add`/`component:remove` on the live tree. Once one fires outside a text
+  // component, `serializeWithSplice` stops trusting any offset computed against the original string
+  // for the rest of this mount; see its own doc for why this never resets.
+  const handleStructuralChange = (component?: Component) => {
+    scheduleCardRepair();
+    if (structuralChange || (component && !component.is(PROTECTED_ELEMENT_TYPE) && isInsideTextComponent(component))) return;
+    structuralChange = true;
+  };
+  editor.on('update', handleUpdate);
+  editor.on('component:update:content', handleContentUpdate);
+  editor.on('rte:disable', handleRteDisable);
+  editor.on('component:add', handleStructuralChange);
+  editor.on('component:remove', handleStructuralChange);
+
+  // See `flush`'s own doc for why this exists. Closes any open RTE session first (so its pending
+  // edit syncs into the model), then emits and returns the current content the same way
+  // `handleUpdate` does — except when nothing has changed since mount, matching `serializeWithSplice`'s
+  // own "nothing to flush" case: no `update` was ever seen, no text edit was recorded, and no
+  // structural change happened either.
+  flushRef.current = async () => {
+    await disableActiveTextEditing(editor);
+    const integrityFailure = getIntegrityFailure();
+    if (integrityFailure) throw integrityFailure;
+    try { assertProtectedSourceMetadata({ editor }, {}); }
+    catch { const failure = new EditorSourceError(); reportSourceError(failure); throw failure; }
+    if (!changed && dirty.size === 0 && !structuralChange) return undefined;
+    const next = serialize();
+    onChangeRef.current(next);
+    return next;
+  };
+
+  return () => {
+    // FIRST, before `destroy()` — a `flush()` call racing (or arriving after) unmount must resolve
+    // `undefined` without ever touching the about-to-be-destroyed `editor`.
+    flushRef.current = async () => undefined;
+    editor.off('update', handleUpdate);
+    editor.off('component:update:content', handleContentUpdate);
+    editor.off('rte:disable', handleRteDisable);
+    editor.off('component:add', handleStructuralChange);
+    editor.off('component:remove', handleStructuralChange);
+  };
+}
+
 export function useInteractiveHtmlEditor(
   html: string,
   onChange: (html: string) => void,
@@ -278,7 +490,11 @@ export function useInteractiveHtmlEditor(
   canvasStyling: CanvasStyling = {},
   describeEmbedPlaceholder?: (el: Element) => CanvasEmbedPlaceholderDescriptor | undefined,
   options: InteractiveEditorOptions = {},
-) {
+): {
+  containerRef: RefObject<HTMLDivElement | null>;
+  flush: () => Promise<string | undefined>;
+  sourceError: string | undefined;
+} {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [sourceError, setSourceError] = useState<string>();
   const onChangeRef = useRef(onChange);
@@ -290,151 +506,10 @@ export function useInteractiveHtmlEditor(
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
-    const sourcePlan = prepareEditorSource({ html }, { isProtectedElement, describeHostElement: describeEmbedPlaceholder, translate: options.translate });
-    let integrityFailure: EditorSourceError | undefined;
-    const reportSourceError = (error: EditorSourceError) => {
-      integrityFailure = error;
-      setSourceError(options.translate?.(error.message) ?? error.message);
-      options.onSerializationError?.(error);
-    };
-    if (!sourcePlan.ok) {
-      reportSourceError(new EditorSourceError({ message: sourcePlan.problem }, {}));
-      return undefined;
-    }
-    const mountEl = document.createElement('div');
-    mountEl.style.height = '100%';
-    wrapper.appendChild(mountEl);
-    let editor: Editor;
-    try { editor = initInteractiveHtmlEditor(mountEl, sourcePlan, canvasStyling, { ...options, onSerializationError: reportSourceError }); }
-    catch { reportSourceError(new EditorSourceError()); mountEl.remove(); return undefined; }
-    const decorate = () => {
-      protectTextAncestors({ editor }, {});
-      const describe = sourcePlan.instances.length ? protectedCanvasDescriber({ editor }, {}) : describeEmbedPlaceholder;
-      if (describe) applyCanvasEmbedPlaceholders({ body: editor.Canvas.getBody(), describe });
-    };
-    const serialize = () => {
-      try {
-        // No separate marker-leak check here: `serializeEditorSource` already throws an
-        // `EditorSourceError` when its result carries `sourcePlan.markerAttribute`, so a second
-        // identical check on the same result could never fire.
-        return serializeEditorSource({ editor, html, edits: dirty, sourcePlan }, { structuralChange: structuralChange ? 'structural change' : undefined, report: options.report });
-      } catch (error) {
-        const failure = error instanceof EditorSourceError ? error : new EditorSourceError();
-        reportSourceError(failure);
-        throw failure;
-      }
-    };
-
-    // Splice bookkeeping — see `serializeWithSplice`'s own doc for how these two are used. Plain
-    // closure state scoped to this one mount-only effect run (like `editor`/`mountEl` above), not
-    // `useRef`: nothing outside this effect ever reads them.
-    const dirty = new Map<string, DirtyTextEdit>();
-    let structuralChange = false;
-    // True once `update` has fired at least once this mount — see `flush`'s "nothing to flush" guard
-    // below for why this is tracked separately from `dirty`/`structuralChange` (a style/attribute-only
-    // edit fires `update` with neither of those set, and still must not be silently dropped).
-    let changed = false;
-    // Set inside `handleLoad`, once the canvas body exists — see `revealCanvasWhenStylesheetsSettle`.
-    // `undefined` until then (or if `load` never fires before unmount), so cleanup below guards it.
-    let cancelStylesheetWait: (() => void) | undefined;
-    let canvasWindow: Window | null | undefined;
-    // Embed placeholder cards live only in the canvas DOM, so a structural edit (delete, move, clone,
-    // undo) can leave one stale. Repaired on the tick after the edit, once GrapesJS has rendered it;
-    // see `applyCanvasEmbedPlaceholders`. Only after `load`: before it, adds are the initial parse.
-    let loaded = false;
-    let cardRepair: ReturnType<typeof setTimeout> | undefined;
-    const scheduleCardRepair = () => {
-      if (!loaded || cardRepair !== undefined) return;
-      cardRepair = setTimeout(() => {
-        cardRepair = undefined;
-        decorate();
-      }, 0);
-    };
-
-    const handleUpdate = () => {
-      changed = true;
-      try { onChangeRef.current(serialize()); } catch { /* Source error is already visible; retain the last intact working copy. */ }
-    };
-    // `component:update:content` fires with the changed component itself as its argument (GrapesJS's
-    // general `component:update:{propertyName}` pattern); `rte:disable` fires with `(view, rte)` —
-    // the view whose RTE session just closed, `view.model` being the component it edited. Both name
-    // the SAME kind of thing (a text component whose content just changed) through two different
-    // GrapesJS code paths (a direct model update vs. the RTE toolbar's close), so both feed the one
-    // `recordDirtyTextEdit` sink rather than each growing their own tracking.
-    const handleContentUpdate = (component: Component) => recordDirtyTextEdit(component, dirty);
-    const handleRteDisable = (view: { model?: Component }) => recordDirtyTextEdit(view?.model, dirty);
-    // A block move, copy or delete (the Interactive tab keeps all three, owner decision 2026-09-23)
-    // fires `component:add`/`component:remove` on the live tree. Once one fires outside a text
-    // component, `serializeWithSplice` stops trusting any offset computed against the original string
-    // for the rest of this mount; see its own doc for why this never resets.
-    const handleStructuralChange = (component?: Component) => {
-      scheduleCardRepair();
-      if (structuralChange || (component && !component.is(PROTECTED_ELEMENT_TYPE) && isInsideTextComponent(component))) return;
-      structuralChange = true;
-    };
-    editor.on('update', handleUpdate);
-    editor.on('component:update:content', handleContentUpdate);
-    editor.on('rte:disable', handleRteDisable);
-    editor.on('component:add', handleStructuralChange);
-    editor.on('component:remove', handleStructuralChange);
-
-    // See `flush`'s own doc for why this exists. Closes any open RTE session first (so its pending
-    // edit syncs into the model), then emits and returns the current content the same way
-    // `handleUpdate` does — except when nothing has changed since mount, matching `serializeWithSplice`'s
-    // own "nothing to flush" case: no `update` was ever seen, no text edit was recorded, and no
-    // structural change happened either.
-    flushRef.current = async () => {
-      await disableActiveTextEditing(editor);
-      if (integrityFailure) throw integrityFailure;
-      try { assertProtectedSourceMetadata({ editor }, {}); }
-      catch { const failure = new EditorSourceError(); reportSourceError(failure); throw failure; }
-      if (!changed && dirty.size === 0 && !structuralChange) return undefined;
-      const next = serialize();
-      onChangeRef.current(next);
-      return next;
-    };
-
-    // `load` fires once the canvas's initial component render is done (`editor.Canvas.getBody()` is
-    // populated) — see `applyCanvasContentWrapper`'s own file header for why the wrap has to happen
-    // here, against the live canvas, rather than folded into `components` above. Embed placeholders
-    // piggyback on this SAME handler/event rather than a second `editor.on('load', ...)` registration
-    // — see `applyCanvasEmbedPlaceholders`'s own file header for its matching export-safety argument.
-    // Applied AFTER the content wrapper so a placeholder can sit correctly however deep the wrapper
-    // chain nests its marker, though nothing about either function actually depends on this order.
-    const handleLoad = () => {
-      if (sourcePlan.instances.length) {
-        try { assertPreparedSourceModel({ editor, sourcePlan }, {}); }
-        catch { reportSourceError(new EditorSourceError()); return; }
-      }
-      const body = editor.Canvas.getBody();
-      applyCanvasContentWrapper({ body, chain: canvasStyling.contentWrapper });
-      decorate();
-      // Runs LAST, after both decorations above — see `revealCanvasWhenStylesheetsSettle`'s own doc
-      // for why that order matters even in the zero-stylesheet case.
-      cancelStylesheetWait = revealCanvasWhenStylesheetsSettle(editor, body, decorate);
-      loaded = true;
-      // An iframe window's native resize event already covers canvas-width changes. Reuse it
-      // instead of maintaining a second ResizeObserver lifecycle for the same view geometry.
-      canvasWindow = editor.Canvas.getDocument()?.defaultView;
-      canvasWindow?.addEventListener('resize', scheduleCardRepair);
-    };
-    editor.on('load', handleLoad);
-    return () => {
-      // FIRST, before `destroy()` — a `flush()` call racing (or arriving after) unmount must resolve
-      // `undefined` without ever touching the about-to-be-destroyed `editor`.
-      flushRef.current = async () => undefined;
-      editor.off('update', handleUpdate);
-      editor.off('component:update:content', handleContentUpdate);
-      editor.off('rte:disable', handleRteDisable);
-      editor.off('component:add', handleStructuralChange);
-      editor.off('component:remove', handleStructuralChange);
-      editor.off('load', handleLoad);
-      cancelStylesheetWait?.();
-      canvasWindow?.removeEventListener('resize', scheduleCardRepair);
-      clearTimeout(cardRepair);
-      editor.destroy();
-      mountEl.remove();
-    };
+    return mountInteractiveEditor({
+      wrapper, html, isProtectedElement, canvasStyling, describeEmbedPlaceholder, options,
+      setSourceError, onChangeRef, flushRef,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally mount-only, see file header
   }, []);
 

@@ -1,18 +1,19 @@
 import { trimChars, trimCharsEnd } from "@jini-ai/core/primitives";
-import type { BlobJournalEligibility, BlobJournalIdentity, BlobPurgeReason } from "@jini-ai/core/contracts/blob-gc";
-import { planRenditionJournal } from "./blob-gc-journal.js";
+import type { BlobJournalEligibility, BlobPurgeReason } from "@jini-ai/core/contracts/blob-gc";
 import { describeUploadOverLimit } from "@jini-ai/core/text";
 import type { StagedMediaFile } from "@jini-ai/core/contracts/site/cms-media";
 import { resolveUploadCap } from "./upload-cap.js";
 import { validateDocumentIngress, MAX_DOCUMENT_BYTES, type DocumentArchiveReaderPort } from "./document-ingress.js";
 import { documentContentType } from "./document-types.js";
 import { safeMediaProvenance } from './provenance.js';
-import { parseOptionalMediaVersion, MEDIA_MAX_DESCRIPTION_LENGTH } from "./metadata-fields.js";
+import { assertDescriptionWithinLimit, MEDIA_MAX_SLUG_LENGTH, parseOptionalMediaVersion } from "./metadata-fields.js";
+import { buildMetadataEdit } from "./metadata-edit.js";
+import { removeMediaRowsAndTombstoneBlob, type MediaRowCleanupDeps } from "./media-row-cleanup.js";
+export type { MediaCleanupJournalInput, MediaRowCleanupDeps } from "./media-row-cleanup.js";
 import { captureUploadedImageDescription, type AutomaticImageDescriptionPort } from "./automatic-description.js";
 import type { MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import { sanitizeSvg } from "./sanitize-svg.js";
 import { sniffContentType } from "./content-type-sniffer.js";
-import { isValidMediaSlugFormat } from "./slug.js";
 export { isValidMediaSlugFormat } from "./slug.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 /**
@@ -68,7 +69,6 @@ import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
  */
 import type { createHash as CreateHash } from "node:crypto";
 
-import { assertEntityLive } from "../core/entity-liveness.js";
 import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
 import {
   MediaConflictError,
@@ -85,8 +85,6 @@ import {
 } from "./types.js";
 import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, MediaRepoPort, MediaReferenceCheckPort } from "./ports.js";
 import { withSha256Lock } from "./blob-gc-lock.js";
-import { tombstoneBlobIfUnreferenced } from "./blob-gc.js";
-import { describeMediaHtmlAttributeError, parseMediaHtmlAttributes } from "./html-attributes.js";
 import type { VersionedMediaRepoPort } from "./versioned-repo.js";
 import type { VideoCodec, VideoCodecProbePort } from "@jini-ai/core/contracts/site/cms-media";
 import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
@@ -185,17 +183,6 @@ function deriveTitleFromFilename(filename: string): string {
   const base = filename.trim().replace(/\.[^./\\]+$/, "");
   return base.trim() || "Untitled";
 }
-
-/** Shared slug max-length rule (2026-09-07) — same bound as `post.ts`'s `MAX_SLUG_LENGTH`, reused
- *  rather than inventing a second number. `post.ts` only enforces this on its EXPLICIT/caller-
- *  supplied slug path (`resolveExplicitSlug`, reject-with-error); its own title-derived path is
- *  uncapped. Media applies the same bound to BOTH paths, but differently per path's nature: an
- *  explicit edit ({@link resolveSlugForUpdate}) rejects with an error, exactly like `post.ts`,
- *  because a human typed it and should see why it was refused; a derived slug
- *  ({@link deriveUniqueMediaSlug}) truncates instead of rejecting, because nothing is prompting a
- *  human for a shorter value — silently truncating an internally-derived value is the same
- *  "coerce, don't fail" convention `deriveTitleFromFilename`/`slugifyMediaTitle` already use. */
-const MEDIA_MAX_SLUG_LENGTH = 120;
 
 /** Truncates a slug candidate to `maxLength`, stripping a trailing dash the cut can introduce (so a
  *  truncation never leaves a slug ending mid-word with a dangling "-"). A no-op when `candidate` is
@@ -379,13 +366,6 @@ const uploadText = ({ alt, caption, credit, description }: Omit<UploadMediaInput
  * the same number.
  */
 export { MEDIA_MAX_DESCRIPTION_LENGTH } from "./metadata-fields.js";
-
-/** Rejects an over-long description before any write. `undefined` (omitted) always passes. */
-function assertDescriptionWithinLimit(description: string | undefined): void {
-  if (description !== undefined && description.trim().length > MEDIA_MAX_DESCRIPTION_LENGTH) {
-    throw new MediaValidationError({ message: `description must be ${MEDIA_MAX_DESCRIPTION_LENGTH} characters or fewer (MEDIA_MAX_DESCRIPTION_LENGTH); shorten it and try again` });
-  }
-}
 
 type UploadKind = "media" | "document";
 
@@ -717,159 +697,26 @@ export interface UpdateMediaMetadataRequired {
   input: UpdateMediaMetadataInput;
 }
 
+/** Attempts before a still-racing edit gives up with `MediaConflictError`. */
+const METADATA_EDIT_ATTEMPTS = 3;
+
 /**
  * Updates editorial-only fields (title/alt/caption/credit/description/slug/width/height/cssClass).
  * `source.sha256` is write-once — this function's input type has no `sha256` field,
  * so there is no code path here that can touch it (see `resolveWriteOnceSource`
  * doc for the directly-tested invariant this relies on).
  *
- * `slug` (2026-09-07) is validated and uniqueness-checked by {@link resolveSlugForUpdate} when
+ * `slug` (2026-09-07) is validated and uniqueness-checked by `resolveSlugForUpdate` when
  * provided; every other field keeps its pre-existing undefined-means-unchanged contract.
  *
- * @complexity O(1) plus {@link resolveSlugForUpdate}'s own O(1) when `input.slug` is provided.
- * @overallScore 100
- */
-/** Validates a `width`/`height` override: must be a positive integer. `null` (explicit clear) and
- *  `undefined` (leave unchanged) both bypass this — only a real provided number is checked. */
-function assertPositiveIntegerOrThrow(value: number, field: "width" | "height"): void {
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new MediaValidationError({ message: `media.${field} must be a positive integer, got ${value}` });
-  }
-}
-
-/**
- * Validates and normalizes an explicit `slug` edit, then enforces per-workspace uniqueness against
- * every OTHER row — an app-level courtesy check, not the enforcement itself (see `MediaRecord.slug`'s
- * doc): the host's DB unique index is what actually prevents two rows from landing on the same slug
- * under a concurrent write; this check only exists so a normal, non-racing caller sees a clear
- * `MediaConflictError` naming the conflict instead of a raw constraint-violation message surfacing
- * from whatever the host's repo adapter throws. Mirrors `post.ts`'s `assertSlugAvailableForUpdate`
- * (same "claiming your own current slug is not a conflict" rule).
- *
- * @complexity O(1) — one format check, one uniqueness lookup.
- */
-async function resolveSlugForUpdate(mediaRepo: MediaRepoPort, workspaceId: UUID, id: UUID, rawSlug: string): Promise<string> {
-  const slug = rawSlug.trim().toLowerCase();
-  if (!slug || !isValidMediaSlugFormat({ slug: slug })) {
-    throw new MediaValidationError({ message: "slug must use lowercase letters, numbers, and dashes, and must not be shaped like a UUID" }
-    );
-  }
-  // Same bound and rejection style as `post.ts`'s `resolveExplicitSlug` — a human typed this value,
-  // so it is refused with a clear reason rather than silently truncated (unlike the derived-on-
-  // upload path, see `MEDIA_MAX_SLUG_LENGTH`'s doc).
-  if (slug.length > MEDIA_MAX_SLUG_LENGTH) {
-    throw new MediaValidationError({ message: `slug must be ${MEDIA_MAX_SLUG_LENGTH} characters or fewer` });
-  }
-  const duplicate = await mediaRepo.findBySlug({ workspaceId, slug });
-  if (duplicate && duplicate.id !== id) {
-    throw new MediaConflictError({ message: `slug '${slug}' is already used by media '${duplicate.id}'` });
-  }
-  return slug;
-}
-
-/**
- * Validates an explicit `htmlAttributes` edit against `html-attributes.ts`'s allowlist — a stored-
- * XSS boundary, not a syntax convenience (see `MediaRecord.htmlAttributes`'s own doc). Throws
- * `MediaValidationError` naming the exact rejected attribute the moment `parseMediaHtmlAttributes`
- * reports one; the caller (`updateMediaMetadata`) must never reach its own `save()` call when this
- * throws, so an invalid value is never partially or fully persisted. A value that validates but
- * trims to empty stores as `null`, matching `cssClass`'s identical "empty means unset" convention.
- *
- * @complexity O(n) in the input string's length (one `parseMediaHtmlAttributes` pass).
- */
-function resolveHtmlAttributesForUpdate(rawValue: string): string | null {
-  const trimmed = rawValue.trim();
-  if (trimmed === "") return null;
-  const parsed = parseMediaHtmlAttributes({ text: trimmed });
-  if (parsed.error) {
-    throw new MediaValidationError({ message: `media.htmlAttributes: ${describeMediaHtmlAttributeError(parsed.error)}` });
-  }
-  return trimmed;
-}
-
-function assertDocumentTitle(existing: MediaRecord, title: string | undefined): void {
-  if (existing.kind !== "document" || title === undefined) return;
-  if (!title.trim() || title.trim().length > 240 || /[\\/\u0000-\u001f\u007f]/u.test(title)) {
-    throw new MediaValidationError({ message: "document title must be a non-empty display stem of at most 240 characters" });
-  }
-}
-
-const trimmedEdit = (value: string | undefined, current: string): string => (value !== undefined ? value.trim() : current);
-/** `undefined` keeps the stored value; `null` is a real edit that clears it. */
-const editedOr = <T>(value: T | undefined, current: T): T => (value !== undefined ? value : current);
-
-function resolveHtmlAttributesEdit(value: string | null | undefined, current: string | null): string | null {
-  if (value === undefined) return current;
-  return value === null ? null : resolveHtmlAttributesForUpdate(value);
-}
-
-function resolveCssClassEdit(value: string | null | undefined, current: string | null): string | null {
-  if (value === undefined) return current;
-  return value === null ? null : value.trim() || null;
-}
-
-/** Builds the edited record from already-validated edits. */
-function applyMetadataEdits(
-  { existing, input, slug, htmlAttributes, updatedAt }: { existing: MediaRecord; input: UpdateMediaMetadataRequired["input"]; slug: string; htmlAttributes: string | null; updatedAt: string },
-): MediaRecord {
-  return {
-    ...existing,
-    // `title` and `slug` are deliberately independent (see `MediaRecord.slug`'s doc): renaming the
-    // title never recomputes `slug`, and editing `slug` never touches `title`.
-    title: trimmedEdit(input.title, existing.title) || existing.title,
-    slug,
-    alt: trimmedEdit(input.alt, existing.alt),
-    caption: trimmedEdit(input.caption, existing.caption),
-    credit: trimmedEdit(input.credit, existing.credit),
-    // Omitted leaves the key exactly as `...existing` carried it (possibly absent; see the field doc).
-    ...(input.description === undefined ? {} : { description: input.description.trim() }),
-    width: editedOr(input.width, existing.width),
-    height: editedOr(input.height, existing.height),
-    cssClass: resolveCssClassEdit(input.cssClass, existing.cssClass),
-    htmlAttributes,
-    updatedAt,
-    version: existing.version + 1,
-  };
-}
-
-/** Independent field validation is shared by unconditional and version-guarded edits. */
-function assertMetadataEditsValid({ input }: { input: UpdateMediaMetadataInput }, _optional = {}): void {
-  if (input.width !== undefined && input.width !== null) assertPositiveIntegerOrThrow(input.width, "width");
-  if (input.height !== undefined && input.height !== null) assertPositiveIntegerOrThrow(input.height, "height");
-  assertDescriptionWithinLimit(input.description);
-}
-
-/** Reads the asset, validates every edit against it and builds the next record (no write). */
-async function buildMetadataEdit(required: UpdateMediaMetadataRequired): Promise<MediaRecord> {
-  const { deps, input } = required;
-  const existing = await deps.mediaRepo.findById({ workspaceId: input.workspaceId, id: input.id });
-  if (!existing) throw new MediaNotFoundError({ message: `media '${input.id}' was not found` });
-  assertEntityLive({ entityType: "media", entityId: input.id, state: existing.status === "trashed" ? "trashed" : "live" });
-  if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
-    throw new MediaVersionConflictError({ id: input.id });
-  }
-  assertDocumentTitle(existing, input.title);
-
-  assertMetadataEditsValid({ input });
-  const slug =
-    input.slug !== undefined
-      ? await resolveSlugForUpdate(deps.mediaRepo, input.workspaceId, input.id, input.slug)
-      : existing.slug;
-  // Validated BEFORE the record is built (same "fail before any write" discipline `assertPositive
-  // IntegerOrThrow` above already follows) — an invalid value must never reach a write.
-  const htmlAttributes = resolveHtmlAttributesEdit(input.htmlAttributes, existing.htmlAttributes);
-  return applyMetadataEdits({ existing, input, slug, htmlAttributes, updatedAt: kernelNowIso({ clock: deps.clock }) });
-}
-
-/** Attempts before a still-racing edit gives up with `MediaConflictError`. */
-const METADATA_EDIT_ATTEMPTS = 3;
-
-/**
  * The write is a compare-and-set on the version it read (Q-TB01-21): an edit that landed between the
  * read and the write is never overwritten. On a miss this call re-reads and re-applies only its own
  * fields on top of the newer row, at most {@link METADATA_EDIT_ATTEMPTS} times.
  * With a caller's `expectedVersion`, neither a stale initial read nor a missed save is retried:
  * inspection happened against that exact version, so rebasing could overwrite a human description.
+ *
+ * @complexity O(1) plus `resolveSlugForUpdate`'s own O(1) when `input.slug` is provided.
+ * @overallScore 100
  */
 export async function updateMediaMetadata(
   required: UpdateMediaMetadataRequired,
@@ -995,86 +842,6 @@ export async function purgeMedia(
   });
 
   return { purged: true };
-}
-
-/** Deps shared by both callers of {@link removeMediaRowsAndTombstoneBlob} — the subset of
- *  `PurgeMediaDeps` that cleanup actually needs (no `blobStore`: neither caller deletes bytes
- *  directly, only tombstones the row via `tombstoneBlobIfUnreferenced`). */
-export interface MediaRowCleanupDeps {
-  /** Override only when the active host transaction already serializes byte ownership changes. */
-  tombstoneLock?: typeof withSha256Lock;
-  /** Persist exact rendition identities before their rows disappear. Bound to the same transaction. */
-  cleanupJournal?: (required: MediaCleanupJournalInput) => Promise<void>;
-  /** Hosts with durable repositories bind their shared transaction; nested calls join outer purge. */
-  cleanupTransaction?: (required: { work: () => Promise<void> }) => Promise<void>;
-  mediaRepo: MediaRepoPort;
-  blobRepo: AssetBlobRepoPort;
-  renditionRepo: AssetRenditionRepoPort;
-  /** Required — timestamps the blob-GC tombstone pass triggered after the media row is removed
-   * (`tombstoneBlobIfUnreferenced`, `blob-gc.ts`). The host supplies its own clock port. */
-  clock: Clock;
-}
-
-/** What a purge or upload rollback journals before removing rows (J1c provenance contract). */
-export interface MediaCleanupJournalInput {
-  workspaceId: UUID;
-  mediaId: UUID;
-  /** The SOURCE media digest (the original's bytes). Never a rendition's digest. */
-  sha256: string;
-  /** Every distinct rendition-row key, including the original passthrough (pre-J1c shape, kept for
-   *  existing bindings). Not provenance: journal `renditions` for unlink eligibility. */
-  storageKeys: readonly string[];
-  /** Present only when the caller stated it; absent entries are keep/report. */
-  reason?: BlobPurgeReason;
-  /** Derived keys only, each with its own byte digest, deduplicated against the original's key. */
-  renditions: readonly BlobJournalIdentity[];
-  /** Derived keys with no or conflicting recorded digest: report them, never journal them eligible. */
-  unverifiedRenditionKeys: readonly string[];
-}
-
-/**
- * Shared row/blob cleanup: journals exact rendition keys before removing their rows, then tombstones its blob
- * if-and-only-if no other active media row in the workspace still references the same sha256 (the
- * same predicate {@link tombstoneBlobIfUnreferenced} always applies). Used by both `purgeMedia`
- * (after its trash guard passes) and {@link rollbackUploadedMedia} (an unconditional internal
- * compensating rollback) — the same three-step deletion, triggered from two different callers.
- *
- * @complexity O(n) in the workspace's media row count, inherited from the tombstone-pass's
- * `isBlobUnreferenced` scan.
- */
-/** Journals the asset's current rendition set; the original's key comes from its own blob row. */
-async function journalRenditions(
-  deps: MediaRowCleanupDeps,
-  cleanupJournal: NonNullable<MediaRowCleanupDeps["cleanupJournal"]>,
-  input: { workspaceId: UUID; id: UUID; sha256: string; reason?: BlobPurgeReason },
-): Promise<void> {
-  const renditions = await deps.renditionRepo.listByAsset({ workspaceId: input.workspaceId, assetId: input.id });
-  const originalBlob = await deps.blobRepo.findByHash({ workspaceId: input.workspaceId, sha256: input.sha256 });
-  const passthrough = renditions.find(row => row.transformName === "original")?.storageKey;
-  const originalKey = originalBlob?.storageKey ?? passthrough ?? "";
-  const reason = input.reason === undefined ? {} : { reason: input.reason };
-  const plan = planRenditionJournal({ workspaceId: input.workspaceId, original: { storageKey: originalKey }, renditions, ...reason });
-  await cleanupJournal({ workspaceId: input.workspaceId, mediaId: input.id, sha256: input.sha256,
-    storageKeys: [...new Set(renditions.map(row => row.storageKey))], ...reason,
-    renditions: plan.renditions, unverifiedRenditionKeys: plan.unverifiedKeys });
-}
-
-async function removeMediaRowsAndTombstoneBlob(
-  deps: MediaRowCleanupDeps,
-  input: { workspaceId: UUID; id: UUID; sha256: string; reason?: BlobPurgeReason }
-): Promise<void> {
-  const work = async () => {
-    if (deps.cleanupJournal) await journalRenditions(deps, deps.cleanupJournal, input);
-    await deps.renditionRepo.removeByAsset({ workspaceId: input.workspaceId, assetId: input.id });
-    await deps.mediaRepo.remove({ workspaceId: input.workspaceId, id: input.id });
-
-    await tombstoneBlobIfUnreferenced({
-      deps: { mediaRepo: deps.mediaRepo, blobRepo: deps.blobRepo, clock: deps.clock, withHashLock: deps.tombstoneLock ?? withSha256Lock },
-      input: { workspaceId: input.workspaceId, sha256: input.sha256 },
-    });
-  };
-  if (deps.cleanupTransaction) await deps.cleanupTransaction({ work });
-  else await work();
 }
 
 export interface RollbackUploadedMediaRequired {

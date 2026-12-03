@@ -148,13 +148,10 @@ async function sendProviders({ port, sent, clears, pending }: {
  * `{}` before merging — would make a transient daemon blip read as "the
  * server manages nothing" and silently wipe local edits.
  */
-export function useMediaProvidersTab({ port, catalogPolicy, initialProviders }: UseMediaProvidersTabOptions): UseMediaProvidersTabResult {
-  const { normalizeMediaProviderMap, canonicalMediaProviderId } = catalogPolicy;
+function useMediaProviderEdits({ port, catalogPolicy, initialProviders }: UseMediaProvidersTabOptions) {
+  const { normalizeMediaProviderMap } = catalogPolicy;
   const [providers, setProviders] = useState<MediaProviderMap>(() => normalizeMediaProviderMap({ providers: initialProviders ?? {} }));
   const [pendingProviderIds, setPendingProviderIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [load, setLoad] = useState<MediaProvidersLoadState>({ status: 'loading' });
-  const [save, setSave] = useState<MediaProvidersSaveState>({ status: 'idle' });
-
   /** Volatile values async callbacks need at RUN time, not at schedule time —
    *  same convention as `useProjectLocationsTab`'s refs. */
   const portRef = useRef(port);
@@ -214,24 +211,33 @@ export function useMediaProvidersTab({ port, catalogPolicy, initialProviders }: 
     };
   }, []);
 
-  /** One monotonic ticket for the load edge: a manual `reload()` can be
-   *  triggered again before a previous fetch settles, and responses are not
-   *  guaranteed to land in send order — only the newest ticket may write
-   *  state (same guard as `useExecutionTab`'s detection ticket). */
-  const loadTicket = useRef(0);
+  return { providers, pendingProviderIds, portRef, providersRef, pendingRef, applyProviders, applyPending,
+    mutatedSinceSend, clearedProviderIds, alive };
+}
 
-  /**
-   * `'abandoned'` is deliberately distinct from `'failed'`, not folded into it.
-   * `clearProvider` rolls its optimistic delete back when a save does not
-   * succeed — but a write whose component unmounted mid-flight has no state
-   * left to roll back, and treating it as a failure would touch a dead tree.
-   * An abandoned write must produce no state change at all.
-   */
-  type PersistOutcome =
-    | { readonly status: 'saved' }
-    | { readonly status: 'failed' }
-    | { readonly status: 'abandoned' };
+type MediaEdits = ReturnType<typeof useMediaProviderEdits>;
+type MediaSaveState = (state: MediaProvidersSaveState) => void;
+type NormalizeProviders = MediaProviderCatalogPolicy['normalizeMediaProviderMap'];
+/**
+ * `'abandoned'` is deliberately distinct from `'failed'`, not folded into it.
+ * `clearProvider` rolls its optimistic delete back when a save does not
+ * succeed — but a write whose component unmounted mid-flight has no state
+ * left to roll back, and treating it as a failure would touch a dead tree.
+ * An abandoned write must produce no state change at all.
+ */
+type PersistOutcome =
+  | { readonly status: 'saved' }
+  | { readonly status: 'failed' }
+  | { readonly status: 'abandoned' };
 
+function useFlushMediaProviders({
+  portRef, providersRef, pendingRef, applyProviders, applyPending, mutatedSinceSend, clearedProviderIds,
+  alive, setSave, normalizeMediaProviderMap,
+}: Pick<MediaEdits, 'portRef' | 'providersRef' | 'pendingRef' | 'applyProviders' | 'applyPending' |
+  'mutatedSinceSend' | 'clearedProviderIds' | 'alive'> & {
+  setSave: MediaSaveState;
+  normalizeMediaProviderMap: NormalizeProviders;
+}) {
   /**
    * Issues ONE whole-map write and reconciles the server's answer.
    *
@@ -272,8 +278,15 @@ export function useMediaProvidersTab({ port, catalogPolicy, initialProviders }: 
       setSave({ status: 'save-error', message: saveErrorMessage({ error }) });
       return { status: 'failed' };
     }
-  }, [applyProviders, applyPending, normalizeMediaProviderMap]);
+  }, [applyProviders, applyPending, normalizeMediaProviderMap, portRef, providersRef, pendingRef, mutatedSinceSend, clearedProviderIds, alive, setSave]);
 
+  return flushNow;
+}
+
+function usePersistMediaProviders({ flushNow, setSave }: {
+  flushNow: () => Promise<PersistOutcome>;
+  setSave: MediaSaveState;
+}) {
   /** True while a write is at the port. */
   const writing = useRef(false);
   /** The single coalesced follow-up write requested during that one. */
@@ -325,7 +338,25 @@ export function useMediaProvidersTab({ port, catalogPolicy, initialProviders }: 
         writing.current = false;
       }
     })();
-  }, [flushNow]);
+  }, [flushNow, setSave]);
+
+  return persist;
+}
+
+function useLoadMediaProviders({
+  port, portRef, providersRef, pendingRef, clearedProviderIds, alive, applyProviders, applyPending,
+  normalizeMediaProviderMap, persist, setLoad,
+}: Pick<MediaEdits, 'portRef' | 'providersRef' | 'pendingRef' | 'clearedProviderIds' | 'alive' | 'applyProviders' | 'applyPending'> & {
+  port: AnyMediaProvidersPort;
+  normalizeMediaProviderMap: NormalizeProviders;
+  persist: () => Promise<PersistOutcome>;
+  setLoad: (state: MediaProvidersLoadState) => void;
+}) {
+  /** One monotonic ticket for the load edge: a manual `reload()` can be
+   *  triggered again before a previous fetch settles, and responses are not
+   *  guaranteed to land in send order — only the newest ticket may write
+   *  state (same guard as `useExecutionTab`'s detection ticket). */
+  const loadTicket = useRef(0);
 
   const fetchAndReconcile = useCallback(
     (migrateOnFirstUpload: boolean) => {
@@ -365,7 +396,7 @@ export function useMediaProvidersTab({ port, catalogPolicy, initialProviders }: 
         }
       });
     },
-    [persist, applyProviders, applyPending, normalizeMediaProviderMap],
+    [persist, applyProviders, applyPending, normalizeMediaProviderMap, alive, providersRef, setLoad, portRef, pendingRef, clearedProviderIds],
   );
 
   useEffect(() => {
@@ -379,6 +410,16 @@ export function useMediaProvidersTab({ port, catalogPolicy, initialProviders }: 
     fetchAndReconcile(false);
   }, [fetchAndReconcile]);
 
+  return reload;
+}
+
+function useMediaProviderActions({
+  providersRef, pendingRef, applyProviders, applyPending, mutatedSinceSend, clearedProviderIds,
+  alive, persist, canonicalMediaProviderId,
+}: Pick<MediaEdits, 'providersRef' | 'pendingRef' | 'applyProviders' | 'applyPending' | 'mutatedSinceSend' | 'clearedProviderIds' | 'alive'> & {
+  persist: () => Promise<PersistOutcome>;
+  canonicalMediaProviderId: MediaProviderCatalogPolicy['canonicalMediaProviderId'];
+}) {
   const updateProvider = useCallback(
     (providerId: string, patch: MediaProviderEditPatch) => {
       providerId = canonicalMediaProviderId({ id: providerId });
@@ -395,7 +436,7 @@ export function useMediaProvidersTab({ port, catalogPolicy, initialProviders }: 
       if (!currentPending.has(providerId)) applyPending(new Set(currentPending).add(providerId));
       mutatedSinceSend.current.add(providerId);
     },
-    [applyProviders, applyPending, canonicalMediaProviderId],
+    [applyProviders, applyPending, canonicalMediaProviderId, providersRef, pendingRef, mutatedSinceSend],
   );
 
   const clearProvider = useCallback(
@@ -431,13 +472,28 @@ export function useMediaProvidersTab({ port, catalogPolicy, initialProviders }: 
         applyProviders({ ...providersRef.current, [providerId]: previousEntry });
       })();
     },
-    [persist, applyProviders, canonicalMediaProviderId],
+    [persist, applyProviders, canonicalMediaProviderId, providersRef, mutatedSinceSend, clearedProviderIds, alive],
   );
 
   const saveChanges = useCallback(() => {
     void persist();
   }, [persist]);
 
+  return { updateProvider, clearProvider, saveChanges };
+}
+
+export function useMediaProvidersTab(options: UseMediaProvidersTabOptions): UseMediaProvidersTabResult {
+  const { port, catalogPolicy } = options;
+  const { normalizeMediaProviderMap, canonicalMediaProviderId } = catalogPolicy;
+  const edits = useMediaProviderEdits(options);
+  const { providers, pendingProviderIds } = edits;
+  const [load, setLoad] = useState<MediaProvidersLoadState>({ status: 'loading' });
+  const [save, setSave] = useState<MediaProvidersSaveState>({ status: 'idle' });
+
+  const flushNow = useFlushMediaProviders({ ...edits, setSave, normalizeMediaProviderMap });
+  const persist = usePersistMediaProviders({ flushNow, setSave });
+  const reload = useLoadMediaProviders({ ...edits, port, normalizeMediaProviderMap, persist, setLoad });
+  const { updateProvider, clearProvider, saveChanges } = useMediaProviderActions({ ...edits, persist, canonicalMediaProviderId });
   return {
     providers,
     load,

@@ -27,7 +27,7 @@
  * upload batch, and carrying them into a different conversation risks attaching the wrong files to
  * the wrong thread, so they are cleared instead.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { ChatAttachment, ChatMessage } from '../../core/index.js';
 import type { ComposerHistoryStoragePort } from '../../core/composer-history.js';
 import { useComposerHistory, type ComposerHistoryController } from './useComposerHistory.hooks.js';
@@ -236,11 +236,7 @@ function useDeferredDraftWrite(pageLifecycle: ComposerPageLifecycle | null | und
   return useMemo(() => ({ schedule, flush, cancel }), [schedule, flush, cancel]);
 }
 
-export function useComposer(options: UseComposerOptions = {}): UseComposerResult {
-  const { project, composerSlots, persistence, conversationId, validateAttachments } = options;
-  const [draft, setDraftState] = useState<string>(
-    () => options.initialDraft ?? persistence?.read() ?? readCachedDraft({ conversationId: conversationId }) ?? '',
-  );
+function useComposerFolders({ conversationId }: { conversationId: UseComposerOptions['conversationId'] }) {
   const [folders, setFolders] = useState(() => readCachedFolders({ conversationId }));
   // Persist inside the state transition with its conversation key: switching cannot write an old
   // render's folders over the newly selected conversation, and a pick survives immediate unmount.
@@ -258,23 +254,15 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
       return next;
     });
   }, [conversationId]);
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
-  const [agent, setAgent] = useState<AgentSelection | undefined>(options.initialAgent);
-  const [mention, setMention] = useState<MentionPopoverState>(EMPTY_MENTION);
+  return { folders, setFolders, addFolders, removeFolder };
+}
 
-  const pendingUploadsRef = useRef(0);
-  const deferredWrite = useDeferredDraftWrite(options.pageLifecycle, () => {
-    if (pendingUploadsRef.current > 0) return false;
-    // Retry even after the debounce: the cache's memory tier cannot survive guest destruction.
-    // Empty values are durable deletions too. A failed remove must not resurrect a cleared draft
-    // after this guest is destroyed and storage becomes readable again.
-    const textSaved = conversationId ? writeCachedDraft({ conversationId, draft }) : draft.trim() === '';
-    const foldersSaved = conversationId ? writeCachedFolders({ conversationId, folders }) : folders.length === 0;
-    // Without the host's liveness validator, a remount deliberately does not restore files.
-    const filesSaved = canReleaseAttachments({ conversationId, attachments, validateAttachments,
-      hydratedFor: attachmentsHydratedForRef.current });
-    return textSaved && foldersSaved && filesSaved;
-  });
+function useComposerDraftActions({ options, setDraftState, deferredWrite }: {
+  options: UseComposerOptions;
+  setDraftState: Dispatch<SetStateAction<string>>;
+  deferredWrite: ReturnType<typeof useDeferredDraftWrite>;
+}) {
+  const { persistence, conversationId } = options;
   const commitDraft = useCallback(
     (next: string) => {
       setDraftState(next);
@@ -292,7 +280,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
       }
       deferredWrite.schedule(write);
     },
-    [persistence, conversationId, deferredWrite],
+    [persistence, conversationId, deferredWrite, setDraftState],
   );
 
   const history = useComposerHistory({ setRecalledDraft: setDraftState }, {
@@ -307,6 +295,21 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     commitDraft(next);
   }, [commitDraft, history.edit]);
 
+  return { history, setDraft };
+}
+
+function useComposerConversationSwitch({
+  conversationId, draft, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention,
+}: {
+  conversationId: UseComposerOptions['conversationId'];
+  draft: string;
+  folders: readonly string[];
+  deferredWrite: ReturnType<typeof useDeferredDraftWrite>;
+  setDraftState: Dispatch<SetStateAction<string>>;
+  setFolders: Dispatch<SetStateAction<string[]>>;
+  setAttachments: Dispatch<SetStateAction<ChatAttachment[]>>;
+  setMention: Dispatch<SetStateAction<MentionPopoverState>>;
+}): void {
   // Lets the conversation-change effect below read the live draft without taking `draft` as a
   // dependency, which would re-run it on every keystroke.
   const draftRef = useRef(draft);
@@ -348,17 +351,16 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     setMention(EMPTY_MENTION);
   }, [conversationId, deferredWrite]);
 
-  // Held in a ref so an inline arrow from the host does not re-run the restore below on every
-  // render. Reassigned each render so a host that swaps implementations still gets the new one.
-  const validateAttachmentsRef = useRef(validateAttachments);
-  validateAttachmentsRef.current = validateAttachments;
+}
 
-  // Which conversation the attachment restore has already settled for. Compared against the live
-  // `conversationId` before any persist, so the switch effect's own `setAttachments([])` can never
-  // race ahead and delete the conversation being switched TO. `undefined` means "not settled yet",
-  // which is why this is not a boolean.
-  const attachmentsHydratedForRef = useRef<string | null | undefined>(undefined);
-
+function useRestoreComposerAttachments({
+  conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef,
+}: {
+  conversationId: UseComposerOptions['conversationId'];
+  setAttachments: Dispatch<SetStateAction<ChatAttachment[]>>;
+  validateAttachmentsRef: { current: UseComposerOptions['validateAttachments'] };
+  attachmentsHydratedForRef: { current: string | null | undefined };
+}): void {
   // Restores previously staged attachments, but only ones the host confirms still exist. Without a
   // validator this does nothing at all: attachment persistence stays off and only the draft text
   // survives, which is the documented default (see `validateAttachments`).
@@ -399,6 +401,16 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     };
   }, [conversationId]);
 
+}
+
+function usePersistComposerAttachments({
+  conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef,
+}: {
+  conversationId: UseComposerOptions['conversationId'];
+  attachments: ChatAttachment[];
+  validateAttachmentsRef: { current: UseComposerOptions['validateAttachments'] };
+  attachmentsHydratedForRef: { current: string | null | undefined };
+}): void {
   // Persists staged attachments once the restore for THIS conversation has settled. Gated on the
   // settle marker so a mount's initial empty `attachments` cannot delete what is still being
   // restored. An empty list deletes the entry, so a send (which clears attachments) also clears the
@@ -409,9 +421,19 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     writeCachedAttachments({ conversationId: conversationId, attachments: attachments });
   }, [attachments, conversationId]);
 
+}
+
+function useComposerAttachmentActions({
+  project, composerSlots, setAttachments, pendingUploadsRef,
+}: {
+  project: UseComposerOptions['project'];
+  composerSlots: UseComposerOptions['composerSlots'];
+  setAttachments: Dispatch<SetStateAction<ChatAttachment[]>>;
+  pendingUploadsRef: { current: number };
+}) {
   const addAttachment = useCallback((attachment: ChatAttachment) => {
     setAttachments((prev) => [...prev, attachment]);
-  }, []);
+  }, [setAttachments]);
 
   const addAttachments = useCallback(
     async (files: File[]) => {
@@ -436,15 +458,26 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
       });
       for (const a of uploaded) composerSlots?.onAttach?.(a);
     },
-    [composerSlots, project],
+    [composerSlots, project, pendingUploadsRef, setAttachments],
   );
 
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.path !== id));
-  }, []);
+  }, [setAttachments]);
 
-  const clearAttachments = useCallback(() => setAttachments([]), []);
+  const clearAttachments = useCallback(() => setAttachments([]), [setAttachments]);
 
+  return { addAttachment, addAttachments, removeAttachment, clearAttachments };
+}
+
+function useComposerMentionActions({
+  composerSlots, draft, setDraft, setMention,
+}: {
+  composerSlots: UseComposerOptions['composerSlots'];
+  draft: string;
+  setDraft: (next: string) => void;
+  setMention: Dispatch<SetStateAction<MentionPopoverState>>;
+}) {
   const openMention = useCallback(
     async (query: string) => {
       setMention({ open: true, query, results: [] });
@@ -463,10 +496,10 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
       ).flat();
       setMention((prev) => (prev.open && prev.query === query ? { ...prev, results } : prev));
     },
-    [composerSlots],
+    [composerSlots, setMention],
   );
 
-  const closeMention = useCallback(() => setMention(EMPTY_MENTION), []);
+  const closeMention = useCallback(() => setMention(EMPTY_MENTION), [setMention]);
 
   const selectMention = useCallback(
     (result: MentionResult) => {
@@ -474,9 +507,54 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
       setDraft(`${draft}${insertion}`);
       setMention(EMPTY_MENTION);
     },
-    [draft, setDraft],
+    [draft, setDraft, setMention],
   );
 
+  return { openMention, closeMention, selectMention };
+}
+
+export function useComposer(options: UseComposerOptions = {}): UseComposerResult {
+  const { composerSlots, conversationId, validateAttachments } = options;
+  const [draft, setDraftState] = useState<string>(
+    () => options.initialDraft ?? options.persistence?.read() ?? readCachedDraft({ conversationId: conversationId }) ?? '',
+  );
+  const { folders, setFolders, addFolders, removeFolder } = useComposerFolders({ conversationId });
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [agent, setAgent] = useState<AgentSelection | undefined>(options.initialAgent);
+  const [mention, setMention] = useState<MentionPopoverState>(EMPTY_MENTION);
+
+  const pendingUploadsRef = useRef(0);
+  // Held in a ref so an inline arrow from the host does not re-run the restore below on every
+  // render. Reassigned each render so a host that swaps implementations still gets the new one.
+  const validateAttachmentsRef = useRef(validateAttachments);
+  validateAttachmentsRef.current = validateAttachments;
+
+  // Which conversation the attachment restore has already settled for. Compared against the live
+  // `conversationId` before any persist, so the switch effect's own `setAttachments([])` can never
+  // race ahead and delete the conversation being switched TO. `undefined` means "not settled yet",
+  // which is why this is not a boolean.
+  const attachmentsHydratedForRef = useRef<string | null | undefined>(undefined);
+
+  const deferredWrite = useDeferredDraftWrite(options.pageLifecycle, () => {
+    if (pendingUploadsRef.current > 0) return false;
+    // Retry even after the debounce: the cache's memory tier cannot survive guest destruction.
+    // Empty values are durable deletions too. A failed remove must not resurrect a cleared draft
+    // after this guest is destroyed and storage becomes readable again.
+    const textSaved = conversationId ? writeCachedDraft({ conversationId, draft }) : draft.trim() === '';
+    const foldersSaved = conversationId ? writeCachedFolders({ conversationId, folders }) : folders.length === 0;
+    // Without the host's liveness validator, a remount deliberately does not restore files.
+    const filesSaved = canReleaseAttachments({ conversationId, attachments, validateAttachments,
+      hydratedFor: attachmentsHydratedForRef.current });
+    return textSaved && foldersSaved && filesSaved;
+  });
+  const { history, setDraft } = useComposerDraftActions({ options, setDraftState, deferredWrite });
+  useComposerConversationSwitch({ conversationId, draft, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention });
+  useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef });
+  usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef });
+  const { addAttachment, addAttachments, removeAttachment, clearAttachments } = useComposerAttachmentActions({
+    project: options.project, composerSlots, setAttachments, pendingUploadsRef,
+  });
+  const { openMention, closeMention, selectMention } = useComposerMentionActions({ composerSlots, draft, setDraft, setMention });
   const reset = useCallback(() => {
     setDraft('');
     setFolders([]);
@@ -488,29 +566,12 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
   const canSubmit = draft.trim().length > 0 || attachments.length > 0 || folders.length > 0;
 
   return useMemo(
-    () => ({
-      draft,
-      history,
-      setDraft,
-      folders,
-      addFolders,
-      removeFolder,
-      attachments,
-      addAttachments,
-      addAttachment,
-      removeAttachment,
-      clearAttachments,
-      agent,
-      setAgent,
-      mention,
-      openMention,
-      closeMention,
-      selectMention,
-      canSubmit,
-      reset,
-      flushDraft: deferredWrite.flush,
-    }),
-    [draft, history, setDraft, folders, addFolders, removeFolder, attachments, addAttachments, addAttachment, removeAttachment, clearAttachments, agent, mention, openMention, closeMention, selectMention, canSubmit, reset, deferredWrite.flush],
+    () => ({ draft, history, setDraft, folders, addFolders, removeFolder, attachments, addAttachments,
+      addAttachment, removeAttachment, clearAttachments, agent, setAgent, mention, openMention, closeMention,
+      selectMention, canSubmit, reset, flushDraft: deferredWrite.flush }),
+    [draft, history, setDraft, folders, addFolders, removeFolder, attachments, addAttachments, addAttachment,
+      removeAttachment, clearAttachments, agent, mention, openMention, closeMention, selectMention, canSubmit,
+      reset, deferredWrite.flush],
   );
 }
 

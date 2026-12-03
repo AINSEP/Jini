@@ -103,9 +103,7 @@ export interface TrashDependencies {
   describeApiError: (required: { e: unknown; fallback: string }, optional?: Record<string, never>) => string;
 }
 
-export function useTrash(deps: TrashDependencies): TrashController {
-  const { port, locale, t, describeLoadError, describeApiError } = deps;
-  const translate: Translate = (key: string): string => t({ locale, key });
+function useTrashPage({ port }: Pick<TrashDependencies, "port">) {
   const invalidate = useInvalidate();
 
   // Stable identity so the subscription effect does not resubscribe every render.
@@ -124,6 +122,10 @@ export function useTrash(deps: TrashDependencies): TrashController {
     refetchOnWindowFocus: true,
   });
 
+  return { firstPage, invalidate };
+}
+
+function useTrashActorUsernames({ port }: Pick<TrashDependencies, "port">): ReadonlyMap<string, string> {
   // Loaded once per Trash view, entirely independent of `firstPage` — its failure (missing
   // `user.manage`/`member.manage`) must never surface as a Trash-screen error, and its data must
   // never gate the row list. `enabled: false` when the port carries no `listUsers` at all, rather
@@ -137,21 +139,22 @@ export function useTrash(deps: TrashDependencies): TrashController {
   }, {
     enabled: Boolean(port.listUsers),
   });
-  const actorUsernames = useMemo(() => {
+  return useMemo(() => {
     const map = new Map<string, string>();
     for (const user of usersQuery.data?.users ?? []) map.set(user.principalId, user.username);
     return map;
   }, [usersQuery.data]);
+}
 
+function useTrashPagination({
+  firstPage, port, locale, describeLoadError, setActionError,
+}: Pick<TrashDependencies, "port" | "locale" | "describeLoadError"> & {
+  firstPage: ReturnType<typeof useTrashPage>["firstPage"];
+  setActionError: Dispatch<SetStateAction<string | null>>;
+}) {
   const [morePages, setMorePages] = useState<AdminTrashItemDto[]>([]);
   const [moreCursor, setMoreCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set<string>());
-  const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
-
   // The "latest call wins" guard for accumulated pages — see the file header. `loadingMoreRef` is
   // the synchronous half (blocks a same-tick double `loadMore`); `pageSettlement` is the async half
   // (a superseded fetch's response must not land once a reset has moved on).
@@ -181,22 +184,38 @@ export function useTrash(deps: TrashDependencies): TrashController {
     setMoreCursor(firstPage.data?.nextCursor ?? null);
   }, [firstPage.data, resetMorePages]);
 
+  const loadMore = createLoadMore({
+    moreCursor, loadingMoreRef, pageSettlement, port, setLoadingMore, setMorePages, setMoreCursor, setActionError, describeLoadError, locale,
+  });
+
+  /**
+   * The Refresh button: an explicit re-read regardless of freshness. Reuses `resetMorePages` so an
+   * in-flight `loadMore` is superseded the same way a reload after restore/purge already supersedes
+   * one (same `pageSettlement` generation guard). Does not touch `selected` — the existing
+   * reconcile-selection effect (keyed on `items`) already prunes any id that drops off the
+   * refreshed rows once they land.
+   */
+  function refresh() {
+    resetMorePages();
+    void firstPage.refetch();
+  }
+
   const items = firstPage.data ? [...firstPage.data.items, ...morePages] : null;
+  return { items, moreCursor, resetMorePages, refresh, loadMore, loadingMore };
+}
 
-  // Reconcile the selection against what is actually on screen. A background refresh (an agent
-  // restored something, the 60-day sweeper purged something) can remove a row mid-selection, and a
-  // selection holding an id nobody can see any more would send it to the purge endpoint anyway.
-  const visibleIds = items ? items.map((item) => item.id).join("\u0000") : null;
-  useEffect(() => {
-    if (visibleIds === null) return;
-    const present = new Set(visibleIds.length > 0 ? visibleIds.split("\u0000") : []);
-    setSelected((current) => {
-      const kept = new Set([...current].filter((id) => present.has(id)));
-      return kept.size === current.size ? current : kept;
-    });
-  }, [visibleIds]);
-
-  async function loadMore() {
+function createLoadMore({
+  moreCursor, loadingMoreRef, pageSettlement, port, setLoadingMore, setMorePages, setMoreCursor, setActionError, describeLoadError, locale,
+}: Pick<TrashDependencies, "port" | "describeLoadError" | "locale"> & {
+  moreCursor: string | null;
+  loadingMoreRef: { current: boolean };
+  pageSettlement: ReturnType<typeof useSettlementGeneration>;
+  setLoadingMore: Dispatch<SetStateAction<boolean>>;
+  setMorePages: Dispatch<SetStateAction<AdminTrashItemDto[]>>;
+  setMoreCursor: Dispatch<SetStateAction<string | null>>;
+  setActionError: Dispatch<SetStateAction<string | null>>;
+}): () => Promise<void> {
+  return async function loadMore() {
     if (!moreCursor) return;
     if (loadingMoreRef.current) return; // a same-tick double click sends only one request
     loadingMoreRef.current = true;
@@ -219,19 +238,43 @@ export function useTrash(deps: TrashDependencies): TrashController {
         setLoadingMore(false);
       }
     }
-  }
+  };
+}
 
-  /**
-   * The Refresh button: an explicit re-read regardless of freshness. Reuses `resetMorePages` so an
-   * in-flight `loadMore` is superseded the same way a reload after restore/purge already supersedes
-   * one (same `pageSettlement` generation guard). Does not touch `selected` — the existing
-   * reconcile-selection effect (keyed on `items`) already prunes any id that drops off the
-   * refreshed rows once they land.
-   */
-  function refresh() {
-    resetMorePages();
-    void firstPage.refetch();
-  }
+function useTrashSelection({ items }: Pick<TrashController, "items">) {
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set<string>());
+  // Reconcile the selection against what is actually on screen. A background refresh (an agent
+  // restored something, the 60-day sweeper purged something) can remove a row mid-selection, and a
+  // selection holding an id nobody can see any more would send it to the purge endpoint anyway.
+  const visibleIds = items ? items.map((item) => item.id).join("\u0000") : null;
+  useEffect(() => {
+    if (visibleIds === null) return;
+    const present = new Set(visibleIds.length > 0 ? visibleIds.split("\u0000") : []);
+    setSelected((current) => {
+      const kept = new Set([...current].filter((id) => present.has(id)));
+      return kept.size === current.size ? current : kept;
+    });
+  }, [visibleIds]);
+
+  return { selected, setSelected };
+}
+
+function useTrashActions({
+  deps, items, selected, setSelected, setActionError, resetMorePages, invalidate,
+}: {
+  deps: TrashDependencies;
+  items: TrashController["items"];
+  selected: TrashController["selected"];
+  setSelected: Dispatch<SetStateAction<TrashController["selected"]>>;
+  setActionError: Dispatch<SetStateAction<string | null>>;
+  resetMorePages: () => void;
+  invalidate: ReturnType<typeof useInvalidate>;
+}) {
+  const { port, locale, t, describeApiError } = deps;
+  const translate: Translate = (key: string): string => t({ locale, key });
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
 
   async function runSelectionAction({ action }: { action: "restore" | "purge" }) {
     const chosen = (items ?? []).filter((item) => selected.has(item.id));
@@ -257,6 +300,21 @@ export function useTrash(deps: TrashDependencies): TrashController {
     }
   }
 
+  return { runSelectionAction, notice, busy, purgeConfirmOpen, setPurgeConfirmOpen };
+}
+
+export function useTrash(deps: TrashDependencies): TrashController {
+  const { port, locale, t, describeLoadError } = deps;
+  const { firstPage, invalidate } = useTrashPage({ port });
+  const actorUsernames = useTrashActorUsernames({ port });
+  const [actionError, setActionError] = useState<string | null>(null);
+  const { items, moreCursor, resetMorePages, refresh, loadMore, loadingMore } = useTrashPagination({
+    firstPage, port, locale, describeLoadError, setActionError,
+  });
+  const { selected, setSelected } = useTrashSelection({ items });
+  const { runSelectionAction, notice, busy, purgeConfirmOpen, setPurgeConfirmOpen } = useTrashActions({
+    deps, items, selected, setSelected, setActionError, resetMorePages, invalidate,
+  });
   return {
     items,
     nextCursor: moreCursor,

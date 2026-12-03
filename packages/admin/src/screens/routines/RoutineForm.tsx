@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactElement } from "react";
 import type { RoutineRow, RoutineSchedule } from "@jini-ai/core/contracts/site/routines";
 import type { RoutineDraft } from "./routines-api.js";
 import type { RoutinesKit, SchedulePickerHook } from "./Routines.js";
@@ -24,13 +24,14 @@ function useRoutineFields({ row, timezone }: { row: RoutineRow | null; timezone:
   return { name, setName, prompt, setPrompt, agent, setAgent, model, setModel, schedule, setSchedule };
 }
 
-export function RoutineForm({ row, onSave, onCancel, useSchedulePicker, kit, locale, t, desktopNoticeKey }: {
+export function RoutineForm({ row, onSave, onCancel, useSchedulePicker, useRoutineFieldsHook = useRoutineFields, kit, locale, t, desktopNoticeKey }: {
   desktopNoticeKey: string;
   row: RoutineRow | null; onSave: (draft: RoutineDraft) => void; onCancel: () => void;
+  useRoutineFieldsHook?: typeof useRoutineFields;
   useSchedulePicker: SchedulePickerHook; kit: RoutinesKit; locale: string; t: RoutinesT;
-}, _optional: { timezone?: string } = {}) {
+}, _optional: { timezone?: string } = {}): ReactElement {
   const timezone = _optional.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const { name, setName, prompt, setPrompt, agent, setAgent, model, setModel, schedule, setSchedule } = useRoutineFields({ row, timezone });
+  const { name, setName, prompt, setPrompt, agent, setAgent, model, setModel, schedule, setSchedule } = useRoutineFieldsHook({ row, timezone });
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSave({ name: name.trim(), prompt, schedule, agentId: blankToNull(agent), model: blankToNull(model) });

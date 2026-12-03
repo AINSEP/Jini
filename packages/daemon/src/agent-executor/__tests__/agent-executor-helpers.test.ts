@@ -1,4 +1,7 @@
-import { buildAgentBuildArgsOptions, computeChildEnv, computeRuntimeContext, isStdinDrivenFormat, resolveRunEnv, spawnAgentChildProcess } from '../launch.js';
+import { buildAgentBuildArgsOptions } from '../launch-arguments.js';
+import { computeChildEnv, computeRuntimeContext, spawnAgentChildProcess } from '../launch.js';
+import { isStdinDrivenFormat } from '../launch-dispatch.js';
+import { resolveRunEnv } from '../launch-admission.js';
 import { applyAgentTranslationSideEffects, extractUsageTokens } from '../event-translation.js';
 import { describe, expect, it, vi } from 'vitest';
 import { type McpBridgeDelivery } from '../index.js';

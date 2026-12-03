@@ -195,14 +195,18 @@ function isChatPaneUnavailable({ selectedAgent, apiModeConfigured }: { selectedA
   return selectedAgent === undefined && !apiModeConfigured;
 }
 
-function usePaneFileDrop({ p, surface, unavailable, pane }: {
+function resolvePaneFileDrop({ p, surface, unavailable, pane, useFileDropHook = useChatPaneFileDrop }: {
   p: ResolvedChatPaneProps;
   surface: ReturnType<typeof useChatPaneSurface>;
   unavailable: boolean;
   pane: UseChatPaneResult;
-}, { useFileDrop = useChatPaneFileDrop }: { useFileDrop?: typeof useChatPaneFileDrop | undefined } = {}): ReturnType<typeof useChatPaneFileDrop> {
-  return useFileDrop({ enabled: isChatPaneFileDropEnabled({ canUpload: surface.uploadAttachments !== undefined,
-    disabled: p.disabled, unavailable, uploading: pane.isUploadingAttachments }), onFiles: pane.addAttachments, report: p.report });
+  useFileDropHook: typeof useChatPaneFileDrop | undefined;
+}): { useFileDropHook: typeof useChatPaneFileDrop; input: Parameters<typeof useChatPaneFileDrop>[0] } {
+  return {
+    useFileDropHook,
+    input: { enabled: isChatPaneFileDropEnabled({ canUpload: surface.uploadAttachments !== undefined,
+      disabled: p.disabled, unavailable, uploading: pane.isUploadingAttachments }), onFiles: pane.addAttachments, report: p.report },
+  };
 }
 
 /**
@@ -240,7 +244,8 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
   // is selected — except a configured BYOK turn (`apiModeConfigured`, computed above), which calls
   // the provider directly over HTTP and never touches the CLI inventory.
   const unavailable = isChatPaneUnavailable({ selectedAgent: pane.selectedAgent, apiModeConfigured });
-  const fileDrop = usePaneFileDrop({ p, surface, unavailable, pane }, { useFileDrop: useChatPaneFileDropHook });
+  const fileDropSetup = resolvePaneFileDrop({ p, surface, unavailable, pane, useFileDropHook: useChatPaneFileDropHook });
+  const fileDrop = fileDropSetup.useFileDropHook(fileDropSetup.input);
   const slots = buildChatPaneSlots({ surfaceSlots: surface.composerSlots, embed: surface.embed, renderRuntimePicker: () => (
     <AgentRuntimePicker agentHandle={base ? `${base}-runtime` : false} agents={runtimeView.agents} value={pane.selection}
       onChange={pane.setSelection} {...definedProps({ source: { onRescan: runtimeView.rescanAgents } })}
