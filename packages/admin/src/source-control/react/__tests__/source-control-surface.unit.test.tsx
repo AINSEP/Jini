@@ -1,7 +1,7 @@
 import { reactModuleUi } from '../../../core/react/module-ui.js';
 import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, renderHook, screen } from '../../../__tests__/fetch-query-support.js';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '../../../__tests__/fetch-query-support.js';
 import { createAdmin } from '../../../core/module/index.js';
 import { sourceControlModule } from '../../source-control.module.js';
 import { sourceControlApiToken } from '../../ports.js';
@@ -10,7 +10,7 @@ import { createHttpSourceControlApi } from '../../adapters/http.js';
 import { createMemorySourceControlApi } from '../../adapters/memory.js';
 import { sourceControlErrorMessage } from '../../rules.js';
 import type { SourceControlApiPort, SourceControlTransportPort } from '../../ports.js';
-import type { SourceControlProvider } from '../../models.js';
+import type { SourceControlCredential, SourceControlProvider } from '../../models.js';
 import { sourceControl, useSourceControlPorts } from '../index.js';
 import { useSourceControlPage } from '../hooks/SourceControlPage.hooks.js';
 import type { CredentialManagementPort } from '../../../contracts/credential-management.js';
@@ -76,11 +76,26 @@ describe('source-control React', () => {
 
   it('surfaces a failed token save', async () => {
     const api = createMemorySourceControlApi({ providers: [guided] });
-    api.create = () => Promise.reject(Object.assign(new Error('DUPLICATE_LABEL'), { code: 'DUPLICATE_LABEL' }));
+    let resolveConnections!: (rows: readonly SourceControlCredential[]) => void;
+    const connections = new Promise<readonly SourceControlCredential[]>(resolve => { resolveConnections = resolve; });
+    vi.spyOn(api, 'list').mockReturnValueOnce(connections);
+    const create = vi.spyOn(api, 'create').mockRejectedValueOnce({ code: 'DUPLICATE_LABEL', message: 'Private backend detail' });
     mount({ api, permissions: ['source-control.read', 'source-control.credentials.write'] });
-    fireEvent.change(await screen.findByLabelText('Git Access token'), { target: { value: 'value-typed-in-test' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save Git token' }));
-    expect(await screen.findByText('This connection was already saved — reload and try again.')).toBeInTheDocument();
+
+    const token = await screen.findByLabelText('Git Access token');
+    await act(async () => { fireEvent.change(token, { target: { value: 'value-typed-in-test' } }); });
+    const save = screen.getByRole('button', { name: 'Save Git token' });
+    expect(token).toHaveValue('value-typed-in-test');
+    expect(save).toBeDisabled();
+
+    await act(async () => { resolveConnections([]); });
+    expect(save).toBeEnabled();
+    await act(async () => { fireEvent.click(save); });
+    expect(create).toHaveBeenCalledExactlyOnceWith(
+      { label: 'default', connection: { providerId: 'git', token: 'value-typed-in-test' } },
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(screen.getByRole('alert').textContent).toBe('This connection was already saved — reload and try again.');
   });
 
   it('flags a saved token whose provider is no longer listed', async () => {
