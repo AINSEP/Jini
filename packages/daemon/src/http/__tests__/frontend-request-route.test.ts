@@ -37,7 +37,7 @@ it.each(['wrong tab', 'expired request'])('streams the same public binding refus
   const session = registry.attach({
     descriptor: { sessionId: 'session', owner: boundOwner, capabilities: ['page.click'] }, deliver: vi.fn(),
   });
-  if (reason === 'expired request') session.detach();
+  if (reason === 'expired request') session.detach({});
   f.bindRequest.mockImplementation(request => registry.bindRunByToken(request));
 
   const response = await f.post({ ...ENVELOPE, bindToken: session.bindToken });
