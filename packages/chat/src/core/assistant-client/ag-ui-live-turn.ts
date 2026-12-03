@@ -99,12 +99,7 @@ function closeSegment({ segment }: { segment: Segment }, _optional: Empty = {}):
   segment.controller.abort();
 }
 
-function settle({ state, failure, stopped = false, result }: {
-  state: State; failure?: AgUiLiveTurnFailure; stopped?: boolean; result?: unknown;
-}, _optional: Empty = {}): void {
-  if (state.settled) return;
-  // Latch and revoke before crossing any host callback, which can synchronously Stop again.
-  state.settled = true;
+function releaseLiveTurn({ state }: { state: State }, _optional: Empty = {}): void {
   clearTimeout(state.idle);
   clearTimeout(state.approval);
   state.attachment.removeEventListener('abort', state.onAbort);
@@ -112,6 +107,15 @@ function settle({ state, failure, stopped = false, result }: {
   state.confirmation?.dispose({});
   state.browser?.dispose({});
   state.controller.abort();
+}
+
+function settle({ state, failure, stopped = false, result }: {
+  state: State; failure?: AgUiLiveTurnFailure; stopped?: boolean; result?: unknown;
+}, _optional: Empty = {}): void {
+  if (state.settled) return;
+  // Latch and revoke before crossing any host callback, which can synchronously Stop again.
+  state.settled = true;
+  releaseLiveTurn({ state });
   const outcome = failure ? 'failed' : stopped ? 'stopped' : 'finished';
   try { if (failure) state.ports.onFailure({ failure }, {}); } finally {
     state.ports.onDone({ outcome, events: [...state.events], ...(result === undefined ? {} : { result }) }, {});

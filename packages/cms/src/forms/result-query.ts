@@ -101,6 +101,13 @@ function positiveSeconds({ raw }: { raw: unknown }, _optional: Record<string, ne
   return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
 }
 
+type SimpleFormResultStatus = "success" | "error" | "too-fast" | "malformed" | "too-large";
+const SIMPLE_FORM_RESULT_STATUSES: ReadonlySet<string> = new Set<SimpleFormResultStatus>(["success", "error", "too-fast", "malformed", "too-large"]);
+
+function isSimpleFormResultStatus(status: string): status is SimpleFormResultStatus {
+  return SIMPLE_FORM_RESULT_STATUSES.has(status);
+}
+
 /** Reads a {@link FormSubmissionRedirectResult} back off `query` (an Express `req.query`, or any
  *  plain string-keyed record — kept framework-agnostic per this module's own doc). Every value is
  *  untrusted, the same way `readFieldErrorsFromQuery` already treats `form_errors`: an unrecognized/
@@ -115,7 +122,7 @@ export function decodeFormSubmissionResultFromQuery(
   const slug = queryStringValue({ value: query[keys.slug] });
   const status = queryStringValue({ value: query[keys.status] });
   if (!slug || !status) return undefined;
-  if (status === "success" || status === "error" || status === "too-fast" || status === "malformed" || status === "too-large") return { kind: status, slug };
+  if (isSimpleFormResultStatus(status)) return { kind: status, slug };
   if (status === "rate_limited") return { kind: "rate-limited", slug, retryAfterSeconds: positiveSeconds({ raw: query[keys.retryAfter] }) };
   if (status === "validation") return { kind: "validation", slug, fieldErrors: readFieldErrorsFromQuery({ raw: query[keys.errors] }) };
   return undefined;

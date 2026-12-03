@@ -230,6 +230,17 @@ function acceptRunCheckpoint({ session, message }: { session: RunStreamSession; 
   setState(previous => applyRunCheckpoint({ previous, message }));
 }
 
+function finishRunStartFailure({ session, generation, stream, error }: {
+  session: RunStreamSession; generation: number; stream: ReturnType<typeof makeHandlers>; error: unknown;
+}, _optional = {}): { runId: string } | null {
+  const { refs, setState } = session;
+  refs.canceledGenerations.delete(generation);
+  if (refs.generation !== generation || stream.isDuplicate()) return null;
+  if (refs.runId !== null) return { runId: refs.runId };
+  if (!stream.isTerminal()) setState(previous => ({ ...previous, status: 'error', error: normalizeOperationError({ error }) }));
+  return null;
+}
+
 async function startRun({ session, input }: { session: RunStreamSession; input: StartRunOptions }, _options = {}): Promise<{ runId: string } | null> {
   const { refs, setState, transport, cancellationTimeoutMs, report } = session;
   teardownSubscription({ refs });
@@ -264,13 +275,9 @@ async function startRun({ session, input }: { session: RunStreamSession; input: 
     refs.runId = runId;
     setState(previous => ({ ...previous, runId }));
     return { runId };
-  } catch (err) {
+  } catch (error) {
     acceptance.resolve(null);
-    refs.canceledGenerations.delete(generation);
-    if (refs.generation !== generation || stream.isDuplicate()) return null;
-    if (refs.runId !== null) return { runId: refs.runId };
-    if (!stream.isTerminal()) setState(previous => ({ ...previous, status: 'error', error: normalizeOperationError({ error: err }) }));
-    return null;
+    return finishRunStartFailure({ session, generation, stream, error });
   }
 }
 

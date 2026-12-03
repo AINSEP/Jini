@@ -121,10 +121,11 @@ type CompatibilityWrite<C extends string> = { record: CredentialSetRecord<C>; ex
 function compatibilityVaultRow<C extends string>({ record, expectedRevision, existing, policy }: CompatibilityWrite<C> & { policy: CredentialSetVaultPolicy }, _options = {}): VaultPutRecord {
   // Legacy envelopes keep their stored kind because it authenticates their contents.
   const kind = existing?.kind === "custom" ? "custom" : "vendor";
+  const compatibility = existing ? { existing } : {};
   return { ...credentialSetVaultScope({ ...record, kind, ownerKey: policy.ownerKey }), id: record.id, provider: null, label: record.label,
     sealed: record.sealed, isDefault: existing?.isDefault ?? false, revision: (expectedRevision ?? 0) + 1,
-    ...compatibilityTokenHints({ record, ...(existing ? { existing } : {}) }),
-    meta: compatibilityVaultMeta({ record, kind, policy, ...(existing ? { existing } : {}) }),
+    ...compatibilityTokenHints({ record, ...compatibility }),
+    meta: compatibilityVaultMeta({ record, kind, policy, ...compatibility }),
     createdAt: existing?.createdAt ?? record.createdAt, updatedAt: record.updatedAt };
 }
 

@@ -221,6 +221,14 @@ function buildOpenGraph(
   };
 }
 
+function openGraphImageDetails(ogImage: ResolvedShareImage | undefined): Partial<SeoMeta["openGraph"]> {
+  return {
+    ...(ogImage?.width === undefined ? {} : { imageWidth: ogImage.width }),
+    ...(ogImage?.height === undefined ? {} : { imageHeight: ogImage.height }),
+    ...(ogImage?.type === undefined ? {} : { imageType: ogImage.type }),
+  };
+}
+
 /** The optional `og:image` metadata keys, each present only when known (key order is part of the shape). */
 function openGraphImageFields(
   required: { post: PostRecord; overrides: SeoExtFields },
@@ -232,9 +240,7 @@ function openGraphImageFields(
     ...(ogImage?.ref === undefined ? {} : { imageRef: ogImage.ref }),
     ...(ogImage ? { imageSource: shareImageSource({ post, overrides, ogImage }) } : {}),
     ...(overrides.ogImage ? { imageOverridden: true as const } : {}),
-    ...(ogImage?.width === undefined ? {} : { imageWidth: ogImage.width }),
-    ...(ogImage?.height === undefined ? {} : { imageHeight: ogImage.height }),
-    ...(ogImage?.type === undefined ? {} : { imageType: ogImage.type }),
+    ...openGraphImageDetails(ogImage),
   };
 }
 
@@ -273,6 +279,18 @@ function buildJsonLdEntry(post: PostRecord, schemaType: string, title: string, d
   return jsonLdEntry;
 }
 
+function resolveEntryMetaText({ overrides, settings, input, post, deps }: {
+  overrides: SeoExtFields;
+  settings: ResolvedSeoSettings;
+  input: GetEntryMetaInput;
+  post: PostRecord;
+  deps: GetEntryMetaDeps;
+}) {
+  const title = overrides.title ?? input.homeTitle ?? settings.titleTemplate.replaceAll("%s", () => post.title);
+  const description = overrides.description ?? settings.defaultDescription ?? deriveExcerpt({ post, postRepo: deps.postRepo });
+  return { title, description };
+}
+
 /**
  * Resolves the effective `SeoMeta` for one entry (override ▸ site default ▸
  * derived, per field — behavior.spec.md §1.1). Never partial.
@@ -292,8 +310,7 @@ export async function getEntryMeta(required: { deps: GetEntryMetaDeps; input: Ge
   const settings = await deps.settings.getSeoSettings({ workspaceId: input.workspaceId });
 
   const origin = deps.renderBaseUrl ? undefined : await resolveWorkspaceOrigin({ originRegistry: deps.originRegistry, workspaceId: input.workspaceId, runtimeMode: deps.runtimeMode });
-  const title = overrides.title ?? input.homeTitle ?? settings.titleTemplate.replaceAll("%s", () => post.title);
-  const description = overrides.description ?? settings.defaultDescription ?? deriveExcerpt({ post, postRepo: deps.postRepo });
+  const { title, description } = resolveEntryMetaText({ overrides, settings, input, post, deps });
   const canonical = await resolveCanonical(deps, post, overrides, input.workspaceId, origin);
   const { noindex, nofollow } = await resolveRobots(deps, post, overrides, settings, input.workspaceId);
   const { ogImage, twitterImage } = await resolveShareImages({ deps, post, overrides, settings, workspaceId: input.workspaceId, origin });

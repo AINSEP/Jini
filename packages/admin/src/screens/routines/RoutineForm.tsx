@@ -11,17 +11,26 @@ import type { RoutinesT } from "./Routines.js";
  */
 const blankToNull = (value: string): string | null => (value.trim() === "" ? null : value.trim());
 
+function initialSchedule({ row, timezone }: { row: RoutineRow | null; timezone: string }, _optional = {}): RoutineSchedule {
+  return row?.schedule ?? { kind: "daily", time: "09:00", timezone };
+}
+
+function useRoutineFields({ row, timezone }: { row: RoutineRow | null; timezone: string }, _optional = {}) {
+  const [name, setName] = useState(row?.name ?? "");
+  const [prompt, setPrompt] = useState(row?.prompt ?? "");
+  const [agent, setAgent] = useState(row?.agentId ?? "");
+  const [model, setModel] = useState(row?.model ?? "");
+  const [schedule, setSchedule] = useState<RoutineSchedule>(initialSchedule({ row, timezone }));
+  return { name, setName, prompt, setPrompt, agent, setAgent, model, setModel, schedule, setSchedule };
+}
+
 export function RoutineForm({ row, onSave, onCancel, useSchedulePicker, kit, locale, t, desktopNoticeKey }: {
   desktopNoticeKey: string;
   row: RoutineRow | null; onSave: (draft: RoutineDraft) => void; onCancel: () => void;
   useSchedulePicker: SchedulePickerHook; kit: RoutinesKit; locale: string; t: RoutinesT;
 }, _optional: { timezone?: string } = {}) {
   const timezone = _optional.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [name, setName] = useState(row?.name ?? "");
-  const [prompt, setPrompt] = useState(row?.prompt ?? "");
-  const [agent, setAgent] = useState(row?.agentId ?? "");
-  const [model, setModel] = useState(row?.model ?? "");
-  const [schedule, setSchedule] = useState<RoutineSchedule>(row?.schedule ?? { kind: "daily", time: "09:00", timezone });
+  const { name, setName, prompt, setPrompt, agent, setAgent, model, setModel, schedule, setSchedule } = useRoutineFields({ row, timezone });
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSave({ name: name.trim(), prompt, schedule, agentId: blankToNull(agent), model: blankToNull(model) });

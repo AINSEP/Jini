@@ -212,6 +212,10 @@ export type PushResult =
   | { pushed: false; cancelled: false; inProgress: true; planId: string; progress: SiteBackupPushProgress; message: string }
   | { pushed: false; cancelled: false; code: string; message: string };
 
+function backupPushWaitBudget({ options, deps }: { options: { waitMs?: number }; deps: { request: { readonly siteBackupPushWaitMs?: number } } }): number {
+  return options.waitMs ?? deps.request.siteBackupPushWaitMs ?? PUSH_WAIT_MS;
+}
+
 /**
  * The push (`site_backup_push` and `POST …/site-backups/push`): consume the principal-bound plan and start its job — or, for a planId whose job is
  * still running, wait on that job — then report its outcome or its progress.
@@ -238,7 +242,7 @@ export async function pushSiteBackup<TSource extends SiteBackupSources, TContent
     job = jobs.start({ key, progress: deps.initialPushProgress({ plan: taken.plan }), run: ({ signal, progress }) => runObservedBackupPush({ deps, plan: taken.plan, acknowledgeCredentialWarnings, run: { signal, progress } }) });
   }
 
-  const waited = await jobs.wait({ job, signal: ctx.signal, budgetMs: optional.waitMs ?? deps.request.siteBackupPushWaitMs ?? PUSH_WAIT_MS });
+  const waited = await jobs.wait({ job, signal: ctx.signal, budgetMs: backupPushWaitBudget({ options: optional, deps }) });
   if (waited.state === "done") return waited.result;
   if (waited.state === "abandoned") return { pushed: false, cancelled: false, reason: "abandoned" };
   return inProgressResult({ formatByteSize: deps.formatByteSize, planId, progress: waited.progress, elapsedMs: waited.elapsedMs });

@@ -103,6 +103,10 @@ function createIndexerBackfillTarget(
   };
 }
 
+function targetBeingIndexed({ current }: { current: Awaited<ReturnType<SearchTargetPort['get']>> }, _optional = {}): SearchTarget | null {
+  return current.building ?? current.active;
+}
+
 export function createIndexerBackfill(
   { targets, sources, state, resolve, dropRetired, writeToTarget, scanPageSize }: {
     targets: SearchTargetPort;
@@ -119,7 +123,7 @@ export function createIndexerBackfill(
   const backfillTarget = createIndexerBackfillTarget({ sources, scanSource: createIndexerScanSource({ state, writeToTarget, scanPageSize }) });
   return async ({ siteId, workspaceId }, { pageBudget = 10 } = {}) => {
     const current = await targets.get({ siteId });
-    const target = current.building ?? current.active;
+    const target = targetBeingIndexed({ current });
     if (target === null) return { done: true, written: 0, promoted: false };
     const resolved = await resolve({ target, workspaceId });
     if (!resolved) return { done: false, written: 0, promoted: false };

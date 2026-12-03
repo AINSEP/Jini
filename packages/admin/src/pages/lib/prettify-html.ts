@@ -192,6 +192,10 @@ function tokenizeHtml({ html }: { html: string }, _options = {}): Token[] {
   return tokens;
 }
 
+function rememberOpenBlock({ token, stack }: { token: Extract<Token, { kind: "tag" }>; stack: string[] }, _optional = {}): void {
+  if (token.tagKind === "open" && !VOID_ELEMENTS.has(token.name)) stack.push(token.name);
+}
+
 /** Block membership narrows tag tokens for both indentation and zero-gap boundaries. */
 function isBlockTag(token: Token | undefined): token is Extract<Token, { kind: "tag" }> {
   return token?.kind === "tag" && BLOCK_ELEMENTS.has(token.name);
@@ -232,9 +236,7 @@ export function prettifyHtml({ html }: { html: string }, _options = {}): string 
 
     out += token.text;
 
-    if (token.tagKind === "open" && !VOID_ELEMENTS.has(token.name)) {
-      stack.push(token.name);
-    }
+    rememberOpenBlock({ token, stack });
   }
 
   return out;

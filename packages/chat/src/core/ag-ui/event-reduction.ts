@@ -148,6 +148,13 @@ export function translateAgUiEventToAgentEvent({ event, state }: { event: AgUiEv
       return reduced({ payload: { type: "tool_result", toolUseId: event.toolCallId, content: event.content, isError: extra.isError, media: extra.media, outcome: extra.outcome } });
     }
 
+    default:
+      return translateBoundaryEvent({ event, state });
+  }
+}
+
+function translateBoundaryEvent({ event, state }: { event: AgUiEvent; state: AgUiToAgentTranslationState }, _optional = {}): AgentEvent[] {
+  switch (event.type) {
     case EventType.RAW:
       return [{ kind: "raw", line: asString({ value: event.event }) }];
 

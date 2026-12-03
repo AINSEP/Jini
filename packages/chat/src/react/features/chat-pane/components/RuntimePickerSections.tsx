@@ -264,6 +264,27 @@ interface RuntimeByokDetailsProps {
   t: (key: string) => string;
 }
 
+function renderByokModelSelect({ base, models, model, onChange, t }: Pick<RuntimeByokDetailsProps, 'base' | 't'> & {
+  model: string | undefined;
+  models: NonNullable<ByokRuntimeSummary['models']>;
+  onChange: (model: string) => void;
+}): ReactNode {
+  return <SearchableModelSelect
+    agentHandle={base ? `${base}-byok-model` : false}
+    models={models}
+    value={model ?? ''}
+    onChange={onChange}
+    ariaLabel={t('Model')}
+    searchPlaceholder={t('Search models')}
+    // The menu portals to `document.body` at the package default `z-index: 60`, while this
+    // popover positions itself at 1000 — so without this the model list opens BEHIND the
+    // popover that owns it. Raised here rather than in the shared stylesheet because 60 is
+    // right for every other consumer; only this one opens a portalled menu from inside an
+    // already-elevated surface.
+    menuClassName="jini-runtime-model-menu"
+  />;
+}
+
 /**
  * What the popover shows in place of the CLI inventory while `executionMode` is `'api'`: the model
  * the credential will run, and nothing else.
@@ -293,22 +314,7 @@ export function RuntimeByokDetails({ base, byokRuntime, onByokModelChange, t }: 
     <div className="jini-runtime-models">
       <div className="jini-runtime-select jini-runtime-byok-model">
         <span>{t('Model')}</span>
-        {editable ? (
-          <SearchableModelSelect
-            agentHandle={base ? `${base}-byok-model` : false}
-            models={models}
-            value={model ?? ''}
-            onChange={onByokModelChange}
-            ariaLabel={t('Model')}
-            searchPlaceholder={t('Search models')}
-            // The menu portals to `document.body` at the package default `z-index: 60`, while this
-            // popover positions itself at 1000 — so without this the model list opens BEHIND the
-            // popover that owns it. Raised here rather than in the shared stylesheet because 60 is
-            // right for every other consumer; only this one opens a portalled menu from inside an
-            // already-elevated surface.
-            menuClassName="jini-runtime-model-menu"
-          />
-        ) : (
+        {editable ? renderByokModelSelect({ base, models, model, onChange: onByokModelChange, t }) : (
           <strong>{model || t('No model configured')}</strong>
         )}
       </div>

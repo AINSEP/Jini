@@ -60,12 +60,23 @@ function toolLevel(e: Extract<AiTraceEvent, { kind: 'tool_call' }>): 'ERROR' | '
   return e.endedAt === null ? 'WARNING' : 'DEFAULT';
 }
 
+function modelTurnMetadata({ event }: { event: Extract<AiTraceEvent, { kind: 'model_turn' }> }, _optional = {}): Body {
+  return {
+    stopReason: event.stopReason,
+    costSource: event.costSource,
+    ...contentMeta('input', event.input),
+    ...contentMeta('output', event.output),
+    ...contentMeta('reasoning', event.reasoning),
+    ...(event.reasoning?.text ? { reasoning: event.reasoning.text } : {}),
+  };
+}
+
 /** Langfuse shows text verbatim; metadata-only capture sends null plus char counts in metadata. */
 const MAPPERS: { [K in AiTraceEvent['kind']]: (event: Extract<AiTraceEvent, { kind: K }>) => LangfuseCall } = {
   run_started: (e) => ({ method: 'trace', body: { id: e.traceId, name: `agent:${e.agentId}`, sessionId: e.sessionId ?? undefined, input: e.input?.text ?? null, timestamp: iso(e.at), tags: [...e.tags, ...(e.provider ? [`provider:${e.provider}`] : [])], metadata: { runId: e.runId, agentId: e.agentId, provider: e.provider, model: e.model, ...contentMeta('input', e.input) } } }),
   model_turn: (e) => ({
     method: 'generation',
-    body: { id: e.turnId, traceId: e.traceId, name: `turn-${e.index}`, model: e.model ?? undefined, input: e.input?.text ?? null, output: e.output?.text ?? null, startTime: iso(e.startedAt), endTime: iso(e.endedAt), completionStartTime: iso(e.ttftMs === null ? null : e.startedAt + e.ttftMs), usageDetails: usageDetails(e.usage), costDetails: e.costUsd === null ? undefined : { total: e.costUsd }, level: e.error ? 'ERROR' : 'DEFAULT', statusMessage: e.error ?? undefined, metadata: { stopReason: e.stopReason, costSource: e.costSource, ...contentMeta('input', e.input), ...contentMeta('output', e.output), ...contentMeta('reasoning', e.reasoning), ...(e.reasoning?.text ? { reasoning: e.reasoning.text } : {}) } },
+    body: { id: e.turnId, traceId: e.traceId, name: `turn-${e.index}`, model: e.model ?? undefined, input: e.input?.text ?? null, output: e.output?.text ?? null, startTime: iso(e.startedAt), endTime: iso(e.endedAt), completionStartTime: iso(e.ttftMs === null ? null : e.startedAt + e.ttftMs), usageDetails: usageDetails(e.usage), costDetails: e.costUsd === null ? undefined : { total: e.costUsd }, level: e.error ? 'ERROR' : 'DEFAULT', statusMessage: e.error ?? undefined, metadata: modelTurnMetadata({ event: e }) },
   }),
   tool_call: (e) => ({ method: 'span', body: { id: `${e.traceId}:tool:${e.toolCallId}`, traceId: e.traceId, parentObservationId: e.turnId, name: `tool:${e.name}`, input: e.input?.text ?? null, output: e.output?.text ?? null, startTime: iso(e.startedAt), endTime: iso(e.endedAt), level: toolLevel(e), statusMessage: e.errorClass ?? (e.endedAt === null ? 'unresolved' : undefined), metadata: { toolName: e.name, toolCallId: e.toolCallId, isError: e.isError, errorClass: e.errorClass, ...contentMeta('input', e.input), ...contentMeta('output', e.output) } } }),
   run_finished: (e) => ({ method: 'trace', body: { id: e.traceId, output: e.error ? { error: e.error.message, code: e.error.code } : null, tags: [`outcome:${e.outcome}`], metadata: { outcome: e.outcome, ...e.totals } } }),

@@ -48,17 +48,19 @@ function addUrlKeys({ text, out }: { text: string; out: Set<string> }, _optional
   }
 }
 
+function addMarkAttributeKeys({ mark, out }: { mark: unknown; out: Set<string> }): void {
+  const candidate = { value: mark };
+  if (!isNonArrayRecord(candidate)) return;
+  const attrs = { value: candidate.value.attrs };
+  if (!isNonArrayRecord(attrs)) return;
+  for (const value of Object.values(attrs.value)) if (typeof value === "string") addUrlKeys({ text: value, out });
+}
+
 /** Adds every media URL key held in a mark's string attrs (a `link` mark's `href`, chiefly).
  *  @complexity O(m) in the marks' total attr length. */
 function addMarkKeys({ marks, out }: { marks: unknown; out: Set<string> }, _optional = {}): void {
   if (!Array.isArray(marks)) return;
-  for (const mark of marks) {
-    const candidate = { value: mark };
-    if (!isNonArrayRecord(candidate)) continue;
-    const attrs = { value: candidate.value.attrs };
-    if (!isNonArrayRecord(attrs)) continue;
-    for (const value of Object.values(attrs.value)) if (typeof value === "string") addUrlKeys({ text: value, out });
-  }
+  for (const mark of marks) addMarkAttributeKeys({ mark, out });
 }
 
 /** Every media key a free-text string names by a `/m/` or `/media/` URL (a text widget's body, a

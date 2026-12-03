@@ -69,6 +69,12 @@ function toolOutcomes({ events }: { events: readonly unknown[] }, _options = {})
   return outcomes;
 }
 
+function outcomeOf({ outcomes, id }: {
+  outcomes: ReturnType<typeof toolOutcomes>; id: string | undefined;
+}, _optional = {}): ToolSummary['outcome'] {
+  return outcomes.get(id ?? '') ?? 'unknown';
+}
+
 /** Only bounded names and status cross this boundary; malformed historical events are ignored.
  * @complexity O(e) time/space in persisted events; output is capped at 50 summaries.
  */
@@ -83,7 +89,7 @@ function summarizeTools({ events, redact }: { events: unknown; redact: RedactUse
     if (items.length === TOOL_EVENT_CAP) { truncated = true; break; }
     const name = redact({ text: event.name }).text;
     if (name.length > 120) truncated = true;
-    items.push({ name: name.slice(0, 120), outcome: outcomes.get(event.id ?? '') ?? 'unknown' });
+    items.push({ name: name.slice(0, 120), outcome: outcomeOf({ outcomes, id: event.id }) });
   }
   return { items, truncated };
 }

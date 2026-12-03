@@ -57,10 +57,14 @@ function isIdentityLink({ element }: { element: Element }, _optional = {}): bool
 }
 
 /** Only inline JavaScript and JSON scripts supply literal assets, never external-script fallback text. */
-function inlineLocations({ element, html, budget }: { element: Element; html: string; budget: DynamicAssetBudget }, _optional = {}): HtmlUrlLocation[] {
-  if (element.tagName !== 'script' || element.attrs.some(attr => attr.name === 'src')) return [];
+function isInlineAssetScript(element: Element): boolean {
+  if (element.tagName !== 'script' || element.attrs.some(attr => attr.name === 'src')) return false;
   const type = element.attrs.find(attr => attr.name === 'type')?.value.trim().toLowerCase() ?? '';
-  if (!/^(?:|module|(?:text|application)\/(?:javascript|ecmascript)|application\/(?:ld\+)?json)$/.test(type)) return [];
+  return /^(?:|module|(?:text|application)\/(?:javascript|ecmascript)|application\/(?:ld\+)?json)$/.test(type);
+}
+
+function inlineLocations({ element, html, budget }: { element: Element; html: string; budget: DynamicAssetBudget }, _optional = {}): HtmlUrlLocation[] {
+  if (!isInlineAssetScript(element)) return [];
   const source = element.sourceCodeLocation;
   if (!source?.startTag) return [];
   const start = source.startTag.endOffset;
@@ -89,6 +93,20 @@ function assetAttributeKind({ element, attr, budget }: { element: Element; attr:
   return takeDynamicUrl({ value: attr.value, budget }) ? 'url' : undefined;
 }
 
+function enqueueChildNodes({ node, pending }: { node: Node; pending: Node[] }): void {
+  if (!('childNodes' in node)) return;
+  for (const child of [...node.childNodes].reverse()) pending.push(child);
+}
+
+function appendInlineScriptLocations({ scripts, html, budget, locations }: {
+  scripts: readonly Element[];
+  html: string;
+  budget: DynamicAssetBudget;
+  locations: HtmlUrlLocation[];
+}): void {
+  for (const element of scripts) locations.push(...inlineLocations({ element, html, budget }));
+}
+
 /** Source ranges from the workspace's HTML parser; no serialization can alter article content.
  * @complexity O(n + a log a) in HTML bytes and source attributes; iterative traversal avoids recursion limits. */
 export function htmlUrlLocations({ html }: { html: string }, optional: { scriptAssets?: boolean } = {}): HtmlUrlLocation[] {
@@ -98,7 +116,7 @@ export function htmlUrlLocations({ html }: { html: string }, optional: { scriptA
   const scripts: Element[] = [];
   while (pending.length) {
     const node = pending.pop()!;
-    if ('childNodes' in node) for (const child of [...node.childNodes].reverse()) pending.push(child);
+    enqueueChildNodes({ node, pending });
     if ('tagName' in node) {
       locations.push(...elementLocations({ element: node, html, budget }));
       if (node.tagName === 'script') scripts.push(node);
@@ -106,7 +124,7 @@ export function htmlUrlLocations({ html }: { html: string }, optional: { scriptA
     if ('content' in node) pending.push(node.content);
   }
   // Attributes have priority so crawl admission matches base-path rewriting, which never scans JS.
-  if (optional.scriptAssets) for (const element of scripts) locations.push(...inlineLocations({ element, html, budget }));
+  if (optional.scriptAssets) appendInlineScriptLocations({ scripts, html, budget, locations });
   return locations.sort((a, b) => a.start - b.start);
 }
 

@@ -86,6 +86,20 @@ function columnsOf({ controller, kit, locale, t, link, onEdit, onAsk }: {
   ];
 }
 
+function renderNotice({ notice, locale, t }: { notice: RoutinesController["notice"]; locale: string; t: RoutinesT }, _optional = {}) {
+  if (notice === null) return null;
+  return <p role="alert">{t({ locale, key: NOTICE_KEY[notice.key] })}{notice.errorId === null ? null : ` (${notice.errorId})`}</p>;
+}
+
+function renderRoutinesStatus({ view, locale, t, unavailableKeys }: {
+  view: RoutinesController["view"]; locale: string; t: RoutinesT; unavailableKeys: Readonly<Record<string, string>>;
+}, _optional = {}) {
+  if (view.kind === "loading") return <p role="status">{t({ locale, key: "Loading routines…" })}</p>;
+  if (view.kind === "failed") return <p role="alert">{t({ locale, key: "Could not load routines." })}{view.errorId === null ? null : ` (${view.errorId})`}</p>;
+  if (view.kind === "unavailable") return <Unavailable view={view} locale={locale} t={t} unavailableKeys={unavailableKeys} />;
+  return null;
+}
+
 export function Routines({ useRoutinesController, useSchedulePicker, useConversationDeepLink, kit, locale, theme, t, visible, desktopNoticeKey, unavailableKeys }: {
   desktopNoticeKey: string; unavailableKeys: Readonly<Record<string, string>>;
   useRoutinesController: (required: { visible: boolean }) => RoutinesController; useSchedulePicker: SchedulePickerHook;
@@ -104,10 +118,8 @@ export function Routines({ useRoutinesController, useSchedulePicker, useConversa
   return (
     <section className="routines" data-theme={theme} aria-label={t({ locale, key: "Routines" })}>
       <h1>{t({ locale, key: "Routines" })}</h1>
-      {notice === null ? null : <p role="alert">{t({ locale, key: NOTICE_KEY[notice.key] })}{notice.errorId === null ? null : ` (${notice.errorId})`}</p>}
-      {view.kind === "loading" ? <p role="status">{t({ locale, key: "Loading routines…" })}</p> : null}
-      {view.kind === "failed" ? <p role="alert">{t({ locale, key: "Could not load routines." })}{view.errorId === null ? null : ` (${view.errorId})`}</p> : null}
-      {view.kind === "unavailable" ? <Unavailable view={view} locale={locale} t={t} unavailableKeys={unavailableKeys} /> : null}
+      {renderNotice({ notice, locale, t })}
+      {renderRoutinesStatus({ view, locale, t, unavailableKeys })}
       {ready ? <>
         <button type="button" onClick={() => setEditing({ row: null })}>{t({ locale, key: "New routine" })}</button>
         <p>{t({ locale, key: desktopNoticeKey })}</p>

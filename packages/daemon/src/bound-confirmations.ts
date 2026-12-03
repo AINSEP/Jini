@@ -108,12 +108,16 @@ export function createBoundConfirmations<TOwner>(deps: BoundConfirmationsDeps<TO
     else quotaCounts.set(binding.quotaKey, remaining);
   }
 
+  function exceedsHeldQuota({ binding, quotaCount }: { binding: BoundConfirmationBinding<TOwner>; quotaCount: number }, _optional = {}): boolean {
+    return turns.size >= limits.maxHeld || turns.has(binding.runId) || quotaCount >= limits.perQuotaKey;
+  }
+
   return {
     async request(required, _optional = {}) {
       const { binding, signal } = required;
       // Claimed replies still hold streams until finally releases them, so count runs.
       const quotaCount = quotaCounts.get(binding.quotaKey) ?? 0;
-      if (signal?.aborted || binding.owner === null || turns.size >= limits.maxHeld || turns.has(binding.runId) || quotaCount >= limits.perQuotaKey) return false;
+      if (signal?.aborted || binding.owner === null || exceedsHeldQuota({ binding, quotaCount })) return false;
       // Identity here is the unguessable human-only exchange ID, not a principal. The server retains
       // the full execution binding; caller input can supply none of these fields.
       const exchange = exchanges.open({ binding: { principalId, toolId: binding.executionId, channel },

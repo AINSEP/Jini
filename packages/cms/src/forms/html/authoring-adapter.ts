@@ -19,6 +19,11 @@ function assertFormMode({ mode }: { mode: unknown }): void {
   }
 }
 
+function rederiveStoredHtmlForm(existing: HtmlFormDefinitionRecord | undefined): PreparedAuthoring | undefined {
+  if (existing?.mode === "html") return deriveHtmlForm({ html: existing.html ?? "" });
+  return undefined;
+}
+
 export async function prepareFormAuthoring(
   { deps, input, existing, permission }: {
     deps: Pick<FormWriteServiceDeps, "authorize">;
@@ -31,7 +36,7 @@ export async function prepareFormAuthoring(
 ): Promise<PreparedAuthoring | undefined> {
   // Re-derive unchanged HTML fields; a builder write needs no authoring or HTML authority.
   if (input.mode === undefined && input.html === undefined) {
-    return existing?.mode === "html" ? deriveHtmlForm({ html: existing.html ?? "" }) : undefined;
+    return rederiveStoredHtmlForm(existing);
   }
   // Match HTML Pages' trust boundary, including writes that switch out of authored HTML.
   // Check before parsing so an editor cannot use validation as a way around raw-HTML authority.

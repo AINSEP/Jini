@@ -195,6 +195,16 @@ function isChatPaneUnavailable({ selectedAgent, apiModeConfigured }: { selectedA
   return selectedAgent === undefined && !apiModeConfigured;
 }
 
+function usePaneFileDrop({ p, surface, unavailable, pane }: {
+  p: ResolvedChatPaneProps;
+  surface: ReturnType<typeof useChatPaneSurface>;
+  unavailable: boolean;
+  pane: UseChatPaneResult;
+}, { useFileDrop = useChatPaneFileDrop }: { useFileDrop?: typeof useChatPaneFileDrop | undefined } = {}): ReturnType<typeof useChatPaneFileDrop> {
+  return useFileDrop({ enabled: isChatPaneFileDropEnabled({ canUpload: surface.uploadAttachments !== undefined,
+    disabled: p.disabled, unavailable, uploading: pane.isUploadingAttachments }), onFiles: pane.addAttachments, report: p.report });
+}
+
 /**
  * Renders the self-contained chat-pane composition, including runtime and
  * working-directory orchestration owned by `@jini-ai/chat-react`.
@@ -205,7 +215,7 @@ function isChatPaneUnavailable({ selectedAgent, apiModeConfigured }: { selectedA
 export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT, useChatPaneSurfaceHook = useChatPaneSurface,
   useChatPaneComposerPlaceholderHook = useChatPaneComposerPlaceholder, useChatPaneRuntimeInventoryHook = useChatPaneRuntimeInventory,
   useChatPaneTransportHook = useChatPaneTransport, useChatPaneHook = useChatPane, useComposerHandlePublisherHook = useComposerHandlePublisher,
-  useChatPaneAgentControlHook = useChatPaneAgentControl, useChatPaneFileDropHook = useChatPaneFileDrop,
+  useChatPaneAgentControlHook = useChatPaneAgentControl, useChatPaneFileDropHook,
   useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook, ...props }: ChatPaneProps) {
   const p = applyChatPaneDefaults(props);
   const transport = useChatPaneTransportHook(p);
@@ -230,8 +240,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
   // is selected — except a configured BYOK turn (`apiModeConfigured`, computed above), which calls
   // the provider directly over HTTP and never touches the CLI inventory.
   const unavailable = isChatPaneUnavailable({ selectedAgent: pane.selectedAgent, apiModeConfigured });
-  const fileDrop = useChatPaneFileDropHook({ enabled: isChatPaneFileDropEnabled({ canUpload: surface.uploadAttachments !== undefined,
-    disabled: p.disabled, unavailable, uploading: pane.isUploadingAttachments }), onFiles: pane.addAttachments, report: p.report });
+  const fileDrop = usePaneFileDrop({ p, surface, unavailable, pane }, { useFileDrop: useChatPaneFileDropHook });
   const slots = buildChatPaneSlots({ surfaceSlots: surface.composerSlots, embed: surface.embed, renderRuntimePicker: () => (
     <AgentRuntimePicker agentHandle={base ? `${base}-runtime` : false} agents={runtimeView.agents} value={pane.selection}
       onChange={pane.setSelection} {...definedProps({ source: { onRescan: runtimeView.rescanAgents } })}

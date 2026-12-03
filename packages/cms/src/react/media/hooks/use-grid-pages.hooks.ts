@@ -63,6 +63,10 @@ function mergeRows({ first, more }: { first: MediaGridPage; more: MorePages | nu
   return [...first.media, ...(more?.rows ?? [])].filter((item) => !seen.has(item.id) && Boolean(seen.add(item.id)));
 }
 
+function gridContainsItem({ items, itemId }: { items: AdminMedia[] | null; itemId: string | null }): boolean {
+  return itemId !== null && (items?.some((item) => item.id === itemId) ?? false);
+}
+
 /** Rows, cursor and deep-link presence for one render. @complexity O(n) in loaded rows. */
 function deriveGridView({ data, settled, state, itemId }: { data: MediaGridPage | undefined; settled: MediaGridPage | undefined; state: MorePages; itemId: string | null }, _optional: Record<string, never> = {}) {
   // Why-comment — a new tab or order is a new cache key with no page one yet. Dropping to `null` there
@@ -76,7 +80,7 @@ function deriveGridView({ data, settled, state, itemId }: { data: MediaGridPage 
   const items = shown ? mergeRows({ first: shown, more }) : null;
   // A null cursor from the last loaded page is final, even when page one had a cursor.
   const cursor = more === null ? data?.nextCursor ?? null : more.cursor;
-  const loaded = itemId !== null && (items?.some((item) => item.id === itemId) ?? false);
+  const loaded = gridContainsItem({ items, itemId });
   return { shown, more, items, cursor, loaded };
 }
 
@@ -84,6 +88,14 @@ function deriveGridView({ data, settled, state, itemId }: { data: MediaGridPage 
 function summarizeGrid({ shown, more, cursor }: { shown: MediaGridPage | undefined; more: MorePages | null; cursor: string | null }, _optional: Record<string, never> = {}) {
   const pending = more ?? NO_MORE;
   return { counts: shown?.counts ?? null, hasUntypedActive: shown?.hasUntypedActive ?? false, hasMore: cursor !== null, loadingMore: pending.loading, loadMoreError: pending.error };
+}
+
+function unloadedGridItem({ loaded, exact }: { loaded: boolean; exact: { data?: MediaGridPage | undefined } }): AdminMedia | null {
+  return loaded ? null : exact.data?.media[0] ?? null;
+}
+
+function gridRetentionDays({ tab, first }: { tab: MediaGridTab; first: { data?: MediaGridPage | undefined } }): number | null {
+  return tab === "trash" ? (first.data?.retentionDays ?? null) : null;
 }
 
 /**
@@ -120,9 +132,9 @@ export function useGridPages(required: GridPagesDeps, optional: { itemId?: strin
 
   return {
     items,
-    exactItem: loaded ? null : exact.data?.media[0] ?? null,
+    exactItem: unloadedGridItem({ loaded, exact }),
     ...summarizeGrid({ shown, more, cursor }),
-    retentionDays: tab === "trash" ? (first.data?.retentionDays ?? null) : null,
+    retentionDays: gridRetentionDays({ tab, first }),
     error: first.error,
     loadMore,
   };

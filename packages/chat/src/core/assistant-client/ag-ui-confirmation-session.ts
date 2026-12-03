@@ -137,10 +137,14 @@ function matches({ event, segment }: {
   return event.threadId === segment.threadId && event.runId === segment.runId;
 }
 
+function isSegmentClosed({ state, segment }: { state: SessionState; segment: SegmentState }, _optional: Empty = {}): boolean {
+  return state.disposed || state.segment !== segment || segment.closed;
+}
+
 function observe({ state, segment, event }: {
   state: SessionState; segment: SegmentState; event: AGUIEvent;
 }, _optional: Empty = {}): AgUiConfirmationObservation {
-  if (state.disposed || state.segment !== segment || segment.closed) return 'closed';
+  if (isSegmentClosed({ state, segment })) return 'closed';
   if (event.type === EventType.RUN_STARTED && matches({ event, segment })) segment.started = true;
   if (event.type === EventType.RUN_ERROR) segment.closed = true;
   if (event.type !== EventType.RUN_FINISHED || !segment.started || !matches({ event, segment })) return 'pass';

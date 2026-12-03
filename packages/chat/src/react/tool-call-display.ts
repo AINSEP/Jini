@@ -51,18 +51,20 @@ function targetCoordinate({ input }: { input: Record<string, unknown> }, _option
   return undefined;
 }
 
+function toolInputRecord(input: unknown): Record<string, unknown> {
+  return typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
+}
+
 /** Target coordinates only: corrected content must not prevent a retry from matching.
  * Wrapper identity and coordinates both come from its delegated input.
  * @complexity O(target bytes); the coordinate list is fixed. Pure, with no input mutation.
  */
 function retryIdentity({ row }: { row: ToolDisplayRow }, _options = {}): string {
-  const input = row.use?.input;
-  const record = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
+  const record = toolInputRecord(row.use?.input);
   const delegated = isDelegatedWrapperToolName({ name: row.name });
   const name = delegated && typeof record.toolId === 'string' && record.toolId ? record.toolId : row.name;
   const target = delegated ? record.input : record;
-  const coordinates = typeof target === 'object' && target !== null ? target as Record<string, unknown> : {};
-  return JSON.stringify([name, targetCoordinate({ input: coordinates })]);
+  return JSON.stringify([name, targetCoordinate({ input: toolInputRecord(target) })]);
 }
 
 /**

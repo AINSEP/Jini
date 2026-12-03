@@ -98,18 +98,23 @@ function registrationMetadata({ input }: { input: DynamicClientRegistrationDeps 
     };
 }
 
+function registrationRejected({ status, bodyError }: { status: number | undefined; bodyError?: ResponseBodyError },
+    optionalArgs: Pick<DynamicClientRegistrationInput, 'messages'> = {}): OAuthError {
+    const recognized = bodyError !== undefined && OAUTH_PROTOCOL_ERROR_CODES.has(bodyError.error);
+    return new OAuthError({
+        code: 'OAUTH_PROVIDER_REJECTED',
+        message: `the authorization server refused the client registration (HTTP ${status}${recognized ? `, ${bodyError.error}` : ''})`,
+        operatorAction: (optionalArgs.messages ?? defaultOAuthMessages).registrationRejectedAction,
+    }, bodyError ? { providerErrorCode: recognized ? bodyError.error : 'invalid_provider_error' } : {});
+}
+
 /** Transport failure precedence remains in the caller; protocol failures retain facade text. */
 function registrationError({ error, status }: { error: unknown; status: number | undefined },
     optionalArgs: Pick<DynamicClientRegistrationInput, 'messages'> = {}): OAuthError {
     if (error instanceof OAuthError) return error;
-    const isBodyError = error instanceof ResponseBodyError;
-    if (isBodyError || (error instanceof OperationProcessingError && error.code === RESPONSE_IS_NOT_CONFORM)) {
-        const recognized = isBodyError && OAUTH_PROTOCOL_ERROR_CODES.has(error.error);
-        return new OAuthError({
-            code: 'OAUTH_PROVIDER_REJECTED',
-            message: `the authorization server refused the client registration (HTTP ${status}${recognized ? `, ${error.error}` : ''})`,
-            operatorAction: (optionalArgs.messages ?? defaultOAuthMessages).registrationRejectedAction,
-        }, isBodyError ? { providerErrorCode: recognized ? error.error : 'invalid_provider_error' } : {});
+    if (error instanceof ResponseBodyError) return registrationRejected({ status, bodyError: error }, optionalArgs);
+    if (error instanceof OperationProcessingError && error.code === RESPONSE_IS_NOT_CONFORM) {
+        return registrationRejected({ status }, optionalArgs);
     }
     return malformedRegistrationError({ error });
 }

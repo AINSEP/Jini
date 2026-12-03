@@ -27,21 +27,32 @@ function fixture({ scenario, calls }: { scenario: KitScenario; calls: Record<str
   // The scenario union intentionally carries framework-neutral props; the driver performs the binding.
   return createElement(Component as ComponentType<Record<string, unknown>>, common as Attributes & Record<string, unknown>);
 }
+function checkCalls({ expectation, calls }: {
+  expectation: Extract<ConformanceExpectation, { type: 'calls' }>;
+  calls: Record<string, number>;
+}, _optional = {}): string | undefined {
+  return (calls[expectation.name] ?? 0) === expectation.count ? undefined : `${expectation.name} calls: expected ${expectation.count}, received ${calls[expectation.name] ?? 0}`;
+}
+
 function check({ expectation, root, calls }: { expectation: ConformanceExpectation; root: HTMLElement; calls: Record<string, number> }, _options = {}): string | undefined {
-  if (expectation.type === 'calls') return (calls[expectation.name] ?? 0) === expectation.count ? undefined : `${expectation.name} calls: expected ${expectation.count}, received ${calls[expectation.name] ?? 0}`;
+  if (expectation.type === 'calls') return checkCalls({ expectation, calls });
   const element = root.querySelector<HTMLElement>(expectation.selector);
   if (expectation.type === 'absent') return element ? `unexpected ${expectation.selector}` : undefined;
   if (!element) return `missing ${expectation.selector}`;
   if (expectation.type === 'attribute') return element.getAttribute(expectation.name) === expectation.value ? undefined : `${expectation.selector} did not forward ${expectation.name}=${expectation.value}`;
   return checkElementState({ expectation, element });
 }
+function isDisabled({ element }: { element: HTMLElement }, _optional = {}): boolean {
+  return element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true';
+}
+
 function checkElementState({ expectation, element }: {
   expectation: Exclude<ConformanceExpectation, { type: 'calls' } | { type: 'attribute' }>;
   element: HTMLElement;
 }, _optional: Record<string, never> = {}): string | undefined {
   switch (expectation.type) {
     case 'focused': return element === document.activeElement ? undefined : `${expectation.selector} not focused`;
-    case 'disabled': return element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true' ? undefined : `${expectation.selector} not disabled`;
+    case 'disabled': return isDisabled({ element }) ? undefined : `${expectation.selector} not disabled`;
     case 'native-select': return element instanceof HTMLSelectElement ? undefined : 'Select must render HTMLSelectElement';
     case 'focusable': return element.matches('button,input,select,textarea,[tabindex]') ? undefined : `${expectation.selector} is not focusable`;
   }

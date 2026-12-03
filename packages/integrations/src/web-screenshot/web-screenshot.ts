@@ -360,6 +360,21 @@ function toSitePath({ finalUrl, origin }: { finalUrl: string; origin: string }, 
   }
 }
 
+function capturePage({ ports, input, url, preset, site, signal }: {
+  ports: WebScreenshotPorts;
+  input: WebScreenshotInput;
+  url: string;
+  preset: ViewportPreset;
+  site: OwnSiteServer | null;
+  signal: AbortSignal | undefined;
+}, _optional = {}): Promise<PageCapture> {
+  return ports.capture.capture({
+    url, viewport: preset, fullPage: input.fullPage, maxPageHeightPx: MAX_FULL_PAGE_HEIGHT_PX, settleMs: input.waitMs,
+    ...(input.dismissCookieBanners === undefined ? {} : { dismissCookieBanners: input.dismissCookieBanners }),
+    allowedOrigins: site === null ? [] : [site.origin],
+  }, signal ? { signal } : {});
+}
+
 async function captureScreenshot(
   { ports, input, openOwnSite, saveCaptureFiles, signal }: {
     ports: WebScreenshotPorts; input: WebScreenshotInput;
@@ -386,11 +401,7 @@ async function captureScreenshot(
     });
     let shot: PageCapture;
     try {
-      shot = await ports.capture.capture({
-        url, viewport: preset, fullPage: input.fullPage, maxPageHeightPx: MAX_FULL_PAGE_HEIGHT_PX, settleMs: input.waitMs,
-        ...(input.dismissCookieBanners === undefined ? {} : { dismissCookieBanners: input.dismissCookieBanners }),
-        allowedOrigins: site === null ? [] : [site.origin],
-      }, signal ? { signal } : {});
+      shot = await capturePage({ ports, input, url, preset, site, signal });
     } catch (error) {
       if (!(error instanceof PageCaptureError)) throw error;
       observe({ outcome: error.kind });

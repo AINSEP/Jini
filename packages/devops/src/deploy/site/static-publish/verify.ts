@@ -225,6 +225,10 @@ function verificationStatus({ check }: { check: DeployCredentialCheck }, _option
   return check.reason === "rejected" || check.statusCode === 401 || check.statusCode === 403 ? "invalid" : "unreachable";
 }
 
+function verificationAccount(check: DeployCredentialCheck): Pick<PublishCredentialVerificationResult, "accountLabel"> {
+  return check.ok && check.accountLabel !== undefined ? { accountLabel: check.accountLabel } : {};
+}
+
 /**
  * Shared tail of both entry points below: runs the host's own check and stamps `checkedAt` — kept as
  * one function so a THIRD entry point can never build this result shape differently. A target with
@@ -260,7 +264,7 @@ async function computeVerificationResult(
     status,
     message: buildVerificationMessage({ label: loaded.descriptor.credential?.vendorLabel ?? loaded.descriptor.label, check, credentialText: context.credentialText }),
     checkedAt: context.clock.nowIso(),
-    ...(check.ok && check.accountLabel !== undefined ? { accountLabel: check.accountLabel } : {}),
+    ...verificationAccount(check),
   };
 }
 

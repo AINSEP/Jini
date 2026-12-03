@@ -209,11 +209,17 @@ export async function refreshNonWritingRow({ row, ctx }: {
   const expectedBaseline = await readBaseline({ row, ctx });
   // Reinspect across the baseline read; CAS also prevents overwriting a newer run's sync memory.
   const destination = await handler?.inspect({ id: row.entityId });
-  if (!destination || destination.hash !== snapshot.hash || destination.version !== snapshot.version) {
+  if (!matchesDestinationSnapshot({ destination, snapshot })) {
     return downgradedRow({ row, outcome: "conflict", reason: "The destination changed before its sync baseline was saved." });
   }
   await refreshBaseline({ row, entity, ctx, expectedBaseline });
   return result;
+}
+
+type DestinationSnapshot = Awaited<ReturnType<PublishContentHandler["inspect"]>>;
+
+function matchesDestinationSnapshot({ destination, snapshot }: { destination: DestinationSnapshot | undefined; snapshot: NonNullable<DestinationSnapshot> }): boolean {
+  return Boolean(destination && destination.hash === snapshot.hash && destination.version === snapshot.version);
 }
 
 type RetiringRow = PublishContentOutcomeRow & { retires: NonNullable<PublishContentOutcomeRow["retires"]> };

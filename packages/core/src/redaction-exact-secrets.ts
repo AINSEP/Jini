@@ -64,6 +64,13 @@ function syntaxContainment({ ranges }: { ranges: readonly Span[] }, _options = {
   };
 }
 
+function advanceMatch({ char, needle, border, matched }: {
+  char: number; needle: string; border: Int32Array; matched: number;
+}, _optional = {}): number {
+  while (matched > 0 && char !== needle.charCodeAt(matched)) matched = border[matched - 1] ?? 0;
+  return char === needle.charCodeAt(matched) ? matched + 1 : matched;
+}
+
 /** Calls `visit` with the start of every occurrence of `needle` in order, overlapping ones included.
  * Knuth-Morris-Pratt: after a hit the scan keeps the needle's longest border instead of retrying one
  * character later (which cost Θ(n·m) on long overlapping needles), so no text character is read
@@ -74,9 +81,7 @@ function forEachOccurrence({ text, needle, visit }: { text: string; needle: stri
   let matched = 0;
   let at = text.indexOf(needle);
   while (at !== -1) {
-    const char = text.charCodeAt(at);
-    while (matched > 0 && char !== needle.charCodeAt(matched)) matched = border[matched - 1] ?? 0;
-    if (char === needle.charCodeAt(matched)) matched += 1;
+    matched = advanceMatch({ char: text.charCodeAt(at), needle, border, matched });
     if (matched === needle.length) {
       visit(at + 1 - needle.length);
       matched = border[matched - 1] ?? 0;

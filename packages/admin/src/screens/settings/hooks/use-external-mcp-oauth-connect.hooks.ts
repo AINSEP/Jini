@@ -134,15 +134,11 @@ export function useExternalMcpOAuthConnect(
       if (cancelled) return;
       cleanup.current = null;
       if (auth.kind === "redirect_required") {
-        if (popup) popup.location.href = auth.authorizationUrl;
-        else w.open({ url: auth.authorizationUrl });
+        openAuthorization({ popup, w, auth });
         awaitRedirect(w);
         return;
       }
-      popup?.close();
-      const verificationUri = auth.verificationUriComplete ?? auth.verificationUri;
-      w.open({ url: verificationUri });
-      setState({ phase: "device", userCode: auth.userCode, verificationUri });
+      setState(openDeviceVerification({ popup, w, auth }));
       pollDevice(auth.intervalSeconds);
     } catch (error) {
       if (cancelled) return;
@@ -158,6 +154,28 @@ export function useExternalMcpOAuthConnect(
   }, [stop]);
 
   return { state, connect, cancel };
+}
+
+type AuthorizationPopup = ReturnType<ExternalMcpOAuthConnectWindow["open"]>;
+
+function openAuthorization({ popup, w, auth }: {
+  popup: AuthorizationPopup;
+  w: ExternalMcpOAuthConnectWindow;
+  auth: Extract<ExternalMcpConnectStart, { kind: "redirect_required" }>;
+}, _optional = {}): void {
+  if (popup) popup.location.href = auth.authorizationUrl;
+  else w.open({ url: auth.authorizationUrl });
+}
+
+function openDeviceVerification({ popup, w, auth }: {
+  popup: AuthorizationPopup;
+  w: ExternalMcpOAuthConnectWindow;
+  auth: Exclude<ExternalMcpConnectStart, { kind: "redirect_required" }>;
+}, _optional = {}): Extract<ExternalMcpOAuthConnectState, { phase: "device" }> {
+  popup?.close();
+  const verificationUri = auth.verificationUriComplete ?? auth.verificationUri;
+  w.open({ url: verificationUri });
+  return { phase: "device", userCode: auth.userCode, verificationUri };
 }
 
 /** Preserve the existing one-argument local port call while making shared saving explicit. */

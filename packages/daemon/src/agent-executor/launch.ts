@@ -1072,6 +1072,19 @@ function driverLifecycleDeps({ scope, cleanupStagedFiles }: { scope: ExecutorSco
   };
 }
 
+function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }: {
+  scope: ExecutorScope; input: AgentExecutorRunInput; def: RuntimeAgentDef; mcpBridge: McpBridgeDelivery | null;
+  httpMcp: boolean; modelCatalog: ModelCatalogSnapshot | undefined;
+}, _optional = {}) {
+  return {
+    ...(scope.options.delegatedResultCorrelation ? { delegatedResultCorrelation: scope.options.delegatedResultCorrelation } : {}),
+    ...(scope.options.stdoutJournalBlobs ? { stdoutJournalBlobs: scope.options.stdoutJournalBlobs } : {}),
+    ...(canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
+    ...(input.model ? { startingModel: input.model } : {}),
+    ...(modelCatalog ? { modelCatalog } : {}),
+  };
+}
+
 function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp }: { scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
@@ -1082,11 +1095,7 @@ function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cl
     ? wireChildLifecycle({
         ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
         continuation: scope.options.continuation,
-        ...(scope.options.delegatedResultCorrelation ? { delegatedResultCorrelation: scope.options.delegatedResultCorrelation } : {}),
-        ...(scope.options.stdoutJournalBlobs ? { stdoutJournalBlobs: scope.options.stdoutJournalBlobs } : {}),
-        ...(canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
-        ...(input.model ? { startingModel: input.model } : {}),
-        ...(modelCatalog ? { modelCatalog } : {}),
+        ...runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }),
         runId: input.runId,
         def,
         streamFormat: formatForStdin.streamFormat,

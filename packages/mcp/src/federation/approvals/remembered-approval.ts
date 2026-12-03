@@ -15,6 +15,14 @@ interface ApprovalContext {
   readonly alwaysKey: { serverId: string; toolName: string } | undefined;
 }
 
+function rosterApprovalKey({ request, approvals }: {
+  request: FederatedCallConfirmationRequest; approvals: FederatedApprovalDeps | undefined;
+}, _optional = {}): ApprovalContext["alwaysKey"] {
+  return approvals?.always && request.origin?.kind === "roster"
+    ? { serverId: request.connectionId, toolName: request.remoteName }
+    : undefined;
+}
+
 /** @complexity O(1) beyond the fingerprint hash. */
 export function approvalContext({ context, request, approvals, fingerprintDomain }: { context: FederatedConfirmationContext; request: FederatedCallConfirmationRequest; approvals: FederatedApprovalDeps | undefined; fingerprintDomain: string }, _optional: Record<string, never> = {}): ApprovalContext {
   const fingerprint = federatedToolApprovalFingerprint({ identity: request, fingerprintDomain });
@@ -22,7 +30,7 @@ export function approvalContext({ context, request, approvals, fingerprintDomain
   return {
     fingerprint,
     chatKey: approvals?.chat && conversationId ? { conversationId, principalId: context.principal.id, connectionId: request.connectionId, toolName: request.remoteName, fingerprint } : undefined,
-    alwaysKey: approvals?.always && request.origin?.kind === "roster" ? { serverId: request.connectionId, toolName: request.remoteName } : undefined,
+    alwaysKey: rosterApprovalKey({ request, approvals }),
   };
 }
 

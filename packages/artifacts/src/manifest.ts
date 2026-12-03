@@ -292,6 +292,12 @@ function normalizeManifestFiles(
   };
 }
 
+function manifestStatus({ manifest }: { manifest: JsonRecord }, _optional = {}): ArtifactStatus {
+  return typeof manifest.status === 'string' && ALLOWED_STATUS.has(manifest.status as ArtifactStatus)
+    ? (manifest.status as ArtifactStatus)
+    : 'complete';
+}
+
 /** Normalizes a validated manifest payload into the stamped, canonical {@link ArtifactManifest} shape. */
 export function sanitizeManifest(
   { manifest, entry }: { manifest: JsonRecord; entry: string },
@@ -305,10 +311,7 @@ export function sanitizeManifest(
     title: (manifest.title as string) || entry,
     entry,
     renderer: manifest.renderer as string,
-    status:
-      typeof manifest.status === 'string' && ALLOWED_STATUS.has(manifest.status as ArtifactStatus)
-        ? (manifest.status as ArtifactStatus)
-        : 'complete',
+    status: manifestStatus({ manifest }),
     exports: manifest.exports as readonly string[],
     ...files,
     createdAt: typeof manifest.createdAt === 'string' ? manifest.createdAt : now,

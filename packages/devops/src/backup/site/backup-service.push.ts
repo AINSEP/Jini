@@ -1,5 +1,6 @@
 import type { PushFailure } from "../upload.node.js";
 import type { SiteBackupSources } from "./sources.js";
+import type { SourceControlProvider } from "../../source-control/site/provider-module.js";
 
 
 
@@ -25,6 +26,10 @@ function unacknowledgedCredentialWarnings({ plan, acknowledgeCredentialWarnings 
     message: `The backup contains files with possible credentials: ${files}. Nothing was written. ` +
       "Call site_backup_plan again, review every warning, then call site_backup_push with the new planId and acknowledgeCredentialWarnings: true to back up the original bytes to this private repository.",
   };
+}
+
+function backupUploadOptions(credential: { provider: SourceControlProvider }): { inlineTextMaxBytes?: number } {
+  return credential.provider.backupInlineTextMaxBytes === undefined ? {} : { inlineTextMaxBytes: credential.provider.backupInlineTextMaxBytes };
 }
 
 /**
@@ -58,7 +63,7 @@ async function pushPlannedBackup<TSource extends SiteBackupSources, TContent ext
       const uploaded = await credential.provider.uploadBackupBlob(target, file);
       return uploaded.ok ? { ok: true, blobSha: uploaded.blob.blobSha } : providerRefusal({ deps, toolId: SITE_BACKUP_PUSH_TOOL_ID, failure: uploaded });
     },
-  }, credential.provider.backupInlineTextMaxBytes === undefined ? {} : { inlineTextMaxBytes: credential.provider.backupInlineTextMaxBytes });
+  }, backupUploadOptions(credential));
   if (!uploaded.ok) return pushRefusal(uploaded, deps.cancelled.code);
   if (run.signal.aborted) return pushRefusal(deps.cancelled, deps.cancelled.code);
 

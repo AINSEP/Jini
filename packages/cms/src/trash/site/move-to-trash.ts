@@ -105,6 +105,11 @@ export async function moveToTrash(
   return trashLiveSnapshot({ input: required, entry, row }, deps);
 }
 
+/** Detect a row that changed while its confirmation dialog was open, before attempting the write. */
+function confirmedVersionChanged({ input, entry, row }: { input: MoveToTrashRequired; entry: TrashEntry; row: EntitySnapshotRow }): boolean {
+  return Boolean(entry.versionColumn && input.expectedVersion !== undefined && (row.version ?? null) !== input.expectedVersion);
+}
+
 /** Confirm and remove the live snapshot through the existing atomic Trash port. */
 async function trashLiveSnapshot(
   required: { input: Parameters<typeof moveToTrash>[0]; entry: TrashEntry; row: EntitySnapshotRow },
@@ -114,7 +119,7 @@ async function trashLiveSnapshot(
   // The confirmation-dialog race: the human was shown `input.expectedVersion` before answering,
   // and the row now reads differently — same "changed while the confirmation was open" outcome the
   // race against `deps.trash.trash` itself already distinguishes below, caught one read earlier.
-  if (entry.versionColumn && input.expectedVersion !== undefined && (row.version ?? null) !== input.expectedVersion) {
+  if (confirmedVersionChanged({ input, entry, row })) {
     return { ok: false, reason: "version-changed" };
   }
 

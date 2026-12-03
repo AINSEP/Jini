@@ -5,6 +5,12 @@ import { conversationUsage, type ChatUsageSummary } from '../../core/turn-usage.
 import { formatUsageCost } from '../../core/usage-format.js';
 import { useI18n } from '../hooks/context.js';
 
+function usageStopReasonLabel(reason: string | undefined): string {
+  const value = reason ?? '';
+  if (/error|fail/i.test(value)) return 'Failed';
+  return /abort|interrupt|cancel|max_tokens|max_tool_turns|length|tool_use/i.test(value) ? 'Interrupted' : 'Done';
+}
+
 /** A run's terminal state wins over its last model response; interrupted usage never claims success.
  * Missing lifecycle data keeps the legacy completed label. O(n) in terminal notice events. */
 export function usageEndLabel(
@@ -16,9 +22,7 @@ export function usageEndLabel(
     return /stopped/i.test(terminalMessageNotice({ message: message! }) ?? '') ? 'Stopped' : 'Canceled';
   }
   if (awaitingAnswer) return 'Waiting for your answer';
-  const reason = usage.stopReason ?? '';
-  if (/error|fail/i.test(reason)) return 'Failed';
-  return /abort|interrupt|cancel|max_tokens|max_tool_turns|length|tool_use/i.test(reason) ? 'Interrupted' : 'Done';
+  return usageStopReasonLabel(usage.stopReason);
 }
 
 /** A standalone row has one turn; MessageList supplies the full conversation projection. */

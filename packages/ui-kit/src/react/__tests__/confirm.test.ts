@@ -126,7 +126,7 @@ describe('provider composition', () => {
     expect(copy.KitContext).toBe(a);
     const Custom = () => h('button', null, 'shared');
     const kit = createKit({ components: { Button: Custom } });
-    render(h(b.Provider, { value: { kit, agent: undefined, overlayContainer: null, cancelLabel: 'Cancel', guard: 'off' } }, h(Button, null, 'original')));
+    render(h(b.Provider, { value: { kit, agent: undefined, overlayContainer: null, toast: undefined, cancelLabel: 'Cancel', guard: 'off' } }, h(Button, null, 'original')));
     expect(screen.getByRole('button').textContent).toBe('shared');
   });
   it('uses native defaults without a provider', () => {

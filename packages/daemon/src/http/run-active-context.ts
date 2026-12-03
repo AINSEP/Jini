@@ -54,6 +54,20 @@ interface Recorded<C extends RunActiveScreen> {
   readonly ts: number;
 }
 
+function sameEntryField({ recorded, newest, field }: {
+  recorded: Recorded<RunActiveScreen>; newest: Recorded<RunActiveScreen>; field: 'kind' | 'id';
+}, _optional = {}): boolean {
+  return (recorded.pageContext.entry?.[field] ?? null) === (newest.pageContext.entry?.[field] ?? null);
+}
+
+function differentScreens({ recorded, newest }: {
+  recorded: Recorded<RunActiveScreen>; newest: Recorded<RunActiveScreen>;
+}, _optional = {}): boolean {
+  return recorded.pageContext.path !== newest.pageContext.path
+    || !sameEntryField({ recorded, newest, field: 'kind' })
+    || !sameEntryField({ recorded, newest, field: 'id' });
+}
+
 /** The newest live recording when every live run shows the same screen; undefined when none is
  * live or two live runs disagree. Ties on `ts` go to the later recording in iteration order.
  * @complexity O(live runs). */
@@ -61,9 +75,7 @@ function agreedRecording<C extends RunActiveScreen>({ recordings, at }: { record
   let newest: Recorded<C> | undefined;
   for (const recorded of recordings) {
     if (at - recorded.ts > ACTIVE_CONTEXT_TTL_MS) continue;
-    if (newest && (recorded.pageContext.path !== newest.pageContext.path
-      || (recorded.pageContext.entry?.kind ?? null) !== (newest.pageContext.entry?.kind ?? null)
-      || (recorded.pageContext.entry?.id ?? null) !== (newest.pageContext.entry?.id ?? null))) return undefined;
+    if (newest && differentScreens({ recorded, newest })) return undefined;
     if (newest === undefined || recorded.ts >= newest.ts) newest = recorded;
   }
   return newest;

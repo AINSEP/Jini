@@ -278,6 +278,12 @@ function reconcileConversationRun({ session }: { session: ConversationSession },
   setScrollIntent(true);
 }
 
+function acceptedSendInputs({ sendOptions, userMessage }: { sendOptions: SendMessageOptions; userMessage: ChatMessage }, _optional = {}): AcceptedChatInput[] {
+  return sendOptions.acceptedInputs ?? [
+    { id: userMessage.id, text: userMessage.content, ...(userMessage.folders ? { folders: userMessage.folders } : {}) },
+  ];
+}
+
 async function sendConversationMessage({ session, content, sendOptions }: {
   session: ConversationSession; content: string; sendOptions: SendMessageOptions;
 }, _options = {}): Promise<void> {
@@ -306,9 +312,18 @@ async function sendConversationMessage({ session, content, sendOptions }: {
     setSendRefused(true);
     return;
   }
-  const inputs = sendOptions.acceptedInputs ?? [{ id: userMessage.id, text: userMessage.content, ...(userMessage.folders ? { folders: userMessage.folders } : {}) }];
+  const inputs = acceptedSendInputs({ sendOptions, userMessage });
   setMessagesState(previous => previous.map(message => message.id === userMessage.id ? { ...message, inputPending: false } : message));
   sendOptions.onAccepted?.({ inputs });
+}
+
+// Retry resends attachments and folders with the original user identity, including redaction.
+function retrySendOptions({ priorUser, context }: { priorUser: ChatMessage; context: RunContext | undefined }, _optional = {}): SendMessageOptions {
+  return {
+    ...(priorUser.folders !== undefined ? { folders: priorUser.folders } : {}),
+    ...(priorUser.attachments !== undefined ? { attachments: priorUser.attachments } : {}),
+    ...(context === undefined ? {} : { context }),
+  };
 }
 
 async function retryConversationMessage({ session, assistantMessageId }: {
@@ -333,10 +348,7 @@ async function retryConversationMessage({ session, assistantMessageId }: {
   });
   setScrollIntent(true);
   const resolvedAgentId = resetAssistant.agentId ?? options.agentId;
-  // Retry resends attachments and folders with the original user identity, including redaction.
-  const sendOptions: SendMessageOptions = { ...(priorUser.folders !== undefined ? { folders: priorUser.folders } : {}),
-    ...(priorUser.attachments !== undefined ? { attachments: priorUser.attachments } : {}),
-    ...(context === undefined ? {} : { context }) };
+  const sendOptions = retrySendOptions({ priorUser, context });
   await run.start(runStartInput({ userMessageId: priorUser.id, assistantMessageId: resetAssistant.id,
     history, conversationId: options.conversationId ?? null, sendOptions }, { agentId: resolvedAgentId }));
 }
@@ -362,6 +374,11 @@ function mergeSavedMessages({ previous, saved }: { previous: ChatMessage[]; save
   return [...new Map([...previous, ...saved].map(message => [message.id, message])).values()];
 }
 
+function sameStagedInput({ prior, sendOptions }: { prior: ChatMessage; sendOptions: SendMessageOptions }, _optional = {}): boolean {
+  return JSON.stringify(prior.attachments ?? []) === JSON.stringify(sendOptions.attachments ?? [])
+    && JSON.stringify(prior.folders ?? []) === JSON.stringify(sendOptions.folders ?? []);
+}
+
 /** Refused input keeps its V1 identity only when text and staged files still describe that input. */
 function reusableRefusedInput({ session, content, sendOptions }: {
   session: ConversationSession; content: string; sendOptions: SendMessageOptions;
@@ -370,8 +387,7 @@ function reusableRefusedInput({ session, content, sendOptions }: {
   if (!prior || sendOptions.acceptedInputs) return null;
   const redacted = redactUserMessage<ChatMessage>({ message: { ...prior, content } }, session.options).message;
   if (redacted.content !== prior.content) return null;
-  if (JSON.stringify(prior.attachments ?? []) !== JSON.stringify(sendOptions.attachments ?? [])) return null;
-  if (JSON.stringify(prior.folders ?? []) !== JSON.stringify(sendOptions.folders ?? [])) return null;
+  if (!sameStagedInput({ prior, sendOptions })) return null;
   return prior;
 }
 

@@ -29,16 +29,20 @@ function describeRawQuery({ sqlFragments }: { sqlFragments: readonly string[] | 
  return { operation: keyword ? keyword.toLowerCase() : 'raw' };
 }
 
+function firstQuerySource({ node }: { node: NonNullable<NodeLike> }, _optional = {}): unknown {
+ return node.from?.froms?.[0];
+}
+
 /** Operation and table of one Kysely operation node. Reads node kinds and identifiers only — never
  * parameter values or statement text, so the description is safe to export whatever the query binds.
  * A raw statement contributes its leading keyword alone (`pragma`, `select`), or `raw`. */
 export function describeQueryNode({ node }: { node: unknown }): QueryDescription {
  const n = node as NodeLike;
  switch (n?.kind) {
-  case 'SelectQueryNode': return withTable('select', n.from?.froms?.[0]);
+  case 'SelectQueryNode': return withTable('select', firstQuerySource({ node: n }));
   case 'InsertQueryNode': return withTable('insert', n.into);
   case 'UpdateQueryNode': return withTable('update', n.table);
-  case 'DeleteQueryNode': return withTable('delete', n.from?.froms?.[0]);
+  case 'DeleteQueryNode': return withTable('delete', firstQuerySource({ node: n }));
   case 'RawNode': return describeRawQuery({ sqlFragments: n.sqlFragments });
   default:
    if (typeof n?.kind !== 'string') return { operation: 'query' };

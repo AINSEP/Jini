@@ -88,6 +88,11 @@ function providerFor(required: { providerId: string; hostname: string; errorPref
   return provider;
 }
 
+/** An explicit empty list takes precedence over saved requirements. */
+function baseRequirements({ request, binding }: { request: DnsChangeRequest; binding: DomainBinding | null }): DnsPlanRequirement[] {
+  return request.requirements ?? binding?.requirements ?? [];
+}
+
 /**
  * Caller requirements win; otherwise the binding's persisted ones. `include: ["mail"]` then adds the
  * active mail provider's records (through the port). No requirements is a caller error.
@@ -96,8 +101,7 @@ async function resolveTarget(required: DnsChangeRequest & { errorPrefix: string 
   const binding = (await ports.bindings?.get({ hostname: required.hostname })) ?? null;
   const providerId = binding?.providerId ?? MANUAL_DNS_PROVIDER_ID;
   const provider = providerFor({ ...required, providerId }, ports);
-  // An explicit empty list takes precedence over saved requirements.
-  const base = required.requirements ?? binding?.requirements ?? [];
+  const base = baseRequirements({ request: required, binding });
   const requirements = required.include?.includes("mail") ? await withMailRequirements({ ...required, requirements: base }, { ...ports, provider }) : base;
   if (requirements.length === 0) {
     throw new ToolInputError({ message: `${required.errorPrefix}: no DNS requirements are saved for ${required.hostname}; pass requirements (the records the host or mail provider asked for).` });

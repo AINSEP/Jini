@@ -223,8 +223,10 @@ export function parseUIResource({ value: input }: { value: unknown }, _optional:
   if (value['type'] !== 'resource') return undefined;
   const nested = { value: value['resource'] };
   if (!isRecord(nested)) return undefined;
-  const resource = nested.value;
+  return parseResourceContent({ resource: nested.value });
+}
 
+function parseResourceContent({ resource }: { resource: Record<string, unknown> }, _optional = {}): UIResource | undefined {
   const uri = resource['uri'];
   if (typeof uri !== 'string' || !uri.startsWith('ui://')) return undefined;
 
@@ -298,7 +300,12 @@ export function readActionPlan({ resource }: { resource: UIResource }, _optional
   if (typeof title !== 'string') return undefined;
   const description = raw['description'];
   if (description !== undefined && typeof description !== 'string') return undefined;
-  const rawActions = raw['actions'];
+  const actions = parseActionPlanActions({ rawActions: raw['actions'] });
+  if (actions === undefined) return undefined;
+  return { title, ...(description === undefined ? {} : { description }), actions };
+}
+
+function parseActionPlanActions({ rawActions }: { rawActions: unknown }, _optional = {}): McpUiActionPlanAction[] | undefined {
   if (!Array.isArray(rawActions)) return undefined;
   const actions: McpUiActionPlanAction[] = [];
   for (const rawAction of rawActions) {
@@ -306,7 +313,7 @@ export function readActionPlan({ resource }: { resource: UIResource }, _optional
     if (action === undefined) return undefined;
     actions.push(action);
   }
-  return { title, ...(description === undefined ? {} : { description }), actions };
+  return actions;
 }
 
 /**

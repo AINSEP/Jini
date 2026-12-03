@@ -52,15 +52,18 @@ function nonBlankErrorMessage({ value }: { value: unknown }, _options = {}): str
   return typeof value === 'string' && value.trim() ? value : undefined;
 }
 
+function nestedProviderErrorMessage({ error }: { error: unknown }, _optional = {}): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  return nonBlankErrorMessage({ value: (error as { message?: unknown }).message });
+}
+
 /** Settings probes also accept string/root error messages and keep their original 240-character fallback. */
 export function extractParsedProviderErrorDetail({ data, rawText }: { data: unknown; rawText: string }, _options = {}): string {
   const obj = data && typeof data === 'object' ? data as { error?: unknown; message?: unknown } : null;
   const error = obj ? obj.error : null;
   if (typeof error === 'string') return error;
-  if (error && typeof error === 'object') {
-    const message = nonBlankErrorMessage({ value: (error as { message?: unknown }).message });
-    if (message !== undefined) return message;
-  }
+  const nested = nestedProviderErrorMessage({ error });
+  if (nested !== undefined) return nested;
   const message = nonBlankErrorMessage({ value: obj ? obj.message : null });
   return message ?? rawText.trim().slice(0, 240);
 }

@@ -18,6 +18,15 @@ interface CopyMessageButtonProps {
   useCopyToClipboardHook?: typeof useCopyToClipboard;
 }
 
+function copyButtonLabel({ t, copied, code, label }: { t: ReturnType<typeof useT>; copied: boolean; code: boolean; label: string }): string {
+  if (copied) return t('Copied');
+  return code ? t('Copy code') : label;
+}
+
+function copyButtonTitle({ t, copied, title }: { t: ReturnType<typeof useT>; copied: boolean; title: string | undefined }): string | undefined {
+  return title && (copied ? t('Copied') : title);
+}
+
 /**
  * Quiet, icon-only copy affordance shared by the user- and assistant-message
  * action rows. Delegates the actual clipboard write (and its
@@ -38,8 +47,8 @@ export function CopyMessageButton({ agentHandle, text, label, title, variant = '
         {...agentHandleProps({}, { base: agentHandle || undefined, role: 'button', label })}
         type="button"
         className={code ? 'jini-md-code-copy' : 'jini-message-action-btn'}
-        aria-label={copied ? t('Copied') : code ? t('Copy code') : label}
-        title={title && (copied ? t('Copied') : title)}
+        aria-label={copyButtonLabel({ t, copied, code, label })}
+        title={copyButtonTitle({ t, copied, title })}
         onClick={() => {
           void copy(text);
         }}
