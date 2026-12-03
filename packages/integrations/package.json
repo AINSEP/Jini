@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/integrations",
-  "version": "0.7.5-next.3",
+  "version": "0.7.5-next.4",
   "description": "Third-party vendor integrations and outbound services, each independently importable: media generation, credentialed HTTP and webhooks.",
   "license": "Apache-2.0",
   "repository": {
@@ -635,7 +635,7 @@
   },
   "peerDependencies": {
     "better-sqlite3": "^13.0.0",
-    "@jini-ai/platform": "^0.7.5-next.3",
+    "@jini-ai/platform": "^0.7.5-next.4",
     "kysely": "^0.29.6",
     "typescript": "^5.6.0",
     "react": "^18.3.0 || ^19.0.0",
