@@ -110,12 +110,12 @@ describe("mail activity route specs", () => {
   });
 
   it("removes only on confirmed: true with the reviewed revision, else asks the person to review again (400)", async () => {
-    const deps = makeDeps();
+    const deps = makeDeps({ classifyMailActivityError: () => ({ kind: "unavailable", message: "private service detail" }) });
     expect(await run(ROUTES[4], deps)).toEqual({ ok: true, value: { removed: true } });
     expect(deps.seen.removed).toEqual(["removed"]);
     for (const body of [{ confirmed: true }, { confirmed: true, revision: "old" }]) {
       expect(await refusalOf(() => run(ROUTES[4], deps, { body }))).toEqual({ status: 400, body: {
-        error: "Suppression changed or no reviewed revision was supplied. Review and confirm the current suppression.", code: "INVALID_INPUT",
+        error: "Suppression changed or no reviewed revision was supplied. Review and confirm the current suppression. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT",
       } });
     }
     expect(deps.seen.removed).toEqual(["removed"]);
@@ -177,7 +177,7 @@ it("clears only the reviewed capture revision, previewing first and preserving c
   } });
   captured.add("test-email-3");
   expect(await refusalOf(() => post({ confirmed: true, revision: "test-email-1,test-email-2" }))).toEqual({ status: 400, body: {
-    error: "Captured test emails changed or no reviewed revision was supplied. Review and confirm again.", code: "INVALID_INPUT",
+    error: "Captured test emails changed or no reviewed revision was supplied. Review and confirm again. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT",
   } });
   expect(captured).toEqual(new Set(["test-email-1", "test-email-2", "test-email-3"]));
   expect(await post({ confirmed: true, revision: "test-email-1,test-email-2,test-email-3" }))

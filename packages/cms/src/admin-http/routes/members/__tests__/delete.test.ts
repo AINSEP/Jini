@@ -26,15 +26,15 @@ describe("memberDeleteRoute", () => {
   });
 
   // The ladder the hand-written route had: each library error keeps its own status and a code-less body.
-  for (const [error, status] of [
-    [new FakeMemberNotFoundError("member 'member-1' was not found"), 404],
-    [new FakeMemberConflictError("Member changed; read it again before deleting"), 409],
-    [new FakeMemberValidationError("Member Trash is unavailable in this runtime"), 400],
+  for (const [error, status, message] of [
+    [new FakeMemberNotFoundError("member 'member-1' was not found"), 404, "This member could not be found. Refresh the member list. (error ERR-0000-0000-0000-0000)"],
+    [new FakeMemberConflictError("Member changed; read it again before deleting"), 409, "The member record changed. Refresh it before trying again. (error ERR-0000-0000-0000-0000)"],
+    [new FakeMemberValidationError("Member Trash is unavailable in this runtime"), 400, "Check the member details and try again. (error ERR-0000-0000-0000-0000)"],
   ] as const) {
     it(`maps ${error.constructor.name} to a code-less ${status}`, async () => {
       const { authorize } = recordingAuthorize();
       const trashMember: MemberTrashFn = async () => { throw error; };
-      expect(await refusalOf(() => memberDeleteRoute.handle({ input, deps: deps(trashMember), context: PRINCIPAL, authorize }))).toEqual({ status, body: { error: error.message } });
+      expect(await refusalOf(() => memberDeleteRoute.handle({ input, deps: deps(trashMember), context: PRINCIPAL, authorize }))).toEqual({ status, body: { error: message } });
     });
   }
 

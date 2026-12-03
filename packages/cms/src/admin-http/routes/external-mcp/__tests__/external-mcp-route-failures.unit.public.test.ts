@@ -22,7 +22,7 @@ it('maps known external MCP errors and leaves unknown failures private', () => {
   class Secret extends Error {}
   class OAuth extends Error { code = 'OAUTH_PROVIDER_UNREACHABLE'; retryable = true; operatorAction = 'retry'; }
   const deps = { apiConnection: ApiError, validation: Validation, reauth: Reauth, secretStoreUnconfigured: Secret, oauth: OAuth };
-  expect(externalMcpErrorStatus({ error: new ApiError('denied'), deps })).toMatchObject({ status: 403, body: { error: 'denied', code: 'access-denied' } });
+  expect(externalMcpErrorStatus({ error: new ApiError('denied'), deps })).toMatchObject({ status: 403, body: { error: 'Owner access required. (error ERR-0000-0000-0000-0000)', code: 'access-denied' } });
   expect(externalMcpErrorStatus({ error: new OAuth('unreachable'), deps })).toMatchObject({ status: 502 });
   expect(externalMcpErrorStatus({ error: new Error('private'), deps })).toBeUndefined();
 });

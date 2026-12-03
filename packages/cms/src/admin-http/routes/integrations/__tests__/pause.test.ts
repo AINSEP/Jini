@@ -40,11 +40,14 @@ describe("integrationsPauseRoute", () => {
     expect(result).toEqual({ ok: true, value: { subscription: fakeSubscriptionDto({ status: "paused", version: 4 }) } });
   });
 
-  it("maps not-found to 404 and validation to 400, each code-less with the failure's own message", async () => {
+  it("maps not-found to 404 and validation to 400, each with fixed copy and no code", async () => {
     const { authorize } = recordingAuthorize();
-    for (const [failure, status] of [[new FakeNotFoundError("webhook subscription 'sub-1' was not found"), 404], [new FakeValidationError("webhook subscription 'sub-1' is disabled and cannot be paused or resumed"), 400]] as const) {
+    for (const [failure, status, message] of [
+      [new FakeNotFoundError("webhook subscription 'sub-1' was not found"), 404, "This webhook subscription could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)"],
+      [new FakeValidationError("webhook subscription 'sub-1' is disabled and cannot be paused or resumed"), 400, "Check the webhook label and destination before saving. (error ERR-0000-0000-0000-0000)"],
+    ] as const) {
       const pauseSubscription: WebhookSubscriptionPauseFn = async () => { throw failure; };
-      expect(await refusalOf(() => integrationsPauseRoute.handle({ input: INPUT, deps: makeDeps(pauseSubscription), authorize }))).toEqual({ status, body: { error: failure.message } });
+      expect(await refusalOf(() => integrationsPauseRoute.handle({ input: INPUT, deps: makeDeps(pauseSubscription), authorize }))).toEqual({ status, body: { error: message } });
     }
   });
 

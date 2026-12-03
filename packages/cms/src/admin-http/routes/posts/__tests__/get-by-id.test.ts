@@ -40,11 +40,11 @@ describe("postGetRoute", () => {
     });
   });
 
-  it("refuses an unknown post with 404 and the domain's own message, no code", async () => {
+  it("refuses an unknown post with 404 and fixed recovery copy, no code", async () => {
     const { authorize } = recordingAuthorize();
     const d = deps({ readPost: async () => { throw new FakeNotFound("post 'missing' was not found"); } });
     expect(await refusalOf(() => postGetRoute.handle({ input: { idOrSlug: "missing" }, deps: d, context: PRINCIPAL, authorize }))).toEqual({
-      status: 404, body: { error: "post 'missing' was not found" },
+      status: 404, body: { error: "This post could not be found. Refresh the post list. (error ERR-0000-0000-0000-0000)" },
     });
   });
 

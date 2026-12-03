@@ -161,7 +161,7 @@ it("keeps the editor disabled and exposes a status if a successful read has malf
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     const { result } = mount({ read: async () => badListing, saveNote });
-    await waitFor(() => expect(result.current.status).toBe("Could not load memory."));
+    await waitFor(() => expect(result.current.status).toBe("Could not load memory. (error ERR-0000-0000-0000-0000)"));
     expect(result.current.editorDisabled).toBe(true);
     await act(async () => { await result.current.save(); });
     expect(saveNote).not.toHaveBeenCalled();

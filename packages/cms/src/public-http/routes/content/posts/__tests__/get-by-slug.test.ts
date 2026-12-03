@@ -102,7 +102,7 @@ describe("contentPostGetRoute", () => {
     class HostMissing extends Error {}
     const missing = new HostMissing("theme store is empty");
     const recognising: ContentPostGetRouteDeps<Ctx> = { ...deps(), readPresentationSettings: async () => { throw missing; }, isPresentationSettingsNotFound: (error): error is Error => error instanceof HostMissing };
-    expect((await refusal(call(recognising))).response).toEqual({ status: 404, body: { error: "theme store is empty" } });
+    expect((await refusal(call(recognising))).response).toEqual({ status: 404, body: { error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" } });
     const declining: ContentPostGetRouteDeps<Ctx> = { ...recognising, isPresentationSettingsNotFound: (_error): _error is Error => false };
     await expect(call(declining)).rejects.toBe(missing);
   });

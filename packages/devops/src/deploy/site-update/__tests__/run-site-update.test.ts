@@ -316,6 +316,6 @@ describe('prepareSiteUpdate / finishPreparedSiteUpdate — restart hand-off', ()
     expect(fake.calls).toEqual(['rollback:0.7.3-next.2:backup-1']);
     expect(result.outcome).toBe('rolled-back');
     expect(result.errorId).toBe('ERR-FAKE-0000-0000-0001');
-    expect(result.steps.at(-2)).toEqual({ step: 'apply', status: 'failed', detail: 'ERR-FAKE-0000-0000-0001: The new version did not land.' });
+    expect(result.steps.at(-2)).toEqual({ step: 'apply', status: 'failed', detail: 'ERR-FAKE-0000-0000-0001: The deploy failed.' });
   });
 });

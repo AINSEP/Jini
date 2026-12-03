@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const storeFailureCopy: Readonly<Record<string, string>> = {
   KEY_IN_USE: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)",
@@ -10,6 +10,7 @@ const storeFailureCopy: Readonly<Record<string, string>> = {
 };
 
 import { ToolInputError } from "@jini-ai/core";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { publishCredentialCreateRoute } from "../publish-credentials/create.js";
 import { publishCredentialUpdateRoute } from "../publish-credentials/update.js";
@@ -99,8 +100,16 @@ describe("publish credential routes", () => {
   });
 
   it("verify: 404 for a missing credential, else the probe result", async () => {
-    expect(await refusal(run(publishCredentialVerifyRoute, deps({ describeCredential: async () => null }), input({}, "gone"))))
-      .toEqual({ status: 404, body: { error: "NOT_FOUND", detail: "This credential could not be found. Refresh the credential list. (error ERR-0000-0000-0000-0000)" } });
+    const missing = deps({ describeCredential: async () => null });
+    const errorId = "ERR-0123-4567-89AB-CDEF";
+    const record = vi.fn<ErrorReporter["record"]>(() => ({ errorId }));
+    const verification = publishCredentialVerifyRoute.handle({
+      input: input({}, "gone"), deps: missing, authorize: recording().authorize, context: { id: "p" },
+    }, { reporter: { record } });
+    expect(await refusal(verification))
+      .toEqual({ status: 404, body: { error: "NOT_FOUND", detail: `This credential could not be found. Refresh the credential list. (error ${errorId})` } });
+    expect(record).toHaveBeenCalledOnce();
+    expect(logOf(missing)).toEqual([]);
     expect(await run(publishCredentialVerifyRoute, deps())).toEqual({ ok: true, value: { verification: { ok: true } } });
   });
 

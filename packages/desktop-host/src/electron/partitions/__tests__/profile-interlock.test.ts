@@ -265,7 +265,7 @@ describe('acquireSiteSession and siteSession', () => {
     expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' }))
       .toEqual({ state: 'held', partition: DIR, maintenance: 'failed' });
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
-    expect(self.logs).toEqual([{ event: 'maintenance-failed', partition: DIR, detail: 'EBUSY' }]);
+    expect(self.logs).toEqual([{ event: 'maintenance-failed', partition: DIR, detail: 'Could not finish partition maintenance. (error ERR-0000-0000-0000-0000)' }]);
   });
 
   it('reports a failed heartbeat, keeps its previous record, and publishes on the next tick', async () => {

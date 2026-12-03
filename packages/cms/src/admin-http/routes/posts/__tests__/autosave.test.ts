@@ -207,6 +207,6 @@ it("preserves a host-classified author validation string without saving a snapsh
   deps.normalizeAuthor = () => { throw failure; };
   deps.isPostValidation = ({ err }) => err === failure;
   expect(await refusalOf(() => put(deps, { ...DOC_BODY, author: "Ada" })))
-    .toStrictEqual({ status: 400, body: { error: "invalid byline", code: "VALIDATION_ERROR" } });
+    .toStrictEqual({ status: 400, body: { error: "Check the draft author and try saving again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } });
   expect(writes).toEqual([]);
 });

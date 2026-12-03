@@ -5,8 +5,8 @@ import { knownPublishCredentialListRefusal, listPublishCredentialsReply, registe
 it('maps typed credential list failures and leaves unknown failures to the host', () => {
   class StoreError extends Error {}
   const storeErrors = { validation: StoreError, duplicateLabel: StoreError, notFound: StoreError, secretStoreUnconfigured: StoreError };
-  expect(knownPublishCredentialListRefusal({ err: new ToolInputError({ message: 'in use' }), storeErrors })).toEqual({ status: 409, body: { error: 'KEY_IN_USE', detail: 'in use' } });
-  expect(knownPublishCredentialListRefusal({ err: new StoreError('invalid'), storeErrors })).toEqual({ status: 400, body: { error: 'VALIDATION', detail: 'invalid' } });
+  expect(knownPublishCredentialListRefusal({ err: new ToolInputError({ message: 'in use' }), storeErrors })).toEqual({ status: 409, body: { error: 'KEY_IN_USE', detail: 'Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)' } });
+  expect(knownPublishCredentialListRefusal({ err: new StoreError('invalid'), storeErrors })).toEqual({ status: 400, body: { error: 'VALIDATION', detail: 'Check the credential settings and try again. (error ERR-0000-0000-0000-0000)' } });
   expect(knownPublishCredentialListRefusal({ err: new Error('private'), storeErrors })).toBeUndefined();
 });
 
@@ -45,7 +45,7 @@ it.each([
   expect(authorize.mock.calls).toEqual([[{ principalId: "editor-3", workspaceId: "ws-2", permission: "system.publish", entityType: "site-publish" }]]);
   expect(triggerAccountLabelHeal.mock.calls).toEqual([]);
   if (error instanceof ToolInputError) {
-    expect(json.mock.calls).toEqual([[{ error: "KEY_IN_USE", detail: "That key is in use." }, 409]]);
+    expect(json.mock.calls).toEqual([[{ error: "KEY_IN_USE", detail: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)" }, 409]]);
     expect(failure.mock.calls).toEqual([]);
   } else {
     expect(json.mock.calls).toEqual([]);

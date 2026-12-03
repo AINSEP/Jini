@@ -7076,7 +7076,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
       const input = JSON.parse(probe.stdin.trim()) as { message: { content: Array<{ type: 'text'; text: string }> } };
       expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${OVERLAY_TEXT}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
       expect(totalOverlayDeliveries(probe)).toBe(1);
-      expect(warn.mock.calls).toEqual([['The agent cannot accept its system prompt flag; sending system instructions before the user message instead.']]);
+      expect(warn.mock.calls).toEqual([['[agent-executor] The agent cannot accept its system prompt flag; sending system instructions before the user message instead.']]);
     } finally {
       warn.mockRestore();
     }

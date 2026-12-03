@@ -95,7 +95,7 @@ describe("mailTestSendRoute", () => {
     const { authorize, calls } = recordingAuthorize();
     const deps = makeDeps();
     expect(await refusalOf(() => call(deps, { requestId }, authorize))).toEqual({
-      status: 400, body: { error: "requestId must be 8-64 letters, digits, '-' or '_'. Nothing was sent.", code: "INVALID_INPUT" },
+      status: 400, body: { error: "requestId must be 8-64 letters, digits, '-' or '_'. Nothing was sent. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT" },
     });
     expect(calls).toEqual([]);
     expect(deps.sent).toEqual([]);
@@ -113,7 +113,7 @@ describe("mailTestSendRoute", () => {
     const readTestRecipient = () => { throw new ToolInputError({ message: "to must be one email address. Nothing was sent." }); };
     const deps = makeDeps({ readTestRecipient });
     expect(await refusalOf(() => call(deps, { to: "nope", requestId: "bad" }, authorize))).toEqual({
-      status: 400, body: { error: "to must be one email address. Nothing was sent.", code: "INVALID_INPUT" },
+      status: 400, body: { error: "Choose a valid recipient address for the test email. Nothing was sent. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT" },
     });
     expect(calls).toEqual([]);
   });

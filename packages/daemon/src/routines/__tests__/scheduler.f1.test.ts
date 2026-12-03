@@ -126,7 +126,7 @@ describe('RoutineService.runNow — F1 persistence of prepared ids and completio
     const { svc, persistence } = manual(async () => ({ ...base(), prepare: () => { throw new Error('prep'); } }));
     await expect(svc.runNow({ routineId: 'r1' })).rejects.toThrow('prep');
     const failed = (persistence.updateRun as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]).find((u: { patch: { status?: string } }) => u.patch.status === 'failed');
-    expect(failed.patch).toMatchObject({ status: 'failed', error: 'prep', errorCode: null, summary: null, completedAt: NOW });
+    expect(failed.patch).toMatchObject({ status: 'failed', error: 'Could not prepare the routine run. Check the routine and try again. (error ERR-0000-0000-0000-0000)', errorCode: null, summary: null, completedAt: NOW });
   });
 
   it('completion fields absent → persisted as null; present → persisted verbatim', async () => {

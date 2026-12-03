@@ -320,6 +320,6 @@ it("refuses a raw file send without a transaction and records the failed attempt
   expect(s.snapshots.map(({ phase }) => phase)).toEqual(["applying", "failed"]);
   expect(audits.map(({ result, details, inverses }) => ({ result, details, inverses }))).toEqual([
     { result: "pending", details: {}, inverses: [] },
-    { result: "failure", details: { error: message, rollbackErrors: [] }, inverses: [] },
+    { result: "failure", details: { error: "This send was rolled back. Review the current content before publishing again. (error ERR-0000-0000-0000-0000)", rollbackErrors: [] }, inverses: [] },
   ]);
 });

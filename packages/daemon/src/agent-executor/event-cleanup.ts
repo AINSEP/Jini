@@ -1,5 +1,5 @@
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
-import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { rm } from 'node:fs/promises';
 import type { ChildProcess } from 'node:child_process';
 import type { TerminateChildTreeDeps, AgentCleanupFailurePhase, AgentCleanupFailureContext, ClassifyFailure, FailureClassificationContext } from './contracts.js';
@@ -144,11 +144,10 @@ export function createFilesystemCleanup(
     if (!paths) return;
     await Promise.all(paths.map(path => remove(path, { recursive: true, force: true })
       .catch((error: unknown) => {
-        const message = recordFailureCopy({
+        const label = recordFailureReference({
           error, operation: 'agent.launch', step: 'Clean up private temporary directory',
-          message: 'Could not remove an agent temporary directory.',
         }, { reporter });
-        try { logger.warn({ message }); } catch { /* Cleanup must leave the run free to finish. */ }
+        try { logger.warn({ message: `Could not remove an agent temporary directory. (error ${label})` }); } catch { /* Cleanup must leave the run free to finish. */ }
       })));
     filesystemTemps.delete(runId);
   };
@@ -158,9 +157,9 @@ export function reportUnknownFilesystemCapability({ logger, reporter }: {
   logger: Pick<Logger, 'warn'>;
   reporter?: Pick<ErrorReporter, 'record'> | undefined;
 }): void {
-  const message = recordFailureCopy({
+  const label = recordFailureReference({
     error: new Error('Filesystem capability probe returned no result'), operation: 'agent.launch',
-    step: 'Check filesystem capability', message: 'Could not determine filesystem capability. Applying the read block and sandbox settings.',
+    step: 'Check filesystem capability',
   }, { reporter });
-  logger.warn({ message });
+  logger.warn({ message: `Could not determine filesystem capability. Applying the read block and sandbox settings. (error ${label})` });
 }

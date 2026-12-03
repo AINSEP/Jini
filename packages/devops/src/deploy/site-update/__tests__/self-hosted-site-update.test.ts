@@ -103,7 +103,7 @@ describe('createSelfHostedSiteUpdate — through runSiteUpdate', () => {
     const result = await runSiteUpdate({ ports, plan: await planned(site), approval });
     expect(result.outcome).toBe('rolled-back');
     expect(calls).not.toContain('health');
-    expect(result.steps.find((s) => s.step === 'verify')?.detail).toBe('The site image is v2.0.0, not v2.1.0.');
+    expect(result.steps.find((s) => s.step === 'verify')?.detail).toBe('ERR-FAKE-0000-0000-0001: The new version did not pass its live check.');
   });
 
   it('a rollback with no recorded apply (adapter rebuilt) restores the tag derived from the kept version', async () => {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, it, expect, vi } from "vitest";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SiteImportRecord } from "@jini-ai/core/contracts/site/site-import-history";
 import { SiteImportRegistry, importSourceDigest, withoutQuery, type SiteImportUpload } from "../import-registry.js";
 import { nodePayload } from "./node-payload.fixture.js";
@@ -14,12 +15,12 @@ const dirs: string[] = [];
 afterEach(() => { vi.useRealTimers(); for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
 
 /** Plain-fs payload ports and a recording lock: the registry is exercised against injected deps only. */
-function setup(log?: (line: string, error: unknown) => void) {
+function setup(options: ConstructorParameters<typeof SiteImportRegistry>[1] = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "registry-"));
   dirs.push(directory);
   const writes: string[] = [];
   const locks: { lockPath: string; staleMs: number }[] = [];
-  const registry = new SiteImportRegistry({ directory, payload: nodePayload({ writes, locks }) }, log ? { log } : {});
+  const registry = new SiteImportRegistry({ directory, payload: nodePayload({ writes, locks }) }, options);
   fs.mkdirSync(registry.payloadDirectory, { mode: 0o700 });
   return { registry, directory, writes, locks };
 }
@@ -84,9 +85,11 @@ describe("site import registry (injected durable store)", () => {
     expect(() => registry.getUpload({ uploadId: ID_B, principalId: "owner" })).toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
   });
 
-  it("expiry removes an upload past one hour with its payload, keeps one exactly an hour old, and names an unremovable entry in the log", () => {
-    const lines: string[] = [];
-    const { registry } = setup((line) => lines.push(line));
+  it("expiry keeps the one-hour boundary and continues after reporting an unremovable payload", () => {
+    const log = vi.fn();
+    const errorId = "ERR-0123-4567-89AB-CDEF";
+    const recordFailure = vi.fn<ErrorReporter["record"]>(() => ({ errorId }));
+    const { registry } = setup({ log, reporter: { record: recordFailure } });
     vi.useFakeTimers({ now: Date.UTC(2026, 0, 1), toFake: ["Date"] });
     registry.saveUpload({ row: upload() });
     fs.writeFileSync(registry.uploadPath({ uploadId: ID_B }), "zip");
@@ -96,13 +99,20 @@ describe("site import registry (injected durable store)", () => {
     vi.setSystemTime(Date.UTC(2026, 0, 1) + HOUR + 1);
     registry.expire({});
     expect(fs.existsSync(registry.uploadPath({ uploadId: ID_B }))).toBe(false);
-    const rm = vi.spyOn(fs, "rmSync").mockImplementation(() => { throw new Error("busy"); });
-    // A stage is a directory; an orphan one (no pending record) is swept.
-    fs.mkdirSync(path.join(registry.payloadDirectory, `${ID_A}.stage`));
-    registry.expire({});
-    rm.mockRestore();
-    // The payload sweep names the failed operation; one unremovable entry does not stop it.
-    expect(lines.some(line => line.includes("expire-import-payload"))).toBe(true);
+    const failure = new Error("busy");
+    // Both stages are orphaned. Whichever removal comes first fails and the next must still run.
+    const stages = [ID_A, ID_B].map(importId => registry.stagePath({ importId }));
+    for (const stage of stages) fs.mkdirSync(stage);
+    const rm = vi.spyOn(fs, "rmSync").mockImplementationOnce(() => { throw failure; });
+    try {
+      registry.expire({});
+      expect(rm).toHaveBeenCalledTimes(2);
+      expect(stages.filter(stage => fs.existsSync(stage))).toHaveLength(1);
+      expect(log).toHaveBeenCalledExactlyOnceWith(`Could not clear an expired import payload. (error ${errorId})`, "Error");
+      expect(recordFailure).toHaveBeenCalledExactlyOnceWith({ error: failure, step: "expire-import-payload", operation: "site.import.registry" });
+    } finally {
+      rm.mockRestore();
+    }
   });
 
   it("fails an owner setup past its deadline and discards its stage", () => {

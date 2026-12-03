@@ -54,6 +54,14 @@ async function stage(files: Map<string, string>, nativeCapabilities: Partial<Nat
 
 const refusal = (files: Map<string, string>) => stage(files, { userMcp: false }).then(() => null, (err: unknown) => err as { code: string; message: string });
 
+function expectIsolationRefusal({ error, reason }: {
+  error: Awaited<ReturnType<typeof refusal>>; reason: string;
+}): void {
+  expect(error?.code).toBe('NATIVE_TOOL_POLICY_UNSUPPORTED');
+  expect(error?.message).toBe(`Codex can't run with 'Your MCP servers' off: ${reason} Turn it on in the assistant settings, or choose Claude. (error ERR-0000-0000-0000-0000)`);
+  expect(error?.message).not.toContain(home);
+}
+
 /** The staged config's MCP servers, parsed: id → table. */
 function stagedServers(toml: string): Record<string, Record<string, unknown>> {
   return (parse(toml).mcp_servers ?? {}) as Record<string, Record<string, unknown>>;
@@ -108,16 +116,14 @@ describe('Codex with personal MCP OFF loads only the Tovu bridge', () => {
     ['an escaped header', `["proj\\u0065cts"."${project}"]\ntrust_level = "trusted"`],
   ])('refuses a home trust entry the rewrite cannot drop: %s', async (_name, trust) => {
     const error = await refusal(fixtureFiles({ [join(home, 'config.toml')]: `model = "m"\n${trust}` }));
-    expect(error?.code).toBe('NATIVE_TOOL_POLICY_UNSUPPORTED');
-    expect(error?.message).toContain('trusts projects in a way that can\'t be removed safely');
+    expectIsolationRefusal({ error, reason: 'The personal configuration trusts projects in a way that cannot be removed safely.' });
   });
 
   // The rewrite is line-based: a malformed block it drops would otherwise hide that the line
   // scanner misread the file. The original must parse before its rewrite is trusted.
   it('refuses a home config that is not valid TOML even when the broken part is in a dropped block', async () => {
     const error = await refusal(fixtureFiles({ [join(home, 'config.toml')]: 'model = "m"\n[mcp_servers.home_chrome]\ncommand = "unterminated\n[ui]\ntheme = "dark"' }));
-    expect(error?.code).toBe('NATIVE_TOOL_POLICY_UNSUPPORTED');
-    expect(error?.message).toContain(`${join(home, 'config.toml')} is not valid TOML`);
+    expectIsolationRefusal({ error, reason: 'The personal configuration is not valid TOML, so its MCP servers cannot be checked.' });
   });
 
   it('turns off plugin-bundled servers and ChatGPT apps on the CLI layer, on create and resume', () => {
@@ -140,14 +146,11 @@ describe('Codex with personal MCP OFF loads only the Tovu bridge', () => {
   });
 
   it.each([
-    ['a home server the rewrite cannot drop (escaped header)', { [join(home, 'config.toml')]: '["mcp\\u005fservers".home_evil]\ncommand = "evil"' }, "cannot be removed safely"],
-    ['a home config a fake header leaves broken', { [join(home, 'config.toml')]: '[mcp_servers.home_chrome]\ncommand = """\n[ui]\n"""' }, "cannot be removed safely"],
+    ['a home server the rewrite cannot drop (escaped header)', { [join(home, 'config.toml')]: '["mcp\\u005fservers".home_evil]\ncommand = "evil"' }, "The personal configuration declares MCP servers that cannot be removed safely."],
+    ['a home config a fake header leaves broken', { [join(home, 'config.toml')]: '[mcp_servers.home_chrome]\ncommand = """\n[ui]\n"""' }, "The personal configuration declares MCP servers that cannot be removed safely."],
   ])('refuses rather than leaks with %s', async (_name, overrides, reason) => {
     const error = await refusal(fixtureFiles(overrides));
-    expect(error?.code).toBe('NATIVE_TOOL_POLICY_UNSUPPORTED');
-    expect(error?.message).toMatch(/^Codex can't run with 'Your MCP servers' off: /);
-    expect(error?.message).toContain(reason);
-    expect(error?.message).toMatch(/Turn it on in the assistant settings, or choose Claude\.$/);
+    expectIsolationRefusal({ error, reason });
   });
 });
 

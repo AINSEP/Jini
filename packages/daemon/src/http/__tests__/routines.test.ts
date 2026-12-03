@@ -347,7 +347,7 @@ describe('host-bound routine factories', () => {
     'maps %s without exposing driver text', async (code, expected, reason) => {
       const deps = makeDeps(); vi.spyOn(deps.store, 'list').mockRejectedValue(Object.assign(new Error('private path'), { code }));
       const spec = createRoutineListRoute({ path: '/admin/routines', copy: { [reason]: 'Unavailable' } });
-      expect(await spec.handle({ input: undefined, deps })).toEqual({ ok: false, error: { code: expected, message: 'Unavailable', details: { reason } } });
+      expect(await spec.handle({ input: undefined, deps })).toEqual({ ok: false, error: { code: expected, message: 'Unavailable (error ERR-0000-0000-0000-0000)', details: { reason } } });
     });
 });
 
@@ -455,7 +455,7 @@ describe('host-bound routine route behavior', () => {
     const remove = createRoutineDeleteRoute({ path, copy });
     const parsed = create.parse({ params, query: {}, body: validCreateBody() });
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
-    const unavailable = { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Routine storage is unavailable', details: { reason: 'ROUTINES_BUSY' } } };
+    const unavailable = { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Routine storage is unavailable (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINES_BUSY' } } };
     expect(await create.handle({ input: parsed.value, deps: { ...deps, resolveCreator: async () => 'ana' } })).toEqual(unavailable);
     expect(await patch.handle({ input: { id: 'r', patch: { enabled: false } }, deps })).toEqual(unavailable);
     expect(await remove.handle({ input: { id: 'r' }, deps })).toEqual(unavailable);

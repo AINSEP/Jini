@@ -94,7 +94,7 @@ describe("pageUpdateHtmlRoute", () => {
   it("a malformed expectedVersion is a 400 VALIDATION_ERROR before the store is built", async () => {
     const { deps, calls } = makeDeps();
     expect(await refusalOf(() => run(deps, { html: "x", expectedVersion: "3" }))).toEqual({
-      status: 400, body: { error: "'expectedVersion' must be a non-negative integer when present", code: "VALIDATION_ERROR" },
+      status: 400, body: { error: "'expectedVersion' must be a non-negative integer when present (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" },
     });
     expect(calls).toEqual([]);
   });

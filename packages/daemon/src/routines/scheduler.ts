@@ -23,7 +23,7 @@
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
-import { describeErrorForLog, redactSecrets } from '@jini-ai/core';
+import { describeErrorForLog } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import { createTimeoutScheduler, type SchedulerPort } from '../scheduler.js';
 import { RoutineActiveError, RoutinePausedError, ScheduledRunPersistenceError } from './routine-errors.js';
@@ -61,14 +61,13 @@ type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 
   holderId: string | undefined;
 };
 
-/** Default `log` sink. Callers pass a constant code and an already-described detail; both still go
- * through the shared redactor, since an injected caller may pass anything. The logger keeps routine
- * IDs and class labels searchable in structured metadata. */
+/** The scheduler supplies safe copy and a class label. Keep the reference intact: a second
+ * redaction pass can mistake its digits for a payment card. */
 function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
-  const logger = createConsoleLogger({ prefix: '[@jini-ai/daemon]' });
-  return (code, detail) => {
+  const { error: writeError } = createConsoleLogger({ prefix: '[@jini-ai/daemon]' });
+  return (message, detail) => {
     const meta = typeof detail === 'string' ? { label: detail } : { detail };
-    logger.error({ message: redactSecrets({ input: code }) }, { meta });
+    writeError({ message }, { meta });
   };
 }
 

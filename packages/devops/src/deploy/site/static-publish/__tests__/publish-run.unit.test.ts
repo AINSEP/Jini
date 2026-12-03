@@ -102,14 +102,18 @@ test('a failed history write cannot downgrade a successful publish', async () =>
   expect(await historyStore.list({ workspaceId: f.input.workspaceId })).toEqual([]);
 });
 
-test('unexpected publish rejection is sanitized in the job and not recorded as published', async () => {
+test('unexpected publish rejection uses fixed job copy and does not record a publication', async () => {
   const f = publishFixture();
   const historyStore = newHistory();
-  const redactSecretShapes = vi.fn(() => ({ text: 'provider returned [redacted]' }));
-  const deps = { ...f.deps, redactSecretShapes, tracker: { ...f.tracker, trace: async () => { throw 'provider returned private-value'; } } };
+  const failure = 'provider returned private-value';
+  const errorId = 'ERR-0123-4567-89AB-CDEF';
+  const record = vi.fn(() => ({ errorId }));
+  const deps = { ...f.deps, reporter: { record }, tracker: { ...f.tracker, trace: async () => { throw failure; } } };
   await new Promise<void>(resolve => { startPublishRun({ deps, input: f.input, clock, historyStore }, { onSettled: () => resolve() }); });
-  expect(getPublishRunSnapshot(deps)).toMatchObject({ status: 'errored', error: 'provider returned [redacted]', finishedAtIso: startedAtIso });
-  expect(redactSecretShapes).toHaveBeenCalledExactlyOnceWith({ text: 'provider returned private-value' });
+  const job = getPublishRunSnapshot(deps);
+  expect(job).toMatchObject({ status: 'errored', error: `The publish job could not finish. Check the site before publishing again. (error ${errorId})`, finishedAtIso: startedAtIso });
+  expect(JSON.stringify(job)).not.toContain(failure);
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: failure, operation: 'site.publish', step: 'Finish publish job' });
   expect(await historyStore.list({ workspaceId: f.input.workspaceId })).toEqual([]);
 });
 
@@ -133,18 +137,18 @@ test('root destinations omit basePath and pass empty metadata to the destination
   });
 });
 
-test('unexpected Error rejection redacts its message before exposing the errored job', async () => {
+test('unexpected Error rejection uses fixed job copy when no reporter is wired', async () => {
   const f = publishFixture();
   const historyStore = newHistory();
-  const redactSecretShapes = vi.fn(() => ({ text: 'safe error' }));
-  const deps = { ...f.deps, redactSecretShapes, tracker: { ...f.tracker,
+  const deps = { ...f.deps, tracker: { ...f.tracker,
     trace: async () => { throw new Error('secret-bearing message'); } } };
   await new Promise<void>(resolve => {
     startPublishRun({ deps, input: f.input, clock, historyStore }, { onSettled: () => resolve() });
   });
-  expect(getPublishJobSnapshot({ deps, workspaceId: 'workspace-7', jobId: 'run-8' })).toMatchObject({
-    status: 'errored', error: 'safe error', finishedAtIso: startedAtIso,
+  const job = getPublishJobSnapshot({ deps, workspaceId: 'workspace-7', jobId: 'run-8' });
+  expect(job).toMatchObject({
+    status: 'errored', error: 'The publish job could not finish. Check the site before publishing again. (error ERR-0000-0000-0000-0000)', finishedAtIso: startedAtIso,
   });
-  expect(redactSecretShapes).toHaveBeenCalledExactlyOnceWith({ text: 'secret-bearing message' });
+  expect(JSON.stringify(job)).not.toContain('secret-bearing message');
   expect(await historyStore.list({ workspaceId: 'workspace-7' })).toEqual([]);
 });

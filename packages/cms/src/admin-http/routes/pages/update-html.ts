@@ -89,6 +89,22 @@ function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRou
   rejectRoute({ status: rung.status, error: recordFailureCopy({ error: err, step: "Save page HTML", operation: "http.route", message: message }, { reporter }), code });
 }
 
+function readPageExpectedVersion(
+  { value }: { value: unknown },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+): number | undefined {
+  try {
+    return parseExpectedVersion({ value });
+  } catch (error) {
+    if (!(error instanceof ToolInputError)) throw error;
+    const message = recordFailureCopy({
+      error, operation: "http.route", step: "Validate page version",
+      message: "'expectedVersion' must be a non-negative integer when present",
+    }, { reporter });
+    return rejectRoute({ status: 400, error: message, code: "VALIDATION_ERROR" });
+  }
+}
+
 /**
  * Validate, convert and write; answer the re-read row. Store failures map through the ladder.
  *
@@ -101,8 +117,8 @@ async function writePageHtml(
   { input, html, deps, actorId }: { input: PageUpdateHtmlInput; html: string; deps: PageUpdateHtmlRouteDeps; actorId: string },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): Promise<object> {
+  const expectedVersion = readPageExpectedVersion({ value: input.expectedVersion }, { reporter });
   try {
-    const expectedVersion = parseExpectedVersion({ value: input.expectedVersion });
     // S1 (fix plan 2026-09-24 row 14) — attributes this route's `post_revisions` rows to the real
     // authenticated principal, not the ledger's system-actor fallback.
     const store = deps.pagesHtmlStore({ workspaceId: deps.workspaceId, postId: input.pageId, actorId });

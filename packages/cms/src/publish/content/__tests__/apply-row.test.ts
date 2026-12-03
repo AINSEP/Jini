@@ -98,7 +98,7 @@ it("leaves the baseline and change ledger unchanged when apply refuses the row",
   const f = rowFixture();
   f.apply.mockRejectedValueOnce(new PublishContentApplyRowError({ rowOutcome: "blocked", message: "The source blob is missing." }));
   expect(await applyOrdinaryRow({ step: f.step })).toEqual({
-    row: { ...f.row, outcome: "blocked", writes: false, reason: "The source blob is missing." }, changeSetId: null, retiredChangeSetId: null,
+    row: { ...f.row, outcome: "blocked", writes: false, reason: "This item could not be applied. Check its requirements on the destination. (error ERR-0000-0000-0000-0000)" }, changeSetId: null, retiredChangeSetId: null,
   });
   expect(f.recordContentApplied).not.toHaveBeenCalled();
   expect(await f.baselineRepo.findOne(f.baselineKey)).toBeNull();

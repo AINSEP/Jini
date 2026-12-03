@@ -95,7 +95,7 @@ describe('createDesktopSiteUpdate — through runSiteUpdate', () => {
     const result = await runSiteUpdate({ ports, plan: await planned(site), approval });
     expect(result.outcome).toBe('rolled-back');
     expect(rig.calls).not.toContain('health:1.3.0');
-    expect(result.steps.find((s) => s.step === 'verify')?.detail).toBe('The app is still on 1.2.0, not 1.3.0.');
+    expect(result.steps.find((s) => s.step === 'verify')?.detail).toBe('ERR-FAKE-0000-0000-0001: The new version did not pass its live check.');
   });
 
   it('a failed site migration never swaps the new app in, and both sides are put back', async () => {

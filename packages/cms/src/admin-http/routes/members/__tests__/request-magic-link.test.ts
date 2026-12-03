@@ -131,6 +131,6 @@ it("returns the classified mailer failure if it is delivered as a string", async
   expect(await refusalOf(() => memberRequestMagicLinkRoute.handle({
     input: { body: { email: "maria@example.test" } }, deps: { ...deps, classifyMemberError },
     context: PRINCIPAL, authorize: recordingAuthorize().authorize,
-  }))).toStrictEqual({ status: 503, body: { error: "Sign-in mail is temporarily disabled", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
+  }))).toStrictEqual({ status: 503, body: { error: "The site could not send the sign-in link. Check the mail configuration. (error ERR-0000-0000-0000-0000)", code: "MEMBER_SIGN_IN_UNAVAILABLE" } });
   expect(order[0]).toStrictEqual({ key: "maria@example.test" });
 });

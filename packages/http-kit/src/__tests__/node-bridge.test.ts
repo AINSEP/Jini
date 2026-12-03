@@ -204,7 +204,7 @@ describe('createNodeDispatcher on plain node:http', () => {
     const text = await (await fetch(`${base}/boom`)).text();
     expect(text).not.toContain('secret db path');
     const reference = /Reference: (\S+)\./.exec(text)?.[1];
-    expect(reference).toBeDefined();
+    expect(reference).toMatch(/^ERR-(?:[A-F0-9]{4}-){3}[A-F0-9]{4}$/);
     expect(reports.map((report) => report.reference)).toEqual([reference]);
   });
 
@@ -213,9 +213,9 @@ describe('createNodeDispatcher on plain node:http', () => {
     const secret = 'Qm9vZ2llV29vZ2llQm9vZ2llV29vZ2llQm9vZ2llV29';
     const key = `tovu_ak_9f2c1b04d7e5.${secret}`;
     const privateText = 'Unpublished acquisition details';
-    const writes: string[] = [];
     let body = '';
-    const spy = vi.spyOn(process.stderr, 'write').mockImplementation((text: string | Uint8Array) => { writes.push(String(text)); return true; });
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let calls: unknown[][] = [];
     try {
       const dispatcher = createNodeDispatcher({}, { redactionPatterns: [{ name: 'host_api_key', regex: /tovu_ak_[0-9a-f]{12}\.[A-Za-z0-9_-]+/g }] });
       dispatcher.server.route({ method: 'GET', path: '/leak', handler: () => { throw new Error(`${privateText}: rejected ${key}`); } });
@@ -224,14 +224,16 @@ describe('createNodeDispatcher on plain node:http', () => {
       expect(response.status).toBe(500);
       body = await response.text();
     } finally {
+      calls = [...spy.mock.calls];
       spy.mockRestore();
     }
     const reference = /Reference: (ERR-[A-F0-9-]{19})\./.exec(body)?.[1];
     expect(reference).toMatch(/^ERR-(?:[A-F0-9]{4}-){3}[A-F0-9]{4}$/);
-    expect(writes.join('')).toContain(`route handler failed (reference ${reference})`);
-    expect(writes.join('')).not.toContain(privateText);
+    expect(calls).toEqual([[`[@jini-ai/http-kit] route handler failed (reference ${reference})`, { label: 'Error' }]]);
+    expect(JSON.stringify(calls)).not.toContain(privateText);
     expect(body).not.toContain(privateText);
-    expect(writes.join('')).not.toContain(secret);
+    expect(JSON.stringify(calls)).not.toContain(secret);
+    expect(body).not.toContain(secret);
   });
 });
 

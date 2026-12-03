@@ -313,12 +313,10 @@ function newErrorReference(): string {
   return mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
 }
 
-// Exceptions can echo credentials; inspect keeps stack and code, then the shared redactor runs (as adapter.ts does)
-// with the host's own key shapes added when recording an incident. The default sink needs only the reference and class.
 /** The default sink keeps the reference searchable without forwarding exception text. */
-function defaultErrorSink(logger: Pick<Logger, 'error'>): (required: UnhandledErrorReport) => void {
+function defaultErrorSink(writeError: Logger['error']): (required: UnhandledErrorReport) => void {
   return ({ error, reference }) => {
-    logger.error({ message: `route handler failed (reference ${reference})` }, { meta: { label: describeErrorForLog({ err: error }) } });
+    writeError({ message: `route handler failed (reference ${reference})` }, { meta: { label: describeErrorForLog({ err: error }) } });
   };
 }
 
@@ -354,7 +352,7 @@ function incidentSource({ reporter, onUnhandledError, logger }: {
   readonly logger: Pick<Logger, 'error'>;
 }): ReportIncident {
   if (reporter) return ({ error, step }) => recordHttpFailure({ reporter, error, step });
-  const sink = containedSink(onUnhandledError ?? defaultErrorSink(logger));
+  const sink = containedSink(onUnhandledError ?? defaultErrorSink(logger.error.bind(logger)));
   return ({ error }) => {
     const reference = newErrorReference();
     sink({ error, reference });

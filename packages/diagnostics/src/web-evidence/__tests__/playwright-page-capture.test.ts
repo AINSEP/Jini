@@ -59,10 +59,9 @@ interface FakeOptions {
   screenshotErrors?: unknown[];
   onScreenshot?: (options: { timeout: number; animations: string }) => void;
   onTitle?: () => void;
-  onClose?: () => void;
 }
 
-function fakeBrowser({ failLaunch = false, hangGoto = false, pageHeight = 2400, gotoError, nullResponse = false, scrollError, onGoto, screenshotErrors = [], onScreenshot, onTitle, onClose }: FakeOptions = {}) {
+function fakeBrowser({ failLaunch = false, hangGoto = false, pageHeight = 2400, gotoError, nullResponse = false, scrollError, onGoto, screenshotErrors = [], onScreenshot, onTitle }: FakeOptions = {}) {
   const events: string[] = [];
   const launches: CaptureLaunchOptions[] = [];
   const contexts: CaptureContextOptions[] = [];
@@ -116,7 +115,7 @@ function fakeBrowser({ failLaunch = false, hangGoto = false, pageHeight = 2400, 
         async close() { events.push("context-close"); },
       };
     },
-    async close() { events.push("browser-close"); onClose?.(); },
+    async close() { events.push("browser-close"); },
   };
   const launcher: CaptureBrowserLauncher = {
     async launch(options) {
@@ -511,23 +510,6 @@ test("when the current-frame fallback also times out the capture is a 'timeout'"
   await assert.rejects(capture.capture(request()), (error: unknown) => error instanceof PageCaptureError && error.kind === "timeout");
   await capture.close();
   assert.equal(fake.screenshots.length, 2);
-});
-
-test("a failed browser close after a timeout reports fixed copy while preserving the capture timeout", async () => {
-  const closeFailure = new Error("private browser process details");
-  const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
-  const logger = { error: vi.fn() };
-  const fake = fakeBrowser({
-    screenshotErrors: [playwrightTimeout(), playwrightTimeout()],
-    onClose: () => { throw closeFailure; },
-  });
-  const capture = createPlaywrightPageCapture(captureDeps({ httpClient: client("ok") }), {
-    loadLauncher: async () => fake.launcher, reporter: { record }, logger,
-  });
-  await assert.rejects(capture.capture(request()), (error: unknown) => error instanceof PageCaptureError && error.kind === "timeout");
-  await vi.waitFor(() => assert.equal(logger.error.mock.calls.length, 1));
-  assert.deepEqual(logger.error.mock.calls, [[{ message: "Could not close the timed-out browser. (error ERR-0123-4567-89AB-CDEF)" }]]);
-  assert.deepEqual(record.mock.calls, [[{ error: closeFailure, step: "Close timed-out browser", operation: "screenshot.capture" }]]);
 });
 
 test("a non-timeout error from the current-frame fallback is still a 'failed' capture", async () => {

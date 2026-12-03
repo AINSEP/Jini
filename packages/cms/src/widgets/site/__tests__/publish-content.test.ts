@@ -72,7 +72,7 @@ it("a form reference on a text widget is refused without persisting a widget", a
   expect(await destination.widget.precheck({ entity })).toBe("widget 'invalid-text': its settings do not fit the destination's 'text' widget");
   await expect(destination.widget.apply(applying(entity))).rejects.toMatchObject({
     rowOutcome: "blocked", name: "PublishContentApplyRowError",
-    message: "config for widget type 'text' failed schema validation: config.formDefinitionId: unrecognized field: not present in the registered schema. Expected config keys: body (required)",
+    message: "This item could not be applied. Check its requirements on the destination.",
   });
   expect(await destination.entries.findById({ workspaceId: destination.workspaceId, id: entity.id })).toBeNull();
 });
@@ -189,7 +189,7 @@ it("publishing an area rejects missing placements without binding, then replaces
   const placements = [{ placementId: "notice-placement", widgetEntryId: "notice", enabled: true, content: { html: '<img src="/m/notice-photo/thumb">' } }];
   const entity = incoming("widget-area", "footer", { regionKey: "footer", placements, schemaVersion: 1 });
   expect(destination.area.references?.({ entity })).toEqual([{ entityType: "widget", key: "notice" }, { entityType: "media", key: "notice-photo" }]);
-  await expect(destination.area.apply(applying(entity))).rejects.toMatchObject({ rowOutcome: "blocked", message: "placement references widget 'notice', which does not exist in workspace 'destination'" });
+  await expect(destination.area.apply(applying(entity))).rejects.toMatchObject({ rowOutcome: "blocked", message: "This item could not be applied. Check its requirements on the destination." });
   expect(await destination.bindings.listByWorkspace({ workspaceId })).toEqual([]);
   expect(await destination.entries.listByWorkspace({ workspaceId }, { type: widgets.WIDGET_AREA_CONTENT_TYPE })).toEqual([]);
 

@@ -256,8 +256,9 @@ async function publishAndMapOutcome(
     input: StaticPublishInput;
     basePath: string | undefined;
   },
-  { formDestination, readHeaders, reporter }: {
+  { formDestination, readHeaders, redactMessage, reporter }: {
     reporter: StaticPublishDeps["reporter"];
+    redactMessage: (required: { message: string }) => string;
     formDestination?: FormDestinationPublishInput | undefined;
     readHeaders: () => import("@jini-ai/core/contracts/server/security-headers").SecurityHeaderSet;
   },
@@ -267,7 +268,7 @@ async function publishAndMapOutcome(
     // until that plugin reports evidence or returns a deployment ID.
     input.onProgress?.({ progress: { phase: "uploading", deploymentCreated: "unknown" } });
     const result = await jiniTarget.publish(publishInput, publishOptions({ input, formDestination, readHeaders }));
-    if (result.status === "failed") return { ok: false, code: "PROVIDER_ERROR", message: failedPublishMessage({ targetId: input.config.target, result }, { reporter }) };
+    if (result.status === "failed") return { ok: false, code: "PROVIDER_ERROR", message: failedPublishMessage({ targetId: input.config.target, result, redactMessage }, { reporter }) };
     return buildAcceptedPublishOutcome({ targetId: input.config.target, result, basePath });
   } catch (err) {
     const message = recordFailureCopy({ error: err, step: "Publish with hosting provider", operation: "site.publish", message: "The hosting provider could not publish the site. Check its dashboard before publishing again." }, { reporter });
@@ -279,11 +280,14 @@ async function publishAndMapOutcome(
  * The old rule was the provider's own failure text, else a plain fallback naming the target and deployment.
  * Provider text now stays in the incident record. The result always uses the fallback with its reference.
  */
-function failedPublishMessage({ targetId, result }: { targetId: string; result: DeployPublishResult },
+function failedPublishMessage(
+  { targetId, result, redactMessage }: { targetId: string; result: DeployPublishResult; redactMessage: (required: { message: string }) => string },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): string {
   const hint = result.deploymentId && /^[a-zA-Z0-9_-]{1,80}$/.test(result.deploymentId) ? result.deploymentId : "unknown";
-  const message = `Publishing to ${targetId} failed. Check the provider dashboard before publishing again. Deployment ID: ${hint}.`;
+  const message = redactMessage({
+    message: `Publishing to ${targetId} failed. Check the provider dashboard before publishing again. Deployment ID: ${hint}.`,
+  });
   return recordFailureCopy({ error: result.statusMessage, message, operation: "site.publish", step: "Confirm deployment" }, { reporter });
 }
 
@@ -369,7 +373,13 @@ async function publishStaticSiteSteps({ deps, input, plan }: { deps: StaticPubli
   const publishInput: DeployPublishInput = { files: filesForReceiver({ deps, files, submitUrl: forms.submitUrl }), projectName: input.projectName };
   const hosts = await readPluginExportHosts({ deps });
   const baseHeaders = deps.publicPageSecurityHeaders ?? deps.defaultPublicPageSecurityHeaders;
-  const outcome = await publishAndMapOutcome({ jiniTarget: targetResult.target, publishInput, input, basePath: plan.basePath }, { reporter: deps.reporter, formDestination: forms.hosting, readHeaders: () => hosts ? withDeclaredHosts({ headers: baseHeaders(), hosts }) : baseHeaders() });
+  const outcome = await publishAndMapOutcome({ jiniTarget: targetResult.target, publishInput, input, basePath: plan.basePath }, {
+    reporter: deps.reporter, formDestination: forms.hosting,
+    readHeaders: () => hosts ? withDeclaredHosts({ headers: baseHeaders(), hosts }) : baseHeaders(),
+    redactMessage: ({ message }) => redactDeployTargetMessage({ message, credential: credentialResult.credential, target: plan.target }),
+  });
+  // The failure text was scrubbed before its incident reference was appended. A second pass could erase it.
+  if (outcome.ok === false) return outcome;
   await saveReceiverKey({ deps, outcome, save: forms.save });
   const reported = publishConsentWarning({ outcome, warning: exportResult.report.consentWarning });
   return finishPublishOutcome({ outcome: reported, credential: credentialResult.credential, target: plan.target });

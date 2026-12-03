@@ -100,5 +100,5 @@ export const BODIES = {
   grantExceeds: { status: 403, body: { error: "Remove permissions that your own account cannot grant. (error ERR-0000-0000-0000-0000)", code: "GRANT_EXCEEDS_ISSUER", details: { offendingPermissions: ["user.manage"] } } },
   ownerRequired: { status: 409, body: { error: "An owner must make this account change. (error ERR-0000-0000-0000-0000)", code: "OWNER_REQUIRED" } },
   conflictOn: (field: string) => ({ status: 409, body: { error: "This account or access record conflicts with an existing one. Check the existing records. (error ERR-0000-0000-0000-0000)", code: "RESOURCE_CONFLICT", details: { field } } }),
-  permissionUnknownFor: (permission: unknown) => ({ status: 400, body: { error: "unknown permission", code: "PERMISSION_UNKNOWN", details: { permission } } }),
+  permissionUnknownFor: (permission: unknown) => ({ status: 400, body: { error: "Choose a permission registered on this site. (error ERR-0000-0000-0000-0000)", code: "PERMISSION_UNKNOWN", details: { permission } } }),
 } as const;

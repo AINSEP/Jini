@@ -1502,7 +1502,9 @@ describe('ChatPane per-message queue', () => {
     const { transport } = await queueOwnerMessages({});
     transport.stopRun = vi.fn(async () => { throw new Error('Could not stop the current reply'); });
     await userEvent.click(screen.getAllByRole('button', { name: 'Send now' })[1]!);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not stop the current reply');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/^Queued message could not be sent\. Try Send now again\. Could not send the queued message\. Try sending it again\. \(error ERR-0000-0000-0000-0000\)$/);
+    expect(alert).not.toHaveTextContent('Could not stop the current reply');
     expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Send now' })[1]).toBeEnabled();
     expect(transport.calls).toHaveLength(1);

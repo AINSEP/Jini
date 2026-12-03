@@ -34,6 +34,8 @@ export interface MailTestSendRouteDeps {
 export interface MailTestSendInput { to: unknown; requestId: unknown }
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
+const REQUEST_ID_GUIDANCE = "requestId must be 8-64 letters, digits, '-' or '_'. Nothing was sent.";
+const RECIPIENT_GUIDANCE = "Choose a valid recipient address for the test email. Nothing was sent.";
 /** The mailer's local duplicate/rate guards: nothing was attempted, so the client may retry later (429). */
 const LOCAL_REFUSALS: ReadonlySet<string> = new Set(["MAIL_TEST_DUPLICATE", "MAIL_TEST_RATE_LIMITED"]);
 
@@ -48,16 +50,19 @@ function readBody({ body }: { body: unknown }, _optional: Record<string, never> 
 function readRequestId({ value, newRequestId }: { value: unknown; newRequestId: () => string }, _optional: Record<string, never> = {}): string {
   if (value === undefined) return newRequestId();
   if (typeof value === "string" && REQUEST_ID.test(value)) return value;
-  throw new ToolInputError({ message: "requestId must be 8-64 letters, digits, '-' or '_'. Nothing was sent." });
+  throw new ToolInputError({ message: REQUEST_ID_GUIDANCE });
 }
 
 /** Runs `run`, answering a caller error (`ToolInputError`, from here or deeper) as 400 INVALID_INPUT; anything else is rethrown. @complexity O(1) plus `run`. */
-async function refuseBadInput<T>({ run }: { run: () => Promise<T> }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Promise<T> {
+async function refuseBadInput<T>(
+  { run, step, message }: { run: () => T | Promise<T>; step: string; message: string },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+): Promise<T> {
   try {
     return await run();
   } catch (error) {
     if (error instanceof ToolInputError) rejectRoute({ status: 400, error: recordFailureCopy({ error, operation: "mail.test",
-      step: "Validate test email", message: "Choose a valid recipient address for the test email. Nothing was sent." }, { reporter }), code: "INVALID_INPUT" });
+      step, message }, { reporter }), code: "INVALID_INPUT" });
     throw error;
   }
 }
@@ -78,13 +83,21 @@ export const mailTestSendRoute = defineJsonRoute<MailTestSendInput, AdminMailTes
     return ok({ value: { to: body.to, requestId: body.requestId } });
   },
   handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
-    const result = await refuseBadInput({ run: async () => {
-      const to = deps.readTestRecipient({ value: input.to });
-      const requestId = readRequestId({ value: input.requestId, newRequestId: deps.newRequestId });
-      await authorizeMail({ authorize, permission: "admin.forms.manage", entityType: "mail" });
-      const principalId = mailActorId({ context });
-      return deps.sendTestMail({ principalId, ...(to === undefined ? {} : { to }), ref: `admin:${principalId}:${requestId}` });
-    } }, { reporter });
+    const to = await refuseBadInput({
+      run: () => deps.readTestRecipient({ value: input.to }), step: "Validate recipient", message: RECIPIENT_GUIDANCE,
+    }, { reporter });
+    const requestId = await refuseBadInput({
+      run: () => readRequestId({ value: input.requestId, newRequestId: deps.newRequestId }),
+      step: "Validate test email request ID", message: REQUEST_ID_GUIDANCE,
+    }, { reporter });
+    const result = await refuseBadInput({
+      run: async () => {
+        await authorizeMail({ authorize, permission: "admin.forms.manage", entityType: "mail" });
+        const principalId = mailActorId({ context });
+        return deps.sendTestMail({ principalId, ...(to === undefined ? {} : { to }), ref: `admin:${principalId}:${requestId}` });
+      },
+      step: "Validate test email", message: RECIPIENT_GUIDANCE,
+    }, { reporter });
     const body: AdminMailTestSendDto = { sent: result.outcome === "accepted" || result.outcome === "redirected", result };
     const refusedLocally = result.outcome === "failed" && result.errorCode !== undefined && LOCAL_REFUSALS.has(result.errorCode);
     if (refusedLocally) throw new RouteRefusalError({ status: 429, body });

@@ -87,7 +87,7 @@ test("a trashed destination redirect is blocked and the next publish row still a
     .then(() => null, (err: unknown) => err);
   assert.ok(blocked instanceof PublishContentApplyRowError, `expected a mapped row outcome, got ${String(blocked)}`);
   assert.equal(blocked.rowOutcome, "blocked");
-  assert.match(blocked.message, /redirect 'trashed-rule' is in the Trash/);
+  assert.equal(blocked.message, "This item could not be applied. Check its requirements on the destination.");
   // Publish never restores a trashed rule, and the trashed row is left exactly as it was.
   assert.deepEqual(restoreCalls, []);
   const untouched = await repo.findById({ workspaceId: WORKSPACE_ID, id: "trashed-rule" });

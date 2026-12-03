@@ -11,7 +11,6 @@ import nodeFs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { createConsoleLogger, type Clock, type Logger } from "@jini-ai/core/primitives";
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "./atomic-write.js";
 import { withFileLockSync } from "./file-lock.js";
@@ -23,11 +22,10 @@ export interface DurableJsonPorts {
   process: { pid: number; isAlive(required: { pid: number }): boolean; bootIdentity?: () => BootIdentity | undefined };
   random: { token(_required: Record<string, never>): string };
   report: Pick<Logger, 'error'>;
-  reporter?: Pick<ErrorReporter, 'record'>;
 }
 export interface DurableJsonNotices { prefix: string; lockTimeout(required: { lockPath: string; waitMs: number }): string; }
 /** Native synchronous adapters. Liveness probes treat permission errors as alive. */
-export function createNodeDurableJsonPorts(_required: Record<string, never>, { report = createConsoleLogger({ prefix: '' }), reporter }: { report?: DurableJsonPorts['report'] | undefined; reporter?: DurableJsonPorts['reporter'] } = {}): DurableJsonPorts {
+export function createNodeDurableJsonPorts(_required: Record<string, never>, { report = createConsoleLogger({ prefix: '' }) }: { report?: DurableJsonPorts['report'] | undefined } = {}): DurableJsonPorts {
   const cell = new Int32Array(new SharedArrayBuffer(4));
   return {
     filesystem: nodeFs,
@@ -41,7 +39,6 @@ export function createNodeDurableJsonPorts(_required: Record<string, never>, { r
     } },
     random: { token: (_required) => randomBytes(4).toString("hex") },
     report,
-    ...(reporter === undefined ? {} : { reporter }),
   };
 }
 export interface DurableJsonFile {
@@ -68,9 +65,9 @@ try {
 // Preserve damaged bytes for inspection instead of deleting/overwriting them. False means callers
 // must leave the original alone; an already-moved file is safe because another process cleared it.
 function quarantineUnreadableFile(
-  { filePath, notice, fs, clock, report, reporter, notices }: {
+  { filePath, notice, fs, clock, report, notices }: {
     filePath: string; notice: QuarantineNotice; fs: DurableJsonPorts["filesystem"]; clock: DurableJsonPorts["clock"];
-    report: DurableJsonPorts["report"]; reporter: DurableJsonPorts["reporter"]; notices: DurableJsonNotices;
+    report: DurableJsonPorts["report"]; notices: DurableJsonNotices;
   },
 ): boolean {
 const asidePath = `${filePath}.corrupt-${clock.nowMs()}`;
@@ -80,11 +77,7 @@ try {
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
   // The safe class(code) label names why the move failed (EACCES vs EXDEV) without quoting the error's
   // own text; the full error still goes to the injected reporter's diagnostics.
-  const message = recordFailureCopy({
-    error, step: "Move aside unreadable data file", operation: "storage.quarantine",
-    message: `${notices.prefix}: ${notice.label} ${filePath} is unreadable and could not be moved aside (${describeErrorForLog({ err: error })}). Left untouched; nothing was written over it.`,
-  }, { reporter });
-  report.error({ message });
+  report.error({ message: `${notices.prefix}: ${notice.label} ${filePath} is unreadable and could not be moved aside (${describeErrorForLog({ err: error })}). Left untouched; nothing was written over it.` }, { error });
   return false;
 }
 report.error({ message: `${notices.prefix}: ${notice.label} ${filePath} was unreadable (torn or corrupt). Moved it aside to ${asidePath}; ${notice.consequence}` });
@@ -98,7 +91,7 @@ return true;
  * after replacement. Persistence remains filesystem-dependent.
  */
 export function createDurableJsonFile(
-  { filePath, filesystem: fs, clock, sleep, process, random, report, reporter, notices }: DurableJsonPorts & { filePath: string; notices: DurableJsonNotices },
+  { filePath, filesystem: fs, clock, sleep, process, random, report, notices }: DurableJsonPorts & { filePath: string; notices: DurableJsonNotices },
   { pollMs = 10, staleMs = 30000 }: { pollMs?: number; staleMs?: number } = {},
 ): DurableJsonFile {
   if (!filePath) throw new TypeError("filePath is required");
@@ -135,7 +128,7 @@ function writeJson(filePath: string, value: unknown): void {
     read: (_required) => readJsonFile({ filePath, fs }),
     tempPath: (_required, { pid = process.pid } = {}) => tempPathFor(filePath, pid),
     write: ({ value }) => writeJson(filePath, value),
-    quarantine: ({ notice }) => quarantineUnreadableFile({ filePath, notice, fs, clock, report, reporter, notices }),
+    quarantine: ({ notice }) => quarantineUnreadableFile({ filePath, notice, fs, clock, report, notices }),
     withLock: ({ critical }, optional = {}) => {
       if (optional.waitMs !== undefined && (!Number.isSafeInteger(optional.waitMs) || optional.waitMs < 0)) throw new TypeError("waitMs must be a nonnegative safe integer");
       return withFileLockSync({ lockPath: `${filePath}.lock`, run: critical }, {

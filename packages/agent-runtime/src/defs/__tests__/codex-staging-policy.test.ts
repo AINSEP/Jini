@@ -45,6 +45,10 @@ it('keeps an inline root MCP declaration untouched while personal MCP stays on',
 });
 
 it('names the inline shape and the fix when personal MCP cannot be turned off', () => {
-  expect(() => buildCodexHomeConfigToml({ existingRaw: "'mcp_servers' = { chrome = { command = \"chrome\" } }", entry: bridgeEntry, inheritUserMcp: false }))
-    .toThrow(new CodexMcpIsolationError('Cannot turn off personal MCP servers: the Codex config.toml declares mcp_servers inline (a dotted key or `mcp_servers = {...}`), which cannot be removed safely; move each server into its own [mcp_servers.<name>] table.'));
+  const build = () => buildCodexHomeConfigToml({ existingRaw: "'mcp_servers' = { chrome = { command = \"chrome\" } }", entry: bridgeEntry, inheritUserMcp: false });
+  expect(build).toThrow(CodexMcpIsolationError);
+  expect(build).toThrow(expect.objectContaining({
+    kind: 'inline-server',
+    message: 'Cannot turn off personal MCP servers: the Codex config.toml declares mcp_servers inline (a dotted key or `mcp_servers = {...}`), which cannot be removed safely; move each server into its own [mcp_servers.<name>] table.',
+  }));
 });

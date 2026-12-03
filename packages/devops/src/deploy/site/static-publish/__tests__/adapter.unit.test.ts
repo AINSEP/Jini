@@ -78,12 +78,12 @@ test('distinguishes failed provider jobs from uploads still awaiting reachabilit
     .mockResolvedValueOnce({ targetId: 'host', url: f.url, status: 'link-delayed', deploymentId: 'new-6', providerMetadata: { branch: 'docs' } })
     .mockRejectedValueOnce('remote disconnected');
   const run = () => publishStaticSite(f.deps, f.input);
-  expect(await run()).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: dead-3.' });
+  expect(await run()).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: dead-3. (error ERR-0000-0000-0000-0000)' });
   expect(await run()).toEqual({
     ok: 'partial', targetId: 'host', url: f.url, status: 'link-delayed', deploymentId: 'new-6', basePath: '/docs', providerMetadata: { branch: 'docs' },
     message: 'Published to host, but the public URL is not confirmed reachable yet (status: link-delayed).',
   });
-  expect(await run()).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'remote disconnected' });
+  expect(await run()).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'The hosting provider could not publish the site. Check its dashboard before publishing again. (error ERR-0000-0000-0000-0000)' });
 });
 
 test('a refused export never publishes and its explanation cannot disclose a credential', async () => {

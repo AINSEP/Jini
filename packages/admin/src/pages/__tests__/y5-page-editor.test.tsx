@@ -920,27 +920,27 @@ test("dev pane diagnostics report surface changes once and do not repeat for sou
   binding.hooks.useThemeCanvasStyling = () => ({ status: "pending" });
   const view = editorViewFixture({ binding });
   view.deps.isDevMode = true;
-  const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
+  const info = vi.spyOn(console, "info").mockImplementation(() => {});
   const now = vi.spyOn(performance, "now").mockReturnValue(12.6);
   try {
     const Editor = bindPageEditor(view);
     render(<Editor slug="page" />);
     await screen.findByRole("tab", { name: "HTML" });
-    expect(debug.mock.calls).toEqual([["[page-editor] interactive", { phase: "surface:preview", ms: 13 }]]);
+    expect(info.mock.calls).toEqual([["[page-editor] interactive", { phase: "surface:preview", ms: 13 }]]);
     await user.click(screen.getByRole("tab", { name: "HTML" }));
-    expect(debug.mock.lastCall).toEqual(["[page-editor] interactive", { phase: "surface:html", ms: 13 }]);
+    expect(info.mock.lastCall).toEqual(["[page-editor] interactive", { phase: "surface:html", ms: 13 }]);
     await user.type(screen.getByRole("textbox", { name: "Page HTML" }), "x");
     expect(screen.getByRole("textbox", { name: "Page HTML" })).toHaveValue("<p>saved</p>x");
-    expect(debug).toHaveBeenCalledTimes(2);
+    expect(info).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole("tab", { name: "Interactive" }));
     expect(screen.getByText("Loading the theme's styles…")).toBeVisible();
-    expect(debug.mock.calls).toEqual([
+    expect(info.mock.calls).toEqual([
       ["[page-editor] interactive", { phase: "surface:preview", ms: 13 }],
       ["[page-editor] interactive", { phase: "surface:html", ms: 13 }],
       ["[page-editor] interactive", { phase: "surface:interactive-pending", ms: 13 }],
     ]);
   } finally {
-    debug.mockRestore();
+    info.mockRestore();
     now.mockRestore();
   }
 });
@@ -1176,7 +1176,7 @@ test("successful canvas flush permits a template change and a declined back acti
 test("dev-mode refresh applies the external body and bumps the canvas revision", async () => {
   const binding = editorBinding();
   const { useWiredPageEditor } = bindPageEditorHooks({ hooks: binding.hooks, deps: { ...binding.deps, isDevMode: true } });
-  const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
   const now = vi.spyOn(performance, 'now').mockReturnValue(42.4);
   try {
     const { result } = renderHook(() => useWiredPageEditor({ routeSlug: 'page' }));
@@ -1186,8 +1186,8 @@ test("dev-mode refresh applies the external body and bumps the canvas revision",
     act(() => binding.refresh());
     await waitFor(() => expect(result.current.page).toEqual(fresh));
     expect(result.current).toMatchObject({ html: '<p>External body</p>', draftHtml: '<p>External body</p>', contentRevision: 1, dirty: false });
-    expect(debug.mock.calls).toEqual([['[page-editor] interactive', { phase: 'contentRevision:increment', ms: 42 }]]);
-  } finally { now.mockRestore(); debug.mockRestore(); }
+    expect(info.mock.calls).toEqual([['[page-editor] interactive', { phase: 'contentRevision:increment', ms: 42 }]]);
+  } finally { now.mockRestore(); info.mockRestore(); }
 });
 
 test.each([undefined, '<p>saved</p>'])("a canvas with unchanged body %s leaves freely without prompting or claiming untracked edits", async body => {

@@ -62,6 +62,10 @@ it('binds request admission without store reads for nonowners and delegates sign
   const answerFailure = vi.fn(answerOwnerPasskeyFailure);
   const incident = vi.fn();
   const result = { sessionToken: 'signed-in' };
+  const incidentOptions = {
+    operation: 'passkey', code: 'PASSKEY_UNAVAILABLE', message: 'Passkey sign-in is unavailable.',
+    failure: { step: 'Finish passkey sign-in', action: 'Start passkey sign-in again.' },
+  };
   const completeOwnerPasskeyLogin = vi.fn(async () => result);
   const bind = bindOwnerPasskeyRoutes({ root: '/passkeys', mount: (input: (typeof routes)[number]) => { routes.push(input); },
     resolveOwnerPasskeyRouteDeps: resolveDeps, answerOwnerPasskeyFailure: answerFailure,
@@ -71,7 +75,7 @@ it('binds request admission without store reads for nonowners and delegates sign
     isJson: () => true, header: ({ name }: { name: string }) => name === 'origin' ? 'https://trusted.test' : undefined,
     body: () => ({ pendingToken: 'pending-1', response: { id: 'key-1' } }), byteCount: () => 2,
     rate: async () => ({ allowed: true }), noStore, retryAfter: vi.fn(), json, empty: vi.fn(), incident, signedIn,
-    services: { completeOwnerPasskeyLogin }, copy: {}, operation: 'passkey', incidentOptions: {},
+    services: { completeOwnerPasskeyLogin }, copy: {}, operation: 'passkey', incidentOptions,
   } as unknown as Parameters<typeof bindOwnerPasskeyRoutes<object, object, object>>[0]);
   bind({}); expect(store).not.toHaveBeenCalled();
   expect(resolveDeps).not.toHaveBeenCalled();
@@ -97,8 +101,8 @@ it('binds request admission without store reads for nonowners and delegates sign
   await routes[3]!.handle(req, res);
   expect(resolveDeps).toHaveBeenCalledTimes(3);
   expect(answerFailure).toHaveBeenCalledWith({ error: expect.objectContaining({ message: 'store unavailable' }),
-    json: expect.any(Function), incident: expect.any(Function), operation: 'passkey', incidentOptions: {} });
-  expect(incident).toHaveBeenCalledWith({ res, error: expect.objectContaining({ message: 'store unavailable' }), options: {} });
+    json: expect.any(Function), incident: expect.any(Function), operation: 'passkey', incidentOptions });
+  expect(incident).toHaveBeenCalledWith({ res, error: expect.objectContaining({ message: 'store unavailable' }), options: incidentOptions });
 });
 
 it('sets no-store before writing an origin refusal', async () => {
