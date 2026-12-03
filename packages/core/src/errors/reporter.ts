@@ -242,8 +242,15 @@ function writeHostRecord(required: {
   attempt({ fallback: undefined, read: () => ports.logger[level === 'warning' ? 'warn' : 'error']({ message: `[incident] ${step} failed (error ${errorId})` }, { meta }) });
 }
 
-/** Keep the incident visible to a reentrant sink while the host record and tracker copy are written. */
-function recordIncident(required: { context: ReporterContext; error: unknown; step: string; operation: string; tracker?: OperationTracker | undefined }, optional: RecordFailureOptions = {}): IncidentReceipt {
+interface IncidentInput {
+  context: ReporterContext;
+  error: unknown;
+  step: string;
+  operation: string;
+  tracker?: OperationTracker | undefined;
+}
+
+function recordIncident(required: IncidentInput, optional: RecordFailureOptions = {}): IncidentReceipt {
   const { context, error } = required;
   if (optional.receipt instanceof IncidentReceipt) return optional.receipt;
   const key = isObjectLike(error) ? error : undefined;
@@ -253,6 +260,22 @@ function recordIncident(required: { context: ReporterContext; error: unknown; st
   const errorId = optional.errorId ?? attempt({ read: () => context.ports.ids.newId(), fallback: UNAVAILABLE_ERROR_ID });
   const details: IncidentDetails = { label: 'Error', time: undefined };
   const incident = new IncidentReceipt({ errorId, details });
+  publishIncident({ input: required, key, incidents, incident, details }, optional);
+  return incident;
+}
+
+/** Keep the incident visible to a reentrant sink while the host record and tracker copy are written. */
+function publishIncident(
+  { input, key, incidents, incident, details }: {
+    input: IncidentInput;
+    key: object | undefined;
+    incidents: WeakMap<object, IncidentReceipt> | undefined;
+    incident: IncidentReceipt;
+    details: IncidentDetails;
+  },
+  optional: RecordFailureOptions,
+): void {
+  const { context, error } = input;
   if (key !== undefined) {
     incidents?.set(key, incident);
     context.reporting.set(key, incident);
@@ -260,14 +283,13 @@ function recordIncident(required: { context: ReporterContext; error: unknown; st
   try {
     details.label = attempt({ read: () => headLabel({ error, describer: context.describer }), fallback: 'Error' });
     details.time = attempt<string | undefined>({ read: () => toIsoDateTime({ epochMs: context.ports.clock.nowMs() }), fallback: undefined });
-    writeIncident({ ...required, incident }, optional);
+    writeIncident({ ...input, incident }, optional);
   } finally {
     if (key !== undefined) context.reporting.delete(key);
   }
-  return incident;
 }
 
-function writeIncident(required: { context: ReporterContext; error: unknown; step: string; operation: string; tracker?: OperationTracker | undefined; incident: Incident }, optional: RecordFailureOptions): void {
+function writeIncident(required: IncidentInput & { incident: Incident }, optional: RecordFailureOptions): void {
   const { context, error, incident } = required;
   const redaction = redactionFor({ context, exactSecrets: optional.exactSecrets });
   const step = redactSecrets({ input: required.step }, redaction).slice(0, 512);

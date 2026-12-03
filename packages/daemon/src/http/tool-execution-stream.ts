@@ -57,13 +57,21 @@ function wireResult(
     return { executionId, status, ...(errorId === undefined ? {} : { errorId }) };
   }
   if (status !== 'failed') return result;
-  if (errorKind === 'validation') {
-    return { executionId, status, errorKind, error: redactSecrets({ input: result.error ?? 'Check the tool input.' }), ...(normalizationNotes ? { normalizationNotes } : {}) };
-  }
+  if (errorKind === 'validation') return wireValidationResult({ executionId, error: result.error, normalizationNotes });
   const errorId = recordedToolIncident({ result }) ?? reportFailure?.({
     error: new Error('Executor returned an unreported internal failure'), step: 'Settle tool request',
   }).errorId ?? UNAVAILABLE_ERROR_ID;
   return { executionId, status, errorKind: 'internal', errorId, error: toolIncidentMessage({ errorId }) };
+}
+
+function wireValidationResult(
+  { executionId, error, normalizationNotes }: { executionId: string; error: string | undefined; normalizationNotes: readonly string[] | undefined },
+): ToolExecutionResult {
+  return {
+    executionId, status: 'failed', errorKind: 'validation',
+    error: redactSecrets({ input: error ?? 'Check the tool input.' }),
+    ...(normalizationNotes ? { normalizationNotes } : {}),
+  };
 }
 
 /** Runs one call inside host context (e.g. an AsyncLocalStorage scope) built from the wire `context`. */

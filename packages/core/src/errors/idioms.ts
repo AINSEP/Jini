@@ -143,9 +143,14 @@ export function runInTracker<T>(
     const returned = tracker?.run?.(once);
     if (outcome?.ok !== true || !Object.is(returned, outcome.value)) observeTrackerReturn({ value: returned }, optional);
   } catch (error) {
-    if (outcome?.ok !== false || outcome.error !== error) trackerFailed(optional);
+    if (!isWorkFailure({ outcome, error })) trackerFailed(optional);
   }
   return once();
+}
+
+function isWorkFailure<T>({ outcome, error }: { outcome: WorkOutcome<T> | undefined; error: unknown }): boolean {
+  // A tracker can propagate a thrown primitive, including NaN, just as it propagates an Error.
+  return outcome?.ok === false && Object.is(outcome.error, error);
 }
 
 function captureWork<T>(work: () => T): WorkOutcome<T> {

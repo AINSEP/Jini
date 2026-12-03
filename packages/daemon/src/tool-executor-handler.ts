@@ -98,8 +98,23 @@ export function createExecutionNestedFailureMessage({ options }: { options: Crea
   return nestedFailureMessage;
 }
 
+type NestedFailureMessage = ReturnType<typeof createExecutionNestedFailureMessage>;
+
+function nestedCallError(
+  { failure, messageFor }: { failure: Parameters<NestedFailureMessage>[0]; messageFor: NestedFailureMessage },
+): Error {
+  const { result } = failure;
+  const errorId = recordedToolIncident({ result });
+  // A propagated incident is the same occurrence even though the parent has its own audit.
+  if (errorId !== undefined) {
+    return new ReportedToolError({ errorId }, result.error === undefined ? {} : { message: result.error });
+  }
+  const message = messageFor(failure);
+  return result.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message);
+}
+
 export function createExecutionNestedInvoker(
-  { getExecute, nestedFailureMessage }: { getExecute: () => ExecutorExecute; nestedFailureMessage: ReturnType<typeof createExecutionNestedFailureMessage> },
+  { getExecute, nestedFailureMessage }: { getExecute: () => ExecutorExecute; nestedFailureMessage: NestedFailureMessage },
   { settleNestedFailure }: { settleNestedFailure?: CreateToolExecutorOptions['settleNestedFailure'] } = {},
 ): (required: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal }, optional: { emitSurface?: SurfaceEmitter | undefined }) => NonNullable<ToolExecutionOptions['invokeTool']> {
   /** The handler's `invokeTool` port: a nested call through this same executor and its gates. */
@@ -112,13 +127,7 @@ export function createExecutionNestedInvoker(
       const result = await getExecute()({ principal, run, toolId: nestedToolId, input: nestedInput }, { signal, ...surfaceOption(emitSurface), invocationRegistry: selectedRegistry });
       if (result.status === 'completed') return result.output;
       const failure = settleNestedFailure?.({ result, toolId: nestedToolId, runId: run.id }) ?? result;
-      const errorId = recordedToolIncident({ result: failure });
-      // A propagated incident is the same occurrence even though the parent has its own audit.
-      if (errorId !== undefined) {
-        throw new ReportedToolError({ errorId }, failure.error === undefined ? {} : { message: failure.error });
-      }
-      const message = nestedFailureMessage({ result: failure, toolId: nestedToolId, run, principal });
-      throw failure.errorKind === 'validation' ? new ToolInputError({ message }) : new Error(message);
+      throw nestedCallError({ failure: { result: failure, toolId: nestedToolId, run, principal }, messageFor: nestedFailureMessage });
     };
   }
   return nestedInvoker;

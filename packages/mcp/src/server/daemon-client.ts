@@ -187,13 +187,20 @@ function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, opti
   const envelope = (data as DaemonErrorEnvelope | null)?.error;
   const code = typeof envelope?.code === 'string' ? envelope.code : undefined;
   const required = { message: formatDaemonHttpError({ status: resp.status, data }, options), status: resp.status };
-  const incidentId = envelope?.requestId;
-  const typed = (resp.status === 500 && code === 'INTERNAL_ERROR') || (resp.status === 422 && code === 'TOOL_EXECUTION_FAILED');
-  if (typed && code !== undefined && typeof incidentId === 'string'
-    && /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(incidentId) && daemonResponseAuthenticated({ resp, options })) {
-    return new RecordedDaemonHttpError(required, { incidentId, code });
+  const receipt = readDaemonErrorReceipt({ status: resp.status, code, incidentId: envelope?.requestId });
+  if (receipt !== undefined && daemonResponseAuthenticated({ resp, options })) {
+    return new RecordedDaemonHttpError(required, receipt);
   }
   return new DaemonHttpError(required, { code });
+}
+
+function readDaemonErrorReceipt(
+  { status, code, incidentId }: { status: number; code: string | undefined; incidentId: unknown },
+): { incidentId: string; code: string } | undefined {
+  const typed = (status === 500 && code === 'INTERNAL_ERROR') || (status === 422 && code === 'TOOL_EXECUTION_FAILED');
+  if (!typed || code === undefined || typeof incidentId !== 'string') return undefined;
+  if (!/^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(incidentId)) return undefined;
+  return { incidentId, code };
 }
 
 function daemonResponseAuthenticated({ resp, options }: { resp: Response; options: DaemonRequestOptions }): boolean {

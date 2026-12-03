@@ -68,6 +68,41 @@ function errorsFor({ scope, observability }: { scope: ErrorReportScope | undefin
   return errors;
 }
 
+interface ErrorReportOptions {
+  attributes?: Attributes;
+  exactSecrets?: ExactSecrets;
+  level?: 'warning' | 'error';
+}
+
+function reportKey({ error }: { error: unknown }): object | undefined {
+  return (typeof error === 'object' && error !== null) || typeof error === 'function' ? error : undefined;
+}
+
+function deliverErrorReport(
+  { observability, error, operation, accepted, release }: {
+    observability: ObservabilityPort;
+    error: unknown;
+    operation: string;
+    accepted: (result: boolean | void) => boolean;
+    release: () => false;
+  },
+  optional: ErrorReportOptions = {},
+): boolean {
+  try {
+    const result = observability.reportError({
+      error: redactedError({ error }, { exactSecrets: optional.exactSecrets }),
+      context: {
+        operation,
+        ...(optional.attributes ? { attributes: optional.attributes } : {}),
+        ...(optional.level ? { level: optional.level } : {}),
+      },
+    });
+    if (result === undefined || typeof result === 'boolean') return accepted(result);
+    void Promise.resolve(result).then(accepted, release);
+    return false;
+  } catch { return release(); }
+}
+
 /**
  * Reports once per port and occurrence, after redaction. Without a request/trace scope each call
  * is an independent occurrence. Failed/noop delivery leaves both dedup and bare-5xx fallback open.
@@ -76,12 +111,12 @@ function errorsFor({ scope, observability }: { scope: ErrorReportScope | undefin
  */
 export function reportErrorOnce(
   required: { observability: ObservabilityPort | undefined; error: unknown; operation: string },
-  optional: { attributes?: Attributes; exactSecrets?: ExactSecrets; level?: 'warning' | 'error' } = {},
+  optional: ErrorReportOptions = {},
 ): boolean {
   const { observability, error, operation } = required;
   const scope = requestScope.getStore();
   if (!observability) return false;
-  const key = (typeof error === 'object' && error !== null) || typeof error === 'function' ? error : undefined;
+  const key = reportKey({ error });
   const errors = key === undefined ? undefined : errorsFor({ scope, observability });
   if (key !== undefined && errors?.has(key)) return false;
   if (key !== undefined) errors?.add(key);
@@ -94,10 +129,5 @@ export function reportErrorOnce(
     if (scope) scope.reported = true;
     return true;
   };
-  try {
-    const result = observability.reportError({ error: redactedError({ error }, { exactSecrets: optional.exactSecrets }), context: { operation, ...(optional.attributes ? { attributes: optional.attributes } : {}), ...(optional.level ? { level: optional.level } : {}) } });
-    if (result === undefined || typeof result === 'boolean') return accepted(result);
-    void Promise.resolve(result).then(accepted, release);
-    return false;
-  } catch { return release(); }
+  return deliverErrorReport({ observability, error, operation, accepted, release }, optional);
 }

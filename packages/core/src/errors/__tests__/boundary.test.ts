@@ -5,6 +5,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { OperationTracker } from '../../contracts/observability.js';
 import { ClientFacingError } from '../../contracts/server/client-facing-error.js';
+import { runInTracker } from '../idioms.js';
 import { endOnce, NOOP_OPERATION_TRACKER, runOperation, startOperation, UNAVAILABLE_ERROR_ID, type ErrorReporter, type OperationRunResult } from '../reporter.js';
 import { createRecordingReporter } from '../testing.js';
 
@@ -215,4 +216,15 @@ test('reports the original work rejection even when direct scope swallows it', a
   expect(work).toHaveBeenCalledTimes(1);
   expect(reports.map(report => report.error)).toEqual([failure]);
   expect(reports[0]?.error).toBe(failure);
+});
+
+test('a tracker propagating a thrown NaN does not report a tracker failure', async () => {
+  const failure = Number.NaN;
+  const work = vi.fn(() => { throw failure; });
+  const onFailure = vi.fn();
+  const tracker = { run: <T>(callback: () => T): T => callback() };
+
+  await expect(Promise.resolve().then(() => runInTracker({ tracker, work }, { onFailure }))).rejects.toBe(failure);
+  expect(work).toHaveBeenCalledTimes(1);
+  expect(onFailure).not.toHaveBeenCalled();
 });
