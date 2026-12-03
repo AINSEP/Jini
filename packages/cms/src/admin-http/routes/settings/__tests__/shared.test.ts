@@ -14,7 +14,7 @@ describe("settings shared guards", () => {
 
   it("maps the first matching rung to { error: <message>, code } and rethrows anything unmapped", async () => {
     const mappings = [{ matches: (e: unknown) => e instanceof ForbiddenError, status: 403, code: "FORBIDDEN" }];
-    expect(await refusalOf(() => rejectSettingsError({ err: new ForbiddenError("nope"), mappings }))).toEqual({ status: 403, body: { error: "nope", code: "FORBIDDEN" } });
+    expect(await refusalOf(() => rejectSettingsError({ err: new ForbiddenError("nope"), mappings }))).toEqual({ status: 403, body: { error: "You do not have permission to change this setting. (error ERR-0000-0000-0000-0000)", code: "FORBIDDEN" } });
     const unmapped = new Error("private backend");
     expect(() => rejectSettingsError({ err: unmapped, mappings })).toThrow(unmapped);
   });
@@ -62,7 +62,7 @@ describe("settings shared guards", () => {
 it("preserves the public text even when a custom mapping handles a string refusal", async () => {
   const mappings = [{ matches: (e: unknown) => e === "write locked", status: 409, code: "TEST_LOCKED" }];
   expect(await refusalOf(() => rejectSettingsError({ err: "write locked", mappings })))
-    .toEqual({ status: 409, body: { error: "write locked", code: "TEST_LOCKED" } });
+    .toEqual({ status: 409, body: { error: "Check the setting before trying again. (error ERR-0000-0000-0000-0000)", code: "TEST_LOCKED" } });
 });
 
 it("fences a protected alias on a keyed write and namespace reset, but not an unrelated active key", async () => {

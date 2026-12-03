@@ -52,7 +52,7 @@ export const integrationsCreateRoute = defineJsonRoute<IntegrationsCreateInput, 
       topics: Array.isArray(rawTopics) ? rawTopics.map(String) : [],
     } });
   },
-  handle: async ({ input, deps, context, authorize }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
     await authorizeIntegrations({ authorize });
     // Fail closed: a subscription must never be stamped with a made-up owner when no one is signed in.
     if (!context) throw new Error("integrations admin route has no authenticated principal");
@@ -60,7 +60,7 @@ export const integrationsCreateRoute = defineJsonRoute<IntegrationsCreateInput, 
       const { subscription } = await deps.createSubscription({ workspaceId: deps.workspaceId, actorPrincipalId: context.id, ...input });
       return ok({ value: { subscription: toAdminSubscriptionResponse({ subscription, lastDelivery: null }) } });
     } catch (err) {
-      return rejectWebhookError({ err, mappings: [webhookMessageMapping({ matches: deps.isValidationError, status: 400 })] });
+      return rejectWebhookError({ err, mappings: [webhookMessageMapping({ matches: deps.isValidationError, status: 400 })] }, { reporter });
     }
   },
 }, { successStatus: 201 });

@@ -1,3 +1,4 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -111,7 +112,7 @@ export const fsCustomRootPutRoute = defineJsonRoute<{ path: unknown }, FsCustomR
   method: "put",
   path: "/api/admin/v1/workspaces/:workspaceId/fs-files/custom-root",
   parse: ({ body }) => ok({ value: { path: typeof body === "object" && body !== null ? (body as { path?: unknown }).path : undefined } }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeFsCustomRoot({ authorize, permission: deps.managePermission });
     // The body check follows authorization, not `parse`: the hand-written route asked permission
     // first, so a caller without the grant sees the 403 whatever it sent.
@@ -125,7 +126,7 @@ export const fsCustomRootPutRoute = defineJsonRoute<{ path: unknown }, FsCustomR
     } catch (err) {
       // A shape rejection is the operator's to fix and its message says how; anything else is
       // unexpected, so it is rethrown for the host's redacted 500.
-      if (deps.isInvalidRootError({ err })) rejectRoute({ status: 400, error: err instanceof Error ? err.message : String(err), code: "INVALID_PATH" });
+      if (deps.isInvalidRootError({ err })) rejectRoute({ status: 400, error: recordFailureCopy({ error: err, step: "Set file storage folder", operation: "http.route", message: "Choose an existing folder at an allowed absolute path." }, { reporter }), code: "INVALID_PATH" });
       throw err;
     }
   },

@@ -5,7 +5,7 @@ import { assertRequestFactsPort, bindRequestDeps, withResponseSignal, routeReque
  * file in the module that knows about Express `req`/`res` on the mounting side.
  */
 import type { Express, Request, Response } from 'express';
-import { ClientFacingError, guardSameOrigin, httpFallbackCopy, internalErrorMessage, isRouteReply, statusForError, type JsonRouteAuthorize, type RouteReply, type Result, type RouteHostInternalErrorContext, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, guardSameOrigin, httpFallbackCopy, internalErrorMessage, isRouteReply, routeHandlerReporter, statusForError, type JsonRouteAuthorize, type RouteReply, type Result, type RouteHostInternalErrorContext, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
 import { UNAVAILABLE_ERROR_ID, type DescribedFailure, type OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { reportRouteInternalError } from './internal-error.js';
 import { CLIENT_DISCONNECTED, httpRouteAttributes, recordHttpFailure, runHttpRoute } from './reporter-internal-error.js';
@@ -229,7 +229,8 @@ async function serveExpressRoute<Input, Output, Deps, Context>(call: ExpressRout
   const parsed = spec.parse(raw);
   if (!parsed.ok) return returnedFailureAnswer({ res, onReturnedError, error: parsed.error, phase: 'parse' });
   const authorize = routeAuthorize({ ports: spec.ports, deps, context });
-  const result = await spec.handle({ input: parsed.value, deps, context, authorize }, { signal });
+  const reporter = routeHandlerReporter({ reportInternalError, method: spec.method, path: spec.path }, { host: adapter });
+  const result = await spec.handle({ input: parsed.value, deps, context, authorize }, { signal, reporter });
   return routeResultAnswer({ res, result, spec: { successStatus: spec.successStatus, onReturnedError }, signal });
 }
 

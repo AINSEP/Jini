@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, routeReply, type RouteInputContext, type JsonRouteAuthorize, type RouteReply, type JsonRouteSpec } from '@jini-ai/core/contracts/server';
 import type { PluginInstallInput, PluginInstallPreview, PluginInstallerPort } from '@jini-ai/core/contracts/site/host-node';
 
@@ -135,9 +136,20 @@ export function respondInstallFailure({ error, deps }: { error: unknown; deps: {
   installError: abstract new (...args: never[]) => Error & { code: string };
   json: (body: unknown, status: number) => void;
   failure: (error: unknown) => void;
-} }, _optional = {}): void {
-  if (error instanceof deps.installError) { deps.json({ code: error.code, error: error.message }, pluginInstallErrorStatus({ code: error.code })); return; }
+} }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): void {
+  if (error instanceof deps.installError) {
+    const message = pluginInstallFailureCopy({ code: error.code });
+    const copy = recordFailureCopy({ error, message, operation: "plugins.install", step: "Install plugin" }, { reporter });
+    deps.json({ code: error.code, error: copy }, pluginInstallErrorStatus({ code: error.code }));
+    return;
+  }
   deps.failure(error);
+}
+
+function pluginInstallFailureCopy({ code }: { code: string }): string {
+  if (code === "PLUGIN_INSTALL_RECOVERY_REQUIRED") return "Plugin installation needs recovery. Check the installed state before trying again.";
+  if (code === "PLUGIN_ID_CONFLICT") return "A plugin with this ID is already installed. Review the installed plugin before replacing it.";
+  return "Could not install the plugin. Check the package and the installed plugin list.";
 }
 
 /** The host's failure writer for every plugin-install route (JSON and raw ZIP alike). */
@@ -157,6 +169,7 @@ export function registerPluginInstallRoutes<Parser>(required: {
     failure: PluginInstallFailureWriter;
   }): void;
   installer: Parameters<typeof folderPluginInstallRoute.handle>[0]["deps"]["installer"];
+  reporter?: Pick<ErrorReporter, "record">;
   onInstalled: Parameters<typeof folderPluginInstallRoute.handle>[0]["deps"]["onInstalled"];
   onFailure: (required: { actorId: string; reasonClass: "refused" | "internal" }) => void;
   installError: Parameters<typeof respondInstallFailure>[0]["deps"]["installError"];
@@ -167,7 +180,7 @@ export function registerPluginInstallRoutes<Parser>(required: {
   for (const [spec, zip, preview] of matrix) {
     const failureWriter: PluginInstallFailureWriter = facts => {
       if (!preview) required.onFailure({ actorId: facts.principalId(), reasonClass: facts.error instanceof required.installError ? "refused" : "internal" });
-      respondInstallFailure({ error: facts.error, deps: { installError: required.installError, json: facts.json, failure: error => facts.incident(error, { operation: required.operation, code: "INTERNAL_ERROR" }) } });
+      respondInstallFailure({ error: facts.error, deps: { installError: required.installError, json: facts.json, failure: error => facts.incident(error, { operation: required.operation, code: "INTERNAL_ERROR" }) } }, { reporter: required.reporter });
     };
     if (zip) {
       required.mountRaw<Parameters<typeof zipPluginInstallRoute.handle>[0]["deps"]>({ spec,

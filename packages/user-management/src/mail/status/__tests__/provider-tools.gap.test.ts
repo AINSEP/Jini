@@ -107,7 +107,7 @@ describe("lanes helpers", () => {
     expect(await readCurrentLanes({ control: control([]) })).toEqual({ transactional: "smtp", bulk: "smtp" });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await readCurrentLanes({ control: control([], { describe: async () => { throw new Error("down"); } }) })).toBeUndefined();
-    expect(logged.mock.calls[0]?.[0]).toBe("[mail] Could not read the current provider lanes");
+    expect(logged.mock.calls[0]?.[0]).toBe("[mail] Could not read the current provider lanes. (error ERR-0000-0000-0000-0000)");
     logged.mockRestore();
   });
 

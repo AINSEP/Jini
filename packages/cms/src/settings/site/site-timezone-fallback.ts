@@ -1,5 +1,5 @@
 import type { Logger } from "@jini-ai/core/primitives";
-import type { SiteTimeZoneFallbackEvent, SiteTimeZoneFallbackReporter } from "./site-timezone.js";
+import { SITE_TIME_ZONE_FALLBACK_MESSAGE, type SiteTimeZoneFallbackEvent, type SiteTimeZoneFallbackReporter } from "./site-timezone.js";
 
 /**
  * @file The host's binding for `@jini-ai/cms`'s timezone fallback reporter. A failed
@@ -17,6 +17,6 @@ export function createSiteTimeZoneFallbackReporter(
   _optional: Record<string, never> = {},
 ): SiteTimeZoneFallbackReporter {
   return (event: SiteTimeZoneFallbackEvent) => {
-    logger.error({ message: event.message }, { meta: { workspaceId: event.workspaceId, errorClass: event.errorClass } });
+    logger.error({ message: SITE_TIME_ZONE_FALLBACK_MESSAGE }, { meta: { workspaceId: event.workspaceId, errorClass: event.errorClass } });
   };
 }

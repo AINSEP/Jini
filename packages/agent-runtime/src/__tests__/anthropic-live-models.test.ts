@@ -245,10 +245,10 @@ describe('loadAnthropicLiveModels through an injected catalog port', () => {
     expect(await loadAnthropicLiveModels({ env, fallbackModels: [] }, { now: () => 0, listModels })).toEqual([{ id: 'claude-live', label: 'Claude Live' }]);
     expect(calls).toEqual([{ protocol: 'anthropic', baseUrl: 'https://api.anthropic.com', apiKey: key, hasSignal: true }]);
   });
-  it('a failure without detail warns with the kind only and keeps the static list', async () => {
-    const listModels = async () => ({ ok: false, kind: 'auth_failed' as const, latencyMs: 1 });
+  it('a failure keeps the provider detail private and keeps the static list', async () => {
+    const listModels = async () => ({ ok: false, kind: 'auth_failed' as const, latencyMs: 1, detail: 'private unrecognized credential' });
     expect(await loadAnthropicLiveModels({ env, fallbackModels: [] }, { now: () => 0, listModels })).toBeNull();
-    expect(warnings).toEqual(['[agent-runtime] live Claude model discovery failed (auth_failed) — keeping the static model list']);
+    expect(warnings).toEqual(['[agent-runtime] Could not discover live Claude models (auth_failed). Keeping the static model list. (error ERR-0000-0000-0000-0000)']);
   });
   it('a success that carries no models array keeps the static list silently', async () => {
     const listModels = async () => ({ ok: true, kind: 'success' as const, latencyMs: 1 });

@@ -34,7 +34,7 @@ export const userDisableRoute = defineJsonRoute<{ principalId: string }, { user:
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/users/:principalId/disable",
   parse: (raw) => ok({ value: { principalId: principalIdParam(raw.params) } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     const { workspaceId } = deps;
     const { principalId } = input;
@@ -47,7 +47,7 @@ export const userDisableRoute = defineJsonRoute<{ principalId: string }, { user:
       } });
       return ok({ value: { user: await adminUserForPrincipal({ repos: services.repos, workspaceId, principal }) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: [hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_FORBIDDEN, USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND] });
+      return rejectUserError({ err, rungs: [hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_FORBIDDEN, USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND] }, { reporter });
     }
   },
 });

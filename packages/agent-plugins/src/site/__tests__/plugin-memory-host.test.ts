@@ -25,11 +25,12 @@ async function fixture() {
   };
   const warn = vi.fn();
   const formatError = vi.fn(() => '[redacted]');
+  const record = vi.fn(() => ({ errorId: 'ERR-0123-4567-89AB-CDEF' }));
   const bound = bindAgentPluginMemoryHost({
-    filesystem, withFileLock, workspaceDirectory: ({ layout }) => path.join(layout.root, 'ws'), warn, formatError,
+    filesystem, withFileLock, workspaceDirectory: ({ layout }) => path.join(layout.root, 'ws'), warn, formatError, reporter: { record },
   });
   const contain = async ({ root, entryPath }: { root: string; entryPath: string }) => path.resolve(root, entryPath);
-  return { root, layout, locks, warn, formatError, bound, contain };
+  return { root, layout, locks, warn, formatError, record, bound, contain };
 }
 
 it('passes the migration-safe lock options and preserves critical-section results and failures', async () => {
@@ -46,7 +47,7 @@ it('passes the migration-safe lock options and preserves critical-section result
   });
 });
 
-it('routes invalid workspace and sibling faults through the injected redactor and warning port', async () => {
+it('routes invalid workspace and sibling faults through the reporter and warns with fixed copy', async () => {
   const f = await fixture();
   for (const id of ['bad_id', 'broken']) await filesystem.mkdir(path.join(f.root, 'ws', id), { recursive: true });
   const fault = new Error('private sibling detail');
@@ -56,11 +57,12 @@ it('routes invalid workspace and sibling faults through the injected redactor an
   };
   await f.bound.migrateSiblingAgentPluginLayouts({ layout: f.layout, workspaceId: 'active', contain });
   expect(f.warn.mock.calls.map(([input]) => input.message).sort()).toEqual([
-    '[agent-plugins:migration-failed] invalid legacy workspace folder bad_id [redacted]',
-    '[agent-plugins:migration-failed] workspace broken [redacted]',
+    '[agent-plugins:migration-failed] A legacy workspace folder could not be opened. (error ERR-0123-4567-89AB-CDEF)',
+    '[agent-plugins:migration-failed] Plugin memory could not be migrated for a neighboring workspace. (error ERR-0123-4567-89AB-CDEF)',
   ]);
-  expect(f.formatError).toHaveBeenCalledWith({ error: fault });
-  expect(f.formatError).toHaveBeenCalledTimes(2);
+  expect(f.record).toHaveBeenCalledWith({ error: fault, step: "Migrate neighboring plugin memory", operation: "plugin.memory.migrate" });
+  expect(f.record).toHaveBeenCalledTimes(2);
+  expect(f.formatError).not.toHaveBeenCalled();
 });
 
 it('uses the shared manifest validator and forwards quarantine events to the warning port', async () => {

@@ -28,13 +28,13 @@ it('maps known external MCP errors and leaves unknown failures private', () => {
 });
 
 it.each([
-  { kind: "bad-input", status: 400, code: "bad-input", detail: {} },
-  { kind: "validation", status: 400, code: "INVALID_MCP_SERVER", detail: { details: { field: "endpoint" } } },
-  { kind: "reauth", status: 409, code: "REAUTH", detail: { details: { retryable: false, settingsLink: "/settings/integrations" } } },
-  { kind: "oauth", status: 502, code: "OAUTH_PROVIDER_UNREACHABLE", detail: { details: {
+  { kind: "bad-input", message: "Check the connection settings before trying again. (error ERR-0000-0000-0000-0000)", status: 400, code: "bad-input", detail: {} },
+  { kind: "validation", message: "Check the highlighted server field and try again. (error ERR-0000-0000-0000-0000)", status: 400, code: "INVALID_MCP_SERVER", detail: { details: { field: "endpoint" } } },
+  { kind: "reauth", message: "Sign in to this connection again in settings. (error ERR-0000-0000-0000-0000)", status: 409, code: "REAUTH", detail: { details: { retryable: false, settingsLink: "/settings/integrations" } } },
+  { kind: "oauth", message: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", status: 502, code: "OAUTH_PROVIDER_UNREACHABLE", detail: { details: {
     retryable: true, operatorAction: "Retry later", retryAfterSeconds: 8,
   } } },
-])("preserves the external MCP $kind recovery contract", ({ kind, status, code, detail }) => {
+])("preserves the external MCP $kind recovery contract", ({ kind, status, code, detail, message }) => {
   class ApiError extends Error { code = "bad-input"; }
   class Validation extends Error { field = "endpoint"; }
   class Reauth extends Error { code = "REAUTH"; settingsLink = "/settings/integrations"; }
@@ -46,5 +46,5 @@ it.each([
   const ErrorType = errors[kind as keyof typeof errors];
   const deps = { apiConnection: ApiError, validation: Validation, reauth: Reauth, secretStoreUnconfigured: Secret, oauth: OAuth };
   expect(externalMcpErrorStatus({ error: new ErrorType("Safe operator copy"), deps }))
-    .toStrictEqual({ status, body: { error: "Safe operator copy", code, ...detail } });
+    .toStrictEqual({ status, body: { error: message, code, ...detail } });
 });

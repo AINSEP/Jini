@@ -87,13 +87,14 @@ test('abort cancels the response reader and releases its lock', async () => {
   expect(observer.complete).not.toHaveBeenCalled();
 });
 
-test('reports a host refusal before the response once', async () => {
+test('reports a host refusal once with fixed copy and an incident reference', async () => {
   const refusal = new Error('Request refused by host');
   const agent = createAgUiFetchAgent({ request: async () => { throw refusal; } });
   const observer = { next: vi.fn(), error: vi.fn(), complete: vi.fn() };
   agent.run(input).subscribe(observer);
   await vi.waitFor(() => expect(observer.error).toHaveBeenCalledOnce());
-  expect(observer.error).toHaveBeenCalledWith(refusal);
+  expect(observer.error.mock.calls[0]?.[0]).toMatchObject({ message: "Could not start the assistant response. Send the message again. (error ERR-0000-0000-0000-0000)" });
+  expect(observer.error.mock.calls[0]?.[0]).not.toHaveProperty("cause");
   expect(observer.next).not.toHaveBeenCalled();
   expect(observer.complete).not.toHaveBeenCalled();
 });
@@ -103,7 +104,7 @@ test('reports a response without a body as a missing event stream, once', async 
   const observer = { next: vi.fn(), error: vi.fn(), complete: vi.fn() };
   agent.run(input).subscribe(observer);
   await vi.waitFor(() => expect(observer.error).toHaveBeenCalledOnce());
-  expect(observer.error.mock.calls[0]![0]).toEqual(new Error('The agent response has no event stream'));
+  expect(observer.error.mock.calls[0]![0]).toMatchObject({ message: "The assistant response had no event stream. Send the message again. (error ERR-0000-0000-0000-0000)" });
   expect(observer.next).not.toHaveBeenCalled();
   expect(observer.complete).not.toHaveBeenCalled();
 });

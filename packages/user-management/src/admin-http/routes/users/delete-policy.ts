@@ -21,13 +21,13 @@ export const policyDeleteRoute = defineJsonRoute<{ policyId: string }, undefined
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/policies/:policyId",
   parse: (raw) => ok({ value: { policyId: accessPathParam({ params: raw.params, name: "policyId" }) } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       await deps.deletePolicy({ deps: deps.identityServiceDeps(), input: { workspaceId: deps.workspaceId, callerPrincipalId, policyId: input.policyId } });
       return ok({ value: undefined });
     } catch (err) {
-      return rejectUserError({ err, rungs: POLICY_DELETE_ERRORS });
+      return rejectUserError({ err, rungs: POLICY_DELETE_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 204 });

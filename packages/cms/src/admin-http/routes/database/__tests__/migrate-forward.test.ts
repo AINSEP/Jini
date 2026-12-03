@@ -92,6 +92,15 @@ describe("database migrate-forward route specs", () => {
     expect(executeMigrateForward).not.toHaveBeenCalled();
   });
 
+  const expectedMigrationCopy: Record<string, string> = {
+  AGENT_CANNOT_CONFIRM: "A person with database migration permission must approve this migration.",
+  PLAN_STALE: "The database changed after planning. Create a new migration plan.",
+  TOKEN_EXPIRED: "The migration approval expired. Confirm the plan again.",
+  TOKEN_ALREADY_REDEEMED: "This migration approval was already used. Check the migration status.",
+  RESTORE_POINT_UNAVAILABLE: "Create a restore point before migrating the database.",
+  OPERATION_IN_FLIGHT: "A database migration is running. Wait for it to finish.",
+  };
+
   it.each([
     ["ForbiddenError", new ForbiddenError({ message: "nope", reasonCode: "AGENT_CANNOT_CONFIRM" }), 403, "AGENT_CANNOT_CONFIRM"],
     ["PlanStaleError", new PlanStaleError({ message: "stale plan" }), 409, "PLAN_STALE"],
@@ -102,10 +111,10 @@ describe("database migrate-forward route specs", () => {
   ])("maps %s (from any step, including the pre-check) to its status and code", async (_name, err, status, code) => {
     const { deps } = executeDeps(async () => { throw err; });
     expect(await refusalOf(() => databaseMigrateForwardExecuteRoute.handle({ input: { confirmationToken: "t" }, deps, context: ctx }, {})))
-      .toEqual({ status, body: { error: err.message, code } });
+      .toEqual({ status, body: { error: expectedMigrationCopy[code] + " (error ERR-0000-0000-0000-0000)", code } });
     const plan = planDeps(async () => { throw err; });
     expect(await refusalOf(() => databaseMigrateForwardPlanRoute.handle({ input: undefined, deps: plan.deps, context: ctx }, {})))
-      .toEqual({ status, body: { error: err.message, code } });
+      .toEqual({ status, body: { error: expectedMigrationCopy[code] + " (error ERR-0000-0000-0000-0000)", code } });
   });
 
   it("rethrows an unmapped error unchanged (the host's redacted 500)", async () => {

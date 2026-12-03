@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { MemberAuthError, MemberReauthenticationRequiredError, MemberSignInUnavailableError, MemberValidationError } from "./types.js";
 
 export function memberCookieExpiry({ expiresAtIso, nowMs }: { expiresAtIso: string; nowMs: () => number }, _optional: Record<string, never> = {}): { expires: Date; maxAge: number } {
@@ -8,27 +9,27 @@ export function memberCookieExpiry({ expiresAtIso, nowMs }: { expiresAtIso: stri
 /** Credential failures share one body across password, link, code and reset; no exception text leaks.
  * @returns The refusal (status + flat body), or `undefined` for an unexpected error (the 500).
  */
-export function memberAuthRefusal({ error }: { error: unknown }, options: { reset?: boolean } = {}): { status: number; body: { error: string; code?: string } } | undefined {
+export function memberAuthRefusal({ error }: { error: unknown }, options: { reset?: boolean; reporter?: Pick<ErrorReporter, "record"> } = {}): { status: number; body: { error: string; code?: string } } | undefined {
   if (error instanceof MemberReauthenticationRequiredError) {
     return { status: 401, body: { error: "sign in again to set a password", code: "REAUTHENTICATION_REQUIRED" } };
   }
   if (error instanceof MemberAuthError) return { status: 401, body: { error: "invalid credentials", code: "INVALID_CREDENTIALS" } };
-  if (options.reset && error instanceof MemberValidationError) return { status: 400, body: { error: error.message } };
+  if (options.reset && error instanceof MemberValidationError) return { status: 400, body: { error: recordFailureCopy({ error, step: "Reset member password", operation: "member.password.reset", message: "Check the new password and try resetting it again." }, { reporter: options.reporter }) } };
   return undefined;
 }
 
 /** `respondToSignInError`'s known answers: credential 401, site-wide setup 503, validation 400.
  * @returns The refusal (status + flat body), or `undefined` for an unexpected error (the 500).
  */
-export function memberSignInRefusal({ error, isSenderNotConfigured, senderNotConfiguredMessage }: { error: unknown; isSenderNotConfigured: (required: { error: unknown }) => boolean; senderNotConfiguredMessage: string }, _optional: Record<string, never> = {}): { status: number; body: { error: string; code?: string } } | undefined {
+export function memberSignInRefusal({ error, isSenderNotConfigured, senderNotConfiguredMessage }: { error: unknown; isSenderNotConfigured: (required: { error: unknown }) => boolean; senderNotConfiguredMessage: string }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): { status: number; body: { error: string; code?: string } } | undefined {
   if (error instanceof MemberAuthError) return memberAuthRefusal({ error });
   if (error instanceof MemberSignInUnavailableError) {
-    return { status: 503, body: { error: error.message, code: "MEMBER_SIGN_IN_UNAVAILABLE" } };
+    return { status: 503, body: { error: recordFailureCopy({ error, step: "Send member sign-in link", operation: "member.sign-in", message: "The site could not send the sign-in link. Ask the site owner to check mail settings." }, { reporter }), code: "MEMBER_SIGN_IN_UNAVAILABLE" } };
   }
   if (isSenderNotConfigured({ error })) {
     return { status: 503, body: { error: senderNotConfiguredMessage, code: "MEMBER_SIGN_IN_UNAVAILABLE" } };
   }
-  if (error instanceof MemberValidationError) return { status: 400, body: { error: error.message } };
+  if (error instanceof MemberValidationError) return { status: 400, body: { error: recordFailureCopy({ error, step: "Validate member sign-in", operation: "member.sign-in", message: "Check your sign-in details and try again." }, { reporter }) } };
   return undefined;
 }
 

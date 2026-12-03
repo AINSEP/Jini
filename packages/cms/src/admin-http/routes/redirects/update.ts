@@ -51,14 +51,14 @@ export const redirectUpdateRoute = defineJsonRoute<RedirectUpdateInput, AdminRed
   method: "patch",
   path: "/api/admin/v1/workspaces/:workspaceId/redirects/:id",
   parse: (raw) => ok({ value: { id: String(raw.params.id ?? ""), body: (raw.body ?? {}) as Record<string, unknown> } }),
-  handle: async ({ input, deps, context, authorize }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
     const actorId = redirectActorId({ context });
     await authorizeRedirectsManage({ authorize }, { entityId: input.id });
     try {
       const { record } = await updateRedirect({ deps: deps.redirectsWriteDeps, input: updateInputFrom({ workspaceId: deps.workspaceId, input, actorId }) });
       return ok({ value: toAdminRedirectResponse(record) });
     } catch (err) {
-      return rejectRedirectError({ err, mappings: REDIRECT_UPDATE_ERROR_MAPPINGS });
+      return rejectRedirectError({ err, mappings: REDIRECT_UPDATE_ERROR_MAPPINGS }, { reporter });
     }
   },
 });

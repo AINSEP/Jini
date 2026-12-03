@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SettingsErrorMapping as SettingsErrorRung } from "@jini-ai/core/contracts/site/http-kit-settings";
 export type { SettingsErrorRung };
 import { ok, type JsonRouteAuthorize, type RouteInputContext } from "@jini-ai/core/contracts/server";
@@ -103,10 +104,25 @@ export type SettingsReadTargetFn = (required: { requestedPrincipalId: string | u
  * hand-written ladder wrote); anything unmapped is rethrown so the host answers its redacted 500.
  * @complexity O(n) in the mapping table length, a small fixed list per route.
  */
-export function rejectSettingsError({ err, mappings }: { err: unknown; mappings: readonly SettingsErrorMapping[] }, _optional: Record<string, never> = {}): never {
+const SETTINGS_FAILURE_COPY: Readonly<Record<string, string>> = {
+  PRINCIPAL_NOT_FOUND: "Choose a current workspace member for this setting.",
+  DEFINITION_NOT_FOUND: "This setting could not be found. Refresh the settings page.",
+  DEFINITION_TOMBSTONED: "This setting has been retired.",
+  SCOPE_NOT_ALLOWED: "Choose a scope this setting supports.",
+  FORBIDDEN: "You do not have permission to change this setting.",
+  SECRET_NOT_SUPPORTED: "Store credentials in the site key store instead of settings.",
+  DEFINITION_INVALID: "Check the namespace, key and schema of the setting definition.",
+  RENAME_RETYPE_CONFLICT: "Check for conflicting setting names or types.",
+  ALIAS_DEPTH_EXCEEDED: "Shorten the chain of setting aliases.",
+  VALUE_VALIDATION_FAILED: "Check that the value matches the setting type and allowed values.",
+};
+
+export function rejectSettingsError({ err, mappings }: { err: unknown; mappings: readonly SettingsErrorMapping[] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const mapping = mappings.find((candidate) => candidate.matches(err));
   if (!mapping) throw err;
-  rejectRoute({ status: mapping.status, error: err instanceof Error ? err.message : String(err), code: mapping.code });
+  const message = SETTINGS_FAILURE_COPY[mapping.code] ?? "Check the setting before trying again.";
+  const copy = recordFailureCopy({ error: err, message, operation: "settings.route", step: "Read or change setting" }, { reporter });
+  rejectRoute({ status: mapping.status, error: copy, code: mapping.code });
 }
 
 /**
@@ -145,7 +161,7 @@ export async function runSettingsRoute<Output>(
     deps: SettingsRouteBaseDeps | SettingsWriteRouteBaseDeps; context: SettingsRoutePrincipal | undefined;
     authorize: JsonRouteAuthorize | undefined; run: (entry: SettingsRouteEntry) => Promise<Output>;
   },
-  optional: { write?: { body: unknown }; mappings?: readonly SettingsErrorMapping[] } = {},
+  optional: { write?: { body: unknown }; mappings?: readonly SettingsErrorMapping[]; reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): Promise<Output> {
   const { deps, context, authorize } = required;
   try {
@@ -155,7 +171,7 @@ export async function runSettingsRoute<Output>(
     if (!authorize) throw new Error("settings route has no authorizer");
     return await required.run({ principal: context, authorize });
   } catch (err) {
-    return rejectSettingsError({ err, mappings: optional.mappings ?? [] });
+    return rejectSettingsError({ err, mappings: optional.mappings ?? [] }, optional);
   }
 }
 

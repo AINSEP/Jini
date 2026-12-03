@@ -1,3 +1,4 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -108,7 +109,7 @@ export const presentationGetRoute = defineJsonRoute<{ kind?: PresentationTemplat
     if (kind === "post" || kind === "page") return ok({ value: { kind } });
     return rejectRoute({ status: 400, error: "kind must be 'post' or 'page'" });
   },
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeThemeSet({ authorize });
     try {
       // **Deliberately NOT the write allowlist.** This list is echoed straight back to the client as
@@ -125,7 +126,7 @@ export const presentationGetRoute = defineJsonRoute<{ kind?: PresentationTemplat
       const active = activeThemeResponseFields({ deps, settings: result.settings }, { kind: input.kind });
       return ok({ value: deps.toPresentationResponse({ ...active, availableThemeIds: result.availableThemeIds, availableThemes: availableThemeCards({ deps }) }) });
     } catch (err) {
-      if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: err.message });
+      if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: recordFailureCopy({ error: err, step: "Read presentation settings", operation: "http.route", message: "Presentation settings could not be found. Check that the site has been set up." }, { reporter }) });
       throw err;
     }
   },

@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { partitionErrorCode } from './partition-errors.js';
 import path from 'node:path';
 import { readClaimsStrict } from './claim-sources.js';
@@ -48,6 +49,7 @@ export interface PartitionInterlockRequired<Session> {
   openMaintenance: (required: { partition: string; subjectDir: string }) => Promise<void>;
   messages: PartitionInterlockMessages;
   log: (event: PartitionInterlockLogEvent) => void;
+  reporter?: Pick<ErrorReporter, "record">;
 }
 export interface PartitionInterlockOptional { heartbeatMs?: number; waitCapMs?: number; abandonMs?: number }
 
@@ -104,7 +106,15 @@ interface InterlockContext<Session> {
   abandonMs: number;
   readHolders(): Promise<StrictRead<HolderRecord[]>>;
 }
-const describe = (error: unknown) => String(partitionErrorCode({ error }) ?? error);
+/** Maintenance deliberately continues or falls back when these diagnostics fail. */
+function interlockFailure(
+  { required, failure, diagnostic, message }: { required: Pick<PartitionInterlockRequired<unknown>, 'log' | 'reporter'>; failure: unknown; diagnostic: PartitionInterlockLogEvent; message: string },
+  _optional: Record<string, never> = {},
+): string {
+  const detail = recordFailureCopy({ error: failure, step: diagnostic.event, operation: 'partition.interlock', message }, { reporter: required.reporter });
+  try { required.log({ ...diagnostic, detail }); } catch { /* The interlock still owns cleanup and fencing. */ }
+  return detail;
+}
 const refuse = (message: string, cause?: unknown) => new PartitionOpenRefusedError(message, { cause });
 
 async function publishIntent(ctx: InterlockContext<unknown>, name: string): Promise<void> {
@@ -117,7 +127,7 @@ async function publishIntent(ctx: InterlockContext<unknown>, name: string): Prom
 }
 async function withdrawIntent(ctx: InterlockContext<unknown>, name: string): Promise<void> {
   ctx.registry.intents.delete(name);
-  try { await ctx.registry.publish(); } catch (error) { ctx.required.log({ event: 'intent-withdraw-failed', partition: name, detail: describe(error) }); }
+  try { await ctx.registry.publish(); } catch (error) { interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'intent-withdraw-failed', partition: name }, message: 'Could not withdraw the partition reservation.' }); }
 }
 
 /**
@@ -147,20 +157,20 @@ async function waitForFence(ctx: InterlockContext<unknown>, name: string): Promi
 async function runOpenMaintenance({ ctx, name, subjectDir }: { ctx: InterlockContext<unknown>; name: string; subjectDir: string }): Promise<OpenMaintenance> {
   const holders = await ctx.readHolders();
   if (holders.state === 'unknown') {
-    ctx.required.log({ event: 'maintenance-skipped', partition: name, detail: holders.reason });
+    interlockFailure({ required: ctx.required, failure: holders.reason, diagnostic: { event: 'maintenance-skipped', partition: name }, message: 'Could not confirm which processes use the partition. Maintenance was skipped.' });
     return 'skipped-unknown-holders';
   }
   const other = holders.value.some(h => h.token !== ctx.registry.token && (h.intents.includes(name) || h.held.includes(name)));
   if (other) return 'skipped-other-holder';
   try { await ctx.required.openMaintenance({ partition: name, subjectDir }); return 'ran'; }
-  catch (error) { ctx.required.log({ event: 'maintenance-failed', partition: name, detail: describe(error) }); return 'failed'; }
+  catch (error) { interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'maintenance-failed', partition: name }, message: 'Could not finish partition maintenance.' }); return 'failed'; }
 }
 
 async function markHeld(ctx: InterlockContext<unknown>, name: string): Promise<void> {
   ctx.registry.held.add(name);
   ctx.registry.intents.delete(name);
   // On failure the record still lists the intent, which protects the partition just as well.
-  try { await ctx.registry.publish(); } catch (error) { ctx.required.log({ event: 'held-publish-failed', partition: name, detail: describe(error) }); }
+  try { await ctx.registry.publish(); } catch (error) { interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'held-publish-failed', partition: name }, message: 'Could not publish the open partition record.' }); }
 }
 
 /**
@@ -183,7 +193,7 @@ async function acquireOnce({ ctx, name, subjectDir }: { ctx: InterlockContext<un
 export interface SiteSessionAcquired { state: 'held'; partition: string; maintenance: OpenMaintenance }
 
 async function runFenced<T>(ctx: InterlockContext<unknown>, held: HeldWriterLock, run: (context: PartitionWriterContext) => Promise<T>): Promise<T> {
-  const { fs, process, paths, claimSources, log } = ctx.required;
+  const { fs, process, paths, claimSources } = ctx.required;
   let seq = 0;
   const setTarget = async ({ target }: { target: FenceTarget }) => {
     await held.assertHeld();
@@ -201,7 +211,7 @@ async function runFenced<T>(ctx: InterlockContext<unknown>, held: HeldWriterLock
       resolveRoot: () => resolvePartitionRoot({ sessionDataDir: paths.sessionDataDir, fs }),
     });
   } finally {
-    try { await setTarget({ target: null }); } catch (error) { log({ event: 'target-clear-failed', detail: describe(error) }); }
+    try { await setTarget({ target: null }); } catch (error) { interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'target-clear-failed' }, message: 'Could not clear the partition maintenance target.' }); }
   }
 }
 
@@ -221,7 +231,7 @@ async function withWriter<T>(
     return { state: 'ran', value };
   } catch (error) {
     if (entered) throw error;
-    ctx.required.log({ event: 'writer-busy', detail: describe(error) });
+    interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'writer-busy' }, message: 'The partition maintenance lock could not be acquired.' });
     return { state: 'skipped', reason: 'writer-busy' };
   }
 }
@@ -231,11 +241,11 @@ function registerWith(ctx: InterlockContext<unknown>, heartbeatMs: number): { st
   if (ctx.registry.registered) return { state: 'registered', heartbeat: null };
   try { ctx.registry.register(); }
   catch (error) {
-    ctx.required.log({ event: 'register-failed', detail: describe(error) });
-    return { state: 'failed', reason: describe(error) };
+    const reason = interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'register-failed' }, message: 'Could not register this process to open partitions.' });
+    return { state: 'failed', reason };
   }
   const heartbeat = ctx.required.scheduler.every({ ms: heartbeatMs, run: () => {
-    ctx.registry.publish().catch(error => ctx.required.log({ event: 'heartbeat-failed', detail: describe(error) }));
+    void ctx.registry.publish().catch(error => interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'heartbeat-failed' }, message: 'Could not refresh the open partition record.' }));
   } });
   return { state: 'registered', heartbeat };
 }

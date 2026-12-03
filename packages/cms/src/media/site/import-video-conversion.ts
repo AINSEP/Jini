@@ -1,5 +1,7 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import {
-  convertMediaVideo, convertStagedMediaVideo, shouldTranscodeOnImport, uploadMedia, uploadStagedVideo, VideoConversionError,
+  convertMediaVideo, convertStagedMediaVideo, shouldTranscodeOnImport, uploadMedia, uploadStagedVideo, VIDEO_CONVERSION_MESSAGES, VideoConversionError,
   type MediaTranscoderPort, type VideoCodecProbePort, type ConvertMediaVideoDeps, type MediaRecord, type UploadMediaDeps, type UploadMediaInput,
 } from "@jini-ai/cms/media";
 import type { MediaConversionNotice, MediaUploadResult, StagedMediaTranscoderPort } from "@jini-ai/core/contracts/site/cms-media";
@@ -38,7 +40,7 @@ const SAVED_BUT_NOT_CONVERTED = "The video was saved as uploaded, but a web-play
 /** Plain words for the owner. A refusal Jini already worded keeps its wording; anything else gets
  * a generic sentence, so a stack trace or a spawn error never reaches the screen. @complexity O(1). */
 function describeSkippedConversion({ cause }: { cause: unknown }, _optional: Record<string, never> = {}): string {
-  if (cause instanceof VideoConversionError) return `${SAVED_BUT_NOT_CONVERTED} was not made. ${cause.message}`;
+  if (cause instanceof VideoConversionError) return `${SAVED_BUT_NOT_CONVERTED} was not made. ${VIDEO_CONVERSION_MESSAGES[cause.reason]} (${cause.errorId})`;
   return `${SAVED_BUT_NOT_CONVERTED} could not be made.`;
 }
 
@@ -131,16 +133,23 @@ export function bindVideoImportUploaders(
 }
 
 /**
- * The note sink the production mount passes: the owner-facing sentence and the raw cause both go to the
- * operator log (the cause as a separate argument, never spliced into the sentence); the upload response
- * carries only the fixed `conversionNotice` code, which the admin localizes. The sentence never carries the cause, see
- * `describeSkippedConversion`. `warn` is injected (the mount passes `console.warn`). @complexity O(1).
+ * The note sink the production mount passes. Previously the owner-facing sentence and the raw cause both went to the
+ * operator log (the cause as a separate argument, never spliced into the sentence); now the incident reporter holds
+ * the cause and the operator log holds the reference. The upload response carries only the fixed
+ * `conversionNotice` code, which the admin localizes. The sentence never carries the cause, see
+ * `describeSkippedConversion`. `warn` is injected so the host controls the log sink. @complexity O(1).
  */
 export function operatorLogVideoNote(
   { warn }: { warn: (line: string, cause: unknown) => void },
-  _optional: Record<string, never> = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
 ): ImportVideoConversion["reportNote"] {
-  return ({ note, cause }) => warn(`[media-import] ${note}`, cause);
+  return ({ note, cause }) => {
+    // Typed conversion notes already carry the conversion operation's reference.
+    const message = cause instanceof VideoConversionError ? note : recordFailureCopy({
+      error: cause, step: "Convert imported video", operation: "media.import", message: note,
+    }, { reporter });
+    warn(`[media-import] ${message}`, describeErrorForLog({ err: cause }));
+  };
 }
 
 /** Builds the hook's conversion ports from the same repositories the import itself writes to, or

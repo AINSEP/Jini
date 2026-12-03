@@ -28,7 +28,7 @@ export const newsletterCreateListRoute = defineJsonRoute<{ name: string; slug: s
     }
     return ok({ value: { name, slug } });
   },
-  handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.list.manage", entityType: "newsletter_list" });
     const { list } = await deps.saveList({ workspaceId: deps.workspaceId, name: input.name, slug: input.slug });
     return ok({ value: { data: list } });

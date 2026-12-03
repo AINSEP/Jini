@@ -2,6 +2,7 @@
  * @file One "check for updates" action at a time. The host's main process runs the check and shows
  * every notice itself; the window only waits for it and then closes whatever opened the action.
  */
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createStore } from "./store.js";
 
 /** The renderer's view of the update bridge; the method is optional so a stale preload still loads. */
@@ -35,7 +36,7 @@ export function createUpdateCheck(
     readonly onDone: () => void;
     readonly report: (required: { readonly message: string }, optional?: Record<string, never>) => void;
   },
-  _optional = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
 ): UpdateCheck {
   const run = bridge?.checkForUpdates;
   const store = createStore<UpdateCheckState>({ initial: { available: run !== undefined, checking: false } });
@@ -49,7 +50,11 @@ export function createUpdateCheck(
       try {
         await run();
       } catch (error) {
-        report({ message: error instanceof Error ? error.message : String(error) });
+        const message = recordFailureCopy({
+          error, step: "Start update check", operation: "app.update-check",
+          message: "Could not start the update check. Try again.",
+        }, { reporter });
+        report({ message });
       } finally {
         setChecking(false);
         onDone();

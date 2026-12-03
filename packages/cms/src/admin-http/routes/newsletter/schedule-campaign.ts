@@ -35,7 +35,7 @@ export const newsletterScheduleCampaignRoute = defineJsonRoute<{ id: string; sch
     }
     return ok({ value: { id: String(raw.params.id), scheduledAt: scheduledAt ?? undefined } });
   },
-  handle: ({ input, deps, context, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, context, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.campaign.schedule", entityType: "newsletter_campaign" });
     // Absent/null resolves to "now" — see the route doc for why.
     const scheduledAt = input.scheduledAt ?? deps.clock.nowIso();

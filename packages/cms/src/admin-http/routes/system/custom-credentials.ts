@@ -83,10 +83,10 @@ export const customCredentialCreateRoute = defineJsonRoute<CredentialRouteInput,
   method: "post",
   path: BASE_PATH,
   parse: credentialRouteInput,
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeCustom({ authorize });
     const { body } = input;
-    const credential = await withCredentialStoreErrors({ rows: rowsFor({ deps }), run: async () => {
+    const credential = await withCredentialStoreErrors({ reporter, rows: rowsFor({ deps }), run: async () => {
       const invalidate = await deps.prepareInvalidation();
       const created = await deps.createCredential({
         workspaceId: deps.workspaceId, label: body.label, category: body.category, baseUrl: body.baseUrl, connection: body.connection,
@@ -104,11 +104,11 @@ export const customCredentialDeleteRoute = defineJsonRoute<CredentialRouteInput,
   method: "delete",
   path: `${BASE_PATH}/:id`,
   parse: credentialRouteInput,
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeCustom({ authorize });
     const target = { workspaceId: deps.workspaceId, id: input.id };
     // Idempotent: the store's delete is a no-op (not an error) for a missing row, so this answers 204 always.
-    await withCredentialStoreErrors({ rows: rowsFor({ deps }), run: async () => {
+    await withCredentialStoreErrors({ reporter, rows: rowsFor({ deps }), run: async () => {
       const invalidate = await deps.prepareInvalidation();
       const before = await deps.describeCredential(target);
       await deps.deleteCredential(target);
@@ -168,10 +168,10 @@ export const customCredentialListRoute = defineJsonRoute<CredentialRouteInput, {
   method: "get",
   path: BASE_PATH,
   parse: credentialRouteInput,
-  handle: async ({ deps, authorize, context }) => {
+  handle: async ({ deps, authorize, context }, { reporter } = {}) => {
     await authorizeCustom({ authorize });
     if (deps.projectKeys()) await rejectUnlessOwnerSession({ deps, principal: context as CredentialRoutePrincipal });
-    const credentials = await withCredentialStoreErrors({ rows: rowsFor({ deps }), run: async () => {
+    const credentials = await withCredentialStoreErrors({ reporter, rows: rowsFor({ deps }), run: async () => {
       const [inventory, keys] = await Promise.all([deps.listInventory(), deps.projectKeys()?.list({}) ?? Promise.resolve([])]);
       return withKeyUsage({ inventory, keys });
     } });
@@ -184,9 +184,9 @@ export const customCredentialUpdateRoute = defineJsonRoute<CredentialRouteInput,
   method: "put",
   path: `${BASE_PATH}/:id`,
   parse: credentialRouteInput,
-  handle: async ({ input, deps, authorize, context }) => {
+  handle: async ({ input, deps, authorize, context }, { reporter } = {}) => {
     await authorizeCustom({ authorize });
-    const credential = await withCredentialStoreErrors({ rows: rowsFor({ deps }), run: async () => {
+    const credential = await withCredentialStoreErrors({ reporter, rows: rowsFor({ deps }), run: async () => {
       const invalidate = await deps.prepareInvalidation();
       const before = await deps.describeCredential({ workspaceId: deps.workspaceId, id: input.id });
       // Only the installation owner's own browser session may replace a shared (project) key.

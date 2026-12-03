@@ -42,7 +42,7 @@ export const policyPermissionWriteRoute = defineJsonRoute<PolicyPermissionWriteI
       resourceType: optionalString({ value: body.resourceType }), constraintJson: optionalString({ value: body.constraintJson }),
     } });
   },
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     // A host-reserved permission is refused before any grant work, by the raw value the client sent
     // (strict equality, as before): no role, however privileged its granter, may carry it.
@@ -62,7 +62,7 @@ export const policyPermissionWriteRoute = defineJsonRoute<PolicyPermissionWriteI
       );
       return ok({ value: { policyPermission } });
     } catch (err) {
-      return rejectUserError({ err, rungs });
+      return rejectUserError({ err, rungs }, { reporter });
     }
   },
 }, { successStatus: 201 });

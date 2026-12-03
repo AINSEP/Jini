@@ -83,11 +83,11 @@ describe("source-control credential routes", () => {
 
   it("maps the store-error ladder in order (ToolInputError first, subclass via its parent) and rethrows the rest", async () => {
     const cases: [Error, unknown][] = [
-      [new ToolInputError({ message: "in use" }), { status: 409, body: { error: "KEY_IN_USE", detail: "in use" } }],
-      [new SubValidationError("bad"), { status: 400, body: { error: "VALIDATION", detail: "bad" } }],
-      [new DuplicateLabelError("dup"), { status: 409, body: { error: "DUPLICATE_LABEL", detail: "dup" } }],
-      [new NotFoundError("gone"), { status: 404, body: { error: "NOT_FOUND", detail: "gone" } }],
-      [new SecretStoreUnconfiguredError("sealed"), { status: 503, body: { error: "SECRET_STORE_UNCONFIGURED", detail: "sealed" } }],
+      [new ToolInputError({ message: "in use" }), { status: 409, body: { error: "KEY_IN_USE", detail: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)" } }],
+      [new SubValidationError("bad"), { status: 400, body: { error: "VALIDATION", detail: "Check the credential settings and try again. (error ERR-0000-0000-0000-0000)" } }],
+      [new DuplicateLabelError("dup"), { status: 409, body: { error: "DUPLICATE_LABEL", detail: "Choose a label that is not already used by another credential. (error ERR-0000-0000-0000-0000)" } }],
+      [new NotFoundError("gone"), { status: 404, body: { error: "NOT_FOUND", detail: "This credential could not be found. Refresh the credential list. (error ERR-0000-0000-0000-0000)" } }],
+      [new SecretStoreUnconfiguredError("sealed"), { status: 503, body: { error: "SECRET_STORE_UNCONFIGURED", detail: "Set up or restore the site key before changing credentials. (error ERR-0000-0000-0000-0000)" } }],
     ];
     for (const [thrown, expected] of cases) {
       const deps = { workspaceId: "ws-1", storeErrors, updateCredential: async () => { throw thrown; } };

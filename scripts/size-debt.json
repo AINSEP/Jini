@@ -67,7 +67,7 @@
     "function": "<file>",
     "line": 770,
     "rule": "max-lines",
-    "value": 700
+    "value": 693
   },
   {
     "file": "packages/diagnostics/src/web-evidence/page-structure-script.ts",

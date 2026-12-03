@@ -14,7 +14,7 @@ export const newsletterArchiveListRoute = defineJsonRoute<{ id: string }, { data
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/lists/:id/archive",
   parse: (raw) => ok({ value: { id: String(raw.params.id) } }),
-  handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.list.manage", entityType: "newsletter_list" });
     const { list } = await deps.archiveList({ workspaceId: deps.workspaceId, id: input.id });
     return ok({ value: { data: list } });

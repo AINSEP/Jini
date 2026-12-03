@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ForbiddenError } from "../../core/index.js";
 
 import { PublishContentApplyRowError } from "../transfer/index.js";
@@ -19,19 +20,20 @@ import type { PublishContentHandler } from "./type-registry.js";
  * @complexity O(1).
  */
 function classifyApplyRowFailure(
-  { error, row, handler }: { error: unknown; row: PublishContentOutcomeRow; handler: PublishContentHandler },
-  _optional = {}
+  { error, handler }: { error: unknown; handler: PublishContentHandler },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): { outcome: "conflict" | "blocked"; reason: string } | null {
+  const copy = (message: string): string => recordFailureCopy({ error, message, operation: "publish.apply", step: "Apply published item" }, { reporter });
   if (error instanceof PublishContentApplyRowError) {
-    return { outcome: error.rowOutcome, reason: error.message };
+    return { outcome: error.rowOutcome, reason: copy(error.rowOutcome === "blocked" ? "This item could not be applied. Check its requirements on the destination." : "The destination item changed during publishing. Refresh the plan before applying again.") };
   }
   if (error instanceof ForbiddenError) {
-    return { outcome: "blocked", reason: error.message };
+    return { outcome: "blocked", reason: copy("The publishing account does not have permission to write this item.") };
   }
   if (handler.isApplyConflict?.(error)) {
     return {
       outcome: "conflict",
-      reason: `${row.entityType} '${row.entityId}' changed on the destination during apply: ${error.message}`,
+      reason: copy("The destination item changed during publishing. Refresh the plan before applying again."),
     };
   }
   return null;
@@ -77,9 +79,9 @@ export function downgradedRow(
 /** The downgrade a failure from `handler.apply()` calls for, or the failure itself rethrown. */
 export function downgradeOrRethrow(
   { error, row, handler }: { error: unknown; row: PublishContentOutcomeRow; handler: PublishContentHandler },
-  _optional = {}
+  optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): ApplyRowResult {
-  const downgrade = classifyApplyRowFailure({ error, row, handler });
+  const downgrade = classifyApplyRowFailure({ error, handler }, optional);
   if (!downgrade) throw error; // genuine failure — the caller's own try/catch persists a `failed` run row and rethrows.
   return downgradedRow({ row, outcome: downgrade.outcome, reason: downgrade.reason });
 }

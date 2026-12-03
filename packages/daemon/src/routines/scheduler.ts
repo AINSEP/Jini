@@ -20,7 +20,8 @@
  * faithful port, not a redesign, per the proposal's own warning against "casually reinventing"
  * the race-safe scheduled-slot claim below.
  */
-import { errorMessageOf } from '@jini-ai/core/primitives';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { describeErrorForLog, redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
@@ -52,22 +53,23 @@ interface RoutineServiceOptions {
   graceMs?: number; maxArmMs?: number; leaseTtlMs?: number;
   policy?: { activeSlotVisibility?: 'diagnostic-only'; catchUpOnAssistantEnable?: boolean };
   log?: (code: string, detail: unknown) => void;
+  reporter?: Pick<ErrorReporter, 'record'>;
   onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
 
-type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId'>> & {
+type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'reporter'>> & {
   holderId: string | undefined;
 };
 
 /** Default `log` sink. Callers pass a constant code and an already-described detail; both still go
- *  through the shared redactor, since an injected caller may pass anything. */
-function logToConsole(code: string, detail: unknown): void {
-  console.error(redactSecrets({ input: code }), redactSecrets({ input: logDetailText(detail) }));
-}
-
-function logDetailText(detail: unknown): string {
-  if (typeof detail === 'string') return detail;
-  try { return JSON.stringify(detail) ?? String(detail); } catch { return describeErrorForLog({ err: detail }); }
+ * through the shared redactor, since an injected caller may pass anything. The logger keeps routine
+ * IDs and class labels searchable in structured metadata. */
+function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
+  const logger = createConsoleLogger({ prefix: '[@jini-ai/daemon]' });
+  return (code, detail) => {
+    const meta = typeof detail === 'string' ? { label: detail } : { detail };
+    logger.error({ message: redactSecrets({ input: code }) }, { meta });
+  };
 }
 
 /** Destructuring-default semantics: `undefined` falls back, everything else (including `null`) passes through; the fallback is only evaluated when used. */
@@ -86,7 +88,7 @@ function resolveServiceOptions(options: RoutineServiceOptions): ResolvedServiceO
     maxArmMs: orDefault(options.maxArmMs, () => 300_000),
     leaseTtlMs: orDefault(options.leaseTtlMs, () => 90_000),
     policy: orDefault(options.policy, () => ({})),
-    log: orDefault(options.log, () => logToConsole),
+    log: orDefault(options.log, defaultRoutineLog),
     onInterrupted: orDefault(options.onInterrupted, () => async () => {}),
   };
 }
@@ -100,6 +102,8 @@ export class RoutineService {
   private readonly durable: DurableScheduler | undefined;
   private readonly holderId: string | undefined;
   private readonly timerPort: SchedulerPort;
+  private readonly report: NonNullable<RoutineServiceOptions['log']>;
+  private readonly reporter: RoutineServiceOptions['reporter'];
 
   private readonly persistence: RoutinePersistence;
   private readonly now: () => number;
@@ -115,6 +119,8 @@ export class RoutineService {
     this.now = opts.now;
     this.newId = opts.newId;
     this.timerPort = opts.timers;
+    this.report = opts.log;
+    this.reporter = options.reporter;
     this.holderId = opts.holderId;
     if ('claimDueSlot' in persistence) this.durable = this.buildDurable(persistence as RoutineDurablePersistence, opts);
   }
@@ -224,10 +230,8 @@ export class RoutineService {
         })
         .catch((error) => {
           if (error instanceof RoutinePausedError) { this.retryScheduledSlot(routine.id, fireAt); return; }
-          console.error(
-            `[@jini-ai/daemon] routine ${routine.id} scheduled run failed:`,
-            describeErrorForLog({ err: error instanceof ScheduledRunPersistenceError ? error.originalError : error }),
-          );
+          const failure = error instanceof ScheduledRunPersistenceError ? error.originalError : error;
+          this.reportFailure({ failure, step: 'Run scheduled routine', message: `routine ${routine.id} scheduled run failed` });
           if (error instanceof ScheduledRunPersistenceError) {
             this.retryScheduledSlot(routine.id, fireAt);
           } else {
@@ -360,10 +364,7 @@ export class RoutineService {
       discardError = err;
     }
     if (discardError != null) {
-      console.error(
-        `[@jini-ai/daemon] routine ${attempt.routine.id} prepare cleanup failed:`,
-        describeErrorForLog({ err: discardError }),
-      );
+      this.reportFailure({ failure: discardError, step: 'Discard unprepared routine', message: `routine ${attempt.routine.id} prepare cleanup failed` });
     }
     run.projectId = clearRoutinePlaceholderId(run.projectId);
     run.conversationId = clearRoutinePlaceholderId(run.conversationId);
@@ -372,7 +373,7 @@ export class RoutineService {
       status: 'failed',
       completedAt: this.now(),
       summary: null,
-      error: errorMessageOf({ error }),
+      error: this.failureCopy({ failure: error, step: 'Prepare routine', message: 'Could not prepare the routine run. Check the routine and try again.' }),
       errorCode: null,
       projectId: run.projectId,
       conversationId: run.conversationId,
@@ -380,6 +381,15 @@ export class RoutineService {
       ...(this.durable ? { assistantMessageId: run.assistantMessageId, agentId: run.agentId, model: run.model } : {}),
     } });
     if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id);
+  }
+
+  private failureCopy({ failure, step, message }: { failure: unknown; step: string; message: string }): string {
+    return recordFailureCopy({ error: failure, step, operation: 'routine.run', message }, { reporter: this.reporter });
+  }
+
+  private reportFailure(required: Parameters<RoutineService['failureCopy']>[0]): void {
+    const message = this.failureCopy(required);
+    this.report(message, describeErrorForLog({ err: required.failure }));
   }
 
   /** Persists the terminal row once the host's run completes (or its completion promise rejects). */
@@ -400,7 +410,7 @@ export class RoutineService {
           status: 'failed',
           completedAt: this.now(),
           summary: null,
-          error: errorMessageOf({ error }),
+          error: this.failureCopy({ failure: error, step: 'Wait for routine completion', message: 'The routine run did not complete. Check the run history before trying again.' }),
           errorCode: null,
         } });
       })
@@ -419,7 +429,7 @@ export class RoutineService {
         status: 'failed',
         completedAt: this.now(),
         summary: null,
-        error: errorMessageOf({ error }),
+        error: this.failureCopy({ failure: error, step: 'Start routine', message: 'Could not start the routine run. Check the routine and try again.' }),
         errorCode: null,
       } });
       if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id);

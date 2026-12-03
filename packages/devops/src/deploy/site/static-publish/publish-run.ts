@@ -1,3 +1,4 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { credentialChoice } from "./admin-publish-read.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { PublishJobSnapshot, DeployPublishProgress } from "@jini-ai/devops/deploy";
@@ -236,7 +237,11 @@ function settleWithOutcome({ deps, jobId, outcome, clock }: { deps: StaticPublis
 
 function settleWithError({ deps, jobId, err, clock }: { deps: StaticPublishDeps; jobId: string; err: unknown; clock: { nowIso(): string } }, _options = {}): void {
   // Unexpected exceptions can embed credentials. Provider errors use the adapter's safe outcome.
-  deps.publishJobs.settle({ jobId, status: "errored", finishedAtIso: clock.nowIso(), error: deps.redactSecretShapes({ text: err instanceof Error ? err.message : String(err) }).text });
+  const message = recordFailureCopy({
+    error: err, operation: "site.publish", step: "Finish publish job",
+    message: "The publish job could not finish. Check the site before publishing again.",
+  }, { reporter: deps.reporter });
+  deps.publishJobs.settle({ jobId, status: "errored", finishedAtIso: clock.nowIso(), error: message });
 }
 
 /** Bind provider progress to this job, independently of the initiating tool's signal. */

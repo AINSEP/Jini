@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import {
   MAX_REVOCATIONS,
   isRevoked,
@@ -25,13 +26,6 @@ import type { Kysely } from "kysely";
 
 const LOCK_KEY = "publish_trust_revocations";
 
-/** The boot-time "deny store unreadable" error. */
-function publishTrustRevocationStoreUnavailable({ error }: { error: unknown }, _optional = {}): Error {
-  return new Error(
-    `publish trust revocation store is unavailable at boot: ${error instanceof Error ? error.message : "unknown error"}`
-  );
-}
-
 export interface PublishTrustRevocationDatabase {
   publish_trust_revocations: { source_installation_id: string; revoked_at: string; note: string | null };
 }
@@ -39,16 +33,19 @@ export interface PublishTrustRevocationDatabase {
 export class SqlPublishTrustRevocationStore<DB extends PublishTrustRevocationDatabase> implements PublishTrustRevocationPort {
   protected readonly kernel: StorageKernel<Kysely<PublishTrustRevocationDatabase>, unknown>;
 
-  constructor({ kernel }: { kernel: StorageKernel<Kysely<DB>, unknown> }, _optional: Record<string, never> = {}) {
+  constructor({ kernel }: { kernel: StorageKernel<Kysely<DB>, unknown> }, private readonly options: { reporter?: Pick<ErrorReporter, "record"> } = {}) {
     this.kernel = kernel as unknown as StorageKernel<Kysely<PublishTrustRevocationDatabase>, unknown>;
   }
 
-  /** Throws when the deny store cannot be read (missing table, closed database): boot must stop. */
+  /**
+   * The boot-time "deny store unreadable" error.
+   * Throws when the deny store cannot be read (missing table, closed database): boot must stop.
+   */
   async assertAvailable(): Promise<void> {
     try {
       await this.kernel.run((db) => db.selectFrom("publish_trust_revocations").select("source_installation_id").limit(1).execute());
     } catch (error) {
-      throw publishTrustRevocationStoreUnavailable({ error });
+      throw new Error(this.failureCopy({ failure: error, step: "Read revocations at startup", message: "Publish trust revocations could not be read during startup." }));
     }
   }
 
@@ -71,7 +68,7 @@ export class SqlPublishTrustRevocationStore<DB extends PublishTrustRevocationDat
     } catch (error) {
       return {
         ok: false,
-        reason: `the list of disconnected computers could not be read: ${error instanceof Error ? error.message : "unknown error"}`,
+        reason: this.failureCopy({ failure: error, step: "Read revocations", message: "The list of disconnected computers could not be read." }),
       };
     }
   }
@@ -104,7 +101,7 @@ export class SqlPublishTrustRevocationStore<DB extends PublishTrustRevocationDat
       } catch (error) {
         return {
           ok: false,
-          reason: `the disconnected-computer list could not be updated: ${error instanceof Error ? error.message : "unknown error"}`,
+          reason: this.failureCopy({ failure: error, step: "Change revocations", message: "The disconnected-computer list could not be updated. Refresh it before trying again." }),
         };
       }
     });
@@ -131,16 +128,19 @@ export class SqlPublishTrustRevocationStore<DB extends PublishTrustRevocationDat
       } catch (error) {
         return {
           ok: false,
-          reason: `the disconnected-computer list could not be updated: ${error instanceof Error ? error.message : "unknown error"}`,
+          reason: this.failureCopy({ failure: error, step: "Change revocations", message: "The disconnected-computer list could not be updated. Refresh it before trying again." }),
         };
       }
     });
   }
+  private failureCopy({ failure, message, step }: { failure: unknown; message: string; step: string }): string {
+    return recordFailureCopy({ error: failure, step, message, operation: "publish.revocations" }, this.options);
+  }
 }
 
 /** The deny store on `kernel`'s database, whichever dialect, after proving it is readable. */
-export async function publishTrustRevocationStoreFor<DB extends PublishTrustRevocationDatabase>({ kernel }: { kernel: StorageKernel<Kysely<DB>, unknown> }, _optional: Record<string, never> = {}): Promise<SqlPublishTrustRevocationStore<DB>> {
-  const store = new SqlPublishTrustRevocationStore({ kernel });
+export async function publishTrustRevocationStoreFor<DB extends PublishTrustRevocationDatabase>({ kernel }: { kernel: StorageKernel<Kysely<DB>, unknown> }, optional: { reporter?: Pick<ErrorReporter, "record"> } = {}): Promise<SqlPublishTrustRevocationStore<DB>> {
+  const store = new SqlPublishTrustRevocationStore({ kernel }, optional);
   await store.assertAvailable();
   return store;
 }

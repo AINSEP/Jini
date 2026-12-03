@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { mkdtemp, readdir, readFile, lstat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,6 +13,7 @@ export interface StaticCopyHost {
   sourceEdits: DownloadHtmlSourceEdits;
   fileStem: (required: { name: string }) => string;
   tempPrefix: string;
+  reporter?: Pick<ErrorReporter, "record">;
 }
 
 export interface StaticSiteMetadata {
@@ -125,6 +127,10 @@ export function prepareStaticReport({ report, sourceEdits }: { report: ExportRep
     skipped: { routes: report.skippedManifestEntries, assets: report.unreferencedThemeFiles, references: downloads.references } };
 }
 
+function copyFailure({ host, failure, step, message }: { host: StaticCopyHost; failure: unknown; step: string; message: string }): string {
+  return recordFailureCopy({ error: failure, step, operation: "backup.static-copy", message }, { reporter: host.reporter });
+}
+
 /** Retain already-written files if the exporter throws before it can return a report. Never follow links. */
 async function partialFiles({ outputDir }: { outputDir: string }, _options = {}) {
   const files: { path: string; content: Buffer }[] = [];
@@ -144,7 +150,7 @@ async function renderCopy({ ports, host, outputDir, themeId, publicUrl }: { port
   } catch (error) {
     const downloads = downloadableFiles({ files: await partialFiles({ outputDir }), pages: new Map(), sourceEdits: host.sourceEdits });
     return { files: downloads.files, publicOrigin: undefined, basePath: undefined, routes: [], redirectFiles: [],
-      failed: { routes: [{ path: "(export)", kind: "export", reason: String(error) }], assets: [] },
+      failed: { routes: [{ path: "(export)", kind: "export", reason: copyFailure({ host, failure: error, step: "Render static copy", message: "Could not render the complete static copy." }) }], assets: [] },
       skipped: { routes: [], assets: [], references: downloads.references } };
   }
 }
@@ -172,16 +178,16 @@ export async function captureStaticSite({ ports, host }: { ports: StaticSitePort
     // A host-owned root: `stampedCopy` reads every rendered file back into memory before `work` settles,
     // so the owned root (and its lock) outlive that read and the host's temp-root tidy cannot remove it.
     try {
-      return await tempRoot({ work: ({ root }) => stampedCopy({ ports, host, outputDir: root, themeId, publicUrl }).catch((error: unknown): StaticSiteCopy => ({ reason: String(error) })) });
-    } catch (error) { return { reason: `Static render folder could not be prepared: ${String(error)}` }; }
+      return await tempRoot({ work: ({ root }) => stampedCopy({ ports, host, outputDir: root, themeId, publicUrl }).catch((error: unknown): StaticSiteCopy => ({ reason: copyFailure({ host, failure: error, step: "Write static copy", message: "Could not write the static copy." }) })) });
+    } catch (error) { return { reason: copyFailure({ host, failure: error, step: "Prepare static copy folder", message: "Could not prepare the folder for the static copy." }) }; }
   }
   let outputDir: string | undefined;
   let copy: StaticSiteCopy;
   try {
     outputDir = await mkdtemp(path.join(tmpdir(), host.tempPrefix));
     copy = await stampedCopy({ ports, host, outputDir, themeId, publicUrl });
-  } catch (error) { copy = { reason: String(error) }; }
+  } catch (error) { copy = { reason: copyFailure({ host, failure: error, step: "Write static copy", message: "Could not write the static copy." }) }; }
   try { if (outputDir) await rm(outputDir, { recursive: true, force: true }); }
-  catch (error) { copy = { reason: `Static render cleanup failed: ${String(error)}` }; }
+  catch (error) { copy = { reason: copyFailure({ host, failure: error, step: "Clean up static copy folder", message: "Could not remove the temporary folder for the static copy." }) }; }
   return copy;
 }

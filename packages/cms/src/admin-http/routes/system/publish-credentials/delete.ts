@@ -19,12 +19,12 @@ export const publishCredentialDeleteRoute = defineJsonRoute<CredentialRouteInput
   method: "delete",
   path: `${PUBLISH_CREDENTIALS_BASE_PATH}/:id`,
   parse: credentialRouteInput,
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizePublishCredentials({ authorize });
     const target = { workspaceId: deps.workspaceId, id: input.id };
     // Idempotent: a missing row answers 204. A THROWN error (the repo itself unreachable) is a
     // different case and still needs an answer, not a silent no-op.
-    await withCredentialStoreErrors({ rows: defaultCredentialRows({ deps }), run: async () => {
+    await withCredentialStoreErrors({ reporter, rows: defaultCredentialRows({ deps }), run: async () => {
       const invalidate = await deps.prepareInvalidation();
       const before = await deps.describeCredential(target);
       await deps.deleteCredential(target);

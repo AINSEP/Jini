@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { AGUIEvent, RunAgentInput } from '@ag-ui/core';
 import { EventSchemas } from '@ag-ui/core/schemas';
 import { readSseFrames } from '../run-events/entry.js';
@@ -17,6 +18,30 @@ export interface AgUiFetchAgent extends AgUiClient {
 type AgUiRequest = (required: { input: RunAgentInput; signal: AbortSignal }) => Promise<Response>;
 type AgUiByteActivity = (required: { byteLength: number }, optional?: Record<string, never>) => void;
 
+const MISSING_STREAM = 'The assistant response had no event stream. Send the message again.';
+
+/** A stream failure that downstream adapters can forward without serializing a private exception. */
+export class AgUiFetchFailure extends Error {
+  constructor({ message, status }: { message: string; status?: number | undefined }, _optional = {}) {
+    super(message);
+    this.status = status;
+  }
+
+  readonly status: number | undefined;
+}
+
+function publicFetchFailure({ failure, phase, signal }: { failure: unknown; phase: "request" | "body"; signal: AbortSignal },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+): Error {
+  if (signal.aborted) return new DOMException('Run cancelled', 'AbortError');
+  const message = phase === "request" ? 'Could not start the assistant response. Send the message again.'
+    : failure instanceof Error && failure.message === MISSING_STREAM ? MISSING_STREAM
+    : 'The assistant connection stopped. Send the message again.';
+  const safeCopy = recordFailureCopy({ error: failure, message, step: "Read assistant response", operation: "chat.stream" }, { reporter });
+  const status = failure instanceof Error && "status" in failure && typeof failure.status === "number" ? failure.status : undefined;
+  return new AgUiFetchFailure({ message: safeCopy, status });
+}
+
 /**
  * Read one AG-UI response body into validated events.
  * Byte activity is reported per nonempty network chunk, before SSE framing, so a heartbeat or a
@@ -32,7 +57,7 @@ async function readAgUiResponse({ request, input, signal, observer, onBytes }: {
   onBytes?: AgUiByteActivity | undefined;
 }): Promise<void> {
   const response = await request({ input, signal });
-  if (!response.body) throw new Error('The agent response has no event stream');
+  if (!response.body) throw new Error(MISSING_STREAM);
   const activity = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       if (chunk.byteLength > 0) onBytes?.({ byteLength: chunk.byteLength });
@@ -53,16 +78,23 @@ async function readAgUiResponse({ request, input, signal, observer, onBytes }: {
  */
 export function createAgUiFetchAgent({ request }: { request: AgUiRequest }, {
   abortController = new AbortController(),
-  onBytes,
-}: { abortController?: AbortController; onBytes?: AgUiByteActivity } = {}): AgUiFetchAgent {
+  onBytes, reporter,
+}: { abortController?: AbortController; onBytes?: AgUiByteActivity; reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): AgUiFetchAgent {
   return {
     abortController,
     abortRun: () => abortController.abort(),
     run: (input) => ({
       subscribe(observer) {
-        return readAgUiResponse({ request, input, signal: abortController.signal, observer, onBytes }).then(
+        let phase: "request" | "body" = "request";
+        const signal = abortController.signal;
+        const trackResponse: AgUiRequest = async (facts) => {
+          const response = await request(facts);
+          phase = "body";
+          return response;
+        };
+        return readAgUiResponse({ request: trackResponse, input, signal, observer, onBytes }).then(
           () => observer.complete(),
-          (error: unknown) => observer.error(error),
+          (failure: unknown) => observer.error(publicFetchFailure({ failure, phase, signal }, { reporter })),
         );
       },
     }),

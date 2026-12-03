@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { createAutomaticAgentPluginUse, readChatAgentPluginState, AutomaticAgentPluginPorts, ChatAgentPluginState, ChatAgentPlugins } from '../lifecycle/index.js';
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, optionalString, ToolInputError, type AgentToolDefinition, type Principal, type SurfaceEmitter, type ToolHandler } from '@jini-ai/core';
 import type { AgentPluginGuidanceAttempt, AgentPluginGuidanceOffer, PrepareToolGuidance } from '@jini-ai/core/contracts/site/daemon';
@@ -22,6 +23,7 @@ export interface AutomaticPluginDeps {
   catalogModule: string;
   copy: { preferenceBeforeAnswer: string; preferenceAfterAnswer: string; loadNotes: (required: { pluginId: string }) => Readonly<Record<string, string>> };
   warn: (error: unknown) => void;
+  reporter?: Pick<ErrorReporter, 'record'>;
 }
 
 /** The feature's consent port; the assistant supplies its principal-bound exchange adapter. */
@@ -248,7 +250,14 @@ async function loadPluginGuidance({ input: raw, run, principal, signal }: Parame
     const entry = runs.get(run.id);
     if (!entry) return '';
     try { return await entry.controller.prepare({ ...(tool.metadata?.guidanceCapabilities ? { capabilities: tool.metadata.guidanceCapabilities } : {}), signal }); }
-    catch (error) { deps.warn(error); return ''; }
+    catch (error) {
+      const message = recordFailureCopy({
+        error, operation: 'plugin.guidance', step: 'Prepare plugin guidance',
+        message: 'Could not prepare plugin guidance. The tool call can proceed.',
+      }, { reporter: deps.reporter });
+      deps.warn(message);
+      return '';
+    }
     finally { releaseDetached(entry, turns); }
   }
 

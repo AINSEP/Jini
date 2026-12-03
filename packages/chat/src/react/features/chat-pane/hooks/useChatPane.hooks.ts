@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { SurfaceEmission } from '@jini-ai/core';
 import type { ChatAttachment, ChatMessage, ChatTransport } from '@jini-ai/chat';
 import type { AcceptedChatInput } from '../../../../core/accepted-input.js';
@@ -19,6 +20,7 @@ import type { UseChatPaneWorkingDirectoryResult } from './useChatPaneWorkingDire
 import type { useQueuedMessages } from './useQueuedMessages.hooks.js';
 
 export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report' | 'resolveRetryContext'> {
+  readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
   useQueuedMessagesHook?: typeof useQueuedMessages;
   transport: ChatTransport;
   agents: readonly ChatPaneAgent[];

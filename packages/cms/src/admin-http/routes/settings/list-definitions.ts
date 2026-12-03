@@ -35,12 +35,12 @@ export const settingsListDefinitionsRoute = defineJsonRoute<SettingsRouteInput, 
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/settings/definitions",
   parse: (raw) => settingsRouteInput(raw),
-  handle: async ({ deps, context, authorize }) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ authorize: auth }) => {
+  handle: async ({ deps, context, authorize }, { reporter } = {}) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ authorize: auth }) => {
     await auth({ permission: "settings.read.definitions", entityType: "setting-definition" });
     const definitions = await deps.settingsService().listDefinitions({ workspaceId: deps.workspaceId });
     const data = definitions
       .map((def) => ({ namespace: def.namespace, key: def.key, ownerKind: def.ownerKind, scopes: def.scopes, status: def.status, version: def.version }))
       .sort((a, b) => a.namespace.localeCompare(b.namespace) || a.key.localeCompare(b.key));
     return { data };
-  } }) }),
+  } }, { reporter }) }),
 });

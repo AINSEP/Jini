@@ -26,9 +26,9 @@ export const publishCredentialCreateRoute = defineJsonRoute<CredentialRouteInput
   method: "post",
   path: PUBLISH_CREDENTIALS_BASE_PATH,
   parse: credentialRouteInput,
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizePublishCredentials({ authorize });
-    const value = await withCredentialStoreErrors({ rows: defaultCredentialRows({ deps }), run: async () => {
+    const value = await withCredentialStoreErrors({ reporter, rows: defaultCredentialRows({ deps }), run: async () => {
       const invalidate = await deps.prepareInvalidation();
       const { scope, ...create } = credentialCreateInput({ deps, body: input.body });
       const credential = await deps.createCredential({ ...create, worksFor: input.body.worksFor, scope });

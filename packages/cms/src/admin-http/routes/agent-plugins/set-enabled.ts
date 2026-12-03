@@ -134,7 +134,7 @@ export const agentPluginSetEnabledRoute = defineJsonRoute<AgentPluginSetEnabledI
     if (typeof enabled !== "boolean") rejectRoute({ status: 400, error: "'enabled' must be a boolean", code: "VALIDATION_ERROR" });
     return ok({ value: { pluginId: pluginIdParam({ params: raw.params }), enabled } });
   },
-  handle: async ({ input, deps, context, authorize }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
     const { pluginId, enabled } = input;
     await authorizeAgentPlugins({ authorize, permission: "admin.plugins.enable" }, { entityId: pluginId });
     const actor = agentPluginActorId({ context });
@@ -165,7 +165,7 @@ export const agentPluginSetEnabledRoute = defineJsonRoute<AgentPluginSetEnabledI
         },
       } });
     } catch (error) {
-      return rejectSetEnabledError({ error, pluginId, isError: deps.isError, diagnose: deps.diagnose, copy: deps.copy });
+      return rejectSetEnabledError({ error, pluginId, isError: deps.isError, diagnose: deps.diagnose, copy: deps.copy }, { reporter });
     }
   },
 });

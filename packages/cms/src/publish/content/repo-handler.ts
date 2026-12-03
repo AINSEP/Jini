@@ -217,9 +217,9 @@ function createRepoCodec<Row, Ports, P>({ config }: { config: RepoPublishTypeCon
   function toRowError({ err, id }: { err: unknown; id: string }, _optional = {}): unknown {
     if (err instanceof PublishContentApplyRowError || !(err instanceof Error)) return err;
     if (config.errors?.conflict?.some((cls) => err instanceof cls)) {
-      return conflict({ id, detail: err.message });
+      return conflict({ id, detail: "refresh the plan before applying again" });
     }
-    if (config.errors?.blocked?.some((cls) => err instanceof cls)) return new PublishContentApplyRowError({ rowOutcome: "blocked", message: err.message });
+    if (config.errors?.blocked?.some((cls) => err instanceof cls)) return new PublishContentApplyRowError({ rowOutcome: "blocked", message: "This item could not be applied. Check its requirements on the destination." });
     return err;
   }
 

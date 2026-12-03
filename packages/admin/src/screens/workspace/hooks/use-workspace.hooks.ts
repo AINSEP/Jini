@@ -1,4 +1,6 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+
 import { useFetchQuery, useFetchMutation, useCachedLoader } from "../../../react/kit.js";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
@@ -36,6 +38,8 @@ export type WorkspaceTranslate = (required: { locale: string; key: string }) => 
 /** Turns a failed call into operator copy — the host's error-code overrides plus its default. */
 export type WorkspaceErrorDescriber = (required: { e: unknown; fallback: string; locale: string }) => string;
 
+const workspaceLogger = createConsoleLogger({ prefix: "[workspace]" });
+
 export interface WorkspaceDependencies {
   port: WorkspacePort;
   /** The host's resolved admin locale. */
@@ -49,7 +53,7 @@ export interface WorkspaceDependencies {
 /**
  * @complexity Time/space: O(1) per call — one workspace round trip on mount, one per save.
  */
-export function useWorkspace({ port, locale, translate, describeError }: WorkspaceDependencies, _optional = {}): WorkspaceController {
+export function useWorkspace({ port, locale, translate, describeError }: WorkspaceDependencies, { logger = workspaceLogger, reporter }: { logger?: Pick<Logger, "error">; reporter?: Pick<ErrorReporter, "record"> } = {}): WorkspaceController {
   const boundT = (key: string): string => translate({ locale: locale, key: key });
   const key = useMemo(() => ["workspace", "current"] as const, []);
   const fetchWorkspace = useCallback(async () => {
@@ -79,9 +83,14 @@ export function useWorkspace({ port, locale, translate, describeError }: Workspa
       setName(workspace.name);
       setSlug(workspace.slug);
     }, () => { /* The reactive query exposes this read's error. */ })
-      .catch((error: unknown) => console.error("[workspace] Could not apply the loaded settings", describeErrorForLog({ err: error })));
+      .catch((error: unknown) => {
+        const message = recordFailureCopy({
+          error, step: "Apply loaded workspace", operation: "admin.workspace", message: "Could not apply the loaded workspace settings.",
+        }, { reporter });
+        logger.error({ message });
+      });
     return () => { cancelled = true; };
-  }, [loader]);
+  }, [loader, logger, reporter]);
 
   async function onSave(e: FormEvent) {
     e.preventDefault();

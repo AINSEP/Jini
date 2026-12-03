@@ -16,21 +16,21 @@ import { HostSelfDeleteError, refusalOf, seededIdentity, WORKSPACE_ID } from "./
 describe("users route shared rungs", () => {
   const cases: Array<[string, unknown, Parameters<typeof rejectUserError>[0]["rungs"][number], { status: number; body: unknown }]> = [
     ["forbidden", new IdentityForbiddenError({ message: "no", permission: "user.manage", reason: "missing" }), USER_FORBIDDEN,
-      { status: 403, body: { error: "no", code: "FORBIDDEN", details: { permission: "user.manage", reason: "missing" } } }],
+      { status: 403, body: { error: "You do not have permission to make this access change. (error ERR-0000-0000-0000-0000)", code: "FORBIDDEN", details: { permission: "user.manage", reason: "missing" } } }],
     ["grant clamp", new GrantExceedsIssuerError({ message: "clamp", offendingPermissions: ["a", "b"] }), USER_GRANT_EXCEEDS_ISSUER,
-      { status: 403, body: { error: "clamp", code: "GRANT_EXCEEDS_ISSUER", details: { offendingPermissions: ["a", "b"] } } }],
-    ["validation", new IdentityValidationError({ message: "bad" }), USER_VALIDATION, { status: 400, body: { error: "bad", code: "VALIDATION_ERROR" } }],
-    ["not found", new IdentityNotFoundError({ message: "gone" }), USER_NOT_FOUND, { status: 404, body: { error: "gone", code: "RESOURCE_NOT_FOUND" } }],
-    ["code-less not found", new IdentityNotFoundError({ message: "gone" }), USER_NOT_FOUND_CODELESS, { status: 404, body: { error: "gone" } }],
-    ["owner required", new OwnerRequiredError({ message: "owner" }), USER_OWNER_REQUIRED, { status: 409, body: { error: "owner", code: "OWNER_REQUIRED" } }],
+      { status: 403, body: { error: "Remove permissions that your own account cannot grant. (error ERR-0000-0000-0000-0000)", code: "GRANT_EXCEEDS_ISSUER", details: { offendingPermissions: ["a", "b"] } } }],
+    ["validation", new IdentityValidationError({ message: "bad" }), USER_VALIDATION, { status: 400, body: { error: "Check the account or permission settings and try again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } }],
+    ["not found", new IdentityNotFoundError({ message: "gone" }), USER_NOT_FOUND, { status: 404, body: { error: "This account or access record could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)", code: "RESOURCE_NOT_FOUND" } }],
+    ["code-less not found", new IdentityNotFoundError({ message: "gone" }), USER_NOT_FOUND_CODELESS, { status: 404, body: { error: "This account or access record could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)" } }],
+    ["owner required", new OwnerRequiredError({ message: "owner" }), USER_OWNER_REQUIRED, { status: 409, body: { error: "An owner must make this account change. (error ERR-0000-0000-0000-0000)", code: "OWNER_REQUIRED" } }],
     ["username conflict", new IdentityConflictError({ message: "dup", code: "USER_IN_TRASH" }), USER_USERNAME_CONFLICT,
-      { status: 409, body: { error: "dup", code: "RESOURCE_CONFLICT", details: { field: "username" } } }],
+      { status: 409, body: { error: "This account or access record conflicts with an existing one. Check the existing records. (error ERR-0000-0000-0000-0000)", code: "RESOURCE_CONFLICT", details: { field: "username" } } }],
     ["own-code conflict", new IdentityConflictError({ message: "dup", code: "USER_IN_TRASH" }), USER_CONFLICT_OWN_CODE,
-      { status: 409, body: { error: "dup", code: "USER_IN_TRASH", details: { field: "username" } } }],
+      { status: 409, body: { error: "Restore the account from Trash before making this change. (error ERR-0000-0000-0000-0000)", code: "USER_IN_TRASH", details: { field: "username" } } }],
     ["own-code conflict without a code", new IdentityConflictError({ message: "dup" }), USER_CONFLICT_OWN_CODE,
-      { status: 409, body: { error: "dup", code: "RESOURCE_CONFLICT", details: { field: "username" } } }],
+      { status: 409, body: { error: "This account or access record conflicts with an existing one. Check the existing records. (error ERR-0000-0000-0000-0000)", code: "RESOURCE_CONFLICT", details: { field: "username" } } }],
     ["host predicate", new HostSelfDeleteError("self"), hostRung({ matches: ({ err }) => err instanceof HostSelfDeleteError, status: 409, code: "SELF_DELETE" }),
-      { status: 409, body: { error: "self", code: "SELF_DELETE" } }],
+      { status: 409, body: { error: "You cannot make this change to your own account here. (error ERR-0000-0000-0000-0000)", code: "SELF_DELETE" } }],
   ];
   for (const [name, err, rung, expected] of cases) {
     it(`maps ${name} to its exact flat body, key order included`, async () => {
@@ -47,9 +47,9 @@ describe("users route shared rungs", () => {
     expect(() => rejectUserError({ err: unmapped, rungs: [USER_FORBIDDEN] })).toThrow(unmapped);
   });
 
-  it("answers a matched non-Error throw with its string form as the error text", async () => {
+  it("answers a matched non-Error throw with fixed copy", async () => {
     const rung = hostRung({ matches: ({ err }) => err === "quota-exceeded", status: 503, code: "HOST_BUSY" });
-    expect(await refusalOf(() => rejectUserError({ err: "quota-exceeded", rungs: [rung] }))).toEqual({ status: 503, body: { error: "quota-exceeded", code: "HOST_BUSY" } });
+    expect(await refusalOf(() => rejectUserError({ err: "quota-exceeded", rungs: [rung] }))).toEqual({ status: 503, body: { error: "Could not update access. Check the current records before trying again. (error ERR-0000-0000-0000-0000)", code: "HOST_BUSY" } });
   });
 
   it("adminUserForPrincipal answers the paired user with grants and refuses a principal without a users row", async () => {

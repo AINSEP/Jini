@@ -1,3 +1,5 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { PackageFilesReadFailure } from '../rules.js';
 import { useCallback, useState } from "react";
 
 import { useFetchQuery } from "../../../react/kit.js";
@@ -17,6 +19,7 @@ import { type Translate } from '@jini-ai/core/text';
 
 interface PluginPackageFilesDependencies {
   readonly pluginId: string;
+  readonly reporter?: Pick<ErrorReporter, "record">;
   /** CMS and agent packages have different endpoints even when their identifiers match. */
   readonly queryRoot?: "plugins" | "agent-plugins";
   /** Any read that yields a listing — `PluginsPort.getPluginFiles`, or an adapter over
@@ -52,12 +55,17 @@ export interface PluginPackageFilesController {
  *
  * @complexity One GET per `pluginId`; O(files) per render to map rows (capped server-side at 200).
  */
-export function usePluginPackageFiles({ pluginId, port, t, rules, queryRoot = "plugins" }: PluginPackageFilesDependencies): PluginPackageFilesController {
+export function usePluginPackageFiles({ pluginId, port, t, rules, queryRoot = "plugins", reporter }: PluginPackageFilesDependencies): PluginPackageFilesController {
   const [selectedPath, setSelectedPath] = useState("");
   const queryFetch = useCallback(async () => {
     try { return await port.getPluginFiles({ id: pluginId }); }
-    catch (error) { throw new Error(rules.describeApiError({ e: error, fallback: t("failed to load package files") })); }
-  }, [port, pluginId]);
+    catch (error) {
+      const message = recordFailureCopy({
+        error, operation: "admin.plugin-files", step: "Read plugin package files", message: t("failed to load package files"),
+      }, { reporter });
+      throw new PackageFilesReadFailure(message);
+    }
+  }, [port, pluginId, t, reporter]);
   const query = useFetchQuery({ key: [queryRoot, "files", pluginId], fetch: queryFetch }, { staleTime: 0 });
   const read: PackageFilesRead | null = rules.packageFilesRead(query);
   return { ...rules.packageFilesViewState({ read, selectedPath, translate: t }), selectFile: setSelectedPath, t };

@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { EventType, type AGUIEvent, type RunAgentInput } from '@ag-ui/core';
 import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
 import { createAgUiToAgentTranslationState, translateAgUiEventToAgentEvent } from '../ag-ui/event-reduction.js';
@@ -26,6 +27,7 @@ export interface AgUiLiveTurnResult {
 }
 
 export interface AgUiLiveTurnPorts {
+  readonly reporter?: Pick<ErrorReporter, "record">;
   /** Host owns optional-page fallback, attachment identity and admission policy. */
   readonly headers: (required: { signal: AbortSignal }, optional: Empty) => Promise<HeadersInit>;
   /** Host owns route, exact AG-UI Accept header, cookie/origin policy and credentials. */
@@ -267,6 +269,7 @@ function receive({ state, segment, event }: {
 async function deliverSegment({ state, segment }: { state: State; segment: Segment }, _optional: Empty = {}): Promise<void> {
   const agent = createAgUiFetchAgent({ request: required => request({ state, segment, ...required }) }, {
     abortController: segment.controller,
+    reporter: state.ports.reporter,
     // Heartbeats and partial frames count as activity before framing or validation.
     onBytes: () => { if (active({ state, segment })) armIdle({ state }); },
   });

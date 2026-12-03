@@ -1,4 +1,6 @@
-import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { rm } from 'node:fs/promises';
 import type { ChildProcess } from 'node:child_process';
 import type { TerminateChildTreeDeps, AgentCleanupFailurePhase, AgentCleanupFailureContext, ClassifyFailure, FailureClassificationContext } from './contracts.js';
 
@@ -128,4 +130,37 @@ export function terminateChildTreeBestEffort(
       // Best-effort only — nothing further can be done from here.
     }
   });
+}
+
+export function createFilesystemCleanup(
+  { filesystemTemps, logger, reporter }: { filesystemTemps: Map<string, string[]>; logger: Pick<Logger, 'warn'>; reporter: Pick<ErrorReporter, 'record'> | undefined },
+  { remove = rm }: { remove?: typeof rm } = {},
+): ({ runId }: { runId: string }) => Promise<void> {
+  /** Remove this run's private temp directories on startup failure, exit, crash or cancellation.
+   * O(d) removals for d staged directories; each failure is reported without skipping the others.
+   */
+  return async function cleanupFilesystemTemp({ runId }: { runId: string }, _optional = {}) {
+    const paths = filesystemTemps.get(runId);
+    if (!paths) return;
+    await Promise.all(paths.map(path => remove(path, { recursive: true, force: true })
+      .catch((error: unknown) => {
+        const message = recordFailureCopy({
+          error, operation: 'agent.launch', step: 'Clean up private temporary directory',
+          message: 'Could not remove an agent temporary directory.',
+        }, { reporter });
+        try { logger.warn({ message }); } catch { /* Cleanup must leave the run free to finish. */ }
+      })));
+    filesystemTemps.delete(runId);
+  };
+}
+
+export function reportUnknownFilesystemCapability({ logger, reporter }: {
+  logger: Pick<Logger, 'warn'>;
+  reporter?: Pick<ErrorReporter, 'record'> | undefined;
+}): void {
+  const message = recordFailureCopy({
+    error: new Error('Filesystem capability probe returned no result'), operation: 'agent.launch',
+    step: 'Check filesystem capability', message: 'Could not determine filesystem capability. Applying the read block and sandbox settings.',
+  }, { reporter });
+  logger.warn({ message });
 }

@@ -2,7 +2,11 @@ import { expect, test } from 'vitest';
 
 import { installGlobalErrorReporting, type GlobalErrorReport } from '../error-events.js';
 
-/** @file `installGlobalErrorReporting`: capped text, fallbacks, native handling kept, teardown removes both listeners. */
+/**
+ * @file `installGlobalErrorReporting`: fixed copy, browser defaults suppressed and teardown removes both listeners.
+ * The previous contract was capped text, fallbacks, native handling kept, teardown removes both listeners.
+ * Teardown still matters when the shell rebinds its diagnostics bridge.
+ */
 
 function dispatchError({ target, error, message }: { target: EventTarget; error: unknown; message: string }) {
   const event = Object.assign(new Event('error', { cancelable: true }), { error, message });
@@ -11,7 +15,7 @@ function dispatchError({ target, error, message }: { target: EventTarget; error:
 }
 
 function dispatchRejection({ target, reason }: { target: EventTarget; reason: unknown }) {
-  target.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
+  target.dispatchEvent(Object.assign(new Event('unhandledrejection', { cancelable: true }), { reason }));
 }
 
 function install(_options = {}) {
@@ -21,38 +25,49 @@ function install(_options = {}) {
   return { target, sent, dispose };
 }
 
-test('an error event is capped before it reaches the sink and keeps its default handling', () => {
-  const { target, sent } = install();
-  const failure = new Error('m'.repeat(1001));
-  failure.stack = 's'.repeat(8001);
-  const event = dispatchError({ target, error: failure, message: 'fallback' });
-  expect(event.defaultPrevented).toBe(false);
-  expect(sent).toEqual([{ message: 'm'.repeat(1000), stack: 's'.repeat(8000) }]);
+const ERROR_COPY = 'The app encountered an unexpected error.';
+const REJECTION_COPY = 'An app operation failed.';
+const FALLBACK_ID = 'ERR-0000-0000-0000-0000';
+const ID = 'ERR-0123-4567-89AB-CDEF';
+
+test('an error event records the original once, suppresses the native raw log and forwards its reference', () => {
+  const target = new EventTarget();
+  const sent: GlobalErrorReport[] = [];
+  const recorded: unknown[] = [];
+  installGlobalErrorReporting({ target, report: (report) => { sent.push(report); } }, {
+    reporter: { record: ({ error }) => { recorded.push(error); return { errorId: ID }; } },
+  });
+  const failure = new Error('private application detail');
+  failure.stack = 'private stack';
+  const event = dispatchError({ target, error: failure, message: 'private fallback' });
+  expect(event.defaultPrevented).toBe(true);
+  expect(recorded).toEqual([failure]);
+  expect(sent).toEqual([{ message: `${ERROR_COPY} (error ${ID})`, stack: '' }]);
 });
 
-test('an error event without an Error object reports its message text', () => {
+test('an error event without an Error object keeps the browser message out of the exported record', () => {
   const { target, sent } = install();
-  dispatchError({ target, error: undefined, message: 'Script error.' });
-  expect(sent[0]?.message).toBe('Script error.');
+  dispatchError({ target, error: undefined, message: 'private browser message' });
+  expect(sent).toEqual([{ message: `${ERROR_COPY} (error ${FALLBACK_ID})`, stack: '' }]);
 });
 
-test('a string rejection reports the string; any other reason reports the fallback', () => {
+test('string and object rejections both use fixed recovery copy', () => {
   const { target, sent } = install();
-  dispatchRejection({ target, reason: 'fake rejection' });
+  dispatchRejection({ target, reason: 'private rejection' });
   dispatchRejection({ target, reason: { code: 7 } });
-  expect(sent.map((report) => report.message)).toEqual(['fake rejection', 'Unhandled rejection']);
+  expect(sent).toEqual([
+    { message: `${REJECTION_COPY} (error ${FALLBACK_ID})`, stack: '' },
+    { message: `${REJECTION_COPY} (error ${FALLBACK_ID})`, stack: '' },
+  ]);
 });
 
-test('host limits and fallback text replace the defaults', () => {
+test('keeps the host rejection fallback and leaves the reference copyable', () => {
   const target = new EventTarget();
   const sent: GlobalErrorReport[] = [];
   installGlobalErrorReporting({ target, report: (report) => { sent.push(report); } },
-    { maxMessageLength: 3, maxStackLength: 2, rejectionFallback: 'rejected' });
-  const failure = new Error('abcdef');
-  failure.stack = 'xyz';
-  dispatchError({ target, error: failure, message: '' });
+    { maxMessageLength: 3, maxStackLength: 2, rejectionFallback: 'Please reopen the panel.' });
   dispatchRejection({ target, reason: 42 });
-  expect(sent).toEqual([{ message: 'abc', stack: 'xy' }, { message: 'rej', stack: expect.any(String) }]);
+  expect(sent).toEqual([{ message: `Please reopen the panel. (error ${FALLBACK_ID})`, stack: '' }]);
 });
 
 test('teardown removes both listeners', () => {
@@ -64,12 +79,11 @@ test('teardown removes both listeners', () => {
   expect(sent).toHaveLength(1);
 });
 
-test('an Error without a stack reports an empty stack, and an event without text an empty message', () => {
+test('events missing stack or text both report the fixed error copy', () => {
   const { target, sent } = install();
   const bare = new Error('bare');
   delete (bare as { stack?: string }).stack;
   target.dispatchEvent(Object.assign(new Event('error'), { error: bare }));
   target.dispatchEvent(new Event('error'));
-  expect(sent[0]).toEqual({ message: 'bare', stack: '' });
-  expect(sent[1]?.message).toBe('');
+  expect(sent).toEqual(Array(2).fill({ message: `${ERROR_COPY} (error ${FALLBACK_ID})`, stack: '' }));
 });

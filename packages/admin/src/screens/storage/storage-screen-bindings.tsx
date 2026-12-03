@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { ButtonHTMLAttributes, ComponentType, ReactNode } from "react";
 import { StorageScreen, type StorageScreenProps } from "./StorageScreen.js";
 import type { StorageLink } from "./hooks/use-storage.hooks.js";
@@ -23,13 +24,19 @@ export function localizeStorageLinks({ locale, deps }: { locale: string; deps: {
 
 export function createStorageReporter({ deps }: { deps: {
   log: (message: string, error: unknown) => void;
+  /** @deprecated Incidents are recorded by the reporter. */
   describeErrorForLog: (required: { err: unknown }) => unknown;
+  /** @deprecated Storage failure display uses fixed copy. */
   describeApiError: (required: { e: unknown; fallback: string }) => string;
+  reporter?: Pick<ErrorReporter, "record">;
   failureLog: string; failureCopy: string;
 } }, _optional = {}) {
   return ({ error }: { error: unknown }, _optional = {}): string => {
-    deps.log(deps.failureLog, deps.describeErrorForLog({ err: error }));
-    return deps.describeApiError({ e: error, fallback: deps.failureCopy });
+    const message = recordFailureCopy({
+      error, step: "Use storage controls", operation: "admin.storage", message: deps.failureCopy,
+    }, { reporter: deps.reporter });
+    deps.log(deps.failureLog, message);
+    return message;
   };
 }
 

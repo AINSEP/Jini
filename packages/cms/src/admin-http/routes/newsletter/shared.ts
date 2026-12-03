@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute, RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
@@ -57,15 +58,15 @@ export function newsletterActorId({ context }: { context: NewsletterRoutePrincip
  * @complexity O(1) around `run`.
  */
 export async function runNewsletterRoute<T>(
-  { mapError, run }: { mapError: NewsletterErrorMapper; run: () => Promise<T> },
+  { mapError, run, reporter }: { mapError: NewsletterErrorMapper; run: () => Promise<T>; reporter?: Pick<ErrorReporter, "record"> | undefined },
   { listPaging = false }: { listPaging?: boolean } = {},
 ): Promise<T> {
   try {
     return await run();
   } catch (err) {
-    if (listPaging && err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
+    if (listPaging && err instanceof ToolInputError) rejectRoute({ status: 400, error: recordFailureCopy({ error: err, operation: "http.newsletter", step: "Read newsletter list", message: "The newsletter list cursor is invalid. Refresh the list and try again." }, { reporter }), code: "VALIDATION_ERROR" });
     if (err instanceof RouteRefusalError) throw err;
-    const mapped = mapError({ err });
+    const mapped = reporter ? mapError({ err }, { reporter }) : mapError({ err });
     if (!mapped) throw err;
     throw new RouteRefusalError({ status: mapped.status, body: mapped.body });
   }

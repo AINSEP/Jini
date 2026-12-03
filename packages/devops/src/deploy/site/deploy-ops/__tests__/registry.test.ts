@@ -104,7 +104,7 @@ test('an installed discovery failure warns and refuses instead of serving bundle
     },
     warn: failure => { warnings.push(failure); },
   });
-  assert.deepEqual(warnings, [error]);
+  assert.deepEqual(warnings, ["Deploy operations could not be loaded. Check the installed plugin packages. (error ERR-0000-0000-0000-0000)"]);
   assert.deepEqual(registry.list(), []);
-  assert.deepEqual(registry.refusals, ['deploy ops were not loaded: installed plugin packages could not be read']);
+  assert.deepEqual(registry.refusals, ['Deploy operations could not be loaded. Check the installed plugin packages. (error ERR-0000-0000-0000-0000)']);
 });

@@ -240,7 +240,7 @@ describe('createPluginRuntimeCore (second host via @jini-ai/plugins/host/node)',
     }
   });
 
-  it('logs a boot re-attach failure with fixed words and the class only', async () => {
+  it('logs a boot re-attach failure with fixed words and its reference', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       const host = secondHost(() => {});
@@ -248,7 +248,7 @@ describe('createPluginRuntimeCore (second host via @jini-ai/plugins/host/node)',
       // The host importer factory runs inside the attachment, so its throw reaches the boot re-attach catch.
       const runtime = createPluginRuntimeCore({ ...host.required, createModuleImporter: (() => { throw failure; }) as never }, {});
       await runtime.attachEnabledPluginsAtBoot();
-      expect(warn).toHaveBeenCalledWith("[plugin-runtime] boot re-attach failed for 'acme-stamp'", 'Error');
+      expect(warn).toHaveBeenCalledWith("[plugin-runtime] boot re-attach failed for 'acme-stamp' (error ERR-0000-0000-0000-0000)");
       expect(JSON.stringify(warn.mock.calls)).not.toMatch(/boom|SECRETSECRET|runtime-core\.extract-s6/);
       await runtime.dispose({}, {});
     } finally { warn.mockRestore(); }

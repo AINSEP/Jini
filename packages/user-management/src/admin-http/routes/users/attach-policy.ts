@@ -25,7 +25,7 @@ export const userAttachPolicyRoute = defineJsonRoute<{ principalId: string; poli
   path: "/api/admin/v1/workspaces/:workspaceId/users/:principalId/policies",
   // `?.` as the host read it: a null, absent or non-object body leaves the id empty for the service to refuse.
   parse: (raw) => ok({ value: { principalId: principalIdParam(raw.params), policyId: String((raw.body as { policyId?: unknown } | null | undefined)?.policyId ?? "") } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       const { attachment } = await deps.attachPolicy({
@@ -34,7 +34,7 @@ export const userAttachPolicyRoute = defineJsonRoute<{ principalId: string; poli
       });
       return ok({ value: { attachment } });
     } catch (err) {
-      return rejectUserError({ err, rungs: USER_GRANT_ERRORS });
+      return rejectUserError({ err, rungs: USER_GRANT_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 201 });

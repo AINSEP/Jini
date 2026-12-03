@@ -120,7 +120,7 @@ describe("mailTestSendRoute", () => {
 
   it("answers a caller error raised while sending as a 400 INVALID_INPUT", async () => {
     const deps = makeDeps({ sendTestMail: async () => { throw new ToolInputError({ message: "Your account has no email address." }); } });
-    expect(await refusalOf(() => call(deps))).toEqual({ status: 400, body: { error: "Your account has no email address.", code: "INVALID_INPUT" } });
+    expect(await refusalOf(() => call(deps))).toEqual({ status: 400, body: { error: "Choose a valid recipient address for the test email. Nothing was sent. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT" } });
   });
 
   it("rethrows an unexpected fault unchanged for the host's 500", async () => {

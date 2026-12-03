@@ -33,7 +33,7 @@ describe("integrationsDeleteRoute", () => {
     const { authorize } = recordingAuthorize();
     const deleteSubscription: WebhookSubscriptionDeleteFn = async () => { throw new FakeNotFoundError("webhook subscription 'sub-1' was not found"); };
     expect(await refusalOf(() => integrationsDeleteRoute.handle({ input: { subscriptionId: "sub-1" }, deps: makeDeps(deleteSubscription), authorize }))).toEqual({
-      status: 404, body: { error: "webhook subscription 'sub-1' was not found" },
+      status: 404, body: { error: "This webhook subscription could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)" },
     });
   });
 
@@ -65,10 +65,10 @@ describe("integrationsDeleteRoute", () => {
   });
 });
 
-it("preserves the host-classified non-Error message in the webhook not-found refusal", async () => {
+it("uses fixed copy for a host-classified non-Error in the webhook not-found refusal", async () => {
   const failure = "subscription 'gone' was not found";
   const deps = { ...makeDeps(async () => { throw failure; }), isNotFoundError: ({ err }: { err: unknown }) => err === failure };
   expect(await refusalOf(() => integrationsDeleteRoute.handle({
     input: { subscriptionId: "gone" }, deps, authorize: recordingAuthorize().authorize,
-  }, { signal }))).toStrictEqual({ status: 404, body: { error: "subscription 'gone' was not found" } });
+  }, { signal }))).toStrictEqual({ status: 404, body: { error: "This webhook subscription could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)" } });
 });

@@ -95,7 +95,7 @@ describe("presentationGetRoute", () => {
     const { deps } = makeDeps({ presentationRepo: presentationRepo("alpha") });
     deps.presentationRepo = { ...deps.presentationRepo, findByWorkspaceId: async () => null };
     expect(await refusalOf(() => presentationGetRoute.handle({ input: {}, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize })))
-      .toEqual({ status: 404, body: { error: `presentation settings for workspace '${WORKSPACE_ID}' were not found` } });
+      .toEqual({ status: 404, body: { error: "Presentation settings could not be found. Check that the site has been set up. (error ERR-0000-0000-0000-0000)" } });
   });
 
   it("rethrows an unexpected repo failure unchanged", async () => {

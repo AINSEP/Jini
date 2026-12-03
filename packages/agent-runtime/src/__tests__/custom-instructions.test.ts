@@ -22,7 +22,7 @@ describe("custom instructions", () => {
     const failing = args("x", { settingsReady: Promise.reject(boot) });
     await expect(resolveCustomInstructions(failing)).resolves.toBe("");
     expect(failing.warn).toHaveBeenCalledTimes(1);
-    expect(failing.warn).toHaveBeenCalledWith("resolveCustomInstructions failed; treating as unset", boot);
+    expect(failing.warn).toHaveBeenCalledWith("Custom instructions could not be read. This run is using no custom instructions. (error ERR-0000-0000-0000-0000)", "Error");
   });
 
   test("overlay is null for blank text and carries the operator header otherwise", () => {

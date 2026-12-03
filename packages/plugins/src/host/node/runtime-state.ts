@@ -1,3 +1,5 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 /**
  * @file The ONE typed state object every phase helper of the plugin runtime core shares (G08 split of
  * `createPluginRuntimeCore`). Built once per runtime; helpers take it as an argument instead of
@@ -16,6 +18,7 @@ import type { PluginRuntimeCoreRequired, PluginRuntimeCoreOptional } from "./run
 export interface RuntimeState<TEvent, TOptions> {
   readonly required: PluginRuntimeCoreRequired<TEvent, TOptions>;
   readonly optional: PluginRuntimeCoreOptional<TEvent, TOptions>;
+  readonly logger: Pick<Logger, "warn">;
   readonly runtimeBinding: PluginRuntimeCoreRequired<TEvent, TOptions>["hostBinding"] & { pluginSdkBinding: PluginRuntimeCoreRequired<TEvent, TOptions>["pluginSdkBinding"] };
   readonly installDir: string | undefined;
   readonly quarantineDeps: QuarantineDeps;
@@ -32,6 +35,15 @@ export interface RuntimeState<TEvent, TOptions> {
   readonly loadEpochs: Map<string, number>;
   readonly hookRegistry: ReturnType<typeof createHookRegistry>;
   readonly coreClaims: NonNullable<PluginRuntimeCoreOptional["coreClaims"]>;
+}
+
+/** Report a contained plugin failure without letting a diagnostic sink affect activation. */
+export function warnPluginRuntimeFailure(
+  { state, failure, step, message }: { state: Pick<RuntimeState<unknown, unknown>, "logger"> & { optional: { reporter?: Pick<ErrorReporter, "record"> } }; failure: unknown; step: string; message: string },
+  _optional: Record<string, never> = {},
+): void {
+  const copy = recordFailureCopy({ error: failure, step, operation: "plugin.runtime", message }, { reporter: state.optional.reporter });
+  try { state.logger.warn({ message: copy }); } catch { /* Activation and rollback own their outcomes. */ }
 }
 
 type QuarantineDeps = ReturnType<typeof createQuarantineDeps>;
@@ -62,6 +74,7 @@ export function createRuntimeState<TEvent, TOptions>(
   return {
     required,
     optional,
+    logger: optional.logger ?? createConsoleLogger({ prefix: "[plugin-runtime]" }),
     quarantineDeps: createQuarantineDeps({ required, optional }),
     runtimeBinding: { ...required.hostBinding, pluginSdkBinding: required.pluginSdkBinding },
     installDir,

@@ -1,3 +1,4 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -75,7 +76,7 @@ export const pageGetRoute = defineJsonRoute<{ idOrSlug: string }, object, PageGe
   // Route param kept as `pageId` (external URL shape, untouched) — the value it carries is either
   // the row's id or its slug, resolved by the host's id-or-slug lookup.
   parse: (raw) => ok({ value: { idOrSlug: String(raw.params.pageId ?? "") } }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizePageRead({ authorize });
     try {
       const { post } = await deps.readPage({ workspaceId: deps.workspaceId, idOrSlug: input.idOrSlug });
@@ -85,7 +86,7 @@ export const pageGetRoute = defineJsonRoute<{ idOrSlug: string }, object, PageGe
       const pluginEmbeds = await pagePluginEmbeds({ html: post.bodyHtml ?? "", workspaceId: deps.workspaceId, runtime: deps.pluginExports() });
       return ok({ value: pluginEmbeds.length ? { ...response, pluginEmbeds } : response });
     } catch (err) {
-      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: err instanceof Error ? err.message : String(err), code: "ENTRY_NOT_FOUND" });
+      if (deps.isPostNotFound({ err })) rejectRoute({ status: 404, error: recordFailureCopy({ error: err, step: "Read page", operation: "http.route", message: "This page could not be found. Refresh the page list." }, { reporter }), code: "ENTRY_NOT_FOUND" });
       throw err;
     }
   },

@@ -1,3 +1,5 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 /**
  * @file Persisted conversation threads as a plain controller — no React. Owns which thread is open,
  * what's in it, and writing new turns back to the host's conversation store (an injected
@@ -33,6 +35,7 @@ import type {
 interface ControllerCore<S extends ConversationSummaryLike = ConversationSummaryLike> {
   readonly bridge: ConversationStorePort<S> | undefined;
   readonly log: ConversationLog;
+  readonly reporter: Pick<ErrorReporter, "record"> | undefined;
   readonly onChange: ((state: ConversationState<S>) => void) | undefined;
   readonly listeners: Set<() => void>;
   state: ConversationState<S>;
@@ -63,18 +66,19 @@ const INITIAL_STATE: ConversationState<never> = { conversations: [], activeId: n
  * list load is the caller's `refresh()`.
  * @param bridge the host's conversation store; `undefined` when the host has none (every action
  *   is then a no-op).
- * @param log where failures are reported; defaults to `console.error`, looked up at call time.
+ * @param log where fixed failure copy goes; the default core logger looks up `console.error` at call time.
  * @param onChange called with each newly published state, before subscribers are notified.
  */
 export function createConversationController<S extends ConversationSummaryLike = ConversationSummaryLike>(
   { bridge }: { bridge: ConversationStorePort<S> | undefined },
-  { log = (...args: unknown[]) => console.error(...args), onChange }: {
+  { log = defaultConversationLog(), onChange, reporter }: {
     log?: ConversationLog;
+    reporter?: Pick<ErrorReporter, "record"> | undefined;
     onChange?: (state: ConversationState<S>) => void;
   } = {},
 ): ConversationController<S> {
   const core: ControllerCore<S> = {
-    bridge, log, onChange, listeners: new Set(), state: INITIAL_STATE, written: new Map(),
+    bridge, log, reporter, onChange, listeners: new Set(), state: INITIAL_STATE, written: new Map(),
     switchSeq: 0, navigating: false, adopting: null, adoptionGen: 0, paneNonce: 0, deleted: new Set(),
   };
   return {
@@ -87,6 +91,19 @@ export function createConversationController<S extends ConversationSummaryLike =
     rename: ({ id, title }) => rename({ core, id, title }),
     onMessagesChange: ({ messages }) => onMessagesChange({ core, messages }),
   };
+}
+
+function defaultConversationLog(): ConversationLog {
+  const logger = createConsoleLogger({ prefix: '' });
+  return (message) => logger.error({ message: typeof message === 'string' ? message : 'Could not save conversation changes.' });
+}
+
+function reportConversationFailure(
+  { core, failure, step, message }: { core: Pick<ControllerCore, 'log' | 'reporter'>; failure: unknown; step: string; message: string },
+  _optional: Record<string, never> = {},
+): void {
+  const copy = recordFailureCopy({ error: failure, step, operation: 'chat.conversation', message }, { reporter: core.reporter });
+  try { core.log(copy); } catch { /* Navigation and save bookkeeping must still finish. */ }
 }
 
 function subscribe<S extends ConversationSummaryLike>({ core, listener }: { core: ControllerCore<S>; listener: () => void }, _options: Record<string, never> = {}): () => void {
@@ -131,7 +148,7 @@ async function refresh<S extends ConversationSummaryLike>(core: ControllerCore<S
     publish({ core, patch: { conversations: list } });
     return list;
   } catch (err) {
-    core.log('could not load conversations —', err);
+    reportConversationFailure({ core, failure: err, step: 'Load conversations', message: 'Could not load conversations. Refresh the conversation list.' });
     return core.state.conversations;
   }
 }
@@ -147,7 +164,7 @@ function select<S extends ConversationSummaryLike>({ core, id }: { core: Control
     // A failed load still switches, to an empty pane — leaving the user on the previous
     // conversation while the switcher already says otherwise is the worse of the two failures.
     .catch((err) => {
-      core.log(`could not load conversation ${id} —`, err);
+      reportConversationFailure({ core, failure: err, step: 'Open conversation', message: 'Could not load this conversation. Reopen it to try again.' });
       commit([]);
     });
 }
@@ -235,7 +252,7 @@ async function rename<S extends ConversationSummaryLike>({ core, id, title }: { 
   try {
     await bridge.renameConversation({ id, title });
   } catch (err) {
-    core.log(`could not rename conversation ${id} —`, err);
+    reportConversationFailure({ core, failure: err, step: 'Rename conversation', message: 'Could not rename the conversation. Try again.' });
   }
   void refresh(core);
 }
@@ -276,7 +293,7 @@ function saveMessage<S extends ConversationSummaryLike>(
   _options: Record<string, never> = {},
 ): void {
   void bridge.saveConversationMessage({ conversationId, message }).catch((err) => {
-    core.log('could not persist a conversation message —', err);
+    reportConversationFailure({ core, failure: err, step: 'Save conversation message', message: 'Could not save a conversation message.' });
     // Un-marked so a later delta gets one more chance, rather than a single failed write
     // silently dropping this message from the durable transcript forever.
     written.delete(message.id);
@@ -336,7 +353,7 @@ function adoptConversation<S extends ConversationSummaryLike>(
       return conversation.id;
     })
     .catch((err) => {
-      core.log('could not create a conversation —', err);
+      reportConversationFailure({ core, failure: err, step: 'Create conversation', message: 'Could not create a conversation. Try again.' });
       return null;
     });
 }

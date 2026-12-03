@@ -36,7 +36,7 @@ export const userEnableRoute = defineJsonRoute<{ principalId: string }, { user: 
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/users/:principalId/enable",
   parse: (raw) => ok({ value: { principalId: principalIdParam(raw.params) } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     const { workspaceId } = deps;
     const { principalId } = input;
@@ -58,7 +58,7 @@ export const userEnableRoute = defineJsonRoute<{ principalId: string }, { user: 
       } });
       return ok({ value: { user: await adminUserForPrincipal({ repos: services.repos, workspaceId, principal }) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: [hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), USER_FORBIDDEN, USER_VALIDATION, USER_NOT_FOUND, USER_OWNER_REQUIRED] });
+      return rejectUserError({ err, rungs: [hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), USER_FORBIDDEN, USER_VALIDATION, USER_NOT_FOUND, USER_OWNER_REQUIRED] }, { reporter });
     }
   },
 });

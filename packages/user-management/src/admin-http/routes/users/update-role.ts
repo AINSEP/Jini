@@ -25,7 +25,7 @@ export const roleUpdateRoute = defineJsonRoute<RoleUpdateInput, { role: AdminRol
     const body = accessBody({ body: raw.body });
     return ok({ value: { roleId: accessPathParam({ params: raw.params, name: "roleId" }), name: String(body.name ?? ""), expectedVersion: body.expectedVersion } });
   },
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     // Outside the `try`: a malformed basis is a 400 refusal, not a service error to map.
     const expectedVersion = accessExpectedVersion({ value: input.expectedVersion });
@@ -36,7 +36,7 @@ export const roleUpdateRoute = defineJsonRoute<RoleUpdateInput, { role: AdminRol
       );
       return ok({ value: { role: toAdminRoleResponse(role) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: ACCESS_UPDATE_ERRORS });
+      return rejectUserError({ err, rungs: ACCESS_UPDATE_ERRORS }, { reporter });
     }
   },
 });

@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
@@ -82,7 +83,10 @@ type AgentPluginSetEnabledHostFault = "activationsUnreadable" | "activationsBusy
 interface AgentPluginSetEnabledRefusalDiagnostic {
   readonly pluginId: string;
   readonly refusal: AgentPluginSetEnabledHostFault;
-  /** The caught error's own message, for the server log only (never the response body). */
+  /**
+   * Previously the caught error's own message, for the server log only (never the response body).
+   * This field now carries recovery copy with the same reference as the response.
+   */
   readonly causeMessage: string;
 }
 
@@ -94,17 +98,15 @@ function rejectActivationFault(
   { error, pluginId, isError, diagnose, copy }: {
     error: unknown; pluginId: string; isError: AgentPluginSetEnabledErrorPredicates; diagnose: AgentPluginSetEnabledDiagnosticSink; copy: AgentPluginSetEnabledCopy;
   },
-  _optional: Record<string, never> = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): never {
-  if (isError.activationsUnreadable(error)) {
-    diagnose({ pluginId, refusal: "activationsUnreadable", causeMessage: error.message });
-    throw new RouteRefusalError({ status: 409, body: { error: copy.activationsUnreadable, code: "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE" } });
-  }
-  if (isError.activationsBusy(error)) {
-    diagnose({ pluginId, refusal: "activationsBusy", causeMessage: error.message });
-    throw new RouteRefusalError({ status: 409, body: { error: copy.activationsBusy, code: "AGENT_PLUGIN_ACTIVATIONS_BUSY" } });
-  }
-  throw error;
+  const refusal = isError.activationsUnreadable(error) ? "activationsUnreadable"
+    : isError.activationsBusy(error) ? "activationsBusy" : undefined;
+  if (!refusal) throw error;
+  const message = pluginActivationCopy({ failure: error, message: copy[refusal] }, { reporter });
+  diagnose({ pluginId, refusal, causeMessage: message });
+  const code = refusal === "activationsUnreadable" ? "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE" : "AGENT_PLUGIN_ACTIVATIONS_BUSY";
+  throw new RouteRefusalError({ status: 409, body: { error: message, code } });
 }
 
 /** Ordered first-match refusals; the independent installed check catches removal after the initial read. */
@@ -112,13 +114,20 @@ export function rejectSetEnabledError(
   { error, pluginId, isError, diagnose, copy }: {
     error: unknown; pluginId: string; isError: AgentPluginSetEnabledErrorPredicates; diagnose: AgentPluginSetEnabledDiagnosticSink; copy: AgentPluginSetEnabledCopy;
   },
-  _optional: Record<string, never> = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): never {
-  if (isError.toolAccessLowering(error)) throw new RouteRefusalError({ status: 503, body: { error: error.message, code: error.code } });
-  if (isError.hostIncompatible(error) || isError.update(error) || isError.notReady(error)) {
-    throw new RouteRefusalError({ status: 409, body: { code: error.code, error: error.message } });
-  }
-  if (isError.linked(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: error.message, providerPluginId: error.providerPluginId } });
-  if (isError.notInstalled(error)) throw new RouteRefusalError({ status: 404, body: { error: error.message, code: "AGENT_PLUGIN_NOT_FOUND" } });
-  return rejectActivationFault({ error, pluginId, isError, diagnose, copy });
+  const safe = (message: string): string => pluginActivationCopy({ failure: error, message }, { reporter });
+  if (isError.toolAccessLowering(error)) throw new RouteRefusalError({ status: 503, body: { error: safe("Could not reduce this plugin's tool access. Try turning it off again."), code: error.code } });
+  if (isError.hostIncompatible(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: safe("This plugin is incompatible with this server. Choose a supported version.") } });
+  if (isError.update(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: safe("The plugin state changed or an update is pending. Refresh the plugin list.") } });
+  if (isError.notReady(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: safe("The plugin is still being prepared. Wait for setup to finish.") } });
+  if (isError.linked(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: safe("Change this linked plugin from its provider plugin."), providerPluginId: error.providerPluginId } });
+  if (isError.notInstalled(error)) throw new RouteRefusalError({ status: 404, body: { error: safe("This plugin is no longer installed. Refresh the plugin list."), code: "AGENT_PLUGIN_NOT_FOUND" } });
+  return rejectActivationFault({ error, pluginId, isError, diagnose, copy }, { reporter });
+}
+
+function pluginActivationCopy({ failure, message }: { failure: unknown; message: string },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+): string {
+  return recordFailureCopy({ error: failure, operation: "agent-plugin.activation", step: "Change plugin activation", message }, { reporter });
 }

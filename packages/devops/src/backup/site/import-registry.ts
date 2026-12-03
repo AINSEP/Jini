@@ -1,3 +1,5 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -52,10 +54,13 @@ export class SiteImportRegistry {
     writeJsonAt: (required: { file: string; value: unknown }, optional?: Record<string, never>) => void;
   };
   private ready = false;
-  private readonly log: (line: string, error: unknown) => void;
-  /** @param options.log Reports an entry the expiry sweep could not clear; defaults to `console.error`. */
-  constructor(required: { directory: string; payload: SiteImportRegistry["payload"]; history?: SiteImportRegistry["history"] }, options: { log?: (line: string, error: unknown) => void } = {}) {
-    this.log = options.log ?? ((line, error) => console.error(line, error));
+  private readonly log: (line: string, label: string) => void;
+  private readonly reporter: Pick<ErrorReporter, "record"> | undefined;
+  /** @param options.log Reports an entry the expiry sweep could not clear; defaults to the core logger. Receives the safe copy and class label. */
+  constructor(required: { directory: string; payload: SiteImportRegistry["payload"]; history?: SiteImportRegistry["history"] }, options: { log?: (line: string, error: unknown) => void; reporter?: Pick<ErrorReporter, "record"> } = {}) {
+    const logger = createConsoleLogger({ prefix: "[site-backup]" });
+    this.log = options.log ?? ((line, label) => logger.error({ message: line }, { meta: { errorClass: label } }));
+    this.reporter = options.reporter;
     this.directory = path.resolve(required.directory);
     this.payload = required.payload;
     this.history = required.history;
@@ -64,6 +69,10 @@ export class SiteImportRegistry {
     this.payloadDirectory = this.paths.dir;
     fs.mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     fs.chmodSync(this.directory, 0o700);
+  }
+  private reportFailure({ failure, step, message }: { failure: unknown; step: string; message: string }): void {
+    const copy = recordFailureCopy({ error: failure, step, message, operation: "site.import.registry" }, { reporter: this.reporter });
+    this.log(copy, failure instanceof Error ? "Error" : typeof failure);
   }
   private file({ id, suffix }: { id: string; suffix: string }, _optional: Record<string, never> = {}) {
     if (!IMPORT_ID.test(id)) throw new SiteShareRefusal({ code: "INVALID_INPUT", message: "Invalid import or upload id." });
@@ -148,7 +157,7 @@ export class SiteImportRegistry {
         if (read.state !== "ok" || read.value === null) return "absent";
         return STAGED_STATUSES.has((read.value as SiteImportRecord).status) ? "active" : "terminal";
       },
-      report: ({ operation, error }, _optional = {}) => this.log(`[site-backup] ${operation}`, error),
+      report: ({ operation, error }, _optional = {}) => this.reportFailure({ failure: error, step: operation, message: "Could not clear an expired import payload." }),
     });
   }
   countStagedPayloads(_required: Record<string, never>, _optional: Record<string, never> = {}): number {
@@ -185,7 +194,7 @@ export class SiteImportRegistry {
       if (importId === undefined) continue;
       // One entry that cannot be removed (permissions, a busy file) must not stop the rest of the sweep.
       try { this.expireOwnerSetup({ importId }); } catch (error) {
-        this.log(`[site-backup] import registry could not clear expired entry ${filename}; the rest of the sweep continues`, error);
+        this.reportFailure({ failure: error, step: "Expire owner setup", message: "Could not clear an expired import entry. The rest of the sweep continues." });
       }
     }
   }

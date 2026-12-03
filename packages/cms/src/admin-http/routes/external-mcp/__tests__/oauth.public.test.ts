@@ -27,7 +27,7 @@ it("refuses browser device sign-in without a cookie and projects only safe provi
   const route = createExternalMcpBrowserSignInRoute({ path: "/host-signin" });
   const response = await route.handle({ raw: { params: { serverId: "s" }, query: {}, body: undefined }, context: { id: "owner" }, authorize: async () => {}, deps: { beginConnect: vi.fn(async () => ({ kind: "device_code" } as never)), makeBinding: () => "binding", callbackUrl: () => "url", bindingCookie, deviceSignInRefusal: { error: "Use device sign-in", code: "MCP_DEVICE_SIGN_IN_REQUIRED" } } });
   expect(response.status).toBe(400); expect(response.headers.has("set-cookie")).toBe(false); expect(bindingCookie).not.toHaveBeenCalled();
-  expect(externalMcpProviderRefusal({ error: { code: "OAUTH_PROVIDER_UNREACHABLE", message: "safe", retryable: true, operatorAction: "retry", retryAfterSeconds: 3 } })).toMatchObject({ status: 502, body: { error: "safe", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
+  expect(externalMcpProviderRefusal({ error: { code: "OAUTH_PROVIDER_UNREACHABLE", message: "safe", retryable: true, operatorAction: "retry", retryAfterSeconds: 3 } })).toMatchObject({ status: 502, body: { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
 });
 
 it.each([
@@ -79,7 +79,7 @@ it("a provider configuration refusal is a 400 with no synthetic retry delay", ()
   expect(externalMcpProviderRefusal({ error: {
     code: "INVALID_CLIENT", message: "Provider declined the client", retryable: false, operatorAction: "Check the client ID.",
   } })).toStrictEqual({ status: 400, body: {
-    code: "INVALID_CLIENT", error: "Provider declined the client",
+    code: "INVALID_CLIENT", error: "The sign-in provider refused the request. Check its client configuration. (error ERR-0000-0000-0000-0000)",
     details: { retryable: false, operatorAction: "Check the client ID." },
   } });
 });

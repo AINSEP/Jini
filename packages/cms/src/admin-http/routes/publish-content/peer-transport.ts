@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { PublishContentPeerTransportError } from '../../../publish/content/peer-transport-error.js';
 import { PublishContentPeerCredentialMissingError, PublishContentPeerNotFoundError, PublishContentPeerSecretStoreUnconfiguredError } from '../../../publish/content/peers.js';
 import { PublishTrustHandshakeError } from '../../../publish/trust/handshake-error.js';
@@ -194,12 +195,13 @@ export const peerPushExecuteRoute = defineJsonRoute<{ peerId: string; body: unkn
   },
 });
 
-/** The typed errors a peer action answers with their own message. */
+/** The typed errors a peer action answers with their own message under the legacy contract. The status and code still select the recovery action. */
 export const PEER_ACTION_ERRORS: readonly MappedErrorClass[] = [
   [PublishContentPeerNotFoundError, 404, "PEER_NOT_FOUND"],
   // A connected destination's handshake. 502 for the same reason a transport error is: this
   // instance is fine and the request was well-formed — the far side (or the path to it) is what
-  // failed, and the message is already the sentence the owner needs to act on.
+  // failed, and the message is already the sentence the owner needs to act on in the old response.
+  // Preserve those recovery instructions without depending on a peer-provided message.
   [PublishTrustHandshakeError, 502, "PUBLISH_TRUST_HANDSHAKE_FAILED"],
   [PublishContentPeerCredentialMissingError, 409, "PEER_CREDENTIAL_MISSING"],
   [PublishContentPeerSecretStoreUnconfiguredError, 503, "SECRET_STORE_UNCONFIGURED"],
@@ -208,15 +210,18 @@ export const PEER_ACTION_ERRORS: readonly MappedErrorClass[] = [
 /** A peer action's typed failure as its refusal, or `undefined` for the redacted 500. Manual
  *  publishing (`modules/publish-content-backstop.ts`) maps its failures through this too.
  *  @complexity O(t) in the table length. */
-export function knownPeerActionRefusal({ err }: { err: unknown }, _options: Record<string, never> = {}): RouteRefusal | undefined {
+export function knownPeerActionRefusal({ err }: { err: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusal | undefined {
   if (err instanceof PublishContentPeerTransportError) {
     // 502: this instance is fine and the request was well-formed; the PEER (or the path to it) is
     // what failed. A 500 here would send an operator looking in the wrong server's logs — and for
     // `EGRESS_REFUSED` specifically, the message is the `devHostAllowlist` diagnosis, which is only
-    // actionable if it reaches them intact.
-    return { status: 502, body: { error: err.message, code: err.code } };
+    // actionable if it reaches them intact. The fixed copy points to the same control without echoing the address.
+    const message = err.code === "EGRESS_REFUSED" ? "The destination address is blocked. Check the allowed development hosts in publishing settings."
+      : "Could not complete the request to the destination. Check the destination and connection.";
+    const copy = recordFailureCopy({ error: err, message, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
+    return { status: 502, body: { error: copy, code: err.code } };
   }
-  return knownMappedErrorResponse({ err, table: PEER_ACTION_ERRORS });
+  return knownMappedErrorResponse({ err, table: PEER_ACTION_ERRORS }, { reporter });
 }
 
 /** Returned by {@link acceptOverwriteEntityKeys} when it has already sent a 400 or 403. */
@@ -247,7 +252,7 @@ export function acceptOverwriteEntityKeys({ res, raw, mayOverwrite }: { res: { s
 export function respondWithPeerActionError(required: Omit<Parameters<typeof mappedErrorResponse>[0], "table"> & {
   json: (body: unknown, status: number) => void;
 }, optional: Parameters<typeof mappedErrorResponse>[1] = {}): void {
-  const known = knownPeerActionRefusal({ err: required.err });
+  const known = knownPeerActionRefusal({ err: required.err }, { reporter: optional.reporter });
   if (known) { required.json(known.body, known.status); return; }
   // The mapper needs the registered template to distinguish preparation from an uncertain send.
   // Concrete request paths and mounted base URLs can contain private IDs and never enter copy.

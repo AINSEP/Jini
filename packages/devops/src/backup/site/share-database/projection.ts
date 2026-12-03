@@ -1,3 +1,4 @@
+import { type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { type CredentialWarning } from "../credential-warnings.js";
 import type { ArchiveMediaCopy, ArchiveMediaSource, ArchiveMediaTransformParams } from "../archive-media.js";
 import type { ShareDatabaseProjection as BaseShareDatabaseProjection } from "../share-preparation-steps.js";
@@ -73,6 +74,7 @@ export interface Kernel extends StorageKernel<ShareQueryHandle, unknown> {
 export type StagingSpacePort = (path: string) => Promise<{ bavail: number; bsize: number }>;
 
 export interface ShareProjectionHost {
+  readonly reporter?: Pick<ErrorReporter, "record">;
     deps: {
       listTables(required: { kernel: Kernel }, optional?: Record<string, never>): Promise<string[]>;
       listColumns(required: { kernel: Kernel; table: string }, optional?: Record<string, never>): Promise<ColumnInfo[]>;

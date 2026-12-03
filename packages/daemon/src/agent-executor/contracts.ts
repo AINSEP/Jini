@@ -1,3 +1,5 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { Logger } from "@jini-ai/core/primitives";
 import type { RunHomeSeams } from '../ports/agent-runtime.js';
 import type { ClaudeExecutorOptions } from './claude/contracts.js';
 import type { McpJsonServerEntry } from './mcp-json-file.js';
@@ -581,6 +583,8 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   readonly acpPermissionHandler?: AcpPermissionHandler;
   /** Host-owned sink for a process-tree cleanup failure (SEC-007) — e.g. EPERM stopping descendants. @default logs a redacted diagnostic via `console.error` */
   readonly onCleanupFailure?: (context: AgentCleanupFailureContext) => void;
+  readonly logger?: Pick<Logger, "warn">;
+  readonly reporter?: Pick<ErrorReporter, "record">;
   /**
    * Gap 1's byte-journal (`packages/daemon/src/continuation/journal.ts`) — records every byte
    * this driver sends to or receives from a child agent process, independent of and prior to any

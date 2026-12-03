@@ -289,7 +289,7 @@ function usePaneQueueActions({ options, controllers, state, composerState, queue
     setQueuedInputs(inputs => inputs.filter(input => input.id !== id));
   }, [discardQueuedUploads]);
   const useQueuedMessagesHook = options.useQueuedMessagesHook ?? useQueuedMessages;
-  const queueActions = useQueuedMessagesHook({ inputs: queuedInputs, conversationId: options.conversationId,
+  const queueActions = useQueuedMessagesHook({ inputs: queuedInputs, reporter: options.reporter, conversationId: options.conversationId,
     ready: () => activeUploadsRef.current.size === 0 && attachmentError === null
       && !startingPromptRef.current && !deliveringTypedAnswerRef.current
       && (sendBlocker === null || isChatPaneQueueableBlocker({ blocker: sendBlocker })),

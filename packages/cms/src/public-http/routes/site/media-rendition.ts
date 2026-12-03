@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { createRenditionAccess } from "../../../media/site/rendition-access.js";
 import { guardMediaRenditionRepo, resolveMediaRendition, sniffContentType, lookupMediaOriginalBlob, PRIVATE_NO_STORE, REVALIDATING_PUBLIC, resolveRenditionTransformSpec, ifNoneMatchSatisfied, renditionCacheControl, decideMediaOriginalReply, inlineOriginalType, SVG_CONTENT_SECURITY_POLICY, type MediaRecord } from '../../../media/index.js';
 import type { RenditionAccess } from '../../../media/site/rendition-access.js';
@@ -8,6 +9,7 @@ const CACHE_CONTROL_HEADER = 'Cache-Control';
 export async function mediaRenditionRoute({ deps, facts, res }: {
   deps: {
     workspaceId: string;
+    reporter?: Pick<ErrorReporter, "record">;
     access: RenditionAccess;
     readEntitlement: Parameters<RenditionAccess['decide']>[0]['readEntitlement'];
     rendition: Parameters<typeof resolveMediaRendition>[0]['deps'];
@@ -144,7 +146,9 @@ function sendRenditionFailure({ deps, res, err }: { deps: Parameters<typeof medi
     // The transform is valid and generation was allowed, but the real pixel-operation
     // adapter can't run in this environment (disclosed `sharp`-not-installed blocker — see
     // `image-transformer.sharp.ts`). Service-unavailable, not a routine 404/410/500.
-    res.status(503).set(CACHE_CONTROL_HEADER, "no-store").json({ error: err.message });
+    const copy = recordFailureCopy({ error: err, operation: "media.rendition", step: "Resize image",
+      message: "Image resizing is unavailable on this server. Try the original image." }, { reporter: deps.reporter });
+    res.status(503).set(CACHE_CONTROL_HEADER, "no-store").json({ error: copy });
     return;
   }
   if (err instanceof deps.ImageSourceCorruptError) {

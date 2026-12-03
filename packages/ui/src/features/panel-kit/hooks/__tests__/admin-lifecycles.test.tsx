@@ -23,7 +23,7 @@ describe('injected admin lifecycles', () => {
       await act(async () => {});
 
       expect(save.mock.calls).toEqual([[{ next: 'sensitive edited value', previous: 'original' }, {}]]);
-      expect(diagnostic.mock.calls).toEqual([['[settings] Final save failed after unmount.']]);
+      expect(diagnostic.mock.calls).toEqual([['[settings] Final save failed after unmount. (error ERR-0000-0000-0000-0000)']]);
     } finally {
       diagnostic.mockRestore();
     }

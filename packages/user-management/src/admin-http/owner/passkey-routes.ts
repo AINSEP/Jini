@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { ownerPasskeySite } from './passkey-route-deps.js';
 import type { answerOwnerPasskeyFailure, resolveOwnerPasskeyRouteDeps } from './passkey-route-deps.js';
 import { createOwnerPasskeyAdmission } from './passkey-admission.js';
@@ -136,6 +137,7 @@ export function bindOwnerPasskeyRoutes<Request, Response, Host>(required: {
   signedIn(required: { host: Host; req: Request; res: Response; result: Awaited<ReturnType<typeof completeOwnerPasskeyLogin>> }): Promise<void>;
   services: Admission['services']; copy: Admission['copy']; operation: string;
   incidentOptions: Parameters<typeof answerOwnerPasskeyFailure>[0]['incidentOptions'];
+  reporter?: Pick<ErrorReporter, 'record'>;
 }, _optional: Record<string, never> = {}) {
   return (host: Host, _optional: Record<string, never> = {}): void => registerOwnerPasskeyRoutes({ root: required.root,
     mount: route => required.mount({ host, method: route.method, path: route.path,

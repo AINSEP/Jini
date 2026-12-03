@@ -41,7 +41,7 @@ export const userResetPasswordRoute = defineJsonRoute<{ principalId: string; pas
     const body = (raw.body ?? {}) as Record<string, unknown>;
     return ok({ value: { principalId: principalIdParam(raw.params), password: String(body.password ?? "") } });
   },
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     const { workspaceId } = deps;
     const { principalId, password } = input;
@@ -60,7 +60,7 @@ export const userResetPasswordRoute = defineJsonRoute<{ principalId: string; pas
       } });
       return ok({ value: undefined });
     } catch (err) {
-      return rejectUserError({ err, rungs: [hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_FORBIDDEN, USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND] });
+      return rejectUserError({ err, rungs: [hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_FORBIDDEN, USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND] }, { reporter });
     }
   },
 }, { successStatus: 204 });

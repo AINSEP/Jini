@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { describeErrorForLog } from '@jini-ai/core';
 import { createApiError, type ApiError } from '@jini-ai/protocol';
 
@@ -29,10 +30,11 @@ export interface RouteInternalErrorContext {
  */
 export function reportRouteInternalError<E extends { readonly error: unknown }>(
   required: { readonly report: E; readonly logSource: string; readonly message: string },
-  { onInternalError }: { readonly onInternalError?: ((context: E & { readonly correlationId: string; readonly logSource: string }) => void) | undefined } = {},
+  { onInternalError, incidentReference = false }: { readonly onInternalError?: ((context: E & { readonly correlationId: string; readonly logSource: string }) => void) | undefined; readonly incidentReference?: boolean } = {},
 ): ApiError {
   // `logSource` has its own key, so a route field named `operation` or `source` is never overwritten.
-  const context: E & { readonly correlationId: string; readonly logSource: string } = { ...required.report, correlationId: randomUUID(), logSource: required.logSource };
+  const correlationId = incidentReference ? mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) : randomUUID();
+  const context: E & { readonly correlationId: string; readonly logSource: string } = { ...required.report, correlationId, logSource: required.logSource };
   deliverRouteInternalError({ context, logSource: required.logSource }, { onInternalError });
   return createApiError({ code: 'INTERNAL_ERROR', message: required.message }, { requestId: context.correlationId });
 }

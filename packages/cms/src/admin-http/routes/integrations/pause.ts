@@ -39,7 +39,7 @@ export const integrationsPauseRoute = defineJsonRoute<IntegrationsPauseInput, Ad
     const flag = (raw.body as { paused?: unknown } | null | undefined)?.paused;
     return ok({ value: { subscriptionId: subscriptionIdParam(raw.params), paused: typeof flag === "boolean" ? flag : true } });
   },
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeIntegrations({ authorize }, { entityId: input.subscriptionId });
     try {
       // The egress policy is not exercised here: pause never re-validates the target URL.
@@ -50,7 +50,7 @@ export const integrationsPauseRoute = defineJsonRoute<IntegrationsPauseInput, Ad
         webhookMessageMapping({ matches: deps.isNotFoundError, status: 404 }),
         webhookMessageMapping({ matches: deps.isValidationError, status: 400 }),
         WEBHOOK_VERSION_CONFLICT,
-      ] });
+      ] }, { reporter });
     }
   },
 });

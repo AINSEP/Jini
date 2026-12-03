@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { readFileSync } from "node:fs";
 import path from "node:path";
@@ -82,7 +83,7 @@ export async function loadDeployOpsRegistry(required: {
     onInactive(input: { plugin: { pluginId: string; packageRoot: string } }): Promise<void>;
   }): Promise<{ items: readonly LoadedDeployOps[]; refusals: readonly string[] }>;
   warn(error: unknown): void;
-}, _optional = {}): Promise<DeployOpsRegistry> {
+}, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): Promise<DeployOpsRegistry> {
   try {
     // Only packages that ship this category in this build own it. The shared source selector
     // excludes retired packages: an old package retained until its successors are usable must
@@ -105,8 +106,10 @@ export async function loadDeployOpsRegistry(required: {
     });
     return buildRegistry({ loaded: load.items, inputRefusals: load.refusals }, { switchedOff });
   } catch (error) {
-    required.warn(error);
-    return buildRegistry({ loaded: [], inputRefusals: ["deploy ops were not loaded: installed plugin packages could not be read"] });
+    const copy = recordFailureCopy({ error, operation: "deploy.operations", step: "Load deploy operations",
+      message: "Deploy operations could not be loaded. Check the installed plugin packages." }, { reporter });
+    required.warn(copy);
+    return buildRegistry({ loaded: [], inputRefusals: [copy] });
   }
 }
 

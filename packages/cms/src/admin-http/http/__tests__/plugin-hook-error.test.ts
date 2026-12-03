@@ -11,33 +11,37 @@ class FakeHookError extends Error implements PluginHookFailure {
 
 function envelope() {
   const warnings: string[] = [];
+  const incidents: unknown[] = [];
   const api = createPluginHookErrorEnvelope({
     isPluginHookFailure: (err): err is FakeHookError => err instanceof FakeHookError,
     // Injected host copy: a value no real host ships, so the test proves the injected one is used.
     refusalText: (err) => `refused by ${err.pluginId}`,
     redact: (text) => text.replace(/sk-[a-z0-9]+/g, "[REDACTED]"),
     warn: (message) => { warnings.push(message); },
+    reporter: { record: ({ error }) => { incidents.push(error); return { errorId: "ERR-0123-4567-89AB-CDEF" }; } },
   });
-  return { api, warnings };
+  return { api, warnings, incidents };
 }
 
 describe("createPluginHookErrorEnvelope", () => {
   it("builds the body from the injected refusal text, never the error's own message", () => {
     const { api } = envelope();
     expect(api.pluginHookFailedBody(new FakeHookError("word-count", "token=sk-live123"))).toEqual({
-      error: "refused by word-count", code: "PLUGIN_HOOK_FAILED", pluginId: "word-count",
+      error: "refused by word-count (error ERR-0123-4567-89AB-CDEF)", code: "PLUGIN_HOOK_FAILED", pluginId: "word-count",
     });
   });
 
   it("uses the caller's publicText instead of the refusal text when given", () => {
     const { api } = envelope();
-    expect(api.pluginHookFailedBody(new FakeHookError("p", "boom"), { publicText: "preview failed" }).error).toBe("preview failed");
+    expect(api.pluginHookFailedBody(new FakeHookError("p", "boom"), { publicText: "preview failed" }).error).toBe("preview failed (error ERR-0123-4567-89AB-CDEF)");
   });
 
-  it("logs the cause once, redacted, with the plugin id", () => {
-    const { api, warnings } = envelope();
-    api.pluginHookFailedBody(new FakeHookError("p1", "provider refused sk-abc123"));
-    expect(warnings).toEqual(["[plugin-runtime] 'p1' hook refused a request: provider refused [REDACTED]"]);
+  it("logs the same incident reference as the response without the plugin exception text", () => {
+    const { api, warnings, incidents } = envelope();
+    const err = new FakeHookError("p1", "private draft text and sk-abc123");
+    api.pluginHookFailedBody(err);
+    expect(incidents).toEqual([err]);
+    expect(warnings).toEqual(["[plugin-runtime] refused by p1 (error ERR-0123-4567-89AB-CDEF)"]);
   });
 
   it("sendPluginHookFailedError writes 500 + the envelope for a hook failure and returns true", () => {
@@ -45,7 +49,7 @@ describe("createPluginHookErrorEnvelope", () => {
     const written: Array<{ status: number; body: unknown }> = [];
     const res = { status: (status: number) => ({ json: (body: unknown) => written.push({ status, body }) }) };
     expect(api.sendPluginHookFailedError({ res, err: new FakeHookError("p", "x") })).toBe(true);
-    expect(written).toEqual([{ status: 500, body: { error: "refused by p", code: "PLUGIN_HOOK_FAILED", pluginId: "p" } }]);
+    expect(written).toEqual([{ status: 500, body: { error: "refused by p (error ERR-0123-4567-89AB-CDEF)", code: "PLUGIN_HOOK_FAILED", pluginId: "p" } }]);
   });
 
   it("sendPluginHookFailedError leaves any other error alone (writes nothing, returns false)", () => {
@@ -62,7 +66,7 @@ describe("createPluginHookErrorEnvelope", () => {
     let thrown: unknown;
     try { api.rejectPluginHookFailure({ err: new FakeHookError("p", "x") }); } catch (error) { thrown = error; }
     expect(thrown).toBeInstanceOf(RouteRefusalError);
-    expect((thrown as RouteRefusalError).response).toEqual({ status: 500, body: { error: "refused by p", code: "PLUGIN_HOOK_FAILED", pluginId: "p" } });
+    expect((thrown as RouteRefusalError).response).toEqual({ status: 500, body: { error: "refused by p (error ERR-0123-4567-89AB-CDEF)", code: "PLUGIN_HOOK_FAILED", pluginId: "p" } });
   });
 
   it("rejectPluginHookFailure returns for any other error so the route's own ladder continues", () => {

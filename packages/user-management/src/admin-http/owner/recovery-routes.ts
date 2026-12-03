@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 /**
  * @file Owner recovery routes as server-neutral raw specs (K1 §9.3): issue a recovery kit, recover a
  * locked-out owner with a code, the desktop owner reset, and the explicit status read. Registered BEFORE
@@ -58,13 +59,22 @@ type Action = 'issue' | 'recover' | 'reset';
 type Scope = { readonly raw: RawRouteInputContext; readonly deps: OwnerRecoveryRouteDeps; readonly header: string };
 const ROOT = '/api/admin/v1/auth';
 
-/** Map only known safe validation messages; raw exception details may contain SQL or credentials.
+const RECOVERY_REFUSAL_COPY: Record<Action, string> = {
+  issue: "Check your password and authenticator code before creating recovery codes.",
+  recover: "The recovery code was not accepted. Check the code and the new password, then try again.",
+  reset: "Choose a valid new password and try resetting it again.",
+};
+
+/** Map only known safe validation messages from the recovery catalog; raw exception details may contain SQL or credentials.
  * @complexity O(1), one response; never logs request input.
  */
-function recoveryFailure({ error, action }: { error: unknown; action: Action }, _optional: Record<string, never> = {}): Response {
+function recoveryFailure({ error, action }: { error: unknown; action: Action }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Response {
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
-  return jsonReply({ status: error instanceof OwnerRequiredError ? 403 : expected ? 400 : 503, body: {
-    error: expected ? error.message : 'Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database.',
+  const status = error instanceof OwnerRequiredError ? 403 : expected ? 400 : 503;
+  const copy = status === 403 ? "Sign in as the site owner to use this recovery action. On desktop, reopen the site to restore your owner session." : expected ? RECOVERY_REFUSAL_COPY[action] : "Owner recovery could not be saved. Retry once, then ask the host operator to check the identity database.";
+  const message = recordFailureCopy({ error, step: `Recover owner (${action})`, operation: "owner.recovery", message: copy }, { reporter });
+  return jsonReply({ status, body: {
+    error: message,
     code: expected ? 'RECOVERY_REFUSED' : 'RECOVERY_UNAVAILABLE',
     details: { operation: `owner-recovery-${action}` },
   } });
@@ -124,17 +134,17 @@ export function createOwnerRecoveryRoutes({ desktopCapabilityHeader }: { desktop
   const shape = { bufferedReply: true, responseHeaders: OWNER_RESPONSE_HEADERS, readHeaders: Object.freeze(['sec-fetch-site', 'origin', header]) } as const;
   const actions = ([['recovery-codes', 'issue'], ['recover-owner', 'recover'], ['reset-owner', 'reset']] as const).map(([path, action]): OwnerRecoveryRoute => ({
     ...shape, method: 'post', path: `${ROOT}/${path}`,
-    handle: async ({ raw, deps }) => {
-      try { return await handleRecovery({ scope: { raw, deps, header }, action }); } catch (error) { return recoveryFailure({ error, action }); }
+    handle: async ({ raw, deps }, { reporter }) => {
+      try { return await handleRecovery({ scope: { raw, deps, header }, action }); } catch (error) { return recoveryFailure({ error, action }, { reporter }); }
     },
   }));
   const status: OwnerRecoveryRoute = { ...shape, method: 'get', path: `${ROOT}/owner-recovery`,
-    handle: async ({ deps }) => {
+    handle: async ({ deps }, { reporter }) => {
       try {
         const caller = await deps.authenticate();
         const isOwner = !!caller && caller.id === await deps.ownerPrincipalId;
         return jsonReply({ status: 200, body: { isOwner, available: isOwner && deps.recoveryAvailable, desktopOwnerReset: isOwner && deps.desktopOwnerReset } });
-      } catch (error) { return recoveryFailure({ error, action: 'issue' }); }
+      } catch (error) { return recoveryFailure({ error, action: 'issue' }, { reporter }); }
     },
   };
   return Object.freeze([...actions, status]);

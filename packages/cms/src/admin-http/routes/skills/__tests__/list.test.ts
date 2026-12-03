@@ -79,10 +79,10 @@ describe("skillListRoute", () => {
     expect(lists).toEqual([]);
   });
 
-  it("answers a discovery input error verbatim as a flat 500 INTERNAL_ERROR; rethrows anything else unchanged", async () => {
+  it("answers a discovery input failure with fixed recovery copy as a flat 500 INTERNAL_ERROR; rethrows anything else unchanged", async () => {
     const message = "skills: 'x' is declared by more than one installed skill folder";
     const failing = (error: unknown): SkillListRouteDeps => ({ workspaceId: WORKSPACE_ID, listManagedSkills: async () => { throw error; } });
-    expect(await refusalOf(() => run(failing(new ToolInputError({ message }))))).toEqual({ status: 500, body: { error: message, code: "INTERNAL_ERROR" } });
+    expect(await refusalOf(() => run(failing(new ToolInputError({ message }))))).toEqual({ status: 500, body: { error: "Could not list skills. Check for duplicate names in the installed skills. (error ERR-0000-0000-0000-0000)", code: "INTERNAL_ERROR" } });
     const secret = new Error("EACCES /private/path");
     await expect(run(failing(secret))).rejects.toBe(secret);
   });

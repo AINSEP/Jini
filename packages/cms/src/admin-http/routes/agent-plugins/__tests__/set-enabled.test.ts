@@ -73,21 +73,21 @@ describe("agentPluginSetEnabledRoute", () => {
   });
 
   const LADDER: [string, Error, { status: number; body: unknown }, "activationsUnreadable" | "activationsBusy" | null][] = [
-    ["tool-access lowering", new ToolAccessLoweringTestError("lowering", "TOOL_ACCESS_LOWERING"), { status: 503, body: { error: "lowering", code: "TOOL_ACCESS_LOWERING" } }, null],
-    ["host incompatible", new HostIncompatibleTestError("not this host", "PLUGIN_HOST_INCOMPATIBLE"), { status: 409, body: { code: "PLUGIN_HOST_INCOMPATIBLE", error: "not this host" } }, null],
-    ["update pending", new UpdateTestError("pending", "PLUGIN_UPDATE_PENDING"), { status: 409, body: { code: "PLUGIN_UPDATE_PENDING", error: "pending" } }, null],
-    ["not ready", new NotReadyTestError("soon", "AGENT_PLUGIN_NOT_READY"), { status: 409, body: { code: "AGENT_PLUGIN_NOT_READY", error: "soon" } }, null],
-    ["linked", new LinkedTestError("follows acme", "AGENT_PLUGIN_LINKED", "provider"), { status: 409, body: { code: "AGENT_PLUGIN_LINKED", error: "follows acme", providerPluginId: "provider" } }, null],
-    ["not installed (raced)", new NotInstalledTestError("gone"), { status: 404, body: { error: "gone", code: "AGENT_PLUGIN_NOT_FOUND" } }, null],
-    ["activations unreadable", new UnreadableTestError("/srv/activations.json: bad"), { status: 409, body: { error: TEST_COPY.activationsUnreadable, code: "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE" } }, "activationsUnreadable"],
-    ["activations busy", new BusyTestError("/srv/lock held"), { status: 409, body: { error: TEST_COPY.activationsBusy, code: "AGENT_PLUGIN_ACTIVATIONS_BUSY" } }, "activationsBusy"],
+    ["tool-access lowering", new ToolAccessLoweringTestError("lowering", "TOOL_ACCESS_LOWERING"), { status: 503, body: { error: "Could not reduce this plugin's tool access. Try turning it off again. (error ERR-0000-0000-0000-0000)", code: "TOOL_ACCESS_LOWERING" } }, null],
+    ["host incompatible", new HostIncompatibleTestError("not this host", "PLUGIN_HOST_INCOMPATIBLE"), { status: 409, body: { code: "PLUGIN_HOST_INCOMPATIBLE", error: "This plugin is incompatible with this server. Choose a supported version. (error ERR-0000-0000-0000-0000)" } }, null],
+    ["update pending", new UpdateTestError("pending", "PLUGIN_UPDATE_PENDING"), { status: 409, body: { code: "PLUGIN_UPDATE_PENDING", error: "The plugin state changed or an update is pending. Refresh the plugin list. (error ERR-0000-0000-0000-0000)" } }, null],
+    ["not ready", new NotReadyTestError("soon", "AGENT_PLUGIN_NOT_READY"), { status: 409, body: { code: "AGENT_PLUGIN_NOT_READY", error: "The plugin is still being prepared. Wait for setup to finish. (error ERR-0000-0000-0000-0000)" } }, null],
+    ["linked", new LinkedTestError("follows acme", "AGENT_PLUGIN_LINKED", "provider"), { status: 409, body: { code: "AGENT_PLUGIN_LINKED", error: "Change this linked plugin from its provider plugin. (error ERR-0000-0000-0000-0000)", providerPluginId: "provider" } }, null],
+    ["not installed (raced)", new NotInstalledTestError("gone"), { status: 404, body: { error: "This plugin is no longer installed. Refresh the plugin list. (error ERR-0000-0000-0000-0000)", code: "AGENT_PLUGIN_NOT_FOUND" } }, null],
+    ["activations unreadable", new UnreadableTestError("/srv/activations.json: bad"), { status: 409, body: { error: TEST_COPY.activationsUnreadable + " (error ERR-0000-0000-0000-0000)", code: "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE" } }, "activationsUnreadable"],
+    ["activations busy", new BusyTestError("/srv/lock held"), { status: 409, body: { error: TEST_COPY.activationsBusy + " (error ERR-0000-0000-0000-0000)", code: "AGENT_PLUGIN_ACTIVATIONS_BUSY" } }, "activationsBusy"],
   ];
   // The route reports structured facts only; the log label and message wording are the host's.
   it.each(LADDER)("maps %s to its exact refusal, reporting only the host-fault cause's facts", async (_name, error, expected, refusal) => {
     const log: unknown[] = [];
     expect(await refusalOf(() => run(deps(log, { setEnabled: async () => { throw error; } })))).toEqual(expected);
     const reports = log.filter((entry) => Array.isArray(entry) && entry[0] === "diagnose");
-    expect(reports).toEqual(refusal ? [["diagnose", { pluginId: "acme", refusal, causeMessage: error.message }]] : []);
+    expect(reports).toEqual(refusal ? [["diagnose", { pluginId: "acme", refusal, causeMessage: (refusal === "activationsUnreadable" ? TEST_COPY.activationsUnreadable : TEST_COPY.activationsBusy) + " (error ERR-0000-0000-0000-0000)" }]] : []);
   });
 
   it("rethrows an unmapped failure unchanged, so the host's error port answers the 500", async () => {

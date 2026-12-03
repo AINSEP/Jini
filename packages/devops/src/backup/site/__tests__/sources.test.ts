@@ -189,7 +189,7 @@ describe("captureDatabaseSnapshot", () => {
   it("answers the fixed snapshot failure when the injected temp root cannot be prepared", async () => {
     const tempRoot = async (): Promise<never> => { throw new Error("lock busy /private/path"); };
     const out = await captureDatabaseSnapshot({ dbOps: dbOps().port, scopeId: "s", snapshotDirPrefix: "x-" }, { tempRoot });
-    expect(out).toMatchObject({ ok: false, message: "the database snapshot failed; nothing was backed up" });
+    expect(out).toMatchObject({ ok: false, message: "the database snapshot failed; nothing was backed up (error ERR-0000-0000-0000-0000)" });
   });
 
   it("refuses a restore mechanism that is not a cheap file snapshot, and an oversize snapshot", async () => {
@@ -309,8 +309,8 @@ it("reports capture and readback failures separately and treats a missing snapsh
   const args = { dbOps, scopeId: "fixture", snapshotDirPrefix: "snap-" };
   const logger = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
-    expect(await captureDatabaseSnapshot(args)).toMatchObject({ ok: false, message: "the database snapshot failed; nothing was backed up" });
-    expect(await captureDatabaseSnapshot(args)).toMatchObject({ ok: false, message: "the database snapshot could not be read back; nothing was backed up" });
+    expect(await captureDatabaseSnapshot(args)).toMatchObject({ ok: false, message: "the database snapshot failed; nothing was backed up (error ERR-0000-0000-0000-0000)" });
+    expect(await captureDatabaseSnapshot(args)).toMatchObject({ ok: false, message: "the database snapshot could not be read back; nothing was backed up (error ERR-0000-0000-0000-0000)" });
     expect(capture.mock.calls).toEqual([[{ scopeId: "fixture" }], [{ scopeId: "fixture" }]]);
     expect(logger).not.toHaveBeenCalled();
   } finally { logger.mockRestore(); }
@@ -394,7 +394,7 @@ it("does not capture a restore point when its private snapshot directory cannot 
     { dbOps, scopeId: "fixture", snapshotDirPrefix: "snap-" },
     { snapshotRoot: path.join(root, "absent") },
   )).resolves.toMatchObject({
-    ok: false, message: "the database snapshot failed; nothing was backed up", logDetail: expect.stringContaining("ENOENT"),
+    ok: false, message: "the database snapshot failed; nothing was backed up (error ERR-0000-0000-0000-0000)", logDetail: expect.stringContaining("ERR-0000-0000-0000-0000"),
   });
   expect(captureRestorePoint).not.toHaveBeenCalled();
   expect(existsSync(path.join(root, "absent"))).toBe(false);

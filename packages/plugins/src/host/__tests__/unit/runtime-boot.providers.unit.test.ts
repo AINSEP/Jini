@@ -93,7 +93,7 @@ describe('provider plugin admission', () => {
     ]);
     expect(await runtime.loadProviderPlugins({ pluginIds: ['prov-bad', 'prov-good'] }, {})).toEqual(['prov-good']);
     expect(runtime.pluginLoadedVersion({ id: 'prov-bad' })).toBeUndefined();
-    expect(spy.mock.calls).toContainEqual(["[plugin-runtime] provider plugin 'prov-bad' failed to load; its contract stays on the noop: Error"]);
+    expect(spy.mock.calls).toContainEqual(["[plugin-runtime] provider plugin 'prov-bad' failed to load. Its provider remains unavailable. (error ERR-0000-0000-0000-0000)"]);
     await runtime.dispose({}, {});
   });
 
@@ -103,7 +103,7 @@ describe('provider plugin admission', () => {
     const { runtime } = host([{ id: 'prov-slow', provides: true, enabled: true, setup: () => new Promise<void>((resolve) => { finish = resolve; }) }]);
     expect(await runtime.loadProviderPlugins({ pluginIds: ['prov-slow'] }, { timeoutMs: 20 })).toEqual([]);
     // Resolving while setup is still pending proves the deadline won; the log names the class only.
-    expect(spy.mock.calls).toContainEqual(["[plugin-runtime] provider plugin 'prov-slow' failed to load; its contract stays on the noop: Error"]);
+    expect(spy.mock.calls).toContainEqual(["[plugin-runtime] provider plugin 'prov-slow' failed to load. Its provider remains unavailable. (error ERR-0000-0000-0000-0000)"]);
     finish();
     await runtime.dispose({}, {});
     expect(runtime.pluginLoadedVersion({ id: 'prov-slow' })).toBeUndefined();
@@ -183,7 +183,7 @@ describe('provider plugin admission', () => {
     const spy = quietWarn();
     const { runtime, repo } = host([{ id: 'plain', provides: false, enabled: null, setup: () => { throw new Error('setup exploded'); } }], { runtime: { bundledEnabledIds: ['plain'] } });
     await runtime.attachEnabledPluginsAtBoot();
-    expect(spy.mock.calls.map((call) => call[0])).toContain("[plugin-runtime] bundled initialization failed for 'plain'");
+    expect(spy.mock.calls.map((call) => call[0])).toContain("[plugin-runtime] Could not initialize bundled plugin 'plain'. (error ERR-0000-0000-0000-0000)");
     expect(await repo.getActivation({ workspaceId: WS as never, pluginId: 'plain' })).toBeNull();
     expect(runtime.pluginLoadedVersion({ id: 'plain' })).toBeUndefined();
     await runtime.dispose({}, {});
@@ -198,7 +198,7 @@ describe('provider plugin admission', () => {
     try {
       const { runtime, importModule, repo } = host([{ id: 'plain', provides: false, enabled: null }], { runtime: { bundledEnabledIds: ['plain'], installDir } });
       await runtime.attachEnabledPluginsAtBoot();
-      expect(spy.mock.calls.map((call) => call[0])).toContain('[plugin-runtime] bundled discovery failed; chart providers remain unavailable');
+      expect(spy.mock.calls.map((call) => call[0])).toContain('[plugin-runtime] Could not discover bundled plugins. Chart providers remain unavailable. (error ERR-0000-0000-0000-0000)');
       expect(await repo.getActivation({ workspaceId: WS as never, pluginId: 'plain' })).toBeNull();
       expect(importModule).not.toHaveBeenCalled();
       await runtime.dispose({}, {});
@@ -217,7 +217,7 @@ describe('provider plugin admission', () => {
       await runtime.attachEnabledPluginsAtBoot();
       expect(importModule).not.toHaveBeenCalled();
       expect(runtime.pluginLoadedVersion({ id: 'plain' })).toBeUndefined();
-      expect(spy.mock.calls.map((call) => String(call[0]))).toContain("[plugin-runtime] boot re-attach failed for 'plain'");
+      expect(spy.mock.calls.map((call) => String(call[0]))).toContain("[plugin-runtime] boot re-attach failed for 'plain' (error ERR-0000-0000-0000-0000)");
       await runtime.dispose({}, {});
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -231,7 +231,7 @@ describe('provider plugin admission', () => {
     await runtime.attachEnabledPluginsAtBoot();
     expect(importModule.mock.calls).toEqual([['entry:plain']]);
     expect(runtime.pluginLoadedVersion({ id: 'plain' })).toBe('1.0.0');
-    expect(spy.mock.calls.map((call) => String(call[0]))).toContain("[plugin-runtime] boot re-attach failed for 'gone'");
+    expect(spy.mock.calls.map((call) => String(call[0]))).toContain("[plugin-runtime] boot re-attach failed for 'gone' (error ERR-0000-0000-0000-0000)");
     await runtime.dispose({}, {});
   });
   it('lists what a disabled plugin would clash with, from a fresh discovery', async () => {

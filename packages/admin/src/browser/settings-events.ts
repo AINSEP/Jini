@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 /**
  * @file Subscribes to the server's settings change feed and republishes onto
  * `settings-refresh-bus.ts`, so a change made anywhere — another tab, another operator, a
@@ -42,8 +43,9 @@ export function subscribeToSettingsChanges({ workspaceId, principalId, open, por
   urlFor: (required: { workspaceId: string; cursor: string; supplementalRevision: string }) => string;
   publishSettings: (namespaces?: readonly string[]) => void;
   warn: (message: string, error?: unknown) => void;
-}, { supplemental }: {
-  supplemental?: { event: string; consume(required: { data: string }, optional?: Record<string, never>): string | undefined };
+}, { supplemental, reporter }: {
+  reporter?: Pick<ErrorReporter, "record"> | undefined;
+  supplemental?: { event: string; consume(required: { data: string }, optional?: Record<string, never>): string | undefined } | undefined;
 } = {}): () => void {
   const state: SettingsFeedState = {
     cursor: "",
@@ -53,7 +55,7 @@ export function subscribeToSettingsChanges({ workspaceId, principalId, open, por
   return startBrowserStream<Frame>({
     // Workspace and principal are both disclosure boundaries; never share across identities.
     key: `settings/${encodeURIComponent(workspaceId)}/${encodeURIComponent(principalId)}`,
-    connect: createSettingsFeedConnector(state, { open, workspaceId, urlFor, warn }, { ...(supplemental === undefined ? {} : { supplemental }) }),
+    connect: createSettingsFeedConnector(state, { open, workspaceId, urlFor, warn }, { supplemental, reporter }),
     receive: ({ frame }) => receiveSettingsFrame({ state, frame, publishSettings }, { ...(supplemental === undefined ? {} : { supplemental }) }),
   }, { ports, activity });
 }
@@ -90,13 +92,17 @@ function receiveOpenFrame({ state, publishSettings }: {
 }
 
 function createSettingsFeedConnector(state: SettingsFeedState, { open, workspaceId, urlFor, warn }: Pick<Parameters<typeof subscribeToSettingsChanges>[0], "open" | "workspaceId" | "urlFor" | "warn">,
-  { supplemental }: Parameters<typeof subscribeToSettingsChanges>[1] = {},
+  { supplemental, reporter }: Parameters<typeof subscribeToSettingsChanges>[1] = {},
 ): Parameters<typeof startBrowserStream<Frame>>[0]["connect"] {
   return ({ emit }) => {
       let source: Pick<EventSource, "addEventListener" | "close" | "readyState">;
       try { source = open(urlFor({ workspaceId, cursor: state.cursor, supplementalRevision: state.supplementalRevision })); }
       catch (error) {
-        warn("[admin] settings change feed unavailable", error);
+        const message = recordFailureCopy({
+          error, step: "Open settings change feed", operation: "admin.settings.feed",
+          message: "[admin] Could not start the settings change feed.",
+        }, { reporter });
+        warn(message);
         return () => {};
       }
       for (const kind of [...(supplemental ? [supplemental.event] : []), "settings-changed", "open"]) {

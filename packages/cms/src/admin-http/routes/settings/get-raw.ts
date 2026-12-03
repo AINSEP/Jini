@@ -62,7 +62,7 @@ export const settingsGetRawRoute = defineJsonRoute<SettingsRouteInput, RawSettin
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/settings/raw",
   parse: (raw) => settingsRouteInput(raw),
-  handle: async ({ input, deps, context, authorize }) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
     await auth({ permission: "settings.read.raw", entityType: "setting-value" });
     const parsedQuery = parseGetRawQuery({ query: input.query });
     if (!parsedQuery) {
@@ -80,5 +80,5 @@ export const settingsGetRawRoute = defineJsonRoute<SettingsRouteInput, RawSettin
       rejectRoute({ status: 404, error: `definition '${namespace}.${key}' was not found`, code: "DEFINITION_NOT_FOUND" });
     }
     return value;
-  } }) }),
+  } }, { reporter }) }),
 });

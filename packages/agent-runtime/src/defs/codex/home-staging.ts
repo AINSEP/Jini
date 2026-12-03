@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { promises as fsPromises } from 'node:fs';
 import {
   homedir,
@@ -10,7 +11,7 @@ import {
 import type { NativeCapabilities } from '@jini-ai/core/contracts/agents';
 import type { CodexBridgeEntry, CodexHomeIo, CodexHttpEndpoint, CodexToolApprovalOwner, PreparedCodexHome } from './contracts.js';
 import { buildCodexHomeConfigToml } from './home-config.js';
-import { assertCodexHomeConfigParses, assertStagedHomeIsolated, CodexMcpIsolationError, codexIsolationRefusalMessage } from './isolation.js';
+import { assertCodexHomeConfigParses, assertStagedHomeIsolated, CodexMcpIsolationError, codexIsolationFailureCopy } from './isolation.js';
 
 export const CODEX_HOME_ENV = 'CODEX_HOME';
 
@@ -204,7 +205,7 @@ export async function stageCodexHome(input: {
   readonly runId: string; readonly entry: CodexBridgeEntry | CodexHttpEndpoint; readonly nativeToolAccess?: boolean | undefined;
   readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly hostEnv: NodeJS.ProcessEnv; readonly io: CodexHomeIo;
   readonly toolApprovalOwner?: CodexToolApprovalOwner;
-}, _optional: Record<string, never> = {}): Promise<CodexHomeStageResult> {
+}, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}): Promise<CodexHomeStageResult> {
   const inherit = codexInheritance(input);
   try {
     const home = await prepareCodexHomeForRun({
@@ -216,7 +217,11 @@ export async function stageCodexHome(input: {
     });
     return { kind: 'staged', home };
   } catch (err) {
-    if (err instanceof CodexMcpIsolationError) return { kind: 'refused', message: codexIsolationRefusalMessage({ reason: err.message }) };
-    throw err;
+    if (!(err instanceof CodexMcpIsolationError)) throw err;
+    const message = recordFailureCopy({
+      error: err, operation: 'agent.home.stage', step: 'Isolate the agent home',
+      message: codexIsolationFailureCopy({ kind: err.kind }),
+    }, { reporter });
+    return { kind: 'refused', message };
   }
 }

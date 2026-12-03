@@ -60,7 +60,7 @@ export const settingsResetRoute = defineJsonRoute<SettingsRouteInput, AdminSetti
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/settings/reset",
   parse: (raw) => settingsRouteInput(raw),
-  handle: async ({ input, deps, context, authorize }) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
     const parsedBody = parseResetRequestFields({ rawBody: input.body });
     if (!parsedBody) {
       rejectRoute({ status: 400, error: "namespace and scope (global|workspace|user) are required", code: "VALIDATION_ERROR" });
@@ -77,5 +77,5 @@ export const settingsResetRoute = defineJsonRoute<SettingsRouteInput, AdminSetti
       namespace, scope, workspaceId: targetWorkspaceId, callerPrincipalId: principal.id, authWorkspaceId: deps.workspaceId,
     });
     return { namespace, clearedCount: result.clearedCount, revisionSeqs: result.revisionSeqs };
-  } }, { write: { body: input.body }, mappings: RESET_ERROR_MAPPINGS }) }),
+  } }, { reporter, write: { body: input.body }, mappings: RESET_ERROR_MAPPINGS }) }),
 });

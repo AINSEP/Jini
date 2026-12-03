@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { resetRecoveryProgress } from "./durable-run-queries.js";
 
 import { dedupeToolUsesById } from "../../core/tool-events.js";
@@ -112,6 +113,11 @@ type ReconcileRequired = NonNullable<Parameters<ChatRunLedger["reconcileInterrup
 type ReconcileOptional = NonNullable<Parameters<ChatRunLedger["reconcileInterrupted"]>[1]>;
 
 type LedgerLog = (code: string, detail?: Record<string, never>) => void;
+
+function ledgerLog(): LedgerLog {
+  const logger = createConsoleLogger({ prefix: '' });
+  return code => logger.error({ message: code });
+}
 
 /** The kernel, the clock, the code-only logger and the dialect-specific version expressions every ledger operation shares. */
 function ledgerContext({ kernel, now, log }: { kernel: LedgerKernel; now: () => number; log: LedgerLog }) {
@@ -384,7 +390,7 @@ async function reconcileStuckRuns(
  */
 export function createChatRunLedger<DB extends ChatDatabase>(
   { kernel: hostKernel, isDaemonRunId }: { kernel: ChatKernel<DB>; isDaemonRunId: RunIdPolicy },
-  { now = () => Date.now(), log = (code: string) => console.error(code) }:
+  { now = () => Date.now(), log = ledgerLog() }:
   { now?: () => number; log?: LedgerLog } = {},
 ): ChatRunLedger {
   const kernel = chatKernelTables<DB, ChatDatabase>({ kernel: hostKernel }, {});

@@ -41,7 +41,7 @@ export const settingsClearRoute = defineJsonRoute<SettingsRouteInput, AdminSetti
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/settings/value",
   parse: (raw) => settingsRouteInput(raw),
-  handle: async ({ input, deps, context, authorize }) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
     const parsed = parseSettingAddress({ rawBody: input.body });
     if (!parsed) {
       rejectRoute({ status: 400, error: "namespace, key, and scope (global|workspace|user) are required", code: "VALIDATION_ERROR" });
@@ -60,5 +60,5 @@ export const settingsClearRoute = defineJsonRoute<SettingsRouteInput, AdminSetti
       namespace, key, scope, workspaceId: targetWorkspaceId, principalId, callerPrincipalId: principal.id, authWorkspaceId: deps.workspaceId,
     });
     return { key: `${namespace}.${key}`, scope, value: null, revisionSeq: result.revisionSeq };
-  } }, { write: { body: input.body }, mappings: CLEAR_ERROR_MAPPINGS }) }),
+  } }, { reporter, write: { body: input.body }, mappings: CLEAR_ERROR_MAPPINGS }) }),
 });

@@ -167,7 +167,7 @@ describe('migrateLegacyDataDirSync', () => {
 
   it('defaults to a console logger when none is supplied', () => {
     seedLegacyDir(legacyDir);
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     try {
       const result = migrateLegacyDataDirSync({ ...config, legacyDir, dataDir }, { ...config });
       expect(result.status).toBe('migrated');
@@ -182,7 +182,7 @@ describe('migrateLegacyDataDirSync', () => {
     const secret = 'ghp_' + 's'.repeat(36);
     const source = path.join(legacyDir, secret);
     seedLegacyDir(source);
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {});
     try {
       expect(migrateLegacyDataDirSync({ ...config, legacyDir: source, dataDir }).status).toBe('migrated');
       const output = log.mock.calls.flat().join(' ');

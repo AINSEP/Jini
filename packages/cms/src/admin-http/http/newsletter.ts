@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 /**
  * @file Response DTOs + the host error-mapper port for the admin `newsletter` HTTP surface
  * (SPEC-011, ADR-PIPE-011): HTTP-facing serialization only — no newsletter business logic lives
@@ -25,7 +26,7 @@ export interface NewsletterErrorResponse {
  * injected because the error classes are the host's. Answers `undefined` for anything it does not
  * own, so the spec rethrows it and the host's failure port answers the redacted 500.
  */
-export type NewsletterErrorMapper = (required: { err: unknown }, optional?: Record<string, never>) => NewsletterErrorResponse | undefined;
+export type NewsletterErrorMapper = (required: { err: unknown }, optional?: { reporter?: Pick<ErrorReporter, "record"> | undefined }) => NewsletterErrorResponse | undefined;
 
 /**
  * The campaign fields the specs read (the update merge, the status filter, the send chain's

@@ -66,12 +66,12 @@ describe('runSiteUpdate — safety order', () => {
     expect(fake.state.liveVersion).toBe('0.7.3');
   });
 
-  it('a blocked readiness gate stops before any deploy and says why', async () => {
+  it('a blocked readiness gate stops before any deploy and reports fixed recovery copy', async () => {
     const fake = setup({ readiness: { status: 'blocked', reason: 'The visits table still needs its new column.' } });
     const result = await runSiteUpdate({ ports: fake.ports, plan, approval });
     expect(fake.calls).toEqual(['createBackup', 'check:0.7.3']);
     expect(result.outcome).toBe('blocked');
-    expect(result.steps.at(-1)).toEqual({ step: 'readiness', status: 'blocked', detail: 'The visits table still needs its new column.' });
+    expect(result.steps.at(-1)).toEqual({ step: 'readiness', status: 'blocked', detail: 'ERR-FAKE-0000-0000-0001: The database is not ready for this update. Check migration readiness before trying again.' });
     expect(fake.state.liveVersion).toBe('0.7.3-next.2');
   });
 
@@ -80,7 +80,7 @@ describe('runSiteUpdate — safety order', () => {
     const result = await runSiteUpdate({ ports: fake.ports, plan, approval });
     expect(fake.calls).toEqual(['createBackup', 'check:0.7.3', 'applyUpdate:0.7.3:backup-1', 'verifyUpdate:0.7.3', 'rollback:0.7.3-next.2:backup-1']);
     expect(result.outcome).toBe('rolled-back');
-    expect(result.summary).toBe('The new version did not pass its live check (The home page answered 500.), so the site was rolled back to 0.7.3-next.2.');
+    expect(result.summary).toBe('ERR-FAKE-0000-0000-0001: The new version did not pass its live check, so the site was rolled back to 0.7.3-next.2.');
     expect(fake.state.liveVersion).toBe('0.7.3-next.2');
   });
 
@@ -111,7 +111,7 @@ describe('runSiteUpdate — safety order', () => {
     const fake = setup({ failOn: 'createBackup' });
     const result = await runSiteUpdate({ ports: fake.ports, plan, approval });
     expect(result.outcome).toBe('failed');
-    expect(result.summary).toBe('ERR-FAKE-0000-0000-0001: The backup could not be made, so nothing was changed. fake createBackup failed');
+    expect(result.summary).toBe('ERR-FAKE-0000-0000-0001: The backup could not be made, so nothing was changed.');
     expect(fake.calls).toEqual(['createBackup']);
   });
 
@@ -130,11 +130,19 @@ describe('runSiteUpdate — edge reporting', () => {
     expect(result.summary).toBe('Updated from 0.7.3-next.2 to 0.7.3.');
   });
 
-  it('reports a port that rejects with a non-Error value in plain text', async () => {
+  it('records a non-Error backup rejection and keeps that value out of the saved result', async () => {
     const fake = setup();
     fake.ports.backup.createBackup = async () => { throw 'disk full'; };
-    const result = await runSiteUpdate({ ports: fake.ports, plan, approval });
-    expect(result.summary).toBe('ERR-FAKE-0000-0000-0001: The backup could not be made, so nothing was changed. disk full');
+    const seen: unknown[] = [];
+    const result = await runSiteUpdate({ ports: {
+      ...fake.ports, reporter: { record: (entry, options) => { seen.push({ entry, options }); return { errorId: options!.errorId! }; } },
+    }, plan, approval });
+    expect(result.summary).toBe('ERR-FAKE-0000-0000-0001: The backup could not be made, so nothing was changed.');
+    expect(seen).toEqual([{
+      entry: { error: 'disk full', step: 'Back up site', operation: 'site.update' },
+      options: { errorId: result.errorId },
+    }]);
+    expect(JSON.stringify(result)).not.toContain('disk full');
   });
 
   it('lets a failing error-id port surface instead of reporting a failure with no id', async () => {

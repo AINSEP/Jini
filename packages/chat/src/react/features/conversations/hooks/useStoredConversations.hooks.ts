@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 /**
  * @file The React binding for {@link createConversationController}: one controller per store, read
  * through `useSyncExternalStore`. Every rule and race guard — and the reasoning behind each — lives
@@ -24,12 +25,12 @@ import type {
  */
 export function useStoredConversations<S extends ConversationSummaryLike = ConversationSummaryLike>(
   { getStore }: { getStore: () => ConversationStorePort<S> | undefined },
-  { log }: { log?: ConversationLog } = {},
+  { log, reporter }: { log?: ConversationLog; reporter?: Pick<ErrorReporter, "record"> } = {},
 ): UseStoredConversations<S> {
   const store = useMemo(() => getStore(), [getStore]);
-  // A new `log` identity rebuilds the controller (and drops its state), so a host passes a
+  // A new diagnostic port identity rebuilds the controller (and drops its state), so a host passes a
   // module-level function, not an inline closure.
-  const controller = useMemo(() => createConversationController<S>({ bridge: store }, log ? { log } : {}), [store, log]);
+  const controller = useMemo(() => createConversationController<S>({ bridge: store }, { ...(log ? { log } : {}), reporter }), [store, log, reporter]);
   const subscribe = useCallback((listener: () => void) => controller.subscribe({ listener }), [controller]);
   const state = useSyncExternalStore(subscribe, controller.getState);
 

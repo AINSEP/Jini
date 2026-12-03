@@ -16,7 +16,13 @@
  * connection opens, so it can't race a concurrent open of the destination.
  */
 import * as nodeFilesystem from 'node:fs';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { redactSecrets } from '@jini-ai/core';
+
+function defaultMigrationLogger(): NonNullable<MigrateLegacyDataDirOptions['logger']> {
+  const logger = createConsoleLogger({ prefix: '[jini-migrate]' });
+  return { info: ({ message }) => logger.info({ message: redactSecrets({ input: message }, { redactPii: false }) }) };
+}
 
 /** Node filesystem ABI, injected so migration can run against a host-owned adapter. */
 export type LegacyFilesystemPort = Pick<typeof nodeFilesystem, 'statSync' | 'lstatSync' | 'existsSync' | 'readdirSync' | 'mkdirSync' | 'cpSync' | 'renameSync' | 'rmSync' | 'writeFileSync'>;
@@ -42,7 +48,9 @@ export interface MigrateLegacyDataDirOptions extends LegacyDataMigrationConfig {
   legacyDir: string | undefined;
   /** Resolved current data root. */
   dataDir: string;
+  // Earlier migration versions described their fallback this way.
   /** Optional logger. Defaults to console.log. */
+  // The default adapter now logs at the core info level.
   logger?: {
     info(args: { message: string }): void;
   };
@@ -317,7 +325,7 @@ export function migrateLegacyDataDirSync(requiredArgs: Pick<MigrateLegacyDataDir
   const options: MigrateLegacyDataDirOptions = { ...requiredArgs, ...optionalArgs };
   const fs = options.filesystem ?? nodeFilesystem;
   // Paths and payload names are host input, so the default sink redacts the complete diagnostic.
-  const log = options.logger ?? { info: ({ message }: { message: string }) => console.log(redactSecrets({ input: `[jini-migrate] ${message}` }, { redactPii: false })) };
+  const log = options.logger ?? defaultMigrationLogger();
   const markerFile = options.markerFile ?? DEFAULT_MARKER_FILE;
 
   const plan = planMigration({ legacyDir: options.legacyDir, dataDir: options.dataDir, markerFile }, fs);

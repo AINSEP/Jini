@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { useFetchQuery } from "../../../react/kit.js";
 import type { QueryKey } from "@jini-ai/core/fetch";
 import { useCallback, useRef, useState } from "react";
@@ -255,13 +256,17 @@ function useRecentEntriesState(
  * @example
  * const { items: menus, error } = useFetchedOptions({ key: ["menus", "options"], fetchList: () => api.listMenus().then((r) => r.menus), isAbortError }, { errorFallback: "failed to load menus" });
  */
+class OptionsReadFailure extends Error {
+  constructor(readonly copy: string) { super(copy); }
+}
+
 export function useFetchedOptions<T>(
   { fetchList, key, isAbortError }: {
     fetchList: () => Promise<T[]>; key: QueryKey;
     /** The host's abort-error test (core's `isAbortError`), injected so this hook imports no implementation. */
     isAbortError: typeof coreIsAbortError;
   },
-  { errorFallback = "failed to load options" }: { errorFallback?: string } = {},
+  { errorFallback = "failed to load options", reporter }: { errorFallback?: string; reporter?: Pick<ErrorReporter, "record"> } = {},
 ) {
   // A field's transport is bound once, matching the old mount-only effect. Its cache identity
   // is explicit and remains independent of translated UI copy or per-render closure identity.
@@ -274,10 +279,11 @@ export function useFetchedOptions<T>(
       // page is later restored from the back/forward cache with the dialog still mounted.
       // A DOMException from another realm (a jsdom or iframe window) is not `instanceof Error`;
       // keep its AbortError name so the cancellation still reads as one below.
-      if (!(error instanceof Error) && isAbortError({ error })) throw Object.assign(new Error(errorFallback), { name: "AbortError" });
-      throw error instanceof Error ? error : new Error(errorFallback);
+      if (isAbortError({ error })) throw Object.assign(new Error(errorFallback), { name: "AbortError" });
+      const message = recordFailureCopy({ error, step: "Read widget options", operation: "admin.widget.options", message: errorFallback }, { reporter });
+      throw new OptionsReadFailure(message);
     }
-  }, [initialFetch, errorFallback, isAbortError]);
+  }, [initialFetch, errorFallback, isAbortError, reporter]);
   const query = useFetchQuery({ key, fetch });
-  return { items: query.data ?? null, error: query.error && !isAbortError({ error: query.error }) ? query.error.message : null };
+  return { items: query.data ?? null, error: query.error instanceof OptionsReadFailure ? query.error.copy : null };
 }

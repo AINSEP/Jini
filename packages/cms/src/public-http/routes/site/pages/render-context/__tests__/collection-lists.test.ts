@@ -67,13 +67,13 @@ describe("resolveCollectionListsForRender", () => {
     consoleWarn.mockRestore();
   });
 
-  it("reports a rejected config with the parser's reason", async () => {
+  it("reports a rejected config with fixed copy and a reference", async () => {
     const warn = vi.fn();
     const bad = `<div data-embed-config='{"type":"collection","id":"books","sort":"nope"}'>fallback</div>`;
     await resolveCollectionListsForRender({ deps: deps(contentType, warn), html: bad, pagePath: "/" });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]![0]).toMatchObject({ code: "config-rejected", collection: "books" });
-    expect(typeof warn.mock.calls[0]![0].reason).toBe("string");
+    expect(warn.mock.calls[0]![0].reason).toBe("Check the collection list settings on this page. (error ERR-0000-0000-0000-0000)");
   });
 
   it("reports the per-page cap once, with the distinct and resolved counts", async () => {

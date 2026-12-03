@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { readOptionalBoolean } from './optional-fields.js';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -363,17 +364,36 @@ function sqliteFailure(error: unknown, copy: RouteCopy): RouteFailure | null {
   return err({ error: { code: code === 'SQLITE_BUSY' ? 'SERVICE_UNAVAILABLE' : 'INSUFFICIENT_STORAGE', message: copy[reason] ?? 'Routine storage is unavailable', details: { reason } } });
 }
 
+type RoutineFailureOptions = {
+  mapActive?: boolean;
+  reporter?: Pick<ErrorReporter, 'record'> | undefined;
+};
+
+const ROUTINE_REFUSAL_COPY: ReadonlyMap<string, string> = new Map([
+  ['ROUTINES_UNAVAILABLE', 'The routine scheduler is unavailable. Wait a moment and try again.'],
+  ['ROUTINES_LIMIT', 'Remove a routine before creating another one.'],
+  ['ROUTINE_CHANGED', 'This routine changed. Refresh it before trying again.'],
+  ['UNAUTHORIZED', 'Sign in as a trusted creator to create a routine.'],
+]);
+
 function clientFacingFailure(error: unknown, copy: RouteCopy, mapActive: boolean): RouteFailure | null {
-  if (error instanceof ClientFacingError) return err({ error: { ...error.apiError, message: copy[String((error.apiError.details as { reason?: string } | undefined)?.reason)] ?? error.apiError.message } });
+  if (error instanceof ClientFacingError) {
+    const reason = (error.apiError.details as { reason?: string } | undefined)?.reason;
+    const key = reason ?? error.apiError.code;
+    const message = (Object.hasOwn(copy, key) ? copy[key] : undefined)
+      ?? ROUTINE_REFUSAL_COPY.get(key) ?? 'Check the routine settings and its current status before trying again.';
+    return err({ error: { ...error.apiError, message } });
+  }
   if (mapActive && error instanceof RoutineActiveError) return err({ error: { code: 'CONFLICT', message: copy.ROUTINE_RUN_ACTIVE ?? 'Routine already has an active run', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
   return null;
 }
 
 /** Shared catch-block mapping for every routine route: client-facing errors and SQLite busy/full become wire errors; anything else is rethrown. `mapActive` is set only by run-now, the one route that can surface `RoutineActiveError`. */
-function mapRoutineError(error: unknown, copy: RouteCopy, { mapActive = false }: { mapActive?: boolean } = {}): RouteFailure {
+function mapRoutineError(error: unknown, copy: RouteCopy, { mapActive = false, reporter }: RoutineFailureOptions = {}): RouteFailure {
   const mapped = clientFacingFailure(error, copy, mapActive) ?? sqliteFailure(error, copy);
-  if (mapped) return mapped;
-  throw error;
+  if (!mapped || mapped.ok) throw error;
+  const message = recordFailureCopy({ error, message: mapped.error.message, operation: 'routines.route', step: 'Read or change routine' }, { reporter });
+  return err({ error: { ...mapped.error, message } });
 }
 
 function routineNotFound(copy: RouteCopy) {
@@ -381,11 +401,11 @@ function routineNotFound(copy: RouteCopy) {
 }
 
 /** Runs a spec's own handler, relocalizing its NOT_FOUND and mapping thrown errors through `mapRoutineError`. */
-async function handleWithRoutineErrors<T>(run: () => Result<T> | Promise<Result<T>>, copy: RouteCopy, options: { mapActive?: boolean } = {}): Promise<Result<T>> {
+async function handleWithRoutineErrors<T>(run: () => Result<T> | Promise<Result<T>>, copy: RouteCopy, options: RoutineFailureOptions = {}): Promise<Result<T>> {
   try {
     const result = await run();
     if (result.ok || result.error.code !== 'NOT_FOUND') return result;
-    return err({ error: { ...result.error, message: copy.ROUTINE_NOT_FOUND ?? result.error.message, details: { reason: 'ROUTINE_NOT_FOUND' } } });
+    return routineNotFound(copy);
   } catch (error) {
     return mapRoutineError(error, copy, options);
   }
@@ -394,20 +414,20 @@ async function handleWithRoutineErrors<T>(run: () => Result<T> | Promise<Result<
 type RoutePathCopy = { path: string; copy: RouteCopy };
 
 export function createRoutineListRoute({ path, copy }: RoutePathCopy, _optional = {}) {
-  return defineJsonRoute({ ...routineListRoute, path, handle: (required: Parameters<typeof routineListRoute.handle>[0]) =>
-    handleWithRoutineErrors(() => routineListRoute.handle(required), copy) });
+  return defineJsonRoute({ ...routineListRoute, path, handle: (required: Parameters<typeof routineListRoute.handle>[0], { reporter } = {}) =>
+    handleWithRoutineErrors(() => routineListRoute.handle(required), copy, { reporter }) });
 }
 export function createRoutineGetRoute({ path, copy }: RoutePathCopy, _optional = {}) {
-  return defineJsonRoute({ ...routineGetRoute, path, handle: (required: Parameters<typeof routineGetRoute.handle>[0]) =>
-    handleWithRoutineErrors(() => routineGetRoute.handle(required), copy) });
+  return defineJsonRoute({ ...routineGetRoute, path, handle: (required: Parameters<typeof routineGetRoute.handle>[0], { reporter } = {}) =>
+    handleWithRoutineErrors(() => routineGetRoute.handle(required), copy, { reporter }) });
 }
 export function createRoutineRunNowRoute({ path, copy }: RoutePathCopy, _optional = {}) {
-  return defineJsonRoute({ ...routineRunNowRoute, path, handle: (required: Parameters<typeof routineRunNowRoute.handle>[0]) =>
-    handleWithRoutineErrors(() => routineRunNowRoute.handle(required), copy, { mapActive: true }) });
+  return defineJsonRoute({ ...routineRunNowRoute, path, handle: (required: Parameters<typeof routineRunNowRoute.handle>[0], { reporter } = {}) =>
+    handleWithRoutineErrors(() => routineRunNowRoute.handle(required), copy, { mapActive: true, reporter }) });
 }
 export function createRoutineRunsRoute({ path, copy }: RoutePathCopy, _optional = {}) {
-  return defineJsonRoute({ ...routineRunsListRoute, path, handle: (required: Parameters<typeof routineRunsListRoute.handle>[0]) =>
-    handleWithRoutineErrors(() => routineRunsListRoute.handle(required), copy) });
+  return defineJsonRoute({ ...routineRunsListRoute, path, handle: (required: Parameters<typeof routineRunsListRoute.handle>[0], { reporter } = {}) =>
+    handleWithRoutineErrors(() => routineRunsListRoute.handle(required), copy, { reporter }) });
 }
 
 type RoutineCreateBody = Omit<RoutineCreateInput, 'target'> & { target?: RoutineProjectTarget };
@@ -448,8 +468,8 @@ async function handleCreate({ input, deps, context }: { input: RoutineCreateBody
 export function createRoutineCreateRoute({ path, copy }: RoutePathCopy, _optional = {}) {
   return defineJsonRoute<RoutineCreateBody, RoutineResponse, RoutineCreateDeps, unknown>({
     method: 'post', path, parse: parseCreateBody,
-    handle: async (required) => {
-      try { return await handleCreate(required, copy); } catch (error) { return mapRoutineError(error, copy); }
+    handle: async (required, { reporter } = {}) => {
+      try { return await handleCreate(required, copy); } catch (error) { return mapRoutineError(error, copy, { reporter }); }
     },
   }, { requireSameOrigin: true, successStatus: 201 });
 }
@@ -471,12 +491,12 @@ export function createRoutineUpdateRoute({ path, copy }: RoutePathCopy, _optiona
   return defineJsonRoute<RoutineUpdateBody, RoutineResponse,
     { store: Pick<RoutineStore, 'update'>; scheduler: Pick<RoutineScheduler, 'rescheduleOne' | 'nextRunAt'> }>({
     method: 'patch', path, parse: parseUpdateBody,
-    handle: async ({ input: { id, patch, expectedRevision }, deps }) => {
+    handle: async ({ input: { id, patch, expectedRevision }, deps }, { reporter } = {}) => {
       try {
         const routine = await deps.store.update({ id, patch }, revisionOption(expectedRevision));
         if (!routine) return routineNotFound(copy);
         deps.scheduler.rescheduleOne({ routineId: id }); return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
-      } catch (error) { return mapRoutineError(error, copy); }
+      } catch (error) { return mapRoutineError(error, copy, { reporter }); }
     },
   }, { requireSameOrigin: true });
 }
@@ -494,12 +514,12 @@ export function createRoutineDeleteRoute({ path, copy }: RoutePathCopy, _optiona
   return defineJsonRoute<{ id: string; expectedRevision?: number }, RoutineDeleteResponse,
     { store: Pick<RoutineStore, 'delete'>; scheduler: Pick<RoutineScheduler, 'unschedule'> }>({
     method: 'delete', path, parse: parseDeleteQuery,
-    handle: async ({ input: { id, expectedRevision }, deps }) => {
+    handle: async ({ input: { id, expectedRevision }, deps }, { reporter } = {}) => {
       try {
         const removed = await deps.store.delete({ id }, revisionOption(expectedRevision));
         if (!removed) return routineNotFound(copy);
         deps.scheduler.unschedule({ routineId: id }); return ok({ value: { ok: true } });
-      } catch (error) { return mapRoutineError(error, copy); }
+      } catch (error) { return mapRoutineError(error, copy, { reporter }); }
     },
   }, { requireSameOrigin: true });
 }

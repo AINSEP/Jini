@@ -28,13 +28,13 @@ export const apiKeyRevokeRoute = defineJsonRoute<{ keyId: string }, undefined, A
   method: "post",
   path: "/api/admin/v1/api-keys/:id/revoke",
   parse: (raw) => ok({ value: { keyId: String(raw.params.id ?? "") } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     try {
       const callerPrincipalId = userActorId({ context });
       await deps.revokeApiKey({ deps: deps.apiKeyServices(), input: { workspaceId: deps.workspaceId, callerPrincipalId, keyId: input.keyId } });
       return ok({ value: undefined });
     } catch (err) {
-      return rejectUserError({ err, rungs: API_KEY_ERRORS });
+      return rejectUserError({ err, rungs: API_KEY_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 204 });

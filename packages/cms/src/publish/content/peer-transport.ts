@@ -1,9 +1,10 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { orderedBundleBlobManifest } from "./export-bundle.js";
 import type { PeerBlobSource } from "./composite-blob-source.js";
 import type { ResolvedDestinationCredential } from "./destination-credential.js";
 import type { PublishContentNotSupportedByLive } from "./ui/contract.js";
 import { PublishContentPeerTransportError } from "./peer-transport-error.js";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import { nowIso, type Clock, type HttpRequest, type HttpResponse } from "@jini-ai/core/primitives";
 import { bytesMatchSha256 } from "../transfer/blob-staging.js";
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION, type PackedEntity } from "../transfer/index.js";
@@ -61,6 +62,8 @@ export interface PeerEgressRefusal {
 
 /** Everything host-specific the transport needs, bound once by {@link createPeerTransport}. */
 export interface PeerTransportHost<K extends string = string> {
+  readonly reporter?: Pick<ErrorReporter, "record">;
+  readonly logger?: Pick<Logger, "warn">;
   /** Applied to every operator-facing message this module produces. */
   readonly redact: PeerTextRedactor;
   /** Recognises the host egress guard's refusal (else `undefined`), see {@link describePeerEgressRefusal}. */
@@ -431,10 +434,16 @@ async function executePeerImport(
     } catch (error) {
       // The remote apply already succeeded; bookkeeping must never invite a duplicate retry.
       // Fixed diagnostics exclude credentials, remote bodies and database error parameters.
-      console.warn("[publish-content] destination history write failed after remote apply", describeErrorForLog({ err: error }));
+      reportPublishHistoryFailure({ failure: error, host: deps.host });
     }
   }
   return result;
+}
+
+function reportPublishHistoryFailure({ failure, host }: { failure: unknown; host: PeerTransportHost }): void {
+  const message = recordFailureCopy({ error: failure, operation: "publish.peer", step: "Save publish history",
+    message: "Content was published, but destination history could not be saved." }, { reporter: host.reporter });
+  try { (host.logger ?? createConsoleLogger({ prefix: "[publish-content]" })).warn({ message }); } catch { /* The peer already applied the content. */ }
 }
 
 /** A completed (possibly partial) apply names a run; refusals never establish a past destination. */

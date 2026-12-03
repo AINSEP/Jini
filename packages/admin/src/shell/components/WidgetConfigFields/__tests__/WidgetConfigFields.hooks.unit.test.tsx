@@ -29,11 +29,11 @@ describe("useFetchedOptions", () => {
     expect(fetchList).toHaveBeenCalledTimes(1);
   });
 
-  it("surfaces the rejection's own message when it is an Error instance", async () => {
+  it("surfaces fixed copy and a reference when the query throws", async () => {
     const fetchList = vi.fn().mockRejectedValue(new Error("network down"));
     const { result } = renderHook(() => useFetchedOptions({ fetchList, key: ["test-options"], isAbortError }, { errorFallback: "fallback" }));
 
-    await waitFor(() => expect(result.current.error).toBe("network down"));
+    await waitFor(() => expect(result.current.error).toBe("fallback (error ERR-0000-0000-0000-0000)"));
     expect(result.current.items).toBeNull();
   });
 
@@ -41,7 +41,7 @@ describe("useFetchedOptions", () => {
     const fetchList = vi.fn().mockRejectedValue("string rejection");
     const { result } = renderHook(() => useFetchedOptions({ fetchList, key: ["test-options"], isAbortError }, { errorFallback: "failed to load menus" }));
 
-    await waitFor(() => expect(result.current.error).toBe("failed to load menus"));
+    await waitFor(() => expect(result.current.error).toBe("failed to load menus (error ERR-0000-0000-0000-0000)"));
   });
 
   it("swallows an AbortError from a page-unload cancellation instead of surfacing it as a load error", async () => {

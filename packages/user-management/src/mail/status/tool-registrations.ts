@@ -1,3 +1,5 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import type { ToolContributor } from "@jini-ai/core";
 import { requireMailToolPermission as permission, readProviderId } from "./tool-helpers.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/mail-status';
@@ -6,7 +8,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 import type { UserRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import type { MailDeliveryToolCollaborators } from "./delivery-tool-registrations.js";
 import { ToolPermissionDeniedError as ForbiddenError } from "@jini-ai/core";
-import { describeErrorForLog, forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
+import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 
 import type { PositionalMailer as MailerPort, MailStatusReport, MailTestModeSetting, MailTestApproval } from "@jini-ai/core/contracts/mail";
@@ -74,6 +76,8 @@ declare const readTestRecipient: (required: { value: unknown }, optional?: Recor
 declare const runMailTestSend: (required: { deps: MailTestSendDeps; principalId: string; plan: MailTestSendPlan; ref: string }, optional?: { now?: () => number }) => Promise<MailTestSendResult>;
 
 export interface MailStatusToolDeps {
+  reporter?: Pick<ErrorReporter, "record">;
+  logger?: Pick<Logger, "error">;
   authorize: AuthorizeFn; workspaceId: string; mailer: MailerPort;
   approvalToolHandler: MailDeliveryToolCollaborators["approvalToolHandler"];
   isMailDeliveryAvailable: (mailer: MailerPort) => boolean;
@@ -170,7 +174,8 @@ export function buildMailStatusRegistrations(deps: MailStatusToolDeps, surfaces:
         const plan = await deps.planMailTestSend({ ...{ principalId: ctx.principal.id, ...(to === undefined ? {} : { to }) }, deps: deps });
         // Display metadata must not prevent preparing a send when the catalog read is unavailable.
         const providers = await deps.mailProviderControl?.describe?.().catch((error: unknown) => {
-          console.error("[mail] Could not read the provider catalog", describeErrorForLog({ err: error }));
+          const message = recordFailureCopy({ error, operation: "mail.test", step: "Read mail provider catalog", message: "Could not read the provider catalog." }, { reporter: deps.reporter });
+          try { (deps.logger ?? createConsoleLogger({ prefix: "[mail]" })).error({ message }); } catch { /* Keep the planned test send. */ }
           return undefined;
         });
         return { ...plan, providerLabel: providers?.providers.find(provider => provider.id === plan.approval.providerId)?.label ?? plan.driver };

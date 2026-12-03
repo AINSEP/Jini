@@ -19,7 +19,14 @@ export function createOwnerPasskeyAdmission<Request, Response, Host>({ required,
     retryAfter: (value: string) => required.retryAfter({ res, value }),
     json: (value: unknown, status?: number) => required.json({ res, value, ...(status === undefined ? {} : { status }) }),
     empty: () => required.empty({ res }),
-    failure: (error: unknown) => required.answerOwnerPasskeyFailure({ error, json: (value, status) => required.json({ res, value, status }), incident: (error, options) => required.incident({ res, error, options }), operation: required.operation, incidentOptions: required.incidentOptions }),
+    failure: (error: unknown) => {
+      const answer = { error, operation: required.operation, incidentOptions: required.incidentOptions,
+        json: (value: unknown, status: number) => required.json({ res, value, status }),
+        incident: (cause: unknown, options: typeof required.incidentOptions) => required.incident({ res, error: cause, options }),
+      };
+      if (required.reporter) required.answerOwnerPasskeyFailure(answer, { reporter: required.reporter });
+      else required.answerOwnerPasskeyFailure(answer);
+    },
     signedIn: (result: Parameters<Parameters<typeof bindOwnerPasskeyRoutes<Request, Response, Host>>[0]['signedIn']>[0]['result']) => required.signedIn({ host, req, res, result }),
     services: required.services, copy: required.copy,
   };

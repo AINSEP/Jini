@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, routeReply, type RouteReply, type RateLimitResult } from '@jini-ai/core/contracts/server';
 import { CommerceCheckoutValidationError, CommerceOrderNotFoundError, CommercePriceNotFoundError, CommerceProductNotFoundError } from '../catalog/errors.js';
 import { commerceBuyerStatus, toCommerceBuyerOrder } from '../catalog/buyer-order.js';
@@ -79,11 +80,12 @@ function emptyObject({ value }: { value: unknown }, _optional = {}): boolean {
 }
 
 /** Known domain refusals are actionable; infrastructure failures never expose exception text. O(1). */
-function failure({ error }: { error: unknown }): RouteReply {
-  if (error instanceof CommerceOrderNotFoundError || error instanceof CommercePriceNotFoundError || error instanceof CommerceProductNotFoundError) return routeReply({ status: 404, body: { error: 'This order or catalog item is unavailable for your account.', code: 'COMMERCE_NOT_FOUND' } });
-  if (error instanceof CommerceCheckoutValidationError) return routeReply({ status: 400, body: { error: error.message, code: 'CHECKOUT_INVALID' } });
-  if (error instanceof Error && 'code' in error && error.code === 'COMMERCE_UNAVAILABLE') return unavailable({}, { reason: error.message });
-  return routeReply({ status: 503, body: { error: 'The shop could not check your order. Retry this same order shortly; its payment status may still be updating.', code: 'CHECKOUT_RETRY' } });
+function failure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteReply {
+  const copy = (message: string): string => recordFailureCopy({ error, message, step: "Check checkout", operation: "commerce.checkout" }, { reporter });
+  if (error instanceof CommerceOrderNotFoundError || error instanceof CommercePriceNotFoundError || error instanceof CommerceProductNotFoundError) return routeReply({ status: 404, body: { error: copy('This order or catalog item is unavailable for your account.'), code: 'COMMERCE_NOT_FOUND' } });
+  if (error instanceof CommerceCheckoutValidationError) return routeReply({ status: 400, body: { error: copy("Check the item and quantity, then try again."), code: 'CHECKOUT_INVALID' } });
+  if (error instanceof Error && 'code' in error && error.code === 'COMMERCE_UNAVAILABLE') return unavailable({}, { reason: copy("Checkout is unavailable. Ask the shop owner to check the payment settings.") });
+  return routeReply({ status: 503, body: { error: copy('The shop could not check your order. Retry this same order shortly; its payment status may still be updating.'), code: 'CHECKOUT_RETRY' } });
 }
 
 export const createOrderRoute = defineJsonRoute<{ workspaceId: string | undefined; body: unknown }, unknown, Extract<Parameters<typeof admitPurchase>[0], { mode: 'write' }>['deps'] & {
@@ -91,14 +93,14 @@ export const createOrderRoute = defineJsonRoute<{ workspaceId: string | undefine
 }>({
   method: 'post', path: ORDERS,
   parse: raw => ok({ value: { workspaceId: raw.params.workspaceId, body: raw.body } }),
-  handle: async ({ input, deps }) => {
+  handle: async ({ input, deps }, { reporter } = {}) => {
     try {
       const parsed = orderInput({ body: input.body });
       if (!parsed) return ok({ value: routeReply({ status: 400, body: { error: 'Choose a price and a whole quantity from 1 to 100.', code: 'CHECKOUT_INVALID' } }) });
       const admitted = await admitPurchase({ workspaceId: deps.workspaceId, requestedWorkspaceId: input.workspaceId, mode: 'write', deps });
       if (!admitted.ok) return ok({ value: admitted.reply });
       return ok({ value: await deps.createOrder({ memberId: admitted.memberId, ...parsed }) });
-    } catch (error) { return ok({ value: failure({ error }) }); }
+    } catch (error) { return ok({ value: failure({ error }, { reporter }) }); }
   },
 }, { successStatus: 201 });
 
@@ -107,7 +109,7 @@ export const payOrderRoute = defineJsonRoute<{ workspaceId: string | undefined; 
 }>({
   method: 'post', path: `${ORDERS}/:orderId/pay`,
   parse: raw => ok({ value: { workspaceId: raw.params.workspaceId, orderId: raw.params.orderId, body: raw.body } }),
-  handle: async ({ input, deps }) => {
+  handle: async ({ input, deps }, { reporter } = {}) => {
     try {
       if (!identifier(input.orderId) || !emptyObject({ value: input.body })) return ok({ value: routeReply({ status: 400, body: { error: 'Pay an existing order with an empty request body.', code: 'CHECKOUT_INVALID' } }) });
       const admitted = await admitPurchase({ workspaceId: deps.workspaceId, requestedWorkspaceId: input.workspaceId, mode: 'write', deps });
@@ -115,23 +117,28 @@ export const payOrderRoute = defineJsonRoute<{ workspaceId: string | undefined; 
       const view = await deps.pay({ memberId: admitted.memberId, orderId: input.orderId });
       const buyerView = toCommerceBuyerOrder({ view });
       return ok({ value: { ...buyerView, payment: buyerView.payment ? { ...buyerView.payment, ...(view.payment?.next === undefined ? {} : { next: view.payment.next }) } : null,
-        intent: view.intent ? { ok: view.intent.ok, ...('error' in view.intent ? { error: view.intent.error } : {}) } : null } });
-    } catch (error) { return ok({ value: failure({ error }) }); }
+        intent: buyerPaymentIntent({ intent: view.intent }) } });
+    } catch (error) { return ok({ value: failure({ error }, { reporter }) }); }
   },
 });
+
+function buyerPaymentIntent({ intent }: { intent: CommerceOrderView['intent'] }): { ok: boolean; error?: unknown } | null {
+  if (!intent) return null;
+  return { ok: intent.ok, ...('error' in intent ? { error: intent.error } : {}) };
+}
 
 export const readOrderRoute = defineJsonRoute<{ workspaceId: string | undefined; orderId: unknown }, unknown, Extract<Parameters<typeof admitPurchase>[0], { mode: 'read' }>['deps'] & {
   workspaceId: string; readOrder(required: { memberId: string; orderId: string }): Promise<CommerceOrderView>;
 }>({
   method: 'get', path: `${ORDERS}/:orderId`,
   parse: raw => ok({ value: { workspaceId: raw.params.workspaceId, orderId: raw.params.orderId ?? raw.query.orderId } }),
-  handle: async ({ input, deps }) => {
+  handle: async ({ input, deps }, { reporter } = {}) => {
     try {
       if (!identifier(input.orderId)) return ok({ value: routeReply({ status: 400, body: { error: 'Open your saved order link to check its payment status.', code: 'ORDER_ID_REQUIRED' } }) });
       const admitted = await admitPurchase({ workspaceId: deps.workspaceId, requestedWorkspaceId: input.workspaceId, mode: 'read', deps });
       if (!admitted.ok) return ok({ value: admitted.reply });
       return ok({ value: toCommerceBuyerOrder({ view: await deps.readOrder({ memberId: admitted.memberId, orderId: input.orderId }) }) });
-    } catch (error) { return ok({ value: failure({ error }) }); }
+    } catch (error) { return ok({ value: failure({ error }, { reporter }) }); }
   },
 });
 
@@ -156,7 +163,7 @@ async function page({ query, deps }: {
   } catch (error) {
     const missing = error instanceof CommerceOrderNotFoundError;
     const status = missing ? 404 : 503;
-    return { status, html: await deps.renderBuyerPage({ status, title: 'Check your order', message: missing ? 'This order is unavailable for your account.' : 'The shop could not check your order. Retry this same order shortly; its payment status may still be updating.' }) };
+    return { status, html: await deps.renderBuyerPage({ status, title: 'Check your order', message: missing ? 'This order is unavailable for your account.' : copy('The shop could not check your order. Retry this same order shortly; its payment status may still be updating.') }) };
   }
 }
 

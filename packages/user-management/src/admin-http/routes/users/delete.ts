@@ -41,7 +41,7 @@ export const userDeleteRoute = defineJsonRoute<{ principalId: string }, undefine
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/users/:principalId",
   parse: (raw) => ok({ value: { principalId: principalIdParam(raw.params) } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       const seededOwnerPrincipalId = await deps.ownerPrincipalId;
@@ -51,7 +51,7 @@ export const userDeleteRoute = defineJsonRoute<{ principalId: string }, undefine
       return rejectUserError({ err, rungs: [
         USER_FORBIDDEN, hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND,
         hostRung({ matches: deps.isUserDeleteUnsupportedError, status: 501, code: "NOT_SUPPORTED" }),
-      ] });
+      ] }, { reporter });
     }
   },
 }, { successStatus: 204 });

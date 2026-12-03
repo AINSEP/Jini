@@ -16,13 +16,13 @@ export const roleCreateRoute = defineJsonRoute<{ name: string }, { role: AdminRo
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/roles",
   parse: (raw) => ok({ value: { name: String(accessBody({ body: raw.body }).name ?? "") } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       const { role } = await deps.createRole({ deps: deps.identityServiceDeps(), input: { workspaceId: deps.workspaceId, callerPrincipalId, name: input.name } });
       return ok({ value: { role: toAdminRoleResponse(role) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: ACCESS_CREATE_ERRORS });
+      return rejectUserError({ err, rungs: ACCESS_CREATE_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 201 });

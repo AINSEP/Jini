@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 /**
@@ -34,6 +35,7 @@ export interface PluginHookErrorDeps<E extends PluginHookFailure> {
   /** Strips secret shapes from the diagnostic line before it is logged. */
   redact: (text: string) => string;
   warn: (message: string) => void;
+  reporter?: Pick<ErrorReporter, "record">;
 }
 
 /** The bound envelope a host hands its routes. */
@@ -48,17 +50,20 @@ export interface PluginHookErrorEnvelope<E extends PluginHookFailure> {
  *
  * `error` is fixed text (`refusalText`, or `publicText` when the route is not a save), never
  * `err.message`: that quotes the plugin's own thrown error, which can carry a credential, SQL or a
- * path. The redacted message goes to the server log instead, the only place the cause survives.
+ * path. The incident reporter holds the redacted cause. The server log keeps its reference.
  *
- * @complexity O(1) to bind; each body is O(n) in the diagnostic text scanned for secrets.
+ * @complexity O(1) to bind; each body is O(n) in the diagnostic text scanned for secrets by the reporter.
  */
 export function createPluginHookErrorEnvelope<E extends PluginHookFailure>(
   deps: PluginHookErrorDeps<E>,
   _optional: Record<string, never> = {},
 ): PluginHookErrorEnvelope<E> {
   const pluginHookFailedBody = (err: E, optional: { publicText?: string } = {}): PluginHookFailedBody => {
-    deps.warn(deps.redact(`[plugin-runtime] '${err.pluginId}' hook refused a request: ${err.message}`));
-    return { error: optional.publicText ?? deps.refusalText(err), code: "PLUGIN_HOOK_FAILED", pluginId: err.pluginId };
+    const message = recordFailureCopy({
+      error: err, step: "Run plugin hook", operation: "plugin.hook", message: optional.publicText ?? deps.refusalText(err),
+    }, { reporter: deps.reporter });
+    deps.warn(deps.redact(`[plugin-runtime] ${message}`));
+    return { error: message, code: "PLUGIN_HOOK_FAILED", pluginId: err.pluginId };
   };
   return {
     pluginHookFailedBody,

@@ -1,3 +1,5 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { writeFile, readFile, rm, statfs, readdir, mkdir } from "node:fs/promises";
@@ -8,7 +10,7 @@ import path from "node:path";
 import { FileLockTimeoutError } from "@jini-ai/core/contracts/runtime";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import { SiteShareRefusal, archiveRefusalName } from "./share-refusal.js";
+import { SiteShareRefusal } from "./share-refusal.js";
 import type { OwnedTempRootScope } from "./owned-temp-root.js";
 
 /** The slice of a forked helper this module drives: its failure/exit events and a kill switch. */
@@ -37,6 +39,8 @@ export interface RebuildImportDatabaseOptions {
 
 /** Host values and collaborators the import-database helper cannot own. Every member is REQUIRED. */
 export interface ImportDatabaseHost {
+  reporter?: Pick<ErrorReporter, "record">;
+  logger?: Pick<Logger, "error">;
   /** Redacts secret shapes from helper diagnostics before they reach server logs. */
   redact(required: { text: string }): { text: string };
   /** Exclusive lock around one staging root. */
@@ -88,7 +92,7 @@ function workerEnvironment({ root, host }: { root: string; host: ImportDatabaseH
   };
 }
 
-/** Forwards the helper's stderr, one sanitized line at a time, to the server log. */
+/** Previously forwards the helper's stderr, one sanitized line at a time, to the server log. The reporter now owns those diagnostics and the server log records one fixed entry per line. */
 function relayWorkerDiagnostics({ child, host }: { child: ImportWorkerChild; host: ImportDatabaseHost }, _optional = {}): void {
   if (!child.stderr) return;
   createInterface({ input: child.stderr, crlfDelay: Infinity }).on("line", line => {
@@ -96,7 +100,9 @@ function relayWorkerDiagnostics({ child, host }: { child: ImportWorkerChild; hos
     // the control-free form (stripping can join key fragments), and only then truncate:
     // clipping a credential first could hide its recognizable shape and leak its head.
     const visible = host.redact({ text: line }).text.replace(/[\p{Cc}\p{Cf}]/gu, "");
-    console.error(archiveRefusalName({ name: host.redact({ text: visible }).text }));
+    const message = recordFailureCopy({ error: host.redact({ text: visible }).text, operation: "site.import.database",
+      step: "Read import helper diagnostics", message: "The database import helper reported a problem." }, { reporter: host.reporter });
+    (host.logger ?? createConsoleLogger({ prefix: "[site-import]" })).error({ message });
   });
 }
 
@@ -107,9 +113,9 @@ function runWorker(required: { host: ImportDatabaseHost; root: string; moduleUrl
   return new Promise<number | null>((resolve, reject) => {
     const child = fork(helper, [root], {
       execArgv,
-      // Trusted code logs redacted diagnostics to stderr; keep them in server logs,
+      // Trusted code logs redacted diagnostics to stderr; keep them in server logs as fixed references,
       // independently of the fixed public refusal written to refusal.txt. Crashes and
-      // native warnings bypass worker logging, so the parent sanitizes every line.
+      // native warnings bypass worker logging, so the parent sanitizes every line before recording an incident.
       stdio: ["ignore", "ignore", "pipe", "ipc"],
       env: workerEnvironment({ root, host }) as NodeJS.ProcessEnv,
     });

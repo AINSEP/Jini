@@ -125,13 +125,13 @@ describe("mail activity route specs", () => {
     it("answers a caller error (ToolInputError) as a 400 INVALID_INPUT", async () => {
       const boom = async () => { throw new ToolInputError({ message: "bad input" }); };
       const deps = makeDeps({ readMailUseReadiness: boom, listMailActivity: boom, getMailActivity: boom, listMailSuppressions: boom, planSuppressionRemoval: boom, readMailFeedbackSetup: boom });
-      expect(await refusalOf(() => run(entry, deps))).toEqual({ status: 400, body: { error: "bad input", code: "INVALID_INPUT" } });
+      expect(await refusalOf(() => run(entry, deps))).toEqual({ status: 400, body: { error: "Check the mail activity filters or selection, then try again. (error ERR-0000-0000-0000-0000)", code: "INVALID_INPUT" } });
     });
 
     it.each<[string, MailActivityFailure, { status: number; body: unknown }]>([
       ["forbidden", { kind: "forbidden", permission: "mail.activity.read" }, { status: 403, body: {
         error: "not authorized for 'mail.activity.read' (no_grant)", code: "FORBIDDEN", details: { permission: "mail.activity.read", reason: "no_grant" } } }],
-      ["unavailable", { kind: "unavailable", message: "no activity repo" }, { status: 503, body: { error: "no activity repo", code: "MAIL_ACTIVITY_UNAVAILABLE" } }],
+      ["unavailable", { kind: "unavailable", message: "no activity repo" }, { status: 503, body: { error: "Mail activity is unavailable. Check the site mail settings. (error ERR-0000-0000-0000-0000)", code: "MAIL_ACTIVITY_UNAVAILABLE" } }],
     ])("answers the host's %s classification", async (_kind, failure, expected) => {
       const fault = new Error("domain fault");
       const boom = async () => { throw fault; };

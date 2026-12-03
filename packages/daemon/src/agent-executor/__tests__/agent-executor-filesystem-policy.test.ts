@@ -120,7 +120,7 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
           expect(settings.sandbox.allowUnsandboxedCommands).toBe(process.platform === 'win32');
           expect(settings.sandbox.filesystem.allowRead).not.toContain(tmpdir());
           expect(JSON.stringify(settings)).not.toContain('/ambient');
-          if (scenario === 'unknown-version') expect(warnings).toHaveBeenCalledWith('[agent-executor] filesystem capability unknown; applying read block and sandbox settings');
+          if (scenario === 'unknown-version') expect(warnings).toHaveBeenCalledWith('[agent-executor] Could not determine filesystem capability. Applying the read block and sandbox settings. (error ERR-0000-0000-0000-0000)');
         }
         expect(JSON.stringify(warnings.mock.calls)).not.toContain('OUTSIDE_CANARY');
         expect(JSON.stringify(argsSeen)).not.toContain('OUTSIDE_CANARY');

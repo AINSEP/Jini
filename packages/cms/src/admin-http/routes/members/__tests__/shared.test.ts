@@ -15,7 +15,7 @@ describe("members route shared guards", () => {
 
   it("refuses with the table's status for the classified kind and the error's own message", async () => {
     const err = new FakeMemberConflictError("clash");
-    expect(await refusalOf(() => rejectMemberError({ err, classify: classifyMemberError, statuses: { conflict: 409 } }))).toEqual({ status: 409, body: { error: "clash" } });
+    expect(await refusalOf(() => rejectMemberError({ err, classify: classifyMemberError, statuses: { conflict: 409 } }))).toEqual({ status: 409, body: { error: "The member record changed. Refresh it before trying again. (error ERR-0000-0000-0000-0000)" } });
   });
 
   it("rethrows an unclassified error, and a classified kind the route's table does not list, unchanged", () => {
@@ -26,6 +26,6 @@ describe("members route shared guards", () => {
   });
 
   it("uses String() for a classified non-Error throw", async () => {
-    expect(await refusalOf(() => rejectMemberError({ err: "boom", classify: () => "validation", statuses: { validation: 400 } }))).toEqual({ status: 400, body: { error: "boom" } });
+    expect(await refusalOf(() => rejectMemberError({ err: "boom", classify: () => "validation", statuses: { validation: 400 } }))).toEqual({ status: 400, body: { error: "Check the member details and try again. (error ERR-0000-0000-0000-0000)" } });
   });
 });

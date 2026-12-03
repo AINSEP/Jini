@@ -102,7 +102,7 @@ export const newsletterUpdateCampaignRoute = defineJsonRoute<{ id: string; body:
     if (validationError) rejectRoute({ status: 400, error: validationError, code: "VALIDATION_ERROR" });
     return ok({ value: { id: String(raw.params.id), body } });
   },
-  handle: ({ input, deps, context, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, context, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.campaign.compose", entityType: "newsletter_campaign" });
     const existing = await deps.newsletterCampaignRepo.findById({ workspaceId: deps.workspaceId, id: input.id });
     if (!existing) rejectCampaignNotFound({ id: input.id });

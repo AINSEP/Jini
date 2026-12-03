@@ -1,3 +1,4 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import type { ImportHistoryUnavailable } from "./import-index/errors.js";
 import type { SiteImportRecord, SiteImportSource, SiteImportView, SiteImportPage, SiteImportPageInput } from "@jini-ai/core/contracts/site/site-import-history";
 import { admitImport } from "./import-index/admission.js";
@@ -145,7 +146,9 @@ async function verifyAndStage<W extends SiteImportWorkspace>({ ctx, input }: { c
     return ctx.view(row);
   } catch (error) {
     fs.rmSync(ctx.registry.stagePath(row), { recursive: true, force: true });
-    ctx.put({ ...row, status: "failed", error: error instanceof SiteShareRefusal ? error.message : "Archive verification failed. No site was created." });
+    const message = recordFailureCopy({ error, operation: "site.import", step: "Verify import archive",
+      message: "Archive verification failed. No site was created." }, { reporter: ctx.host.reporter });
+    ctx.put({ ...row, status: "failed", error: message });
     throw error;
   } finally { if (consumedUpload) fs.rmSync(ctx.registry.uploadPath({ uploadId: consumedUpload }), { force: true }); }
 }

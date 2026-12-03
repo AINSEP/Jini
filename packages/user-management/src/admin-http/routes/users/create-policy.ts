@@ -23,7 +23,7 @@ export const policyCreateRoute = defineJsonRoute<{ name: string; description: st
     const body = accessBody({ body: raw.body });
     return ok({ value: { name: String(body.name ?? ""), description: optionalString({ value: body.description }) } });
   },
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       const { policy } = await deps.createPolicy(
@@ -32,7 +32,7 @@ export const policyCreateRoute = defineJsonRoute<{ name: string; description: st
       );
       return ok({ value: { policy: toAdminPolicyResponse(policy) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: ACCESS_CREATE_ERRORS });
+      return rejectUserError({ err, rungs: ACCESS_CREATE_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 201 });

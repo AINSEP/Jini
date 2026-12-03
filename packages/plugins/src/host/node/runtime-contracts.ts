@@ -1,3 +1,5 @@
+import type { Logger } from "@jini-ai/core/primitives";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { PluginManifestReadOptions } from "../plugin-format.js";
 import type { PluginLookupPort } from "@jini-ai/core/plugin-directory";
 import type { Clock as ClockPort } from "@jini-ai/core/primitives";
@@ -214,4 +216,6 @@ export interface PluginRuntimeCoreOptional<TEvent = unknown, TOptions = unknown>
   readonly installDir?: string;
   readonly coreClaims?: readonly ExtensionClaim[];
   readonly declaredContentTypes?: DeclaredContentTypePorts;
+  readonly logger?: Pick<Logger, "warn">;
+  readonly reporter?: Pick<ErrorReporter, "record">;
 }

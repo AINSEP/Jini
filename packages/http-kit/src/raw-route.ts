@@ -1,3 +1,4 @@
+import { reportRouteInternalError } from './internal-error.js';
 /**
  * Non-JSON routes (HTML, streams, uploads, downloads, a redirect that sets cookies) on the same gates
  * and host ports as `mountJsonRoute`: the handler answers with a web `Response`, which is written back
@@ -6,7 +7,7 @@
  */
 import type { Express, Request, Response } from 'express';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
-import { httpFallbackCopy, type RouteErrorPorts, type RouteHostContext } from '@jini-ai/core/contracts/server';
+import { httpFallbackCopy, routeHandlerReporter, type RouteErrorPorts, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import type { DescribedFailure, ErrorReporter, OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { allowRouteOrigin, routeAuthorize, sendRouteException } from './adapter.js';
 import { applyAdmittedResponseHeaders, applyResponseHeaders, assertRequestFactsPort, bindRequestDeps, routeBodyRefusal, routeRequestInput, withResponseSignal, writeBodyRefusal } from './adapter-request.js';
@@ -95,7 +96,8 @@ async function executeRawRoute<Deps, Context>({ req, res, spec, resolveDeps, ada
   if (!allowRouteOrigin({ req, res, spec, adapter })) return undefined;
   const context = spec.ports?.authenticate ? await spec.ports.authenticate({ raw, res, deps }) : undefined;
   const authorize = routeAuthorize({ ports: spec.ports, deps, context });
-  return spec.handle({ raw, deps, context, authorize }, { signal });
+  const reporter = routeHandlerReporter({ reportInternalError: reportRouteInternalError, method: spec.method, path: spec.path }, { host: adapter });
+  return spec.handle({ raw, deps, context, authorize }, { signal, reporter });
 }
 
 /** Writes `handle`'s `Response` back; the transport owns this write and the body's drain. */

@@ -72,15 +72,19 @@ describe("createAppVersionLoader", () => {
     expect(loader.getSnapshot()).toEqual({ version: "3.0.1", error: null });
   });
 
-  test("a rejection keeps the error's message; a non-Error rejection is its string form", async () => {
-    const failing = createAppVersionLoader({ bridge: { getAppVersion: async () => { throw new Error("IPC down"); } } });
+  test("a rejected bridge records one incident and stores fixed copy for any thrown value", async () => {
+    const failure = new Error("private channel detail");
+    const incidents: unknown[] = [];
+    const reporter = { record: ({ error }: { error: unknown }) => { incidents.push(error); return { errorId: "ERR-0123-4567-89AB-CDEF" }; } };
+    const failing = createAppVersionLoader({ bridge: { getAppVersion: async () => { throw failure; } } }, { reporter });
     failing.start();
     await settle();
-    expect(failing.getSnapshot()).toEqual({ version: null, error: "IPC down" });
+    expect(failing.getSnapshot()).toEqual({ version: null, error: "The app version could not be read. (error ERR-0123-4567-89AB-CDEF)" });
+    expect(incidents).toEqual([failure]);
     const thrown = createAppVersionLoader({ bridge: { getAppVersion: (): Promise<string> => { throw "Version bridge disconnected"; } } });
     thrown.start();
     await settle();
-    expect(thrown.getSnapshot()).toEqual({ version: null, error: "Version bridge disconnected" });
+    expect(thrown.getSnapshot()).toEqual({ version: null, error: "The app version could not be read. (error ERR-0000-0000-0000-0000)" });
   });
 
   test("a second start clears the previous version at once and reads again", async () => {

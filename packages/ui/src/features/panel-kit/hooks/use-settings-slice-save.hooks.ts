@@ -1,3 +1,5 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { useCallback, useEffect } from "react";
 import type { useSettingsSliceState } from "./use-settings-slice-state.hooks.js";
 import { commitQueuedSave, SAVE_DEBOUNCE_MS } from "./settings-slice.helpers.js";
@@ -56,10 +58,18 @@ export function useSettingsSliceSave<T>(state: ReturnType<typeof useSettingsSlic
       // lane as the debounce path, so it diffs against the base that is
       // current when it RUNS, not the one that was current when it was queued.
       // No view remains to show the failure; settings and native errors may contain secrets.
-      const finalSave = async () => { try { await runSave(); } catch { console.error('[settings] Final save failed after unmount.'); } };
+      const finalSave = async (): Promise<void> => {
+        try { await runSave(); } catch (error) {
+          const { reporter, logger = createConsoleLogger({ prefix: "[settings]" }) } = io.current;
+          const message = recordFailureCopy({
+            error, step: "Save settings on unmount", operation: "settings.save", message: "Final save failed after unmount.",
+          }, { reporter });
+          logger.error({ message });
+        }
+      };
       void writes.run({ task: finalSave });
     },
-    [runSave, writes],
+    [runSave, writes, io],
   );
 
   return runSave;

@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import type { ListPage } from "@jini-ai/core/list-page";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -46,20 +47,29 @@ export type MemberErrorClassifier = (required: { err: unknown }, optional?: Reco
 /** One route's ladder: the status each classified kind answers with. A kind a route does not list is unmapped. */
 export type MemberErrorStatuses = Readonly<Partial<Record<MemberErrorKind, number>>>;
 
+const MEMBER_FAILURE_COPY: Record<MemberErrorKind, string> = {
+  "not-found": "This member could not be found. Refresh the member list.",
+  "validation": "Check the member details and try again.",
+  "conflict": "The member record changed. Refresh it before trying again.",
+  "sign-in-unavailable": "The site could not send the sign-in link. Check the mail configuration.",
+  "sender-not-configured": "Set up a mail sender before sending a sign-in link.",
+};
+
 /**
- * Refuses with the route's status for the classified kind and the error's own message (never a code,
+ * Refuses with the route's status and fixed copy for the classified kind (never a code,
  * as the host never sent one); anything unclassified or unlisted is rethrown unchanged so the host's
  * error port answers it as an unexpected (redacted) failure.
  * @complexity O(1) plus the injected classifier.
  */
 export function rejectMemberError(
   { err, classify, statuses }: { err: unknown; classify: MemberErrorClassifier; statuses: MemberErrorStatuses },
-  _optional: Record<string, never> = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): never {
   const kind = classify({ err });
-  const status = kind === undefined ? undefined : statuses[kind];
+  if (kind === undefined) throw err;
+  const status = statuses[kind];
   if (status === undefined) throw err;
-  rejectRoute({ status, error: err instanceof Error ? err.message : String(err) });
+  rejectRoute({ status, error: recordFailureCopy({ error: err, step: "Manage member", operation: "http.route", message: MEMBER_FAILURE_COPY[kind] }, { reporter }) });
 }
 
 /**

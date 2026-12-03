@@ -121,8 +121,8 @@ describe("passkey route deps", () => {
     answer(new IdentityValidationError({ message: "Bad proof." }));
     const unexpected = new Error("db down");
     answer(unexpected);
-    expect(answers).toEqual([[{ error: "Owner only.", code: "PASSKEY_REFUSED", details: { operation: "enroll" } }, 403],
-      [{ error: "Bad proof.", code: "PASSKEY_REFUSED", details: { operation: "enroll" } }, 400]]);
+    expect(answers).toEqual([[{ error: "Sign in as the site owner to manage passkeys. (error ERR-0000-0000-0000-0000)", code: "PASSKEY_REFUSED", details: { operation: "enroll" } }, 403],
+      [{ error: "The passkey request could not be verified. Start the passkey action again. (error ERR-0000-0000-0000-0000)", code: "PASSKEY_REFUSED", details: { operation: "enroll" } }, 400]]);
     expect(incidents).toEqual([[unexpected, incidentOptions]]);
   });
 });

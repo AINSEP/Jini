@@ -1,8 +1,9 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ExternalMcpFieldError } from './shared.js';
 
 /** The same invalid-field envelope for save, connect, poll and disconnect. */
-export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, _optional = {}) {
-  return { status: 400, body: { error: err.message, code: 'INVALID_MCP_SERVER', details: { field: err.field } } };
+export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; code: string; details: { field: string } } } {
+  return { status: 400, body: { error: mcpFailureCopy({ failure: err, message: "Check the highlighted server field and try again." }, { reporter }), code: 'INVALID_MCP_SERVER', details: { field: err.field } } };
 }
 
 /**
@@ -12,6 +13,12 @@ export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, _op
  * the token endpoint — otherwise fall through to a bare 500 "internal error", which tells an
  * operator whose site key has rotated nothing about the one thing they can act on.
  */
-export function secretStoreAnswer({ err }: { err: { message: string } }, _optional = {}) {
-  return { status: 503, body: { error: err.message, code: 'SECRET_STORE_UNCONFIGURED' } };
+export function secretStoreAnswer({ err }: { err: { message: string } }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; code: string } } {
+  return { status: 503, body: { error: mcpFailureCopy({ failure: err, message: "Set up or restore the site key before reconnecting." }, { reporter }), code: 'SECRET_STORE_UNCONFIGURED' } };
+}
+
+export function mcpFailureCopy({ failure, message }: { failure: unknown; message: string },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+): string {
+  return recordFailureCopy({ error: failure, message, operation: "mcp.connection", step: "Manage external connection" }, { reporter });
 }

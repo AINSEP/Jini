@@ -34,7 +34,7 @@ describe("userDisableRoute", () => {
   it("maps the host's self-target error (through its injected predicate) to 409 SELF_DELETE and disables nothing", async () => {
     const { deps, services, ownerId, alice } = await disableDeps(async () => { throw new HostSelfDeleteError("you cannot disable your own account"); });
     expect(await refusalOf(() => userDisableRoute.handle({ input: { principalId: alice }, deps, context: { id: ownerId } }))).toEqual({
-      status: 409, body: { error: "you cannot disable your own account", code: "SELF_DELETE" },
+      status: 409, body: { error: "You cannot make this change to your own account here. (error ERR-0000-0000-0000-0000)", code: "SELF_DELETE" },
     });
     expect((await services.repos.principals.findById({ workspaceId: WORKSPACE_ID, id: alice }))?.status).toBe("active");
   });
@@ -42,7 +42,7 @@ describe("userDisableRoute", () => {
   it("maps the seeded owner to 409 OWNER_REQUIRED and a missing target to 404", async () => {
     const { deps, ownerId } = await disableDeps();
     expect(await refusalOf(() => userDisableRoute.handle({ input: { principalId: ownerId }, deps, context: { id: ownerId } }))).toEqual({
-      status: 409, body: { error: "the seeded owner principal can never be disabled", code: "OWNER_REQUIRED" },
+      status: 409, body: { error: "An owner must make this account change. (error ERR-0000-0000-0000-0000)", code: "OWNER_REQUIRED" },
     });
     const missing = await refusalOf(() => userDisableRoute.handle({ input: { principalId: "nobody" }, deps, context: { id: ownerId } }));
     expect(missing.status).toBe(404);

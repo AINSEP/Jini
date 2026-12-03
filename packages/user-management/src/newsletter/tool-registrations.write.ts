@@ -1,6 +1,7 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 
 
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 /**
  * @file Newsletter's half of ADR-049 Decision 4 (ADR-PIPE-011/SPEC-011): maps `agent-tools.ts`'s
  * catalog entries onto existing campaign/list/subscription services as ToolRegistrations.
@@ -77,11 +78,12 @@ export async function resendPendingSubscriptionConfirmation(
       });
     }
   } catch (error) {
-    let errorDiagnostic = "[diagnostic unavailable]";
-    try { errorDiagnostic = describeErrorForLog({ err: error }); } catch { /* Keep the original failure path if diagnostics fail. */ }
     // A contact-specific failure must not turn this acknowledgement into an enumeration oracle.
     // Keep diagnostics free of addresses, tokens and provider endpoints.
-    console.error("[newsletter] confirmation request could not be processed; inspect mail configuration", errorDiagnostic);
+    // Keep the original failure path if diagnostics fail.
+    const message = recordFailureCopy({ error, operation: "newsletter.confirmation", step: "Send newsletter confirmation",
+      message: "Could not process the confirmation request. Check mail configuration." }, { reporter: deps.reporter });
+    try { (deps.logger ?? createConsoleLogger({ prefix: "[newsletter]" })).error({ message }); } catch { /* Preserve the constant acknowledgement. */ }
   }
   return { delivered: true, mailDeliveryAvailable: true };
 }

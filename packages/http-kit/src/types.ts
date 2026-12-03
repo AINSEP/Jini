@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 /**
  * Express-bound route-spec shapes (`JsonRoutePorts`, `JsonRouteSpec`) consumed by `mountJsonRoute`.
  * The framework-free vocabulary (`Result`, `Handler`, `InputParser`, …) lives in
@@ -129,6 +130,6 @@ export interface RawRouteSpec<Deps, Context = undefined> extends RouteRequestOpt
   bufferedReply?: true | 'redirect';
   handle(
     requiredArgs: { readonly raw: RawRouteInputContext; readonly deps: Deps; readonly context: Context | undefined; readonly authorize: JsonRouteAuthorize },
-    optionalArgs: { readonly signal: AbortSignal },
+    optionalArgs: { readonly signal: AbortSignal; readonly reporter?: Pick<ErrorReporter, "record"> | undefined },
   ): Promise<globalThis.Response>;
 }

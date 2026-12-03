@@ -33,7 +33,7 @@ export const apiKeyPrincipalCreateRoute = defineJsonRoute<Pick<CreateInput, "dis
     const body = apiKeyBody(raw);
     return ok({ value: { displayName: body?.displayName, kind: body?.kind } as Pick<CreateInput, "displayName" | "kind"> });
   },
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     try {
       const callerPrincipalId = userActorId({ context });
       const { principal } = await deps.createApiKeyPrincipal({
@@ -42,7 +42,7 @@ export const apiKeyPrincipalCreateRoute = defineJsonRoute<Pick<CreateInput, "dis
       });
       return ok({ value: { principal: toApiKeyPrincipalResponse(principal) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: API_KEY_ERRORS });
+      return rejectUserError({ err, rungs: API_KEY_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 201 });

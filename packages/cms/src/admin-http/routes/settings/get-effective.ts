@@ -53,7 +53,7 @@ export const settingsGetEffectiveRoute = defineJsonRoute<SettingsRouteInput, Adm
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/settings/effective",
   parse: (raw) => settingsRouteInput(raw),
-  handle: async ({ input, deps, context, authorize }) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
     await auth({ permission: "settings.read", entityType: "setting-value" });
     const namespace = String(input.query.namespace ?? "");
     if (!namespace) rejectRoute({ status: 400, error: NAMESPACE_REQUIRED_MESSAGE, code: "VALIDATION_ERROR" });
@@ -87,5 +87,5 @@ export const settingsGetEffectiveRoute = defineJsonRoute<SettingsRouteInput, Adm
     // `workspaceId` query param is ignored rather than trusted (ADR-007).
     const data = await deps.settingsService().effective({ namespace, workspaceId: deps.workspaceId, principalId });
     return { data };
-  } }) }),
+  } }, { reporter }) }),
 });

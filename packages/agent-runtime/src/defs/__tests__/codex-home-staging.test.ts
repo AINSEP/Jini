@@ -121,7 +121,7 @@ it('refuses malformed source TOML before allocating scratch', async () => {
     runId: 'blue', entry, hostEnv: { CODEX_HOME: '/operator/home' }, io, nativeCapabilities: { userMcp: false },
   })).resolves.toEqual({
     kind: 'refused',
-    message: `Codex can't run with 'Your MCP servers' off: ${path} isn't valid TOML, so its MCP servers can't be checked. Turn it on in the assistant settings, or choose Claude.`,
+    message: `Codex can't run with 'Your MCP servers' off: The personal configuration is not valid TOML, so its MCP servers cannot be checked. Turn it on in the assistant settings, or choose Claude. (error ERR-0000-0000-0000-0000)`,
   });
   expect(io.readFile.mock.calls).toEqual([[{ path }]]);
   expect(io.mkdtemp.mock.calls).toEqual([]);
@@ -136,7 +136,7 @@ it('refuses inline MCP declarations before allocating scratch', async () => {
     runId: 'blue', entry, hostEnv: { CODEX_HOME: '/operator/home' }, io, nativeCapabilities: { userMcp: false },
   })).resolves.toEqual({
     kind: 'refused',
-    message: 'Codex can\'t run with \'Your MCP servers\' off: Cannot turn off personal MCP servers: the Codex config.toml declares mcp_servers inline (a dotted key or `mcp_servers = {...}`), which cannot be removed safely; move each server into its own [mcp_servers.<name>] table. Turn it on in the assistant settings, or choose Claude.',
+    message: 'Codex can\'t run with \'Your MCP servers\' off: Move each inline MCP server declaration into its own [mcp_servers.<name>] table so it can be disabled safely. Turn it on in the assistant settings, or choose Claude. (error ERR-0000-0000-0000-0000)',
   });
   expect(io.mkdtemp.mock.calls).toEqual([]);
   expect(io.linkSessionStore.mock.calls).toEqual([]);

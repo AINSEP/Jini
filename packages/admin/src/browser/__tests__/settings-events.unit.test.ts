@@ -101,17 +101,17 @@ it("reports construction failure and attaches normally when the page returns", (
   const open = vi.fn(() => source).mockImplementationOnce(() => { throw error; });
   const { stop, page, warn, publishSettings } = subscribe(open);
   try {
-    expect(warn.mock.calls).toEqual([["[admin] settings change feed unavailable", error]]);
+    expect(warn.mock.calls).toEqual([["[admin] Could not start the settings change feed. (error ERR-0000-0000-0000-0000)"]]);
     page.dispatchEvent(new Event("pagehide"));
     page.dispatchEvent(new Event("pageshow"));
     source.emit("open");
     expect(publishSettings.mock.calls).toEqual([]);
     source.emit("error");
-    expect(warn.mock.calls).toEqual([["[admin] settings change feed unavailable", error]]);
+    expect(warn.mock.calls).toEqual([["[admin] Could not start the settings change feed. (error ERR-0000-0000-0000-0000)"]]);
     source.readyState = 2;
     source.emit("error");
     expect(warn.mock.calls).toEqual([
-      ["[admin] settings change feed unavailable", error],
+      ["[admin] Could not start the settings change feed. (error ERR-0000-0000-0000-0000)"],
       ["[admin] settings change feed closed by the server; no further updates on this connection"],
     ]);
   } finally {

@@ -53,10 +53,10 @@ describe("external-mcp wire DTOs", () => {
       },
     });
     expect(await refusalOf(() => call({ error: new FakeValidationError("bad", "command") }))).toEqual({
-      status: 400, body: { error: "bad", code: "INVALID_MCP_SERVER", details: { field: "command" } },
+      status: 400, body: { error: "Check the highlighted server field and try again. (error ERR-0000-0000-0000-0000)", code: "INVALID_MCP_SERVER", details: { field: "command" } },
     });
     expect(await refusalOf(() => call({ error: new FakeSecretStoreError("no key") }))).toEqual({
-      status: 503, body: { error: "no key", code: "SECRET_STORE_UNCONFIGURED" },
+      status: 503, body: { error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" },
     });
     const unmapped = new Error("boom");
     await expect(call({ error: unmapped })).rejects.toThrow(unmapped);

@@ -12,7 +12,7 @@ import { buildDomainRegistrations, indexCatalogById, requireInputRecord, require
 import type { AgentToolDefinition, AgentToolSideEffect, ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, MediaRepoPort } from "./ports.js";
-import { VideoConversionError, convertMediaVideo, type DerivedMediaLinkPort } from "./video-transcode.js";
+import { VIDEO_CONVERSION_MESSAGES, VideoConversionError, convertMediaVideo, type DerivedMediaLinkPort } from "./video-transcode.js";
 import type { MediaTranscoderPort } from "@jini-ai/core/contracts/site/cms-media";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/media-video-conversion";
 
@@ -89,7 +89,7 @@ export function buildConvertVideoRegistrations(deps: ConvertVideoToolDeps, _opti
           return { converted: true, originalId, convertedId, media: { id: media.id, title: media.title, slug: media.slug, status: media.status } };
         } catch (error) {
           if (!(error instanceof VideoConversionError) || error.reason === "canceled") throw error;
-          return { converted: false, error: { reason: error.reason, errorId: error.errorId, message: error.message } };
+          return { converted: false, error: { reason: error.reason, errorId: error.errorId, message: `${VIDEO_CONVERSION_MESSAGES[error.reason]} (${error.errorId})` } };
         }
       },
     },

@@ -90,7 +90,7 @@ it('maps only a configured domain conflict and preserves an unexpected driver fa
   const fault = new Error('driver unavailable');
   write.mockRejectedValueOnce(new StaleRow('row was edited')).mockRejectedValueOnce(fault);
   await expect(f.apply(7)).rejects.toThrow(new PublishContentApplyRowError({
-    rowOutcome: 'conflict', message: "note 'subject' changed on the destination during apply: row was edited",
+    rowOutcome: 'conflict', message: "note 'subject' changed on the destination during apply: refresh the plan before applying again",
   }));
   await expect(f.apply(7)).rejects.toBe(fault);
   expect(f.rows.get('subject')).toEqual(stored);
@@ -144,7 +144,7 @@ it('maps only a configured blocked error and leaves an unrelated error untouched
   const f = setup({ write, errors: { blocked: [Refused] } });
   const unknown = new Error('unexpected storage failure');
   write.mockRejectedValueOnce(new Refused('Note is locked.')).mockRejectedValueOnce(unknown);
-  await expect(f.apply(undefined)).rejects.toThrow(new PublishContentApplyRowError({ rowOutcome: 'blocked', message: 'Note is locked.' }));
+  await expect(f.apply(undefined)).rejects.toThrow(new PublishContentApplyRowError({ rowOutcome: 'blocked', message: 'This item could not be applied. Check its requirements on the destination.' }));
   await expect(f.apply(undefined)).rejects.toBe(unknown);
   expect([...f.rows]).toEqual([]);
 });

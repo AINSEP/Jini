@@ -159,5 +159,5 @@ it("a failing confirmation is logged without contact details and still acknowled
   deps.buildConfirmationDeps = () => { throw new Error("smtp refused person-s1@example.test"); };
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
   expect(await resendPendingSubscriptionConfirmation({ deps, subscriptionId: "s1", signal: new AbortController().signal })).toEqual({ delivered: true, mailDeliveryAvailable: true });
-  expect(log).toHaveBeenCalledWith("[newsletter] confirmation request could not be processed; inspect mail configuration", expect.any(String));
+  expect(log).toHaveBeenCalledWith("[newsletter] Could not process the confirmation request. Check mail configuration. (error ERR-0000-0000-0000-0000)");
 });

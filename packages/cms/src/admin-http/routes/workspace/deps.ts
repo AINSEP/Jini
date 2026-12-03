@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
@@ -49,8 +50,8 @@ export function workspaceRefusal({ status, error, code, details }: { status: num
 
 /** Common create/update refusals; update adds its own not-found mapping. Unknown errors pass
  * through to the host's opaque failure mapping. @complexity O(1). */
-export function workspaceCreateFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof WorkspaceValidationError) return workspaceRefusal({ status: 400, error: error.message, code: 'VALIDATION_ERROR' });
-  if (error instanceof WorkspaceConflictError) return workspaceRefusal({ status: 409, error: error.message, code: 'RESOURCE_CONFLICT', details: { field: 'slug' } });
+export function workspaceCreateFailure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): unknown {
+  if (error instanceof WorkspaceValidationError) return workspaceRefusal({ status: 400, error: recordFailureCopy({ error: error, step: "Save workspace", operation: "http.route", message: "Check the workspace name and URL name and try again." }, { reporter }), code: 'VALIDATION_ERROR' });
+  if (error instanceof WorkspaceConflictError) return workspaceRefusal({ status: 409, error: recordFailureCopy({ error: error, step: "Save workspace", operation: "http.route", message: "A workspace already uses this URL name. Choose a different one." }, { reporter }), code: 'RESOURCE_CONFLICT', details: { field: 'slug' } });
   return error;
 }

@@ -192,7 +192,7 @@ it("a tool preparation failure is reported and does not consume the live run's a
   const failure = new Error("plugin index unavailable");
   list.mockRejectedValueOnce(failure);
   await expect(runs.prepareGuidance(make("run"))).resolves.toBe("");
-  expect(f.deps.warn).toHaveBeenCalledExactlyOnceWith(failure);
+  expect(f.deps.warn).toHaveBeenCalledExactlyOnceWith("Could not prepare plugin guidance. The tool call can proceed. (error ERR-0000-0000-0000-0000)");
   await expect(runs.prepareGuidance(make("run"))).resolves.toBe("");
   expect(f.deps.warn).toHaveBeenCalledTimes(1);
   expect(runs.guidanceIds({ runId: "run" })).toEqual(["synthetic"]);

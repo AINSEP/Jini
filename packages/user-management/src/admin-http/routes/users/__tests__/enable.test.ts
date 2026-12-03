@@ -55,7 +55,7 @@ describe("userEnableRoute", () => {
   it("maps the guard's owner refusal to 409 OWNER_REQUIRED and leaves the target disabled", async () => {
     const { deps, services, ownerId, alice } = await enableDeps(async () => { throw new OwnerRequiredError({ message: "only an owner can turn an admin account back on" }); });
     expect(await refusalOf(() => userEnableRoute.handle({ input: { principalId: alice }, deps, context: { id: ownerId } }))).toEqual({
-      status: 409, body: { error: "only an owner can turn an admin account back on", code: "OWNER_REQUIRED" },
+      status: 409, body: { error: "An owner must make this account change. (error ERR-0000-0000-0000-0000)", code: "OWNER_REQUIRED" },
     });
     expect((await services.repos.principals.findById({ workspaceId: WORKSPACE_ID, id: alice }))?.status).toBe("disabled");
   });
@@ -90,7 +90,7 @@ describe("userEnableRoute", () => {
     const { deps, ownerId, alice } = await enableDeps();
     const throwing = { ...deps, isInTrash: async () => { throw new HostInTrashError("trashed"); } };
     expect(await refusalOf(() => userEnableRoute.handle({ input: { principalId: alice }, deps: throwing, context: { id: ownerId } }))).toEqual({
-      status: 409, body: { error: "trashed", code: "USER_IN_TRASH" },
+      status: 409, body: { error: "Restore the account from Trash before making this change. (error ERR-0000-0000-0000-0000)", code: "USER_IN_TRASH" },
     });
   });
 });

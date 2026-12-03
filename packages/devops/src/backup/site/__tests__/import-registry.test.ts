@@ -184,7 +184,7 @@ it("leaves an inaccessible record intact and continues expiring the other owner'
     registry.expireHistory({});
   } });
 
-  expect(log.mock.calls).toEqual([[`[site-backup] import registry could not clear expired entry ${ID_A}.json; the rest of the sweep continues`, fault]]);
+  expect(log.mock.calls).toEqual([["Could not clear an expired import entry. The rest of the sweep continues. (error ERR-0000-0000-0000-0000)", "Error"]]);
   expect(JSON.parse(fs.readFileSync(blocked, "utf8"))).toEqual(a);
   expect(fs.existsSync(registry.stagePath(a))).toBe(true);
   expect(registry.get({ importId: ID_B, principalId: "another-owner" })).toMatchObject({

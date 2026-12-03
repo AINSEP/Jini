@@ -1,3 +1,5 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { Logger } from "@jini-ai/core/primitives";
 export type SettingsRefreshScope = readonly string[] | null;
 
 export type SaveState =
@@ -18,6 +20,8 @@ export interface SettingsSliceRefreshPort {
 }
 
 export interface SettingsSliceOptions<T> {
+  readonly reporter?: Pick<ErrorReporter, "record">;
+  readonly logger?: Pick<Logger, "error">;
   /** Reads the persisted value. A rejection surfaces as `loadError` and the
    *  slice falls back to `defaultValue` — an unreadable setting shows defaults
    *  with a visible warning rather than blocking the whole dialog. */

@@ -142,7 +142,7 @@ describe("fsCustomRootPutRoute", () => {
     const { authorize } = recordingAuthorize();
     const store = makeRootStore();
     expect(await refusalOf(() => fsCustomRootPutRoute.handle({ input: { path: "relative/dir" }, deps: putDeps(store), context: PRINCIPAL, authorize }))).toEqual({
-      status: 400, body: { error: "'relative/dir' must be an absolute path", code: "INVALID_PATH" },
+      status: 400, body: { error: "Choose an existing folder at an allowed absolute path. (error ERR-0000-0000-0000-0000)", code: "INVALID_PATH" },
     });
   });
 
@@ -212,5 +212,5 @@ it("returns the host-classified path validation text even when the store throws 
     isInvalidRootError: ({ err }: { err: unknown }) => err === failure };
   expect(await refusalOf(() => fsCustomRootPutRoute.handle({ input: { path: "/srv/files" }, deps,
     context: PRINCIPAL, authorize: recordingAuthorize().authorize,
-  }))).toStrictEqual({ status: 400, body: { error: "That folder is outside the allowed tree", code: "INVALID_PATH" } });
+  }))).toStrictEqual({ status: 400, body: { error: "Choose an existing folder at an allowed absolute path. (error ERR-0000-0000-0000-0000)", code: "INVALID_PATH" } });
 });

@@ -84,13 +84,13 @@ export const policyPermissionRemoveRoute = defineJsonRoute<RemoveInput, RouteRep
     policyId: accessPathParam({ params: raw.params, name: "policyId" }),
     policyPermissionId: accessPathParam({ params: raw.params, name: "policyPermissionId" }),
   } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       await removeInTransaction({ deps, input, callerPrincipalId });
       return ok({ value: routeReply({ status: 204 }) });
     } catch (err) {
-      return rejectUserError({ err, rungs: POLICY_PERMISSION_REMOVE_ERRORS });
+      return rejectUserError({ err, rungs: POLICY_PERMISSION_REMOVE_ERRORS }, { reporter });
     }
   },
 });

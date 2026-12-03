@@ -1,4 +1,4 @@
-import { errorMessageOf } from "@jini-ai/core/primitives";
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 /**
  * @file The safety order for updating a live site: owner approval, backup, migration readiness
  * gate, deploy, live check, and rollback to the kept previous version when the check fails.
@@ -17,6 +17,7 @@ export interface SiteUpdatePorts {
   backup: SiteBackupPort;
   readiness: MigrationReadinessPort;
   ids: IdGenerator;
+  reporter?: Pick<ErrorReporter, 'record'>;
 }
 
 /** Options of {@link runSiteUpdate}. */
@@ -66,6 +67,7 @@ export type PreparedSiteUpdateApply = { status: 'landed'; summary: string } | { 
 export interface FinishSiteUpdatePorts {
   site: Pick<SiteUpdatePort, 'verifyUpdate' | 'rollback'>;
   ids: IdGenerator;
+  reporter?: Pick<ErrorReporter, 'record'>;
 }
 
 interface RunContext<P = SiteUpdatePorts> {
@@ -120,7 +122,21 @@ function stopIfAborted(ctx: RunContext<unknown>, step: SiteUpdateStep, before: s
   return finish(ctx, { outcome: 'aborted', summary: detail, ...(backupId ? { backupId } : {}) });
 }
 
-async function backupStep(ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'ids'>>): Promise<{ backupId: string } | SiteUpdateRunResult> {
+function stepIncident(
+  { ports, failure, step }: { ports: Pick<SiteUpdatePorts, 'ids' | 'reporter'>; failure: unknown; step: string },
+  { errorId = mintStepId(ports.ids) }: { errorId?: string | undefined } = {},
+): string {
+  // An unavailable diagnostic sink cannot interrupt rollback or discard a known backup.
+  try { ports.reporter?.record({ error: failure, step, operation: 'site.update' }, { errorId }); }
+  catch { /* The result still carries the reference already minted for this failure. */ }
+  return errorId;
+}
+
+function mintStepId(ids: IdGenerator): string {
+  try { return ids.newId(); } catch { return UNAVAILABLE_ERROR_ID; }
+}
+
+async function backupStep(ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'ids' | 'reporter'>>): Promise<{ backupId: string } | SiteUpdateRunResult> {
   const stopped = stopIfAborted(ctx, 'backup', 'the backup');
   if (stopped) return stopped;
   try {
@@ -128,8 +144,8 @@ async function backupStep(ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'ids'
     log(ctx, 'backup', 'done', `Backup ${backupId} made of ${ctx.plan.fromVersion}.`);
     return { backupId };
   } catch (error) {
-    const errorId = ctx.ports.ids.newId();
-    const summary = `${errorId}: The backup could not be made, so nothing was changed. ${errorMessageOf({ error })}`;
+    const errorId = stepIncident({ ports: ctx.ports, failure: error, step: 'Back up site' });
+    const summary = `${errorId}: The backup could not be made, so nothing was changed.`;
     log(ctx, 'backup', 'failed', summary);
     return finish(ctx, { outcome: 'failed', summary, errorId });
   }
@@ -139,7 +155,7 @@ async function backupStep(ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'ids'
  * The gate between backup and deploy: a blocked or broken check means nothing is deployed. The check
  * is told which backup exists and which version it was taken of, so it can judge the data that backup covers.
  */
-async function readinessStep(ctx: RunContext<Pick<SiteUpdatePorts, 'readiness' | 'ids'>>, backupId: string): Promise<SiteUpdateRunResult | null> {
+async function readinessStep(ctx: RunContext<Pick<SiteUpdatePorts, 'readiness' | 'ids' | 'reporter'>>, backupId: string): Promise<SiteUpdateRunResult | null> {
   try {
     const readiness = await ctx.ports.readiness.check(
       { toVersion: ctx.plan.toVersion },
@@ -149,11 +165,13 @@ async function readinessStep(ctx: RunContext<Pick<SiteUpdatePorts, 'readiness' |
       log(ctx, 'readiness', 'done', `Stored data is ready for ${ctx.plan.toVersion}.`);
       return null;
     }
-    log(ctx, 'readiness', 'blocked', readiness.reason);
-    return finish(ctx, { outcome: 'blocked', summary: `Not updated: ${readiness.reason}`, backupId });
+    const errorId = stepIncident({ ports: ctx.ports, failure: readiness.reason, step: 'Check migration readiness' });
+    const summary = `${errorId}: The database is not ready for this update. Check migration readiness before trying again.`;
+    log(ctx, 'readiness', 'blocked', summary);
+    return finish(ctx, { outcome: 'blocked', summary, backupId, errorId });
   } catch (error) {
-    const errorId = ctx.ports.ids.newId();
-    const summary = `${errorId}: The readiness check could not run, so nothing was deployed. ${errorMessageOf({ error })}`;
+    const errorId = stepIncident({ ports: ctx.ports, failure: error, step: 'Check migration readiness' });
+    const summary = `${errorId}: The readiness check could not run, so nothing was deployed.`;
     log(ctx, 'readiness', 'failed', summary);
     return finish(ctx, { outcome: 'failed', summary, backupId, errorId });
   }
@@ -166,7 +184,7 @@ interface RollbackCause { what: string; summary: string; errorId?: string }
  * by now the new version is (maybe half) live and failing, and stopping here would leave the owner's
  * site broken. It runs under its own `rollbackSignal` lifetime instead.
  */
-async function rollbackStep(ctx: RunContext<{ site: Pick<SiteUpdatePort, 'rollback'>; ids: IdGenerator }>, backupId: string, cause: RollbackCause): Promise<SiteUpdateRunResult> {
+async function rollbackStep(ctx: RunContext<Pick<FinishSiteUpdatePorts, 'ids' | 'reporter'> & { site: Pick<SiteUpdatePort, 'rollback'> }>, backupId: string, cause: RollbackCause): Promise<SiteUpdateRunResult> {
   const to = ctx.plan.fromVersion;
   const idPart = cause.errorId ? { errorId: cause.errorId } : {};
   try {
@@ -174,31 +192,32 @@ async function rollbackStep(ctx: RunContext<{ site: Pick<SiteUpdatePort, 'rollba
     log(ctx, 'rollback', 'done', `Back on ${to}.`);
     return finish(ctx, { outcome: 'rolled-back', summary: cause.summary, backupId, ...idPart });
   } catch (error) {
-    const errorId = cause.errorId ?? ctx.ports.ids.newId();
+    const errorId = stepIncident({ ports: ctx.ports, failure: error, step: 'Roll back site update' }, { errorId: cause.errorId });
     const summary = `${errorId}: ${cause.what} and going back to ${to} also failed. Restore backup ${backupId} by hand.`;
-    log(ctx, 'rollback', 'failed', `${summary} ${errorMessageOf({ error })}`);
+    log(ctx, 'rollback', 'failed', summary);
     return finish(ctx, { outcome: 'rollback-failed', summary, backupId, errorId });
   }
 }
 
 async function verifyStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: string): Promise<SiteUpdateRunResult> {
   const { plan } = ctx;
-  let reason: string | null;
   try {
     const verification = await ctx.ports.site.verifyUpdate({ plan }, { signal: ctx.signal });
-    reason = verification.status === 'healthy' ? null : verification.reason;
+    if (verification.status !== 'healthy') return verifyFailedStep(ctx, backupId, verification.reason);
   } catch (error) {
     // A live check that cannot run proves nothing about the new version, so it counts as a failure.
-    reason = errorMessageOf({ error });
-  }
-  if (reason !== null) {
-    log(ctx, 'verify', 'failed', reason);
-    const summary = `The new version did not pass its live check (${reason}), so the site was rolled back to ${plan.fromVersion}.`;
-    return rollbackStep(ctx, backupId, { what: 'The new version failed its live check', summary });
+    return verifyFailedStep(ctx, backupId, error);
   }
   log(ctx, 'verify', 'done', `The live site works on ${plan.toVersion}.`);
   const notes = plan.notes.trim() ? ` What changed: ${plan.notes.trim()}` : '';
   return finish(ctx, { outcome: 'updated', summary: `Updated from ${plan.fromVersion} to ${plan.toVersion}.${notes}`, changes: plan, backupId });
+}
+
+function verifyFailedStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: string, failure: unknown): Promise<SiteUpdateRunResult> {
+  const errorId = stepIncident({ ports: ctx.ports, failure, step: 'Verify the updated site' });
+  log(ctx, 'verify', 'failed', `${errorId}: The new version did not pass its live check.`);
+  const summary = `${errorId}: The new version did not pass its live check, so the site was rolled back to ${ctx.plan.fromVersion}.`;
+  return rollbackStep(ctx, backupId, { what: 'The new version failed its live check', summary, errorId });
 }
 
 async function deployStep(ctx: RunContext, backupId: string): Promise<SiteUpdateRunResult> {
@@ -209,16 +228,16 @@ async function deployStep(ctx: RunContext, backupId: string): Promise<SiteUpdate
     log(ctx, 'apply', 'done', summary);
   } catch (error) {
     // The deploy may have half-landed, so a failed apply is undone like a failed live check.
-    return applyFailedStep(ctx, backupId, errorMessageOf({ error }));
+    return applyFailedStep(ctx, backupId, error);
   }
   return verifyStep(ctx, backupId);
 }
 
 /** Logs a failed apply under a fresh `ERR-` id and undoes it with the kept previous version. */
-function applyFailedStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: string, reason: string): Promise<SiteUpdateRunResult> {
-  const errorId = ctx.ports.ids.newId();
-  log(ctx, 'apply', 'failed', `${errorId}: ${reason}`);
-  const summary = `${errorId}: The deploy failed (${reason}), so the site was rolled back to ${ctx.plan.fromVersion}.`;
+function applyFailedStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: string, reason: unknown): Promise<SiteUpdateRunResult> {
+  const errorId = stepIncident({ ports: ctx.ports, failure: reason, step: 'Apply site update' });
+  log(ctx, 'apply', 'failed', `${errorId}: The deploy failed.`);
+  const summary = `${errorId}: The deploy failed, so the site was rolled back to ${ctx.plan.fromVersion}.`;
   return rollbackStep(ctx, backupId, { what: 'The deploy failed', summary, errorId });
 }
 
@@ -234,10 +253,10 @@ function applyFailedStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: strin
  * @complexity At most two sequential port calls.
  */
 export async function prepareSiteUpdate(
-  required: { ports: Pick<SiteUpdatePorts, 'backup' | 'readiness' | 'ids'>; plan: SiteUpdatePlan; approval: SiteUpdateApproval | undefined },
+  required: { ports: Pick<SiteUpdatePorts, 'backup' | 'readiness' | 'ids' | 'reporter'>; plan: SiteUpdatePlan; approval: SiteUpdateApproval | undefined },
   _optional: Pick<RunSiteUpdateOptions, 'signal'> = {},
 ): Promise<SiteUpdatePreparation> {
-  const ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'readiness' | 'ids'>> = {
+  const ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'readiness' | 'ids' | 'reporter'>> = {
     ports: required.ports, plan: required.plan, signal: _optional.signal, rollbackSignal: undefined, steps: [],
   };
   const refused = checkApproval(ctx, required.approval);

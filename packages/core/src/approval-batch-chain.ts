@@ -1,5 +1,6 @@
 import { createApprovalHandler, prepareBatchEntries, type ApprovalSteps } from './approval.js';
 import { DEFAULT_MAX_BATCH_ITEMS, type BatchItemResult } from './batch-tool-inputs.js';
+import { recordFailureCopy, type ErrorReporter } from './errors/reporter.js';
 import { ToolInputError } from './tool-input-errors.js';
 import type { ToolExecutionContext, ToolExecutionOptions, ToolHandler } from './tool-registry.js';
 
@@ -34,7 +35,7 @@ function pinnedFor<TPrepared, TCommitted>(
 
 /** Run the entries in order. A failed item skips the later items for its own target only. */
 async function runChain<TPrepared, TCommitted>(
-  { steps, entries, noun }: { steps: ChainedBatchSteps<TPrepared, TCommitted>; entries: readonly Entry<TPrepared>[]; noun: string },
+  { steps, entries, noun, reporter }: { steps: ChainedBatchSteps<TPrepared, TCommitted>; entries: readonly Entry<TPrepared>[]; noun: string; reporter: Pick<ErrorReporter, 'record'> | undefined },
   options: ToolExecutionOptions,
 ): Promise<BatchItemResult[]> {
   const results: BatchItemResult[] = [];
@@ -54,7 +55,11 @@ async function runChain<TPrepared, TCommitted>(
       results.push({ index, ok: true, result: output });
     } catch (error) {
       failed.add(key);
-      results.push({ index, ok: false, error: error instanceof Error ? error.message : String(error) });
+      const message = recordFailureCopy({
+        error, step: 'Apply batch item', operation: 'tool.batch.apply',
+        message: `This change could not be applied. Check the ${noun} and try again.`,
+      }, { reporter });
+      results.push({ index, ok: false, error: message });
     }
   }
   return results;
@@ -78,7 +83,7 @@ function abandoned(): ToolInputError {
  */
 export function createChainedBatchHandler<TPrepared, TCommitted>(
   required: ChainedBatchSteps<TPrepared, TCommitted>,
-  { maxItems = DEFAULT_MAX_BATCH_ITEMS, targetNoun = 'target' }: { maxItems?: number; targetNoun?: string } = {},
+  { maxItems = DEFAULT_MAX_BATCH_ITEMS, targetNoun = 'target', reporter }: { maxItems?: number; targetNoun?: string; reporter?: Pick<ErrorReporter, 'record'> } = {},
 ): ToolHandler {
   type Batch = { batch: boolean; entries: Entry<TPrepared>[] };
   return createApprovalHandler<Batch, undefined>({
@@ -88,7 +93,7 @@ export function createChainedBatchHandler<TPrepared, TCommitted>(
     notConfirmed: () => { throw abandoned(); },
     run: async ({ prepared }, options) => {
       if (!prepared.batch) return (await required.run(prepared.entries[0]!, options)).output;
-      const results = await runChain({ steps: required, entries: prepared.entries, noun: targetNoun }, options);
+      const results = await runChain({ steps: required, entries: prepared.entries, noun: targetNoun, reporter }, options);
       return { batch: true, total: results.length, results };
     },
   });

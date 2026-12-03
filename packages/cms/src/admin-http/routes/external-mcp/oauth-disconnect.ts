@@ -49,12 +49,12 @@ export const externalMcpOAuthDisconnectRoute = defineJsonRoute<{ serverId: strin
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth",
   parse: (raw) => ok({ value: { serverId: externalMcpParam({ params: raw.params, name: "serverId" }) } }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeExternalMcp({ authorize });
     try {
       await deps.disconnect({ serverId: input.serverId });
     } catch (err) {
-      const reply = classifyExternalMcpOAuthError({ error: err, deps });
+      const reply = classifyExternalMcpOAuthError({ error: err, deps }, { reporter });
       if (reply) throw new RouteRefusalError(reply);
       throw err;
     }

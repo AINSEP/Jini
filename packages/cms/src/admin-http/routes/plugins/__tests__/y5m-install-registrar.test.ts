@@ -72,4 +72,7 @@ it("leaves an unexpected installer failure to the host without serializing its p
   respondInstallFailure({ error, deps: { installError: InstallError, json, failure } });
   expect(json).not.toHaveBeenCalled();
   expect(failure.mock.calls).toEqual([[error]]);
+  respondInstallFailure({ error: new InstallError("private package details"), deps: { installError: InstallError, json, failure } });
+  expect(json.mock.calls).toEqual([[{ code: "PLUGIN_ID_CONFLICT", error: "A plugin with this ID is already installed. Review the installed plugin before replacing it. (error ERR-0000-0000-0000-0000)" }, 409]]);
+  expect(failure.mock.calls).toEqual([[error]]);
 });

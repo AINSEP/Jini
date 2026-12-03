@@ -97,29 +97,35 @@ function summarizeJsonIpcMessage(message: unknown): Record<string, unknown> {
 /**
  * @internal Emit a trace line to stderr when tracing is enabled.
  */
+const defaultTraceLogger = createConsoleLogger({ prefix: "" });
+
 function traceJsonIpc(
   event: string,
   details: Record<string, unknown>,
-  { ports, tracer = ports?.tracer ?? defaultJsonIpcTracer }: { ports?: IpcFailurePorts; tracer?: JsonIpcTracer } = {},
+  { ports, tracer, logger }: {
+    ports?: IpcFailurePorts; tracer?: JsonIpcTracer; logger?: Pick<Logger, "error" | "warn">;
+  } = {},
 ): void {
-  if (!tracer.enabled()) return;
-  if (ports?.mode === "reporter") {
-    // Reporter mode keeps the host's one logger the only sink: no raw console write. `error` and
-    // `message` are payload keys a logger describes as a bare type, so the class label moves to a
-    // plain field instead of being flattened to "string".
-    const { error, ...rest } = details;
-    ports.logger.warn({ message: "[jini sidecar] json ipc trace" }, { meta: { event, ...rest, ...(error === undefined ? {} : { errorSummary: error }) } });
-    return;
-  }
-  console.error("[jini sidecar] json ipc trace", { event, ...details });
+  const trace = tracer ?? (ports ? ports.tracer : defaultJsonIpcTracer);
+  if (!trace.enabled()) return;
+  const sink = logger ?? (ports ? ports.logger : defaultTraceLogger);
+  // Reporter mode keeps the host's one logger the only sink: no raw console write. `error` and
+  // `message` are payload keys a logger describes as a bare type, so the class label moves to a
+  // plain field instead of being flattened to "string".
+  const entry = { message: "[jini sidecar] json ipc trace" };
+  const meta = { event, ...details };
+  try {
+    if (ports?.mode === "reporter") sink.warn(entry, { meta });
+    else sink.error(entry, { meta });
+  } catch { /* Diagnostics cannot interrupt IPC settlement. */ }
 }
 
 /**
  * @internal The message-summary field of a server trace. Reporter mode omits it: a summary carries
  * the caller's `type` and input keys, which are raw request content, not host-chosen labels.
  */
-function traceMessage({ ports, summary }: { ports: IpcFailurePorts; summary: Record<string, unknown> }, _optional: Record<string, never> = {}): { message?: Record<string, unknown> } {
-  return ports.mode === "reporter" ? {} : { message: summary };
+function traceMessage({ ports, summary }: { ports: IpcFailurePorts; summary: Record<string, unknown> }, _optional: Record<string, never> = {}): { messageSummary?: Record<string, unknown> } {
+  return ports.mode === "reporter" ? {} : { messageSummary: summary };
 }
 
 /**
@@ -338,7 +344,7 @@ function bindJsonIpcSocketTraces({ socket, socketPath, traceId, startedAt, idleT
     // behavior (see archived provenance ledger's 2026-07-22 entry).
     traceJsonIpc("server.socket_error", {
       durationMs: jsonIpcTraceDurationMs(startedAt),
-      error: describeErrorForLog({ err: error }),
+      errorSummary: describeErrorForLog({ err: error }),
       socketPath,
       traceId,
     }, { ports });
@@ -409,7 +415,7 @@ async function parseAndDispatchJsonIpcFrame({ socket, socketPath, handler, trace
     // archived provenance ledger's 2026-07-22 entry).
     traceJsonIpc("server.frame_parse_failed", {
       durationMs: jsonIpcTraceDurationMs(startedAt),
-      error: describeErrorForLog({ err: error }),
+      errorSummary: describeErrorForLog({ err: error }),
       frameBytes: Buffer.byteLength(frame),
       socketPath,
       traceId,
@@ -449,17 +455,17 @@ async function dispatchLegacy({ socket, socketPath, handler, traceId, startedAt,
   try {
     traceJsonIpc("server.handler_start", {
       durationMs: jsonIpcTraceDurationMs(startedAt),
-      message: messageSummary,
+      messageSummary,
       socketPath,
       traceId,
-    }, { tracer: ports.tracer });
+    }, { ports });
     const result = await handler({ message });
     traceJsonIpc("server.handler_success", {
       durationMs: jsonIpcTraceDurationMs(startedAt),
-      message: messageSummary,
+      messageSummary,
       socketPath,
       traceId,
-    }, { tracer: ports.tracer });
+    }, { ports });
     socket.end(`${JSON.stringify({ ok: true, result })}\n`);
   } catch (error) {
     // SEC-004: a handler failure can embed paths, credentials, or other host detail (the
@@ -469,11 +475,11 @@ async function dispatchLegacy({ socket, socketPath, handler, traceId, startedAt,
     ports.logger.error({ message: `[@jini-ai/sidecar] json-ipc handler failed (traceId=${traceId})` }, { error });
     traceJsonIpc("server.handler_failed", {
       durationMs: jsonIpcTraceDurationMs(startedAt),
-      error: describeErrorForLog({ err: error }),
-      message: messageSummary,
+      errorSummary: describeErrorForLog({ err: error }),
+      messageSummary,
       socketPath,
       traceId,
-    }, { tracer: ports.tracer });
+    }, { ports });
     socket.end(
       `${JSON.stringify({
         ok: false,
@@ -561,7 +567,9 @@ async function dispatchViaReporter({ socket, socketPath, handler, traceId, start
  */
 export async function requestJsonIpc<T = any>(
   { socketPath, payload }: { socketPath: string; payload: unknown },
-  { timeoutMs = 1500, tracer = defaultJsonIpcTracer }: { timeoutMs?: number; tracer?: JsonIpcTracer } = {},
+  { timeoutMs = 1500, tracer = defaultJsonIpcTracer, logger = createConsoleLogger({ prefix: "" }) }: {
+    timeoutMs?: number; tracer?: JsonIpcTracer; logger?: Pick<Logger, "error" | "warn">;
+  } = {},
 ): Promise<T> {
   return await new Promise<T>((resolveRequest, rejectRequest) => {
     const socket = createConnection(socketPath);
@@ -573,8 +581,8 @@ export async function requestJsonIpc<T = any>(
     const decoder = new StringDecoder("utf8");
     const messageSummary = summarizeJsonIpcMessage(payload);
     const trace = (event: string, extra: Record<string, unknown> = {}) =>
-      traceJsonIpc(event, { durationMs: jsonIpcTraceDurationMs(startedAt), message: messageSummary, socketPath, traceId, ...extra }, { tracer });
-    traceJsonIpc("client.connect_start", { message: messageSummary, socketPath, timeoutMs, traceId }, { tracer });
+      traceJsonIpc(event, { durationMs: jsonIpcTraceDurationMs(startedAt), messageSummary, socketPath, traceId, ...extra }, { tracer, logger });
+    traceJsonIpc("client.connect_start", { messageSummary, socketPath, timeoutMs, traceId }, { tracer, logger });
     const settlement = createJsonIpcSettlement();
     settlement.armTimeout(timeoutMs, () => {
       trace("client.timeout", { timeoutMs });
@@ -596,7 +604,7 @@ export async function requestJsonIpc<T = any>(
       // Same defense-in-depth, not-reachable-through-real-usage reasoning as
       // the server-side `error instanceof Error` check above (see that
       // comment + archived provenance ledger's 2026-07-22 entry).
-      trace("client.socket_error", { error: describeErrorForLog({ err: error }) });
+      trace("client.socket_error", { errorSummary: describeErrorForLog({ err: error }) });
       settlement.settle(() => rejectRequest(error));
     });
     socket.on("close", () => {
@@ -666,12 +674,19 @@ function deliverJsonIpcReply<T>(
     return;
   }
   if (!response.ok) {
-    trace("client.response_error", { error: response.error?.message ?? "IPC request failed" });
+    const reference = peerTraceReference({ requestId: response.error?.requestId });
+    trace("client.response_error", { errorSummary: "The sidecar rejected the request.", ...reference });
     rejectRequest(ipcResponseError(response.error));
     return;
   }
   trace("client.response_success");
   resolveRequest(response.result as T);
+}
+
+/** Keep only the established reference formats when writing a trace about a peer response. */
+function peerTraceReference({ requestId }: { requestId: unknown }): { reference?: string } {
+  if (typeof requestId !== "string") return {};
+  return /^(?:ERR-(?:[0-9a-f]{4}-){3}[0-9a-f]{4}|ipc-\d+-\d+)$/i.test(requestId) ? { reference: requestId } : {};
 }
 
 function ipcResponseError(error: { code?: string; message?: string; reason?: string; requestId?: string } | undefined): Error & { code?: string; reason?: string; requestId?: string } {

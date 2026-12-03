@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { classifyExternalMcpOAuthError } from "./oauth-error.js";
 import type { RateLimitResult } from '@jini-ai/core/contracts/server';
 
@@ -16,14 +17,14 @@ export function externalMcpErrorStatus({ error, deps }: { error: unknown; deps: 
   reauth: abstract new (...args: never[]) => Error & { code: string; settingsLink: string };
   secretStoreUnconfigured: abstract new (...args: never[]) => Error;
   oauth: abstract new (...args: never[]) => Error & { code: string; retryable: boolean; operatorAction: string; retryAfterSeconds?: number | undefined };
-} }, _optional = {}): { status: number; body: unknown } | undefined {
+} }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: unknown } | undefined {
   return classifyExternalMcpOAuthError({ error, deps: {
     isApiConnectionError: (candidate): candidate is { err: InstanceType<typeof deps.apiConnection> } => candidate.err instanceof deps.apiConnection,
     isValidationError: (candidate): candidate is { err: InstanceType<typeof deps.validation> } => candidate.err instanceof deps.validation,
     isReauthRequiredError: (candidate): candidate is { err: InstanceType<typeof deps.reauth> } => candidate.err instanceof deps.reauth,
     isSecretStoreUnconfiguredError: (candidate): candidate is { err: InstanceType<typeof deps.secretStoreUnconfigured> } => candidate.err instanceof deps.secretStoreUnconfigured,
     isOAuthError: (candidate): candidate is { err: InstanceType<typeof deps.oauth> } => candidate.err instanceof deps.oauth,
-  } });
+  } }, { reporter });
 }
 
 export async function runWithExternalMcpRateLimit({ deps, run }: {

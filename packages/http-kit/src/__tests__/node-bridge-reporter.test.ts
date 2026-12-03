@@ -113,14 +113,14 @@ describe('createNodeDispatcher reporter mode', () => {
     expect(reports.map((report) => report.context.incidentId)).toEqual([ID]);
   });
 
-  it('node bridge without a reporter keeps 12-hex refs', async () => {
+  it('node bridge without a reporter shares the ERR reference with the legacy sink', async () => {
     const references: string[] = [];
     const dispatcher = createNodeDispatcher({}, { onUnhandledError: ({ reference }) => { references.push(reference); } });
     boomRoutes(dispatcher);
     const response = await fetch(`${await serve(dispatcher)}/boom`);
     const text = await response.text();
     expect(references).toHaveLength(1);
-    expect(references[0]).toMatch(/^[0-9a-f]{12}$/);
+    expect(references[0]).toMatch(/^ERR-(?:[A-F0-9]{4}-){3}[A-F0-9]{4}$/);
     expect(text).toContain(`Reference: ${references[0]}.`);
   });
 });

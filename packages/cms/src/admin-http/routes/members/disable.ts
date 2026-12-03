@@ -40,7 +40,7 @@ export const memberDisableRoute = defineJsonRoute<{ memberId: string }, AdminMem
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/members/:memberId/disable",
   parse: (raw) => ok({ value: { memberId: memberIdParam(raw.params) } }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeMemberManage({ authorize }, { entityId: input.memberId });
     try {
       const result = await deps.disableMember({ workspaceId: deps.workspaceId, memberId: input.memberId });
@@ -50,7 +50,7 @@ export const memberDisableRoute = defineJsonRoute<{ memberId: string }, AdminMem
       // carrying the admin's reload copy, not an opaque 500; the code lets any caller classify it like the
       // other editors' stale saves.
       if (deps.classifyMemberError({ err }) === "conflict") rejectRoute({ status: 409, code: "VERSION_CONFLICT", error: deps.versionConflictMessage });
-      return rejectMemberError({ err, classify: deps.classifyMemberError, statuses: MEMBER_DISABLE_ERRORS });
+      return rejectMemberError({ err, classify: deps.classifyMemberError, statuses: MEMBER_DISABLE_ERRORS }, { reporter });
     }
   },
 });

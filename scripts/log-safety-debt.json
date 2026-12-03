@@ -94,11 +94,6 @@
     "value": 3
   },
   {
-    "file": "packages/daemon/src/agent-executor/launch.ts",
-    "rule": "console",
-    "value": 3
-  },
-  {
     "file": "packages/daemon/src/http/attachment-lookup-routes.ts",
     "rule": "stored-error-text",
     "value": 1
@@ -116,16 +111,6 @@
   {
     "file": "packages/daemon/src/http/media.ts",
     "rule": "stored-error-text",
-    "value": 1
-  },
-  {
-    "file": "packages/daemon/src/routines/scheduler.ts",
-    "rule": "console",
-    "value": 2
-  },
-  {
-    "file": "packages/daemon/src/routines/scheduler.ts",
-    "rule": "error-helper",
     "value": 1
   },
   {
@@ -159,24 +144,14 @@
     "value": 2
   },
   {
-    "file": "packages/plugins/src/host/node/runtime-core.ts",
+    "file": "packages/plugins/src/host/tools/management.ts",
     "rule": "console",
-    "value": 4
-  },
-  {
-    "file": "packages/plugins/src/host/node/runtime-core.ts",
-    "rule": "raw-error",
     "value": 1
   },
   {
     "file": "packages/plugins/src/host/tools/management.ts",
-    "rule": "console",
-    "value": 2
-  },
-  {
-    "file": "packages/plugins/src/host/tools/management.ts",
     "rule": "error-text",
-    "value": 2
+    "value": 1
   },
   {
     "file": "packages/plugins/src/host/worker/run-call.ts",

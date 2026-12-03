@@ -1,9 +1,10 @@
 import type { Logger } from "@jini-ai/core/primitives";
-import type {
-  PreserveLegacySiteTitlesResult,
-  SiteTitleFailureEvent,
-  SiteTitleFailureReporter,
-  SiteTitlePreservationSummaryReporter,
+import {
+  SITE_TITLE_PIN_FAILED_MESSAGE, SITE_TITLE_PIN_UNREGISTERED_MESSAGE, SITE_TITLE_RENDER_FALLBACK_MESSAGE,
+  type PreserveLegacySiteTitlesResult,
+  type SiteTitleFailureEvent,
+  type SiteTitleFailureReporter,
+  type SiteTitlePreservationSummaryReporter,
 } from "./site-title.js";
 
 /**
@@ -23,8 +24,14 @@ export function createSiteTitleFailureReporter(
 ): SiteTitleFailureReporter {
   return (event: SiteTitleFailureEvent) => {
     const meta = event.errorClass === undefined ? { workspaceId: event.workspaceId } : { workspaceId: event.workspaceId, errorClass: event.errorClass };
-    logger.error({ message: event.message }, { meta });
+    logger.error({ message: siteTitleFailureCopy(event) }, { meta });
   };
+}
+
+function siteTitleFailureCopy({ message }: SiteTitleFailureEvent): string {
+  if (message === SITE_TITLE_PIN_UNREGISTERED_MESSAGE) return SITE_TITLE_PIN_UNREGISTERED_MESSAGE;
+  if (message === SITE_TITLE_RENDER_FALLBACK_MESSAGE) return SITE_TITLE_RENDER_FALLBACK_MESSAGE;
+  return SITE_TITLE_PIN_FAILED_MESSAGE;
 }
 
 /**

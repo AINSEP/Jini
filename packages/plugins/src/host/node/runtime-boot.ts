@@ -3,9 +3,7 @@
  * defaults, the boot conflict pass, per-plugin re-attach and bounded provider loading. Every failure
  * here is logged and isolated per plugin; nothing throws out of boot.
  */
-import { describeErrorForLog, redactSecrets } from "@jini-ai/core";
 import { observed } from "@jini-ai/core/errors/idioms";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { initializeBundledPlugins } from "../bundled-initialization.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import { quarantinePlugin } from "../quarantine.js";
@@ -15,7 +13,7 @@ import { PluginLoadError } from "./loader.js";
 import { declaresProviders } from "./runtime-load-target.js";
 import { attachPlugin, onPluginDisabled, onPluginEnabled } from "./runtime-activation.js";
 import { discoverActivePlugins, discoverPlugins, listPluginConflicts } from "./runtime-conflicts.js";
-import type { RuntimeState } from "./runtime-state.js";
+import { warnPluginRuntimeFailure, type RuntimeState } from "./runtime-state.js";
 
 type RuntimeArgs<E, O> = { state: RuntimeState<E, O> };
 
@@ -32,7 +30,7 @@ async function quarantineConflictingAtBoot<E, O>(
     const reason = describeBootConflictQuarantine({ conflicts: pluginConflicts });
     await quarantinePlugin({ deps: state.quarantineDeps, input: { pluginId, workspaceId: state.required.workspaceId, consecutiveFailures: 0, reason } });
     onPluginDisabled({ state, pluginId });
-    createConsoleLogger({ prefix: '' }).warn({ message: `[plugin-runtime] '${pluginId}' quarantined at boot: ${reason}` });
+    state.logger.warn({ message: `'${pluginId}' quarantined at boot: conflicts with another active plugin.` });
     quarantined.add(pluginId);
   }
   return quarantined;
@@ -43,12 +41,14 @@ async function initializeBootDefaults<E, O>({ state }: RuntimeArgs<E, O>, _optio
   // Serialize first-boot defaults with boot attachment. Existing disabled/quarantined rows win.
   const initialized = await initializeBundledPlugins({
     deps: { clock: required.clock, repo: required.activationRepo, discovery: optional.bundledEnabledIds?.length ? await discoverPlugins({ state }).catch((error: unknown) => {
-      console.warn("[plugin-runtime] bundled discovery failed; chart providers remain unavailable", describeErrorForLog({ err: error }));
+      warnPluginRuntimeFailure({ state, failure: error, step: "Discover bundled plugins", message: "Could not discover bundled plugins. Chart providers remain unavailable." });
       return [];
     }) : [], onEnabled: (pluginId) => onPluginEnabled({ state, pluginId }) },
     input: { workspaceId: required.workspaceId, pluginIds: optional.bundledEnabledIds ?? [] },
   });
-  for (const failure of initialized.failed) console.warn(redactSecrets({ input: `[plugin-runtime] bundled initialization failed for '${failure.pluginId}'` }, { redactPii: false }), describeErrorForLog({ err: failure.error }));
+  for (const failure of initialized.failed) {
+    warnPluginRuntimeFailure({ state, failure: failure.error, step: "Initialize bundled plugin", message: `Could not initialize bundled plugin '${failure.pluginId}'.` });
+  }
   return initialized;
 }
 
@@ -70,7 +70,7 @@ async function runBootConflictPass<E, O>(
     // Fail closed: without a finished conflict pass there is no telling which of two clashing
     // plugins should run, so none is attached this boot (each would previously have failed its
     // own discovery read here anyway). Logged, not thrown — same isolation as a per-plugin failure.
-    createConsoleLogger({ prefix: '' }).warn({ message: '[plugin-runtime] boot conflict check failed, no plugin attached' }, { error });
+    warnPluginRuntimeFailure({ state, failure: error, step: "Check plugin boot conflicts", message: "boot conflict check failed, no plugin attached" });
     for (const record of enabledHere) onPluginDisabled({ state, pluginId: record.pluginId });
     return null;
   }
@@ -104,7 +104,7 @@ async function reattachBootPlugin<E, O>({ state, pluginId, discovery }: RuntimeA
     if (discovered.manifest?.tier === "tier-1" || declaresProviders({ manifest: discovered.manifest })) return;
     await attachPlugin({ state, pluginId, record: discovered });
   } catch (error) {
-    createConsoleLogger({ prefix: '' }).warn({ message: `[plugin-runtime] boot re-attach failed for '${pluginId}'` }, { error });
+    warnPluginRuntimeFailure({ state, failure: error, step: "Reattach plugin at boot", message: `boot re-attach failed for '${pluginId}'` });
   }
 }
 
@@ -147,7 +147,7 @@ export async function loadProviderPlugins<E, O>({ state, pluginIds }: RuntimeArg
       loaded.push(record.id);
     } catch (error) {
       onPluginDisabled({ state, pluginId: record.id });
-      console.warn(`[plugin-runtime] provider plugin '${record.id}' failed to load; its contract stays on the noop: ${describeErrorForLog({ err: error })}`);
+      warnPluginRuntimeFailure({ state, failure: error, step: "Load provider plugin", message: `provider plugin '${record.id}' failed to load. Its provider remains unavailable.` });
     }
   }
   return loaded;

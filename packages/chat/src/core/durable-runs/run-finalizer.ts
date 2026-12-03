@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { observed } from "@jini-ai/core/errors/idioms";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import { checkpointIntervalMs, checkpointProgress } from "../checkpoint-interval.js";
@@ -121,6 +122,7 @@ export interface RunCheckpointerPorts<Watch extends CheckpointWatch, Saved = rea
    * not let it keep the process alive: a quiet run must not hold an idle site open. */
   readonly checkpointTimers: RunTimerPort;
   readonly log: Pick<RunLogPort, "error">;
+  readonly reporter?: Pick<ErrorReporter, "record">;
   /** Override the size-based interval between in-flight checkpoints; tests pass 0. */
   readonly checkpointIntervalMs: number | undefined;
 }
@@ -223,7 +225,11 @@ async function writeCheckpoint<Watch extends CheckpointWatch, Saved>(
       watch.checkpointedBytes = approximateJsonBytes({ value: events });
     })
     .catch((error: unknown) => {
-      reportSafely({ report: () => ports.log.error({ operation: "checkpoint", runId: watch.runId, error }) });
+      const message = recordFailureCopy({
+        error, step: "Save run checkpoint", operation: "chat.checkpoint",
+        message: "Could not save the run checkpoint. The next checkpoint can still save the pending progress.",
+      }, { reporter: ports.reporter });
+      reportSafely({ report: () => ports.log.error({ operation: "checkpoint", runId: watch.runId, error: message }) });
       retryCheckpoint({ ports, watch, interval });
     })
     .finally(() => {

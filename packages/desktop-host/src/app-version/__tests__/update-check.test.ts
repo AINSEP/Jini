@@ -37,23 +37,26 @@ describe("createUpdateCheck", () => {
     expect(onDone).toHaveBeenCalledOnce();
   });
 
-  test("onDone runs after a rejection too, and the rejection is reported once by message", async () => {
+  test("onDone runs after a rejection too, and the rejection is reported once with fixed copy and the incident reference", async () => {
     const onDone = vi.fn();
     const report = vi.fn();
-    const check = createUpdateCheck({ bridge: { checkForUpdates: async () => { throw new Error("channel closed"); } }, onDone, report });
+    const failure = new Error("private channel detail");
+    const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+    const check = createUpdateCheck({ bridge: { checkForUpdates: async () => { throw failure; } }, onDone, report }, { reporter: { record } });
     await check.checkForUpdates();
     expect(report).toHaveBeenCalledTimes(1);
-    expect(report).toHaveBeenCalledWith({ message: "channel closed" });
+    expect(report).toHaveBeenCalledWith({ message: "Could not start the update check. Try again. (error ERR-0123-4567-89AB-CDEF)" });
+    expect(record).toHaveBeenCalledWith({ error: failure, step: "Start update check", operation: "app.update-check" });
     expect(onDone).toHaveBeenCalledOnce();
     expect(check.getSnapshot().checking).toBe(false);
   });
 
-  test("a non-Error rejection is reported as its string form", async () => {
+  test("a non-Error rejection is also reported with fixed copy", async () => {
     const report = vi.fn();
     const check = createUpdateCheck({ bridge: { checkForUpdates: () => Promise.reject("boom") }, onDone: noReport, report });
     await check.checkForUpdates();
     expect(report).toHaveBeenCalledTimes(1);
-    expect(report).toHaveBeenCalledWith({ message: "boom" });
+    expect(report).toHaveBeenCalledWith({ message: "Could not start the update check. Try again. (error ERR-0000-0000-0000-0000)" });
   });
 
   test("a success reports nothing and notifies subscribers of both state changes", async () => {

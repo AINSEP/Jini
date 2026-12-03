@@ -8,8 +8,9 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
-import { inspect } from 'node:util';
-import { redactSecrets, type SecretRedactionPattern } from '@jini-ai/core';
+import { describeErrorForLog, type SecretRedactionPattern } from '@jini-ai/core';
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { createRouteTable, type RouteMatch, type Server } from '@jini-ai/core/contracts/server';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { recordHttpFailure } from './reporter-internal-error.js';
@@ -54,11 +55,14 @@ export interface NodeDispatcherOptions {
    */
   readonly onUnhandledError?: (required: UnhandledErrorReport) => void;
   /**
-   * Extra credential shapes the default stderr sink masks on top of the shared redactor's own.
-   * Jini stays vendor-neutral and knows no host's key formats, so the host injects them (a
-   * host passes its own API key shape). Ignored when `onUnhandledError` is given: that sink owns redaction.
+   * Extra credential shapes the default stderr sink masks on top of the shared redactor's own
+   * in older dispatcher versions. Jini stays vendor-neutral and knows no host's key formats, so
+   * the host injects them (a host passes its own API key shape). Ignored when `onUnhandledError`
+   * is given: that sink owns redaction.
+   * @deprecated Configure the incident reporter's redaction policy at composition for these shapes.
    */
   readonly redactionPatterns?: readonly SecretRedactionPattern[];
+  readonly logger?: Pick<Logger, 'error'>;
   /**
    * The host's error reporter. When given, it is the one reference source: an unhandled failure is
    * recorded once (one host record, one tracker report) and the plain-words 500 shows its ERR- ID, so
@@ -306,14 +310,15 @@ function unroutedResponse(match: RouteMatch | null): Response {
 
 /** A short random reference that ties a caller's 500 to the server's log line; it reveals nothing about the failure. */
 function newErrorReference(): string {
-  return randomBytes(6).toString('hex');
+  return mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
 }
 
 // Exceptions can echo credentials; inspect keeps stack and code, then the shared redactor runs (as adapter.ts does)
-// with the host's own key shapes added, since only the host knows them.
-function stderrSink(extraPatterns: readonly SecretRedactionPattern[]): (required: UnhandledErrorReport) => void {
+// with the host's own key shapes added when recording an incident. The default sink needs only the reference and class.
+/** The default sink keeps the reference searchable without forwarding exception text. */
+function defaultErrorSink(logger: Pick<Logger, 'error'>): (required: UnhandledErrorReport) => void {
   return ({ error, reference }) => {
-    process.stderr.write(`[@jini-ai/http-kit] route handler failed (reference ${reference}): ${redactSecrets({ input: inspect(error) }, { redactPii: false, extraPatterns })}\n`);
+    logger.error({ message: `route handler failed (reference ${reference})` }, { meta: { label: describeErrorForLog({ err: error }) } });
   };
 }
 
@@ -342,14 +347,14 @@ type ReportIncident = (required: { readonly error: unknown; readonly step: strin
 
 /**
  * Picks the reference source once, at creation: the reporter's ERR- incident ID when one is wired,
- * else today's 12-hex reference through the contained sink. Never both, so a failure has one ID.
+ * else a local ERR- reference through the contained sink. Never both, so a failure has one ID.
  */
-function incidentSource({ reporter, onUnhandledError, redactionPatterns }: {
+function incidentSource({ reporter, onUnhandledError, logger }: {
   readonly reporter: NodeDispatcherOptions['reporter'] | undefined; readonly onUnhandledError: NodeDispatcherOptions['onUnhandledError'] | undefined;
-  readonly redactionPatterns: readonly SecretRedactionPattern[];
+  readonly logger: Pick<Logger, 'error'>;
 }): ReportIncident {
   if (reporter) return ({ error, step }) => recordHttpFailure({ reporter, error, step });
-  const sink = containedSink(onUnhandledError ?? stderrSink(redactionPatterns));
+  const sink = containedSink(onUnhandledError ?? defaultErrorSink(logger));
   return ({ error }) => {
     const reference = newErrorReference();
     sink({ error, reference });
@@ -427,16 +432,16 @@ function expressAnswer({ dispatch, match }: { dispatch: Dispatch; match: RouteMa
 /**
  * Creates a dispatcher with an empty route table.
  * @param optional.onUnhandledError - Where a handler failure goes when no `next` was given, with the reference its 500 shows (default: redacted, to stderr).
- * @param optional.redactionPatterns - Host key shapes the default stderr sink also masks.
+ * @param optional.logger - Sink for the default error label and incident reference.
  * @param optional.reporter - The host's error reporter; its ERR- IDs replace the 12-hex references (see {@link NodeDispatcherOptions}).
  * @param optional.expressCompatible - Keep Express's answers for path spellings, a bad percent-escape and OPTIONS (see {@link NodeDispatcherOptions}).
  */
 export function createNodeDispatcher(
   _required: Record<string, never> = {},
-  { onUnhandledError, redactionPatterns = [], expressCompatible = false, reporter }: NodeDispatcherOptions = {},
+  { onUnhandledError, expressCompatible = false, reporter, logger = createConsoleLogger({ prefix: '[@jini-ai/http-kit]' }) }: NodeDispatcherOptions = {},
 ): NodeDispatcher {
   const table = createRouteTable({}, { lenientPaths: expressCompatible });
-  const reportIncident = incidentSource({ reporter, onUnhandledError, redactionPatterns });
+  const reportIncident = incidentSource({ reporter, onUnhandledError, logger });
   const dispatch = async (dispatchArgs: Dispatch): Promise<void> => {
     const target = requestTarget({ incoming: dispatchArgs.incoming, origin: dispatchArgs.options.origin });
     const match = target ? table.match({ method: dispatchArgs.method, pathname: target.pathname }) : null;

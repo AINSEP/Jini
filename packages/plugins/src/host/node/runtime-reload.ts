@@ -6,7 +6,6 @@
  * same loader for the restored row, and if that fails too the plugin is quarantined with
  * `text.restoreFailedReason`.
  */
-import { describeErrorForLog } from "@jini-ai/core";
 import { setPluginEnabled, type PluginActivationRepoPort } from "../activation.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import { quarantinePlugin } from "../quarantine.js";
@@ -15,7 +14,7 @@ import { installSitePlugin, previewSitePluginInstall, pruneSitePluginVersions, t
 import { createPluginSourceService, type PluginSourcePort } from "./source-drafts.js";
 import { onPluginDisabled, onPluginEnabled } from "./runtime-activation.js";
 import { discoverPlugins, installPreviewConflicts } from "./runtime-conflicts.js";
-import type { RuntimeState } from "./runtime-state.js";
+import { warnPluginRuntimeFailure, type RuntimeState } from "./runtime-state.js";
 
 type RuntimeArgs<E, O> = { state: RuntimeState<E, O> };
 
@@ -73,7 +72,7 @@ async function restoreReloadedPlugin<E, O>({ state, id, workspaceId }: RuntimeAr
   // to pin its retained bytes, rather than turning a working plugin off for a bad update.
   try { await onPluginEnabled({ state, pluginId: id }); }
   catch (rollbackError) {
-    console.warn(`[plugin-runtime] Plugin '${id}' restored-version reload failed`, describeErrorForLog({ err: rollbackError }));
+    warnPluginRuntimeFailure({ state, failure: rollbackError, step: "Reload restored plugin", message: `Plugin '${id}' restored-version reload failed.` });
     onPluginDisabled({ state, pluginId: id });
     await quarantinePlugin({ deps: state.quarantineDeps, input: { pluginId: id, workspaceId, consecutiveFailures: 0, reason: state.required.text.restoreFailedReason } });
   }

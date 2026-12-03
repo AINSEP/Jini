@@ -1,3 +1,4 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -37,6 +38,17 @@ type ThemeDuplicateFn = (
 };
 
 /** The 201 body: the copy's identity, its source, how many files were copied, and the refreshed catalogue. */
+const FAILURE_COPY = {
+  SOURCE_NOT_FOUND: "The source theme could not be found. Refresh the theme list.",
+  ID_TAKEN: "Choose a different ID. A theme already uses this one.",
+  INVALID_NAME: "Enter a valid name for the copy.",
+  INVALID_ID: "Enter a valid ID for the copy.",
+  SOURCE_NOT_COPYABLE: "The source theme cannot be copied. Choose a different theme.",
+  SYMLINK: "Remove symbolic links from the source theme before copying it.",
+  TOO_LARGE: "The source theme exceeds the copy size limit.",
+  BAD_MANIFEST: "Fix the source theme manifest before copying it.",
+} as const;
+
 interface ThemeDuplicateEnvelope {
   theme: { id: string; name: string; tier: string; status: string; errors: readonly string[] };
   sourceThemeId: string;
@@ -86,7 +98,7 @@ export const themeDuplicateRoute = defineJsonRoute<ThemeDuplicateInput, ThemeDup
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId/duplicate",
   parse: (raw) => ok({ value: duplicateInput({ body: raw.body, sourceThemeId: raw.params.themeId }) }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeThemes({ authorize, permission: "theme.edit", entityType: "theme" });
     try {
       const { result, theme } = deps.duplicateTheme({ sourceThemeId: input.sourceThemeId, newName: input.newName }, { newId: input.newId });
@@ -100,7 +112,7 @@ export const themeDuplicateRoute = defineJsonRoute<ThemeDuplicateInput, ThemeDup
     } catch (err) {
       const code = deps.duplicateThemeErrorCode({ err });
       if (code === undefined) throw err;
-      return rejectRoute({ status: THEME_DUPLICATE_ERROR_STATUS[code], error: err instanceof Error ? err.message : String(err), code });
+      return rejectRoute({ status: THEME_DUPLICATE_ERROR_STATUS[code], error: recordFailureCopy({ error: err, step: "Duplicate theme", operation: "http.route", message: FAILURE_COPY[code] }, { reporter }), code });
     }
   },
 }, { successStatus: 201 });

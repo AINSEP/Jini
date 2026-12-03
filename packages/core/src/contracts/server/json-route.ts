@@ -6,7 +6,7 @@
 import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
 import type { ObservabilityPort } from '../observability.js';
-import { runOperation, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
+import { runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
 import { statusForError, type ServerApiError } from './api-error.js';
 import { guardSameOrigin, type OriginContext } from './origin.js';
 import { readQuery } from './query.js';
@@ -75,7 +75,7 @@ export type JsonRouteAuthorize = {
  */
 export type Handler<Input, Output, Deps, Context = undefined> = (
   requiredArgs: { readonly input: Input; readonly deps: Deps; readonly context?: Context | undefined; readonly authorize?: JsonRouteAuthorize },
-  optionalArgs?: { readonly signal?: AbortSignal | undefined },
+  optionalArgs?: { readonly signal?: AbortSignal | undefined; readonly reporter?: Pick<ErrorReporter, "record"> | undefined },
 ) => Promise<Result<Output>> | Result<Output>;
 
 /** What a host's incident sink receives for an exception no route anticipated. */
@@ -96,8 +96,25 @@ export interface RouteHostInternalErrorContext {
  */
 export type ReportRouteInternalError = <E extends { readonly error: unknown }>(
   required: { readonly report: E; readonly logSource: string; readonly message: string },
-  optional?: { readonly onInternalError?: ((context: E & { readonly correlationId: string; readonly logSource: string }) => void) | undefined },
+  optional?: { readonly onInternalError?: ((context: E & { readonly correlationId: string; readonly logSource: string }) => void) | undefined; readonly incidentReference?: boolean },
 ) => ServerApiError;
+
+/** Records a failure the handler maps to an existing status and response shape. */
+export function routeHandlerReporter(
+  { reportInternalError, method, path }: { reportInternalError: ReportRouteInternalError; method: string; path: string },
+  { host }: { host?: RouteHostContext | undefined } = {},
+): Pick<ErrorReporter, 'record'> {
+  if (host?.errors) return host.errors.reporter;
+  return {
+    record: ({ error, step }) => {
+      // Older hosts keep their diagnostic sink. Use the reference from that incident in the response.
+      const incident = reportInternalError({
+        report: { method, path, error }, logSource: step, message: 'The route could not complete this step.',
+      }, { incidentReference: true, onInternalError: host?.onInternalError });
+      return { errorId: incident.requestId ?? UNAVAILABLE_ERROR_ID };
+    },
+  };
+}
 
 /**
  * The ports that put a host's routes in reporter mode: an unanticipated throw goes through the one
@@ -398,7 +415,8 @@ async function routeAnswerTagged<I, O, D, C>(call: RouteCall<I, O, D, C>, { host
   const parsed = spec.parse(raw.value);
   if (!parsed.ok) return errorTagged({ error: parsed.error });
   const authorize = makeAuthorize({ spec, deps, context });
-  const result = await spec.handle({ input: parsed.value, deps, context, authorize }, { signal: request.signal });
+  const reporter = routeHandlerReporter({ reportInternalError: call.reportInternalError, method: spec.method, path: spec.path }, { host });
+  const result = await spec.handle({ input: parsed.value, deps, context, authorize }, { signal: request.signal, reporter });
   return finalAnswer({ spec, result, request });
 }
 

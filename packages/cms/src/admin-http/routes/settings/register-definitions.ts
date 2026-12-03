@@ -64,12 +64,12 @@ export const settingsRegisterDefinitionsRoute = defineJsonRoute<SettingsRouteInp
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/settings/definitions",
   parse: (raw) => settingsRouteInput(raw),
-  handle: async ({ input, deps, context, authorize }) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
     await auth({ permission: "settings.definitions.manage", entityType: "setting-definition" });
     const items = (input.body as { definitions?: unknown } | null)?.definitions;
     if (!Array.isArray(items)) rejectRoute({ status: 400, error: "'definitions' must be an array", code: "VALIDATION_ERROR" });
     const result = await applyDefinitions({ deps: deps.writeServiceDeps(), items, callerPrincipalId: principal.id, authWorkspaceId: deps.workspaceId });
     if ("unknownOp" in result) rejectRoute({ status: 400, error: `unknown op '${result.unknownOp}'`, code: "VALIDATION_ERROR" });
     return result;
-  } }, { write: { body: input.body }, mappings: REGISTER_DEFINITIONS_ERROR_MAPPINGS }) }),
+  } }, { reporter, write: { body: input.body }, mappings: REGISTER_DEFINITIONS_ERROR_MAPPINGS }) }),
 });

@@ -116,14 +116,14 @@ describe("owner setup, slug and view", () => {
 
 describe("startImportedSite", () => {
   const ready = row({ status: "ready" });
-  it("records the start failure without throwing and logs it through the host's redaction policy", async () => {
+  it("records the start failure without throwing and logs only the same fixed copy stored in the row", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const secret = "S".repeat(24);
     const errorLogOptions = { extraPatterns: [{ name: "sample_key", regex: /(?<=samplekey_)[A-Z]{20,}/g }] };
     const started = await startImportedSite({ row: ready, name: "site", startSite: async () => { throw new Error(`failed samplekey_${secret}`); }, host: host({ errorLogOptions }) });
-    expect(started.error).toBe("Site created with its owner. Start it from Sites to open admin.");
-    expect(String(warn.mock.calls[0]?.[1])).not.toContain(secret);
-    expect(String(warn.mock.calls[0]?.[1])).toContain("failed samplekey_");
+    expect(started.error).toBe("Site created with its owner. Start it from Sites to open admin. (error ERR-0000-0000-0000-0000)");
+    expect(warn.mock.calls).toEqual([[`[site-import] ${started.error}`]]);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
   });
   it("adds the admin URL, or a start hint when the host reports none", async () => {
     expect(await startImportedSite({ row: ready, name: "site", startSite: async () => ({ adminUrl: "http://site.example/admin" }), host: host() })).toMatchObject({ adminUrl: "http://site.example/admin" });

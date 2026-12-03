@@ -14,7 +14,7 @@ export const newsletterGetCampaignRoute = defineJsonRoute<{ id: string }, { data
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/campaigns/:id",
   parse: (raw) => ok({ value: { id: String(raw.params.id) } }),
-  handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.read", entityType: "newsletter_campaign" });
     const campaign = await deps.newsletterCampaignRepo.findById({ workspaceId: deps.workspaceId, id: input.id });
     if (!campaign) rejectCampaignNotFound({ id: input.id });

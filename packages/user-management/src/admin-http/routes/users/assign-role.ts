@@ -24,7 +24,7 @@ export const userAssignRoleRoute = defineJsonRoute<{ principalId: string; roleId
   path: "/api/admin/v1/workspaces/:workspaceId/users/:principalId/roles",
   // `?.` as the host read it: a null, absent or non-object body leaves the id empty for the service to refuse.
   parse: (raw) => ok({ value: { principalId: principalIdParam(raw.params), roleId: String((raw.body as { roleId?: unknown } | null | undefined)?.roleId ?? "") } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       const { assignment } = await deps.assignRole({
@@ -33,7 +33,7 @@ export const userAssignRoleRoute = defineJsonRoute<{ principalId: string; roleId
       });
       return ok({ value: { assignment } });
     } catch (err) {
-      return rejectUserError({ err, rungs: USER_GRANT_ERRORS });
+      return rejectUserError({ err, rungs: USER_GRANT_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 201 });

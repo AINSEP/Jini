@@ -71,18 +71,18 @@ describe("externalMcpPutRoute", () => {
 
   it("refuses a malformed expectedVersion as 400 VALIDATION_ERROR only after authorization, without saving", async () => {
     const { d, saves } = deps();
-    expect(await refusalOf(() => call(d, { expectedVersion: -1 }))).toEqual({ status: 400, body: { error: "'expectedVersion' must be a non-negative integer when present", code: "VALIDATION_ERROR" } });
+    expect(await refusalOf(() => call(d, { expectedVersion: -1 }))).toEqual({ status: 400, body: { error: "Check the server settings and try saving again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } });
     await expect(call(d, { expectedVersion: -1 }, recordingAuthorize(["admin.integrations.manage"]).authorize)).rejects.toThrow("denied");
     expect(saves).toEqual([]);
   });
 
   const conflict = new RecordVersionConflictError({ recordKind: "MCP server", recordId: "s1", expectedVersion: 1, currentVersion: 2 });
   const cases: Array<[string, Error, number, unknown]> = [
-    ["a lowering failure", new FakeLoweringError("lowering failed"), 503, { error: "lowering failed", code: "TOOL_ACCESS_LOWERING_FAILED" }],
+    ["a lowering failure", new FakeLoweringError("lowering failed"), 503, { error: "Could not reduce tool access. Try turning off the connection again. (error ERR-0000-0000-0000-0000)", code: "TOOL_ACCESS_LOWERING_FAILED" }],
     ["a version conflict", conflict, 409, { error: conflict.message, code: "VERSION_CONFLICT", details: { recordKind: "MCP server", recordId: "s1", expectedVersion: 1, currentVersion: 2 } }],
-    ["a tool-input error", new ToolInputError({ message: "bad input" }), 400, { error: "bad input", code: "VALIDATION_ERROR" }],
-    ["a validation error", new FakeValidationError("bad url", "url"), 400, { error: "bad url", code: "INVALID_MCP_SERVER", details: { field: "url" } }],
-    ["a missing secret store", new FakeSecretStoreError("no key"), 503, { error: "no key", code: "SECRET_STORE_UNCONFIGURED" }],
+    ["a tool-input error", new ToolInputError({ message: "bad input" }), 400, { error: "Check the server settings and try saving again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" }],
+    ["a validation error", new FakeValidationError("bad url", "url"), 400, { error: "Check the highlighted server field and try again. (error ERR-0000-0000-0000-0000)", code: "INVALID_MCP_SERVER", details: { field: "url" } }],
+    ["a missing secret store", new FakeSecretStoreError("no key"), 503, { error: "Set up or restore the site key before reconnecting. (error ERR-0000-0000-0000-0000)", code: "SECRET_STORE_UNCONFIGURED" }],
   ];
   for (const [name, error, status, body] of cases) {
     it(`maps ${name} to ${status}`, async () => {
@@ -93,7 +93,7 @@ describe("externalMcpPutRoute", () => {
   it("maps a lowering failure thrown by the awaited roster change, and rethrows anything unmapped", async () => {
     const { d } = deps({ serverId: "s2", enabled: false });
     d.notifyRosterChanged = async () => { throw new FakeLoweringError("stop failed"); };
-    expect(await refusalOf(() => call(d))).toEqual({ status: 503, body: { error: "stop failed", code: "TOOL_ACCESS_LOWERING_FAILED" } });
+    expect(await refusalOf(() => call(d))).toEqual({ status: 503, body: { error: "Could not reduce tool access. Try turning off the connection again. (error ERR-0000-0000-0000-0000)", code: "TOOL_ACCESS_LOWERING_FAILED" } });
     await expect(call(deps(new Error("db down")).d)).rejects.toThrow("db down");
   });
 

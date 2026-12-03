@@ -111,7 +111,8 @@ it("localizes the bound screen and previews old screenshots before spending thei
   const describeErrorForLog = vi.fn((_input: { err: unknown }) => ({ incident: "storage-8" }));
   const describeApiError = vi.fn(({ fallback }: { fallback: string }) => fallback);
   const log = vi.fn();
-  const reportErrors = createStorageReporter({ deps: { log, describeErrorForLog, describeApiError, failureLog: "storage refused", failureCopy: "Try again" } });
+  const record = vi.fn(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+  const reportErrors = createStorageReporter({ deps: { log, describeErrorForLog, describeApiError, failureLog: "storage refused", failureCopy: "Try cleaning up the screenshots again.", reporter: { record } } });
   const preview = { previewToken: "shot-24", deadline: 132, count: 2, bytes: 2048, items: ["old/first.png", "old/second.png"] };
   const request = vi.fn()
     .mockRejectedValueOnce(offline)
@@ -137,10 +138,11 @@ it("localizes the bound screen and previews old screenshots before spending thei
   expect(await screen.findByText("en-GB: Uploads (en-GB: Media): 2 kB")).toBeVisible();
   const show = () => screen.getByRole("button", { name: "en-GB: Show what would be deleted" });
   await user.click(show());
-  expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
-  expect(describeErrorForLog.mock.calls).toEqual([[{ err: offline }]]);
-  expect(describeApiError.mock.calls).toEqual([[{ e: offline, fallback: "Try again" }]]);
-  expect(log.mock.calls).toEqual([["storage refused", { incident: "storage-8" }]]);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Try cleaning up the screenshots again. (error ERR-0123-4567-89AB-CDEF)");
+  expect(describeErrorForLog).not.toHaveBeenCalled();
+  expect(describeApiError).not.toHaveBeenCalled();
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: offline, step: "Use storage controls", operation: "admin.storage" });
+  expect(log.mock.calls).toEqual([["storage refused", "Try cleaning up the screenshots again. (error ERR-0123-4567-89AB-CDEF)"]]);
   expect(screen.queryByText("private stack context")).toBeNull();
 
   await user.click(show());

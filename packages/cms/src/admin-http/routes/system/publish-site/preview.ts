@@ -1,3 +1,4 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from '@jini-ai/core';
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
@@ -30,14 +31,14 @@ export const publishPreviewRoute = defineJsonRoute<{ query: Readonly<Record<stri
   method: 'get',
   path: '/api/admin/v1/workspaces/:workspaceId/system/publish/preview',
   parse: (raw) => ok({ value: { query: raw.query } }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizePublish({ authorize, permission: 'system.read' });
     try {
       const result = await deps.previewPublish({ query: input.query });
       if (!result.ok) rejectRoute({ status: 400, error: result.error });
       return ok({ value: result.value });
     } catch (err) {
-      if (err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: 'PROVIDER_INSPECTION_FAILED' });
+      if (err instanceof ToolInputError) rejectRoute({ status: 400, error: recordFailureCopy({ error: err, step: "Inspect deployment provider", operation: "http.route", message: "Could not inspect the hosting provider. Check its configuration and try again." }, { reporter }), code: 'PROVIDER_INSPECTION_FAILED' });
       throw err;
     }
   },

@@ -3,7 +3,23 @@ import { getRecord } from '../../json-event-stream-shared.js';
 import { JINI_MCP_SERVER_KEY } from './contracts.js';
 
 /** A run with personal MCP off that Codex cannot keep to the bridge alone: refused, never run with a leak. */
-export class CodexMcpIsolationError extends Error {}
+export class CodexMcpIsolationError extends Error {
+  constructor(message: string, readonly kind: 'invalid-toml' | 'trusted-project' | 'server-entry' | 'inline-server' = 'server-entry') {
+    super(message);
+  }
+}
+
+const ISOLATION_REFUSALS: Record<CodexMcpIsolationError['kind'], string> = {
+  'invalid-toml': 'The personal configuration is not valid TOML, so its MCP servers cannot be checked.',
+  'trusted-project': 'The personal configuration trusts projects in a way that cannot be removed safely.',
+  'server-entry': 'The personal configuration declares MCP servers that cannot be removed safely.',
+  'inline-server': 'Move each inline MCP server declaration into its own [mcp_servers.<name>] table so it can be disabled safely.',
+};
+
+/** Public copy for an isolation category, independent of the file paths in its diagnostic. */
+export function codexIsolationFailureCopy({ kind }: { kind: CodexMcpIsolationError['kind'] }): string {
+  return codexIsolationRefusalMessage({ reason: ISOLATION_REFUSALS[kind] });
+}
 
 /** The user-facing refusal for a {@link CodexMcpIsolationError} reason. */
 export function codexIsolationRefusalMessage({ reason }: { reason: string }, _optional: Record<string, never> = {}): string {
@@ -22,7 +38,7 @@ function parseCodexLayer({ raw, path }: { raw: string; path: string }, _optional
   try {
     return parse(raw);
   } catch {
-    throw new CodexMcpIsolationError(`${path} isn't valid TOML, so its MCP servers can't be checked.`);
+    throw new CodexMcpIsolationError(`${path} isn't valid TOML, so its MCP servers can't be checked.`, 'invalid-toml');
   }
 }
 
@@ -33,7 +49,7 @@ function parseCodexLayer({ raw, path }: { raw: string; path: string }, _optional
  * server. Parsed, so a dotted, inline or escaped spelling is caught too.
  */
 function assertTrustsNoProject(config: Record<string, unknown>, path: string): void {
-  if ('projects' in config) throw new CodexMcpIsolationError(`${path} trusts projects in a way that can't be removed safely.`);
+  if ('projects' in config) throw new CodexMcpIsolationError(`${path} trusts projects in a way that can't be removed safely.`, 'trusted-project');
 }
 
 /**

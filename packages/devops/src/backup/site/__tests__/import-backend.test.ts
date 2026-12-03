@@ -105,7 +105,7 @@ describe("createSiteImportBackend", () => {
     const { backend, registry } = fixture({ host: { verifySiteImport: async () => { throw new Error("raw sql detail"); } } });
     await expect(backend.importBackup({ principalId: "p1", source: { url: "https://share.example/a.zip" } })).rejects.toThrow("raw sql detail");
     const [failed] = registry.list({ principalId: "p1" } as never) as SiteImportRecord[];
-    expect(failed).toMatchObject({ status: "failed", error: "Archive verification failed. No site was created." });
+    expect(failed).toMatchObject({ status: "failed", error: "Archive verification failed. No site was created. (error ERR-0000-0000-0000-0000)" });
   });
 
   it("tidies expired payloads through the host", async () => {

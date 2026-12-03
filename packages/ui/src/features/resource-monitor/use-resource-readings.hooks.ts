@@ -1,4 +1,6 @@
 /** Pull-only resource readings. The host's sampler owns sampling policy and process attribution. */
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { useEffect, useRef, useState } from "react";
 
@@ -24,6 +26,8 @@ export interface ResourceReadingsPorts<TSnapshot extends ResourceReadingsSnapsho
   };
   setTimer: (input: { run: () => void; delay: number }) => number;
   clearTimer: (input: { id: number }) => void;
+  logger?: Pick<Logger, "error">;
+  reporter?: Pick<ErrorReporter, "record">;
 }
 
 /**
@@ -46,6 +50,7 @@ export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
     const bridge = ports.getBridge();
     if (!bridge?.getResources) return undefined;
     const getResources = bridge.getResources.bind(bridge);
+    const logger = ports.logger ?? createConsoleLogger({ prefix: "[resources]" });
     let active = true;
     let pending = false;
     let visibilityVersion = 0;
@@ -63,7 +68,13 @@ export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
         failing.current = false;
         return result;
       }).catch((error: unknown) => {
-        if (!failing.current) console.error("[resources] Could not read resource usage", describeErrorForLog({ err: error }));
+        if (!failing.current) {
+          const label = describeErrorForLog({ err: error });
+          const message = recordFailureCopy({
+            error, operation: "resources.read", step: "Read resource usage", message: `Could not read resource usage (${label}).`,
+          }, { reporter: ports.reporter });
+          logger.error({ message });
+        }
         failing.current = true;
         return null;
       });

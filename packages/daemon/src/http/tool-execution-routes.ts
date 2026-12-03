@@ -24,7 +24,7 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  */
 import { createApiError, createApiErrorResponse } from '@jini-ai/protocol';
 import type { Principal, ToolDescriptor } from '@jini-ai/core';
-import { jsonResponse, readJsonBody, readQuery, statusForError, type ServerMiddleware } from '@jini-ai/core/contracts/server';
+import { compressedBodyError, jsonResponse, readJsonBody, readQuery, type ServerMiddleware } from '@jini-ai/core/contracts/server';
 import type { ToolExecutor } from "../tool-executor-types.js";
 import { TOOL_EXECUTIONS_ROUTE_PATH, type ToolExecutionWireRequest } from '../remote-tool-executor.js';
 import type { DaemonRouteHost } from './route-host.js';
@@ -124,7 +124,7 @@ const refusal = ({ status, error }: { readonly status: number; readonly error: R
 /** What a body the route could not read answers: too large → 413, an unreadable body → 400, a body no host may send (compressed) → the reader's own refusal. */
 function unreadableBody({ error }: { readonly error: { readonly code: string; readonly message: string } }): Response {
   if (error.code === 'PAYLOAD_TOO_LARGE') return refusal({ status: 413, error: createApiError({ code: 'PAYLOAD_TOO_LARGE', message: 'request body too large' }) });
-  if (error.code === 'UNSUPPORTED_MEDIA_TYPE') return refusal({ status: statusForError({ error }), error: createApiError({ code: error.code, message: error.message }) });
+  if (error.code === 'UNSUPPORTED_MEDIA_TYPE') return refusal({ status: 415, error: compressedBodyError({}) });
   return refusal({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: 'request body must be valid JSON' }) });
 }
 

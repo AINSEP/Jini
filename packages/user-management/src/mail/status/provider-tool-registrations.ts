@@ -1,9 +1,11 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import type { ToolContributor } from "@jini-ai/core";
 import { requireMailToolPermission as permission, readProviderId } from "./tool-helpers.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/mail-status";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
 import { ToolPermissionDeniedError as ForbiddenError } from "@jini-ai/core";
-import { describeErrorForLog, forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
+import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -51,10 +53,11 @@ export async function asToolInputError<T>({ run }: { run: () => Promise<T> }, _o
 }
 
 /** The lanes before a switch, when this root can describe them; a describe fault hides only this detail. */
-export async function readCurrentLanes(required: { control: MailProviderControl }, _options: Record<string, never> = {}): Promise<MailProviderConfigurationReport["setting"] | undefined> {
+export async function readCurrentLanes(required: { control: MailProviderControl }, { reporter, logger = createConsoleLogger({ prefix: "[mail]" }) }: { reporter?: Pick<ErrorReporter, "record">; logger?: Pick<Logger, "error"> } = {}): Promise<MailProviderConfigurationReport["setting"] | undefined> {
   if (!required.control.describe) return undefined;
   return (await required.control.describe().catch((error: unknown) => {
-    console.error("[mail] Could not read the current provider lanes", describeErrorForLog({ err: error }));
+    const message = recordFailureCopy({ error, operation: "mail.describe", step: "Read mail provider lanes", message: "Could not read the current provider lanes." }, { reporter });
+    try { logger.error({ message }); } catch { /* Keep the missing lane result usable. */ }
     return undefined;
   }))?.setting;
 }

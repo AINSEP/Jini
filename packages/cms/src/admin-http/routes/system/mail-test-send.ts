@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMailTestSendDto, AdminMailTestSendOutcomeDto } from "@jini-ai/core/contracts/site/cms-mail";
@@ -51,11 +52,12 @@ function readRequestId({ value, newRequestId }: { value: unknown; newRequestId: 
 }
 
 /** Runs `run`, answering a caller error (`ToolInputError`, from here or deeper) as 400 INVALID_INPUT; anything else is rethrown. @complexity O(1) plus `run`. */
-async function refuseBadInput<T>({ run }: { run: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<T> {
+async function refuseBadInput<T>({ run }: { run: () => Promise<T> }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "INVALID_INPUT" });
+    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: recordFailureCopy({ error, operation: "mail.test",
+      step: "Validate test email", message: "Choose a valid recipient address for the test email. Nothing was sent." }, { reporter }), code: "INVALID_INPUT" });
     throw error;
   }
 }
@@ -75,14 +77,14 @@ export const mailTestSendRoute = defineJsonRoute<MailTestSendInput, AdminMailTes
     const body = readBody({ body: raw.body });
     return ok({ value: { to: body.to, requestId: body.requestId } });
   },
-  handle: async ({ input, deps, context, authorize }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
     const result = await refuseBadInput({ run: async () => {
       const to = deps.readTestRecipient({ value: input.to });
       const requestId = readRequestId({ value: input.requestId, newRequestId: deps.newRequestId });
       await authorizeMail({ authorize, permission: "admin.forms.manage", entityType: "mail" });
       const principalId = mailActorId({ context });
       return deps.sendTestMail({ principalId, ...(to === undefined ? {} : { to }), ref: `admin:${principalId}:${requestId}` });
-    } });
+    } }, { reporter });
     const body: AdminMailTestSendDto = { sent: result.outcome === "accepted" || result.outcome === "redirected", result };
     const refusedLocally = result.outcome === "failed" && result.errorCode !== undefined && LOCAL_REFUSALS.has(result.errorCode);
     if (refusedLocally) throw new RouteRefusalError({ status: 429, body });

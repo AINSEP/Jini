@@ -16,6 +16,11 @@ export function payloadTooLargeError({ maxBytes }: { readonly maxBytes: number }
   return ({ code: 'PAYLOAD_TOO_LARGE', message: `The request body is larger than the ${maxBytes} bytes this address accepts. Send less data.` });
 }
 
+/** Use the same refusal on routes that handle their own body reads. */
+export function compressedBodyError(_required: Record<string, never>, _optional = {}): ServerApiError {
+  return { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'This address does not accept compressed request bodies. Send the body uncompressed (no Content-Encoding).' };
+}
+
 /**
  * Reads the whole body as bytes, refusing (413, `PAYLOAD_TOO_LARGE`) as soon as it passes
  * `maxBytes` — a declared `content-length` above the limit is refused before reading anything.
@@ -28,7 +33,7 @@ export async function readBodyBytes({ request }: { readonly request: Request }, 
   // (2) Decompression code is a known attack surface; not running it removes that risk. (3) A compressed
   // body hides its real content and size from our checks and logs, which helps smuggle oversized or
   // malicious input, including text aimed at hijacking the AI. No known client sends compressed bodies.
-  if (encoding !== 'identity') return err({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'This address does not accept compressed request bodies. Send the body uncompressed (no Content-Encoding).' } });
+  if (encoding !== 'identity') return err({ error: compressedBodyError({}) });
   const declared = Number(request.headers.get('content-length') ?? '0');
   if (declared > maxBytes) return err({ error: payloadTooLargeError({ maxBytes }) });
   if (!request.body) return ok({ value: new Uint8Array(0) });

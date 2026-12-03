@@ -97,9 +97,9 @@ describe("memberRequestMagicLinkRoute", () => {
   });
 
   for (const [error, status, body] of [
-    [new FakeSignInUnavailableError("Site mail is disabled"), 503, { error: "Site mail is disabled", code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
+    [new FakeSignInUnavailableError("Site mail is disabled"), 503, { error: "The site could not send the sign-in link. Check the mail configuration. (error ERR-0000-0000-0000-0000)", code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
     [new FakeSenderNotConfiguredError("smtp sender missing"), 503, { error: SENDER_COPY, code: "MEMBER_SIGN_IN_UNAVAILABLE" }],
-    [new FakeMemberValidationError("invalid address"), 400, { error: "invalid address" }],
+    [new FakeMemberValidationError("invalid address"), 400, { error: "Check the member details and try again. (error ERR-0000-0000-0000-0000)" }],
   ] as const) {
     it(`maps ${error.constructor.name} to ${status}`, async () => {
       const { deps } = fixture({ send: async () => { throw error; } });

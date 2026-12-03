@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { createChainedBatchHandler } from '../approval-batch-chain.js';
 import { batchOutcomeFor } from '../batch-tool-inputs.js';
 import {
-  fakePrepare, fakeVersionedStore, STALE_TEXT, toolContext,
+  fakePrepare, fakeVersionedStore, toolContext,
   type FakePrepared, type FakeVersionedStore,
 } from './batch-chain-store-fake.js';
+
+const REFERENCE = 'ERR-0123-4567-89AB-CDEF';
+const SAFE_FAILURE = `This change could not be applied. Check the file and try again. (error ${REFERENCE})`;
 
 const SKIPPED = 'Skipped: an earlier change to this file in the same call failed.';
 
@@ -22,6 +25,7 @@ function fakeHost({ files, hooks = {} }: { files: Record<string, string>; hooks?
   const store: FakeVersionedStore = fakeVersionedStore(files);
   const successorCalls: { prepared: FakePrepared; committed: number | undefined; previous: FakePrepared }[] = [];
   const targetKeyArgs: unknown[] = [];
+  const incidents: unknown[] = [];
   const handler = createChainedBatchHandler<FakePrepared, number>({
     prepare: hooks.prepare ?? fakePrepare({ store }),
     run: async ({ prepared }) => {
@@ -39,8 +43,8 @@ function fakeHost({ files, hooks = {} }: { files: Record<string, string>; hooks?
       hooks.onSuccessor?.(required);
       return { ...required.prepared, pinned: required.committed ?? required.previous.pinned };
     },
-  }, { targetNoun: 'file' });
-  return { store, handler, successorCalls, targetKeyArgs };
+  }, { targetNoun: 'file', reporter: { record: ({ error }) => { incidents.push(error); return { errorId: REFERENCE }; } } });
+  return { store, handler, successorCalls, targetKeyArgs, incidents };
 }
 
 const items = (...pairs: [string, string][]) => ({ items: pairs.map(([key, append]) => ({ key, append })) });
@@ -64,6 +68,7 @@ describe('createChainedBatchHandler', () => {
     expect(batchOutcomeFor({ output: result })).toBe('completed');
     expect(host.store.bytes({ key: 'a.css' })).toBe('12');
     expect(host.store.bytes({ key: 'b.css' })).toBe('1');
+    expect(host.incidents).toEqual([new Error('A1 cannot be applied: the selector is missing.')]);
     expect(host.successorCalls).toHaveLength(1);
     expect(host.successorCalls[0]).toMatchObject({ prepared: { key: 'a.css', append: '2' }, committed: 1, previous: { key: 'a.css', append: '1' } });
   });
@@ -77,25 +82,25 @@ describe('createChainedBatchHandler', () => {
     expect(host.successorCalls).toEqual([]);
   });
 
-  it('refuses the next item with the host\'s stale text when a foreign write lands after its predecessor wrote, before the successor is computed', async () => {
+  it('refuses the next item with fixed recovery copy and a reference when a foreign write lands after its predecessor wrote, before the successor is computed', async () => {
     const host = fakeHost({ files: { 'a.css': '' }, hooks: {
       afterWrite: ({ prepared }) => { if (prepared.append === '1') host.store.foreignWrite({ key: 'a.css', append: 'F' }); },
     } });
     const result = await host.handler(toolContext({ input: items(['a.css', '1'], ['a.css', '2']) }));
     expect(result).toEqual({ batch: true, total: 2, results: [
-      { index: 0, ok: true, result: 'a.css+1' }, { index: 1, ok: false, error: STALE_TEXT },
+      { index: 0, ok: true, result: 'a.css+1' }, { index: 1, ok: false, error: SAFE_FAILURE },
     ] });
     expect(batchOutcomeFor({ output: result })).toBe('partial_failure');
     expect(host.store.bytes({ key: 'a.css' })).toBe('1F');
   });
 
-  it('refuses the next item with the host\'s stale text when a foreign write lands after the successor is computed, before its run', async () => {
+  it('refuses the next item with fixed recovery copy and a reference when a foreign write lands after the successor is computed, before its run', async () => {
     const host = fakeHost({ files: { 'a.css': '' }, hooks: {
       onSuccessor: () => host.store.foreignWrite({ key: 'a.css', append: 'F' }),
     } });
     const result = await host.handler(toolContext({ input: items(['a.css', '1'], ['a.css', '2']) }));
     expect(result).toEqual({ batch: true, total: 2, results: [
-      { index: 0, ok: true, result: 'a.css+1' }, { index: 1, ok: false, error: STALE_TEXT },
+      { index: 0, ok: true, result: 'a.css+1' }, { index: 1, ok: false, error: SAFE_FAILURE },
     ] });
     expect(host.store.bytes({ key: 'a.css' })).toBe('1F');
   });
@@ -113,25 +118,26 @@ describe('createChainedBatchHandler', () => {
     } } });
     const result = await host.handler(toolContext({ input: items(['a.css', '1'], ['a.css', '2']) }));
     expect(result).toEqual({ batch: true, total: 2, results: [
-      { index: 0, ok: false, error: STALE_TEXT }, { index: 1, ok: false, error: SKIPPED },
+      { index: 0, ok: false, error: SAFE_FAILURE }, { index: 1, ok: false, error: SKIPPED },
     ] });
     expect(batchOutcomeFor({ output: result })).toBe('error');
     expect(host.store.bytes({ key: 'a.css' })).toBe('F');
   });
 
-  it('skips later items for the same key after an item fails for its own reason, and still runs other keys', async () => {
+  it('skips later items for the same key after an item fails, and keeps its private details in the incident', async () => {
     const host = fakeHost({ files: { 'a.css': '', 'b.css': '' }, hooks: {
       failWith: ({ prepared }) => prepared.key === 'a.css' && prepared.append === '1' ? new Error('A1 cannot be applied: the selector is missing.') : undefined,
     } });
     const result = await host.handler(toolContext({ input: items(['a.css', '1'], ['a.css', '2'], ['b.css', '1']) }));
     expect(result).toEqual({ batch: true, total: 3, results: [
-      { index: 0, ok: false, error: 'A1 cannot be applied: the selector is missing.' },
+      { index: 0, ok: false, error: SAFE_FAILURE },
       { index: 1, ok: false, error: SKIPPED },
       { index: 2, ok: true, result: 'b.css+1' },
     ] });
     expect(batchOutcomeFor({ output: result })).toBe('partial_failure');
     expect(host.store.bytes({ key: 'a.css' })).toBe('');
     expect(host.store.bytes({ key: 'b.css' })).toBe('1');
+    expect(host.incidents).toEqual([new Error('A1 cannot be applied: the selector is missing.')]);
   });
 
   it('hands the successor the predecessor\'s own pin when the write committed nothing', async () => {

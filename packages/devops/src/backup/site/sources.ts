@@ -1,3 +1,4 @@
+import { reportBackupFailure, snapshotFailure, type BackupDiagnostics } from "./source-diagnostics.js";
 import { createHash } from "node:crypto";
 import type { BigIntStats, Dirent, Stats } from "node:fs";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, stat, unlink } from "node:fs/promises";
@@ -28,7 +29,6 @@ export interface ReviewedFileSystem {
 import type { OwnedTempRootScope } from "./owned-temp-root.js";
 
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import { SiteShareRefusal } from "./share-refusal.js";
@@ -96,7 +96,7 @@ export interface SitePluginPackageListing {
 }
 
 /** Everything the walk and the reads take from the host. Every member is REQUIRED: the engine carries no host defaults. */
-export interface SiteBackupSourceDeps {
+export interface SiteBackupSourceDeps extends BackupDiagnostics {
   /** The host's share file rules, applied only to the share profile. */
   readonly sharePolicy: {
     readonly excludedSharePath: (required: { path: string }, optional?: { notices?: string[] | undefined }) => boolean;
@@ -527,7 +527,7 @@ async function sitePluginPackageFiles(required: { sink: WalkSink; installDir: st
   const { record } = required;
   // A damaged or changed package is omitted and reported in the backup scope notes.
   const listed = await required.sink.deps.listSitePluginPackage({ installDir: required.installDir, record }).catch((error: unknown) => {
-    if (!required.sink.deps.isPluginPackagePathError(error)) console.error("[site-backup] Could not inspect an installed plugin", describeErrorForLog({ err: error }));
+    if (!required.sink.deps.isPluginPackagePathError(error)) reportBackupFailure({ failure: error, message: "Could not inspect an installed plugin.", diagnostics: required.sink.deps });
     return null;
   });
   if (listed === null) return null;
@@ -575,7 +575,7 @@ const SNAPSHOT_FAILED = "the database snapshot failed; nothing was backed up";
  *   capture failure's own text stays in `logDetail`, which is for the server log only).
  * @complexity O(database size) — one full copy, one read, one unlink.
  */
-export async function captureDatabaseSnapshot(input: { dbOps: DbOpsPort; scopeId: string; snapshotDirPrefix: string }, optional: { maxBytes?: number; snapshotRoot?: string; tempRoot?: OwnedTempRootScope } = {}): Promise<DatabaseSnapshotResult> {
+export async function captureDatabaseSnapshot(input: { dbOps: DbOpsPort; scopeId: string; snapshotDirPrefix: string }, optional: BackupDiagnostics & { maxBytes?: number; snapshotRoot?: string; tempRoot?: OwnedTempRootScope } = {}): Promise<DatabaseSnapshotResult> {
   const { restorePoint } = await input.dbOps.getCapabilities();
   if (restorePoint.costClass !== "cheap" || restorePoint.kind !== "file-snapshot") {
     return {
@@ -588,9 +588,9 @@ export async function captureDatabaseSnapshot(input: { dbOps: DbOpsPort; scopeId
     // in memory, so the host's temp-root tidy can never remove the snapshot while it is still being read.
     const scope = optional.tempRoot;
     try {
-      return await scope({ work: ({ root }) => readRestorePoint(input, { ...(optional.maxBytes !== undefined ? { maxBytes: optional.maxBytes } : {}), directory: root }) });
+      return await scope({ work: ({ root }) => readRestorePoint(input, { ...optional, directory: root }) });
     } catch (err) {
-      return { ok: false, message: SNAPSHOT_FAILED, logDetail: describeErrorForLog({ err }) };
+      return snapshotFailure({ failure: err, message: SNAPSHOT_FAILED, diagnostics: optional });
     }
   }
   if (optional.snapshotRoot === undefined) return readRestorePoint(input, optional);
@@ -598,34 +598,34 @@ export async function captureDatabaseSnapshot(input: { dbOps: DbOpsPort; scopeId
   try {
     directory = await mkdtemp(path.join(optional.snapshotRoot, input.snapshotDirPrefix));
   } catch (err) {
-    return { ok: false, message: SNAPSHOT_FAILED, logDetail: describeErrorForLog({ err }) };
+    return snapshotFailure({ failure: err, message: SNAPSHOT_FAILED, diagnostics: optional });
   }
   try {
     return await readRestorePoint(input, { ...optional, directory });
   } finally {
-    await rm(directory, { recursive: true, force: true }).catch((error: unknown) => console.error("[site-backup] Could not remove the snapshot directory", describeErrorForLog({ err: error })));
+    await rm(directory, { recursive: true, force: true }).catch((error: unknown) => reportBackupFailure({ failure: error, message: "Could not remove the snapshot directory.", diagnostics: optional }));
   }
 }
 
 /** Captures one restore point (into `directory` when given), reads it back and unlinks it. */
-async function readRestorePoint(input: { dbOps: DbOpsPort; scopeId: string }, optional: { maxBytes?: number; directory?: string }): Promise<DatabaseSnapshotResult> {
+async function readRestorePoint(input: { dbOps: DbOpsPort; scopeId: string }, optional: BackupDiagnostics & { maxBytes?: number; directory?: string }): Promise<DatabaseSnapshotResult> {
   let artifactRef: string;
   let watermarkAtCapture: number;
   try {
     const scope = { scopeId: input.scopeId };
     ({ artifactRef, watermarkAtCapture } = await (optional.directory === undefined ? input.dbOps.captureRestorePoint(scope) : input.dbOps.captureRestorePoint(scope, { directory: optional.directory })));
   } catch (err) {
-    return { ok: false, message: SNAPSHOT_FAILED, logDetail: describeErrorForLog({ err }) };
+    return snapshotFailure({ failure: err, message: SNAPSHOT_FAILED, diagnostics: optional });
   }
   try {
     if (optional.maxBytes !== undefined && (await stat(artifactRef)).size > optional.maxBytes) return { ok: false, message: "Database snapshot exceeds the 300 MiB share cap." };
     return { ok: true, bytes: await readFile(artifactRef), watermarkAtCapture };
   } catch (err) {
-    return { ok: false, message: "the database snapshot could not be read back; nothing was backed up", logDetail: describeErrorForLog({ err }) };
+    return snapshotFailure({ failure: err, message: "the database snapshot could not be read back; nothing was backed up", diagnostics: optional });
   } finally {
     await unlink(artifactRef).catch((error: unknown) => {
       // An already removed snapshot needs no further cleanup.
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) console.error("[site-backup] Could not remove the snapshot", describeErrorForLog({ err: error }));
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) reportBackupFailure({ failure: error, message: "Could not remove the snapshot.", diagnostics: optional });
     });
   }
 }
@@ -694,7 +694,7 @@ export function checkSiteBackupLimits({ files, host, limits }: { files: readonly
 export type ReadPlannedFileResult = { ok: true; bytes: Buffer } | { ok: false; message: string };
 
 type ReadPlannedFileOptions = { fileSystem?: ReviewedFileSystem; openFile?: ReviewedFileSystem["open"] };
-type ReadDiskFileOptions = ReadPlannedFileOptions & { deps: Pick<SiteBackupSourceDeps, "readReviewedFile">; unlinkedPath?: boolean };
+type ReadDiskFileOptions = ReadPlannedFileOptions & { deps: Pick<SiteBackupSourceDeps, "readReviewedFile" | "reporter" | "logger">; unlinkedPath?: boolean };
 
 /**
  * Reads a planned file at push time, refusing it if it is no longer the file the human reviewed.
@@ -721,7 +721,7 @@ async function readDiskFile(file: PlannedDiskFile, optional: ReadDiskFileOptions
   // Preserve the stricter absolute-path check for pinned package/theme bytes.
   if (optional.unlinkedPath && (await realpath(file.absPath).catch((error: unknown) => {
     // Removed paths and broken links are an ordinary stale-plan refusal.
-    if (!(error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR" || error.code === "ELOOP"))) console.error("[site-backup] Could not resolve the planned file", describeErrorForLog({ err: error }));
+    if (!(error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR" || error.code === "ELOOP"))) reportBackupFailure({ failure: error, message: "Could not resolve the planned file.", diagnostics: optional.deps });
     return null;
   })) !== file.absPath) return staleResult(file);
   const fileSystem = optional.fileSystem ?? (optional.openFile ? {

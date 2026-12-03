@@ -1,3 +1,5 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { UUID } from "@jini-ai/core/primitives";
 import type { SettingsRepoPort } from "@jini-ai/core/settings";
 
@@ -53,10 +55,11 @@ export interface ResolveCustomInstructionsArgs {
    *  so this module never takes a runtime edge on the host's settings barrel. */
   instructionsNamespace: string;
   /**
-   * Receives the fail-open read's message and error (see `resolveCustomInstructions`). Injected so
+   * Receives the fail-open read's fixed message and error class (see `resolveCustomInstructions`). Injected so
    * the host owns its log sink and any log-line prefix; the engine never writes to the console.
    */
   warn: (message: string, error: unknown) => void;
+  reporter?: Pick<ErrorReporter, "record">;
 }
 
 /**
@@ -86,7 +89,11 @@ export async function resolveCustomInstructions(
     });
     return typeof resolved?.value === "string" ? resolved.value : "";
   } catch (error) {
-    args.warn("resolveCustomInstructions failed; treating as unset", error);
+    const message = recordFailureCopy({
+      error, step: "Read custom instructions", operation: "agent.instructions",
+      message: "Custom instructions could not be read. This run is using no custom instructions.",
+    }, { reporter: args.reporter });
+    args.warn(message, describeErrorForLog({ err: error }));
     return "";
   }
 }

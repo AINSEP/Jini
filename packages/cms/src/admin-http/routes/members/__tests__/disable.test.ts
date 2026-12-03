@@ -59,7 +59,7 @@ describe("memberDisableRoute", () => {
     const { authorize } = recordingAuthorize();
     const disableMember: MemberDisableFn = async () => { throw new Error("odd"); };
     expect(await refusalOf(() => memberDisableRoute.handle({ input, deps: deps(disableMember, () => "validation"), context: PRINCIPAL, authorize }))).toEqual({
-      status: 400, body: { error: "odd" },
+      status: 400, body: { error: "Check the member details and try again. (error ERR-0000-0000-0000-0000)" },
     });
   });
 

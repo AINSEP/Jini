@@ -390,9 +390,9 @@ it("refuses undeclared portable columns and exposes only safe text for a DDL ada
     });
     expect(declare).not.toHaveBeenCalled();
     await expect(prepareSharePluginTables({ host: bound, target, present, modules: [moduleDecl] }, { logger: { error } })).rejects.toMatchObject({
-      code: "UNSUPPORTED_SCHEMA", message: "Cannot build portable plugin schema for 'library': the bundled portable-data declaration could not be installed.",
+      code: "UNSUPPORTED_SCHEMA", message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)",
     });
-    expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema" }, { meta: { diagnostic: "cannot apply [REDACTED:labeled_secret]" } }]]);
+    expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)" }]]);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='p_library__titles'").all()).toEqual([]);
   } finally { await target.close(); }
 });
@@ -467,11 +467,11 @@ it("logs a fixed diagnostic when the DDL adapter refuses without an error messag
   const bound = { ...host, deps: { ...host.deps, declareDataModule: vi.fn<ShareProjectionHost["deps"]["declareDataModule"]>(async () => ({ ok: false })) } };
   try {
     await expect(prepareSharePluginTables({ host: bound, target, present: new Set(["p_library__titles"]), modules: [moduleDecl] }, { logger: { error } })).rejects.toMatchObject({ code: "UNSUPPORTED_SCHEMA" });
-    expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema" }, { meta: { diagnostic: "Declaration refused" } }]]);
+    expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)" }]]);
   } finally { await target.close(); }
 });
 
-it("forwards a redacting report sink for native schema warnings and errors", async () => {
+it("uses a fixed report sink for native schema warnings and errors", async () => {
   const { host } = projectionFixture();
   const connection = new Database(":memory:");
   const target = host.deps.sqliteKernel({ source: connection });
@@ -488,13 +488,13 @@ it("forwards a redacting report sink for native schema warnings and errors", asy
     await expect(prepareSharePluginTables({ host: bound, target, present: new Set(["p_library__titles"]),
       modules: [moduleDecl] }, { logger })).rejects.toMatchObject({
       code: "UNSUPPORTED_SCHEMA",
-      message: "Cannot build portable plugin schema for 'library': the bundled portable-data declaration could not be installed.",
+      message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)",
     });
     expect(logs).toHaveLength(3);
     const logged = JSON.stringify(logs);
-    expect(logged).toContain("SQLITE_ERROR");
-    expect(logged).toContain("private_column");
-    expect(logged).toContain("[REDACTED:labeled_secret]");
+    expect(logged).not.toContain("SQLITE_ERROR");
+    expect(logged).not.toContain("private_column");
+    expect(logged).toContain("ERR-0000-0000-0000-0000");
     expect(logged).not.toContain("fixture-marker");
   } finally { await target.close(); if (connection.open) connection.close(); }
 });
@@ -510,11 +510,11 @@ it("keeps real declaration diagnostics redacted and out of the share refusal", a
     await expect(prepareSharePluginTables({ host, target, present: new Set(["p_library__titles"]),
       modules: [moduleDecl] }, { logger: { error: (required, optional) => { logs.push({ required, optional }); } } }))
       .rejects.toMatchObject({ code: "UNSUPPORTED_SCHEMA",
-        message: "Cannot build portable plugin schema for 'library': the bundled portable-data declaration could not be installed." });
+        message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed. (error ERR-0000-0000-0000-0000)" });
     const logged = JSON.stringify(logs);
-    expect(logged).toContain("SQLITE_ERROR");
-    expect(logged).toContain("private_column");
-    expect(logged).toContain("REDACTED");
+    expect(logged).not.toContain("SQLITE_ERROR");
+    expect(logged).not.toContain("private_column");
+    expect(logged).toContain("ERR-0000-0000-0000-0000");
     expect(logged).not.toContain("fixture-marker");
   } finally { await target.close(); connection.close(); }
 });

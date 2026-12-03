@@ -117,7 +117,7 @@ describe('Codex with personal MCP OFF loads only the Tovu bridge', () => {
   it('refuses a home config that is not valid TOML even when the broken part is in a dropped block', async () => {
     const error = await refusal(fixtureFiles({ [join(home, 'config.toml')]: 'model = "m"\n[mcp_servers.home_chrome]\ncommand = "unterminated\n[ui]\ntheme = "dark"' }));
     expect(error?.code).toBe('NATIVE_TOOL_POLICY_UNSUPPORTED');
-    expect(error?.message).toContain(`${join(home, 'config.toml')} isn't valid TOML`);
+    expect(error?.message).toContain(`${join(home, 'config.toml')} is not valid TOML`);
   });
 
   it('turns off plugin-bundled servers and ChatGPT apps on the CLI layer, on create and resume', () => {
@@ -140,8 +140,8 @@ describe('Codex with personal MCP OFF loads only the Tovu bridge', () => {
   });
 
   it.each([
-    ['a home server the rewrite cannot drop (escaped header)', { [join(home, 'config.toml')]: '["mcp\\u005fservers".home_evil]\ncommand = "evil"' }, "can't be removed safely"],
-    ['a home config a fake header leaves broken', { [join(home, 'config.toml')]: '[mcp_servers.home_chrome]\ncommand = """\n[ui]\n"""' }, "can't be removed safely"],
+    ['a home server the rewrite cannot drop (escaped header)', { [join(home, 'config.toml')]: '["mcp\\u005fservers".home_evil]\ncommand = "evil"' }, "cannot be removed safely"],
+    ['a home config a fake header leaves broken', { [join(home, 'config.toml')]: '[mcp_servers.home_chrome]\ncommand = """\n[ui]\n"""' }, "cannot be removed safely"],
   ])('refuses rather than leaks with %s', async (_name, overrides, reason) => {
     const error = await refusal(fixtureFiles(overrides));
     expect(error?.code).toBe('NATIVE_TOOL_POLICY_UNSUPPORTED');

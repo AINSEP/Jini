@@ -1,6 +1,8 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import type { SiteImportRecord, SiteImportSource, SiteImportView } from "@jini-ai/core/contracts/site/site-import-history";
 import fs from "node:fs";
-import { formatErrorForLog, type SecretRedactionOptions } from "@jini-ai/core";
+import type { SecretRedactionOptions } from "@jini-ai/core";
 import type { SiteCreationAllocation } from "@jini-ai/core/contracts/site/platform-site-dir";
 import type { SiteImportRegistry } from "./import-registry.js";
 import { SiteShareRefusal } from "./share-refusal.js";
@@ -46,6 +48,8 @@ export interface SiteImportStepsHost<W = unknown> {
   readonly developmentDefaultPassword: string;
   /** Redaction policy applied to the failure text logged when an imported site cannot start. */
   readonly errorLogOptions: SecretRedactionOptions;
+  readonly reporter?: Pick<ErrorReporter, "record">;
+  readonly logger?: Pick<Logger, "warn">;
   /** The timeout, in milliseconds, when `error` is the HTTP client's timeout failure; otherwise `undefined`. */
   timeoutMsOf(required: { error: unknown }): number | undefined;
   /** Throws when `name` cannot be a portable site folder name. */
@@ -186,13 +190,15 @@ export function requireOwnerSetup(required: { row: SiteImportRecord; adminPasswo
 }
 
 /** Owner and restore are committed; a start failure is recorded, never retried as a new site. */
-export async function startImportedSite(required: { row: SiteImportRecord; name: string; startSite: (required: { name: string }) => Promise<{ adminUrl: string | null }>; host: Pick<SiteImportStepsHost, "errorLogOptions"> }): Promise<SiteImportRecord> {
+export async function startImportedSite(required: { row: SiteImportRecord; name: string; startSite: (required: { name: string }) => Promise<{ adminUrl: string | null }>; host: Pick<SiteImportStepsHost, "errorLogOptions" | "reporter" | "logger"> }): Promise<SiteImportRecord> {
   try {
     const started = await required.startSite({ name: required.name });
     return { ...required.row, adminUrl: started.adminUrl, ...(started.adminUrl ? {} : { error: "Site created; start it from Sites to open admin." }) };
   } catch (error) {
-    console.warn("[site-import] The imported site could not start; the site remains available from Sites.", formatErrorForLog({ error }, required.host.errorLogOptions));
-    return { ...required.row, error: "Site created with its owner. Start it from Sites to open admin." };
+    const message = recordFailureCopy({ error, operation: "site.import", step: "Start imported site",
+      message: "Site created with its owner. Start it from Sites to open admin." }, { reporter: required.host.reporter });
+    try { (required.host.logger ?? createConsoleLogger({ prefix: "[site-import]" })).warn({ message }); } catch { /* The imported site already exists. */ }
+    return { ...required.row, error: message };
   }
 }
 

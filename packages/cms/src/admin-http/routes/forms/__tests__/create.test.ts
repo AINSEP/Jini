@@ -56,7 +56,7 @@ describe("formsCreateRoute", () => {
 
   it("answers a duplicate command as 409 DUPLICATE_COMMAND carrying the winning change set", async () => {
     const dup = deps({ createFormDefinition: async () => { throw new DuplicateCommandError({ message: "already ran", changeSetId: "cs-9" }); } });
-    expect(await refusalOf(() => handle({}, dup))).toEqual({ status: 409, body: { error: "already ran", code: "DUPLICATE_COMMAND", changeSetId: "cs-9" } });
+    expect(await refusalOf(() => handle({}, dup))).toEqual({ status: 409, body: { error: "This form request was already applied. Refresh the forms list. (error ERR-0000-0000-0000-0000)", code: "DUPLICATE_COMMAND", changeSetId: "cs-9" } });
   });
 
   it("maps write errors through the shared ladder with the host's copy, and rethrows an unmapped one", async () => {

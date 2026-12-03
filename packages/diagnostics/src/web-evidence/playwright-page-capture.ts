@@ -1,4 +1,5 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import { observed } from "@jini-ai/core/errors/idioms";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import type { PageCapture, PageCaptureFailureFields, PageCapturePort, PageCaptureRequest } from "@jini-ai/core/contracts/site/web-screenshot";
@@ -116,6 +117,8 @@ export interface PlaywrightPageCaptureOptions {
   /** One time source for the render's budget, its hard stop and this adapter's outer race; tests pass a fake of it. */
   clock?: CaptureClock;
   idleCloseMs?: number;
+  logger?: Pick<Logger, "error">;
+  reporter?: Pick<ErrorReporter, "record">;
 }
 
 function playwrightLauncherFrom({ importPlaywrightChromium }: Pick<PlaywrightPageCaptureDeps, "importPlaywrightChromium">, _optional = {}): () => Promise<CaptureBrowserLauncher> {
@@ -135,7 +138,7 @@ function clampHeight({ raw, fallback }: { raw: unknown; fallback: number }, _opt
  */
 export function createPlaywrightPageCapture(
   { httpClient, limits, createCaptureError, isCaptureTimeout, importPlaywrightChromium }: PlaywrightPageCaptureDeps,
-  { loadLauncher = playwrightLauncherFrom({ importPlaywrightChromium }), ownSiteFetch = fetchOwnSiteResource, routerOptions = {}, allowUnsandboxed = false, clock = REAL_CAPTURE_CLOCK, idleCloseMs = IDLE_CLOSE_MS, browserPool }: PlaywrightPageCaptureOptions = {},
+  { loadLauncher = playwrightLauncherFrom({ importPlaywrightChromium }), ownSiteFetch = fetchOwnSiteResource, routerOptions = {}, allowUnsandboxed = false, clock = REAL_CAPTURE_CLOCK, idleCloseMs = IDLE_CLOSE_MS, browserPool, logger = createConsoleLogger({ prefix: "[screenshot]" }), reporter }: PlaywrightPageCaptureOptions = {},
 ): PageCapturePort {
   const errors: CaptureErrors = { createCaptureError, isCaptureTimeout };
   const browser = browserPool ?? createRenderBrowserPool(
@@ -171,7 +174,7 @@ export function createPlaywrightPageCapture(
       } catch (error) {
         // A caller's cancel is not a capture failure: its own reason reaches the caller, never a "navigation failed".
         if (signal?.aborted) throw signal.reason;
-        dropBrowserAfterTimeout({ browser, error, owned: !browserPool, errors });
+        dropBrowserAfterTimeout({ browser, error, owned: !browserPool, errors }, { logger, reporter });
         throw error;
       } finally {
         clock.clearTimeout(timer);
@@ -190,9 +193,15 @@ type ScreenshotBudget = { run<T>(required: { work: () => Promise<T> }): Promise<
 type FrameClip = { clip?: { x: number; y: number; width: number; height: number } };
 
 /** A page that hung the renderer can also hang its context's close: drop the whole browser (never a pool its host shares). */
-function dropBrowserAfterTimeout({ browser, error, owned, errors }: { browser: RenderBrowserPool; error: unknown; owned: boolean; errors: CaptureErrors }, _optional = {}): void {
+function dropBrowserAfterTimeout({ browser, error, owned, errors }: { browser: RenderBrowserPool; error: unknown; owned: boolean; errors: CaptureErrors }, { logger, reporter }: { logger: Pick<Logger, "error">; reporter?: Pick<ErrorReporter, "record"> | undefined }): void {
   if (!owned || !errors.isCaptureTimeout({ error })) return;
-  void browser.close().catch((closeError: unknown) => console.error("[screenshot] Could not close the timed-out browser", describeErrorForLog({ err: closeError })));
+  observed({ promise: browser.close().catch((closeError: unknown) => {
+    const message = recordFailureCopy({
+      error: closeError, operation: "screenshot.capture", step: "Close timed-out browser",
+      message: "Could not close the timed-out browser.",
+    }, { reporter });
+    logger.error({ message });
+  }) });
 }
 
 /** How far one capture got, shared by the render and the outer race so a timeout can say what ran out. */

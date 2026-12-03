@@ -1,8 +1,9 @@
 /**
  * @file Version loading for a window's brand: one read of the host-supplied version per `start()`,
  * with no package metadata in the renderer. A bridge without the method (an older preload) keeps the
- * brand usable, and IPC failures keep their actual message as state instead of throwing.
+ * brand usable, and IPC failures become fixed copy with an incident reference in state.
  */
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createStore } from "./store.js";
 
 /** The renderer's view of the version bridge; the method is optional so a stale preload still loads. */
@@ -10,7 +11,7 @@ export interface AppVersionBridge {
   readonly getAppVersion?: () => Promise<string>;
 }
 
-/** No guessed version while pending or unavailable; an IPC failure keeps its message. */
+/** No guessed version while pending or unavailable; an IPC failure keeps its incident reference. */
 export interface AppVersionState {
   readonly version: string | null;
   readonly error: string | null;
@@ -31,7 +32,7 @@ const EMPTY: AppVersionState = { version: null, error: null };
  */
 export function createAppVersionLoader(
   { bridge }: { readonly bridge: AppVersionBridge | undefined },
-  _optional = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
 ): AppVersionLoader {
   const store = createStore<AppVersionState>({ initial: EMPTY });
   return {
@@ -47,7 +48,11 @@ export function createAppVersionLoader(
           const version = await getVersion();
           if (live) store.set({ version, error: null });
         } catch (error) {
-          if (live) store.set({ version: null, error: error instanceof Error ? error.message : String(error) });
+          // A disposed read is superseded for display, but the failing bridge still needs a record.
+          const message = recordFailureCopy({
+            error, step: "Read app version", operation: "app.version", message: "The app version could not be read.",
+          }, { reporter });
+          if (live) store.set({ version: null, error: message });
         }
       })();
       return () => { live = false; };

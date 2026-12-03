@@ -88,7 +88,7 @@ export const userUpdateRoute = defineJsonRoute<UserUpdateInput, { user: AdminUse
       expectedVersion: body.expectedVersion,
     } });
   },
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       // OWNER DECISION 2026-09-24 (delete-user plan v2, decision 7) — refuse BEFORE the transition;
@@ -100,7 +100,7 @@ export const userUpdateRoute = defineJsonRoute<UserUpdateInput, { user: AdminUse
       const { user } = await updateInTransaction({ deps, services, callerPrincipalId, input });
       return ok({ value: { user: await assembleUpdatedUserResponse({ services, workspaceId: deps.workspaceId, principalId: input.principalId, user }) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: [USER_VERSION_CONFLICT, USER_CONFLICT_OWN_CODE, USER_VALIDATION, hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED] });
+      return rejectUserError({ err, rungs: [USER_VERSION_CONFLICT, USER_CONFLICT_OWN_CODE, USER_VALIDATION, hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED] }, { reporter });
     }
   },
 });

@@ -121,6 +121,7 @@ test("IPC failure logs once across polls and panel changes until a successful re
   assert.equal(logs.length, 1, "only the first failure in a streak is logged");
   const firstLog = logs[0]?.join(" ") ?? "";
   assert.match(firstLog, /\[resources\] Could not read resource usage/);
+  assert.match(firstLog, /ERR-0000-0000-0000-0000/);
   assert.match(firstLog, /Error/);
   assert.match(firstLog, /ECONNRESET/);
   assert.doesNotMatch(firstLog, /boom|SECRETSECRETSECRETSECRET/);

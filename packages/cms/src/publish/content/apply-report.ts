@@ -1,3 +1,4 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import { createHash } from "node:crypto";
 
@@ -228,6 +229,7 @@ function applyRowContext<P>({ run }: { run: ApplyRun<P> }, _optional = {}): Appl
   const { input, progress } = run;
   return {
     workspaceId: input.workspaceId,
+    reporter: input.reporter,
     runId: run.runId,
     sourcePrincipalId: run.sourcePrincipalId,
     principalId: run.principalId,
@@ -293,8 +295,7 @@ async function repointHandlers<P>(
       // denied grant, a concurrent edit) are already caught inside that handler and returned
       // via `notUpdated` above; reaching this catch means the WHOLE call failed (e.g. a
       // required port was never wired for this composition root).
-      const message = error instanceof Error ? error.message : String(error);
-      menuLinksNotUpdated.push(`${capitalize({ value: handler.entityType })} links were not updated: ${message}`);
+      menuLinksNotUpdated.push(publishFailureCopy({ run, failure: error, message: `${capitalize({ value: handler.entityType })} links were not updated.`, step: "Update links" }));
     }
   }
   return { repointChangeSetIds, menuLinksUpdated, menuLinksNotUpdated };
@@ -349,8 +350,7 @@ async function runVerifyPass<P>({ run }: { run: ApplyRun<P> }, _optional = {}): 
     try {
       verified = await verify({ entities });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      verified = [`${capitalize({ value: entityType })} could not be checked after publishing: ${message}`];
+      verified = [publishFailureCopy({ run, failure: error, message: `${capitalize({ value: entityType })} could not be checked after publishing.`, step: "Verify published content" })];
     }
     problems.push(...verified);
   }
@@ -404,23 +404,23 @@ async function applyRows<P>({ run, ctx }: { run: ApplyRun<P>; ctx: ApplyRowConte
 }
 
 async function rollbackRawRun<P>(
-  { run, error, rollbackErrors }: { run: ApplyRun<P>; error: unknown; rollbackErrors: string[] },
+  { run, copy, rollbackErrors }: { run: ApplyRun<P>; copy: string; rollbackErrors: string[] },
   _optional = {}
 ): Promise<void> {
   for (const rollback of [...(run.handlerDeps.backstop?.fileRollbacks ?? [])].reverse()) {
-    try { await rollback(); } catch (failure) { rollbackErrors.push(failure instanceof Error ? failure.message : "A file could not be rolled back."); }
+    try { await rollback(); } catch (failure) { rollbackErrors.push(publishFailureCopy({ run, failure, message: "A file could not be rolled back. Check the destination file before publishing again.", step: "Restore previous file" })); }
   }
-  recordRawRollback({ run, error, rollbackErrors });
+  recordRawRollback({ run, copy, rollbackErrors });
 }
 
 function recordRawRollback<P>(
-  { run, error, rollbackErrors }: { run: ApplyRun<P>; error: unknown; rollbackErrors: string[] },
+  { run, copy, rollbackErrors }: { run: ApplyRun<P>; copy: string; rollbackErrors: string[] },
   _optional = {}
 ): void {
   const { progress } = run;
   // All raw writes, change sets and baselines rolled back together. Do not report the
   // tentative per-item snapshots as writes that landed.
-  const reason = [error instanceof Error ? error.message : "This send was rolled back.", ...rollbackErrors].join(" ");
+  const reason = [copy, ...rollbackErrors].join(" ");
   for (const row of progress.report.rows) {
     const key = entityKey({ entityType: row.entityType, entityId: row.entityId });
     const item = progress.itemByKey.get(key);
@@ -434,7 +434,7 @@ function recordRawRollback<P>(
   }
 }
 
-function recordFailedItem<P>({ run, error }: { run: ApplyRun<P>; error: unknown }, _optional = {}): void {
+function recordFailedItem<P>({ run, copy }: { run: ApplyRun<P>; copy: string }, _optional = {}): void {
   const { progress } = run;
   // A non-conflict error aborted the run partway through — the run row must still record
   // exactly which change sets landed before the failure (plan §5 risk #7's own words), never
@@ -447,7 +447,7 @@ function recordFailedItem<P>({ run, error }: { run: ApplyRun<P>; error: unknown 
       // Preserve `content_applied`: that is the recovery signal for a baseline/status write
       // failing after the domain command and its change set already landed.
       phase: item.phase === "content_applied" ? "content_applied" : "failed",
-      errorSummary: error instanceof Error ? error.message : "unknown apply failure",
+      errorSummary: copy,
       updatedAt: clockNowIso({ clock: run.input.clock }),
     });
   }
@@ -456,7 +456,7 @@ function recordFailedItem<P>({ run, error }: { run: ApplyRun<P>; error: unknown 
 /** The audit row of a run that aborted: what failed, and (when a file could not be put back) the
  *  file inverses an operator still needs. */
 async function saveFailureAudit<P>(
-  { run, error, rollbackErrors }: { run: ApplyRun<P>; error: unknown; rollbackErrors: string[] },
+  { run, copy, rollbackErrors }: { run: ApplyRun<P>; copy: string; rollbackErrors: string[] },
   _optional = {}
 ): Promise<void> {
   const { auditRecord } = run.progress;
@@ -467,7 +467,7 @@ async function saveFailureAudit<P>(
     record: {
       ...auditRecord, result: "failure",
       inverses: rollbackErrors.length > 0 ? (run.handlerDeps.backstop?.inverses ?? []).filter((i) => i.kind === "raw-file") : [],
-      details: { error: error instanceof Error ? error.message : "This send was rolled back.", rollbackErrors }
+      details: { error: copy, rollbackErrors }
     }
   });
 }
@@ -478,13 +478,16 @@ async function failRun<P>(
 ): Promise<never> {
   const { progress, transactional } = run;
   const rollbackErrors: string[] = [];
-  if (transactional) await rollbackRawRun({ run, error, rollbackErrors });
-  recordFailedItem({ run, error });
+  const message = transactional ? "This send was rolled back. Review the current content before publishing again."
+    : "The publish run stopped. Check which items were saved before trying again.";
+  const copy = publishFailureCopy({ run, failure: error, step: "Apply published content", message });
+  if (transactional) await rollbackRawRun({ run, copy, rollbackErrors });
+  recordFailedItem({ run, copy });
   // R6 — whatever landed before this abort (an overwrite row's retire+create both done) still
   // gets repointed; see `runRepointPass`'s own doc above for why this is safe to call here too.
   await runRepointPass({ run });
   await saveRunSnapshot({ run, phase: "failed", finishedAt: clockNowIso({ clock: run.input.clock }) });
-  await saveFailureAudit({ run, error, rollbackErrors });
+  await saveFailureAudit({ run, copy, rollbackErrors });
   throw transactional ? error : withRefusedItem({
     error,
     itemKey: progress.activeItemKey,
@@ -564,4 +567,10 @@ function backstopAuditItems(
     }
     return { ...item, beforeHash };
   });
+}
+
+function publishFailureCopy<P>({ run, failure, step, message }: {
+  run: ApplyRun<P>; failure: unknown; step: string; message: string;
+}): string {
+  return recordFailureCopy({ error: failure, step, message, operation: "publish.apply" }, { reporter: run.input.reporter });
 }

@@ -74,7 +74,7 @@ describe('publishPreviewRoute', () => {
   });
   it('a provider input rejection is a 400 PROVIDER_INSPECTION_FAILED', async () => {
     expect(await refusalOf(run(publishPreviewRoute, deps(async () => { throw new ToolInputError({ message: 'stale connection' }); })).result))
-      .toEqual({ status: 400, body: { error: 'stale connection', code: 'PROVIDER_INSPECTION_FAILED' } });
+      .toEqual({ status: 400, body: { error: "Could not inspect the hosting provider. Check its configuration and try again. (error ERR-0000-0000-0000-0000)", code: 'PROVIDER_INSPECTION_FAILED' } });
   });
   it('anything else is rethrown unchanged; a refusal previews nothing', async () => {
     await expect(run(publishPreviewRoute, deps(async () => { throw new Error('db gone'); })).result).rejects.toThrow('db gone');

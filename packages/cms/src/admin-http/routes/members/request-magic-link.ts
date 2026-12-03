@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, routeReply, type RateLimiter, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -59,11 +60,11 @@ async function rateLimitReply(
 }
 
 /** Answers a send failure: both setup failures are a coded 503, a validation error a code-less 400, anything else rethrown. */
-function rejectMagicLinkError({ err, deps }: { err: unknown; deps: MemberRequestMagicLinkRouteDeps }, _optional: Record<string, never> = {}): never {
+function rejectMagicLinkError({ err, deps }: { err: unknown; deps: MemberRequestMagicLinkRouteDeps }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const kind = deps.classifyMemberError({ err });
   if (kind === "sender-not-configured") rejectRoute({ status: 503, error: deps.senderNotConfiguredMessage, code: SIGN_IN_UNAVAILABLE });
-  if (kind === "sign-in-unavailable") rejectRoute({ status: 503, error: err instanceof Error ? err.message : String(err), code: SIGN_IN_UNAVAILABLE });
-  return rejectMemberError({ err, classify: deps.classifyMemberError, statuses: MAGIC_LINK_ERRORS });
+  if (kind === "sign-in-unavailable") rejectRoute({ status: 503, error: recordFailureCopy({ error: err, step: "Send member sign-in link", operation: "http.route", message: "The site could not send the sign-in link. Check the mail configuration." }, { reporter }), code: SIGN_IN_UNAVAILABLE });
+  return rejectMemberError({ err, classify: deps.classifyMemberError, statuses: MAGIC_LINK_ERRORS }, { reporter });
 }
 
 /**
@@ -88,7 +89,7 @@ export const memberRequestMagicLinkRoute = defineJsonRoute<MagicLinkInput, Membe
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/members/request-magic-link",
   parse: (raw) => ok({ value: { body: (raw.body ?? {}) as Record<string, unknown> } }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeMemberManage({ authorize });
     const rawEmail = String(input.body.email ?? "");
     const redirectPath = input.body.redirectPath ? String(input.body.redirectPath) : undefined;
@@ -97,7 +98,7 @@ export const memberRequestMagicLinkRoute = defineJsonRoute<MagicLinkInput, Membe
       if (limited) return ok({ value: limited });
       return ok({ value: await deps.requestSignInLink({ workspaceId: deps.workspaceId, email: rawEmail, redirectPath }) });
     } catch (err) {
-      return rejectMagicLinkError({ err, deps });
+      return rejectMagicLinkError({ err, deps }, { reporter });
     }
   },
 });

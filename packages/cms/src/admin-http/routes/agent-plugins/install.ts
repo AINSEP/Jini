@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, RawRouteInputContext, RouteBodyRefusal } from "@jini-ai/core/contracts/server";
 
 import { agentPluginActorId, type AgentPluginRoutePrincipal } from "./shared.js";
@@ -68,7 +69,7 @@ export interface AgentPluginInstallRouteDeps {
   /** The refusal for a body that could not be read (too large, compressed, truncated). */
   readonly bodyRefusal: (required: { readonly refusal: RouteBodyRefusal }) => AgentPluginInstallRefusal;
   /** The refusal for a known installer error; `undefined` leaves the error to the mount's redacted 500. */
-  readonly installRefusal: (required: { readonly error: unknown }) => AgentPluginInstallRefusal | undefined;
+  readonly installRefusal: (required: { readonly error: unknown }, optional?: { reporter?: Pick<ErrorReporter, "record"> | undefined }) => AgentPluginInstallRefusal | undefined;
 }
 
 /** The raw spec shape (structurally an http-kit `RawRouteSpec`); no server-framework type. */
@@ -78,7 +79,7 @@ export interface AgentPluginInstallRawRoute {
   readonly bufferedReply: true;
   handle(
     required: { readonly raw: RawRouteInputContext; readonly deps: AgentPluginInstallRouteDeps; readonly context: AgentPluginRoutePrincipal | undefined; readonly authorize: JsonRouteAuthorize },
-    optional: { readonly signal: AbortSignal },
+    optional: { readonly signal: AbortSignal; readonly reporter?: Pick<ErrorReporter, "record"> | undefined },
   ): Promise<Response>;
 }
 
@@ -133,7 +134,7 @@ function readUpdateTarget({ raw, deps }: { raw: RawRouteInputContext; deps: Agen
 /** Target, body, install and the answer; a known installer error is its refusal, anything else is thrown. */
 async function handleInstall(
   { raw, deps, context, authorize }: Parameters<AgentPluginInstallRawRoute["handle"]>[0],
-  _optional: { readonly signal: AbortSignal },
+  { reporter }: { readonly signal: AbortSignal; readonly reporter?: Pick<ErrorReporter, "record"> | undefined },
 ): Promise<Response> {
   const actor = agentPluginActorId({ context });
   await authorize({ permission: "admin.plugins.enable" });
@@ -150,7 +151,7 @@ async function handleInstall(
   } catch (error) {
     // A 500 is redacted for the client, so the operator's log is the only place its cause survives:
     // the mount's failure path logs it (secret-redacted) under the errorId the reply carries.
-    const refusal = deps.installRefusal({ error });
+    const refusal = reporter ? deps.installRefusal({ error }, { reporter }) : deps.installRefusal({ error });
     if (!refusal) throw error;
     return jsonReply(refusal);
   }

@@ -19,18 +19,19 @@ const refuse = (error: unknown) => knownInstallRefusal({ error, classifyHostErro
 it("keeps parser, archive and lifecycle refusal bodies stable without exposing warnings", () => {
   expect(bodyParseRefusal({ parseError: { type: "entity.too.large" } })).toEqual({ status: 413, body: { code: "AGENT_PLUGIN_ARCHIVE_TOO_LARGE", error: "The .zip is larger than the 32 MiB limit." } });
   expect(bodyParseRefusal({ parseError: null })).toEqual({ status: 400, body: { code: "AGENT_PLUGIN_ARCHIVE_UNREADABLE", error: "The upload could not be read." } });
-  expect(refuse(new UpdateError("changed since you looked"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_UPDATE_DIGEST_MISMATCH", error: "changed since you looked" } });
-  expect(refuse(new HostUploadError("PLUGIN_ID_TAKEN", "raw"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_PLUGIN_ID_TAKEN", error: "This plugin ID is already installed. Choose Replace existing version to upgrade it." } });
+  expect(refuse(new UpdateError("changed since you looked"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_UPDATE_DIGEST_MISMATCH", error: "The installed plugin changed. Refresh the plugin list before replacing it. (error ERR-0000-0000-0000-0000)" } });
+  expect(refuse(new HostUploadError("PLUGIN_ID_TAKEN", "raw"))).toEqual({ status: 409, body: { code: "AGENT_PLUGIN_PLUGIN_ID_TAKEN", error: "This plugin ID is already installed. Choose Replace existing version to upgrade it. (error ERR-0000-0000-0000-0000)" } });
   expect(refuse(new HostUploadError("ARCHIVE_UNREADABLE", "raw"))?.status).toBe(400);
-  expect(refuse(new HostUploadError("OTHER", "own message"))?.body.error).toBe("own message");
+  expect(refuse(new HostUploadError("OTHER", "own message"))?.body.error).toBe("Could not save the plugin upload. Check the package and try again. (error ERR-0000-0000-0000-0000)");
   expect(refuse(new HostInstallError("ARCHIVE_TOO_LARGE"))?.status).toBe(413);
   expect(refuse(new HostInstallError("PUBLISH_FAILED"))?.status).toBe(500);
   const unknownInstall = refuse(new HostInstallError("SYMLINK"));
-  expect(unknownInstall).toEqual({ status: 400, body: { code: "AGENT_PLUGIN_SYMLINK", error: "This .zip contains files or links that plugins may not include." } });
+  expect(unknownInstall).toEqual({ status: 400, body: { code: "AGENT_PLUGIN_SYMLINK", error: "This .zip contains files or links that plugins may not include. (error ERR-0000-0000-0000-0000)" } });
   const busy = refuse(new BusyError("lock at /srv/host/activations.lock"));
-  expect(busy?.body).toEqual({ code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again." });
+  expect(busy?.body).toEqual({ code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again. (error ERR-0000-0000-0000-0000)" });
   expect(JSON.stringify(busy?.body)).not.toContain("/srv/host");
-  expect(busy?.warning).toContain("/srv/host/activations.lock");
+  expect(busy?.warning).toEqual(busy?.body.error);
+  expect(busy?.warning).not.toContain("/srv/host/activations.lock");
   expect(refuse(new Error("private driver detail"))).toBeUndefined();
 });
 

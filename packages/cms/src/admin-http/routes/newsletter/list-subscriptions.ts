@@ -23,7 +23,7 @@ export const newsletterListSubscriptionsRoute = defineJsonRoute<NewsletterListSu
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions",
   parse: (raw) => ok({ value: { listId: String(raw.params.listId), query: raw.query } }),
-  handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.read", entityType: "newsletter_subscription" });
     const paging = parseListPageRequest({ value: input.query }, { defaultLimit: 100, maxLimit: 100 });
     const page = await deps.newsletterSubscriptionRepo.list({ workspaceId: deps.workspaceId, listId: input.listId }, paging);

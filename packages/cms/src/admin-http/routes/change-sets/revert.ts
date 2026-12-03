@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { ChangeSetRecord, MutationActor } from "@jini-ai/core/contracts/events";
@@ -20,21 +21,26 @@ export interface ChangeSetRevertRouteDeps extends Required<Pick<RevertChangeSetD
 }
 
 /** Preserve the ordered refusals and typed revert details; unexpected errors retain their identity. */
-function rejectRevertError({ err }: { err: unknown }, _optional: Record<string, never> = {}): never {
-  if (err instanceof ChangeSetNotFoundError) rejectRoute({ status: 404, error: err.message, code: "CHANGE_SET_NOT_FOUND" });
-  if (err instanceof ChangeSetInvalidStatusError) rejectRoute({ status: 409, error: err.message, code: "CHANGE_SET_INVALID_STATUS" });
+function rejectRevertError({ err }: { err: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
+  if (err instanceof ChangeSetNotFoundError) rejectRoute({ status: 404, error: recordFailureCopy({ error: err, step: "Revert change set", operation: "http.route", message: "This change set could not be found. Refresh the change history." }, { reporter }), code: "CHANGE_SET_NOT_FOUND" });
+  if (err instanceof ChangeSetInvalidStatusError) rejectRoute({ status: 409, error: recordFailureCopy({ error: err, step: "Revert change set", operation: "http.route", message: "Only applied change sets can be reverted." }, { reporter }), code: "CHANGE_SET_INVALID_STATUS" });
   if (err instanceof RevertForbiddenError) throw new RouteRefusalError({
-    status: 403, body: { error: err.message, code: "REVERT_FORBIDDEN", details: { reason: err.reasonCode } },
+    status: 403, body: { error: recordFailureCopy({ error: err, step: "Revert change set", operation: "http.route", message: REVERT_FORBIDDEN_COPY.get(err.reasonCode) ?? ITEM_PERMISSION_DENIED_MESSAGE }, { reporter }), code: "REVERT_FORBIDDEN", details: { reason: err.reasonCode } },
   });
   if (err instanceof RevertConflictError) throw new RouteRefusalError({
-    status: 409, body: { error: err.message, code: "REVERT_CONFLICT", details: { currentVersion: err.currentVersion, currentActorId: err.currentActorId } },
+    status: 409, body: { error: recordFailureCopy({ error: err, step: "Revert change set", operation: "http.route", message: "A newer edit conflicts with this revert. Review the current version before trying again." }, { reporter }), code: "REVERT_CONFLICT", details: { currentVersion: err.currentVersion, currentActorId: err.currentActorId } },
   });
-  if (err instanceof RevertNotPossibleError) rejectRoute({ status: 422, error: err.message, code: "REVERT_NOT_POSSIBLE" });
+  if (err instanceof RevertNotPossibleError) rejectRoute({ status: 422, error: recordFailureCopy({ error: err, step: "Revert change set", operation: "http.route", message: "This change set cannot be undone automatically." }, { reporter }), code: "REVERT_NOT_POSSIBLE" });
   throw err;
 }
 
 /** Plain words for a denied item; the host's own denial (permission, grant detail) is never echoed. */
 const ITEM_PERMISSION_DENIED_MESSAGE = "You don't have permission to undo one of the changes in this set.";
+
+const REVERT_FORBIDDEN_COPY: ReadonlyMap<string, string> = new Map([
+  ["AGENT_CANNOT_FORCE", "An agent cannot force this revert. Ask a person with permission to review the conflict."],
+  ["ITEM_CANNOT_FORCE", "You cannot force this revert. Keep the newer version and edit it again if needed."],
+]);
 
 /**
  * The per-item authorizer `revertChangeSet` asks for each policy-bearing item, closing over this
@@ -105,7 +111,7 @@ export const changeSetRevertRoute = defineJsonRoute<{ changeSetId: string; force
   path: "/api/admin/v1/workspaces/:workspaceId/change-sets/:changeSetId/revert",
   // The body is optional; only a literal `true` forces (anything else, including the string "true", does not).
   parse: (raw) => ok({ value: { changeSetId: changeSetIdParam(raw.params), force: (raw.body as { force?: unknown } | null | undefined)?.force === true } }),
-  handle: async ({ input, deps, context, authorize }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
     const principal = revertPrincipal({ context });
     await authorizeChangeSet({ authorize, permission: "changeset.revert" }, { entityId: input.changeSetId });
     try {
@@ -117,7 +123,7 @@ export const changeSetRevertRoute = defineJsonRoute<{ changeSetId: string; force
       }, { actorId: principal.id, authorizeItem });
       return ok({ value: { changeSet: deps.toChangeSetHeader({ changeSet: reverted }) } });
     } catch (err) {
-      return rejectRevertError({ err });
+      return rejectRevertError({ err }, { reporter });
     }
   },
 });

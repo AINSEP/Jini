@@ -73,7 +73,7 @@ describe("userResetPasswordRoute", () => {
   it("maps the host's self-target error to 409 SELF_DELETE", async () => {
     const { deps, ownerId, alice } = await resetDeps(async () => { throw new HostSelfDeleteError("you cannot reset your own password here"); });
     expect(await refusalOf(() => userResetPasswordRoute.handle({ input: { principalId: alice, password: NEW_PASSWORD }, deps, context: { id: ownerId } }))).toEqual({
-      status: 409, body: { error: "you cannot reset your own password here", code: "SELF_DELETE" },
+      status: 409, body: { error: "You cannot make this change to your own account here. (error ERR-0000-0000-0000-0000)", code: "SELF_DELETE" },
     });
   });
 
@@ -96,7 +96,7 @@ describe("userResetPasswordRoute", () => {
     const { deps, ownerId, alice } = await resetDeps();
     const throwing = { ...deps, isInTrash: async () => { throw new HostInTrashError("trashed"); } };
     expect(await refusalOf(() => userResetPasswordRoute.handle({ input: { principalId: alice, password: "a-new-p4ssw0rd!" }, deps: throwing, context: { id: ownerId } }))).toEqual({
-      status: 409, body: { error: "trashed", code: "USER_IN_TRASH" },
+      status: 409, body: { error: "Restore the account from Trash before making this change. (error ERR-0000-0000-0000-0000)", code: "USER_IN_TRASH" },
     });
   });
 });

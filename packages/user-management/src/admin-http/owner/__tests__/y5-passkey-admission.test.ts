@@ -91,7 +91,7 @@ it('binds request admission without store reads for nonowners and delegates sign
   json.mockClear();
   store.mockReturnValueOnce(undefined);
   await routes[3]!.handle(req, res);
-  expect(json).toHaveBeenCalledExactlyOnceWith({ res, status: 400, value: { error: 'missing', code: 'PASSKEY_REFUSED', details: { operation: 'passkey' } } });
+  expect(json).toHaveBeenCalledExactlyOnceWith({ res, status: 400, value: { error: 'The passkey request could not be verified. Start the passkey action again. (error ERR-0000-0000-0000-0000)', code: 'PASSKEY_REFUSED', details: { operation: 'passkey' } } });
   expect(incident).not.toHaveBeenCalled();
   store.mockImplementation(() => { throw new Error('store unavailable'); });
   await routes[3]!.handle(req, res);

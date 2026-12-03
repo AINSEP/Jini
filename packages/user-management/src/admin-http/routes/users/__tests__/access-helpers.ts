@@ -94,11 +94,11 @@ export const ERRORS = {
 
 /** The exact flat bodies the hand-written routes wrote for {@link ERRORS}. */
 export const BODIES = {
-  forbidden: { status: 403, body: { error: "no role.manage", code: "FORBIDDEN", details: { permission: "role.manage", reason: "no matching grant" } } },
-  validation: { status: 400, body: { error: "built-in target", code: "VALIDATION_ERROR" } },
-  notFound: { status: 404, body: { error: "role 'r' was not found", code: "RESOURCE_NOT_FOUND" } },
-  grantExceeds: { status: 403, body: { error: "exceeds issuer", code: "GRANT_EXCEEDS_ISSUER", details: { offendingPermissions: ["user.manage"] } } },
-  ownerRequired: { status: 409, body: { error: "only an owner can modify an owner principal", code: "OWNER_REQUIRED" } },
-  conflictOn: (field: string) => ({ status: 409, body: { error: "still referenced", code: "RESOURCE_CONFLICT", details: { field } } }),
+  forbidden: { status: 403, body: { error: "You do not have permission to make this access change. (error ERR-0000-0000-0000-0000)", code: "FORBIDDEN", details: { permission: "role.manage", reason: "no matching grant" } } },
+  validation: { status: 400, body: { error: "Check the account or permission settings and try again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } },
+  notFound: { status: 404, body: { error: "This account or access record could not be found. Refresh the list. (error ERR-0000-0000-0000-0000)", code: "RESOURCE_NOT_FOUND" } },
+  grantExceeds: { status: 403, body: { error: "Remove permissions that your own account cannot grant. (error ERR-0000-0000-0000-0000)", code: "GRANT_EXCEEDS_ISSUER", details: { offendingPermissions: ["user.manage"] } } },
+  ownerRequired: { status: 409, body: { error: "An owner must make this account change. (error ERR-0000-0000-0000-0000)", code: "OWNER_REQUIRED" } },
+  conflictOn: (field: string) => ({ status: 409, body: { error: "This account or access record conflicts with an existing one. Check the existing records. (error ERR-0000-0000-0000-0000)", code: "RESOURCE_CONFLICT", details: { field } } }),
   permissionUnknownFor: (permission: unknown) => ({ status: 400, body: { error: "unknown permission", code: "PERMISSION_UNKNOWN", details: { permission } } }),
 } as const;

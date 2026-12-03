@@ -61,7 +61,7 @@ export const newsletterSendCampaignRoute = defineJsonRoute<{ id: string }, { dat
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/campaigns/:id/send",
   parse: (raw) => ok({ value: { id: String(raw.params.id) } }),
-  handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.campaign.send", entityType: "newsletter_campaign" });
     const pipeline = deps.openSendPipeline();
     const { campaign } = await pipeline.authorizeSend({ workspaceId: deps.workspaceId, campaignId: input.id });

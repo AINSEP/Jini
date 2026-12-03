@@ -167,9 +167,9 @@ describe("trace vocabulary and details", () => {
       await expect(requestJsonIpc({ socketPath, payload: { type: "PING", input: null } })).resolves.toBe("accepted");
     } finally { await server.close(); }
     expect(handler.mock.calls).toEqual([[{ message: { type: "PING", input: null } }]]);
-    expect(traces.find(trace => trace.event === "client.connect_start")?.message)
+    expect(traces.find(trace => trace.event === "client.connect_start")?.messageSummary)
       .toEqual({ type: "PING", hasInput: true, inputType: "object" });
-    expect(traces.find(trace => trace.event === "server.handler_start")?.message)
+    expect(traces.find(trace => trace.event === "server.handler_start")?.messageSummary)
       .toEqual({ type: "PING", hasInput: true, inputType: "object" });
   });
 
@@ -186,19 +186,19 @@ describe("trace vocabulary and details", () => {
     }
     const summary = { type: "EVAL", hasInput: true, inputKeys: ["alpha", "mid", "zeta"] };
     const byEvent = (event: string) => traces.find((trace) => trace.event === event);
-    expect(byEvent("client.connect_start")).toEqual({ event: "client.connect_start", message: summary, socketPath, timeoutMs: 2000, traceId });
+    expect(byEvent("client.connect_start")).toEqual({ event: "client.connect_start", messageSummary: summary, socketPath, timeoutMs: 2000, traceId });
     expect(byEvent("server.connection")).toEqual({ event: "server.connection", socketPath, traceId });
-    expect(byEvent("client.connected")).toEqual({ event: "client.connected", ...base(socketPath), message: summary });
-    expect(byEvent("client.write_start")).toEqual({ event: "client.write_start", ...base(socketPath), message: summary, bytes: Buffer.byteLength(`${JSON.stringify(payload)}\n`) });
-    expect(byEvent("client.write_callback")).toEqual({ event: "client.write_callback", ...base(socketPath), message: summary });
+    expect(byEvent("client.connected")).toEqual({ event: "client.connected", ...base(socketPath), messageSummary: summary });
+    expect(byEvent("client.write_start")).toEqual({ event: "client.write_start", ...base(socketPath), messageSummary: summary, bytes: Buffer.byteLength(`${JSON.stringify(payload)}\n`) });
+    expect(byEvent("client.write_callback")).toEqual({ event: "client.write_callback", ...base(socketPath), messageSummary: summary });
     expect(byEvent("server.data")).toEqual({ event: "server.data", ...base(socketPath), bytes: expect.any(Number) });
-    expect(byEvent("server.frame_parsed")).toEqual({ event: "server.frame_parsed", ...base(socketPath), message: summary, frameBytes: Buffer.byteLength(JSON.stringify(payload)) });
-    expect(byEvent("server.handler_start")).toEqual({ event: "server.handler_start", ...base(socketPath), message: summary });
-    expect(byEvent("server.handler_success")).toEqual({ event: "server.handler_success", ...base(socketPath), message: summary });
-    expect(byEvent("client.data")).toEqual({ event: "client.data", ...base(socketPath), message: summary, bytes: expect.any(Number) });
-    expect(byEvent("client.response_success")).toEqual({ event: "client.response_success", ...base(socketPath), message: summary });
+    expect(byEvent("server.frame_parsed")).toEqual({ event: "server.frame_parsed", ...base(socketPath), messageSummary: summary, frameBytes: Buffer.byteLength(JSON.stringify(payload)) });
+    expect(byEvent("server.handler_start")).toEqual({ event: "server.handler_start", ...base(socketPath), messageSummary: summary });
+    expect(byEvent("server.handler_success")).toEqual({ event: "server.handler_success", ...base(socketPath), messageSummary: summary });
+    expect(byEvent("client.data")).toEqual({ event: "client.data", ...base(socketPath), messageSummary: summary, bytes: expect.any(Number) });
+    expect(byEvent("client.response_success")).toEqual({ event: "client.response_success", ...base(socketPath), messageSummary: summary });
     expect(byEvent("server.socket_close")).toEqual({ event: "server.socket_close", ...base(socketPath) });
-    expect(byEvent("client.socket_close")).toEqual({ event: "client.socket_close", ...base(socketPath), message: summary });
+    expect(byEvent("client.socket_close")).toEqual({ event: "client.socket_close", ...base(socketPath), messageSummary: summary });
     // Client and server allocate distinct, increasing ids from one module counter.
     const clientId = Number(String(byEvent("client.connect_start")!.traceId).split("-").pop());
     const serverId = Number(String(byEvent("server.connection")!.traceId).split("-").pop());
@@ -226,7 +226,7 @@ describe("trace vocabulary and details", () => {
     } finally {
       await server.close();
     }
-    expect(traces.find((trace) => trace.event === "client.connect_start")?.message).toStrictEqual(summary);
+    expect(traces.find((trace) => trace.event === "client.connect_start")?.messageSummary).toStrictEqual(summary);
   });
 
   it("handler failure: peer gets HANDLER_ERROR + requestId; trace and log carry only redacted detail", async () => {
@@ -242,10 +242,10 @@ describe("trace vocabulary and details", () => {
     expect(rejection?.message, "Handler failures explain the retry and request ID").toBe("The sidecar could not finish this request. Try again, and report the request ID if it keeps failing.");
     expect(rejection?.code).toBe("HANDLER_ERROR");
     const failed = traces.find((trace) => trace.event === "server.handler_failed");
-    expect(failed).toEqual({ event: "server.handler_failed", ...base(socketPath), message: { type: "X" }, error: "Error" });
+    expect(failed).toEqual({ event: "server.handler_failed", ...base(socketPath), messageSummary: { type: "X" }, errorSummary: "Error" });
     expect(rejection?.requestId).toBe(failed?.traceId);
     for (const text of ["/secret/path", "json-ipc.contract.test"]) expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(text);
-    expect(traces.find((trace) => trace.event === "client.response_error"), "The client trace preserves the safe handler words").toEqual({ event: "client.response_error", ...base(socketPath), message: { type: "X" }, error: "The sidecar could not finish this request. Try again, and report the request ID if it keeps failing." });
+    expect(traces.find((trace) => trace.event === "client.response_error"), "The client trace records the rejection without echoing the response text").toEqual({ event: "client.response_error", ...base(socketPath), messageSummary: { type: "X" }, errorSummary: "The sidecar rejected the request.", reference: rejection?.requestId });
   });
 
   it("unparseable frame: fixed BAD_FRAME refusal; parse-failed trace", async () => {
@@ -260,10 +260,11 @@ describe("trace vocabulary and details", () => {
     }
     const parsed = JSON.parse(reply);
     expect(parsed).toEqual({ ok: false, error: { code: "BAD_FRAME", message: "The sidecar could not read the request frame. Send one line of valid JSON." } });
-    expect(traces.find((trace) => trace.event === "server.frame_parse_failed")).toEqual({ event: "server.frame_parse_failed", ...base(socketPath), error: "SyntaxError", frameBytes: 5 });
+    expect(traces.find((trace) => trace.event === "server.frame_parse_failed")).toEqual({ event: "server.frame_parse_failed", ...base(socketPath), errorSummary: "SyntaxError", frameBytes: 5 });
   });
 
-  it("client rejects with the server's message and no code when the error has none", async () => {
+  it("client preserves the rejection contract but does not log arbitrary peer text", async () => {
+    process.env.JINI_JSON_IPC_TRACE = "1";
     const socketPath = join(root, "nocode.sock");
     const fake = createNetServer((socket) => socket.on("data", () => socket.end(`${JSON.stringify({ ok: false, error: { message: "plain" } })}\n`)));
     await new Promise<void>((resolve) => fake.listen(socketPath, () => resolve()));
@@ -272,6 +273,8 @@ describe("trace vocabulary and details", () => {
       expect(error.message).toBe("plain");
       expect("code" in error).toBe(false);
       expect("requestId" in error).toBe(false);
+      expect(traces.find((trace) => trace.event === "client.response_error")?.errorSummary).toBe("The sidecar rejected the request.");
+      expect(JSON.stringify(traces)).not.toContain("plain");
     } finally {
       await close(fake);
     }
@@ -287,7 +290,7 @@ describe("trace vocabulary and details", () => {
     } finally {
       await close(fake);
     }
-    expect(traces.find((trace) => trace.event === "client.response_error")?.error).toBe("IPC request failed");
+    expect(traces.find((trace) => trace.event === "client.response_error")?.errorSummary).toBe("The sidecar rejected the request.");
   });
 
   it("client timeout trace carries timeoutMs; error names the socket", async () => {
@@ -299,14 +302,14 @@ describe("trace vocabulary and details", () => {
     } finally {
       await server.close();
     }
-    expect(traces.find((trace) => trace.event === "client.timeout")).toEqual({ event: "client.timeout", ...base(socketPath), message: { type: "S" }, timeoutMs: 50 });
+    expect(traces.find((trace) => trace.event === "client.timeout")).toEqual({ event: "client.timeout", ...base(socketPath), messageSummary: { type: "S" }, timeoutMs: 50 });
   });
 
   it("client socket error (no listener) is traced and rejects with ENOENT", async () => {
     process.env.JINI_JSON_IPC_TRACE = "1";
     const socketPath = join(root, "absent.sock");
     await expect(requestJsonIpc({ socketPath, payload: {} })).rejects.toMatchObject({ code: "ENOENT" });
-    expect(traces.find((trace) => trace.event === "client.socket_error")).toEqual({ event: "client.socket_error", ...base(socketPath), message: { type: "undefined" }, error: "Error(ENOENT)" });
+    expect(traces.find((trace) => trace.event === "client.socket_error")).toEqual({ event: "client.socket_error", ...base(socketPath), messageSummary: { type: "undefined" }, errorSummary: "Error(ENOENT)" });
   });
 
   it("idle timeout trace carries idleTimeoutMs and drops the connection", async () => {
@@ -360,7 +363,7 @@ describe("frame size boundary (SEC-004)", () => {
     } finally {
       await server.close();
     }
-    expect(traces.find((trace) => trace.event === "client.drain")).toEqual({ event: "client.drain", ...base(socketPath), message: { type: "undefined" } });
+    expect(traces.find((trace) => trace.event === "client.drain")).toEqual({ event: "client.drain", ...base(socketPath), messageSummary: { type: "undefined" } });
   });
 
   it("ignores a second frame on the same connection (one request per connection)", async () => {

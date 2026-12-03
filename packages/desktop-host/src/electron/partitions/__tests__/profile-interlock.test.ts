@@ -168,7 +168,7 @@ describe('acquireSiteSession and siteSession', () => {
     };
     await expect(self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' }))
       .rejects.toMatchObject({ name: 'PartitionOpenRefusedError', message: MESSAGES.refused, cause });
-    expect(self.logs).toEqual([{ event: 'intent-withdraw-failed', partition: DIR, detail: 'Error: withdraw offline' }]);
+    expect(self.logs).toEqual([{ event: 'intent-withdraw-failed', partition: DIR, detail: 'Could not withdraw the partition reservation. (error ERR-0000-0000-0000-0000)' }]);
     expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ intents: [DIR], held: [] }] });
     expect(() => self.interlock.siteSession({ partition: P })).toThrow(PartitionNotHeldError);
   });
@@ -184,7 +184,7 @@ describe('acquireSiteSession and siteSession', () => {
     expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR, maintenance: 'ran' });
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
     expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ intents: [DIR], held: [] }] });
-    expect(self.logs).toEqual([{ event: 'held-publish-failed', partition: DIR, detail: 'ENOSPC' }]);
+    expect(self.logs).toEqual([{ event: 'held-publish-failed', partition: DIR, detail: 'Could not publish the open partition record. (error ERR-0000-0000-0000-0000)' }]);
   });
 
   it('serializes a queued retry after an earlier acquisition fails', async () => {
@@ -255,7 +255,7 @@ describe('acquireSiteSession and siteSession', () => {
       .toEqual({ state: 'held', partition: DIR, maintenance: 'skipped-unknown-holders' });
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
     expect(maintenance).toEqual([]);
-    expect(self.logs).toEqual([{ event: 'maintenance-skipped', partition: DIR, detail: 'holder 9-ab.json unreadable (EACCES)' }]);
+    expect(self.logs).toEqual([{ event: 'maintenance-skipped', partition: DIR, detail: 'Could not confirm which processes use the partition. Maintenance was skipped. (error ERR-0000-0000-0000-0000)' }]);
   });
 
   it('keeps the session acquired and exposes a maintenance failure', async () => {
@@ -278,7 +278,7 @@ describe('acquireSiteSession and siteSession', () => {
     };
     w.scheduler.tick();
     await flush();
-    expect(self.logs).toEqual([{ event: 'heartbeat-failed', detail: 'EROFS' }]);
+    expect(self.logs).toEqual([{ event: 'heartbeat-failed', detail: 'Could not refresh the open partition record. (error ERR-0000-0000-0000-0000)' }]);
     expect(await w.fs.readFile({ path: file })).toBe(original);
 
     w.fs.gate = async () => {};
@@ -406,7 +406,7 @@ describe('claims and strict readers', () => {
       if (op === 'write' && target.endsWith('.2.tmp')) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
     };
     expect(await self.interlock.withPartitionWriter({ run: async () => 'completed' })).toEqual({ state: 'ran', value: 'completed' });
-    expect(self.logs).toEqual([{ event: 'target-clear-failed', detail: 'ENOSPC' }]);
+    expect(self.logs).toEqual([{ event: 'target-clear-failed', detail: 'Could not clear the partition maintenance target. (error ERR-0000-0000-0000-0000)' }]);
     expect(await w.lock.readToken({ lockPath: '/profile/partition-interlock/writer.lock' })).toEqual({ state: 'free' });
   });
 

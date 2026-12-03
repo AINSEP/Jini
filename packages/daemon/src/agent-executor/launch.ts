@@ -42,7 +42,7 @@ import {
   type UserMessageDelivery,
   type StdinCloseHandle,
 } from './contracts.js';
-import { errorMessageOf } from '@jini-ai/core/primitives';
+import { createConsoleLogger, errorMessageOf, type Logger } from '@jini-ai/core/primitives';
 import {
   resolveDefAndStreamFormat,
   resolveImageDeliveryAndArgvBudget,
@@ -61,7 +61,7 @@ import {
   type AgentBuildInput,
 } from './launch-arguments.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
-import { defaultCleanupFailureSink } from './event-cleanup.js';
+import { createFilesystemCleanup, defaultCleanupFailureSink, reportUnknownFilesystemCapability } from './event-cleanup.js';
 import { confirmArgvPromptSelection, createArgvPromptComposer, fitArgvPromptVariant } from './argv-prompt-variants.js';
 import { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
 import {
@@ -157,6 +157,7 @@ interface StagedLaunch {
 
 export interface ExecutorScope {
   readonly options: CreateAgentExecutorOptions;
+  readonly logger: Pick<Logger, 'warn'>;
   readonly lifecycle: CreateAgentExecutorOptions['lifecycle'];
   readonly agentRuntime: CreateAgentExecutorOptions['agentRuntime'];
   readonly runtime: CreateAgentExecutorOptions['runtime'];
@@ -645,12 +646,12 @@ async function enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv }:
     if (preparation) await preparation;
     if (supported === false) {
       input.filesystemNotice = 'files and shell are not folder-limited for this agent';
-      console.warn('[agent-executor] files and shell are not folder-limited for this agent');
+      scope.logger.warn({ message: input.filesystemNotice });
       filesystemAdapter.unsupported({ input });
       delete input.filesystemRoot;
       return;
     }
-    if (supported === undefined) console.warn('[agent-executor] filesystem capability unknown; applying read block and sandbox settings');
+    if (supported === undefined) reportUnknownFilesystemCapability({ logger: scope.logger, reporter: scope.options.reporter });
     // A host-supplied probe may report support for another id; preserve the existing policy in that case.
     // (The runtime now binds that shared policy for every definition.)
     filesystemAdapter.supported({ input, launchPath: launch.launchPath, spawnEnv }, { filesystem: scope.agentRuntime.filesystem });
@@ -675,7 +676,7 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
     overlay: systemPromptOverlay, prompt,
   }, { capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }) });
   const overlayDelivery = deliverOverlay(imageDelivery.prompt);
-  if (overlayDelivery.warning) console.warn(redactSecrets({ input: overlayDelivery.warning }));
+  if (overlayDelivery.warning) scope.logger.warn({ message: redactSecrets({ input: overlayDelivery.warning }) });
 
   return { systemPromptOverlay, overlayDelivery, composePrompt: createArgvPromptComposer({ def, imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs, deliverOverlay }) };
 }
@@ -1025,19 +1026,6 @@ function validateStdoutJournalOptions(options: Pick<CreateAgentExecutorOptions, 
   }
 }
 
-function createFilesystemCleanup({ filesystemTemps }: Pick<ExecutorScope, 'filesystemTemps'>, _optional = {}) {
-  /** Remove this run's private temp directories on startup failure, exit, crash or cancellation.
-   * O(d) removals for d staged directories; each failure is reported without skipping the others.
-   */
-  return async function cleanupFilesystemTemp({ runId }: { runId: string }, _optional = {}) {
-    const paths = filesystemTemps.get(runId);
-    if (!paths) return;
-    await Promise.all(paths.map(path => fsPromises.rm(path, { recursive: true, force: true })
-      .catch(() => console.warn('[agent-executor] private temp cleanup failed'))));
-    filesystemTemps.delete(runId);
-  };
-}
-
 function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<ExecutorScope, 'lifecycle' | 'cleanupFilesystemTemp'>, _optional = {}): FailBeforeSpawn {
   /**
    * Transitions `runId` to `'failed'` (idempotent, never resumable — no
@@ -1076,7 +1064,8 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   validateStdoutJournalOptions(options);
   const claudeConfigDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
   const filesystemTemps = new Map<string, string[]>();
-  const cleanupFilesystemTemp = createFilesystemCleanup({ filesystemTemps });
+  const logger = options.logger ?? createConsoleLogger({ prefix: '[agent-executor]' });
+  const cleanupFilesystemTemp = createFilesystemCleanup({ filesystemTemps, logger, reporter: options.reporter });
   const failBeforeSpawn = createLaunchFailure({ lifecycle, cleanupFilesystemTemp });
   /**
    * Every run with a live child, keyed by run id, mapped to how a mid-run message reaches it — the
@@ -1087,7 +1076,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const liveRunInputs = new Map<string, StdinCloseHandle['sendUserMessage']>();
   const liveRunRelays = new Map<string, RunMessageRelay>();
   return {
-    options, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
+    options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
     filesystemTemps, liveRunInputs, liveRunRelays,
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
@@ -1124,7 +1113,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });

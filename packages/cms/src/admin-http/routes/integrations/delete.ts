@@ -29,14 +29,14 @@ export const integrationsDeleteRoute = defineJsonRoute<{ subscriptionId: string 
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/integrations/subscriptions/:subscriptionId",
   parse: (raw) => ok({ value: { subscriptionId: subscriptionIdParam(raw.params) } }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeIntegrations({ authorize }, { entityId: input.subscriptionId });
     try {
       // The egress policy is not exercised here: delete never re-validates the target URL.
       const { subscription } = await deps.deleteSubscription({ workspaceId: deps.workspaceId, subscriptionId: input.subscriptionId });
       return ok({ value: { subscription: toAdminSubscriptionResponse({ subscription, lastDelivery: null }) } });
     } catch (err) {
-      return rejectWebhookError({ err, mappings: [webhookMessageMapping({ matches: deps.isNotFoundError, status: 404 }), WEBHOOK_VERSION_CONFLICT] });
+      return rejectWebhookError({ err, mappings: [webhookMessageMapping({ matches: deps.isNotFoundError, status: 404 }), WEBHOOK_VERSION_CONFLICT] }, { reporter });
     }
   },
 });

@@ -1,9 +1,13 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+
 import { useFetchQuery, useFetchMutation, useCachedLoader } from "../../../react/kit.js";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AgentPluginMemoryPort, PluginMemoryListing } from "./agent-plugin-memory-port.hooks.js";
 
 import { type Translate } from '@jini-ai/core/text';
+const memoryLogger = createConsoleLogger({ prefix: "[agent-plugin-memory]" });
+
 type MemoryStatus = { pluginId: string; message: string } | null;
 
 function memoryStatusMessage({ pluginId, status, error, listing, t }: {
@@ -19,7 +23,7 @@ function memoryStatusMessage({ pluginId, status, error, listing, t }: {
   return null;
 }
 
-export function useAgentPluginMemory(required: { pluginId: string; port: AgentPluginMemoryPort; t: Translate; describeApiError: (required: { e: unknown; fallback: string }, optional?: Record<string, never>) => string }, _optional?: Record<string, never>) {
+export function useAgentPluginMemory(required: { pluginId: string; port: AgentPluginMemoryPort; t: Translate; describeApiError: (required: { e: unknown; fallback: string }, optional?: Record<string, never>) => string }, { logger = memoryLogger, reporter }: { logger?: Pick<Logger, "error">; reporter?: Pick<ErrorReporter, "record"> } = {}) {
   const { pluginId, port, t, describeApiError } = required;
   const fieldId = useId();
   const key = useMemo(() => ["agent-plugins", "memory", pluginId] as const, [pluginId]);
@@ -50,12 +54,16 @@ export function useAgentPluginMemory(required: { pluginId: string; port: AgentPl
       setDraft({ pluginId, entryPath: first?.relativePath ?? "project.md", text: first?.text ?? "" });
     }, () => { /* The reactive query exposes this read's error. */ })
       .catch((error: unknown) => {
-        console.error("[agent-plugin-memory] Could not apply the loaded notes", describeErrorForLog({ err: error }));
-        if (!cancelled) setStatus({ pluginId, message: loadErrorMessage });
+        const message = recordFailureCopy({
+          error, step: "Apply loaded plugin notes", operation: "admin.plugin-memory", message: loadErrorMessage,
+        }, { reporter });
+        logger.error({ message });
+        if (!cancelled) setStatus({ pluginId, message });
       });
     return () => { cancelled = true; };
-  }, [pluginId, loader, loadErrorMessage]);
+  }, [pluginId, loader, loadErrorMessage, logger, reporter]);
   const listing = query.data ?? null;
+  const empty = emptyMemoryMessages({ listing, t });
   const current = draft.pluginId === pluginId ? draft : { pluginId, entryPath: "project.md", text: "" };
   const setText = ({ text }: { text: string }, _optional = {}) => setDraft({ ...current, text });
   const savedText = (path: string) => listing?.notes.find(file => file.relativePath === path)?.text;
@@ -91,7 +99,13 @@ export function useAgentPluginMemory(required: { pluginId: string; port: AgentPl
     pathInputId: `${fieldId}-path`, notesInputId: `${fieldId}-notes`,
     noteFilesHeadingId: `${fieldId}-note-files`, learnedHeadingId: `${fieldId}-learned`,
     // A pending or failed read is unknown, not empty: only explain a successfully loaded list.
-    notesEmptyMessage: listing?.notes.length === 0 ? t("No note files yet. Save a project note to get started.") : null,
-    learnedEmptyMessage: listing?.learned.length === 0 ? t("Nothing learned yet. The assistant saves what it verifies here.") : null };
+    ...empty };
 }
 export type AgentPluginMemoryController = ReturnType<typeof useAgentPluginMemory>;
+
+function emptyMemoryMessages({ listing, t }: { listing: PluginMemoryListing | null; t: Translate }): { notesEmptyMessage: string | null; learnedEmptyMessage: string | null } {
+  return {
+    notesEmptyMessage: listing?.notes.length === 0 ? t("No note files yet. Save a project note to get started.") : null,
+    learnedEmptyMessage: listing?.learned.length === 0 ? t("Nothing learned yet. The assistant saves what it verifies here.") : null,
+  };
+}

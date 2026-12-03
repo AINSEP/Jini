@@ -55,14 +55,14 @@ export const redirectCreateRoute = defineJsonRoute<RedirectCreateInput, AdminRed
       priority: typeof body.priority === "number" ? body.priority : undefined,
     } });
   },
-  handle: async ({ input, deps, context, authorize }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
     const actorId = redirectActorId({ context });
     await authorizeRedirectsManage({ authorize });
     try {
       const { record } = await createRedirect({ deps: deps.redirectsWriteDeps, input: { workspaceId: deps.workspaceId, ...input, actorId } });
       return ok({ value: toAdminRedirectResponse(record) });
     } catch (err) {
-      return rejectRedirectError({ err, mappings: REDIRECT_WRITE_ERROR_MAPPINGS });
+      return rejectRedirectError({ err, mappings: REDIRECT_WRITE_ERROR_MAPPINGS }, { reporter });
     }
   },
 }, { successStatus: 201 });

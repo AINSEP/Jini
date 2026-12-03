@@ -43,7 +43,7 @@ export const newsletterSendTestCampaignRoute = defineJsonRoute<{ id: string; tes
     }
     return ok({ value: { id: String(raw.params.id), testAddresses: body.testAddresses as string[] } });
   },
-  handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.campaign.send_test", entityType: "newsletter_campaign" });
     const { results } = await deps.sendTestCampaign({ workspaceId: deps.workspaceId, campaignId: input.id, testAddresses: input.testAddresses });
     return ok({ value: { data: { results: results.map(toTestSendResultDto) } } });

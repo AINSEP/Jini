@@ -38,6 +38,6 @@ describe("newsletterListSubscriptionsRoute", () => {
 
   it("answers a malformed cursor the repo refuses as the same 400, not a 500", async () => {
     const failing = deps([], async () => { throw new ToolInputError({ message: "invalid cursor" } as never); });
-    expect(await refusalOf(() => route.handle({ input: { listId: "list-1", query: {} }, deps: failing, context: PRINCIPAL, authorize: auth() }))).toEqual({ status: 400, body: { error: "invalid cursor", code: "VALIDATION_ERROR" } });
+    expect(await refusalOf(() => route.handle({ input: { listId: "list-1", query: {} }, deps: failing, context: PRINCIPAL, authorize: auth() }))).toEqual({ status: 400, body: { error: "The newsletter list cursor is invalid. Refresh the list and try again. (error ERR-0000-0000-0000-0000)", code: "VALIDATION_ERROR" } });
   });
 });

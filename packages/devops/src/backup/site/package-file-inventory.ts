@@ -1,4 +1,5 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
@@ -30,6 +31,8 @@ export type ListBundledAgentPluginServers = (required: { bundledSourceRoot: stri
 
 /** Host values for {@link readBundledPackageFiles}: where the sources live and how they pack/read. */
 export interface BundledPackageFilesDeps {
+  reporter?: Pick<ErrorReporter, "record">;
+  logger?: Pick<Logger, "warn">;
   /** Folder holding one source folder per bundled package. */
   sourceRoot: string;
   packAgentPluginDirectory: PackBundledSourceDirectory;
@@ -52,7 +55,7 @@ export async function readBundledPackageFiles(required: BundledPackageFilesDeps,
   const inventory = new Map<string, ReadonlyMap<string, string>>();
   const folders = await readdir(sourceRoot, { withFileTypes: true }).catch((error: unknown): Dirent[] => {
     // An absent bundled source root is a normal installation without bundled identities.
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) console.warn("[site-backup] Could not read bundled packages", describeErrorForLog({ err: error }));
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) reportInventoryFailure({ failure: error, message: "Could not read bundled packages.", deps: required });
     return [];
   });
   for (const folder of folders) {
@@ -60,7 +63,7 @@ export async function readBundledPackageFiles(required: BundledPackageFilesDeps,
     // An invalid bundled folder has no trusted package identity and gets ordinary file rules.
     const packed = await required.packAgentPluginDirectory({ sourceDir: path.join(sourceRoot, folder.name) }).catch((error: unknown) => {
       // A folder removed during the scan simply cannot establish trusted package identity.
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) console.warn("[site-backup] Could not inspect a bundled package", describeErrorForLog({ err: error }));
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) reportInventoryFailure({ failure: error, message: "Could not inspect a bundled package.", deps: required });
       return null;
     });
     if (packed) inventory.set(packed.sha256, await packedFileHashes({ bytes: packed.bytes, createReader: required.createBundledSourceArchiveReader }));
@@ -88,4 +91,9 @@ async function packedFileHashes(required: { bytes: Uint8Array; createReader: Cre
     files.set(entry.entryPath, hash.digest("hex"));
   }
   return files;
+}
+
+function reportInventoryFailure({ failure, message, deps }: { failure: unknown; message: string; deps: BundledPackageFilesDeps }): void {
+  const copy = recordFailureCopy({ error: failure, message, operation: "site.backup", step: "Check bundled packages" }, { reporter: deps.reporter });
+  (deps.logger ?? createConsoleLogger({ prefix: "[site-backup]" })).warn({ message: copy });
 }

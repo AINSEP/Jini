@@ -30,7 +30,7 @@ export const newsletterCreateSubscriptionRoute = defineJsonRoute<{ listId: strin
     if (source === undefined) rejectRoute({ status: 400, error: "source must be one of admin, import, api", code: "VALIDATION_ERROR" });
     return ok({ value: { listId: String(raw.params.listId), subscriberId, source } });
   },
-  handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });
     const { subscription } = await deps.saveSubscription({ workspaceId: deps.workspaceId, listId: input.listId, subscriberId: input.subscriberId, source: input.source });
     return ok({ value: { data: subscription } });

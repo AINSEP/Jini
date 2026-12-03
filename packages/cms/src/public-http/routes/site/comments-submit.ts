@@ -1,5 +1,7 @@
 import type { Express, Request, RequestHandler } from 'express';
-import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import { observed } from '@jini-ai/core/errors/idioms';
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { createCommentSubmitHandler, CommentSubmitResult } from '../../../comments/express/submit-handler.js';
 import type { CommentsProviderRegistry } from "@jini-ai/core/contracts/site/comments-providers";
 
@@ -72,6 +74,8 @@ export function registerCommentsSubmitRoute({ app, deps }: { app: Express; deps:
   onAccepted: NonNullable<NonNullable<Parameters<typeof createCommentSubmitHandler>[1]>['onAccepted']>;
   isSameOriginCommentPost: (required: { request: Request }) => boolean;
   formParser: RequestHandler;
+  logger?: Pick<Logger, "error">;
+  reporter?: Pick<ErrorReporter, "record">;
 } }, _optional: Record<string, never> = {}): void {
   // Named refusal rather than "Cannot read properties of undefined (reading 'then')", which is
   // what a caller missing this dependency produced on 2026-10-08.
@@ -91,10 +95,14 @@ export function registerCommentsSubmitRoute({ app, deps }: { app: Express; deps:
     ? commentFormReturnTo({ value: request.body?.returnTo }) : undefined }));
   // Observed here so a construction failure is not an unhandled rejection at boot; each request
   // below re-awaits the same promise and hands that failure to Express's error path instead.
-  handler.catch((error: unknown) => {
-    console.error("[comments] Could not prepare the comment submission handler:",
-      describeErrorForLog({ err: error }));
-  });
+  const logger = deps.logger ?? createConsoleLogger({ prefix: "[comments]" });
+  observed({ promise: handler.catch((error: unknown) => {
+    const message = recordFailureCopy({
+      error, step: "Prepare comment submission", operation: "comments.submit",
+      message: "Could not prepare the comment submission handler.",
+    }, { reporter: deps.reporter });
+    logger.error({ message });
+  }) });
   const submit: RequestHandler = async (request, response, next) => {
     if (!deps.isSameOriginCommentPost({ request })) {
       response.status(403).json({ error: 'A same-origin comment submission is required' });

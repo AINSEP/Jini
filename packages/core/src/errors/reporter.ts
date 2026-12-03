@@ -106,6 +106,25 @@ export interface ErrorReporter {
 
 /** Stands in when the host's ID port itself fails, so the record and the caller still agree on one value. */
 export const UNAVAILABLE_ERROR_ID = 'ERR-0000-0000-0000-0000';
+/** Record a failure at a boundary that returns plain text, such as a job result or UI state. */
+export function recordFailureCopy(
+  { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
+  { reporter }: { readonly reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
+): string {
+  return `${message} (error ${recordFailureReference({ error, step, operation }, { reporter })})`;
+}
+
+/** Record a failure when the output has its own separate reference field. */
+export function recordFailureReference(
+  { error, step, operation }: { error: unknown; step: string; operation: string },
+  { reporter }: { readonly reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+): string {
+  let errorId = UNAVAILABLE_ERROR_ID;
+  // An older host may have no reporter, and a host adapter may throw while recording.
+  try { errorId = reporter?.record({ error, step, operation }).errorId ?? errorId; } catch { /* Keep the fixed answer usable. */ }
+  return errorId;
+}
+
 const MAX_RECORD_TEXT = 8192;
 const MAX_PARAM_TEXT = 128;
 const MAX_CAUSES = 3;

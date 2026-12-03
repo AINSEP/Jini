@@ -55,7 +55,7 @@ it("a configured converter keeps the upload receipt about the original and persi
 
   const cause = new Error("private codec diagnostic");
   reportNote({ note: "The upload was kept.", cause });
-  expect(warn.mock.calls).toEqual([["[media-import] The upload was kept.", cause]]);
+  expect(warn.mock.calls).toEqual([["[media-import] The upload was kept. (error ERR-0000-0000-0000-0000)", "Error"]]);
 });
 
 function uploadDepsFixture() {

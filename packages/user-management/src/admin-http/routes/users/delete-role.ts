@@ -21,13 +21,13 @@ export const roleDeleteRoute = defineJsonRoute<{ roleId: string }, undefined, Ro
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/roles/:roleId",
   parse: (raw) => ok({ value: { roleId: accessPathParam({ params: raw.params, name: "roleId" }) } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       await deps.deleteRole({ deps: deps.identityServiceDeps(), input: { workspaceId: deps.workspaceId, callerPrincipalId, roleId: input.roleId } });
       return ok({ value: undefined });
     } catch (err) {
-      return rejectUserError({ err, rungs: ROLE_DELETE_ERRORS });
+      return rejectUserError({ err, rungs: ROLE_DELETE_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 204 });

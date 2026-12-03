@@ -501,7 +501,7 @@ describe('RoutineService scheduled run idempotency', () => {
       expect(stored.conversationId).toBe('real-conversation');
       expect(stored.agentRunId).toBe('real-agent-run');
       expect(stored.completedAt).toBeTypeOf('number');
-      expect(stored.error).toContain('prepare exploded');
+      expect(stored.error).toBe('Could not prepare the routine run. Check the routine and try again. (error ERR-0000-0000-0000-0000)');
 
       const failurePatch = updatePatches.find((patch) => patch.status === 'failed');
       expect(failurePatch).toBeDefined();
@@ -560,7 +560,7 @@ describe('RoutineService scheduled run idempotency', () => {
       const stored = persistence.runs[0]!;
       expect(stored.status).toBe('failed');
       expect(stored.completedAt).toBeTypeOf('number');
-      expect(stored.error).toContain('project create failed');
+      expect(stored.error).toBe('Could not prepare the routine run. Check the routine and try again. (error ERR-0000-0000-0000-0000)');
       expect(stored.projectId).toBe('');
       expect(stored.conversationId).toBe('');
       expect(stored.agentRunId).toBe('agent-run-1');
@@ -658,7 +658,7 @@ describe('RoutineService scheduled run idempotency', () => {
 
     await expect(service.runNow({ routineId: 'routine-1' })).rejects.toThrow('start blew up');
     expect(persistence.runs[0]?.status).toBe('failed');
-    expect(persistence.runs[0]?.error).toContain('start blew up');
+    expect(persistence.runs[0]?.error).toBe('Could not start the routine run. Check the routine and try again. (error ERR-0000-0000-0000-0000)');
   });
 
   it('marks the run failed when the completion promise itself rejects', async () => {
@@ -677,10 +677,10 @@ describe('RoutineService scheduled run idempotency', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(persistence.runs[0]?.status).toBe('failed');
-    expect(persistence.runs[0]?.error).toContain('completion rejected');
+    expect(persistence.runs[0]?.error).toBe('The routine run did not complete. Check the run history before trying again. (error ERR-0000-0000-0000-0000)');
   });
 
-  it('marks the run failed with the raw value when the completion promise rejects with a non-Error', async () => {
+  it('marks the run failed with fixed copy when the completion promise rejects with a non-Error', async () => {
     const persistence = new SharedRoutinePersistence([fixtureRoutine()]);
     const service = new RoutineService({ persistence: persistence });
 
@@ -696,10 +696,10 @@ describe('RoutineService scheduled run idempotency', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(persistence.runs[0]?.status).toBe('failed');
-    expect(persistence.runs[0]?.error).toBe('raw completion rejection');
+    expect(persistence.runs[0]?.error).toBe('The routine run did not complete. Check the run history before trying again. (error ERR-0000-0000-0000-0000)');
   });
 
-  it('records the raw value (not .message) when start() throws a non-Error', async () => {
+  it('preserves the start rejection for the caller while storing fixed copy', async () => {
     const persistence = new SharedRoutinePersistence([fixtureRoutine()]);
     const service = new RoutineService({ persistence: persistence });
 
@@ -717,10 +717,10 @@ describe('RoutineService scheduled run idempotency', () => {
     const rejection = await service.runNow({ routineId: 'routine-1' }).catch((e) => e);
     expect(rejection).toBe('raw start failure');
     expect(persistence.runs[0]?.status).toBe('failed');
-    expect(persistence.runs[0]?.error).toBe('raw start failure');
+    expect(persistence.runs[0]?.error).toBe('Could not start the routine run. Check the routine and try again. (error ERR-0000-0000-0000-0000)');
   });
 
-  it('logs the raw value (not .message) when prepare fails and its own discard cleanup also throws a non-Error', async () => {
+  it('logs an incident reference when prepare fails and its own discard cleanup also throws a non-Error', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-05-17T10:00:00.000Z'));
     const persistence = new SharedRoutinePersistence([fixtureRoutine()]);
@@ -747,7 +747,7 @@ describe('RoutineService scheduled run idempotency', () => {
       await vi.advanceTimersByTimeAsync(0);
 
       const logged = errors.mock.calls.find(
-        (call) => String(call[0]).includes('prepare cleanup failed') && call[1] === 'string',
+        (call) => String(call[0]).includes('prepare cleanup failed (error ERR-0000-0000-0000-0000)') && call[1]?.label === 'string',
       );
       expect(logged).toBeDefined();
     } finally {
@@ -922,7 +922,7 @@ describe('RoutineService scheduled run idempotency', () => {
 
       expect(discardCalls).toBe(1);
 
-      expect(errors.mock.calls.some((call) => String(call[0]).includes('prepare cleanup failed') && call[1] === 'Error')).toBe(true);
+      expect(errors.mock.calls.some((call) => String(call[0]).includes('prepare cleanup failed (error ERR-0000-0000-0000-0000)') && call[1]?.label === 'Error')).toBe(true);
       for (const leaked of ['cleanup blew up', 'prepare exploded', 'SECRETSECRET']) {
         expect(errors.mock.calls.some((call) => call.some((value) => String(value).includes(leaked)))).toBe(false);
       }
@@ -933,7 +933,7 @@ describe('RoutineService scheduled run idempotency', () => {
       expect(stored.projectId).toBe('real-project');
       expect(stored.conversationId).toBe('real-conversation');
       expect(stored.agentRunId).toBe('real-agent-run');
-      expect(stored.error).toContain('prepare exploded');
+      expect(stored.error).toBe('Could not prepare the routine run. Check the routine and try again. (error ERR-0000-0000-0000-0000)');
     } finally {
       service.stop({});
       errors.mockRestore();
@@ -1008,7 +1008,7 @@ describe('RoutineService scheduled run idempotency', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       await vi.advanceTimersByTimeAsync(0);
 
-      const logged = errors.mock.calls.find((call) => String(call[0]).includes('scheduled run failed') && call[1] === 'string');
+      const logged = errors.mock.calls.find((call) => String(call[0]).includes('scheduled run failed (error ERR-0000-0000-0000-0000)') && call[1]?.label === 'string');
       expect(logged).toBeDefined();
 
       // Not a ScheduledRunPersistenceError, so the scheduler advances to the next normal cadence

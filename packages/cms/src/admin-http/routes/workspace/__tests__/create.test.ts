@@ -79,14 +79,14 @@ describe('workspace create route spec', () => {
     const f = fixture();
     const res = await refusal(f.run({ name: '', slug: 'acme' }));
     expect(res.status).toBe(400);
-    expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR', error: "Check the workspace name and URL name and try again. (error ERR-0000-0000-0000-0000)" });
     expect(f.order).toEqual(['authorize']);
   });
 
   it('a taken slug is the 409 RESOURCE_CONFLICT refusal naming the slug field', async () => {
     const res = await refusal(fixture({ rows: [existing] }).run({ name: 'Acme Two', slug: 'acme' }));
     expect(res.status).toBe(409);
-    expect(res.body).toMatchObject({ code: 'RESOURCE_CONFLICT', details: { field: 'slug' } });
+    expect(res.body).toMatchObject({ code: 'RESOURCE_CONFLICT', error: "A workspace already uses this URL name. Choose a different one. (error ERR-0000-0000-0000-0000)", details: { field: 'slug' } });
   });
 
   it('an unexpected storage or flush failure is rethrown unchanged for the host 500', async () => {

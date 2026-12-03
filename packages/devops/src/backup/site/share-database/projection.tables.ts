@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { warnCredentialContent, type CredentialWarning } from "../credential-warnings.js";
 
 import { scheduler } from "node:timers/promises";
@@ -16,7 +17,7 @@ import { mediaRowProjection, omitMediaReferences } from "./projection.media.js";
  * `modules` is the trusted bundled registry; tests pass their own typed declarations.
  * @throws SiteShareRefusal if the trusted declaration cannot be installed.
  */
-export async function prepareSharePluginTables(required: { host: Parameters<typeof sanitizeShareDatabase>[0]["host"];  target: Kernel; present: ReadonlySet<string>; modules: readonly DataModuleDecl[] }, optional: { logger?: Pick<Logger, "error"> } = {}): Promise<{ portable: Set<string>; private: Set<string> }> {
+export async function prepareSharePluginTables(required: { host: Parameters<typeof sanitizeShareDatabase>[0]["host"];  target: Kernel; present: ReadonlySet<string>; modules: readonly DataModuleDecl[] }, optional: { logger?: Pick<Logger, "error">; reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Promise<{ portable: Set<string>; private: Set<string> }> {
   const portable = new Set<string>();
   const privateTables = new Set<string>();
   for (const decl of required.modules) {
@@ -56,30 +57,27 @@ function portableColumnsOnly(required: { name: string; table: TableDecl; columns
 /** Installs the trimmed portable tables through `declareDataModule`, the trusted DDL owner.
  * Logs the redacted declaration diagnostic; only the fixed refusal crosses the worker boundary.
  * @throws SiteShareRefusal when the owner refuses. O(declaration + diagnostic bytes). */
-async function declarePortableTables(required: { host: Parameters<typeof sanitizeShareDatabase>[0]["host"];  target: Kernel; decl: DataModuleDecl; tables: TableDecl[] }, { logger = createConsoleLogger({ prefix: "[site-share]" }) }: { logger?: Pick<Logger, "error"> } = {}): Promise<void> {
-  const report = redactingSchemaReport({ host: required.host, logger });
+async function declarePortableTables(required: { host: Parameters<typeof sanitizeShareDatabase>[0]["host"]; target: Kernel; decl: DataModuleDecl; tables: TableDecl[] }, {
+  logger = createConsoleLogger({ prefix: "[site-share]" }), reporter = required.host.reporter,
+}: { logger?: Pick<Logger, "error">; reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Promise<void> {
+  const report = schemaReport({ logger }, { reporter });
   const result = await required.host.deps.declareDataModule({ db: required.target, dbPath: ":memory:", decl: { ...required.decl, tables: required.tables } }, { report });
   if (result.ok) return;
-  // A typed refusal is written verbatim to refusal.txt, so native error text belongs only in logs.
-  logger.error({ message: "Cannot build portable plugin schema" }, {
-    meta: { diagnostic: required.host.redactSecretShapes({ text: result.error?.message ?? "Declaration refused" }).text },
-  });
-  throw new SiteShareRefusal({ code: "UNSUPPORTED_SCHEMA", message: `Cannot build portable plugin schema for '${required.decl.pluginId}': the bundled portable-data declaration could not be installed.` });
+  // A typed refusal is written verbatim to refusal.txt, so native error text belongs only in logs under the old worker contract. The incident record now owns the native failure.
+  const copy = recordFailureCopy({ error: result.error, operation: "site.share", step: "Build portable plugin schema",
+    message: "Cannot build portable plugin schema. The bundled portable-data declaration could not be installed." }, { reporter });
+  logger.error({ message: copy });
+  throw new SiteShareRefusal({ code: "UNSUPPORTED_SCHEMA", message: copy });
 }
 
-/** Native errors are intentionally private diagnostics, but must be redacted before any sink. */
-function redactingSchemaReport({ host, logger }: {
-  host: Parameters<typeof sanitizeShareDatabase>[0]['host']; logger: Pick<Logger, 'error'>;
-}, _optional = {}): Pick<Logger, 'warn' | 'error'> {
-  const write: Logger['error'] = (required, optional = {}) => {
-    let diagnostic: string;
-    try {
-      diagnostic = JSON.stringify({ ...required, ...optional }, (_key, value: unknown) =>
-        value instanceof Error ? { ...value, name: value.name, message: value.message, stack: value.stack, cause: value.cause } : value) ?? 'Schema diagnostic could not be read';
-    } catch { diagnostic = 'Schema diagnostic could not be read'; }
-    logger.error({ message: 'Portable plugin schema diagnostic' }, {
-      meta: { diagnostic: host.redactSecretShapes({ text: diagnostic }).text },
-    });
+/** Native errors are intentionally private diagnostics, but must be redacted before any sink. The DDL owner can supply driver text in both its log message and metadata. */
+function schemaReport({ logger }: { logger: Pick<Logger, "error"> },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+): Pick<Logger, "warn" | "error"> {
+  const write: Logger["error"] = (event, facts = {}) => {
+    const message = recordFailureCopy({ error: { event, facts }, operation: "site.share", step: "Read portable schema diagnostics",
+      message: "Portable plugin schema reported a problem." }, { reporter });
+    logger.error({ message });
   };
   return { warn: write, error: write };
 }

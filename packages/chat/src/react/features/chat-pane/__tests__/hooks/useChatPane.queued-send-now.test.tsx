@@ -192,6 +192,16 @@ describe('queue ownership during Send now', () => {
     expect(result.current.composer.attachments).toEqual([]);
   });
 
+  it('keeps a failed send reserved and shows only fixed recovery copy', async () => {
+    const { transport, result } = await queuedPane();
+    transport.stopRun = async () => { throw new Error('Private agent stream data'); };
+    const selected = result.current.queuedMessages[0]!;
+    await act(() => result.current.sendQueuedMessageNow({ id: selected.id }));
+    expect(result.current.queuedMessageError?.message).toBe("Could not send the queued message. Try sending it again. (error ERR-0000-0000-0000-0000)");
+    expect(result.current.queuedMessages.map(({ id }) => id)).toContain(selected.id);
+    expect(transport.calls).toHaveLength(1);
+  });
+
   it('does not dispatch the selected input after unmount during cancellation', async () => {
     const { transport, result, unmount } = await queuedPane();
     const stop = deferred<void>();

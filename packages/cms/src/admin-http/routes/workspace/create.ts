@@ -38,7 +38,7 @@ export const workspaceCreateRoute = defineJsonRoute<unknown, { id: string }, Wor
     method: 'post',
     path: WORKSPACES_PATH,
     parse: (raw) => ok({ value: raw.body }),
-    handle: async ({ input, deps, authorize }) => {
+    handle: async ({ input, deps, authorize }, { reporter } = {}) => {
       await authorizeWorkspaceManage({ authorize });
       const fields = parseWorkspaceCreateBody({ rawBody: input });
       try {
@@ -46,7 +46,7 @@ export const workspaceCreateRoute = defineJsonRoute<unknown, { id: string }, Wor
         await deps.flushOutbox();
         return ok({ value: { id } });
       } catch (error) {
-        throw workspaceCreateFailure({ error });
+        throw workspaceCreateFailure({ error }, { reporter });
       }
     },
   },

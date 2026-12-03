@@ -26,7 +26,7 @@ export const policyUpdateRoute = defineJsonRoute<PolicyUpdateInput, { policy: Ad
     const body = accessBody({ body: raw.body });
     return ok({ value: { policyId: accessPathParam({ params: raw.params, name: "policyId" }), name: optionalString({ value: body.name }), description: optionalString({ value: body.description }), expectedVersion: body.expectedVersion } });
   },
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     // Outside the `try`: a malformed basis is a 400 refusal, not a service error to map.
     const expectedVersion = accessExpectedVersion({ value: input.expectedVersion });
@@ -37,7 +37,7 @@ export const policyUpdateRoute = defineJsonRoute<PolicyUpdateInput, { policy: Ad
       );
       return ok({ value: { policy: toAdminPolicyResponse(policy) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: ACCESS_UPDATE_ERRORS });
+      return rejectUserError({ err, rungs: ACCESS_UPDATE_ERRORS }, { reporter });
     }
   },
 });

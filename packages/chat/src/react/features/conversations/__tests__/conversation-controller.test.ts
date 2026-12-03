@@ -234,7 +234,7 @@ test('refresh: a failed list logs and resolves to the list already published, wi
   latest(ctx.store.list).reject(new Error('db locked'));
   assert.equal(await refreshing, before.conversations);
   assert.equal(ctx.controller.getState(), before);
-  assert.equal(ctx.logged.length, 1);
+  assert.deepEqual(ctx.logged, [['Could not load conversations. Refresh the conversation list. (error ERR-0000-0000-0000-0000)']]);
 });
 
 test('refresh: failures go to console.error when no log port is given, looked up when the failure happens', async (t) => {
@@ -245,6 +245,7 @@ test('refresh: failures go to console.error when no log port is given, looked up
   latest(store.list).reject(new Error('db locked'));
   assert.deepEqual(await refreshing, []);
   assert.equal(spy.mock.callCount(), 1);
+  assert.deepEqual(spy.mock.calls[0]?.arguments, ['Could not load conversations. Refresh the conversation list. (error ERR-0000-0000-0000-0000)']);
 });
 
 // ── select / create ─────────────────────────────────────────────────────────────────────────────

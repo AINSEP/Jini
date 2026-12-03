@@ -1,4 +1,14 @@
 import { describe, expect, it } from "vitest";
+
+const storeFailureCopy: Readonly<Record<string, string>> = {
+  KEY_IN_USE: "Remove this credential from the sites that still use it before deleting it. (error ERR-0000-0000-0000-0000)",
+  VALIDATION: "Check the credential settings and try again. (error ERR-0000-0000-0000-0000)",
+  DUPLICATE_LABEL: "Choose a label that is not already used by another credential. (error ERR-0000-0000-0000-0000)",
+  NOT_FOUND: "This credential could not be found. Refresh the credential list. (error ERR-0000-0000-0000-0000)",
+  SECRET_STORE_UNCONFIGURED: "Set up or restore the site key before changing credentials. (error ERR-0000-0000-0000-0000)",
+  CONCURRENT_MODIFICATION: "This credential changed. Refresh it before making changes. (error ERR-0000-0000-0000-0000)",
+};
+
 import { ToolInputError } from "@jini-ai/core";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import {
@@ -89,7 +99,7 @@ describe("custom credential routes", () => {
       [new DuplicateLabelError("m"), 409, "DUPLICATE_LABEL"], [new NotFoundError("m"), 404, "NOT_FOUND"], [new SecretStoreError("m"), 503, "SECRET_STORE_UNCONFIGURED"],
     ];
     for (const [thrown, status, error] of cases) {
-      expect(await refusal(run(customCredentialDeleteRoute, deps({ describeCredential: async () => { throw thrown; } })))).toEqual({ status, body: { error, detail: "m" } });
+      expect(await refusal(run(customCredentialDeleteRoute, deps({ describeCredential: async () => { throw thrown; } })))).toEqual({ status, body: { error, detail: storeFailureCopy[error] } });
     }
     await expect(run(customCredentialDeleteRoute, deps({ deleteCredential: async () => { throw new Error("vault corrupted"); } }))).rejects.toThrow("vault corrupted");
   });

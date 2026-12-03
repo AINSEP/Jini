@@ -142,14 +142,14 @@ describe("themePreviewRoute", () => {
     expect(unserved.enqueued).toEqual([]);
   });
 
-  it("still serves a completed capture when the queue drain rejects, and logs the rejection", async () => {
+  it("still serves a completed capture when the queue drain rejects, and logs the incident reference", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     let calls = 0;
     const queue = { versions: (): Record<string, number> => (++calls < 3 ? {} : { "editorial-rose": 2_000 }), read: () => Buffer.from("completed"), idle: async () => { throw new Error("drain failed after capture"); } };
     const response = await build({ previews: queue }).get("editorial-rose");
     expect(await response.text()).toBe("completed");
     expect(calls).toBe(3);
-    expect(warn.mock.calls[0]?.[0]).toBe("[theme-preview] Could not wait for the preview capture:");
+    expect(warn.mock.calls).toEqual([["[theme-preview] Could not wait for the preview capture. (error ERR-0000-0000-0000-0000)"]]);
     warn.mockRestore();
   });
 

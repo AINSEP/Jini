@@ -38,7 +38,7 @@ describe("memberGetRoute", () => {
     const { authorize } = recordingAuthorize();
     const missing = deps(async () => { throw new FakeMemberNotFoundError("member 'm9' was not found in storage"); });
     expect(await refusalOf(() => memberGetRoute.handle({ input: { memberId: "m9" }, deps: missing, context: PRINCIPAL, authorize }))).toEqual({
-      status: 404, body: { error: "member 'm9' was not found in storage" },
+      status: 404, body: { error: "This member could not be found. Refresh the member list. (error ERR-0000-0000-0000-0000)" },
     });
   });
 

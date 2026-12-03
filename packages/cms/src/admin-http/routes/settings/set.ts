@@ -50,7 +50,7 @@ export const settingsSetRoute = defineJsonRoute<SettingsRouteInput, AdminSetting
   method: "put",
   path: "/api/admin/v1/workspaces/:workspaceId/settings/value",
   parse: (raw) => settingsRouteInput(raw),
-  handle: async ({ input, deps, context, authorize }) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
     const parsed = parseSettingAddress({ rawBody: input.body });
     if (!parsed || !("valueJson" in ((input.body ?? {}) as Record<string, unknown>))) {
       rejectRoute({ status: 400, error: "namespace, key, scope (global|workspace|user), and valueJson are required", code: "VALIDATION_ERROR" });
@@ -89,5 +89,5 @@ export const settingsSetRoute = defineJsonRoute<SettingsRouteInput, AdminSetting
       callerPrincipalId: principal.id, authWorkspaceId: deps.workspaceId,
     });
     return { key: `${namespace}.${key}`, scope, value: result.value, revisionSeq: result.revisionSeq };
-  } }, { write: { body: input.body }, mappings: SET_ERROR_MAPPINGS }) }),
+  } }, { reporter, write: { body: input.body }, mappings: SET_ERROR_MAPPINGS }) }),
 });

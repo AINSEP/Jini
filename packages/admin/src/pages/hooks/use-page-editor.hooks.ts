@@ -63,6 +63,7 @@ export interface PageEditorDependencies extends EmbedMarkerReaders {
   /** Host's dev-build flag (e.g. a bundler's `DEV` constant) — gates dev-only instrumentation logs;
    *  injected so this package stays bundler-neutral. */
   isDevMode: boolean;
+  recordEditorPhase?: (required: { phase: string }) => void;
   writePage: (required: { port: PageEditorDependencies["port"]; pageId: string; plan: PageSavePlan; html: string }) => Promise<AdminPost>;
   PageBodyWriteError: new (required: { savedRow: AdminPost; reason: unknown }) => Error & { savedRow: AdminPost; reason: unknown };
   applySavedPage: (required: {

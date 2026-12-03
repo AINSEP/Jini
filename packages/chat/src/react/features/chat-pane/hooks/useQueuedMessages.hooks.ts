@@ -1,9 +1,11 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AcceptedChatInput } from '../../../../core/accepted-input.js';
 
 export interface QueuedActionInput extends AcceptedChatInput { liveMessageId?: string }
 export interface UseQueuedMessagesOptions {
   inputs: readonly QueuedActionInput[];
+  readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
   conversationId: string | null | undefined;
   ready: () => boolean;
   stopCurrentReply: () => Promise<void>;
@@ -54,7 +56,11 @@ async function sendReservedInput({ owner, token, setAction }: {
     if (selectedInput({ owner, token }) === undefined) return;
     // A failed explicit action remains reserved. Natural completion must not silently retry it.
     token.failed = true;
-    setAction({ busyId: null, error: error instanceof Error ? error : new Error(String(error)) });
+    const message = recordFailureCopy({
+      error, step: "Send queued message", operation: "chat.queue",
+      message: "Could not send the queued message. Try sending it again.",
+    }, { reporter: owner.current.reporter });
+    setAction({ busyId: null, error: new Error(message) });
   } finally {
     releaseSentReservation({ owner, token, setAction });
   }

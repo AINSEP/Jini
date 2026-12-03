@@ -131,7 +131,7 @@ describe("mail_send_test", () => {
     expect(logged).not.toHaveBeenCalled();
     expect(await through({ mailProviderControl: control({ describe: async () => { throw new Error("catalog down"); } }) })).toBe("smtp");
     expect(logged).toHaveBeenCalledOnce();
-    expect(logged.mock.calls[0]?.[0]).toBe("[mail] Could not read the provider catalog");
+    expect(logged.mock.calls[0]?.[0]).toBe("[mail] Could not read the provider catalog. (error ERR-0000-0000-0000-0000)");
   });
 
   it("omits an unchosen recipient from the plan and names test-mode redirect or capture on the card", async () => {

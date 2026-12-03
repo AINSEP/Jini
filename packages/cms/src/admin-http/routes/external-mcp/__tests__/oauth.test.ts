@@ -30,7 +30,7 @@ it("refuses browser device sign-in without a cookie and projects only safe provi
   const deps = providerErrorClasses({});
   const error = new deps.oauth("safe");
   error.retryAfterSeconds = 3;
-  expect(externalMcpErrorStatus({ error, deps })).toMatchObject({ status: 502, body: { error: "safe", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
+  expect(externalMcpErrorStatus({ error, deps })).toMatchObject({ status: 502, body: { error: "Could not reach the sign-in provider. Check the connection or try again later. (error ERR-0000-0000-0000-0000)", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
 });
 
 it.each([
@@ -83,7 +83,7 @@ it("a provider configuration refusal is a 400 with no synthetic retry delay", ()
   const error = new deps.oauth("Provider declined the client");
   error.code = "INVALID_CLIENT"; error.retryable = false; error.operatorAction = "Check the client ID.";
   expect(externalMcpErrorStatus({ error, deps })).toStrictEqual({ status: 400, body: {
-    code: "INVALID_CLIENT", error: "Provider declined the client",
+    code: "INVALID_CLIENT", error: "The sign-in provider refused the request. Check its client configuration. (error ERR-0000-0000-0000-0000)",
     details: { retryable: false, operatorAction: "Check the client ID." },
   } });
 });

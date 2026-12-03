@@ -65,7 +65,7 @@ export const userCreateRoute = defineJsonRoute<UserCreateInput, { user: AdminUse
       password: String(body.password ?? ""),
     } });
   },
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     const callerPrincipalId = userActorId({ context });
     try {
       const { principal, user } = await deps.createUser({
@@ -80,7 +80,7 @@ export const userCreateRoute = defineJsonRoute<UserCreateInput, { user: AdminUse
       if (err instanceof IdentityConflictError && (await usernameHeldByTrashedUser({ deps, rawUsername: input.username }))) {
         throw new RouteRefusalError({ status: 409, body: { error: "a user with this username is in the Trash; restore or delete them permanently first", code: "USERNAME_IN_TRASH" } });
       }
-      return rejectUserError({ err, rungs: USER_CREATE_ERRORS });
+      return rejectUserError({ err, rungs: USER_CREATE_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 201 });

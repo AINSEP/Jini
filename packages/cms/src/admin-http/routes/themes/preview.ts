@@ -1,6 +1,7 @@
 import { previewImageResponse } from "../../http/preview-image.js";
 import type { JsonRouteAuthorize, RouteInputContext } from "@jini-ai/core/contracts/server";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 
 import { authorizeThemes, type ThemeRoutePrincipal } from "./shared.js";
 
@@ -64,6 +65,8 @@ export interface ThemePreviewRouteDeps {
   readonly shippedImage: (required: { dir: string; id: string }) => string | null;
   /** Longest an image request waits for a due capture before answering with the fallback. */
   readonly waitMs: number;
+  readonly logger?: Pick<Logger, "warn">;
+  readonly reporter?: Pick<ErrorReporter, "record">;
   /** The media type the host's preview store writes (`Content-Type` of every 200). */
   readonly previewContentType: string;
 }
@@ -93,12 +96,17 @@ function capturePageId(theme: ThemePreviewRouteTheme): string | null {
 }
 
 /** Resolves after `ms`, or when `work` settles — whichever is first. Never rejects. */
-function settleWithin({ work, ms }: { work: Promise<void>; ms: number }, _optional = {}): Promise<void> {
+function settleWithin(
+  { work, deps }: { work: Promise<void>; deps: ThemePreviewRouteDeps },
+  { logger = deps.logger ?? createConsoleLogger({ prefix: "[theme-preview]" }) }: { logger?: Pick<Logger, "warn"> } = {},
+): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); });
+  const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, deps.waitMs); });
   return Promise.race([work.catch((error: unknown) => {
-    console.warn("[theme-preview] Could not wait for the preview capture:",
-      describeErrorForLog({ err: error }));
+    const message = recordFailureCopy({
+      error, step: "Wait for theme preview", operation: "theme.preview", message: "Could not wait for the preview capture.",
+    }, { reporter: deps.reporter });
+    try { logger.warn({ message }); } catch { /* The shipped preview remains available if diagnostics fail. */ }
   }), timeout]).finally(() => clearTimeout(timer));
 }
 
@@ -118,7 +126,7 @@ async function readThemeCapture(
   if (captured === undefined && serving) {
     const url = `${serving.scheme}://localhost:${serving.port}/theme-explore/${encodeURIComponent(themeId)}/${encodeURIComponent(pageId)}`;
     previews.versions({ sites: [site], targets: [{ name: themeId, url, lifecycle: String(version) }] });
-    await settleWithin({ work: previews.idle(), ms: deps.waitMs });
+    await settleWithin({ work: previews.idle(), deps });
     captured = previews.versions({ sites: [site], targets: [] })[themeId];
   }
   return captured === undefined ? null : previews.read({ name: themeId });

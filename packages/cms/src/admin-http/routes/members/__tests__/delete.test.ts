@@ -48,7 +48,7 @@ describe("memberDeleteRoute", () => {
     const { authorize } = recordingAuthorize();
     const trashMember: MemberTrashFn = async () => { throw new Error("stale row"); };
     expect(await refusalOf(() => memberDeleteRoute.handle({ input, deps: deps(trashMember, () => "conflict"), context: PRINCIPAL, authorize }))).toEqual({
-      status: 409, body: { error: "stale row" },
+      status: 409, body: { error: "The member record changed. Refresh it before trying again. (error ERR-0000-0000-0000-0000)" },
     });
   });
 

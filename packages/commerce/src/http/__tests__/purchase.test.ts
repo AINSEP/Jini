@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createOrderRoute, payOrderRoute, readOrderRoute, commerceReturnRoute, commerceCancelRoute } from "../purchase.js";
+import { CommerceCheckoutValidationError } from "../../catalog/errors.js";
 import type { CommerceOrderView } from "../../catalog/plugin-server.js";
 
 const admission = {
@@ -36,4 +37,15 @@ it("pay retries pass the same owned order id and only pay can return the resumab
   const read = await readOrderRoute.handle({ input: { workspaceId: "w", orderId: "o" }, deps: { ...admission, readOrder: async () => view } });
   expect(JSON.stringify(read)).not.toContain("next");
   expect(JSON.stringify(read)).not.toContain("intent");
+});
+
+it("keeps checkout validation actionable without returning the domain exception", async () => {
+  const deps = { ...write, requestOrigin: () => "https://shop", createOrder: async () => {
+    throw new CommerceCheckoutValidationError({ message: "PRIVATE_PARTNER_PAYLOAD" });
+  } };
+  const result = await createOrderRoute.handle({ input: { workspaceId: "w", body: { priceId: "p" } }, deps });
+  expect(result).toMatchObject({ value: { status: 400, body: {
+    error: "Check the item and quantity, then try again. (error ERR-0000-0000-0000-0000)", code: "CHECKOUT_INVALID",
+  } } });
+  expect(JSON.stringify(result)).not.toContain("PRIVATE_PARTNER_PAYLOAD");
 });

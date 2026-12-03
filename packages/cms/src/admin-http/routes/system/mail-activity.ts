@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMailSuppressionRemovalPreviewDto } from "@jini-ai/core/contracts/site/cms-mail";
@@ -97,16 +98,18 @@ function rejectForbidden({ permission, reason }: { permission: string; reason: s
  * @complexity O(1) plus `run`.
  */
 async function withActivityFailures<T>(
-  { run, classify }: { run: () => Promise<T>; classify: MailActivityFailureDeps["classifyMailActivityError"] },
+  { run, classify, reporter }: { run: () => Promise<T>; classify: MailActivityFailureDeps["classifyMailActivityError"]; reporter?: Pick<ErrorReporter, "record"> | undefined },
   _optional: Record<string, never> = {},
 ): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: error.message, code: "INVALID_INPUT" });
+    if (error instanceof ToolInputError) rejectRoute({ status: 400, error: recordFailureCopy({ error, operation: "mail.activity",
+      step: "Validate mail activity request", message: "Check the mail activity filters or selection, then try again." }, { reporter }), code: "INVALID_INPUT" });
     const failure = classify({ error });
     if (failure?.kind === "forbidden") rejectForbidden({ permission: failure.permission, reason: "no_grant" });
-    if (failure?.kind === "unavailable") rejectRoute({ status: 503, error: failure.message, code: "MAIL_ACTIVITY_UNAVAILABLE" });
+    if (failure?.kind === "unavailable") rejectRoute({ status: 503, error: recordFailureCopy({ error, operation: "mail.activity",
+      step: "Read mail activity", message: "Mail activity is unavailable. Check the site mail settings." }, { reporter }), code: "MAIL_ACTIVITY_UNAVAILABLE" });
     throw error;
   }
 }
@@ -122,7 +125,7 @@ export const mailUsesRoute = defineJsonRoute<Record<string, never>, object, Mail
   method: "get",
   path: `${BASE}/mail-uses`,
   parse: () => ok({ value: {} }),
-  handle: ({ deps, context }) => withActivityFailures({ classify: deps.classifyMailActivityError, run: async () => {
+  handle: ({ deps, context }, { reporter } = {}) => withActivityFailures({ reporter, classify: deps.classifyMailActivityError, run: async () => {
     await requireStatusPermission({ deps, principalId: mailActorId({ context }) });
     return ok({ value: await deps.readMailUseReadiness() });
   } }),
@@ -133,7 +136,7 @@ export const mailActivityListRoute = defineJsonRoute<{ query: Record<string, unk
   method: "get",
   path: `${BASE}/mail-activity`,
   parse: (raw) => ok({ value: { query: raw.query } }),
-  handle: ({ input, deps, context }) => withActivityFailures({ classify: deps.classifyMailActivityError, run: async () =>
+  handle: ({ input, deps, context }, { reporter } = {}) => withActivityFailures({ reporter, classify: deps.classifyMailActivityError, run: async () =>
     ok({ value: await deps.listMailActivity({ principalId: mailActorId({ context }), input: input.query }) }) }),
 });
 
@@ -142,7 +145,7 @@ export const mailActivityGetRoute = defineJsonRoute<{ activityId: string | undef
   method: "get",
   path: `${BASE}/mail-activity/:activityId`,
   parse: (raw) => ok({ value: { activityId: raw.params.activityId } }),
-  handle: ({ input, deps, context }) => withActivityFailures({ classify: deps.classifyMailActivityError, run: async () => {
+  handle: ({ input, deps, context }, { reporter } = {}) => withActivityFailures({ reporter, classify: deps.classifyMailActivityError, run: async () => {
     const found = await deps.getMailActivity({ principalId: mailActorId({ context }), activityId: input.activityId });
     if (!found) rejectRoute({ status: 404, error: "no such email send", code: "NOT_FOUND" });
     return ok({ value: found });
@@ -154,7 +157,7 @@ export const mailSuppressionsListRoute = defineJsonRoute<{ query: Record<string,
   method: "get",
   path: `${BASE}/mail-suppressions`,
   parse: (raw) => ok({ value: { query: raw.query } }),
-  handle: ({ input, deps, context }) => withActivityFailures({ classify: deps.classifyMailActivityError, run: async () =>
+  handle: ({ input, deps, context }, { reporter } = {}) => withActivityFailures({ reporter, classify: deps.classifyMailActivityError, run: async () =>
     ok({ value: await deps.listMailSuppressions({ principalId: mailActorId({ context }), input: input.query }) }) }),
 });
 
@@ -167,7 +170,7 @@ export const mailSuppressionRemoveRoute = defineJsonRoute<{ body: Record<string,
   method: "post",
   path: `${BASE}/mail-suppressions/remove`,
   parse: (raw) => ok({ value: { body: bodyRecord({ body: raw.body }) } }),
-  handle: ({ input, deps, context }) => withActivityFailures({ classify: deps.classifyMailActivityError, run: async () => {
+  handle: ({ input, deps, context }, { reporter } = {}) => withActivityFailures({ reporter, classify: deps.classifyMailActivityError, run: async () => {
     const { plan, revision, remove } = await deps.planSuppressionRemoval({ principalId: mailActorId({ context }), input: input.body });
     if (input.body.confirmed !== true) {
       const preview: AdminMailSuppressionRemovalPreviewDto = { removed: false, confirmationRequired: true, plan };
@@ -192,7 +195,7 @@ export const mailCaptureClearRoute = defineJsonRoute<MailCaptureClearRequest, Ma
     const body = bodyRecord({ body: raw.body });
     return ok({ value: { confirmed: body.confirmed === true, ...(typeof body.revision === "string" ? { revision: body.revision } : {}) } });
   },
-  handle: ({ input, deps, context }) => withActivityFailures({ classify: deps.classifyMailActivityError, run: async () => {
+  handle: ({ input, deps, context }, { reporter } = {}) => withActivityFailures({ reporter, classify: deps.classifyMailActivityError, run: async () => {
     const { plan, revision, clear } = await deps.planCaptureClear({ principalId: mailActorId({ context }) });
     if (!input.confirmed) return ok({ value: { cleared: false, confirmationRequired: true, plan, revision } });
     if (input.revision !== revision) throw new ToolInputError({ message: "Captured test emails changed or no reviewed revision was supplied. Review and confirm again." });
@@ -205,7 +208,7 @@ export const mailFeedbackRoute = defineJsonRoute<Record<string, never>, object, 
   method: "get",
   path: `${BASE}/mail-feedback`,
   parse: () => ok({ value: {} }),
-  handle: ({ deps, context }) => withActivityFailures({ classify: deps.classifyMailActivityError, run: async () => {
+  handle: ({ deps, context }, { reporter } = {}) => withActivityFailures({ reporter, classify: deps.classifyMailActivityError, run: async () => {
     await requireStatusPermission({ deps, principalId: mailActorId({ context }) });
     return ok({ value: await deps.readMailFeedbackSetup() });
   } }),

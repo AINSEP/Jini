@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
@@ -70,12 +71,22 @@ const STORE_ERROR_LADDER: readonly StoreErrorRung[] = [
   { matches: ({ err, deps }) => deps.isPageConcurrentEdit({ err }), status: 409, code: "CONCURRENT_EDIT" },
 ];
 
+const FAILURE_COPY = {
+  VALIDATION_ERROR: "Check the page HTML and embedded content, then try saving again.",
+  ENTITY_IN_TRASH: "Restore this page from the trash before editing it.",
+  ENTITY_TOMBSTONED: "This page has been permanently deleted.",
+  KIND_MISMATCH: "This entry cannot be edited as a page.",
+  ENTRY_NOT_FOUND: "This page could not be found. Refresh the page list.",
+  CONCURRENT_EDIT: "The page changed while you were editing. Reload it before saving again.",
+} as const;
+
 /** Map a store-layer failure onto its HTTP refusal, or rethrow it unchanged. @complexity O(rungs). */
-function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRouteDeps }, _optional: Record<string, never> = {}): never {
+function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRouteDeps }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const rung = STORE_ERROR_LADDER.find((candidate) => candidate.matches({ err, deps }));
   if (!rung) throw err;
   const code = rung.code === "own" ? (err as EntityNotLiveError).code : rung.code;
-  rejectRoute({ status: rung.status, error: err instanceof Error ? err.message : String(err), code });
+  const message = FAILURE_COPY[code as keyof typeof FAILURE_COPY];
+  rejectRoute({ status: rung.status, error: recordFailureCopy({ error: err, step: "Save page HTML", operation: "http.route", message: message }, { reporter }), code });
 }
 
 /**
@@ -88,7 +99,7 @@ function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRou
  */
 async function writePageHtml(
   { input, html, deps, actorId }: { input: PageUpdateHtmlInput; html: string; deps: PageUpdateHtmlRouteDeps; actorId: string },
-  _optional: Record<string, never> = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): Promise<object> {
   try {
     const expectedVersion = parseExpectedVersion({ value: input.expectedVersion });
@@ -110,7 +121,7 @@ async function writePageHtml(
     const warnings = store.embedWarnings?.() ?? [];
     return warnings.length ? { ...response, warnings } : response;
   } catch (err) {
-    return rejectStoreError({ err, deps });
+    return rejectStoreError({ err, deps }, { reporter });
   }
 }
 
@@ -161,13 +172,13 @@ export const pageUpdateHtmlRoute = defineJsonRoute<PageUpdateHtmlInput, object, 
     const body = (raw.body ?? {}) as { html?: unknown; expectedVersion?: unknown };
     return ok({ value: { pageId: String(raw.params.pageId ?? ""), html: body.html, expectedVersion: body.expectedVersion } });
   },
-  handle: async ({ input, deps, authorize, context }) => {
+  handle: async ({ input, deps, authorize, context }, { reporter } = {}) => {
     const permission = deps.editHtmlPermission;
     if (!authorize) throw new Error("pages update-html admin route has no authorizer");
     await authorize({ permission, entityType: "post" });
     if (typeof input.html !== "string") rejectRoute({ status: 400, error: "'html' must be a string", code: "VALIDATION_ERROR" });
     if (!context) throw new Error("pages update-html admin route has no authenticated principal");
     const actorId = context.id;
-    return ok({ value: await writePageHtml({ input, html: input.html, deps, actorId }) });
+    return ok({ value: await writePageHtml({ input, html: input.html, deps, actorId }, { reporter }) });
   },
 });

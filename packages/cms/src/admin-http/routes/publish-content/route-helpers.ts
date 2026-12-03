@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 /** The status-and-body pair a refusal or a mapped error answers with. */
@@ -9,15 +10,25 @@ export interface RouteRefusal {
 /** A typed store/transport error class and the status/code it answers with. */
 export type MappedErrorClass = readonly [errorClass: abstract new (...args: never[]) => Error, status: number, code: string];
 
-export function knownMappedErrorResponse({ err, table }: { err: unknown; table: readonly MappedErrorClass[] }, _optional = {}): RouteRefusal | undefined {
+const PEER_FAILURE_COPY: ReadonlyMap<string, string> = new Map([
+  ["PEER_NOT_FOUND", "The destination is no longer connected. Choose a connected site."],
+  ["PUBLISH_TRUST_HANDSHAKE_FAILED", "Could not confirm publishing access with the destination. Check the connection on both sites."],
+  ["PEER_CREDENTIAL_MISSING", "Reconnect the destination to restore its publishing credential."],
+  ["SECRET_STORE_UNCONFIGURED", "Set up or restore the site key before reconnecting the destination."],
+]);
+
+export function knownMappedErrorResponse({ err, table }: { err: unknown; table: readonly MappedErrorClass[] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusal | undefined {
   for (const [errorClass, status, code] of table) {
-    if (err instanceof errorClass) return { status, body: { error: err.message, code } };
+    if (!(err instanceof errorClass)) continue;
+    const message = PEER_FAILURE_COPY.get(code) ?? "Could not complete the publishing request. Check the publishing status before trying again.";
+    const copy = recordFailureCopy({ error: err, message, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
+    return { status, body: { error: copy, code } };
   }
   return undefined;
 }
 
 /**
- * Maps a typed error to its status and `{error, code}` body, keeping the typed error's own message.
+ * Maps a typed error to its status and `{error, code}` body, using fixed copy.
  * Anything not in `table` is a 500 with fixed text: a raw driver error's message is never echoed.
  * @complexity O(t) in the table length.
  */
@@ -25,8 +36,8 @@ export function mappedErrorResponse({ err, table, incident, operation, method, r
   err: unknown; table: readonly MappedErrorClass[];
   incident: (error: unknown, options: { operation: string; method?: string | undefined; route?: string | undefined; discloseDetails?: boolean | undefined; message?: string | undefined }) => RouteRefusal;
   operation: string; method?: string | undefined; route?: string | undefined; discloseDetails?: boolean | undefined;
-}, { message }: { message?: string } = {}): RouteRefusal {
-  const known = knownMappedErrorResponse({ err, table });
+}, { message, reporter }: { message?: string; reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusal {
+  const known = knownMappedErrorResponse({ err, table }, { reporter });
   if (known) return known;
   return incident(err, { operation, message, method, route, discloseDetails });
 }

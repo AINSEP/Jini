@@ -36,7 +36,7 @@ describe("postGetRoute", () => {
     const { authorize } = recordingAuthorize();
     const d = deps({ readPost: async () => { throw new FakeNotFound("stored text"); }, outwardErrorMessage: () => "outward copy" });
     expect(await refusalOf(() => postGetRoute.handle({ input: { idOrSlug: "missing" }, deps: d, context: PRINCIPAL, authorize }))).toEqual({
-      status: 404, body: { error: "outward copy" },
+      status: 404, body: { error: "This post could not be found. Refresh the post list. (error ERR-0000-0000-0000-0000)" },
     });
   });
 
@@ -67,5 +67,5 @@ it("maps a host-classified post lookup string without passing it to the Error fo
   const d = deps({ readPost: async () => { throw failure; }, isPostNotFound: ({ err }) => err === failure,
     outwardErrorMessage: () => { throw new Error("format only Error objects"); } });
   expect(await refusalOf(() => postGetRoute.handle({ input: { idOrSlug: "old-slug" }, deps: d,
-    context: PRINCIPAL, authorize: recordingAuthorize().authorize }))).toStrictEqual({ status: 404, body: { error: "post 'old-slug' was not found" } });
+    context: PRINCIPAL, authorize: recordingAuthorize().authorize }))).toStrictEqual({ status: 404, body: { error: "This post could not be found. Refresh the post list. (error ERR-0000-0000-0000-0000)" } });
 });

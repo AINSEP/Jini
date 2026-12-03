@@ -28,7 +28,7 @@ export const newsletterListCampaignsRoute = defineJsonRoute<NewsletterListCampai
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/campaigns",
   parse: (raw) => ok({ value: { status: typeof raw.query.status === "string" ? raw.query.status : undefined, query: raw.query } }),
-  handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.read", entityType: "newsletter_campaign" });
     const paging = parseListPageRequest({ value: input.query }, { defaultLimit: 100, maxLimit: 100 });
     const page = await deps.newsletterCampaignRepo.list({ workspaceId: deps.workspaceId }, paging);

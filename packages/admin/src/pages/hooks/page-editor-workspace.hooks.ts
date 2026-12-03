@@ -1,3 +1,4 @@
+import { recordPageEditorPhase } from '../page-editor-diagnostics.js';
 import { useCallback, useRef, useState } from "react";
 import type { HeadlessThemeTier as ThemeTier } from "@jini-ai/core/contracts/headless/contracts";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
@@ -166,11 +167,9 @@ export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEdito
     // surface (`PageEditorPane`'s `key={contentRevision}`) with no loading state of its own — logged so
     // a future "renders wrong"/"flashes" report can be tied back to an external write instead of
     // guessed at. Removed once Bug B is closed; not covered by a test for that reason (logging only).
-    if (deps.isDevMode) {
-      console.debug("[page-editor] interactive", { phase: "contentRevision:increment", ms: Math.round(performance.now()) });
-    }
+    if (deps.isDevMode) recordPageEditorPhase({ phase: "contentRevision:increment" }, { record: deps.recordEditorPhase });
     setContentRevision((n) => n + 1);
-  }, [deps.isDevMode, prettifyHtml, pageEditableHtml]);
+  }, [deps.isDevMode, deps.recordEditorPhase, prettifyHtml, pageEditableHtml]);
   return { ...input, draftHtml, setDraftHtml, onHtmlScroll, contentRevision, setContentRevision, onInteractiveSourceError, flushInteractiveSafely, flushPendingEdits, preflushedHtmlRef, onRequestEditHtml, htmlTextareaRef, consumeJumpFormatting, applyExternalPage };
 }
 

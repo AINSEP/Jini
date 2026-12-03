@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { type Clock as ClockPort, type IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
 
 import type { BackstopAuditRecord } from "../transfer/index.js";
@@ -11,6 +12,7 @@ import type { PackedEntity } from "../transfer/index.js";
 import type { PublishContentDeps, PublishContentHandler } from "./type-registry.js";
 
 export interface CreatePublishContentApplyPortInput<P> {
+  readonly reporter?: Pick<ErrorReporter, "record">;
   readonly workspaceId: string;
   readonly bundleRepo: PublishContentBundleRepoPort;
   readonly baselineRepo: PublishContentBaselineRepoPort;

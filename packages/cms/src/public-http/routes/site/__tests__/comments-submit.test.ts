@@ -232,3 +232,19 @@ it('forwards handler preparation failure to Express without writing a response',
     log.mockRestore();
   }
 });
+
+it('uses the diagnostic port for boot failure and keeps the request error handoff', async () => {
+  const failure = new Error('private storage location');
+  const logger = { error: vi.fn() };
+  const record = vi.fn(() => ({ errorId: 'ERR-0123-4567-89AB-CDEF' }));
+  const { register } = submitRouteFixture();
+  const submit = register({ ipHashSalt: Promise.reject(failure), logger, reporter: { record } });
+  const next = vi.fn();
+  await submit({} as import('express').Request, {} as import('express').Response, next);
+  expect(next).toHaveBeenCalledOnce();
+  expect(next).toHaveBeenCalledWith(failure);
+  expect(record).toHaveBeenCalledOnce();
+  expect(logger.error).toHaveBeenCalledExactlyOnceWith({
+    message: 'Could not prepare the comment submission handler. (error ERR-0123-4567-89AB-CDEF)',
+  });
+});

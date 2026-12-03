@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -33,8 +34,9 @@ function isProjectKeyUseInput(input: unknown, _optional: Record<string, never> =
 }
 
 /** Typed input refusals the key store raises are matched by name (the class lives in the host's tool layer). */
-function rejectToolInput({ err }: { err: unknown }, _optional: Record<string, never> = {}): never {
-  if (err instanceof Error && err.name === "ToolInputError") rejectRoute({ status: 400, error: err.message });
+function rejectToolInput({ err }: { err: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
+  if (err instanceof Error && err.name === "ToolInputError") rejectRoute({ status: 400, error: recordFailureCopy({ error: err, message: "This project key could not be used. Check that the key is still available.",
+    step: "Change project key use", operation: "plugins.project-key" }, { reporter }) });
   throw err;
 }
 
@@ -62,12 +64,12 @@ export const projectKeyUseRoute = defineJsonRoute<{ keyId: string; body: unknown
   method: "put",
   path: "/api/admin/v1/workspaces/:workspaceId/project-keys/:keyId/use",
   parse: (raw) => ok({ value: { keyId: String(raw.params.keyId), body: raw.body } }),
-  handle: async ({ input, deps, context, authorize }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
     const principalId = pluginActorId({ context });
     try {
       return ok({ value: await useProjectKey({ deps, authorize, principalId, ...input }) });
     } catch (err) {
-      return rejectToolInput({ err });
+      return rejectToolInput({ err }, { reporter });
     }
   },
 });

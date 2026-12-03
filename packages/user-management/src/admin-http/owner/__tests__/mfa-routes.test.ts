@@ -72,7 +72,7 @@ describe('owner MFA routes', () => {
         const f = fixture(opts);
         const reply = await call(route, f.deps);
         expect(reply.status).toBe(403);
-        expect(reply.body).toEqual({ error: 'Sign in as the site owner to change this authenticator.', code: 'MFA_REFUSED', details: { operation: 'owner-authenticator' } });
+        expect(reply.body).toEqual({ error: 'Sign in as the site owner to change this authenticator. (error ERR-0000-0000-0000-0000)', code: 'MFA_REFUSED', details: { operation: 'owner-authenticator' } });
         expect(f.calls).toEqual(['authenticate']);
       }
     }
@@ -108,7 +108,7 @@ describe('owner MFA routes', () => {
   it('maps a bad TOTP code to 400 and an unexpected failure to the host failure writer (rethrown, never disclosed)', async () => {
     const f = fixture();
     const bad = await call(ownerMfaConfirmRoute, f.deps, { body: { pendingToken: 't', code: 'bad' } });
-    expect(bad).toMatchObject({ status: 400, body: { error: 'Code is not valid.', code: 'MFA_REFUSED', details: { operation: 'owner-authenticator' } } });
+    expect(bad).toMatchObject({ status: 400, body: { error: 'Check your password and authenticator code, then try again. (error ERR-0000-0000-0000-0000)', code: 'MFA_REFUSED', details: { operation: 'owner-authenticator' } } });
     const good = await call(ownerMfaConfirmRoute, fixture().deps, { body: { pendingToken: 't', code: '123456' } });
     expect(good.status).toBe(204);
     expect(good.body).toBeUndefined();
@@ -131,6 +131,6 @@ describe('owner MFA routes', () => {
   it('status answers an OwnerRequiredError from admission as the 403 refusal', async () => {
     const f = fixture();
     f.deps.authenticate = async () => { throw new OwnerRequiredError({ message: 'no' }); };
-    expect(await call(ownerMfaStatusRoute, f.deps)).toMatchObject({ status: 403, body: { error: 'no', code: 'MFA_REFUSED' } });
+    expect(await call(ownerMfaStatusRoute, f.deps)).toMatchObject({ status: 403, body: { error: 'Sign in as the site owner to change this authenticator. (error ERR-0000-0000-0000-0000)', code: 'MFA_REFUSED' } });
   });
 });

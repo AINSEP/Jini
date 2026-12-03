@@ -38,7 +38,7 @@ export const apiKeyIssueRoute = defineJsonRoute<IssueInput, { apiKey: AdminApiKe
     const body = apiKeyBody(raw);
     return ok({ value: { principalId: body?.principalId, label: body?.label, policyIds: body?.policyIds, expiresAt: body?.expiresAt } as IssueInput });
   },
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, { reporter } = {}) => {
     try {
       const callerPrincipalId = userActorId({ context });
       const { apiKey, rawKey } = await deps.issueApiKey({
@@ -47,7 +47,7 @@ export const apiKeyIssueRoute = defineJsonRoute<IssueInput, { apiKey: AdminApiKe
       });
       return ok({ value: { apiKey: toApiKeyIssueResponse({ apiKey, rawKey }) } });
     } catch (err) {
-      return rejectUserError({ err, rungs: API_KEY_ERRORS });
+      return rejectUserError({ err, rungs: API_KEY_ERRORS }, { reporter });
     }
   },
 }, { successStatus: 201 });

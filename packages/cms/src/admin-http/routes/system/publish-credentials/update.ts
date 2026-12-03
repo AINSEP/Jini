@@ -23,10 +23,10 @@ export const publishCredentialUpdateRoute = defineJsonRoute<CredentialRouteInput
   method: "put",
   path: `${PUBLISH_CREDENTIALS_BASE_PATH}/:id`,
   parse: credentialRouteInput,
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizePublishCredentials({ authorize });
     const target = { workspaceId: deps.workspaceId, id: input.id };
-    const value = await withCredentialStoreErrors({ rows: defaultCredentialRows({ deps }), run: async () => {
+    const value = await withCredentialStoreErrors({ reporter, rows: defaultCredentialRows({ deps }), run: async () => {
       const invalidate = await deps.prepareInvalidation();
       const before = await deps.describeCredential(target);
       const credential = await deps.updateCredential({ ...target, ...presentFields({ body: input.body, keys: UPDATE_FIELDS }) });

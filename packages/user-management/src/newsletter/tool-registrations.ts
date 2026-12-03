@@ -1,3 +1,5 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { Logger } from "@jini-ai/core/primitives";
 
 import { toolMetadata } from '@jini-ai/core/tool-metadata/newsletter';
 
@@ -50,6 +52,8 @@ const MUTATES_DURABLE_STATE = "mutates-durable-state" as const;
  * existing `NewsletterRouteDeps` object; nothing there changes.
  */
 export interface NewsletterToolDeps {
+  reporter?: Pick<ErrorReporter, "record">;
+  logger?: Pick<Logger, "error">;
   catalog: typeof newsletterAgentToolCatalog;
   hostReads: HostReadVocabulary;
   buildConfirmationDeps: (required: { deps: NewsletterToolDeps }) => ConfirmationDeps;

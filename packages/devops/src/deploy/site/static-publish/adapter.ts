@@ -4,10 +4,10 @@ export { planStaticPublish, missingRequiredFieldMessage, unknownTargetMessage, r
 export { toDeployFile } from './adapter-export.js';
 export type { StaticPublishPlan } from './adapter-plan.js';
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { rmSync } from "node:fs";
 
-import { DeployError, type DeployFile, type DeployPublishInput, type DeployPublishResult, type DeployPublishProgress, type DeployTarget, type UnknownRecord } from "@jini-ai/devops/deploy";
+import { type DeployFile, type DeployPublishInput, type DeployPublishResult, type DeployPublishProgress, type DeployTarget, type UnknownRecord } from "@jini-ai/devops/deploy";
 
 
 import { withDeclaredHosts } from "@jini-ai/core/contracts/server/security-headers";
@@ -92,6 +92,7 @@ export interface StaticPublishDeps {
   readonly firstExportFailure: (report: ExportReport) => ReturnType<typeof firstExportFailure>;
   readonly rmSync: typeof rmSync;
   readonly warn: typeof console.warn;
+  readonly reporter?: Pick<ErrorReporter, "record">;
   readonly rewriteFormActions: (required: { files: DeployFile[]; submitUrl: string }) => DeployFile[];
   readonly issueCredentialSetup: (required: { setupToolId: string; prefill: Readonly<Record<string, string | number | boolean | null>> }, optional: Record<string, never>) => ToolFailureDiagnostic;
   readonly credentialSource: PublishCredentialSource;
@@ -184,10 +185,8 @@ type ResolvedCredentialSourceSuccess = Extract<Awaited<ReturnType<PublishCredent
  * or a missing site key throws rather than resolving a silent `null`). `publishStaticSite`'s own
  * contract is that IT never throws regardless — so a genuine decrypt failure still needs to
  * "surface", just through the established `{ok:false, code, message}` channel instead of an uncaught
- * exception, exactly like every other failure mode in that function. `err.message` only, same
- * boundary {@link publishAndMapOutcome}'s own catch documents — a decrypt failure's message names the
- * mechanism (bad AAD, tampered ciphertext, missing key), never the ciphertext or a derived secret
- * itself.
+ * exception, exactly like every other failure mode in that function. The decrypt failure goes to the
+ * reporter because the exception can quote private credential data or storage details.
  */
 async function resolvePublishCredentialForSite(
   deps: StaticPublishDeps,
@@ -203,7 +202,7 @@ async function resolvePublishCredentialForSite(
       ...(input.credentialId !== undefined ? { credentialId: input.credentialId } : {}),
     });
   } catch (err) {
-    credential = { ok: false, reason: `credential could not be resolved: ${err instanceof Error ? err.message : String(err)}` };
+    credential = { ok: false, reason: recordFailureCopy({ error: err, operation: "site.publish", step: "Read publishing credential", message: "The saved publishing credential could not be read." }, { reporter: deps.reporter }) };
   }
   if (!credential.ok) {
     return { ok: false, outcome: { ok: false, code: "NO_CREDENTIALS_CONFIGURED", credentialSetup: deps.issueCredentialSetup({ setupToolId: "credential_save", prefill: { kind: "publish-host", target: input.config.target } }, {}), message: `${credential.reason} If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.` } };
@@ -243,11 +242,12 @@ function publishOptions({ input, formDestination, readHeaders }: {
  * rejected `publish()` call into {@link publishStaticSite}'s own `{ok:false, code:"PROVIDER_ERROR"}`
  * channel.
  *
- * `err.message` only — never `DeployError.details` (the raw upstream response body) or the error
+ * The old boundary exposed `err.message` only — never `DeployError.details` (the raw upstream response body) or the error
  * object itself. This crosses an HTTP/tool-result boundary (the admin route's JSON response, the
- * agent tool's result), the same "message, never the raw error" discipline `export-site.ts`'s own
+ * agent tool's result), following the same "message, never the raw error" discipline `export-site.ts`'s own
  * errored-run summary already follows. No observed host deploy target puts `credential.token`
- * into a `DeployError` message, but this boundary still holds even if one ever did.
+ * into a `DeployError` message, but this boundary still holds even if one ever did. Both a rejected
+ * call and an unsuccessful provider response now use fixed copy and its reference.
  */
 async function publishAndMapOutcome(
   { jiniTarget, publishInput, input, basePath }: {
@@ -256,7 +256,8 @@ async function publishAndMapOutcome(
     input: StaticPublishInput;
     basePath: string | undefined;
   },
-  { formDestination, readHeaders }: {
+  { formDestination, readHeaders, reporter }: {
+    reporter: StaticPublishDeps["reporter"];
     formDestination?: FormDestinationPublishInput | undefined;
     readHeaders: () => import("@jini-ai/core/contracts/server/security-headers").SecurityHeaderSet;
   },
@@ -266,18 +267,26 @@ async function publishAndMapOutcome(
     // until that plugin reports evidence or returns a deployment ID.
     input.onProgress?.({ progress: { phase: "uploading", deploymentCreated: "unknown" } });
     const result = await jiniTarget.publish(publishInput, publishOptions({ input, formDestination, readHeaders }));
-    if (result.status === "failed") return { ok: false, code: "PROVIDER_ERROR", message: failedPublishMessage({ targetId: input.config.target, result }) };
+    if (result.status === "failed") return { ok: false, code: "PROVIDER_ERROR", message: failedPublishMessage({ targetId: input.config.target, result }, { reporter }) };
     return buildAcceptedPublishOutcome({ targetId: input.config.target, result, basePath });
   } catch (err) {
-    const message = err instanceof DeployError || err instanceof Error ? err.message : String(err);
+    const message = recordFailureCopy({ error: err, step: "Publish with hosting provider", operation: "site.publish", message: "The hosting provider could not publish the site. Check its dashboard before publishing again." }, { reporter });
     return { ok: false, code: "PROVIDER_ERROR", message };
   }
 }
 
-/** The provider's own failure text, else a plain fallback naming the target and deployment. */
-function failedPublishMessage({ targetId, result }: { targetId: string; result: { statusMessage?: string; deploymentId?: string } }, _options = {}): string {
-  return result.statusMessage ?? `Publishing to ${targetId} failed. Check the provider dashboard before publishing again. Deployment ID: ${result.deploymentId ?? "unknown"}.`;
+/**
+ * The old rule was the provider's own failure text, else a plain fallback naming the target and deployment.
+ * Provider text now stays in the incident record. The result always uses the fallback with its reference.
+ */
+function failedPublishMessage({ targetId, result }: { targetId: string; result: DeployPublishResult },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
+): string {
+  const hint = result.deploymentId && /^[a-zA-Z0-9_-]{1,80}$/.test(result.deploymentId) ? result.deploymentId : "unknown";
+  const message = `Publishing to ${targetId} failed. Check the provider dashboard before publishing again. Deployment ID: ${hint}.`;
+  return recordFailureCopy({ error: result.statusMessage, message, operation: "site.publish", step: "Confirm deployment" }, { reporter });
 }
+
 
 /**
  * Publishes the host's current site content to `input.config.target`. Always runs a fresh, `clean`
@@ -288,7 +297,7 @@ function failedPublishMessage({ targetId, result }: { targetId: string; result: 
  * credential that does not resolve — including a genuine DECRYPT failure, see
  * {@link resolvePublishCredentialForSite} — a failed export, a credential unusable for the target, or
  * a rejected `publish()` call) is returned as `{ok: false, code, message}`. `message` is always built
- * from `err.message`, never a raw `DeployError.details`/response-body object. Every caller
+ * from fixed copy for thrown failures. Every caller
  * (`publish-site.ts`'s HTTP route, `deployment_execute_static_publish`) relies on this.
  *
  * Orchestrates its work as a flat sequence of steps, each translating its own failure mode into this
@@ -305,10 +314,15 @@ export async function publishStaticSite(deps: StaticPublishDeps, input: StaticPu
   return tracker.trace({ name: "site.publish", run: async (span) => {
     const outcome = plan.ok
       ? await publishStaticSiteSteps({ deps, input, plan })
-      : { ok: false as const, code: "INVALID_CONFIG" as const, message: plan.message };
+      : { ok: false as const, code: "INVALID_CONFIG" as const, ...staticPlanRefusal(plan) };
     span.setOutcome(outcome.ok ? { outcome: "published", failed: false } : { outcome: outcome.code, failed: true });
     return outcome;
   } }, { attributes: { "publish.target": targetId } });
+}
+
+function staticPlanRefusal({ message }: Extract<StaticPublishPlan, { ok: false }>): { message: string } {
+  // The planner builds its own validation copy before any provider code runs.
+  return { message };
 }
 
 async function planForPublish({ deps, input }: { deps: StaticPublishDeps; input: StaticPublishInput }): Promise<{ plan: StaticPublishPlan; targetId: string }> {
@@ -355,7 +369,7 @@ async function publishStaticSiteSteps({ deps, input, plan }: { deps: StaticPubli
   const publishInput: DeployPublishInput = { files: filesForReceiver({ deps, files, submitUrl: forms.submitUrl }), projectName: input.projectName };
   const hosts = await readPluginExportHosts({ deps });
   const baseHeaders = deps.publicPageSecurityHeaders ?? deps.defaultPublicPageSecurityHeaders;
-  const outcome = await publishAndMapOutcome({ jiniTarget: targetResult.target, publishInput, input, basePath: plan.basePath }, { formDestination: forms.hosting, readHeaders: () => hosts ? withDeclaredHosts({ headers: baseHeaders(), hosts }) : baseHeaders() });
+  const outcome = await publishAndMapOutcome({ jiniTarget: targetResult.target, publishInput, input, basePath: plan.basePath }, { reporter: deps.reporter, formDestination: forms.hosting, readHeaders: () => hosts ? withDeclaredHosts({ headers: baseHeaders(), hosts }) : baseHeaders() });
   await saveReceiverKey({ deps, outcome, save: forms.save });
   const reported = publishConsentWarning({ outcome, warning: exportResult.report.consentWarning });
   return finishPublishOutcome({ outcome: reported, credential: credentialResult.credential, target: plan.target });
@@ -370,7 +384,8 @@ function credentialChangedSinceReview({ input, credential }: { input: StaticPubl
 async function readPluginExportHosts({ deps }: { deps: StaticPublishDeps }, _options = {}) {
   // Report-only data: a catalog read failure must not stop a publish.
   return deps.pluginExportHosts?.().catch((error: unknown) => {
-    deps.warn("[static-publish] Could not read plugin export hosts", describeErrorForLog({ err: { err: error } }));
+    const message = recordFailureCopy({ error, operation: "site.publish", step: "Read plugin export hosts", message: "[static-publish] Could not read plugin export hosts." }, { reporter: deps.reporter });
+    deps.warn(message);
     return undefined;
   });
 }
@@ -395,7 +410,7 @@ async function prepareFormDestination({ deps, input }: { deps: StaticPublishDeps
       kit: deps.hostKit ?? deps.createDeployHostKit(deps.observability === undefined ? {} : { observability: deps.observability }) });
     return { ok: true, ...plan };
   } catch (err) {
-    return { ok: false, outcome: { ok: false, code: "EXPORT_FAILED", message: `form submissions could not be prepared: ${err instanceof Error ? err.message : String(err)}. Check the site's forms, then publish again.` } };
+    return { ok: false, outcome: { ok: false, code: "EXPORT_FAILED", message: recordFailureCopy({ error: err, operation: "site.publish", step: "Prepare form destination", message: "Could not prepare form submissions. Check the site's forms, then publish again." }, { reporter: deps.reporter }) } };
   }
 }
 
@@ -409,7 +424,13 @@ function filesForReceiver({ deps, files, submitUrl }: { deps: StaticPublishDeps;
 async function saveReceiverKey({ deps, outcome, save }: { deps: StaticPublishDeps; outcome: StaticPublishOutcome; save?: ((required: { readonly url: string }) => Promise<void>) | undefined }, _options = {}): Promise<void> {
   if (!save || outcome.ok === false) return;
   try { await save({ url: outcome.url }); }
-  catch (error) { deps.warn("[static-publish] the form receiver key could not be saved; the next publish will replace it", describeErrorForLog({ err: error })); }
+  catch (error) {
+    const message = recordFailureCopy({
+      error, operation: "site.publish", step: "Save form receiver key",
+      message: "[static-publish] The form receiver key could not be saved. The next publish will replace it.",
+    }, { reporter: deps.reporter });
+    deps.warn(message);
+  }
 }
 
 /** Redact declared secrets from full/partial provider failures and retain the saved credential id.

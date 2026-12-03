@@ -28,7 +28,7 @@ export const newsletterRemoveSubscriptionRoute = defineJsonRoute<{ listId: strin
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions/:id",
   parse: (raw) => ok({ value: { listId: String(raw.params.listId), id: String(raw.params.id) } }),
-  handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });
     const existing = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: input.id });
     if (!existing || existing.listId !== input.listId) rejectSubscriptionNotFound({ id: input.id });

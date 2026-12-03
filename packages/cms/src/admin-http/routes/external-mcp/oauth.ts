@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { runWithExternalMcpRateLimit, externalMcpErrorStatus } from "./route-helpers.js";
 import type { ExternalMcpOAuthService } from '@jini-ai/core/contracts/site/api-connections-hosted-mcp';
 import type { JsonRouteSpec } from '@jini-ai/core/contracts/server';
@@ -21,6 +22,7 @@ export function registerExternalMcpOAuthConnectRoutes(required: {
   }): void;
   service: ExternalMcpOAuthService;
   browserPath: string; sharedPermission: string; operation: string;
+  reporter?: Pick<ErrorReporter, "record">;
   errors: Parameters<typeof externalMcpErrorStatus>[0]["deps"];
   makeBinding: Parameters<typeof externalMcpBrowserSignInRoute.handle>[0]["deps"]["makeBinding"];
   bindingCookie: Parameters<typeof externalMcpBrowserSignInRoute.handle>[0]["deps"]["bindingCookie"];
@@ -94,7 +96,7 @@ function registerSharedMcpRoutes(required: Parameters<typeof registerExternalMcp
   });
 }
 
-export function registerExternalMcpOAuthPollRoute(required: Pick<Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0], "mountJson" | "service" | "errors" | "operation">, _optional = {}): void {
+export function registerExternalMcpOAuthPollRoute(required: Pick<Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0], "mountJson" | "service" | "errors" | "operation" | "reporter">, _optional = {}): void {
   required.mountJson({ spec: externalMcpOAuthPollRoute, authorization: "direct",
     before: (facts, next) => runWithExternalMcpRateLimit({ deps: facts.rate, run: next }),
     requestDeps: () => ({ pollDeviceAuthorization: input => required.service.pollDeviceAuthorization(input) }),
@@ -104,9 +106,9 @@ export function registerExternalMcpOAuthPollRoute(required: Pick<Parameters<type
 
 function sendExternalMcpOAuthError({ error, json, incident, required }: {
   error: unknown; json: (body: unknown, status: number) => void; incident: (error: unknown, options: { operation: string; code: string }) => void;
-  required: Pick<Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0], "errors" | "operation">;
+  required: Pick<Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0], "errors" | "operation" | "reporter">;
 }, _optional = {}): void {
-  const reply = externalMcpErrorStatus({ error, deps: required.errors });
+  const reply = externalMcpErrorStatus({ error, deps: required.errors }, { reporter: required.reporter });
   if (reply) { json(reply.body, reply.status); return; }
   incident(error, { operation: required.operation, code: "INTERNAL_ERROR" });
 }

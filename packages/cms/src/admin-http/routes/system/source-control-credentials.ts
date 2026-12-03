@@ -88,9 +88,9 @@ export const sourceControlProvidersRoute = defineJsonRoute<CredentialRouteInput,
   method: "get",
   path: PROVIDERS_PATH,
   parse: credentialRouteInput,
-  handle: async ({ deps, authorize }) => {
+  handle: async ({ deps, authorize }, { reporter } = {}) => {
     await authorizeSourceControl({ authorize });
-    const registry = await withCredentialStoreErrors({ run: () => deps.loadSourceControlProviders({ workspaceId: deps.workspaceId }), rows: defaultCredentialRows({ deps }) });
+    const registry = await withCredentialStoreErrors({ reporter, run: () => deps.loadSourceControlProviders({ workspaceId: deps.workspaceId }), rows: defaultCredentialRows({ deps }) });
     return ok({ value: providerList({ registry }) });
   },
 });
@@ -99,9 +99,9 @@ export const sourceControlListRoute = defineJsonRoute<CredentialRouteInput, { cr
   method: "get",
   path: BASE_PATH,
   parse: credentialRouteInput,
-  handle: async ({ deps, authorize }) => {
+  handle: async ({ deps, authorize }, { reporter } = {}) => {
     await authorizeSourceControl({ authorize });
-    const credentials = await withCredentialStoreErrors({ run: () => deps.listCredentials({ workspaceId: deps.workspaceId }), rows: defaultCredentialRows({ deps }) });
+    const credentials = await withCredentialStoreErrors({ reporter, run: () => deps.listCredentials({ workspaceId: deps.workspaceId }), rows: defaultCredentialRows({ deps }) });
     return ok({ value: { credentials } });
   },
 });
@@ -110,9 +110,9 @@ export const sourceControlCreateRoute = defineJsonRoute<CredentialRouteInput, { 
   method: "post",
   path: BASE_PATH,
   parse: credentialRouteInput,
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeSourceControl({ authorize });
-    const credential = await withCredentialStoreErrors({ rows: defaultCredentialRows({ deps }), run: async () => {
+    const credential = await withCredentialStoreErrors({ reporter, rows: defaultCredentialRows({ deps }), run: async () => {
       const created = await deps.createCredential(credentialCreateInput({ deps, body: input.body }));
       if (created.scope === "project") await deps.useProjectKey({ keyId: created.id });
       return created;
@@ -125,10 +125,10 @@ export const sourceControlUpdateRoute = defineJsonRoute<CredentialRouteInput, { 
   method: "put",
   path: `${BASE_PATH}/:id`,
   parse: credentialRouteInput,
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeSourceControl({ authorize });
     const update = { workspaceId: deps.workspaceId, id: input.id, ...presentFields({ body: input.body, keys: ["label", "connection", "isDefault"] }) };
-    const credential = await withCredentialStoreErrors({ run: () => deps.updateCredential(update), rows: defaultCredentialRows({ deps }) });
+    const credential = await withCredentialStoreErrors({ reporter, run: () => deps.updateCredential(update), rows: defaultCredentialRows({ deps }) });
     return ok({ value: { credential } });
   },
 });
@@ -137,11 +137,11 @@ export const sourceControlDeleteRoute = defineJsonRoute<CredentialRouteInput, un
   method: "delete",
   path: `${BASE_PATH}/:id`,
   parse: credentialRouteInput,
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     await authorizeSourceControl({ authorize });
     // Idempotent: the store's delete is a no-op (not an error) for a missing row, so this answers
     // 204 always. A THROWN error (the repo itself unreachable) still needs an answer, not silence.
-    await withCredentialStoreErrors({ run: () => deps.deleteCredential({ workspaceId: deps.workspaceId, id: input.id }), rows: defaultCredentialRows({ deps }) });
+    await withCredentialStoreErrors({ reporter, run: () => deps.deleteCredential({ workspaceId: deps.workspaceId, id: input.id }), rows: defaultCredentialRows({ deps }) });
     return ok({ value: undefined });
   },
 }, { successStatus: 204 });

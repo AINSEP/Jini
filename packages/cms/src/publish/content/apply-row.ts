@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { nowIso as clockNowIso, type Clock as ClockPort } from "@jini-ai/core/primitives";
 
 import { applyRetiringRow as applyRetiringRowSequence } from "./apply-retire.js";
@@ -69,6 +70,7 @@ import type { PackedEntity } from "../transfer/index.js";
  *  convention for exported/boundary functions) despite the number of fields involved.
  *  @complexity N/A — a plain data grouping, no behavior. */
 export interface ApplyRowContext {
+  readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
   readonly workspaceId: string;
   readonly runId: string;
   readonly sourcePrincipalId: string;
@@ -163,7 +165,7 @@ export async function applyOrdinaryRow({ step }: { step: ApplyRowStep }, _option
     await refreshBaseline({ row, entity, ctx, expectedBaseline });
     return { row, changeSetId, retiredChangeSetId: null };
   } catch (error) {
-    return downgradeOrRethrow({ error, row, handler });
+    return downgradeOrRethrow({ error, row, handler }, { reporter: ctx.reporter });
   }
 }
 
@@ -234,7 +236,7 @@ export async function applyRetiringRow({ step }: { step: RetiringRowStep }, _opt
     step,
     collaborators: {
       downgradedRow,
-      downgradeOrRethrow,
+      downgradeOrRethrow: (input) => downgradeOrRethrow(input, { reporter: step.ctx.reporter }),
       itemIdempotencyKey: ({ ctx, entity }) => publishContentItemIdempotencyKey({
         workspaceId: ctx.workspaceId,
         sourcePrincipalId: ctx.sourcePrincipalId,

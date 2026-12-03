@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -37,13 +38,13 @@ type ResetArgs = { deps: ThemeFileResetRouteDeps; theme: ExploreTheme; path: str
  * release is the 409 `NO_ORIGINAL`; anything else goes on to the route's file-error mapping.
  * @complexity O(n) in the release's file count (host side).
  */
-function resetGeneratedTree({ deps, theme }: ResetArgs, _optional: Record<string, never> = {}): ThemeFileResetResponse {
+function resetGeneratedTree({ deps, theme }: ResetArgs, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): ThemeFileResetResponse {
   try {
     const { restoredFiles } = deps.restoreGeneratedTree({ theme });
     deps.reloadTheme({ themeId: theme.manifest.id });
     return { scope: "release", restoredFiles };
   } catch (err) {
-    if (deps.isThemePathError({ err })) rejectRoute({ status: 409, error: err instanceof Error ? err.message : String(err), code: "NO_ORIGINAL" });
+    if (deps.isThemePathError({ err })) rejectRoute({ status: 409, error: recordFailureCopy({ error: err, step: "Restore theme release", operation: "http.route", message: "The theme release has no stored copy to restore." }, { reporter }), code: "NO_ORIGINAL" });
     throw err;
   }
 }
@@ -77,9 +78,9 @@ function resetOneFile({ deps, theme, path }: ResetArgs, _optional: Record<string
  * invariant every other write route honors — is refused, then the single file resets.
  * @complexity O(1) plus the chosen reset.
  */
-function resetThemeFile(args: ResetArgs, _optional: Record<string, never> = {}): ThemeFileResetResponse {
+function resetThemeFile(args: ResetArgs, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): ThemeFileResetResponse {
   const { deps, theme, path } = args;
-  if (deps.resolveWriteScope({ theme, path }).kind === "generated-readonly") return resetGeneratedTree(args);
+  if (deps.resolveWriteScope({ theme, path }).kind === "generated-readonly") return resetGeneratedTree(args, { reporter });
   if (deps.isGeneratedThemePath({ path })) rejectRoute({ status: 409, error: `'${path}' is generated output and cannot be reset here`, code: "READ_ONLY_FILE" });
   return resetOneFile(args);
 }
@@ -96,10 +97,10 @@ export const themeFileResetRoute = defineJsonRoute<{ themeId: string; path: stri
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId/file/reset",
   parse: (raw) => ok({ value: themePathInput(raw) }),
-  handle: async ({ input, deps, authorize }) => {
+  handle: async ({ input, deps, authorize }, { reporter } = {}) => {
     const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     try {
-      return ok({ value: resetThemeFile({ deps, theme, path: input.path }) });
+      return ok({ value: resetThemeFile({ deps, theme, path: input.path }, { reporter }) });
     } catch (err) {
       return rejectThemeFileError({ err, deps });
     }

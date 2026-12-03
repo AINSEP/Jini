@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { requireAdminAuthorize } from "../../authorize.js";
 import { ToolInputError } from "@jini-ai/core";
 import { ok, type JsonRouteAuthorize, type RouteInputContext, type Result } from "@jini-ai/core/contracts/server";
@@ -42,21 +43,33 @@ export function credentialErrorRows(
 
 export const defaultCredentialRows = ({ deps }: { deps: { storeErrors: CredentialStoreErrorClasses } }, _optional: Record<string, never> = {}) => credentialErrorRows({ classes: deps.storeErrors });
 
+const CREDENTIAL_FAILURE_COPY: ReadonlyMap<string, string> = new Map([
+  ["KEY_IN_USE", "Remove this credential from the sites that still use it before deleting it."],
+  ["VALIDATION", "Check the credential settings and try again."],
+  ["DUPLICATE_LABEL", "Choose a label that is not already used by another credential."],
+  ["NOT_FOUND", "This credential could not be found. Refresh the credential list."],
+  ["SECRET_STORE_UNCONFIGURED", "Set up or restore the site key before changing credentials."],
+  ["CONCURRENT_MODIFICATION", "This credential changed. Refresh it before making changes."],
+]);
+
 /** Translate only known store errors; unknown failures stay with the host's incident handler. */
-export function credentialStoreRefusal({ err, rows }: { err: unknown; rows: readonly CredentialErrorRow[] }, _optional: Record<string, never> = {}): { status: number; body: { error: string; detail: string } } | undefined {
+export function credentialStoreRefusal({ err, rows }: { err: unknown; rows: readonly CredentialErrorRow[] }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): { status: number; body: { error: string; detail: string } } | undefined {
   // A key still used by another site is refused ahead of the family-specific classes.
-  if (err instanceof ToolInputError) return { status: 409, body: { error: "KEY_IN_USE", detail: err.message } };
-  const row = rows.find((candidate) => err instanceof candidate.type);
-  return row ? { status: row.status, body: { error: row.error, detail: (err as Error).message } } : undefined;
+  const row = err instanceof ToolInputError ? { status: 409, error: "KEY_IN_USE" }
+    : rows.find((candidate) => err instanceof candidate.type);
+  if (!row) return undefined;
+  const message = CREDENTIAL_FAILURE_COPY.get(row.error) ?? "Check the saved credential before trying again.";
+  const detail = recordFailureCopy({ error: err, message, operation: "credentials.store", step: "Read or change credential" }, { reporter });
+  return { status: row.status, body: { error: row.error, detail } };
 }
 
 /** Run one store step with the family ladder applied to anything it throws.
  * @complexity O(1) beyond `run`. */
-export async function withCredentialStoreErrors<T>({ run, rows }: { run: () => Promise<T>; rows: readonly CredentialErrorRow[] }, _optional: Record<string, never> = {}): Promise<T> {
+export async function withCredentialStoreErrors<T>({ run, rows, reporter }: { run: () => Promise<T>; rows: readonly CredentialErrorRow[]; reporter?: Pick<ErrorReporter, "record"> | undefined }, _optional: Record<string, never> = {}): Promise<T> {
   try {
     return await run();
   } catch (err) {
-    const refusal = credentialStoreRefusal({ err, rows });
+    const refusal = credentialStoreRefusal({ err, rows }, { reporter });
     if (!refusal) throw err;
     throw new RouteRefusalError(refusal);
   }

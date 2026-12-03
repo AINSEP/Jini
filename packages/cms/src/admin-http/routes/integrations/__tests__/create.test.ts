@@ -68,7 +68,7 @@ describe("integrationsCreateRoute", () => {
     const { authorize } = recordingAuthorize();
     const createSubscription: WebhookSubscriptionCreateFn = async () => { throw new FakeValidationError("label is required"); };
     expect(await refusalOf(() => integrationsCreateRoute.handle({ input: BODY, deps: makeDeps(createSubscription), context: PRINCIPAL, authorize }))).toEqual({
-      status: 400, body: { error: "label is required" },
+      status: 400, body: { error: "Check the webhook label and destination before saving. (error ERR-0000-0000-0000-0000)" },
     });
   });
 

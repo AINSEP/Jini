@@ -107,7 +107,7 @@ describe("captureStaticSite", () => {
   it("refuses in plain words when the injected temp root cannot be prepared", async () => {
     const tempRoot = async (): Promise<never> => { throw new Error("lock busy"); };
     const result = await captureStaticSite({ ports: ports({}), host: host() }, { tempRoot });
-    assert.deepEqual(result, { reason: "Static render folder could not be prepared: Error: lock busy" });
+    assert.deepEqual(result, { reason: "Could not prepare the folder for the static copy. (error ERR-0000-0000-0000-0000)" });
   });
 
   it("passes the selected theme and public URL to the renderer and dates the download in the site's zone", async () => {
@@ -230,7 +230,7 @@ it("keeps usable partial pages after rendering throws, skips symlinks, and remov
     if ("reason" in result) throw new Error(result.reason);
     assert.deepEqual(result.files.map(item => item.path).sort(), ["README.txt", "index.html"]);
     assert.equal(result.files.find(item => item.path === "index.html")!.content.toString(), "<title>Partial</title><a href='/signin'>Sign in</a>");
-    assert.deepEqual(result.metadata.failed.routes, [{ path: "(export)", kind: "export", reason: "Error: renderer disconnected" }]);
+    assert.deepEqual(result.metadata.failed.routes, [{ path: "(export)", kind: "export", reason: "Could not render the complete static copy. (error ERR-0000-0000-0000-0000)" }]);
     assert.deepEqual(result.metadata.skipped.references, [{ page: "/", url: "/signin", attribute: "href", reason: "needs-server" }]);
     assert.match(result.files.find(item => item.path === "README.txt")!.content.toString(), /Needs a server \(does not work in this copy\): Sign in on \//);
     if (!output) throw new Error("Renderer did not receive a scratch folder");

@@ -34,13 +34,13 @@ export const memberDeleteRoute = defineJsonRoute<{ memberId: string }, { deleted
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/members/:memberId",
   parse: (raw) => ok({ value: { memberId: memberIdParam(raw.params) } }),
-  handle: async ({ input, deps, context, authorize }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
     const principalId = memberActorId({ context });
     await authorizeMemberManage({ authorize }, { entityId: input.memberId });
     try {
       return ok({ value: await deps.trashMember({ workspaceId: deps.workspaceId, memberId: input.memberId, actor: { principalId } }) });
     } catch (err) {
-      return rejectMemberError({ err, classify: deps.classifyMemberError, statuses: MEMBER_DELETE_ERRORS });
+      return rejectMemberError({ err, classify: deps.classifyMemberError, statuses: MEMBER_DELETE_ERRORS }, { reporter });
     }
   },
 });

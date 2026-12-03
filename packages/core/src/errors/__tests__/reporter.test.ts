@@ -11,7 +11,7 @@ import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
-import { createErrorReporter, runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
+import { createErrorReporter, recordFailureCopy, runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
@@ -373,6 +373,17 @@ describe('refusal', () => {
     expect(carried('RATE_LIMITED').status).toBe(429);
     expect(built.entries).toEqual([]);
   });
+});
+
+test('fixed failure copy keeps one incident reference when recording succeeds or throws', () => {
+  const error = new Error(CANARIES[0]);
+  const required = { error, step: STEP, operation: OPERATION, message: fallback.message };
+  const record = vi.fn(() => ({ errorId: ID }));
+  expect(recordFailureCopy(required, { reporter: { record } })).toBe(`${fallback.message} (error ${ID})`);
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error, step: STEP, operation: OPERATION });
+  const broken = vi.fn(() => { throw new Error(CANARIES[1]); });
+  expect(recordFailureCopy(required, { reporter: { record: broken } })).toBe(`${fallback.message} (error ${UNAVAILABLE_ERROR_ID})`);
+  expect(broken).toHaveBeenCalledOnce();
 });
 
 describe('record', () => {

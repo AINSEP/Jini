@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 /**
  * @file Owner authenticator (TOTP) management routes as server-neutral raw specs (K1 §9.3): enroll,
  * confirm, remove and the explicit status read. They run BEFORE the host's admin session gate, so each
@@ -56,11 +57,15 @@ const READ_HEADERS: readonly string[] = Object.freeze(['sec-fetch-site', 'origin
  * Anything else is rethrown to the host's failure writer (its redacted 500 and incident report).
  * @complexity O(1), one response, no request input logged.
  */
-function refusal({ error }: { error: unknown }, _optional: Record<string, never> = {}): Response {
+function refusal({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Response {
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   if (!expected) throw error;
   const status = error instanceof OwnerRequiredError ? 403 : 400;
-  return jsonReply({ status, body: { error: error.message, code: 'MFA_REFUSED', details: { operation: 'owner-authenticator' } } });
+  const message = recordFailureCopy({
+    error, step: "Manage owner authenticator", operation: "owner.authenticator",
+    message: status === 403 ? "Sign in as the site owner to change this authenticator." : "Check your password and authenticator code, then try again.",
+  }, { reporter });
+  return jsonReply({ status, body: { error: message, code: 'MFA_REFUSED', details: { operation: 'owner-authenticator' } } });
 }
 
 /** Reject cross-origin or machine credentials before any secret lookup. O(1), bounded headers.
@@ -103,8 +108,8 @@ async function act({ raw, deps, action }: { raw: RawRouteInputContext; deps: Own
 function actionRoute({ action }: { action: Action }, _optional: Record<string, never> = {}): OwnerMfaRoute {
   return {
     method: 'post', path: `${ROOT}/${action}`, bufferedReply: true, responseHeaders: OWNER_RESPONSE_HEADERS, readHeaders: READ_HEADERS,
-    handle: async ({ raw, deps }) => {
-      try { return await act({ raw, deps, action }); } catch (error) { return refusal({ error }); }
+    handle: async ({ raw, deps }, { reporter }) => {
+      try { return await act({ raw, deps, action }); } catch (error) { return refusal({ error }, { reporter }); }
     },
   };
 }
@@ -118,12 +123,12 @@ export const ownerMfaRemoveRoute: OwnerMfaRoute = actionRoute({ action: 'remove'
  */
 export const ownerMfaStatusRoute: OwnerMfaRoute = {
   method: 'get', path: ROOT, bufferedReply: true, responseHeaders: OWNER_RESPONSE_HEADERS, readHeaders: READ_HEADERS,
-  handle: async ({ deps }) => {
+  handle: async ({ deps }, { reporter }) => {
     try {
       const caller = await deps.authenticate();
       const isOwner = caller?.kind === 'session' && caller.principal.id === await deps.ownerPrincipalId;
       const factor = isOwner ? await deps.mfaStore?.factor({ workspaceId: deps.workspaceId, principalId: caller.principal.id }) : null;
       return jsonReply({ status: 200, body: { isOwner, available: isOwner && !!deps.mfaStore, enrolled: !!factor } });
-    } catch (error) { return refusal({ error }); }
+    } catch (error) { return refusal({ error }, { reporter }); }
   },
 };

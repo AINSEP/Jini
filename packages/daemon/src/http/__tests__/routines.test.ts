@@ -373,8 +373,8 @@ describe('host-bound routine route behavior', () => {
       code: 'SERVICE_UNAVAILABLE', message: 'Routine lease lost', details: { reason: 'ROUTINES_UNAVAILABLE' },
     } }));
     const run = createRoutineRunNowRoute({ path: path + '/run', copy });
-    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Wait for the current run.', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
-    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Wait for the scheduler.', details: { reason: 'ROUTINES_UNAVAILABLE' } } });
+    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Wait for the current run. (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
+    expect(await run.handle({ input: routine.id, deps })).toEqual({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Wait for the scheduler. (error ERR-0000-0000-0000-0000)', details: { reason: 'ROUTINES_UNAVAILABLE' } } });
   });
 
   it('uses a host default target only if the request omits one, and requires a target when both are absent', async () => {

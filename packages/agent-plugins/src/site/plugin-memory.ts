@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createPluginMemory, migratePluginLayout, assertPluginStatePath, withPluginStateLock, withWorkspaceMigrationLock, type PluginStateEffects, type WorkspaceMigrationOwnership } from '@jini-ai/agent-plugins/persistent-state';
 import { parseAgentPluginManifest, type AgentPluginIdentityReadOptions } from '../lifecycle/manifest.js';
 import type { FileLockPort } from '@jini-ai/core/contracts/runtime';
@@ -88,7 +89,17 @@ export interface AgentPluginMemoryHostPorts {
   withFileLock: FileLockPort['withFileLock'];
   workspaceDirectory: Parameters<typeof bindAgentPluginMemory>[0]['workspaceDirectory'];
   warn(required: { message: string }): void;
+  /** @deprecated Migration diagnostics are recorded through the incident reporter. */
   formatError(required: { error: unknown }): string;
+  reporter?: Pick<ErrorReporter, 'record'>;
+}
+
+function warnMigrationFailure(
+  { host, failure, step, message }: { host: AgentPluginMemoryHostPorts; failure: unknown; step: string; message: string },
+  _optional: Record<string, never> = {},
+): void {
+  const copy = recordFailureCopy({ error: failure, step, operation: 'plugin.memory.migrate', message }, { reporter: host.reporter });
+  host.warn({ message: `[agent-plugins:migration-failed] ${copy}` });
 }
 
 /** Bind persistence with the host's compatibility policy and redacted diagnostics. */
@@ -100,7 +111,7 @@ export function bindAgentPluginMemoryHost(required: AgentPluginMemoryHostPorts, 
     workspaceDirectory: required.workspaceDirectory,
     parseManifest: input => parseAgentPluginManifest(input, optional),
     onEvent: ({ event, message }) => required.warn({ message: `[agent-plugins:${event}] ${message}` }),
-    invalidWorkspace: ({ workspaceId, error }) => required.warn({ message: `[agent-plugins:migration-failed] invalid legacy workspace folder ${workspaceId} ${required.formatError({ error })}` }),
-    siblingFailure: ({ workspaceId, error }) => required.warn({ message: `[agent-plugins:migration-failed] workspace ${workspaceId} ${required.formatError({ error })}` }),
+    invalidWorkspace: ({ error }) => warnMigrationFailure({ host: required, failure: error, step: "Open legacy workspace folder", message: "A legacy workspace folder could not be opened." }),
+    siblingFailure: ({ error }) => warnMigrationFailure({ host: required, failure: error, step: "Migrate neighboring plugin memory", message: "Plugin memory could not be migrated for a neighboring workspace." }),
   });
 }

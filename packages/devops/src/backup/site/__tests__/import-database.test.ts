@@ -121,7 +121,7 @@ describe("rebuildImportDatabase", () => {
     expect(children[0]!.kills).toEqual(["SIGKILL"]);
   });
 
-  it("redacts every helper stderr line through the injected redactor before it reaches the server log", async () => {
+  it("reports stderr without exposing the helper output in the server log", async () => {
     const logged: string[] = [];
     vi.spyOn(console, "error").mockImplementation((line: string) => { logged.push(line); });
     const { fork } = forkThat(({ root, child }) => {
@@ -131,7 +131,8 @@ describe("rebuildImportDatabase", () => {
       setTimeout(() => { writeOutputs(root); child.emit("close", 0); }, 20);
     }, { stderr: true });
     await api().rebuildImportDatabase(input, { statfs: plenty, fork });
-    expect(logged.join("\n")).toContain("failure token [REDACTED] here");
+    expect(logged).toEqual(["[site-import] The database import helper reported a problem. (error ERR-0000-0000-0000-0000)"]);
+    expect(logged.join("\n")).not.toContain("failure token");
     expect(logged.join("\n")).not.toContain("secret-abc123");
   });
 

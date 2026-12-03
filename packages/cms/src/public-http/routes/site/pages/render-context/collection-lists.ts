@@ -1,3 +1,4 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 // Keep request rendering separate from theme installation, imports, and agent tools.
 // C5 (collections plan, 2026-09-23): the route layer (`pages.ts`'s
   // `resolveCollectionListsForRender`) needs the same per-marker identity key and inner-content
@@ -53,7 +54,7 @@ export interface CollectionListsCollaborators {
  * One structured warning from collection-marker resolution; the host formats and sinks it (this package
  * writes no log line). Every one leaves the affected marker(s) on their authored fallback content.
  * `marker-names-no-content-type`: no string `id`/`typeKey`. `content-type-not-registered`: `collection`
- * is the unknown key. `config-rejected`: the marker's config failed parsing (`reason` is the parser's).
+ * is the unknown key. `config-rejected`: the marker's config failed parsing (`reason` is the fixed recovery copy).
  * `marker-cap-exceeded`: the page carried `distinct` configs but only the first `resolved` were resolved.
  */
 export type CollectionListsWarning =
@@ -68,6 +69,7 @@ export type CollectionListsWarning =
  * it, so the name is host-owned and injected rather than spelled here).
  */
 export interface CollectionListsRenderDeps {
+  readonly reporter?: Pick<ErrorReporter, "record">;
   readonly workspaceId: string;
   readonly contentTypeRepo: { findByKey(params: { workspaceId: string; key: string }): Promise<ContentTypeRecord | null> };
   readonly entryRepo: EntryDisplayListPort;
@@ -141,7 +143,7 @@ type ParsedCollectionListConfig = Extract<ParseCollectionListConfigResult, { ok:
 /** A collection marker's validated content-type key and parsed list config, or `undefined` (with
  *  its `deps.warn` event) for every config-level miss. @complexity One `findByKey` read. */
 async function resolveCollectionMarkerConfig(
-  deps: Pick<CollectionListsRenderDeps, "workspaceId" | "contentTypeRepo" | "collaborators" | "warn">,
+  deps: Pick<CollectionListsRenderDeps, "workspaceId" | "contentTypeRepo" | "collaborators" | "warn" | "reporter">,
   marker: EmbedMarker
 ): Promise<{ typeKey: string; parsed: ParsedCollectionListConfig } | undefined> {
   const typeKey = collectionMarkerTypeKey(marker.config);
@@ -158,7 +160,9 @@ async function resolveCollectionMarkerConfig(
 
   const parsed = deps.collaborators.entries.parseCollectionListConfig({ config: marker.config, contentType });
   if (!parsed.ok) {
-    deps.warn({ code: "config-rejected", collection: typeKey, reason: parsed.reason });
+    const copy = recordFailureCopy({ error: parsed.reason, operation: "render.collection", step: "Read collection list settings",
+      message: "Check the collection list settings on this page." }, { reporter: deps.reporter });
+    deps.warn({ code: "config-rejected", collection: typeKey, reason: copy });
     return undefined;
   }
   return { typeKey, parsed };

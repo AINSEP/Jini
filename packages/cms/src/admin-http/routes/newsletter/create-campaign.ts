@@ -57,7 +57,7 @@ export const newsletterCreateCampaignRoute = defineJsonRoute<{ fields: Newslette
     }
     return ok({ value: { fields } });
   },
-  handle: ({ input, deps, context, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
+  handle: ({ input, deps, context, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.campaign.compose", entityType: "newsletter_campaign" });
     const { campaign } = await deps.saveCampaign({ workspaceId: deps.workspaceId, actorId: newsletterActorId({ context }), fields: input.fields });
     return ok({ value: { data: campaign } });

@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { JsonRouteAuthorize, RawRouteInputContext } from '@jini-ai/core/contracts/server';
 
 /** The owner routes expose only the raw capabilities their injected host ports need. */
@@ -7,7 +8,7 @@ export interface OwnerRawRoute<Deps> {
   readonly bufferedReply: true;
   readonly responseHeaders: Readonly<Record<string, string>>;
   readonly readHeaders: readonly string[];
-  handle(required: { readonly raw: RawRouteInputContext; readonly deps: Deps; readonly context: undefined; readonly authorize: JsonRouteAuthorize }, optional: { readonly signal: AbortSignal }): Promise<Response>;
+  handle(required: { readonly raw: RawRouteInputContext; readonly deps: Deps; readonly context: undefined; readonly authorize: JsonRouteAuthorize }, optional: { readonly signal: AbortSignal; readonly reporter?: Pick<ErrorReporter, "record"> }): Promise<Response>;
 }
 
 /** Refusals and host failures must remain non-cacheable as well as successful replies. */

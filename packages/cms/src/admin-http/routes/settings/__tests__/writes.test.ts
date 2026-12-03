@@ -52,7 +52,20 @@ describe("settings write specs", () => {
     expect(calls).toEqual([]);
   });
 
-  it("PUT value / DELETE value / POST reset / POST definitions: every mapped domain error keeps status, code and message; unmapped rethrown", async () => {
+  const EXPECTED_SETTINGS_COPY: Readonly<Record<string, string>> = {
+  PRINCIPAL_NOT_FOUND: "Choose a current workspace member for this setting. (error ERR-0000-0000-0000-0000)",
+  DEFINITION_NOT_FOUND: "This setting could not be found. Refresh the settings page. (error ERR-0000-0000-0000-0000)",
+  DEFINITION_TOMBSTONED: "This setting has been retired. (error ERR-0000-0000-0000-0000)",
+  SCOPE_NOT_ALLOWED: "Choose a scope this setting supports. (error ERR-0000-0000-0000-0000)",
+  FORBIDDEN: "You do not have permission to change this setting. (error ERR-0000-0000-0000-0000)",
+  SECRET_NOT_SUPPORTED: "Store credentials in the site key store instead of settings. (error ERR-0000-0000-0000-0000)",
+  DEFINITION_INVALID: "Check the namespace, key and schema of the setting definition. (error ERR-0000-0000-0000-0000)",
+  RENAME_RETYPE_CONFLICT: "Check for conflicting setting names or types. (error ERR-0000-0000-0000-0000)",
+  ALIAS_DEPTH_EXCEEDED: "Shorten the chain of setting aliases. (error ERR-0000-0000-0000-0000)",
+  VALUE_VALIDATION_FAILED: "Check that the value matches the setting type and allowed values. (error ERR-0000-0000-0000-0000)",
+};
+
+it("PUT value / DELETE value / POST reset / POST definitions: every mapped domain error keeps status and code with fixed incident copy; unmapped rethrown", async () => {
     const table: Array<[typeof settingsSetRoute | typeof settingsClearRoute | typeof settingsResetRoute, unknown, Array<[new (m: string, ...rest: string[]) => Error, number, string]>]> = [
       [settingsSetRoute, { namespace: "n", key: "k", scope: "global", valueJson: 1 }, [[PrincipalNotFoundError, 404, "PRINCIPAL_NOT_FOUND"], [DefinitionNotFoundError, 404, "DEFINITION_NOT_FOUND"], [DefinitionTombstonedError, 409, "DEFINITION_TOMBSTONED"], [ScopeNotAllowedError, 400, "SCOPE_NOT_ALLOWED"], [ValueValidationFailedError, 400, "VALUE_VALIDATION_FAILED"], [ForbiddenError, 403, "FORBIDDEN"]]],
       [settingsClearRoute, { namespace: "n", key: "k", scope: "global" }, [[PrincipalNotFoundError, 404, "PRINCIPAL_NOT_FOUND"], [DefinitionNotFoundError, 404, "DEFINITION_NOT_FOUND"], [DefinitionTombstonedError, 409, "DEFINITION_TOMBSTONED"], [ScopeNotAllowedError, 400, "SCOPE_NOT_ALLOWED"], [ForbiddenError, 403, "FORBIDDEN"]]],
@@ -61,7 +74,7 @@ describe("settings write specs", () => {
     for (const [route, body, rungs] of table) {
       for (const [ErrorClass, status, code] of rungs) {
         const { deps } = writeDeps({ fail: new (ErrorClass as new (m: string) => Error)("domain says no") });
-        expect(await refusalOf(() => invoke(route as typeof settingsSetRoute, { deps, body }))).toEqual({ status, body: { error: "domain says no", code } });
+        expect(await refusalOf(() => invoke(route as typeof settingsSetRoute, { deps, body }))).toEqual({ status, body: { error: EXPECTED_SETTINGS_COPY[code], code } });
       }
       const { deps } = writeDeps({ fail: new Error("private backend") });
       await expect(invoke(route as typeof settingsSetRoute, { deps, body })).rejects.toThrow("private backend");
@@ -102,10 +115,10 @@ describe("settings write specs", () => {
       .toEqual({ status: 400, body: { error: "'definitions' must be an array", code: "VALIDATION_ERROR" } });
     expect(auth.calls).toEqual([{ permission: "settings.definitions.manage", entityType: "setting-definition" }]);
     expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps, body: { definitions: [] } })))
-      .toEqual({ status: 400, body: { error: "no secrets", code: "SECRET_NOT_SUPPORTED" } });
+      .toEqual({ status: 400, body: { error: "Store credentials in the site key store instead of settings. (error ERR-0000-0000-0000-0000)", code: "SECRET_NOT_SUPPORTED" } });
     for (const [ErrorClass, status, code] of [[DefinitionInvalidError, 400, "DEFINITION_INVALID"], [RenameRetypeConflictError, 409, "RENAME_RETYPE_CONFLICT"], [AliasDepthExceededError, 409, "ALIAS_DEPTH_EXCEEDED"], [DefinitionTombstonedError, 409, "DEFINITION_TOMBSTONED"], [ForbiddenError, 403, "FORBIDDEN"]] as const) {
       const failing = { ...baseDeps(), writeServiceDeps: (() => { throw new ErrorClass("m"); }) as never };
-      expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps: failing, body: { definitions: [] } }))).toEqual({ status, body: { error: "m", code } });
+      expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps: failing, body: { definitions: [] } }))).toEqual({ status, body: { error: EXPECTED_SETTINGS_COPY[code], code } });
     }
     const ok = { ...baseDeps(), writeServiceDeps: (() => ({})) as never };
     expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps: ok, body: { definitions: [{ namespace: "n", key: "k", op: "bogus" }] } })))

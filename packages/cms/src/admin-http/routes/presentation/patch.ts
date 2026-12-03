@@ -1,3 +1,4 @@
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -66,7 +67,7 @@ export const presentationPatchRoute = defineJsonRoute<{ activeThemeId: string },
   path: "/api/admin/v1/workspaces/:workspaceId/presentation",
   // Missing values become ""; the write's allowlist supplies the validation refusal.
   parse: (raw) => ok({ value: { activeThemeId: String((raw.body as { activeThemeId?: unknown } | null)?.activeThemeId ?? "") } }),
-  handle: async ({ input, deps, context, authorize }) => {
+  handle: async ({ input, deps, context, authorize }, { reporter } = {}) => {
     // One ladder over the whole request, as the hand-written route's single `try` covered it.
     try {
       await authorizeThemeSet({ authorize });
@@ -74,8 +75,8 @@ export const presentationPatchRoute = defineJsonRoute<{ activeThemeId: string },
       const { settings } = await deps.setActiveTheme({ activeThemeId: input.activeThemeId, actorId: context.id });
       return ok({ value: patchResponse({ settings, deps }) });
     } catch (err) {
-      if (err instanceof PresentationSettingsValidationError || deps.isThemeStylingRequired({ err })) rejectRoute({ status: 400, error: (err as Error).message });
-      if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: err.message });
+      if (err instanceof PresentationSettingsValidationError || deps.isThemeStylingRequired({ err })) rejectRoute({ status: 400, error: recordFailureCopy({ error: err, step: "Update presentation settings", operation: "http.route", message: "Choose a valid theme and check its presentation settings." }, { reporter }) });
+      if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: recordFailureCopy({ error: err, step: "Update presentation settings", operation: "http.route", message: "Presentation settings could not be found. Check that the site has been set up." }, { reporter }) });
       throw err;
     }
   },

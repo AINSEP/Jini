@@ -1,3 +1,4 @@
+import { recordPageEditorPhase } from './page-editor-diagnostics.js';
 import { useEffect } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
@@ -100,10 +101,8 @@ export function PageEditorPane(props: Pick<PageEditorController, "view" | "canva
   // component also re-renders on every `draftHtml` keystroke while `view === "html"`). Removed once
   // Bug B is closed; not covered by a test for that reason (logging only, no behavior to assert).
   useEffect(() => {
-    if (deps.isDevMode) {
-      console.debug("[page-editor] interactive", { phase: `surface:${surface.kind}`, ms: Math.round(performance.now()) });
-    }
-  }, [surface.kind, deps.isDevMode]);
+    if (deps.isDevMode) recordPageEditorPhase({ phase: `surface:${surface.kind}` }, { record: deps.recordEditorPhase });
+  }, [surface.kind, deps.isDevMode, deps.recordEditorPhase]);
   if (surface.kind === "preview") {
     return <PageEditorPreviewPane {...props} />;
   }
