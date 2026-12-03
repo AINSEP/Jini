@@ -170,15 +170,21 @@ function retainedFieldSettings({ field, before, after }: { field: AdminFormField
     className: shallowCopy(field.className),
     attributes: shallowCopy(field.attributes),
     placeholder: after.placeholder ? shallowCopy(field.placeholder) : undefined,
-    // The wire uses a null maximum length to clear it.
-    maxLength: after.length ? shallowCopy(field.maxLength ?? undefined) : undefined,
-    minLength: after.length ? shallowCopy(field.minLength) : undefined,
+    ...retainedLength({ field, after }),
     pattern: after.pattern ? shallowCopy(field.pattern) : undefined,
     ...retainedBounds({ field, after, sameBounds }),
     step: after.step ? shallowCopy(field.step) : undefined,
     options: after.options ? retypedOptions({ field }) : undefined,
     ...(after.upload ? { accept: shallowCopy(field.accept), maxFileSize: shallowCopy(field.maxFileSize) } : {}),
     default: keepsDefault({ before, after }) ? field.default : undefined,
+  };
+}
+
+function retainedLength({ field, after }: { field: AdminFormField; after: FieldSettings }, _optional = {}) {
+  return {
+    // The wire uses a null maximum length to clear it.
+    maxLength: after.length ? shallowCopy(field.maxLength ?? undefined) : undefined,
+    minLength: after.length ? shallowCopy(field.minLength) : undefined,
   };
 }
 

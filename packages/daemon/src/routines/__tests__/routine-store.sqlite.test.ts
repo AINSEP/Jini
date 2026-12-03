@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSqliteRoutineStore } from '../routine-store.sqlite.js';
-import { SQLITE_ROUTINES_SCHEMA } from '../migrations/0001_jini_routines_v1.js';
-import { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from '../migrations/0002_jini_routine_creator_kind.js';
-import { pinnedChecksum, JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from '../migrations/index.js';
+import { createSqliteRoutineStore } from '../sql/routine-store.sqlite.js';
+import { SQLITE_ROUTINES_SCHEMA } from '../sql/migrations/0001_jini_routines_v1.js';
+import { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from '../sql/migrations/0002_jini_routine_creator_kind.js';
+import { pinnedChecksum, JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from '../sql/migrations/index.js';
 import type { RoutineRun } from '../types.js';
 import { ToolInputError } from '@jini-ai/core';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
@@ -153,7 +153,7 @@ describe('routine sidecar migration through the real ADR-066 runner', () => {
   it('migrates a borrowed handle, opens the host-mode store, and a rerun applies nothing', async () => {
     const { runMigrations } = await import('@jini-ai/db/migrate');
     const { sqliteKernel } = await import('@jini-ai/db/kernel/sqlite');
-    const { migrateJiniRoutines } = await import('../routine-store.sqlite.js');
+    const { migrateJiniRoutines } = await import('../sql/routine-store.sqlite.js');
     const db = new Database(':memory:'); handles.push(db); db.pragma('foreign_keys = ON');
     const kernel = sqliteKernel<unknown>({ source: db });
     const first = await migrateJiniRoutines({ kernel, runMigrations }, {});
@@ -296,7 +296,7 @@ it('persists creator kind across reopen and refuses to change it through an edit
 it('upgrades a pinned v1 database without rewriting its routines or history', async () => {
   const { runMigrations } = await import('@jini-ai/db/migrate');
   const { sqliteKernel } = await import('@jini-ai/db/kernel/sqlite');
-  const { JINI_ROUTINES_MIGRATIONS, migrateJiniRoutines } = await import('../migrations/index.js');
+  const { JINI_ROUTINES_MIGRATIONS, migrateJiniRoutines } = await import('../sql/migrations/index.js');
   const db = new Database(':memory:'); handles.push(db);
   const kernel = sqliteKernel<unknown>({ source: db });
   await runMigrations(kernel, JINI_ROUTINES_MIGRATIONS.slice(0, 1), { ledgerTable: JINI_ROUTINES_LEDGER_TABLE, historyCheck: 'ordered-prefix' });

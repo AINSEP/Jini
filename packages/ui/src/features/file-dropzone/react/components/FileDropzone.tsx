@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useGlobalKeydown } from '../../../../browser/useGlobalKeydown.js';
 import { useT } from '../../../i18n/index.js';
 import { useFileDropzone } from '../hooks/useFileDropzone.js';
@@ -60,6 +60,7 @@ export interface FileDropzoneProps {
   /** A host-injected secondary affordance rendered below the zone (e.g. "Select from library"). Renders only when supplied — replaces the origin's product-specific feature-flag gate with plain prop presence. */
   secondaryAction?: FileDropzoneSecondaryAction;
   /** Custom hook overrides for dependency injection / testing. */
+  useFileDropzoneViewModelHook?: typeof useFileDropzoneViewModel;
   useFileDropzone?: typeof useFileDropzone;
   useFileDropzonePreviews?: typeof useFileDropzonePreviews;
   /** The other hooks the dropzone calls; defaults to the real ones, a test hands in fakes. */
@@ -109,8 +110,8 @@ function useFileDropzoneViewModel(props: FileDropzoneProps) {
   return { t, dropzone, previews, lightboxFile, setLightboxFile };
 }
 
-export function FileDropzone(props: FileDropzoneProps) {
-  const { t, dropzone, previews, lightboxFile, setLightboxFile } = useFileDropzoneViewModel(props);
+export function FileDropzone({ useFileDropzoneViewModelHook = useFileDropzoneViewModel, ...props }: FileDropzoneProps): ReactElement {
+  const { t, dropzone, previews, lightboxFile, setLightboxFile } = useFileDropzoneViewModelHook(props);
   const { label, prompt, helper, accept, directory, enablePaste = false, names, onRemoveName, onBrowseFolder } = props;
   const isSimpleVariant = names !== undefined;
   // The helper renders inside the zone for thumbnails, below staged names for the simple variant.

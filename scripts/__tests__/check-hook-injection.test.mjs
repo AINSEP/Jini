@@ -34,6 +34,18 @@ test('a required hook prop is accepted in renamed, nested, arrow, memo and plain
   assert.deepEqual(scanSource('P.tsx', src), []);
 });
 
+test('follows hook aliases through a component’s injected bindings', () => {
+  const src = [
+    `function FromProp({ hooks }) { const { useFoo } = hooks; useFoo(); return null; }`,
+    `function ThroughKit({ bindings }) { const { useBar } = bindings.hooks; useBar(); return null; }`,
+    `function ThroughAlias(props) { const { hooks } = props; const useLocal = hooks.useFoo; useLocal(); return null; }`,
+    `function FromModule(props) { const { hooks } = moduleKit; const { useFoo } = hooks; useFoo(); return null; }`,
+    `function FromCall(props) { const { useFoo } = getHooks(props); useFoo(); return null; }`,
+    `function Shadowed({ hooks }) { const { useFoo } = hooks; { const { useFoo } = moduleKit; useFoo(); } return null; }`,
+  ].join('\n');
+  assert.deepEqual(keys(scanSource('P.tsx', src)), ['FromModule::useFoo', 'FromCall::useFoo', 'Shadowed::useFoo']);
+});
+
 test('an imported custom hook is still flagged when a different hook is injected as a required prop', () => {
   const src = `import { useBar } from './bar';\nexport function Bar({ useFoo }) {\n  useFoo();\n  useBar();\n  return null;\n}`;
   assert.deepEqual(scanSource('Bar.tsx', src), [{ file: 'Bar.tsx', line: 4, component: 'Bar', hook: 'useBar' }]);

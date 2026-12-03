@@ -134,10 +134,14 @@ export function readBundledObjectStoreEnvDeclarations(required: { readonly sourc
       if (descriptor.env) entries.push({ ...descriptor.env, providerId: descriptor.id });
     }
   }
+  assertUniqueEnvSelectors({ entries });
+  return entries;
+}
+
+function assertUniqueEnvSelectors({ entries }: { entries: readonly ObjectStoreEnvDeclaration[] }, _optional = {}): void {
   const selectors = new Set<string>();
   for (const entry of entries) {
     if (selectors.has(entry.selector)) throw new Error(`Object store env selector '${entry.selector}' is declared twice.`);
     selectors.add(entry.selector);
   }
-  return entries;
 }

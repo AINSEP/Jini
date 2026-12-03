@@ -91,6 +91,10 @@ function validCopyId({ id }: { id: unknown }, _optional: Record<string, never> =
   return typeof id === "string" && id.length > 0 && id.length <= 512 && !/[\x00-\x1f\x7f]/.test(id);
 }
 
+function isSingleCopySelection(ids: unknown): ids is [string] {
+  return Array.isArray(ids) && ids.length === 1 && validCopyId({ id: ids[0] });
+}
+
 /** The one selection a POST may carry: shared-keys source, exactly one id, no overwrite, no other keys.
  * @complexity O(k) body keys plus the single bounded ID. */
 function selectedKeyId({ body }: { body: unknown }, _optional: Record<string, never> = {}): string | undefined {
@@ -98,8 +102,7 @@ function selectedKeyId({ body }: { body: unknown }, _optional: Record<string, ne
   const record = body as Record<string, unknown>;
   if (Object.keys(record).some(key => !["sourceSiteId", "ids", "overwrite"].includes(key))) return undefined;
   const ids = record.ids;
-  if (record.sourceSiteId !== "shared-keys" || !Array.isArray(ids) || ids.length !== 1) return undefined;
-  if (!validCopyId({ id: ids[0] }) || record.overwrite !== false) return undefined;
+  if (record.sourceSiteId !== "shared-keys" || !isSingleCopySelection(ids) || record.overwrite !== false) return undefined;
   return ids[0];
 }
 

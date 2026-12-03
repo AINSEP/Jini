@@ -1,7 +1,7 @@
 /** C2 connection ownership: real SQLite effects, injected host openers, no ambient driver. */
 import Database from 'better-sqlite3';
 import { expect, it, vi } from 'vitest';
-import { createSqliteEventLog, openSqliteEventLog } from '../sqlite.js';
+import { createSqliteEventLog, openSqliteEventLog } from '../sql/sqlite.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
 const testClock = { nowMs: () => Date.now() };

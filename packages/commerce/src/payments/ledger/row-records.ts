@@ -224,3 +224,17 @@ export interface OperatorActionRecord {
   readonly reason: string;
   readonly createdAt: number;
 }
+
+/** Each patch allow-lists the fields a ledger operation can update. */
+export type PaymentPatch = Partial<
+  Pick<
+    PaymentRecord,
+    | "partyId" | "capturedMinor" | "intentStatus" | "refundedMinor" | "refundHeldMinor" | "disputedMinor" | "status"
+    | "providerRef" | "nextActionJson" | "feeCurrency" | "feeMinor" | "netCurrency" | "netMinor"
+    | "settlementCurrency" | "settlementMinor"
+  >
+> & { readonly updatedAt: number };
+
+export type AttemptPatch = Partial<Pick<AttemptRecord, "outcome" | "errorCode" | "errorMessage" | "dispatchJson" | "recoveryAttempts" | "recoveryClaimUntil">> & { readonly updatedAt: number };
+export type RefundPatch = Partial<Pick<RefundRecord, "status" | "providerRefundRef" | "reason">> & { readonly updatedAt: number };
+export type DisputePatch = Partial<Pick<DisputeRecord, "status" | "amountMinor" | "dueBy">> & { readonly updatedAt: number };

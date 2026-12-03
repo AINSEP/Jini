@@ -30,35 +30,51 @@ export interface QueuedUserMessageProps {
   useAttachmentGalleryHook?: typeof useAttachmentGallery | undefined;
 }
 
+interface QueuedMessageParts {
+  prompt: PendingPrompt;
+  legacyReceipt: boolean;
+  legacyStatus: boolean;
+  t: ReturnType<typeof useT>;
+}
+
+function renderQueuedMessageContent({ prompt, legacyReceipt, legacyStatus, t }: QueuedMessageParts) {
+  return <div className="jini-message-content" role={legacyReceipt && !legacyStatus ? 'status' : undefined}>
+    <span className="jini-message-queue-tag" role={legacyReceipt || legacyStatus ? undefined : 'status'}>{t('Queued')}</span>
+    <span>{prompt.text}</span>
+  </div>;
+}
+
+function renderQueuedMessageActions({ prompt, legacyReceipt, legacyStatus, t }: QueuedMessageParts) {
+  return <div className="jini-message-queue-actions">
+    {(legacyReceipt || legacyStatus) && <button type="button" className="jini-message-queue-action jini-message-queue-action--text"
+      title={t('Cancel queued message')} onClick={() => prompt.onCancel()}>{t('Cancel')}</button>}
+    <button type="button" className="jini-message-queue-action" aria-label={t('Send now')} title={t('Send now')}
+      disabled={prompt.disabled || prompt.busy || !prompt.onSendNow} onClick={prompt.onSendNow}>
+      <span aria-hidden="true">↑</span>
+    </button>
+    {/* Removal stays available during cancellation; the queue coordinator owns that race. */}
+    <button type="button" className="jini-message-queue-action" aria-label={t('Remove queued message')}
+      title={t('Remove queued message')} onClick={() => prompt.onCancel()}>
+      <span aria-hidden="true">×</span>
+    </button>
+  </div>;
+}
+
 /** A local queue entry uses the sent user bubble without inventing a persisted message identity. */
 export function QueuedUserMessage({ prompt, legacyReceipt = false, legacyStatus = false, renderAttachment, useTHook = useT,
   useAttachmentGalleryHook = useAttachmentGallery,
 }: QueuedUserMessageProps, _options = {}) {
   const t = useTHook();
   const gallery = useAttachmentGalleryHook({ attachments: prompt.attachments ?? [] });
+  const parts = { prompt, legacyReceipt, legacyStatus, t };
   return (
     <div className="jini-message jini-message-user jini-message-user--queued"
       role={legacyStatus ? 'status' : 'group'} aria-label={t('Queued user message')} aria-busy={prompt.busy === true}
       data-testid="chat-pane-queued" data-agent-element="chat-message-pending" data-agent-role="region"
       data-agent-label="A message queued to send once the current run finishes">
       <QueuedAttachments prompt={prompt} gallery={gallery} renderAttachment={renderAttachment} />
-      <div className="jini-message-content" role={legacyReceipt && !legacyStatus ? 'status' : undefined}>
-        <span className="jini-message-queue-tag" role={legacyReceipt || legacyStatus ? undefined : 'status'}>{t('Queued')}</span>
-        <span>{prompt.text}</span>
-      </div>
-      <div className="jini-message-queue-actions">
-        {(legacyReceipt || legacyStatus) && <button type="button" className="jini-message-queue-action jini-message-queue-action--text"
-          title={t('Cancel queued message')} onClick={() => prompt.onCancel()}>{t('Cancel')}</button>}
-        <button type="button" className="jini-message-queue-action" aria-label={t('Send now')} title={t('Send now')}
-          disabled={prompt.disabled || prompt.busy || !prompt.onSendNow} onClick={prompt.onSendNow}>
-          <span aria-hidden="true">↑</span>
-        </button>
-        {/* Removal stays available during cancellation; the queue coordinator owns that race. */}
-        <button type="button" className="jini-message-queue-action" aria-label={t('Remove queued message')}
-          title={t('Remove queued message')} onClick={() => prompt.onCancel()}>
-          <span aria-hidden="true">×</span>
-        </button>
-      </div>
+      {renderQueuedMessageContent(parts)}
+      {renderQueuedMessageActions(parts)}
       {gallery.opened !== null && <AttachmentPreviewModal attachment={gallery.opened} onClose={gallery.close} navigation={gallery.navigation} />}
     </div>
   );

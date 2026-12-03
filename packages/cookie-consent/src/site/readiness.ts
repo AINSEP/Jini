@@ -55,12 +55,17 @@ function unmanagedWarnings({ html, available }: { html: string; available: numbe
   return { warnings, truncated: false };
 }
 
-/** Validate declarations and label gaps separately. No allowance simulation or page rewriting.
- * @complexity O(sample bytes + declarations), at most 1 MB and 200 returned diagnostic entries. */
-export function consentDeclarationReadiness({ html, scripts, runtimeSlot, problems: evidenceProblems = [] }: { html: string } & ConsentDeclarationEvidence, _options = {}) {
+function limitDeclarations({ scripts, runtimeSlot }: Pick<ConsentDeclarationEvidence, 'scripts' | 'runtimeSlot'>, _optional = {}) {
   const declarationLimit = runtimeSlot ? LIMIT : LIMIT - 1;
   const overflow = Array.isArray(scripts) && scripts.length > declarationLimit;
   const input = Array.isArray(scripts) ? scripts.slice(0, declarationLimit) : scripts;
+  return { input, overflow };
+}
+
+/** Validate declarations and label gaps separately. No allowance simulation or page rewriting.
+ * @complexity O(sample bytes + declarations), at most 1 MB and 200 returned diagnostic entries. */
+export function consentDeclarationReadiness({ html, scripts, runtimeSlot, problems: evidenceProblems = [] }: { html: string } & ConsentDeclarationEvidence, _options = {}) {
+  const { input, overflow } = limitDeclarations({ scripts, runtimeSlot });
   const checked = validateScripts({ scripts: input });
   const declarations: DeclaredScript[] = checked.scripts.map(script => {
     const src = sourceLabel({ value: script.src });

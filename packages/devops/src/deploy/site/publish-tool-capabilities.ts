@@ -63,6 +63,21 @@ function mapSavedCredentials(saved: Awaited<ReturnType<typeof listPublishCredent
   return saved.map(({ id, label, isDefault, createdAt, updatedAt, tokenTail, tokenHint, credentialType, worksFor }) => ({ id, label, isDefault, createdAt, updatedAt, tokenTail, tokenHint, credentialType, worksFor }));
 }
 
+function describeProviderReadiness({ ctx, providerId, readiness, savedCredentials }: {
+  ctx: ProviderCapabilityContext;
+  providerId: string;
+  readiness: Awaited<ReturnType<PublishCredentialSource["isConfigured"]>>;
+  savedCredentials: ReturnType<typeof mapSavedCredentials>;
+}) {
+  const verification = readiness.configured ? ctx.deps.publishCredentialVerificationCache.get({ workspaceId: ctx.deps.workspaceId, target: providerId, basis: readiness.basis }) : undefined;
+  const verified = verification ? verification.status : null;
+  const ready = readiness.configured && verified === "valid";
+  const fallbackOrigin = readiness.configured ? "environment" : null;
+  const credentialOrigin = savedCredentials.length ? "saved" : fallbackOrigin;
+  const guidance = buildCapabilityGuidance({ providerId, readiness, verification, credentialOrigin });
+  return { verification, verified, ready, credentialOrigin, guidance };
+}
+
 /**
  * Computes one provider's `deployment_get_static_publish_capabilities` entry — extracted from that
  * handler's own `PROVIDER_IDS.map()` callback purely to keep this domain's complexity gates: this was
@@ -93,12 +108,8 @@ async function buildProviderCapability({ loaded, ctx }: { loaded: LoadedDeployTa
   // this server, in this history store) rather than an absent key, so an agent-facing JSON result
   // always carries the field.
   const lastPublish = await ctx.historyStore.getLast({ workspaceId: ctx.deps.workspaceId, target: providerId });
-  const verification = readiness.configured ? ctx.deps.publishCredentialVerificationCache.get({ workspaceId: ctx.deps.workspaceId, target: providerId, basis: readiness.basis }) : undefined;
-  const verified = verification ? verification.status : null;
-  const ready = readiness.configured && verified === "valid";
-  const fallbackOrigin = readiness.configured ? "environment" : null;
-  const credentialOrigin = savedCredentials.length ? "saved" : fallbackOrigin;
-  const guidance = buildCapabilityGuidance({ providerId, readiness, verification, credentialOrigin });
+  const { verification, verified, ready, credentialOrigin, guidance } =
+    describeProviderReadiness({ ctx, providerId, readiness, savedCredentials });
 
   const { descriptor } = loaded;
   return {

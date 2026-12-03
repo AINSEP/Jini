@@ -363,6 +363,13 @@ function validatePageCapability(
   }
 }
 
+function pageTextFields({ observing, pages }: { observing: boolean; pages: Awaited<ReturnType<PageDriver['listPages']>> }, _optional = {}): readonly string[] {
+  return [
+    ...(observing ? ['elements[].label', 'elements[].state.text', 'elements[].state.value', 'pages[].label'] : ['elements[].label', 'pages[].label']),
+    ...(pages.some(page => page.navigation !== undefined) ? ['pages[].navigation.label', 'pages[].navigation.description'] : []),
+  ];
+}
+
 async function findPageElements(
   { driver, input }: { driver: PageDriver; input: Record<string, unknown> },
   _optional: Record<string, never> = {},
@@ -402,10 +409,7 @@ async function findPageElements(
   return {
     elements,
     pages,
-    untrustedFields: [
-      ...(observing ? ['elements[].label', 'elements[].state.text', 'elements[].state.value', 'pages[].label'] : ['elements[].label', 'pages[].label']),
-      ...(rawPages.some(page => page.navigation !== undefined) ? ['pages[].navigation.label', 'pages[].navigation.description'] : []),
-    ],
+    untrustedFields: pageTextFields({ observing, pages: rawPages }),
     ...(withState && !observing ? { stateUnavailable: true } : {}),
     ...(observing && found.length > MAX_STATEFUL_ELEMENTS ? { stateTruncated: true } : {}),
   };

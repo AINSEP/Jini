@@ -151,6 +151,15 @@ function createApprovalReceipts({ id, observer, runId, principalId }: {
   };
 }
 
+function exchangeDeadlines({ leased, nowMs, maxLifetimeMs, idleTtlMs }: {
+  leased: boolean; nowMs: number; maxLifetimeMs: number; idleTtlMs: number;
+}, _optional = {}): { lifetimeDeadline: number; idleDeadline: number } {
+  return {
+    lifetimeDeadline: leased ? Number.POSITIVE_INFINITY : nowMs + maxLifetimeMs,
+    idleDeadline: leased ? Number.POSITIVE_INFINITY : nowMs + idleTtlMs,
+  };
+}
+
 function createSurfaceConversationState(context: SurfaceStoreContext, { binding, emit }: Parameters<SurfaceExchangeStore['open']>[0],
   { onApprovalReceipt }: { onApprovalReceipt?: ApprovalReceiptObserver } = {}) {
   const { deps, openExchanges, restoration, idleTtlMs, maxLifetimeMs } = context;
@@ -171,10 +180,10 @@ function createSurfaceConversationState(context: SurfaceStoreContext, { binding,
   const waiters: ((message: SurfaceMessage) => void)[] = [];
   const nowMs = deps.clock.nowMs();
   // Run-bound cards end with cancellation; plain emitters retain both timed budgets.
-  const lifetimeDeadline = leased ? Number.POSITIVE_INFINITY : nowMs + maxLifetimeMs;
+  const { lifetimeDeadline, idleDeadline } = exchangeDeadlines({ leased, nowMs, maxLifetimeMs, idleTtlMs });
   return { id, lifetime, leased, recovery, receipts, inbox, waiters, terminal: undefined as SurfaceMessage | undefined,
     cancelIdle: undefined as (() => void) | undefined, cancelLifetime: undefined as (() => void) | undefined,
-    lifetimeDeadline, idleDeadline: leased ? Number.POSITIVE_INFINITY : nowMs + idleTtlMs, binding, emit };
+    lifetimeDeadline, idleDeadline, binding, emit };
 }
 
 function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state: ReturnType<typeof createSurfaceConversationState>) {

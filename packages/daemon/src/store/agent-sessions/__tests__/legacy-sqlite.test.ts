@@ -4,7 +4,7 @@ import {
   clearAgentSession, getAgentSession, getAgentSessionRecord,
   latestCompletedAssistantMessageId, LEGACY_AGENT_SESSIONS_DDL,
   updateAgentSessionStableHash, upsertAgentSession,
-} from '../sqlite.js';
+} from '../sql/sqlite.js';
 
 const databases: Database.Database[] = [];
 

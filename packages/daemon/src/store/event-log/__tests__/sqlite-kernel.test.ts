@@ -8,7 +8,7 @@ import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import {
   createKernelSqliteEventLog, SQLITE_EVENT_LOG_SCHEMA,
   type SqliteEventLogDatabase,
-} from '../sqlite.js';
+} from '../sql/sqlite.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
 const testClock = { nowMs: () => Date.now() };

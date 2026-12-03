@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getAgentDef } from '@jini-ai/agent-runtime';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import { resolveSystemPromptOverlayDelivery } from '../launch.js';
+import { resolveSystemPromptOverlayDelivery } from '../launch-arguments.js';
 
 const overlay = 'Always follow the house rules.';
 const prompt = 'Help with my project.';

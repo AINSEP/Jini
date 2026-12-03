@@ -23,6 +23,10 @@ function confirmationBody({ value }: { value: unknown }, _options = {}): { chall
   return { challengeId: body.challengeId, allow: body.allow };
 }
 
+function isSameOriginJson({ deps, sameOrigin }: { deps: SiteAssistantConfirmDeps; sameOrigin: boolean }, _optional = {}): boolean {
+  return deps.isJson({}) && sameOrigin;
+}
+
 const responseHeaders = { "Cache-Control": "no-store" };
 
 /** Same-origin JSON plus the human-only bearer; malformed/stale/forged/replayed IDs share a refusal.
@@ -41,7 +45,7 @@ export const siteAssistantConfirmRoute = {
       if (!await deps.enabled({})) return refuse({ status: 404 });
       const body = confirmationBody({ value: raw.body });
       const sameOrigin = await deps.sameOrigin({});
-      if (!body || !deps.isJson({}) || !sameOrigin) return refuse({ status: 400 });
+      if (!body || !isSameOriginJson({ deps, sameOrigin })) return refuse({ status: 400 });
       const owner = await deps.resolveOwner?.({});
       const accepted = await deps.confirm({ ...body, ...(owner ? { owner } : {}) });
       return accepted ? Response.json({ accepted: true }, { status: 200, headers: responseHeaders }) : refuse({ status: 400 });

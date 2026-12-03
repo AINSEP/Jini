@@ -6,7 +6,7 @@ import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audi
 import {
   createSqliteConversationStore, SQLITE_CONVERSATION_MIGRATIONS, SQLITE_CONVERSATION_LEDGER_TABLE,
   type SqliteConversationDatabase, type SqliteConversationStore,
-} from '../store/sqlite.js';
+} from '../store/sql/sqlite.js';
 
 export interface Message {
   id: string; role: string; content: string;

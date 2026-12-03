@@ -25,7 +25,7 @@ async function confirmStoppedRun({ transport, runId, signal }: {
     // Stream-only transports have no persisted status. Daemon adapters explicitly require one,
     // so an unavailable/unknown daemon response can never stand in for a terminal receipt.
     trackable ||= status !== null;
-    if (status === null && !trackable) return;
+    if (!trackable) return;
     if (!signal.aborted) await new Promise(resolve => setTimeout(resolve, 50));
   }
 }

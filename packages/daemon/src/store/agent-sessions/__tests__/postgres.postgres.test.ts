@@ -5,8 +5,8 @@ import { sql } from 'kysely';
 import { expect,it } from 'vitest';
 import { openPostgresKernel } from '@jini-ai/db/kernel/postgres';
 import { scopeToSchema } from '@jini-ai/db/kernel';
-import { createAgentSessionStoreForKernel } from '../kernel.js';
-import type { AgentSessionDatabase } from '../sql.js';
+import { createAgentSessionStoreForKernel } from '../sql/kernel.js';
+import type { AgentSessionDatabase } from '../sql/repo.js';
 import { schema } from './fixtures.js';
 import { sqlSessionContract } from './sql-contract.js';
 

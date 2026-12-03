@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startPgliteOwner } from '@jini-ai/db/pglite';
 import { openPgliteSocketKernel } from '@jini-ai/db/kernel/postgres';
-import type { AgentSessionDatabase } from '../sql.js';
-import { createAgentSessionStoreForKernel } from '../kernel.js';
+import type { AgentSessionDatabase } from '../sql/repo.js';
+import { createAgentSessionStoreForKernel } from '../sql/kernel.js';
 import { schema } from './fixtures.js';
 import { sqlSessionContract } from './sql-contract.js';
 

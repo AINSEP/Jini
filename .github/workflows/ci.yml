@@ -84,6 +84,8 @@ jobs:
           # The injection debt (scripts/injection-debt.json) may only shrink against this base.
           INJECTION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
           INJECTION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
+          KYSELY_ISOLATION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          KYSELY_ISOLATION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm guard:drift
         continue-on-error: true
 

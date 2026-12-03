@@ -63,13 +63,17 @@ export function parseDeployConfigsFile({ raw }: { readonly raw: string }, _optio
   return { ok: true, descriptors };
 }
 
+function isGeneratorId(id: unknown): id is string {
+  return typeof id === "string" && id.length <= MAX_ID_LENGTH && GENERATOR_ID_PATTERN.test(id);
+}
+
 /** One generator entry, or the reason it is invalid. @complexity O(1). */
 function parseDescriptor({ entry, at }: { entry: unknown; at: string }, _optional = {}): DeployConfigGeneratorDescriptor | string {
   const holder = { value: entry };
   if (!isNonArrayRecord(holder)) return `${at} must be an object`;
   const record = holder.value;
   const { id, module } = record;
-  if (typeof id !== "string" || id.length > MAX_ID_LENGTH || !GENERATOR_ID_PATTERN.test(id)) return `${at}.id must be a lowercase hyphenated id`;
+  if (!isGeneratorId(id)) return `${at}.id must be a lowercase hyphenated id`;
   const label = readGeneratorLabel({ label: record.label });
   if (label === undefined) return `${at}.label must be a non-empty string`;
   if (typeof module !== "string" || !module.endsWith(".mjs") || path.posix.isAbsolute(module)) return `${at}.module must be a relative path ending in .mjs`;

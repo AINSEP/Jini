@@ -33,17 +33,15 @@ export function createNodeDirectoryWorkspace(
   const config = userConfig ? createDirectoryUserConfig({ homeDir, defaultFolder, envName, policy: userConfig,
     fileAt, canonicalPath, removeFile: ({ filePath }) => ports.filesystem.rmSync(filePath, { force: true }), isDirectory: (file) => ports.filesystem.statSync(file).isDirectory(), exists: (file) => { try { ports.filesystem.statSync(file); return true; } catch (error) { return fallbackIfMissing({ error, fallback: false }); } },
   }, { env, cwd, report: (message) => sink.error({ message }), ...directoryOptions }) : undefined;
-  const settings = fileAt(config?.filePath ?? settingsFile);
+  const settings = fileAt(workspaceSettingsPath({ config, settingsFile }));
   const legacyHome = () => canonicalPath({ path: resolveDirectoryHome({ homeDir, defaultFolder, envName, env, setting: env[envName] === undefined ? readSetting(settings) : undefined }, { cwd }) });
   const home = () => config?.read({}).sitesHome ?? legacyHome();
-  const fixturePattern = registryRecovery ? new RegExp(registryRecovery.fixtureIdPattern.source, registryRecovery.fixtureIdPattern.flags.replace(/[gy]/g, "")) : undefined;
-  const context = { homeDir, defaultFolder, envName, registryName, runningName, userConfig, registryRecovery,
+  const fixturePattern = reusableFixturePattern({ recovery: registryRecovery });
+  const context: WorkspaceContext = { homeDir, defaultFolder, envName, registryName, runningName, userConfig, registryRecovery,
     env, cwd, ports: report ? { ...ports, report } : ports, canonicalPath, directoryOptions, fileAt, config, settings, home, fixturePattern };
   const atHome = createWorkspaceCatalogReader(context);
   const oldCatalogs = createLegacyWorkspaceCatalogReader(context);
-  // One lease adapter for both the app-data and the site-local (legacy) lease locations.
-  const runningLockAt = (filePath: string) => createDirectoryRunningLock({ file: fileAt(filePath), isAlive: ports.process.isAlive,
-    remove: () => ports.filesystem.rmSync(filePath, { force: true }) }, { ...(ports.process.bootIdentity ? { bootIdentity: ports.process.bootIdentity } : {}) });
+  const runningLockAt = bindRunningLock({ fileAt, ports });
   const registry = createWorkspaceRegistry(context, { atHome, oldCatalogs });
   return {
     homeDir,
@@ -53,6 +51,20 @@ export function createNodeDirectoryWorkspace(
     registry: (_required: Record<string, never>, _options = {}) => registry,
     ...createWorkspaceRunningAccess(context, runningLockAt),
   };
+}
+
+function workspaceSettingsPath({ config, settingsFile }: { config: WorkspaceContext["config"]; settingsFile: string }, _optional = {}): string {
+  return config?.filePath ?? settingsFile;
+}
+
+function reusableFixturePattern({ recovery }: { recovery: WorkspaceContext["registryRecovery"] }, _optional = {}): RegExp | undefined {
+  return recovery ? new RegExp(recovery.fixtureIdPattern.source, recovery.fixtureIdPattern.flags.replace(/[gy]/g, "")) : undefined;
+}
+
+// Both the app-data and the site-local (legacy) lease locations use the same adapter.
+function bindRunningLock({ fileAt, ports }: Pick<WorkspaceContext, "fileAt" | "ports">, _optional = {}) {
+  return (filePath: string) => createDirectoryRunningLock({ file: fileAt(filePath), isAlive: ports.process.isAlive,
+    remove: () => ports.filesystem.rmSync(filePath, { force: true }) }, { ...(ports.process.bootIdentity ? { bootIdentity: ports.process.bootIdentity } : {}) });
 }
 
 type WorkspaceContext = Omit<Parameters<typeof createNodeDirectoryWorkspace>[0], "settingsFile" | "userConfig" | "registryRecovery"> & {

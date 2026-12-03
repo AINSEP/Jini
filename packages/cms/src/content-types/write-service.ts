@@ -357,6 +357,21 @@ export interface UpdateContentTypeFieldsRequired {
   };
 }
 
+function contentTypeFieldUpdateError({ input, current }: { input: UpdateContentTypeFieldsRequired["input"]; current: ContentTypeRecord }): Error | null {
+  // A tombstoned type is terminal, even if the supplied version is stale.
+  if (current.status === "tombstone") {
+    return new EntityNotLiveError({ entityType: "content type", entityId: input.key, state: "tombstoned" });
+  }
+  // Check the version before the fields_empty floor and per-field checks.
+  if (input.expectedVersion !== current.version) {
+    return new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${current.version}` });
+  }
+  if (input.fields.length === 0) {
+    return new ValidationError({ message: `content type '${input.key}' update submitted an empty fields array`, reason: "fields_empty" });
+  }
+  return fieldSchemaError({ key: input.key, fields: input.fields });
+}
+
 /**
  * — full-replace of a content type's field schema. : `expectedVersion` is
  * checked BEFORE the `fields_empty` floor and before any per-field guard, so a stale version
@@ -376,24 +391,8 @@ export async function updateContentTypeFields(required: UpdateContentTypeFieldsR
   if (!current) {
     return { ok: false, error: new ContentTypeNotFoundError({ message: `content type '${input.key}' was not found in workspace '${input.workspaceId}'` }) };
   }
-  // Row 15's sibling — a tombstoned type is terminal; this check runs before the version. See docs/decisions/DR-001-safe-schema-and-index-transitions.md.
-  // check so a stale-version update against a tombstoned row still reports "tombstoned", not
-  // "version conflict" (the tombstone tore down every queryable index, so the schema is moot).
-  if (current.status === "tombstone") {
-    return { ok: false, error: new EntityNotLiveError({ entityType: "content type", entityId: input.key, state: "tombstoned" }) };
-  }
-
-  // expectedVersion checked FIRST — before fields_empty, before any per-field guard. See docs/decisions/DR-001-safe-schema-and-index-transitions.md.
-  if (input.expectedVersion !== current.version) {
-    return { ok: false, error: new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${current.version}` }) };
-  }
-
-  if (input.fields.length === 0) {
-    return { ok: false, error: new ValidationError({ message: `content type '${input.key}' update submitted an empty fields array`, reason: "fields_empty" }) };
-  }
-
-  const schemaError = fieldSchemaError({ key: input.key, fields: input.fields });
-  if (schemaError) return { ok: false, error: schemaError };
+  const updateError = contentTypeFieldUpdateError({ input, current });
+  if (updateError) return { ok: false, error: updateError };
 
   const before = current.fields;
   const after = input.fields;

@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import { sql } from 'kysely';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
-import type { AgentSessionDatabase } from '../sql.js';
+import type { AgentSessionDatabase } from '../sql/repo.js';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { AgentSessionStore } from '../ports.js';
 import { sessionContract } from './contract.js';

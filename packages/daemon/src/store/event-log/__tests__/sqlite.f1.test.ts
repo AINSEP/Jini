@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createInMemoryEventLog } from '../../../event-log.js';
-import { createSqliteEventLog, openSqliteEventLog } from '../sqlite.js';
+import { createSqliteEventLog, openSqliteEventLog } from '../sql/sqlite.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
 const testClock = { nowMs: () => Date.now() };

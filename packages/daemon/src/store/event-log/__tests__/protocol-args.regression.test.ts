@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
-import { createSqliteEventLog } from '../sqlite.js';
+import { createSqliteEventLog } from '../sql/sqlite.js';
 import type { EventLog } from '@jini-ai/protocol';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.

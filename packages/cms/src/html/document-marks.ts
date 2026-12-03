@@ -76,13 +76,22 @@ export const MARK_RENDERERS: Record<string, (required: { html: string; attrs: Js
   link: ({ html, attrs, toAllowedHref }) => `<a href="${escapeHtml({ text: toAllowedHref({ rawHref: attrs.href }) })}">${html}</a>`,
 };
 
+function renderMark({ html, mark, toAllowedHref }: {
+  html: string;
+  mark: JsonValue;
+  toAllowedHref: (required: { rawHref: unknown }, optional?: Record<string, never>) => string;
+}): string {
+  if (!isNonArrayRecord({ value: mark })) return html;
+  const record = mark as JsonObject;
+  const renderer = typeof record.type === "string" && Object.hasOwn(MARK_RENDERERS, record.type) ? MARK_RENDERERS[record.type] : undefined;
+  if (!renderer) return html;
+  return renderer({ html, attrs: isNonArrayRecord({ value: record.attrs }) ? record.attrs as JsonObject : {}, toAllowedHref });
+}
+
 export function renderMarks({ text, marks, toAllowedHref }: { text: string; marks: JsonValue[] | undefined; toAllowedHref: (required: { rawHref: unknown }, optional?: Record<string, never>) => string }, _optional = {}): string {
   let html = escapeHtml({ text });
   for (const mark of marks ?? []) {
-    if (!isNonArrayRecord({ value: mark })) continue;
-    const record = mark as JsonObject;
-    const renderer = typeof record.type === "string" && Object.hasOwn(MARK_RENDERERS, record.type) ? MARK_RENDERERS[record.type] : undefined;
-    if (renderer) html = renderer({ html, attrs: isNonArrayRecord({ value: record.attrs }) ? record.attrs as JsonObject : {}, toAllowedHref });
+    html = renderMark({ html, mark, toAllowedHref });
   }
   return html;
 }

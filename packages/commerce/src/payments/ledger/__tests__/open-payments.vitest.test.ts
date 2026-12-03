@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import Database from 'better-sqlite3';
 import { openMemorySqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { memoryPaymentsLedger } from '../repo.memory.js';
-import { migrateCommercePayments, sqlPaymentsLedger } from '../sql.js';
+import { migrateCommercePayments, sqlPaymentsLedger } from '../sql/index.js';
 import { payment } from './ledger-contract.js';
 import { runMigrations } from '@jini-ai/db/migrate';
 for (const adapter of ['memory', 'sqlite']) test(`${adapter}: open payment lookup is bounded, scoped and deterministic`, async () => {

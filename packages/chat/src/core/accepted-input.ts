@@ -121,13 +121,18 @@ export function recordedSurfaceAnswers({ events }: { events: readonly AgentEvent
     const receipt = acceptedInputEvent({ event })?.data;
     if (typeof receipt?.surfaceUri !== 'string' || seen.has(receipt.id)) continue;
     seen.add(receipt.id);
-    const document = latest.get(receipt.surfaceUri);
-    if (document !== undefined) answers.set(document, typeof receipt.answerText === 'string' ? receipt.answerText : receipt.text);
+    recordSurfaceAnswer({ receipt, document: latest.get(receipt.surfaceUri), answers });
   }
   return answers;
 }
 
 /** Project a persisted answer through the same receipt owner as composer input. */
+function recordSurfaceAnswer({ receipt, document, answers }: {
+  receipt: UserMessageEvent['data']; document: unknown; answers: Map<unknown, string>;
+}, _optional = {}): void {
+  if (document !== undefined) answers.set(document, typeof receipt.answerText === 'string' ? receipt.answerText : receipt.text);
+}
+
 function questionAnswerEvent({ event, input }: { event: AgentEvent; input: unknown }, { includeTitle = false }: { includeTitle?: boolean } = {}): UserMessageEvent | null {
   if (event.kind !== 'tool_result') return null;
   const text = questionAnswerFromResult({ result: event, input });
@@ -219,6 +224,15 @@ function acceptedInputIds({ input }: { input: UserMessageEvent }, _options = {})
   return [input.data.id, ...(input.data.toolUseId ? [`answer:${input.data.toolUseId}`] : []), ...(input.data.aliases ?? [])];
 }
 
+function consumeOptimisticInput({ input, optimistic }: { input: UserMessageEvent; optimistic: OptimisticInputs }, _optional = {}): void {
+  // collectOptimisticInputs stores only truthy tool ids in byQuestion; text queues are separate.
+  if (input.data.toolUseId) optimistic.byQuestion.delete(input.data.toolUseId);
+  else {
+    const candidates = optimistic.byText.get(input.data.text);
+    if (candidates) candidates.index += 1;
+  }
+}
+
 function reconcileAcceptedInput(
   { event, optimistic, state }: { event: AgentEvent; optimistic: OptimisticInputs; state: InputReconciliation }, _options = {},
 ): void {
@@ -230,16 +244,17 @@ function reconcileAcceptedInput(
   const pending = matchOptimisticInput({ input, optimistic, seen });
   for (const id of ids) seen.add(id);
   if (!pending) return;
-  // collectOptimisticInputs stores only truthy tool ids in byQuestion; text queues are separate.
-  if (input.data.toolUseId) optimistic.byQuestion.delete(input.data.toolUseId);
-  else {
-    const candidates = optimistic.byText.get(input.data.text);
-    if (candidates) candidates.index += 1;
-  }
+  consumeOptimisticInput({ input, optimistic });
   for (const id of [pending.data.id, ...(pending.data.aliases ?? [])]) seen.add(id);
   // Acceptance can arrive after the reply it triggered. Keep the position where the person sent it.
   replaced.add(event);
   replacements.set(pending, mergeAcceptedReceipt({ input, pending }));
+}
+
+function indexReceiptPosition({ positions, input, position }: {
+  positions: Map<string, number>; input: UserMessageEvent; position: number;
+}, _optional = {}): void {
+  for (const id of acceptedInputIds({ input })) positions.set(id, position);
 }
 
 /** Fold state updates into the original bubble, preserving its position, local id and aliases.
@@ -255,7 +270,7 @@ function collapseDeliveryReceipts({ events }: { events: readonly AgentEvent[] },
       result[position] = mergeAcceptedReceipt({ input, pending: original });
       continue;
     }
-    if (input) for (const id of acceptedInputIds({ input })) positions.set(id, result.length);
+    if (input) indexReceiptPosition({ positions, input, position: result.length });
     result.push(event);
   }
   return result;

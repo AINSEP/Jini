@@ -13,7 +13,7 @@ import {
   toProductImageRow,
   toProductRecord,
   toProductRow,
-} from "../../repo.rows.js";
+} from "../../sql/repo.rows.js";
 import type { CommerceOrderItemRecord, CommerceOrderRecord, CommercePriceRecord } from "../../types.js";
 
 /**

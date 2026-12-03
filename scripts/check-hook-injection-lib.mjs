@@ -54,56 +54,65 @@ function findComponents(sf) {
   return found;
 }
 
-const isHookBinding = el => ts.isIdentifier(el.name) && HOOK_NAME.test(el.name.text);
-
-/** Hook-named bindings of a destructuring pattern, nested patterns included; defaulted or required alike. */
-function patternHooks(pattern) {
-  const names = [];
-  for (const el of pattern.elements) {
-    if (ts.isOmittedExpression(el)) continue;
-    if (isHookBinding(el)) names.push(el.name.text);
-    else if (ts.isObjectBindingPattern(el.name) || ts.isArrayBindingPattern(el.name)) names.push(...patternHooks(el.name));
-  }
-  return names;
+function bindingNames(name) {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap(element => ts.isOmittedExpression(element) ? [] : bindingNames(element.name));
 }
 
-/** Plain parameter identifiers, the targets of `const { useFoo } = props` inside the body. */
-function parameterNames(fn) {
-  return new Set(fn.parameters.map(p => p.name).filter(ts.isIdentifier).map(id => id.text));
+function isSupplied(value, supplied) {
+  const source = stripWrappers(value);
+  if (!source) return false;
+  if (ts.isIdentifier(source)) return supplied.has(source.text);
+  return ts.isPropertyAccessExpression(source) && isSupplied(source.expression, supplied);
 }
 
-function bodyDestructuredHooks(fn) {
-  const params = parameterNames(fn);
-  const names = [];
-  const visit = node => {
-    if (node !== fn && (ts.isFunctionLike(node) || ts.isClassLike(node))) return;
-    const from = ts.isVariableDeclaration(node) && node.initializer ? stripWrappers(node.initializer) : undefined;
-    if (from && ts.isObjectBindingPattern(node.name) && ts.isIdentifier(from) && params.has(from.text)) names.push(...patternHooks(node.name));
-    ts.forEachChild(node, visit);
-  };
-  if (fn.body) ts.forEachChild(fn.body, visit);
-  return names;
+function declarationsIn(statement) {
+  return ts.isVariableStatement(statement) ? statement.declarationList.declarations : [];
+}
+
+function propAliasDeclarations(fn) {
+  if (!fn.body || !ts.isBlock(fn.body)) return [];
+  return fn.body.statements.flatMap(statement => {
+    if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) return [];
+    return declarationsIn(statement);
+  });
 }
 
 /**
  * Hooks the host supplies instead of the component importing them: a hook-named destructured prop or
  * parameter (defaulted `{ useFooHook = useFoo }` or REQUIRED `{ useFoo }`), a hook-named plain parameter, or
  * `const { useFoo } = props`. `props.useFoo()` is a property access and is never flagged to begin with.
+ * Follow immutable aliases rooted in props so a host can group related hooks under a single binding.
  */
+/** Hook-named bindings of a destructuring pattern, nested patterns included; defaulted or required alike. */
 function injectedHooks(fn) {
-  const names = [];
-  for (const param of fn.parameters) {
-    if (ts.isIdentifier(param.name)) {
-      if (HOOK_NAME.test(param.name.text)) names.push(param.name.text);
-    } else names.push(...patternHooks(param.name));
+  // Plain parameter identifiers, the targets of `const { useFoo } = props` inside the body.
+  const supplied = new Set(fn.parameters.flatMap(param => bindingNames(param.name)));
+  for (const declaration of propAliasDeclarations(fn)) {
+    if (!isSupplied(declaration.initializer, supplied)) continue;
+    for (const alias of bindingNames(declaration.name)) supplied.add(alias);
   }
-  return new Set([...names, ...bodyDestructuredHooks(fn)]);
+  return new Set([...supplied].filter(name => HOOK_NAME.test(name)));
 }
 
-function isFlaggedHookCall(node, injected) {
+function blockBindsName(block, name) {
+  return block.statements.some(statement => declarationsIn(statement)
+    .some(decl => bindingNames(decl.name).includes(name)));
+}
+
+function shadowsInjection(node, fn, name) {
+  for (let scope = node.parent; scope && scope !== fn.body; scope = scope.parent) {
+    if (ts.isBlock(scope) && blockBindsName(scope, name)) return true;
+    if (ts.isFunctionLike(scope) && scope.parameters.some(param => bindingNames(param.name).includes(name))) return true;
+  }
+  return false;
+}
+
+function isFlaggedHookCall(node, injected, fn) {
   if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return false;
   const name = node.expression.text;
-  return HOOK_NAME.test(name) && !BUILTIN_HOOKS.has(name) && !injected.has(name);
+  if (!HOOK_NAME.test(name) || BUILTIN_HOOKS.has(name)) return false;
+  return !injected.has(name) || shadowsInjection(node, fn, name);
 }
 
 function hookCallsIn({ fn, component }, sf, componentFns) {
@@ -111,7 +120,7 @@ function hookCallsIn({ fn, component }, sf, componentFns) {
   const calls = [];
   const visit = node => {
     if (node !== fn && componentFns.has(node)) return;
-    if (isFlaggedHookCall(node, injected)) {
+    if (isFlaggedHookCall(node, injected, fn)) {
       const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
       calls.push({ file: sf.fileName, line, component, hook: node.expression.text });
     }

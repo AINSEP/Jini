@@ -67,6 +67,7 @@ import { checkEnvAccess } from './check-env-access.js';
 import { checkEngineBoundaries } from './check-engine-boundaries.js';
 import { checkErrorDisclosureCallers } from './check-error-disclosure-callers.js';
 import { checkExtensionlessImports } from './check-extensionless-imports.js';
+import { checkKyselyIsolation } from './check-kysely-isolation.js';
 import { checkModelFallbackFreshness } from './check-model-fallback-freshness.js';
 import { checkProtocolPurity } from './check-protocol-purity.js';
 import { checkRuntimeCycles } from './check-runtime-cycles.js';
@@ -76,6 +77,7 @@ import { checkPackageLayers } from './check-package-layers.js';
 import { checkPluginPackages } from './check-plugin-packages.js';
 import { REPO_ROOT } from './lib/walk-imports.js';
 import { checkSubpathIsolation } from './check-subpath-isolation.js';
+import { runKyselyIsolationSelfTest } from './lib/kysely-isolation-self-test.js';
 import { runPublishHygieneSelfTest } from './lib/publish-hygiene-self-test.js';
 import { runRuntimeCycleSelfTest } from './lib/runtime-cycles-self-test.js';
 import { runGuardSelfTest } from './lib/self-test.js';
@@ -84,6 +86,7 @@ async function main() {
   const selfTestFailures = await runGuardSelfTest();
   for (const expectation of runPublishHygieneSelfTest()) selfTestFailures.push({ expectation, detail: 'publish hygiene fixture' });
   for (const expectation of runRuntimeCycleSelfTest()) selfTestFailures.push({ expectation, detail: 'runtime cycle fixture' });
+  for (const expectation of runKyselyIsolationSelfTest()) selfTestFailures.push({ expectation, detail: 'Kysely isolation fixture' });
   if (selfTestFailures.length) {
     console.error('[guard] SELF-TEST FAILED — refusing to trust the checks against the real repo.');
     for (const f of selfTestFailures) {
@@ -119,6 +122,7 @@ async function main() {
     checkRuntimeCycles({ repoRoot: REPO_ROOT }),
     // R15: daemon/server name no vendor CLI; shrink-only debt until K02-K05 move the vendor code. Pinned in scripts/__tests__/check-vendor-neutral.test.ts.
     checkVendorNeutral({ repoRoot: REPO_ROOT }),
+    checkKyselyIsolation({ repoRoot: REPO_ROOT }),
     // R14: reviewed callers of `tracker: 'skip'` (see the check's module doc).
     // Proven on known-bad files in scripts/__tests__/check-error-disclosure-callers.test.ts, not in runGuardSelfTest.
     checkErrorDisclosureCallers(),

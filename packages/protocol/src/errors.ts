@@ -92,6 +92,12 @@ export function decodeApiError(
   const message = error === record ? flatMessage : error.message;
   return {
     message: typeof message === 'string' ? message : fallbackMessage,
+    ...decodeErrorMetadata({ error }),
+  };
+}
+
+function decodeErrorMetadata({ error }: { error: Record<string, unknown> }, _optional = {}): Omit<DecodedApiError, 'message'> {
+  return {
     ...(typeof error.code === 'string' ? { code: error.code } : {}),
     ...(error.details !== undefined ? { details: error.details } : {}),
     ...(typeof error.retryable === 'boolean' ? { retryable: error.retryable } : {}),

@@ -8,6 +8,15 @@ export type RunToolCatalogFor<Scope> = (
   optional?: Pad,
 ) => ToolCatalogQuery | Promise<ToolCatalogQuery>;
 
+function descriptorEffectHints({ original, readOnly, sideEffects }: {
+  original: ToolCatalogEntry | null; readOnly: ToolDescriptor['readOnly']; sideEffects: ToolDescriptor['sideEffects'];
+}, _optional: Pad = {}) {
+  return {
+    ...((!original || original.readOnly !== undefined) && readOnly !== undefined ? { readOnly } : {}),
+    ...((!original || original.sideEffects !== undefined) && sideEffects !== undefined ? { sideEffects } : {}),
+  };
+}
+
 function descriptorEntry(
   { tool, original }: { tool: ToolDescriptor; original: ToolCatalogEntry | null }, _optional: Pad = {},
 ): ToolCatalogEntry {
@@ -17,8 +26,7 @@ function descriptorEntry(
   const { readOnly, sideEffects, ...descriptor } = tool;
   const { metadata: _adapterMetadata, ...entry } = original ?? {};
   return Object.freeze({ ...entry, ...descriptor,
-    ...((!original || original.readOnly !== undefined) && readOnly !== undefined ? { readOnly } : {}),
-    ...((!original || original.sideEffects !== undefined) && sideEffects !== undefined ? { sideEffects } : {}),
+    ...descriptorEffectHints({ original, readOnly, sideEffects }),
     description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run',
   });
 }

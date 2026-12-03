@@ -10,7 +10,8 @@ export default defineConfig({
   resolve: { alias: [
     { find: '@jini-ai/db/secrets-vault', replacement: `${jini}db/dist/secrets-vault/repo.sql.js` },
     { find: /^@jini-ai\/db\/(.*)$/, replacement: `${jini}db/dist/$1/index.js` },
-    { find: /^@jini-ai\/daemon\/store\/(.*)$/, replacement: `${jini}daemon/src/store/$1.ts` },
+    { find: /^@jini-ai\/daemon\/store\/event-log\/sqlite$/, replacement: `${jini}daemon/src/store/event-log/sql/sqlite.ts` },
+    { find: /^@jini-ai\/daemon\/store\/agent-sessions\/sqlite$/, replacement: `${jini}daemon/src/store/agent-sessions/sql/sqlite.ts` },
     { find: '@jini-ai/chat/store/sqlite', replacement: `${jini}chat/dist/store/sqlite/index.js` },
     { find: '@jini-ai/registry/tool-catalog/sqlite', replacement: `${jini}registry/src/tool-catalog/sqlite.ts` },
     ...['better-sqlite3', 'kysely', '@electric-sql/pglite', 'pg'].map(name => ({ find: name, replacement: peer(name) })),

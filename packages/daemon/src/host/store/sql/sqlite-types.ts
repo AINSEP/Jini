@@ -1,8 +1,8 @@
 import type { Generated, Kysely } from 'kysely';
 import type { JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
 import type { Clock } from '@jini-ai/core/primitives';
-import type { ConversationStorePort } from '../conversation-store.js';
-import type { ConversationIdPort } from './json.js';
+import type { ConversationStorePort } from '../../conversation-store.js';
+import type { ConversationIdPort } from '../json.js';
 
 export type Pad = Record<string, never>;
 export type TranscriptMessage = { id: string; role: string; content: string };

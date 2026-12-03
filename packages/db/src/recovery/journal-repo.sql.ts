@@ -41,6 +41,15 @@ function inclusiveUpperBound({ toDate }: { toDate: string }, _optional: Record<s
   return DATE_ONLY.test(toDate) ? `${toDate}T23:59:59.999Z` : toDate;
 }
 
+function ledgerSchemaColumns({ row }: { row: Parameters<LedgerAppendPort["append"]>[0] }, _optional = {}) {
+  return {
+    schema_before_version: row.schemaBeforeVersion ?? null,
+    schema_before_tag: row.schemaBeforeTag ?? null,
+    schema_after_version: row.schemaAfterVersion ?? null,
+    schema_after_tag: row.schemaAfterTag ?? null,
+  };
+}
+
 /** `database_ledger` adapter — implements both the Timeline's read port and the boot
  * reconciliation's append port, siteId-scoped at construction. */
 export class SqliteDatabaseLedgerRepo implements LedgerReadPort, BootLedgerPort {
@@ -113,10 +122,7 @@ export class SqliteDatabaseLedgerRepo implements LedgerReadPort, BootLedgerPort 
           kind: row.kind,
           correlation_id: row.correlationId ?? null,
           restore_point_id: row.restorePointId ?? null,
-          schema_before_version: row.schemaBeforeVersion ?? null,
-          schema_before_tag: row.schemaBeforeTag ?? null,
-          schema_after_version: row.schemaAfterVersion ?? null,
-          schema_after_tag: row.schemaAfterTag ?? null,
+          ...ledgerSchemaColumns({ row }),
           drift_status: row.driftStatus ?? null,
           outcome: row.outcome,
           detail_json: row.detailJson ?? null,

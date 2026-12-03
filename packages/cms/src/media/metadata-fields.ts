@@ -1,7 +1,25 @@
 import { MediaValidationError } from "./types.js";
 
+/** Shared slug max-length rule (2026-09-07) — same bound as `post.ts`'s `MAX_SLUG_LENGTH`, reused
+ *  rather than inventing a second number. `post.ts` only enforces this on its EXPLICIT/caller-
+ *  supplied slug path (`resolveExplicitSlug`, reject-with-error); its own title-derived path is
+ *  uncapped. Media applies the same bound to BOTH paths, but differently per path's nature: an
+ *  explicit edit (`resolveSlugForUpdate`) rejects with an error, exactly like `post.ts`,
+ *  because a human typed it and should see why it was refused; a derived slug
+ *  (`deriveUniqueMediaSlug`) truncates instead of rejecting, because nothing is prompting a
+ *  human for a shorter value — silently truncating an internally-derived value is the same
+ *  "coerce, don't fail" convention `deriveTitleFromFilename`/`slugifyMediaTitle` already use. */
+export const MEDIA_MAX_SLUG_LENGTH = 120;
+
 /** Shared bound for explicit metadata edits and byte-observed automatic descriptions. */
 export const MEDIA_MAX_DESCRIPTION_LENGTH = 2000;
+
+/** Rejects an over-long description before any write. `undefined` (omitted) always passes. */
+export function assertDescriptionWithinLimit(description: string | undefined): void {
+  if (description !== undefined && description.trim().length > MEDIA_MAX_DESCRIPTION_LENGTH) {
+    throw new MediaValidationError({ message: `description must be ${MEDIA_MAX_DESCRIPTION_LENGTH} characters or fewer (MEDIA_MAX_DESCRIPTION_LENGTH); shorten it and try again` });
+  }
+}
 
 /** A supplied concurrency guard must never degrade into an unconditional write through coercion
  * or a wrong JSON type. Safe integers keep the version comparison exact across JSON transports. */

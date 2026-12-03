@@ -1,9 +1,7 @@
-import type { ColumnType } from "kysely";
-/** What an integer column reads as on any driver (see {@link decodeMinor}); written as a number. */
-type Int = ColumnType<number | string | bigint, number, number>;
-type NullableInt = ColumnType<number | string | bigint | null, number | null, number | null>;
+/** Drivers may return a stored integer as a number, decimal string, or bigint. */
+export type LedgerInteger = number | string | bigint;
 
-export interface PaymentsTable {
+export interface PaymentsTable<Int = LedgerInteger, NullableInt = Int | null> {
   id: string;
   workspace_id: string;
   site_id: string;
@@ -34,7 +32,7 @@ export interface PaymentsTable {
   updated_at: Int;
 }
 
-export interface AttemptsTable {
+export interface AttemptsTable<Int = LedgerInteger, NullableInt = Int | null> {
   dispatch_json: string | null;
   recovery_attempts: Int;
   recovery_claim_until: NullableInt;
@@ -58,7 +56,7 @@ export interface AttemptsTable {
   amount_minor: NullableInt;
 }
 
-export interface RefundsTable {
+export interface RefundsTable<Int = LedgerInteger> {
   id: string;
   payment_id: string;
   workspace_id: string;
@@ -76,7 +74,7 @@ export interface RefundsTable {
   updated_at: Int;
 }
 
-export interface DisputesTable {
+export interface DisputesTable<Int = LedgerInteger, NullableInt = Int | null> {
   id: string;
   payment_id: string;
   workspace_id: string;
@@ -93,7 +91,7 @@ export interface DisputesTable {
   updated_at: Int;
 }
 
-export interface EvidenceTable {
+export interface EvidenceTable<Int = LedgerInteger, NullableInt = Int | null> {
   id: string;
   payment_id: string;
   workspace_id: string;
@@ -111,7 +109,7 @@ export interface EvidenceTable {
   recorded_at: Int;
 }
 
-export interface InboxTable {
+export interface InboxTable<Int = LedgerInteger, NullableInt = Int | null> {
   id: string;
   workspace_id: string;
   site_id: string;
@@ -130,7 +128,7 @@ export interface InboxTable {
   purged_at: NullableInt;
 }
 
-export interface OutboxTable {
+export interface OutboxTable<Int = LedgerInteger, NullableInt = Int | null> {
   id: string;
   workspace_id: string;
   mode: string;
@@ -141,7 +139,7 @@ export interface OutboxTable {
   published_at: NullableInt;
 }
 
-export interface QuarantineTable {
+export interface QuarantineTable<Int = LedgerInteger, NullableInt = Int | null> {
   id: string;
   workspace_id: string;
   mode: string;
@@ -153,7 +151,7 @@ export interface QuarantineTable {
   resolved_at: NullableInt;
 }
 
-export interface OperatorActionsTable {
+export interface OperatorActionsTable<Int = LedgerInteger> {
   id: string;
   payment_id: string;
   workspace_id: string;
@@ -169,15 +167,15 @@ export interface OperatorActionsTable {
   created_at: Int;
 }
 
-/** The Kysely database view of the ledger tables (nothing else). */
-export interface PaymentsLedgerDatabase {
-  commerce_payments: PaymentsTable;
-  commerce_payment_attempts: AttemptsTable;
-  commerce_refunds: RefundsTable;
-  commerce_disputes: DisputesTable;
-  commerce_payment_evidence: EvidenceTable;
-  commerce_webhook_inbox: InboxTable;
-  commerce_outbox: OutboxTable;
-  commerce_quarantine: QuarantineTable;
-  commerce_operator_actions: OperatorActionsTable;
+/** Stored ledger rows keyed by table name for adapters that need a typed schema. */
+export interface PaymentsLedgerDatabase<Int = LedgerInteger, NullableInt = Int | null> {
+  commerce_payments: PaymentsTable<Int, NullableInt>;
+  commerce_payment_attempts: AttemptsTable<Int, NullableInt>;
+  commerce_refunds: RefundsTable<Int>;
+  commerce_disputes: DisputesTable<Int, NullableInt>;
+  commerce_payment_evidence: EvidenceTable<Int, NullableInt>;
+  commerce_webhook_inbox: InboxTable<Int, NullableInt>;
+  commerce_outbox: OutboxTable<Int, NullableInt>;
+  commerce_quarantine: QuarantineTable<Int, NullableInt>;
+  commerce_operator_actions: OperatorActionsTable<Int>;
 }

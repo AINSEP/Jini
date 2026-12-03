@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { sql } from 'kysely';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { expect,it } from 'vitest';
-import { createAgentSessionStoreForKernel } from '../kernel.js';
-import type { AgentSessionDatabase } from '../sql.js';
+import { createAgentSessionStoreForKernel } from '../sql/kernel.js';
+import type { AgentSessionDatabase } from '../sql/repo.js';
 import { DDL } from './fixtures.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.

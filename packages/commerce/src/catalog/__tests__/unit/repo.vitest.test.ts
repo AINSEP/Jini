@@ -4,11 +4,11 @@ import { sql } from "kysely";
 import { afterEach, describe, expect, test } from "vitest";
 
 import { checkout, CommerceProductSlugConflictError } from "../../../index.js";
-import type { CommerceDatabase } from "../../database.js";
+import type { CommerceDatabase } from "../../sql/database.js";
 import {
   commerceOrderRepoFor, commercePriceRepoFor, commerceProductImageRepoFor,
   commerceProductRepoFor, commerceWebhookEventRepoFor, SqlCommerceWebhookEventRepo,
-} from "../../repo.js";
+} from "../../sql/repo.js";
 import type { CommerceOrderItemRecord, CommerceOrderRecord, CommercePriceRecord, CommerceProductRecord } from "../../types.js";
 
 const AT = "2026-10-21T09:00:00.000Z";

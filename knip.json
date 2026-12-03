@@ -320,7 +320,7 @@
     "packages/commerce": {
       "entry": [
         "src/index.ts",
-        "src/catalog/repo.ts",
+        "src/catalog/sql/repo.ts",
         "src/payments/index.ts",
         "src/store/index.ts",
         "src/http/index.ts",
@@ -365,12 +365,12 @@
     "packages/daemon": {
       "entry": [
         "src/index.ts",
-        "src/store/event-log/sqlite.ts",
+        "src/store/event-log/sql/sqlite.ts",
         "src/store/agent-sessions/index.ts",
-        "src/store/agent-sessions/kernel.ts",
-        "src/store/agent-sessions/sqlite.ts",
-        "src/store/agent-sessions/pglite.ts",
-        "src/store/agent-sessions/postgres.ts",
+        "src/store/agent-sessions/sql/kernel.ts",
+        "src/store/agent-sessions/sql/sqlite.ts",
+        "src/store/agent-sessions/sql/pglite.ts",
+        "src/store/agent-sessions/sql/postgres.ts",
         "src/http/index.ts",
         "src/read-only-tools.ts",
         "src/scheduler.ts",

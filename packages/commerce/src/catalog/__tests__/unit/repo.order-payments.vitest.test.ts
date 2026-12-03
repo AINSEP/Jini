@@ -2,9 +2,9 @@ import Database from "better-sqlite3";
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { sql } from "kysely";
 import { afterEach, expect, it } from "vitest";
-import type { CommerceDatabase } from "../../database.js";
+import type { CommerceDatabase } from "../../sql/database.js";
 import type { CommerceOrderPaymentRecord } from "../../ports.js";
-import { commerceOrderPaymentRepoFor } from "../../repo.js";
+import { commerceOrderPaymentRepoFor } from "../../sql/repo.js";
 
 const record: Omit<CommerceOrderPaymentRecord, "paymentId"> = { workspaceId: "ws", orderId: "order", siteId: "site",
   providerId: "regional-pay", providerAccountId: "account", mode: "test", amount: { minorUnits: 123, currency: "USD" }, createdAt: "2026-10-29T00:00:00Z" };

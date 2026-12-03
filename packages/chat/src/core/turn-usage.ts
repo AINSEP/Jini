@@ -79,6 +79,14 @@ function validCost(value: number | undefined): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+function accumulateCostAndStopReason({ total, event, agentId, sessions }: {
+  total: UsageEvent; event: UsageEvent; agentId: string; sessions: Map<string, SessionCost>;
+}, _optional = {}): void {
+  if (event.stopReason !== undefined) total.stopReason = event.stopReason;
+  const cost = usageCost({ event, agentId, sessions });
+  if (cost !== undefined) total.costUsd = (total.costUsd ?? 0) + cost;
+}
+
 /** Sum reported segment usage for a turn, including aborted segments and recovered attempts.
  * Optional projection state is updated to reconcile session snapshots across turns.
  * Missing fields stay absent; money is never inferred. O(n) time for n events.
@@ -89,9 +97,7 @@ export function turnUsage({ events }: { events: readonly AgentEvent[] | undefine
     if (event.kind !== 'usage') continue;
     total ??= { kind: 'usage' };
     addReportedCounts({ total, event });
-    if (event.stopReason !== undefined) total.stopReason = event.stopReason;
-    const cost = usageCost({ event, agentId, sessions });
-    if (cost !== undefined) total.costUsd = (total.costUsd ?? 0) + cost;
+    accumulateCostAndStopReason({ total, event, agentId, sessions });
   }
   return total;
 }

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
-import type { ComponentType, ComponentProps } from "react";
+import type { ComponentType, ComponentProps, ReactElement } from "react";
 import type { useDirtyGuard, useTabBarKeyboard, AdminKitValues } from "../../react/kit.js";
 
 import type { DevicePreviewFrame } from "../../shell/components/DevicePreview/DevicePreviewFrame.js";
@@ -258,6 +258,7 @@ export function editorStatus(controller: Pick<EmailTemplateEditorController, "sa
  * The editor page. `useEditorHook` is the DI seam — a test mounts it over a fake controller.
  */
 interface EmailTemplateEditorProps {
+  useEditorKeysHook?: typeof useEditorKeys;
   useEditorHook: () => EmailTemplateEditorController;
   useAdminLocaleHook: () => string;
   pageEditorT: (key: string) => string;
@@ -276,11 +277,11 @@ interface EmailTemplateEditorProps {
   };
 }
 
-export function EmailTemplateEditor({ useEditorHook, useAdminLocaleHook, useEmailTemplateViewHook, useTabBarKeyboardHook, useDirtyGuardHook, pageEditorT, kit, deps }: EmailTemplateEditorProps, _optional = {}) {
+export function EmailTemplateEditor({ useEditorKeysHook = useEditorKeys, useEditorHook, useAdminLocaleHook, useEmailTemplateViewHook, useTabBarKeyboardHook, useDirtyGuardHook, pageEditorT, kit, deps }: EmailTemplateEditorProps, _optional = {}): ReactElement {
   const controller = useEditorHook();
   const locale = useAdminLocaleHook();
   const view = useEmailTemplateViewHook();
-  useEditorKeys({ controller, locale, useDirtyGuardHook });
+  useEditorKeysHook({ controller, locale, useDirtyGuardHook });
   return (
     <div className="page content-editor-page email-template-page">
       <Header controller={controller} locale={locale} pageEditorT={pageEditorT} kit={kit} />

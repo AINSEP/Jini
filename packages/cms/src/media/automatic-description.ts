@@ -82,6 +82,10 @@ function captureFailureReason({ error, fallback, signal }: { error: unknown; fal
   return error instanceof CaptureFailure ? error.reason : fallback;
 }
 
+function checkCaptureSignal(options: { signal?: AbortSignal | undefined }): void {
+  options.signal?.throwIfAborted();
+}
+
 /** One attempt against the observed version. Neither a CAS miss nor provider failure is retried:
  * newer text (including an explicit clear), replacement bytes and deletion belong to the owner.
  * A failed capture never rolls back or disguises the already completed upload. */
@@ -97,19 +101,19 @@ export async function captureUploadedImageDescription<Media extends MediaRecord>
   if (!saveIfVersion) return { media, descriptionCapture: { status: "failed", reason: "conditional-write-unavailable" } };
   let failure: FailureReason = "image-bytes-unavailable";
   try {
-    optional.signal?.throwIfAborted();
+    checkCaptureSignal(optional);
     await requireCapturePermission({ port, media, principalId, permission: "media.read" });
     await requireCapturePermission({ port, media, principalId, permission: "media.update" });
     const { bytes, observed } = await readObservedImage({ deps, media });
     const contentType = sniffContentType({ bytes });
     if (!contentType.startsWith("image/")) return { media, descriptionCapture: { status: "skipped", reason: "not-image" } };
-    optional.signal?.throwIfAborted();
+    checkCaptureSignal(optional);
     failure = "description-unavailable";
     const result = await port.describe({ bytes, contentType }, optional.signal ? { signal: optional.signal } : {});
     const description = checkedDescription({ result });
-    optional.signal?.throwIfAborted();
+    checkCaptureSignal(optional);
     await requireCapturePermission({ port, media, principalId, permission: "media.update" });
-    optional.signal?.throwIfAborted();
+    checkCaptureSignal(optional);
     failure = "metadata-write-unavailable";
     const expectedVersion = media.version;
     const record = { ...observed, description, version: expectedVersion + 1, updatedAt: nowIso({ clock: deps.clock }) };

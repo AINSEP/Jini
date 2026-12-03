@@ -6,8 +6,8 @@ import type {
   StorageDialect,
   StorageTransport,
 } from '@jini-ai/core/contracts/storage';
-import type { AgentSessionStore } from './ports.js';
-import { AgentSessionStoreError } from './errors.js';
+import type { AgentSessionStore } from '../ports.js';
+import { AgentSessionStoreError } from '../errors.js';
 
 /** Hosts can add tables; the adapter requires only this unchanged mapping table. */
 export interface AgentSessionDatabase {

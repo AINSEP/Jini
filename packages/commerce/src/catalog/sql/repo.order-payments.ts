@@ -1,9 +1,9 @@
 /** Atomic reservation and binding guards keep concurrent dispatches pinned to one scope. */
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import { sameScope } from "../payments/contract/scope.js";
-import { decodeMinor, encodeMinor } from "../payments/ledger/rows.js";
+import { sameScope } from "../../payments/contract/scope.js";
+import { decodeMinor, encodeMinor } from "../../payments/ledger/rows.js";
 import type { CommerceKernel } from "./database.js";
-import type { BindOrderPaymentResult, CommerceOrderPaymentRepoPort, ReserveOrderPaymentResult } from "./ports.js";
+import type { BindOrderPaymentResult, CommerceOrderPaymentRepoPort, ReserveOrderPaymentResult } from "../ports.js";
 import type { Kysely } from "kysely";
 
 /**

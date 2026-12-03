@@ -1,4 +1,4 @@
-import { decodeToolGapEntry } from '../../core/tool-gaps.js';
+import { decodeToolGapEntry } from '../../../core/tool-gaps.js';
 import type { LegacyConversation, LegacySnapshot, Pad, TranscriptMessage } from './sqlite-types.js';
 
 const MALFORMED = 'Legacy conversation data is malformed. Nothing was imported.';

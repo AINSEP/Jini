@@ -73,11 +73,8 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
     const generation = sequence.current;
     const source: PluginInstallSource = { source: zipFile ? { kind: "zip", file: zipFile } : { kind: "folder", path: folder.trim() }, replace };
     try {
-      if (!install) await reviewSource({ source, generation });
-      else {
-        if (!preview) throw new Error("plugin install has no reviewed preview");
-        await installReviewed({ source, reviewed: preview, generation });
-      }
+      if (install) await installReviewed({ source, reviewed: requireReviewedPreview({ preview }), generation });
+      else await reviewSource({ source, generation });
     } catch (e) {
       // A failure of a superseded run is dropped; the current run clears its preview and says why.
       if (generation !== sequence.current) return;
@@ -121,4 +118,9 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
     review: () => perform({ install: false }), install: () => perform({ install: true }),
   };
 }
+function requireReviewedPreview({ preview }: { preview: PluginInstallPreview | null }, _optional = {}): PluginInstallPreview {
+  if (!preview) throw new Error("plugin install has no reviewed preview");
+  return preview;
+}
+
 export type PluginInstallController = ReturnType<typeof usePluginInstall>;

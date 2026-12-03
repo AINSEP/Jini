@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { sql } from 'kysely';
-import { createPgliteAgentSessionStore } from '../pglite.js';
-import { createPostgresAgentSessionStore } from '../postgres.js';
+import { createPgliteAgentSessionStore } from '../sql/pglite.js';
+import { createPostgresAgentSessionStore } from '../sql/postgres.js';
 import { AgentSessionStoreError } from '../errors.js';
 import { pgliteFixture } from './fixtures.js';
 

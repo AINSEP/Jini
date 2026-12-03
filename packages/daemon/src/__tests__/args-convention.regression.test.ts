@@ -1,4 +1,4 @@
-import { isSupportedStreamFormat } from '../agent-executor/launch.js';
+import { isSupportedStreamFormat } from '../agent-executor/launch-admission.js';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentExecutorError } from '../agent-executor/index.js';
 import { ScheduledRunPersistenceError } from '../routines/routine-errors.js';
@@ -57,7 +57,7 @@ describe('watchdog lifetime', () => {
 // Only an explicit bypass request may grant that authority.
 describe('agent permission policy', () => {
   it('defaults build options to restricted and preserves explicit bypass', async () => {
-    const { buildAgentBuildArgsOptions } = await import('../agent-executor/launch.js');
+    const { buildAgentBuildArgsOptions } = await import('../agent-executor/launch-arguments.js');
     expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted' });
     expect(buildAgentBuildArgsOptions({ input: { permissionMode: 'bypass' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass' });
     expect(() => buildAgentBuildArgsOptions({ input: { permissionMode: 'unknown' as never }, systemPromptOverlay: undefined })).toThrow('AgentExecutor: permissionMode must be restricted or bypass');

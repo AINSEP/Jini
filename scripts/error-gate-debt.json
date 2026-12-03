@@ -1200,7 +1200,7 @@
     "value": 2
   },
   {
-    "file": "packages/daemon/src/store/event-log/sqlite.ts",
+    "file": "packages/daemon/src/store/event-log/sql/sqlite.ts",
     "rule": "catch-reads-error",
     "value": 1
   },

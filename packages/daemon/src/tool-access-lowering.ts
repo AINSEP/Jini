@@ -56,6 +56,10 @@ export async function stopRunsForToolAccessChange({ runs, change, revoke, cancel
   };
 }
 
+function pluginIdFromToolId({ id }: { id: string }, _optional = {}): string | undefined {
+  return /^(?:agent_plugin_|plugin_capability_)(.+)$/.exec(id)?.[1] ?? /^p_(.+?)__/.exec(id)?.[1];
+}
+
 /** Recover source IDs from the existing tool namespace contracts; no configuration is read.
  * Federation IDs cannot contain underscores; plugin IDs use the registry's hyphen folding.
  * @complexity O(t) descriptor pass with duplicate source IDs collapsed in insertion order.
@@ -71,7 +75,7 @@ export function admittedToolSources({ tools }: { tools: readonly { readonly id: 
     if (owner) pluginIds.add(owner);
     const server = /^mcp__([^_]+)__/.exec(id)?.[1];
     if (server) serverIds.add(server);
-    const plugin = /^(?:agent_plugin_|plugin_capability_)(.+)$/.exec(id)?.[1] ?? /^p_(.+?)__/.exec(id)?.[1];
+    const plugin = pluginIdFromToolId({ id });
     if (plugin) pluginIds.add(plugin.replace(/_/g, '-'));
   }
   return { serverIds: [...serverIds], pluginIds: [...pluginIds] };

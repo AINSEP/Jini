@@ -2,8 +2,8 @@ import Database from "better-sqlite3";
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { sql } from "kysely";
 import { afterEach, expect, it } from "vitest";
-import { commerceStorefrontFor } from "../../repo.storefront.js";
-import type { CommerceDatabase } from "../../database.js";
+import { commerceStorefrontFor } from "../../sql/repo.storefront.js";
+import type { CommerceDatabase } from "../../sql/database.js";
 
 const close: Array<() => Promise<void>> = [];
 afterEach(async () => { await Promise.all(close.splice(0).map(fn => fn())); });

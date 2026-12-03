@@ -82,6 +82,24 @@ function acceptedUserMessage(
     ...(message.attachments ? { attachments: message.attachments } : {}) };
 }
 
+function hasMaskedRequestChange({ content, prompt, receiptsChanged }: {
+  content: ReturnType<typeof redactUserText> | null;
+  prompt: ReturnType<typeof redactUserText> | null;
+  receiptsChanged: boolean;
+}, _optional = {}): boolean {
+  return Boolean(content?.secretRedacted || prompt?.secretRedacted || receiptsChanged);
+}
+
+function maskedUserMessageFields({ context, userMessage, receipts, content }: {
+  context: { userMessage?: ChatMessage };
+  userMessage: Partial<Omit<ChatMessage, 'events'>>;
+  receipts: Pick<ChatMessage, 'events'>;
+  content: ReturnType<typeof redactUserText> | null;
+}, _optional = {}) {
+  if (!context.userMessage) return {};
+  return { userMessage: { ...userMessage, ...receipts, ...(content ? { content: content.text } : {}) } };
+}
+
 /** The request as it is stored for recovery and replay. The user row is masked when it is written; the request carries
  * the same text (the user message and the prompt built from it), so it is masked before it is serialized at all.
  * A request with nothing to mask is returned as it came. */
@@ -92,11 +110,11 @@ function maskedRequest({ request }: { request: DurableRun["request"] }, _optiona
   const prompt = mask(context.prompt);
   const receipts = context.userMessage ? acceptedReceiptFields({ message: context.userMessage }) : {};
   const receiptsChanged = JSON.stringify(receipts.events) !== JSON.stringify(context.userMessage?.events);
-  if (!content?.secretRedacted && !prompt?.secretRedacted && !receiptsChanged) return request;
+  if (!hasMaskedRequestChange({ content, prompt, receiptsChanged })) return request;
   // Recovery/replay must use the same sanitized receipts as the accepted user's chat row.
   const { events: _events, ...userMessage } = context.userMessage ?? {};
   return { ...request, contextRef: JSON.stringify({ ...context,
-    ...(context.userMessage ? { userMessage: { ...userMessage, ...receipts, ...(content ? { content: content.text } : {}) } } : {}),
+    ...maskedUserMessageFields({ context, userMessage, receipts, content }),
     ...(prompt ? { prompt: prompt.text } : {}) }) };
 }
 

@@ -4,8 +4,8 @@ import { sql } from "kysely";
 import { afterEach, expect, it, vi } from "vitest";
 import { world, SCRIPTED, USD } from "../../../payments/ops/__tests__/harness.js";
 import type { PaymentsOutboxMessage } from "../../../payments/ingest/outbox-relay.js";
-import type { CommerceDatabase } from "../../database.js";
-import { commerceOrderRepoFor } from "../../repo.js";
+import type { CommerceDatabase } from "../../sql/database.js";
+import { commerceOrderRepoFor } from "../../sql/repo.js";
 import { createOrderPaymentProjector } from "../../order-projection.js";
 import type { SettleOrderPaymentDeps } from "../../settle-order-payment.js";
 

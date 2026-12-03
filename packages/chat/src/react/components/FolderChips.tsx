@@ -31,6 +31,16 @@ function FolderChip({ base, path, onRemove, useTHook = useT }: { base: string | 
 const defaultFolderChipsHooks = { useT, useFolderChips };
 type FolderChipsHooks = typeof defaultFolderChipsHooks;
 
+function renderFoldersToggle({ base, folders, t, expanded, setExpanded, id }: ReturnType<typeof useFolderChips> & {
+  base: string | undefined; folders: readonly string[]; t: ReturnType<typeof useT>;
+}) {
+  return <button type="button" className="jini-folder-chips__toggle" aria-expanded={expanded} aria-controls={id}
+    {...agentHandleProps({}, { base, action: 'folders-toggle', role: 'button', label: t('Folders ({count})', { count: folders.length }) })}
+    onClick={() => setExpanded(value => !value)}>
+    <Icon name="folder" /><span>{t('Folders ({count})', { count: folders.length })}</span><Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+  </button>;
+}
+
 /**
  * Shared composer/sent-message folder indicator; references never participate in uploads.
  * One folder shows its chip directly; a "Folders (n)" toggle would only repeat its name.
@@ -47,13 +57,7 @@ export function FolderChips({ agentHandle, folders = [], onRemove, hooks = defau
   if (folders.length === 0) return null;
   const hasToggle = folders.length > 1;
   return <div className="jini-folder-chips">
-    {hasToggle && (
-      <button type="button" className="jini-folder-chips__toggle" aria-expanded={expanded} aria-controls={id}
-        {...agentHandleProps({}, { base, action: 'folders-toggle', role: 'button', label: t('Folders ({count})', { count: folders.length }) })}
-        onClick={() => setExpanded(value => !value)}>
-        <Icon name="folder" /><span>{t('Folders ({count})', { count: folders.length })}</span><Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
-      </button>
-    )}
+    {hasToggle && renderFoldersToggle({ base, folders, t, expanded, setExpanded, id })}
     {(!hasToggle || expanded) && (
       <ul key={hasToggle ? 'disclosure' : 'single'} id={hasToggle ? id : undefined} className="jini-folder-chips__list">
         {folders.map(path => <FolderChip key={path} base={base} path={path} onRemove={onRemove} />)}

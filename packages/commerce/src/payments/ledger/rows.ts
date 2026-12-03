@@ -1,7 +1,6 @@
 /**
- * @file The payments ledger's storage shapes (design 2026-10-21, lot L2): the Kysely table types
- * the SQL adapter queries, the camelCase domain records every caller sees, and the row↔record
- * mappers between them.
+ * @file The payments ledger's storage shapes (design 2026-10-21, lot L2): the shared row types,
+ * the camelCase domain records every caller sees, and the row↔record mappers between them.
  *
  * Conventions every table follows:
  * - Money is BIGINT minor units; times are BIGINT epoch ms. No floats, no booleans.
@@ -9,16 +8,15 @@
  *   item 1), so a test-mode or foreign-account event can never address a live payment.
  * - No personal data (gap check item 4): `party_id` is an opaque id; names, emails and IPs live in
  *   an erasable table owned elsewhere. Raw webhook bodies are purged after apply (hash kept).
- * - Every integer read goes through ONE decoder, {@link decodeMinor}: node-postgres returns BIGINT
- *   as a decimal string, better-sqlite3 in `safeIntegers` mode as a `bigint`, and a silently
- *   rounded amount is a money bug, so anything that is not a safe integer throws.
+ * - Every integer read goes through ONE decoder, {@link decodeMinor}: drivers return BIGINT
+ *   as a decimal string or a `bigint`, and a silently rounded amount is a money bug,
+ *   so anything that is not a safe integer throws.
  * - Every integer WRITE goes through ONE encoder, {@link encodeMinor} (via {@link encodeColumns}),
  *   in both adapters, so a fraction or an unsafe number is refused before it reaches storage.
  */
-import type { ColumnType } from "kysely";
 import type { PaymentMode } from "../contract/scope.js";
 import { type PaymentRecord, type AttemptRecord, type RefundRecord, type DisputeRecord, type EvidenceRecord, type InboxRecord, type OutboxRecord, type QuarantineRecord, type OperatorActionRecord } from './row-records.js';
-import { type PaymentsTable, type AttemptsTable, type RefundsTable, type DisputesTable, type EvidenceTable, type InboxTable, type OutboxTable, type QuarantineTable, type OperatorActionsTable } from './row-tables.js';
+import type { PaymentsTable, AttemptsTable, RefundsTable, DisputesTable, EvidenceTable, InboxTable, OutboxTable, QuarantineTable, OperatorActionsTable, LedgerInteger } from './row-tables.js';
 // ---------------------------------------------------------------------------------------------
 // The one integer decoder.
 
@@ -30,9 +28,9 @@ function fail(value: unknown): never {
 }
 
 /**
- * The safe integer a BIGINT/INTEGER column holds. Accepts a number, a decimal string (node-pg's
- * BIGINT) or a bigint (better-sqlite3 `safeIntegers`, PGlite); throws a `TypeError` on anything
- * else, on a fraction and on a value beyond `Number.MAX_SAFE_INTEGER` — never rounds.
+ * The safe integer a BIGINT/INTEGER column holds. Accepts a number, a decimal string
+ * or a bigint; throws a `TypeError` on anything else, on a fraction and on a value
+ * beyond `Number.MAX_SAFE_INTEGER` — never rounds.
  *
  * @example decodeMinor({ value: "1999" }) === 1999
  */
@@ -73,9 +71,6 @@ export function encodeNullableMinor({ value }: { value: number | null }, _option
 }
 
 // ---------------------------------------------------------------------------------------------
-// Table names and Kysely table types (snake_case, exactly as `migrations/0001_payments_ledger.ts`
-// creates them).
-
 export const LEDGER_TABLES = {
   payments: "commerce_payments",
   attempts: "commerce_payment_attempts",
@@ -152,7 +147,12 @@ export const LEDGER_TABLE_RULES: Readonly<Record<LedgerTableName, LedgerTableRul
 // a `TypeError` before any storage is touched.
 
 /** A complete row as written: every integer column a plain safe number. */
-export type StoredRow<T> = { [K in keyof T]: T[K] extends ColumnType<unknown, infer I, unknown> ? I : T[K] };
+export type StoredRow<T> = { [K in keyof T]: StoredColumn<T[K]> };
+
+// Older callers can still supply a query-builder column descriptor to the public StoredRow type.
+type StoredColumn<T> = [T] extends [{ readonly __select__: unknown; readonly __insert__: infer Insert; readonly __update__: unknown }]
+  ? Insert
+  : [T] extends [LedgerInteger | null] ? LedgerInteger extends T ? Extract<T, number | null> : T : T;
 
 export function paymentToRow(r: PaymentRecord, _optional: Record<string, never> = {}): StoredRow<PaymentsTable> {
   return encodeColumns({

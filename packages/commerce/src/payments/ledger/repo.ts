@@ -1,7 +1,7 @@
 /**
  * @file The payments ledger port (lot L2): the ONE way the kernel's writers (L3 apply-evidence,
  * L4 ops and the webhook inbox worker) reach payment storage. Two adapters implement it with the
- * same semantics: `repo.sql.ts` (any `@jini-ai/db` storage kernel, SQLite or Postgres) and
+ * same semantics: `sql/repo.sql.ts` (any `@jini-ai/db` storage kernel, SQLite or Postgres) and
  * `repo.memory.ts` (tests, fakes). One shared contract suite runs against both.
  *
  * Shape: `PaymentsLedger.transaction({ fn })` hands `fn` a {@link LedgerTx}. Every read and write goes
@@ -22,7 +22,7 @@
  */
 import type { PaymentMode } from "../contract/scope.js";
 import type { AttemptOp, AttemptRecord, DisputeRecord, EvidenceRecord, InboxRecord, NewInbox, NewOutbox, NewPayment, NewQuarantine, OperatorActionRecord, OutboxRecord, PaymentRecord, QuarantineRecord, RefundRecord } from "./row-records.js";
-import type { AttemptPatch, DisputePatch, PaymentPatch, RefundPatch } from "./row-patches.js";
+import type { AttemptPatch, DisputePatch, PaymentPatch, RefundPatch } from "./row-records.js";
 
 export type LedgerConstraintKind = "unique" | "foreign-key" | "check";
 

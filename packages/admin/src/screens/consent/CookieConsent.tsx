@@ -190,6 +190,10 @@ function EditorTab({ tab, page, port, translation, delays, errors, ui, hooks, ag
   );
 }
 
+function isConsentLoading({ page }: { page: ConsentPageController }, _optional = {}): boolean {
+  return !page.value && !page.loadError;
+}
+
 export function CookieConsent({ tabId, port, useTranslate, errors, ui, delays, hooks, agentHandle: handleAttrs }: CookieConsentProps) {
   const translation = useTranslate();
   const { t } = translation;
@@ -210,7 +214,7 @@ export function CookieConsent({ tabId, port, useTranslate, errors, ui, delays, h
       <Notices page={page} t={t} />
       <TabBar ariaLabel={t("Cookie Consent")} tabs={tabsFor(t)} activeId={activeTab} onChange={(next) => navigate({ routePath: `/consent?tab=${next}` }, { replace: true })} containerHandle="consent-tab-bar" />
       {page.loadError && <p className="jini-notice jini-notice-error" role="alert">{page.loadError}</p>}
-      {!page.value && !page.loadError && <p className="jini-card-lead">{t("Loading…")}</p>}
+      {isConsentLoading({ page }) && <p className="jini-card-lead">{t("Loading…")}</p>}
       {page.value && activeTab === "overview" && (
         <ConsentOverviewTab liveEnabled={page.liveEnabled} hasUnpublished={page.hasUnpublished} readiness={readiness.readiness} readinessError={readiness.error} t={t} />
       )}

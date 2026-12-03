@@ -33,6 +33,14 @@ function selectedInput({ owner, token }: { owner: QueueActionOwner; token: Reser
   return owner.current.inputs.find(input => input.id === token.id && input.liveMessageId === undefined);
 }
 
+function releaseSentReservation({ owner, token, setAction }: {
+  owner: QueueActionOwner; token: Reservation; setAction: (state: QueueActionState) => void;
+}, _options = {}): void {
+  if (owner.reservation !== token || token.failed) return;
+  owner.reservation = null;
+  if (owner.mounted) setAction(EMPTY_ACTION);
+}
+
 async function sendReservedInput({ owner, token, setAction }: {
   owner: QueueActionOwner; token: Reservation; setAction: (state: QueueActionState) => void;
 }, _options = {}): Promise<void> {
@@ -48,10 +56,7 @@ async function sendReservedInput({ owner, token, setAction }: {
     token.failed = true;
     setAction({ busyId: null, error: error instanceof Error ? error : new Error(String(error)) });
   } finally {
-    if (owner.reservation === token && !token.failed) {
-      owner.reservation = null;
-      if (owner.mounted) setAction(EMPTY_ACTION);
-    }
+    releaseSentReservation({ owner, token, setAction });
   }
 }
 

@@ -434,7 +434,7 @@ export class RoutineService {
     // Admission precedes even handle creation, which may itself perform external work.
     if (routine.createdByKind === 'agent') await this.admitRoutine({});
     const handlerStart = await handler({ routine, trigger, startedAt, runId,
-      ...(this.durable ? { catchUp: options.catchUp ?? false, slotAt: options.scheduledSlotAt ?? null } : {}),
+      ...(this.durable ? scheduledHandlerInput({ options }) : {}),
     });
     const attempt = claimStrategy({ routine, trigger, startedAt, runId, handlerStart, options }, this.durable ? { holderId: this.holderId! } : {});
     const { run } = attempt;
@@ -489,4 +489,8 @@ export class RoutineService {
       .catch(() => {});
     return promise;
   }
+}
+
+function scheduledHandlerInput({ options }: { options: { catchUp?: boolean; scheduledSlotAt?: number } }, _optional = {}): { catchUp: boolean; slotAt: number | null } {
+  return { catchUp: options.catchUp ?? false, slotAt: options.scheduledSlotAt ?? null };
 }

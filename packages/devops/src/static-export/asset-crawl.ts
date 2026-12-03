@@ -19,21 +19,26 @@ export function createAssetCrawl(_required: Record<string, never>, _optional = {
   return { queue: [], queued: new Set(), failed: [], countRefused: false, depthRefused: false, jsonBytes: 0 };
 }
 
+function reachedAssetLimit({ state, url, depth }: { state: AssetCrawl; url: string; depth: number }): boolean {
+  if (depth > MAX_DEPENDENCY_DEPTH) {
+    if (!state.depthRefused) state.failed.push({ url, reason: `Asset discovery stopped after ${MAX_DEPENDENCY_DEPTH} dependency levels.` });
+    state.depthRefused = true;
+    return true;
+  }
+  if (state.queue.length >= MAX_ASSETS) {
+    if (!state.countRefused) state.failed.push({ url, reason: `Asset discovery stopped after ${MAX_ASSETS} assets.` });
+    state.countRefused = true;
+    return true;
+  }
+  return false;
+}
+
 /** Bound queue memory as well as requests. Report a limit once instead of silently making an
  * incomplete artifact look successful, or retaining an unbounded list of refused references. */
 export function enqueueAssets({ state, urls, depth, crawlCss }: { state: AssetCrawl; urls: readonly string[]; depth: number; crawlCss: boolean }, _optional = {}): void {
   for (const url of urls) {
     if (state.queued.has(url)) continue;
-    if (depth > MAX_DEPENDENCY_DEPTH) {
-      if (!state.depthRefused) state.failed.push({ url, reason: `Asset discovery stopped after ${MAX_DEPENDENCY_DEPTH} dependency levels.` });
-      state.depthRefused = true;
-      return;
-    }
-    if (state.queue.length >= MAX_ASSETS) {
-      if (!state.countRefused) state.failed.push({ url, reason: `Asset discovery stopped after ${MAX_ASSETS} assets.` });
-      state.countRefused = true;
-      return;
-    }
+    if (reachedAssetLimit({ state, url, depth })) return;
     state.queued.add(url);
     state.queue.push({ url, depth, crawlCss });
   }

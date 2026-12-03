@@ -2,9 +2,9 @@ import Database from "better-sqlite3";
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { sql } from "kysely";
 import { afterEach, expect, it } from "vitest";
-import type { CommerceDatabase } from "../../database.js";
+import type { CommerceDatabase } from "../../sql/database.js";
 import type { CommercePriceProviderRefRecord } from "../../ports.js";
-import { commercePriceProviderRefRepoFor } from "../../repo.js";
+import { commercePriceProviderRefRepoFor } from "../../sql/repo.js";
 
 const record: CommercePriceProviderRefRecord = { workspaceId: "ws", priceId: "price", providerId: "regional-pay",
   providerAccountId: "account", mode: "test", providerPriceRef: "remote-price", createdAt: "2026-10-29T00:00:00Z" };

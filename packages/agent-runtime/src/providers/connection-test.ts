@@ -116,6 +116,10 @@ function extractFinishReason(data: unknown): string {
   };
   const raw =
     root?.candidates?.[0]?.finishReason ?? root?.choices?.[0]?.finish_reason ?? root?.stop_reason;
+  return nonBlankFinishReason({ raw });
+}
+
+function nonBlankFinishReason({ raw }: { raw: unknown }, _optional = {}): string {
   return typeof raw === 'string' && raw.trim() ? raw.trim() : '';
 }
 

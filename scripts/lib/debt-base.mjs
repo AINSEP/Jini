@@ -11,21 +11,29 @@ function git({ root, args }) {
   return result;
 }
 
+function readAtCommit({ root, commit, file }) {
+  const listing = git({ root, args: ['ls-tree', '-r', '--name-only', commit, '--', file] });
+  if (listing.status !== 0) throw new Error(`Cannot inspect debt base: ${listing.stderr.trim()}`);
+  if (!listing.stdout.trim()) return null;
+  const show = git({ root, args: ['show', `${commit}:${file}`] });
+  if (show.status !== 0) throw new Error(`Cannot read debt base: ${show.stderr.trim()}`);
+  return show.stdout;
+}
+
 /**
  * @param {{ root: string; file: string }} required Repository root and the debt file relative to it.
- * @param {{ baseRef?: string; firstCommit?: string }} [optional] Trusted base (default HEAD).
- * @returns {unknown} The parsed JSON at the base, or null when the base has no such file yet.
+ * @param {{ baseRef?: string; firstCommit?: string; whenMissing?: (read: (file: string) => string | null) => unknown }} [optional]
+ * Trusted base (default HEAD), with an optional way to derive initial debt from the same commit.
+ * Initial adoption creates the first baseline. A caller can derive its ceiling from the base source.
+ * @returns {unknown} The parsed JSON at the base, or the fallback result (null by default).
  * @throws {Error} When the base cannot be resolved or read: the ratchet fails closed.
  */
-export function debtAtBase({ root, file }, { baseRef = 'HEAD', firstCommit = '' } = {}) {
+export function debtAtBase({ root, file }, { baseRef = 'HEAD', firstCommit = '', whenMissing } = {}) {
   let ref = baseRef || 'HEAD';
   if (/^0+$/.test(ref)) ref = firstCommit ? `${firstCommit}^` : 'HEAD^';
   const commit = git({ root, args: ['rev-parse', '--verify', `${ref}^{commit}`] });
   if (commit.status !== 0) throw new Error(`Cannot resolve debt base ${ref}: ${commit.stderr.trim()}`);
-  const listing = git({ root, args: ['ls-tree', '-r', '--name-only', commit.stdout.trim(), '--', file] });
-  if (listing.status !== 0) throw new Error(`Cannot inspect debt base: ${listing.stderr.trim()}`);
-  if (!listing.stdout.trim()) return null; // Initial adoption creates the first baseline.
-  const show = git({ root, args: ['show', `${commit.stdout.trim()}:${file}`] });
-  if (show.status !== 0) throw new Error(`Cannot read debt base: ${show.stderr.trim()}`);
-  return JSON.parse(show.stdout);
+  const read = path => readAtCommit({ root, commit: commit.stdout.trim(), file: path });
+  const source = read(file);
+  return source === null ? whenMissing?.(read) ?? null : JSON.parse(source);
 }

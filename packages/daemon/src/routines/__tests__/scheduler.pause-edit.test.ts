@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { runMigrations } from '@jini-ai/db/migrate';
 import { RoutineService } from '../scheduler.js';
-import { createSqliteRoutineStore, migrateJiniRoutines } from '../routine-store.sqlite.js';
+import { createSqliteRoutineStore, migrateJiniRoutines } from '../sql/routine-store.sqlite.js';
 
 afterEach(() => { vi.useRealTimers(); });
 

@@ -17,6 +17,15 @@ interface MediaCardMetadataSource {
 // exports it); the upload-date label stays in admin/media. Never duplicate either formatter here.
 const defaultFormatters: MediaMetadataFormatters = { formatByteSize, formatUploadDate };
 
+function formatDate({ item, formatters, locale, viewerTimeZone }: {
+  item: MediaCardMetadataSource;
+  formatters: MediaMetadataFormatters;
+  locale: string;
+  viewerTimeZone: string | undefined;
+}, _optional = {}): string | null {
+  return formatters.formatUploadDate?.({ createdAt: item.createdAt }, viewerTimeZone === undefined ? { locale } : { locale, viewerTimeZone }) ?? null;
+}
+
 /** The card's size text (owner, 2026-09-21) uses Jini's 1024-based KB/MB/GB, matching
  * the host's max-upload-bytes cap and chat's formatByteLimit rather than IEC KiB/MiB names. Whole B/KB
  * avoid unhelpful fractions; one decimal for MB/GB distinguishes similar clips near the 50 MB
@@ -31,6 +40,6 @@ export function useMediaCardMetadata(
   } = {},
 ) {
   const byteSize = item.byteSize == null ? null : formatters.formatByteSize({ bytes: item.byteSize }, { locale });
-  const uploadDate = formatters.formatUploadDate?.({ createdAt: item.createdAt }, viewerTimeZone === undefined ? { locale } : { locale, viewerTimeZone }) ?? null;
+  const uploadDate = formatDate({ item, formatters, locale, viewerTimeZone });
   return { byteSize, uploadDate, uploadDateTime: uploadDate ? item.createdAt : undefined, metadataSeparator: byteSize && uploadDate ? " · " : "", hasMetadata: byteSize !== null || uploadDate !== null };
 }

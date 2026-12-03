@@ -20,6 +20,10 @@ export interface StaticPublishInspection {
   readonly credentialBinding?: string;
 }
 
+function inspectionKit(deps: StaticPublishDeps): NonNullable<StaticPublishDeps["hostKit"]> {
+  return deps.hostKit ?? deps.createDeployHostKit(deps.observability === undefined ? {} : { observability: deps.observability });
+}
+
 /** Provider inspection is an explicit authenticated READ, unlike the local readiness check.
  * Reuses the exact workspace/worksFor-aware credential resolver used by execution. Secrets remain
  * server-side; providers without inspection retain their existing non-decrypting preview behavior.
@@ -35,7 +39,7 @@ export async function inspectStaticPublish({ deps, input }: { deps: StaticPublis
   const resolved = await resolveInspectionCredential({ deps, input });
   if (!resolved.ok) throw new ToolInputError({ message: `NO_CREDENTIALS_CONFIGURED: ${resolved.reason}` });
   const credential = toDeployTargetCredential(resolved);
-  const kit = deps.hostKit ?? deps.createDeployHostKit(deps.observability === undefined ? {} : { observability: deps.observability });
+  const kit = inspectionKit(deps);
   const forms = await previewFormDestination({ deps, input, kit });
   try {
     const hostInspection = await plan.target.module.preview({ credential, config: input.config, projectName: input.projectName, kit, ...forms.hostInput });

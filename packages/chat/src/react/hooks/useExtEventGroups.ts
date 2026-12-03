@@ -37,6 +37,23 @@ function attachCalls({ bySlot, results }: { bySlot: Map<string, ExtEventGroup>; 
   return order;
 }
 
+function collectExtEvent({ bySlot, openCalls, event, slotOf }: {
+  bySlot: Map<string, ExtEventGroup>;
+  openCalls: Map<string, CallInfo>;
+  event: Extract<AgentEvent, { kind: 'ext' }>;
+  slotOf: (name: string, data: unknown) => string;
+}): void {
+  const slot = slotOf(event.name, event.data);
+  let group = bySlot.get(slot);
+  if (!group) {
+    group = { name: event.name, slot, events: [] };
+    bySlot.set(slot, group);
+    const owner = [...openCalls].at(-1);
+    if (owner !== undefined) group.call = { id: owner[0], ...owner[1] };
+  }
+  group.events.push(event.data);
+}
+
 /**
  * @param slotOf - Which render slot an event belongs to. Defaults to its `name`, the one-slot-per-name
  *   grouping this hook always had; `MessageRow` passes the registry's `extEventSlot`.
@@ -55,15 +72,7 @@ export function useExtEventGroups({ events }: { events: AgentEvent[] | undefined
         openCalls.delete(ev.toolUseId);
         results.set(ev.toolUseId, { content: ev.content, isError: ev.isError });
       } else if (ev.kind === 'ext') {
-        const slot = slotOf(ev.name, ev.data);
-        let group = bySlot.get(slot);
-        if (!group) {
-          group = { name: ev.name, slot, events: [] };
-          bySlot.set(slot, group);
-          const owner = [...openCalls].at(-1);
-          if (owner !== undefined) group.call = { id: owner[0], ...owner[1] };
-        }
-        group.events.push(ev.data);
+        collectExtEvent({ bySlot, openCalls, event: ev, slotOf });
       }
     }
     return attachCalls({ bySlot, results });

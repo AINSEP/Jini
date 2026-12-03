@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import { describeApiError } from "@jini-ai/core/admin-runtime";
 import type { ExternalMcpConnectStart } from "@jini-ai/core/contracts/hosted-mcp";
@@ -51,6 +51,109 @@ const browserWindow = (): ExternalMcpOAuthConnectWindow => ({
   origin: window.location.origin,
 });
 
+type CleanupRef = RefObject<(() => void) | null>;
+type SetConnectState = Dispatch<SetStateAction<ExternalMcpOAuthConnectState>>;
+type FinishConnect = (error?: string) => void;
+type Connect = (options?: { destination?: "shared" }) => Promise<void>;
+
+function useRedirectCompletion({
+  cleanup, setState, finish, fallbackError, callbackMessageType,
+}: {
+  cleanup: CleanupRef;
+  setState: SetConnectState;
+  finish: FinishConnect;
+  fallbackError: string;
+  callbackMessageType: string;
+}): (w: ExternalMcpOAuthConnectWindow) => void {
+  return useCallback((w: ExternalMcpOAuthConnectWindow) => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== w.origin || event.data?.type !== callbackMessageType) return;
+      finish(event.data.reason ? fallbackError : undefined);
+    };
+    const onFocus = () => finish();
+    w.addEventListener("message", onMessage as EventListener);
+    w.addEventListener("focus", onFocus);
+    cleanup.current = () => {
+      w.removeEventListener("message", onMessage as EventListener);
+      w.removeEventListener("focus", onFocus);
+    };
+    setState({ phase: "waiting" });
+  }, [finish, fallbackError, callbackMessageType, cleanup, setState]);
+}
+
+function useDevicePolling({
+  port, serverId, cleanup, finish, fallbackError,
+}: {
+  port: ExternalMcpOAuthConnectPort;
+  serverId: string;
+  cleanup: CleanupRef;
+  finish: FinishConnect;
+  fallbackError: string;
+}): (intervalSeconds: number) => void {
+  return useCallback((intervalSeconds: number) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const tick = async () => {
+      try {
+        const result = await port.pollExternalMcpOAuthDevice({ serverId });
+        if (stopped) return;
+        if (result.status === "connected") {
+          finish();
+          return;
+        }
+        timer = setTimeout(() => void tick(), result.retryAfterSeconds * 1000);
+      } catch (error) {
+        if (!stopped) finish(describeApiError({ e: error, fallback: fallbackError }));
+      }
+    };
+    timer = setTimeout(() => void tick(), intervalSeconds * 1000);
+    cleanup.current = () => { stopped = true; clearTimeout(timer); };
+  }, [port, serverId, finish, fallbackError, cleanup]);
+}
+
+function useStartConnect({
+  stop, win, grant, port, serverId, awaitRedirect, pollDevice, fallbackError, cleanup, setState,
+}: {
+  stop: () => void;
+  win: () => ExternalMcpOAuthConnectWindow;
+  grant: string;
+  port: ExternalMcpOAuthConnectPort;
+  serverId: string;
+  awaitRedirect: (w: ExternalMcpOAuthConnectWindow) => void;
+  pollDevice: (intervalSeconds: number) => void;
+  fallbackError: string;
+  cleanup: CleanupRef;
+  setState: SetConnectState;
+}): Connect {
+  return useCallback(async (options: { destination?: "shared" } = {}) => {
+    stop();
+    const w = win();
+    const popup = grant === "device_code" ? null : w.open({ url: "about:blank" });
+    setState({ phase: "starting" });
+    // A cancel (or unmount) while the start request is in flight closes the blank popup and must
+    // keep the late answer from resuming the flow.
+    let cancelled = false;
+    cleanup.current = () => { cancelled = true; popup?.close(); };
+    try {
+      const { auth } = await startConnection({ port, serverId, options });
+      if (cancelled) return;
+      cleanup.current = null;
+      if (auth.kind === "redirect_required") {
+        openAuthorization({ popup, w, auth });
+        awaitRedirect(w);
+        return;
+      }
+      setState(openDeviceVerification({ popup, w, auth }));
+      pollDevice(auth.intervalSeconds);
+    } catch (error) {
+      if (cancelled) return;
+      cleanup.current = null;
+      popup?.close();
+      setState({ phase: "idle", error: describeApiError({ e: error, fallback: fallbackError }) });
+    }
+  }, [stop, win, grant, port, serverId, awaitRedirect, pollDevice, fallbackError, cleanup, setState]);
+}
+
 /**
  * Drives one server's sign-in.
  *
@@ -66,7 +169,7 @@ const browserWindow = (): ExternalMcpOAuthConnectWindow => ({
 export function useExternalMcpOAuthConnect(
   { serverId, grant, onConnected, port, callbackMessageType }: { serverId: string; grant: string; onConnected: () => void; port: ExternalMcpOAuthConnectPort; callbackMessageType: string },
   { win = browserWindow, fallbackError = "Sign-in could not start." }: { win?: () => ExternalMcpOAuthConnectWindow; fallbackError?: string } = {},
-) {
+): { state: ExternalMcpOAuthConnectState; connect: Connect; cancel: () => void } {
   const [state, setState] = useState<ExternalMcpOAuthConnectState>({ phase: "idle" });
   // Everything that must stop on cancel/unmount: a poll timer, the message/focus listeners.
   const cleanup = useRef<(() => void) | null>(null);
@@ -85,72 +188,9 @@ export function useExternalMcpOAuthConnect(
     onConnectedRef.current();
   }, [stop]);
 
-  const awaitRedirect = useCallback((w: ExternalMcpOAuthConnectWindow) => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== w.origin || event.data?.type !== callbackMessageType) return;
-      finish(event.data.reason ? fallbackError : undefined);
-    };
-    const onFocus = () => finish();
-    w.addEventListener("message", onMessage as EventListener);
-    w.addEventListener("focus", onFocus);
-    cleanup.current = () => {
-      w.removeEventListener("message", onMessage as EventListener);
-      w.removeEventListener("focus", onFocus);
-    };
-    setState({ phase: "waiting" });
-  }, [finish, fallbackError, callbackMessageType]);
-
-  const pollDevice = useCallback((intervalSeconds: number) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
-    const tick = async () => {
-      try {
-        const result = await port.pollExternalMcpOAuthDevice({ serverId });
-        if (stopped) return;
-        if (result.status === "connected") {
-          finish();
-          return;
-        }
-        timer = setTimeout(() => void tick(), result.retryAfterSeconds * 1000);
-      } catch (error) {
-        if (!stopped) finish(describeApiError({ e: error, fallback: fallbackError }));
-      }
-    };
-    timer = setTimeout(() => void tick(), intervalSeconds * 1000);
-    cleanup.current = () => { stopped = true; clearTimeout(timer); };
-  }, [port, serverId, finish, fallbackError]);
-
-  const connect = useCallback(async (options: { destination?: "shared" } = {}) => {
-    stop();
-    const w = win();
-    const popup = grant === "device_code" ? null : w.open({ url: "about:blank" });
-    setState({ phase: "starting" });
-    // A cancel (or unmount) while the start request is in flight closes the blank popup and must
-    // keep the late answer from resuming the flow.
-    let cancelled = false;
-    cleanup.current = () => { cancelled = true; popup?.close(); };
-    try {
-      const { auth } = await startConnection({ port, serverId, options });
-      if (cancelled) return;
-      cleanup.current = null;
-      if (auth.kind === "redirect_required") {
-        if (popup) popup.location.href = auth.authorizationUrl;
-        else w.open({ url: auth.authorizationUrl });
-        awaitRedirect(w);
-        return;
-      }
-      popup?.close();
-      const verificationUri = auth.verificationUriComplete ?? auth.verificationUri;
-      w.open({ url: verificationUri });
-      setState({ phase: "device", userCode: auth.userCode, verificationUri });
-      pollDevice(auth.intervalSeconds);
-    } catch (error) {
-      if (cancelled) return;
-      cleanup.current = null;
-      popup?.close();
-      setState({ phase: "idle", error: describeApiError({ e: error, fallback: fallbackError }) });
-    }
-  }, [stop, win, grant, port, serverId, awaitRedirect, pollDevice, fallbackError]);
+  const awaitRedirect = useRedirectCompletion({ cleanup, setState, finish, fallbackError, callbackMessageType });
+  const pollDevice = useDevicePolling({ port, serverId, cleanup, finish, fallbackError });
+  const connect = useStartConnect({ stop, win, grant, port, serverId, awaitRedirect, pollDevice, fallbackError, cleanup, setState });
 
   const cancel = useCallback(() => {
     stop();
@@ -158,6 +198,28 @@ export function useExternalMcpOAuthConnect(
   }, [stop]);
 
   return { state, connect, cancel };
+}
+
+type AuthorizationPopup = ReturnType<ExternalMcpOAuthConnectWindow["open"]>;
+
+function openAuthorization({ popup, w, auth }: {
+  popup: AuthorizationPopup;
+  w: ExternalMcpOAuthConnectWindow;
+  auth: Extract<ExternalMcpConnectStart, { kind: "redirect_required" }>;
+}, _optional = {}): void {
+  if (popup) popup.location.href = auth.authorizationUrl;
+  else w.open({ url: auth.authorizationUrl });
+}
+
+function openDeviceVerification({ popup, w, auth }: {
+  popup: AuthorizationPopup;
+  w: ExternalMcpOAuthConnectWindow;
+  auth: Exclude<ExternalMcpConnectStart, { kind: "redirect_required" }>;
+}, _optional = {}): Extract<ExternalMcpOAuthConnectState, { phase: "device" }> {
+  popup?.close();
+  const verificationUri = auth.verificationUriComplete ?? auth.verificationUri;
+  w.open({ url: verificationUri });
+  return { phase: "device", userCode: auth.userCode, verificationUri };
 }
 
 /** Preserve the existing one-argument local port call while making shared saving explicit. */

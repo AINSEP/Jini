@@ -2,8 +2,8 @@ import Database from "better-sqlite3";
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { sql } from "kysely";
 import { afterEach, expect, it } from "vitest";
-import type { CommerceDatabase } from "../../database.js";
-import { commerceOrderRepoFor } from "../../repo.js";
+import type { CommerceDatabase } from "../../sql/database.js";
+import { commerceOrderRepoFor } from "../../sql/repo.js";
 import type { CommerceOrderRecord } from "../../types.js";
 
 const at = "2026-10-29T00:00:00.000Z", later = "2026-10-30T00:00:00.000Z";

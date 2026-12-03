@@ -40,6 +40,18 @@ export function formDestinationKey({ scope, url }: { scope: string; url: string 
   return `${scope}:${new URL(url).origin}`;
 }
 
+type FormPullOptions = { maxPages?: number; pageSize?: number; now?: () => number };
+
+function resolvePullOptions({ maxPages = DEFAULT_MAX_PAGES, pageSize: limit = DEFAULT_PAGE_SIZE, now = Date.now }: FormPullOptions) {
+  return { maxPages, limit, now };
+}
+
+function requirePullOperations({ module, scope }: { module: Pick<FormDestinationModule, "pull" | "ack">; scope: string }) {
+  const { pull, ack } = module;
+  if (!pull || !ack) throw new Error(`no installed form destination returns submissions for ${scope}. Turn on the plugin that provides it (or republish the site to a host that receives forms), then pull again.`);
+  return { pull, ack };
+}
+
 /**
  * Pull, import, acknowledge, for up to `maxPages` pages and {@link FORM_PULL_BUDGET_MS}. `hasMore`
  * stays true when the page cap or the time budget stopped the loop, so the caller can say "pull
@@ -52,11 +64,10 @@ export async function pullFromFormDestination<R extends { readonly committedIds:
   optional: { maxPages?: number; pageSize?: number; now?: () => number } = {},
 ): Promise<{ destinationKey: string; pulled: number; acknowledged: number; hasMore: boolean; pages: R[] }> {
   const { module, scope, destination, importPage } = required;
-  const { maxPages = DEFAULT_MAX_PAGES, pageSize: limit = DEFAULT_PAGE_SIZE, now = Date.now } = optional;
+  const { maxPages, limit, now } = resolvePullOptions(optional);
   const budgetEndsMs = now() + FORM_PULL_BUDGET_MS;
   const kit = boundedKit({ kit: required.kit, now, deadlineMs: budgetEndsMs + FORM_PULL_REQUEST_TIMEOUT_MS });
-  const { pull, ack } = module;
-  if (!pull || !ack) throw new Error(`no installed form destination returns submissions for ${scope}. Turn on the plugin that provides it (or republish the site to a host that receives forms), then pull again.`);
+  const { pull, ack } = requirePullOperations({ module, scope });
   const destinationKey = formDestinationKey({ scope, url: destination.url });
   const report = { destinationKey, pulled: 0, acknowledged: 0, hasMore: false, pages: [] as R[] };
   try {

@@ -30,6 +30,10 @@ export interface ListingJsonPage<T> {
   readonly nextCursor: number | null;
 }
 
+function isRefusedBatch({ page, key, after }: { page: string; key: number; after: number }): boolean {
+  return isRefusedPage({ page }) || key > LISTING_KEY_MAX || after > LISTING_AFTER_MAX;
+}
+
 /** The batch URL for `key`'s listing on `pagePath`, starting at source cursor `after`. @complexity O(n) over `pagePath`. */
 export function listingBatchPath({ pagePath, key, after, format }: ListingBatchRequest, _optional: Record<string, never> = {}): string {
   return `${trimCharsEnd({ text: pagePath, chars: '/' })}/_more/${key}/${after}${format === 'json' ? '.json' : ''}`;
@@ -46,7 +50,7 @@ export function parseListingBatchPath({ path }: { path: string }, _optional: Rec
   const [, page = '', rawKey = '', rawAfter = '', json] = match;
   const key = Number(rawKey);
   const after = Number(rawAfter);
-  if (isRefusedPage({ page }) || key > LISTING_KEY_MAX || after > LISTING_AFTER_MAX) return undefined;
+  if (isRefusedBatch({ page, key, after })) return undefined;
   return { pagePath: page === '' ? '/' : page, key, after, ...(json ? { format: 'json' as const } : {}) };
 }
 

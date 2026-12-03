@@ -13,7 +13,8 @@
     "src"
   ],
   "files": [
-    "src/payments/ledger/migrations/__tests__/migrations.options.typecheck.ts"
+    "src/payments/ledger/sql/migrations/__tests__/migrations.options.typecheck.ts",
+    "src/payments/ledger/__tests__/kernel-rows.typecheck.ts"
   ],
   "exclude": [
     "src/**/__tests__/**"

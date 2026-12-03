@@ -2,7 +2,7 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { sql, type Kysely } from "kysely";
 import type { CommerceKernel } from "./database.js";
 import { toPriceRecord, toProductRecord } from "./repo.rows.js";
-import { toSiteProduct, toSiteProducts, type StorefrontSiteProduct } from "./storefront.js";
+import { toSiteProduct, toSiteProducts, type StorefrontSiteProduct } from "../storefront.js";
 
 /** The catalog deliberately exposes only one bounded page of purchasable one-time products. */
 export const STOREFRONT_PRODUCT_LIMIT = 24;

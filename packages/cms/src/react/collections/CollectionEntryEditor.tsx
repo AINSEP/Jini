@@ -32,6 +32,21 @@ export interface CollectionEntryEditorProps<Body> {
 
 import { EntryFieldsSection } from "./CollectionEntryEditor.fields.js";
 
+const ENTRY_LIFECYCLE_ACTIONS = {
+  publish: {
+    className: undefined,
+    handle: "entry-publish",
+    label: "Publish this entry immediately, saving its current title, fields and body",
+    title: "Publish",
+  },
+  unpublish: {
+    className: "btn-warning",
+    handle: "entry-unpublish",
+    label: "Unpublish this entry — removes it from the live site without deleting it",
+    title: "Unpublish",
+  },
+} as const;
+
 /** The page-header action cluster: back link, save/error status, and the status-dependent
  * Publish/Unpublish/Save button set. Split out of `CollectionEntryEditor` because this cluster
  * alone carried most of that function's branching — the entry's lifecycle status governs which
@@ -53,24 +68,21 @@ function EntryLifecycleButtons(props: {
 }) {
   const { entry, saving, busy, onToggleLifecycle, onSave, t } = props;
   const isPublished = entry?.status === "published";
+  const op = isPublished ? "unpublish" : "publish";
+  const action = ENTRY_LIFECYCLE_ACTIONS[op];
 
   return (
     <>
       {entry ? (
         <button
-          key={isPublished ? "unpublish" : "publish"}
+          key={op}
           type="button"
-          className={isPublished ? "btn-warning" : undefined}
-          onClick={() => onToggleLifecycle({ op: isPublished ? "unpublish" : "publish" })}
+          className={action.className}
+          onClick={() => onToggleLifecycle({ op })}
           disabled={busy}
-          {...agentHandle({ handle: isPublished ? "entry-unpublish" : "entry-publish" }, {
-            role: "button",
-            label: isPublished
-              ? "Unpublish this entry — removes it from the live site without deleting it"
-              : "Publish this entry immediately, saving its current title, fields and body",
-          })}
+          {...agentHandle({ handle: action.handle }, { role: "button", label: action.label })}
         >
-          {t({ key: isPublished ? "Unpublish" : "Publish" })}
+          {t({ key: action.title })}
         </button>
       ) : null}
       {/* Secondary while Publish is also showing (draft entries) so the two don't compete for

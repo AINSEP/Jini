@@ -125,6 +125,24 @@ interface DurableTurn {
   accepted?: AcceptedEntry;
 }
 
+function finishAgUiStream({ event, ctx, onLiveEvent }: {
+  event: AgUiEvent; ctx: AgUiEventContext; onLiveEvent: AgUiClientPorts["onLiveEvent"] | undefined;
+}, _optional = {}): void {
+  if (event.type === EventType.RUN_FINISHED) onLiveEvent?.({ event });
+  const error = streamFrameError(event);
+  if (error) ctx.handlers.onError(error);
+  ctx.finish();
+}
+
+// Fetch runs already open a fresh reply. Only later text messages need a separator;
+// custom SDK clients retain their original complete wire projection.
+function isInitialTextBoundary({ omitInitialTextBoundary, ctx, translated }: {
+  omitInitialTextBoundary: boolean | undefined; ctx: AgUiEventContext; translated: AgentEvent;
+}, _optional = {}): boolean {
+  return Boolean(omitInitialTextBoundary && ctx.collected.length === 0
+    && translated.kind === 'status' && translated.code === 'step_start');
+}
+
 /**
  * Dispatches one already-parsed AG-UI event. `HttpAgent` owns SSE framing and per-event zod
  * validation entirely, and hands us finished event objects. `RUN_ERROR` with `code: "abort"` is the
@@ -138,18 +156,12 @@ function handleAgUiEvent({ event, ctx, onLiveEvent, omitInitialTextBoundary }: {
   omitInitialTextBoundary?: boolean;
 }, _optional: Record<string, never> = {}): void {
   if (event.type === EventType.RUN_ERROR || event.type === EventType.RUN_FINISHED) {
-    if (event.type === EventType.RUN_FINISHED) onLiveEvent?.({ event });
-    const error = streamFrameError(event);
-    if (error) ctx.handlers.onError(error);
-    ctx.finish();
+    finishAgUiStream({ event, ctx, onLiveEvent });
     return;
   }
   if (onLiveEvent?.({ event })) return;
   for (const translated of translateAgUiEventToAgentEvent({ event, state: ctx.state }, {})) {
-    // Fetch runs already open a fresh reply. Only later text messages need a separator;
-    // custom SDK clients retain their original complete wire projection.
-    if (omitInitialTextBoundary && ctx.collected.length === 0
-      && translated.kind === 'status' && translated.code === 'step_start') continue;
+    if (isInitialTextBoundary({ omitInitialTextBoundary, ctx, translated })) continue;
     ctx.collected.push(translated);
     ctx.handlers.onEvent(translated);
   }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 import type { AdminSourceControlCredentialSummary, AdminSourceControlProviderId, AdminSourceControlProviderDescriptor, AdminSourceControlProvidersSnapshot, AdminSourceControlConnectionInput, SourceControlCredentialSubmitFailure } from "../rules.js";
 
@@ -104,25 +104,103 @@ function sourceControlCredentialSubmitErrorMessage({ err, t, locale, classifyCre
   return sourceControlCredentialSaveErrorMessage({ locale: locale, error: describeApiError({ e: err, fallback: t("unknown error") }) });
 }
 
-export function useSourceControlCredentials(
-  { port, t, locale, useFetchQueryHook, localizeSourceControlProviders, credentialDraftError, translateCredentialMessage, describeApiError, sourceControlCredentialsLoadErrorMessage, sourceControlCredentialSaveErrorMessage, classifyCredentialSubmitError }: {
-    port: {
-      listProviders(): Promise<AdminSourceControlProvidersSnapshot>;
-      listCredentials(): Promise<{ credentials: AdminSourceControlCredentialSummary[] }>;
-      createCredential(input: { label: string; connection: AdminSourceControlConnectionInput; isDefault?: boolean }): Promise<AdminSourceControlCredentialSummary>;
-      updateCredential(required: { id: string; input: { label?: string; connection?: AdminSourceControlConnectionInput; isDefault?: boolean } }, optional?: Record<string, never>): Promise<AdminSourceControlCredentialSummary>;
+type CredentialsInput = {
+  port: {
+    listProviders(): Promise<AdminSourceControlProvidersSnapshot>;
+    listCredentials(): Promise<{ credentials: AdminSourceControlCredentialSummary[] }>;
+    createCredential(input: { label: string; connection: AdminSourceControlConnectionInput; isDefault?: boolean }): Promise<AdminSourceControlCredentialSummary>;
+    updateCredential(required: { id: string; input: { label?: string; connection?: AdminSourceControlConnectionInput; isDefault?: boolean } }, optional?: Record<string, never>): Promise<AdminSourceControlCredentialSummary>;
+  };
+  t: Translate; locale: string;
+  useFetchQueryHook: FetchQueryAdapter["useFetchQuery"];
+  localizeSourceControlProviders(required: { providers: AdminSourceControlProviderDescriptor[]; locale: string }): AdminSourceControlProviderDescriptor[];
+  credentialDraftError(required: { value: string }, optional: { locale: string; required?: boolean }): string | null;
+  translateCredentialMessage(required: { message: string; locale: string }): string;
+  describeApiError(required: { e: unknown; fallback: string }): string;
+  sourceControlCredentialsLoadErrorMessage(required: { locale: string; error: string }): string;
+  sourceControlCredentialSaveErrorMessage(required: { locale: string; error: string }): string;
+  classifyCredentialSubmitError(required: { error: unknown }): SourceControlCredentialSubmitFailure;
+};
+
+function useCredentialRows({
+  port, t, locale, credentialDraftError, translateCredentialMessage, describeApiError,
+  sourceControlCredentialSaveErrorMessage, classifyCredentialSubmitError,
+  providers, credentials, setCredentials,
+}: Omit<CredentialsInput, "useFetchQueryHook" | "localizeSourceControlProviders" | "sourceControlCredentialsLoadErrorMessage"> & {
+  providers: readonly SourceControlProviderInfo[];
+  credentials: AdminSourceControlCredentialSummary[] | undefined;
+  setCredentials: Dispatch<SetStateAction<AdminSourceControlCredentialSummary[] | undefined>>;
+}) {
+  const [formStates, setFormStates] = useState<Record<string, RowFormState>>({});
+
+  function patchForm({ providerId, patch }: { providerId: AdminSourceControlProviderId; patch: (prev: RowFormState) => Partial<RowFormState> }, _optional = {}) {
+    setFormStates((prev) => {
+      const current = prev[providerId] ?? blankRowFormState();
+      return { ...prev, [providerId]: { ...current, ...patch(current) } };
+    });
+  }
+
+  function setToken({ providerId, value }: { providerId: AdminSourceControlProviderId; value: string }, _optional = {}) {
+    const error = credentialDraftError({ value }, { locale });
+    patchForm({ providerId: providerId, patch: () => ({ token: value, error }) });
+  }
+
+  function setField({ providerId, name, value }: { providerId: AdminSourceControlProviderId; name: string; value: string }, _optional = {}) {
+    patchForm({ providerId: providerId, patch: (current) => ({ values: { ...current.values, [name]: value } }) });
+  }
+
+  async function save(providerId: AdminSourceControlProviderId): Promise<void> {
+    const formState = formStates[providerId] ?? blankRowFormState();
+    const info = providers.find((provider) => provider.id === providerId);
+    const fields: SourceControlCredentialFormFields = { providerId, token: formState.token, values: formState.values };
+    const existing = defaultSourceControlCredentialForProvider({ credentials: credentials ?? [], providerId });
+    const error = credentialDraftError({ value: fields.token }, { locale, required: !existing });
+    if (error) { patchForm({ providerId: providerId, patch: () => ({ error }) }); return; }
+    if (info === undefined || !sourceControlCredentialRowReadyToSave({ fields, info })) return;
+
+    patchForm({ providerId: providerId, patch: () => ({ saving: true, error: null }) });
+    try {
+      const connection = buildSourceControlConnectionInput({ fields, declaredFields: info.fields });
+      const result = existing
+        ? await port.updateCredential({ id: existing.id, input: { connection } })
+        : await port.createCredential({ label: SOURCE_CONTROL_CREDENTIAL_ROW_LABEL, connection });
+      setCredentials((prev) => {
+        const base = prev ?? [];
+        return existing ? base.map((current) => (current.id === result.id ? result : current)) : [...base, result];
+      });
+      setFormStates((prev) => ({ ...prev, [providerId]: blankRowFormState() }));
+    } catch (err) {
+      patchForm({ providerId: providerId, patch: () => ({ saving: false, error: sourceControlCredentialSubmitErrorMessage({ err: err, t: t, locale: locale, classifyCredentialSubmitError, translateCredentialMessage, describeApiError, sourceControlCredentialSaveErrorMessage }) }) });
+    }
+  }
+
+  return { formStates, setToken, setField, save };
+}
+
+function credentialRows({ credentials, providers, providersLoading, formStates }: {
+  credentials: AdminSourceControlCredentialSummary[] | undefined;
+  providers: readonly SourceControlProviderInfo[];
+  providersLoading: boolean;
+  formStates: Record<string, RowFormState>;
+}): readonly SourceControlCredentialRowState[] | undefined {
+  if (credentials === undefined || providersLoading) return undefined;
+  return providers.map((info) => {
+    const formState = formStates[info.id] ?? blankRowFormState();
+    return {
+      providerId: info.id,
+      info,
+      saved: defaultSourceControlCredentialForProvider({ credentials, providerId: info.id }),
+      token: formState.token,
+      values: formState.values,
+      readyToSave: sourceControlCredentialRowReadyToSave({ fields: { providerId: info.id, token: formState.token, values: formState.values }, info }),
+      saving: formState.saving,
+      error: formState.error,
     };
-    t: Translate; locale: string;
-    useFetchQueryHook: FetchQueryAdapter["useFetchQuery"];
-    localizeSourceControlProviders(required: { providers: AdminSourceControlProviderDescriptor[]; locale: string }): AdminSourceControlProviderDescriptor[];
-    credentialDraftError(required: { value: string }, optional: { locale: string; required?: boolean }): string | null;
-    translateCredentialMessage(required: { message: string; locale: string }): string;
-    describeApiError(required: { e: unknown; fallback: string }): string;
-    sourceControlCredentialsLoadErrorMessage(required: { locale: string; error: string }): string;
-    sourceControlCredentialSaveErrorMessage(required: { locale: string; error: string }): string;
-    classifyCredentialSubmitError(required: { error: unknown }): SourceControlCredentialSubmitFailure;
-  }, _optional: Record<string, never> = {}
-): SourceControlCredentialsController {
+  });
+}
+
+export function useSourceControlCredentials(input: CredentialsInput, _optional: Record<string, never> = {}): SourceControlCredentialsController {
+  const { port, t, locale, useFetchQueryHook, localizeSourceControlProviders, describeApiError, sourceControlCredentialsLoadErrorMessage } = input;
   const query = useFetchQueryHook({ key: ["source-control", "credentials"], fetch: () => port.listCredentials() });
   // The hosts come from plugins. A failed load lists none; saved connections still show, unlisted.
   const providersQuery = useFetchQueryHook({ key: ["source-control", "providers"], fetch: () => port.listProviders() });
@@ -149,66 +227,8 @@ export function useSourceControlCredentials(
     [providersQuery.data, credentials, locale, localizeSourceControlProviders]
   );
 
-  const [formStates, setFormStates] = useState<Record<string, RowFormState>>({});
-
-  function patchForm({ providerId, patch }: { providerId: AdminSourceControlProviderId; patch: (prev: RowFormState) => Partial<RowFormState> }, _optional = {}) {
-    setFormStates((prev) => {
-      const current = prev[providerId] ?? blankRowFormState();
-      return { ...prev, [providerId]: { ...current, ...patch(current) } };
-    });
-  }
-
-  function setToken({ providerId, value }: { providerId: AdminSourceControlProviderId; value: string }, _optional = {}) {
-    const error = credentialDraftError({ value }, { locale });
-    patchForm({ providerId: providerId, patch: () => ({ token: value, error }) });
-  }
-
-  function setField({ providerId, name, value }: { providerId: AdminSourceControlProviderId; name: string; value: string }, _optional = {}) {
-    patchForm({ providerId: providerId, patch: (current) => ({ values: { ...current.values, [name]: value } }) });
-  }
-
-  async function save(providerId: AdminSourceControlProviderId) {
-    const formState = formStates[providerId] ?? blankRowFormState();
-    const info = providers.find((provider) => provider.id === providerId);
-    const fields: SourceControlCredentialFormFields = { providerId, token: formState.token, values: formState.values };
-    const existing = defaultSourceControlCredentialForProvider({ credentials: credentials ?? [], providerId });
-    const error = credentialDraftError({ value: fields.token }, { locale, required: !existing });
-    if (error) { patchForm({ providerId: providerId, patch: () => ({ error }) }); return; }
-    if (info === undefined || !sourceControlCredentialRowReadyToSave({ fields, info })) return;
-
-    patchForm({ providerId: providerId, patch: () => ({ saving: true, error: null }) });
-    try {
-      const connection = buildSourceControlConnectionInput({ fields, declaredFields: info.fields });
-      const result = existing
-        ? await port.updateCredential({ id: existing.id, input: { connection } })
-        : await port.createCredential({ label: SOURCE_CONTROL_CREDENTIAL_ROW_LABEL, connection });
-      setCredentials((prev) => {
-        const base = prev ?? [];
-        return existing ? base.map((current) => (current.id === result.id ? result : current)) : [...base, result];
-      });
-      setFormStates((prev) => ({ ...prev, [providerId]: blankRowFormState() }));
-    } catch (err) {
-      patchForm({ providerId: providerId, patch: () => ({ saving: false, error: sourceControlCredentialSubmitErrorMessage({ err: err, t: t, locale: locale, classifyCredentialSubmitError, translateCredentialMessage, describeApiError, sourceControlCredentialSaveErrorMessage }) }) });
-    }
-  }
-
-  const rows: readonly SourceControlCredentialRowState[] | undefined =
-    credentials === undefined || providersQuery.status === "loading"
-      ? undefined
-      : providers.map((info) => {
-          const formState = formStates[info.id] ?? blankRowFormState();
-          return {
-            providerId: info.id,
-            info,
-            saved: defaultSourceControlCredentialForProvider({ credentials, providerId: info.id }),
-            token: formState.token,
-            values: formState.values,
-            readyToSave: sourceControlCredentialRowReadyToSave({ fields: { providerId: info.id, token: formState.token, values: formState.values }, info }),
-            saving: formState.saving,
-            error: formState.error,
-          };
-        });
-
+  const { formStates, setToken, setField, save } = useCredentialRows({ ...input, providers, credentials, setCredentials });
+  const rows = credentialRows({ credentials, providers, providersLoading: providersQuery.status === "loading", formStates });
   const providersNotice = sourceControlProvidersNotice({ snapshot: providersQuery.data, failed: Boolean(providersQuery.error), t });
 
   return { rows, loadError, providersNotice, setToken, setField, save, t };

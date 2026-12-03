@@ -57,6 +57,12 @@ export function credentialChoice({ value }: { value: unknown }, { message = "cre
   return { credentialId: value };
 }
 
+function previewCredentialChoice({ plan, query }: { plan: { ok: boolean }; query: Record<string, unknown> }): { credentialId?: string } {
+  // An invalid plan wins over a blank selection. A valid connection selection still overrides the default.
+  if (!plan.ok && typeof query.credentialId === "string" && !query.credentialId.trim()) return {};
+  return credentialChoice({ value: query.credentialId });
+}
+
 /** The HTTP projection calls the same authenticated inspection used by the chat preview. */
 export async function httpPublishPreview(required: {
   deps: AdminPublishSiteDeps; credentialSource: PublishCredentialSource; registry: DeployTargetRegistry;
@@ -64,10 +70,7 @@ export async function httpPublishPreview(required: {
 }, _options = {}) {
   const { deps, credentialSource, registry, config, query } = required;
   const plan = deps.planStaticPublish({ registry, config });
-  // J-O25: an invalid plan wins over a blank selection; use default readiness in that case.
-  // A valid chosen connection still wins over the default one for readiness too.
-  const choice = !plan.ok && typeof query.credentialId === "string" && !query.credentialId.trim()
-    ? {} : credentialChoice({ value: query.credentialId });
+  const choice = previewCredentialChoice({ plan, query });
   const credential = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target: config.target, ...choice });
   const inspected = plan.ok && credential.configured ? await deps.inspectStaticPublish({
     input: { workspaceId: deps.workspaceId, config, projectName: typeof query.projectName === "string" ? query.projectName : "", ...choice },

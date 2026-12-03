@@ -124,17 +124,23 @@ export {
   resolveRunEnv,
   selectAgentExecutorHostEnv,
   resolveLaunch,
+} from './launch-admission.js';
+export {
+  buildAgentBuildArgsOptions,
+  resolveSystemPromptOverlayDelivery,
+  guardWindowsCommandLineBudget,
+} from './launch-arguments.js';
+export {
+  isStdinDrivenFormat,
+} from './launch-dispatch.js';
+export {
   stagePromptFile,
   stageLogFile,
   computeChildEnv,
   computeRuntimeContext,
-  buildAgentBuildArgsOptions,
-  resolveSystemPromptOverlayDelivery,
   buildRunArgs,
   prepareSystemPromptOverlayFileIfNeeded,
-  guardWindowsCommandLineBudget,
   spawnAgentChildProcess,
-  isStdinDrivenFormat,
   confirmChildSpawned,
   createAgentExecutor,
 } from './launch.js';

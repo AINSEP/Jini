@@ -106,6 +106,13 @@ async function operatorAddress({ deps, principalId }: { deps: MailTestSendDeps; 
   return address;
 }
 
+function mailTestDisposition({ mode }: { mode: MailTestModeSetting }, _optional = {}): Pick<MailTestSendPlan, "redirectTo" | "capture"> {
+  return {
+    ...(mode.mode === "redirect" ? { redirectTo: mode.to } : {}),
+    ...(mode.mode === "capture" ? { capture: true } : {}),
+  };
+}
+
 /**
  * Resolve the recipient and say where the message will really go. Sends nothing.
  * @param required.principalId - The operator; their account address is the default recipient.
@@ -124,7 +131,7 @@ export async function planMailTestSend(required: { principalId: string; to?: str
   return {
     to, driver: deps.mailer.capabilities().driver,
     approval: { providerId, driver: deps.mailer.capabilities().driver, from, mode: mode.mode, effectiveRecipient: mode.mode === "redirect" ? mode.to : to },
-    ...(mode.mode === "redirect" ? { redirectTo: mode.to } : {}), ...(mode.mode === "capture" ? { capture: true } : {}),
+    ...mailTestDisposition({ mode }),
   };
 }
 

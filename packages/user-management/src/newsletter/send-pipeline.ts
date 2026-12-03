@@ -168,6 +168,20 @@ async function materializeAudience({ deps, input }: {
   return { now, snapshotId, snapshot, sendRows };
 }
 
+async function readFrozenSendIds({ deps, input }: {
+  deps: Pick<SendPipelineDeps, "sendRepo">; input: { workspaceId: string; campaignId: string };
+}, _optional = {}): Promise<string[]> {
+  // Paged by id so no audience size is silently cut off.
+  const sendIds: string[] = [];
+  for (let afterId: string | undefined; ;) {
+    const rows = await deps.sendRepo.listByCampaign({ workspaceId: input.workspaceId, campaignId: input.campaignId, ...(afterId === undefined ? {} : { afterId }), limit: 10000 });
+    sendIds.push(...rows.map((r) => r.id));
+    const last = rows.at(-1);
+    if (rows.length < 10000 || last === undefined) return sendIds;
+    afterId = last.id;
+  }
+}
+
 /**
  * REQ-16 — materialize `subscribed` subscriptions into 1 snapshot + N send rows. Idempotent by
  * presence-check (INV-06/orchestrator.spec §6): a retry for a campaign that already has
@@ -185,15 +199,8 @@ export async function freezeAudience(required: {
   if (campaign.audienceSnapshotId) {
     const existing = await deps.audienceSnapshotRepo.findById({ workspaceId: input.workspaceId, id: campaign.audienceSnapshotId });
     if (existing) {
-      // Paged by id so no audience size is silently cut off.
-      const sendIds: string[] = [];
-      for (let afterId: string | undefined; ;) {
-        const rows = await deps.sendRepo.listByCampaign({ workspaceId: input.workspaceId, campaignId: input.campaignId, ...(afterId === undefined ? {} : { afterId }), limit: 10000 });
-        sendIds.push(...rows.map((r) => r.id));
-        const last = rows.at(-1);
-        if (rows.length < 10000 || last === undefined) return { snapshot: existing, sendIds };
-        afterId = last.id;
-      }
+      const sendIds = await readFrozenSendIds({ deps, input });
+      return { snapshot: existing, sendIds };
     }
   }
 

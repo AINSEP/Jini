@@ -39,21 +39,24 @@ export function useConversationListTitles({ conversations, serverResults }: {
  */
 const DOUBLE_CLICK_GRACE_MS = 500;
 
-/** Manage search, selection timing, rename, deletion, and host effects for the switcher. */
-export function useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, creationActions, onDelete, onRename, onSearch, confirmDelete, emptyState, t }: {
-  savedConversations: ConversationListProps['conversations']; activeConversationId: ConversationListProps['activeConversationId'];
-  onSelect: ConversationListProps['onSelect']; onCreate: ConversationListProps['onCreate']; onDelete: ConversationListProps['onDelete'];
+type ConversationListInput = {
+  savedConversations: ConversationListProps['conversations'];
+  activeConversationId: ConversationListProps['activeConversationId'];
+  onSelect: ConversationListProps['onSelect'];
+  onCreate: ConversationListProps['onCreate'];
+  onDelete: ConversationListProps['onDelete'];
   creationActions?: ConversationListProps['creationActions'];
-  onRename: ConversationListProps['onRename']; onSearch: ConversationListProps['onSearch']; confirmDelete: ConversationListProps['confirmDelete'];
-  emptyState: ConversationListProps['emptyState']; t: ReturnType<typeof useT>;
-}, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [savedServerResults, setServerResults] = useState<ConversationListItem[] | null>(null);
-  const { conversations, serverResults, rawTitles } = useConversationListTitles({ conversations: savedConversations, serverResults: savedServerResults });
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const deferredQuery = useDeferredValue(query);
+  onRename: ConversationListProps['onRename'];
+  onSearch: ConversationListProps['onSearch'];
+  confirmDelete: ConversationListProps['confirmDelete'];
+  emptyState: ConversationListProps['emptyState'];
+  t: ReturnType<typeof useT>;
+};
+type ReportOption = { report?: Pick<Logger, 'error'> | undefined };
+
+function useDelayedConversationSelection({ onSelect, setOpen }: Pick<ConversationListInput, 'onSelect'> & {
+  setOpen: (value: boolean) => void;
+}) {
   /**
    * Pending single-click selection, held so a double-click can cancel it.
    *
@@ -73,6 +76,22 @@ export function useConversationListView({ savedConversations, activeConversation
   // A timer that fires after unmount would call `setOpen` on a dead component.
   useEffect(() => cancelPendingSelect, [cancelPendingSelect]);
 
+  const scheduleSelect = (id: string) => {
+    cancelPendingSelect();
+    pendingSelectRef.current = setTimeout(() => {
+      pendingSelectRef.current = null;
+      onSelect(id);
+      setOpen(false);
+    }, DOUBLE_CLICK_GRACE_MS);
+  };
+  return { scheduleSelect, cancelPendingSelect };
+}
+
+function useCloseConversationList({ open, rootRef, setOpen }: {
+  open: boolean;
+  rootRef: { current: HTMLDivElement | null };
+  setOpen: (value: boolean) => void;
+}): void {
   // Close on outside click / Escape. Registered only while open so a closed switcher costs
   // nothing on every document event.
   useEffect(() => {
@@ -93,18 +112,18 @@ export function useConversationListView({ savedConversations, activeConversation
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, rootRef, setOpen]);
 
-  // A stale query is worse than no query: reopening to yesterday's filter looks like data loss.
-  useEffect(() => {
-    if (open) return;
-    // Closing abandons a click still waiting to be distinguished from a double-click rename.
-    cancelPendingSelect();
-    setQuery('');
-    setServerResults(null);
-    setEditingId(null);
-  }, [open, cancelPendingSelect]);
+}
 
+function useConversationResults({
+  onSearch, t, deferredQuery, conversations, serverResults, setServerResults,
+}: Pick<ConversationListInput, 'onSearch' | 't'> & {
+  deferredQuery: string;
+  conversations: ConversationListItem[];
+  serverResults: ConversationListItem[] | null;
+  setServerResults: (results: ConversationListItem[] | null) => void;
+}, { report }: ReportOption) {
   useEffect(() => {
     if (!onSearch) return undefined;
     if (!deferredQuery) {
@@ -124,7 +143,7 @@ export function useConversationListView({ savedConversations, activeConversation
     return () => {
       cancelled = true;
     };
-  }, [onSearch, deferredQuery, report]);
+  }, [onSearch, deferredQuery, report, setServerResults]);
 
   const filtered = useMemo(() => {
     if (onSearch) return serverResults ?? conversations;
@@ -136,11 +155,15 @@ export function useConversationListView({ savedConversations, activeConversation
   }, [onSearch, serverResults, conversations, deferredQuery, t]);
 
   const visible = useMemo(() => [...filtered].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))), [filtered]);
-  const selectionAnchor = useRef<string | null>(null);
-  // One timestamp for the whole render so every row's "5m ago" is computed against the same
-  // instant — otherwise rows drawn either side of a second boundary disagree.
-  const now = Date.now();
+  return visible;
+}
 
+function useConversationListEdits({
+  onRename, onDelete, confirmDelete, t, setEditingId, cancelPendingSelect,
+}: Pick<ConversationListInput, 'onRename' | 'onDelete' | 'confirmDelete' | 't'> & {
+  setEditingId: (id: string | null) => void;
+  cancelPendingSelect: () => void;
+}, { report }: ReportOption) {
   const commitRename = useCallback(
     (id: string, next: string) => {
       setEditingId(null);
@@ -149,7 +172,7 @@ export function useConversationListView({ savedConversations, activeConversation
       // title the server didn't accept. Reporting the failure is what closes the remaining gap.
       if (onRename) void runChatHostEffect({ message: '[@jini-ai/chat] ConversationList onRename host effect failed:', effect: () => onRename(id, next) }, { report });
     },
-    [onRename, report],
+    [onRename, report, setEditingId],
   );
 
   const startRename = (id: string) => {
@@ -178,18 +201,13 @@ export function useConversationListView({ savedConversations, activeConversation
     [confirmDelete, onDelete, t, report],
   );
 
-  const active = conversations.find((c) => c.id === activeConversationId) ?? null;
+  return { commitRename, startRename, requestDelete };
+}
 
-  const emptyLabel = () => conversations.length === 0 ? emptyState ?? t('No conversations yet') : t('No conversations match');
-
-  const scheduleSelect = (id: string) => {
-    cancelPendingSelect();
-    pendingSelectRef.current = setTimeout(() => {
-      pendingSelectRef.current = null;
-      onSelect(id);
-      setOpen(false);
-    }, DOUBLE_CLICK_GRACE_MS);
-  };
+function conversationCreationActions({
+  onCreate, creationActions, setOpen,
+}: { onCreate: ConversationListInput['onCreate']; creationActions: ConversationListInput['creationActions']; setOpen: (value: boolean) => void },
+{ report }: ReportOption) {
   // No optimistic row is inserted — the list still comes straight from props — so a
   // rejection here cannot leave a phantom conversation on screen; it only means the
   // switcher closed without one actually being created. Reporting the failure closes
@@ -205,5 +223,52 @@ export function useConversationListView({ savedConversations, activeConversation
     void runChatHostEffect({ message: `[@jini-ai/chat] ConversationList onCreate:${kind} host effect failed:`, effect: action.onCreate }, { report });
     setOpen(false);
   };
+  return { createConversation, createForKind };
+}
+
+/** Manage search, selection timing, rename, deletion, and host effects for the switcher. */
+export function useConversationListView(input: ConversationListInput, { report }: ReportOption = {}): {
+  open: boolean; setOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  query: string; setQuery: React.Dispatch<React.SetStateAction<string>>;
+  conversations: ConversationListItem[]; rawTitles: ReadonlyMap<string, string | null>;
+  editingId: string | null; setEditingId: React.Dispatch<React.SetStateAction<string | null>>;
+  rootRef: React.RefObject<HTMLDivElement | null>; visible: ConversationListItem[]; now: number;
+  active: ConversationListItem | null; emptyLabel: () => React.ReactNode;
+  scheduleSelect: (id: string) => void; selectionAnchor: React.RefObject<string | null>;
+} & ReturnType<typeof useConversationListEdits> & ReturnType<typeof conversationCreationActions> {
+  const { savedConversations, activeConversationId, onSelect, onCreate, creationActions, onDelete, onRename, onSearch, confirmDelete, emptyState, t } = input;
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [savedServerResults, setServerResults] = useState<ConversationListItem[] | null>(null);
+  const { conversations, serverResults, rawTitles } = useConversationListTitles({ conversations: savedConversations, serverResults: savedServerResults });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const deferredQuery = useDeferredValue(query);
+  const { scheduleSelect, cancelPendingSelect } = useDelayedConversationSelection({ onSelect, setOpen });
+  useCloseConversationList({ open, rootRef, setOpen });
+  // A stale query is worse than no query: reopening to yesterday's filter looks like data loss.
+  useEffect(() => {
+    if (open) return;
+    // Closing abandons a click still waiting to be distinguished from a double-click rename.
+    cancelPendingSelect();
+    setQuery('');
+    setServerResults(null);
+    setEditingId(null);
+  }, [open, cancelPendingSelect]);
+
+  const visible = useConversationResults({ onSearch, t, deferredQuery, conversations, serverResults, setServerResults }, { report });
+  const selectionAnchor = useRef<string | null>(null);
+  // One timestamp for the whole render so every row's "5m ago" is computed against the same
+  // instant — otherwise rows drawn either side of a second boundary disagree.
+  const now = Date.now();
+
+  const { commitRename, startRename, requestDelete } = useConversationListEdits({
+    onRename, onDelete, confirmDelete, t, setEditingId, cancelPendingSelect,
+  }, { report });
+  const active = conversations.find((c) => c.id === activeConversationId) ?? null;
+
+  const emptyLabel = () => conversations.length === 0 ? emptyState ?? t('No conversations yet') : t('No conversations match');
+
+  const { createConversation, createForKind } = conversationCreationActions({ onCreate, creationActions, setOpen }, { report });
   return { open, setOpen, query, setQuery, conversations, rawTitles, editingId, setEditingId, rootRef, visible, now, commitRename, startRename, requestDelete, active, emptyLabel, scheduleSelect, createConversation, createForKind, selectionAnchor };
 }

@@ -20,12 +20,15 @@
       "./ports/process": "node",
       "./ports/runtime": "node",
       "./routines/sqlite": "node",
+      "./routines/sql": "node",
       "./host": "node",
       "./conversation-references": "universal",
       "./host/store/json": "node",
       "./store/event-log/sqlite": "node",
+      "./store/event-log/sql": "node",
       "./store/agent-sessions": "universal",
       "./store/agent-sessions/kernel": "node",
+      "./store/agent-sessions/sql": "node",
       "./http": "node",
       "./read-only-tools": "node",
       "./scheduler": "universal",
@@ -44,6 +47,7 @@
       "./store/agent-sessions/sqlite": "node",
       "./store/agent-sessions/pglite": "node",
       "./store/agent-sessions/postgres": "node",
+      "./host/store/sql": "node",
       "./host/store/sqlite": "node"
     },
     "isolation": {
@@ -112,9 +116,14 @@
       "default": "./dist/ports/agent-runtime.js"
     },
     "./routines/sqlite": {
-      "types": "./dist/routines/routine-store.sqlite.d.ts",
-      "import": "./dist/routines/routine-store.sqlite.js",
-      "default": "./dist/routines/routine-store.sqlite.js"
+      "types": "./dist/routines/sql/routine-store.sqlite.d.ts",
+      "import": "./dist/routines/sql/routine-store.sqlite.js",
+      "default": "./dist/routines/sql/routine-store.sqlite.js"
+    },
+    "./routines/sql": {
+      "types": "./dist/routines/sql/routine-store.sqlite.d.ts",
+      "import": "./dist/routines/sql/routine-store.sqlite.js",
+      "default": "./dist/routines/sql/routine-store.sqlite.js"
     },
     "./host": {
       "types": "./dist/host/index.d.ts",
@@ -132,9 +141,14 @@
       "default": "./dist/host/store/json.js"
     },
     "./store/event-log/sqlite": {
-      "types": "./dist/store/event-log/sqlite.d.ts",
-      "import": "./dist/store/event-log/sqlite.js",
-      "default": "./dist/store/event-log/sqlite.js"
+      "types": "./dist/store/event-log/sql/sqlite.d.ts",
+      "import": "./dist/store/event-log/sql/sqlite.js",
+      "default": "./dist/store/event-log/sql/sqlite.js"
+    },
+    "./store/event-log/sql": {
+      "types": "./dist/store/event-log/sql/sqlite.d.ts",
+      "import": "./dist/store/event-log/sql/sqlite.js",
+      "default": "./dist/store/event-log/sql/sqlite.js"
     },
     "./store/agent-sessions": {
       "types": "./dist/store/agent-sessions/index.d.ts",
@@ -142,9 +156,14 @@
       "default": "./dist/store/agent-sessions/index.js"
     },
     "./store/agent-sessions/kernel": {
-      "types": "./dist/store/agent-sessions/kernel.d.ts",
-      "import": "./dist/store/agent-sessions/kernel.js",
-      "default": "./dist/store/agent-sessions/kernel.js"
+      "types": "./dist/store/agent-sessions/sql/kernel.d.ts",
+      "import": "./dist/store/agent-sessions/sql/kernel.js",
+      "default": "./dist/store/agent-sessions/sql/kernel.js"
+    },
+    "./store/agent-sessions/sql": {
+      "types": "./dist/store/agent-sessions/sql/kernel.d.ts",
+      "import": "./dist/store/agent-sessions/sql/kernel.js",
+      "default": "./dist/store/agent-sessions/sql/kernel.js"
     },
     "./http": {
       "types": "./dist/http/index.d.ts",
@@ -217,24 +236,29 @@
       "default": "./dist/chat-settings.js"
     },
     "./store/agent-sessions/sqlite": {
-      "types": "./dist/store/agent-sessions/sqlite.d.ts",
-      "import": "./dist/store/agent-sessions/sqlite.js",
-      "default": "./dist/store/agent-sessions/sqlite.js"
+      "types": "./dist/store/agent-sessions/sql/sqlite.d.ts",
+      "import": "./dist/store/agent-sessions/sql/sqlite.js",
+      "default": "./dist/store/agent-sessions/sql/sqlite.js"
     },
     "./store/agent-sessions/pglite": {
-      "types": "./dist/store/agent-sessions/pglite.d.ts",
-      "import": "./dist/store/agent-sessions/pglite.js",
-      "default": "./dist/store/agent-sessions/pglite.js"
+      "types": "./dist/store/agent-sessions/sql/pglite.d.ts",
+      "import": "./dist/store/agent-sessions/sql/pglite.js",
+      "default": "./dist/store/agent-sessions/sql/pglite.js"
     },
     "./store/agent-sessions/postgres": {
-      "types": "./dist/store/agent-sessions/postgres.d.ts",
-      "import": "./dist/store/agent-sessions/postgres.js",
-      "default": "./dist/store/agent-sessions/postgres.js"
+      "types": "./dist/store/agent-sessions/sql/postgres.d.ts",
+      "import": "./dist/store/agent-sessions/sql/postgres.js",
+      "default": "./dist/store/agent-sessions/sql/postgres.js"
+    },
+    "./host/store/sql": {
+      "types": "./dist/host/store/sql/sqlite.d.ts",
+      "import": "./dist/host/store/sql/sqlite.js",
+      "default": "./dist/host/store/sql/sqlite.js"
     },
     "./host/store/sqlite": {
-      "types": "./dist/host/store/sqlite.d.ts",
-      "import": "./dist/host/store/sqlite.js",
-      "default": "./dist/host/store/sqlite.js"
+      "types": "./dist/host/store/sql/sqlite.d.ts",
+      "import": "./dist/host/store/sql/sqlite.js",
+      "default": "./dist/host/store/sql/sqlite.js"
     }
   },
   "files": [
@@ -286,7 +310,6 @@
     "@jini-ai/core": "workspace:^",
     "@jini-ai/protocol": "workspace:^",
     "@jini-ai/agent-runtime": "workspace:^",
-    "@jini-ai/db": "workspace:^",
     "@jini-ai/platform": "workspace:^",
     "kysely": "^0.29.6",
     "zod": "^4.6.6"

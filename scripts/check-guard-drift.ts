@@ -35,6 +35,7 @@ import { checkHardwiring } from './check-hardwiring.js';
 import { checkEnvAccess } from './check-env-access.js';
 import { checkEngineBoundaries, type Violation } from './check-engine-boundaries.js';
 import { checkExtensionlessImports } from './check-extensionless-imports.js';
+import { checkKyselyIsolation } from './check-kysely-isolation.js';
 import { checkModelFallbackFreshness } from './check-model-fallback-freshness.js';
 import { checkProtocolPurity } from './check-protocol-purity.js';
 import { checkRuntimeCycles } from './check-runtime-cycles.js';
@@ -45,6 +46,7 @@ import { REPO_ROOT } from './lib/walk-imports.js';
 import { checkSubpathIsolation } from './check-subpath-isolation.js';
 import { runPublishHygieneSelfTest } from './lib/publish-hygiene-self-test.js';
 import { runRuntimeCycleSelfTest } from './lib/runtime-cycles-self-test.js';
+import { runKyselyIsolationSelfTest } from './lib/kysely-isolation-self-test.js';
 import { runGuardSelfTest } from './lib/self-test.js';
 import { isMainModule } from './lib/is-main-module.js';
 
@@ -134,12 +136,16 @@ function assertWorkingGuards(selfTestFailures: { expectation: string }[]): void 
 
 }
 
-async function main(): Promise<void> {
+async function verifyGuardFixtures(): Promise<void> {
   const selfTestFailures = await runGuardSelfTest();
   for (const expectation of runPublishHygieneSelfTest()) selfTestFailures.push({ expectation, detail: 'publish hygiene fixture' });
   for (const expectation of runRuntimeCycleSelfTest()) selfTestFailures.push({ expectation, detail: 'runtime cycle fixture' });
+  for (const expectation of runKyselyIsolationSelfTest()) selfTestFailures.push({ expectation, detail: 'Kysely isolation fixture' });
   assertWorkingGuards(selfTestFailures);
+}
 
+async function main(): Promise<void> {
+  await verifyGuardFixtures();
   const results = [
     await checkEngineBoundaries(),
     checkSourceNeutrality(),
@@ -157,10 +163,15 @@ async function main(): Promise<void> {
     checkRuntimeCycles({ repoRoot: REPO_ROOT }),
   ];
   const current = results.flat();
-
   const baselinePath = path.join(__dirname, 'guard-baseline.json');
   const baselineFile = JSON.parse(readFileSync(baselinePath, 'utf8')) as GuardBaselineFile;
-  const { added, removed } = diffAgainstBaseline(baselineFile.violations, current);
+  const { added: drift, removed } = diffAgainstBaseline(baselineFile.violations, current);
+  // R16 has its own shrink-only debt file. The general baseline cannot grant a second allowance.
+  const isolation = checkKyselyIsolation({ repoRoot: REPO_ROOT }, {
+    baseRef: process.env.KYSELY_ISOLATION_BASE_REF || 'HEAD',
+    firstCommit: process.env.KYSELY_ISOLATION_FIRST_PUSH_COMMIT || '',
+  });
+  const added = [...drift, ...isolation];
 
   if (removed.length > 0) {
     console.log(
@@ -176,10 +187,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  console.error(`[guard:drift] ${added.length} NEW guard violation(s), not covered by scripts/guard-baseline.json:`);
+  console.error(`[guard:drift] ${added.length} guard violation(s) require attention:`);
   for (const violation of added) console.error(`  - [${violation.rule}] ${violation.file}: ${violation.reason}`);
-  console.error(
-    '\nFix the violation, or — only if it is genuinely intentional — add it to scripts/guard-baseline.json with a justification in an update to that file\'s own _comment.',
+  if (drift.length) console.error(
+    '\nFor general guard drift, fix the violation or record an intentional exception in scripts/guard-baseline.json with a justification.',
   );
   process.exit(1);
 }

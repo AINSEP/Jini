@@ -143,6 +143,72 @@ export interface AttachmentPreviewController {
   handleKeyDown: (event: KeyboardEvent<HTMLDialogElement>) => void;
 }
 
+function useAttachmentTextPreviewEffect({ attemptText, cachedFile, readText, setText, setTextLoading }: {
+  attemptText: boolean;
+  cachedFile: File | undefined;
+  readText: (required: { file: File }) => Promise<string>;
+  setText: (text: AttachmentTextPreview | undefined) => void;
+  setTextLoading: (loading: boolean) => void;
+}): void {
+  useEffect(() => {
+    if (!attemptText || !cachedFile) {
+      setText(undefined);
+      return undefined;
+    }
+    let canceled = false;
+    setTextLoading(true);
+    readText({ file: cachedFile })
+      .then((full) => {
+        if (canceled) return;
+        const truncated = full.length > MAX_TEXT_PREVIEW_CHARS;
+        setText({ content: truncated ? full.slice(0, MAX_TEXT_PREVIEW_CHARS) : full, truncated });
+      })
+      .catch(() => {
+        // A file this extension-list called "text-ish" that fails to decode as text falls back to
+        // the honest unsupported view via `text` staying `undefined`, rather than showing garbage.
+        if (!canceled) setText(undefined);
+      })
+      .finally(() => {
+        if (!canceled) setTextLoading(false);
+      });
+    return () => {
+      canceled = true;
+    };
+  }, [attemptText, cachedFile, readText, setText, setTextLoading]);
+}
+
+function attachmentPreviewHandlers({ onClose, navigation }: { onClose: () => void; navigation: AttachmentPreviewNavigation | undefined }) {
+  function handleNativeCancel(event: SyntheticEvent<HTMLDialogElement>): void {
+    // Always prevented, same reasoning as `ConfirmDialog.hooks.tsx`: the effect above is the single
+    // source of truth for open/closed, so Escape still closes — it just does so through `onClose`
+    // (which unmounts this controller) rather than letting the browser desync from React state.
+    event.preventDefault();
+    onClose();
+  }
+
+  function handleBackdropClick(event: MouseEvent<HTMLDialogElement>): void {
+    // A `<dialog>` element's own box is sized to its content; a click landing on the `<dialog>`
+    // element itself (rather than a descendant) is a click on the backdrop area outside that box.
+    // The handler is bound on the `<dialog>`, so `currentTarget` is that element.
+    if (event.target === event.currentTarget) onClose();
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDialogElement>): void {
+    const step = navigation ? galleryStepForKey({ key: event.key }) : 0;
+    if (step === 0 || !navigation) return;
+    event.preventDefault();
+    if (step < 0) navigation.onPrevious();
+    else navigation.onNext();
+  }
+
+  return { handleNativeCancel, handleBackdropClick, handleKeyDown };
+}
+
+function attachmentPreviewStatus({ attemptImage, attemptText }: { attemptImage: boolean; attemptText: boolean }): AttachmentPreviewStatus {
+  if (attemptImage) return 'image';
+  return attemptText ? 'text' : 'unsupported';
+}
+
 /**
  * Drives one `AttachmentPreviewModal` instance for `attachment`. The caller conditionally mounts
  * this (one open attachment at a time per `MessageRow`), so mount = open and unmount = close; there
@@ -173,57 +239,10 @@ export function useAttachmentPreviewModal(
     !imageFailed && cachedFile !== undefined && looksLikeImageAttachment({ attachment }) && objectUrls !== undefined;
   const imageUrl = useAttachmentObjectUrl({ source: attemptImage ? cachedFile : undefined, objectUrls });
   const attemptText = !attemptImage && cachedFile !== undefined && looksLikeTextAttachment(attachment.name);
-  const fallbackStatus: AttachmentPreviewStatus = attemptText ? 'text' : 'unsupported';
-  const status: AttachmentPreviewStatus = attemptImage ? 'image' : fallbackStatus;
+  const status = attachmentPreviewStatus({ attemptImage, attemptText });
 
-  useEffect(() => {
-    if (!attemptText || !cachedFile) {
-      setText(undefined);
-      return undefined;
-    }
-    let canceled = false;
-    setTextLoading(true);
-    readText({ file: cachedFile })
-      .then((full) => {
-        if (canceled) return;
-        const truncated = full.length > MAX_TEXT_PREVIEW_CHARS;
-        setText({ content: truncated ? full.slice(0, MAX_TEXT_PREVIEW_CHARS) : full, truncated });
-      })
-      .catch(() => {
-        // A file this extension-list called "text-ish" that fails to decode as text falls back to
-        // the honest unsupported view via `text` staying `undefined`, rather than showing garbage.
-        if (!canceled) setText(undefined);
-      })
-      .finally(() => {
-        if (!canceled) setTextLoading(false);
-      });
-    return () => {
-      canceled = true;
-    };
-  }, [attemptText, cachedFile, readText]);
-
-  function handleNativeCancel(event: SyntheticEvent<HTMLDialogElement>): void {
-    // Always prevented, same reasoning as `ConfirmDialog.hooks.tsx`: the effect above is the single
-    // source of truth for open/closed, so Escape still closes — it just does so through `onClose`
-    // (which unmounts this controller) rather than letting the browser desync from React state.
-    event.preventDefault();
-    onClose();
-  }
-
-  function handleBackdropClick(event: MouseEvent<HTMLDialogElement>): void {
-    // A `<dialog>` element's own box is sized to its content; a click landing on the `<dialog>`
-    // element itself (rather than a descendant) is a click on the backdrop area outside that box.
-    // The handler is bound on the `<dialog>`, so `currentTarget` is that element.
-    if (event.target === event.currentTarget) onClose();
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLDialogElement>): void {
-    const step = navigation ? galleryStepForKey({ key: event.key }) : 0;
-    if (step === 0 || !navigation) return;
-    event.preventDefault();
-    if (step < 0) navigation.onPrevious();
-    else navigation.onNext();
-  }
+  useAttachmentTextPreviewEffect({ attemptText, cachedFile, readText, setText, setTextLoading });
+  const { handleNativeCancel, handleBackdropClick, handleKeyDown } = attachmentPreviewHandlers({ onClose, navigation });
 
   return {
     dialogRef,

@@ -59,6 +59,14 @@ export function targetForKind(
   return TARGET_FOR_KIND[kind]({ prev });
 }
 
+function isPageUnavailable({ entryId, pages, selected }: {
+  entryId: string | undefined;
+  pages: readonly MenuPageChoice[] | undefined;
+  selected: MenuPageChoice | undefined;
+}, _optional = {}): boolean {
+  return Boolean(entryId && pages && (!selected || selected.status !== "published"));
+}
+
 export function pageLinkState(
   { entryId, label, pages, t }: { entryId?: string | undefined; label?: string | undefined; pages?: readonly MenuPageChoice[] | undefined; t: (key: string) => string },
   _optional = {},
@@ -66,7 +74,7 @@ export function pageLinkState(
   const selected = pages?.find((page) => page.id === entryId);
   return {
     value: entryId ?? "",
-    unavailable: Boolean(entryId && pages && (!selected || selected.status !== "published")),
+    unavailable: isPageUnavailable({ entryId, pages, selected }),
     choices: [
       { id: "", title: t("Choose a page…") },
       ...(entryId && !selected ? [{ id: entryId, title: label || t("Page not published") }] : []),

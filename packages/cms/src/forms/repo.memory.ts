@@ -41,6 +41,10 @@ function toPublicRecord(row: StoredFormDefinition): FormDefinitionRecord {
   return omitKeys({ source: cloneStored(row), keys: ["deletedAt"] });
 }
 
+function currentLiveVersion({ existing, record }: { existing: StoredFormDefinition | undefined; record: FormDefinitionRecord }): number | null {
+  return existing?.workspaceId === record.workspaceId && existing.deletedAt === null ? existing.version : null;
+}
+
 export class InMemoryFormDefinitionRepo implements FormDefinitionRepoPort {
   private readonly rows = new Map<UUID, StoredFormDefinition>();
 
@@ -96,7 +100,7 @@ export class InMemoryFormDefinitionRepo implements FormDefinitionRepoPort {
     if (expectedVersion !== undefined && !isLiveVersionMatch({ existing, record, expectedVersion })) {
       throw new RecordVersionConflictError({
         recordKind: "form", recordId: record.id, expectedVersion,
-        currentVersion: existing?.workspaceId === record.workspaceId && existing.deletedAt === null ? existing.version : null,
+        currentVersion: currentLiveVersion({ existing, record }),
       });
     }
     // Do not yield between the in-memory comparison and write: concurrent calls share this map.

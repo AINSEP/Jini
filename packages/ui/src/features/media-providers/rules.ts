@@ -54,6 +54,15 @@ export function hasAnyConfiguredProvider({ providers }: { providers: MediaProvid
   return Object.values(providers).some((entry) => isEntryPresent({ entry }));
 }
 
+function copyLocalProviders({ localProviders, dropped }: {
+  localProviders: MediaProviderMap | null | undefined; dropped: ReadonlySet<string> | undefined;
+}, _optional = {}): MediaProviderMap {
+  const local = { ...(localProviders ?? {}) };
+  // This copy belongs to the merge; deleting cleared keys cannot mutate caller state.
+  for (const providerId of dropped ?? []) delete local[providerId];
+  return local;
+}
+
 /**
  * Merges the server's providers over the local ones.
  *
@@ -94,9 +103,7 @@ export function mergeDaemonProviders(
   options: { preserveLocalProviderIds?: ReadonlySet<string>; dropProviderIds?: ReadonlySet<string> } = {},
 ): MediaProviderMap {
   const dropped = options?.dropProviderIds;
-  const local = { ...(localProviders ?? {}) };
-  // This copy belongs to the merge; deleting cleared keys cannot mutate caller state.
-  for (const providerId of dropped ?? []) delete local[providerId];
+  const local = copyLocalProviders({ localProviders, dropped });
 
   if (daemonProviders == null) return local;
 
