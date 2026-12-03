@@ -31,6 +31,13 @@ jobs:
       - run: pnpm -r --no-bail run build
         id: build
 
+      - name: typecheck
+        run: |
+          status=0
+          pnpm -r --no-bail --if-present run typecheck || status=$?
+          pnpm exec tsc -p scripts/tsconfig.json --noEmit || status=$?
+          exit "$status"
+
       - name: workspace tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm -r --workspace-concurrency=1 --no-bail --if-present run test

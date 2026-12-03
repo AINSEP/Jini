@@ -15,7 +15,7 @@
 #
 # `pnpm typecheck` needed no such ratchet — its one failure (`examples/reference-web`, a real
 # interface-shape mismatch after `DomPageDriverPage` gained a `label` field) was small and
-# mechanical enough to just fix directly; it runs here unmodified and fully blocking.
+# mechanical enough to fix directly. Typecheck remains a blocking gate.
 #
 # `pnpm check:complexity` blocks new or worsened production-function complexity above 10/10,
 # and requires resolved entries to be removed from `scripts/complexity-debt.json`. It also checks
@@ -91,7 +91,11 @@ jobs:
 
       - name: typecheck
         id: typecheck
-        run: pnpm typecheck
+        run: |
+          status=0
+          pnpm -r --no-bail --if-present run typecheck || status=$?
+          pnpm exec tsc -p scripts/tsconfig.json --noEmit || status=$?
+          exit "$status"
         continue-on-error: true
 
       - name: integration workspace tests
