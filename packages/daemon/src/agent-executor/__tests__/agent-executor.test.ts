@@ -3054,7 +3054,7 @@ describe('AgentExecutor — stdoutPolicy: buffer-until-close + sanitize (antigra
   });
 
   describe('line-sanitized stdout', () => {
-    afterEach(() => vi.useRealTimers());
+    afterEach(() => { vi.useRealTimers(); });
     it('streams line-sanitized plain output before exit', async () => {
       vi.useFakeTimers();
       const def = createFakeDef({ streamFormat: 'plain', stdoutPolicy: { buffering: 'line',

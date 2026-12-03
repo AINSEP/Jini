@@ -14,7 +14,7 @@ describe('standalone Recharts vanilla lifecycle', () => {
     const width = this.id === 'recharts_measurement_span' ? (this.textContent ?? '').length * 7 : 600;
     return { width, height: 300, top: 0, left: 0, bottom: 300, right: width, x: 0, y: 0, toJSON: () => ({}) };
   }); });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('draws real SVG, updates data and theme, and releases its separate root', async () => {
     const element = document.createElement('div'); document.body.append(element);

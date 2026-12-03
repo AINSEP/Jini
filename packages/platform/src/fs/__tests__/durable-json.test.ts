@@ -5,7 +5,7 @@
  * crashed, and a lock this process no longer owns.
  */
 import { test, vi, afterEach } from "vitest";
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

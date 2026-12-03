@@ -12,7 +12,7 @@ const CONTENT: { readonly database: { readonly bytes: Buffer; readonly watermark
   database: { bytes: Buffer.from("db"), watermarkAtCapture: 1 },
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 function makeStore(overrides: { maxPlans?: number; maxTotalPlans?: number } = {}): { store: SiteBackupPlanStore<typeof CONTENT>; clock: { ms: number } } {
   const clock = { ms: 1_000 };

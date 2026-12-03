@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, vi, afterEach } from "vitest";
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 import { createGuardedFileReader, createNodeGuardedReaderFilesystem, FsFilePathError } from "../guarded-reader.js";
 const MAX_FS_FILE_BYTES = 1000000;
 const denyRules = { segments: new Set(["secrets", ".aws", ".docker", ".kube", "gcloud", "gh", ".hostvault"]), filenamePatterns: [

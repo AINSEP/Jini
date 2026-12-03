@@ -8,7 +8,7 @@ vi.mock("../tool-registrations.js", () => ({
   newsletterDeliveryDerivedRisk: new Map([["newsletter_send_test", "mutates-durable-state"]]),
 }));
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); });
 
 function fixture(_required: Record<string, never>, _optional: Record<string, never> = {}) {
   const bindings: NewsletterDeliveryHostBindings = {

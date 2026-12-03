@@ -3,7 +3,7 @@ import { createMailPolicyWrapper } from '../delivery-wrapper.js';
 import type { MailerPort } from "@jini-ai/core/contracts/mail";
 import type { MailProviderModule } from '../provider.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 test('an absent observer preserves delivery, and the default diagnostic warns once when observation fails', async () => {
   const result = { ok: true as const, providerMessageId: 'sent', acceptedAt: '2026-10-28T00:00:00Z' };

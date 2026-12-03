@@ -9,7 +9,7 @@ import { provisionAgentPluginMcpServers } from '../federate-mcp.js';
 import type { PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
 
 const secret = 'SENTINEL_PRIVATE_C';
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 describe('sheet C reporting and safe outcomes', () => {
   it('refuses malformed manifest JSON without returning parser input or stack', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

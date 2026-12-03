@@ -29,7 +29,7 @@ function setExecCommand(impl: (command: string) => boolean): { copiedText: () =>
 }
 
 describe('useCopyToClipboard', () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();

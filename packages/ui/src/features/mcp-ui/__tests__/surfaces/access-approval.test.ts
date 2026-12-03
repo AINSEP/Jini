@@ -11,7 +11,7 @@ const card = () => buildConfirmationSurface({
   cancel: { label: 'Cancel', toolName: 'decide', params: { exchangeId: 'private-exchange', decision: 'cancel' } },
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 it('discloses the named resource and detached fixed before/after grant', () => {
   const original = access(); const details = accessApprovalDetails({ access: original });

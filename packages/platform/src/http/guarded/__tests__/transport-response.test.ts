@@ -4,7 +4,7 @@ import type { IncomingMessage, ClientRequest } from "node:http";
 import type { RequestOptions } from "node:https";
 import { PassThrough } from "node:stream";
 import { test, vi, afterEach } from "vitest";
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import type { HttpRequest } from "@jini-ai/core/primitives";
 import type { PinnedPeer } from "@jini-ai/core/contracts/runtime";

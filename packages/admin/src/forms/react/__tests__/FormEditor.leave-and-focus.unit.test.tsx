@@ -20,7 +20,7 @@ const form: AdminFormDefinition = {
   notify: { enabled: false, recipients: [] }, createdAt: "2026-10-11", updatedAt: "2026-10-11",
 };
 const wrapper = ({ children }: { children: React.ReactNode }) => <FetchQueryProvider><FormsCatalogScope>{children}</FormsCatalogScope></FetchQueryProvider>;
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 function renderEditor(formId = "contact") {
   const navigate = vi.fn();

@@ -8,7 +8,7 @@ import path from "node:path";
 import { vi, afterEach } from "vitest";
 import { test } from "../legacy-test.js";
 import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 import { forceRemove } from "../fixtures/force-remove.js";
 import { AgentPluginActivationsUnreadableError } from "../../activation.js";

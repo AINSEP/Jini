@@ -10,7 +10,7 @@ import {
 
 function memory(_required: Record<string, never>, _optional = {}) {
   const client = new Database(":memory:");
-  onTestFinished(() => client.close());
+  onTestFinished(() => { client.close(); });
   return client;
 }
 

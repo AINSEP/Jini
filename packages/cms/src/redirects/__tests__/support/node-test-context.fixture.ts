@@ -13,7 +13,7 @@ export function nodeTestContext() {
         type Method = (...args: any[]) => any;
         const spy = vi.spyOn(target as unknown as Record<string, Method>, String(name));
         if (implementation !== undefined) spy.mockImplementation(implementation as Method);
-        onTestFinished(() => spy.mockRestore());
+        onTestFinished(() => { spy.mockRestore(); });
         return {
           mock: {
             callCount: () => spy.mock.calls.length,

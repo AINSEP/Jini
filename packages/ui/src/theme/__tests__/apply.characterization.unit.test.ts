@@ -3,7 +3,7 @@ import { applyAdminTheme } from '../apply.js';
 import { defaultAdminTheme } from '../../core/theme/default.js';
 import type { AdminTheme } from '../../core/theme/types.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('applyAdminTheme characterization', () => {
   it('rejects invalid data before changing host styles, attributes or fonts', () => {

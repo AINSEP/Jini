@@ -11,7 +11,7 @@ import type { RawColumn, RawRowPort, RawRowSnapshot, PackedEntity } from "../../
 import type { PublishContentDeps } from "../type-registry.js";
 
 const COLUMNS: RawColumn[] = [{ name: "id", type: "TEXT", pk: 1, notnull: 0 }, { name: "title", type: "TEXT", pk: 0, notnull: 0 }];
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 const allow: RawRowContributorConfig = {
   policy: { checkRawTable: () => null, checkRawValues: () => null },
   limits: { rows: 2 },

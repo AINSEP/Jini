@@ -7,7 +7,7 @@ import { redactText } from '../redaction.js';
 
 type CaptureFailure = Parameters<NonNullable<InstallConsoleTeeOptional['onFailure']>>[0];
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 type Line = Parameters<ConsoleTeeBuffer['append']>[0];
 

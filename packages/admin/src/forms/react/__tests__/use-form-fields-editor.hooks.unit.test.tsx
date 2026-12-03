@@ -12,7 +12,7 @@ function wrapper({ children }: { children: ReactNode }) {
   return <FormsControllerContext.Provider value={useController}>{children}</FormsControllerContext.Provider>;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 // F2.5/F4.3: a wrong index, mutation of props, or closing over first-render fields must fail.
 it("edits only the requested field, adds a blank field, removes the chosen field and uses fresh props", () => {

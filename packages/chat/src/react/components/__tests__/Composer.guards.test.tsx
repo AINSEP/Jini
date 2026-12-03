@@ -19,7 +19,7 @@ function openAddMenu() {
   return screen.getByRole('menu', { name: 'Add context' });
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('Composer guards', () => {
   it.each([

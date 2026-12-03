@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { TauriWindowLike } from '../tauri-surfaces.js';
 import { createTauriWindowLifecyclePort } from '../tauri-window-lifecycle.js';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 it('retains a main window after a canceled request and notifies only after actual closure', async () => {
   vi.useFakeTimers();

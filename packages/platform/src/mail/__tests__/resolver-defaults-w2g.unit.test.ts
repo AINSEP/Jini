@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { createResolvedMailer } from '../resolve-mailer.js';
 import { FAILED, fixture, SEND } from './resolver-fixtures.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 test('default production diagnostics warn once while the unconfigured router consistently refuses delivery', async () => {
   const host = fixture({ setting: null, saved: false });

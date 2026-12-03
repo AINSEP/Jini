@@ -8,7 +8,7 @@ import { afterAll, expect, it } from 'vitest';
 import { PluginSdkResolverAlreadyRegisteredError, registerPluginSdkResolver } from '../sdk-resolver.js';
 
 const roots: string[] = [];
-afterAll(() => Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))));
+afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 
 // The redirect itself is asserted end-to-end by the child-process suite: the test runner's module
 // loader does not route a dynamic import through Node's customization hooks.

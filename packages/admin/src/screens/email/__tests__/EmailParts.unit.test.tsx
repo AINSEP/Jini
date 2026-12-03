@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chip, CopyButton, Loaded, Section, when } from "../EmailParts.js";
 
 /** @file The pieces every Email tab shares: chip tone class, titled card naming, the load states and the copy button. */
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 describe("EmailParts", () => {
   it("Chip puts its tone on the shared status class", () => {

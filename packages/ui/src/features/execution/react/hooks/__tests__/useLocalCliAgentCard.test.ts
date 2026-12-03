@@ -23,7 +23,7 @@ function renderCard(input: Partial<UseLocalCliAgentCardInput>, _options = {}) {
   return { ...renderHook(() => useLocalCliAgentCard(props)), props };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('useLocalCliAgentCard characterization', () => {
   it.each([

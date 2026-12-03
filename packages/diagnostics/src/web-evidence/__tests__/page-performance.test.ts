@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { collectPagePerformance, buildPagePerformanceExpression } from '../page-performance-script.js';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 function install(nodes: object[]) {
   let index = 0;

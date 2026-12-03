@@ -6,7 +6,7 @@ import { fakeScheduler, fixedIds } from './approval-fakes.js';
 
 const sentinel = 'lilac otter private orchard';
 const failure = () => Object.assign(new Error(sentinel), { stack: sentinel });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 it.each([failure(), sentinel])('approval publishes fixed copy and rejects with the original value', async error => {
   const store = createApprovalProposalStore({ responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' }, ids: fixedIds('proposal'), scheduler: fakeScheduler() });

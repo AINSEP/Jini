@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 import { FINISHED_JOB_TTL_MS, SiteBackupPushJobs } from "../push-jobs.js";
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 // The registration suite covers upload resumption; these cases own registry lifetime and isolation.
 const key = { planId: "plan", principalId: "owner", workspaceId: "workspace" };

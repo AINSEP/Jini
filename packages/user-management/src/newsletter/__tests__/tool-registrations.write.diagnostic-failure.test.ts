@@ -8,7 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { resendPendingSubscriptionConfirmation } from "../tool-registrations.write.js";
 import { newsletterHarness, subscriptionRow } from "./tool-registrations.harness.js";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 function failingResend() {
   const { deps } = newsletterHarness({ subscriptions: [subscriptionRow("s1", { status: "pending" })] });

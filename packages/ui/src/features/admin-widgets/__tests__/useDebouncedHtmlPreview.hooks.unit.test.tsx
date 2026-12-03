@@ -2,8 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useDebouncedHtmlPreview, type HtmlPreviewPort } from '../components/useDebouncedHtmlPreview.hooks.js';
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
 
 it('waits 400ms after the latest source change, including equal source values', async () => {
   const calls: string[] = [];

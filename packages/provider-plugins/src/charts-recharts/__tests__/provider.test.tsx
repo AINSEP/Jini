@@ -20,7 +20,7 @@ describe('Recharts artifact through the neutral UI host and A2UI catalog', () =>
       return { width, height: 300, top: 0, left: 0, bottom: 300, right: width, x: 0, y: 0, toJSON: () => ({}) };
     });
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it.each(['bar-chart', 'line-chart', 'pie-chart'])('preserves the %s wire alias while drawing real SVG', async (kind) => {
     const snapshot = registry();

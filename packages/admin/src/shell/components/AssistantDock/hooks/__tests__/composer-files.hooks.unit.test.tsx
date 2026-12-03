@@ -7,7 +7,7 @@ import { AdminKitProvider, type KitUploadAttachments } from "../../../../../reac
 import { fakeAdminKit } from "../../../../../react/testing-kit.js";
 import { useAttachmentValidator, useFolderDropBridge, useSkillAwareAttachmentUploader, useWorkingDirectoryAccess } from "../composer-files.hooks.js";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 it("proposes skill files without uploading them and forwards the cancellation batch for ordinary files", async () => {
   const attached = { path: "/files/notes.txt", name: "notes.txt", kind: "file" } as const;

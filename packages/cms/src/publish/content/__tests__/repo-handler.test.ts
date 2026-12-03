@@ -8,7 +8,7 @@ type Row = { id: string; slug: string; title: string; version: number; trashed: 
 type Ports = { rows: Map<string, Row> };
 type Host = { notes?: Ports };
 type Config = RepoPublishTypeConfig<Row, Ports, Host>;
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 const entity: PackedEntity = { entityType: 'note', id: 'subject', schemaVersion: 1, hashVersion: 1,
   contentHash: 'fixture-hash', requiredBlobs: [], state: { slug: 'guide', title: 'Incoming' } };

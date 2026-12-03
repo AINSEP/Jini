@@ -7,7 +7,7 @@ import { scanAddedLocation, useProjectLocationsTab } from '../useProjectLocation
 
 const builtIn: ProjectLocation = { id: 'default', name: 'Default', path: '/projects', builtIn: true };
 const added: ProjectLocation = { id: 'added', name: 'Added', path: '/added' };
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('useProjectLocationsTab add characterization', () => {
   it.each([null, ''])('reports cancellation for %j without saving or scanning', async (pick) => {

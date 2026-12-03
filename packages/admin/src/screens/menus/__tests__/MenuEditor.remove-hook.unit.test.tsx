@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { AdminMenuItem } from "../api/menus-api.types.js";
 import { useMenuItemRemove } from "../MenuEditor.hooks.js";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 it.each([false, true])("uses the unnamed-item fallback and singular count when confirmation is %s", (confirmed) => {
   // F2.5/F4.3: dropping the label fallback or forwarding a root path must fail.

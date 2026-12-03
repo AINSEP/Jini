@@ -27,7 +27,7 @@ describe('long-task compatibility pins', () => {
     vi.stubGlobal('PerformanceObserver', ObserverFake);
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it.each([0, 1, 2])('preserves observation ordering and cleanup after %i failures', async (failures) => {
     ObserverFake.failures = failures;

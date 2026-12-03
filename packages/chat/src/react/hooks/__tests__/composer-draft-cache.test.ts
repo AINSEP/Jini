@@ -122,7 +122,7 @@ describe('composer-draft-cache durability across a reload', () => {
 
 describe('composer-draft-cache when storage misbehaves', () => {
   beforeEach(() => __resetComposerDraftCacheForTests());
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   /** Stands in for a private window, blocked site data, or a non-browser runtime. */
   function stubThrowingStorage(): void {

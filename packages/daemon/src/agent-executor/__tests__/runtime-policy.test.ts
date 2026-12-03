@@ -20,7 +20,7 @@ class FakeChild extends EventEmitter {
   signals: string[] = [];
   kill(signal: string) { this.killed = true; this.signals.push(signal); return true; }
 }
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 /** Run through real launch composition and native protocol attachment with only OS effects replaced. */
 async function startFixture(

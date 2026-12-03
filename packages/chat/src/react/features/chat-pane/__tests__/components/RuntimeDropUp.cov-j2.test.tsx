@@ -21,7 +21,7 @@ function measureEverythingAt400(): void {
 }
 
 describe('RuntimeDropUp menu placement', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('clamps the menu only to the viewport when the trigger sits outside any composer box', () => {
     measureEverythingAt400();

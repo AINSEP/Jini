@@ -23,7 +23,7 @@ function rect(top: number): DOMRect {
 }
 
 describe('RuntimeDropUp tooltip bubble', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('places the full-name bubble above a trigger that has room above it', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect(400));
@@ -45,7 +45,7 @@ describe('RuntimeDropUp tooltip bubble', () => {
 // from a `document` listener, which never fires when anything between the menu and the document
 // stops the keydown. The menu and its trigger now close on Escape themselves.
 describe('RuntimeDropUp Escape', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it.each(['menu item', 'trigger'])('closes from the focused %s even when an ancestor stops the keydown', (from) => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect(400));

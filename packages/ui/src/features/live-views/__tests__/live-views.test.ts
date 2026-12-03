@@ -14,7 +14,7 @@ import {
 const script = 'guest release probe';
 const innerScroller = '#scroll-content';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 test('the focused tab leads the live order, closed tabs drop out, the rest keep their recency', () => {
   assert.deepEqual(liveViewOrder({ order: ['b', 'a', 'c'], focusedId: 'c', openIds: ['a', 'b', 'c'] }), ['c', 'b', 'a']);

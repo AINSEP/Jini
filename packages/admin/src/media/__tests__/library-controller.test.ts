@@ -6,7 +6,7 @@ import type { MediaApiPort } from '../ports.js';
 import type { MediaAsset } from '../models.js';
 const image = { filename: 'photo.png', contentType: 'image/png', dataBase64: 'aA==' };
 const retryable = () => Object.assign(new Error('HTTP 503'), { retryable: true });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 async function seeded(): Promise<{ api: MediaApiPort; item: MediaAsset }> {
   const api = createMemoryMediaApi({});
   const item = await api.upload(image);

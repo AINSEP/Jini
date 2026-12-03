@@ -91,7 +91,7 @@ afterEach(() => {
 });
 
 describe('composer-draft-cache with no localStorage at all (non-browser runtime)', () => {
-  beforeEach(() => vi.stubGlobal('localStorage', undefined));
+  beforeEach(() => { vi.stubGlobal('localStorage', undefined); });
 
   it('keeps drafts in memory and reports nothing stored after a reload', () => {
     writeCachedDraft({ conversationId: 'c', draft: 'typed' });

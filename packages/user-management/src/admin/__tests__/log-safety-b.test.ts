@@ -3,7 +3,7 @@ import { AdminApiError } from '@jini-ai/core/admin-runtime';
 import { createAuthController } from '../controllers/auth.controller.js';
 import { PeopleApiError } from '../ports.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 describe('sheet B login rejection', () => {
   it.each([new Error('SENTINEL_PRIVATE_LOGIN'), 'SENTINEL_PRIVATE_LOGIN'])('keeps private login failures out of the form', async failure => {
     const onLogin = vi.fn();

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { redactLocalText } from '../local-text.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 it("masks a home outside /Users and /home (root's /root), which the username policy alone misses", () => {
   const out = redactLocalText({ text: 'load failed: /root/private/addon.node and "/root"' }, { homeDir: '/root' });

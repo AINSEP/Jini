@@ -7,7 +7,7 @@ import {
 } from '../oauth-provider.js';
 import { PendingAuthCache } from '../pkce.js';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const testConfig: OAuthPkceProviderConfig = {
   providerId: 'test-provider',

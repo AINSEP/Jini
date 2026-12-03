@@ -543,7 +543,7 @@ test("fetchPublishedPage: closes the server after success, validation rejection 
       callback?.(error);
     });
   });
-  onTestFinished(() => closeSpy.mockRestore());
+  onTestFinished(() => { closeSpy.mockRestore(); });
   const ok = await fetchPublishedPage({ deps: DEPS, input: { path: "/" } });
   assert.equal(ok.status, 200);
   await assert.rejects(() => fetchPublishedPage({ deps: DEPS, input: { path: "//evil.example" } }), PublishedPagePathError);

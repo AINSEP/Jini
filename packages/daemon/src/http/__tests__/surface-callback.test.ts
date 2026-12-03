@@ -5,7 +5,7 @@ import { deliverSurfaceCallback, isSurfaceCallbackPermitted } from '../surface-c
 import * as restoration from '../surface-restoration.js';
 import { createManualScheduler } from './fakes/route-host.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 /** What the host lends a callback: a hand-driven scheduler and a signal nobody aborts. */
 const hostParts = () => ({ scheduler: createManualScheduler(), signal: new AbortController().signal });

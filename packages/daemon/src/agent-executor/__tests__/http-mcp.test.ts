@@ -11,7 +11,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 const def: RuntimeAgentDef & { mcpHttp?: boolean } = { id: 'opencode', name: 'Fixture', bin: 'fixture', versionArgs: [], fallbackModels: [],
   streamFormat: 'json-event-stream', buildArgs: () => [], externalMcpInjection: 'opencode-env-content', mcpHttp: true };
 const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-afterEach(() => warn.mockClear());
+afterEach(() => { warn.mockClear(); });
 
 async function fixture(prepareHttp: NonNullable<import('../contracts.js').McpJsonInjectionOptions['prepareHttp']>, runtime = def, httpPolicy?: 'required') {
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });

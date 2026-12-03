@@ -4,7 +4,7 @@ import { createAgUiRunClient, type AgUiClient } from '../assistant-client/ag-ui-
 
 const sentinel = 'ochre owl private inlet';
 const failure = () => Object.assign(new Error(sentinel), { stack: sentinel });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 it.each([false, true])('classifies an observable failure after started=%s and settles once', async started => {
   let observer!: Parameters<ReturnType<AgUiClient['run']>['subscribe']>[0];

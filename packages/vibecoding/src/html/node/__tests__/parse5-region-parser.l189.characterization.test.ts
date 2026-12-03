@@ -12,7 +12,7 @@ vi.mock("parse5", async (importOriginal) => {
   return { ...actual, parseFragment: vi.fn(actual.parseFragment) };
 });
 
-afterEach(() => vi.mocked(parseFragment).mockReset());
+afterEach(() => { vi.mocked(parseFragment).mockReset(); });
 
 function expectRejected(
   { html, reason }: { readonly html: string; readonly reason: string },

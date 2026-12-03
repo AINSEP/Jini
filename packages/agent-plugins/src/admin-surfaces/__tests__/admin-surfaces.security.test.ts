@@ -194,7 +194,7 @@ describe('server-side dispatcher', () => {
 });
 
 describe('surface client trust rules', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => { vi.useRealTimers(); });
   function harness() {
     const parent = { posted: [] as Array<{ message: unknown; targetOrigin: string }>, postMessage(message: unknown, targetOrigin: string) { this.posted.push({ message, targetOrigin }); } };
     let deliver: (event: AdminSurfaceIncomingMessage) => void = () => {};

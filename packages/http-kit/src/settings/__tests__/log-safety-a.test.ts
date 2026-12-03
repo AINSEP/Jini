@@ -6,7 +6,7 @@ import { openSettingsChangeStream } from '../stream.js';
 // Moved from core's log-safety-a test with the stream itself (settings/express now lives in http-kit).
 const sentinel = 'lilac otter private orchard';
 const failure = () => Object.assign(new Error(sentinel), { stack: sentinel });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 it('retries a failed poll and releases every schedule even when the reporter throws', async () => {
   const request = Object.assign(new EventEmitter(), { headers: {}, httpVersionMajor: 1 }) as Request;

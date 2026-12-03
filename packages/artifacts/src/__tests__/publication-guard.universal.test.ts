@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // A universal entry must load without a Node built-in polyfill.
 vi.mock('node:buffer', () => { throw new Error('Node buffer is unavailable'); });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('publication guard in a browser host', () => {
   it('loads and guards UTF-8 byte views without Buffer, retaining a leading BOM and replacing malformed bytes', async () => {

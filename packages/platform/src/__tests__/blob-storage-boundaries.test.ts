@@ -172,7 +172,7 @@ describe('LocalBlobStorage boundaries', () => {
 });
 
 describe('S3BlobStorage boundaries', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); });
 
   function options(overrides: Partial<S3BlobStorageOptions> = {}): S3BlobStorageOptions {
     return {

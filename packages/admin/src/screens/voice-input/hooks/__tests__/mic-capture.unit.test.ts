@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMicPushToTalkCapture } from "../mic-capture.js";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 function setup(failSetup = false, rejectTranscription = false) {
   const tracks = [{ stop: vi.fn() }, { stop: vi.fn() }];

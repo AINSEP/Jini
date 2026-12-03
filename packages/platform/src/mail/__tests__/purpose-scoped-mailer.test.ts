@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, vi, afterEach } from "vitest";
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 import { wrapMailerWithPurposeGate } from "../purpose-scoped-mailer.js";
 import type { MailerPort, OutboundEmail, MailerSendOptions, MailerSendResult } from "@jini-ai/core/contracts/mail";
 /**

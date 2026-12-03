@@ -9,7 +9,7 @@ function makeConnector(overrides: Partial<Connector> = {}): Connector {
 }
 
 describe('useConnectorCatalog', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('retains the catalog after a failed refresh, clears loading, and can retry', async () => {
     const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { withProductAnalyticsGuards } from '../product/index.js';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 it('reports missing consent revision once per wrapper and drops repeated promised approvals', async () => {
   const output = vi.spyOn(console, 'warn').mockImplementation(() => {});

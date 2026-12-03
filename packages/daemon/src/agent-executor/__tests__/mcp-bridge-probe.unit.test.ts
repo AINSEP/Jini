@@ -25,7 +25,7 @@ function fakeBridge() {
 const entry = { command: '/node', args: ['bridge.js'] };
 const missingSdk = "Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@modelcontextprotocol/sdk'";
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 describe('probeMcpBridge', () => {
   it('sends initialize and accepts the matching result after chatter and fragmented lines', async () => {

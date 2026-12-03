@@ -32,7 +32,7 @@ function child() {
   const result = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), pid: 123, kill: vi.fn(() => true) });
   return result;
 }
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 it('kills the entire subprocess group on the hard timeout', async () => {
   vi.useFakeTimers();

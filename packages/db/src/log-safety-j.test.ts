@@ -12,7 +12,7 @@ const declaration: DataModuleDecl = { pluginId: "example", pluginTier: "tier-2",
   provenance: { sourceUrl: "builtin://example", publisher: "core" },
   tables: ["first", "second"].map(name => ({ name, columns: [{ name: "id", type: "TEXT", primaryKey: true }] })) };
 const open = () => openMemorySqliteKernel<PluginCoreTables>({ open: (file, options) => new Database(file, options) });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 test("J: DDL driver failure rolls back all tables and emits a safe diagnostic", async () => {
   const store = open();

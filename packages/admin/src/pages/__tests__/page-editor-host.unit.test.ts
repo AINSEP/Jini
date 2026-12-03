@@ -74,7 +74,7 @@ function hooksHost(_required = {}, _optional = {}): PageEditorHostHooksBinding {
   };
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); });
 
 describe("page editor dependency assembly", () => {
   it("preserves injected taxonomy hooks, browser chrome and custom preview widths alongside page rules", () => {

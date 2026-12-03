@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, vi, afterEach } from "vitest";
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 import { EgressRefusedError } from "../errors.js";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import type { EgressPolicy, PinnedPeer, PinnedHttpTransport } from "@jini-ai/core/contracts/runtime";

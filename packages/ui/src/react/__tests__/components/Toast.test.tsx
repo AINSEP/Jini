@@ -88,8 +88,8 @@ describe('useLatestRef', () => {
 // --- useToastAutoDismiss ----------------------------------------------------
 
 describe('useToastAutoDismiss', () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
 
   it('sets leaving at the fade delay and fires onDismiss at the TTL', () => {
     const onDismiss = vi.fn();

@@ -12,7 +12,7 @@ import { reactConformanceDriver, runKitConformance } from '../testing/driver.js'
 import type { KitConformanceDriver } from '../testing/driver.js';
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 function scenario(required: { expectations?: readonly ConformanceExpectation[] }, optional: Partial<KitScenario> = {}): KitScenario {
   return { id: 'probe', component: 'Button', props: {}, actions: [], expectations: required.expectations ?? [], ...optional };

@@ -8,7 +8,7 @@ import { runGoogleToolTurn, type GoogleTurnEvent } from '../google-messages.js';
 
 const probe = { protocol: 'openai' as const, baseUrl: 'https://provider.example/v1', apiKey: 'fixture-key', model: ' fixture-model ' };
 const dnsLookup = async () => [{ address: '8.8.8.8', family: 4 }];
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('J5 behavior pins before cleanup', () => {
   it('keeps the first eligible catalog row, with raw IDs and fallback labels', () => {

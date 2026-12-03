@@ -17,7 +17,7 @@ const renderWithChatSurfaces = (ui: Parameters<typeof renderWithSurfaces>[0]) =>
 const deadline = 1_700_000_300_000;
 const event = { type: 'resource', resource: { uri: 'ui://review/1', mimeType: MCP_UI_MIME_TYPE, text: '<p>Choose</p>', _meta: { [MCP_UI_EXPIRES_AT_META_KEY]: deadline } } };
 const base = { name: 'mcp-ui', runStreaming: true, runSucceeded: false, runId: 'run', sandboxProxyUrl: new URL('https://sandbox.example.test/proxy.html') };
-beforeEach(() => fake.host.mockClear());
+beforeEach(() => { fake.host.mockClear(); });
 
 it.each([
   { events: [], answered: false, countdown: false },

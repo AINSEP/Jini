@@ -22,8 +22,8 @@ function signal(loadMessages: () => Promise<ChatMessage[]>) {
 }
 
 describe('passive conversation refresh', () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
 
   it('coalesces focus and becoming visible into one load after 500 ms and ignores hidden events', async () => {
     const load = vi.fn(async () => [message('saved', 'Visible update')]);

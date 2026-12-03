@@ -84,7 +84,7 @@ describe("Redirects — create form", () => {
 });
 
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 it("shows the wildcard limit notice above 500 active rules and hides it at 500", async () => {
   const port = createFakeRedirectsPort();

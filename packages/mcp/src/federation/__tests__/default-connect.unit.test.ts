@@ -13,7 +13,7 @@ const warningResolver: McpStdioLaunchResolver = {
 };
 const refusingSpawn = () => { throw new Error('spawn refused'); };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 it('logs a resolver fallback warning once per connect factory, however many connections resolve', async () => {
   const warnings: string[] = [];

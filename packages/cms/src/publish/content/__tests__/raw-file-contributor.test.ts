@@ -11,7 +11,7 @@ import type { RawFileContributorConfig } from "../raw-file-contributor.js";
 import type { PublishContentDeps } from "../type-registry.js";
 
 type Ports = { media?: { repo: unknown; assetBlobRepo: unknown } };
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 const allow: RawFileContributorConfig<Ports> = {
   policy: { checkRawFilePath: () => null, checkRawValues: () => null },
   limits: { files: 2, bytes: 10, scanBytes: 4 },

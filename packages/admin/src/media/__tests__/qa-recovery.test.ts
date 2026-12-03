@@ -4,7 +4,7 @@ import { createMemoryMediaApi } from '../adapters/memory.js';
 import { createHttpMediaApi } from '../adapters/http.js';
 import type { MediaApiPort } from '../ports.js';
 const input = { filename: 'photo.png', contentType: 'image/png', dataBase64: 'aA==' };
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 describe('QA API recovery', () => {
   it('never publishes error and loading together, even while retrying a failed read', async () => {
     const api = createMemoryMediaApi({});

@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { createNodeOutboxScheduler } from '../index.js';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 test('zero-delay work is deferred and cancellation is idempotent', () => {
   vi.useFakeTimers();

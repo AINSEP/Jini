@@ -213,7 +213,7 @@ describe("resolveComposerDiscoveryOutcome", () => {
 });
 
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 it("selecting an installed skill pins exact guidance for the run without pasting it", async () => {
   // The guidance text is the host loader's product; this function pins exactly what the injected loader returns.
   const loadSkillDraft = vi.fn(async ({ toolId }: { toolId: string }) => `guidance for ${toolId}`);

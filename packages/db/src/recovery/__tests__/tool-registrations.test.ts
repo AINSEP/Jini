@@ -8,7 +8,7 @@ import type { buildRestoreHooks } from "../restore-hooks.js";
 import { buildRecoveryRegistrations, contributeRecoveryTools, type RecoveryToolDeps, type RecoveryToolHost } from "../tool-registrations.js";
 
 const ctx: ToolExecutionContext = { executionId: "execution", principal: { id: "human" }, run: { id: "run" }, signal: new AbortController().signal, input: { restorePointId: "point" } };
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 function fixture() {
   const calls: string[] = [];

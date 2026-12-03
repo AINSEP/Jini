@@ -11,7 +11,7 @@ const ENDPOINT = 'https://auth.example.com/register';
 const OPTIONS = { clientDisplayName: 'Test app', softwareId: 'test.app', redirectUris: ['https://app.example.com/callback'] };
 const REQUIRED = { ...fixturePorts, options: OPTIONS, registrationEndpoint: ENDPOINT, scopes: [] };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 test('registration sends public-client defaults and a 15-second deadline in one guarded POST', async () => {
     const requests: Request[] = [];

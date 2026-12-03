@@ -12,7 +12,7 @@ describe('shared chart presentation with real Recharts', () => {
     });
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('uses config labels and colors in the real tooltip and legend', () => {
     render(

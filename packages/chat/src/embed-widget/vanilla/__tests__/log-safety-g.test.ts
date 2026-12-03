@@ -5,7 +5,7 @@ import type { ChatTransport } from '../../../core/transport.js';
 // Split from core's log-safety-g test: core tests must not import the embed widget.
 const sentinel = 'ochre owl private inlet';
 const failure = () => Object.assign(new Error(sentinel), { stack: sentinel });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 it.each([failure(), sentinel])('vanilla failure settles a failed reply with fixed public copy', async error => {
   const save = vi.fn();

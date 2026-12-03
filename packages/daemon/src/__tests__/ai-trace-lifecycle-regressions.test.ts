@@ -24,7 +24,7 @@ function fixture(options: AiTracingOptions = {}, overrideSink?: AiTraceSink) {
 const success = { status: 'succeeded' as const, code: 0, signal: null, resumable: false };
 
 describe('AI trace lifecycle failure containment and terminal observation', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => { vi.useRealTimers(); });
 
   it('passes object arguments to provider/session mappers through the real decorator (#11)', async () => {
     const providerOf = vi.fn(({ agentId }: { agentId: string }) => `provider:${agentId}`);

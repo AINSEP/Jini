@@ -16,7 +16,7 @@ function client({ send }: { send: typeof fetch }, _options = {}) {
   return renderBridgeFromEnv({ env }, { fetch: send })!;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('render bridge client characterization', () => {
   it('uses the browser fallback only when both channel variables are absent', () => {

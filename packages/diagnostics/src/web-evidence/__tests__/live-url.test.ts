@@ -23,7 +23,7 @@ test.each(["/about", "/?selection=private", "/#private"])(
 test("successful redirect hops emit origin-only observations with status and elapsed time", async t => {
   let now = 1000;
   const dateNow = vi.spyOn(Date, "now").mockImplementation(() => now);
-  t.onTestFinished(() => dateNow.mockRestore());
+  t.onTestFinished(() => { dateNow.mockRestore(); });
   const observations: unknown[] = [];
   const requests: HttpRequest[] = [];
   const deps: FetchLiveUrlDeps = { reservedSegments, isEgressRefusal,
@@ -265,7 +265,7 @@ test("one absolute deadline bounds stalled origin reads and stalled HTTP reads",
 test("deadline expiry between redirect hops is also a model-visible timeout", async () => {
   const controller = new AbortController();
   const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => controller.signal);
-  onTestFinished(() => timeout.mockRestore());
+  onTestFinished(() => { timeout.mockRestore(); });
   let requests = 0;
   const deps: FetchLiveUrlDeps = {
     reservedSegments, isEgressRefusal,

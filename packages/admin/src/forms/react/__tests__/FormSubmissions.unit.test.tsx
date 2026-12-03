@@ -27,7 +27,7 @@ function renderWith(c: FormSubmissionsController, extra: { answerColumns?: FormA
   return render(<FormsTestProvider><FormSubmissions formId="f1" t={t} useFormSubmissionsHook={() => c} {...extra} /></FormsTestProvider>);
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("FormSubmissions states", () => {
   it("shows the load error alone when nothing has loaded", () => {

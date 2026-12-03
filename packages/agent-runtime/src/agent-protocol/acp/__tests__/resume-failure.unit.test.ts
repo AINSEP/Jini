@@ -25,7 +25,7 @@ function createFixture(optionalArgs: Omit<AttachAcpSessionOptions, 'child' | 'pr
 }
 
 describe('ACP resume failure discriminator', () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
 
   it('tags the error thrown when a resume child lacks required streams', () => {

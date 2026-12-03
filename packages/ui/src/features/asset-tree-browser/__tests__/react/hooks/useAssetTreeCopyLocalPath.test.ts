@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAssetTreeCopyLocalPath } from '../../../react/hooks/useAssetTreeCopyLocalPath.js';
 import type { AssetTreeClipboardPort } from '../../../ports.js';
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('useAssetTreeCopyLocalPath', () => {
   it('starts with no copied path', () => {

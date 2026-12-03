@@ -11,7 +11,7 @@ const sealed = (id: string, widgets: Record<string, () => unknown> = {}) => {
   return capture.seal({ sdk: {} as never });
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('route and widget admission', () => {
   it.each(['TRACE', 'get', 'CONNECT'])('refuses the unsupported route method %s', (method) => {

@@ -18,7 +18,7 @@ const port = { listSites: vi.fn(async () => { throw new Error("Snapshot adapter 
 const translateNavLabel = ({ locale, key }: { locale: string; key: string }) =>
   locale === "fr" && key === "Sites ({siteName})" ? "Sites de {siteName} !" : key;
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 it("uses native element widths and window resize when ResizeObserver is unavailable", () => {
   vi.stubGlobal("ResizeObserver", undefined);

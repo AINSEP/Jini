@@ -9,7 +9,7 @@ import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
  * not list the flag gets neither, since an unknown option exits 1 and kills the chat.
  */
 describe('claude buildArgs — chromeIntegration', () => {
-  afterEach(() => agentCapabilities.delete('claude'));
+  afterEach(() => { agentCapabilities.delete('claude'); });
   const def = getAgentDef({ id: 'claude' })!;
   const argv = (options: RuntimeBuildOptions) => def.buildArgs({ prompt: '', imagePaths: [] }, { extraAllowedDirs: [], options, runtimeContext: {} });
 

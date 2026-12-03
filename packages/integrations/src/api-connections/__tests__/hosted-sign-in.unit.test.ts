@@ -18,7 +18,7 @@ function watch() {
   } };
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 describe('waitForHostedSignIn', () => {
   it('requires connected status and a generation strictly newer than the baseline', async () => {

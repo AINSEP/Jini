@@ -25,7 +25,7 @@ import { listWidgetInstances } from "./widgets/read-service.js";
 
 const SECRET = "h-provider-private-recipient@example.test-token";
 const failure = () => Object.assign(new Error(SECRET), { stack: `Error: ${SECRET}\n at ${SECRET}` });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 test.each([failure(), SECRET])("H: unexpected comment failure emits safely and answers 500", async error => {
   const sink = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -9,7 +9,7 @@ import { getAgentDef } from '../../registry.js';
  * (so no hooks, no personal plugins) and, unlike CLAUDE_CONFIG_DIR staging, keeps Keychain login.
  */
 describe('claude buildArgs — settingSources', () => {
-  afterEach(() => agentCapabilities.delete('claude'));
+  afterEach(() => { agentCapabilities.delete('claude'); });
 
   it('passes --setting-sources with the joined list (empty = none) when the CLI supports it', () => {
     agentCapabilities.set('claude', { settingSources: true });

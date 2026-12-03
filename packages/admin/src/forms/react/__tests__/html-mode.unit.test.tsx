@@ -17,7 +17,7 @@ const form: AdminFormDefinition = {
   notify: { enabled: false, recipients: [] }, createdAt: "2026-10-04", updatedAt: "2026-10-04",
 };
 const wrapper = ({ children }: { children: React.ReactNode }) => <FetchQueryProvider><FormsCatalogScope>{children}</FormsCatalogScope></FetchQueryProvider>;
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("HTML form authoring — owner acceptance 2026-10-04", () => {
   it("toggle seeds current fields, preserves draft across toggles, and copies the real saved slug", async () => {

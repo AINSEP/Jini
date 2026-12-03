@@ -24,7 +24,7 @@ test.each([0, 1, 2])("a failure at pragma %i closes the partially configured con
 
 test("successful configuration preserves caller pragma order and transfers ownership", () => {
   const client = new Database(":memory:");
-  onTestFinished(() => client.close());
+  onTestFinished(() => { client.close(); });
   const applied: string[] = [];
   const pragma = client.pragma.bind(client);
   vi.spyOn(client, "pragma").mockImplementation(source => { applied.push(source); return pragma(source); });
@@ -38,7 +38,7 @@ test("successful configuration preserves caller pragma order and transfers owner
 test("a close failure does not conceal the original pragma failure", () => {
   const client = new Database(":memory:");
   const close = client.close.bind(client);
-  onTestFinished(() => close());
+  onTestFinished(() => { close(); });
   const failure = new Error("pragma refused");
   vi.spyOn(client, "pragma").mockImplementation(() => { throw failure; });
   const attemptedClose = vi.spyOn(client, "close").mockImplementation(() => { throw new Error("close refused"); });

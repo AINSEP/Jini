@@ -131,7 +131,7 @@ test("caller cancellation releases a pending hook; its later rejection is consum
   }, logger: { warn: ({ message }) => { warnings.push(message); } } });
   const caller = new AbortController();
   const removed = vi.spyOn(caller.signal, "removeEventListener");
-  onTestFinished(() => removed.mockRestore());
+  onTestFinished(() => { removed.mockRestore(); });
   const failure = assert.rejects(session.callTool({ name: "inspect", arguments: {} }, { signal: caller.signal }), McpAuthFailedError);
   const signal = await started.promise;
   caller.abort();

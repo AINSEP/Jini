@@ -10,7 +10,7 @@ const RECENT_ACTIVITY_OPEN_KEY = 'jini.test.disclosure.open';
  *  localStorage, and falls back to collapsed when storage throws. */
 
 beforeEach(() => localStorage.removeItem(RECENT_ACTIVITY_OPEN_KEY));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe("usePersistedDisclosure", () => {
   it("starts collapsed with nothing stored", () => {

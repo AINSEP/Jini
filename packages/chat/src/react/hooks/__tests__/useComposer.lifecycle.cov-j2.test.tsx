@@ -89,7 +89,7 @@ describe('useComposer page-exit flush', () => {
 });
 
 describe('browserPageLifecycle', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('is the real window and document in a browser', () => {
     expect(browserPageLifecycle()).toEqual({ window, document });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test, vi, afterEach } from "vitest";
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 import type { MailerSendOptions, OutboundEmail } from "../index.js";
 import { createNodemailerSmtpTransport, SmtpMailerAdapter } from "../smtp.js";
 import { type SmtpMailPayload, type SmtpTransport } from "@jini-ai/core/contracts/mail";

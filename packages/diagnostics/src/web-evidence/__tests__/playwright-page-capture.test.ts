@@ -471,7 +471,7 @@ function playwrightTimeout(): Error {
 test("a page still animating spends its stable budget, captures a fallback, and reads metadata inside the remaining budget", async (t) => {
   let now = 0, titles = 0;
   const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => now);
-  t.onTestFinished(() => nowSpy.mockRestore());
+  t.onTestFinished(() => { nowSpy.mockRestore(); });
   const fake = fakeBrowser({ screenshotErrors: [playwrightTimeout()], onScreenshot: options => { now += options.animations === "disabled" ? options.timeout : 1_000; }, onTitle: () => { titles++; now += 100; } });
   const capture = createPlaywrightPageCapture(captureDeps({ httpClient: client("ok"), limits: fixedLimits({ totalMs: 20_000, reserveMs: 4_000 }) }), { loadLauncher: async () => fake.launcher });
   const shot = await capture.capture(request());
@@ -520,7 +520,7 @@ test("a non-timeout error from the current-frame fallback is still a 'failed' ca
 });
 
 test("fallback exhausting the remaining deadline cannot start the metadata read", async (t) => {
-  let now = 0, titles = 0; const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => now); t.onTestFinished(() => nowSpy.mockRestore());
+  let now = 0, titles = 0; const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => now); t.onTestFinished(() => { nowSpy.mockRestore(); });
   const fake = fakeBrowser({ screenshotErrors: [playwrightTimeout()], onScreenshot: options => { now += options.timeout; }, onTitle: () => { titles++; } });
   const capture = createPlaywrightPageCapture(captureDeps({ httpClient: client("ok"), limits: fixedLimits({ totalMs: 20_000, reserveMs: 4_000 }) }), { loadLauncher: async () => fake.launcher });
   t.onTestFinished(() => capture.close());
