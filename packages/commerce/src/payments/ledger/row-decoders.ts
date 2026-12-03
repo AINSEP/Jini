@@ -1,13 +1,12 @@
-import type { Selectable } from "kysely";
-import type { PaymentMode } from "../../contract/scope.js";
-import type { DerivedPaymentStatus, DisputeStatus, IntentStatus, RefundStatus } from "../../state/status.js";
+import type { PaymentMode } from "../contract/scope.js";
+import type { DerivedPaymentStatus, DisputeStatus, IntentStatus, RefundStatus } from "../state/status.js";
 import { type PaymentsTable, type AttemptsTable, type RefundsTable, type DisputesTable, type EvidenceTable, type InboxTable, type OutboxTable, type QuarantineTable, type OperatorActionsTable } from './row-tables.js';
-import { type PaymentRecord, type AttemptRecord, type AttemptOp, type AttemptOutcome, type RefundRecord, type DisputeRecord, type EvidenceRecord, type EvidenceSource, type EvidenceSubject, type InboxRecord, type InboxState, type OutboxRecord, type LedgerOutboxTopic, type QuarantineRecord, type OperatorActionRecord, type OperatorActionKind } from '../row-records.js';
+import { type PaymentRecord, type AttemptRecord, type AttemptOp, type AttemptOutcome, type RefundRecord, type DisputeRecord, type EvidenceRecord, type EvidenceSource, type EvidenceSubject, type InboxRecord, type InboxState, type OutboxRecord, type LedgerOutboxTopic, type QuarantineRecord, type OperatorActionRecord, type OperatorActionKind } from './row-records.js';
 import { decodeMinor, decodeNullableMinor } from './rows.js';
 // ---------------------------------------------------------------------------------------------
 // Row → record mappers (reads). Every integer goes through decodeMinor.
 
-export function paymentFromRow(row: Selectable<PaymentsTable>, _optional: Record<string, never> = {}): PaymentRecord {
+export function paymentFromRow(row: PaymentsTable, _optional: Record<string, never> = {}): PaymentRecord {
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -40,7 +39,7 @@ export function paymentFromRow(row: Selectable<PaymentsTable>, _optional: Record
   };
 }
 
-export function attemptFromRow(row: Selectable<AttemptsTable>, _optional: Record<string, never> = {}): AttemptRecord {
+export function attemptFromRow(row: AttemptsTable, _optional: Record<string, never> = {}): AttemptRecord {
   return {
     dispatchJson: row.dispatch_json,
     recoveryAttempts: decodeMinor({ value: row.recovery_attempts }),
@@ -65,7 +64,7 @@ export function attemptFromRow(row: Selectable<AttemptsTable>, _optional: Record
   };
 }
 
-export function refundFromRow(row: Selectable<RefundsTable>, _optional: Record<string, never> = {}): RefundRecord {
+export function refundFromRow(row: RefundsTable, _optional: Record<string, never> = {}): RefundRecord {
   return {
     id: row.id,
     paymentId: row.payment_id,
@@ -85,7 +84,7 @@ export function refundFromRow(row: Selectable<RefundsTable>, _optional: Record<s
   };
 }
 
-export function disputeFromRow(row: Selectable<DisputesTable>, _optional: Record<string, never> = {}): DisputeRecord {
+export function disputeFromRow(row: DisputesTable, _optional: Record<string, never> = {}): DisputeRecord {
   return {
     id: row.id,
     paymentId: row.payment_id,
@@ -104,7 +103,7 @@ export function disputeFromRow(row: Selectable<DisputesTable>, _optional: Record
   };
 }
 
-export function evidenceFromRow(row: Selectable<EvidenceTable>, _optional: Record<string, never> = {}): EvidenceRecord {
+export function evidenceFromRow(row: EvidenceTable, _optional: Record<string, never> = {}): EvidenceRecord {
   return {
     id: row.id,
     paymentId: row.payment_id,
@@ -124,7 +123,7 @@ export function evidenceFromRow(row: Selectable<EvidenceTable>, _optional: Recor
   };
 }
 
-export function inboxFromRow(row: Selectable<InboxTable>, _optional: Record<string, never> = {}): InboxRecord {
+export function inboxFromRow(row: InboxTable, _optional: Record<string, never> = {}): InboxRecord {
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -145,7 +144,7 @@ export function inboxFromRow(row: Selectable<InboxTable>, _optional: Record<stri
   };
 }
 
-export function outboxFromRow(row: Selectable<OutboxTable>, _optional: Record<string, never> = {}): OutboxRecord {
+export function outboxFromRow(row: OutboxTable, _optional: Record<string, never> = {}): OutboxRecord {
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -158,7 +157,7 @@ export function outboxFromRow(row: Selectable<OutboxTable>, _optional: Record<st
   };
 }
 
-export function quarantineFromRow(row: Selectable<QuarantineTable>, _optional: Record<string, never> = {}): QuarantineRecord {
+export function quarantineFromRow(row: QuarantineTable, _optional: Record<string, never> = {}): QuarantineRecord {
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -172,7 +171,7 @@ export function quarantineFromRow(row: Selectable<QuarantineTable>, _optional: R
   };
 }
 
-export function operatorActionFromRow(row: Selectable<OperatorActionsTable>, _optional: Record<string, never> = {}): OperatorActionRecord {
+export function operatorActionFromRow(row: OperatorActionsTable, _optional: Record<string, never> = {}): OperatorActionRecord {
   return {
     id: row.id,
     paymentId: row.payment_id,

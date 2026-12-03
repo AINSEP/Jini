@@ -1,14 +1,14 @@
 import { OPEN_INTENT_STATUSES } from "../../state/status.js";
 import type { PaymentMode } from "../../contract/scope.js";
-import { type Kysely, type RawBuilder, type Selectable, sql } from "kysely";
+import { type ColumnType, type Kysely, type RawBuilder, sql } from "kysely";
 
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import { ATTEMPT_PATCH_COLUMNS, DISPUTE_PATCH_COLUMNS, PAYMENT_PATCH_COLUMNS, REFUND_PATCH_COLUMNS, patchColumns } from "./row-patches.js";
+import { ATTEMPT_PATCH_COLUMNS, DISPUTE_PATCH_COLUMNS, PAYMENT_PATCH_COLUMNS, REFUND_PATCH_COLUMNS, patchColumns } from "../row-patches.js";
 import type { AttemptPatch, DisputePatch, PaymentPatch, RefundPatch } from "../row-records.js";
-import { LEDGER_TABLES, attemptToRow, disputeToRow, encodeColumns, encodeMinor, evidenceToRow, inboxToRow, outboxToRow, paymentToRow, quarantineToRow, refundToRow, operatorActionToRow } from "./rows.js";
+import { LEDGER_TABLES, attemptToRow, disputeToRow, encodeColumns, encodeMinor, evidenceToRow, inboxToRow, outboxToRow, paymentToRow, quarantineToRow, refundToRow, operatorActionToRow } from "../rows.js";
 import { OPEN_INBOX_STATES, revivedPayload, UNSETTLED_REFUND_STATUSES, OPEN_ATTEMPT_OUTCOMES, type AttemptOp, type OperatorActionRecord, type AttemptRecord, type DisputeRecord, type EvidenceRecord, type InboxRecord, type NewInbox, type NewOutbox, type NewPayment, type NewQuarantine, type OutboxRecord, type PaymentRecord, type QuarantineRecord, type RefundRecord } from "../row-records.js";
-import { attemptFromRow, disputeFromRow, evidenceFromRow, inboxFromRow, outboxFromRow, paymentFromRow, quarantineFromRow, refundFromRow, operatorActionFromRow } from "./row-decoders.js";
-import { type PaymentsLedgerDatabase, type PaymentsTable, type RefundsTable } from "./row-tables.js";
+import { attemptFromRow, disputeFromRow, evidenceFromRow, inboxFromRow, outboxFromRow, paymentFromRow, quarantineFromRow, refundFromRow, operatorActionFromRow } from "../row-decoders.js";
+import { type PaymentsLedgerDatabase, type PaymentsTable, type RefundsTable } from "../row-tables.js";
 import {
   LedgerConstraintError, type LedgerConstraintKind, type LedgerKeyScope, type LedgerTx, type PaymentsLedger, type ProviderRefScope,
   type ScanCursor, type ScanOptions,
@@ -30,7 +30,16 @@ import {
  * on how equal-time rows tie beyond it being stable.
  */
 
-type Db = Kysely<PaymentsLedgerDatabase>;
+/** The Kysely database view of the ledger tables (nothing else).
+ * The adapter uses the table names and Kysely table types (snake_case, exactly as `migrations/0001_payments_ledger.ts`
+ * creates them).
+ * What an integer column reads as on any driver (see {@link decodeMinor}); written as a number.
+ */
+type SqlLedgerDatabase = PaymentsLedgerDatabase<
+  ColumnType<PaymentsTable["amount_minor"], number, number>,
+  ColumnType<PaymentsTable["fee_minor"], number | null, number | null>
+>;
+type Db = Kysely<SqlLedgerDatabase>;
 type TableName = keyof PaymentsLedgerDatabase;
 /** The loose view used only by the shared update-by-id helper (its `set` is built from a patch map). */
 type LooseDb = Kysely<Record<string, { id: string } & Record<string, unknown>>>;
@@ -67,7 +76,7 @@ function inScanScope({ scope }: { scope?: LedgerKeyScope }, _optional: Record<st
 }
 
 class SqlLedgerTx implements LedgerTx {
-  constructor(private readonly kernel: StorageKernel<Kysely<PaymentsLedgerDatabase>, PaymentsLedgerDatabase>) {}
+  constructor(private readonly kernel: StorageKernel<Db, SqlLedgerDatabase>) {}
 
   private read<T>(fn: (db: Db) => Promise<T>): Promise<T> {
     return this.kernel.run(fn);
@@ -103,7 +112,7 @@ class SqlLedgerTx implements LedgerTx {
     return result.numUpdatedRows > 0n;
   }
 
-  private async onePayment(where: (db: Db) => Promise<Selectable<PaymentsTable> | undefined>): Promise<PaymentRecord | null> {
+  private async onePayment(where: (db: Db) => Promise<PaymentsTable | undefined>): Promise<PaymentRecord | null> {
     const row = await this.read(where);
     return row === undefined ? null : paymentFromRow(row);
   }
@@ -190,7 +199,7 @@ class SqlLedgerTx implements LedgerTx {
   private async refundWhere(
     { paymentId, column, value }: { paymentId: string; column: "id" | "provider_refund_ref"; value: string }
   ): Promise<RefundRecord | null> {
-    const row: Selectable<RefundsTable> | undefined = await this.read((db) =>
+    const row: RefundsTable | undefined = await this.read((db) =>
       db.selectFrom("commerce_refunds").selectAll().where("payment_id", "=", paymentId).where(column, "=", value).executeTakeFirst()
     );
     return row === undefined ? null : refundFromRow(row);
@@ -435,7 +444,7 @@ class SqlLedgerTx implements LedgerTx {
  * @example const ledger = sqlPaymentsLedger({ kernel }); await ledger.transaction({ fn: async (tx) => tx.lockPayment({ workspaceId, mode, id }) });
  */
 export function sqlPaymentsLedger<DB>(required: { kernel: StorageKernel<Kysely<DB>, DB> }, _optional: Record<string, never> = {}): PaymentsLedger {
-  const kernel = required.kernel as unknown as StorageKernel<Kysely<PaymentsLedgerDatabase>, PaymentsLedgerDatabase>;
+  const kernel = required.kernel as unknown as StorageKernel<Db, SqlLedgerDatabase>;
   const tx = new SqlLedgerTx(kernel);
   return { transaction: ({ fn }) => kernel.transaction(() => fn(tx)) };
 }

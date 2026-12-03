@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import { decodeMinor, decodeNullableMinor, encodeColumns, encodeMinor, encodeNullableMinor, attemptToRow, disputeToRow, evidenceToRow, operatorActionToRow, outboxToRow, quarantineToRow, refundToRow } from "../sql/rows.js";
-import { inboxFromRow, paymentFromRow, attemptFromRow, disputeFromRow, evidenceFromRow, operatorActionFromRow, outboxFromRow, quarantineFromRow, refundFromRow } from "../sql/row-decoders.js";
-import { PAYMENT_PATCH_COLUMNS, patchColumns } from "../sql/row-patches.js";
+import { decodeMinor, decodeNullableMinor, encodeColumns, encodeMinor, encodeNullableMinor, attemptToRow, disputeToRow, evidenceToRow, operatorActionToRow, outboxToRow, quarantineToRow, refundToRow } from "../rows.js";
+import { inboxFromRow, paymentFromRow, attemptFromRow, disputeFromRow, evidenceFromRow, operatorActionFromRow, outboxFromRow, quarantineFromRow, refundFromRow } from "../row-decoders.js";
+import { PAYMENT_PATCH_COLUMNS, patchColumns } from "../row-patches.js";
 import { revivedPayload } from "../row-records.js";
 
 describe("decodeMinor: the one integer decoder every row mapper uses", () => {

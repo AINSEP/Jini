@@ -1,4 +1,4 @@
-import type { PaymentPatch, AttemptPatch, RefundPatch, DisputePatch } from "../row-records.js";
+import type { PaymentPatch, AttemptPatch, RefundPatch, DisputePatch } from "./row-records.js";
 import { type PaymentsTable, type AttemptsTable, type RefundsTable, type DisputesTable } from './row-tables.js';
 import { encodeColumns } from './rows.js';
 // ---------------------------------------------------------------------------------------------

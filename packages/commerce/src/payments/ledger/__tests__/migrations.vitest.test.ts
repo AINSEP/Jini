@@ -13,7 +13,7 @@ import { PAYMENTS_OPERATOR_ACTIONS_ID } from "../sql/migrations/0002_payments_op
 import { PAYMENTS_ATTEMPT_RECOVERY_ID } from "../sql/migrations/0004_payments_attempt_recovery.js";
 import { PAYMENTS_INTENT_REPLAY_ID } from "../sql/migrations/0005_payments_intent_replay.js";
 import { COMMERCE_PAYMENTS_MIGRATION_CHECKSUMS, COMMERCE_PAYMENTS_SOURCE_DIGESTS } from "../sql/migrations/checksums.js";
-import { LEDGER_INTEGER_COLUMNS, LEDGER_TABLE_RULES, LEDGER_TABLES } from "../sql/rows.js";
+import { LEDGER_INTEGER_COLUMNS, LEDGER_TABLE_RULES, LEDGER_TABLES } from "../rows.js";
 import { sqlPaymentsLedger } from "../sql/repo.sql.js";
 import { payment } from "./ledger-contract.js";
 

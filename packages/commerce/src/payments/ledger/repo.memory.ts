@@ -3,11 +3,11 @@ import type { PaymentMode } from "../contract/scope.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { afterSettled } from "@jini-ai/core/errors/idioms";
 
-import { ATTEMPT_PATCH_COLUMNS, DISPUTE_PATCH_COLUMNS, PAYMENT_PATCH_COLUMNS, REFUND_PATCH_COLUMNS, patchColumns } from "./sql/row-patches.js";
+import { ATTEMPT_PATCH_COLUMNS, DISPUTE_PATCH_COLUMNS, PAYMENT_PATCH_COLUMNS, REFUND_PATCH_COLUMNS, patchColumns } from "./row-patches.js";
 import type { AttemptPatch, DisputePatch, PaymentPatch, RefundPatch } from "./row-records.js";
-import { LEDGER_MODES, LEDGER_TABLE_RULES, LEDGER_TABLES, attemptToRow, disputeToRow, encodeColumns, encodeMinor, evidenceToRow, inboxToRow, outboxToRow, paymentToRow, quarantineToRow, refundToRow, operatorActionToRow, type LedgerTableName, type LedgerTableRules } from "./sql/rows.js";
+import { LEDGER_MODES, LEDGER_TABLE_RULES, LEDGER_TABLES, attemptToRow, disputeToRow, encodeColumns, encodeMinor, evidenceToRow, inboxToRow, outboxToRow, paymentToRow, quarantineToRow, refundToRow, operatorActionToRow, type LedgerTableName, type LedgerTableRules } from "./rows.js";
 import { OPEN_INBOX_STATES, revivedPayload, UNSETTLED_REFUND_STATUSES, OPEN_ATTEMPT_OUTCOMES, type AttemptOp, type OperatorActionRecord, type AttemptRecord, type DisputeRecord, type EvidenceRecord, type InboxRecord, type NewInbox, type NewOutbox, type NewPayment, type NewQuarantine, type OutboxRecord, type PaymentRecord, type QuarantineRecord, type RefundRecord } from "./row-records.js";
-import { attemptFromRow, disputeFromRow, evidenceFromRow, inboxFromRow, outboxFromRow, paymentFromRow, quarantineFromRow, refundFromRow, operatorActionFromRow } from "./sql/row-decoders.js";
+import { attemptFromRow, disputeFromRow, evidenceFromRow, inboxFromRow, outboxFromRow, paymentFromRow, quarantineFromRow, refundFromRow, operatorActionFromRow } from "./row-decoders.js";
 import {
   LedgerConstraintError, type LedgerKeyScope, type LedgerTx, type PaymentsLedger, type ProviderRefScope, type ScanOptions,
 } from "./repo.js";

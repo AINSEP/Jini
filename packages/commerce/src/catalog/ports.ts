@@ -10,13 +10,6 @@ import type {
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 import type { PaymentMode } from "../payments/contract/scope.js";
 import type { Money } from "../money/money.js";
-import type { StorefrontSiteProduct } from "./storefront.js";
-
-/** Reads the bounded purchasable catalog and resolves a single product for the storefront. */
-export interface CommerceStorefrontRepoPort {
-  listProducts(required?: Record<string, never>, optional?: Record<string, never>): Promise<StorefrontSiteProduct[]>;
-  findProduct(required: { idOrSlug: string }, optional?: Record<string, never>): Promise<StorefrontSiteProduct | null>;
-}
 
 /** Reserved before dispatch; the scope and amount are immutable even after binding. */
 export interface CommerceOrderPaymentRecord {
