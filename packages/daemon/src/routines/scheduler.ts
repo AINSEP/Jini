@@ -62,7 +62,11 @@ type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 
 };
 
 /** The scheduler supplies safe copy and a class label. Keep the reference intact: a second
- * redaction pass can mistake its digits for a payment card. */
+ * redaction pass can mistake its digits for a payment card.
+ *
+ * The scheduler used to redact again in its default `log` sink. Even when callers pass a constant
+ * code and an already-described detail, both would still go through the shared redactor, since an
+ * injected caller may pass anything. */
 function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
   const { error: writeError } = createConsoleLogger({ prefix: '[@jini-ai/daemon]' });
   return (message, detail) => {

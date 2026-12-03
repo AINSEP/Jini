@@ -313,7 +313,10 @@ function newErrorReference(): string {
   return mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
 }
 
-/** The default sink keeps the reference searchable without forwarding exception text. */
+/** The default sink keeps the reference searchable without forwarding exception text.
+ * Exceptions can echo credentials. In the old fallback, inspect keeps stack and code, then the
+ * shared redactor runs (as adapter.ts once did) with the host's own key shapes added, since only
+ * the host knows them. Unknown shapes can survive that redaction. */
 function defaultErrorSink(writeError: Logger['error']): (required: UnhandledErrorReport) => void {
   return ({ error, reference }) => {
     writeError({ message: `route handler failed (reference ${reference})` }, { meta: { label: describeErrorForLog({ err: error }) } });

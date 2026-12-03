@@ -1,6 +1,6 @@
 import { Linter } from 'eslint';
 import { describe, expect, test } from 'vitest';
-import { compareLogSafetyDebt, logSafetyConfig, sanctionedConsoleModules } from '../check-log-safety.mjs';
+import { compareLogSafetyDebt, findLogSafetyViolations, logSafetyConfig, sanctionedConsoleModules } from '../check-log-safety.mjs';
 
 // The gate replaces a hand-made row list, so each selector is pinned on the shapes the reviews
 // found (and on the sanctioned shapes it must leave alone).
@@ -15,6 +15,11 @@ function categories(code: string, filename = 'packages/example/src/file.ts'): st
 }
 
 describe('log-safety selectors', () => {
+  test('recognizes the durable JSON quarantine reporter as a core logger', async () => {
+    const files = ['packages/platform/src/fs/durable-json.ts'];
+    expect(await findLogSafetyViolations({}, { files })).toEqual([]);
+  });
+
   test('flags error text, formatting, raw errors and helpers inside log calls', () => {
     expect(categories('logger.warn({ message: `failed: ${err.message}` });')).toEqual(['error-text']);
     expect(categories('deps.warn("goto:", e.stack);')).toEqual(['error-text']);

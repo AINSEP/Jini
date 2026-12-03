@@ -65,7 +65,7 @@ try {
 // Preserve damaged bytes for inspection instead of deleting/overwriting them. False means callers
 // must leave the original alone; an already-moved file is safe because another process cleared it.
 function quarantineUnreadableFile(
-  { filePath, notice, fs, clock, report, notices }: {
+  { filePath, notice, fs, clock, report: logger, notices }: {
     filePath: string; notice: QuarantineNotice; fs: DurableJsonPorts["filesystem"]; clock: DurableJsonPorts["clock"];
     report: DurableJsonPorts["report"]; notices: DurableJsonNotices;
   },
@@ -77,10 +77,10 @@ try {
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
   // The safe class(code) label names why the move failed (EACCES vs EXDEV) without quoting the error's
   // own text; the full error still goes to the injected reporter's diagnostics.
-  report.error({ message: `${notices.prefix}: ${notice.label} ${filePath} is unreadable and could not be moved aside (${describeErrorForLog({ err: error })}). Left untouched; nothing was written over it.` }, { error });
+  logger.error({ message: `${notices.prefix}: ${notice.label} ${filePath} is unreadable and could not be moved aside (${describeErrorForLog({ err: error })}). Left untouched; nothing was written over it.` }, { error });
   return false;
 }
-report.error({ message: `${notices.prefix}: ${notice.label} ${filePath} was unreadable (torn or corrupt). Moved it aside to ${asidePath}; ${notice.consequence}` });
+logger.error({ message: `${notices.prefix}: ${notice.label} ${filePath} was unreadable (torn or corrupt). Moved it aside to ${asidePath}; ${notice.consequence}` });
 return true;
 }
 

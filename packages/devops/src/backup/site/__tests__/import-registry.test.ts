@@ -100,6 +100,7 @@ describe("site import registry (injected durable store)", () => {
     registry.expire({});
     expect(fs.existsSync(registry.uploadPath({ uploadId: ID_B }))).toBe(false);
     const failure = new Error("busy");
+    // A stage is a directory; an orphan one (no pending record) is swept.
     // Both stages are orphaned. Whichever removal comes first fails and the next must still run.
     const stages = [ID_A, ID_B].map(importId => registry.stagePath({ importId }));
     for (const stage of stages) fs.mkdirSync(stage);
@@ -108,6 +109,7 @@ describe("site import registry (injected durable store)", () => {
       registry.expire({});
       expect(rm).toHaveBeenCalledTimes(2);
       expect(stages.filter(stage => fs.existsSync(stage))).toHaveLength(1);
+      // The payload sweep names the failed operation. One unremovable entry does not stop it.
       expect(log).toHaveBeenCalledExactlyOnceWith(`Could not clear an expired import payload. (error ${errorId})`, "Error");
       expect(recordFailure).toHaveBeenCalledExactlyOnceWith({ error: failure, step: "expire-import-payload", operation: "site.import.registry" });
     } finally {
