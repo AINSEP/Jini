@@ -142,3 +142,26 @@ test("one successful provider hand-off consumes the incident; async success mark
     assert.equal(reportErrorOnce({ observability: asyncPort, error, operation: "async" }), false);
   } });
 });
+
+test("a pending hand-off reserves the occurrence and a decline permits an explicit retry", async () => {
+  let decline!: (value: boolean) => void;
+  const pending = new Promise<boolean>(resolve => { decline = resolve; });
+  const reports: ErrorReport[] = [];
+  const observability = { ...createNoopObservabilityPort({}), reportError(report: ErrorReport) {
+    reports.push(report);
+    return reports.length === 1 ? pending : true;
+  } };
+  const input = { observability, error: new Error("write failed"), operation: "site.publish" };
+  const scope = { reported: false };
+  await runWithErrorReportScope({ scope, work: async () => {
+    assert.equal(reportErrorOnce(input), false);
+    assert.equal(reportErrorOnce(input), false);
+    assert.equal(reports.length, 1);
+    assert.equal(scope.reported, false);
+    decline(false);
+    await pending;
+    assert.equal(reportErrorOnce(input), true);
+    assert.equal(reports.length, 2);
+    assert.equal(scope.reported, true);
+  } });
+});

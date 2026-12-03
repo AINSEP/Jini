@@ -1,3 +1,4 @@
+import { readTrackerValue, runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
 import type {
   ErrorReport,
   ObservabilityPort,
@@ -14,71 +15,32 @@ type Signal = 'trackRequest' | 'trackDbQuery' | 'trackOutboundCall' | 'trackAgen
 
 const NOOP = createNoopObservabilityPort({});
 
-/** One adapter's tracker, isolated (review 2026-10-25 #3): an adapter that throws while CREATING its
- * tracker gets the shared noop tracker for this signal instead of failing the caller's work, so the
- * other adapters still see it. */
-function isolatedStart<T>(start: () => T, fallback: () => T, failed: () => void): T {
- try {
-  const tracker = start();
-  const lifecycle = tracker as { end?: unknown; run?: unknown } | null;
-  if (!lifecycle || typeof lifecycle.end !== 'function' || (lifecycle.run !== undefined && typeof lifecycle.run !== 'function')) throw new TypeError('Invalid telemetry lifecycle');
-  return tracker;
- } catch { failed(); return fallback(); }
-}
-
-type Outcome<R> = { ok: true; value: R } | { ok: false; error: unknown };
-
-const replay = <R>(outcome: Outcome<R>): R => {
- if (outcome.ok) return outcome.value;
- throw outcome.error;
-};
-
-/** A value a tracker returned instead of the recorded one is dropped; if it is a promise, its
- * rejection is observed here so dropping it never becomes an unhandled rejection. */
-function discard(value: unknown, failed: () => void): void {
- if (typeof (value as PromiseLike<unknown> | undefined)?.then === 'function') (value as Promise<unknown>).then(undefined, failed);
-}
-
-/** One adapter's scope around `inner`, contained (Codex wave-2 MED): an adapter's run() that throws
- * before calling `inner` runs the work unscoped; one that throws after it keeps the work's own result
- * or error; one that returns without calling it still gets the work run. `inner` runs exactly once
- * (Codex fix-lane HIGH): its outcome is recorded, a second call from the tracker replays it instead of
- * re-running app work, and the caller always gets that recorded outcome, so a tracker that swallows
- * the work's error or substitutes a result cannot hide or change it. */
-function containedScope<R>(run: <V>(fn: () => V) => V, inner: () => R, failed: () => void): () => R {
- return () => {
-  let outcome: Outcome<R> | undefined;
-  const once = (): R => {
-   if (!outcome) {
-    try { outcome = { ok: true, value: inner() }; } catch (error) { outcome = { ok: false, error }; }
-   }
-   return replay(outcome);
-  };
-  let returned: unknown;
-  try { returned = run(once); } catch (error) { if (outcome?.ok !== false || outcome.error !== error) failed(); }
-  if (outcome?.ok !== true || returned !== outcome.value) discard(returned, failed);
-  return once();
- };
-}
-
 /** One tracker over several: run() nests every scope (so each adapter sees the work as its own
  * child), end() settles all. The first tracker's extra fields (a request id) are kept. Each end() is
  * isolated: one adapter throwing at settle time must neither skip the rest nor turn work that already
  * happened (a tool call that changed state) into a failed request for the caller. */
 function combine<O, T extends Tracker<O>>(trackers: readonly T[], failed: () => void): T {
- const run = <R>(fn: () => R): R => trackers.reduceRight<() => R>((inner, t) => (t.run ? containedScope(t.run.bind(t), inner, failed) : inner), fn)();
- const end = (outcome: O) => { for (const t of trackers) { try { void Promise.resolve(t.end(outcome)).catch(failed); } catch { failed(); /* settle the rest */ } } };
+ const run = <R>(fn: () => R): R => trackers.reduceRight<() => R>(
+  (work, tracker) => () => runInTracker({ tracker, work }, { onFailure: failed }), fn)();
+ const end = (outcome: O): void => {
+  for (const tracker of trackers) settleTracker({ end: () => tracker.end(outcome) }, { onFailure: failed });
+ };
  const traceIds = () => {
-  for (const tracker of trackers) { const ids = tracker.traceIds?.(); if (ids !== undefined) return ids; }
+  for (const tracker of trackers) {
+   const ids = readTrackerValue({ read: () => tracker.traceIds?.() }, { onFailure: failed });
+   if (ids !== undefined) return ids;
+  }
   return undefined;
  };
- return { ...trackers[0]!, run, end, traceIds };
+ const primary = readTrackerValue({ read: () => ({ ...trackers[0]! }) }, { onFailure: failed });
+ return { ...primary, run, end, traceIds } as T;
 }
 
 /** Starts the same signal on every live adapter, each isolated, and combines the trackers. */
 function fanOut<K extends Signal>(live: readonly ObservabilityPort[], signal: K, args: Parameters<ObservabilityPort[K]>, failed: () => void): ReturnType<ObservabilityPort[K]> {
  type Start = (...a: Parameters<ObservabilityPort[K]>) => ReturnType<ObservabilityPort[K]>;
- const trackers = live.map((port) => isolatedStart(() => (port[signal] as Start)(...args), () => (NOOP[signal] as Start)(...args), failed));
+ const trackers = live.map(port => startTrackedLifecycle({ start: () => (port[signal] as Start)(...args) }, { onFailure: failed })
+  ?? (NOOP[signal] as Start)(...args));
  return combine(trackers as unknown as Tracker<unknown>[], failed) as ReturnType<ObservabilityPort[K]>;
 }
 
@@ -88,8 +50,8 @@ function fanOut<K extends Signal>(live: readonly ObservabilityPort[], signal: K,
 function handOffError({ port, report, failed }: { port: ObservabilityPort; report: ErrorReport; failed: () => void }, _options = {}): boolean | Promise<boolean> {
  try {
   const result = port.reportError(report);
-  if (result instanceof Promise) return result.then(value => value !== false, () => { failed(); return false; });
-  return result !== false;
+  if (result === undefined || typeof result === 'boolean') return result !== false;
+  return Promise.resolve(result).then(value => value !== false, () => { failed(); return false; });
  } catch { failed(); return false; }
 }
 
@@ -110,7 +72,8 @@ export function combineObservabilityPorts({ ports }: { ports: readonly Observabi
  if (live.length === 0) return createNoopObservabilityPort({});
  const firstProviderValue = <T>({ read }: { read: (port: ObservabilityPort) => T | undefined }): T | undefined => {
   for (const port of live) {
-   try { const value = read(port); if (value) return value; } catch { failed(); }
+   const value = readTrackerValue({ read: () => read(port) }, { onFailure: failed });
+   if (value !== undefined) return value;
   }
   return undefined;
  };
@@ -136,6 +99,7 @@ export function combineObservabilityPorts({ ports }: { ports: readonly Observabi
    // reportError never throws; keep reaching the rest even when one provider refuses admission.
    const results = live.map(port => handOffError({ port, report: correlated, failed }));
    if (results.includes(true)) return true;
+   if (results.every(result => result === false)) return false;
    // One fulfilled admission is enough; a stalled destination must not delay another's receipt.
    const admissions = results.map(async result => {
     if (!await result) throw new Error('Report refused');

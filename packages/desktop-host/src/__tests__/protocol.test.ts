@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { describe, expect, it } from 'vitest';
 import {
   buildProtocolProxyTargetUrl,
@@ -24,35 +25,48 @@ describe('handleProtocolProxyRequest', () => {
     expect(await response.text()).toBe('ok');
   });
 
-  it('returns a generic 502 JSON error, never OD-branded, on fetch failure', async () => {
-    const response = await handleProtocolProxyRequest({ request: new Request('jini://app/hello'), targetBaseUrl: 'http://127.0.0.1:4000/' }, { fetchImpl: async () => {
-      throw new Error('boom');
-    } });
+  it('returns safe 502 copy and the recorded incident ID without the request target', async () => {
+    const id = 'ERR-1111-2222-3333-4444';
+    const { reporter, reports } = createRecordingReporter({ ids: [id], iso: '2026-11-21T12:00:00.000Z' });
+    const failure = new Error('private upstream text');
+    const response = await handleProtocolProxyRequest({
+      request: new Request('jini://app/private-slug?key=query-canary'), targetBaseUrl: 'http://127.0.0.1:4000/',
+    }, { reporter, fetchImpl: async () => { throw failure; } });
     expect(response.status).toBe(502);
     const body = (await response.json()) as ProtocolProxyErrorBody;
-    expect(body.error).toBe('JINI_PROTOCOL_PROXY_FAILED');
-    expect(body.message).toBe('boom');
+    expect(body).toMatchObject({
+      error: 'JINI_PROTOCOL_PROXY_FAILED', errorId: id, target: 'local-service',
+      message: `The desktop app could not load this page from the local service. Reopen the page. (error ${id})`,
+    });
+    const serialized = JSON.stringify(body);
+    for (const privateText of ['private-slug', 'query-canary', 'private upstream text', '127.0.0.1']) {
+      expect(serialized).not.toContain(privateText);
+    }
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.context.incidentId).toBe(id);
+    expect(reports[0]?.error).toBe(failure);
   });
 
-  it('includes the error code when the thrown Error carries a string `code` (e.g. an errno-style failure)', async () => {
+  it('classifies a known network code carried by the fetch rejection cause', async () => {
     const response = await handleProtocolProxyRequest({ request: new Request('jini://app/hello'), targetBaseUrl: 'http://127.0.0.1:4000/' }, { fetchImpl: async () => {
-      throw Object.assign(new Error('connect failed'), { code: 'ECONNREFUSED' });
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect failed'), { code: 'ECONNREFUSED' }) });
     } });
     expect(response.status).toBe(502);
     const body = (await response.json()) as ProtocolProxyErrorBody;
-    expect(body.message).toBe('connect failed');
     expect(body.code).toBe('ECONNREFUSED');
+    expect(body.message).toContain('The local service refused the connection.');
   });
 
-  it('stringifies a non-Error throw and omits `code` entirely', async () => {
+  it.each(['raw string failure', Object.assign(new Error('private'), { code: 'custom-private-code' })])('omits unknown diagnostic text and codes', async error => {
     const response = await handleProtocolProxyRequest({ request: new Request('jini://app/hello'), targetBaseUrl: 'http://127.0.0.1:4000/' }, { fetchImpl: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-throw-literal
-      throw 'raw string failure';
+      throw error;
     } });
     expect(response.status).toBe(502);
     const body = (await response.json()) as ProtocolProxyErrorBody;
-    expect(body.message).toBe('raw string failure');
+    expect(body.message).toContain('ERR-0000-0000-0000-0000');
     expect(body.code).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain('private');
+    expect(JSON.stringify(body)).not.toContain('raw string failure');
   });
 });
 

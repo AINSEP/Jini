@@ -7,8 +7,24 @@ export interface TelemetryTestResult {
   providers: { providerId: string; signals: TelemetryTestSignal[] }[];
 }
 export interface TelemetryTestProbe {
-  accepted(required: { providerId: string; method: string; input: unknown; supportsMetric?: boolean | undefined }, optional?: Record<string, never>): void;
+  accepted(required: { providerId: string; method: string; input: unknown; supportsMetric?: boolean | undefined }, optional?: AdmissionOptions): void;
   send(required: { tracker: Tracker; error: Error; userId: string }, optional?: Record<string, never>): Promise<TelemetryTestResult>;
+}
+
+interface AdmissionOptions {
+  /** Omit only when the host has already observed a successful, current admission. */
+  readonly result?: unknown;
+  readonly isCurrent?: () => boolean;
+}
+
+interface ProbeOptions {
+  readonly scheduleDeadline?: (required: { expire: () => void }, optional?: Record<string, never>) => () => void;
+}
+
+interface ProbeScope {
+  open: boolean;
+  readonly receipts: Map<string, Set<TelemetryTestSignal>>;
+  readonly pending: Set<Promise<void>>;
 }
 
 /** The fixed name the telemetry self-test uses for its error operation, span and metric. */
@@ -23,32 +39,86 @@ function testSignal({ method, input }: { method: string; input: { name?: string;
   return undefined;
 }
 
-/** Tests the same facade applications use; an async scope isolates simultaneous admin actions.
- * @returns A diagnostic sender and a hook for the host's existing provider dispatch boundary.
- * @complexity O(p) receipts per test for p providers; no retained receipts after its scope ends.
- */
-export function createTelemetryTestProbe(_required: Record<string, never>, _options = {}): TelemetryTestProbe {
-  const active = new AsyncLocalStorage<Map<string, Set<TelemetryTestSignal>>>();
+function recordAdmission(
+  { scope, providerId, signal, result }: { scope: ProbeScope; providerId: string; signal: TelemetryTestSignal; result: unknown },
+  optional: AdmissionOptions,
+): void {
+  if (!scope.open || result === false) return;
+  try {
+    if (Object.hasOwn(optional, 'result') && !validAdmission({ signal, result })) return;
+    if (optional.isCurrent?.() === false) return;
+  }
+  catch { return; }
+  const signals = scope.receipts.get(providerId) ?? new Set<TelemetryTestSignal>();
+  signals.add(signal);
+  scope.receipts.set(providerId, signals);
+}
+
+function validAdmission({ signal, result }: { signal: TelemetryTestSignal; result: unknown }): boolean {
+  if (signal !== 'span') return result === undefined || result === true;
+  if (typeof result !== 'object' || result === null) return false;
+  return 'run' in result && typeof result.run === 'function' && 'end' in result && typeof result.end === 'function';
+}
+
+function observeAdmission(
+  { scope, providerId, signal }: { scope: ProbeScope; providerId: string; signal: TelemetryTestSignal },
+  optional: AdmissionOptions,
+): void {
+  const { result } = optional;
+  const accept = (value: unknown): void => recordAdmission({ scope, providerId, signal, result: value }, optional);
+  try {
+    if (typeof (result as PromiseLike<unknown> | null)?.then !== 'function') { accept(result); return; }
+    const pending = Promise.resolve(result).then(accept, () => undefined);
+    scope.pending.add(pending);
+    void pending.then(() => scope.pending.delete(pending));
+  } catch { /* A malformed admission has no receipt. */ }
+}
+
+const DEFAULT_PROBE_DEADLINE_MS = 1_000;
+function scheduleProbeDeadline({ expire }: { expire: () => void }): () => void {
+  const timer = setTimeout(expire, DEFAULT_PROBE_DEADLINE_MS);
+  return () => clearTimeout(timer);
+}
+
+async function sendProbe(
+  { tracker, error, userId, scope }: Parameters<TelemetryTestProbe['send']>[0] & { scope: ProbeScope },
+  { scheduleDeadline = scheduleProbeDeadline }: ProbeOptions,
+): Promise<TelemetryTestResult> {
+  let cancel = (): void => {};
+  const deadline = new Promise<void>(resolve => { cancel = scheduleDeadline({ expire: resolve }); });
+  try {
+    const dispatch = tracker.trace({ name: TELEMETRY_TEST_NAME, run: async () => {
+      tracker.metric({ name: TELEMETRY_TEST_NAME, value: 1 }, { kind: "counter" });
+      tracker.error({ error }, { context: { operation: TELEMETRY_TEST_NAME } });
+      await tracker.capture({ name: "telemetry_test", userId });
+    } });
+    // Only this explicit probe waits. A sleeping provider cannot delay the snapshot past the deadline.
+    await Promise.race([deadline, dispatch.then(async () => {
+      while (scope.open && scope.pending.size > 0) await Promise.all(scope.pending);
+    })]);
+    return { providers: [...scope.receipts].map(([providerId, signals]) => ({ providerId, signals: [...signals] })) };
+  } finally {
+    scope.open = false;
+    scope.pending.clear();
+    scope.receipts.clear();
+    cancel();
+  }
+}
+
+/** Tests the same facade applications use; an async scope isolates simultaneous admin actions. */
+export function createTelemetryTestProbe(_required: Record<string, never>, optional: ProbeOptions = {}): TelemetryTestProbe {
+  const active = new AsyncLocalStorage<ProbeScope>();
   return {
-    accepted({ providerId, method, input, supportsMetric }: { providerId: string; method: string; input: unknown; supportsMetric?: boolean | undefined }, _optional = {}): void {
-      const receipts = active.getStore();
-      if (!receipts || !input || typeof input !== "object") return;
+    accepted({ providerId, method, input, supportsMetric }, admission = {}): void {
+      const scope = active.getStore();
+      if (!scope?.open || !input || typeof input !== "object") return;
       const signal = testSignal({ method, input: input as { name?: string; context?: { operation?: string } } });
-      if (!signal) return;
-      if (signal === "metric" && supportsMetric !== true) return;
-      const signals = receipts.get(providerId) ?? new Set<TelemetryTestSignal>();
-      signals.add(signal);
-      receipts.set(providerId, signals);
+      if (!signal || (signal === "metric" && supportsMetric !== true)) return;
+      observeAdmission({ scope, providerId, signal }, admission);
     },
-    async send({ tracker, error, userId }: { tracker: Tracker; error: Error; userId: string }, _optional = {}): Promise<TelemetryTestResult> {
-      return active.run(new Map(), async () => {
-        await tracker.trace({ name: TELEMETRY_TEST_NAME, run: async () => {
-          tracker.metric({ name: TELEMETRY_TEST_NAME, value: 1 }, { kind: "counter" });
-          tracker.error({ error }, { context: { operation: TELEMETRY_TEST_NAME } });
-          await tracker.capture({ name: "telemetry_test", userId });
-        } });
-        return { providers: [...active.getStore()!].map(([providerId, signals]) => ({ providerId, signals: [...signals] })) };
-      });
+    send(required): Promise<TelemetryTestResult> {
+      const scope: ProbeScope = { open: true, receipts: new Map(), pending: new Set() };
+      return active.run(scope, () => sendProbe({ ...required, scope }, optional));
     },
   };
 }

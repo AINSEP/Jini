@@ -225,10 +225,10 @@ describe('PostHog consent adapter (browser module)', () => {
     expect(reapplied.before_send({ event: '$pageview', properties: {} })).not.toBeNull();
   });
 
-  it('before_send keeps an allow-list, redacts paths and DOM content, and drops events once withdrawn', async () => {
+  it('before_send keeps an allow-list, uses the route template, and drops events once withdrawn', async () => {
     const f = adapterWith();
     const ctl = new AbortController();
-    await f.adapter.grant({ purge: purgeStorage, config: config(), state, signal: ctl.signal });
+    await f.adapter.grant({ purge: purgeStorage, config: config({ routeTemplate: '/account' }), state, signal: ctl.signal });
     const beforeSend = f.inits[0]!.before_send;
     const sent = beforeSend({ event: '$autocapture', properties: { distinct_id: 'visitor:1', $browser: 'Firefox', email: 'a@b.example',
       $current_url: 'https://site.example/account?token=secret', $referrer: 'https://elsewhere.example',
@@ -310,4 +310,20 @@ describe('default browser ports', () => {
       delete page.document; delete page.location; delete page.__phSettings;
     }
   });
+});
+
+it('diagnoses rejected anonymous collection only while consent is active', async () => {
+  const reportTelemetry = vi.fn();
+  const anonymous = { ...state, analyticsLevel: 'anonymous' } as const;
+  for (const withdraw of [false, true]) {
+    const controller = new AbortController();
+    let reject!: (error: Error) => void;
+    const request = vi.fn<typeof fetch>().mockReturnValue(new Promise((_resolve, refuse) => { reject = refuse; }));
+    const adapter = createPostHogConsentAdapter({ ports: { location, request, loadSdk: vi.fn() } }, { reportTelemetry });
+    const grant = adapter.grant({ config: config(), state: anonymous, signal: controller.signal, purge: vi.fn() });
+    if (withdraw) controller.abort();
+    reject(new Error('private collector text'));
+    expect(await grant).not.toBeNull();
+  }
+  expect(reportTelemetry.mock.calls).toEqual([[{ phase: 'export', outcome: 'failed', host: 'same-origin', errorClass: 'collector' }]]);
 });

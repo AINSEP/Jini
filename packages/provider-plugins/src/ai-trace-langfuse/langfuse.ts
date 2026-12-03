@@ -85,23 +85,54 @@ function attributed({ call, attribution }: { call: LangfuseCall; attribution: { 
     tags: [...(body.tags as string[]), ...attribution.tags] } };
 }
 
+type DeliveryStep = 'record' | 'flush' | 'shutdown';
+type DeliveryFailure = (required: { phase: 'export' | 'shutdown'; step: DeliveryStep }) => void;
+
+function notifyDelivery(
+  required: Parameters<DeliveryFailure>[0],
+  { onFailure }: { onFailure: DeliveryFailure },
+): void {
+  try { onFailure(required); } catch { /* Delivery diagnostics cannot fail the sink. */ }
+}
+
+function recordThrough(
+  { client, call }: { client: LangfuseClientPort; call: LangfuseCall },
+  { onFailure }: { onFailure: DeliveryFailure | undefined },
+): void {
+  if (!onFailure) { client[call.method](call.body); return; }
+  const failed = (): void => notifyDelivery({ phase: 'export', step: 'record' }, { onFailure });
+  try {
+    const result = client[call.method](call.body);
+    if (typeof (result as PromiseLike<unknown> | null)?.then === 'function') void Promise.resolve(result).then(undefined, failed);
+  } catch { failed(); }
+}
+
+async function settleDelivery(
+  required: { work: () => Promise<unknown>; phase: 'export' | 'shutdown'; step: DeliveryStep },
+  { onFailure }: { onFailure: DeliveryFailure | undefined },
+): Promise<void> {
+  try { await required.work(); }
+  catch (error) {
+    if (!onFailure) throw error;
+    notifyDelivery({ phase: required.phase, step: required.step }, { onFailure });
+  }
+}
+
 export function createLangfuseAiTraceSink(
   { client, attribution }: { client: LangfuseClientPort; attribution?: { attributes: Readonly<Record<string, string>>; tags: readonly string[] } },
-  { close = (_required: Record<string, never>, _options: Record<string, never> = {}) => client.shutdownAsync() }: {
+  { close = (_required: Record<string, never>, _options: Record<string, never> = {}) => client.shutdownAsync(), closeStep = 'shutdown', onFailure }: {
     close?: (required: Record<string, never>, optional?: Record<string, never>) => Promise<unknown>;
+    closeStep?: 'flush' | 'shutdown';
+    onFailure?: DeliveryFailure;
   } = {},
 ): AiTraceSink {
   return {
     record(event) {
       const call = attributed({ call: toLangfuseCall({ event }), attribution });
-      client[call.method](call.body);
+      recordThrough({ client, call }, { onFailure });
     },
-    flush: async () => {
-      await client.flushAsync();
-    },
-    shutdown: async () => {
-      await close({});
-    },
+    flush: () => settleDelivery({ work: () => client.flushAsync(), phase: 'export', step: 'flush' }, { onFailure }),
+    shutdown: () => settleDelivery({ work: () => close({}), phase: 'shutdown', step: closeStep }, { onFailure }),
   };
 }
 

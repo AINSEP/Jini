@@ -214,3 +214,32 @@ describe('describeQueryNode characterization', () => {
   expect(describeQueryNode({ node })).toStrictEqual(expected);
  });
 });
+
+it('commits storage once despite a substituted scope result and throwing end', async () => {
+ const state: string[] = [];
+ const kernel: InstrumentableKernel = {
+  dialect: 'sqlite', async run(fn) { return fn(null); }, async transaction(fn) { return fn(); },
+  async query() { return state; },
+  async execute() { state.push('saved'); return state; },
+ };
+ const trackDbQuery = () => ({
+  run<T>(work: () => T): T { work(); work(); return Promise.resolve([]) as T; },
+  end() { throw new Error('end unavailable'); },
+ });
+ instrumentStorageKernel({ kernel, observability: { ...createNoopObservabilityPort({}), trackDbQuery } });
+ expect(await kernel.execute(null)).toBe(state);
+ expect(state).toEqual(['saved']);
+});
+
+it('preserves the response after a failing start and the original rejection after a failing end', async () => {
+ const response = { status: 201 };
+ const failure = new Error('connection closed');
+ const fetch = vi.fn().mockResolvedValueOnce(response).mockRejectedValueOnce(failure);
+ const trackOutboundCall = vi.fn()
+  .mockImplementationOnce(() => { throw new Error('start unavailable'); })
+  .mockReturnValueOnce({ run: (work: () => unknown) => work(), end() { throw new Error('end unavailable'); } });
+ const tracked = trackFetch({ fetch, observability: { ...createNoopObservabilityPort({}), trackOutboundCall } });
+ expect(await tracked('https://test.example/items')).toBe(response);
+ await expect(tracked('https://test.example/items')).rejects.toBe(failure);
+ expect(fetch.mock.calls).toEqual([['https://test.example/items', undefined], ['https://test.example/items', undefined]]);
+});

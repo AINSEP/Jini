@@ -57,28 +57,15 @@ export function redactedError({ error }: { error: unknown }, options: RedactOpti
   return copy;
 }
 
-/** Mark only successful hand-offs; scope owns the weak per-port incident inventory.
- * @returns Local acceptance. @complexity O(1) time/space per error.
- */
-function recordAdmission(
-  { result, scope, observability, error }: { result: boolean | void; scope: ErrorReportScope | undefined; observability: ObservabilityPort; error: unknown },
-  _options = {},
-): boolean {
-  if (result === false) return false;
-  if (!scope) return true;
-  scope.reported = true;
-  if (typeof error === "object" && error !== null) {
-    scope.errors ??= new WeakMap();
-    const errors = scope.errors.get(observability) ?? new WeakSet<object>();
-    errors.add(error);
-    scope.errors.set(observability, errors);
-  }
-  return true;
-}
-
-/** Only an object successfully admitted to this port in this scope is a duplicate. @complexity O(1). */
-function alreadyReported({ scope, observability, error }: { scope: ErrorReportScope | undefined; observability: ObservabilityPort; error: unknown }, _options = {}): boolean {
-  return typeof error === "object" && error !== null && scope?.errors?.get(observability)?.has(error) === true;
+/** Pending and accepted admissions share the same slot; only a settled refusal frees it. */
+function errorsFor({ scope, observability }: { scope: ErrorReportScope | undefined; observability: ObservabilityPort }): WeakSet<object> | undefined {
+  if (!scope) return undefined;
+  scope.errors ??= new WeakMap();
+  const existing = scope.errors.get(observability);
+  if (existing) return existing;
+  const errors = new WeakSet<object>();
+  scope.errors.set(observability, errors);
+  return errors;
 }
 
 /**
@@ -94,11 +81,23 @@ export function reportErrorOnce(
   const { observability, error, operation } = required;
   const scope = requestScope.getStore();
   if (!observability) return false;
-  if (alreadyReported({ scope, observability, error })) return false;
+  const key = (typeof error === 'object' && error !== null) || typeof error === 'function' ? error : undefined;
+  const errors = key === undefined ? undefined : errorsFor({ scope, observability });
+  if (key !== undefined && errors?.has(key)) return false;
+  if (key !== undefined) errors?.add(key);
+  const release = (): false => {
+    if (key !== undefined) errors?.delete(key);
+    return false;
+  };
+  const accepted = (result: boolean | void): boolean => {
+    if (result === false) return release();
+    if (scope) scope.reported = true;
+    return true;
+  };
   try {
     const result = observability.reportError({ error: redactedError({ error }, { exactSecrets: optional.exactSecrets }), context: { operation, ...(optional.attributes ? { attributes: optional.attributes } : {}), ...(optional.level ? { level: optional.level } : {}) } });
-    const accepted = (result: boolean | void) => recordAdmission({ result, scope, observability, error });
-    if (result instanceof Promise) { void result.then(accepted).catch(() => {}); return false; }
-    return accepted(result);
-  } catch { return false; /* never let reporting fail the caller */ }
+    if (result === undefined || typeof result === 'boolean') return accepted(result);
+    void Promise.resolve(result).then(accepted, release);
+    return false;
+  } catch { return release(); }
 }

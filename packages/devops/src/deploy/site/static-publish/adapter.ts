@@ -300,24 +300,37 @@ function failedPublishMessage({ targetId, result }: { targetId: string; result: 
  *   in-process app) plus one `DeployTarget.publish()` call (bounded by that target's own poll budget).
  */
 export async function publishStaticSite(deps: StaticPublishDeps, input: StaticPublishInput): Promise<StaticPublishOutcome> {
-  // Publish/deploy chokepoint: one `site.publish` operation per run (target id only; the outcome
-  // is `published` or the failure code), with its export and host egress as child spans.
+  const { plan, targetId } = await planForPublish({ deps, input });
   const tracker = deps.tracker ?? deps.createNoopTracker({});
   return tracker.trace({ name: "site.publish", run: async (span) => {
-    const outcome = await publishStaticSiteSteps(deps, input);
+    const outcome = plan.ok
+      ? await publishStaticSiteSteps({ deps, input, plan })
+      : { ok: false as const, code: "INVALID_CONFIG" as const, message: plan.message };
     span.setOutcome(outcome.ok ? { outcome: "published", failed: false } : { outcome: outcome.code, failed: true });
     return outcome;
-  } }, { attributes: { "publish.target": input.config.target } });
+  } }, { attributes: { "publish.target": targetId } });
 }
 
-/** {@link publishStaticSite}'s steps, inside its operation. */
-async function publishStaticSiteSteps(deps: StaticPublishDeps, input: StaticPublishInput): Promise<StaticPublishOutcome> {
+async function planForPublish({ deps, input }: { deps: StaticPublishDeps; input: StaticPublishInput }): Promise<{ plan: StaticPublishPlan; targetId: string }> {
   if (input.projectName.trim() === "" || input.projectName.length > MAX_PROJECT_NAME_LENGTH) {
-    return { ok: false, code: "INVALID_CONFIG", message: `projectName must be 1-${MAX_PROJECT_NAME_LENGTH} characters` };
+    return { targetId: "unknown", plan: { ok: false, message: `projectName must be 1-${MAX_PROJECT_NAME_LENGTH} characters` } };
   }
-  const plan = await resolvePublishPlan(deps, input);
-  if (!plan.ok) return { ok: false, code: "INVALID_CONFIG", message: plan.message };
+  let targetId = "unknown";
+  // The same lookup that validates the target supplies its registered label, including when config is refused.
+  const loadDeployTargets: StaticPublishDeps['loadDeployTargets'] = async required => {
+    const registry = await deps.loadDeployTargets(required);
+    return { refusals: registry.refusals, list: () => registry.list(), get(id) {
+      const resolved = registry.get(id);
+      targetId = resolved?.descriptor.id ?? "unknown";
+      return resolved;
+    } };
+  };
+  const plan = await resolvePublishPlan({ ...deps, loadDeployTargets }, input);
+  return { plan, targetId };
+}
 
+/** Publish the resolved plan under its operation span. */
+async function publishStaticSiteSteps({ deps, input, plan }: { deps: StaticPublishDeps; input: StaticPublishInput; plan: Extract<StaticPublishPlan, { ok: true }> }): Promise<StaticPublishOutcome> {
   const credentialResult = await resolvePublishCredentialForSite(deps, input);
   if (!credentialResult.ok) {
     return credentialResult.outcome;

@@ -240,3 +240,18 @@ test('an Error preparing forms gives an actionable export failure and does not p
   });
   expect(f.publish).not.toHaveBeenCalled();
 });
+
+test('publish telemetry labels an unknown target without exporting the caller input or loading twice', async () => {
+  const f = publishFixture();
+  const attributes: unknown[] = [];
+  const trace = async <T>(required: { run: (span: { setOutcome(): void }) => T | Promise<T> }, options?: { attributes?: unknown }): Promise<T> => {
+    attributes.push(options?.attributes);
+    return required.run({ setOutcome() {} });
+  };
+  const deps = { ...f.deps, tracker: { ...f.tracker, trace: trace as typeof f.tracker.trace } };
+  const refused = await publishStaticSite(deps, { ...f.input, config: { target: 'private-slug' } });
+  expect(refused).toMatchObject({ ok: false, code: 'INVALID_CONFIG' });
+  expect((await publishStaticSite(deps, f.input)).ok).toBe(true);
+  expect(attributes).toEqual([{ 'publish.target': 'unknown' }, { 'publish.target': f.target.descriptor.id }]);
+  expect(f.loadDeployTargets).toHaveBeenCalledTimes(2);
+});

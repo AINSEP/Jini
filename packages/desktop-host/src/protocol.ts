@@ -1,32 +1,44 @@
-/**
- * Ported from OD `apps/packaged/src/protocol.ts` (`od://` custom-scheme
- * fetch proxy). Genuinely generic mechanism — a privileged custom scheme
- * whose every request is rewritten onto a local HTTP origin and proxied
- * through `fetch` — de-branded: the scheme string, entry URL, and error
- * code are all caller-supplied/generic instead of hardcoded to `od`/
- * `OD_PROTOCOL_PROXY_FAILED`. The try/catch-to-502 behavior (never let a
- * proxying failure surface as a native "JavaScript error in main process"
- * dialog) is preserved verbatim — it is backend plumbing, not OD-specific.
- */
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 
 export interface ProtocolProxyErrorBody {
   error: string;
   message: string;
   code?: string;
+  /** A fixed service label, safe to display in place of a request URL. */
   target: string;
+  errorId?: string;
 }
 
-function buildProxyErrorResponse(error: unknown, target: string): Response {
-  const message = error instanceof Error ? error.message : String(error);
-  const code =
-    error instanceof Error && typeof (error as NodeJS.ErrnoException).code === 'string'
-      ? (error as NodeJS.ErrnoException).code
-      : null;
+const NETWORK_FAILURES = {
+  ECONNREFUSED: 'The local service refused the connection.',
+  ECONNRESET: 'The connection to the local service closed.',
+  ETIMEDOUT: 'The local service took too long to respond.',
+  ENOTFOUND: 'The local service address could not be found.',
+} as const;
+
+function networkCode(error: unknown): keyof typeof NETWORK_FAILURES | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && Object.hasOwn(NETWORK_FAILURES, code)
+    ? code as keyof typeof NETWORK_FAILURES : undefined;
+}
+
+function buildProxyErrorResponse({ error, reporter }: { error: unknown; reporter: Pick<ErrorReporter, 'record'> | undefined }): Response {
+  const errorId = orFallbackSync({
+    work: () => reporter?.record({ error, step: 'Load desktop page', operation: 'desktop.protocol.proxy' }).errorId,
+    fallback: undefined, step: 'Record desktop proxy failure',
+  }) ?? UNAVAILABLE_ERROR_ID;
+  const code = orFallbackSync({
+    work: () => networkCode(error) ?? networkCode((error as { cause?: unknown } | null)?.cause),
+    fallback: undefined, step: 'Classify desktop network failure',
+  });
+  const detail = code === undefined ? 'The desktop app could not load this page from the local service.' : NETWORK_FAILURES[code];
   const body: ProtocolProxyErrorBody = {
     error: 'JINI_PROTOCOL_PROXY_FAILED',
-    message,
-    target,
-    ...(code == null ? {} : { code }),
+    message: `${detail} Reopen the page. (error ${errorId})`,
+    target: 'local-service',
+    errorId,
+    ...(code === undefined ? {} : { code }),
   };
   return new Response(JSON.stringify(body), {
     status: 502,
@@ -45,13 +57,13 @@ export function buildProtocolProxyTargetUrl({ targetBaseUrl, requestUrl }: { tar
 
 export type ProtocolFetch = (args: { request: Request }) => Promise<Response>;
 
-export async function handleProtocolProxyRequest({ request, targetBaseUrl }: { request: Request; targetBaseUrl: string }, { nativeFetch = globalThis.fetch, fetchImpl = ({ request }) => nativeFetch(request) }: { nativeFetch?: typeof globalThis.fetch; fetchImpl?: ProtocolFetch } = {}
+export async function handleProtocolProxyRequest({ request, targetBaseUrl }: { request: Request; targetBaseUrl: string }, { nativeFetch = globalThis.fetch, fetchImpl = ({ request }) => nativeFetch(request), reporter }: { nativeFetch?: typeof globalThis.fetch; fetchImpl?: ProtocolFetch; reporter?: Pick<ErrorReporter, 'record'> } = {}
 ): Promise<Response> {
-  const target = buildProtocolProxyTargetUrl({ targetBaseUrl, requestUrl: request.url });
   try {
+    const target = buildProtocolProxyTargetUrl({ targetBaseUrl, requestUrl: request.url });
     return await fetchImpl({ request: new Request(target, request) });
   } catch (error) {
-    return buildProxyErrorResponse(error, target);
+    return buildProxyErrorResponse({ error, reporter });
   }
 }
 

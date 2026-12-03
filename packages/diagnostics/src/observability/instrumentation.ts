@@ -1,5 +1,6 @@
+import { readTrackerValue, runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { DbQueryTracker, ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type { DbQueryTracker, ObservabilityPort, OutboundCallTrackingOutcome, TrackerScope } from '@jini-ai/core/contracts/observability';
 import { isNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 
 /**
@@ -60,11 +61,31 @@ type CapturePlugin = { transformQuery(args: { node: unknown }): unknown; transfo
 
 const INSTRUMENTED = new WeakSet<object>();
 
-async function settle<T>({ tracker, describe }: { tracker: DbQueryTracker; describe: () => QueryDescription }, work: () => Promise<T>): Promise<T> {
+async function trackedWork<T, O>(
+ { start, work, completed, failed }: {
+  start: () => TrackerScope & { end(outcome: O): void };
+  work: () => Promise<T>;
+  completed: (result: T) => O;
+  failed: (error: unknown) => O;
+ },
+): Promise<T> {
+ const tracker = startTrackedLifecycle({ start }, { requireScope: true });
  let result: T;
- try { result = await tracker.run(work); } catch (error) { tracker.end({ ...describe(), error }); throw error; }
- tracker.end(describe());
+ try {
+  result = await runInTracker({ tracker, work });
+ } catch (error) {
+  settleTracker({ end: () => tracker?.end(failed(error)) });
+  throw error;
+ }
+ settleTracker({ end: () => tracker?.end(completed(result)) });
  return result;
+}
+
+function trackQuery<T>(
+ { start, describe, work }: { start: () => DbQueryTracker; describe: () => QueryDescription; work: () => Promise<T> },
+): Promise<T> {
+ const labels = (): QueryDescription => readTrackerValue({ read: describe }) ?? { operation: 'query' };
+ return trackedWork<T, QueryDescription & { error?: unknown }>({ start, work, completed: labels, failed: error => ({ ...labels(), error }) });
 }
 function rawDescription(statement: unknown): QueryDescription {
  const toNode = (statement as { toOperationNode?: unknown } | null)?.toOperationNode;
@@ -86,6 +107,7 @@ export function instrumentStorageKernel<K extends InstrumentableKernel>({ kernel
  INSTRUMENTED.add(kernel);
  const target: InstrumentableKernel = kernel;
  const system = target.dialect === 'postgres' ? 'postgresql' : target.dialect;
+ const start = (): DbQueryTracker => observability.trackDbQuery({ system });
  const run = target.run.bind(target), transaction = target.transaction.bind(target);
  const query = target.query.bind(target), execute = target.execute.bind(target);
  target.run = (fn) => {
@@ -98,12 +120,12 @@ export function instrumentStorageKernel<K extends InstrumentableKernel>({ kernel
    const builder = db as { withPlugin?: (plugin: CapturePlugin) => unknown } | null;
    return typeof builder?.withPlugin === 'function' ? builder.withPlugin(capture) : db;
   };
-  return settle({ tracker: observability.trackDbQuery({ system }), describe: () => seen ?? { operation: 'run' } }, () => run((db) => fn(withCapture(db))));
+  return trackQuery({ start, describe: () => seen ?? { operation: 'run' }, work: () => run(db => fn(withCapture(db))) });
  };
  // Inner run() spans start inside the transaction's scope, so they nest under it.
- target.transaction = (fn) => settle({ tracker: observability.trackDbQuery({ system }), describe: () => ({ operation: 'transaction' }) }, () => transaction(fn));
- target.query = (statement) => settle({ tracker: observability.trackDbQuery({ system }), describe: () => rawDescription(statement) }, () => query(statement));
- target.execute = (statement) => settle({ tracker: observability.trackDbQuery({ system }), describe: () => rawDescription(statement) }, () => execute(statement));
+ target.transaction = (fn) => trackQuery({ start, describe: () => ({ operation: 'transaction' }), work: () => transaction(fn) });
+ target.query = (statement) => trackQuery({ start, describe: () => rawDescription(statement), work: () => query(statement) });
+ target.execute = (statement) => trackQuery({ start, describe: () => rawDescription(statement), work: () => execute(statement) });
  return kernel;
 }
 
@@ -128,13 +150,10 @@ function fetchTarget(input: unknown, init: unknown): { method: string; url: stri
  * @complexity O(1) per call. */
 export function trackFetch<F extends FetchLike>({ fetch, observability }: { fetch: F; observability: ObservabilityPort }): F {
  if (isNoopObservabilityPort(observability)) return fetch;
- const tracked: FetchLike = async (input, init) => {
-  const tracker = observability.trackOutboundCall(fetchTarget(input, init));
-  let response: { status: number };
-  try { response = await tracker.run(() => fetch(input, init)); } catch (error) { tracker.end({ error }); throw error; }
-  tracker.end({ statusCode: response.status });
-  return response;
- };
+ const tracked: FetchLike = (input, init) => trackOutbound({
+  start: () => observability.trackOutboundCall(fetchTarget(input, init)),
+  work: () => fetch(input, init),
+ });
  return tracked as F;
 }
 
@@ -143,12 +162,17 @@ export function trackFetch<F extends FetchLike>({ fetch, observability }: { fetc
 export function trackHttpClient({ client, observability }: { client: HttpClientPort; observability: ObservabilityPort }): HttpClientPort {
  if (isNoopObservabilityPort(observability)) return client;
  return {
-  async send(required, optional) {
-   const tracker = observability.trackOutboundCall({ method: required.request.method, url: required.request.url });
-   let response: Awaited<ReturnType<HttpClientPort['send']>>;
-   try { response = await tracker.run(() => client.send(required, optional)); } catch (error) { tracker.end({ error }); throw error; }
-   tracker.end({ statusCode: response.status });
-   return response;
-  },
+  send: (required, optional) => trackOutbound({
+   start: () => observability.trackOutboundCall({ method: required.request.method, url: required.request.url }),
+   work: () => client.send(required, optional),
+  }),
  };
+}
+
+function trackOutbound<T extends { status: number }>(
+ { start, work }: { start: () => ReturnType<ObservabilityPort['trackOutboundCall']>; work: () => Promise<T> },
+): Promise<T> {
+ return trackedWork<T, OutboundCallTrackingOutcome>({
+  start, work, completed: response => ({ statusCode: response.status }), failed: error => ({ error }),
+ });
 }

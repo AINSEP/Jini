@@ -438,3 +438,29 @@ test.each(['non-Error', 'stackless Error'])('an incident with %s exports its ID 
     assert.equal(JSON.stringify(events).includes('private incident detail'), false);
   } finally { await resource.dispose(); capture.mockRestore(); }
 });
+
+test.each([true, false])('tagged=%s exports safe frames and omits message secrets, frame URL data, home paths and causes', async tagged => {
+  const { items, transport } = recordingTransport();
+  const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
+  const id = 'ERR-1111-2222-3333-4444';
+  const cause = new Error('private nested cause');
+  const original = new Error('Write failed with moss', { cause });
+  original.stack = [
+    'Error: Write failed with moss',
+    '    at privateFunction (https://secret-user:secret-pass@host.invalid/lib/network.js?query-canary=1#fragment-canary:8:2)',
+    '    at open (/Users/private-home/work/secret-folder/safe-source.js:12:3)',
+    '    at call (/opt/moss.js:20:3)',
+  ].join('\n');
+  port.reportError({ error: original, context: { operation: 'site.export', exactSecrets: ['moss'], ...(tagged ? { incidentId: id, label: 'Error' } : {}) } });
+  await dispose();
+  const events = items.filter(item => item.type === 'event');
+  assert.equal(events.length, 1);
+  const body = JSON.stringify(events);
+  for (const secret of ['moss', 'privateFunction', 'secret-user', 'secret-pass', 'query-canary', 'fragment-canary', 'private-home', 'secret-folder', 'private nested cause']) {
+    assert.equal(body.includes(secret), false, secret);
+  }
+  const [exception] = events[0]!.payload.exception.values;
+  assert.equal(exception.stacktrace.frames.some((frame: { filename?: string }) => frame.filename === 'safe-source.js'), true);
+  if (tagged) assert.equal(exception.value, id);
+  else assert.match(exception.value, /^Write failed with /);
+});

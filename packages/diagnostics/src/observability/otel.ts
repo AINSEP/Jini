@@ -1,4 +1,4 @@
-import { describeErrorParts, type ErrorDescriber } from '@jini-ai/core';
+import { describeErrorParts, redactSecrets, type ErrorDescriber } from '@jini-ai/core';
 import { redactSecretShapes } from '../core/secrets-only.js';
 type Attributes = Record<string, string | number>;
 
@@ -36,13 +36,17 @@ export function redactLabel({ text }: { text: string }, _optional: Record<string
  * redacted and capped before any SDK sees it; numbers pass. Every adapter applies this, so one careless
  * call site cannot leak through one vendor.
  * @param required The caller's attributes. @returns A fresh, redacted copy. @complexity O(total text). */
-export function redactOperationAttributes({ attributes }: { attributes: Readonly<Record<string, string | number>> }): Attributes {
+export function redactOperationAttributes(
+ { attributes }: { attributes: Readonly<Record<string, string | number>> },
+ { exactSecrets = [] }: { exactSecrets?: readonly string[] } = {},
+): Attributes {
  const safe: Attributes = {};
- // Keys are a bounded label allow-list too: never export emails, URLs or credential-shaped keys.
- const names = Object.keys(attributes).filter(name => ATTRIBUTE_KEY.test(name) && redactLabel({ text: name }) === name);
+ const redact = (text: string): string => redactLabel({ text: exactSecrets.length === 0 ? text : redactSecrets({ input: text }, { exactSecrets }) });
+ // Only bounded label keys enter a provider field. A redacted key must be dropped whole.
+ const names = Object.keys(attributes).filter(name => ATTRIBUTE_KEY.test(name) && redact(name) === name);
  for (const name of names.slice(0, MAX_ATTRIBUTES)) {
   const value = attributes[name]!;
-  safe[name] = typeof value === 'string' ? redactLabel({ text: value }).slice(0, MAX_ATTRIBUTE_TEXT) : value;
+  safe[name] = typeof value === 'string' ? redact(value).slice(0, MAX_ATTRIBUTE_TEXT) : value;
  }
  return safe;
 }

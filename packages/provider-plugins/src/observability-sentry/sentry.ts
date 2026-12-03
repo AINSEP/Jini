@@ -37,9 +37,11 @@ import { NodeClient, captureEvent, captureException, defaultStackParser, makeNod
 import type { SentryProviderContext } from "./contract.js";
 import {
   createNoopObservabilityPort,
+  type ErrorReport,
   type ObservabilityAdapter,
 } from "@jini-ai/core/contracts/observability";
 import { createProviderTelemetryReporter, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
+import { redactSecrets } from '@jini-ai/core';
 import { trimCharsEnd } from '@jini-ai/core/text';
 
 export interface SentryConfigEnabled {
@@ -65,13 +67,65 @@ export interface SentryAdapterOptions extends ProviderTelemetryOptions {
 const SPAN_STATUS_OK = 1;
 const SPAN_STATUS_ERROR = 2;
 
-/** The redacted error an error tracker may see: type, capped message and stack with secret shapes blanked. */
-function sanitizedError({ error, describeReportedError }: { error: unknown; describeReportedError: SentryProviderContext["describeReportedError"] }): Error {
-  const { type, message, stack } = describeReportedError({ error });
+type SentryFrame = ReturnType<typeof defaultStackParser>[number];
+
+function sourceFilename(filename: string): string | undefined {
+  const path = sourcePath(filename);
+  const source = path?.split('/').at(-1);
+  return source && /^[a-z0-9_$.-]{1,128}\.[a-z0-9]{1,12}$/i.test(source) ? source : undefined;
+}
+
+function sourcePath(filename: string): string | undefined {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(filename)) {
+    try { return new URL(filename).pathname; } catch { return undefined; }
+  }
+  return filename.split(/[?#]/, 1)[0]?.replaceAll('\\', '/');
+}
+
+/** Source basenames and positions are enough to group errors without exporting local paths or symbols. */
+function sanitizedFrames(stack: string | undefined): SentryFrame[] {
+  if (!stack) return [];
+  const frames = defaultStackParser(stack).slice(-30);
+  return frames.flatMap(({ filename, lineno, colno }) => {
+    const source = filename === undefined ? undefined : sourceFilename(filename);
+    if (source === undefined) return [];
+    return [{ filename: source, ...(typeof lineno === 'number' && Number.isSafeInteger(lineno) ? { lineno } : {}), ...(typeof colno === 'number' && Number.isSafeInteger(colno) ? { colno } : {}) }];
+  });
+}
+
+function sanitizedException({ error, context }: ErrorReport, helpers: SentryProviderContext): { sanitized: Error; frames: SentryFrame[] } {
+  const { describeReportedError } = helpers;
+  const { type } = describeReportedError({ error });
+  const redact = (input: string): string => redactSecrets({ input }, { exactSecrets: context.exactSecrets ?? [] });
+  // Redact before the diagnostics helper caps text. The copy deliberately drops causes and custom fields.
+  const copy = typeof error === 'string' ? redact(error) : error instanceof Error ? new Error(redact(error.message)) : error;
+  if (copy instanceof Error && error instanceof Error) copy.stack = redact(error.stack ?? '');
+  const { message, stack } = describeReportedError({ error: copy });
+  const frames = sanitizedFrames(stack);
   const sanitized = new Error(message);
-  sanitized.name = type;
-  sanitized.stack = stack ?? `${type}: ${message}`;
-  return sanitized;
+  sanitized.name = redact(type);
+  const lines = [...frames].reverse().map(frame => `    at ${frame.filename}:${frame.lineno ?? 1}:${frame.colno ?? 1}`);
+  // The SDK parses this again. Keeping the message out of the stack header prevents a multiline message from adding frames.
+  sanitized.stack = ['Error', ...lines].join('\n');
+  return { sanitized, frames };
+}
+
+function captureReport(report: ErrorReport, helpers: SentryProviderContext): void {
+  const { context } = report;
+  const { sanitized, frames } = sanitizedException(report, helpers);
+  const details = { ...(context.level ? { level: context.level } : {}), tags: { operation: context.operation }, contexts: {
+    operation: helpers.redactOperationAttributes({ attributes: context.attributes ?? {} }),
+    ...(context.trace ? { otel: { trace_id: context.trace.traceId, span_id: context.trace.spanId } } : {}),
+  } };
+  if (context.incidentId === undefined) {
+    captureException(sanitized, details);
+    return;
+  }
+  const type = context.label === undefined ? undefined : redactSecrets({ input: context.label }, { exactSecrets: context.exactSecrets ?? [] }).slice(0, 128);
+  captureEvent({ ...details, exception: { values: [{
+    ...(type === undefined ? {} : { type }), value: context.incidentId,
+    ...(frames.length === 0 ? {} : { stacktrace: { frames } }),
+  }] } });
 }
 
 /** Build a private SDK client; enabled gates its outbound transport without changing local admission. */
@@ -127,21 +181,12 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
       return { submitURL, globalExtra: { sentry: JSON.stringify({ release, environment }) } };
     } } : {}),
     trackOperation: createSentryOperationTracker({ exportEnabled, active, helpers, inClient }),
-    reportError({ error, context }) {
+    reportError(report) {
       // Denied export is still an admitted local handoff, preserving request deduplication.
-      // The private client's SDK enabled flag also gates delivery; borrowed clients stay untouched.
       if (!exportEnabled && !owned) return undefined;
       try {
         const span = active.getStore();
-        const capture = () => {
-          const details = { ...(context.level ? { level: context.level } : {}), tags: { operation: context.operation }, contexts: {
-            operation: helpers.redactOperationAttributes({ attributes: context.attributes ?? {} }),
-            ...(context.trace ? { otel: { trace_id: context.trace.traceId, span_id: context.trace.spanId } } : {}),
-          } };
-          return context.incidentId
-            ? captureEvent({ ...details, exception: { values: [{ ...(context.label === undefined ? {} : { type: context.label }), value: context.incidentId, ...(error instanceof Error && error.stack ? { stacktrace: { frames: defaultStackParser(error.stack, 1) } } : {}) }] } })
-            : captureException(sanitizedError({ error, describeReportedError: helpers.describeReportedError }), details);
-        };
+        const capture = (): void => captureReport(report, helpers);
         inClient(() => (span ? withActiveSpan(span, capture) : capture()));
         return undefined;
       } catch {

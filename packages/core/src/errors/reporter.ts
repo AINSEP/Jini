@@ -4,12 +4,13 @@
  * words, with no incident. Anything else is an incident: one error ID, one host record, one tracker
  * report, and the caller gets the boundary's own fallback words with the ID.
  *
- * Stateless apart from one per-reporter mark of the error objects it already recorded, so a failure
- * that crosses two boundaries keeps one ID. Every dependency is a port the host passes; there is no
+ * Explicit occurrence tokens and receipts let a failure keep its ID across boundaries.
+ * Every dependency is a port the host passes; there is no
  * optional sink, so an incident cannot be dropped for lack of wiring. Nothing here throws: a failing ID, clock, catalog, logger or
  * tracker port must not replace the failure being reported; its adapter blanks secrets before anything leaves the process.
  */
 import { ClientFacingError } from '../contracts/server/client-facing-error.js';
+import { isNoopObservabilityPort } from '../contracts/observability.js';
 import type { ObservabilityPort, OperationAttributes, OperationTracker, OperationTrackingOutcome } from '../contracts/observability.js';
 import { statusForError, type ServerApiError } from '../contracts/server/api-error.js';
 import { createErrorDescriber, describeErrorForLog, describeErrorParts, type ErrorDescriber } from '../model-facing-tool-errors.js';
@@ -22,7 +23,7 @@ import type { UserFacingError } from '../user-facing-error.js';
 import type { ApprovedCause } from './approved-cause.js';
 import type { ErrorCatalog, ErrorMatch } from './catalog.js';
 import { discloseIncident, type ErrorAudience } from './disclosure.js';
-import { observed } from './idioms.js';
+import { runInTracker, settleTracker, startTrackedLifecycle } from './idioms.js';
 import { describeThrownValue } from './incident-text.js';
 import { interpolateSentence } from './sentences.js';
 
@@ -40,8 +41,28 @@ export interface ErrorReporterPorts {
 export interface ErrorReporterOptions {
   /** The host's redaction policy and standing exact secrets, applied to every record. */
   readonly redaction?: SecretRedactionOptions;
+  /** A reporter bound to one request, run, or job may share this token across its boundaries. */
+  readonly occurrence?: object;
 }
+interface IncidentDetails { label: string; time: string | undefined }
+
+class IncidentReceipt {
+  readonly errorId: string;
+  readonly #details: IncidentDetails;
+
+  constructor({ errorId, details }: { errorId: string; details: IncidentDetails }) {
+    this.errorId = errorId;
+    this.#details = details;
+    Object.freeze(this);
+  }
+
+  get label(): string { return this.#details.label; }
+  get time(): string | undefined { return this.#details.time; }
+}
+
 export interface DescribeFailureOptions {
+  readonly occurrence?: object;
+  readonly receipt?: IncidentReceipt;
   /** Reuse an ID the boundary already minted, so one failure keeps one ID. */
   readonly errorId?: string;
   /** Defaults to `'anonymous'`. Set it only after authentication (and, for `'authorized'`, this operation's permission check) has passed. */
@@ -53,6 +74,8 @@ export interface DescribeFailureOptions {
   readonly attributes?: OperationAttributes;
 }
 export interface RecordFailureOptions {
+  readonly occurrence?: object;
+  readonly receipt?: IncidentReceipt;
   readonly errorId?: string;
   readonly level?: 'warning' | 'error';
   readonly exactSecrets?: readonly string[];
@@ -65,6 +88,7 @@ export interface RecordFailureOptions {
   readonly attributes?: OperationAttributes;
 }
 export interface DescribedFailure {
+  readonly receipt?: IncidentReceipt;
   readonly kind: 'refusal' | 'incident';
   readonly status: number;
   readonly error: ServerApiError;
@@ -75,7 +99,9 @@ export interface ErrorReporter {
   /** Refusal → its code and words. Anything else → an incident: one ID, one host record, one tracker report. Never throws. */
   describe(required: { error: unknown; step: string; scope: string; fallback: { readonly message: string; readonly action: string }; operation: string; tracker: OperationTracker }, optional?: DescribeFailureOptions): DescribedFailure;
   /** A failure nobody is shown (job, cleanup, IPC handler): host record and tracker only. Never throws. */
-  record(required: { error: unknown; step: string; operation: string; tracker?: OperationTracker }, optional?: RecordFailureOptions): { errorId: string };
+  record(required: { error: unknown; step: string; operation: string; tracker?: OperationTracker }, optional?: RecordFailureOptions): { errorId: string; readonly receipt?: IncidentReceipt };
+  /** Apply the reporter's standing policy before starting an operation. */
+  operationAttributes?(required: { attributes: OperationAttributes | undefined }, optional?: Pick<DescribeFailureOptions, 'exactSecrets'>): OperationAttributes | undefined;
 }
 
 /** Stands in when the host's ID port itself fails, so the record and the caller still agree on one value. */
@@ -92,10 +118,11 @@ const MAX_ATTRIBUTES = 16;
 
 interface ReporterContext {
   readonly ports: ErrorReporterPorts; readonly redaction: SecretRedactionOptions; readonly describer: ErrorDescriber;
-  /** Error object → the ID it was first recorded under, by this reporter only. Weak, so a request's errors are freed with it. */
-  readonly reported: WeakMap<object, string>;
+  readonly occurrence: object | undefined;
+  readonly reported: WeakMap<object, WeakMap<object, IncidentReceipt>>;
+  readonly reporting: WeakMap<object, IncidentReceipt>;
 }
-interface Incident { readonly errorId: string; readonly label: string; readonly time?: string }
+interface Incident { readonly errorId: string; readonly label: string; readonly time?: string | undefined }
 
 function redactionFor({ context, exactSecrets }: { context: ReporterContext; exactSecrets?: readonly string[] | undefined }): SecretRedactionOptions {
   // Whole fields are redacted before they are cut. PII stays readable in the operator record unless the host asks otherwise.
@@ -132,24 +159,25 @@ function reportToTracker(required: {
   exactSecrets: readonly string[]; attributes: OperationAttributes | undefined;
 }): void {
   const { context, incident, operation, tracker, error, level, exactSecrets, attributes } = required;
-  const failed = (trackerError: unknown): void => {
-    // The host record above already holds the incident; say that the tracker copy is missing.
+  if (isNoopObservabilityPort(context.ports.observability as ObservabilityPort)) return;
+  const lost = (reason: 'declined' | 'failed', trackerError?: unknown): void => {
     attempt({ fallback: undefined, read: () => context.ports.logger.warn(
       { message: `[incident] the tracker did not accept the report for error ${incident.errorId}` },
-      { meta: { errorId: incident.errorId, tracker: describeErrorForLog({ err: trackerError }) } }) });
+      { meta: { errorId: incident.errorId, reason, ...(reason === 'failed' ? { tracker: describeErrorForLog({ err: trackerError }) } : {}) } }) });
   };
+  const trace = attempt({ read: () => tracker?.traceIds?.(), fallback: undefined });
   try {
-    const trace = tracker?.traceIds?.();
     const sent = context.ports.observability.reportError({
       error,
-      // The original error goes to the adapter, so it also needs the exact values to blank; without
-      // them a token the request carried would leave the process verbatim in message or stack.
       context: { operation, level, incidentId: incident.errorId, label: incident.label, ...(trace === undefined ? {} : { trace }),
         ...(attributes === undefined ? {} : { attributes }), ...(exactSecrets.length === 0 ? {} : { exactSecrets }) },
     });
-    if (sent instanceof Promise) sent.then(undefined, failed);
+    if (sent === false) lost('declined');
+    else if (sent !== undefined && sent !== true) {
+      void Promise.resolve(sent).then(value => { if (value === false) lost('declined'); }, error => lost('failed', error));
+    }
   } catch (trackerError) {
-    failed(trackerError);
+    lost('failed', trackerError);
   }
 }
 
@@ -160,7 +188,10 @@ function isObjectLike(value: unknown): value is object {
 function admissibleValue({ value, redaction, secrets }: { value: unknown; redaction: SecretRedactionOptions; secrets: readonly string[] }): boolean {
   // OperationAttributes admits strings and numbers only, so a boolean or object is dropped here too.
   if (typeof value === 'number') return Number.isFinite(value);
-  if (typeof value !== 'string' || !ATTRIBUTE_VALUE.test(value)) return false;
+  return typeof value === 'string' && ATTRIBUTE_VALUE.test(value) && isSafeLabel({ value, redaction, secrets });
+}
+
+function isSafeLabel({ value, redaction, secrets }: { value: string; redaction: SecretRedactionOptions; secrets: readonly string[] }): boolean {
   // The shape check does not redact: `[\w.:/-]` still fits a bearer token. A value holding a known
   // exact secret, or one the redactor would change (a recognised token shape), is dropped whole.
   // The redactor also blanks exact secrets; the explicit check states the rule without depending on
@@ -175,17 +206,24 @@ function admitAttributes({ attributes, redaction }: { attributes: OperationAttri
   const accepted: Array<[string, string | number]> = [];
   for (const [name, value] of attempt({ read: () => Object.entries(attributes), fallback: [] as Array<[string, unknown]> })) {
     if (accepted.length >= MAX_ATTRIBUTES) break;
-    if (ATTRIBUTE_NAME.test(name) && admissibleValue({ value, redaction, secrets })) accepted.push([name, value as string | number]);
+    if (!ATTRIBUTE_NAME.test(name) || !isSafeLabel({ value: name, redaction, secrets })) continue;
+    if (admissibleValue({ value, redaction, secrets })) accepted.push([name, value as string | number]);
   }
   return accepted.length === 0 ? undefined : Object.freeze(Object.fromEntries(accepted));
 }
 
-/** The incident this reporter already wrote for this very error object, if any. Primitives are never
- * matched: two thrown equal strings are indistinguishable from two separate failures. */
-function priorIncident({ context, error }: { context: ReporterContext; error: unknown }): Incident | undefined {
-  const errorId = isObjectLike(error) ? context.reported.get(error) : undefined;
-  if (errorId === undefined) return undefined;
-  return { errorId, label: attempt({ read: () => headLabel({ error, describer: context.describer }), fallback: 'Error' }) };
+function incidentsFor({ context, occurrence }: { context: ReporterContext; occurrence: object | undefined }): WeakMap<object, IncidentReceipt> | undefined {
+  if (occurrence === undefined) return undefined;
+  const existing = context.reported.get(occurrence);
+  if (existing) return existing;
+  const incidents = new WeakMap<object, IncidentReceipt>();
+  context.reported.set(occurrence, incidents);
+  return incidents;
+}
+
+function withReceipt<T extends object>(result: T, incident: IncidentReceipt): T & { readonly receipt: IncidentReceipt } {
+  // Process-local provenance travels by explicit hand-off and stays out of the wire response.
+  return Object.defineProperty(result, 'receipt', { value: incident }) as T & { readonly receipt: IncidentReceipt };
 }
 
 function writeHostRecord(required: {
@@ -204,30 +242,41 @@ function writeHostRecord(required: {
   attempt({ fallback: undefined, read: () => ports.logger[level === 'warning' ? 'warn' : 'error']({ message: `[incident] ${step} failed (error ${errorId})` }, { meta }) });
 }
 
-/** Mints the ID, writes the one host record and (unless skipped) the one tracker report. The same
- * error object a second time returns the first ID and writes nothing: the dedupe check runs before
- * minting, so a second boundary cannot spend an ID or send a second report. */
-function recordIncident(required: { context: ReporterContext; error: unknown; step: string; operation: string; tracker?: OperationTracker | undefined }, optional: RecordFailureOptions = {}): Incident {
+/** Keep the incident visible to a reentrant sink while the host record and tracker copy are written. */
+function recordIncident(required: { context: ReporterContext; error: unknown; step: string; operation: string; tracker?: OperationTracker | undefined }, optional: RecordFailureOptions = {}): IncidentReceipt {
   const { context, error } = required;
-  const prior = priorIncident({ context, error });
+  if (optional.receipt instanceof IncidentReceipt) return optional.receipt;
+  const key = isObjectLike(error) ? error : undefined;
+  const incidents = incidentsFor({ context, occurrence: optional.occurrence ?? context.occurrence });
+  const prior = key === undefined ? undefined : context.reporting.get(key) ?? incidents?.get(key);
   if (prior !== undefined) return prior;
-  const redaction = redactionFor({ context, exactSecrets: optional.exactSecrets });
   const errorId = optional.errorId ?? attempt({ read: () => context.ports.ids.newId(), fallback: UNAVAILABLE_ERROR_ID });
-  // Marked before any port is called, so a logger or tracker that re-enters this reporter with the same error finds the ID.
-  if (isObjectLike(error)) context.reported.set(error, errorId);
-  const time = attempt<string | undefined>({ read: () => toIsoDateTime({ epochMs: context.ports.clock.nowMs() }), fallback: undefined });
+  const details: IncidentDetails = { label: 'Error', time: undefined };
+  const incident = new IncidentReceipt({ errorId, details });
+  if (key !== undefined) {
+    incidents?.set(key, incident);
+    context.reporting.set(key, incident);
+  }
+  try {
+    details.label = attempt({ read: () => headLabel({ error, describer: context.describer }), fallback: 'Error' });
+    details.time = attempt<string | undefined>({ read: () => toIsoDateTime({ epochMs: context.ports.clock.nowMs() }), fallback: undefined });
+    writeIncident({ ...required, incident }, optional);
+  } finally {
+    if (key !== undefined) context.reporting.delete(key);
+  }
+  return incident;
+}
+
+function writeIncident(required: { context: ReporterContext; error: unknown; step: string; operation: string; tracker?: OperationTracker | undefined; incident: Incident }, optional: RecordFailureOptions): void {
+  const { context, error, incident } = required;
+  const redaction = redactionFor({ context, exactSecrets: optional.exactSecrets });
   const step = redactSecrets({ input: required.step }, redaction).slice(0, 512);
-  const label = attempt({ read: () => headLabel({ error, describer: context.describer }), fallback: 'Error' });
-  const incident: Incident = { errorId, label, ...(time === undefined ? {} : { time }) };
   const level = optional.level ?? 'error';
   const attributes = admitAttributes({ attributes: optional.attributes, redaction });
-  // `diagnostic` is the operator-only record. The tracker gets the original `error` and the call's `exactSecrets`; the tracker adapter blanks secrets before anything leaves the process.
-  // Standing host secrets travel with them on `ErrorReport.context.exactSecrets` (see `reportToTracker`).
   writeHostRecord({ context, error, incident, step, level, redaction, attributes });
   if (optional.tracker !== 'skip') {
     reportToTracker({ context, incident, operation: required.operation, tracker: required.tracker, error, level, exactSecrets: knownSecrets({ redaction }), attributes });
   }
-  return incident;
 }
 
 function redactedParams({ params, redaction }: { params: Readonly<Record<string, string | number>>; redaction: SecretRedactionOptions }): Record<string, string | number> {
@@ -278,7 +327,8 @@ function refusal(required: { context: ReporterContext; error: unknown; scope: st
 }
 
 function recordOptionsOf(optional: DescribeFailureOptions): RecordFailureOptions {
-  return { ...(optional.exactSecrets === undefined ? {} : { exactSecrets: optional.exactSecrets }), ...(optional.attributes === undefined ? {} : { attributes: optional.attributes }) };
+  const { occurrence, receipt } = optional;
+  return { ...(occurrence === undefined ? {} : { occurrence }), ...(receipt === undefined ? {} : { receipt }), ...(optional.exactSecrets === undefined ? {} : { exactSecrets: optional.exactSecrets }), ...(optional.attributes === undefined ? {} : { attributes: optional.attributes }) };
 }
 
 function describeFailure(
@@ -289,15 +339,15 @@ function describeFailure(
   const audience = optional.audience ?? 'anonymous';
   const refused = attempt({ read: () => refusal({ context, error: required.error, scope: required.scope, fallback: required.fallback, audience, exactSecrets: optional.exactSecrets }), fallback: undefined });
   if (refused !== undefined) return refused;
-  // A supplied ID means another path already wrote this incident; otherwise recordIncident returns this
-  // reporter's earlier ID for the same error object, or writes the one record.
-  const incident: Incident = optional.errorId === undefined
+  // Trusted callers may already have the ID through the authenticated upstream protocol.
+  const incident: Incident = optional.receipt instanceof IncidentReceipt ? optional.receipt : optional.errorId === undefined
     ? recordIncident({ context, error: required.error, step: required.step, operation: required.operation, tracker: required.tracker }, recordOptionsOf(optional))
     : { errorId: optional.errorId, label: attempt({ read: () => headLabel({ error: required.error, describer: context.describer }), fallback: 'Error' }) };
   const failure = attempt({ fallback: undefined, read: () => discloseIncident(
     { audience, step: required.step, label: incident.label, errorId: incident.errorId, fallback: required.fallback, versions: context.ports.versions },
     { redaction: redactionFor({ context, exactSecrets: optional.exactSecrets }), ...(optional.approvedCause === undefined ? {} : { approvedCause: optional.approvedCause }), ...(incident.time === undefined ? {} : { time: incident.time }) }) });
-  return incidentResponse({ fallback: required.fallback, errorId: incident.errorId, ...(failure === undefined ? {} : { failure }) });
+  const response = incidentResponse({ fallback: required.fallback, errorId: incident.errorId, ...(failure === undefined ? {} : { failure }) });
+  return incident instanceof IncidentReceipt ? withReceipt(response, incident) : response;
 }
 
 /**
@@ -310,11 +360,14 @@ export function createErrorReporter(required: ErrorReporterPorts, optional: Erro
   // The catalog's codes and labelled classes extend what a record may name; a catalog whose
   // vocabulary cannot be read still leaves the built-in describer.
   const describer = attempt<ErrorDescriber>({ read: () => createErrorDescriber(required.catalog.describerVocabulary()), fallback: { describeErrorParts, describeErrorForLog } });
-  // The dedupe mark is per reporter, never module-wide: two reporters (two hosts, two tests) share no hidden state.
-  const context: ReporterContext = { ports: required, redaction: optional.redaction ?? {}, describer, reported: new WeakMap() };
+  const context: ReporterContext = { ports: required, redaction: optional.redaction ?? {}, describer, occurrence: optional.occurrence, reported: new WeakMap(), reporting: new WeakMap() };
   return {
     describe: (args, options = {}) => describeFailure({ context, ...args }, options),
-    record: (args, options = {}) => ({ errorId: recordIncident({ context, ...args }, options).errorId }),
+    record: (args, options = {}) => {
+      const incident = recordIncident({ context, ...args }, options);
+      return withReceipt({ errorId: incident.errorId }, incident);
+    },
+    operationAttributes: ({ attributes }, options = {}) => admitAttributes({ attributes, redaction: redactionFor({ context, exactSecrets: options.exactSecrets }) }),
   };
 }
 
@@ -336,15 +389,6 @@ export type OperationRunResult<T> =
 export const NOOP_OPERATION_TRACKER: OperationTracker = Object.freeze({ run: <T>(fn: () => T): T => fn(), end: (): void => {} });
 const COMPLETED: OperationVerdict = Object.freeze({ outcome: 'completed', failed: false });
 
-/** Ports are typed synchronous, but an adapter may still hand back a promise; observe it so a rejection is never unhandled. */
-function observe({ value }: { value: unknown }): void {
-  if (value instanceof Promise) observed({ promise: value });
-}
-
-function isTracker(value: unknown): value is OperationTracker {
-  return isObjectLike(value) && typeof (value as OperationTracker).run === 'function' && typeof (value as OperationTracker).end === 'function';
-}
-
 /**
  * Starts one operation's tracker. A missing port, a throwing `trackOperation` or one that returns
  * something other than a tracker (a promise, nothing) gives the noop tracker: telemetry failing must
@@ -353,13 +397,13 @@ function isTracker(value: unknown): value is OperationTracker {
  */
 export function startOperation(
   required: { observability?: Pick<ObservabilityPort, 'trackOperation'> | undefined; name: string; attributes?: OperationAttributes | undefined },
-  _optional: Record<string, never> = {},
+  optional: Pick<DescribeFailureOptions, 'exactSecrets'> = {},
 ): OperationTracker {
   const { observability, name, attributes } = required;
   if (observability === undefined) return NOOP_OPERATION_TRACKER;
-  const started = attempt<unknown>({ fallback: undefined, read: () => observability.trackOperation({ name, ...(attributes === undefined ? {} : { attributes }) }) });
-  observe({ value: started });
-  return isTracker(started) ? started : NOOP_OPERATION_TRACKER;
+  const safe = admitAttributes({ attributes, redaction: { exactSecrets: optional.exactSecrets ?? [] } });
+  return startTrackedLifecycle({ start: () => observability.trackOperation({ name, ...(safe === undefined ? {} : { attributes: safe }) }) },
+    { requireScope: true }) ?? NOOP_OPERATION_TRACKER;
 }
 
 // Trackers already ended. A tracker belongs to one operation, so "once per tracker" is "once per operation".
@@ -376,7 +420,7 @@ export function endOnce(required: { tracker: OperationTracker; verdict: Operatio
   const { tracker, verdict } = required;
   if (endedTrackers.has(tracker)) return;
   endedTrackers.add(tracker);
-  attempt({ fallback: undefined, read: () => observe({ value: tracker.end(verdict) }) });
+  settleTracker({ end: () => tracker.end(verdict) });
 }
 
 /** Keep the ID in the words too, so consumers that retain only a message still receive it. */
@@ -425,13 +469,23 @@ async function settleWork<T>(required: { run: RunOperationRequired<T>; tracker: 
   const { run, tracker } = required;
   let value: T;
   try {
-    // A throw from the tracker's own run() is indistinguishable from the work's, and is reported as it;
-    // the work is never started a second time without the tracker.
-    value = await tracker.run(run.work);
+    value = await runInTracker({ tracker, work: run.work });
   } catch (error) {
     return settleThrown({ run, tracker, error }, optional);
   }
   return { ok: true, value, verdict: classifyValue({ run, tracker, value }) };
+}
+
+function operationAttributes(
+  { reporter, attributes }: { reporter: ErrorReporter; attributes: OperationAttributes | undefined },
+  optional: DescribeFailureOptions,
+): OperationAttributes | undefined {
+  return attempt({
+    read: () => reporter.operationAttributes === undefined
+      ? admitAttributes({ attributes, redaction: { exactSecrets: optional.exactSecrets ?? [] } })
+      : reporter.operationAttributes({ attributes }, optional),
+    fallback: undefined,
+  });
 }
 
 /**
@@ -443,8 +497,11 @@ async function settleWork<T>(required: { run: RunOperationRequired<T>; tracker: 
  */
 export async function runOperation<T>(required: RunOperationRequired<T>, optional: DescribeFailureOptions = {}): Promise<OperationRunResult<T>> {
   const { deps, operation, attributes } = required;
-  const tracker = startOperation({ observability: deps.observability, name: operation, attributes });
+  const safe = operationAttributes({ reporter: deps.reporter, attributes }, optional);
+  const tracker = startOperation({ observability: deps.observability, name: operation, attributes: safe }, optional);
   const result = await settleWork({ run: required, tracker }, optional);
-  endOnce({ tracker, verdict: result.verdict });
+  const { attributes: settledAttributes, ...verdict } = result.verdict;
+  const safeEnd = operationAttributes({ reporter: deps.reporter, attributes: settledAttributes }, optional);
+  endOnce({ tracker, verdict: { ...verdict, ...(safeEnd === undefined ? {} : { attributes: safeEnd }) } });
   return result;
 }

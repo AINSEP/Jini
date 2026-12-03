@@ -3,6 +3,7 @@
  * only an aggregate pageview; full mode loads the pinned posthog-js SDK. The browser checks that SDK
  * against its SHA-256 (SRI) and never runs other bytes. Cleans up through the consent client's generic storage purge,
  * which the client hands to every `onState` and `grant` call (this module is delivered to the browser on its own and cannot import it). */
+import type { ProviderTelemetryOptions } from '../telemetry-reporter.js';
 import type { ConsentAdapter, ConsentState, PurgeStorage, Revoker, StoragePrefixes } from './contract.js';
 
 /** Public browser config only: the project key is publishable, `host` is the same-origin collector path.
@@ -10,6 +11,8 @@ import type { ConsentAdapter, ConsentState, PurgeStorage, Revoker, StoragePrefix
 export interface PostHogConsentConfig {
   apiKey: string; host: string; sdk: string; integrity: string; sessionReplay: boolean; siteId?: string;
   release?: string; environment?: string;
+  /** Public host route pattern. The browser pathname is never used for attribution. */
+  routeTemplate?: string;
 }
 type BrowserAttributes = Readonly<Record<string, string | undefined>>;
 
@@ -53,11 +56,21 @@ export function anonymousPageview({ apiKey, siteId, release, environment }: { ap
   } });
 }
 
-/** Cookieless aggregate delivery; no SDK, identity, replay, DOM capture or storage creation.
- * Fetch failures are isolated like SDK loading failures. @complexity O(1), one request. */
-async function grantAnonymous({ config, signal, ports }: { config: PostHogConsentConfig; signal: AbortSignal; ports: PostHogConsentPorts }, _optional = {}): Promise<Revoker> {
-  await (ports.request ?? fetch)(config.host + '/e/', { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
-    headers: { 'content-type': 'application/json' }, body: anonymousPageview(config), signal }).catch(() => undefined);
+type BrowserTelemetry = Pick<ProviderTelemetryOptions, 'reportTelemetry'>;
+
+function reportBrowserFailure({ signal, errorClass }: { signal: AbortSignal; errorClass: 'collector' | 'sdk-load' }, optional: BrowserTelemetry): void {
+  if (signal.aborted) return;
+  try { optional.reportTelemetry?.({ phase: 'export', outcome: 'failed', host: 'same-origin', errorClass }); }
+  catch { /* The host diagnostic cannot change consent or SDK startup. */ }
+}
+
+/** Cookieless aggregate delivery uses no SDK, identity, replay, DOM capture, or storage. */
+async function grantAnonymous({ config, signal, ports }: { config: PostHogConsentConfig; signal: AbortSignal; ports: PostHogConsentPorts }, optional: BrowserTelemetry = {}): Promise<Revoker> {
+  try {
+    const response = await (ports.request ?? fetch)(config.host + '/e/', { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { 'content-type': 'application/json' }, body: anonymousPageview(config), signal });
+    if (!response.ok) reportBrowserFailure({ signal, errorClass: 'collector' }, optional);
+  } catch { reportBrowserFailure({ signal, errorClass: 'collector' }, optional); }
   return { revoke: () => true };
 }
 
@@ -75,6 +88,12 @@ export function safePath({ path }: { path: string }, _optional = {}): string {
     try { decoded = decodeURIComponent(part); } catch { return ':redacted'; }
     return /@|[a-f0-9]{32,}|[\w-]{40,}/i.test(decoded) ? ':redacted' : part;
   }).join('/');
+}
+
+/** Accept only a bounded path template from host composition. */
+export function postHogRouteTemplate({ routeTemplate, fallback }: { routeTemplate: string | undefined; fallback: string }): string {
+  if (routeTemplate === undefined || routeTemplate.length > 128) return fallback;
+  return /^\/(?:[a-zA-Z0-9_:-]+\/)*[a-zA-Z0-9_:-]*$/.test(routeTemplate) ? safePath({ path: routeTemplate }) : fallback;
 }
 
 /** Only structural selectors survive; authored ids/classes/attributes/text can hold PII. @complexity O(chain), ≤32 elements. */
@@ -96,12 +115,12 @@ function maskedElements(elements: unknown[]): Properties[] {
 
 /** Rebuilds an event from an allow-list with trusted host deployment labels (moved from the retired browser bridge's full mode).
  * @complexity O(properties + elements). Mutates and returns the SDK's event, as before_send expects. */
-export function sanitizeEvent({ event, location, siteId, release, environment }: { event: CaptureEvent; location: PostHogConsentPorts['location']; siteId?: string | undefined; release?: string | undefined; environment?: string | undefined }, _optional = {}): CaptureEvent {
+export function sanitizeEvent({ event, location, siteId, release, environment }: { event: CaptureEvent; location: PostHogConsentPorts['location']; siteId?: string | undefined; release?: string | undefined; environment?: string | undefined }, { routeTemplate }: { routeTemplate?: string | undefined } = {}): CaptureEvent {
   const props = event.properties ?? {};
   const safe: Properties = {};
   for (const name of KEPT) if (props[name] !== undefined) safe[name] = props[name];
   safe.$process_person_profile = true;
-  safe.$pathname = safePath({ path: location.pathname });
+  safe.$pathname = postHogRouteTemplate({ routeTemplate, fallback: '/' });
   safe.$current_url = location.origin + String(safe.$pathname);
   safe.$host = location.hostname;
   if (typeof props.$elements_chain === 'string') safe.$elements_chain = maskedChain(props.$elements_chain);
@@ -124,7 +143,7 @@ function settings(config: PostHogConsentConfig, ports: PostHogConsentPorts, sign
     capture_performance: false, capture_heatmaps: false, capture_dead_clicks: false, disable_external_dependency_loading: true,
     enable_recording_console_log: false, capture_exceptions: false, ip: false,
     // Events queued between a withdrawal and revoke() are dropped (the signal aborts first).
-    before_send: (event: CaptureEvent) => (signal.aborted ? null : sanitizeEvent({ event, location: ports.location, siteId: config.siteId, release: config.release, environment: config.environment })),
+    before_send: (event: CaptureEvent) => (signal.aborted ? null : sanitizeEvent({ event, location: ports.location, siteId: config.siteId, release: config.release, environment: config.environment }, { routeTemplate: config.routeTemplate })),
     loaded: (instance: PostHogClient) => {
       // identify(current anonymous ID) is a no-op in 1.260.2; a stable opaque prefix makes the first
       // identification and then reuses the persisted returning ID.
@@ -152,7 +171,7 @@ export function loadVerifiedSdk<Script extends ScriptElement>({ src, integrity, 
 /** One adapter per page. A re-grant after revoke() re-applies settings to the same named instance:
  * posthog-js returns the existing instance for a known name, so a second init() would be ignored.
  * @example createPostHogConsentAdapter({ ports: browserPorts() }) */
-export function createPostHogConsentAdapter({ ports }: { ports: PostHogConsentPorts }, _optional = {}): ConsentAdapter<PostHogConsentConfig> {
+export function createPostHogConsentAdapter({ ports }: { ports: PostHogConsentPorts }, optional: BrowserTelemetry = {}): ConsentAdapter<PostHogConsentConfig> {
   let client: PostHogClient | null = null;
   /** Remove only this provider's leftovers; storage can be unavailable in embedded browsers.
    * @complexity O(cookies + local keys), no storage creation or network. */
@@ -164,13 +183,15 @@ export function createPostHogConsentAdapter({ ports }: { ports: PostHogConsentPo
   return {
     onState,
     id: 'posthog', kind: 'consent-adapter', category: 'analytics', supportsAnonymous: true, storage: POSTHOG_STORAGE,
-    async grant({ config, state, signal, purge }): Promise<Revoker | null> {
+    async grant({ config, state, signal, purge }, grantOptions: BrowserTelemetry = {}): Promise<Revoker | null> {
       if (signal.aborted) return null;
       onState({ state, purge });
       if (state.analyticsLevel === 'none') return null;
-      if (state.analyticsLevel === 'anonymous') return grantAnonymous({ config, signal, ports });
+      const telemetry = { reportTelemetry: grantOptions.reportTelemetry ?? optional.reportTelemetry };
+      if (state.analyticsLevel === 'anonymous') return grantAnonymous({ config, signal, ports }, telemetry);
       let sdk: PostHogSdk;
-      try { sdk = await ports.loadSdk({ src: config.sdk, integrity: config.integrity }); } catch { return null; }   // nothing ran
+      try { sdk = await ports.loadSdk({ src: config.sdk, integrity: config.integrity }); }
+      catch { reportBrowserFailure({ signal, errorClass: 'sdk-load' }, telemetry); return null; }
       if (signal.aborted) return null;                                       // withdrawn while the SDK downloaded
       const next = settings(config, ports, signal);
       if (client) client.set_config(next);
@@ -199,4 +220,7 @@ function browserPorts(): PostHogConsentPorts {
   };
 }
 
-export default createPostHogConsentAdapter({ ports: browserPorts() });
+export default createPostHogConsentAdapter({ ports: browserPorts() }, {
+  // The standalone browser module has no server-side reporter; use the browser's local diagnostic.
+  reportTelemetry: diagnostic => globalThis.console.warn('Analytics delivery failed.', diagnostic),
+});

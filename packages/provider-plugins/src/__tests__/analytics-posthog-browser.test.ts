@@ -25,7 +25,7 @@ it('the default asset loader serves UTF-8 SDK bytes from the plugin directory', 
   } finally { read.mockRestore(); }
 });
 
-function fixture({ replay = false, surface = 'site', returningId = 'opaque-returning-visitor', path = '/account' }: { replay?: boolean; surface?: 'site' | 'admin'; returningId?: string; path?: string } = {}) {
+function fixture({ replay = false, surface = 'site', returningId = 'opaque-returning-visitor', path = '/account', routeTemplate, loadSdk, reportTelemetry, request }: { request?: typeof fetch; routeTemplate?: string; loadSdk?: () => Promise<unknown>; reportTelemetry?: (value: unknown) => void; replay?: boolean; surface?: 'site' | 'admin'; returningId?: string; path?: string } = {}) {
   const configs: Record<string, any>[] = [], retired: Record<string, any>[] = [], identified: string[] = [];
   let loads = 0, stopped = 0;
   const sdk = { init(_token: string, config: Record<string, any>) {
@@ -36,12 +36,12 @@ function fixture({ replay = false, surface = 'site', returningId = 'opaque-retur
     return instance;
   } };
   const contribution = postHogBrowserContribution({ apiKey: ['phc', 'fake', 'browser', 'token'].join('_'), host: 'https://collector.example', sessionReplay: replay,
-    surface, attributes: { site_id: 'site-1' } });
+    surface, attributes: { site_id: 'site-1' }, ...(routeTemplate ? { routeTemplate } : {}) }, request ? { request } : {});
   const removed: string[] = [], cookies: string[] = [];
   const document = { set cookie(value: string) { cookies.push(value); } };
   const factory = runInNewContext(`(${contribution.source})`, { document, localStorage: { removeItem: (name: string) => removed.push(name) },
     location: { origin: 'https://site.example', pathname: path, hostname: 'site.example' } });
-  const mode = factory({ loadSdk: async () => { loads++; return { default: sdk }; } });
+  const mode = factory({ loadSdk: loadSdk ?? (async () => { loads++; return { default: sdk }; }), reportTelemetry });
   return { mode, configs, retired, identified, contribution, removed, cookies, loads: () => loads, stopped: () => stopped };
 }
 
@@ -58,7 +58,7 @@ it('drops retained SDK events after consent returns to pending', async () => {
   expect(f.configs).toHaveLength(1);
 });
 
-it('redacts malformed and opaque path segments while keeping structural selectors', async () => {
+it('uses the fixed fallback without a route template while keeping structural selectors', async () => {
   const f = fixture({ path: '/%E0%A4%A/' + 'a'.repeat(40) + '/ok' });
   f.mode('full'); await flush();
   const event = f.configs[0]!.before_send({ event: '$identify', properties: {
@@ -67,7 +67,7 @@ it('redacts malformed and opaque path segments while keeping structural selector
     $set: { email: 'private@example.test' },
   } });
   expect(event.properties).toEqual({ $process_person_profile: true,
-    $pathname: '/:redacted/:redacted/ok', $current_url: 'https://site.example/:redacted/:redacted/ok',
+    $pathname: '/', $current_url: 'https://site.example/',
     $host: 'site.example', $elements_chain: 'button:nth-child(2);div',
     $elements: [{ tag_name: 'button', nth_child: 2 }], $set: {}, site_id: 'site-1', surface: 'site' });
 });
@@ -135,7 +135,7 @@ it('preserves returning opaque identity and separates admin persistence from sit
 });
 
 it('full autocapture strips DOM content, URLs and input values before delivery', async () => {
-  const f = fixture(); f.mode('full'); await flush();
+  const f = fixture({ routeTemplate: '/account' }); f.mode('full'); await flush();
   const event = f.configs[0]!.before_send({ event: '$autocapture', properties: {
     distinct_id: 'visitor:opaque', $event_type: 'click', $el_tag_name: 'button',
     $elements: [{ text: 'Private content' }], $current_url: 'https://site.example/account?token=private',
@@ -152,7 +152,7 @@ it('a late SDK load cannot resurrect the grant withdrawn while it was loading', 
 });
 
 it('full mode preserves structural autocapture without DOM text, identifiers or query PII', async () => {
-  const f = fixture(); f.mode('full'); await flush();
+  const f = fixture({ routeTemplate: '/account' }); f.mode('full'); await flush();
   const event = f.configs[0]!.before_send({ event: '$autocapture', properties: {
     $elements_chain: 'button#private-email:nth-child(2)[text="private"];div.secret:nth-of-type(3)',
     $elements: [{ tag_name: 'button', nth_child: 2, nth_of_type: 1, text: 'private', attr__id: 'private' }],
@@ -200,12 +200,18 @@ it('same-origin adapter serves the pinned SDK and relays only collector paths wi
   expect(requests).toHaveLength(1);
 });
 
-it('full pageviews preserve page paths but redact email-bearing path segments', async () => {
-  const f = fixture({ path: '/members/visitor%40example.com/settings' }); f.mode('full'); await flush();
-  const event = f.configs[0]!.before_send({ event: '$pageview', properties: { $current_url: 'https://site.example/?token=private#secret' } });
-  expect(event.properties.$pathname).toBe('/members/:redacted/settings');
-  expect(event.properties.$current_url).toBe('https://site.example/members/:redacted/settings');
-  expect(JSON.stringify(event)).not.toMatch(/visitor%40|token=|#secret/);
+it('full pageviews use the admitted template and omit private slugs, queries and fragments', async () => {
+  const request = vi.fn<typeof fetch>().mockImplementation(async () => new Response('1'));
+  const f = fixture({ path: '/members/ivy/settings', routeTemplate: '/members/:member/settings', request });
+  f.mode('full'); await flush();
+  const event = f.configs[0]!.before_send({ event: '$pageview', properties: { $current_url: 'https://site.example/members/ivy/settings?token=private#secret' } });
+  const body = new TextEncoder().encode(JSON.stringify(event));
+  expect(await f.contribution.http!.handle({ method: 'POST', path: '/e/', body, contentType: 'application/json' })).toEqual({ status: 200, body: '1' });
+  const sent = Buffer.from(request.mock.calls[0]![1]!.body as Uint8Array).toString();
+  expect(JSON.parse(sent).properties).toMatchObject({
+    $pathname: '/members/:member/settings', $current_url: 'https://site.example/members/:member/settings',
+  });
+  expect(sent).not.toMatch(/ivy|token=|#secret/);
 });
 
 it('serves neither the SDK nor the collector for unsupported method and path combinations', async () => {
@@ -221,4 +227,19 @@ it('serves neither the SDK nor the collector for unsupported method and path com
       .toEqual({ status: 404, body: '' });
   }
   expect(effects).toEqual([]);
+});
+
+it('diagnoses a full-mode loader failure only while its grant is current', async () => {
+  const reportTelemetry = vi.fn();
+  for (const withdraw of [false, true]) {
+    let reject!: (error: Error) => void;
+    const loading = new Promise((_resolve, refuse) => { reject = refuse; });
+    const f = fixture({ loadSdk: () => loading, reportTelemetry });
+    f.mode('full');
+    if (withdraw) f.mode('pending');
+    reject(new Error('private loader path'));
+    await flush();
+    expect(f.configs).toEqual([]);
+  }
+  expect(reportTelemetry.mock.calls).toEqual([[{ phase: 'export', outcome: 'failed', host: 'same-origin', errorClass: 'sdk-load' }]]);
 });

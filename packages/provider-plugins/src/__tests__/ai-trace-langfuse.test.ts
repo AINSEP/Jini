@@ -175,3 +175,69 @@ describe('site attribution', () => {
     expect(client.calls.filter((c) => c.method !== 'trace').every((c) => !('site_id' in ((c.body.metadata as object | undefined) ?? {})))).toBe(true);
   });
 });
+
+it('projects real recorder content before SDK transport and reports a failed sibling exactly once', async () => {
+  const secret = 'private-draft-sentence';
+  const reportTelemetry = vi.fn();
+  const onSinkError = vi.fn();
+  const send = vi.spyOn(Langfuse.prototype, 'fetch').mockResolvedValue({
+    status: 200, text: async () => '{}', json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0),
+  });
+  const config = { publicKey: 'pk-fixture', secretKey: 'sk-fixture', baseUrl: 'https://langfuse.invalid' };
+  const healthy = createLangfuseProvider(config);
+  const client = fakeLangfuseClient();
+  client.generation = () => { throw new Error('private SDK details'); };
+  const failed = createLangfuseProvider(config, { client, reportTelemetry });
+  const local = createRecordingAiTraceSink();
+  const sink = createFanOutAiTraceSink({ sinks: [{ ...local, capture: 'full' }, failed.port, healthy.port] }, { onSinkError });
+  try {
+    const recorder = createAiTraceRecorder({ sink, runId: 'run-1', agentId: 'claude' }, { provider: 'anthropic', sessionId: 'chat-9', capture: 'full', now: steppingClock() });
+    recorder.start({ input: secret });
+    for (const event of SCENARIO_EVENTS) recorder.observe(event);
+    recorder.finish({ outcome: 'succeeded' });
+    await sink.flush!();
+    const batch = send.mock.calls.flatMap(([, request]) => JSON.parse(String(request.body)).batch);
+    expect(batch.map(item => item.type)).toEqual(['trace-create', 'span-create', 'span-create', 'generation-create', 'trace-create']);
+    expect(batch.map(item => item.body)).toMatchObject([
+      { id: 'run-1', input: null, metadata: { inputChars: secret.length } },
+      { id: 'run-1:tool:t1', traceId: 'run-1', name: 'tool:content_post_create', level: 'ERROR' },
+      { id: 'run-1:tool:t2', traceId: 'run-1', level: 'DEFAULT' },
+      { traceId: 'run-1', model: 'claude-sonnet-4-5', output: null, usageDetails: { input: 1800, output: 75 } },
+      { id: 'run-1', tags: ['outcome:succeeded'], metadata: { toolErrors: 1 } },
+    ]);
+    expect(JSON.stringify(local.events)).toContain(secret);
+    expect(JSON.stringify(batch)).not.toContain(secret);
+  } finally {
+    try { await Promise.all([failed.dispose({}), healthy.dispose({})]); } finally { send.mockRestore(); }
+  }
+  expect(reportTelemetry.mock.calls).toEqual([[{ phase: 'export', outcome: 'failed', host: 'langfuse.invalid', errorClass: 'record' }]]);
+  expect(onSinkError).not.toHaveBeenCalled();
+});
+
+it('reports flush and shutdown failures once with the factory ownership of both clients', async () => {
+  const reportTelemetry = vi.fn();
+  const config = { publicKey: 'pk', secretKey: 'sk', baseUrl: 'https://langfuse.invalid' };
+  const client = fakeLangfuseClient();
+  const flush = vi.spyOn(client, 'flushAsync').mockRejectedValue(new Error('private flush error'));
+  const borrowedShutdown = vi.spyOn(client, 'shutdownAsync');
+  const shutdown = Langfuse.prototype.shutdownAsync;
+  const ownedShutdown = vi.spyOn(Langfuse.prototype, 'shutdownAsync').mockImplementationOnce(async function (this: Langfuse) {
+    await shutdown.call(this);
+    throw new Error('private shutdown error');
+  });
+  try {
+    const borrowed = createLangfuseProvider(config, { client, reportTelemetry });
+    const owned = createLangfuseProvider(config, { reportTelemetry });
+    await borrowed.port.flush!();
+    await borrowed.dispose({});
+    await owned.dispose({});
+    expect(flush).toHaveBeenCalledTimes(2);
+    expect(borrowedShutdown).not.toHaveBeenCalled();
+    expect(ownedShutdown).toHaveBeenCalledTimes(1);
+    expect(reportTelemetry.mock.calls).toEqual([
+      [{ phase: 'export', outcome: 'failed', host: 'langfuse.invalid', errorClass: 'flush' }],
+      [{ phase: 'shutdown', outcome: 'failed', host: 'langfuse.invalid', errorClass: 'flush' }],
+      [{ phase: 'shutdown', outcome: 'failed', host: 'langfuse.invalid', errorClass: 'shutdown' }],
+    ]);
+  } finally { ownedShutdown.mockRestore(); }
+});

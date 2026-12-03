@@ -4,6 +4,7 @@
  * and so every use can be listed. None of these is a way back to silent swallowing: a site where a
  * failure should be visible reports it instead.
  */
+import type { TrackerScope } from '../contracts/observability.js';
 import type { Logger } from '../primitives/logger.js';
 import type { ErrorClass } from './bindings.js';
 
@@ -84,4 +85,74 @@ export async function absentWhen<Value>(
     if (isAbsence({ error, codes: required.codes, kinds: required.kinds })) return undefined;
     throw error;
   }
+}
+
+type TrackerFaultOptions = { readonly onFailure?: () => void };
+type WorkOutcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+function trackerFailed({ onFailure }: TrackerFaultOptions): void {
+  try { onFailure?.(); } catch { /* A diagnostic cannot change the work's outcome. */ }
+}
+
+/** Observe rejected thenables returned by a provider whose lifecycle methods are synchronous. */
+export function observeTrackerReturn({ value }: { value: unknown }, optional: TrackerFaultOptions = {}): void {
+  try {
+    if (typeof (value as PromiseLike<unknown> | null)?.then === 'function') {
+      void Promise.resolve(value).then(undefined, () => trackerFailed(optional));
+    }
+  } catch { trackerFailed(optional); }
+}
+
+/** Read a provider lifecycle value independently of the application work. */
+export function readTrackerValue<T>({ read }: { read: () => T }, optional: TrackerFaultOptions = {}): T | undefined {
+  try { return read(); } catch { trackerFailed(optional); return undefined; }
+}
+
+/** Start a tracker, containing invalid lifecycle shapes as well as failed starts. */
+export function startTrackedLifecycle<T extends { end: (...args: never[]) => unknown; run?: unknown }>(
+  { start }: { start: () => T },
+  optional: TrackerFaultOptions & { readonly requireScope?: boolean } = {},
+): T | undefined {
+  let tracker: T | undefined;
+  try {
+    tracker = start();
+    if (typeof tracker?.end === 'function' && validScope(tracker.run, optional.requireScope)) return tracker;
+  } catch { /* The fallback also observes an invalid result whose lifecycle getter throws. */ }
+  // Report one bad start, including when the malformed asynchronous return later rejects.
+  observeTrackerReturn({ value: tracker });
+  trackerFailed(optional);
+  return undefined;
+}
+
+function validScope(run: unknown, requireScope: boolean | undefined): boolean {
+  return typeof run === 'function' || (run === undefined && requireScope !== true);
+}
+
+/** Run work exactly once, even if the provider skips, repeats, or defers its synchronous callback. */
+export function runInTracker<T>(
+  { tracker, work }: { tracker: Partial<TrackerScope> | undefined; work: () => T },
+  optional: TrackerFaultOptions = {},
+): T {
+  let outcome: WorkOutcome<T> | undefined;
+  const once = (): T => {
+    if (outcome === undefined) outcome = captureWork(work);
+    if (outcome.ok) return outcome.value;
+    throw outcome.error;
+  };
+  try {
+    const returned = tracker?.run?.(once);
+    if (outcome?.ok !== true || !Object.is(returned, outcome.value)) observeTrackerReturn({ value: returned }, optional);
+  } catch (error) {
+    if (outcome?.ok !== false || outcome.error !== error) trackerFailed(optional);
+  }
+  return once();
+}
+
+function captureWork<T>(work: () => T): WorkOutcome<T> {
+  try { return { ok: true, value: work() }; } catch (error) { return { ok: false, error }; }
+}
+
+/** Finish telemetry after the work has settled. Failure to end cannot change that settlement. */
+export function settleTracker({ end }: { end: () => unknown }, optional: TrackerFaultOptions = {}): void {
+  observeTrackerReturn({ value: readTrackerValue({ read: end }, optional) }, optional);
 }

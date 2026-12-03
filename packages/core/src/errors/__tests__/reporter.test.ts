@@ -1,3 +1,4 @@
+import { createNoopObservabilityPort } from '../../contracts/observability.js';
 /**
  * @file The one incident path and its disclosure rule. The canaries are ordinary private prose, not
  * token shapes, because the rule under test is "redaction is not permission": no redactor recognises
@@ -10,7 +11,7 @@ import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
-import { createErrorReporter, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
+import { createErrorReporter, runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
@@ -397,12 +398,13 @@ describe('record', () => {
   });
 });
 
-describe('one error object, one incident', () => {
+describe('one error object per occurrence', () => {
   test('the same error object recorded and then described keeps one ID, one host record and one tracker report', () => {
     const built = build();
+    const occurrence = {};
     const error = new Error('tool failed');
-    const recorded = built.reporter.record({ error, step: 'Run tool', operation: 'tool.call', tracker });
-    const described = built.reporter.describe({ error, step: STEP, operation: OPERATION, tracker, scope: 'members', fallback });
+    const recorded = built.reporter.record({ error, step: 'Run tool', operation: 'tool.call', tracker }, { occurrence });
+    const described = built.reporter.describe({ error, step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { occurrence });
     expect(recorded).toEqual({ errorId: ID });
     expect(described.error.requestId, 'the second boundary answers with the first ID').toBe(ID);
     expect(built.entries).toHaveLength(1);
@@ -411,9 +413,10 @@ describe('one error object, one incident', () => {
 
   test('describing the same error object twice writes once', () => {
     const built = build();
+    const occurrence = {};
     const error = new Error('x');
-    built.reporter.describe({ error, step: STEP, operation: OPERATION, tracker, scope: 'members', fallback });
-    const again = built.reporter.describe({ error, step: STEP, operation: OPERATION, tracker, scope: 'members', fallback });
+    built.reporter.describe({ error, step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { occurrence });
+    const again = built.reporter.describe({ error, step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { occurrence });
     expect(again.error.requestId).toBe(ID);
     expect([built.entries.length, built.reports.length]).toEqual([1, 1]);
   });
@@ -539,4 +542,82 @@ test('describeThrownValue names an unavailable message when an Error has neither
   Object.defineProperty(error, 'stack', { value: undefined });
   Object.defineProperty(error, 'message', { value: 42 });
   expect(describeThrownValue({ value: error })).toBe('Error: [message unavailable]');
+});
+
+test('a throwing trace lookup leaves the incident and its tracker copy intact', () => {
+  const built = build();
+  const result = built.reporter.record({ error: new Error('export failed'), step: STEP, operation: OPERATION,
+    tracker: { ...tracker, traceIds() { throw new Error('trace unavailable'); } } });
+  expect(result.errorId).toBe(ID);
+  expect(built.entries.map(entry => entry.level)).toEqual(['error']);
+  expect(built.reports.map(report => report.context)).toEqual([
+    { operation: OPERATION, level: 'error', incidentId: ID, label: 'Error' },
+  ]);
+});
+
+test('distinct occurrences get distinct IDs for a cached error and a receipt survives wrapping', () => {
+  const built = build();
+  const error = new Error('cached failure');
+  const input = { error, step: STEP, operation: OPERATION, tracker };
+  const first = built.reporter.record(input, { occurrence: {} });
+  const second = built.reporter.record(input, { occurrence: {} });
+  const wrapped = built.reporter.describe({ ...input, error: new Error('wrapped', { cause: error }), scope: 'members', fallback },
+    { receipt: second.receipt! });
+  expect([first.errorId, second.errorId]).toEqual([ID, 'ERR-0000-0000-0000-0002']);
+  expect(wrapped.error.requestId).toBe(second.errorId);
+  expect(JSON.stringify(wrapped)).not.toContain('receipt');
+  expect(built.reports.map(report => report.context.incidentId)).toEqual([first.errorId, second.errorId]);
+});
+
+test('drops a short exact secret used as an attribute key before tracking the operation or reporting', async () => {
+  const built = build({ redaction: { exactSecrets: ['ivy'] } });
+  const trackOperation = vi.fn(() => tracker);
+  await runOperation({ deps: { observability: { trackOperation }, reporter: built.reporter },
+    operation: OPERATION, step: STEP, scope: 'members', fallback,
+    attributes: { ivy: 'hidden', reed: 'hidden', 'tool.id': 'site.export' },
+    work: async () => { throw new Error('export failed'); },
+  }, { exactSecrets: ['reed'] });
+  const safe = { 'tool.id': 'site.export' };
+  expect(trackOperation.mock.calls).toEqual([[{ name: OPERATION, attributes: safe }]]);
+  expect(built.entries[0]?.meta?.attributes).toEqual(safe);
+  expect(built.reports[0]?.context.attributes).toEqual(safe);
+});
+
+test.each([false, Promise.resolve(false)] as const)('a live tracker decline warns once with the local incident ID', async result => {
+  const { logger, entries } = createRecordingLogger();
+  const reporter = createErrorReporter({ ids: createSequenceIds({ ids: [ID] }), clock: createFixedClock({ iso: NOW }),
+    logger, catalog, versions: { app: 'test', jini: 'test' }, observability: { reportError: () => result } });
+  reporter.record({ error: new Error('write failed'), step: STEP, operation: OPERATION });
+  await Promise.resolve();
+  expect(entries.map(entry => [entry.level, entry.meta?.errorId, entry.meta?.reason])).toEqual([
+    ['error', ID, undefined], ['warn', ID, 'declined'],
+  ]);
+});
+
+test.each([createNoopObservabilityPort({}), { reportError: () => undefined }])('disabled and accepting ports keep the single host record', observability => {
+  const { logger, entries } = createRecordingLogger();
+  const reporter = createErrorReporter({ ids: createSequenceIds({ ids: [ID] }), clock: createFixedClock({ iso: NOW }),
+    logger, catalog, versions: { app: 'test', jini: 'test' }, observability });
+  reporter.record({ error: new Error('write failed'), step: STEP, operation: OPERATION });
+  expect(entries.map(entry => [entry.level, entry.meta?.errorId])).toEqual([['error', ID]]);
+});
+
+test('an incident being recorded is reused by a reentrant clock with no occurrence token', () => {
+  const { logger, entries } = createRecordingLogger();
+  const { observability, reports } = createRecordingObservability();
+  const failed = { error: new Error('write failed'), operation: OPERATION, step: STEP };
+  const nestedIds: string[] = [];
+  let entered = false;
+  const clock = { nowMs: (): number => {
+    if (!entered) { entered = true; nestedIds.push(reporter.record(failed).errorId); }
+    return Date.parse(NOW);
+  } };
+  const reporter = createErrorReporter({
+    ids: createSequenceIds({ ids: [ID, 'ERR-0000-0000-0000-0002'] }), clock, logger, observability,
+    catalog, versions: { app: 'test', jini: 'test' },
+  });
+  expect(reporter.record(failed).errorId).toBe(ID);
+  expect(nestedIds).toEqual([ID]);
+  expect(entries.map(entry => entry.meta?.errorId)).toEqual([ID]);
+  expect(reports.map(report => report.context.incidentId)).toEqual([ID]);
 });

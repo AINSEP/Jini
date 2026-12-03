@@ -1,3 +1,6 @@
+import { createErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { createFixedClock, createRecordingLogger, createSequenceIds } from '@jini-ai/core/errors/testing';
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createErrorDescriber } from "@jini-ai/core";
@@ -379,4 +382,71 @@ test("attribute admission caps the number of labels and their text before any pr
   const safe = redactOperationAttributes({ attributes });
   assert.equal(Object.keys(safe).length, 64);
   assert.ok(Object.values(safe).every(value => String(value).length <= 256));
+});
+
+test("a rejecting asynchronous tracker start is observed and the healthy sibling finishes", async () => {
+  const exporter = new InMemorySpanExporter();
+  const healthy = createPort(CONFIG, exporter);
+  const invalid = { ...healthy, trackOperation: (() => Promise.reject(new Error("start unavailable"))) as unknown as typeof healthy.trackOperation };
+  let providerFailures = 0;
+  let writes = 0;
+  const unhandled: unknown[] = [];
+  const onUnhandled = (error: unknown) => { unhandled.push(error); };
+  const port = combineObservabilityPorts({ ports: [invalid, healthy] }, { onFailure: () => { providerFailures++; } });
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const tracker = port.trackOperation({ name: "site.publish" });
+    assert.equal(tracker.run(() => ++writes), 1);
+    tracker.end({ outcome: "completed", failed: false });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(writes, 1);
+    assert.equal(providerFailures, 1);
+    assert.deepEqual(unhandled, []);
+    assert.deepEqual(exporter.getFinishedSpans().map(span => span.name), ["site.publish"]);
+  } finally { process.off("unhandledRejection", onUnhandled); }
+});
+
+test("fan-out skips a throwing trace lookup and sends the sibling IDs to every report destination", () => {
+  const noop = createNoopObservabilityPort({});
+  const trace = { traceId: "sibling-trace", spanId: "sibling-span" };
+  const traces: unknown[] = [];
+  const reportError: typeof noop.reportError = ({ context }) => { traces.push(context.trace); };
+  const port = combineObservabilityPorts({ ports: [
+    { ...noop, trackOperation: () => ({ run: fn => fn(), end() {}, traceIds() { throw new Error("trace unavailable"); } }), reportError },
+    { ...noop, trackOperation: () => ({ run: fn => fn(), end() {}, traceIds: () => trace }), reportError },
+  ] });
+  const tracker = port.trackOperation({ name: "site.publish" });
+  port.reportError({ error: new Error("publish failed"), context: { operation: "site.publish", trace: tracker.traceIds!()! } });
+  assert.deepEqual(traces, [trace, trace]);
+});
+
+test("private exact values in attribute names and labels are kept out of SDK fields", () => {
+  const safe = redactOperationAttributes({
+    attributes: { ivy: 'omitted', 'operation.result': 'identity ivy', 'operation.count': 3 },
+  }, { exactSecrets: ['ivy'] });
+  assert.equal('ivy' in safe, false);
+  assert.match(String(safe['operation.result']), /^identity /);
+  assert.equal(JSON.stringify(safe).includes('ivy'), false);
+  assert.equal(safe['operation.count'], 3);
+});
+
+
+test("fan-out warns once for all-live refusal and stays quiet for disabled or accepted delivery", async () => {
+  const noop = createNoopObservabilityPort({});
+  const declined = { ...noop, reportError: () => false };
+  const slowDecline = { ...noop, reportError: () => Promise.resolve(false) };
+  const accepted = { ...noop, reportError: () => undefined };
+  const id = 'ERR-1111-2222-3333-4444';
+  for (const [ports, warnCount] of [[[declined, slowDecline], 1], [[noop], 0], [[slowDecline, accepted], 0]] as const) {
+    const { logger, entries } = createRecordingLogger();
+    const reporter = createErrorReporter({
+      catalog: createErrorCatalog({ scopes: [], sentences: [] }), observability: combineObservabilityPorts({ ports }),
+      ids: createSequenceIds({ ids: [id] }), clock: createFixedClock({ iso: '2026-11-21T12:00:00.000Z' }),
+      versions: { app: 'test', jini: 'test' }, logger,
+    });
+    reporter.record({ error: new Error('export failed'), operation: 'site.export', step: 'Export site' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(entries.map(entry => entry.meta?.errorId), Array(warnCount + 1).fill(id));
+    assert.deepEqual(entries.filter(entry => entry.level === 'warn').map(entry => entry.meta?.reason), warnCount ? ['declined'] : []);
+  }
 });

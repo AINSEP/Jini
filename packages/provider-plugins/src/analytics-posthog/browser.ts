@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { BrowserAnalyticsContribution } from '@jini-ai/core/contracts/observability';
 import { forwardCollectorEvent, POSTHOG_BROWSER_VERSION, SDK_FILE, validatePostHogBrowserConfig } from './consent.js';
-import { postHogBrowserAttributes } from './consent-adapter.js';
+import { postHogBrowserAttributes, postHogRouteTemplate } from './consent-adapter.js';
 
 // Planned retirement (P4): this bridge goes with the old consent engine; consent.ts keeps the shared pieces.
 const BROWSER_PATH = '/_jini/browser-analytics/posthog';
@@ -13,13 +13,15 @@ const BROWSER_PATH = '/_jini/browser-analytics/posthog';
 export function postHogBrowserContribution(required: {
   apiKey: string; host: string; sessionReplay: boolean; surface: 'site' | 'admin';
   attributes: Readonly<Record<string, string>>;
+  routeTemplate?: string;
 }, { request = fetch, loadAsset = () => readFile(new URL(`./${SDK_FILE}`, import.meta.url), 'utf8') }: { request?: typeof fetch; loadAsset?: () => Promise<string> } = {}): BrowserAnalyticsContribution {
   // This is also a callable adapter boundary: never serialize unvalidated credentials.
   validatePostHogBrowserConfig(required);
   const attributes = postHogBrowserAttributes({ attributes: required.attributes });
   const base = `${BROWSER_PATH}/${required.surface}`;
   const sdk = `${base}/sdk-${POSTHOG_BROWSER_VERSION}.js`;
-  const config = JSON.stringify({ ...required, host: base, attributes, sdk }).replace(/</g, '\\u003c');
+  const routeTemplate = postHogRouteTemplate({ routeTemplate: required.routeTemplate, fallback: required.surface === 'admin' ? '/admin' : '/' });
+  const config = JSON.stringify({ ...required, host: base, attributes, sdk, routeTemplate }).replace(/</g, '\\u003c');
   return {
     supportsStatic: false,
     supportsLiveConsent: true,
@@ -46,13 +48,6 @@ function postHogEventSanitizers(config: string): string {
         // before_send also rejects subsequent events from the retired instance's listeners.
         client.set_config({disable_persistence:true,autocapture:false,capture_pageview:false,disable_session_recording:true,before_send:function(){return null;}});
         client=null;
-      }
-      function safePath(path){
-        // Preserve page paths while removing email-like path segments and opaque bearer tokens.
-        return (path||'/').split('/').map(function(part){
-          var decoded;try{decoded=decodeURIComponent(part);}catch(e){return ':redacted';}
-          return /@|[a-f0-9]{32,}|[A-Za-z0-9_-]{40,}/i.test(decoded)?':redacted':part;
-        }).join('/');
       }
       function maskedChain(chain){
         // Only structural selectors survive; authored ids/classes/attributes/text can hold PII.
@@ -91,7 +86,7 @@ function postHogPersistenceRetirement(): string {
 function postHogEventAdmission(): string {
   return `      function fullProperties(event,props,safe){
         ['distinct_id','$device_id','$session_id','$window_id','$is_identified'].forEach(function(name){if(props[name]!==undefined)safe[name]=props[name];});
-        safe.$pathname=safePath(location.pathname);safe.$current_url=location.origin+safe.$pathname;
+        safe.$pathname=config.routeTemplate;safe.$current_url=location.origin+safe.$pathname;
         safe.$host=location.hostname;
         if(typeof props.$elements_chain==='string')safe.$elements_chain=maskedChain(props.$elements_chain);
         if(Array.isArray(props.$elements))safe.$elements=maskedElements(props.$elements);
@@ -159,8 +154,21 @@ function postHogConsentTransition(): string {
         if(mode==='pending')return;
         var version=generation;
         // Dynamic import is owned by this plugin; the generic bridge never names a vendor.
-        if(!loading)loading=(options&&options.loadSdk?options.loadSdk():import(config.sdk)).then(function(module){return module.default;});
-        loading.then(function(sdk){start(sdk,mode,version);}).catch(function(){loading=null;});
+        if(!loading){
+          try{loading=(options&&options.loadSdk?options.loadSdk():import(config.sdk)).then(function(module){return module.default;});}
+          catch(error){loading=Promise.reject(error);}
+        }
+        var load=loading;
+        load.then(function(sdk){start(sdk,mode,version);}).catch(function(){
+          if(loading===load)loading=null;
+          if(version!==generation||current==='pending')return;
+          var diagnostic={phase:'export',outcome:'failed',host:'same-origin',errorClass:'sdk-load'};
+          try{
+            if(options&&options.reportTelemetry)options.reportTelemetry(diagnostic);
+            else console.warn('Analytics delivery failed.',diagnostic);
+          }
+          catch(error){/* The host diagnostic is best-effort. */}
+        });
       };
     }`;
 }

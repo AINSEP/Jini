@@ -189,3 +189,30 @@ test('keeps the successful result when its classifier throws and records the cla
   expect(reports).toMatchObject([{ context: { operation: 'site.export', incidentId: ID } }]);
   expect(reports[0]?.error).toBe(error);
 });
+
+test.each([
+  ['skips work', (() => 'substitute') as OperationTracker['run']],
+  ['calls twice', <T>(work: () => T): T => { work(); return work(); }],
+  ['replaces the result', ((work: () => unknown) => { work(); return 'substitute'; }) as OperationTracker['run']],
+] as const)('preserves one committed write when direct scope %s', async (_label, run) => {
+  const { reporter, entries, reports } = createRecordingReporter({ ids: [ID], iso: '2026-11-21T12:00:00.000Z' });
+  const saved = { name: 'export' };
+  const work = vi.fn(async () => saved);
+  const result = await runOperation({ deps: { reporter, observability: { trackOperation: () => ({ run, end: boom }) } }, ...base, work });
+  if (!result.ok) throw new Error('Expected committed work');
+  expect(result.value).toBe(saved);
+  expect(work).toHaveBeenCalledTimes(1);
+  expect([entries, reports]).toEqual([[], []]);
+});
+
+test('reports the original work rejection even when direct scope swallows it', async () => {
+  const { reporter, reports } = createRecordingReporter({ ids: [ID], iso: '2026-11-21T12:00:00.000Z' });
+  const failure = new Error('write failed');
+  const work = vi.fn(async () => { throw failure; });
+  const run = ((callback: () => Promise<unknown>) => callback().catch(() => 'swallowed')) as OperationTracker['run'];
+  const result = await runOperation({ deps: { reporter, observability: { trackOperation: () => ({ run, end: boom }) } }, ...base, work });
+  expect(failureOf(result).failure.error.requestId).toBe(ID);
+  expect(work).toHaveBeenCalledTimes(1);
+  expect(reports.map(report => report.error)).toEqual([failure]);
+  expect(reports[0]?.error).toBe(failure);
+});

@@ -71,3 +71,40 @@ it("metric receipts require a provider capability even when the method is callab
   } } });
   expect(await probe.send({ tracker, error: new Error("diagnostic"), userId: "site:test" })).toEqual({ providers: [{ providerId: "otel", signals: ["metric"] }] });
 });
+
+it("waits only within the probe deadline and snapshots healthy admissions on the current lease", async () => {
+  let expire!: () => void;
+  let scheduled!: () => void;
+  const deadlineScheduled = new Promise<void>(resolve => { scheduled = resolve; });
+  const probe = createTelemetryTestProbe({}, { scheduleDeadline: ({ expire: callback }) => {
+    expire = callback;
+    scheduled();
+    return () => {};
+  } });
+  let allowHealthy!: (value: boolean) => void;
+  let allowLate!: (value: boolean) => void;
+  let allowRetired!: (value: boolean) => void;
+  let current = true;
+  const healthy = new Promise<boolean>(resolve => { allowHealthy = resolve; });
+  const late = new Promise<boolean>(resolve => { allowLate = resolve; });
+  const retired = new Promise<boolean>(resolve => { allowRetired = resolve; });
+  const tracker = createTracker({ observability: { ...createNoopObservabilityPort({}), reportError(input) {
+    for (const [providerId, result] of [
+      ['healthy', healthy], ['declined', false], ['async-declined', Promise.resolve(false)],
+      ['rejected', Promise.reject(new Error('delivery refused'))], ['retired', retired], ['late', late],
+    ] as const) {
+      probe.accepted({ providerId, method: 'reportError', input }, { result, isCurrent: () => providerId !== 'retired' || current });
+    }
+  } } });
+  const pending = probe.send({ tracker, error: new Error('diagnostic'), userId: 'site:test' });
+  await deadlineScheduled;
+  current = false;
+  allowRetired(true);
+  allowHealthy(true);
+  await healthy;
+  expire();
+  const result = await pending;
+  allowLate(true);
+  await late;
+  expect(result).toEqual({ providers: [{ providerId: 'healthy', signals: ['error'] }] });
+});
