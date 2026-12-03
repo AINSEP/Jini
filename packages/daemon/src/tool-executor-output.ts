@@ -1,6 +1,6 @@
 import { redactSecrets } from '@jini-ai/core';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
-import { recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './tool-recovery/incident.js';
+import { recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
 import type { CreateToolExecutorOptions } from './tool-executor-types.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ToolExecutionErrorKind, ToolOutputValidation } from './tool-executor-types.js';

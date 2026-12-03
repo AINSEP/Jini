@@ -8,7 +8,7 @@ import { ClientFacingError, statusForError, type ReportRouteInternalError } from
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { ToolRpcError } from '../remote-tool-executor.js';
-import { isToolIncidentId, recordedToolIncident, ReportedToolError, toolIncidentMessage } from '../tool-recovery/incident.js';
+import { isToolIncidentId, recordedToolIncident, ReportedToolError, toolIncidentMessage } from '../core/tool-incident.js';
 import type { ToolExecutionResult, ToolExecutor } from "../tool-executor-types.js";
 import type { ToolExecutionWireError, ToolExecutionWireRequest } from '../remote-tool-executor.js';
 import type { LineStream } from './line-stream.js';

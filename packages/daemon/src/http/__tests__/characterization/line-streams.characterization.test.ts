@@ -75,14 +75,26 @@ describe('tool execution (POST /internal/tool-executions)', () => {
   });
 
   it.each([
-    ['an error with a code', Object.assign(new TypeError('tool broke'), { code: 'E_TOOL' }), { name: 'TypeError', message: 'tool broke', code: 'E_TOOL' }],
-    ['an error without a code', new RangeError('out of range'), { name: 'RangeError', message: 'out of range' }],
-    ['a thrown value that is not an error', 'plain text', { name: 'Error', message: 'plain text' }],
-  ])('a tool that throws %s still answers 200, with one throw line', async (_label, thrown, error) => {
+    ['an error with a code', Object.assign(new TypeError('tool broke'), { code: 'E_TOOL' }), 'tool broke'],
+    ['an error without a code', new RangeError('out of range'), 'out of range'],
+    ['a thrown value that is not an error', 'plain text', 'plain text'],
+  ] as const)('a tool that throws %s answers 200 with one safe throw line', async (_label, thrown, privateText) => {
+    const before = harness.internalErrors.length;
     const stream = await open();
     executor.outcomes[0]!.reject(thrown);
     expect(stream.response.status).toBe(200);
-    expect(await stream.rest()).toEqual([line({ type: 'throw', error })]);
+    const frames = await stream.rest();
+    const incidents = harness.internalErrors.slice(before) as Array<{ correlationId: string; error: unknown }>;
+    expect(incidents).toHaveLength(1);
+    const { correlationId: errorId, error } = incidents[0]!;
+    expect(error).toBe(thrown);
+    expect(errorId).toMatch(/^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
+    expect(frames).toEqual([line({ type: 'throw', error: {
+      name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR',
+      message: `The tool could not finish. Share the error reference with support. (error ${errorId})`, errorId,
+    } })]);
+    expect(frames.join('')).not.toContain(privateText);
+    expect(frames.join('')).not.toContain('E_TOOL');
   });
 
   it('a caller that goes away aborts the signal the tool was given', async () => {

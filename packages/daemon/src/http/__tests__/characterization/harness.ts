@@ -5,12 +5,13 @@
  * (today: a real Express app on a real socket with every `register*` function mounted; afterwards:
  * the route lists on an in-memory server). Nothing here is published.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express, { type Express, type RequestHandler } from 'express';
 import type { ReportRouteInternalError, RouteHostContext } from '@jini-ai/core/contracts/server';
 import { createLocalSameOriginPolicy } from '@jini-ai/core/contracts/server';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import { createApiError } from '@jini-ai/protocol';
 import { createNodeDispatcher, maxReserializedJsonBytes } from '@jini-ai/http-kit/node-bridge';
@@ -173,7 +174,7 @@ const nodeIntervalScheduler: DaemonRouteHost['scheduler'] = {
 function routeHost(adapter: RouteHostContext): DaemonRouteHost {
   const record = adapter.onInternalError as ((incident: unknown) => void) | undefined;
   const reportInternalError: ReportRouteInternalError = ({ report, logSource, message }) => {
-    const correlationId = randomUUID();
+    const correlationId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
     record?.({ ...report, correlationId, logSource });
     return createApiError({ code: 'INTERNAL_ERROR', message }, { requestId: correlationId });
   };

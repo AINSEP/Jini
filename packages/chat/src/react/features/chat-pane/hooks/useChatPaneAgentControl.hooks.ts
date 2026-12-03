@@ -2,10 +2,9 @@ import { useEffect, useRef } from 'react';
 import { ToolInputError } from '@jini-ai/core';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
-import { toWebMcpTool, type WebMcpToolRegistration } from '@jini-ai/agentic/core';
-import type { CapabilityDef } from '@jini-ai/core/contracts/capabilities';
+import { findCapabilityInputError, type CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 
-import { useChatSurfaces } from '../../../surfaces.js';
+import { useChatSurfaces, type AgentModelContextToolRegistration } from '../../../surfaces.js';
 import { CHAT_CAPABILITIES } from '@jini-ai/chat';
 import type { ChatPaneAgentBridgeAccess, ChatPaneAgentControlOptions, ChatPaneAgentToolAction } from '../types.js';
 import { definedProps } from '../../../util/defined-props.js';
@@ -167,19 +166,39 @@ const CHAT_PANE_ACTION_HANDLERS: Record<
   'chat.get_state': getStateAction,
 };
 
-/** Module-scope so the dispatch itself (one `if`, no branch-per-capability) never pays the
- * per-nested-closure cognitive tax that a `switch` written inline in the effect would; each
- * capability's own logic — and its own explanatory comment — lives in its own top-level
- * function above instead. */
-async function runChatPaneAction(
-  pane: UseChatPaneResult,
-  id: string,
-  input: Record<string, unknown>,
-): Promise<unknown> {
-  if (!Object.hasOwn(CHAT_PANE_ACTION_HANDLERS, id)) throw new ToolInputError({ message: 'Choose a registered chat action.' });
-  const handler = CHAT_PANE_ACTION_HANDLERS[id]!;
+type ChatActionOutcome =
+  | { ok: true; output: unknown }
+  | { ok: false; message: string; refusal?: ToolInputError };
 
-  return handler(pane, input);
+/** Both dispatch paths use the pane's explicit confirmation field and share validation and reporting. */
+async function executeChatAction(
+  { capability, input, readPane }: { capability: CapabilityDef; input: Record<string, unknown>; readPane: () => UseChatPaneResult },
+  { readReporter, invocationId }: { readReporter?: () => Reporter; invocationId?: string } = {},
+): Promise<ChatActionOutcome> {
+  try {
+    const inputError = findCapabilityInputError({ capability, input });
+    if (inputError !== null) {
+      throw new ToolInputError({ message: `${capability.id}: ${inputError}. Expected input: ${JSON.stringify(capability.inputSchema)}` });
+    }
+    if (!Object.hasOwn(CHAT_PANE_ACTION_HANDLERS, capability.id)) {
+      throw new ToolInputError({ message: 'Choose a registered chat action.' });
+    }
+    const handler = CHAT_PANE_ACTION_HANDLERS[capability.id]!;
+    return { ok: true, output: await handler(readPane(), input) };
+  } catch (error) {
+    if (error instanceof ToolInputError) {
+      const { message: guidance } = error;
+      return { ok: false, message: guidance, refusal: error };
+    }
+    const step = 'Run browser action';
+    const report = orFallbackSync({
+      work: () => readReporter?.()?.record({ error, step, operation: 'browser.tool' }, invocationId === undefined
+        ? undefined : { attributes: { 'tool.invocation_id': invocationId } }),
+      fallback: undefined, step,
+    });
+    const errorId = report?.errorId ?? UNAVAILABLE_ERROR_ID;
+    return { ok: false, message: `The browser action could not finish. Share the error reference with support. (error ${errorId})` };
+  }
 }
 
 /**
@@ -202,18 +221,15 @@ async function deliverBridgeAction(
     await deliverActionError({ bridge, invocationId, message: 'Choose a registered chat action.' }, { reporter });
     return;
   }
-  const tool = createChatActionTool({ capability, readPane: () => pane, readReporter: () => reporter }, { invocationId });
-  let output: unknown;
-  try {
-    output = await tool.execute(input);
-  } catch (failure) {
-    // WebMCP execution emits either a typed refusal or its fixed incident copy.
-    const message = (failure as Error).message;
-    await deliverActionError({ bridge, invocationId, message }, { reporter });
+  const outcome = await executeChatAction({ capability, input: input ?? {}, readPane: () => pane }, {
+    readReporter: () => reporter, invocationId,
+  });
+  if (!outcome.ok) {
+    await deliverActionError({ bridge, invocationId, message: outcome.message }, { reporter });
     return;
   }
   try {
-    await bridge.respondSuccess(invocationId, output);
+    await bridge.respondSuccess(invocationId, outcome.output);
   } catch (error) {
     const errorId = reportDeliveryFailure({ error, invocationId, step: 'Deliver action result' }, { reporter });
     // The action may have written state. The fallback only answers the invocation.
@@ -244,17 +260,18 @@ async function deliverActionError(
 
 function createChatActionTool(
   { capability, readPane, readReporter }: { capability: CapabilityDef; readPane: () => UseChatPaneResult; readReporter: () => Reporter },
-  { invocationId }: { invocationId?: string } = {},
-): WebMcpToolRegistration {
-  return toWebMcpTool({
-    // The pane's explicit confirmation field remains the gate for reset on both entry points.
-    capability: { ...capability, requiresConfirmation: false },
-    execute: ({ id, args }) => runChatPaneAction(readPane(), id, args),
-  }, { reporter: {
-    record: (request, options) => readReporter()?.record(request, invocationId === undefined ? options : {
-      ...options, attributes: { ...options?.attributes, 'tool.invocation_id': invocationId },
-    }) ?? { errorId: UNAVAILABLE_ERROR_ID },
-  } });
+): AgentModelContextToolRegistration {
+  return {
+    name: capability.id,
+    description: capability.description,
+    inputSchema: capability.inputSchema,
+    annotations: { readOnlyHint: capability.risk === 'read' },
+    execute: async args => {
+      const outcome = await executeChatAction({ capability, input: args ?? {}, readPane }, { readReporter });
+      if (!outcome.ok) throw outcome.refusal ?? new Error(outcome.message);
+      return outcome.output;
+    },
+  };
 }
 
 function registerChatBrowserTools(
@@ -290,9 +307,8 @@ function registerChatBrowserTools(
  * to the outside-caller surfaces the pane supports: a daemon-relayed action channel when
  * `bridgeAccess` is supplied, so an HTTP- or MCP-driven caller can reach this SAME live pane
  * instance, and — only when the host sets `webmcp` — in-page WebMCP tool registration
- * (`document.modelContext.registerTool`, feature-detected). Both dispatch through one identical
- * action map (`runChatPaneAction`, module scope above), so the two callers can never diverge in
- * *behavior*.
+ * (`document.modelContext.registerTool`, feature-detected). Both dispatch through `executeChatAction`
+ * so they apply the same input checks and report failures the same way.
  *
  * They do differ in *authorization*, and that difference is the reason WebMCP is off by default.
  * The relayed channel arrives having already passed `ToolExecutor`; a WebMCP call has no run and

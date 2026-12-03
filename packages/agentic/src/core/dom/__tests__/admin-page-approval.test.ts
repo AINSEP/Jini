@@ -1,9 +1,13 @@
 import { expect, it, vi } from "vitest";
+import { ToolInputError } from '@jini-ai/core';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { PAGE_CAPABILITIES, type PageDriver, type WebMcpToolRegistration } from '../../index.js';
 import { registerAdminPageWebMcpTools, type RequestAdminPageAction } from '../admin-page-tools.js';
 
 /** Host approval-table double: reads, edits and navigation run directly; every click needs a card. */
 const directPageAction = ({ capabilityId }: { capabilityId: string }) => capabilityId !== 'page.click';
+const errorId = 'ERR-0160-0000-0000-0000';
+const bindingGuidance = 'Reopen the assistant in this tab to request the page action again.';
 
 function fixture(requestPageAction: RequestAdminPageAction = async () => ({ executed: false })) {
   const tools: WebMcpToolRegistration[] = [];
@@ -13,12 +17,14 @@ function fixture(requestPageAction: RequestAdminPageAction = async () => ({ exec
     highlight: vi.fn(), scrollTo: vi.fn(), click: vi.fn(), fill: vi.fn(), selectOption: vi.fn(), navigate: vi.fn(),
   };
   const request = vi.fn(requestPageAction);
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
   registerAdminPageWebMcpTools({ driver, signal: controller.signal, directPageAction, isEnabled: () => true, onError: vi.fn() }, {
     requestPageAction: request,
+    reporter,
     modelContext: { registerTool: async ({ tool }) => { tools.push(tool as WebMcpToolRegistration); } } });
   const tool = (name: string) => tools.find(tool => tool.name === name)!;
   const click = () => tool("page.click").execute({ handle: "post-delete-confirm" });
-  return { tools, driver, controller, tool, click, request };
+  return { tools, driver, controller, tool, click, request, reports };
 }
 
 it("waits on the authenticated card exchange without performing a local effect", async () => {
@@ -60,15 +66,17 @@ it("requires the server card exchange for feature-specific destructive confirmat
 it("validates before asking and passes abort to the pending request", async () => {
   let interrupted = false;
   const f = fixture(({ signal }) => new Promise((_, reject) => {
-    signal.addEventListener("abort", () => { interrupted = true; reject(new Error("Page action cancelled")); }, { once: true });
+    signal.addEventListener("abort", () => { interrupted = true; reject(new Error("private abort reason")); }, { once: true });
   }));
   const schema = PAGE_CAPABILITIES.find(capability => capability.id === "page.click")!.inputSchema;
   await expect(f.tool("page.click").execute({})).rejects.toThrow(`page.click: "handle" is required. Expected input: ${JSON.stringify(schema)}`);
   expect(f.request).not.toHaveBeenCalled();
   const waiting = f.click();
   f.controller.abort();
-  await expect(waiting).rejects.toThrow("Page action cancelled");
+  await expect(waiting).rejects.toBeInstanceOf(ToolInputError);
+  await expect(waiting).rejects.toHaveProperty('message', 'Page action cancelled');
   expect(interrupted).toBe(true);
+  expect(f.reports).toEqual([]);
   expect(f.driver.click).not.toHaveBeenCalled();
 });
 
@@ -84,9 +92,13 @@ it("captures opaque action arguments before waiting so caller mutation cannot re
   expect(f.driver.click).not.toHaveBeenCalled();
 });
 
-it("propagates execution errors from the authenticated exchange without retrying locally", async () => {
-  const f = fixture(async () => { throw new Error("Plugin source unavailable"); });
-  await expect(f.click()).rejects.toThrow("Plugin source unavailable");
+it("masks an opaque exchange failure, records it once and never retries locally", async () => {
+  const failure = new Error("Plugin source unavailable");
+  const f = fixture(async () => { throw failure; });
+  await expect(f.click()).rejects.toHaveProperty('message',
+    `The browser action could not finish. Share the error reference with support. (error ${errorId})`,
+  );
+  expect(f.reports.map(report => [report.error, report.context.incidentId])).toEqual([[failure, errorId]]);
   expect(f.request).toHaveBeenCalledTimes(1);
   expect(f.driver.click).not.toHaveBeenCalled();
 });
@@ -100,9 +112,16 @@ it("does not treat a returned confirmed flag as permission to execute another lo
 it("retains credential and navigation guards on reviewed direct actions", async () => {
   const f = fixture();
   f.driver.describeField = async () => ({ type: "password", name: "password" });
-  await expect(f.tool("page.fill").execute({ handle: "secret", text: "example" })).rejects.toThrow('refusing to fill "secret": this field type can never be filled by an agent');
-  await expect(f.tool("page.navigate").execute({ page: "https://example.com" })).rejects.toThrow('"https://example.com" is not a published page. Available: (none)');
+  const fill = f.tool("page.fill").execute({ handle: "secret", text: "example" });
+  await expect(fill).rejects.toBeInstanceOf(ToolInputError);
+  await expect(fill).rejects.toHaveProperty('message', 'refusing to fill "secret": this field type can never be filled by an agent');
+  const navigate = f.tool("page.navigate").execute({ page: "https://example.com" });
+  await expect(navigate).rejects.toBeInstanceOf(ToolInputError);
+  await expect(navigate).rejects.toHaveProperty('message', '"https://example.com" is not a published page. Available: (none)');
+  expect(f.reports).toEqual([]);
   expect(f.driver.fill).not.toHaveBeenCalled();
+  expect(f.driver.selectOption).not.toHaveBeenCalled();
+  expect(f.driver.click).not.toHaveBeenCalled();
   expect(f.driver.navigate).not.toHaveBeenCalled();
   expect(f.request).not.toHaveBeenCalled();
 });
@@ -116,11 +135,18 @@ it("never accepts typed yes or a legacy approval answer as page click input", as
   expect(f.driver.click).not.toHaveBeenCalled();
 });
 
-it.each(["Authentication required", "Page request belongs to another tab", "Page request is expired"])(
-  "keeps authenticated-channel refusal visible without a local fallback: %s", async message => {
-    const f = fixture(async () => { throw new Error(message); });
-    await expect(f.click()).rejects.toThrow(message);
+it.each([
+  ["authentication required", "Sign in to request this page action."],
+  ["wrong tab", bindingGuidance],
+  ["expired request", bindingGuidance],
+])(
+  "keeps the typed refusal for %s without a local fallback", async (_case, message) => {
+    const f = fixture(async () => { throw new ToolInputError({ message }); });
+    const pending = f.click();
+    await expect(pending).rejects.toBeInstanceOf(ToolInputError);
+    await expect(pending).rejects.toHaveProperty('message', message);
     expect(f.request).toHaveBeenCalledTimes(1);
+    expect(f.reports).toEqual([]);
     expect(f.driver.click).not.toHaveBeenCalled();
   },
 );

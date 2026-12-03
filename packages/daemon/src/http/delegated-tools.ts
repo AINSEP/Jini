@@ -1,5 +1,5 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import { recordedToolIncident, ReportedToolError, toolIncidentMessage } from '../tool-recovery/incident.js';
+import { recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 import { toolOperationDenied } from './tool-operation-denied.js';
 import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
@@ -267,15 +267,11 @@ function trustedStampedId(context: DelegatedToolsInternalErrorContext): string |
  * and since that field no longer exists (the incident id is the reporter's own), that is the whole context.
  */
 function reportInternalError({ deps, report }: { readonly deps: DelegatedToolsHttpDeps; readonly report: DelegatedToolsInternalErrorContext }, _optional: Record<string, never> = {}): ReturnType<typeof createApiError> {
-  // Every caller either omits `status` or sets it, so spreading keeps "absent" absent; the report then
-  // reaches the describer as is, with no second spread here.
-  if (report.error instanceof ReportedToolError) {
-    const { errorId } = report.error;
-    return createApiError({ code: 'INTERNAL_ERROR', message: toolIncidentMessage({ errorId }) }, { requestId: errorId });
-  }
-  const described = describeSafely(deps, report);
+  // The executor owns this receipt. Give the describer the reference so it can reuse the original incident.
+  const context = report.error instanceof ReportedToolError ? { ...report, errorId: report.error.errorId } : report;
+  const described = describeSafely(deps, context);
   if (described !== undefined) return createApiError({ code: 'INTERNAL_ERROR', message: described.message }, { requestId: described.errorId });
-  const stamped = trustedStampedId(report);
+  const stamped = trustedStampedId(context);
   // The same words and id shape the reporter-mode `reportInternalError` gives, without its second write.
   if (stamped !== undefined) return createApiError({ code: 'INTERNAL_ERROR', message: `${DELEGATED_TOOL_FAULT_MESSAGE} (error ${stamped})` }, { requestId: stamped });
   // Exceptions can echo credentials: the default line prints class and code only; the host sink gets the original.

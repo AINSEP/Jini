@@ -1,21 +1,23 @@
 import { expect, it, vi } from 'vitest';
 import { toolExecutionRoutes } from '../tool-execution-routes.js';
 import type { ToolExecutor } from "../../tool-executor-types.js";
-import { fakeDaemonRouteHost } from './fakes/route-host.js';
+import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
 import { serveRoutes } from './fakes/serve-routes.js';
 
 const URL_ = 'http://local/internal/tool-executions';
 const BODY = { executionId: 'execution', principal: { id: 'person' }, run: { id: 'run' }, toolId: 'read', input: {} };
 
-function fixture({ execute }: { execute: ToolExecutor['execute'] }) {
+function fixture({ execute }: { execute: ToolExecutor['execute'] }, { withReporter = false } = {}) {
   const executor: ToolExecutor = { execute, cancel: () => {}, getAuditRecord: () => null,
     resumeConfirmation: () => { throw new Error('unexpected confirmation'); } };
-  const host = fakeDaemonRouteHost();
+  const recording = createRouteTestErrors();
+  const fakeHost = fakeDaemonRouteHost();
+  const host = withReporter ? { ...fakeHost, reportInternalError: recording.reportInternalError } : fakeHost;
   const fetch = serveRoutes({ routes: toolExecutionRoutes({ executor, listToolsFor: () => [], env: { JINI_TOOL_EXEC_TOKEN: 'test-token' }, host }) });
   // The in-memory server has no socket peer unless the request carries one; the gate wants a loopback peer.
   const post = ({ body = JSON.stringify(BODY), signal, token = 'test-token' }: { body?: string | null; signal?: AbortSignal; token?: string } = {}) =>
     fetch(new Request(URL_, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body, ...(signal ? { signal } : {}) }), { client: { address: '127.0.0.1' } });
-  return { post, fetch, host };
+  return { post, fetch, host, reports: recording.reports };
 }
 
 it('aborts the tool when the caller goes away, writes the result line, and suppresses late surfaces', async () => {
@@ -70,8 +72,17 @@ it('answers a body over the limit 413 and a body that is not JSON 400, without d
 });
 
 it('serializes a thrown non-Error value as a terminal wire failure', async () => {
-  const f = fixture({ execute: async () => { throw 'execution refused'; } });
-  expect(await (await f.post()).text()).toBe('{"type":"throw","error":{"name":"Error","message":"execution refused"}}\n');
+  const f = fixture({ execute: async () => { throw 'execution refused'; } }, { withReporter: true });
+  const answer = await f.post();
+  const text = await answer.text();
+  const errorId = 'ERR-AAAA-BBBB-CCCC-0001';
+  expect(answer.status).toBe(200);
+  expect(text).toBe(JSON.stringify({ type: 'throw', error: {
+    name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR',
+    message: `The tool could not finish. Share the error reference with support. (error ${errorId})`, errorId,
+  } }) + '\n');
+  expect(text).not.toContain('execution refused');
+  expect(f.reports.map(report => report.context.incidentId)).toEqual([errorId]);
 });
 
 it('a request whose body fails mid-read never dispatches a tool', async () => {

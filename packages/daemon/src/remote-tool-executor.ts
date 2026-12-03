@@ -1,5 +1,5 @@
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
-import { isToolIncidentId, ReportedToolError, stampToolIncident, toolIncidentMessage } from './tool-recovery/incident.js';
+import { isToolIncidentId, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
 /**
  * @module remote-tool-executor
  *

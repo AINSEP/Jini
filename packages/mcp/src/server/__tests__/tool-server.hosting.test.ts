@@ -1,6 +1,7 @@
 import { PassThrough, Writable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createMcpToolServer, type McpToolServerOptions, type McpTransportLike } from '../tool-server.js';
 import { adaptSdkTransport } from '../adapters/sdk-transport.js';
@@ -71,6 +72,8 @@ describe('opt-in MCP stdio hosting', () => {
   });
 
   it('runs FIFO through failures, waits for write callbacks, and drains active plus queued work at EOF', async () => {
+    const errorId = 'ERR-0168-0000-0000-0000';
+    const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
     const releaseHandler = deferred<void>();
     const releaseWrite = deferred<void>();
     const started: string[] = [];
@@ -79,7 +82,7 @@ describe('opt-in MCP stdio hosting', () => {
       written.push(String(chunk));
       void releaseWrite.promise.then(() => callback());
     } });
-    const host = await boot({ serial: true, eof: 'drain', stdout, tools: [tool(({ args }) => {
+    const host = await boot({ serial: true, eof: 'drain', stdout, reporter, tools: [tool(({ args }) => {
       started.push(String(args.value));
       return 'second';
     })], resources: [{ uri: 'jini://failure', name: 'Failure', read: async () => {
@@ -97,7 +100,9 @@ describe('opt-in MCP stdio hosting', () => {
     releaseHandler.resolve();
     await setImmediate();
     expect(written.map(frame => JSON.parse(frame).id)).toEqual([1]);
-    expect(JSON.parse(written[0]!).error).toEqual({ code: -32603, message: 'work failed' });
+    expect(JSON.parse(written[0]!).error).toEqual({
+      code: -32603, message: `The resource could not be read. Share the error reference with support. (error ${errorId})`,
+    });
     expect(started).toEqual(['1']);
     expect(settled).toBe(false);
     host.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 1 } }) + '\n');
@@ -109,6 +114,7 @@ describe('opt-in MCP stdio hosting', () => {
     await host.running;
     expect(started).toEqual(['1', '2']);
     expect(written.map(frame => JSON.parse(frame).id)).toEqual([1, 2]);
+    expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
     expect(host.stdin.listenerCount('end')).toBe(0);
     expect(host.stdin.listenerCount('close')).toBe(0);
     expect(host.stdin.listenerCount('error')).toBe(0);

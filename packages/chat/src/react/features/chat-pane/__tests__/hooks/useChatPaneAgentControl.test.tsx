@@ -653,20 +653,23 @@ describe('useChatPaneAgentControl — relayed error reporting', () => {
       respondSuccess: vi.fn(async () => undefined),
       respondError: vi.fn(async () => undefined),
     };
-    renderControlledPane({ bridgeAccess: bridge });
+    const record = vi.fn(() => ({ errorId: 'ERR-0161-0000-0000-0000' }));
+    const { transport, pane } = renderControlledPane({ bridgeAccess: bridge, reporter: { record } });
+    const setDraft = vi.spyOn(pane().composer, 'setDraft');
 
     await act(async () => {
       emit?.({ invocationId: 'inv-x', capabilityId: 'chat.evaluate', input: {} });
       await Promise.resolve();
     });
 
-    // Only the manifest is registered in-page, so an unknown id can only arrive relayed — and it
-    // must come back as a reported error, not a silent success.
-    await waitFor(() => expect(bridge.respondError).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(bridge.respondError).mock.calls[0]?.[1]).toMatch(/unknown chat capability: chat\.evaluate/);
+    await waitFor(() => expect(bridge.respondError).toHaveBeenCalledExactlyOnceWith('inv-x', 'Choose a registered chat action.'));
+    expect(bridge.respondSuccess).not.toHaveBeenCalled();
+    expect(transport.calls).toEqual([]);
+    expect(setDraft).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
   });
 
-  it('stringifies a non-Error rejection rather than reporting [object Object]', async () => {
+  it('records a non-Error delivery rejection and answers with the completed-action reference', async () => {
     installModelContext();
     let emit: ((action: ChatPaneAgentToolAction) => void) | undefined;
     const bridge: ChatPaneAgentBridgeAccess = {
@@ -678,14 +681,21 @@ describe('useChatPaneAgentControl — relayed error reporting', () => {
       respondSuccess: vi.fn(async () => { throw 'socket closed'; }),
       respondError: vi.fn(async () => undefined),
     };
-    renderControlledPane({ bridgeAccess: bridge });
+    const errorId = 'ERR-0162-0000-0000-0000';
+    const record = vi.fn(() => ({ errorId }));
+    renderControlledPane({ bridgeAccess: bridge, reporter: { record } });
 
     await act(async () => {
       emit?.({ invocationId: 'inv-y', capabilityId: 'chat.get_state', input: {} });
       await Promise.resolve();
     });
 
-    await waitFor(() => expect(bridge.respondError).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(bridge.respondError).mock.calls[0]?.[1]).toMatch(/socket closed/);
+    await waitFor(() => expect(bridge.respondError).toHaveBeenCalledExactlyOnceWith('inv-y',
+      `The action completed, but its result could not be delivered. (error ${errorId})`));
+    expect(bridge.respondSuccess).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(bridge.respondSuccess).mock.calls[0]?.[0]).toBe('inv-y');
+    expect(record).toHaveBeenCalledExactlyOnceWith(
+      { error: 'socket closed', operation: 'chat.agent-control', step: 'Deliver action result' }, { attributes: { 'tool.invocation_id': 'inv-y' } },
+    );
   });
 });

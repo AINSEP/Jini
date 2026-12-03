@@ -61,18 +61,29 @@ describe('delegated tool route: one incident, one id', () => {
 
   it('a throwing describeInternalError writes no console line and keeps one id', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const describerFailure = new Error('describer bug sk-live-0123456789abcdefghij');
-    const describeInternalError = () => { throw describerFailure; };
     for (const warn of [vi.fn(), vi.fn(() => { throw new Error('logger down'); })]) {
+      const describeInternalError = vi.fn(() => { throw describerFailure; });
       const { rec, call } = wired({ inner: executorDoing(async () => { throw new Error('db down'); }) }, { describeInternalError, logger: { warn } });
       const result = await call();
       expect(result).toEqual({ ok: false, error: { code: 'INTERNAL_ERROR', message: `${GENERIC} (error ${IDS[0]})`, requestId: IDS[0] } });
       expect(rec.entries).toHaveLength(1);
       expect(rec.reports).toHaveLength(1);
+      expect(describeInternalError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ errorId: IDS[0] }));
       expect(warn).toHaveBeenCalledTimes(1);
       expect(JSON.stringify(warn.mock.calls)).not.toContain('describer bug');
     }
     expect(consoleError).not.toHaveBeenCalled();
+    expect(consoleWarn).not.toHaveBeenCalled();
+  });
+
+  it('reuses the incident reference when the host describer declines', async () => {
+    const describeInternalError = vi.fn(() => undefined);
+    const { rec, call } = wired({ inner: executorDoing(async () => { throw new Error('db down'); }) }, { describeInternalError });
+    await expect(call()).resolves.toEqual({ ok: false, error: { code: 'INTERNAL_ERROR', message: `${GENERIC} (error ${IDS[0]})`, requestId: IDS[0] } });
+    expect(describeInternalError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ errorId: IDS[0] }));
+    expect(rec.reports.map(report => report.context.incidentId)).toEqual(IDS.slice(0, 1));
   });
 
   it('a client-supplied id is never taken as proof of recording', async () => {

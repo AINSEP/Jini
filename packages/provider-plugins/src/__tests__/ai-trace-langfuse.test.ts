@@ -200,8 +200,8 @@ it('projects real recorder content before SDK transport and reports a failed sib
     expect(batch.map(item => item.type)).toEqual(['trace-create', 'span-create', 'span-create', 'generation-create', 'trace-create']);
     expect(batch.map(item => item.body)).toMatchObject([
       { id: 'run-1', input: null, metadata: { inputChars: secret.length } },
-      { id: 'run-1:tool:t1', traceId: 'run-1', name: 'tool:content_post_create', level: 'ERROR' },
-      { id: 'run-1:tool:t2', traceId: 'run-1', level: 'DEFAULT' },
+      { id: 'run-1:tool:run-1:turn:0:tool:t1', traceId: 'run-1', name: 'tool:content_post_create', level: 'ERROR' },
+      { id: 'run-1:tool:run-1:turn:0:tool:t2', traceId: 'run-1', level: 'DEFAULT' },
       { traceId: 'run-1', model: 'claude-sonnet-4-5', output: null, usageDetails: { input: 1800, output: 75 } },
       { id: 'run-1', tags: ['outcome:succeeded'], metadata: { toolErrors: 1 } },
     ]);

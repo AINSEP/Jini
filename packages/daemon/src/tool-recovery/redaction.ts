@@ -1,4 +1,4 @@
-import { recordedToolIncident, ReportedToolError } from './incident.js';
+import { recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
 /**
  * @file Blanks secret-shaped values out of a FAILED tool's error text and mints a durable, copyable
  * error ID for the ones that need server-side follow-up — the 2026-09-16 owner decision ("hide

@@ -59,7 +59,7 @@ import { withReadOnlyToolConstraint } from "../core/read-only-tools.js";
 import { withToolAttemptAudit } from "../core/tool-audit.js";
 import { withToolFailureRecovery, type ToolFailureRecoveryDeps } from "./recovery.js";
 import { withRedactedToolFailures, redactFailedResult, type RedactedToolFailuresDeps } from "./redaction.js";
-import { recordedToolIncident } from "./incident.js";
+import { recordedToolIncident } from "../core/tool-incident.js";
 import { readToolErrorId } from "../core/tool-error-id.js";
 import { withSurfaceExchangeLifetime } from './surface-lifetime.js';
 import { settleReportedNestedFailure, toolCallLabel, withToolCallObservability, type IsRegisteredTool } from "./observability.js";

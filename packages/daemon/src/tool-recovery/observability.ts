@@ -1,6 +1,6 @@
 import { ToolRpcError } from '../remote-tool-executor.js';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncidentId } from './incident.js';
+import { recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncidentId } from '../core/tool-incident.js';
 /**
  * @file Every tool call as one observed operation. The executor is the one chokepoint every
  * delegated, BYOK and visitor tool call already passes through, so instrumenting it here covers

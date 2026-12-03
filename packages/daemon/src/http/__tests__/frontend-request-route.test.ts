@@ -2,16 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryServer } from '@jini-ai/core/contracts/server/testing';
 import type { ToolExecutor } from "../../tool-executor-types.js";
 import { describeRoutes } from '../route-table.js';
+import type { FrontendControl } from '../frontend-control.js';
 import { frontendRequestRoutes } from '../frontend-request-route.js';
 import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
 import { readFrames } from './fakes/sse-reader.js';
+import { createFrontendSessionRegistry } from '../../frontend-session-registry.js';
 
 const owner = { workspaceId: 'workspace', principalId: 'human', tabId: 'tab' };
 const ENVELOPE = { capabilityId: 'page.click', input: { handle: 'delete' }, bindToken: 'token' };
 
 function fixture({ withReporter = false } = {}) {
   const release = vi.fn();
-  const bindRequest = vi.fn((_required: Record<string, unknown>) => release);
+  const bindRequest = vi.fn<FrontendControl['bindRequest']>(() => release);
   const execute = vi.fn<ToolExecutor['execute']>(async () => ({ status: 'completed', executionId: 'e', output: { clicked: true } }));
   const resolveOwner = vi.fn(async (_input: unknown) => owner as typeof owner | null);
   const reporter = createRouteTestErrors();
@@ -27,6 +29,27 @@ function fixture({ withReporter = false } = {}) {
 }
 
 const lines = async (response: Response): Promise<unknown[]> => (await readFrames({ response }, { separator: '\n' }).rest()).map(frame => JSON.parse(frame));
+
+it.each(['wrong tab', 'expired request'])('streams the same public binding refusal for %s', async reason => {
+  const f = fixture({ withReporter: true });
+  const registry = createFrontendSessionRegistry({}, { newBindToken: () => 'bound-token' });
+  const boundOwner = reason === 'wrong tab' ? { ...owner, tabId: 'other' } : owner;
+  const session = registry.attach({
+    descriptor: { sessionId: 'session', owner: boundOwner, capabilities: ['page.click'] }, deliver: vi.fn(),
+  });
+  if (reason === 'expired request') session.detach();
+  f.bindRequest.mockImplementation(request => registry.bindRunByToken(request));
+
+  const response = await f.post({ ...ENVELOPE, bindToken: session.bindToken });
+  expect(response.status).toBe(200);
+  expect(await lines(response)).toEqual([{ type: 'throw', error: {
+    name: 'ToolInputError', message: 'Reopen the assistant in this tab to request the page action again.',
+  } }]);
+  expect(f.bindRequest).toHaveBeenCalledOnce();
+  expect(f.reporter.reports).toEqual([]);
+  expect(f.execute).not.toHaveBeenCalled();
+  expect(f.release).not.toHaveBeenCalled();
+});
 
 describe('authenticated runless frontend request', () => {
   it('is one POST route behind the owner gate', () => {

@@ -245,6 +245,8 @@ function webMcpExecution(
       return await execute({ id: capability.id, args: input });
     } catch (error) {
       if (error instanceof ToolInputError || error instanceof WebMcpConfirmationRequiredError) throw error;
+      // The request lifetime owns cancellation. A collaborator's exception name or text cannot prove it.
+      if (options.signal?.aborted) throw new ToolInputError({ message: 'Page action cancelled' });
       throw reportBrowserActionFailure({ error, step }, { reporter: options.reporter });
     }
   };

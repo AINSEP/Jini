@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolDescriptor } from '@jini-ai/core';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { splitServerFixture } from '../../__tests__/args-fixtures.js';
 import { createMcpToolServer, type McpToolServerOptions, type McpTransportLike } from '../tool-server.js';
 import type { McpToolDef } from '../tool-protocol.js';
@@ -9,6 +10,7 @@ import { TOOL_CATALOG_TOOLS } from '../tools/tool-catalog-tools.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 const SCHEMA = { type: 'object', properties: { id: { type: 'string' } }, additionalProperties: false } as const;
+const schemaErrorId = 'ERR-0163-0000-0000-0000';
 const tool = (id: string, overrides: Partial<ToolDescriptor> = {}): ToolDescriptor => ({ id, description: `Tool ${id}`, readOnly: true, inputSchema: SCHEMA, ...overrides });
 
 /** The real tool server and the real catalog tools over a captured SDK boundary: the production name index and publisher run; only the SDK is replaced. */
@@ -16,6 +18,7 @@ async function host({ catalog, delegatedTools, tools = TOOL_CATALOG_TOOLS }: {
   catalog: readonly ToolDescriptor[]; delegatedTools: NonNullable<McpToolServerOptions['delegatedTools']>; tools?: readonly McpToolDef[];
 }) {
   const capture = createToolServerCapture();
+  const { reporter, reports } = createRecordingReporter({ ids: [schemaErrorId], iso: '2026-12-01T00:00:00Z' });
   const notified = vi.fn(async () => {});
   const delegatedBodies: Array<Record<string, unknown>> = [];
   capture.server.sendToolListChanged = notified;
@@ -31,7 +34,7 @@ async function host({ catalog, delegatedTools, tools = TOOL_CATALOG_TOOLS }: {
       const found = catalog.find(candidate => String(url).endsWith(`/api/tools/${encodeURIComponent(candidate.id)}`));
       return found ? Response.json(found) : Response.json({ error: { message: 'unknown' } }, { status: 404 });
     },
-    delegatedTools,
+    delegatedTools, reporter,
   }));
   const running = handle.run({});
   await capture.ready;
@@ -41,7 +44,7 @@ async function host({ catalog, delegatedTools, tools = TOOL_CATALOG_TOOLS }: {
     const text = (result.content[0] as { text: string }).text;
     return { result, text, parsed: result.isError ? undefined : JSON.parse(text) as Record<string, unknown> };
   };
-  return { capture, notified, delegatedBodies, describe: describe_ };
+  return { capture, notified, delegatedBodies, describe: describe_, reports };
 }
 
 const closers: Array<() => Promise<void>> = [];
@@ -55,7 +58,11 @@ describe('describe_tool and the published tool set (characterization: a skipped 
 
     const refused = await h.describe(invalid.id);
     expect(refused.result.isError).toBe(true);
-    expect(refused.text).toContain('invalid.inputSchema:');
+    expect(refused.result.content).toEqual([{
+      type: 'text', text: `The tool could not finish. Share the error reference with support. (error ${schemaErrorId})`,
+    }]);
+    expect(h.reports.map(report => report.context.incidentId)).toEqual([schemaErrorId]);
+    expect(h.reports[0]?.error).toHaveProperty('message', expect.stringContaining('invalid.inputSchema:'));
     expect(h.notified).not.toHaveBeenCalled();
     expect((await h.describe(valid.id)).parsed).toMatchObject({ callAs: 'direct', call: valid.id });
     expect((await h.capture.list()).tools.map(entry => entry.name)).not.toContain(invalid.id);

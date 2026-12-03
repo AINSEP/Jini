@@ -51,6 +51,14 @@ import type { FrontendSessionOwner } from "@jini-ai/core/contracts/site/daemon";
 
 export type { FrontendSessionOwner } from "@jini-ai/core/contracts/site/daemon";
 
+/** The token could not bind this owner. The reason stays ambiguous even for authenticated requests. */
+export class FrontendBindingRefusal extends Error {
+  constructor({ runId }: { runId: string }) {
+    super(`FrontendSessionRegistry: cannot bind run "${runId}" — unknown or expired bind token`);
+    this.name = 'FrontendBindingRefusal';
+  }
+}
+
 /** Shared owner comparison for attachment, binding and human-only reply gates. */
 export function sameFrontendOwner({ expected: a, actual: b }: { expected: FrontendSessionOwner | undefined; actual: FrontendSessionOwner | undefined }, _options = {}): boolean {
   if (!a || !b) return a === b;
@@ -383,7 +391,7 @@ function createRunBindings(state: ReturnType<typeof createFrontendRegistryState>
     // them tells a caller whether a guess was close, which is the feedback a probe needs and the
     // only feedback it needs.
     if (sessionId === undefined || !sameFrontendOwner({ expected: sessions.get(sessionId)?.descriptor.owner, actual: owner })) {
-      throw new Error(`FrontendSessionRegistry: cannot bind run "${runId}" — unknown or expired bind token`);
+      throw new FrontendBindingRefusal({ runId });
     }
     return bindRun({ runId: runId, sessionId: sessionId }, optional);
   }

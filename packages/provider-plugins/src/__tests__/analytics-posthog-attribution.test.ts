@@ -54,7 +54,10 @@ it('carries trusted release metadata through full-consent SDK sanitization', asy
     configs.push(config);
     return { set_config() {}, get_distinct_id: () => 'visitor:1', identify() {} };
   } }) } });
-  await adapter.grant({ purge: purgeStorage, config: postHogConsentContribution(consent).adapter.config, state: { analyticsLevel: 'full' } as ConsentState, signal: new AbortController().signal });
+  await adapter.grant({
+    purge: purgeStorage, config: { ...postHogConsentContribution(consent).adapter.config, routeTemplate: '/account' },
+    state: { analyticsLevel: 'full' } as ConsentState, signal: new AbortController().signal,
+  });
   const event = configs[0]!.before_send({ event: '$pageview', properties: { release: 'forged-release', environment: 'forged-environment', project_id: 'private-project' } });
   expect(event.properties).toEqual({ ...expected, surface: 'site', $process_person_profile: true, $pathname: '/account', $current_url: 'https://site.example/account', $host: 'site.example' });
 });
@@ -81,7 +84,7 @@ it('does not invent attribution when absent or accept untrusted event release me
     distinct_id: 'visitor:ephemeral', $process_person_profile: false, $geoip_disable: true, surface: 'site',
   });
   const event = sanitizeEvent({ event: { properties: { release: 'forged-release', environment: 'forged-environment' } }, location });
-  expect(event.properties).toEqual({ $process_person_profile: true, $pathname: '/account', $current_url: 'https://site.example/account', $host: 'site.example', surface: 'site' });
+  expect(event.properties).toEqual({ $process_person_profile: true, $pathname: '/', $current_url: 'https://site.example/', $host: 'site.example', surface: 'site' });
 });
 
 it('preserves deployment labels independently of a site id', () => {

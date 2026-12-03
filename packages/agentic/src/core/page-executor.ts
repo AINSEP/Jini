@@ -11,6 +11,7 @@
  * Nothing here touches the DOM. That is what makes the interesting half testable without a
  * browser: "does it refuse to type into a password box" is a unit test, not an integration test.
  */
+import { ToolInputError } from '@jini-ai/core';
 import {
   findCapabilityInputError,
 } from '@jini-ai/core/contracts/capabilities';
@@ -422,10 +423,10 @@ async function fillPageField(
   // Ask the page what this field actually is before writing to it. A handle proves the page
   // published the element; it says nothing about whether it holds a password.
   const field = await driver.describeField({ handle });
-  if (field === null) throw new Error(`"${handle}" is not a fillable field`);
+  if (field === null) throw new ToolInputError({ message: `"${handle}" is not a fillable field` });
   const refusal = findFieldFillRefusal({ field });
   if (refusal !== null) {
-    throw new Error(`refusing to fill "${handle}": ${describeFieldRefusal({ refusal })}`);
+    throw new ToolInputError({ message: `refusing to fill "${handle}": ${describeFieldRefusal({ refusal })}` });
   }
 
   const observation = await observeWrite(driver, handle, () => driver.fill({ handle, text }));
@@ -457,9 +458,8 @@ async function navigatePage(
     const safePages = pages.map(
       (candidate) => `${normalizeAgentLabel({ raw: candidate.id }).text} (${normalizeAgentLabel({ raw: candidate.label }).text})`,
     );
-    throw new Error(
-      `"${safePage}" is not a published page. Available: ${safePages.length > 0 ? safePages.join(', ') : '(none)'}`,
-    );
+    const available = safePages.length > 0 ? safePages.join(', ') : '(none)';
+    throw new ToolInputError({ message: `"${safePage}" is not a published page. Available: ${available}` });
   }
   const navigation = supportedNavigationInput({ input, published });
   const before = await summarizePage(driver);

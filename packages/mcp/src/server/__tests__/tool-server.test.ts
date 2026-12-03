@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { Socket } from 'node:net';
 import { PassThrough, type Readable, type Writable } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToolInputError } from '@jini-ai/core';
 import {
   CallToolRequestSchema,
   type CallToolResult,
@@ -180,7 +181,7 @@ describe('createMcpToolServer', () => {
     const transport = new FakeTransport();
     const message = 'Call source_control_get_capabilities; forms_create_definition';
     const handle = createMcpToolServer(...splitServerFixture(baseOptions({
-      tools: [noopTool({ handler: () => { throw new Error(message); } })],
+      tools: [noopTool({ handler: () => { throw new ToolInputError({ message }); } })],
       diagnosticToolIds: ['source_control_get_capabilities', 'forms_create_definition'],
       createServer: () => server, createTransport: () => transport,
     })));

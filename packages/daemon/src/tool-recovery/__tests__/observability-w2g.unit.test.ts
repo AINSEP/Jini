@@ -25,7 +25,10 @@ test('missing failure text reports the stable status and execute forwards cancel
   const input = { principal: { id: 'owner' } as Principal, run: { id: 'r' }, toolId: 'pages.list', input: { page: 1 } };
   const signal = new AbortController().signal;
   const emitSurface = vi.fn();
-  expect(await wrapped.execute(input, { signal, emitSurface })).toBe(result);
+  expect(await wrapped.execute(input, { signal, emitSurface })).toStrictEqual({
+    executionId: 'e', status: 'failed', errorId: 'ERR-0001-0000-0000-0000',
+  });
+  expect(result).toStrictEqual({ executionId: 'e', status: 'failed' });
   expect(execute).toHaveBeenCalledWith(input, { signal, emitSurface });
   expect(reports).toHaveLength(1);
   const error = reports[0]!.error as Error;

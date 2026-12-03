@@ -1,4 +1,5 @@
-import type { SurfaceEmission } from '@jini-ai/core';
+import { ToolInputError, type SurfaceEmission } from '@jini-ai/core';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { readSurfaceFrames } from './surface-recovery-stream.js';
 
 export interface FrontendRequestCallerRequired {
@@ -26,15 +27,12 @@ export function createFrontendRequestCaller(
 ): (required: FrontendRequestInput, optional?: Record<string, never>) => Promise<unknown> {
   return async ({ capabilityId, input, signal }, _optional = {}) => {
     const token = bindToken();
-    if (!token) throw new Error('Page control has not attached to this browser tab. Reopen the assistant to retry.');
+    if (!token) throw new ToolInputError({ message: 'Page control has not attached to this browser tab. Reopen the assistant to retry.' });
     const response = await fetch(path, { method: 'POST', credentials: 'same-origin',
       headers: { ...headers(), 'content-type': 'application/json' },
       body: JSON.stringify({ capabilityId, input, bindToken: token }), signal,
     });
-    if (!response.ok) {
-      const body = await response.json() as { error?: string };
-      throw new Error(body.error ?? `The page request was refused (HTTP ${response.status}).`);
-    }
+    if (!response.ok) throw pageRequestHttpError({ status: response.status });
     let completed = false;
     let output: unknown;
     await readSurfaceFrames({ response, onFrame: frame => {
@@ -43,10 +41,10 @@ export function createFrontendRequestCaller(
           if (frame.emission) onSurface(frame.emission as SurfaceEmission);
           return;
         case 'throw':
-          throw new Error((frame.error as { message?: string })?.message ?? 'The page action could not be executed.');
+          throw pageRequestStreamError({ value: frame.error });
         case 'result':
           if (completed) throw new Error('The page action returned more than one result.');
-          output = completedOutput(frame.result);
+          output = completedOutput({ value: frame.result });
           completed = true;
           return;
         default: return;
@@ -57,12 +55,47 @@ export function createFrontendRequestCaller(
   };
 }
 
-/** Only a completed gated execution has an output; refusals keep the host's specific message.
+function pageRequestHttpError({ status }: { status: number }): Error {
+  if (status === 401 || status === 403) {
+    return new ToolInputError({ message: 'Sign in to request this page action.' });
+  }
+  return new Error(`The page request was refused (HTTP ${status}).`);
+}
+
+/** The stream tags declared guidance separately from opaque tool faults. */
+function pageRequestStreamError({ value }: { value: unknown }): Error {
+  const error = (value ?? {}) as { name?: unknown; code?: unknown; message?: unknown; errorId?: unknown };
+  const { name, code, message: guidance, errorId } = error;
+  if (name === 'ToolInputError' && typeof guidance === 'string') {
+    return new ToolInputError({ message: guidance });
+  }
+  const reference = name === 'ToolExecutionFailure' && code === 'INTERNAL_ERROR' ? errorId : undefined;
+  return pageActionFault({ reference });
+}
+
+function pageActionFault({ reference }: { reference: unknown }): Error {
+  const errorId = typeof reference === 'string' && /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(reference)
+    ? reference : UNAVAILABLE_ERROR_ID;
+  return new Error(`The page action could not be executed. Share the error reference with support. (error ${errorId})`);
+}
+
+/** Only a completed gated execution has an output; typed validation can return safe guidance.
  * @complexity O(1) time and space.
  * @overallScore 100
  */
-function completedOutput(value: unknown): unknown {
-  const result = value as { status?: string; output?: unknown; error?: string } | undefined;
-  if (result?.status !== 'completed') throw new Error(result?.error ?? `The page action was ${result?.status ?? 'not completed'}.`);
-  return result.output;
+function completedOutput({ value }: { value: unknown }): unknown {
+  const result = (value ?? {}) as { status?: unknown; output?: unknown; error?: unknown; errorKind?: unknown; errorId?: unknown };
+  switch (result.status) {
+    case 'completed': return result.output;
+    case 'denied': throw new ToolInputError({ message: 'The page action was denied.' });
+    case 'confirmation-denied': throw new ToolInputError({ message: 'Approval for the page action was declined.' });
+    case 'cancelled': throw new ToolInputError({ message: 'Page action cancelled' });
+    case 'failed':
+      if (result.errorKind === 'validation' && typeof result.error === 'string') {
+        throw new ToolInputError({ message: result.error });
+      }
+      throw pageActionFault({ reference: result.errorId });
+    case 'timed-out': throw pageActionFault({ reference: result.errorId });
+    default: throw new Error('The page action was not completed.');
+  }
 }

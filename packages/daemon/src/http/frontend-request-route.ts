@@ -1,10 +1,11 @@
+import { ToolInputError } from '@jini-ai/core';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { randomUUID } from 'node:crypto';
 import { HUMAN_WAIT_KEEPALIVE_MS, createLineStream } from './line-stream.js';
 import { jsonResponse, readJsonBody } from '@jini-ai/core/contracts/server';
 import type { FrontendControl } from './frontend-control.js';
 import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
-import type { FrontendSessionOwner } from '../frontend-session-registry.js';
+import { FrontendBindingRefusal, type FrontendSessionOwner } from '../frontend-session-registry.js';
 import type { ToolExecutor } from "../tool-executor-types.js";
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, type DaemonRoute } from './route-table.js';
@@ -25,6 +26,7 @@ interface FrontendRequest { capabilityId: string; input: Record<string, unknown>
 const ENVELOPE_MESSAGE = 'Expected an allowed capabilityId, object input and frontend bindToken.';
 const UNVERIFIED_MESSAGE = 'The browser session could not be verified for this page action.';
 const NO_OWNER_MESSAGE = 'This page request has no authenticated browser owner.';
+const BINDING_REFUSAL_MESSAGE = 'Reopen the assistant in this tab to request the page action again.';
 
 /** Exact browser envelope: an agent cannot borrow a run or supply execution authority.
  * @complexity O(input bytes) time and space for the frozen request; envelope has three keys.
@@ -55,6 +57,18 @@ async function resolveRequestOwner({ input, resolveOwner, host }: { readonly inp
   }
 }
 
+function bindPageRequest(
+  { control, request }: { control: FrontendRequestRoutesRequired['control']; request: Parameters<FrontendControl['bindRequest']>[0] },
+): () => void {
+  try {
+    return control.bindRequest(request);
+  } catch (error) {
+    // A binding refusal can leave the authenticated stream as guidance. Registry diagnostics stay local.
+    if (error instanceof FrontendBindingRefusal) throw new ToolInputError({ message: BINDING_REFUSAL_MESSAGE });
+    throw error;
+  }
+}
+
 /** Runs the capability as `owner`, bound to the page for exactly as long as it runs, and answers with its line stream. */
 function streamCapability({ request, host, control, executor, owner, envelope, runId }: {
   readonly request: Request; readonly host: DaemonRouteHost; readonly control: FrontendRequestRoutesRequired['control']; readonly executor: FrontendRequestRoutesRequired['executor'];
@@ -65,7 +79,7 @@ function streamCapability({ request, host, control, executor, owner, envelope, r
   const boundExecutor: Pick<ToolExecutor, 'execute'> = {
     execute: async (call, options = {}) => {
       const signal = options.signal!;
-      const release = control.bindRequest({ runId, bindToken: envelope.bindToken, owner, signal });
+      const release = bindPageRequest({ control, request: { runId, bindToken: envelope.bindToken, owner, signal } });
       try { return await executor.execute(call, options); }
       finally { release(); }
     },

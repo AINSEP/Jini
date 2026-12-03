@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ToolInputError } from '@jini-ai/core';
 import { createFrontendRequestCaller } from '../create-frontend-request-caller.js';
 const emission = { channel: 'mcp-ui', payload: { resource: { uri: 'ui://confirm/1' } } };
 const result = { type: 'result', result: { status: 'completed', output: { clicked: true } } };
@@ -21,8 +22,9 @@ it('sends only the frozen request and renders a streamed card before the final r
   expect(fetch).toHaveBeenCalledOnce();
 });
 it.each([
-  { frames: [{ type: 'throw', error: { message: 'Wrong tab' } }], error: 'Wrong tab' },
-  { frames: [{ type: 'result', result: { status: 'failed', error: 'Page action failed' } }], error: 'Page action failed' },
+  { frames: [{ type: 'throw', error: { message: 'private transport detail' } }], error: 'The page action could not be executed. Share the error reference with support. (error ERR-0000-0000-0000-0000)' },
+  { frames: [{ type: 'throw', error: { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR', errorId: 'ERR-0170-0000-0000-0000' } }], error: 'The page action could not be executed. Share the error reference with support. (error ERR-0170-0000-0000-0000)' },
+  { frames: [{ type: 'result', result: { status: 'failed', error: 'private execution detail', errorId: 'ERR-0170-0000-0000-0000' } }], error: 'The page action could not be executed. Share the error reference with support. (error ERR-0170-0000-0000-0000)' },
   { frames: [{ type: 'surface', emission }], error: 'outcome is unknown' },
 ])('fails closed without retries on $error', async ({ frames, error }) => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => response(frames));
@@ -36,12 +38,28 @@ it('refuses a missing current token without dispatching', async () => {
   await expect(call({ capabilityId: 'page.click', input: {}, signal: new AbortController().signal })).rejects.toThrow('attached');
   expect(fetch).not.toHaveBeenCalled();
 });
-it('reports authentication refusals and preserves the caller cancellation signal', async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify({ error: 'Sign in to request this page action.' }), { status: 403 }));
+it.each([401, 403])('returns fixed, typed authentication guidance on HTTP %s and preserves the signal', async status => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ error: 'private authentication details' }, { status }));
   const signal = new AbortController().signal;
   const call = createFrontendRequestCaller({ path: '/page-request', fetch, bindToken: () => 'token', onSurface: vi.fn() });
-  await expect(call({ capabilityId: 'page.click', input: {}, signal })).rejects.toThrow('Sign in');
+  const pending = call({ capabilityId: 'page.click', input: {}, signal });
+  await expect(pending).rejects.toBeInstanceOf(ToolInputError);
+  await expect(pending).rejects.toHaveProperty('message', 'Sign in to request this page action.');
+  expect(fetch).toHaveBeenCalledOnce();
   expect(fetch.mock.calls[0]![1]!.signal).toBe(signal);
+});
+
+it('returns typed binding guidance from a streamed refusal without executing again', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => response([
+    { type: 'throw', error: { name: 'ToolInputError', message: 'Reopen the assistant in this tab to request the page action again.' } },
+  ]));
+  const onSurface = vi.fn();
+  const call = createFrontendRequestCaller({ path: '/page-request', fetch, bindToken: () => 'token', onSurface });
+  const pending = call({ capabilityId: 'page.click', input: {}, signal: new AbortController().signal });
+  await expect(pending).rejects.toBeInstanceOf(ToolInputError);
+  await expect(pending).rejects.toHaveProperty('message', 'Reopen the assistant in this tab to request the page action again.');
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(onSurface).not.toHaveBeenCalled();
 });
 
 it('ignores unknown and empty surface frames, then returns the single completed output', async () => {

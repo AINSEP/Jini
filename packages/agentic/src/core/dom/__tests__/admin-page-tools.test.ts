@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ToolInputError } from '@jini-ai/core';
 import { PAGE_CAPABILITIES, type PageDriver, type WebMcpToolRegistration } from '../../index.js';
 import { registerAdminPageWebMcpTools, type RequestAdminPageAction } from '../admin-page-tools.js';
 import type { AgentModelContextRegisterToolOptions, AgentModelContextToolRegistration } from '../model-context.js';
@@ -147,13 +148,16 @@ describe("admin page WebMCP", () => {
     expect(f.driver.click).not.toHaveBeenCalled();
   });
 
-  it("blocks unpublished navigation and credential fields with safe browser error copy", async () => {
+  it("blocks unpublished navigation and credential fields with typed guidance", async () => {
     const f = fixture();
-    const message = 'The browser action could not finish. Share the error reference with support. (error ERR-0000-0000-0000-0000)';
-    await expect(f.tool("page.navigate").execute({ page: "https://evil.example" })).rejects.toThrow(new Error(message));
+    const navigation = f.tool("page.navigate").execute({ page: "https://evil.example" });
+    await expect(navigation).rejects.toBeInstanceOf(ToolInputError);
+    await expect(navigation).rejects.toHaveProperty('message', '"https://evil.example" is not a published page. Available: pages (Pages)');
     expect(f.driver.navigate).not.toHaveBeenCalled();
     vi.mocked(f.driver.describeField).mockResolvedValue({ type: "password", name: "password" });
-    await expect(f.tool("page.fill").execute({ handle: "save", text: "secret" })).rejects.toThrow(new Error(message));
+    const fill = f.tool("page.fill").execute({ handle: "save", text: "secret" });
+    await expect(fill).rejects.toBeInstanceOf(ToolInputError);
+    await expect(fill).rejects.toHaveProperty('message', 'refusing to fill "save": this field type can never be filled by an agent');
     expect(f.driver.fill).not.toHaveBeenCalled();
     expect(f.requestPageAction).not.toHaveBeenCalled();
   });

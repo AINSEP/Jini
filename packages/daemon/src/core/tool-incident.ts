@@ -1,7 +1,6 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { ToolExecutionResult } from '../tool-executor-types.js';
-import type { ToolFailureReporter } from './observability.js';
 
 const toolIncident = Symbol('tool incident');
 const ID_PATTERN = /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/;
@@ -41,7 +40,7 @@ export class ReportedToolError extends Error {
 
 export function recordToolIncident(
   { error, step, executionId }: { error: unknown; step: string; executionId: string },
-  { reporter }: { reporter?: ToolFailureReporter | undefined } = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
 ): string {
   const recorded = orFallbackSync({
     work: () => reporter?.record({ error, step, operation: 'tool.call' }, { attributes: { 'tool.execution_id': executionId } }),

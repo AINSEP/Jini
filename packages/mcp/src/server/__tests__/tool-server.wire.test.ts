@@ -437,20 +437,27 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
 
   it('does not publish failed, mismatched or malformed describes, or promote search results', async () => {
     let response = Response.json({ error: { message: 'denied' } }, { status: 403 });
+    const ids = ['ERR-0164-0000-0000-0000', 'ERR-0165-0000-0000-0000', 'ERR-0166-0000-0000-0000'];
+    const { reporter, reports } = createRecordingReporter({ ids, iso: '2026-12-01T00:00:00Z' });
     const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS,
-      fetchImpl: async () => response.clone(), delegatedTools: { runId: 'run' } });
+      fetchImpl: async () => response.clone(), delegatedTools: { runId: 'run' }, reporter });
     const notified = vi.fn();
     client.setNotificationHandler(ToolListChangedNotificationSchema, notified);
     const call = () => client.callTool({ name: 'describe_tool', arguments: { id: 'content.read' } });
     expect((await call()).isError).toBe(true);
     response = Response.json(operation({ id: 'different' }));
     expect((await call()).isError).toBe(true);
+    expect(reports.map(report => report.context.incidentId)).toEqual(ids.slice(0, 1));
     // `inputSchema: null` is a schema-less family (74791593): returned as info, never published — not malformed.
-    for (const inputSchema of ['invalid', { type: 'string' }]) {
+    for (const [index, inputSchema] of ['invalid', { type: 'string' }].entries()) {
+      const errorId = ids[index + 1];
       response = Response.json(operation({ inputSchema }));
       const malformed = await call();
       expect(malformed.isError).toBe(true);
-      expect(malformed.content).toEqual([expect.objectContaining({ type: 'text', text: expect.stringContaining('content.read.inputSchema') })]);
+      expect(malformed.content).toEqual([{
+        type: 'text', text: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
+      }]);
+      expect(reports[index + 1]?.error).toHaveProperty('message', expect.stringContaining('content.read.inputSchema'));
     }
     response = Response.json({ hits: [{ id: 'content.read', score: 1 }] });
     expect((await client.callTool({ name: 'search_tools', arguments: { query: 'read content' } })).isError).toBeUndefined();
@@ -458,6 +465,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(notified).not.toHaveBeenCalled();
     response = Response.json(operation());
     expect((await describeOperation(client)).inputSchema).toEqual(concreteSchema);
+    expect(reports.map(report => report.context.incidentId)).toEqual(ids);
   });
 
   it('preloads startup descriptors, respects the count budget, and reserves static wire names', async () => {
@@ -486,18 +494,29 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
   });
 
   it('uses the shared delegated deadline override for a typed call', async () => {
-    const fetchImpl: typeof fetch = async (_url, init = {}) => {
+    const errorId = 'ERR-0167-0000-0000-0000';
+    const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
+    const posts: { path: string; method: string | undefined; signal: AbortSignal }[] = [];
+    const fetchImpl: typeof fetch = async (url, init = {}) => {
       if (init.method === 'GET') return Response.json(operation());
+      const signal = init.signal!;
+      posts.push({ path: new URL(String(url)).pathname, method: init.method, signal });
       return new Promise<Response>((_resolve, reject) => {
-        init.signal!.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       });
     };
-    const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS, fetchImpl,
+    const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS, fetchImpl, reporter,
       delegatedTools: { runId: 'run', delegatedToolTimeoutMs: 5 } });
     const typed = await describeOperation(client);
     const result = await client.callTool({ name: typed.name, arguments: { id: 'x' } });
     expect(result.isError).toBe(true);
-    expect(result.content).toEqual([{ type: 'text', text: 'request to /api/delegated-tool-calls timed out after 5ms' }]);
+    expect(result.content).toEqual([{
+      type: 'text', text: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
+    }]);
+    expect(posts.map(({ path, method }) => ({ path, method }))).toEqual([{ path: '/api/delegated-tool-calls', method: 'POST' }]);
+    expect(posts[0]?.signal.aborted).toBe(true);
+    expect(posts[0]?.signal.reason).toHaveProperty('message', 'request to /api/delegated-tool-calls timed out after 5ms');
+    expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
   });
 
   it('keeps separate server runs isolated and skips over-budget schemas without evicting prior tools', async () => {

@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 
 const hoisted = vi.hoisted(() => ({ getDaemonJson: vi.fn() }));
 const { getDaemonJson } = hoisted;
-vi.mock('../../daemon-client.js', () => hoisted);
+vi.mock('../../daemon-client.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../daemon-client.js')>(),
+  getDaemonJson: hoisted.getDaemonJson,
+}));
 
 import { activeContextResource, KERNEL_RESOURCES } from '../active-resource.js';
 import { buildResourceIndex, handleResourceRead } from '../../resource-protocol.js';
@@ -38,9 +42,15 @@ describe('activeContextResource', () => {
   });
 
   it('propagates a daemon-unreachable failure through handleResourceRead as a sanitized rejection, not a silently-empty resource', async () => {
-    getDaemonJson.mockRejectedValueOnce(new Error('cannot reach the daemon at http://d.example. Is it running?'));
+    const errorId = 'ERR-0169-0000-0000-0000';
+    const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
+    const failure = new Error('cannot reach the daemon at http://d.example. Is it running?');
+    getDaemonJson.mockRejectedValueOnce(failure);
     const resources = buildResourceIndex({ resources: [activeContextResource] });
-    await expect(handleResourceRead({ uri: 'jini://active', resources, ctx })).rejects.toThrow('cannot reach the daemon');
+    await expect(handleResourceRead({ uri: 'jini://active', resources, ctx: { ...ctx, reporter } })).rejects.toMatchObject({
+      code: -32603, message: `The resource could not be read. Share the error reference with support. (error ${errorId})`,
+    });
+    expect(reports.map(report => [report.error, report.context.incidentId])).toEqual([[failure, errorId]]);
   });
 
   it('end-to-end via handleResourceRead: wraps the read into MCP contents with the declared mimeType', async () => {
