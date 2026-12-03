@@ -80,13 +80,13 @@ describe("contentPostGetRoute", () => {
     expect(gated.response).toEqual({ status: 404, body: { error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" } });
   });
 
-  it("names the raw slug in the gate's 404 and an absent slug as empty", async () => {
+  it("uses the same referenced 404 for a supplied or absent slug", async () => {
     expect((await refusal(call(deps({ allowed: () => false }), "Hello "))).response.body).toEqual({ error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" });
     expect((await refusal(call(deps({ row: null }), null))).response.body).toEqual({ error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" });
   });
 
-  it("answers missing presentation settings as a 404 with its own message", async () => {
-    expect((await refusal(call(deps({ settings: null })))).response).toEqual({ status: 404, body: { error: "presentation settings for workspace 'ws-1' were not found" } });
+  it("answers missing presentation settings with the referenced post 404", async () => {
+    expect((await refusal(call(deps({ settings: null })))).response).toEqual({ status: 404, body: { error: "Could not find the published post. (error ERR-0000-0000-0000-0000)" } });
   });
 
   // Mutation `presentation-dep-ignored`: the handler reads the theme from a hard-coded value / skips the injected read.

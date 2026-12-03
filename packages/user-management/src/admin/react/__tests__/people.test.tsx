@@ -122,7 +122,9 @@ describe('composable members and login', () => {
   });
   it('login works before any grants, reports failure and invokes the host on successful credentials', async () => {
     const { onLogin } = await mountAuth(); const password = await screen.findByLabelText('Password'); expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('admin'); expect(password).toHaveAttribute('autocomplete', 'current-password');
-    await userEvent.type(password, 'wrong'); await userEvent.click(screen.getByRole('button', { name: 'Sign in' })); await screen.findByText('invalid username or password'); expect(onLogin).not.toHaveBeenCalled();
+    await userEvent.type(password, 'wrong'); await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByText('The username or password is incorrect. Check your credentials and try again. (error ERR-0000-0000-0000-0000)');
+    expect(onLogin).not.toHaveBeenCalled();
     await userEvent.clear(password); await userEvent.type(password, 'secret'); await userEvent.click(screen.getByRole('button', { name: 'Sign in' })); await waitFor(() => expect(onLogin).toHaveBeenCalledWith({ user: { id: 'owner', username: 'admin' } })); expect(password).toHaveValue('');
   });
 });

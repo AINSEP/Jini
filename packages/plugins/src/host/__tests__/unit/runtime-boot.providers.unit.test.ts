@@ -141,7 +141,7 @@ describe('provider plugin admission', () => {
     const { runtime, importModule } = host([{ id: 'plain', provides: false, enabled: true }], { failListAllCall: 2 });
     await runtime.attachEnabledPluginsAtBoot();
     expect(importModule).not.toHaveBeenCalled();
-    expect(spy.mock.calls.map((call) => String(call[0]))).toContainEqual(expect.stringContaining('[plugin-runtime] boot conflict check failed, no plugin attached'));
+    expect(spy.mock.calls).toContainEqual(['[plugin-runtime] boot conflict check failed, no plugin attached (error ERR-0000-0000-0000-0000)']);
     await runtime.dispose({}, {});
   });
   it('enabling a provider plugin after boot imports nothing: providers load only through provider admission', async () => {

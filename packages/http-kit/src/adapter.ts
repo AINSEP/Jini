@@ -229,7 +229,7 @@ async function serveExpressRoute<Input, Output, Deps, Context>(call: ExpressRout
   const parsed = spec.parse(raw);
   if (!parsed.ok) return returnedFailureAnswer({ res, onReturnedError, error: parsed.error, phase: 'parse' });
   const authorize = routeAuthorize({ ports: spec.ports, deps, context });
-  const reporter = routeHandlerReporter({ reportInternalError, method: spec.method, path: spec.path }, { host: adapter });
+  const reporter = routeHandlerReporter({ reportInternalError: reportRouteInternalError, method: spec.method, path: spec.path }, { host: adapter });
   const result = await spec.handle({ input: parsed.value, deps, context, authorize }, { signal, reporter });
   return routeResultAnswer({ res, result, spec: { successStatus: spec.successStatus, onReturnedError }, signal });
 }

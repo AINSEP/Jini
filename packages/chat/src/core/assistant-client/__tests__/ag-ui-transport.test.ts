@@ -133,7 +133,7 @@ describe("createAgUiRunClient", () => {
     expect(handlers.onError).toHaveBeenCalledWith(new Error("The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)"));
     expect(handlers.onError).toHaveBeenCalledTimes(1);
     expect(handlers.onDone).toHaveBeenCalledTimes(1);
-    expect(handlers.onError.mock.calls[0]![0]).toHaveProperty("cause", failure);
+    expect(handlers.onError.mock.calls[0]![0]).not.toHaveProperty("cause");
     expect(handlers.onDone).toHaveBeenCalledWith([{ kind: "text", text: "partial" }]);
   });
 

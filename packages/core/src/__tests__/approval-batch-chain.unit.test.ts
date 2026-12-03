@@ -68,7 +68,7 @@ describe('createChainedBatchHandler', () => {
     expect(batchOutcomeFor({ output: result })).toBe('completed');
     expect(host.store.bytes({ key: 'a.css' })).toBe('12');
     expect(host.store.bytes({ key: 'b.css' })).toBe('1');
-    expect(host.incidents).toEqual([new Error('A1 cannot be applied: the selector is missing.')]);
+    expect(host.incidents).toEqual([]);
     expect(host.successorCalls).toHaveLength(1);
     expect(host.successorCalls[0]).toMatchObject({ prepared: { key: 'a.css', append: '2' }, committed: 1, previous: { key: 'a.css', append: '1' } });
   });

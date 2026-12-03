@@ -45,7 +45,7 @@ it("separates site and agent packages with the same id and displays a described 
     site: usePluginPackageFiles({ pluginId: "notes", port: sitePort, t: english, rules }),
     agent: usePluginPackageFiles({ pluginId: "notes", queryRoot: "agent-plugins", port: agentPort, t: translator, rules }),
   }), { wrapper: PluginQueryHarness });
-  await waitFor(() => expect(result.current.agent.status).toEqual({ role: "alert", text: "ui: failed to load package files" }));
+  await waitFor(() => expect(result.current.agent.status).toEqual({ role: "alert", text: "ui: failed to load package files (error ERR-0000-0000-0000-0000)" }));
   expect(result.current.agent.files).toEqual([]);
   expect(result.current.site.selectedFile).toEqual({ relativePath: "plugin.json", content: "Site manifest" });
   expect(sitePort.getPluginFiles).toHaveBeenCalledWith({ id: "notes" });

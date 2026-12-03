@@ -49,3 +49,19 @@ it("keeps checkout validation actionable without returning the domain exception"
   } } });
   expect(JSON.stringify(result)).not.toContain("PRIVATE_PARTNER_PAYLOAD");
 });
+
+it.each([commerceReturnRoute, commerceCancelRoute])("renders a referenced buyer-page failure on $path", async (route) => {
+  const error = new Error("PRIVATE_PARTNER_PAYLOAD");
+  const errorId = "ERR-AAAA-AAAA-AAAA-0001";
+  const record = vi.fn(() => ({ errorId }));
+  const renderBuyerPage = vi.fn(async ({ message }: { message: string }) => message);
+  const response = await route.handle({ query: { orderId: "o" }, deps: {
+    ...admission, readOrder: async () => { throw error; }, renderBuyerPage,
+  } }, { reporter: { record } });
+  expect(response).toEqual({
+    status: 503,
+    html: `The shop could not check your order. Retry this same order shortly; its payment status may still be updating. (error ${errorId})`,
+  });
+  expect(record).toHaveBeenCalledTimes(1);
+  expect(record).toHaveBeenCalledWith({ error, step: "Check order", operation: "commerce.checkout" });
+});

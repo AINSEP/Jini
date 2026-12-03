@@ -5,6 +5,7 @@ import { commerceBuyerStatus, toCommerceBuyerOrder } from '../catalog/buyer-orde
 import type { CommerceOrderView } from '../catalog/plugin-server.js';
 
 const ORDERS = '/api/commerce/v1/workspaces/:workspaceId/orders';
+const ORDER_STATUS_RETRY = 'The shop could not check your order. Retry this same order shortly; its payment status may still be updating.';
 const identifier = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 256;
 
 /** Deny before effects on foreign scope, off/unavailable commerce, failed auth or rate budget. O(1) I/O. */
@@ -85,7 +86,7 @@ function failure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<
   if (error instanceof CommerceOrderNotFoundError || error instanceof CommercePriceNotFoundError || error instanceof CommerceProductNotFoundError) return routeReply({ status: 404, body: { error: copy('This order or catalog item is unavailable for your account.'), code: 'COMMERCE_NOT_FOUND' } });
   if (error instanceof CommerceCheckoutValidationError) return routeReply({ status: 400, body: { error: copy("Check the item and quantity, then try again."), code: 'CHECKOUT_INVALID' } });
   if (error instanceof Error && 'code' in error && error.code === 'COMMERCE_UNAVAILABLE') return unavailable({}, { reason: copy("Checkout is unavailable. Ask the shop owner to check the payment settings.") });
-  return routeReply({ status: 503, body: { error: copy('The shop could not check your order. Retry this same order shortly; its payment status may still be updating.'), code: 'CHECKOUT_RETRY' } });
+  return routeReply({ status: 503, body: { error: copy(ORDER_STATUS_RETRY), code: 'CHECKOUT_RETRY' } });
 }
 
 export const createOrderRoute = defineJsonRoute<{ workspaceId: string | undefined; body: unknown }, unknown, Extract<Parameters<typeof admitPurchase>[0], { mode: 'write' }>['deps'] & {
@@ -149,7 +150,7 @@ async function page({ query, deps }: {
     readOrder(required: { memberId: string; orderId: string }): Promise<CommerceOrderView>;
     renderBuyerPage(required: { status: number; title: string; message: string; order?: { id: string; status: string } }): Promise<string>;
   };
-}, _optional = {}): Promise<{ status: number; html: string }> {
+}, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined } = {}): Promise<{ status: number; html: string }> {
   try {
     const orderId = query.orderId;
     if (!identifier(orderId)) return { status: 400, html: await deps.renderBuyerPage({ status: 400, title: 'Check your order', message: 'Open your saved order link to check its payment status.' }) };
@@ -163,7 +164,10 @@ async function page({ query, deps }: {
   } catch (error) {
     const missing = error instanceof CommerceOrderNotFoundError;
     const status = missing ? 404 : 503;
-    return { status, html: await deps.renderBuyerPage({ status, title: 'Check your order', message: missing ? 'This order is unavailable for your account.' : copy('The shop could not check your order. Retry this same order shortly; its payment status may still be updating.') }) };
+    const message = missing ? 'This order is unavailable for your account.' : recordFailureCopy({
+      error, message: ORDER_STATUS_RETRY, step: 'Check order', operation: 'commerce.checkout',
+    }, { reporter });
+    return { status, html: await deps.renderBuyerPage({ status, title: 'Check your order', message }) };
   }
 }
 

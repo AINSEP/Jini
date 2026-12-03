@@ -940,7 +940,7 @@ describe('RoutineService scheduled run idempotency', () => {
     }
   });
 
-  it('logs the raw (non-Error) originalError value and still retries the slot when a scheduled insertRun throw AND its discard cleanup both fail with non-Error values', async () => {
+  it('logs a referenced failure and still retries the slot when both insert and discard throw strings', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-05-17T10:00:00.000Z'));
 
@@ -971,7 +971,8 @@ describe('RoutineService scheduled run idempotency', () => {
       // the line describes that underlying value (its type), never its text.
       expect(errors).toHaveBeenCalled();
       const logged = errors.mock.calls[0]!;
-      expect(logged[1]).toBe('string');
+      expect(logged[1]).toEqual({ label: 'string' });
+      expect(JSON.stringify(logged)).not.toContain('raw discard failure');
 
       // A ScheduledRunPersistenceError retries the same slot rather than advancing the cadence —
       // still scheduled (not silently dropped) after the failed attempt.

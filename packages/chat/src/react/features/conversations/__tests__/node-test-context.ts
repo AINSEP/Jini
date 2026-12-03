@@ -12,7 +12,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 export interface TestContext {
   after: (fn: () => void) => void;
-  mock: { method: (obj: object, name: string, impl?: (...args: never[]) => unknown) => { mock: { callCount: () => number } } };
+  mock: {
+    method: (obj: object, name: string, impl?: (...args: never[]) => unknown) => {
+      mock: { callCount: () => number; readonly calls: readonly { readonly arguments: readonly unknown[] }[] };
+    };
+  };
 }
 
 function context(): TestContext {
@@ -20,10 +24,13 @@ function context(): TestContext {
     after: (fn) => onTestFinished(() => { fn(); }),
     mock: {
       method: (obj, name, impl) => {
-        const spy = vi.spyOn(obj as Record<string, () => unknown>, name);
-        if (impl) spy.mockImplementation(impl as () => unknown);
+        const spy = vi.spyOn(obj as Record<string, (...args: unknown[]) => unknown>, name);
+        if (impl) spy.mockImplementation(impl as (...args: unknown[]) => unknown);
         onTestFinished(() => { spy.mockRestore(); });
-        return { mock: { callCount: () => spy.mock.calls.length } };
+        return { mock: {
+          callCount: () => spy.mock.calls.length,
+          get calls() { return spy.mock.calls.map((args) => ({ arguments: args })); },
+        } };
       },
     },
   };

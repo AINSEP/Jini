@@ -21,9 +21,9 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ClientFacingError, err, ok, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, err, ok, routeReply, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
-import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { defineJsonRoute, mountJsonRoute } from '../adapter.js';
 import { rejectOversizedJsonBody } from '../middleware.js';
 import { createReporterRouteInternalError } from '../reporter-internal-error.js';
@@ -256,6 +256,26 @@ describe('mountJsonRoute reporter mode', () => {
     expect((await post()).status).toBe(500);
     expect(h.onInternalError).not.toHaveBeenCalled();
     expect(h.reports.length).toBe(1);
+  });
+
+  it('gives a legacy-mounted handler a reporter that shares its response reference with the host', async () => {
+    const h = harness();
+    const error = new Error('private run details');
+    const message = 'Could not save the run. Reopen it and try again.';
+    const post = await h.mount({ handle: (_call, { reporter } = {}) => {
+      const copy = recordFailureCopy({ error, message, step: 'Save run', operation: 'run.save' }, { reporter });
+      return ok({ value: routeReply({ status: 503, body: { error: copy } }) });
+    } }, { withErrors: false });
+    const response = await post();
+    expect(response.status).toBe(503);
+    const body = await response.json() as { error: string };
+    const reference = body.error.match(ERR_ID)?.[0];
+    expect(reference).toMatch(ERR_ID);
+    expect(body).toEqual({ error: `${message} (error ${reference})` });
+    expect(h.onInternalError).toHaveBeenCalledTimes(1);
+    expect(h.onInternalError).toHaveBeenCalledWith({
+      error, correlationId: reference, logSource: 'Save run', method: 'post', path: '/runs/:id',
+    });
   });
 
   async function disconnectWith(rejection: (signal: AbortSignal) => unknown) {
