@@ -35,6 +35,7 @@ function guardFixture(root: string): string {
     'check-agentic-dom-purity': 'checkAgenticDomPurity', 'check-chatpane-public-surface': 'checkChatPanePublicSurface',
     'check-driver-isolation': 'checkDriverIsolation', 'check-hardwiring': 'checkHardwiring', 'check-env-access': 'checkEnvAccess',
     'check-engine-boundaries': 'checkEngineBoundaries', 'check-extensionless-imports': 'checkExtensionlessImports',
+    'check-kysely-isolation': 'checkKyselyIsolation', 'lib/kysely-isolation-self-test': 'runKyselyIsolationSelfTest',
     'check-model-fallback-freshness': 'checkModelFallbackFreshness', 'check-protocol-purity': 'checkProtocolPurity',
     'check-package-layers': 'checkPackageLayers', 'check-plugin-packages': 'checkPluginPackages',
     'check-subpath-isolation': 'checkSubpathIsolation', 'lib/source-neutrality': 'checkSourceNeutrality',

@@ -222,16 +222,21 @@ describe('React conformance actions', () => {
 
   it('fails a run during which the kit recorded a guard fallback', async () => {
     const broken = () => createElement('div', null, 'broken confirmation');
-    const kit = createKit({ components: { ConfirmDialog: broken } });
-    // The same kit is live elsewhere with its development guard on; its inspection lands mid-run.
+    const button = () => createElement('button', { onFocus: () => { vi.runOnlyPendingTimers(); } }, 'probe');
+    const kit = createKit({ components: { ConfirmDialog: broken, Button: button } });
+    // The other root enables the guard. Advancing its timer on focus puts the inspection after the driver's snapshot.
     const elsewhere = document.createElement('div'); document.body.append(elsewhere);
     const root = createRoot(elsewhere);
-    await act(async () => { root.render(createElement(KitProvider, { kit, children: createElement(ConfirmDialog, { open: true, title: 'Delete?', confirmLabel: 'Delete', onCancel() {}, onConfirm() {} }) })); });
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
+      await act(async () => { root.render(createElement(KitProvider, { kit, children: createElement(ConfirmDialog, { open: true, title: 'Delete?', confirmLabel: 'Delete', onCancel() {}, onConfirm() {} }) })); });
       const errors = await reactConformanceDriver.run({ kit, agent, scenario: scenario({ expectations: [] }, {
         actions: [{ type: 'focus', selector: 'button' }] }) });
       expect(errors).toEqual(['conformance must not trigger fallback']);
-    } finally { await act(async () => root.unmount()); elsewhere.remove(); }
+    } finally {
+      try { await act(async () => root.unmount()); }
+      finally { elsewhere.remove(); consoleError.mockRestore(); vi.useRealTimers(); }
+    }
   });
 });

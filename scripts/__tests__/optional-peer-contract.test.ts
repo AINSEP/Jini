@@ -153,6 +153,16 @@ it('agent-runtime default source entry never reaches an opt-in peer', async () =
   expect(failures).toEqual([]);
 });
 
+it('documents the commerce catalog import, ledger entry and legacy alias for the SQL peer', async () => {
+  const { readFileSync } = await import('node:fs');
+  const manifest = JSON.parse(readFileSync(new URL('../../packages/commerce/package.json', import.meta.url), 'utf8'));
+  const classification = manifest.jini.optionalPeers.kysely;
+  expect(classification).toContain('import @jini-ai/commerce/catalog/sql —');
+  const [description] = classification.split(' — ');
+  expect(description).toContain('@jini-ai/commerce/payments/ledger/sql');
+  expect(description).toContain('@jini-ai/commerce/repo');
+});
+
 it('all real default entries keep runtime libraries required and classify opt-in subpaths', async () => {
   const repoRoot = new URL('../../', import.meta.url).pathname;
   const { sourcePackages } = await import('../lib/package-sources.js');
