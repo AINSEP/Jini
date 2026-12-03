@@ -926,6 +926,9 @@ importers:
       '@jini-ai/chat':
         specifier: workspace:*
         version: link:../chat
+      '@jini-ai/db':
+        specifier: workspace:*
+        version: link:../db
       '@jini-ai/http-kit':
         specifier: workspace:*
         version: link:../http-kit
