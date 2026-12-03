@@ -1,5 +1,11 @@
 # @jini-ai/search
 
+## 0.7.5
+
+### Changes
+
+- Stable release of the 0.7.5 line: deep-pass cleanup, Tovu→Jini extraction and the fixes from the 0.7.5-next prereleases.
+
 ## 0.7.4
 
 ### Changes

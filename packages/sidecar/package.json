@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/sidecar",
-  "version": "0.7.5-next.4",
+  "version": "0.7.5",
   "description": "Sidecar process runtime: namespace/runtime path resolution, port allocation, local daemon discovery, JSON files, and process supervision.",
   "license": "Apache-2.0",
   "repository": {

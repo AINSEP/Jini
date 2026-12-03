@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/oauth",
-  "version": "0.7.5-next.4",
+  "version": "0.7.5",
   "description": "OAuth 2.x client with discovery, registration, PKCE, device grants and refresh.",
   "license": "Apache-2.0",
   "repository": {
