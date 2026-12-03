@@ -61,7 +61,7 @@ describe('createNodeDispatcher on plain node:http', () => {
     expect(head.status).toBe(200);
     const boom = await fetch(`${base}/boom`);
     expect(boom.status).toBe(500);
-    expect(await boom.text()).toMatch(/^The server could not finish this request\. Reference: [0-9a-f]{12}\. /);
+    expect(await boom.text()).toMatch(/^The server could not finish this request\. Reference: ERR-(?:[A-F0-9]{4}-){3}[A-F0-9]{4}\. /);
     expect(errors).toHaveLength(1);
   });
 
