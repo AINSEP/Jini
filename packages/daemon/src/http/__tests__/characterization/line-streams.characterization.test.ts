@@ -1,6 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { HARNESS_BEARER_TOKEN, startRouteHarness, type RouteHarness } from './harness.js';
 import { jsonResponse } from '@jini-ai/core/contracts/server';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import type { AuthorizeToolRun } from '../../tool-execution-routes.js';
 import { probe } from './probes.js';
 import { openStream } from './stream-reader.js';
@@ -40,7 +42,12 @@ describe('tool execution (POST /internal/tool-executions)', () => {
   const call = { executionId: 'exec-1', principal: { id: 'principal-1', roles: ['kept-as-sent'] }, run: { id: 'run-1', extra: 'dropped' }, toolId: 'tool.one', input: { n: 1 }, context: { trace: 't' } };
   const executor = pendingExecutor();
   let harness: RouteHarness;
-  beforeAll(async () => { harness = await startRouteHarness({}, { familyDeps: { 'tool-execution-routes': { execute: executor.execute } } }); });
+  beforeAll(async () => {
+    harness = await startRouteHarness({}, {
+      familyDeps: { 'tool-execution-routes': { execute: executor.execute } },
+      mintIncidentId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }),
+    });
+  });
   afterAll(async () => { await harness.close(); });
   afterEach(() => { executor.calls.length = 0; executor.outcomes.length = 0; });
 

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { INTERNAL_FAILURE_MARKER, startRouteHarness, type RouteHarness } from './harness.js';
 import { CROSS_ORIGIN_MESSAGE, FOREIGN_ORIGIN, probe, type ProbeAnswer } from './probes.js';
 
@@ -137,6 +137,22 @@ function expectRedactedInternalError({ answer, reports }: { answer: ProbeAnswer;
 }
 
 describe('JSON response matrix', () => {
+  it('uses the supplied incident ID in the JSON response and the sink', async () => {
+    const requestId = '00000000-0000-4000-8000-000000000001';
+    const mintIncidentId = vi.fn(() => requestId);
+    const configuredHarness = await startRouteHarness({}, { mintIncidentId });
+    try {
+      const answer = await probe({ harness: configuredHarness, route: 'GET /api/health' });
+      expect(answer.summary).toBe('500 INTERNAL_ERROR');
+      expect(answer.json).toMatchObject({ error: { requestId } });
+      expect(configuredHarness.internalErrors).toHaveLength(1);
+      expect(configuredHarness.internalErrors[0]).toMatchObject({ correlationId: requestId });
+      expect(mintIncidentId).toHaveBeenCalledTimes(1);
+    } finally {
+      await configuredHarness.close();
+    }
+  });
+
   it.each(RESPONSE_MATRIX)('%s', async (route, sameOrigin, foreignOrigin) => {
     const before = harness.internalErrors.length;
     const plain = await probe({ harness, route });

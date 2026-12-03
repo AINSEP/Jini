@@ -5,13 +5,12 @@
  * (today: a real Express app on a real socket with every `register*` function mounted; afterwards:
  * the route lists on an in-memory server). Nothing here is published.
  */
-import { randomBytes } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express, { type Express, type RequestHandler } from 'express';
 import type { ReportRouteInternalError, RouteHostContext } from '@jini-ai/core/contracts/server';
 import { createLocalSameOriginPolicy } from '@jini-ai/core/contracts/server';
-import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import { createApiError } from '@jini-ai/protocol';
 import { createNodeDispatcher, maxReserializedJsonBytes } from '@jini-ai/http-kit/node-bridge';
@@ -102,7 +101,9 @@ export function throwingDeps(known: Readonly<Record<string, unknown>> = {}): nev
   }) as never;
 }
 
-type Mount = (required: { app: Express; adapter: RouteHostContext; deps: (known?: Readonly<Record<string, unknown>>) => never; mountList: (routes: readonly ServerRoute[], optional?: { rawBody?: boolean }) => void }) => void;
+type HarnessRouteAdapter = { readonly context: RouteHostContext; readonly mintIncidentId: () => string };
+
+type Mount = (required: { app: Express; adapter: HarnessRouteAdapter; deps: (known?: Readonly<Record<string, unknown>>) => never; mountList: (routes: readonly ServerRoute[], optional?: { rawBody?: boolean }) => void }) => void;
 
 function asUnscopedCatalogHost(deps: never): never {
   const declared: Record<PropertyKey, unknown> = { catalogFor: undefined, unscoped: true };
@@ -171,14 +172,14 @@ const nodeIntervalScheduler: DaemonRouteHost['scheduler'] = {
  * does and hands each incident to the harness's record, and the body limit a host derives from the blanket
  * parser (100 KB).
  */
-function routeHost(adapter: RouteHostContext): DaemonRouteHost {
-  const record = adapter.onInternalError as ((incident: unknown) => void) | undefined;
+function routeHost({ context, mintIncidentId }: HarnessRouteAdapter): DaemonRouteHost {
+  const record = context.onInternalError as ((incident: unknown) => void) | undefined;
   const reportInternalError: ReportRouteInternalError = ({ report, logSource, message }) => {
-    const correlationId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
+    const correlationId = mintIncidentId();
     record?.({ ...report, correlationId, logSource });
     return createApiError({ code: 'INTERNAL_ERROR', message }, { requestId: correlationId });
   };
-  return { ...fakeDaemonRouteHost(), scheduler: nodeIntervalScheduler, context: adapter, reportInternalError, jsonBodyMaxBytes: maxReserializedJsonBytes({ parserLimitBytes: 102_400 }) };
+  return { ...fakeDaemonRouteHost(), scheduler: nodeIntervalScheduler, context, reportInternalError, jsonBodyMaxBytes: maxReserializedJsonBytes({ parserLimitBytes: 102_400 }) };
 }
 
 /**
@@ -210,7 +211,7 @@ function recordingApp({ app, family, routes }: { app: Express; family: string; r
   });
 }
 
-function mountEverything({ app, adapter, familyDeps }: { app: Express; adapter: RouteHostContext; familyDeps: FamilyDeps }): DescribedRoute[] {
+function mountEverything({ app, adapter, familyDeps }: { app: Express; adapter: HarnessRouteAdapter; familyDeps: FamilyDeps }): DescribedRoute[] {
   const routes: DescribedRoute[] = [];
   for (const entry of MOUNT_ORDER) {
     if (entry === 'json-parser') {
@@ -239,16 +240,28 @@ async function forward({ request, origin }: { request: Request; origin: string }
  * Starts every daemon route on `127.0.0.1` behind the real local same-origin policy.
  * @param optional.additionalRoutes - Prebuilt routes or a builder using the harness host for a focused suite; excluded from the default inventory.
  * @param optional.familyDeps - Real members for one family's dependencies (keyed by the family names in the route table); everything else throws.
+ * @param optional.mintIncidentId - The reporter's ID source. It defaults to UUIDs for the legacy JSON response contract.
  */
 export async function startRouteHarness(
   _required: Record<string, never> = {},
-  { familyDeps = {}, additionalRoutes = [] }: { familyDeps?: FamilyDeps; additionalRoutes?: readonly ServerRoute[] | ((host: DaemonRouteHost) => readonly ServerRoute[]) } = {},
+  {
+    familyDeps = {},
+    additionalRoutes = [],
+    mintIncidentId = randomUUID,
+  }: {
+    familyDeps?: FamilyDeps;
+    additionalRoutes?: readonly ServerRoute[] | ((host: DaemonRouteHost) => readonly ServerRoute[]);
+    mintIncidentId?: () => string;
+  } = {},
 ): Promise<RouteHarness> {
   const internalErrors: unknown[] = [];
   const port = { current: 0 };
-  const adapter: RouteHostContext = {
-    originPolicy: createLocalSameOriginPolicy({ port: () => port.current, env: {}, config: testOriginConfig }),
-    onInternalError: (report) => { internalErrors.push(report); },
+  const adapter: HarnessRouteAdapter = {
+    context: {
+      originPolicy: createLocalSameOriginPolicy({ port: () => port.current, env: {}, config: testOriginConfig }),
+      onInternalError: (report) => { internalErrors.push(report); },
+    },
+    mintIncidentId,
   };
   const app = express();
   const routes = mountEverything({ app, adapter, familyDeps });
