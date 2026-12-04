@@ -162,11 +162,18 @@ function classifyRawAnswer<Deps, Context>(
   const verdict = answeredVerdict({ status, aborted: pending !== undefined && signal.aborted });
   const outcome = routeErrorOutcome({ answer: pending ?? res });
   if (written && response) releaseUnsentResponse({ response, reporter });
-  if (outcome === 'refused' && verdict.outcome !== 'cancelled') return { response: pending, verdict: { ...verdict, outcome: 'refused', failed: false } };
-  if (!verdict.failed || outcome === 'incident') return { response: pending, verdict };
-  const safe = recordUnreportedRouteIncident({ method: spec.method, reporter });
-  if (!pending) return { response: pending, verdict };
-  releaseUnsentResponse({ response: pending, reporter });
+  return applyRawFailurePolicy({ response: pending, verdict }, { method: spec.method, outcome, reporter });
+}
+
+function applyRawFailurePolicy(
+  { response, verdict }: RawTagged,
+  { method, outcome, reporter }: { method: string; outcome: ReturnType<typeof routeErrorOutcome>; reporter: Pick<ErrorReporter, 'record'> },
+): RawTagged {
+  if (outcome === 'refused' && verdict.outcome !== 'cancelled') return { response, verdict: { ...verdict, outcome: 'refused', failed: false } };
+  if (!verdict.failed || outcome === 'incident') return { response, verdict };
+  const safe = recordUnreportedRouteIncident({ method, reporter });
+  if (!response) return { response, verdict };
+  releaseUnsentResponse({ response, reporter });
   return { response: jsonErrorResponse({ error: safe }), verdict: answeredVerdict({ status: 500, aborted: false }) };
 }
 

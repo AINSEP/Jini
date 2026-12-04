@@ -26,7 +26,7 @@
  * (provider shutdown: flushes the batch queue, stops its timer) for the host's teardown.
  */
 // Span lifecycle rationale: ./otel-port.ts.
-import { ROOT_CONTEXT, SpanKind, SpanStatusCode, isSpanContextValid, trace, type Meter, type Span, type Tracer } from "@opentelemetry/api";
+import { ROOT_CONTEXT, SpanKind, SpanStatusCode, isSpanContextValid, trace, type Context, type Meter, type Span, type Tracer } from "@opentelemetry/api";
 import { getSharedConfigurationDefaults, OTLPExporterBase } from "@opentelemetry/otlp-exporter-base";
 import { createOtlpHttpExportDelegate, httpAgentFactoryFromOptions } from "@opentelemetry/otlp-exporter-base/node-http";
 import { JsonTraceSerializer, TraceExporterMetricsHelper, JsonMetricsSerializer, MetricsExporterMetricsHelper, type ISerializer, type IExporterMetricsHelper } from "@opentelemetry/otlp-transformer";
@@ -155,6 +155,14 @@ function adaptSpan({ span }: { span: Span }): TraceSpanPort {
   return port;
 }
 
+function spanParentContext({ parent, traceparent }: { parent: TraceSpanPort | undefined; traceparent: string | undefined }): Context {
+  const parentSpan = parent ? sdkSpans.get(parent) : undefined;
+  const remote = traceparent?.match(/^00-([a-f0-9]{32})-([a-f0-9]{16})-([a-f0-9]{2})(?![\s\S])/);
+  const remoteContext = remote ? { traceId: remote[1]!, spanId: remote[2]!, traceFlags: Number.parseInt(remote[3]!, 16), isRemote: true } : undefined;
+  if (remoteContext && isSpanContextValid(remoteContext)) return trace.setSpanContext(ROOT_CONTEXT, remoteContext);
+  return parentSpan ? trace.setSpan(ROOT_CONTEXT, parentSpan) : ROOT_CONTEXT;
+}
+
 /**
  * Starts an SDK span from Jini's structural input and returns its host adapter. The parent goes in
  * as an explicit context (`trace.setSpan(ROOT_CONTEXT, parent)`), not through a registered global
@@ -166,11 +174,7 @@ function adaptSpan({ span }: { span: Span }): TraceSpanPort {
 export function adaptTracer({ tracer }: { tracer: Tracer }, _options = {}): TracerPort {
   return {
     startSpan: ({ name, kind, attributes }, { parent, traceparent, link } = {}) => {
-      const parentSpan = parent ? sdkSpans.get(parent) : undefined;
-      const remote = traceparent?.match(/^00-([a-f0-9]{32})-([a-f0-9]{16})-([a-f0-9]{2})(?![\s\S])/);
-      const remoteContext = remote ? { traceId: remote[1]!, spanId: remote[2]!, traceFlags: Number.parseInt(remote[3]!, 16), isRemote: true } : undefined;
-      const context = remoteContext && isSpanContextValid(remoteContext) ? trace.setSpanContext(ROOT_CONTEXT, remoteContext)
-        : parentSpan ? trace.setSpan(ROOT_CONTEXT, parentSpan) : ROOT_CONTEXT;
+      const context = spanParentContext({ parent, traceparent });
       const linked = link && { ...link, traceFlags: 0 };
       const links = linked && isSpanContextValid(linked) ? [{ context: linked }] : [];
       return adaptSpan({ span: tracer.startSpan(name, { kind: SDK_SPAN_KINDS[kind], attributes, links }, context) });

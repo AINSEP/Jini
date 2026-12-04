@@ -222,11 +222,11 @@ async function serveExpressRoute<Input, Output, Deps, Context>(call: ExpressRout
   let context: Context | undefined;
   if (spec.ports?.authenticate) context = await spec.ports.authenticate({ raw, res, deps });
   const parsed = spec.parse(raw);
-  if (!parsed.ok) return returnedFailureAnswer({ res, onReturnedError, error: parsed.error, phase: 'parse' }, { method: spec.method, reporter: adapter?.errors?.reporter });
+  if (!parsed.ok) return returnedFailureAnswer({ res, onReturnedError, error: parsed.error, phase: 'parse' }, returnedFailureOptions(call));
   const authorize = routeAuthorize({ ports: spec.ports, deps, context });
   const reporter = routeHandlerReporter({ reportInternalError: reportRouteInternalError, method: spec.method, path: spec.path }, { host: adapter });
   const result = await spec.handle({ input: parsed.value, deps, context, authorize }, { signal, reporter });
-  return routeResultAnswer({ res, result, spec: { successStatus: spec.successStatus, onReturnedError }, signal }, { method: spec.method, reporter: adapter?.errors?.reporter });
+  return routeResultAnswer({ res, result, spec: { successStatus: spec.successStatus, onReturnedError }, signal }, returnedFailureOptions(call));
 }
 
 /** The origin gate's refusal: its own status and core's words, written by the adapter (the body cap has `writeBodyRefusal`). */
@@ -306,6 +306,10 @@ function routeResultAnswer<Output>({ res, result, spec, signal }: {
 }
 
 type ReturnedFailureOptions = { method: string; reporter: RouteErrorPorts['reporter'] | undefined };
+
+function returnedFailureOptions({ spec, adapter }: { spec: { method: string }; adapter: RouteHostContext | undefined }): ReturnedFailureOptions {
+  return { method: spec.method, reporter: adapter?.errors?.reporter };
+}
 
 /** Keep the registered return-error writer, giving it only the admitted error and reference. */
 function returnedFailureAnswer(

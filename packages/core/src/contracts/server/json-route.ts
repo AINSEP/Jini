@@ -280,10 +280,17 @@ function errorTagged(
   if (error.code !== 'INTERNAL_ERROR' || outcome === 'refused') {
     return tag({ response: jsonErrorResponse({ error }), verdict: REFUSED });
   }
-  const reporter = host?.errors?.reporter;
-  const owned = outcome === 'incident' || host?.ownsReturnedIncident?.({ error });
-  const safe = reporter && !owned ? recordUnreportedRouteIncident({ method, reporter }) : error;
+  const safe = safeInternalRouteError({ error, method, hasReceipt: outcome === 'incident' }, { host });
   return tag({ response: jsonErrorResponse({ error: safe }), verdict: FAILED });
+}
+
+function safeInternalRouteError(
+  { error, method, hasReceipt }: { error: ServerApiError; method: string; hasReceipt: boolean },
+  { host }: { host: RouteHostContext | undefined },
+): ServerApiError {
+  const reporter = host?.errors?.reporter;
+  const owned = hasReceipt || host?.ownsReturnedIncident?.({ error });
+  return reporter && !owned ? recordUnreportedRouteIncident({ method, reporter }) : error;
 }
 
 interface RouteCall<I, O, D, C> {

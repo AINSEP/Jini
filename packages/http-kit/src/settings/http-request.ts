@@ -33,9 +33,11 @@ export function failRequest(
   }, optional);
   if (response.destroyed || response.writableEnded) return;
   if (response.headersSent) { response.end(); return; }
-  response.status(unavailable ? 503 : 500).json({
-    error: unavailable ? "Settings sign-in is temporarily unavailable. Try again." : SETTINGS_REQUEST_FAILED,
-    code: unavailable ? "UNAVAILABLE" : "INTERNAL_ERROR",
+  const { status, message, code } = unavailable
+    ? { status: 503, message: "Settings sign-in is temporarily unavailable. Try again.", code: "UNAVAILABLE" }
+    : { status: 500, message: SETTINGS_REQUEST_FAILED, code: "INTERNAL_ERROR" };
+  response.status(status).json({
+    error: message, code,
     ...(requestId === undefined ? {} : { requestId }),
   });
 }

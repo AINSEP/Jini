@@ -208,6 +208,12 @@ function eventLogOpener(
   };
 }
 
+function kernelSqliteObservability({ errors }: Pick<CreateJiniKernelBaseOptions, 'errors'>): NativeSqliteObservability | undefined {
+  const observability = errors?.observability;
+  const trackDbQuery = observability?.trackDbQuery?.bind(observability);
+  return trackDbQuery ? { trackDbQuery } : undefined;
+}
+
 /** Open the event logs, byte journal and run lifecycle; a failure after any handle opened closes them all first. */
 async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOptions }): Promise<KernelStorageHandles> {
   const sqliteStorage = options.storage.kind === 'sqlite' ? options.storage : null;
@@ -221,9 +227,7 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
   // reason: all four can fail after handles are already open, and two try/catch blocks with
   // near-identical cleanup is how one of them eventually drifts and starts leaking.
   const opened: ClosableEventLog[] = [];
-  const observability = options.errors?.observability;
-  const trackDbQuery = observability?.trackDbQuery?.bind(observability);
-  const sqliteObservability: NativeSqliteObservability | undefined = trackDbQuery ? { trackDbQuery } : undefined;
+  const sqliteObservability = kernelSqliteObservability(options);
   const openEventLog = eventLogOpener({ options, sqliteStorage, opened }, { observability: sqliteObservability });
   let sqlite: KernelSqliteAccess | null = null;
   let featureConnection: SqliteDb | undefined;
