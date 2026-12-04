@@ -313,6 +313,7 @@ function bindNativeIpcTransport(
   function reply(envelope: Record<string, Serializable>): void {
     const step = "Write native sidecar reply";
     try { send(envelope, step); } catch (error) {
+      // A departing peer cannot receive a refusal.
       transportFault({ error, step });
       dispose();
     }
