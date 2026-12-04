@@ -21,6 +21,16 @@ export interface ToolMetadata<A extends ToolApprovalMetadata = ToolApprovalMetad
   /** Host-verified connector discovery state; descriptive only, never an execution grant. */
   readonly connector?: { readonly id: string; readonly status: 'stale' | 'verified'; readonly verifiedAt: string };
   readonly approval?: A;
+  /** Closed set of variants of a required string enum in the tool's input schema. */
+  readonly actionVariants?: { readonly inputKey: string; readonly values: readonly string[] };
+  /** One complete set of public example arguments. */
+  readonly example?: Readonly<Record<string, unknown>>;
+  /** Tool id that reads the identifiers needed for the action. */
+  readonly prerequisiteRead?: string;
+  /** Authenticated frontend tools belong to the bound session that owns their data. */
+  readonly callerScope?: 'host' | 'authenticated-frontend';
+  /** Name of the result field carrying the reference the caller can use next. */
+  readonly resultReference?: string;
   readonly mcpUi?: { readonly redeemable?: boolean; readonly exchangeOnly?: boolean; readonly secretField?: { readonly secret: true } };
 }
 

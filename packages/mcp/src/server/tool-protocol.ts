@@ -45,12 +45,12 @@
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
-import { ToolInputError, batchOutcomeFor, isNonArrayRecord, normalizeToolInput, withNormalizationNotes, type ToolDescriptor } from '@jini-ai/core';
+import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, withNormalizationNotes, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { Validator, type Schema } from '@cfworker/json-schema';
-import { isPassthroughContentBlock, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
+import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { DaemonHttpError, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
@@ -147,6 +147,24 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
   readonly description: string;
   readonly annotations?: Tool['annotations'];
   readonly handler: (requiredArgs: { args: Args; ctx: McpToolContext }) => Promise<unknown> | unknown;
+}
+
+/** Expose an admitted registered tool through the host's existing gated dispatcher. */
+export function projectMcpRegistration(required: ToolProjectionInput): McpToolDef | undefined {
+  const projected = projectToolRegistration(required);
+  if (!projected) return undefined;
+  const { descriptor } = required.registration;
+  const { id, description } = descriptor;
+  const inputSchema = parseMcpToolInputSchema({ toolId: id, inputSchema: projected.inputSchema });
+  return {
+    name: id,
+    description: description ?? id,
+    // Keep the registered schema intact after validating its MCP shape.
+    inputSchema: projected.inputSchema as typeof inputSchema,
+    argumentNormalization: { schemaInput: true },
+    annotations: { readOnlyHint: isReadOnlyTool({ descriptor }) },
+    handler: ({ args }) => projected.execute(args),
+  };
 }
 
 /**

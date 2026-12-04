@@ -1,7 +1,57 @@
 import { useCallback, useEffect } from "react";
-import type { StandingDraftAutosaveOptions} from "./use-standing-draft-autosave.hooks.js";
+import type { StandingDraftAutosaveOptions, StandingDraftAutosavePort } from "./use-standing-draft-autosave.hooks.js";
+import { canonicalJson, omitKeys } from "@jini-ai/core/records";
 import type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
 import type { useStandingDraftState } from "./use-standing-draft-state.hooks.js";
+
+interface StandingDraftRecoveryCheck {
+  id: string;
+  principalId: string;
+  draft: StandingDraftAutosaveSnapshot;
+  savedVersion: number;
+  port: Pick<StandingDraftAutosavePort, "readDraftRecoveryBasis">;
+  /** Read the current authenticated session, since the backup identity may survive sign-out. */
+  readPrincipalId: () => string | null;
+}
+
+/** Verify the banner's captured snapshot against the current saved version and parked draft. */
+export async function verifyStandingDraftRecovery(
+  required: StandingDraftRecoveryCheck,
+  options: { signal?: AbortSignal } = {},
+): Promise<"current" | "stale" | "interrupted" | "unavailable"> {
+  const { signal } = options;
+  if (signal?.aborted) return "interrupted";
+  try {
+    const outcome = await checkRecoveryBasis(required, options);
+    return signal?.aborted ? "interrupted" : outcome;
+  } catch {
+    return signal?.aborted ? "interrupted" : "unavailable";
+  }
+}
+
+async function checkRecoveryBasis(
+  { id, principalId, draft, savedVersion, port, readPrincipalId }: StandingDraftRecoveryCheck,
+  options: { signal?: AbortSignal },
+): Promise<"current" | "stale" | "unavailable"> {
+  if (!port.readDraftRecoveryBasis) return "unavailable";
+  const validOwner = () => readPrincipalId() === principalId;
+  if (!validOwner() || draft.savedByPrincipalId !== principalId || draft.baseVersion !== savedVersion) return "stale";
+  const basis = await port.readDraftRecoveryBasis({ id }, options);
+  if (!validOwner()) return "stale";
+  return matchesBasis({ expected: draft, savedVersion, basis }) ? "current" : "stale";
+}
+
+function matchesBasis(
+  { expected, savedVersion, basis }: {
+    expected: StandingDraftAutosaveSnapshot; savedVersion: number;
+    basis: { savedVersion: number; autosave: StandingDraftAutosaveSnapshot | null };
+  },
+): boolean {
+  if (basis.savedVersion !== savedVersion || basis.autosave === null) return false;
+  // Timestamps can collide across tabs. Compare the entire persisted snapshot, excluding its banner annotation.
+  const keys = ["serverUpdatedAt"] as const;
+  return canonicalJson({ value: omitKeys({ source: expected, keys }) }) === canonicalJson({ value: omitKeys({ source: basis.autosave, keys }) });
+}
 
 export function useStandingDraftStaleBasis(state: ReturnType<typeof useStandingDraftState>, deps: StandingDraftAutosaveOptions) {
   const { staleBasisRef, setStaleBasis, backupPrincipalId, backupEntryIdRef } = state;

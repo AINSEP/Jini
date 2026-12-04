@@ -26,10 +26,10 @@ export { isRecord, isNonArrayRecord } from "./records.js";
  * the handler — and that judgement stays recorded in the domain file next to the handler it
  * describes, where a reviewer reading the handler can see it.
  */
-import { ToolInputError, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "./tool-registry.js";
+import { ToolInputError, type ToolDescriptor, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "./tool-registry.js";
 import type { Result } from "./primitives/index.js";
 import type { AgentToolSideEffect, AgentToolDefinition } from "./agent-tools.js";
-import { toolMetadataFor } from "./tool-metadata.js";
+import { toolMetadataFor, type ToolMetadata } from "./tool-metadata.js";
 
 /**
  * Catalog entries use the kernel's AgentToolDefinition. The distinct deletion classification
@@ -480,6 +480,7 @@ function isHumanConfirmedHandler({ handler }: { handler: ToolHandler | undefined
  * @param spec.derivedRisk - The domain's own risk classification (see {@link DerivedRiskByToolId}).
  * @param optional.unwiredToolIds - Catalog ids deliberately not wired. Omit when the domain wires its
  * entire catalog, which makes ANY unwired entry a build failure.
+ * @param optional.validateExample - The host's input-schema validator for catalogs that publish an example.
  * @throws {Error} On catalog drift, an unclassified/misclassified tool, a wired tool publishing no
  * `inputSchema`, or a catalog entry that is neither wired nor declared unwired.
  * @complexity O(h + c) in the handler and catalog counts.
@@ -494,16 +495,62 @@ export function buildDomainRegistrations(spec: {
   derivedRisk: DerivedRiskByToolId;
   /** Host vocabulary and reviewed action policy; risk remains independently checked above. */
   metadata?: import('./tool-metadata.js').ToolMetadataById;
-}, optional: { unwiredToolIds?: ReadonlySet<string> } = {}): ToolRegistration[] {
-  const registrations = Object.entries(spec.handlers).map(([id, handler]) => registrationFor({ spec, id, handler }));
+}, optional: {
+  unwiredToolIds?: ReadonlySet<string>;
+  /** The composition's validator owns the schema dialect. Return true only for a valid example. */
+  validateExample?: (required: { schema: Readonly<Record<string, unknown>>; example: Readonly<Record<string, unknown>> }) => boolean;
+} = {}): ToolRegistration[] {
+  const registrations = Object.entries(spec.handlers).map(([id, handler]) => registrationFor({ spec, id, handler }, optional));
   assertEveryEntryIsWiredOrDeclared({ spec }, optional);
   return registrations;
 }
 
 type DomainRegistrationSpec = Parameters<typeof buildDomainRegistrations>[0];
+type DomainRegistrationOptions = NonNullable<Parameters<typeof buildDomainRegistrations>[1]>;
+
+function assertActionVariants(
+  { id, schema, variants }: { id: string; schema: Readonly<Record<string, unknown>>; variants: NonNullable<ToolMetadata['actionVariants']> },
+): void {
+  const { inputKey, values } = variants;
+  const declared = actionVariantEnum({ id, schema, inputKey });
+  const missing = declared.filter(value => typeof value !== 'string' || !values.includes(value));
+  const extra = values.filter(value => !declared.includes(value));
+  if (!values.length || missing.length || extra.length || new Set(values).size !== values.length) {
+    throw new Error(`tool-registrations: '${id}' variants must match '${inputKey}' exactly (missing: ${missing.join(', ')}, extra: ${extra.join(', ')})`);
+  }
+}
+
+function actionVariantEnum(
+  { id, schema, inputKey }: { id: string; schema: Readonly<Record<string, unknown>>; inputKey: string },
+): readonly unknown[] {
+  const properties = { value: schema.properties };
+  const field = { value: isNonArrayRecord(properties) ? properties.value[inputKey] : undefined };
+  if (!isNonArrayRecord(field) || field.value.type !== 'string' || !Array.isArray(field.value.enum)) {
+    throw new Error(`tool-registrations: '${id}' must declare '${inputKey}' as a string enum`);
+  }
+  if (!Array.isArray(schema.required) || !schema.required.includes(inputKey)) {
+    throw new Error(`tool-registrations: '${id}' must require '${inputKey}'`);
+  }
+  return field.value.enum;
+}
+
+function assertPilotMetadata(
+  { id, schema, metadata }: { id: string; schema: Readonly<Record<string, unknown>>; metadata: ToolMetadata | undefined },
+  { validateExample }: DomainRegistrationOptions,
+): void {
+  if (metadata?.actionVariants) assertActionVariants({ id, schema, variants: metadata.actionVariants });
+  if (metadata?.example === undefined) return;
+  if (!validateExample) throw new Error(`tool-registrations: '${id}' requires a schema validator for its example`);
+  if (validateExample({ schema, example: metadata.example }) !== true) {
+    throw new Error(`tool-registrations: '${id}' example does not satisfy its input schema`);
+  }
+}
 
 /** One wired tool: every build-time gate first, then the descriptor/handler/policy triple. */
-function registrationFor({ spec, id, handler }: { spec: DomainRegistrationSpec; id: string; handler: ToolHandler }): ToolRegistration {
+function registrationFor(
+  { spec, id, handler }: { spec: DomainRegistrationSpec; id: string; handler: ToolHandler },
+  optional: DomainRegistrationOptions,
+): ToolRegistration {
   const catalogEntry = spec.catalog.get(id);
   if (!catalogEntry) {
     throw new Error(`tool-registrations: ${spec.domain} catalog has no entry named '${id}' — ${spec.catalogModule} drifted`);
@@ -515,12 +562,14 @@ function registrationFor({ spec, id, handler }: { spec: DomainRegistrationSpec; 
     );
   }
   const metadata = catalogEntry.metadata ?? toolMetadataFor({ toolId: id, metadata: spec.metadata });
+  assertPilotMetadata({ id, schema: catalogEntry.inputSchema, metadata }, optional);
   const normalizeInput = spec.inputNormalizers?.[id];
   return {
     descriptor: {
       id,
       description: catalogEntry.description,
       inputSchema: catalogEntry.inputSchema,
+      ...(catalogEntry.outputSchema === undefined ? {} : { outputSchema: catalogEntry.outputSchema }),
       ...(metadata ? { metadata } : {}),
       // The ONE place a domain's declared risk becomes the descriptor flag every read-only gate
       // reads (`@jini-ai/core`'s `isReadOnlyTool`). Placed here rather than in each domain's
@@ -539,6 +588,48 @@ function registrationFor({ spec, id, handler }: { spec: DomainRegistrationSpec; 
     handler,
     ...(normalizeInput ? { normalizeInput } : {}),
     policy: { authorize: () => "allow" },
+  };
+}
+
+/** Ports a host binds to its current caller. The dispatcher owns input validation, authorization and approval. */
+export interface ToolProjectionInput {
+  readonly registration: Pick<ToolRegistration, 'descriptor'>;
+  readonly admit: (required: { descriptor: ToolDescriptor }) => boolean;
+  readonly invoke: NonNullable<ToolExecutionOptions['invokeTool']>;
+}
+
+export interface ProjectedToolRegistration {
+  readonly inputSchema: Readonly<Record<string, unknown>> & { readonly type: 'object' };
+  readonly execute: (input: Record<string, unknown>) => Promise<unknown>;
+}
+
+/** Projects the input and dispatch for a registered tool when its host and scope admit it.
+ * The frontend signal belongs to the authenticated session and is aborted on detachment or logout.
+ */
+export function projectToolRegistration(
+  { registration, admit, invoke }: ToolProjectionInput,
+  { authenticatedFrontend }: { authenticatedFrontend?: AbortSignal } = {},
+): ProjectedToolRegistration | undefined {
+  const { descriptor } = registration;
+  const { id, inputSchema } = descriptor;
+  const allowed = (): boolean => {
+    const liveScope = authenticatedFrontend
+      ? !authenticatedFrontend.aborted
+      : descriptor.metadata?.callerScope !== 'authenticated-frontend';
+    return liveScope && admit({ descriptor }) === true;
+  };
+  if (!allowed()) return undefined;
+  const schema = { value: inputSchema };
+  if (!isNonArrayRecord(schema) || schema.value.type !== 'object') {
+    throw new Error(`Cannot project '${id}' without an object input schema`);
+  }
+  return {
+    inputSchema: schema.value as ProjectedToolRegistration['inputSchema'],
+    execute: async input => {
+      // A retained tool can outlive its admission. The dispatcher still applies per-call policy and approval.
+      if (!allowed()) throw new ToolInputError({ message: `Tool '${id}' is unavailable for this caller` });
+      return invoke({ toolId: id, input });
+    },
   };
 }
 

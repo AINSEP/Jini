@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPostsApi, type PostsApiDeps } from '../api/posts-api.js';
+import { createPostsApi, createPostsDraftRecoveryRead, type PostsApiDeps } from '../api/posts-api.js';
 
 /** The client only names paths, methods and bodies over the injected collaborators. */
 function bind(overrides: Partial<PostsApiDeps> = {}) {
@@ -9,7 +9,7 @@ function bind(overrides: Partial<PostsApiDeps> = {}) {
     workspaceId: 'ws-1', base: '/api/x', siteUrl: ({ path }) => `https://site.test${path}`,
     bodyFitsKeepalive: () => true, ...overrides,
   };
-  return { request, api: createPostsApi(deps) };
+  return { request, api: createPostsApi(deps), deps };
 }
 
 describe('createPostsApi', () => {
@@ -65,4 +65,17 @@ it('creates a post with its title and explicit publishing date in the injected w
   expect(request.mock.calls).toEqual([[{ path: '/workspaces/ws-1/posts' }, {
     init: { method: 'POST', body: '{"title":"Spring dispatch","status":"published","publishAt":"2026-05-04T15:00:00Z"}' },
   }]]);
+});
+
+it('re-reads the saved version and the parked draft in the authenticated workspace without cache', async () => {
+  const { request, deps } = bind();
+  const readDraftRecoveryBasis = createPostsDraftRecoveryRead(deps);
+  const signal = new AbortController().signal;
+  request.mockResolvedValueOnce({ post: { version: 9 } }).mockResolvedValueOnce({ autosave: null });
+  await expect(readDraftRecoveryBasis({ id: 'a/b' }, { signal })).resolves.toEqual({ savedVersion: 9, autosave: null });
+  const init = { cache: 'no-store', signal };
+  expect(request.mock.calls).toEqual([
+    [{ path: '/workspaces/ws-1/posts/a%2Fb' }, { init }],
+    [{ path: '/workspaces/ws-1/posts/a%2Fb/autosave' }, { init }],
+  ]);
 });

@@ -1219,3 +1219,27 @@ test("an HTML recovery draft without a body restores metadata without erasing th
   expect(result.current).toMatchObject({ title: 'Recovered metadata only', slug: 'metadata-only', html: '<p>saved</p>', contentRevision: 0 });
   expect(dismissRecoverable.mock.calls).toEqual([[]]);
 });
+
+test("publishes the loaded page basis and reads live HTML selection after an edit", async () => {
+  const fixture = editorBinding();
+  const useAgentScreenEntry = vi.fn<PageEditorDependencies["hooks"]["useAgentScreenEntry"]>();
+  const binding = bindPageEditorHooks({ hooks: { ...fixture.hooks, useAgentScreenEntry }, deps: fixture.deps });
+  const Editor = bindPageEditor(editorViewFixture({ binding: { ...fixture, ...binding } }));
+  render(<Editor slug="page" />);
+  const tab = await screen.findByRole("tab", { name: "HTML" });
+  const current = () => useAgentScreenEntry.mock.lastCall?.[0];
+  expect(current()?.entry).toMatchObject({ id: "page-id", kind: "page" });
+  const initial = current()?.readEditor?.();
+  expect(initial).toMatchObject({ mode: "preview", savedVersion: editorPage.version });
+  await userEvent.setup().click(tab);
+  const source = screen.getByLabelText<HTMLTextAreaElement>("Page HTML");
+  fireEvent.change(source, { target: { value: "<p>new working copy</p>" } });
+  const read = current()!.readEditor!;
+  source.setSelectionRange(3, 6);
+  const edited = read();
+  expect(edited).toMatchObject({ mode: "html", savedVersion: editorPage.version });
+  expect(edited?.draftRevision).toBeGreaterThan(initial?.draftRevision as number);
+  expect(edited?.selection).toEqual({ source: "html", start: 3, end: 6, text: "new" });
+  source.setSelectionRange(7, 14);
+  expect(read()?.selection).toEqual({ source: "html", start: 7, end: 14, text: "working" });
+});

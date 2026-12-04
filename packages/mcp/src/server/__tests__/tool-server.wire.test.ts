@@ -480,6 +480,17 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect((await client.listTools()).tools).toEqual(listed);
   });
 
+  it('refuses typed MCP publication for an authenticated frontend registration', async () => {
+    const draft = operation({ id: 'content_draft_state', metadata: { callerScope: 'authenticated-frontend' } });
+    const { client } = await bootWireServer({ tools: TOOL_CATALOG_TOOLS,
+      fetchImpl: async () => Response.json(draft), delegatedTools: { runId: 'run', initialTools: [draft] } });
+    const initial = (await client.listTools()).tools;
+    expect(initial.map(tool => tool.name)).toEqual(TOOL_CATALOG_TOOLS.map(tool => tool.name));
+    const result = await client.callTool({ name: 'describe_tool', arguments: { id: draft.id } });
+    expect(result.isError).toBe(true);
+    expect((await client.listTools()).tools).toEqual(initial);
+  });
+
   it('keeps schema extensions and treats missing read-only classification conservatively', async () => {
     const schema = { ...concreteSchema, $defs: { label: { type: 'string' } }, 'x-contract': 'kept' };
     const descriptor: ToolDescriptor = { id: 'unclassified', inputSchema: schema };

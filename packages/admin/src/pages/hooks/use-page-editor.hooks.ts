@@ -1,4 +1,4 @@
-import type { RefObject, MutableRefObject } from "react";
+import { useCallback, useRef, type RefObject, type MutableRefObject } from "react";
 import type { HeadlessThemeTier as ThemeTier } from "@jini-ai/core/contracts/headless/contracts";
 import type { PageEditorPort } from "@jini-ai/core/contracts/site/content-editor-ports";
 import type { QueryKey } from "@jini-ai/core/fetch";
@@ -13,6 +13,7 @@ import type { useExternalEntryRefresh } from "../../shell/hooks/use-external-ent
 import type { EmbedMarkerReaders } from "../lib/embed-placeholder.js";
 import type { PageEditorView } from "../page-editor-rules.js";
 import type { PageSavePlan } from "../page-editor-rules.js";
+import type { AgentScreenEditorDetails, AgentScreenSelection } from "../../shell/lib/agent-screen-context.js";
 
 /**
  * @file Everything the Pages EDITOR does, so `PageEditor.tsx` is only markup.
@@ -95,7 +96,10 @@ export interface PageEditorDependencies extends EmbedMarkerReaders {
     usePreviewPaneWidth: () => { frameRef: (node: HTMLDivElement | null) => void; paneWidth: number };
     useDirtyGuard: <T>(required: { current: T; original: T | null }, optional: { host: DirtyGuardHostPort; translate: (key: string) => string }) => DirtyGuard;
     useSettlementGeneration: () => SettlementGeneration;
-    useAgentScreenEntry: (required: { entry: { kind: "page" | "post"; id: string; title: string; slug: string; status: "draft" | "published" } | null }) => void;
+    useAgentScreenEntry: (required: {
+      entry: { kind: "page" | "post"; id: string; title: string; slug: string; status: "draft" | "published" } | null;
+      readEditor?: () => AgentScreenEditorDetails | undefined;
+    }) => void;
     useExternalEntryRefresh: typeof useExternalEntryRefresh;
     useContentRefreshSubscription: (required: { resource: string; onRefresh: () => void }) => void;
     useStandingDraftAutosave: (required: { port: PageEditorDependencies["port"]; entryId: string | null; enabled: boolean; serverUpdatedAt?: string | undefined }) => StandingDraftAutosaveController;
@@ -427,15 +431,34 @@ export interface PageEditorController {
   onPreviewFrameLoad: (iframe: HTMLIFrameElement) => void;
 }
 
+function usePageHtmlSelection(
+  { attach }: { attach: (node: HTMLTextAreaElement | null) => void },
+): { htmlTextareaRef: typeof attach; readHtmlSelection: () => AgentScreenSelection | undefined } {
+  const source = useRef<HTMLTextAreaElement | null>(null);
+  const htmlTextareaRef = useCallback((node: HTMLTextAreaElement | null): void => {
+    source.current = node;
+    attach(node);
+  }, [attach]);
+  const readHtmlSelection = useCallback((): AgentScreenSelection | undefined => {
+    const field = source.current;
+    if (!field?.isConnected) return undefined;
+    const { selectionStart: start, selectionEnd: end } = field;
+    if (start === end) return undefined;
+    return { source: "html", start, end, text: field.value.slice(start, Math.min(end, start + 256)) };
+  }, []);
+  return { htmlTextareaRef, readHtmlSelection };
+}
+
 export function usePageEditor({ routeSlug, deps }: { routeSlug: string; deps: PageEditorDependencies }, _optional = {}): PageEditorController {
   const loaded = usePageEditorLoad({ routeSlug, deps });
   const workspace = usePageEditorWorkspace(loaded);
   usePageEditorHydration(workspace);
   const htmlWorkspace = usePageEditorHtmlWorkspace(workspace);
-  const previewWorkspace = usePageEditorPreviewWorkspace(htmlWorkspace);
+  const { htmlTextareaRef, readHtmlSelection } = usePageHtmlSelection({ attach: htmlWorkspace.htmlTextareaRef });
+  const previewWorkspace = usePageEditorPreviewWorkspace({ ...htmlWorkspace, htmlTextareaRef });
   const saveActions = usePageEditorSave(previewWorkspace);
   const actions = usePageEditorActions(saveActions);
-  const preview = usePageEditorPreview(actions);
+  const preview = usePageEditorPreview(actions, { readHtmlSelection });
   const recovery = usePageEditorRecovery(preview);
   usePageEditorPreviewSubmit(recovery);
   const restored = usePageEditorRestore(recovery);

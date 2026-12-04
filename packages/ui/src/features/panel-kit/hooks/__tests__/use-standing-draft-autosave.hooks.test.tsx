@@ -7,6 +7,7 @@ import {
 } from '../use-standing-draft-autosave.hooks.js';
 import type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot } from "@jini-ai/core/contracts/standing-draft";
 import { createStandingDraftLocalBackup } from '../../helpers/standing-draft-local-backup.js';
+import { verifyStandingDraftRecovery } from "../use-standing-draft-recovery.hooks.js";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -341,4 +342,35 @@ describe('clearStandingDraft with keepOnFailure (recovered-draft Discard)', () =
     await act(async () => { await result.current.clearStandingDraft({}, { keepOnFailure: true }); });
     expect(result.current.recoverableDraft).toBeNull();
   });
+});
+
+it('verifies the exact parked draft and saved version without writing', async () => {
+  const recovery = snapshot('2026-01-03T00:00:00.000Z');
+  const request = { id: 'entry', principalId: 'operator', readPrincipalId: () => 'operator',
+    draft: { ...recovery, serverUpdatedAt: '2026-01-02' }, savedVersion: 1 };
+  const readDraftRecoveryBasis = vi.fn(async () => ({ autosave: recovery, savedVersion: 1 }));
+  const { port, puts, discards } = makePort({ readDraftRecoveryBasis });
+  const signal = new AbortController().signal;
+  await expect(verifyStandingDraftRecovery({ ...request, port }, { signal })).resolves.toBe('current');
+  expect(readDraftRecoveryBasis).toHaveBeenCalledWith({ id: 'entry' }, { signal });
+
+  readDraftRecoveryBasis.mockResolvedValueOnce({ autosave: { ...recovery, bodyHtml: '<p>newer</p>' }, savedVersion: 1 });
+  await expect(verifyStandingDraftRecovery({ ...request, port })).resolves.toBe('stale');
+  readDraftRecoveryBasis.mockResolvedValueOnce({ autosave: recovery, savedVersion: 2 });
+  await expect(verifyStandingDraftRecovery({ ...request, port })).resolves.toBe('stale');
+  await expect(verifyStandingDraftRecovery({ ...request, port, principalId: 'another-user' })).resolves.toBe('stale');
+  expect(readDraftRecoveryBasis).toHaveBeenCalledTimes(3);
+  expect(puts).toEqual([]);
+  expect(discards).toEqual([]);
+});
+
+it('discards a verification result if the authenticated principal changes while reading', async () => {
+  const recovery = snapshot('2026-01-03T00:00:00.000Z');
+  let principalId = 'operator';
+  const read = deferred<{ autosave: StandingDraftAutosaveSnapshot; savedVersion: number }>();
+  const { port } = makePort({ readDraftRecoveryBasis: () => read.promise });
+  const pending = verifyStandingDraftRecovery({ id: 'entry', principalId, readPrincipalId: () => principalId, draft: recovery, savedVersion: 1, port });
+  principalId = 'another-user';
+  read.resolve({ autosave: recovery, savedVersion: 1 });
+  await expect(pending).resolves.toBe('stale');
 });

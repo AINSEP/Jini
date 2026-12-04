@@ -29,4 +29,5 @@ export interface AgentToolDefinition {
   authorization: { permission: string; orPermission?: string };
   actorClassRule?: AgentToolActorClassRule;
   inputSchema?: Readonly<Record<string, unknown>>;
+  outputSchema?: Readonly<Record<string, unknown>>;
 }

@@ -1,6 +1,15 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
 import type { AdminKitValues, StandingDraftAutosaveSnapshot } from "../../../react/kit.js";
+
+export const POST_DRAFT_RESTORE_HANDLE = "post-autosave-restore";
+
+/** The banner action's arguments, with an opaque revision issued by the bound editor session. */
+export function serializePostDraftRestore(
+  { id, draftRevision }: { id: string; draftRevision: string },
+): { id: string; expectedDraftRevision: string; action: "restore" } {
+  return { id, expectedDraftRevision: draftRevision, action: "restore" };
+}
 /**
  * The package owns the captured-versus-server timestamp comparison; the host supplies translated copy.
  * The former feature-local stale predicate compared the draft's base version against the current
@@ -49,7 +58,7 @@ export function PostAutosaveRecoveryBanner({
         type="button"
         className="jini-post-notice__btn"
         onClick={onRestore}
-        {...agentHandle({ handle: "post-autosave-restore" }, { role: "button", label: "Apply the recovered draft into the editor" })}
+        {...agentHandle({ handle: POST_DRAFT_RESTORE_HANDLE }, { role: "button", label: "Apply the recovered draft into the editor" })}
       >
         {t("Restore")}
       </button>

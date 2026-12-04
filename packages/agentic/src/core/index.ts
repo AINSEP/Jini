@@ -50,6 +50,7 @@ export {
   isValidWebMcpToolName,
   toWebMcpTool,
   toWebMcpTools,
+  projectWebMcpRegistration,
   type WebMcpToolRegistration,
   type WebMcpRegisterToolOptions,
   type WebMcpUserInteraction,
@@ -70,6 +71,7 @@ export * from './published-page-input.js';
 
 export { describeFieldRefusal, describeFieldReadRefusal } from './guards.js';
 export { WebMcpConfirmationRequiredError, InvalidWebMcpToolNameError } from './webmcp.js';
-export { toAgUiTool, toAgUiTools, createAgUiToolResult, AG_UI_TOOL_CALL_EVENTS } from './ag-ui.js';
+export { toAgUiTool, toAgUiTools, projectAgUiRegistration, createAgUiToolResult, AG_UI_TOOL_CALL_EVENTS, type AgUiRegistration } from './ag-ui.js';
 export { createGenUiEncoder } from './gen-ui/index.js';
 export { defaultAgenticMessages } from './messages.js';
+export { runWatchedAction, type WatchBinding, type WatchedActionOutcome } from './watch-action.js';

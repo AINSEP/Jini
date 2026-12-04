@@ -217,7 +217,8 @@ function createToolPublisher({ index, server, options }: {
   if (!options) return undefined;
   const notify = server.sendToolListChanged?.bind(server);
   if (!notify) throw new Error('delegated publication requires tools/list_changed support');
-  let descriptors = options.initialTools ?? [];
+  // Frontend-private tools belong to the live frontend roster, even when preloaded by a host.
+  let descriptors = (options.initialTools ?? []).filter(descriptor => descriptor.metadata?.callerScope !== 'authenticated-frontend');
   const exposure = createToolExposure({ registry: { list: () => descriptors } }, {
     reservedNames: [...index.keys()],
     ...(options.maxTools === undefined ? {} : { maxTools: options.maxTools }),
@@ -231,6 +232,7 @@ function createToolPublisher({ index, server, options }: {
   descriptors = [];
   let notificationPending = false;
   return async ({ descriptor }, _optional = {}) => {
+    if (descriptor.metadata?.callerScope === 'authenticated-frontend') return { skipped: 'not-found' };
     validate(descriptor);
     descriptors = [descriptor];
     const delta = exposure.promote({ toolIds: [descriptor.id] });

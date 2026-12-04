@@ -47,7 +47,7 @@
  *    `"<id>: <reason>. Expected input: <schema>"` shape `page-executor.ts` already uses for
  *    `page.*` — one discipline, not two.
  */
-import { ToolInputError } from '@jini-ai/core';
+import { isReadOnlyTool, projectToolRegistration, ToolInputError, type ProjectedToolRegistration, type ToolProjectionInput } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { findCapabilityInputError, type CapabilityDef, type CapabilityInputSchema } from '@jini-ai/core/contracts/capabilities';
@@ -319,4 +319,28 @@ export function toWebMcpTool({ capability, execute }: { capability: CapabilityDe
 export function toWebMcpTools({ capabilities, execute }: { capabilities: readonly CapabilityDef[]; execute: (required: { id: string; args: Record<string, unknown> }) => Promise<unknown> }, options: ToWebMcpToolOptions = {}
 ): readonly WebMcpToolRegistration[] {
   return capabilities.map((capability) => toWebMcpTool({ capability, execute }, options));
+}
+
+/** Browser registration for a host whose dispatcher owns validation and any approval exchange. */
+export function projectWebMcpRegistration(
+  required: ToolProjectionInput,
+  { signal }: Pick<ToWebMcpToolOptions, 'signal'> = {},
+): (Omit<WebMcpToolRegistration, 'inputSchema'> & ProjectedToolRegistration) | undefined {
+  if (signal?.aborted) return undefined;
+  const projected = projectToolRegistration(required);
+  if (!projected) return undefined;
+  const { descriptor } = required.registration;
+  const { id, description } = descriptor;
+  if (!isValidWebMcpToolName({ name: id })) throw new InvalidWebMcpToolNameError({ capabilityId: id });
+  return {
+    name: id,
+    description: description ?? id,
+    inputSchema: projected.inputSchema,
+    annotations: { readOnlyHint: isReadOnlyTool({ descriptor }) },
+    ...(signal ? { registerOptions: { signal } } : {}),
+    execute: async args => {
+      if (signal?.aborted) throw new ToolInputError({ message: `Browser tool '${id}' was unregistered` });
+      return projected.execute(args);
+    },
+  };
 }

@@ -17,6 +17,12 @@ export interface StandingDraftAutosaveSnapshot {
   serverUpdatedAt?: string | undefined;
 }
 
+/** A fresh, authenticated read for checking a parked draft before a local restore. */
+export type ReadDraftRecoveryBasis = (
+  required: { id: string },
+  optional?: { signal?: AbortSignal },
+) => Promise<{ savedVersion: number; autosave: StandingDraftAutosaveSnapshot | null }>;
+
 /** A write the server refused because the row moved on — see this file's header. Carries the
  *  operator's refused text itself, not just a flag: it is the copy nothing else on the client has
  *  a claim to, and a conflict notice that drops the work would be worse than the silent drop. */

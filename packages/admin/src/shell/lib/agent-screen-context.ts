@@ -32,6 +32,8 @@ export interface AgentScreenRoute {
   readonly section: string;
   /** The panel's sub-view (`page-editor`), or `null` on a section's own index screen. */
   readonly view: string | null;
+  /** A host navigation identity distinguishes visits even when the URL repeats. */
+  readonly navigationKey?: string | undefined;
 }
 
 /**
@@ -49,8 +51,88 @@ export interface AgentScreenContext {
   readonly section: string;
   readonly view?: string;
   readonly entry?: AgentScreenEntry;
+  readonly editor?: AgentScreenEditorDetails;
   /** Always set by {@link readAgentScreenContext}; optional so hand-built contexts (tests) still type-check. */
   readonly drawingSurface?: AgentDrawingSurface;
+}
+
+export interface AgentScreenSelection {
+  readonly source: string;
+  readonly start: number;
+  readonly end: number;
+  readonly text?: string;
+}
+
+export interface AgentScreenEditorDetails {
+  readonly mode: string;
+  readonly savedVersion: number;
+  readonly draftRevision?: string | number;
+  readonly selection?: AgentScreenSelection;
+}
+
+interface ScreenEntryPublication {
+  readonly entry: AgentScreenEntry;
+  readonly route: AgentScreenRoute;
+  readonly readEditor?: (() => AgentScreenEditorDetails | undefined) | undefined;
+}
+
+export interface AgentScreenContextStore {
+  publishRoute(route: AgentScreenRoute): () => void;
+  publishEntry(required: ScreenEntryPublication): () => void;
+  readContext(): AgentScreenContext | undefined;
+}
+
+function sameRoute(a: AgentScreenRoute | undefined, b: AgentScreenRoute | undefined): boolean {
+  return a !== undefined && b !== undefined && a.path === b.path && a.section === b.section
+    && a.view === b.view && a.navigationKey === b.navigationKey;
+}
+
+function withBoundedSelection(editor: AgentScreenEditorDetails): AgentScreenEditorDetails {
+  const { selection } = editor;
+  if (selection?.text === undefined) return editor;
+  return { ...editor, selection: { ...selection, text: selection.text.slice(0, 256) } };
+}
+
+/** Host-owned store for one authenticated frontend lifetime. Abort that lifetime on session loss. */
+export function createAgentScreenContextStore(
+  { session }: { session: AbortSignal },
+  { hasCanvas = () => false }: ReadAgentScreenContextOptions = {},
+): AgentScreenContextStore {
+  let route: AgentScreenRoute | undefined;
+  let publication: ScreenEntryPublication | undefined;
+  session.addEventListener("abort", () => { route = undefined; publication = undefined; }, { once: true });
+  return {
+    publishRoute(next) {
+      if (session.aborted) return () => {};
+      // A child can publish the new route's editor before the shell commits its own route effect.
+      if (!sameRoute(route, next) && sameRoute(route, publication?.route)) publication = undefined;
+      const owner = { ...next };
+      route = owner;
+      return () => {
+        if (route !== owner) return;
+        if (sameRoute(route, publication?.route)) publication = undefined;
+        route = undefined;
+      };
+    },
+    publishEntry(next) {
+      if (session.aborted) return () => {};
+      const owner = { ...next };
+      publication = owner;
+      return () => { if (publication === owner) publication = undefined; };
+    },
+    readContext() {
+      if (route === undefined || session.aborted) return undefined;
+      const active = sameRoute(route, publication?.route) ? publication : undefined;
+      const editor = active?.readEditor?.();
+      return {
+        path: route.path, section: route.section,
+        ...(route.view === null ? {} : { view: route.view }),
+        ...(active ? { entry: active.entry } : {}),
+        ...(editor ? { editor: withBoundedSelection(editor) } : {}),
+        drawingSurface: hasCanvas() ? "canvas" : "chat",
+      };
+    },
+  };
 }
 
 /** Optional ports for {@link readAgentScreenContext}. */

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PageEditorDependencies } from "./use-page-editor.hooks.js";
+import type { AgentScreenEditorDetails, AgentScreenSelection } from "../../shell/lib/agent-screen-context.js";
 
 import type { usePageEditorHtmlWorkspace } from "./page-editor-workspace.hooks.js";
 import type { usePageEditorActions } from "./page-editor-actions.hooks.js";
@@ -95,9 +96,34 @@ export function usePageEditorPreviewWorkspace(input: ReturnType<typeof usePageEd
   return { ...input, togglePreviewExpanded, frameRef, paneWidth };
 }
 
-export function usePageEditorPreview(input: ReturnType<typeof usePageEditorActions>, _optional = {}) {
+function usePageScreenEntry(
+  input: ReturnType<typeof usePageEditorActions>,
+  { readHtmlSelection }: { readHtmlSelection?: () => AgentScreenSelection | undefined },
+): void {
+  const { page, routeSlug, hydratedRoute, view, title, slug, status, html, templateChoice } = input;
+  const { useAgentScreenEntry } = input.deps.hooks;
+  const draftRevision = useRef(0);
+  // Selection can move without a React render. Keep its reader live and version committed edits separately.
+  useLayoutEffect(() => {
+    draftRevision.current += 1;
+  }, [routeSlug, page?.version, title, slug, status, html, templateChoice]);
+  // Tells the assistant which page "this page" is (`lib/agent-screen-context.ts`) — the saved row,
+  // so the id/slug it is given are ones its tools can actually look up.
+  const loaded = hydratedRoute.current === routeSlug ? page : null;
+  const readEditor = (): AgentScreenEditorDetails | undefined => {
+    if (!loaded) return undefined;
+    const selection = view === "html" ? readHtmlSelection?.() : undefined;
+    return { mode: view, savedVersion: loaded.version, draftRevision: draftRevision.current, ...(selection ? { selection } : {}) };
+  };
+  const entry = loaded && { kind: loaded.kind, id: loaded.id, title: loaded.title, slug: loaded.slug, status: loaded.status };
+  useAgentScreenEntry({ entry, readEditor });
+}
+
+export function usePageEditorPreview(
+  input: ReturnType<typeof usePageEditorActions>,
+  optional: { readHtmlSelection?: () => AgentScreenSelection | undefined } = {},
+) {
   const { deps, page, title, slug, status, templateChoice, savedTemplateChoice, html, savedHtml } = input;
-  const { useAgentScreenEntry } = deps.hooks;
   const { pagePreviewFormTarget, pageAcceptsHtmlBody } = deps;
 
   // Pending-html preview (2026-09-09) — see `PageEditorController.previewFormRef`'s own doc. The
@@ -127,9 +153,7 @@ export function usePageEditorPreview(input: ReturnType<typeof usePageEditorActio
     }
   }, []);
 
-  // Tells the assistant which page "this page" is (`lib/agent-screen-context.ts`) — the saved row,
-  // so the id/slug it is given are ones its tools can actually look up.
-  useAgentScreenEntry({ entry: page === null ? null : { kind: page.kind, id: page.id, title: page.title, slug: page.slug, status: page.status } });
+  usePageScreenEntry(input, optional);
 
   // Template-preview fix (2026-08-11) — see `contentDirty`'s doc on `PageEditorController`.
   const contentDirty = computeContentDirty({ page, pageAcceptsHtmlBody, draft: { title, slug, status, html, savedHtml } });

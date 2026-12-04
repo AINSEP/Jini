@@ -13,7 +13,7 @@
  * Finding a tool id here grants nothing (`PROP` §6.3).
  */
 import { getDaemonJson } from '../daemon-client.js';
-import { isNonArrayRecord, type ToolDescriptor } from '@jini-ai/core';
+import { isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
@@ -28,6 +28,13 @@ function describedDescriptor({ id, data }: { id: string; data: Record<string, un
     ...(typeof data.readOnly === 'boolean' ? { readOnly: data.readOnly } : {}),
     ...(data.inputSchema === undefined ? {} : { inputSchema: data.inputSchema }),
   };
+}
+
+function assertMcpDescriptionVisible({ id, data }: { id: string; data: Record<string, unknown> }): void {
+  const metadata = { value: data.metadata };
+  if (isNonArrayRecord(metadata) && metadata.value.callerScope === 'authenticated-frontend') {
+    throw new ToolInputError({ message: `Tool '${id}' is unavailable for this caller` });
+  }
 }
 
 interface ToolCatalogSearchResponse {
@@ -163,6 +170,7 @@ export const describeToolTool: McpToolDef = {
       if (ctx.publishTool === undefined) return data;
       throw new Error('daemon returned a mismatched tool descriptor');
     }
+    assertMcpDescriptionVisible({ id, data: checked.value });
     const descriptor = describedDescriptor({ id, data: checked.value });
     return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx })) };
   },

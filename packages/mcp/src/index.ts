@@ -8,7 +8,7 @@
 
 export { startMcpHttpToolServer, createMcpHttpToolServerRuntime, MCP_HTTP_SESSION_MODE_SUPPORTED } from './server/http-tool-server.adapter.js';
 export type { McpHttpToolServerHandle } from './server/http-tool-server.adapter.js';
-export { buildToolIndex, handleToolCall, daemonCallOptions, errorResult, okResult, requireString, toolsToList } from './server/tool-protocol.js';
+export { buildToolIndex, handleToolCall, daemonCallOptions, errorResult, okResult, requireString, toolsToList, projectMcpRegistration } from './server/tool-protocol.js';
 export type { McpToolDef } from './server/tool-protocol.js';
 export { startRunTool, getRunTool, cancelRunTool, getActiveContextTool, listAgentsTool, RUN_TOOLS } from './server/tools/run-tools.js';
 export { searchToolsTool, describeToolTool, TOOL_CATALOG_TOOLS } from './server/tools/tool-catalog-tools.js';

@@ -16,6 +16,7 @@
  * Transport is not here — AG-UI runs over SSE or WebSocket, and this package opens no
  * connections. This is the vocabulary translation only.
  */
+import { projectToolRegistration, type ProjectedToolRegistration, type ToolProjectionInput } from '@jini-ai/core';
 import type { CapabilityDef, CapabilityInputSchema } from '@jini-ai/core/contracts/capabilities';
 
 /** An AG-UI tool as passed in `RunAgentInput.tools`. */
@@ -72,6 +73,26 @@ export function toAgUiTool({ capability }: { capability: CapabilityDef }, _optio
  */
 export function toAgUiTools({ capabilities }: { capabilities: readonly CapabilityDef[] }, _optional: Record<string, never> = {}): readonly AgUiTool[] {
   return capabilities.map(capability => toAgUiTool({ capability }));
+}
+
+/** Host-side AG-UI tool and the dispatcher for calls addressed to that exact tool. */
+export interface AgUiRegistration {
+  readonly tool: Omit<AgUiTool, 'parameters'> & { readonly parameters: ProjectedToolRegistration['inputSchema'] };
+  readonly execute: ProjectedToolRegistration['execute'];
+}
+
+/** A session-private registration requires both a bound authenticated frontend and live host admission. */
+export function projectAgUiRegistration(
+  required: ToolProjectionInput,
+  optional: { authenticatedFrontend?: AbortSignal } = {},
+): AgUiRegistration | undefined {
+  const projected = projectToolRegistration(required, optional);
+  if (!projected) return undefined;
+  const { id, description } = required.registration.descriptor;
+  return {
+    tool: { name: id, description: description ?? id, parameters: projected.inputSchema },
+    execute: projected.execute,
+  };
 }
 
 /**

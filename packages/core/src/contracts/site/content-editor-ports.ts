@@ -1,11 +1,13 @@
 import type { AdminMedia } from "./cms-admin-media.js";
 import type { HeadlessThemeTier } from "../headless/contracts.js";
+import type { ReadDraftRecoveryBasis } from "../standing-draft.js";
 
 export interface EditorDraftPort<Draft, Snapshot> {
   /** Captured before expiry so late failures cannot borrow the next operator's identity. */
   getBackupPrincipalId?: (requiredArgs: Record<string, never>, optionalArgs?: Record<string, never>) => string | null;
   putAutosave(required: { id: string; draft: Draft }, options?: { keepalive?: boolean }): Promise<{ applied: boolean }>;
   getAutosave(required: { id: string }, optional?: Record<string, never>): Promise<{ autosave: Snapshot | null }>;
+  readDraftRecoveryBasis?: ReadDraftRecoveryBasis;
   discardAutosave(required: { id: string }, optional?: Record<string, never>): Promise<{ ok: boolean }>;
 }
 

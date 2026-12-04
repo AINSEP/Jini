@@ -1,4 +1,4 @@
-import type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
+import type { ReadDraftRecoveryBasis, StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
 import { useMemo } from "react";
 import type { createStandingDraftLocalBackup } from "../helpers/standing-draft-local-backup.js";
 import { useStandingDraftState as useStandingDraftStateDefault, useStandingDraftTimer as useStandingDraftTimerDefault, useStandingDraftQueue as useStandingDraftQueueDefault } from "./use-standing-draft-state.hooks.js";
@@ -69,6 +69,7 @@ export interface StandingDraftAutosavePort {
     options?: { keepalive?: boolean }
   ): Promise<{ applied: boolean }>;
   getAutosave(required: { id: string }, optional?: Record<string, never>): Promise<{ autosave: StandingDraftAutosaveSnapshot | null }>;
+  readDraftRecoveryBasis?: ReadDraftRecoveryBasis;
   discardAutosave(required: { id: string }, optional?: Record<string, never>): Promise<{ ok: boolean }>;
 }
 

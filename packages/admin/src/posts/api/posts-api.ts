@@ -1,4 +1,4 @@
-import type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot } from "@jini-ai/core/contracts/standing-draft";
+import type { ReadDraftRecoveryBasis, StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot } from "@jini-ai/core/contracts/standing-draft";
 import type { AdminPost, AdminPostCreateInput } from "./posts-api.types.js";
 
 /** The host's authenticated admin request — it owns the base URL, authentication, retries, error
@@ -31,8 +31,17 @@ export interface PostsApiDeps {
 
 /** The admin API calls of the posts feature, bound to the host's injected collaborators.
  *  @example const postsApi = createPostsApi({ request, workspaceId, base, siteUrl, bodyFitsKeepalive }); */
-export function createPostsApi(deps: PostsApiDeps, _optional: Record<string, never> = {}) {
-  return { ...postsCrudCalls(deps), templatePreviewUrl: postsTemplatePreviewCall(deps), ...postsAutosaveCalls(deps) };
+export function createPostsApi(
+  deps: PostsApiDeps,
+  _optional: Record<string, never> = {},
+): ReturnType<typeof postsCrudCalls> & ReturnType<typeof postsAutosaveCalls> & {
+  templatePreviewUrl: ReturnType<typeof postsTemplatePreviewCall>;
+} {
+  return {
+    ...postsCrudCalls(deps),
+    templatePreviewUrl: postsTemplatePreviewCall(deps),
+    ...postsAutosaveCalls(deps),
+  };
 }
 
 function postsCrudCalls({ request, workspaceId }: PostsApiDeps) {
@@ -148,5 +157,19 @@ function postsAutosaveCalls({ request, workspaceId, bodyFitsKeepalive }: PostsAp
       request<{ ok: boolean }>({ path: autosavePath(id) }, { init: {
         method: "DELETE",
       } }),
+  };
+}
+
+/** Authenticated read port for checking a displayed recovered draft before Restore. */
+export function createPostsDraftRecoveryRead({ request, workspaceId }: Pick<PostsApiDeps, "request" | "workspaceId">): ReadDraftRecoveryBasis {
+  return async ({ id }, { signal } = {}) => {
+    const path = `/workspaces/${workspaceId}/posts/${encodeURIComponent(id)}`;
+    const init: RequestInit = { cache: "no-store", ...(signal ? { signal } : {}) };
+    // Autosave updates leave the entry version alone. Both reads are needed to detect cross-tab changes.
+    const [{ post }, { autosave }] = await Promise.all([
+      request<{ post: Pick<AdminPost, "version"> }>({ path }, { init }),
+      request<{ autosave: StandingDraftAutosaveSnapshot | null }>({ path: `${path}/autosave` }, { init }),
+    ]);
+    return { savedVersion: post.version, autosave };
   };
 }
