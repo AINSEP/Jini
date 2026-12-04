@@ -10,6 +10,9 @@
  * host's: they arrive as `versionFromTag`, `devSuffix` and `channel`.
  */
 
+import { observed } from '@jini-ai/core/errors/idioms';
+import { runDesktopIpc, type DesktopIpcErrorOptions } from './ipc-boundary.js';
+
 /** Resolves the nearest release tag name, or rejects. */
 export type DescribeReleaseTag = (required: { cwd: string }) => Promise<string>;
 
@@ -44,19 +47,25 @@ export interface AppVersionBridgeRequired extends Omit<DevAppVersionRequired, "p
   readonly channel: string;
 }
 
-/** Register once before the first window opens. Native IPC/getVersion errors propagate. Packaged
+/** Register once before the first window opens. Packaged
  * builds read `app.getVersion()` per request; a dev launch starts one tag read here.
  * @example registerAppVersionBridge({ ipcMain, app, channel, repoRoot, versionFromTag, describeTag, devSuffix });
  * @complexity O(1) time and space per registration and request.
  */
 export function registerAppVersionBridge(
   { ipcMain, app, channel, ...dev }: AppVersionBridgeRequired,
-  _optional = {},
+  optional: DesktopIpcErrorOptions = {},
 ): void {
-  if (app.isPackaged) {
-    ipcMain.handle(channel, () => app.getVersion());
+  const getVersion = (): string | Promise<string> => runDesktopIpc({
+    work: () => app.isPackaged ? app.getVersion() : resolveDevAppVersion({ ...dev, packageVersion: app.getVersion() }),
+    step: 'Read application version', message: 'The application version could not be read. Reopen the About window.',
+  }, optional);
+  // Dev registration starts one tag read, shared by all invokes.
+  const startup = app.isPackaged ? undefined : Promise.resolve().then(getVersion);
+  if (startup) {
+    observed({ promise: startup });
+    ipcMain.handle(channel, () => startup);
     return;
   }
-  const version = resolveDevAppVersion({ ...dev, packageVersion: app.getVersion() });
-  ipcMain.handle(channel, () => version);
+  ipcMain.handle(channel, getVersion);
 }

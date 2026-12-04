@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createUpdateCheckNow, isNetworkUpdateError, registerUpdateCheckIpc } from '../update-check-now.js';
 import type { CheckableUpdater, UpdateCheckCopy, UpdateCheckNowDeps, UpdateNotice } from '../update-check-now.js';
 
@@ -155,4 +155,23 @@ describe('update check helpers', () => {
     expect(await handlers.get('host:check-for-updates')!()).toBeUndefined();
     expect(checks).toBe(1);
   });
+});
+
+it('keeps the download outcome and reports download and notice failures separately', async () => {
+  const download = new Error('download failed');
+  const notice = new Error('notice failed');
+  const record = vi.fn(() => ({ errorId: 'ERR-0001-0002-0003-0004' }));
+  let rejectDownload!: (error: Error) => void;
+  const downloadPromise = new Promise((_, reject) => { rejectDownload = reject; });
+  const h = harness({
+    result: Promise.resolve(available('1.1.0', downloadPromise)), reporter: { record },
+    notify: async ({ type }) => { if (type === 'error') throw notice; },
+  });
+  await expect(h.check.checkNow()).resolves.toEqual({ kind: 'downloading', version: '1.1.0' });
+  rejectDownload(download);
+  await tick();
+  expect(record.mock.calls).toEqual([
+    [expect.objectContaining({ error: download, step: 'Download desktop update' })],
+    [expect.objectContaining({ error: notice, step: 'Show update notice' })],
+  ]);
 });

@@ -2,15 +2,16 @@
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import type { createServer, IncomingMessage, ServerResponse } from 'node:http';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderBridgeFromEnv, startRenderBridge, RENDER_BRIDGE_URL_ENV, RENDER_BRIDGE_TOKEN_ENV } from '../render-bridge.js';
+import { RenderServiceError } from '../render-service.js';
 import { URL_CAPTURE_MAX_BYTES } from '../url-capture.js';
 
 const request = { url: 'http://127.0.0.1:4312/', viewport: { width: 1280, height: 800 }, fullPage: false, maxPageHeightPx: 8000, settleMs: 0 };
 const result = { png: Buffer.from('png'), finalUrl: request.url, title: 'Title', status: null, pageHeight: 800, capturedHeight: 800, blockedRequests: 0 };
 const env = { [RENDER_BRIDGE_URL_ENV]: 'http://127.0.0.1:49321/capture', [RENDER_BRIDGE_TOKEN_ENV]: 'a'.repeat(64) };
 
-function fakeServer() {
+function fakeServer({ failWrite = false } = {}) {
   let handler: (req: IncomingMessage, res: ServerResponse) => void;
   let closed = false;
   const native = Object.assign(new EventEmitter(), {
@@ -25,8 +26,16 @@ function fakeServer() {
     let resolve: (value: { status: number; body: string }) => void;
     const response = new Promise<{ status: number; body: string }>(r => { resolve = r; });
     const res = Object.assign(new EventEmitter(), {
+      headersSent: false, destroyed: false,
       setHeader: () => {}, writeHead: (value: number) => { status = value; return res; },
-      end: (body = '') => { resolve({ status, body }); },
+      end: (body = '') => {
+        if (failWrite) {
+          res.headersSent = true;
+          throw new Error('/private/write');
+        }
+        resolve({ status, body });
+      },
+      destroy: () => { res.destroyed = true; resolve({ status: 0, body: '' }); },
     });
     handler!(req as unknown as IncomingMessage, res as unknown as ServerResponse);
     return response;
@@ -96,4 +105,33 @@ describe('render bridge', () => {
       expect(JSON.parse(response.body)).toEqual({ error: 'load-failed' });
     } finally { bridge.close(); }
   });
+});
+
+it('preserves declared capture refusals and reports unexpected capture faults with safe JSON', async () => {
+  const fake = fakeServer();
+  const errorId = 'ERR-0001-0002-0003-0004';
+  const record = vi.fn(() => ({ errorId }));
+  const captureUrl = vi.fn()
+    .mockRejectedValueOnce(new RenderServiceError({ code: 'navigation-blocked', message: '/private/blocked' }))
+    .mockRejectedValueOnce(new Error('/private/capture'));
+  const bridge = await startRenderBridge({ capture: { captureUrl } }, { createServer: fake.factory, reporter: { record } });
+  const authorization = `Bearer ${bridge.env[RENDER_BRIDGE_TOKEN_ENV]}`;
+  try {
+    await expect(fake.invoke({ authorization })).resolves.toEqual({ status: 400, body: '{"error":"navigation-blocked"}' });
+    expect(record).not.toHaveBeenCalled();
+    const failure = await fake.invoke({ authorization });
+    expect(failure.status).toBe(500);
+    expect(JSON.parse(failure.body)).toEqual({ error: 'load-failed', errorId, message: 'The desktop could not capture the page. Try the capture again.' });
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ step: 'Capture desktop page' }));
+  } finally { bridge.close(); }
+});
+
+it('closes a partially written capture response and records one write fault', async () => {
+  const fake = fakeServer({ failWrite: true });
+  const record = vi.fn(() => ({ errorId: 'ERR-0001-0002-0003-0004' }));
+  const bridge = await startRenderBridge({ capture: { captureUrl: async () => result } }, { createServer: fake.factory, reporter: { record } });
+  try {
+    await expect(fake.invoke({ authorization: `Bearer ${bridge.env[RENDER_BRIDGE_TOKEN_ENV]}` })).resolves.toEqual({ status: 0, body: '' });
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ step: 'Write desktop capture reply' }));
+  } finally { bridge.close(); }
 });

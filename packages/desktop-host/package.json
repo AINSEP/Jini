@@ -286,6 +286,7 @@
     "@jini-ai/core": "workspace:^"
   },
   "dependencies": {
+    "@jini-ai/platform": "workspace:^",
     "@jini-ai/core": "workspace:^"
   },
   "peerDependencies": {},

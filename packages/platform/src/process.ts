@@ -7,6 +7,14 @@
  *
  * Uses `command` for invocation construction and a bounded shared probe for usage samples.
  */
+import { randomBytes } from 'node:crypto';
+import { writeSync } from 'node:fs';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { createErrorReporter, recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createSystemClock } from './system.js';
 import { errorCodeOf } from "@jini-ai/core/primitives";
 import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -388,4 +396,64 @@ export async function stopProcesses(pids: Array<number | null | undefined>): Pro
   const remainingAfterKill = await waitForProcessesToExit({ pids: remainingAfterTerm });
   const stoppedPids = uniquePids.filter((pid) => !remainingAfterKill.includes(pid));
   return { alreadyStopped: false, forcedPids: remainingAfterTerm, matchedPids: uniquePids, remainingPids: remainingAfterKill, stoppedPids };
+}
+
+type FatalEvent = 'uncaughtException' | 'unhandledRejection';
+type FatalListener = (error: unknown) => void;
+type FatalFault = { error: unknown; step: string };
+type FatalEvents = {
+  on(event: FatalEvent, listener: FatalListener): unknown;
+  removeListener(event: FatalEvent, listener: FatalListener): unknown;
+};
+
+/** Bind explicitly at a process entry point. A fatal failure detaches both listeners before reporting. */
+export function installProcessFatalHandlers(
+  { events, exit }: { events: FatalEvents; exit: (args: { code: number }) => void },
+  { reporter, harmless, onHarmless, onFatal }: {
+    reporter?: Pick<ErrorReporter, 'record'> | undefined;
+    harmless?: ((args: { value: unknown }) => boolean) | undefined;
+    onHarmless?: (args: FatalFault) => void;
+    onFatal?: (args: FatalFault & { errorId: string }) => void;
+  } = {},
+): { fatal(fault: FatalFault): void; uninstall(): void } {
+  let exiting = false;
+  function fatal(fault: FatalFault): void {
+    if (exiting) return;
+    exiting = true;
+    uninstall();
+    const errorId = recordFailureReference({ ...fault, operation: 'process.fatal' }, { reporter });
+    orFallbackSync({ work: () => onFatal?.({ ...fault, errorId }), fallback: undefined, step: 'Log fatal process failure' });
+    exit({ code: 1 });
+  }
+  function receive(fault: FatalFault): void {
+    const ignored = orFallbackSync({ work: () => harmless?.({ value: fault.error }), fallback: false, step: 'Classify fatal process failure' });
+    if (!ignored) { fatal(fault); return; }
+    orFallbackSync({ work: () => onHarmless?.(fault), fallback: undefined, step: 'Log harmless process failure' });
+  }
+  const uncaught: FatalListener = error => receive({ error, step: 'Uncaught exception' });
+  const rejected: FatalListener = error => receive({ error, step: 'Unhandled rejection' });
+  function uninstall(): void {
+    events.removeListener('uncaughtException', uncaught);
+    events.removeListener('unhandledRejection', rejected);
+  }
+  events.on('uncaughtException', uncaught);
+  events.on('unhandledRejection', rejected);
+  return { fatal, uninstall };
+}
+
+/** Compose the local reporter and fatal exit path for a Node-owned executable. */
+export function installNodeExecutableBoundary(
+  { name }: { name: string },
+  { versions = { app: 'unknown', jini: 'unknown' } }: { versions?: { app: string; jini: string } } = {},
+): { fatal(fault: FatalFault): void; uninstall(): void; reporter: ErrorReporter } {
+  // A synchronous stderr write survives immediate exit, and this logger drops diagnostic metadata.
+  const write = ({ message }: { message: string }): void => { writeSync(process.stderr.fd, `${name}: ${message}\n`); };
+  const reporter = createErrorReporter({
+    logger: { error: write, warn: write, info: write },
+    ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
+    clock: createSystemClock(), catalog: createErrorCatalog({ sentences: [], scopes: [] }), versions,
+    observability: createNoopObservabilityPort({}),
+  });
+  const boundary = installProcessFatalHandlers({ events: process, exit: ({ code }) => process.exit(code) }, { reporter });
+  return { ...boundary, reporter };
 }

@@ -532,7 +532,7 @@ describe("reporter mode (errors option)", () => {
     const host = reporterHost();
     const realEnd = Socket.prototype.end;
     vi.spyOn(Socket.prototype, "end").mockImplementation(function (this: Socket, ...args: unknown[]) {
-      if (typeof args[0] === "string" && args[0].includes('"ok":true')) throw new Error("EPIPE: write after peer reset");
+      if (typeof args[0] === "string" && args[0].includes('"ok":true')) throw Object.assign(new Error("write after peer reset"), { code: "EPIPE" });
       return (realEnd as (...inner: unknown[]) => Socket).apply(this, args);
     });
     const socketPath = join(root, "sync-write.sock");
@@ -644,4 +644,28 @@ describe("reporter mode (errors option)", () => {
     const written = JSON.stringify(host.sidecarLog.entries);
     for (const forbidden of ["SECRET_TYPE", "secretKey", "/secret/path", "db at"]) expect(written).not.toContain(forbidden);
   });
+});
+
+it("closes a broken reply even if the warning throws and records one write incident", async () => {
+  delete process.env.JINI_JSON_IPC_TRACE;
+  const path = join(root, "broken-reply.sock");
+  const host = reporterHost();
+  const handler = vi.fn(async () => "completed");
+  const failure = new Error("native reply write failed");
+  const warn = vi.fn(() => { throw new Error("warning sink failed"); });
+  const end = Socket.prototype.end;
+  vi.spyOn(Socket.prototype, "end").mockImplementation(function (this: Socket, ...args: unknown[]) {
+    if (typeof args[0] === "string" && args[0].includes("completed")) throw failure;
+    return Reflect.apply(end, this, args);
+  } as typeof Socket.prototype.end);
+  const server = await createJsonIpcServer({ socketPath: path, handler }, { errors: host.errors, logger: { warn, error: vi.fn() } });
+  try {
+    await expect(requestJsonIpc({ socketPath: path, payload: {} }, { timeoutMs: 1500 })).rejects.toThrow(/closed before a complete response/);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(host.reports.map(report => report.context.operation)).toEqual(["ipc.transport"]);
+    expect(host.entries[0]?.meta?.step).toBe("Write sidecar reply");
+  } finally {
+    await server.close();
+  }
 });

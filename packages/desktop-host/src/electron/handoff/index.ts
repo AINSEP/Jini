@@ -5,6 +5,8 @@
  * Channels, the payload parser and the refusal wording are the host's; this owns only the order.
  */
 
+import { runDesktopIpc, type DesktopIpcErrorOptions } from "../ipc-boundary.js";
+
 /** The slice of an app `BrowserWindow` the hand-off touches. */
 export interface HandoffWindow<Payload> {
   isMinimized(): boolean;
@@ -45,17 +47,21 @@ export function registerHandoffForwarding<Payload>({ ipcMain, isTrustedSender, w
   channels: HandoffChannels;
   parse: (required: { raw: unknown }) => Payload;
   senderRefused: string;
-}, _optional: Record<string, never> = {}): void {
+}, optional: DesktopIpcErrorOptions = {}): void {
   ipcMain.handle(channels.request, (event, raw) => {
     const url = event?.senderFrame?.url;
     if (typeof url !== "string" || !isTrustedSender({ senderUrl: url })) throw new Error(senderRefused);
-    const window = windows()[0];
+    const failure = { step: "Open requested desktop screen", message: "The application could not open the requested screen. Open it from the application window." };
+    const window = runDesktopIpc({ ...failure, work: () => windows()[0] }, optional);
     if (!window) return { opened: false };
     // An admin in its own window (or a minimized app) would otherwise change a screen nobody sees.
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
-    window.webContents.send(channels.open, parse({ raw }));
-    return { opened: true };
+    const payload = parse({ raw });
+    return runDesktopIpc({ ...failure, work: () => {
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+      window.webContents.send(channels.open, payload);
+      return { opened: true };
+    } }, optional);
   });
 }

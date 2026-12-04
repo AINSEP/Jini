@@ -2,7 +2,8 @@
  * @file `windows/app-window.ts`: the standalone app window, built through a fake `BrowserWindow`
  * factory and a recording navigation-policy installer.
  */
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { describe, expect, it, vi } from "vitest";
 
 import { appWindowOptions, createAppWindow, type AppWindow, type AppWindowOptions } from "../index.js";
 
@@ -104,4 +105,62 @@ describe("createAppWindow", () => {
     expect(fake.policies).toEqual([]);
     expect(fake.log.some((step) => step.startsWith("load"))).toBe(false);
   });
+});
+
+it("reports failed navigation and gives the native recovery surface a working retry", async () => {
+  const fake = fakeWindowFactory();
+  const error = new Error("private navigation URL");
+  const record = vi.fn(() => ({ errorId: "ERR-0001-0002-0003-0004" }));
+  const load = vi.spyOn(fake.window, "loadURL").mockRejectedValueOnce(error);
+  const recover = vi.fn<(args: { errorId: string; retry(): void }) => void>();
+  createAppWindow({ url: APP, title: "T", preloadPath: "/p", ports: fake.ports }, { reporter: { record }, recover });
+  await vi.waitFor(() => expect(recover).toHaveBeenCalledTimes(1));
+  expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error, step: "Load desktop window" }));
+  const failure = recover.mock.calls[0]![0];
+  expect(failure.errorId).toBe("ERR-0001-0002-0003-0004");
+  failure.retry();
+  expect(load.mock.calls).toEqual([[APP], [APP]]);
+});
+
+it("ignores a navigation rejection after the window was destroyed", async () => {
+  const fake = fakeWindowFactory();
+  const record = vi.fn(() => ({ errorId: "ERR-0001-0002-0003-0004" }));
+  const recover = vi.fn();
+  let destroyed = false;
+  const window = Object.assign(fake.window, { isDestroyed: () => destroyed });
+  vi.spyOn(window, "loadURL").mockRejectedValueOnce(new Error("navigation interrupted"));
+  createAppWindow({ url: APP, title: "T", preloadPath: "/p", ports: { ...fake.ports, createBrowserWindow: () => window } },
+    { reporter: { record }, recover });
+  destroyed = true;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(record).not.toHaveBeenCalled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
+it("reports renderer loss once and stays quiet during shutdown", () => {
+  const fake = fakeWindowFactory();
+  const emitter = new EventEmitter();
+  const record = vi.fn(() => ({ errorId: "ERR-0001-0002-0003-0004" }));
+  const recover = vi.fn();
+  let shuttingDown = false;
+  const window = { ...fake.window, webContents: Object.assign(emitter, { id: "contents" }) };
+  createAppWindow({ url: APP, title: "T", preloadPath: "/p", ports: { ...fake.ports, createBrowserWindow: () => window } },
+    { reporter: { record }, recover, isShuttingDown: () => shuttingDown });
+  emitter.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+  emitter.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+  shuttingDown = true;
+  emitter.emit("render-process-gone", {}, { reason: "killed", exitCode: 1 });
+  expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ step: "Run desktop renderer" }));
+  expect(recover).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ errorId: "ERR-0001-0002-0003-0004" }));
+});
+
+it("keeps an Electron-aborted navigation quiet while the window is still live", async () => {
+  const fake = fakeWindowFactory();
+  const record = vi.fn(() => ({ errorId: "ERR-0001-0002-0003-0004" }));
+  const recover = vi.fn();
+  vi.spyOn(fake.window, "loadURL").mockRejectedValueOnce(Object.assign(new Error("superseded"), { code: "ERR_ABORTED" }));
+  createAppWindow({ url: APP, title: "T", preloadPath: "/p", ports: fake.ports }, { reporter: { record }, recover });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(record).not.toHaveBeenCalled();
+  expect(recover).not.toHaveBeenCalled();
 });

@@ -83,7 +83,7 @@ test("a rejected transcribe from the port propagates to the IPC caller rather th
   const port = { isAvailable: async () => assert.fail(), transcribe: async () => { throw new Error("recognition failed"); } };
   registerSpeechIpc({ ipcMain, port, isTrustedSender });
 
-  await assert.rejects(async () => ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(TRUSTED_EVENT, [0], 16000), /recognition failed/);
+  await assert.rejects(async () => ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(TRUSTED_EVENT, [0], 16000), /The recording could not be transcribed. Try recording again./);
 });
 
 /** Registers against a port that records every call, so a test can prove a refusal reached nothing. */
@@ -200,4 +200,21 @@ test("a recording of exactly the cap is accepted, and one sample more is refused
   await rejectsWith(() => transcribe(TRUSTED_EVENT, [0, 0, 0, 0, 0], 16000), tooMany);
   // 44-byte WAV header + 4 samples * 2 bytes, twice.
   assert.deepEqual(calls, ["transcribe:52", "transcribe:52"]);
+});
+
+test("speech preserves refusal and reports a trusted recognizer rejection with one invoke reference", async () => {
+  const ipcMain = fakeIpcMain();
+  const error = new Error("/private/recognizer");
+  const incidents: unknown[] = [];
+  register({
+    ipcMain, channelNamespace, messages, isTrustedSender: ({ senderUrl }) => isTrustedSender(senderUrl),
+    port: { isAvailable: async () => ({ available: true }), transcribe: async () => { throw error; } },
+  }, { reporter: { record: entry => { incidents.push(entry.error); return { errorId: "ERR-0001-0002-0003-0004" }; } } });
+  const transcribe = ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!;
+  assert.throws(() => transcribe(undefined, [0], 16000), SENDER_REFUSED);
+  assert.deepEqual(incidents, []);
+  await assert.rejects(transcribe(TRUSTED_EVENT, [0], 16000), {
+    message: "The recording could not be transcribed. Try recording again. (error ERR-0001-0002-0003-0004)",
+  });
+  assert.deepEqual(incidents, [error]);
 });

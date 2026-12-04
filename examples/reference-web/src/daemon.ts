@@ -16,7 +16,7 @@ import { createAgentExecutor } from '@jini-ai/daemon';
 import { createAtomicWriterPort, createFileLockPort } from '@jini-ai/node-adapters/fs';
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import { createProcessControlPort, nodeCommandShell, nodeSpawnPort } from '@jini-ai/node-adapters/process';
-import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
+import { installNodeExecutableBoundary, listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
 import { createSystemClock } from '@jini-ai/platform/system';
 import type { AgentExecutorRuntimePorts } from '@jini-ai/daemon/ports/runtime';
 import { createAgentRuntimeBindings, createNativeAgentRuntime, runAnthropicToolTurn, runAzureToolTurn, runGoogleToolTurn, runOllamaToolTurn, runOpenAiToolTurn, validateBaseUrl } from '@jini-ai/agent-runtime';
@@ -628,7 +628,5 @@ async function main(): Promise<void> {
   } });
 }
 
-void main().catch((error: unknown) => {
-  console.error('[Jini Playground] daemon failed to start', error);
-  process.exitCode = 1;
-});
+const boundary = installNodeExecutableBoundary({ name: 'Jini Playground daemon' });
+main().catch((error: unknown) => boundary.fatal({ error, step: 'Start the reference daemon' }));

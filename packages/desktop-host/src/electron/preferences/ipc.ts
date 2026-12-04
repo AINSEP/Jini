@@ -1,5 +1,7 @@
 /** A trusted read/write IPC handler pair for one preference; the host owns channels and storage. */
 
+import { runDesktopIpc, type DesktopIpcErrorOptions } from '../ipc-boundary.js';
+
 /** The `ipcMain` slice the pair needs; `removeHandler` is optional for minimal fakes. */
 export interface PreferenceIpcMain<Sender, T> {
   handle: (channel: string, handler: (event: { sender: Sender }, value?: unknown) => T) => void;
@@ -22,12 +24,19 @@ export function registerPreferenceIpc<Sender, T>({ ipcMain, channels, allowed, u
   parse: (args: { value: unknown }) => T;
   read: () => T;
   write: (args: { value: T }) => T;
-}, _optional = {}): () => void {
+}, optional: DesktopIpcErrorOptions = {}): () => void {
   const trusted = ({ sender }: { sender: Sender }) => { if (!allowed({ sender })) throw new Error(untrustedError); };
-  ipcMain.handle(channels.read, ({ sender }) => { trusted({ sender }); return read(); });
+  ipcMain.handle(channels.read, ({ sender }) => {
+    trusted({ sender });
+    return runDesktopIpc({ work: read, step: 'Read desktop preference', message: 'The preference could not be read. Reopen the settings and try again.' }, optional);
+  });
   ipcMain.handle(channels.write, ({ sender }, value) => {
     trusted({ sender });
-    return write({ value: parse({ value }) });
+    const parsed = parse({ value });
+    return runDesktopIpc({
+      work: () => write({ value: parsed }), step: 'Save desktop preference',
+      message: 'The preference could not be saved. Try changing it again.',
+    }, optional);
   });
   return () => {
     ipcMain.removeHandler?.(channels.read);

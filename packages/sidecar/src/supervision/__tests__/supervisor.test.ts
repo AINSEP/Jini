@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { test } from "vitest";
 import { createRespawnPolicy } from "../respawn-policy.js";
 import { createDaemonSupervisor } from "../supervisor.js";
 import type { SpawnedDaemonProcess, SupervisorEvent } from "../supervisor.js";
 
 // Generalized from the original supervisor tests: in-memory readiness and deterministic timers.
-function harness({ maxFailures = 5, quiet = false, terminate, launchFailures = [], cooldownMs = 30, parkedExitCodes }: {
+function harness({ maxFailures = 5, quiet = false, terminate, launchFailures = [], cooldownMs = 30, parkedExitCodes, reporter }: {
+  reporter?: Pick<ErrorReporter, "record">;
   maxFailures?: number; quiet?: boolean; cooldownMs?: number;
   parkedExitCodes?: readonly number[];
   terminate?: (input: { child: SpawnedDaemonProcess }) => void | Promise<void>;
@@ -37,7 +40,7 @@ function harness({ maxFailures = 5, quiet = false, terminate, launchFailures = [
     classifyExit: ({ code, signal }) => ({ isPortConflict: code === 9, reason: `exit ${code}/${signal ?? "none"}` }),
     failureReporter: { clear: () => { failure = undefined; }, record: ({ reason }) => { failure = reason; } },
     logger: { emit: (event) => { events.push(event); } },
-  }, { onDemandCooldownMs: cooldownMs, quietRoutineLifecycle: quiet, ...(parkedExitCodes === undefined ? {} : { parkedExitCodes }) });
+  }, { onDemandCooldownMs: cooldownMs, quietRoutineLifecycle: quiet, reporter, ...(parkedExitCodes === undefined ? {} : { parkedExitCodes }) });
   return { supervisor, children, tasks, events, advance: (ms: number) => { time += ms; }, failure: () => failure,
     retry: () => { for (const run of [...tasks]) { tasks.delete(run); run(); } } };
 }
@@ -165,7 +168,7 @@ test("shutdown while a restart waits for exit never resurrects the child", () =>
 test("spawn-level errors do not retry automatically; on-demand recovery obeys cooldown", () => {
   const h = harness(); h.supervisor.start();
   h.children[0]!.emitter.emit("error", new Error("missing command"));
-  assert.equal(h.failure(), "failed to start daemon: missing command");
+  assert.equal(h.failure(), "failed to start daemon");
   assert.equal(h.tasks.size, 0);
   assert.deepEqual(h.supervisor.ensureStarted(), { ok: true });
   assert.equal(h.children.length, 2);
@@ -222,14 +225,14 @@ test("shutdown cancels a replacement waiting for async tree teardown", async () 
   assert.equal(h.children.length, 1);
 });
 
-test("a launch that throws is reported with its message, publishes no child and is retried only on demand", () => {
+test("a launch that throws is reported with a fixed reason, publishes no child and is retried only on demand", () => {
   const h = harness({ launchFailures: [new Error("spawn EACCES"), "launcher unavailable"] });
   h.supervisor.start();
-  assert.equal(h.failure(), "failed to start daemon: spawn EACCES");
+  assert.equal(h.failure(), "failed to start daemon");
   assert.equal(h.children.length, 0);
   assert.equal(h.tasks.size, 0, "a broken launch is not put on the crash backoff");
   assert.deepEqual(h.supervisor.ensureStarted(), { ok: true });
-  assert.equal(h.failure(), "failed to start daemon: launcher unavailable", "a non-Error throw is reported by its text");
+  assert.equal(h.failure(), "failed to start daemon", "a non-Error throw still uses fixed lifecycle copy");
   h.advance(30);
   assert.deepEqual(h.supervisor.ensureStarted(), { ok: true });
   assert.equal(h.children.length, 1);
@@ -239,7 +242,7 @@ test("a launch that throws is reported with its message, publishes no child and 
 test("a stop that throws or rejects is reported and leaves the old child in place instead of replacing it", async () => {
   const sync = harness({ terminate: () => { throw new Error("EPERM"); } });
   sync.supervisor.start(); sync.supervisor.restart();
-  assert.equal(sync.failure(), "failed to stop daemon: Error: EPERM");
+  assert.equal(sync.failure(), "failed to stop daemon");
   sync.children[0]!.emitter.emit("exit", 0, "SIGTERM");
   assert.equal(sync.children.length, 1, "a failed stop cancels the pending replacement");
 
@@ -248,7 +251,7 @@ test("a stop that throws or rejects is reported and leaves the old child in plac
   async.supervisor.start(); async.supervisor.restart();
   rejectStop("tree still running");
   await Promise.resolve();
-  assert.equal(async.failure(), "failed to stop daemon: tree still running");
+  assert.equal(async.failure(), "failed to stop daemon");
 });
 
 test("P28: a later crash still respawns after a restart fails to terminate the child", async () => {
@@ -257,7 +260,7 @@ test("P28: a later crash still respawns after a restart fails to terminate the c
     h.supervisor.start();
     assert.deepEqual(h.supervisor.restart(), { ok: true });
     await Promise.resolve();
-    assert.equal(h.failure(), "failed to stop daemon: Error: EPERM");
+    assert.equal(h.failure(), "failed to stop daemon");
     assert.equal(h.children.length, 1);
     assert.equal(h.tasks.size, 0);
 
@@ -634,7 +637,19 @@ test("readiness demand respects cooldown after a failed on-demand launch", async
   assert.equal(launches, 1);
   assert.equal(probes, 0);
   assert.equal(tasks.size, 0);
-  assert.deepEqual(failures, ['failed to start daemon: EACCES']);
+  assert.deepEqual(failures, ['failed to start daemon']);
   assert.equal(supervisor.getState(), 'stopped');
   supervisor.shutdown();
+});
+
+test("a spawn fault records one reference without exposing the command or arming backoff", () => {
+  const errorId = "ERR-0001-0002-0003-0004";
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-01-01T00:00:00.000Z" });
+  const h = harness({ launchFailures: [new Error("cannot launch /private/customer/daemon")], reporter });
+  h.supervisor.start();
+  assert.deepEqual(h.events, [{ type: "failure", at: 0, reason: "failed to start daemon", errorId }]);
+  assert.deepEqual(reports.map(report => report.context.incidentId), [errorId]);
+  assert.equal(h.tasks.size, 0);
+  assert.equal(h.supervisor.restart().ok, true);
+  assert.equal(h.children.length, 1);
 });

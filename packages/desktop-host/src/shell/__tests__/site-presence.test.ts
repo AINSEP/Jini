@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { createAppWindowRecovery } from "../../electron/windows/app-window.js";
 import { test } from "vitest";
 
 import { createSitePresence, type PresenceSender } from "../site-presence.js";
@@ -70,4 +72,27 @@ test("a sender that keeps firing after release (removeListener a no-op) releases
   quiet.replace({ sender: sender(), siteIds: ["a"] });
   quiet.dispose();
   assert.equal(quiet.has({ siteId: "a" }), false);
+});
+
+test("renderer loss releases its claims and presents one recovery reference while a sibling remains present", async () => {
+  const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false });
+  const sibling = sender();
+  const window = { webContents: contents, on: contents.on.bind(contents), loadURL: async () => undefined };
+  const presence = createSitePresence({ allowed: () => true, trackedIds: tracked });
+  presence.replace({ sender: contents, siteIds: ["a"] });
+  presence.replace({ sender: sibling, siteIds: ["b"] });
+  const errorId = "ERR-0001-0002-0003-0004";
+  const recorded: string[] = [];
+  const shown: string[] = [];
+  const recovery = createAppWindowRecovery({ window, url: "http://127.0.0.1:4567" }, {
+    reporter: { record: ({ step }) => { recorded.push(step); return { errorId }; } },
+    recover: failure => { shown.push(failure.errorId); },
+  });
+  await recovery.load();
+  contents.emit("render-process-gone", {}, { reason: "crashed" });
+  contents.emit("destroyed");
+  assert.equal(presence.has({ siteId: "a" }), false);
+  assert.equal(presence.has({ siteId: "b" }), true);
+  assert.deepEqual(recorded, ["Run desktop renderer"]);
+  assert.deepEqual(shown, [errorId]);
 });

@@ -4,6 +4,8 @@
  * Electron. The host injects the title, URL, partition, preload path, a `BrowserWindow` factory and
  * the navigation-policy installer; nothing here imports Electron or knows the host's product copy.
  */
+import { observed, orFallback } from "@jini-ai/core/errors/idioms";
+import { recordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ElectronNavigableContents } from "../navigation-policy/index.js";
 
 /** The `BrowserWindow` options {@link createAppWindow} builds. */
@@ -27,6 +29,7 @@ interface AppWindowOptions {
 interface AppWindow<C = ElectronNavigableContents> {
   webContents: C;
   on(event: "page-title-updated", listener: (event: { preventDefault(): void }) => void): unknown;
+  isDestroyed?(): boolean;
   loadURL(url: string): Promise<unknown>;
 }
 
@@ -73,6 +76,60 @@ function appWindowOptions(
   };
 }
 
+export interface AppWindowRecoveryOptions<W> {
+  reporter?: Pick<ErrorReporter, "record"> | undefined;
+  recover?: ((failure: { window: W; errorId: string; retry: () => void }) => void | Promise<void>) | undefined;
+  isShuttingDown?: (() => boolean) | undefined;
+}
+
+function superseded({ error }: { error: unknown }): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code, errno } = error as Error & { code?: string; errno?: number };
+  return code === "ERR_ABORTED" || errno === -3;
+}
+
+function rendererEvents({ contents }: { contents: unknown }): {
+  on(event: "render-process-gone", listener: (_event: unknown, details: { reason: string }) => void): unknown;
+} | undefined {
+  const source = contents as { on?: unknown } | null | undefined;
+  return typeof source?.on === "function" ? source as ReturnType<typeof rendererEvents> : undefined;
+}
+
+/** Owns the navigation and renderer failures for one native window, including a native retry. */
+export function createAppWindowRecovery<W extends AppWindow<unknown>>(
+  { window, url }: { window: W; url: string },
+  { reporter, recover, isShuttingDown }: AppWindowRecoveryOptions<W> = {},
+): { load(): Promise<void> } {
+  let generation = 0;
+  let failed = false;
+  const unavailable = (): boolean => window.isDestroyed?.() === true || isShuttingDown?.() === true;
+  function showFailure({ error, step }: { error: unknown; step: string }): void {
+    // A renderer crash can also reject its in-flight navigation. Both describe this window attempt.
+    if (failed || unavailable()) return;
+    failed = true;
+    const errorId = recordFailureReference({ error, step, operation: "desktop.window" }, { reporter });
+    const attempt = generation;
+    const retry = (): void => { if (generation === attempt) observed({ promise: load() }); };
+    observed({ promise: orFallback({
+      work: () => recover?.({ window, errorId, retry }), fallback: undefined, step: "Show window recovery",
+    }, { observe: ({ error, step }) => { recordFailureReference({ error, step, operation: "desktop.window" }, { reporter }); } }) });
+  }
+  async function load(): Promise<void> {
+    if (unavailable()) return;
+    const attempt = ++generation;
+    failed = false;
+    await orFallback({ work: () => window.loadURL(url), fallback: undefined, step: "Load desktop window" }, {
+      observe: ({ error, step }) => {
+        if (attempt === generation && !superseded({ error })) showFailure({ error, step });
+      },
+    });
+  }
+  rendererEvents({ contents: window.webContents })?.on("render-process-gone", (_event, { reason }) => {
+    if (reason !== "clean-exit") showFailure({ error: new Error("The desktop renderer exited unexpectedly."), step: "Run desktop renderer" });
+  });
+  return { load };
+}
+
 /**
  * Create, guard and load one standalone app window.
  *
@@ -87,7 +144,7 @@ function appWindowOptions(
  */
 function createAppWindow<W extends AppWindow<unknown>>(
   { url, title, preloadPath, ports }: { url: string; title: string; preloadPath: string; ports: AppWindowPorts<W> },
-  { partition, selftest = false, trackWindow }: {
+  { partition, selftest = false, trackWindow, ...recovery }: AppWindowRecoveryOptions<W> & {
     partition?: string | undefined; selftest?: boolean | undefined; trackWindow?: ((window: W) => void) | undefined;
   } = {},
 ): W {
@@ -108,7 +165,7 @@ function createAppWindow<W extends AppWindow<unknown>>(
   // but this origin may run with the preload. The boundary must answer before the first load starts.
   ports.installNavigationPolicy({ contents: window.webContents, appOrigin: new URL(url).origin });
 
-  void window.loadURL(url);
+  observed({ promise: createAppWindowRecovery({ window, url }, recovery).load() });
   return window;
 }
 

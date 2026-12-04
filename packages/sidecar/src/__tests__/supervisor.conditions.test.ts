@@ -119,11 +119,11 @@ describe("async termination ordering", () => {
     h.supervisor.restart();
     h.terminations[0]!.reject(new Error("EPERM"));
     await h.flush();
-    expect(h.failures).toEqual(["failed to stop daemon: Error: EPERM"]);
+    expect(h.failures).toEqual(["failed to stop daemon"]);
     h.children[0]!.emit("exit", 0, null);
     expect(h.children).toHaveLength(1);
     expect(h.tasks.size).toBe(1);
-    expect(h.failures).toEqual(["failed to stop daemon: Error: EPERM", "exit 0/none"]);
+    expect(h.failures).toEqual(["failed to stop daemon", "exit 0/none"]);
     // The failed stop must also clear `stopping`, or a later manual restart would only queue.
     expect(h.supervisor.restart()).toEqual({ ok: true });
     expect(h.children).toHaveLength(2);
@@ -135,7 +135,7 @@ describe("child event guards", () => {
     const h = harness();
     h.supervisor.start();
     h.children[0]!.emit("error", new Error("kill failed"));
-    expect(h.failures).toEqual(["failed to start daemon: kill failed"]);
+    expect(h.failures).toEqual(["daemon process error"]);
     h.children[0]!.emit("exit", 1, null);
     expect(h.tasks.size).toBe(1);
   });

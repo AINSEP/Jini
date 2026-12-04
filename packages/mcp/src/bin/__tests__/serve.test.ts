@@ -57,7 +57,16 @@ it.each(['{}', '[1]', '[null]'])('rejects malformed startup IDs %s before server
 it('reports a non-Error server rejection through the stderr and exit boundary', async () => {
   const deps = makeDeps({ createMcpToolServer: () => ({ run: async () => { throw 'transport unavailable'; } }) });
   await expect(serve({}, deps)).rejects.toMatchObject({ code: 1 });
-  expect(deps.errWritten).toEqual(['jini-mcp: transport unavailable\n']);
+  expect(deps.errWritten).toEqual(['jini-mcp: The MCP server could not start. Check the daemon connection and restart the MCP server.\n']);
+});
+
+it('hands an unexpected startup fault to the executable owner once', async () => {
+  const error = new Error('/private/mcp-bootstrap');
+  const onStartFailure = vi.fn();
+  const deps = makeDeps({ onStartFailure, createMcpToolServer: () => ({ run: async () => { throw error; } }) });
+  await expect(serve({}, deps)).rejects.toMatchObject({ code: 1 });
+  expect(onStartFailure).toHaveBeenCalledExactlyOnceWith({ error, step: 'Start the MCP server' });
+  expect(deps.errWritten).toEqual([]);
 });
 
 describe('serve() — wiring, with a fully-injected fake createMcpToolServer', () => {
@@ -289,10 +298,11 @@ describe('serve() — wiring, with a fully-injected fake createMcpToolServer', (
     }));
     const deps = makeDeps({ createMcpToolServer });
     await expect(serve({}, deps)).rejects.toBeInstanceOf(ExitSentinel);
-    expect(deps.errWritten.join('')).toContain('no daemon URL resolved');
+    expect(deps.errWritten.join('')).toContain('Check the daemon connection and restart the MCP server.');
+    expect(deps.errWritten.join('')).not.toContain('no daemon URL resolved');
   });
 
-  it('formats a non-Error throw from handle.run({}) via String()', async () => {
+  it('keeps non-Error startup faults out of stderr', async () => {
     const createMcpToolServer = vi.fn(() => ({
       run: async () => {
         // eslint-disable-next-line @typescript-eslint/no-throw-literal
@@ -301,7 +311,7 @@ describe('serve() — wiring, with a fully-injected fake createMcpToolServer', (
     }));
     const deps = makeDeps({ createMcpToolServer });
     await expect(serve({}, deps)).rejects.toBeInstanceOf(ExitSentinel);
-    expect(deps.errWritten.join('')).toContain('raw string failure');
+    expect(deps.errWritten.join('')).not.toContain('raw string failure');
   });
 });
 
@@ -452,7 +462,10 @@ describe('module top-level entrypoint guard', () => {
     process.argv = ['node', '/some/unrelated/path/not-serve.js'];
     const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     vi.resetModules();
+    const counts = () => ['uncaughtException', 'unhandledRejection'].map(event => process.listenerCount(event));
+    const before = counts();
     await import('../serve.js');
+    expect(counts()).toEqual(before);
     expect(stderrSpy).not.toHaveBeenCalled();
   });
 
@@ -460,7 +473,10 @@ describe('module top-level entrypoint guard', () => {
     process.argv = ['node'];
     const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     vi.resetModules();
+    const counts = () => ['uncaughtException', 'unhandledRejection'].map(event => process.listenerCount(event));
+    const before = counts();
     await import('../serve.js');
+    expect(counts()).toEqual(before);
     expect(stderrSpy).not.toHaveBeenCalled();
   });
 });
@@ -729,7 +745,7 @@ describe('serve() — startup descriptors and live publication', () => {
     });
     await expect(serve({}, deps)).rejects.toMatchObject({ code: 1 });
     expect(createServer).not.toHaveBeenCalled();
-    expect(deps.errWritten).toEqual([`jini-mcp: HTTP ${status}: DENIED: not admitted\n`]);
+    expect(deps.errWritten).toEqual(['jini-mcp: The MCP server could not start. Check the daemon connection and restart the MCP server.\n']);
   });
 
   it('rejects a descriptor whose identity differs from the requested startup ID', async () => {
@@ -739,7 +755,7 @@ describe('serve() — startup descriptors and live publication', () => {
     });
     await expect(serve({}, deps)).rejects.toMatchObject({ code: 1 });
     expect(createServer).not.toHaveBeenCalled();
-    expect(deps.errWritten).toEqual(['jini-mcp: daemon returned a mismatched tool descriptor\n']);
+    expect(deps.errWritten).toEqual(['jini-mcp: The MCP server could not start. Check the daemon connection and restart the MCP server.\n']);
   });
 
   it('isolates startup definitions and credentials across concurrent runs', async () => {

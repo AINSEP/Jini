@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -171,7 +172,7 @@ describe('installFatalExceptionHandlers', () => {
     const listenersBefore = process.listenerCount('uncaughtException');
     const harmless = Object.assign(new Error('setTypeOfService EINVAL'), { code: 'EINVAL' });
     process.emit('uncaughtException', harmless);
-    expect(logger.warn).toHaveBeenCalledWith({ message: 'swallowed harmless uncaught exception' }, { meta: { error: harmless } });
+    expect(logger.warn).toHaveBeenCalledWith({ message: 'swallowed harmless uncaught exception' }, { meta: { label: 'Error(EINVAL)' } });
     expect(process.listenerCount('uncaughtException')).toBe(listenersBefore);
     uninstall();
   });
@@ -193,62 +194,37 @@ describe('installFatalExceptionHandlers', () => {
     const listenersBefore = process.listenerCount('unhandledRejection');
     const harmless = Object.assign(new Error('setTypeOfService EINVAL'), { code: 'EINVAL' });
     process.emit('unhandledRejection', harmless, Promise.resolve());
-    expect(logger.warn).toHaveBeenCalledWith({ message: 'swallowed harmless unhandled rejection' }, { meta: { reason: harmless } });
+    expect(logger.warn).toHaveBeenCalledWith({ message: 'swallowed harmless unhandled rejection' }, { meta: { label: 'Error(EINVAL)' } });
     expect(process.listenerCount('unhandledRejection')).toBe(listenersBefore);
     uninstall();
   });
 
-  // Mirrors the OD original's #906 regression coverage
-  // (apps/packaged/tests/logging.test.ts): the non-harmless branch must
-  // log at error level, detach itself from the emitter BEFORE scheduling
-  // the rethrow (otherwise the rethrow re-enters the same listener and
-  // loops forever instead of letting Node's default crash path take
-  // over), and the rethrow must carry the original error. `setImmediate`
-  // is stubbed so the captured callback can be invoked manually inside
-  // `expect(...).toThrow()` instead of crashing the test worker.
-  it('logs and rethrows a non-harmless uncaughtException after detaching the listener', () => {
-    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const scheduled: Array<() => void> = [];
-    const setImmediateSpy = vi.spyOn(globalThis, 'setImmediate').mockImplementation(((fn: () => void) => {
-      scheduled.push(fn);
-      return 0 as unknown as NodeJS.Immediate;
-    }) as typeof setImmediate);
-    const uninstall = installFatalExceptionHandlers({ logger });
-    try {
-      const before = process.listenerCount('uncaughtException');
-      const real = new Error('real bug');
-      process.emit('uncaughtException', real);
-      expect(logger.error).toHaveBeenCalledWith({ message: 'fatal uncaught exception' }, { meta: { error: real } });
-      expect(process.listenerCount('uncaughtException')).toBe(before - 1);
-      expect(scheduled).toHaveLength(1);
-      expect(() => scheduled[0]!()).toThrow(real);
-    } finally {
-      setImmediateSpy.mockRestore();
-      uninstall();
-    }
-  });
-
-  it('logs and rethrows a non-harmless unhandledRejection after detaching the listener', () => {
-    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const scheduled: Array<() => void> = [];
-    const setImmediateSpy = vi.spyOn(globalThis, 'setImmediate').mockImplementation(((fn: () => void) => {
-      scheduled.push(fn);
-      return 0 as unknown as NodeJS.Immediate;
-    }) as typeof setImmediate);
-    const uninstall = installFatalExceptionHandlers({ logger });
-    try {
-      const before = process.listenerCount('unhandledRejection');
-      const real = new Error('rejected for real');
-      process.emit('unhandledRejection', real, Promise.resolve());
-      expect(logger.error).toHaveBeenCalledWith({ message: 'fatal unhandled rejection' }, { meta: { reason: real } });
-      expect(process.listenerCount('unhandledRejection')).toBe(before - 1);
-      expect(scheduled).toHaveLength(1);
-      expect(() => scheduled[0]!()).toThrow(real);
-    } finally {
-      setImmediateSpy.mockRestore();
-      uninstall();
-    }
-  });
+  // Keeps the original #906 regression: detaching before reporting avoids recursive fatal delivery.
+  it.each(['uncaughtException', 'unhandledRejection'] as const)(
+    'detaches both listeners and exits once when reporting %s fails', event => {
+      const events = new EventEmitter();
+      const logger = {
+        info: vi.fn(), warn: vi.fn(),
+        error: vi.fn(() => { throw new Error('logger unavailable'); }),
+      };
+      const error = new Error('private fatal payload');
+      const countsDuringReport: number[] = [];
+      const reporter = { record: vi.fn(() => {
+        countsDuringReport.push(events.listenerCount('uncaughtException'), events.listenerCount('unhandledRejection'));
+        throw new Error('reporter unavailable');
+      }) };
+      const exit = vi.fn();
+      installFatalExceptionHandlers({ logger }, { events, reporter, exit });
+      events.emit(event, error);
+      events.emit(event, error);
+      expect(countsDuringReport).toEqual([0, 0]);
+      expect(reporter.record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error }));
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        { message: 'The desktop host stopped unexpectedly. Reopen the application. (error ERR-0000-0000-0000-0000)' },
+      );
+      expect(exit).toHaveBeenCalledExactlyOnceWith({ code: 1 });
+    },
+  );
 });
 
 // REGRESSION: fails if Logger's optional error is ignored by createFileLogger.

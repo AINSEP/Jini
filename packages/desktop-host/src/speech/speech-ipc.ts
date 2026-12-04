@@ -1,3 +1,4 @@
+import { runDesktopIpc, type DesktopIpcErrorOptions } from "../electron/ipc-boundary.js";
 import { speechChannels } from "./channels.js";
 export { speechChannels } from "./channels.js";
 import type { TranscriptionPort } from "./transcription-port.js";
@@ -37,7 +38,7 @@ function readSamples(samples: unknown, maxSamples: number, messages: SpeechIpcMe
 }
 /** Register trusted speech handlers; preserve positional IPC payloads and return a disposer. */
 export function registerSpeechIpc({ ipcMain, port, channelNamespace, isTrustedSender, messages }: RegisterSpeechIpcArgs,
-  { maxSamples = MAX_TRANSCRIBE_SAMPLES }: { maxSamples?: number } = {}): () => void {
+  { maxSamples = MAX_TRANSCRIBE_SAMPLES, ...optional }: DesktopIpcErrorOptions & { maxSamples?: number } = {}): () => void {
   // A missing sender predicate must fail closed: a trust-all default silently exposes recognition
   // to every page with the preload. Register before opening windows so no bridge races setup.
   if (typeof isTrustedSender !== "function") throw new Error(messages.missingSenderGuard);
@@ -45,15 +46,21 @@ export function registerSpeechIpc({ ipcMain, port, channelNamespace, isTrustedSe
   const channels = speechChannels({ channelNamespace });
   ipcMain.handle({ channel: channels.isAvailable, handler: ({ event }) => {
     assertTrustedSender(event, isTrustedSender, messages.senderRefused);
-    return port.isAvailable();
+    return runDesktopIpc({
+      work: () => port.isAvailable(), step: "Check speech recognition",
+      message: "The application could not check speech recognition. Open the speech controls again.",
+    }, optional);
   } });
   ipcMain.handle({ channel: channels.transcribe, handler: ({ event, samples, sampleRate }) => {
     assertTrustedSender(event, isTrustedSender, messages.senderRefused);
     if (!Number.isInteger(sampleRate) || (sampleRate as number) < 8_000 || (sampleRate as number) > 192_000) throw new RangeError(messages.invalidRate);
     // Carry the capture hardware's whole-Hz rate (telephone band through high-end interfaces);
     // forcing browser resampling to a fixed rate adds a failure mode without helping the WAV encoder.
-    const wavBuffer = encodeMonoWav({ samples: readSamples(samples, maxSamples, messages), sampleRate: sampleRate as number });
-    return port.transcribe({ wavBuffer });
+    const data = readSamples(samples, maxSamples, messages);
+    return runDesktopIpc({
+      work: () => port.transcribe({ wavBuffer: encodeMonoWav({ samples: data, sampleRate: sampleRate as number }) }),
+      step: "Transcribe recording", message: "The recording could not be transcribed. Try recording again.",
+    }, optional);
   } });
   return () => { ipcMain.removeHandler?.({ channel: channels.isAvailable }); ipcMain.removeHandler?.({ channel: channels.transcribe }); };
 }

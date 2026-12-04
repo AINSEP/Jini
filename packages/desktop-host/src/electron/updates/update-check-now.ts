@@ -9,6 +9,11 @@
  * electron/updates README section for wiring.
  */
 
+import { observed, orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { runDesktopIpc, type DesktopIpcErrorOptions } from '../ipc-boundary.js';
+import { deliverUpdateNotice } from './native-notices.js';
+
 /** The slice of electron-updater's `autoUpdater` a manual check needs. */
 export interface CheckableUpdater {
   autoDownload: boolean;
@@ -67,6 +72,7 @@ export interface UpdateCheckNowDeps {
   /** The existing "Update ready" prompt; restarts when the operator picks Restart. */
   showReadyPrompt: (args: { version: string }) => Promise<void>;
   notify: (notice: UpdateNotice) => void;
+  reporter?: Pick<ErrorReporter, 'record'> | undefined;
   log: (args: { message: string }) => void;
   copy: UpdateCheckCopy;
   /** The host's redacting log formatter for an updater error. */
@@ -100,10 +106,7 @@ export function createUpdateCheckNow(deps: UpdateCheckNowDeps, _optional = {}): 
     if (!result?.isUpdateAvailable || !version) return reportUpdateOutcome({ deps, outcome: { kind: 'up-to-date', version: deps.currentVersion() } });
     if (!automatic) return reportUpdateOutcome({ deps, outcome: { kind: 'available', version } });
     // The controller's own listener prompts when this finishes; only a failure needs saying here.
-    result.downloadPromise?.catch((error: unknown) => {
-      deps.log({ message: `update download failed: ${describeErrorForLog({ error })}` });
-      deps.notify(deps.copy.downloadFailed({ version, error }));
-    });
+    observeDownload({ deps, version, download: result.downloadPromise });
     return reportUpdateOutcome({ deps, outcome: { kind: 'downloading', version } });
   }
 
@@ -114,7 +117,9 @@ export function createUpdateCheckNow(deps: UpdateCheckNowDeps, _optional = {}): 
     try {
       const ready = automatic ? deps.readyVersion() : null;
       if (ready !== null) {
-        await deps.showReadyPrompt({ version: ready });
+        await orFallback({ work: () => deps.showReadyPrompt({ version: ready }), fallback: undefined, step: 'Show update notice' }, {
+          observe: ({ error, step }) => { recordFailureReference({ error, step, operation: 'desktop.update.notice' }, deps); },
+        });
         return { kind: 'ready', version: ready };
       }
       const updater = await deps.loadUpdater();
@@ -125,10 +130,8 @@ export function createUpdateCheckNow(deps: UpdateCheckNowDeps, _optional = {}): 
       }
       return reportCheckResult({ result: await updater.checkForUpdates(), automatic });
     } catch (error) {
-      deps.log({ message: `update check failed: ${describeErrorForLog({ error })}` });
-      return reportUpdateOutcome({ deps, outcome: { kind: 'error' } }, {
-        errorMessage: deps.describeErrorMessage({ error }), errorDetails: deps.copy.checkFailedDetails({ error }),
-      });
+      orFallbackSync({ work: () => deps.log({ message: `update check failed: ${describeErrorForLog({ error })}` }), fallback: undefined, step: 'Log update check failure' });
+      return reportUpdateOutcome({ deps, outcome: { kind: 'error' } }, { checkFailure: { error } });
     }
   }
 
@@ -140,15 +143,46 @@ export function createUpdateCheckNow(deps: UpdateCheckNowDeps, _optional = {}): 
   };
 }
 
+function observeDownload(
+  { deps, version, download }: { deps: UpdateCheckNowDeps; version: string; download: Promise<unknown> | null | undefined },
+): void {
+  if (download == null) return;
+  observed({ promise: orFallback({ work: () => download, fallback: undefined, step: 'Download desktop update' }, {
+    observe: ({ error, step }) => {
+      recordFailureReference({ error, step, operation: 'desktop.update.download' }, deps);
+      orFallbackSync({ work: () => deps.log({ message: `update download failed: ${deps.describeErrorForLog({ error })}` }), fallback: undefined, step: 'Log update download failure' });
+      deliverUpdateNotice({ work: () => deps.notify(deps.copy.downloadFailed({ version, error })) }, deps);
+    },
+  }) });
+}
+
 function reportUpdateOutcome({ deps, outcome }: { deps: UpdateCheckNowDeps; outcome: UpdateCheckOutcome },
-  { errorMessage, errorDetails }: { errorMessage?: string; errorDetails?: string } = {},
+  { checkFailure }: { checkFailure?: { error: unknown } } = {},
 ): UpdateCheckOutcome {
-  const notice = deps.copy.notice({
-    outcome, currentVersion: deps.currentVersion(), isPackaged: deps.isPackaged,
-    automaticUpdates: deps.automaticUpdates(), errorMessage, errorDetails,
-  });
-  if (notice) deps.notify(notice);
+  const failure = checkFailure === undefined ? undefined : checkFailureCopy({ deps, ...checkFailure });
+  deliverUpdateNotice({ work: () => {
+    const notice = deps.copy.notice({
+      outcome, currentVersion: deps.currentVersion(), isPackaged: deps.isPackaged,
+      automaticUpdates: deps.automaticUpdates(), errorMessage: failure?.errorMessage, errorDetails: failure?.errorDetails,
+    });
+    if (notice) return deps.notify(notice);
+  } }, deps);
   return outcome;
+}
+
+function checkFailureCopy({ deps, error }: { deps: UpdateCheckNowDeps; error: unknown }): { errorMessage: string; errorDetails: string } {
+  if (deps.reporter === undefined) {
+    return orFallbackSync({
+      work: () => ({ errorMessage: deps.describeErrorMessage({ error }), errorDetails: deps.copy.checkFailedDetails({ error }) }),
+      fallback: { errorMessage: 'The application could not check for updates. Try checking again.', errorDetails: '' },
+      step: 'Format update check notice',
+    });
+  }
+  const errorId = recordFailureReference({ error, step: 'Check for desktop updates', operation: 'desktop.update.check' }, deps);
+  return {
+    errorMessage: 'The application could not check for updates. Try checking again.',
+    errorDetails: `Reference ${errorId}.`,
+  };
 }
 
 /** Register the check once on the host's channel. The renderer only awaits; main shows every notice. O(1). */
@@ -156,6 +190,9 @@ export function registerUpdateCheckIpc({ ipcMain, channel, checkNow }: {
   ipcMain: { handle: (channel: string, listener: () => Promise<void>) => void };
   channel: string;
   checkNow: () => Promise<UpdateCheckOutcome>;
-}, _optional = {}): void {
-  ipcMain.handle(channel, async () => { await checkNow(); });
+}, optional: DesktopIpcErrorOptions = {}): void {
+  ipcMain.handle(channel, () => runDesktopIpc({
+    work: async () => { await checkNow(); },
+    step: 'Check for desktop updates', message: 'The application could not check for updates. Try checking again from the application menu.',
+  }, optional));
 }

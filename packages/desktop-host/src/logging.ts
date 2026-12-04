@@ -2,7 +2,7 @@
  * Generalized from OD `apps/packaged/src/logging.ts`. The file-append
  * logger, the console-shim (so `console.log`/`warn`/`error` also land in
  * the log file), and the fatal-`uncaughtException`/`unhandledRejection`
- * handler-that-removes-itself-then-rethrows pattern are all genuinely
+ * handler with a bounded fatal exit are all genuinely
  * generic Electron/Node main-process concerns. Dropped: everything tied to
  * OD's `PackagedNamespacePaths`/`SidecarStamp` (the log path and any
  * startup metadata are now plain caller-supplied strings), and the
@@ -12,6 +12,8 @@
  * app embedding fetch can hit) but is now overridable — a generic host
  * package should not hardcode that a caller's error taxonomy matches OD's.
  */
+import { installProcessFatalHandlers } from '@jini-ai/platform/process';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { appendFileSync } from 'node:fs';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { describeLogMeta, type LogDiagnosticsSink, type Logger } from '@jini-ai/core/primitives';
@@ -119,49 +121,25 @@ export function isHarmlessSocketOptionError({ value }: { value: unknown }): bool
 
 export interface InstallFatalExceptionHandlersOptions {
   isHarmless?: (args: { value: unknown }) => boolean;
+  reporter?: Pick<ErrorReporter, 'record'>;
+  events?: Parameters<typeof installProcessFatalHandlers>[0]['events'];
+  /** Host-owned native crash or exit hook. Defaults to a nonzero process exit. */
+  exit?: (args: { code: number }) => void;
 }
 
 /**
  * Installs `uncaughtException`/`unhandledRejection` handlers that log and
  * swallow harmless errors, and for anything else remove themselves before
- * re-throwing via `setImmediate` — without detaching first, the re-throw
- * would re-enter the same handler and loop forever instead of letting
- * Node's default crash path (and Electron's native error dialog) take
- * over. Returns a function that uninstalls both handlers.
+ * calling the host's exit hook. Detaching before reporting keeps a diagnostics fault
+ * from reaching the same handlers during teardown. Returns a function that uninstalls both handlers.
  */
-export function installFatalExceptionHandlers({ logger }: { logger: Logger }, options: InstallFatalExceptionHandlersOptions = {}
+export function installFatalExceptionHandlers(
+  { logger }: { logger: Logger },
+  { isHarmless = isHarmlessSocketOptionError, reporter, events = process, exit = ({ code }) => process.exit(code) }: InstallFatalExceptionHandlersOptions = {},
 ): () => void {
-  const isHarmless = options.isHarmless ?? isHarmlessSocketOptionError;
-
-  const onUncaughtException = (error: unknown): void => {
-    if (isHarmless({ value: error })) {
-      logger.warn({ message: 'swallowed harmless uncaught exception' }, { meta: { error } });
-      return;
-    }
-    logger.error({ message: 'fatal uncaught exception' }, { meta: { error } });
-    process.removeListener('uncaughtException', onUncaughtException);
-    setImmediate(() => {
-      throw error;
-    });
-  };
-
-  const onUnhandledRejection = (reason: unknown): void => {
-    if (isHarmless({ value: reason })) {
-      logger.warn({ message: 'swallowed harmless unhandled rejection' }, { meta: { reason } });
-      return;
-    }
-    logger.error({ message: 'fatal unhandled rejection' }, { meta: { reason } });
-    process.removeListener('unhandledRejection', onUnhandledRejection);
-    setImmediate(() => {
-      throw reason;
-    });
-  };
-
-  process.on('uncaughtException', onUncaughtException);
-  process.on('unhandledRejection', onUnhandledRejection);
-
-  return () => {
-    process.removeListener('uncaughtException', onUncaughtException);
-    process.removeListener('unhandledRejection', onUnhandledRejection);
-  };
+  return installProcessFatalHandlers({ events, exit }, {
+    harmless: isHarmless, reporter,
+    onHarmless: ({ error, step }) => logger.warn({ message: `swallowed harmless ${step.toLowerCase()}` }, { meta: { label: describeErrorForLog({ err: error }) } }),
+    onFatal: ({ errorId }) => logger.error({ message: `The desktop host stopped unexpectedly. Reopen the application. (error ${errorId})` }),
+  }).uninstall;
 }

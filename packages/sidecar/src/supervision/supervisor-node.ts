@@ -1,3 +1,7 @@
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
+import { observed, orFallbackSync } from "@jini-ai/core/errors/idioms";
+import { NOOP_OPERATION_TRACKER, recordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { IPC_HANDLER_FALLBACK } from "../json-ipc.js";
 import { execFileSync, spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
@@ -193,7 +197,7 @@ export interface NodeIpcPeer {
 }
 
 /** Native deserialization supplies plain objects; accept only this channel's envelope. O(1). */
-function isIpcEnvelope(message: unknown): message is { id: string; kind: unknown; payload?: unknown; ok?: unknown; channel?: unknown; refusalReason?: unknown } {
+function isIpcEnvelope(message: unknown): message is { id: string; kind: unknown; payload?: unknown; ok?: unknown; channel?: unknown; refusalReason?: unknown; errorId?: unknown } {
   if (typeof message !== "object" || message === null) return false;
   return "jiniIpc" in message && message.jiniIpc === 1 && "id" in message && typeof message.id === "string" && "kind" in message;
 }
@@ -208,36 +212,113 @@ export function ipcRefusalReason({ value }: { value: unknown }, _optional = {}):
   return reason.length > 0 && reason.length <= 1024 ? reason : undefined;
 }
 
-/** Complete only a matching request, preserving explicit public refusals. O(1) lookup. */
-function completePendingReply(
-  { pending, message }: { pending: Map<string, { finish(error: Error | null, payload?: unknown): void }>; message: { id: string; ok?: unknown; payload?: unknown } },
-  _optional = {},
-): void {
-  const refusalReason = ipcRefusalReason({ value: message });
-  const error = message.ok === true ? null : Object.assign(new Error(refusalReason ?? "IPC request refused"),
-    refusalReason === undefined ? {} : { refusalReason });
-  pending.get(message.id)?.finish(error, message.payload);
+interface PendingNativeReply {
+  finish(error: Error | null, payload?: unknown): void;
 }
 
-/** Run the handler for one inbound request and send exactly one reply; a handler error is never echoed, only its opt-in refusalReason. */
-function serveIpcRequest(
-  { id, payload, handle, reply, onSettled }: {
-    id: string; payload: unknown; handle: (payload: unknown) => Promise<Serializable>;
-    reply: (message: Record<string, Serializable>) => void; onSettled: () => void;
+type NativeIpcReporter = Pick<ErrorReporter, "describe" | "record">;
+type NativeIpcOptions = { reporter?: NativeIpcReporter | undefined };
+
+function replyError({ message }: { message: { errorId?: unknown; refusalReason?: unknown } }): Error {
+  const refusalReason = ipcRefusalReason({ value: message });
+  if (refusalReason !== undefined) return Object.assign(new Error(refusalReason), { refusalReason });
+  const { errorId } = message;
+  if (typeof errorId !== "string" || !/^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/u.test(errorId)) return new Error("IPC request refused");
+  const { message: copy, action } = IPC_HANDLER_FALLBACK;
+  return Object.assign(new Error(`${copy} ${action} (error ${errorId})`), { errorId });
+}
+
+function handlerFailure({ error }: { error: unknown }, { reporter }: NativeIpcOptions = {}): Record<string, string> {
+  const refusalReason = orFallbackSync({
+    work: () => ipcRefusalReason({ value: error instanceof ClientFacingError ? { refusalReason: error.apiError.message } : error }),
+    fallback: undefined, step: "Read native IPC refusal",
+  });
+  if (refusalReason !== undefined) return { refusalReason };
+  if (reporter === undefined) return {};
+  const described = orFallbackSync({
+    work: () => reporter.describe({ error, scope: "ipc", operation: "ipc.native.handle", step: "Handle sidecar request",
+      fallback: IPC_HANDLER_FALLBACK, tracker: NOOP_OPERATION_TRACKER }),
+    fallback: undefined, step: "Describe native IPC handler fault",
+  });
+  if (described?.kind === "refusal") {
+    const copy = ipcRefusalReason({ value: { refusalReason: described.error.message } });
+    return copy === undefined ? {} : { refusalReason: copy };
+  }
+  return { errorId: described?.error.requestId ?? UNAVAILABLE_ERROR_ID };
+}
+
+/** Run the handler for one inbound request and send exactly one reply; a handler error is never echoed. */
+async function buildNativeReply(
+  { id, payload, handle }: { id: string; payload: unknown; handle: (payload: unknown) => Promise<Serializable> },
+  optional: NativeIpcOptions = {},
+): Promise<Record<string, Serializable>> {
+  const envelope = { jiniIpc: 1, kind: "reply", id };
+  try {
+    return { ...envelope, ok: true, payload: await handle(payload) };
+  } catch (error) {
+    return { ...envelope, ok: false, ...handlerFailure({ error }, optional) };
+  }
+}
+
+class NativeIpcSendError extends Error {
+  constructor(readonly code: "disconnected" | "too-large") { super(code); }
+}
+
+function knownIpcDisconnect({ error }: { error: unknown }): boolean {
+  if (error instanceof NativeIpcSendError) return error.code === "disconnected";
+  const code = orFallbackSync({ work: () => (error as NodeJS.ErrnoException | null)?.code,
+    fallback: undefined, step: "Read native IPC disconnect code" });
+  return code === "ERR_IPC_CHANNEL_CLOSED" || code === "EPIPE" || code === "ECONNRESET";
+}
+
+function sendNativeIpc(
+  { peer, envelope, onFailure }: { peer: NodeIpcPeer; envelope: Record<string, Serializable>; onFailure: (error: unknown) => void },
+  { channel }: { channel?: string | undefined } = {},
+): void {
+  const message = channel === undefined ? envelope : { ...envelope, channel };
+  if (!peer.connected || !peer.send) throw new NativeIpcSendError("disconnected");
+  if (Buffer.byteLength(JSON.stringify(message)) > 1024 * 1024) throw new NativeIpcSendError("too-large");
+  peer.send(message, error => { if (error) onFailure(error); });
+}
+
+function disposeNativeIpc(
+  { peer, receive, disconnect, pending }: {
+    peer: NodeIpcPeer; receive: (message: unknown) => void; disconnect: () => void; pending: Map<string, PendingNativeReply>;
   },
 ): void {
-  void Promise.resolve().then(() => handle(payload)).then(
-    payload => reply({ jiniIpc: 1, kind: "reply", id, ok: true, payload }),
-    error => {
-      const refusalReason = ipcRefusalReason({ value: error });
-      reply({ jiniIpc: 1, kind: "reply", id, ok: false, ...(refusalReason ? { refusalReason } : {}) });
-    },
-  ).catch(() => {}).finally(onSettled); // A disconnected peer cannot receive its reply.
+  peer.removeListener("message", receive);
+  peer.removeListener("disconnect", disconnect);
+  for (const request of pending.values()) request.finish(new Error("IPC disconnected"));
 }
 
-/** Only the size refusal is specific enough to surface; any other send failure stays generic. */
-function ipcSendFailure({ error }: { error: unknown }): Error {
-  return new Error(error instanceof Error && error.message === "IPC envelope too large" ? error.message : "IPC send failed");
+function bindNativeIpcTransport(
+  { peer, disposed, dispose }: { peer: NodeIpcPeer; disposed: () => boolean; dispose: () => void },
+  { channel, reporter }: NativeIpcOptions & { channel?: string | undefined } = {},
+): {
+  send(envelope: Record<string, Serializable>, step: string): void;
+  reply(envelope: Record<string, Serializable>): void;
+  transportFault(fault: { error: unknown; step: string }): void;
+} {
+  function transportFault({ error, step }: { error: unknown; step: string }): void {
+    if (disposed() || !peer.connected || knownIpcDisconnect({ error })) return;
+    recordFailureReference({ error, step, operation: "ipc.native.transport" }, { reporter });
+  }
+  function send(envelope: Record<string, Serializable>, step: string): void {
+    if (disposed()) throw new NativeIpcSendError("disconnected");
+    sendNativeIpc({ peer, envelope, onFailure: error => {
+      transportFault({ error, step });
+      dispose();
+    } }, { channel });
+  }
+  function reply(envelope: Record<string, Serializable>): void {
+    // A departing peer cannot receive a refusal.
+    const step = "Write native sidecar reply";
+    try { send(envelope, step); } catch (error) {
+      transportFault({ error, step });
+      dispose();
+    }
+  }
+  return { send, reply, transportFault };
 }
 
 /** Native request/reply with bounded pending work. Errors never echo a request, payload or raw handler error.
@@ -250,52 +331,70 @@ function ipcSendFailure({ error }: { error: unknown }): Error {
  * @complexity O(payload bytes) per send, O(p) disconnect for at most maxPending requests.
  */
 export function createNodeIpcChannel({ peer }: { peer: NodeIpcPeer }, {
-  handle, timeoutMs = 30_000, maxPending = 64, channel,
-}: { handle?: (payload: unknown) => Promise<Serializable>; timeoutMs?: number; maxPending?: number; channel?: string } = {}) {
-  const pending = new Map<string, { finish(error: Error | null, payload?: unknown): void }>();
+  handle, timeoutMs = 30_000, maxPending = 64, channel, reporter,
+}: NativeIpcOptions & {
+  handle?: (payload: unknown) => Promise<Serializable>; timeoutMs?: number; maxPending?: number; channel?: string;
+} = {}): { request(required: { payload: Serializable }, optional?: object): Promise<unknown>; dispose(required: Record<string, never>, optional?: object): void } {
+  const pending = new Map<string, PendingNativeReply>();
   let disposed = false;
   let handling = 0;
-  function send(envelope: Record<string, Serializable>): void {
-    const message = channel === undefined ? envelope : { ...envelope, channel };
-    if (disposed || !peer.connected || !peer.send) throw new Error("IPC disconnected");
-    if (Buffer.byteLength(JSON.stringify(message)) > 1024 * 1024) throw new Error("IPC envelope too large");
-    peer.send(message, error => { if (error) dispose({}); });
+  const disconnect = (): void => dispose({});
+  function dispose(_required: Record<string, never>): void {
+    if (disposed) return;
+    disposed = true;
+    disposeNativeIpc({ peer, receive, disconnect, pending });
   }
-  function reply(message: Record<string, Serializable>): void {
-    try { send(message); } catch { dispose({}); } // A departing peer cannot receive a refusal.
-  }
+  const { send, reply, transportFault } = bindNativeIpcTransport({ peer, disposed: () => disposed, dispose: disconnect }, { channel, reporter });
   function receive(message: unknown): void {
     if (disposed || !isIpcEnvelope(message) || message.channel !== channel) return;
     const { id } = message;
     if (message.kind === "reply") {
-      completePendingReply({ pending, message });
-    } else if (message.kind === "request" && handle) {
-      if (handling >= maxPending) { reply({ jiniIpc: 1, kind: "reply", id, ok: false }); return; }
-      handling++;
-      serveIpcRequest({ id, payload: message.payload, handle, reply, onSettled: () => { handling--; } });
+      // Complete only a matching request, preserving explicit public refusals. O(1) lookup.
+      pending.get(id)?.finish(message.ok === true ? null : replyError({ message }), message.payload);
+      return;
     }
+    if (message.kind !== "request" || handle === undefined) return;
+    if (handling >= maxPending) { reply({ jiniIpc: 1, kind: "reply", id, ok: false }); return; }
+    handling++;
+    // Native message delivery claims the slot before invoking host work on the next microtask.
+    observed({ promise: Promise.resolve().then(() => buildNativeReply({ id, payload: message.payload, handle }, { reporter }))
+      .then(envelope => { handling--; reply(envelope); }) });
   }
-  function dispose(_required: Record<string, never>, _optional = {}): void {
-    disposed = true;
-    peer.removeListener("message", receive); peer.removeListener("disconnect", disconnect);
-    for (const request of pending.values()) request.finish(new Error("IPC disconnected"));
+  function request({ payload }: { payload: Serializable }): Promise<unknown> {
+    if (disposed || !peer.connected) return Promise.reject(new Error("IPC disconnected"));
+    if (pending.size >= maxPending) return Promise.reject(new Error("IPC capacity exceeded"));
+    return startNativeRequest({ payload, timeoutMs, pending, send, transportFault });
   }
-  const disconnect = () => dispose({});
-  peer.on("message", receive); peer.on("disconnect", disconnect);
-  return {
-    request({ payload }: { payload: Serializable }, _optional = {}): Promise<unknown> {
-      if (disposed || !peer.connected) return Promise.reject(new Error("IPC disconnected"));
-      if (pending.size >= maxPending) return Promise.reject(new Error("IPC capacity exceeded"));
-      const id = randomUUID();
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => pending.get(id)?.finish(new Error("IPC request timed out")), timeoutMs);
-        pending.set(id, { finish(error, value) { clearTimeout(timer); pending.delete(id); if (error) reject(error); else resolve(value); } });
-        try { send({ jiniIpc: 1, kind: "request", id, payload }); }
-        catch (error) { pending.get(id)?.finish(ipcSendFailure({ error })); }
-      });
-    },
-    dispose,
-  };
+  peer.on("message", receive);
+  peer.on("disconnect", disconnect);
+  return { request, dispose };
+}
+
+function startNativeRequest(
+  { payload, timeoutMs, pending, send, transportFault }: {
+    payload: Serializable; timeoutMs: number; pending: Map<string, PendingNativeReply>;
+    send: (envelope: Record<string, Serializable>, step: string) => void;
+    transportFault: (fault: { error: unknown; step: string }) => void;
+  },
+): Promise<unknown> {
+  const id = randomUUID();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => pending.get(id)?.finish(new Error("IPC request timed out")), timeoutMs);
+    pending.set(id, {
+      finish(error, value) {
+        clearTimeout(timer);
+        pending.delete(id);
+        if (error) reject(error); else resolve(value);
+      },
+    });
+    const step = "Write native sidecar request";
+    try { send({ jiniIpc: 1, kind: "request", id, payload }, step); } catch (error) {
+      // Only the size refusal is specific enough to surface; any other send failure stays generic.
+      const tooLarge = error instanceof NativeIpcSendError && error.code === "too-large";
+      if (!tooLarge) transportFault({ error, step });
+      pending.get(id)?.finish(new Error(tooLarge ? "IPC envelope too large" : "IPC send failed"));
+    }
+  });
 }
 
 /** Non-secret launch marker; the payload itself never enters argv or process.env. */

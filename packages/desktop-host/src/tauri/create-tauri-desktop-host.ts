@@ -1,6 +1,6 @@
 import type { DesktopHost, DesktopHostPorts } from '../ports.js';
 import { createTauriSingleInstanceLockPort } from './tauri-single-instance.js';
-import { createTauriWindowLifecyclePort } from './tauri-window-lifecycle.js';
+import { createTauriWindowLifecyclePort, type TauriWindowLifecycleOptions } from './tauri-window-lifecycle.js';
 import { createTauriProtocolHandlerPort } from './tauri-protocol.js';
 import { createTauriSidecarLauncher } from './tauri-sidecar.js';
 import { createTauriRenderService } from './tauri-render-service.js';
@@ -27,11 +27,11 @@ export interface TauriDesktopHostSurfaces {
  */
 export function createTauriDesktopHost(
   surfaces: TauriDesktopHostSurfaces,
-  overrides: Partial<DesktopHostPorts> = {},
+  overrides: Partial<DesktopHostPorts> & { windowOptions?: TauriWindowLifecycleOptions } = {},
 ): DesktopHost & { readonly ports: Required<DesktopHostPorts> } {
   const ports: Required<DesktopHostPorts> = {
     singleInstance: overrides.singleInstance ?? createTauriSingleInstanceLockPort({ api: surfaces.singleInstance }),
-    windowLifecycle: overrides.windowLifecycle ?? createTauriWindowLifecyclePort({ createTauriWindow: surfaces.createWindow }),
+    windowLifecycle: overrides.windowLifecycle ?? createTauriWindowLifecyclePort({ createTauriWindow: surfaces.createWindow }, overrides.windowOptions),
     protocolHandler: overrides.protocolHandler ?? createTauriProtocolHandlerPort({}),
     sidecarLauncher: overrides.sidecarLauncher ?? createTauriSidecarLauncher({ api: surfaces.sidecarCommands }),
     renderService: overrides.renderService ?? createTauriRenderService({}),

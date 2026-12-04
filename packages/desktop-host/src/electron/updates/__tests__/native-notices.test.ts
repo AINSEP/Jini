@@ -3,7 +3,7 @@
  * "Update ready" prompt answers, and that the OFF preference suppresses a queued prompt. The copy
  * here is neutral and echoes its inputs; the host tests its own wording.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   explainOthersOpen, othersOpenOptions, promptUpdateReady, showNativeNotice, showOnFocusedWindow, updateReadyPromptOptions,
 } from '../native-notices.js';
@@ -100,4 +100,17 @@ describe('the others-open explanation', () => {
     expect(shown.map(box => [box.parent, box.options.detail])).toEqual([[null, 'n=1'], [null, 'n=3']]);
     expect(othersOpenOptions({ copy: othersCopy, count: 2 })).toEqual({ type: 'info', message: 'others', detail: 'n=2' });
   });
+});
+
+it('opens unparented if the focused window was destroyed and reports a dialog rejection', async () => {
+  const destroyed = { name: 'destroyed', isDestroyed: () => true };
+  const error = new Error('native dialog failure');
+  const showMessageBox = vi.fn(async () => { throw error; });
+  const record = vi.fn(() => ({ errorId: 'ERR-0001-0002-0003-0004' }));
+  showNativeNotice({
+    dialog: { showMessageBox }, windows: windowsOf({ focused: destroyed, all: [destroyed] }),
+    notice: { type: 'error', message: 'Update failed', detail: 'Check again.' }, okLabel: 'OK',
+  }, { reporter: { record } });
+  await vi.waitFor(() => expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error, step: 'Show update notice' })));
+  expect(showMessageBox.mock.calls).toEqual([[{ type: 'error', message: 'Update failed', detail: 'Check again.', buttons: ['OK'] }]]);
 });

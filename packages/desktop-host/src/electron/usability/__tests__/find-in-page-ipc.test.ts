@@ -113,3 +113,24 @@ test("relayFindResults sends nothing once the window is destroyed", () => {
 
   assert.deepEqual(window.sent, []);
 });
+
+test("find reports native faults through a safe invoke error and ignores unrelated senders", () => {
+  const ipcMain = fakeIpcMain();
+  const sender = {};
+  const errorId = "ERR-0001-0002-0003-0004";
+  const received: unknown[] = [];
+  register({
+    ipcMain, channels: FIND_IN_PAGE_CHANNELS,
+    browserWindow: { fromWebContents: ({ sender: caller }) => caller === sender ? {
+      webContents: { findInPage: () => { throw new Error("/private/native/find"); }, stopFindInPage() {} },
+    } : null },
+  }, { reporter: { record: args => { received.push(args); return { errorId }; } } });
+  const find = ipcMain.handlers.get(FIND_IN_PAGE_CHANNELS.find)!;
+  const query = { text: "hello", forward: true, findNext: true };
+  assert.equal(find({ sender: {} }, query), undefined);
+  assert.deepEqual(received, []);
+  assert.throws(() => find({ sender }, query), {
+    message: "The window could not search this page. Try the search again. (error ERR-0001-0002-0003-0004)",
+  });
+  assert.equal(received.length, 1);
+});

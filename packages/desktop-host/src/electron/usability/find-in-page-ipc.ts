@@ -7,6 +7,8 @@
  * Resolve the sender's window for each call rather than retaining a tracked window reference;
  * this permits one global registration after readiness without window-scoped handler state.
  */
+import { runDesktopIpc, type DesktopIpcErrorOptions } from "../ipc-boundary.js";
+
 export interface FindInPageQuery { text: string; forward: boolean; findNext: boolean }
 /** Wire shape owned by core (1-based ordinal + total, zero when nothing matched); see its doc. */
 export type { FindInPageResult } from "@jini-ai/core/contracts/find-in-page";
@@ -28,12 +30,19 @@ export interface FindIpcPort<Sender = unknown> {
 export function registerFindInPageIpc<Sender>({ ipcMain, browserWindow, channels }: {
   ipcMain: FindIpcPort<Sender>; browserWindow: FindWindowLookup<Sender>;
   channels: { find: string; stop: string };
-}): () => void {
+}, optional: DesktopIpcErrorOptions = {}): () => void {
   ipcMain.handle({ channel: channels.find, listener: ({ event, query }) => {
-    browserWindow.fromWebContents({ sender: event.sender })?.webContents.findInPage({ text: query.text }, { forward: query.forward, findNext: query.findNext });
+    if (typeof query?.text !== "string" || typeof query.forward !== "boolean" || typeof query.findNext !== "boolean") return;
+    runDesktopIpc({
+      work: () => browserWindow.fromWebContents({ sender: event.sender })?.webContents.findInPage({ text: query.text }, { forward: query.forward, findNext: query.findNext }),
+      step: "Find text in the page", message: "The window could not search this page. Try the search again.",
+    }, optional);
   } });
   ipcMain.handle({ channel: channels.stop, listener: ({ event }) => {
-    browserWindow.fromWebContents({ sender: event.sender })?.webContents.stopFindInPage({ action: "clearSelection" });
+    runDesktopIpc({
+      work: () => browserWindow.fromWebContents({ sender: event.sender })?.webContents.stopFindInPage({ action: "clearSelection" }),
+      step: "Clear page search", message: "The window could not clear the search. Close the search box and try again.",
+    }, optional);
   } });
   return () => { ipcMain.removeHandler?.({ channel: channels.find }); ipcMain.removeHandler?.({ channel: channels.stop }); };
 }

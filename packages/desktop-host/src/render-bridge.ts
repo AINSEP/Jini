@@ -1,6 +1,8 @@
 /** Private native-render transport. Deliver its configuration over private startup IPC, never
  * a child OS environment, renderer/preload bridge or boot-token log.
  */
+import { observed, orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { RenderServiceError, type RenderServiceErrorCode } from './render-service.js';
@@ -40,53 +42,138 @@ export interface RenderBridgeTimers {
   clearTimeout(handle: unknown): void;
 }
 
+type RenderBridgeOptions = {
+  createServer?: typeof createServer;
+  timers?: RenderBridgeTimers;
+  reporter?: Pick<ErrorReporter, 'record'> | undefined;
+};
+
+type CaptureReply = { status: number; body?: string };
+const CAPTURE_RECOVERY = 'The desktop could not capture the page. Try the capture again.';
+
+function failedCapture({ error, cancelled }: { error: unknown; cancelled: boolean }, { reporter }: RenderBridgeOptions): CaptureReply {
+  if (cancelled || error instanceof RenderServiceError) {
+    const code = error instanceof RenderServiceError ? error.code : LOAD_FAILED;
+    return { status: 400, body: JSON.stringify({ error: code }) };
+  }
+  const errorId = recordFailureReference({ error, step: 'Capture desktop page', operation: 'desktop.capture' }, { reporter });
+  return { status: 500, body: JSON.stringify({ error: LOAD_FAILED, errorId, message: CAPTURE_RECOVERY }) };
+}
+
+function writeCaptureReply(
+  { res, reply }: { res: ServerResponse; reply: CaptureReply },
+  { reporter }: RenderBridgeOptions,
+): void {
+  if (res.destroyed) return;
+  function writeFailed(error: unknown): void {
+    const errorId = recordFailureReference({ error, step: 'Write desktop capture reply', operation: 'desktop.capture.reply' }, { reporter });
+    if (res.headersSent || res.destroyed) {
+      res.destroy();
+      return;
+    }
+    // There may still be room for an error frame if the original response never started.
+    orFallbackSync({
+      work: () => res.writeHead(500, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ error: LOAD_FAILED, errorId, message: CAPTURE_RECOVERY })),
+      fallback: undefined, step: 'Write desktop capture reference',
+    }, { observe: () => { res.destroy(); } });
+  }
+  // A synchronous write failure and the later stream error belong to the same reply.
+  let failed = false;
+  const failOnce = (error: unknown): void => {
+    if (failed) { res.destroy(); return; }
+    failed = true;
+    writeFailed(error);
+  };
+  const finish = (): void => { res.removeListener('error', failOnce); };
+  res.on('error', failOnce);
+  res.once('finish', finish);
+  res.once('close', finish);
+  orFallbackSync({ work: () => {
+    if (reply.body === undefined) res.writeHead(reply.status).end();
+    else res.writeHead(reply.status, { 'Content-Type': 'application/json' }).end(reply.body);
+  }, fallback: undefined, step: 'Write desktop capture reply' }, { observe: ({ error }) => failOnce(error) });
+}
+
+function readCaptureInput({ body }: { body: Buffer }): UrlCaptureRequest {
+  const value: unknown = orFallbackSync({
+    work: () => JSON.parse(body.toString('utf8')) as unknown, fallback: undefined, step: 'Read desktop capture JSON',
+  });
+  return readUrlCaptureRequest({ value });
+}
+
+async function capturePage(
+  { capture, req, res, controller, timers }: {
+    capture: UrlCapturePort; req: IncomingMessage; res: ServerResponse; controller: AbortController; timers: RenderBridgeTimers;
+  },
+  options: RenderBridgeOptions,
+): Promise<CaptureReply> {
+  const abort = (): void => controller.abort();
+  const timer = timers.setTimeout(() => {
+    controller.abort();
+    // A peer that authenticated and then stopped sending its JSON must release the slot too.
+    req.destroy();
+  }, URL_CAPTURE_TIMEOUT_MS);
+  res.once('close', abort);
+  try {
+    const request = readCaptureInput({ body: await readBody({ stream: req, limit: 8192 }) });
+    const result = await capture.captureUrl(request, { signal: controller.signal });
+    if (result.png.byteLength > URL_CAPTURE_MAX_BYTES) throw new RenderServiceError({ code: LOAD_FAILED, message: 'capture too large' });
+    return { status: 200, body: JSON.stringify({ ...result, png: Buffer.from(result.png).toString('base64') }) };
+  } catch (error) {
+    return failedCapture({ error, cancelled: controller.signal.aborted || req.aborted || res.destroyed }, options);
+  } finally {
+    timers.clearTimeout(timer);
+    res.removeListener('close', abort);
+  }
+}
+
+function isAdmittedCapture({ req, token }: { req: IncomingMessage; token: string }): boolean {
+  return req.method === 'POST' && req.url === '/capture' && !req.headers.origin
+    && authorized({ authorization: req.headers.authorization, token });
+}
+
 /** Start one per launched server. No public bind, browser credentials, redirects or cookies.
  * @example const bridge = await startRenderBridge({ capture }); // deliver bridge.env over startup IPC
  * @complexity O(bytes) per capture; one active render, at most 16 MiB of PNG output.
  */
-export async function startRenderBridge({ capture }: { capture: UrlCapturePort },
-  { createServer: makeServer = createServer, timers = { setTimeout, clearTimeout } }: { createServer?: typeof createServer; timers?: RenderBridgeTimers } = {},
+export async function startRenderBridge(
+  { capture }: { capture: UrlCapturePort },
+  { createServer: makeServer = createServer, timers = { setTimeout, clearTimeout }, reporter }: RenderBridgeOptions = {},
 ): Promise<{ env: Record<string, string>; close(): void }> {
   const token = randomBytes(32).toString('hex');
+  const options = { reporter };
   let active: AbortController | undefined;
   let closed = false;
-  const server = makeServer((req, res) => { void handle(req, res).catch(() => res.destroy()); });
-  server.requestTimeout = URL_CAPTURE_TIMEOUT_MS;
-  server.headersTimeout = 5000;
-  server.maxConnections = 4;
-
   /** Auth and bounds precede rendering; disconnect cancels work and never leaks a native error. */
-  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  async function handle({ req, res }: { req: IncomingMessage; res: ServerResponse }): Promise<void> {
     res.setHeader('Cache-Control', 'no-store');
-    if (req.method !== 'POST' || req.url !== '/capture' || req.headers.origin || !authorized({ authorization: req.headers.authorization, token })) {
-      res.writeHead(403).end(); return;
-    }
-    if (closed || active) { res.writeHead(429).end(); return; }
+    if (!isAdmittedCapture({ req, token })) { writeCaptureReply({ res, reply: { status: 403 } }, options); return; }
+    if (closed || active) { writeCaptureReply({ res, reply: { status: 429 } }, options); return; }
     const controller = new AbortController();
     active = controller;
-    const abort = () => controller.abort();
-    res.once('close', abort);
-    const timer = timers.setTimeout(() => {
-      controller.abort();
-      // A peer that authenticated and then stopped sending its JSON must release the slot too.
-      req.destroy();
-    }, URL_CAPTURE_TIMEOUT_MS);
     try {
-      const request = readUrlCaptureRequest({ value: JSON.parse((await readBody({ stream: req, limit: 8192 })).toString('utf8')) });
-      const result = await capture.captureUrl(request, { signal: controller.signal });
-      if (result.png.byteLength > URL_CAPTURE_MAX_BYTES) throw new RenderServiceError({ code: LOAD_FAILED, message: 'capture too large' });
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ ...result, png: Buffer.from(result.png).toString('base64') }));
-    } catch (error) {
-      const code = error instanceof RenderServiceError ? error.code : LOAD_FAILED;
-      res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: code }));
+      const reply = await capturePage({ capture, req, res, controller, timers }, options);
+      writeCaptureReply({ res, reply }, options);
     } finally {
-      timers.clearTimeout(timer);
-      res.removeListener('close', abort);
       active = undefined;
     }
   }
-
+  const server = makeServer((req, res) => {
+    observed({ promise: orFallback({ work: () => handle({ req, res }), fallback: undefined, step: 'Handle desktop capture request' }, {
+      observe: ({ error, step }) => {
+        if (res.headersSent) {
+          recordFailureReference({ error, step, operation: 'desktop.capture.reply' }, options);
+          res.destroy();
+        } else {
+          writeCaptureReply({ res, reply: failedCapture({ error, cancelled: res.destroyed }, options) }, options);
+        }
+      },
+    }) });
+  });
+  server.requestTimeout = URL_CAPTURE_TIMEOUT_MS;
+  server.headersTimeout = 5000;
+  server.maxConnections = 4;
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => { server.removeListener('error', reject); resolve(); });
@@ -108,7 +195,9 @@ async function readCaptureResponse({ response }: { response: Response }, _option
   if (!response.ok) {
     const known: RenderServiceErrorCode[] = ['timeout', 'aborted', LOAD_FAILED, 'navigation-blocked', 'not-implemented'];
     const code = known.includes(data.error) ? data.error : LOAD_FAILED;
-    throw new RenderServiceError({ code, message: 'desktop capture failed' });
+    const errorId: unknown = data.errorId;
+    const reference = typeof errorId === 'string' && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/u.test(errorId) ? errorId : undefined;
+    throw new RenderServiceError({ code, message: reference ? `${CAPTURE_RECOVERY} (error ${reference})` : 'desktop capture failed' });
   }
   if (typeof data.png !== 'string' || data.png.length > MAX_WIRE_BYTES) throw new RenderServiceError({ code: LOAD_FAILED, message: 'invalid desktop capture response' });
   const png = Buffer.from(data.png, 'base64');

@@ -4,6 +4,8 @@
  * arrive as ports, so every rule here runs under plain node with fakes. Every word (labels, titles,
  * details) is host copy passed in; this module owns only parenting, button order and answers.
  */
+import { observed, orFallback } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { UpdateNotice } from './update-check-now.js';
 
 /** The slice of Electron's `MessageBoxOptions` these boxes set; Electron's own type accepts it. */
@@ -66,16 +68,30 @@ export function othersOpenOptions({ copy, count }: { copy: OthersOpenCopy; count
 export function showOnFocusedWindow<W>({ dialog, windows, options }: {
   dialog: NativeDialogPort<W>; windows: WindowListPort<W>; options: NativeMessageBoxOptions;
 }, _optionalArgs = {}): Promise<{ response: number }> {
-  const parent = windows.getFocusedWindow() ?? windows.getAllWindows()[0];
+  const focused = windows.getFocusedWindow();
+  const parent = focused && isLiveWindow(focused) ? focused : windows.getAllWindows().find(isLiveWindow);
   return parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options);
+}
+
+function isLiveWindow<W>(window: W): boolean {
+  return (window as { isDestroyed?: () => boolean } | null)?.isDestroyed?.() !== true;
+}
+
+type NoticeOptions = { reporter?: Pick<ErrorReporter, 'record'> | undefined };
+
+/** Notice delivery can fail after the operation it describes has already settled. */
+export function deliverUpdateNotice({ work }: { work: () => unknown }, { reporter }: NoticeOptions = {}): void {
+  observed({ promise: orFallback({ work, fallback: undefined, step: 'Show update notice' }, {
+    observe: ({ error, step }) => { recordFailureReference({ error, step, operation: 'desktop.update.notice' }, { reporter }); },
+  }) });
 }
 
 /** One native message box with a single acknowledge button (`okLabel`), not awaited. */
 export function showNativeNotice<W>({ dialog, windows, notice, okLabel }: {
   dialog: NativeDialogPort<W>; windows: WindowListPort<W>; notice: UpdateNotice; okLabel: string;
-}, _optionalArgs = {}): void {
+}, options: NoticeOptions = {}): void {
   const { type, message, detail } = notice;
-  void showOnFocusedWindow({ dialog, windows, options: { type, message, detail, buttons: [okLabel] } });
+  deliverUpdateNotice({ work: () => showOnFocusedWindow({ dialog, windows, options: { type, message, detail, buttons: [okLabel] } }) }, options);
 }
 
 /** The "Update ready" prompt, as a sheet on the focused window. Resolves `true` for Restart. */
@@ -92,6 +108,6 @@ export async function promptUpdateReady<W>({ dialog, windows, automaticUpdates, 
 /** Restart to update was chosen while other copies of the app are open. Never parented. */
 export function explainOthersOpen<W>({ dialog, count, copy }: {
   dialog: NativeDialogPort<W>; count: number; copy: OthersOpenCopy;
-}, _optionalArgs = {}): void {
-  void dialog.showMessageBox(othersOpenOptions({ copy, count }));
+}, options: NoticeOptions = {}): void {
+  deliverUpdateNotice({ work: () => dialog.showMessageBox(othersOpenOptions({ copy, count })) }, options);
 }

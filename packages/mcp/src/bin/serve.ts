@@ -40,7 +40,8 @@ import { existsSync, realpathSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { isLoopbackHostname } from '@jini-ai/core/net';
-import { errorMessageOf } from '@jini-ai/core/primitives';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { installNodeExecutableBoundary } from '@jini-ai/platform/process';
 import { withoutUndefined } from '@jini-ai/core/records';
 import { createMcpToolServer as createMcpToolServerDefault } from '../server/tool-server.js';
 import { assembleRunToolHost, type RunToolHostOptions } from '../server/run-tool-host.js';
@@ -101,6 +102,8 @@ export interface ServeDeps {
   readonly stdin?: Readable;
   /** @default process.stdout */
   readonly stdout?: Writable;
+  /** Receives unexpected startup faults at the owning executable. */
+  readonly onStartFailure?: (fault: { error: unknown; step: string }) => void;
 }
 
 /** This executable has no flags or discovery phase: its spawning host supplies the environment. */
@@ -114,7 +117,7 @@ export interface McpDaemonUrlOptions {
 async function resolveDaemonUrlDefault(_required: Record<string, never>, options: McpDaemonUrlOptions): Promise<string> {
   const url = options.env[DAEMON_URL_ENV_VAR];
   if (!url) {
-    throw new Error(`no daemon URL resolved: ${DAEMON_URL_ENV_VAR} is unset or empty; ` +
+    throw new LaunchConfigurationError(`no daemon URL resolved: ${DAEMON_URL_ENV_VAR} is unset or empty; ` +
       'the spawning Jini daemon must set it to its HTTP base URL.');
   }
   let parsed: URL;
@@ -168,8 +171,13 @@ export async function serve(_requiredArgs: Record<string, never>, deps: ServeDep
     await startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer: createMcpToolServerFn,
       delegatedGatewayOptions, messageRelay }, deps);
   } catch (err) {
-    const message = errorMessageOf({ error: err });
-    writeErr({ text: `${SERVER_NAME}: ${message}\n` });
+    if (err instanceof LaunchConfigurationError) {
+      writeErr({ text: `${SERVER_NAME}: ${err.copy}\n` });
+    } else if (deps.onStartFailure) {
+      deps.onStartFailure({ error: err, step: 'Start the MCP server' });
+    } else {
+      writeErr({ text: `${SERVER_NAME}: The MCP server could not start. Check the daemon connection and restart the MCP server.\n` });
+    }
     exit({ code: 1 });
   }
 }
@@ -202,7 +210,7 @@ function componentCatalogEnabled({ env }: { env: NodeJS.ProcessEnv }): boolean {
   const flag = env[COMPONENT_CATALOG_ENV_VAR];
   if (flag === undefined || flag === '1') return true;
   if (flag === '0') return false;
-  throw new Error(`${COMPONENT_CATALOG_ENV_VAR} must be 0 or 1`);
+  throw new LaunchConfigurationError(`${COMPONENT_CATALOG_ENV_VAR} must be 0 or 1`);
 }
 
 /** Enable both relay surfaces only for a trusted spawn flag with its per-run nonce.
@@ -235,12 +243,16 @@ function buildDelegatedGatewayOptions({ env }: { env: NodeJS.ProcessEnv }, deps:
   } });
 }
 
+class LaunchConfigurationError extends Error {
+  constructor(readonly copy: string) { super(copy); }
+}
+
 // Only the spawning host supplies registration metadata. Never learn exceptions from an
 // error body or model arguments: either would turn a secret into its own redaction exemption.
 function parseLaunchToolIds({ env, key }: { env: NodeJS.ProcessEnv; key: string }): string[] {
-  const toolIds: unknown = JSON.parse(env[key] ?? '[]');
+  const toolIds: unknown = orFallbackSync({ work: () => JSON.parse(env[key] ?? '[]') as unknown, fallback: null, step: 'Read configured MCP startup tool IDs' });
   if (!Array.isArray(toolIds) || !toolIds.every(id => typeof id === 'string')) {
-    throw new Error(`${key} must be a JSON array of registered tool IDs`);
+    throw new LaunchConfigurationError(`${key} must be a JSON array of registered tool IDs`);
   }
   return toolIds;
 }
@@ -252,5 +264,12 @@ function parseLaunchToolIds({ env, key }: { env: NodeJS.ProcessEnv; key: string 
 const isMainModule = process.argv[1] !== undefined && existsSync(process.argv[1])
   && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
 if (isMainModule) {
-  await serve({});
+  const boundary = installNodeExecutableBoundary({ name: SERVER_NAME });
+  try {
+    await serve({}, { onStartFailure: boundary.fatal });
+  } catch (error) {
+    boundary.fatal({ error, step: 'Start the MCP server' });
+  } finally {
+    boundary.uninstall();
+  }
 }

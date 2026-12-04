@@ -13,7 +13,8 @@
  */
 
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { runOperation, type DescribedFailure, type ErrorReporter, type OperationRunResult } from '@jini-ai/core/errors/reporter';
+import { observed, orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, runOperation, type DescribedFailure, type ErrorReporter, type OperationRunResult } from '@jini-ai/core/errors/reporter';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { lstat, mkdir, rm } from "node:fs/promises";
 import { createConnection, type Socket } from "node:net";
@@ -235,7 +236,7 @@ type IpcFailurePorts =
 type ReporterIpcPorts = Extract<IpcFailurePorts, { mode: "reporter" }>;
 
 /** Wire words when the reporter has none of its own to give. */
-const IPC_HANDLER_FALLBACK = { message: "The sidecar could not finish this request.", action: "Try again, and report the error ID if it keeps failing." } as const;
+export const IPC_HANDLER_FALLBACK = { message: "The sidecar could not finish this request.", action: "Try again, and report the error ID if it keeps failing." } as const;
 /** The only request labels a host may publish as a tracker attribute: short and fixed-shape, never request text. */
 const IPC_METHOD_LABEL = /^[a-z][\w.:-]{0,63}$/i;
 
@@ -282,12 +283,10 @@ export async function createJsonIpcServer({
 function bindJsonIpcSocket({ socket, socketPath, handler, maxFrameBytes, idleTimeoutMs, ports }: {
   socket: Socket; socketPath: string; handler: JsonIpcHandler; maxFrameBytes: number; idleTimeoutMs: number; ports: IpcFailurePorts;
 }, _optional: Record<string, never> = {}): void {
-  // One-request-per-connection guard (SEC-004): the `data` listener is `async`, so its
-  // synchronous prefix (up to the first `await`) always finishes — and can set this flag —
-  // before Node dispatches the next queued `data` event on this same socket. Once a frame has
-  // been claimed, any further bytes on this connection (a second frame arriving while the
-  // handler is still awaiting, or trailing garbage after the first frame) are ignored rather
-  // than starting a second concurrent handler call / response race.
+  // One-request-per-connection guard (SEC-004): the listener claims a frame synchronously before
+  // a handler can await. Once a frame has been claimed, any further bytes on this connection
+  // (a second frame arriving while the handler is still awaiting, or trailing garbage after the
+  // first frame) are ignored rather than starting a second concurrent handler call / response race.
   let handled = false;
   // Decode UTF-8 across chunk boundaries: a multibyte character (e.g. CJK,
   // 3 bytes) can be split across two `data` events. `chunk.toString()` per
@@ -364,30 +363,27 @@ function bindJsonIpcData({ socket, socketPath, handler, maxFrameBytes, traceId, 
 }, _optional: Record<string, never> = {}): void {
   let buffer = "";
   let receivedBytes = 0;
-  socket.on("data", async (chunk) => {
+  socket.on("data", (chunk: Buffer) => {
+    observed({ promise: orFallback({ work: () => dispatchChunk(chunk), fallback: undefined, step: "Read sidecar request" }, {
+      observe: ({ error, step }) => closeFailedSocket({ socket, ports, error, step }),
+    }) });
+  });
+
+  function dispatchChunk(chunk: Buffer): Promise<void> | undefined {
     if (isHandled()) return;
     traceJsonIpc("server.data", {
-      bytes: chunk.byteLength,
-      durationMs: jsonIpcTraceDurationMs(startedAt),
-      socketPath,
-      traceId,
+      bytes: chunk.byteLength, durationMs: jsonIpcTraceDurationMs(startedAt), socketPath, traceId,
     }, { ports });
     receivedBytes += chunk.byteLength;
     if (receivedBytes > maxFrameBytes) {
       claimFrame();
       traceJsonIpc("server.frame_too_large", {
-        durationMs: jsonIpcTraceDurationMs(startedAt),
-        maxFrameBytes,
-        receivedBytes,
-        socketPath,
-        traceId,
+        durationMs: jsonIpcTraceDurationMs(startedAt), maxFrameBytes, receivedBytes, socketPath, traceId,
       }, { ports });
-      socket.end(
-        `${JSON.stringify({
-          ok: false,
-          error: { code: "FRAME_TOO_LARGE", message: "request frame exceeds the maximum size" },
-        })}\n`,
-      );
+      safeEnd({ socket, ports, frame: `${JSON.stringify({
+        ok: false,
+        error: { code: "FRAME_TOO_LARGE", message: "request frame exceeds the maximum size" },
+      })}\n` });
       return;
     }
     buffer += decoder.write(chunk);
@@ -395,9 +391,9 @@ function bindJsonIpcData({ socket, socketPath, handler, maxFrameBytes, traceId, 
     if (newlineIndex < 0) return;
     claimFrame(); // Claim the connection before awaiting the handler — see the flag's own doc above.
     const frame = buffer.slice(0, newlineIndex);
-    buffer = buffer.slice(newlineIndex + 1);
-    await parseAndDispatchJsonIpcFrame({ socket, socketPath, handler, traceId, startedAt, frame, ports });
-  });
+    buffer = "";
+    return parseAndDispatchJsonIpcFrame({ socket, socketPath, handler, traceId, startedAt, frame, ports });
+  }
 }
 
 async function parseAndDispatchJsonIpcFrame({ socket, socketPath, handler, traceId, startedAt, frame, ports }: {
@@ -420,12 +416,10 @@ async function parseAndDispatchJsonIpcFrame({ socket, socketPath, handler, trace
       socketPath,
       traceId,
     }, { ports });
-    socket.end(
-      `${JSON.stringify({
-        ok: false,
-        error: { code: "BAD_FRAME", message: "The sidecar could not read the request frame. Send one line of valid JSON." },
-      })}\n`,
-    );
+    safeEnd({ socket, ports, frame: `${JSON.stringify({
+      ok: false,
+      error: { code: "BAD_FRAME", message: "The sidecar could not read the request frame. Send one line of valid JSON." },
+    })}\n` });
     return;
   }
   const messageSummary = summarizeJsonIpcMessage(message);
@@ -450,43 +444,33 @@ async function dispatchJsonIpcHandler(required: DispatchRequired, _optional: Rec
   else await dispatchLegacy(required);
 }
 
-/** The pre-reporter path, kept byte-for-byte in behavior for hosts that do not pass `errors`. */
-async function dispatchLegacy({ socket, socketPath, handler, traceId, startedAt, message, messageSummary, ports }: DispatchRequired, _optional: Record<string, never> = {}): Promise<void> {
+/** The pre-reporter path keeps the legacy reply framing for hosts that do not pass `errors`. */
+async function dispatchLegacy(required: DispatchRequired): Promise<void> {
+  const { socket, socketPath, handler, traceId, startedAt, message, messageSummary, ports } = required;
+  const trace = (event: string, optional: { errorSummary?: string } = {}): void =>
+    traceJsonIpc(event, { durationMs: jsonIpcTraceDurationMs(startedAt), messageSummary, socketPath, traceId, ...optional }, { ports });
+  trace("server.handler_start");
+  let frame: string;
   try {
-    traceJsonIpc("server.handler_start", {
-      durationMs: jsonIpcTraceDurationMs(startedAt),
-      messageSummary,
-      socketPath,
-      traceId,
-    }, { ports });
     const result = await handler({ message });
-    traceJsonIpc("server.handler_success", {
-      durationMs: jsonIpcTraceDurationMs(startedAt),
-      messageSummary,
-      socketPath,
-      traceId,
-    }, { ports });
-    socket.end(`${JSON.stringify({ ok: true, result })}\n`);
+    frame = `${JSON.stringify({ ok: true, result })}\n`;
+    trace("server.handler_success");
   } catch (error) {
     // SEC-004: a handler failure can embed paths, credentials, or other host detail (the
     // same trust-boundary concern as SEC-005's HTTP fix). The peer gets a stable code plus
     // the traceId as a correlation handle; the error's class and code are logged
     // server-side only, unconditionally (not gated behind JINI_JSON_IPC_TRACE).
-    ports.logger.error({ message: `[@jini-ai/sidecar] json-ipc handler failed (traceId=${traceId})` }, { error });
-    traceJsonIpc("server.handler_failed", {
-      durationMs: jsonIpcTraceDurationMs(startedAt),
-      errorSummary: describeErrorForLog({ err: error }),
-      messageSummary,
-      socketPath,
-      traceId,
-    }, { ports });
-    socket.end(
-      `${JSON.stringify({
-        ok: false,
-        error: { code: "HANDLER_ERROR", message: "The sidecar could not finish this request. Try again, and report the request ID if it keeps failing.", requestId: traceId },
-      })}\n`,
-    );
+    orFallbackSync({
+      work: () => ports.logger.error({ message: `[@jini-ai/sidecar] json-ipc handler failed (traceId=${traceId})` }, { error }),
+      fallback: undefined, step: "Log sidecar handler failure",
+    });
+    trace("server.handler_failed", { errorSummary: describeErrorForLog({ err: error }) });
+    frame = `${JSON.stringify({
+      ok: false,
+      error: { code: "HANDLER_ERROR", message: "The sidecar could not finish this request. Try again, and report the request ID if it keeps failing.", requestId: traceId },
+    })}\n`;
   }
+  safeEnd({ socket, frame, ports });
 }
 
 /**
@@ -520,24 +504,50 @@ function replyFrameFor({ run, refusalCode }: { run: OperationRunResult<string>; 
   return `${JSON.stringify({ ok: false, error: wire })}\n`;
 }
 
+function peerGone({ error }: { error: unknown }): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code } = error as NodeJS.ErrnoException;
+  return code === "EPIPE" || code === "ECONNRESET" || code === "ERR_STREAM_DESTROYED";
+}
+
+function closeFailedSocket({ socket, ports, step, error }: {
+  socket: Socket; ports: IpcFailurePorts; step: string; error?: unknown;
+}): void {
+  const disconnected = error === undefined || peerGone({ error });
+  if (!disconnected && ports.mode === "reporter") {
+    recordFailureReference({ error, step, operation: "ipc.transport" }, ports.errors);
+  }
+  // Nothing more can be said on this connection; close it so a half-open peer is not left waiting.
+  // Close before warning so a throwing log sink cannot block cleanup.
+  socket.destroy();
+  const message = disconnected
+    ? "[@jini-ai/sidecar] json-ipc could not write the reply; the peer is gone."
+    : "[@jini-ai/sidecar] json-ipc transport could not finish the request.";
+  orFallbackSync({ work: () => ports.logger.warn({ message }), fallback: undefined, step: "Warn about sidecar transport" });
+}
+
 /**
- * @internal End the connection with `frame`, containing a peer that hung up before the reply. The
+ * End the connection with `frame`, containing a peer that hung up before the reply. The
  * handler's own failure, if any, was already recorded once; a dead socket is not a second incident,
  * so it gets a fixed warning with no error text.
  */
-function safeEnd({ socket, frame, logger }: { socket: Socket; frame: string; logger: Pick<Logger, "warn"> }, _optional: Record<string, never> = {}): void {
+function safeEnd({ socket, frame, ports }: { socket: Socket; frame: string; ports: IpcFailurePorts }): void {
+  let failed = false;
+  const close = (error?: unknown): void => {
+    if (failed) return;
+    failed = true;
+    closeFailedSocket({ socket, ports, error, step: "Write sidecar reply" });
+  };
+  if (socket.destroyed) { close(); return; }
   try {
-    if (socket.destroyed) throw new Error("socket already destroyed");
-    socket.end(frame);
-  } catch {
-    logger.warn({ message: "[@jini-ai/sidecar] json-ipc could not write the reply; the peer is gone." });
-    // Nothing more can be said on this connection; close it so a half-open peer is not left waiting.
-    socket.destroy();
+    socket.end(frame, (error?: Error | null) => { if (error != null) close(error); });
+  } catch (error) {
+    close(error);
   }
 }
 
 async function dispatchViaReporter({ socket, socketPath, handler, traceId, startedAt, message, ports }: DispatchRequired & { ports: ReporterIpcPorts }, _optional: Record<string, never> = {}): Promise<void> {
-  const { errors, logger } = ports;
+  const { errors } = ports;
   const trace = (event: string) => traceJsonIpc(event, { durationMs: jsonIpcTraceDurationMs(startedAt), socketPath, traceId }, { ports });
   trace("server.handler_start");
   // SEC-004 still holds: the peer's words come from the reporter (fixed fallback plus the ERR id),
@@ -556,7 +566,7 @@ async function dispatchViaReporter({ socket, socketPath, handler, traceId, start
   });
   trace(run.ok ? "server.handler_success" : "server.handler_failed");
   // The operation has ended by here: a write that fails below cannot reopen or re-report it.
-  safeEnd({ socket, frame: replyFrameFor({ run, refusalCode: errors.refusalCode }), logger });
+  safeEnd({ socket, frame: replyFrameFor({ run, refusalCode: errors.refusalCode }), ports });
 }
 
 /**

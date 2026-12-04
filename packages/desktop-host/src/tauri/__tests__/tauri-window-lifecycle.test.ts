@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createTauriWindowLifecyclePort } from '../tauri-window-lifecycle.js';
 import { createFakeTauriWindowFactory } from '../testing.js';
 
@@ -62,13 +62,29 @@ describe('createTauriWindowLifecyclePort', () => {
     expect(capturedOptions).not.toHaveProperty('height');
   });
 
-  it('exposes show/hide/focus delegating to the underlying Tauri window', async () => {
-    const { factory } = createFakeTauriWindowFactory({});
-    const port = createTauriWindowLifecyclePort({ createTauriWindow: factory });
-    const handle = await port.createWindow({ url: 'https://example.test/' });
-    handle.show();
-    handle.hide();
-    handle.focus();
-    expect(handle.isDestroyed()).toBe(false);
-  });
+});
+
+it('tracks native visibility and focus and reports one rejected live command', async () => {
+  let visible = false;
+  let focusCount = 0;
+  const error = new Error('native focus fault');
+  const record = vi.fn(() => ({ errorId: 'ERR-0001-0002-0003-0004' }));
+  const { factory } = createFakeTauriWindowFactory({});
+  const port = createTauriWindowLifecyclePort({ createTauriWindow: async (args, options) => ({
+    ...await factory(args, options),
+    show: async () => { visible = true; },
+    hide: async () => { visible = false; },
+    setFocus: async () => { if (++focusCount === 2) throw error; },
+  }) }, { reporter: { record } });
+  const handle = await port.createWindow({ url: 'https://example.test/' }, { show: false });
+  expect(visible).toBe(false);
+  handle.show();
+  expect(visible).toBe(true);
+  handle.hide();
+  expect(visible).toBe(false);
+  handle.focus();
+  expect(focusCount).toBe(1);
+  handle.focus();
+  await Promise.resolve();
+  expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error, step: 'Focus window' }));
 });

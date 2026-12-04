@@ -1,9 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installNodeExecutableBoundary } from '@jini-ai/platform/process';
+import { createAppWindowRecovery } from '@jini-ai/desktop-host/electron/windows';
 import {
   createElectronDesktopHost,
   createElectronUrlCapturePool,
+  runDesktopIpc,
   type ElectronDesktopHostSurfaces,
 } from '@jini-ai/desktop-host/electron';
 import {
@@ -22,6 +25,8 @@ import {
   toBrowserWindowOptions,
 } from './electron-surfaces.js';
 
+const boundary = installNodeExecutableBoundary({ name: 'Jini Playground desktop' });
+let shuttingDown = false;
 const rendererUrl = resolveTrustedRendererUrl(
   process.env.JINI_PLAYGROUND_URL ?? 'http://127.0.0.1:4173/?shell=desktop',
 ).toString();
@@ -68,7 +73,14 @@ const surfaces: ElectronDesktopHostSurfaces = {
       }
       event.preventDefault();
     });
-    return bindBrowserWindow(window);
+    const recovery = createAppWindowRecovery({ window, url: rendererUrl }, {
+      reporter: boundary.reporter, recover: showWindowRecovery, isShuttingDown: () => shuttingDown,
+    });
+    return {
+      ...bindBrowserWindow(window),
+      loadURL: ({ url }) => url === rendererUrl ? recovery.load() : window.loadURL(url),
+      show: () => { if (!window.isDestroyed()) window.show(); },
+    };
   },
 };
 
@@ -77,53 +89,71 @@ const ownsLock = host.ports.singleInstance.claim({
   onSecondInstance: () => host.ports.windowLifecycle.showMainWindow(),
 });
 
+async function showWindowRecovery({ window, errorId, retry }: {
+  window: BrowserWindow; errorId: string; retry: () => void;
+}): Promise<void> {
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'error', message: 'The playground window stopped loading or its renderer exited.',
+    detail: `Reload the window to reconnect to the playground. Reference ${errorId}.`,
+    buttons: ['Reload window', 'Close'], defaultId: 0, cancelId: 1,
+  });
+  if (response === 0) retry();
+  else if (!window.isDestroyed()) window.close();
+}
+
+async function pickWorkingDirectory({ defaultPath }: { defaultPath: unknown }): Promise<string | null> {
+  const selected = await host.ports.shell.openFolderDialog(
+    {},
+    typeof defaultPath === 'string' && defaultPath.length > 0
+      ? { defaultPath: resolveDesktopWorkingDirectory(repoRoot, defaultPath) }
+      : {},
+  );
+  if (!selected) return null;
+  const granted = await grantNativeWorkingDirectory({ daemonUrl, secret: grantSecret, directory: selected });
+  approvedDirectories.add(granted);
+  app.addRecentDocument(granted);
+  return granted;
+}
+
+function directoryExists({ path }: { path: unknown }): Promise<boolean> {
+  if (typeof path !== 'string') return Promise.resolve(false);
+  const normalizedSample = normalizeSampleWorkingDirectory(repoRoot, path);
+  const candidate = normalizedSample ?? resolveDesktopWorkingDirectory(repoRoot, path);
+  if (!sampleDirectories.has(candidate) && !approvedDirectories.has(candidate)) return Promise.resolve(false);
+  return host.ports.shell.dirExists({ path: candidate });
+}
+
 function registerRendererBridge(): void {
-  const requireTrustedRenderer = (event: Electron.IpcMainInvokeEvent) => {
-    if (!isTrustedRendererFrame(event.senderFrame, rendererOrigin)) {
-      throw new Error('Untrusted renderer IPC request');
-    }
-  };
-  ipcMain.handle('jini:pick-working-directory', async (event, defaultPath?: unknown) => {
-    requireTrustedRenderer(event);
-    const selected = await host.ports.shell.openFolderDialog(
-      {},
-      typeof defaultPath === 'string' && defaultPath.length > 0
-        ? { defaultPath: resolveDesktopWorkingDirectory(repoRoot, defaultPath) }
-        : {},
-    );
-    if (!selected) return null;
-    const granted = await grantNativeWorkingDirectory({
-      daemonUrl,
-      secret: grantSecret,
-      directory: selected,
+  function handle<T>({ channel, message, step, work }: {
+    channel: string; message: string; step: string; work: (argument: unknown) => T;
+  }): void {
+    ipcMain.handle(channel, (event, argument: unknown) => {
+      if (!isTrustedRendererFrame(event.senderFrame, rendererOrigin)) throw new Error('Untrusted renderer IPC request');
+      return runDesktopIpc({ work: () => work(argument), step, message }, boundary);
     });
-    approvedDirectories.add(granted);
-    app.addRecentDocument(granted);
-    return granted;
+  }
+  handle({
+    channel: 'jini:pick-working-directory', step: 'Pick working directory', work: defaultPath => pickWorkingDirectory({ defaultPath }),
+    message: 'The playground could not open that working directory. Choose the folder again.',
   });
-  ipcMain.handle('jini:normalize-working-directory', (event, path: unknown) => {
-    requireTrustedRenderer(event);
-    return normalizeSampleWorkingDirectory(repoRoot, path);
+  handle({
+    channel: 'jini:normalize-working-directory', step: 'Normalize working directory', work: path => normalizeSampleWorkingDirectory(repoRoot, path),
+    message: 'The playground could not resolve that working directory. Choose a folder from the playground.',
   });
-  ipcMain.handle('jini:recent-directories', async (event) => {
-    requireTrustedRenderer(event);
-    return (await host.ports.shell.recentDirs())
-      .filter((directory) => approvedDirectories.has(resolve(directory)));
+  handle({
+    channel: 'jini:recent-directories', step: 'Read recent directories',
+    work: async () => (await host.ports.shell.recentDirs()).filter(directory => approvedDirectories.has(resolve(directory))),
+    message: 'The playground could not read recent directories. Open a folder to continue.',
   });
-  ipcMain.handle('jini:directory-exists', (event, path: unknown) => {
-    requireTrustedRenderer(event);
-    if (typeof path !== 'string') return Promise.resolve(false);
-    const normalizedSample = normalizeSampleWorkingDirectory(repoRoot, path);
-    const candidate = normalizedSample ?? resolveDesktopWorkingDirectory(repoRoot, path);
-    if (!sampleDirectories.has(candidate) && !approvedDirectories.has(candidate)) {
-      return Promise.resolve(false);
-    }
-    return host.ports.shell.dirExists({ path: candidate });
+  handle({
+    channel: 'jini:directory-exists', step: 'Check working directory', work: path => directoryExists({ path }),
+    message: 'The playground could not check the working directory. Check that the folder is accessible.',
   });
 }
 
 async function openMainWindow(): Promise<void> {
-  if (host.ports.windowLifecycle.getMainWindow()) {
+  const current = host.ports.windowLifecycle.getMainWindow();
+  if (current && !current.isDestroyed()) {
     host.ports.windowLifecycle.showMainWindow();
     return;
   }
@@ -138,10 +168,17 @@ if (ownsLock) {
   app.whenReady().then(() => {
     registerRendererBridge();
     return openMainWindow();
-  });
+  }).catch((error: unknown) => boundary.fatal({ error, step: 'Start the desktop playground' }));
 
   app.on('activate', () => {
-    void openMainWindow();
+    openMainWindow().catch((error: unknown) => boundary.fatal({ error, step: 'Open the desktop playground' }));
+  });
+
+  app.on('before-quit', () => { shuttingDown = true; });
+  app.on('child-process-gone', (_event, details) => {
+    if (shuttingDown || details.reason === 'clean-exit') return;
+    // Electron emits renderer loss separately on webContents; that window owns its incident.
+    boundary.reporter.record({ error: new Error('A native child process exited unexpectedly.'), step: 'Run desktop child process', operation: 'desktop.child' });
   });
 
   app.on('window-all-closed', () => {

@@ -4,7 +4,8 @@
  * decisions stay in the pure policy so backoff rules need neither real timers nor children.
  * Construction is safe to import in tests because it does not invoke the host bootstrap.
  */
-import { observed } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { observed, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { RespawnDecision, RespawnPolicy } from "./respawn-policy.js";
 
 export type DaemonProcessSubscription =
@@ -27,7 +28,7 @@ export interface SupervisorScheduler {
 export type SupervisorEvent =
   | { type: "spawn"; at: number; pid: number | undefined; attempt: number }
   | { type: "exit"; at: number; pid: number | undefined; code: number | null; signal: NodeJS.Signals | null; deliberate: boolean }
-  | { type: "failure"; at: number; reason: string; decision?: RespawnDecision };
+  | { type: "failure"; at: number; reason: string; decision?: RespawnDecision; errorId?: string };
 
 export interface DaemonSupervisorRequired {
   spawnDaemonProcess: () => SpawnedDaemonProcess;
@@ -42,6 +43,7 @@ export interface DaemonSupervisorRequired {
   readiness?: { isReady(input: { pid: number }): Promise<boolean> };
 }
 export interface DaemonSupervisorOptions {
+  reporter?: Pick<ErrorReporter, "record"> | undefined;
   onDemandCooldownMs?: number;
   quietRoutineLifecycle?: boolean;
   /** Normal exit codes that park until demand or manual restart, without charging the retry budget. */
@@ -187,10 +189,23 @@ function ensureReady(context: SupervisorContext, _required: Record<string, never
   return signal ? awaitForCaller({ work: context.readyWork, signal }) : context.readyWork;
 }
 
-function reportFailure(context: SupervisorContext, reason: string, decision?: RespawnDecision): void {
-  const { deps } = context;
-  deps.failureReporter.record({ reason });
-  deps.logger.emit({ type: "failure", at: deps.now(), reason, ...(decision === undefined ? {} : { decision }) });
+function reportFailure(
+  { deps }: SupervisorContext, reason: string, { decision, errorId }: { decision?: RespawnDecision; errorId?: string | undefined } = {},
+): void {
+  orFallbackSync({ work: () => deps.failureReporter.record({ reason }), fallback: undefined, step: "Save daemon failure" });
+  orFallbackSync({
+    work: () => deps.logger.emit({ type: "failure", at: deps.now(), reason,
+      ...(decision === undefined ? {} : { decision }), ...(errorId === undefined ? {} : { errorId }) }),
+    fallback: undefined, step: "Emit daemon failure",
+  });
+}
+
+function reportLifecycleFault(
+  context: SupervisorContext, { error, step, reason }: { error: unknown; step: string; reason: string },
+): void {
+  const { reporter } = context.options;
+  const errorId = reporter === undefined ? undefined : recordFailureReference({ error, step, operation: "sidecar.supervisor" }, { reporter });
+  reportFailure(context, reason, { errorId });
 }
 
 function cancelPendingRetry(context: SupervisorContext): void {
@@ -210,7 +225,7 @@ function terminate(context: SupervisorContext, state: ChildState): void {
     state.replaceAfterExit = false;
     // A failed replacement must not suppress recovery from a later crash.
     state.deliberate = false;
-    if (context.current === state) reportFailure(context, `failed to stop daemon: ${String(error)}`);
+    if (context.current === state) reportLifecycleFault(context, { error, step: "Stop daemon", reason: "failed to stop daemon" });
   }
   try {
     const result = deps.terminateProcess({ child: state.child });
@@ -233,7 +248,7 @@ function handleUnexpectedExit(context: SupervisorContext, code: number | null, s
   reportFailure(context, classification.reason);
   const decision = deps.policy.recordFailure({ isPortConflict: classification.isPortConflict });
   if (decision.action === "give-up") {
-    reportFailure(context, formatGiveUp({ decision, lastReason: classification.reason }), decision);
+    reportFailure(context, formatGiveUp({ decision, lastReason: classification.reason }), { decision });
     return;
   }
   context.cancelRetry = deps.scheduler.schedule({ delayMs: decision.delayMs, run: () => { context.cancelRetry = undefined; attemptSpawn(context); } });
@@ -246,7 +261,7 @@ function attemptSpawn(context: SupervisorContext): void {
   deps.failureReporter.clear();
   let child: SpawnedDaemonProcess;
   try { child = deps.spawnDaemonProcess(); }
-  catch (error) { reportFailure(context, `failed to start daemon: ${error instanceof Error ? error.message : String(error)}`); return; }
+  catch (error) { reportLifecycleFault(context, { error, step: "Start daemon", reason: "failed to start daemon" }); return; }
   const state: ChildState = { child, exited: false, deliberate: false, replaceAfterExit: false, stopping: false, parking: false };
   // Assign synchronously: run-to-completion makes request-driven recovery single-flight
   // without a lock or an await between checking the current child and publishing it.
@@ -289,7 +304,9 @@ function subscribeToChild(context: SupervisorContext, state: ChildState): void {
     if (context.current !== state || state.exited) return;
     // Spawn failure has no pid and never emits exit. A live child's error may instead be a failed kill.
     if (child.pid === undefined) state.exited = true;
-    reportFailure(context, `failed to start daemon: ${error.message}`);
+    reportLifecycleFault(context, child.pid === undefined
+      ? { error, step: "Start daemon", reason: "failed to start daemon" }
+      : { error, step: "Run daemon", reason: "daemon process error" });
   } });
   child.on({ event: "exit", listener: ({ code, signal }) => {
     if (context.current !== state || state.exited) return;

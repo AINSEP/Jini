@@ -17,3 +17,5 @@ export * from './electron-shell.js';
 export * from './create-electron-desktop-host.js';
 export * from './app-version.js';
 export * from './testing.js';
+
+export * from './ipc-boundary.js';

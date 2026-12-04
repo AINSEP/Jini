@@ -1,5 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { Serializable } from "node:child_process";
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it, vi } from "vitest";
 import { createNodeIpcChannel } from "../supervisor-node.js";
 
@@ -207,3 +209,43 @@ it.each(['disconnected', 'disposed', 'send throws'] as const)(
     } finally { release('ready'); channel.dispose({}); send.mockRestore(); }
   },
 );
+
+it("propagates the handler's reference on the wire and preserves public refusals", async () => {
+  const parent = new Peer(); const child = new Peer(); parent.other = child; child.other = parent;
+  const errorId = "ERR-0001-0002-0003-0004";
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-01-01T00:00:00.000Z" });
+  const client = createNodeIpcChannel({ peer: parent });
+  const server = createNodeIpcChannel({ peer: child }, { reporter, handle: async payload => {
+    if (payload === "refuse") throw Object.assign(new Error("private refusal"), { refusalReason: "Open a live session." });
+    if (payload === "typed") throw new ClientFacingError({ apiError: { code: "BAD_REQUEST", message: "Choose a live session." } });
+    throw new Error("/private/handler");
+  } });
+  try {
+    await expect(client.request({ payload: "bad" })).rejects.toMatchObject({ errorId, message: expect.stringContaining(errorId) });
+    await expect(client.request({ payload: "refuse" })).rejects.toMatchObject({ message: "Open a live session." });
+    await expect(client.request({ payload: "typed" })).rejects.toMatchObject({ message: "Choose a live session." });
+    expect(JSON.stringify(child.sent)).not.toContain("/private/handler");
+    expect(child.sent[0]).toMatchObject({ kind: "reply", ok: false, errorId });
+    expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
+  } finally { client.dispose({}); server.dispose({}); }
+});
+
+it("reports an unexpected reply send failure once and clears outgoing requests", async () => {
+  const peer = new Peer();
+  const errorId = "ERR-0001-0002-0003-0004";
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-01-01T00:00:00.000Z" });
+  const send = peer.send.bind(peer);
+  vi.spyOn(peer, "send").mockImplementation((message, callback) => {
+    if ((message as { kind?: string }).kind !== "reply") return send(message, callback);
+    queueMicrotask(() => callback(new Error("/private/reply")));
+    return false;
+  });
+  const channel = createNodeIpcChannel({ peer }, { reporter, handle: async () => "ready" });
+  try {
+    const pending = channel.request({ payload: "probe" });
+    peer.emit("message", { jiniIpc: 1, kind: "request", id: "incoming", payload: "probe" });
+    await expect(pending).rejects.toThrow("IPC disconnected");
+    expect(peer.listenerCount("message")).toBe(0);
+    expect(reports.map(report => report.context.operation)).toEqual(["ipc.native.transport"]);
+  } finally { channel.dispose({}); }
+});
