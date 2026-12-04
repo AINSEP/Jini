@@ -144,6 +144,21 @@ function defaultWriteErr({ text }: { text: string }): void {
   process.stderr.write(text);
 }
 
+function reportStartFailure(
+  { error, writeErr }: { error: unknown; writeErr: typeof defaultWriteErr },
+  deps: Pick<ServeDeps, 'onStartFailure'>,
+): void {
+  if (error instanceof LaunchConfigurationError) {
+    writeErr({ text: `${SERVER_NAME}: ${error.copy}\n` });
+    return;
+  }
+  if (deps.onStartFailure) {
+    deps.onStartFailure({ error, step: 'Start the MCP server' });
+    return;
+  }
+  writeErr({ text: `${SERVER_NAME}: The MCP server could not start. Check the daemon connection and restart the MCP server.\n` });
+}
+
 /**
  * Assembles and runs the `jini-mcp` stdio MCP server: `RUN_ID_ENV_VAR` (required — this process
  * has no meaningful default run to serve) plus `DAEMON_URL_ENV_VAR` resolution, then hosts
@@ -151,7 +166,7 @@ function defaultWriteErr({ text }: { text: string }): void {
  * `runId`, and the active-context resource. Resolves once the client disconnects (stdin EOF) or the
  * idle-exit window elapses (`createMcpToolServer`'s own default). Enables describe publication and
  * resolves startup descriptors before connecting stdio. Never bare-throws: every error
- * path below writes a message to `writeErr` and calls `exit(1)` instead.
+ * path reports the failure and requests exit code 1.
  */
 export async function serve(_requiredArgs: Record<string, never>, deps: ServeDeps = {}): Promise<void> {
   const env = deps.env ?? process.env;
@@ -174,14 +189,8 @@ export async function serve(_requiredArgs: Record<string, never>, deps: ServeDep
   try {
     await startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer: createMcpToolServerFn,
       delegatedGatewayOptions, messageRelay }, deps);
-  } catch (err) {
-    if (err instanceof LaunchConfigurationError) {
-      writeErr({ text: `${SERVER_NAME}: ${err.copy}\n` });
-    } else if (deps.onStartFailure) {
-      deps.onStartFailure({ error: err, step: 'Start the MCP server' });
-    } else {
-      writeErr({ text: `${SERVER_NAME}: The MCP server could not start. Check the daemon connection and restart the MCP server.\n` });
-    }
+  } catch (error) {
+    reportStartFailure({ error, writeErr }, deps);
     exit({ code: 1 });
   }
 }

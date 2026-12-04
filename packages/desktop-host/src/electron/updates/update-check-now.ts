@@ -11,7 +11,7 @@
 
 import { observed, orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
-import { runDesktopIpc, type DesktopIpcErrorOptions } from '../ipc-boundary.js';
+import { runDesktopIpc, type DesktopIpcErrorOptions } from '../../core/ipc-boundary.js';
 import { deliverUpdateNotice } from './native-notices.js';
 
 /** The slice of electron-updater's `autoUpdater` a manual check needs. */

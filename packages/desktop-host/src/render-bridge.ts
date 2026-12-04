@@ -196,16 +196,18 @@ function isPrivateCaptureEndpoint({ url }: { url: URL }, _options = {}): boolean
   return !url.username && !url.password && !url.search && !url.hash;
 }
 
+function captureResponseError({ code, errorId }: { code: unknown; errorId: unknown }): RenderServiceError {
+  const known: RenderServiceErrorCode[] = ['timeout', 'aborted', LOAD_FAILED, 'navigation-blocked', 'not-implemented'];
+  const safeCode = known.find(candidate => candidate === code) ?? LOAD_FAILED;
+  const hasReference = typeof errorId === 'string' && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/u.test(errorId);
+  const message = hasReference ? `${CAPTURE_RECOVERY} (error ${errorId})` : 'desktop capture failed';
+  return new RenderServiceError({ code: safeCode, message });
+}
+
 async function readCaptureResponse({ response }: { response: Response }, _options = {}): Promise<UrlCaptureResult> {
   if (!response.body) throw new RenderServiceError({ code: LOAD_FAILED, message: 'empty desktop capture response' });
   const data = JSON.parse((await readBody({ stream: response.body as unknown as AsyncIterable<Uint8Array>, limit: MAX_WIRE_BYTES })).toString('utf8'));
-  if (!response.ok) {
-    const known: RenderServiceErrorCode[] = ['timeout', 'aborted', LOAD_FAILED, 'navigation-blocked', 'not-implemented'];
-    const code = known.includes(data.error) ? data.error : LOAD_FAILED;
-    const errorId: unknown = data.errorId;
-    const reference = typeof errorId === 'string' && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/u.test(errorId) ? errorId : undefined;
-    throw new RenderServiceError({ code, message: reference ? `${CAPTURE_RECOVERY} (error ${reference})` : 'desktop capture failed' });
-  }
+  if (!response.ok) throw captureResponseError({ code: data.error, errorId: data.errorId });
   if (typeof data.png !== 'string' || data.png.length > MAX_WIRE_BYTES) throw new RenderServiceError({ code: LOAD_FAILED, message: 'invalid desktop capture response' });
   const png = Buffer.from(data.png, 'base64');
   if (png.byteLength > URL_CAPTURE_MAX_BYTES) throw new RenderServiceError({ code: LOAD_FAILED, message: 'capture too large' });

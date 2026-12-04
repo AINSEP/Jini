@@ -4,6 +4,9 @@ export interface DesktopIpcErrorOptions {
   reporter?: Pick<ErrorReporter, 'record'> | undefined;
 }
 
+// Keep Error's default name in the rejection text that Electron sends to the renderer.
+class DesktopIpcInvokeError extends Error {}
+
 function isPromiseResult(value: unknown): value is PromiseLike<unknown> {
   return (typeof value === 'object' || typeof value === 'function') && value !== null
     && typeof (value as Partial<PromiseLike<unknown>>).then === 'function';
@@ -15,7 +18,7 @@ export function runDesktopIpc<T>(
   { reporter }: DesktopIpcErrorOptions = {},
 ): T {
   const fail = (error: unknown): never => {
-    throw new Error(recordFailureCopy({ error, step, message, operation: 'desktop.ipc.invoke' }, { reporter }));
+    throw new DesktopIpcInvokeError(recordFailureCopy({ error, step, message, operation: 'desktop.ipc.invoke' }, { reporter }));
   };
   try {
     const result = work();

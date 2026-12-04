@@ -1,4 +1,4 @@
-import { runDesktopIpc, type DesktopIpcErrorOptions } from "../electron/ipc-boundary.js";
+import { runDesktopIpc, type DesktopIpcErrorOptions } from "../core/ipc-boundary.js";
 import { speechChannels } from "./channels.js";
 export { speechChannels } from "./channels.js";
 import type { TranscriptionPort } from "./transcription-port.js";

@@ -11,7 +11,7 @@
  */
 
 import { observed } from '@jini-ai/core/errors/idioms';
-import { runDesktopIpc, type DesktopIpcErrorOptions } from './ipc-boundary.js';
+import { runDesktopIpc, type DesktopIpcErrorOptions } from '../core/ipc-boundary.js';
 
 /** Resolves the nearest release tag name, or rejects. */
 export type DescribeReleaseTag = (required: { cwd: string }) => Promise<string>;

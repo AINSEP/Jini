@@ -1,6 +1,6 @@
 /** A trusted read/write IPC handler pair for one preference; the host owns channels and storage. */
 
-import { runDesktopIpc, type DesktopIpcErrorOptions } from '../ipc-boundary.js';
+import { runDesktopIpc, type DesktopIpcErrorOptions } from '../../core/ipc-boundary.js';
 
 /** The `ipcMain` slice the pair needs; `removeHandler` is optional for minimal fakes. */
 export interface PreferenceIpcMain<Sender, T> {

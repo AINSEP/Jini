@@ -7,7 +7,7 @@
  * Resolve the sender's window for each call rather than retaining a tracked window reference;
  * this permits one global registration after readiness without window-scoped handler state.
  */
-import { runDesktopIpc, type DesktopIpcErrorOptions } from "../ipc-boundary.js";
+import { runDesktopIpc, type DesktopIpcErrorOptions } from "../../core/ipc-boundary.js";
 
 export interface FindInPageQuery { text: string; forward: boolean; findNext: boolean }
 /** Wire shape owned by core (1-based ordinal + total, zero when nothing matched); see its doc. */

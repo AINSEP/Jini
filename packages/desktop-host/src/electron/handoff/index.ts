@@ -5,7 +5,7 @@
  * Channels, the payload parser and the refusal wording are the host's; this owns only the order.
  */
 
-import { runDesktopIpc, type DesktopIpcErrorOptions } from "../ipc-boundary.js";
+import { runDesktopIpc, type DesktopIpcErrorOptions } from "../../core/ipc-boundary.js";
 
 /** The slice of an app `BrowserWindow` the hand-off touches. */
 export interface HandoffWindow<Payload> {
