@@ -290,6 +290,7 @@ describe('createMcpToolServer — wire-level (real SDK Client + Server + InMemor
     expect(rejection).toBeInstanceOf(McpError);
     expect((rejection as McpError).code).toBe(ErrorCode.InternalError);
     expect((rejection as McpError).message).toBe(`MCP error -32603: The resource could not be read. Share the error reference with support. (error ${errorId})`);
+    expect((rejection as McpError).data).toEqual({ errorId });
     expect((rejection as McpError).message).not.toContain('read exploded');
     expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
     await closeDown(runPromise);

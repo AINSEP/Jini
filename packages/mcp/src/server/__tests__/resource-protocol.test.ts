@@ -154,6 +154,22 @@ it('records a resource outage once and returns an MCP internal error with the sa
   await expect(handleResourceRead({ uri: 'jini://outage', resources, ctx: context })).rejects.toMatchObject({
     code: -32603,
     message: `The resource could not be read. Share the error reference with support. (error ${errorId})`,
+    data: { errorId },
+  });
+  expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
+});
+
+it('records a reader failure while accessing the resource content', async () => {
+  const errorId = 'ERR-0300-0000-0000-0000';
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
+  const resource = makeResource({ read: () => ({
+    get text(): string { throw new Error('private resource path /srv/customers'); },
+  }) });
+  const resources = buildResourceIndex({ resources: [resource] });
+  await expect(handleResourceRead({ uri: resource.uri, resources, ctx: { ...ctx, reporter } })).rejects.toMatchObject({
+    code: -32603,
+    message: `The resource could not be read. Share the error reference with support. (error ${errorId})`,
+    data: { errorId },
   });
   expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
 });

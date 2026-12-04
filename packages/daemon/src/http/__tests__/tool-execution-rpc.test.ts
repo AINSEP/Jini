@@ -25,6 +25,8 @@ import { createRunLifecycle } from '../../run-lifecycle.js';
 import { hasUnknownToolCall } from '@jini-ai/chat/server/durable-runs';
 import { translateRunAgentPayload, type RunAgentPayload } from '@jini-ai/chat/core/run-events';
 import { LOOPBACK_TLS_CERT, LOOPBACK_TLS_KEY } from './fixtures/loopback-tls.js';
+import { recordedToolIncident, stampToolIncident } from '../../core/tool-incident.js';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
 const TOKEN = 'tool-exec-secret';
 const env = { JINI_TOOL_EXEC_TOKEN: TOKEN };
@@ -196,6 +198,64 @@ describe('remote tool RPC — results', () => {
       executionId: frames[0]?.result.executionId, status: 'failed', errorKind: 'internal', errorId,
       error: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
     } }]);
+    expect(fixture.reports.map(report => report.context.incidentId)).toEqual([errorId]);
+  });
+
+  it.each(['denied', 'confirmation-denied'] as const)('projects a %s result as a refusal without private executor fields', async (status) => {
+    const fixture = createRouteTestErrors();
+    const executor: ToolExecutor = { ...executorWith(), execute: async () => ({
+      executionId: 'refusal', status, error: 'private approval details', output: { account: 'private account' },
+    }) };
+    const { baseUrl } = await serve({ executor }, { reportInternalError: fixture.reportInternalError });
+    await expect(client(baseUrl).execute({ principal, run, toolId: 'x', input: {} })).resolves.toEqual({ executionId: 'refusal', status });
+    expect(fixture.reports).toEqual([]);
+  });
+
+  it('does not trust a remote failure reference that signals reporting was unavailable', async () => {
+    const executor: ToolExecutor = { ...executorWith(), execute: async () => { throw new Error('private dispatch state'); } };
+    const { baseUrl } = await serve({ executor }, { reportInternalError: () => { throw new Error('reporter unavailable'); } });
+    const execution = client(baseUrl).execute({ principal, run, toolId: 'x', input: {} });
+    await expect(execution).rejects.toMatchObject({
+      name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR',
+      message: `The tool could not finish. Share the error reference with support. (error ${UNAVAILABLE_ERROR_ID})`,
+    });
+    await expect(execution).rejects.not.toHaveProperty('errorId');
+  });
+
+  it('records a bare internal result even when it prints a plausible incident reference', async () => {
+    const fixture = createRouteTestErrors();
+    const executor: ToolExecutor = { ...executorWith(), execute: async () => ({
+      executionId: 'failed', status: 'failed', errorKind: 'internal',
+      errorId: 'ERR-FFFF-FFFF-FFFF-FFFF', error: 'private executor state', output: 'private output',
+    }) };
+    const { baseUrl } = await serve({ executor }, { reportInternalError: fixture.reportInternalError });
+    const errorId = 'ERR-AAAA-BBBB-CCCC-0001';
+    const result = await client(baseUrl).execute({ principal, run, toolId: 'x', input: {} });
+    expect(result).toEqual({ executionId: 'failed', status: 'failed', errorKind: 'internal', errorId,
+      error: `The tool could not finish. Share the error reference with support. (error ${errorId})`,
+    });
+    expect(fixture.reports.map(report => report.context.incidentId)).toEqual([errorId]);
+  });
+
+  it('does not treat an untyped result from a legacy peer as an incident receipt', async () => {
+    const result = { executionId: 'legacy', status: 'failed', errorId: 'ERR-FFFF-FFFF-FFFF-FFFF' };
+    const baseUrl = await listen((_request, response) => response.end(`${JSON.stringify({ type: 'result', result })}\n`));
+    const received = await client(baseUrl).execute({ principal, run, toolId: 'x', input: {} });
+    expect(received).toEqual(result);
+    expect(recordedToolIncident({ result: received })).toBeUndefined();
+  });
+
+  it('keeps a recorded cancellation reference when it comes from the execution peer', async () => {
+    const fixture = createRouteTestErrors();
+    const executor: ToolExecutor = { ...executorWith(), execute: async () => {
+      const { errorId } = fixture.reporter.record({ error: new Error('interrupted remote tool'), step: 'Run tool', operation: 'tool.call' });
+      return stampToolIncident({ result: { executionId: 'interrupted', status: 'cancelled' }, errorId });
+    } };
+    const { baseUrl } = await serve({ executor }, { reportInternalError: fixture.reportInternalError });
+    const errorId = 'ERR-AAAA-BBBB-CCCC-0001';
+    const result = await client(baseUrl).execute({ principal, run, toolId: 'x', input: {} });
+    expect(result).toEqual({ executionId: 'interrupted', status: 'cancelled', errorId });
+    expect(recordedToolIncident({ result })).toBe(errorId);
     expect(fixture.reports.map(report => report.context.incidentId)).toEqual([errorId]);
   });
 

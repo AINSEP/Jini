@@ -1,4 +1,5 @@
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { isToolIncidentId, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
 /**
  * @module remote-tool-executor
@@ -155,13 +156,23 @@ export function rehydrateToolExecutionError(
 ): Error {
   const known = rehydrateKnownToolError({ error });
   if (known) return known;
-  if (error.code === 'INTERNAL_ERROR' && error.name === 'ToolExecutionFailure' && typeof error.errorId === 'string' && isToolIncidentId({ value: error.errorId })) {
-    return authenticatedPeer ? new ReportedToolError({ errorId: error.errorId }) : new Error(toolIncidentMessage({ errorId: error.errorId }));
+  if (error.code === 'INTERNAL_ERROR' && error.name === 'ToolExecutionFailure') {
+    return rehydrateToolIncident({ errorId: error.errorId }, { authenticatedPeer: authenticatedPeer === true });
   }
   const rebuilt = new Error(error.message) as Error & { code?: string };
   rebuilt.name = typeof error.name === 'string' ? error.name : 'Error';
   if (typeof error.code === 'string') rebuilt.code = error.code;
   return rebuilt;
+}
+
+function rehydrateToolIncident(
+  { errorId }: { errorId: string | undefined }, { authenticatedPeer }: { authenticatedPeer: boolean },
+): Error {
+  const recordedId = typeof errorId === 'string' && isToolIncidentId({ value: errorId }) ? errorId : undefined;
+  if (authenticatedPeer && recordedId !== undefined) return new ReportedToolError({ errorId: recordedId });
+  // A peer can settle the call even if its reporter was unavailable. Leave ownership with the next boundary.
+  const message = toolIncidentMessage({ errorId: recordedId ?? UNAVAILABLE_ERROR_ID });
+  return Object.assign(new Error(message), { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR' });
 }
 
 function rehydrateKnownToolError({ error }: { error: ToolExecutionWireError }): Error | undefined {
@@ -257,8 +268,8 @@ function settleTerminal(line: TerminalWireLine, settlers: CallSettlers): void {
 function readPeerResult({ result }: { result: ToolExecutionResult }): ToolExecutionResult {
   const { errorId, status, errorKind } = result;
   if (typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return result;
-  if (status === 'timed-out') return stampToolIncident({ result, errorId });
-  if (status !== 'failed' || errorKind === 'validation') return result;
+  if (status === 'timed-out' || status === 'cancelled') return stampToolIncident({ result, errorId });
+  if (status !== 'failed' || errorKind !== 'internal') return result;
   return stampToolIncident({ result: { ...result, error: toolIncidentMessage({ errorId }) }, errorId });
 }
 

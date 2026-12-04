@@ -1,4 +1,5 @@
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { ToolInputError } from '@jini-ai/core';
 import { createExecuteDelegatedToolTool } from '../tools/delegated-tool.js';
 import { describe, expect, it } from 'vitest';
@@ -659,4 +660,24 @@ it('reports a local fault once and preserves an authenticated daemon incident wi
     errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${upstreamId})` }),
   );
   expect(reports).toHaveLength(1);
+});
+
+const responsesWithoutReceipt: { peerId: string; authHeaders: Record<string, string> }[] = [
+  { peerId: UNAVAILABLE_ERROR_ID, authHeaders: { Authorization: 'Bearer scoped-token' } },
+  { peerId: 'ERR-0200-0000-0000-0000', authHeaders: {} },
+];
+
+it.each(responsesWithoutReceipt)('records a daemon failure locally when its reference is unavailable or untrusted ($peerId)', async ({ peerId, authHeaders }) => {
+  const localId = 'ERR-0100-0000-0000-0000';
+  const { reporter, reports } = createRecordingReporter({ ids: [localId], iso: '2026-12-01T00:00:00Z' });
+  const tool = createExecuteDelegatedToolTool({ runId: 'run-1' }, { generateToolUseId: () => 'call-1' });
+  const tools = buildToolIndex({ tools: [tool] });
+  const fetchImpl = async (): Promise<Response> => Response.json({
+    error: { code: 'INTERNAL_ERROR', message: 'upstream private label', requestId: peerId },
+  }, { status: 500 });
+  const result = await handleToolCall({ name: tool.name, tools, ctx: { ...ctx, reporter, fetchImpl, authHeaders } }, {
+    rawArgs: { toolId: 'probe', input: {} },
+  });
+  expect(result).toEqual(errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${localId})` }));
+  expect(reports.map(report => report.context.incidentId)).toEqual([localId]);
 });

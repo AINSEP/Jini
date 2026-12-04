@@ -1,5 +1,6 @@
 import { ToolInputError } from '@jini-ai/core';
 import { isNonArrayRecord } from '@jini-ai/core/records';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { randomUUID } from 'node:crypto';
 import { HUMAN_WAIT_KEEPALIVE_MS, createLineStream } from './line-stream.js';
 import { jsonResponse, readJsonBody } from '@jini-ai/core/contracts/server';
@@ -76,18 +77,22 @@ function streamCapability({ request, host, control, executor, owner, envelope, r
 }): Response {
   // Human confirmation may outlive the proxy's idle-body timeout; never poll for an answer.
   const stream = createLineStream({ scheduler: host.scheduler, signal: request.signal }, { keepAliveMs: HUMAN_WAIT_KEEPALIVE_MS });
+  const reportFailure = streamFailureReporter(host, { source: 'frontend-request' });
   const boundExecutor: Pick<ToolExecutor, 'execute'> = {
     execute: async (call, options = {}) => {
       const signal = options.signal!;
       const release = bindPageRequest({ control, request: { runId, bindToken: envelope.bindToken, owner, signal } });
       try { return await executor.execute(call, options); }
-      finally { release(); }
+      finally {
+        // Binding cleanup has its own incident. It cannot replace the outcome of an action that may have committed.
+        orFallbackSync({ work: release, fallback: undefined, step: 'Release frontend request binding' }, { observe: reportFailure });
+      }
     },
   };
   // The route answers now, so the headers leave before the work does; `writeToolExecution` never rejects.
   void writeToolExecution({ stream, executor: boundExecutor, call: {
     run: { id: runId }, principal: { id: owner.principalId }, toolId: envelope.capabilityId, input: envelope.input,
-  } }, { reportFailure: streamFailureReporter(host, { source: 'frontend-request' }) });
+  } }, { reportFailure });
   return stream.response;
 }
 

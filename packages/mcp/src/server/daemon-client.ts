@@ -10,6 +10,7 @@
  */
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
 /** Request deadline. Generous enough for a slow tool call, short enough that a stalled daemon doesn't hang a stdio server turn forever. */
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -199,7 +200,7 @@ function readDaemonErrorReceipt(
 ): { incidentId: string; code: string } | undefined {
   const typed = (status === 500 && code === 'INTERNAL_ERROR') || (status === 422 && code === 'TOOL_EXECUTION_FAILED');
   if (!typed || code === undefined || typeof incidentId !== 'string') return undefined;
-  if (!/^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(incidentId)) return undefined;
+  if (incidentId === UNAVAILABLE_ERROR_ID || !/^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/.test(incidentId)) return undefined;
   return { incidentId, code };
 }
 

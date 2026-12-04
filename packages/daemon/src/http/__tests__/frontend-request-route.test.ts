@@ -128,6 +128,17 @@ describe('authenticated runless frontend request', () => {
     expect(f.execute).not.toHaveBeenCalled();
   });
 
+  it('keeps the completed action when releasing its frontend binding fails', async () => {
+    const f = fixture({ withReporter: true });
+    f.release.mockImplementation(() => { throw new Error('private binding state'); });
+    const response = await f.post(ENVELOPE);
+    expect(await lines(response)).toEqual([{ type: 'result', result: { status: 'completed', executionId: 'e', output: { clicked: true } } }]);
+    expect(f.execute).toHaveBeenCalledOnce();
+    expect(f.release).toHaveBeenCalledOnce();
+    expect(f.reporter.entries.map(entry => [entry.meta?.errorId, entry.meta?.step]))
+      .toEqual([['ERR-AAAA-BBBB-CCCC-0001', 'Release frontend request binding']]);
+  });
+
   it('streams the card before completion and cancels/releases a disconnected request', async () => {
     const f = fixture(); let finish!: () => void;
     f.execute.mockImplementation(async (_call, options) => {

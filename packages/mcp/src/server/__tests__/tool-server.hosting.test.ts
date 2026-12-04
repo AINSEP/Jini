@@ -102,6 +102,7 @@ describe('opt-in MCP stdio hosting', () => {
     expect(written.map(frame => JSON.parse(frame).id)).toEqual([1]);
     expect(JSON.parse(written[0]!).error).toEqual({
       code: -32603, message: `The resource could not be read. Share the error reference with support. (error ${errorId})`,
+      data: { errorId },
     });
     expect(started).toEqual(['1']);
     expect(settled).toBe(false);

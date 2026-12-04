@@ -21,7 +21,7 @@ export function streamFailureReporter(
 ): StreamFailure {
   return ({ error, step }) => {
     const reported = orFallbackSync({
-      work: () => reportInternalError({ report: { source, error, step }, logSource: source, message: 'The tool could not finish. Share the error reference with support.' }),
+      work: () => reportInternalError({ report: { source, error, step }, logSource: step, message: 'The tool could not finish. Share the error reference with support.' }),
       fallback: undefined, step,
     });
     const id = reported?.requestId;
@@ -52,16 +52,24 @@ function wireResult(
   { reportFailure }: { reportFailure?: StreamFailure | undefined } = {},
 ): ToolExecutionResult {
   const { executionId, status, normalizationNotes, errorKind } = result;
+  if (status === 'completed') return result;
   if (status === 'timed-out' || status === 'cancelled') {
     const errorId = recordedToolIncident({ result });
     return { executionId, status, ...(errorId === undefined ? {} : { errorId }) };
   }
-  if (status !== 'failed') return result;
+  if (status !== 'failed') return { executionId, status };
   if (errorKind === 'validation') return wireValidationResult({ executionId, error: result.error, normalizationNotes });
+  return wireInternalResult({ result }, { reportFailure });
+}
+
+function wireInternalResult(
+  { result }: { result: ToolExecutionResult },
+  { reportFailure }: { reportFailure?: StreamFailure | undefined } = {},
+): ToolExecutionResult {
   const errorId = recordedToolIncident({ result }) ?? reportFailure?.({
     error: new Error('Executor returned an unreported internal failure'), step: 'Settle tool request',
   }).errorId ?? UNAVAILABLE_ERROR_ID;
-  return { executionId, status, errorKind: 'internal', errorId, error: toolIncidentMessage({ errorId }) };
+  return { executionId: result.executionId, status: 'failed', errorKind: 'internal', errorId, error: toolIncidentMessage({ errorId }) };
 }
 
 function wireValidationResult(

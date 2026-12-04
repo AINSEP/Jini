@@ -6,7 +6,7 @@ const toolIncident = Symbol('tool incident');
 const ID_PATTERN = /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/;
 
 export function isToolIncidentId({ value }: { value: string }): boolean {
-  return ID_PATTERN.test(value);
+  return value !== UNAVAILABLE_ERROR_ID && ID_PATTERN.test(value);
 }
 
 export function toolIncidentMessage({ errorId }: { errorId: string }): string {
@@ -16,7 +16,7 @@ export function toolIncidentMessage({ errorId }: { errorId: string }): string {
 /** A printable ID alone is public data. Only the settlement owner or a trusted peer stamps it. */
 export function stampToolIncident({ result, errorId }: { result: ToolExecutionResult; errorId: string }): ToolExecutionResult {
   const stamped = { ...result, errorId };
-  if (errorId === UNAVAILABLE_ERROR_ID) return stamped;
+  if (!isToolIncidentId({ value: errorId })) return stamped;
   return Object.defineProperty(stamped, toolIncident, { value: errorId });
 }
 

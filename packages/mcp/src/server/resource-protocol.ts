@@ -12,6 +12,7 @@
 import { ToolInputError } from '@jini-ai/core';
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { mcpFailureReference } from './tool-protocol.js';
 import { mcpInternalError } from './adapters/sdk-server.js';
 import type { ReadResourceResult, Resource } from './adapters/sdk-wire.js';
@@ -76,23 +77,16 @@ export async function handleResourceRead(
   if (resource === undefined) {
     throw new Error(`unsupported resource URI: ${uri}`);
   }
-  let result: McpResourceReadResult;
   try {
-    result = await resource.read({ ctx: ctx });
+    const result = await resource.read({ ctx });
+    // Reader-provided content can be lazy. Extract it while this boundary still owns the fault.
+    const mimeType = result.mimeType ?? resource.mimeType;
+    return { contents: [{ uri, text: result.text, ...(mimeType !== undefined ? { mimeType } : {}) }] };
   } catch (err) {
     if (err instanceof ToolInputError || err instanceof RouteRefusalError) throw err;
     if (err instanceof ClientFacingError && statusForError({ error: err.apiError }) < 500) throw err;
     const errorId = mcpFailureReference({ error: err, step: 'Read MCP resource', operation: 'mcp.resource.read', ctx });
-    throw mcpInternalError({ message: `The resource could not be read. Share the error reference with support. (error ${errorId})` });
+    const message = `The resource could not be read. Share the error reference with support. (error ${errorId})`;
+    throw mcpInternalError({ message }, errorId === UNAVAILABLE_ERROR_ID ? {} : { errorId });
   }
-  const mimeType = result.mimeType ?? resource.mimeType;
-  return {
-    contents: [
-      {
-        uri,
-        text: result.text,
-        ...(mimeType !== undefined ? { mimeType } : {}),
-      },
-    ],
-  };
 }
