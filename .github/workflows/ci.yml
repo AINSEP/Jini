@@ -36,6 +36,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main, general-work]
+  # Lanes dispatch CI on their branch with `-f base=<main sha>` to check the ratchets
+  # before fast-forwarding main.
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Main commit SHA to compare against
+        required: true
+        type: string
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -82,9 +90,9 @@ jobs:
         id: guard
         env:
           # The injection debt (scripts/injection-debt.json) may only shrink against this base.
-          INJECTION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          INJECTION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
           INJECTION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
-          KYSELY_ISOLATION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          KYSELY_ISOLATION_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
           KYSELY_ISOLATION_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm guard:drift
         continue-on-error: true
@@ -111,13 +119,13 @@ jobs:
 
       - name: complexity (blocking ratchet)
         env:
-          COMPLEXITY_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          COMPLEXITY_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
           COMPLEXITY_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:complexity
 
       - name: size (blocking ratchet)
         env:
-          SIZE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SIZE_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
           SIZE_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:size
 
@@ -131,12 +139,12 @@ jobs:
         # comment block deleted in this push/PR survives nowhere (this repo or the Tovu sibling) and has
         # no reasoned entry in scripts/why-comments-debt.json.
         env:
-          WHY_COMMENTS_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          WHY_COMMENTS_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
         run: pnpm check:why-comments -- --merge-base
 
       - name: log safety (blocking ratchet)
         env:
-          LOG_SAFETY_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          LOG_SAFETY_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
           LOG_SAFETY_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:log-safety
 
@@ -157,6 +165,7 @@ jobs:
           exit 1
 
   secrets-report:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -211,6 +220,7 @@ jobs:
 
   # Rule regressions block; application findings and scanner/network failures only report.
   semgrep:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -250,7 +260,7 @@ jobs:
   # enable when the repo is public (SonarQube Cloud is free for public repos)
   # Before enabling: replace identifiers and generate fresh LCOV with root-relative SF paths.
   sonar-cloud:
-    if: ${{ false }}
+    if: ${{ github.event_name != 'workflow_dispatch' && false }}
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
