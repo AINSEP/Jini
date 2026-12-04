@@ -1,7 +1,8 @@
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { observed, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { Request, Response } from "express";
 import type { Authorize, SettingsChangeFeed } from "@jini-ai/core/settings";
 import type { SettingsHttpOptions, Scheduler } from "./contracts.js";
+import { recordSettingsFailure } from "./shared.js";
 
 interface StreamRequired {
   request: Request; response: Response; workspaceId: string; principalId: string;
@@ -59,62 +60,90 @@ function createReauthorizer(
   };
 }
 
-/** Starts after HTTP authorization. All scheduling and storage are injected.
- * Poll with bounded pages, tenant-scoped ids and retryable reads; close cancels all schedules.
- * O(page size) per tick and O(1) connection state; repository effects live behind the feed port.
- * Invalid scheduler intervals/page sizes throw RangeError before opening; initial read errors propagate.
- */
-export async function openSettingsChangeStream(required: StreamRequired, optional: SettingsHttpOptions = {}): Promise<() => void> {
-  const { request, response, workspaceId, principalId, changeFeed, scheduler } = required;
-  const { pageSize, pollIntervalMs, keepaliveIntervalMs, reauthorizeIntervalMs } = readStreamTimings(optional);
+type StreamTimings = ReturnType<typeof readStreamTimings>;
+
+function streamLifetime({ required, optional }: { required: StreamRequired; optional: SettingsHttpOptions }) {
+  const { request, response, scheduler } = required;
   let closed = false;
   const cancellations: Array<() => void> = [];
-  const reportError = createErrorReporter(optional);
+  const report = (operation: string, error: unknown): string | undefined => recordSettingsFailure(
+    { operation, error, step: `Settings feed ${operation}` }, optional,
+  );
   const recover = (operation: string, effect: () => void): void => {
-    try { effect(); } catch (error) { reportError(operation, error); }
+    try { effect(); } catch (error) { report(operation, error); }
   };
   const release = (): void => {
-    // Every resource gets its own recovery boundary so one failing cancellation cannot leak others.
+    closed = true;
+    // Every resource gets its own boundary so one failed cancellation cannot leak the others.
     for (const cancel of cancellations.splice(0)) recover("cancel", cancel);
     recover("request-listener", () => { request.off("close", close); });
     recover("response-listener", () => { response.off("close", close); });
   };
+  const writable = () => !response.destroyed && !response.writableEnded;
   const close = (): void => {
     if (closed) return;
-    closed = true;
     release();
     recover("close", () => { required.onClose({ close }); });
-    if (!response.writableEnded && !response.destroyed) recover("end", () => { response.end(); });
+    if (writable()) recover("end", () => { response.end(); });
+  };
+  const fail: ErrorReporter = (operation, error) => {
+    if (closed) return;
+    const requestId = report(operation, error);
+    // A failed socket write may already have closed the connection.
+    if (writable() && operation !== "keepalive") writeFailureFrame({ response, requestId });
+    close();
+  };
+  const schedule = (intervalMs: number, callback: () => void): void => {
+    const cancel = scheduler.every({ intervalMs, callback });
+    if (closed) recover("cancel", cancel); else cancellations.push(cancel);
   };
   request.on("close", close);
   response.on("close", close);
+  return { close, release, fail, schedule, isClosed: () => closed, writable };
+}
+
+function writeFailureFrame({ response, requestId }: { response: Response; requestId: string | undefined }): void {
+  const data = { code: "SETTINGS_FEED_UNAVAILABLE", message: "Settings updates stopped. Reconnect to resume updates.", requestId };
+  orFallbackSync({
+    work: () => response.write(`event: settings-error\ndata: ${JSON.stringify(data)}\n\n`),
+    fallback: false, step: "Send settings feed failure before closing",
+  });
+}
+
+function scheduleStream(
+  { required, lifetime, cursor, timings }: {
+    required: StreamRequired; lifetime: ReturnType<typeof streamLifetime>; cursor: number; timings: StreamTimings;
+  },
+): void {
+  const { response, workspaceId, principalId, changeFeed } = required;
+  const { schedule, fail: reportError, close, isClosed } = lifetime;
+  const tick = createPollTick({ response, changeFeed, viewer: { workspaceId, principalId }, pageSize: timings.pageSize, cursor, isClosed, reportError });
+  const reauthorize = createReauthorizer({ required, isClosed, close, reportError });
+  schedule(timings.pollIntervalMs, () => observed({ promise: tick() }));
+  schedule(timings.keepaliveIntervalMs, () => {
+    if (isClosed()) return;
+    try { response.write(": keepalive\n\n"); } catch (error) { reportError("keepalive", error); }
+  });
+  schedule(timings.reauthorizeIntervalMs, () => observed({ promise: reauthorize() }));
+}
+
+/** Open after HTTP authorization. A terminal fault sends one reference and closes the feed. */
+export async function openSettingsChangeStream(required: StreamRequired, optional: SettingsHttpOptions = {}): Promise<() => void> {
+  const { request, response, changeFeed } = required;
+  const timings = readStreamTimings(optional);
+  const lifetime = streamLifetime({ required, optional });
   try {
     const head = await changeFeed.head({});
-    const gone = () => closed || required.isDisposed() || response.destroyed || response.writableEnded;
-    if (gone()) { close(); return close; }
+    if (lifetime.isClosed() || required.isDisposed() || !lifetime.writable()) { lifetime.close(); return lifetime.close; }
     const cursor = resumeCursor({ lastEventId: request.headers["last-event-id"], head });
     response.writeHead(200, sseHeaders({ httpVersionMajor: request.httpVersionMajor }));
-    const tick = createPollTick({ response, changeFeed, viewer: { workspaceId, principalId }, pageSize, cursor, isClosed: () => closed, reportError });
-    const reauthorize = createReauthorizer({ required, isClosed: () => closed, close, reportError });
-    const schedule = (intervalMs: number, callback: () => void): void => {
-      const cancel = scheduler.every({ intervalMs, callback });
-      if (closed) recover("cancel", cancel); else cancellations.push(cancel);
-    };
-    schedule(pollIntervalMs, () => { void tick(); });
-    schedule(keepaliveIntervalMs, () => {
-      if (closed) return;
-      try { response.write(": keepalive\n\n"); }
-      catch (error) { reportError("keepalive", error); close(); }
-    });
-    schedule(reauthorizeIntervalMs, () => { void reauthorize(); });
-    if (!closed) response.write(": connected\n\n");
-    return close;
+    scheduleStream({ required, lifetime, cursor, timings });
+    if (!lifetime.isClosed()) response.write(": connected\n\n");
   } catch (error) {
-    // Cancel schedules even when opening a feed fails. Let the HTTP wrapper map the error.
-    if (response.headersSent) close();
-    else { closed = true; release(); }
-    throw error;
+    if (response.headersSent) lifetime.fail("open", error);
+    else { lifetime.release(); throw error; }
   }
+  return lifetime.close;
 }
 
 /** Fill the documented defaults, then refuse any non-positive page size or interval before an effect. Pure. */
@@ -134,16 +163,6 @@ function readStreamTimings(optional: SettingsHttpOptions): {
   return timings;
 }
 
-function createErrorReporter(optional: SettingsHttpOptions): (operation: string, error: unknown) => void {
-  const settingsLogger = createConsoleLogger({ prefix: '[settings]' });
-  return (operation, error) => {
-    // Reporting is best-effort: a host hook must never turn recovery into an unhandled rejection.
-    try {
-      if (optional.onError) optional.onError({ operation, error });
-      else settingsLogger.error({ message: `change feed ${operation} failed` }, { error });
-    } catch { /* Diagnostic failures cannot interrupt stream cleanup or retries. */ }
-  };
-}
 
 /** A client's Last-Event-ID resumes at or before the ledger head; a missing or unusable id starts at head. Pure. */
 function resumeCursor(required: { lastEventId: unknown; head: number }): number {

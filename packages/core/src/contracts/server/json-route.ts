@@ -5,8 +5,8 @@
  */
 import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
-import type { ObservabilityPort } from '../observability.js';
-import { runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
+import type { ObservabilityPort, OperationAttributes } from '../observability.js';
+import { runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
 import { statusForError, type ServerApiError } from './api-error.js';
 import { guardSameOrigin, type OriginContext } from './origin.js';
 import { readQuery } from './query.js';
@@ -123,7 +123,8 @@ export function routeHandlerReporter(
  */
 export interface RouteErrorPorts {
   readonly reporter: ErrorReporter;
-  readonly observability: Pick<ObservabilityPort, 'trackOperation'>;
+  readonly observability: Pick<ObservabilityPort, 'trackOperation'> &
+    Partial<Pick<ObservabilityPort, 'trackRequest' | 'trackDbQuery' | 'trackAgentRun'>>;
 }
 
 /** Server startup state a route needs to evaluate its same-origin guard and report incidents. */
@@ -136,6 +137,8 @@ export interface RouteHostContext extends OriginContext {
   readonly onInternalError?: (context: RouteHostInternalErrorContext) => void;
   /** Reporter mode, chosen once when the route is built. Absent → the legacy SEC-005 path. */
   readonly errors?: RouteErrorPorts;
+  /** Transfer ownership from an older producer that creates its own response object after reporting. */
+  readonly ownsReturnedIncident?: (required: { error: ServerApiError }) => boolean;
 }
 
 /**
@@ -191,9 +194,67 @@ export function jsonResponse({ status, body }: { readonly status: number; readon
   return new Response(text, { status, headers: { 'content-type': 'application/json; charset=utf-8', 'content-length': String(new TextEncoder().encode(text).byteLength), ...headers } });
 }
 
-/** Answers a wire error at the status its code implies. */
+const routeOutcome = Symbol('jini.route-outcome');
+type RouteOutcome = 'incident' | 'refused';
+
+/** Process-local provenance is carried by object identity and never appears in the wire body. */
+export function routeErrorOutcome({ answer }: { answer: object }, _optional: Record<string, never> = {}): RouteOutcome | undefined {
+  return (answer as { [routeOutcome]?: RouteOutcome })[routeOutcome];
+}
+
+/** Carry a producer's incident or an explicit typed refusal onto the answer it owns. */
+export function markRouteErrorAnswer<A extends object>(
+  { answer, failure }: { answer: A; failure: ServerApiError | ClientFacingError | DescribedFailure },
+  _optional: Record<string, never> = {},
+): A {
+  const outcome = failure instanceof ClientFacingError ? 'refused'
+    : 'kind' in failure ? describedOutcome(failure) : routeErrorOutcome({ answer: failure });
+  if (outcome) Object.defineProperty(answer, routeOutcome, { value: outcome });
+  return answer;
+}
+
+function describedOutcome(failure: DescribedFailure): RouteOutcome | undefined {
+  if (failure.kind === 'refusal') return 'refused';
+  return failure.receipt !== undefined && failure.receipt.errorId === failure.error?.requestId ? 'incident' : undefined;
+}
+
+/** Record and mint one in-process receipt. A caller-provided requestId never establishes ownership. */
+export function recordRouteIncident(
+  { error, step, message, reporter }: { error: unknown; step: string; message: string; reporter: Pick<ErrorReporter, 'record'> },
+  { attributes }: { attributes?: OperationAttributes } = {},
+): ServerApiError {
+  const errorId = recordRouteFault({ error, step, reporter }, { ...(attributes ? { attributes } : {}) });
+  const answer = { code: 'INTERNAL_ERROR', message: `${message} (error ${errorId})`, requestId: errorId };
+  return Object.defineProperty(answer, routeOutcome, { value: 'incident' });
+}
+
+/** Unmarked internal results carry no operator cause. Record a bounded synthetic cause. */
+export function recordUnreportedRouteIncident(
+  { method, reporter }: { method: string; reporter: Pick<ErrorReporter, 'record'> },
+  _optional: Record<string, never> = {},
+): ServerApiError {
+  const { message, action } = httpFallbackCopy({ method });
+  return recordRouteIncident({
+    error: new Error('Route returned an internal failure without an incident receipt'),
+    step: 'Answer HTTP route failure', message: `${message} ${action}`, reporter,
+  });
+}
+
+/** Record a route fault without letting a broken diagnostic adapter replace the wire answer. */
+export function recordRouteFault(
+  { error, step, reporter }: { error: unknown; step: string; reporter: Pick<ErrorReporter, 'record'> },
+  { attributes }: { attributes?: OperationAttributes } = {},
+): string {
+  try {
+    const report = { error, step, operation: 'http.route' };
+    return (attributes ? reporter.record(report, { attributes }) : reporter.record(report)).errorId;
+  } catch { return UNAVAILABLE_ERROR_ID; }
+}
+
+/** Answers a wire error at the status its code implies and carries any producer's receipt. */
 export function jsonErrorResponse({ error }: { readonly error: ServerApiError }, _optional: Record<string, never> = {}): Response {
-  return jsonResponse({ status: statusForError({ error }), body: { error } });
+  const response = jsonResponse({ status: statusForError({ error }), body: { error } });
+  return markRouteErrorAnswer({ answer: response, failure: error });
 }
 
 /** One answer and how the request's `http.route` operation ended; the verdict is classified before anything is written. */
@@ -211,14 +272,19 @@ function tag({ response, verdict }: { readonly response: Response; readonly verd
   return { response, verdict: { ...verdict, attributes: { ...verdict.attributes, 'http.status_code': response.status } } };
 }
 
-/**
- * A returned `INTERNAL_ERROR` was produced inside the route by its reporter-backed
- * `reportInternalError` (or `reporter.describe`), which already wrote the one record and tracker
- * report: the producer owns that report, so this only classifies it `failed` and never records it
- * again. Every other returned code is a refusal the caller caused or was told about.
- */
-const errorTagged = ({ error }: { readonly error: ServerApiError }): TaggedAnswer =>
-  tag({ response: jsonErrorResponse({ error }), verdict: error.code === 'INTERNAL_ERROR' ? FAILED : REFUSED });
+function errorTagged(
+  { error, method }: { readonly error: ServerApiError; readonly method: string },
+  { host }: { readonly host?: RouteHostContext | undefined } = {},
+): TaggedAnswer {
+  const outcome = routeErrorOutcome({ answer: error });
+  if (error.code !== 'INTERNAL_ERROR' || outcome === 'refused') {
+    return tag({ response: jsonErrorResponse({ error }), verdict: REFUSED });
+  }
+  const reporter = host?.errors?.reporter;
+  const owned = outcome === 'incident' || host?.ownsReturnedIncident?.({ error });
+  const safe = reporter && !owned ? recordUnreportedRouteIncident({ method, reporter }) : error;
+  return tag({ response: jsonErrorResponse({ error: safe }), verdict: FAILED });
+}
 
 interface RouteCall<I, O, D, C> {
   readonly spec: JsonRouteSpec<I, O, D, C>;
@@ -308,7 +374,9 @@ async function reporterAnswer<I, O, D, C>(call: RouteCall<I, O, D, C>, { host, e
   }, { audience: 'anonymous' });
   if (run.ok) return run.value.response;
   if ('cancelled' in run) return new Response(null, { status: CLIENT_CLOSED_STATUS });
-  return jsonResponse({ status: run.failure.status, body: { error: run.failure.error } });
+  return markRouteErrorAnswer({
+    answer: jsonResponse({ status: run.failure.status, body: { error: run.failure.error } }), failure: run.failure,
+  });
 }
 
 async function tracedAnswer<I, O, D, C>(call: RouteCall<I, O, D, C>, { host, errors }: { readonly host: RouteHostContext | undefined; readonly errors: RouteErrorPorts }): Promise<TaggedAnswer> {
@@ -323,13 +391,17 @@ async function tracedAnswer<I, O, D, C>(call: RouteCall<I, O, D, C>, { host, err
   }
 }
 
-/**
- * An explicit host error port answers BEFORE the reporter classifies anything, exactly as in legacy
- * mode (it also wins over ClientFacingError): the host owns that answer, so the reporter records
- * nothing for it and the verdict comes from the status it chose. If the policy itself throws, that
- * policy failure is recorded as its own incident and the ORIGINAL error is rethrown, so the reply
- * carries the original's ID rather than the policy's.
- */
+/** Classify an already-owned policy answer and report an unmarked 5xx at its origin. */
+export function routePolicyVerdict(
+  { answer, status, error, reporter }: { answer: object; status: number; error: unknown; reporter: Pick<ErrorReporter, 'record'> },
+  _optional: Record<string, never> = {},
+): OperationVerdict {
+  const outcome = routeErrorOutcome({ answer });
+  if (outcome === 'refused' || status < 500) return REFUSED;
+  if (outcome === undefined) recordRouteFault({ error, step: 'Handle HTTP route error', reporter });
+  return FAILED;
+}
+
 async function hostPolicyAnswer<I, O, D, C>(
   { call, error, onError }: { readonly call: RouteCall<I, O, D, C>; readonly error: unknown; readonly onError: NonNullable<JsonRoutePorts<D, C>['onError']> },
   { errors }: { readonly errors: RouteErrorPorts },
@@ -338,18 +410,10 @@ async function hostPolicyAnswer<I, O, D, C>(
   try {
     response = await onError({ error, request: call.request });
   } catch (policyError) {
-    recordPolicyFailure({ reporter: errors.reporter, policyError });
+    recordRouteFault({ error: policyError, step: 'Answer with host error policy', reporter: errors.reporter });
     throw error;
   }
-  return tag({ response, verdict: response.status >= 500 ? FAILED : REFUSED });
-}
-
-function recordPolicyFailure({ reporter, policyError }: { readonly reporter: ErrorReporter; readonly policyError: unknown }): void {
-  // The reporter promises never to throw; this guard keeps a broken one from replacing the
-  // original failure, whose ID the caller must still be given.
-  try {
-    reporter.record({ error: policyError, step: 'Answer with host error policy', operation: 'http.route' });
-  } catch { /* the original failure is still described and answered below */ }
+  return tag({ response, verdict: routePolicyVerdict({ answer: response, status: response.status, error, reporter: errors.reporter }) });
 }
 
 /**
@@ -407,27 +471,27 @@ async function routeAnswerTagged<I, O, D, C>(call: RouteCall<I, O, D, C>, { host
   const { spec, deps, request, locals } = call;
   const raw = await readRawInput(call);
   // Includes the 413 and 415 refusals of `readJsonBody`: refused, never reported.
-  if (!raw.ok) return errorTagged({ error: raw.error });
+  if (!raw.ok) return errorTagged({ error: raw.error, method: spec.method });
   if (spec.ports?.workspace) await spec.ports.workspace({ raw: raw.value, deps });
   const refused = originRefusal(call, { host });
   if (refused) return tag({ response: refused, verdict: REFUSED });
   const context = await (spec.ports?.authenticate ? spec.ports.authenticate({ raw: raw.value, request, locals, deps }) : undefined);
   const parsed = spec.parse(raw.value);
-  if (!parsed.ok) return errorTagged({ error: parsed.error });
+  if (!parsed.ok) return errorTagged({ error: parsed.error, method: spec.method }, { host });
   const authorize = makeAuthorize({ spec, deps, context });
   const reporter = routeHandlerReporter({ reportInternalError: call.reportInternalError, method: spec.method, path: spec.path }, { host });
   const result = await spec.handle({ input: parsed.value, deps, context, authorize }, { signal: request.signal, reporter });
-  return finalAnswer({ spec, result, request });
+  return finalAnswer({ spec, result, request }, { host });
 }
 
 
-function finalAnswer<I, O, D, C>({ spec, result, request }: { readonly spec: JsonRouteSpec<I, O, D, C>; readonly result: Result<O>; readonly request: Request }): TaggedAnswer {
+function finalAnswer<I, O, D, C>({ spec, result, request }: { readonly spec: JsonRouteSpec<I, O, D, C>; readonly result: Result<O>; readonly request: Request }, { host }: { host?: RouteHostContext | undefined } = {}): TaggedAnswer {
   // Disconnect comes from `request.signal`, which the adapter aborts on the response's close,
   // never on the request body finishing. Aborted means the client was already gone before any
   // answer: serializing one now is wasted work and would turn a benign disconnect into a false
   // internal error if the socket rejects the write.
   if (request.signal.aborted) return tag({ response: new Response(null, { status: CLIENT_CLOSED_STATUS }), verdict: CANCELLED });
-  if (!result.ok) return errorTagged({ error: result.error });
+  if (!result.ok) return errorTagged({ error: result.error, method: spec.method }, { host });
   return tag({ response: jsonResponse({ status: spec.successStatus ?? 200, body: result.value }), verdict: COMPLETED });
 }
 

@@ -1,6 +1,7 @@
-import type { Express, RequestHandler } from 'express';
+import type { Express, Request, RequestHandler } from 'express';
 // Structural port satisfied by diagnostics/observability, with host-owned logging and tracing.
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 
 /** Log request completions only when explicitly enabled, either all or above a threshold.
@@ -24,25 +25,50 @@ export function logCompletedRequest(
   else createConsoleLogger({ prefix: '' }).info({ message });
 }
 
-/** Track requests before routing and read the mount-aware route pattern at response completion.
- * Unmatched paths use a fixed label so attacker-selected paths do not become metric labels.
- * Each response completes its tracker once; hook error policy belongs to the injected adapter.
- * @complexity O(1) per request, excluding injected hooks and Express routing.
- */
-export function createRequestTrackingMiddleware({ observability }: { observability: Pick<ObservabilityPort, 'trackRequest'> }): RequestHandler {
+const UNMATCHED = 'unmatched';
+const routePattern = Symbol('http.route');
+type MarkedResponse = { [routePattern]?: string };
+
+/** Label a response from a registered route. Mounted routers can supply their full template. */
+export function markRequestRoute(
+  { response, pattern }: { response: object; pattern: string },
+  _optional: Record<string, never> = {},
+): void {
+  (response as MarkedResponse)[routePattern] = pattern;
+}
+
+function requestRoute({ req, response }: { req: Request; response: MarkedResponse }): string {
+  if (response[routePattern] !== undefined) return response[routePattern];
+  // Express exposes a registered local path, but baseUrl is a concrete request prefix.
+  const local: unknown = req.route?.path;
+  return typeof local === 'string' ? local : UNMATCHED;
+}
+
+/** Track the response once, including premature disconnects, and scope downstream work. */
+export function createRequestTrackingMiddleware(
+  { observability }: { observability: Pick<ObservabilityPort, 'trackRequest'> },
+  _optional: Record<string, never> = {},
+): RequestHandler {
   return (req, res, next) => {
-    const tracker = observability.trackRequest({ method: req.method, path: req.path });
-    res.once('finish', () => {
-      const routePattern = req.route ? `${req.baseUrl}${req.route.path}` : 'unmatched';
-      tracker.end({ statusCode: res.statusCode, routePattern });
-    });
-    next();
+    const tracker = startTrackedLifecycle({ start: () => observability.trackRequest({ method: req.method, path: UNMATCHED }) });
+    if (!tracker) { next(); return; }
+    const finish = () => complete(res.statusCode);
+    const close = () => complete(res.writableFinished ? res.statusCode : 499);
+    const complete = (statusCode: number): void => {
+      res.off('finish', finish);
+      res.off('close', close);
+      settleTracker({ end: () => tracker.end({ statusCode, routePattern: requestRoute({ req, response: res as MarkedResponse }) }) });
+    };
+    res.once('finish', finish);
+    res.once('close', close);
+    runInTracker({ tracker, work: next });
   };
 }
 
-/** Mount first, before serving gates and routes, so refusals and unmatched requests are measured.
- * @complexity O(1) registration; effects are restricted to Express middleware registration.
- */
-export function applyRequestTracking({ app, observability }: { app: Express; observability: Pick<ObservabilityPort, 'trackRequest'> }): void {
+/** Mount first, before serving gates and routes, so refusals and unmatched requests are measured. */
+export function applyRequestTracking(
+  { app, observability }: { app: Express; observability: Pick<ObservabilityPort, 'trackRequest'> },
+  _optional: Record<string, never> = {},
+): void {
   app.use(createRequestTrackingMiddleware({ observability }));
 }

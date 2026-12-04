@@ -2,7 +2,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
-import { type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
+import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { LEGACY_CHAT_DDL } from '@jini-ai/chat/store/legacy/sqlite';
 import { LEGACY_AGENT_SESSIONS_DDL } from '@jini-ai/daemon/store/agent-sessions/sqlite';
 import { LEGACY_PROJECTS_DDL } from '../../store/projects/sqlite.js';
@@ -24,7 +24,13 @@ export function migrate({ db }: { db: SqliteDb }): void {
 
 /** Creates one owned connection cache; other hosts' paths and handles are independent.
  * Returns lazy open/close ports; creation performs no I/O. @complexity O(1). */
-export function createLegacySqliteStorage(_required: Record<string, never>, _optional: Record<string, never> = {}) {
+export function createLegacySqliteStorage(
+ _required: Record<string, never>,
+ { observability }: { observability?: NativeSqliteObservability } = {},
+): {
+ openDatabase(required: { projectRoot: string; open: SqliteSyncOpener }, options?: { dataDir?: string; filesystem?: Pick<typeof fs, 'mkdirSync'> }): SqliteDb;
+ closeDatabase(): void;
+} {
  let dbInstance: SqliteDb | null = null;
  let dbFile: string | null = null;
 /**
@@ -47,7 +53,10 @@ function openDatabase(
  let db: SqliteDb | undefined;
  try {
   db = openSqliteConnection({filePath:file, open({ filePath },settings) { db=open(filePath,settings);return db; } }, { pragmas:['journal_mode = WAL','foreign_keys = ON']});
-  migrate({ db });dbInstance=db;dbFile=file;return db;
+  migrate({ db });
+  dbInstance = observeNativeSqlite({ db, tables: ['projects', 'messages', 'conversations', 'agent_sessions'] }, { observability });
+  dbFile = file;
+  return dbInstance;
  } catch(error) {
   try {db?.close();} catch { /* Keep the original bootstrap failure. */ }
   throw error;

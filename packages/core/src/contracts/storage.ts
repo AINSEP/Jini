@@ -7,3 +7,5 @@ export type * from "./storage/sqlite.js";
 export type * from "./storage/migration.js";
 export type * from "./storage/cleanup-preview.js";
 export type * from "./storage/sqlite-compaction.js";
+
+export { observeNativeSqlite, type NativeSqliteObservability } from "./storage/sqlite-observability.js";

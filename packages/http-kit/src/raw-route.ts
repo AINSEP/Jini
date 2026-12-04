@@ -7,7 +7,8 @@ import { reportRouteInternalError } from './internal-error.js';
  */
 import type { Express, Request, Response } from 'express';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
-import { httpFallbackCopy, routeHandlerReporter, type RouteErrorPorts, type RouteHostContext } from '@jini-ai/core/contracts/server';
+import { httpFallbackCopy, jsonErrorResponse, recordUnreportedRouteIncident, routeErrorOutcome, routeHandlerReporter, routePolicyVerdict, type RouteErrorPorts, type RouteHostContext } from '@jini-ai/core/contracts/server';
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { DescribedFailure, ErrorReporter, OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { allowRouteOrigin, routeAuthorize, sendRouteException } from './adapter.js';
 import { applyAdmittedResponseHeaders, applyResponseHeaders, assertRequestFactsPort, bindRequestDeps, routeBodyRefusal, routeRequestInput, withResponseSignal, writeBodyRefusal } from './adapter-request.js';
@@ -140,10 +141,7 @@ async function reporterRawRoute<Deps, Context>(call: RawCall<Deps, Context>, { e
 async function tracedRawRoute<Deps, Context>(call: RawCall<Deps, Context>, { errors }: { readonly errors: RouteErrorPorts }): Promise<RawTagged> {
   try {
     const response = await executeRawRoute(call);
-    // A gate wrote and finished its refusal, and that finished response's `close` aborts `signal` too:
-    // only a client gone before `handle`'s `Response` could be written is a cancellation.
-    if (!response) return { response, verdict: answeredVerdict({ status: call.res.statusCode, aborted: false }) };
-    return { response, verdict: answeredVerdict({ status: response.status, aborted: call.signal.aborted }) };
+    return classifyRawAnswer({ call, response }, { reporter: errors.reporter });
   } catch (error) {
     const onError = call.spec.ports?.onError;
     // No host policy, or a head already on the wire: the throw reaches `runOperation`, whose reporter
@@ -151,6 +149,32 @@ async function tracedRawRoute<Deps, Context>(call: RawCall<Deps, Context>, { err
     if (!onError || call.res.headersSent) throw error;
     return hostPolicyAnswer({ res: call.res, error, onError }, { reporter: errors.reporter, mountOptions: call.mountOptions });
   }
+}
+
+function classifyRawAnswer<Deps, Context>(
+  { call, response }: { call: RawCall<Deps, Context>; response: globalThis.Response | undefined },
+  { reporter }: { reporter: Pick<ErrorReporter, 'record'> },
+): RawTagged {
+  const { res, signal, spec } = call;
+  const written = res.headersSent;
+  const pending = written ? undefined : response;
+  const status = pending?.status ?? res.statusCode;
+  const verdict = answeredVerdict({ status, aborted: pending !== undefined && signal.aborted });
+  const outcome = routeErrorOutcome({ answer: pending ?? res });
+  if (written && response) releaseUnsentResponse({ response, reporter });
+  if (outcome === 'refused' && verdict.outcome !== 'cancelled') return { response: pending, verdict: { ...verdict, outcome: 'refused', failed: false } };
+  if (!verdict.failed || outcome === 'incident') return { response: pending, verdict };
+  const safe = recordUnreportedRouteIncident({ method: spec.method, reporter });
+  if (!pending) return { response: pending, verdict };
+  releaseUnsentResponse({ response: pending, reporter });
+  return { response: jsonErrorResponse({ error: safe }), verdict: answeredVerdict({ status: 500, aborted: false }) };
+}
+
+function releaseUnsentResponse({ response, reporter }: { response: globalThis.Response; reporter: Pick<ErrorReporter, 'record'> }): void {
+  // A response we discard may own an open producer. Its cleanup cannot delay the wire answer.
+  void orFallback({ work: () => response.body?.cancel(), fallback: undefined, step: 'Release unreported response body' }, {
+    observe: ({ error, step }) => { recordHttpFailure({ reporter, error, step }); },
+  });
 }
 
 /**
@@ -162,11 +186,16 @@ function hostPolicyAnswer({ res, error, onError }: { readonly res: Response; rea
   try {
     onError({ res, error });
   } catch (policyError) {
-    if (mountOptions.preserveHostErrorRouting) return { response: undefined, verdict: { outcome: 'failed', failed: true }, forwarded: { error: policyError } };
+    if (mountOptions.preserveHostErrorRouting) {
+      recordHttpFailure({ reporter, error, step: 'Handle HTTP route error' });
+      return { response: undefined, verdict: { outcome: 'failed', failed: true }, forwarded: { error: policyError } };
+    }
     recordHttpFailure({ reporter, error: policyError, step: 'Answer with host error policy' }, {});
     throw error;
   }
-  return { response: undefined, verdict: answeredVerdict({ status: res.statusCode, aborted: false }) };
+  const status = res.statusCode;
+  const verdict = routePolicyVerdict({ answer: res, status, error, reporter });
+  return { response: undefined, verdict: { ...verdict, attributes: { 'http.status_code': status } } };
 }
 
 /** A route's own answer: a 5xx it built is `failed` (its producer owns any report), a 4xx `refused`. */

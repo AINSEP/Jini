@@ -38,14 +38,21 @@ test("snapshots head before querying the page and advances invisible short pages
   expect(vi.mocked(f.deps.changeFeed.collect).mock.calls.map(([r]) => r.sinceSeq)).toEqual([0, 20]);
   expect(capture.frames).toBe(": connected\n\n");
 });
-test("a rejected read retries the same cursor and does not end the subscription", async () => {
+test("a rejected read closes the subscription and reconnect can resume the last visible cursor", async () => {
   const f = fixture(); const onError = vi.fn(); registerSettingsRoutes(f.deps, { onError });
-  const { res } = await f.invoke("GET", "/prefs/events");
+  vi.mocked(f.deps.changeFeed.head).mockResolvedValue(9);
+  const { res, capture } = await f.invoke("GET", "/prefs/events", { headers: { "last-event-id": "3" } });
   vi.mocked(f.deps.changeFeed.collect).mockRejectedValueOnce(new Error("storage unavailable"));
-  f.scheduled.get(1_000)!(); await settle(); f.scheduled.get(1_000)!(); await settle();
-  expect(vi.mocked(f.deps.changeFeed.collect).mock.calls.map(([r]) => r.sinceSeq)).toEqual([0, 0]);
-  expect(onError).toHaveBeenCalledWith({ operation: "poll", error: expect.objectContaining({ message: "storage unavailable" }) });
-  expect(res.writableEnded).toBe(false);
+  f.scheduled.get(1_000)!(); await settle();
+  expect(onError).toHaveBeenCalledExactlyOnceWith({
+    operation: "poll", error: new Error("storage unavailable"), requestId: expect.stringMatching(/^ERR-/),
+  });
+  expect(capture.frames).toContain(onError.mock.calls[0]?.[0].requestId);
+  expect(res.writableEnded).toBe(true);
+  expect(f.scheduled.size).toBe(0);
+  await f.invoke("GET", "/prefs/events", { headers: { "last-event-id": "3" } });
+  f.scheduled.get(1_000)!(); await settle();
+  expect(vi.mocked(f.deps.changeFeed.collect).mock.calls.map(([r]) => r.sinceSeq)).toEqual([3, 3]);
 });
 test("overlapping polls are skipped and closing during an awaited page emits nothing", async () => {
   const f = fixture(); registerSettingsRoutes(f.deps);
@@ -57,13 +64,15 @@ test("overlapping polls are skipped and closing during an awaited page emits not
   res.emit("close"); finish({ cursor: 7, namespaces: ["preferences"], examinedCount: 1 }); await settle();
   expect(capture.frames).toBe(": connected\n\n"); expect(f.cancelled.sort((a, b) => a - b)).toEqual([1_000, 25_000, 30_000]);
 });
-test("revocation closes and cancels all timers, while transient authorization errors preserve the stream", async () => {
+test.each([false, true])("closes and cancels all timers on a re-authorization refusal or outage (outage=%s)", async outage => {
   const f = fixture(); const onError = vi.fn(); registerSettingsRoutes(f.deps, { onError });
-  const { res } = await f.invoke("GET", "/prefs/events");
+  const { res, capture } = await f.invoke("GET", "/prefs/events");
   const recheck = f.scheduled.get(30_000)!;
-  vi.mocked(f.deps.authorize).mockRejectedValueOnce(new Error("transient")); recheck(); await settle();
-  expect(res.writableEnded).toBe(false); expect(onError).toHaveBeenCalledWith({ operation: "re-authorization", error: expect.objectContaining({ message: "transient" }) });
-  vi.mocked(f.deps.authorize).mockResolvedValue({ allowed: false, reason: "revoked" }); recheck(); await settle();
+  if (outage) vi.mocked(f.deps.authorize).mockRejectedValueOnce(new Error("authorization service offline"));
+  else vi.mocked(f.deps.authorize).mockResolvedValue({ allowed: false, reason: "revoked" });
+  recheck(); await settle();
+  expect(onError.mock.calls).toEqual(outage ? [[{ operation: "re-authorization", error: new Error("authorization service offline"), requestId: expect.stringMatching(/^ERR-/) }]] : []);
+  expect(capture.frames.includes("event: settings-error")).toBe(outage);
   expect(res.writableEnded).toBe(true); expect(f.scheduled.size).toBe(0);
   res.emit("close"); expect(f.cancelled.length).toBe(3);
 });
@@ -77,7 +86,7 @@ test("HTTP/2 omits Connection, keepalive stays a comment and disposal closes act
 test("an initial ledger read failure maps to 500 before headers and leaves no listeners or schedules", async () => {
   const f = fixture(); vi.mocked(f.deps.changeFeed.head).mockRejectedValue(new Error("private storage URI")); registerSettingsRoutes(f.deps);
   const { req, res, capture } = await f.invoke("GET", "/prefs/events");
-  expect(capture.statusCode).toBe(500); expect(capture.jsonBody).toEqual({ error: "internal error", code: "INTERNAL_ERROR" });
+  expect(capture.statusCode).toBe(500); expect(capture.jsonBody).toEqual({ error: "The server could not finish this settings request. Try again.", code: "INTERNAL_ERROR", requestId: expect.stringMatching(/^ERR-/) });
   expect(req.listenerCount("close")).toBe(0); expect(res.listenerCount("close")).toBe(0); expect(f.scheduled.size).toBe(0);
 });
 test("disposal during the initial head read prevents opening or scheduling a stream", async () => {
@@ -99,7 +108,7 @@ test("a throwing error reporter cannot interrupt keepalive failure cleanup", asy
   const { req, res } = await f.invoke("GET", "/prefs/events");
   vi.spyOn(res, "write").mockImplementation(() => { throw new Error("socket write failed"); });
   expect(() => f.scheduled.get(25_000)!()).not.toThrow();
-  expect(onError).toHaveBeenCalledWith({ operation: "keepalive", error: expect.objectContaining({ message: "socket write failed" }) });
+  expect(onError).toHaveBeenCalledWith({ operation: "keepalive", error: expect.objectContaining({ message: "socket write failed" }), requestId: expect.stringMatching(/^ERR-/) });
   expect(f.cancelled.sort((a, b) => a - b)).toEqual([1_000, 25_000, 30_000]);
   expect(f.scheduled.size).toBe(0);
   expect(req.listenerCount("close")).toBe(0);
@@ -108,20 +117,16 @@ test("a throwing error reporter cannot interrupt keepalive failure cleanup", asy
 });
 
 // REGRESSION: fails if reportError calls optional.onError without its recovery boundary.
-test("poll and reauthorization recover even when the host reporter throws", async () => {
+test.each(["poll", "re-authorization"])("%s closes even when the host reporter throws", async operation => {
   const f = fixture();
   const onError = vi.fn<NonNullable<SettingsHttpOptions["onError"]>>(() => { throw new Error("reporting failed"); });
-  const mounted = registerSettingsRoutes(f.deps, { onError });
-  const { res } = await f.invoke("GET", "/prefs/events");
-  vi.mocked(f.deps.changeFeed.collect).mockRejectedValueOnce(new Error("read failed"));
-  f.scheduled.get(1_000)!(); await settle();
-  vi.mocked(f.deps.authorize).mockRejectedValueOnce(new Error("authorization unavailable"));
-  f.scheduled.get(30_000)!(); await settle();
-  f.scheduled.get(1_000)!(); await settle();
-  expect(f.deps.changeFeed.collect).toHaveBeenCalledTimes(2);
-  expect(onError.mock.calls.map(([input]) => input.operation)).toEqual(["poll", "re-authorization"]);
-  expect(res.writableEnded).toBe(false);
-  mounted.dispose();
+  registerSettingsRoutes(f.deps, { onError });
+  const { res, capture } = await f.invoke("GET", "/prefs/events");
+  if (operation === "poll") vi.mocked(f.deps.changeFeed.collect).mockRejectedValueOnce(new Error("read failed"));
+  else vi.mocked(f.deps.authorize).mockRejectedValueOnce(new Error("authorization unavailable"));
+  f.scheduled.get(operation === "poll" ? 1_000 : 30_000)!(); await settle();
+  expect(onError.mock.calls.map(([input]) => input.operation)).toEqual([operation]);
+  expect(capture.frames).toContain("event: settings-error");
   expect(f.scheduled.size).toBe(0);
   expect(res.end).toHaveBeenCalledOnce();
 });

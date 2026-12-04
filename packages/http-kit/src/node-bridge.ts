@@ -20,6 +20,8 @@ import { parsedRequestBody } from './request.js';
 export interface NodeDispatchOptions {
   /** Hand unmatched requests (`next()`) and handler failures (`next(error)`) to the host. */
   readonly next?: (error?: unknown) => void;
+  /** Receives only the registered template, before the route begins serving. */
+  readonly onRouteMatch?: (required: { pattern: string }) => void;
   /** `scheme://host` for `Request.url`; a host behind a trusted proxy passes its own view. Defaults to `http://<Host header>`. */
   readonly origin?: string;
   /**
@@ -426,7 +428,7 @@ function expressAnswer({ dispatch, match }: { dispatch: Dispatch; match: RouteMa
   if (match.kind === 'method-not-allowed' && dispatch.method === 'OPTIONS') return answerItself({ dispatch, response: optionsResponse({ allow: match.allow }) });
   if (match.kind !== 'malformed-path') return undefined;
   if (!dispatch.options.next) return answerItself({ dispatch, response: unroutedResponse(match) });
-  dispatch.options.next(Object.assign(new Error(MALFORMED_PATH_TEXT), { status: 400, statusCode: 400, expose: true }));
+  dispatch.options.next(Object.assign(new Error(MALFORMED_PATH_TEXT), { status: 400, statusCode: 400, expose: true, type: 'route.path.invalid' }));
   return Promise.resolve();
 }
 
@@ -446,7 +448,10 @@ export function createNodeDispatcher(
   const dispatch = async (dispatchArgs: Dispatch): Promise<void> => {
     const target = requestTarget({ incoming: dispatchArgs.incoming, origin: dispatchArgs.options.origin });
     const match = target ? table.match({ method: dispatchArgs.method, pathname: target.pathname }) : null;
-    if (target && match?.kind === 'route') return serveRoute(dispatchArgs, { url: target.url, match });
+    if (target && match?.kind === 'route') {
+      dispatchArgs.options.onRouteMatch?.({ pattern: match.route.path });
+      return serveRoute(dispatchArgs, { url: target.url, match });
+    }
     const answer = expressAnswer({ dispatch: dispatchArgs, match });
     if (answer) return answer;
     // Not ours (or no usable URL): the host's own routes and validation decide, as before the dispatcher.

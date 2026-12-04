@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DetectedAgent } from '@jini-ai/agent-runtime';
 import { definePack } from '@jini-ai/core';
 import { createRecordingObservability, createRecordingReporter } from '@jini-ai/core/errors/testing';
-import type { ServerRoute } from '@jini-ai/core/contracts/server';
+import { httpFallbackCopy, internalErrorMessage, type ServerRoute } from '@jini-ai/core/contracts/server';
 import { AgentExecutorToken } from '@jini-ai/daemon';
 import { componentCatalogRoutes, type DaemonStatusResponse, type RunStartContext, type RunStartHandler } from '@jini-ai/daemon/http';
 import { readLiveDaemonRegistryRecord, resolveDaemonRegistryPath } from '@jini-ai/sidecar';
@@ -290,6 +290,85 @@ describe('createLocalNodeDaemon', () => {
     const response = await fetch(`${daemon.url}/api/ping`);
     expect(response.status).toBe(200);
     expect(response.headers.get('x-powered-by')).toBeNull();
+  });
+
+  it('refuses malformed JSON and reports a raw extension fault with one matching reference', async () => {
+    const id = 'ERR-AAAA-BBBB-CCCC-0001';
+    const { reporter, entries, reports } = createRecordingReporter({ ids: [id], iso: '2026-01-01T00:00:00Z' });
+    const { observability } = createRecordingObservability();
+    const daemon = await createLocalNodeDaemon({
+      ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir: makeTempDataDir(),
+      packs: [], errors: { reporter, observability },
+      httpExtensions: [app => { app.get('/api/raw-fault', () => { throw new Error('private-raw-extension'); }); }],
+    });
+    daemonsToStop.push(daemon);
+    const malformed = await fetch(daemon.url + '/api/raw-fault', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: daemon.url }, body: '{private',
+    });
+    expect([malformed.status, await malformed.json()]).toEqual([400, {
+      error: { code: 'BAD_REQUEST', message: 'Send a valid JSON request body.' },
+    }]);
+    expect(entries).toEqual([]);
+    expect(reports).toEqual([]);
+
+    const failed = await fetch(daemon.url + '/api/raw-fault');
+    expect([failed.status, await failed.json()]).toEqual([500, { error: {
+      code: 'INTERNAL_ERROR', message: `${internalErrorMessage({ method: 'GET' })} (error ${id})`, requestId: id,
+    } }]);
+    expect(entries.map(entry => entry.meta?.errorId)).toEqual([id]);
+    expect(reports.map(report => report.context.incidentId)).toEqual([id]);
+  });
+
+  it('uses the default reporter for typed routes and keeps exception text private', async () => {
+    const localLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const daemon = await createLocalNodeDaemon({
+        ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir: makeTempDataDir(), packs: [],
+        agentDetector: async () => { throw new Error('private default-reporter fixture'); },
+      });
+      daemonsToStop.push(daemon);
+      const response = await fetch(daemon.url + '/api/agents');
+      const { error } = await response.json();
+      expect(response.status).toBe(500);
+      const { message, action } = httpFallbackCopy({ method: 'GET' });
+      expect(error).toEqual({
+        code: 'INTERNAL_ERROR', message: `${message} ${action} (error ${error.requestId})`,
+        requestId: expect.stringMatching(/^ERR-/),
+      });
+      expect(localLog).toHaveBeenCalledTimes(1);
+      expect(localLog.mock.calls[0]).toContainEqual(expect.objectContaining({
+        errorId: error.requestId, step: 'Handle GET /api/agents',
+      }));
+    } finally { localLog.mockRestore(); }
+  });
+
+  it('tracks probe, parser, origin and unmatched replies and keeps typed route operations separate', async () => {
+    const { reporter, reports } = createRecordingReporter({ ids: [], iso: '2026-01-01T00:00:00Z' });
+    const { observability } = createRecordingObservability();
+    const end = vi.fn();
+    const run = vi.fn(observability.trackOperation);
+    const daemon = await createLocalNodeDaemon({
+      ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir: makeTempDataDir(), packs: [],
+      errors: { reporter, observability: { trackRequest: () => ({ end }), trackOperation: run } },
+    });
+    daemonsToStop.push(daemon);
+    const cases = [
+      ['/health', {}, 200], ['/api/runs', { method: 'POST', headers: { 'content-type': 'application/json', origin: daemon.url }, body: '{' }, 400],
+      ['/api/runs', { method: 'POST', headers: { origin: 'https://foreign.invalid' } }, 403],
+      ['/unrecognized', {}, 404], ['/api/daemon/status', {}, 200],
+    ] as const;
+    for (const [path, init, status] of cases) {
+      const response = await fetch(daemon.url + path, init);
+      await response.text();
+      expect(response.status).toBe(status);
+    }
+    expect(end.mock.calls).toEqual([
+      [{ statusCode: 200, routePattern: '/health' }], [{ statusCode: 400, routePattern: 'unmatched' }],
+      [{ statusCode: 403, routePattern: 'unmatched' }], [{ statusCode: 404, routePattern: 'unmatched' }],
+      [{ statusCode: 200, routePattern: '/api/daemon/status' }],
+    ]);
+    expect(run.mock.calls.map(([input]) => input.attributes?.['http.route'])).toContain('/api/daemon/status');
+    expect(reports).toEqual([]);
   });
 
   describe('toolRegistrations', () => {
@@ -1455,43 +1534,41 @@ describe('createLocalNodeDaemon', () => {
     }
   });
 
-  it('reports a shutdown failure requested through POST /api/daemon/shutdown rather than dropping it as an unhandled rejection', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const unhandled = vi.fn();
-    process.on('unhandledRejection', unhandled);
-    try {
-      const dataDir = makeTempDataDir();
-      const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite,
-        dataDir,
-        packs: [makePingPack()],
-        onShutdown: () => {
-          throw new Error('onShutdown failed');
-        },
-      });
+  it('records a requested shutdown failure once, preserving the direct stop rejection and closing storage', async () => {
+    const id = 'ERR-AAAA-BBBB-CCCC-0001';
+    const failure = new Error('private shutdown detail');
+    const { reporter, reports } = createRecordingReporter({ ids: [id], iso: '2026-01-01T00:00:00Z' });
+    const { observability } = createRecordingObservability();
+    const handles: Database.Database[] = [];
+    const daemon = await createLocalNodeDaemon({
+      ...hostEgressPorts, osPorts: nodeOsPorts, dataDir: makeTempDataDir(), packs: [],
+      open: (file, options) => { const db = openSqlite(file, options); handles.push(db); return db; },
+      errors: { reporter, observability }, onShutdown: async () => { throw failure; },
+    });
+    daemonsToStop.push(daemon);
+    const response = await fetch(daemon.url + '/api/daemon/shutdown', { method: 'POST' });
+    expect([response.status, await response.json()]).toEqual([200, { ok: true, scheduled: true }]);
+    await expect(daemon.stop()).rejects.toBe(failure);
+    await vi.waitFor(() => expect(reports.map(report => [report.context.incidentId, report.error])).toEqual([[id, failure]]));
+    expect(handles.length).toBeGreaterThan(0);
+    expect(handles.every(handle => !handle.open)).toBe(true);
+  });
 
-      const res = await fetch(`${daemon.url}/api/daemon/shutdown`, { method: 'POST' });
-      expect(res.status).toBe(200);
-
-      // The route can only fire and forget (it answered before shutdown began), so the daemon owns
-      // reporting whatever that shutdown does. Dropping the promise turns a shutdown-hook failure
-      // into a process-level unhandled rejection nobody asked for.
-      await vi.waitFor(
-        () => {
-          expect(consoleError).toHaveBeenCalledWith(
-            expect.stringContaining('shutdown requested through POST /api/daemon/shutdown failed'),
-            'Error',
-          );
-        },
-        { timeout: 2000 },
-      );
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(unhandled).not.toHaveBeenCalled();
-
-      await daemon.stop().catch(() => undefined);
-    } finally {
-      process.off('unhandledRejection', unhandled);
-      consoleError.mockRestore();
-    }
+  it('reports a post-listening server error once and releases the runtime error listener on shutdown', async () => {
+    const id = 'ERR-AAAA-BBBB-CCCC-0001';
+    const failure = new Error('private listener detail');
+    const { reporter, reports } = createRecordingReporter({ ids: [id], iso: '2026-01-01T00:00:00Z' });
+    const { observability } = createRecordingObservability();
+    const daemon = await createLocalNodeDaemon({
+      ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir: makeTempDataDir(), packs: [],
+      errors: { reporter, observability },
+    });
+    daemonsToStop.push(daemon);
+    daemon.server.emit('error', failure);
+    expect(reports.map(report => [report.context.incidentId, report.error])).toEqual([[id, failure]]);
+    await daemon.stop();
+    expect(daemon.server.listenerCount('error')).toBe(0);
+    expect(reports).toHaveLength(1);
   });
 
   it('binds an IPv6 loopback host to a URL that actually parses and answers', async ({ skip }) => {
@@ -1774,6 +1851,9 @@ describe('createLocalNodeDaemon', () => {
     });
 
     it('a discovery-record write failure (e.g. an unwritable dataDir) does not fail daemon boot — best-effort by design', async () => {
+      const id = 'ERR-AAAA-BBBB-CCCC-0001';
+      const { reporter, entries, reports } = createRecordingReporter({ ids: [id], iso: '2026-01-01T00:00:00Z' });
+      const { observability } = createRecordingObservability();
       const dataDir = makeTempDataDir();
       // `writeJsonFile`'s `mkdir(dirname(filePath), { recursive: true })` throws ENOTDIR when an
       // ancestor path segment is a regular file rather than a directory — a deterministic,
@@ -1783,21 +1863,29 @@ describe('createLocalNodeDaemon', () => {
       writeFileSync(blockerFile, 'not a directory');
       const discoveryFile = join(blockerFile, 'daemon.json');
 
-      const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir, packs: [makePingPack()], discoveryFile });
+      const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir, packs: [makePingPack()], errors: { reporter, observability }, discoveryFile });
       daemonsToStop.push(daemon);
 
       expect(existsSync(discoveryFile)).toBe(false);
       const res = await fetch(`${daemon.url}/api/ping`);
       expect(res.status).toBe(200);
+      await res.text();
+      expect(entries.map(entry => entry.meta?.step)).toEqual(['Publish daemon discovery']);
+      expect(reports.map(report => report.context.incidentId)).toEqual([id]);
     });
 
     it('a discovery-record removal failure during stop() does not fail shutdown — best-effort by design', async () => {
       const removeSpy = vi.spyOn(SidecarModule, 'removeDaemonRegistryRecordIfCurrent').mockRejectedValue(new Error('boom'));
       try {
-        const dataDir = makeTempDataDir();
-        const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir, packs: [makePingPack()] });
+        const id = 'ERR-AAAA-BBBB-CCCC-0001';
+      const { reporter, entries, reports } = createRecordingReporter({ ids: [id], iso: '2026-01-01T00:00:00Z' });
+      const { observability } = createRecordingObservability();
+      const dataDir = makeTempDataDir();
+        const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir, packs: [makePingPack()], errors: { reporter, observability } });
 
         await expect(daemon.stop()).resolves.toBeUndefined();
+        expect(entries.map(entry => entry.meta?.step)).toEqual(['Remove daemon discovery']);
+        expect(reports.map(report => report.context.incidentId)).toEqual([id]);
         expect(removeSpy).toHaveBeenCalledWith({ registryPath: resolveDaemonRegistryPath({ dataDir }), pid: process.pid });
       } finally {
         removeSpy.mockRestore();

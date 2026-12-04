@@ -11,6 +11,8 @@
  * rather than read from globals, so this module has no dependency on any
  * particular process/runtime wiring.
  */
+import { orFallback } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -36,6 +38,8 @@ export interface DaemonStatusDeps {
   isShuttingDown: () => boolean;
   /** Invoked (after the response is sent) when a shutdown is requested. */
   requestShutdown: () => void;
+  /** Schedules shutdown after the acknowledgement. Node hosts default to setImmediate. */
+  deferShutdown?: (required: { callback: () => void }) => void;
 }
 
 export interface DaemonStatusResponse {
@@ -80,6 +84,24 @@ export const daemonStatusRoute = defineJsonRoute<void, DaemonStatusResponse, Dae
   }
 });
 
+function deferShutdownOnNode({ callback }: { callback: () => void }): void {
+  setImmediate(callback);
+}
+
+function scheduleShutdown(
+  { deps, reporter }: { deps: DaemonStatusDeps; reporter: Pick<ErrorReporter, 'record'> | undefined },
+  _optional: Record<string, never> = {},
+): void {
+  const defer = deps.deferShutdown ?? deferShutdownOnNode;
+  const step = 'Shutdown daemon';
+  defer({ callback: () => {
+    // The callback owns the returned work after the HTTP acknowledgement has completed.
+    void orFallback({ work: () => deps.requestShutdown(), fallback: undefined, step }, {
+      observe: ({ error }) => { recordFailureReference({ error, step, operation: 'daemon.shutdown' }, { reporter }); },
+    });
+  } });
+}
+
 /**
  * `POST /api/daemon/shutdown` — schedules a graceful shutdown. Responds
  * immediately (matching the origin's behavior) and defers the actual
@@ -88,15 +110,8 @@ export const daemonStatusRoute = defineJsonRoute<void, DaemonStatusResponse, Dae
  * Gated same-origin: this is a control-plane action, not a public read.
  */
 export const daemonShutdownRoute = defineJsonRoute<void, DaemonShutdownResponse, DaemonStatusDeps>({
-  method: 'post', path: '/api/daemon/shutdown', parse: () => ok({ value: undefined }), handle: ({ input: _input, deps }) => {
-    setImmediate(() => {
-      try {
-        deps.requestShutdown();
-      } catch {
-        // Best-effort: if the caller's shutdown wiring is already gone, there's
-        // nothing left for this route to do about it.
-      }
-    });
+  method: 'post', path: '/api/daemon/shutdown', parse: () => ok({ value: undefined }), handle: ({ input: _input, deps }, optional) => {
+    scheduleShutdown({ deps, reporter: optional?.reporter });
     return ok({ value: { ok: true, scheduled: true } });
   }
 }, { requireSameOrigin: true });

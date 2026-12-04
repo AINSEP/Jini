@@ -1,6 +1,6 @@
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
-import { httpFallbackCopy, type ReportRouteInternalError, type RouteErrorPorts, type ServerApiError } from '@jini-ai/core/contracts/server';
-import { runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporter, type OperationRunResult, type OperationVerdict } from '@jini-ai/core/errors/reporter';
+import { httpFallbackCopy, recordRouteFault, recordRouteIncident, type ReportRouteInternalError, type RouteErrorPorts, type ServerApiError } from '@jini-ai/core/contracts/server';
+import { runOperation, type ErrorReporter, type OperationRunResult, type OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { isAbortError } from '@jini-ai/core/text';
 
 /** A disconnected client receives no reply. 499 is only an operation label. */
@@ -30,12 +30,7 @@ export function runHttpRoute<T extends { verdict: OperationVerdict }>({ errors, 
 export function recordHttpFailure({ reporter, error, step }: {
   reporter: Pick<ErrorReporter, 'record'>; error: unknown; step: string;
 }, options?: { attributes?: OperationAttributes }): string {
-  try {
-    const report = { error, step, operation: 'http.route' };
-    return (options ? reporter.record(report, options) : reporter.record(report)).errorId;
-  } catch {
-    return UNAVAILABLE_ERROR_ID;
-  }
+  return recordRouteFault({ error, step, reporter }, { ...(options?.attributes ? { attributes: options.attributes } : {}) });
 }
 
 /** Route fields that are fixed, low-cardinality labels and may become record attributes. Anything
@@ -70,11 +65,7 @@ export function createReporterRouteInternalError(
   { reporter }: { readonly reporter: Pick<ErrorReporter, 'record'> },
   _optional: Record<string, never> = {},
 ): ReportRouteInternalError {
-  return ({ report, logSource, message }): ServerApiError => {
-    const { errorId } = reporter.record(
-      { error: report.error, step: logSource, operation: 'http.route' },
-      { attributes: boundedReportAttributes({ report }) },
-    );
-    return { code: 'INTERNAL_ERROR', message: `${message} (error ${errorId})`, requestId: errorId };
-  };
+  return ({ report, logSource, message }): ServerApiError => recordRouteIncident({
+    error: report.error, step: logSource, message, reporter,
+  }, { attributes: boundedReportAttributes({ report }) });
 }

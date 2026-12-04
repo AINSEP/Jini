@@ -3,6 +3,8 @@ import { once } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startMcpHttpToolServer } from '../http-tool-server.adapter.js';
 import { createMcpHttpToolServerRuntime } from '../http-tool-server.adapter.js';
@@ -193,20 +195,67 @@ it('rejects malformed authenticated JSON without poisoning the next SDK request'
   expect((await client.callTool({ name: 'status', arguments: {} })).content).toEqual([{ type: 'text', text: 'ready' }]);
 });
 
-it('a request stream failure yields an empty 500 with value-free diagnostics', async () => {
-  const warn = vi.fn();
+it('returns a safe internal error when input fails and the legacy warning hook throws', async () => {
+  const warn = vi.fn(() => { throw new Error('warning sink failed'); });
   const server = await startMcpHttpToolServer({ name: 'input-failure', version: '1', tools: [], resolveBaseUrl: () => '' }, {
     warn,
     createHttpServer: listener => createServer((request, response) => {
-      vi.spyOn(request, 'iterator').mockImplementationOnce(() => { throw new Error('private request stream detail'); });
+      vi.spyOn(request, 'iterator').mockImplementationOnce(() => { throw new Error('private input failure'); });
       listener(request, response);
     }),
   });
   cleanup.push(() => server.close({}));
-  const response = await fetch(server.url, { method: 'POST', headers: {
-    Authorization: `Bearer ${server.token}`, 'Content-Type': 'application/json',
-  }, body: '{}' });
+  const response = await dispatchRequest(server);
+  const body = await response.json();
   expect(response.status).toBe(500);
-  expect(await response.text()).toBe('');
-  expect(warn).toHaveBeenCalledExactlyOnceWith('MCP HTTP request failed');
+  expect(body).toEqual({ jsonrpc: '2.0', id: null, error: {
+    code: -32603, message: 'The tool server could not complete this request. Try again.',
+    data: { errorId: expect.stringMatching(/^ERR-/) },
+  } });
+  expect(warn).toHaveBeenCalledExactlyOnceWith(`Dispatch MCP HTTP request (error ${body.error.data.errorId})`);
+});
+
+it('a dispatch failure preserves the JSON-RPC request ID and reports one matching incident', async () => {
+  const errorId = 'ERR-AAAA-BBBB-CCCC-0001';
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-01-01T00:00:00Z' });
+  const dispatch = vi.spyOn(StreamableHTTPServerTransport.prototype, 'handleRequest')
+    .mockRejectedValueOnce(new Error('private request stream detail'));
+  try {
+    const server = await startMcpHttpToolServer({ name: 'dispatch-failure', version: '1', tools: [], resolveBaseUrl: () => '' }, { reporter });
+    cleanup.push(() => server.close({}));
+    const response = await dispatchRequest(server);
+    expect([response.status, await response.json()]).toEqual([500, {
+      jsonrpc: '2.0', id: 42, error: { code: -32603, message: 'The tool server could not complete this request. Try again.', data: { errorId } },
+    }]);
+    expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
+  } finally { dispatch.mockRestore(); }
+});
+
+function dispatchRequest(server: Awaited<ReturnType<typeof host>>): Promise<Response> {
+  return fetch(server.url, { method: 'POST', headers: {
+    Authorization: `Bearer ${server.token}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
+  }, body: JSON.stringify({ jsonrpc: '2.0', id: 42, method: 'tools/list' }) });
+}
+
+it('one reported dispatch failure resets a response after its first bytes', async () => {
+  const errorId = 'ERR-AAAA-BBBB-CCCC-0002';
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-01-01T00:00:00Z' });
+  let rejectDispatch!: (error: Error) => void;
+  const dispatch = vi.spyOn(StreamableHTTPServerTransport.prototype, 'handleRequest').mockImplementationOnce(async (_req, res) => {
+    res.write('part');
+    return new Promise<void>((_resolve, reject) => { rejectDispatch = reject; });
+  });
+  try {
+    const server = await startMcpHttpToolServer({ name: 'late-dispatch-failure', version: '1', tools: [], resolveBaseUrl: () => '' }, { reporter });
+    cleanup.push(() => server.close({}));
+    const response = await dispatchRequest(server);
+    const reader = response.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe('part');
+    rejectDispatch(new Error('private late dispatch detail'));
+    await expect(reader.read()).rejects.toMatchObject({ name: 'TypeError', cause: { code: 'UND_ERR_SOCKET' } });
+    expect(reports.map(report => report.context.incidentId)).toEqual([errorId]);
+  } finally {
+    rejectDispatch?.(new Error('test cleanup'));
+    dispatch.mockRestore();
+  }
 });

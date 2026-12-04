@@ -1,3 +1,4 @@
+import * as Daemon from '@jini-ai/daemon';
 import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -5,9 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import express, { type Express } from 'express';
-import { definePack, type ToolRegistration } from '@jini-ai/core';
+import { definePack, ToolInputError, type ToolRegistration } from '@jini-ai/core';
 import { getRouteRegistrationInventory, installRouteRegistrationGuard } from '@jini-ai/http-kit';
 import { createLocalSameOriginPolicy, type RouteHostContext } from '@jini-ai/core/contracts/server';
+import { createRecordingObservability, createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createTestRouteHost } from '@jini-ai/core/contracts/server/testing';
 
 import { composeJiniKernel, type JiniKernel } from '../compose-jini-kernel.js';
@@ -31,10 +33,10 @@ function makeTempDataDir(): string {
 }
 
 const kernels: JiniKernel[] = [];
-async function compose(config: Omit<Parameters<typeof composeJiniKernel>[0], 'app' | 'adapter' | 'resolvedPortRef'> & { app?: Express }) {
+async function compose(config: Omit<Parameters<typeof composeJiniKernel>[0], 'app' | 'adapter' | 'resolvedPortRef'> & { app?: Express; adapter?: RouteHostContext }) {
   const app = config.app ?? express();
   installRouteRegistrationGuard({ app });
-  const adapter: RouteHostContext = createTestRouteHost();
+  const adapter = config.adapter ?? createTestRouteHost();
   const kernel = await composeJiniKernel({ resolvedPortRef: { current: 4000 }, ...config, featureOptions: { ...egressFeatureOptions, ...config.featureOptions }, app, adapter });
   kernels.push(kernel);
   return { app, kernel };
@@ -298,6 +300,93 @@ describe('mounting order', () => {
 
     expect(order).toEqual(['has-sqlite', 'after-api', 'before-status']);
   });
+});
+
+it('reports one incident per kernel and delegated execution and keeps validation a refusal', async () => {
+  const ids = ['ERR-AAAA-BBBB-CCCC-0001', 'ERR-AAAA-BBBB-CCCC-0002'];
+  const { reporter, reports } = createRecordingReporter({ ids, iso: '2026-01-01T00:00:00Z' });
+  const { observability } = createRecordingObservability();
+  const privateDetail = 'private kernel tool state';
+  const bad = { ...makeTool('fixture.broken'), handler: async () => { throw new Error(privateDetail); } };
+  const invalid = { ...makeTool('fixture.invalid'), handler: async () => { throw new ToolInputError({ message: 'Supply a title.' }); } };
+  const { app, kernel } = await compose({
+    security: { mode: 'host' }, storage: { kind: 'memory' }, osPorts: nodeOsPorts,
+    toolRegistrations: [bad, invalid], adapter: { ...createTestRouteHost(), errors: { reporter, observability } },
+    featureOptions: { delegatedToolCalls: { resolvePrincipal: () => ({ id: 'test-principal' }) } },
+  });
+  const { run } = await kernel.base.lifecycle.start({ contextRef: 'test' });
+  const { toolExecutor } = kernel.base;
+  const direct = await toolExecutor.execute({ principal: { id: 'test-principal' }, run, toolId: 'fixture.broken', input: {} });
+  expect(direct).toMatchObject({ status: 'failed', errorId: ids[0], error: expect.stringContaining(ids[0]!) });
+  expect(toolExecutor.getAuditRecord({ executionId: direct.executionId })?.events.at(-1)?.detail).toBe(direct.error);
+  expect(JSON.stringify(direct)).not.toContain(privateDetail);
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const { port } = server.address() as { port: number };
+    const invoke = (toolId: string) => fetch(`http://127.0.0.1:${port}/api/delegated-tool-calls`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ runId: run.id, toolUseId: toolId, toolId, input: {} }),
+    });
+    const failure = await invoke('fixture.broken');
+    const body = await failure.json();
+    expect(failure.status).toBe(500);
+    expect(body.error).toMatchObject({ requestId: ids[1], message: expect.stringContaining(ids[1]!) });
+    expect(JSON.stringify(body)).not.toContain(privateDetail);
+    const refusal = await invoke('fixture.invalid');
+    expect([refusal.status, await refusal.json()]).toEqual([400, { error: { code: 'BAD_REQUEST', message: 'Supply a title.' } }]);
+    expect(reports.map(report => report.context.incidentId)).toEqual(ids);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+it('reports a rejected event-log eviction once and keeps later runs available', async () => {
+  const id = 'ERR-AAAA-BBBB-CCCC-0001';
+  const { reporter, reports, entries } = createRecordingReporter({ ids: [id], iso: '2026-01-01T00:00:00Z' });
+  const { observability } = createRecordingObservability();
+  const failure = new Error('private event log path');
+  const { kernel } = await compose({
+    security: { mode: 'host' }, storage: { kind: 'memory' }, osPorts: nodeOsPorts,
+    adapter: { ...createTestRouteHost(), errors: { reporter, observability } },
+    lifecycle: { maxTerminalRuns: 0, dropEventsOnEviction: true },
+  });
+  const { lifecycle, eventLog } = kernel.base;
+  vi.spyOn(eventLog, 'drop').mockRejectedValueOnce(failure);
+  const { run } = await lifecycle.start({ contextRef: 'evicted' });
+  await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+  await vi.waitFor(() => expect(reports.map(report => [report.context.incidentId, report.error])).toEqual([[id, failure]]));
+  expect(entries[0]?.meta).toMatchObject({ step: 'event-log-drop' });
+  expect(reports[0]?.context.attributes).toMatchObject({ runId: run.id });
+  const next = await lifecycle.start({ contextRef: 'still-available' });
+  expect(await lifecycle.get({ runId: next.run.id })).toMatchObject({ state: 'running' });
+});
+
+it.each(['succeeded', 'failed', 'cancelled'] as const)('settles one agent observation for a terminal %s run', async state => {
+  const { reporter } = createRecordingReporter({ ids: [], iso: '2026-01-01T00:00:00Z' });
+  const { observability } = createRecordingObservability();
+  const end = vi.fn();
+  const trackAgentRun = vi.fn(() => ({ run: <T>(work: () => T) => work(), end }));
+  const original = Daemon.createDaemonRunServices;
+  const fakeLaunch = vi.spyOn(Daemon, 'createDaemonRunServices').mockImplementation((required, optional) =>
+    original(required, { ...optional, makeAgentExecutor: ({ lifecycle }) => ({
+      run: async ({ runId }) => {
+        const finish = { runId, status: state, code: state === 'succeeded' ? 0 : 1, signal: null, resumable: false };
+        await Promise.all([lifecycle.finish(finish), lifecycle.finish(finish)]);
+      },
+      sendUserMessage: async () => 'not-running',
+      claimUserMessages: () => [],
+    }) }));
+  try {
+    const { kernel } = await compose({
+      security: { mode: 'host' }, storage: { kind: 'memory' }, osPorts: nodeOsPorts,
+      adapter: { ...createTestRouteHost(), errors: { reporter, observability: { ...observability, trackAgentRun } } },
+    });
+    const { run } = await kernel.base.lifecycle.start({ contextRef: 'test' });
+    await kernel.base.agentExecutor.run({ runId: run.id, agentId: 'fixture-agent', prompt: 'private prompt', cwd: '.' });
+    await vi.waitFor(() => expect(end.mock.calls).toEqual([[{ status: state === 'cancelled' ? 'canceled' : state }]]));
+    expect(trackAgentRun.mock.calls).toEqual([[{ runId: run.id }]]);
+  } finally { fakeLaunch.mockRestore(); }
 });
 
 describe('tools', () => {

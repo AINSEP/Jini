@@ -1,6 +1,8 @@
 import type { Express, Request, RequestHandler } from 'express';
-import { observed } from '@jini-ai/core/errors/idioms';
-import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { randomBytes } from 'node:crypto';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { createCommentSubmitHandler, CommentSubmitResult } from '../../../comments/express/submit-handler.js';
 import type { CommentsProviderRegistry } from "@jini-ai/core/contracts/site/comments-providers";
@@ -59,8 +61,7 @@ export function commentProviderIngress({ providers, siteId }: { providers: Comme
 
 /** Mounts Jini's handler with the site's ingress, request budget, salt and proxy policy.
  * @throws TypeError at registration when `deps.ipHashSalt` is missing; any other missing/invalid
- *   handler dependency (Jini's TypeError) surfaces as a 500 through `next(error)` on the first
- *   request, once the salt promise has settled.
+ *   handler dependency is reported once, and eligible submissions carry the same incident reference.
  * @complexity O(1) route setup; request work belongs to the Jini handler.
  */
 export function registerCommentsSubmitRoute({ app, deps }: { app: Express; deps: {
@@ -93,29 +94,38 @@ export function registerCommentsSubmitRoute({ app, deps }: { app: Express; deps:
     clientIp: deps.clientIp,
   }, { onAccepted: deps.onAccepted, formRedirect: ({ request }) => request.is('application/x-www-form-urlencoded')
     ? commentFormReturnTo({ value: request.body?.returnTo }) : undefined }));
-  // Observed here so a construction failure is not an unhandled rejection at boot; each request
-  // below re-awaits the same promise and hands that failure to Express's error path instead.
-  const logger = deps.logger ?? createConsoleLogger({ prefix: "[comments]" });
-  observed({ promise: handler.catch((error: unknown) => {
-    const message = recordFailureCopy({
-      error, step: "Prepare comment submission", operation: "comments.submit",
-      message: "Could not prepare the comment submission handler.",
-    }, { reporter: deps.reporter });
-    logger.error({ message });
-  }) });
+  // Settle at registration so requests reuse the original incident and never rethrow it into the host.
+  const setup = handler.then(
+    built => ({ ok: true as const, built }),
+    (error: unknown) => ({ ok: false as const, requestId: reportSetupFailure({ error }, deps) }),
+  );
   const submit: RequestHandler = async (request, response, next) => {
     if (!deps.isSameOriginCommentPost({ request })) {
       response.status(403).json({ error: 'A same-origin comment submission is required' });
       return undefined;
     }
-    let built: RequestHandler;
-    try {
-      built = await handler;
-    } catch (error) {
-      next(error);
+    const result = await setup;
+    if (!result.ok) {
+      response.status(500).json({
+        error: 'Comments could not be submitted right now. Try again.', code: 'INTERNAL_ERROR', requestId: result.requestId,
+      });
       return undefined;
     }
-    return built(request, response, next);
+    return result.built(request, response, next);
   };
   app.post("/api/site/comments", deps.formParser, submit);
+}
+
+function reportSetupFailure(
+  { error }: { error: unknown },
+  { logger = createConsoleLogger({ prefix: '[comments]' }), reporter }: { logger?: Pick<Logger, 'error'>; reporter?: Pick<ErrorReporter, 'record'> } = {},
+): string {
+  const step = 'Prepare comment submission';
+  if (reporter) return recordFailureReference({ error, step, operation: 'comments.submit' }, { reporter });
+  const id = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
+  orFallbackSync({
+    work: () => logger.error({ message: `${step} (error ${id})` }, { error }),
+    step, fallback: undefined,
+  });
+  return id;
 }

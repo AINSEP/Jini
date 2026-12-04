@@ -1,3 +1,5 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { createExpressErrorResponder } from "@jini-ai/http-kit";
 import { expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -56,10 +58,12 @@ it("dispatches scoped admin, member and public requests through activation, auth
     ],
   };
   let active: readonly PluginContributionsSnapshot[] = [snapshot];
+  const ids = ['ERR-AAAA-BBBB-CCCC-0001', 'ERR-AAAA-BBBB-CCCC-0002', 'ERR-AAAA-BBBB-CCCC-0003', 'ERR-AAAA-BBBB-CCCC-0004'];
+  const { reporter, reports } = createRecordingReporter({ ids, iso: '2026-01-01T00:00:00Z' });
   registerPluginContributionRoutes({ app, auth,
     deps: { workspaceId: "site", pluginActivationRepo: { getActivation: activation }, pluginContributions: { list: () => active } },
-    kit: { Router: express.Router, parsers: [express.json()],
-      respondToOversizedBody: (_error, _req, _res, next) => next(_error), onError: vi.fn() },
+    kit: { Router: express.Router, parsers: [express.json({ limit: 80 })],
+      respondToOversizedBody: (_error, _req, _res, next) => next(_error), onError: vi.fn(), onRouteError: createExpressErrorResponder({ reporter }) },
   });
   const server = createServer(app);
   await new Promise<void>((resolve, reject) => {
@@ -77,7 +81,10 @@ it("dispatches scoped admin, member and public requests through activation, auth
     const denied = await post("{", { "x-operator": "viewer" });
     expect([denied.status, await denied.json()]).toEqual([403, { code: "FORBIDDEN" }]);
     const malformed = await post("{", { "x-operator": "editor" });
-    expect([malformed.status, await malformed.json()]).toEqual([400, { code: "INVALID_BODY" }]);
+    expect([malformed.status, await malformed.json()]).toEqual([400, { code: "INVALID_BODY", message: "Send a valid JSON request body." }]);
+    const oversized = await post(JSON.stringify({ body: "x".repeat(100) }), { "x-operator": "editor" });
+    expect([oversized.status, await oversized.json()]).toEqual([413, { code: "PAYLOAD_TOO_LARGE", message: "Send a smaller request body." }]);
+    expect(reports).toEqual([]);
     expect(admin).not.toHaveBeenCalled();
     const accepted = await post('{"draft":true}', { "x-operator": "editor" });
     expect(accepted.status).toBe(201);
@@ -95,12 +102,22 @@ it("dispatches scoped admin, member and public requests through activation, auth
     for (const request of [get("/member", { "x-member": "offline" }),
       post("{}", { "x-operator": "offline" }), post("{}", { "x-operator": "broken" })]) {
       const failed = await request;
-      expect([failed.status, await failed.json()]).toEqual([500, { code: "PLUGIN_ROUTE_FAILED" }]);
+      expect(failed.status).toBe(500);
+      expect((await failed.json()).error).toMatchObject({ code: 'INTERNAL_ERROR', requestId: expect.stringMatching(/^ERR-/) });
     }
     const noContent = await get("/empty", { "x-operator": "editor" });
     expect([noContent.status, noContent.headers.get("cache-control"), await noContent.text()]).toEqual([204, "no-store", ""]);
     const nullBody = await get("/null");
     expect([nullBody.status, await nullBody.json()]).toEqual([200, null]);
+    const activationFault = new Error('private plugin activation path');
+    activation.mockRejectedValueOnce(activationFault);
+    const unavailable = await get("/empty");
+    const failure = await unavailable.json();
+    expect(unavailable.status).toBe(500);
+    expect(failure.error).toMatchObject({ code: 'INTERNAL_ERROR', requestId: ids[3] });
+    expect(failure.error.message).not.toContain('private plugin activation path');
+    expect(reports.map(report => report.context.incidentId)).toEqual(ids);
+    expect(reports[3]?.error).toBe(activationFault);
     active = [];
     const vanished = await get("/empty");
     expect([vanished.status, await vanished.json()]).toEqual([404, { code: "NOT_FOUND" }]);

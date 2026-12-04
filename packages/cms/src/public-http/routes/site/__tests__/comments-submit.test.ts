@@ -212,39 +212,27 @@ it('rejects a missing salt promise before mounting the POST', () => {
   expect(mount).not.toHaveBeenCalled();
 });
 
-it('forwards handler preparation failure to Express without writing a response', async () => {
+it.each(['salt', 'factory'])('settles a %s setup failure once and reuses its incident', async source => {
   const { register, ingress } = submitRouteFixture();
-  const error = new TypeError('comment handler could not be built');
-  const create = vi.fn<RouteDeps['createCommentSubmitHandler']>(() => { throw error; });
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  try {
-    const handler = register({ createCommentSubmitHandler: create });
-    const next = vi.fn();
-    const status = vi.fn();
-    const redirect = vi.fn();
-    await handler({} as import('express').Request, { status, redirect } as unknown as import('express').Response, next);
-    expect(create).toHaveBeenCalledOnce();
-    expect(next).toHaveBeenCalledExactlyOnceWith(error);
-    expect(status).not.toHaveBeenCalled();
-    expect(redirect).not.toHaveBeenCalled();
-    expect(ingress).not.toHaveBeenCalled();
-  } finally {
-    log.mockRestore();
-  }
-});
-
-it('uses the diagnostic port for boot failure and keeps the request error handoff', async () => {
   const failure = new Error('private storage location');
-  const logger = { error: vi.fn() };
-  const record = vi.fn(() => ({ errorId: 'ERR-0123-4567-89AB-CDEF' }));
-  const { register } = submitRouteFixture();
-  const submit = register({ ipHashSalt: Promise.reject(failure), logger, reporter: { record } });
+  const errorId = 'ERR-0123-4567-89AB-CDEF';
+  const record = vi.fn(() => ({ errorId }));
+  const origin = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+  const setup = source === 'salt'
+    ? { ipHashSalt: Promise.reject(failure) }
+    : { createCommentSubmitHandler: () => { throw failure; } };
+  const submit = register({ ...setup, reporter: { record }, isSameOriginCommentPost: origin });
   const next = vi.fn();
-  await submit({} as import('express').Request, {} as import('express').Response, next);
-  expect(next).toHaveBeenCalledOnce();
-  expect(next).toHaveBeenCalledWith(failure);
-  expect(record).toHaveBeenCalledOnce();
-  expect(logger.error).toHaveBeenCalledExactlyOnceWith({
-    message: 'Could not prepare the comment submission handler. (error ERR-0123-4567-89AB-CDEF)',
-  });
+  const json = vi.fn();
+  const status = vi.fn(() => ({ json }));
+  const res = { status } as unknown as import('express').Response;
+  for (let i = 0; i < 3; i++) await submit({} as import('express').Request, res, next);
+  expect(status.mock.calls).toEqual([[403], [500], [500]]);
+  expect(json.mock.calls).toEqual([
+    [{ error: 'A same-origin comment submission is required' }],
+    ...Array.from({ length: 2 }, () => [{ error: 'Comments could not be submitted right now. Try again.', code: 'INTERNAL_ERROR', requestId: errorId }]),
+  ]);
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: failure, step: 'Prepare comment submission', operation: 'comments.submit' });
+  expect(next).not.toHaveBeenCalled();
+  expect(ingress).not.toHaveBeenCalled();
 });

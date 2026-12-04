@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRemoteToolEventRecorder } from '@jini-ai/daemon';
 import { routineRoutes, remoteRunEventRoutes, type RoutineHttpDeps, type RemoteToolBridgeTokenConfig } from '@jini-ai/daemon/http';
 /**
@@ -19,7 +20,6 @@ import { routineRoutes, remoteRunEventRoutes, type RoutineHttpDeps, type RemoteT
  * why the sqlite connection in particular is shared rather than feature-owned.
  */
 import { statSync } from 'node:fs';
-import { createRequire } from 'node:module';
 
 import { definePack, type Principal, type ToolRegistration } from '@jini-ai/core';
 import { getAgentDef, type DetectedAgent } from '@jini-ai/agent-runtime';
@@ -44,6 +44,7 @@ import { inspectSqliteDatabase, verifySqliteIntegrity } from '@jini-ai/db/sqlite
 import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, delegatedToolRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
 import type { Express } from 'express';
 
+import { packageVersion } from './route-host.js';
 import { defineJiniFeature, type FeatureBuildContext, type FeatureComposition, type JiniFeature } from './feature.js';
 
 /**
@@ -54,10 +55,6 @@ import { defineJiniFeature, type FeatureBuildContext, type FeatureComposition, t
  * existed before it.
  */
 export const LOCAL_DAEMON_PRINCIPAL: Principal = { id: 'local-daemon' };
-
-const require = createRequire(import.meta.url);
-/** This package's own version, the default a composition reports when a host names none. */
-const packageVersion = (require('../package.json') as { readonly version: string }).version;
 
 /** Resolves a delegated caller through the host's identity owner, refusing absent resolution.
  * @throws Error when the host supplies no resolver. O(1) plus the host resolver's work. */
@@ -108,6 +105,7 @@ export interface BuiltInFeatureOptions {
    */
   readonly daemonStatus?: {
     readonly requestShutdown: () => void;
+    readonly deferShutdown?: (required: { callback: () => void }) => void;
     readonly getVersion?: () => string | Promise<string>;
     readonly host?: string;
     readonly getPort?: () => number;
@@ -223,6 +221,15 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
   };
 }
 
+/** The bridge owns write failures for every built-in, including streamed replies. */
+function mountBuiltinRoutes(
+  { app, routes, context }: Parameters<typeof mountRoutes>[0] & { context: FeatureBuildContext },
+  _optional: Record<string, never> = {},
+): void {
+  const reporter = context.routeHost.context.errors?.reporter;
+  mountRoutes({ app, routes }, reporter ? { reporter } : {});
+}
+
 /** Keep route creation in the HTTP phase; composition-time option checks remain at each feature. */
 function httpRoutePack({ name, context, routes }: {
   name: string;
@@ -230,8 +237,40 @@ function httpRoutePack({ name, context, routes }: {
   routes: (context: FeatureBuildContext) => Parameters<typeof mountRoutes>[0]['routes'];
 }, _optional: Record<string, never> = {}): FeatureComposition['pack'] {
   return definePack({ name, deps: [], services: () => ({ context }) }, {
-    http: ({ app, services }) => mountRoutes({ app, routes: routes(services.context) }),
+    http: ({ app, services }) => mountBuiltinRoutes({ app, routes: routes(services.context), context: services.context }),
   });
+}
+
+function delegatedFeatureRoutes(
+  { context, resolvePrincipal }: {
+    context: FeatureBuildContext;
+    resolvePrincipal: ((request: DelegatedToolExecuteRequest) => Principal | Promise<Principal>) | undefined;
+  },
+  _optional: Record<string, never> = {},
+): ReturnType<typeof delegatedToolRoutes> {
+  // The older route projects a new API error after consulting its trusted executor receipt.
+  // Carry that receipt only for this invocation, before the generic JSON adapter sees the error.
+  const receipt = new AsyncLocalStorage<{ errorId?: string }>();
+  const host = {
+    ...context.routeHost,
+    context: {
+      ...context.routeHost.context,
+      ownsReturnedIncident: ({ error }: { error: { requestId?: string } }) => {
+        const proof = receipt.getStore()?.errorId;
+        return proof !== undefined && proof === error.requestId;
+      },
+    },
+  };
+  const routes = delegatedToolRoutes({ host, deps: {
+    lifecycle: context.kernel.lifecycle, toolExecutor: context.kernel.toolExecutor, toolRegistry: context.kernel.registry,
+    resolvePrincipal: ({ request }) => resolveDelegatedToolPrincipal({ request, resolvePrincipal }),
+    describeInternalError: ({ errorId }) => {
+      const current = receipt.getStore();
+      if (current && errorId !== undefined) current.errorId = errorId;
+      return undefined;
+    },
+  } });
+  return routes.map(route => ({ ...route, handler: (input, optional) => receipt.run({}, () => route.handler(input, optional)) }));
 }
 
 /**
@@ -256,7 +295,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         http: ({ app, services }) => {
           const sqlite = services.context.kernel.sqlite;
           const isShuttingDown = options.health?.isShuttingDown ?? (() => false);
-          mountRoutes({ app, routes: healthRoutes({ deps: {
+          mountBuiltinRoutes({ app, context: services.context, routes: healthRoutes({ deps: {
               getVersion: options.health?.getVersion ?? (() => packageVersion),
               // Borrows the kernel's connection — see kernel-base.ts on why this is not
               // `daemonDb`'s to own. A readiness check must never itself throw and crash the
@@ -300,7 +339,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           services: () => ({ context }),
         }, {
           http: ({ app, services }) => {
-            mountRoutes({ app, routes: runRoutes({ deps: {
+            mountBuiltinRoutes({ app, context: services.context, routes: runRoutes({ deps: {
                 lifecycle: services.context.kernel.lifecycle,
                 ...(onStarted === undefined ? {} : { onStarted }),
                 // A mid-run message reaches whichever live run the kernel's own executor is driving;
@@ -349,7 +388,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           services: () => ({ context }),
         }, {
           http: ({ app, services }) => {
-            mountRoutes({ app, routes: agentRoutes({ deps: { listAgents: () => scanAgents(false), rescanAgents: () => scanAgents(true) }, host: services.context.routeHost }) });
+            mountBuiltinRoutes({ app, context: services.context, routes: agentRoutes({ deps: { listAgents: () => scanAgents(false), rescanAgents: () => scanAgents(true) }, host: services.context.routeHost }) });
           },
         }),
       };
@@ -415,7 +454,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
             createTerminalToolRegistrations({ manager: services.manager }).create,
           ],
           http: ({ app, services }) =>
-            mountRoutes({ app, routes: terminalRoutes({ deps: {
+            mountBuiltinRoutes({ app, context: services.context, routes: terminalRoutes({ deps: {
                 manager: services.manager,
                 toolExecutor: services.context.kernel.toolExecutor,
                 principal: options.terminal?.principal ?? LOCAL_DAEMON_PRINCIPAL,
@@ -444,7 +483,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         }, {
           tools: (): readonly ToolRegistration[] => [registrations.inspect, registrations.verify, registrations.vacuum],
           http: ({ app, services }) =>
-            mountRoutes({ app, routes: daemonDbRoutes({ deps: {
+            mountBuiltinRoutes({ app, context: services.context, routes: daemonDbRoutes({ deps: {
                 toolExecutor: services.context.kernel.toolExecutor,
                 principal: options.daemonDb?.principal ?? LOCAL_DAEMON_PRINCIPAL,
               }, host: services.context.routeHost }) }),
@@ -467,7 +506,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           http: ({ app, services }) =>
             // The local daemon serves one principal, so it declares its catalog unscoped; the routes
             // refuse a host that neither scopes the catalog nor says this.
-            mountRoutes({ app, routes: toolCatalogRoutes({ deps: {
+            mountBuiltinRoutes({ app, context: services.context, routes: toolCatalogRoutes({ deps: {
                 unscoped: true,
                 catalog: {
                   search: ({ query }, optionalArgs) => searchToolCatalog({ db: sqlite.connection, query }, optionalArgs),
@@ -499,17 +538,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     compose: (context) => ({
       pack: httpRoutePack({
         name: 'jini.delegatedToolCalls', context,
-        routes: (context) => delegatedToolRoutes({ deps: {
-              lifecycle: context.kernel.lifecycle,
-              toolExecutor: context.kernel.toolExecutor,
-              // The same registry `toolExecutor` was built over, so a `requireReadOnly` call (the
-              // daemon-side half of `@jini-ai/mcp`'s `execute_readonly_delegated_tool`) is checked
-              // against the descriptor that will actually run. Omitting it would not weaken the
-              // gate — an unverifiable constraint is refused, never waived — it would just make the
-              // read-only gateway refuse everything, so a kernel host gets it wired by default.
-              toolRegistry: context.kernel.registry,
-              resolvePrincipal: ({ request }) => resolveDelegatedToolPrincipal({ request, resolvePrincipal: resolveDelegatedPrincipal }),
-            }, host: context.routeHost }),
+        routes: context => delegatedFeatureRoutes({ context, resolvePrincipal: resolveDelegatedPrincipal }),
       }),
     }),
   });
@@ -594,6 +623,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         dataDir: supplied.dataDir ?? context.kernel.sqlite?.dataDir ?? '',
         isShuttingDown: supplied.isShuttingDown ?? (() => false),
         requestShutdown: supplied.requestShutdown,
+        ...(supplied.deferShutdown ? { deferShutdown: supplied.deferShutdown } : {}),
       };
       return {
         pack: httpRoutePack({

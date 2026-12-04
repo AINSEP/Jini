@@ -106,6 +106,19 @@ test("otel: reportError outside any tracker is its own ended root span", () => {
   assert.equal(span?.events[0]?.attributes["exception.type"], "ECONNRESET");
 });
 
+test("otel: an incident outside its operation scope keeps explicit correlation", () => {
+  const trace = { traceId: "a".repeat(32), spanId: "b".repeat(16) };
+  const starts: unknown[] = [];
+  const span = { updateName() {}, setAttribute() {}, setStatus() {}, addEvent() {}, end() {} };
+  const port = createOtelObservabilityPort({ config: CONFIG, exporterFactory: { create: () => ({}) },
+    tracerProviderFactory: { create: () => ({ getTracer: () => ({ startSpan: (_required, options) => {
+      starts.push(options); return span;
+    } }) }) },
+  }, { helpers: observabilityProviderContract.context });
+  assert.equal(port.reportError({ error: new Error("site publish failed"), context: { operation: "site.publish", trace } }), true);
+  assert.deepEqual(starts, [{ link: trace }]);
+});
+
 test("otel: reportError never throws even when the span sink does", () => {
   const port = createPort(CONFIG, Object.assign(new InMemorySpanExporter(), { spans: { push() { throw new Error("exporter down"); } } }) as unknown as InMemorySpanExporter);
   assert.doesNotThrow(() => port.reportError({ error: new Error("x"), context: { operation: "op" } }));
@@ -353,7 +366,7 @@ test("combineObservabilityPorts: every signal fans out, and a tracker without ru
 });
 
 
-test("request targets prefer final route templates and scrub unmatched ids, emails and tokens", () => {
+test("request targets use admitted templates and one fixed label for every miss", () => {
   const exporter = new InMemorySpanExporter();
   const port = createPort(CONFIG, exporter);
   port.trackRequest({ method: "GET", path: "/users/alice@example.test/private-value" }).end({ statusCode: 200, routePattern: "/users/:email/:id" });
@@ -361,11 +374,15 @@ test("request targets prefer final route templates and scrub unmatched ids, emai
     "/users/123?token=hidden#secret", "/users/507f191e810c19729de860ea",
     "/users/550e8400-e29b-41d4-a716-446655440000", "/users/alice%40example.test",
     "/users/eyJhbGciOiJIUzI1NiJ9.payload.signature", "/users/opaque-bearer-value-abcdef",
-    "/users/%25encoded", "/users/%ZZ", "/users/deadbeef",
+    "/users/%25encoded", "/users/%ZZ", "/users/deadbeef", "/users/ivory", "/users/jade",
   ];
   for (const path of paths) port.trackRequest({ method: "GET", path }).end({ statusCode: 404, routePattern: "unmatched" });
   assert.equal(exporter.spans[0]!.attributes["http.target"], "/users/:email/:id");
-  for (const span of exporter.spans.slice(1)) assert.equal(span.attributes["http.target"], "/users/:param");
+  for (const span of exporter.spans.slice(1)) {
+    assert.equal(span.attributes["http.target"], "unmatched");
+    assert.equal(span.attributes["http.route"], "unmatched");
+  }
+  assert.doesNotMatch(JSON.stringify(exporter.spans), /ivory|jade/);
 });
 
 test("attribute keys follow the bounded label allow-list before SDK admission", () => {
@@ -410,14 +427,16 @@ test("fan-out skips a throwing trace lookup and sends the sibling IDs to every r
   const noop = createNoopObservabilityPort({});
   const trace = { traceId: "sibling-trace", spanId: "sibling-span" };
   const traces: unknown[] = [];
+  let providerFailures = 0;
   const reportError: typeof noop.reportError = ({ context }) => { traces.push(context.trace); };
   const port = combineObservabilityPorts({ ports: [
     { ...noop, trackOperation: () => ({ run: fn => fn(), end() {}, traceIds() { throw new Error("trace unavailable"); } }), reportError },
     { ...noop, trackOperation: () => ({ run: fn => fn(), end() {}, traceIds: () => trace }), reportError },
-  ] });
+  ] }, { onFailure: () => { providerFailures++; } });
   const tracker = port.trackOperation({ name: "site.publish" });
   port.reportError({ error: new Error("publish failed"), context: { operation: "site.publish", trace: tracker.traceIds!()! } });
   assert.deepEqual(traces, [trace, trace]);
+  assert.equal(providerFailures, 1);
 });
 
 test("private exact values in attribute names and labels are kept out of SDK fields", () => {

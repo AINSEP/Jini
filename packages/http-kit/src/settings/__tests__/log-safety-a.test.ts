@@ -8,7 +8,7 @@ const sentinel = 'lilac otter private orchard';
 const failure = () => Object.assign(new Error(sentinel), { stack: sentinel });
 afterEach(() => { vi.restoreAllMocks(); });
 
-it('retries a failed poll and releases every schedule even when the reporter throws', async () => {
+it('reports a failed poll safely and releases every schedule even when the reporter throws', async () => {
   const request = Object.assign(new EventEmitter(), { headers: {}, httpVersionMajor: 1 }) as Request;
   const response = Object.assign(new EventEmitter(), { write: vi.fn(), writeHead: vi.fn(), end: vi.fn(), writableEnded: false, destroyed: false }) as unknown as Response;
   const callbacks: Array<() => void> = [];
@@ -20,8 +20,9 @@ it('retries a failed poll and releases every schedule even when the reporter thr
   await new Promise<void>(resolve => queueMicrotask(resolve));
   callbacks[0]!();
   await new Promise<void>(resolve => queueMicrotask(resolve));
-  expect(collect).toHaveBeenCalledTimes(2);
+  expect(collect).toHaveBeenCalledTimes(1);
   expect(onError).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(vi.mocked(response.write).mock.calls)).toContain("event: settings-error");
   expect(JSON.stringify(vi.mocked(response.write).mock.calls)).not.toContain(sentinel);
   close();
   expect(cancel).toHaveBeenCalledTimes(3);

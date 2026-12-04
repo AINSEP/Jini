@@ -9,6 +9,7 @@ import type { Request } from "express";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openSettingsChangeStream } from "../stream.js";
 import type { SettingsHttpOptions } from "../contracts.js";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { SettingsChangeFeed } from "@jini-ai/core/settings";
 import { createCapturingResponse, settle } from "./settings-fixture.js";
 
@@ -115,7 +116,9 @@ describe("opening", () => {
     const writes: string[] = [];
     let n = 0;
     (h.response as unknown as { write: (frame: string) => boolean }).write = (frame: string) => { if (++n === 1) throw new Error("socket gone"); writes.push(frame); return true; };
-    await expect(h.open()).rejects.toThrow("socket gone");
+    await h.open();
+    expect(h.errors).toEqual([{ operation: "open", error: new Error("socket gone"), requestId: expect.stringMatching(/^ERR-/) }]);
+    expect(writes.join("")).toContain("event: settings-error");
     expect(h.response.end).toHaveBeenCalledTimes(1);
     expect(h.cancelled.sort()).toEqual([POLL, KEEPALIVE, REAUTH]);
     expect(h.closes).toHaveLength(1);
@@ -155,41 +158,48 @@ describe("polling", () => {
     }
   });
 
-  it("reports a poll failure while open, and stays silent about one that lands after close", async () => {
+  it("emits one terminal frame with its incident reference and cancels every schedule", async () => {
+    const h = harness();
+    const id = "ERR-AAAA-BBBB-CCCC-0001";
+    const { reporter, reports } = createRecordingReporter({ ids: [id], iso: "2026-01-01T00:00:00Z" });
+    await h.open({ ...timings, reporter });
+    const keepalive = h.scheduled.get(KEEPALIVE)!;
+    h.feed.collect.mockRejectedValueOnce(new Error("private feed failure"));
+    h.scheduled.get(POLL)!(); await settle();
+    keepalive();
+    expect(h.capture.frames).toBe(
+      `: connected\n\nevent: settings-error\ndata: {"code":"SETTINGS_FEED_UNAVAILABLE","message":"Settings updates stopped. Reconnect to resume updates.","requestId":"${id}"}\n\n`,
+    );
+    expect(reports.map(report => report.context.incidentId)).toEqual([id]);
+    expect(h.cancelled.sort()).toEqual([POLL, KEEPALIVE, REAUTH]);
+    expect(h.response.end).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent about a poll rejection after the client disconnects", async () => {
     const h = harness();
     await h.open();
-    h.feed.collect.mockRejectedValueOnce(new Error("page failed"));
-    h.scheduled.get(POLL)!(); await settle();
-    expect(h.errors).toEqual([{ operation: "poll", error: new Error("page failed") }]);
     const gate = deferred<never>();
     h.feed.collect.mockReturnValueOnce(gate.promise);
     h.scheduled.get(POLL)!(); await settle();
     (h.request as unknown as EventEmitter).emit("close");
     gate.reject(new Error("late failure"));
     await settle();
-    expect(h.errors).toHaveLength(1);
+    expect(h.errors).toEqual([]);
+    expect(h.capture.frames).toBe(": connected\n\n");
   });
 
-  it("falls back to console.error when the host gives no onError, and survives a throwing onError", async () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("still closes and sends the terminal frame when the legacy error hook throws", async () => {
     const h = harness();
-    await h.open(timings);
+    const onError = vi.fn(() => { throw new Error("reporter broke"); });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await h.open({ ...timings, onError });
     h.feed.collect.mockRejectedValueOnce(new Error("boom"));
     h.scheduled.get(POLL)!(); await settle();
-    expect(spy).toHaveBeenCalledWith("[settings] change feed poll failed", "Error");
-
-    spy.mockClear();
-    const t = harness();
-    const onError = vi.fn(() => { throw new Error("reporter broke"); });
-    await t.open({ ...timings, onError });
-    t.feed.collect.mockRejectedValueOnce(new Error("boom"));
-    t.scheduled.get(POLL)!(); await settle();
-    t.feed.collect.mockResolvedValueOnce({ cursor: 3, namespaces: ["after"], examinedCount: 1 });
-    t.scheduled.get(POLL)!(); await settle();
-    expect(t.capture.frames).toContain("id: 3\n");
-    expect(onError).toHaveBeenCalledWith({ operation: "poll", error: new Error("boom") });
-    expect(spy).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledExactlyOnceWith({ operation: "poll", error: new Error("boom"), requestId: expect.stringMatching(/^ERR-/) });
+    expect(h.capture.frames).toContain("event: settings-error");
+    expect(h.response.end).toHaveBeenCalledTimes(1);
   });
+
 });
 
 describe("keepalive and re-authorization", () => {
@@ -201,7 +211,7 @@ describe("keepalive and re-authorization", () => {
     const keepalive = h.scheduled.get(KEEPALIVE)!;
     (h.response as unknown as { write: () => never }).write = () => { throw new Error("EPIPE"); };
     keepalive();
-    expect(h.errors).toEqual([{ operation: "keepalive", error: new Error("EPIPE") }]);
+    expect(h.errors).toEqual([{ operation: "keepalive", error: new Error("EPIPE"), requestId: expect.stringMatching(/^ERR-/) }]);
     expect(h.response.end).toHaveBeenCalledTimes(1);
     expect(h.closes).toHaveLength(1);
     keepalive();
@@ -230,8 +240,8 @@ describe("keepalive and re-authorization", () => {
     expect(h.closes).toEqual([]);
     h.authorize.mockRejectedValueOnce(new Error("authz offline"));
     reauth(); await settle();
-    expect(h.errors).toEqual([{ operation: "re-authorization", error: new Error("authz offline") }]);
-    expect(h.closes).toEqual([]);
+    expect(h.errors).toEqual([{ operation: "re-authorization", error: new Error("authz offline"), requestId: expect.stringMatching(/^ERR-/) }]);
+    expect(h.closes).toHaveLength(1);
   });
 
   it("ignores a denial or failure that settles after the stream already closed", async () => {
@@ -297,7 +307,7 @@ it('prints only the error class for a failed settings poll on the default consol
   try {
     h.feed.collect.mockRejectedValueOnce(new Error(`backend failed ${secret}`));
     h.scheduled.get(POLL)!(); await settle();
-    expect(spy).toHaveBeenCalledWith('[settings] change feed poll failed', 'Error');
+    expect(spy).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Settings feed poll, correlationId=ERR-/), 'Error');
     for (const text of ['backend failed', 'settings-stream.test']) expect(JSON.stringify(spy.mock.calls)).not.toContain(text);
     expect(String(spy.mock.calls[0]?.[1])).not.toContain(secret);
   } finally { close(); }

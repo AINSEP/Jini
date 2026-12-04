@@ -118,6 +118,7 @@ export interface ComposeJiniKernelConfig {
   /** The port the listener bound; the host updates `current` after binding, and features and the origin middleware read it per call. */
   readonly resolvedPortRef: { readonly current: number };
   readonly storage: JiniKernelStorage;
+  readonly lifecycle?: Parameters<typeof createJiniKernelBase>[0]['lifecycle'];
   /** @default 'agent-core-v1' — the conservative embedding posture. */
   readonly profile?: JiniProfileId;
   /** Raises or lowers the profile's capability ceiling. A denial here always wins. */
@@ -394,6 +395,8 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
 
   const base = await createJiniKernelBase({
     storage: config.storage,
+    ...(config.adapter.errors ? { errors: config.adapter.errors } : {}),
+    ...(config.lifecycle ? { lifecycle: config.lifecycle } : {}),
     osPorts: config.osPorts,
     agentExecutor: { ...config.agentExecutor, hostEnv: config.agentExecutor?.hostEnv ?? env },
   });

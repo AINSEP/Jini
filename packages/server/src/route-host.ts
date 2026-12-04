@@ -4,11 +4,33 @@
  * preset is a Node host, so the timers, the constant-time compare and the request-ID source are
  * bound to Node here, once per composed kernel.
  */
-import { timingSafeEqual } from 'node:crypto';
-import type { ReportRouteInternalError, RouteHostContext, SseSchedulerPort } from '@jini-ai/core/contracts/server';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import { createErrorReporter } from '@jini-ai/core/errors/reporter';
+import { CORE_ERROR_SENTENCES } from '@jini-ai/core/errors/sentences';
+import { createConsoleLogger, type Clock } from '@jini-ai/core/primitives';
+import type { RouteErrorPorts, ReportRouteInternalError, RouteHostContext, SseSchedulerPort } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost, FrontendSessionTimer } from '@jini-ai/daemon/http';
 import { createReporterRouteInternalError, reportRouteInternalError } from '@jini-ai/http-kit';
 import { maxReserializedJsonBytes } from '@jini-ai/http-kit/node-bridge';
+
+const require = createRequire(import.meta.url);
+export const packageVersion = (require('../package.json') as { readonly version: string }).version;
+
+/** A standalone daemon supplies its own local incident sink when the host supplies no ports. */
+export function createLocalRouteErrors({ clock }: { clock: Clock }, _optional: Record<string, never> = {}): RouteErrorPorts {
+  const observability = createNoopObservabilityPort({});
+  const reporter = createErrorReporter({
+    catalog: createErrorCatalog({ sentences: [CORE_ERROR_SENTENCES], scopes: [] }),
+    ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
+    clock, logger: createConsoleLogger({ prefix: '[@jini-ai/server]' }), observability,
+    versions: { app: packageVersion, jini: packageVersion },
+  });
+  return { reporter, observability: { trackOperation: observability.trackOperation } };
+}
 
 /** The byte limit of the JSON parser this preset installs (`express.json()` with its default of 100 KB). */
 export const PRESET_JSON_PARSER_LIMIT_BYTES = 102_400;

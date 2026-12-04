@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Express } from 'express';
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
-import { recordRouteRegistrations } from '@jini-ai/http-kit';
+import { markRequestRoute, recordRouteRegistrations } from '@jini-ai/http-kit';
 import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
 
 type NodeLayer = (req: IncomingMessage & { body?: unknown }, res: ServerResponse & { locals?: Record<string, unknown> }, next: (error?: unknown) => void) => void;
@@ -43,6 +43,9 @@ export function mountRoutes(
   target.use((req, res, next) => {
     const locals = res.locals === undefined ? {} : { locals: res.locals };
     // A failure inside a route is answered by the dispatcher itself; this promise settles either way.
-    void dispatcher.handle({ incoming: req, out: res }, { next, ...locals, ...(rawBody ? {} : { parsedBody: req.body }) });
+    void dispatcher.handle({ incoming: req, out: res }, {
+      next, ...locals, ...(rawBody ? {} : { parsedBody: req.body }),
+      onRouteMatch: ({ pattern }) => markRequestRoute({ response: res, pattern }),
+    });
   });
 }

@@ -40,7 +40,7 @@ describe("request gate", () => {
     const f = fixture(); vi.mocked(f.deps.service.listDefinitions).mockRejectedValue(new Error("private db path")); registerSettingsRoutes(f.deps);
     const { capture } = await f.invoke("GET", "/prefs/definitions");
     expect(capture.statusCode).toBe(500);
-    expect(capture.jsonBody).toEqual({ error: "internal error", code: "INTERNAL_ERROR" });
+    expect(capture.jsonBody).toEqual({ error: "The server could not finish this settings request. Try again.", code: "INTERNAL_ERROR", requestId: expect.stringMatching(/^ERR-/) });
   });
 });
 
@@ -56,10 +56,11 @@ describe("failure after headers are sent", () => {
     const onError = vi.fn<NonNullable<SettingsHttpOptions["onError"]>>();
     const f = failingAfterHead({ onError });
     const { res, capture } = await f.invoke("GET", "/prefs/events");
-    expect(onError).toHaveBeenCalledWith({ operation: "settings-request", error: expect.objectContaining({ message: "scheduler unavailable" }) });
+    expect(onError).toHaveBeenCalledWith({ operation: "open", error: expect.objectContaining({ message: "scheduler unavailable" }), requestId: expect.stringMatching(/^ERR-/) });
     expect(res.end).toHaveBeenCalled();
     expect(capture.statusCode).toBe(200);
     expect(capture.jsonBody).toBeUndefined();
+    expect(capture.frames).toContain("event: settings-error");
   });
   test("ends the response even when the host reporter throws", async () => {
     const f = failingAfterHead({ onError: () => { throw new Error("reporter broke"); } });
@@ -199,34 +200,34 @@ describe("read responses", () => {
 
 describe("error mappings", () => {
   test.each([
-    [new SecretNotSupportedError({ message: "secret" }), 400, "SECRET_NOT_SUPPORTED"],
-    [new DefinitionInvalidError("bad"), 400, "DEFINITION_INVALID"],
-    [new RenameRetypeConflictError("conflict"), 409, "RENAME_RETYPE_CONFLICT"],
-    [new AliasDepthExceededError("deep"), 409, "ALIAS_DEPTH_EXCEEDED"],
-    [new DefinitionTombstonedError("gone"), 409, "DEFINITION_TOMBSTONED"],
-    [new ForbiddenError("denied"), 403, "FORBIDDEN"],
-    [new DefinitionNotFoundError("missing"), 500, "INTERNAL_ERROR"],
-  ] as const)("definitions maps %s to %i %s", async (error, status, code) => {
+    [new SecretNotSupportedError({ message: "secret" }), 400, "SECRET_NOT_SUPPORTED", "Store the credential through the site's credential settings."],
+    [new DefinitionInvalidError("bad"), 400, "DEFINITION_INVALID", "Correct the setting definition and try again."],
+    [new RenameRetypeConflictError("conflict"), 409, "RENAME_RETYPE_CONFLICT", "Reload the setting before changing its name or type."],
+    [new AliasDepthExceededError("deep"), 409, "ALIAS_DEPTH_EXCEEDED", "Shorten the setting's alias chain and try again."],
+    [new DefinitionTombstonedError("gone"), 409, "DEFINITION_TOMBSTONED", "This setting has been retired."],
+    [new ForbiddenError("denied"), 403, "FORBIDDEN", "You do not have permission to change this setting."],
+    [new DefinitionNotFoundError("missing"), 500, "INTERNAL_ERROR", "The server could not finish this settings request. Try again."],
+  ] as const)("definitions maps %s to %i %s", async (error, status, code, message) => {
     const f = fixture(); vi.mocked(f.deps.service.definitions).mockRejectedValue(error); registerSettingsRoutes(f.deps);
     const { capture } = await f.invoke("POST", "/prefs/definitions", { body: { definitions: [] } });
     expect(capture.statusCode).toBe(status);
-    expect(capture.jsonBody).toEqual({ error: status === 500 ? "internal error" : error.message, code });
+    expect(capture.jsonBody).toEqual({ error: message, code, ...(status === 500 ? { requestId: expect.stringMatching(/^ERR-/) } : {}) });
   });
   test.each([
-    [new DefinitionNotFoundError("missing"), 404, "DEFINITION_NOT_FOUND"],
-    [new DefinitionTombstonedError("gone"), 409, "DEFINITION_TOMBSTONED"],
-    [new ScopeNotAllowedError("scope"), 400, "SCOPE_NOT_ALLOWED"],
-  ] as const)("set maps %s to %i %s", async (error, status, code) => {
+    [new DefinitionNotFoundError("missing"), 404, "DEFINITION_NOT_FOUND", "The requested setting could not be found."],
+    [new DefinitionTombstonedError("gone"), 409, "DEFINITION_TOMBSTONED", "This setting has been retired."],
+    [new ScopeNotAllowedError("scope"), 400, "SCOPE_NOT_ALLOWED", "Choose a scope supported by this setting."],
+  ] as const)("set maps %s to %i %s", async (error, status, code, message) => {
     const f = fixture(); vi.mocked(f.deps.service.set).mockRejectedValue(error); registerSettingsRoutes(f.deps);
     const { capture } = await f.invoke("PUT", "/prefs/value", { body: setBody });
     expect(capture.statusCode).toBe(status);
-    expect(capture.jsonBody).toEqual({ error: error.message, code });
+    expect(capture.jsonBody).toEqual({ error: message, code });
   });
   test("clear does not map value validation failures, so they are a fixed 500", async () => {
     const f = fixture(); vi.mocked(f.deps.service.clear).mockRejectedValue(new ValueValidationFailedError("bad value")); registerSettingsRoutes(f.deps);
     const { capture } = await f.invoke("DELETE", "/prefs/value", { body: { namespace: "preferences", key: "color", scope: "workspace" } });
     expect(capture.statusCode).toBe(500);
-    expect(capture.jsonBody).toEqual({ error: "internal error", code: "INTERNAL_ERROR" });
+    expect(capture.jsonBody).toEqual({ error: "The server could not finish this settings request. Try again.", code: "INTERNAL_ERROR", requestId: expect.stringMatching(/^ERR-/) });
   });
   test("clear still maps a missing definition to 404", async () => {
     const f = fixture(); vi.mocked(f.deps.service.clear).mockRejectedValue(new DefinitionNotFoundError("missing")); registerSettingsRoutes(f.deps);

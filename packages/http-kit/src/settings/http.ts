@@ -5,6 +5,7 @@ import {
   SecretNotSupportedError, ValueValidationFailedError, type SettingScope,
   resolveTargetWorkspaceId, resolveUserLayerReadTarget, settingsWritePermission,
 } from "@jini-ai/core/settings";
+import { observed } from "@jini-ai/core/errors/idioms";
 import type { JsonValue } from "@jini-ai/core/primitives";
 import type { SettingsHttpRequired, SettingsHttpOptions } from "./contracts.js";
 import type { SettingsErrorMapping } from "./shared.js";
@@ -13,20 +14,20 @@ import { failRequest, readValueMutation, resolvePrincipal, SETTING_SCOPES, unaut
   type ValueMutationOperation } from "./http-request.js";
 
 const VALUE_ERRORS: readonly SettingsErrorMapping[] = [
-  { matches: (e) => e instanceof PrincipalNotFoundError, status: 404, code: "PRINCIPAL_NOT_FOUND" },
-  { matches: (e) => e instanceof DefinitionNotFoundError, status: 404, code: "DEFINITION_NOT_FOUND" },
-  { matches: (e) => e instanceof DefinitionTombstonedError, status: 409, code: "DEFINITION_TOMBSTONED" },
-  { matches: (e) => e instanceof ScopeNotAllowedError, status: 400, code: "SCOPE_NOT_ALLOWED" },
-  { matches: (e) => e instanceof ValueValidationFailedError, status: 400, code: "VALUE_VALIDATION_FAILED" },
-  { matches: (e) => e instanceof ForbiddenError, status: 403, code: "FORBIDDEN" },
+  { matches: (e) => e instanceof PrincipalNotFoundError, status: 404, code: "PRINCIPAL_NOT_FOUND", message: "The selected account could not be found." },
+  { matches: (e) => e instanceof DefinitionNotFoundError, status: 404, code: "DEFINITION_NOT_FOUND", message: "The requested setting could not be found." },
+  { matches: (e) => e instanceof DefinitionTombstonedError, status: 409, code: "DEFINITION_TOMBSTONED", message: "This setting has been retired." },
+  { matches: (e) => e instanceof ScopeNotAllowedError, status: 400, code: "SCOPE_NOT_ALLOWED", message: "Choose a scope supported by this setting." },
+  { matches: (e) => e instanceof ValueValidationFailedError, status: 400, code: "VALUE_VALIDATION_FAILED", message: "Enter a valid value for this setting." },
+  { matches: (e) => e instanceof ForbiddenError, status: 403, code: "FORBIDDEN", message: "You do not have permission to change this setting." },
 ];
 const DEFINITION_ERRORS: readonly SettingsErrorMapping[] = [
-  { matches: (e) => e instanceof SecretNotSupportedError, status: 400, code: "SECRET_NOT_SUPPORTED" },
-  { matches: (e) => e instanceof DefinitionInvalidError, status: 400, code: "DEFINITION_INVALID" },
-  { matches: (e) => e instanceof RenameRetypeConflictError, status: 409, code: "RENAME_RETYPE_CONFLICT" },
-  { matches: (e) => e instanceof AliasDepthExceededError, status: 409, code: "ALIAS_DEPTH_EXCEEDED" },
-  { matches: (e) => e instanceof DefinitionTombstonedError, status: 409, code: "DEFINITION_TOMBSTONED" },
-  { matches: (e) => e instanceof ForbiddenError, status: 403, code: "FORBIDDEN" },
+  { matches: (e) => e instanceof SecretNotSupportedError, status: 400, code: "SECRET_NOT_SUPPORTED", message: "Store the credential through the site's credential settings." },
+  { matches: (e) => e instanceof DefinitionInvalidError, status: 400, code: "DEFINITION_INVALID", message: "Correct the setting definition and try again." },
+  { matches: (e) => e instanceof RenameRetypeConflictError, status: 409, code: "RENAME_RETYPE_CONFLICT", message: "Reload the setting before changing its name or type." },
+  { matches: (e) => e instanceof AliasDepthExceededError, status: 409, code: "ALIAS_DEPTH_EXCEEDED", message: "Shorten the setting's alias chain and try again." },
+  { matches: (e) => e instanceof DefinitionTombstonedError, status: 409, code: "DEFINITION_TOMBSTONED", message: "This setting has been retired." },
+  { matches: (e) => e instanceof ForbiddenError, status: 403, code: "FORBIDDEN", message: "You do not have permission to change this setting." },
 ];
 const RESET_ERRORS = VALUE_ERRORS.filter((m) => m.code === "FORBIDDEN");
 function validation(res: Response, error: string): void {
@@ -51,6 +52,20 @@ interface RouteKit {
     ReturnType<typeof resolveUserLayerReadTarget>;
 }
 
+async function requestPrincipal(
+  { required, req, res }: { required: SettingsHttpRequired; req: Request; res: Response },
+  optional: SettingsHttpOptions = {},
+): Promise<{ id: string } | null> {
+  try {
+    const principal = await resolvePrincipal(required, { request: req, response: res });
+    if (!principal) unauthenticated(res);
+    return principal;
+  } catch (error) {
+    failRequest({ response: res, error, mappings: [], unavailable: true }, optional);
+    return null;
+  }
+}
+
 /** Shared request plumbing: disposal/workspace/auth gate, permission check, and user-layer read target. */
 function createRouteKit(required: SettingsHttpRequired, optional: SettingsHttpOptions): RouteKit {
   const { workspaceId, routes, permissions } = required;
@@ -60,8 +75,8 @@ function createRouteKit(required: SettingsHttpRequired, optional: SettingsHttpOp
     if (String(req.params[routes.workspaceParam] ?? "") !== workspaceId) {
       res.status(404).json({ error: "workspace was not found" }); return;
     }
-    const principal = await resolvePrincipal(required, { request: req, response: res });
-    if (!principal) { unauthenticated(res); return; }
+    const principal = await requestPrincipal({ required, req, res }, optional);
+    if (!principal) return;
     try {
       await handler(req, res, principal.id);
     } catch (error) {
@@ -180,6 +195,8 @@ function registerEventsRoute(kit: RouteKit): void {
  * @example registerSettingsRoutes({ app, workspaceId, ready, service, changeFeed, principalResolver, authorize, scheduler, routes, permissions });
  */
 export function registerSettingsRoutes(required: SettingsHttpRequired, optional: SettingsHttpOptions = {}): { dispose(): void } {
+  // An eligible request owns the readiness failure even if readiness rejects before its arrival.
+  observed({ promise: required.ready });
   const kit = createRouteKit(required, optional);
   registerReadRoutes(kit);
   registerDefinitionWriteRoute(kit);

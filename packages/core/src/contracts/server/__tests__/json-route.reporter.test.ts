@@ -16,7 +16,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { err, ok } from '../result.js';
 import { ClientFacingError } from '../client-facing-error.js';
-import { jsonRoute, type JsonRouteSpec, type ReportRouteInternalError, type RouteErrorPorts, type RouteHostContext } from '../json-route.js';
+import { jsonRoute, markRouteErrorAnswer, recordRouteIncident, type JsonRouteSpec, type ReportRouteInternalError, type RouteErrorPorts, type RouteHostContext } from '../json-route.js';
 import { createInMemoryServer } from '../testing.js';
 import { createLocalSameOriginPolicy } from '../origin.js';
 import { createRecordingReporter } from '../../../errors/testing.js';
@@ -126,13 +126,14 @@ describe('jsonRoute reporter mode', () => {
     expect(h.ends[0]).toMatchObject({ outcome: 'refused', failed: false });
   });
 
-  it('ports.onError answers before the reporter and the reporter records nothing for it', async () => {
+  it('ports.onError answers first and an unmarked 5xx records the original', async () => {
     const answers: readonly [unknown, number, string][] = [[new Error('x'), 418, 'refused'], [new ClientFacingError({ apiError: { code: 'CONFLICT', message: 'c' } }), 418, 'refused'], [new Error('y'), 503, 'failed']];
     for (const [thrown, status, outcome] of answers) {
       const h = harness();
       const response = await h.mount({ handle: () => { throw thrown; }, ports: { onError: () => new Response('mine', { status }) } }).fetch(post({}));
       expect([response.status, await response.text()]).toEqual([status, 'mine']);
-      expect([h.calls.describe, h.calls.record, h.recording.entries.length, h.recording.reports.length]).toEqual([0, 0, 0, 0]);
+      const count = status >= 500 ? 1 : 0;
+      expect([h.calls.describe, h.calls.record, h.recording.entries.length, h.recording.reports.length]).toEqual([0, count, count, count]);
       expect(h.ends).toEqual([verdict(outcome, outcome === 'failed', status)]);
     }
   });
@@ -219,8 +220,7 @@ describe('jsonRoute reporter mode', () => {
     const h = harness();
     const response = await h.mount({ handle: () => {
       // The producer: an in-route reporter-backed failure that writes its own one record.
-      const { errorId } = h.errors.reporter.record({ error: new Error('disk full'), step: 'Save run', operation: 'http.route' });
-      return err({ error: { code: 'INTERNAL_ERROR', message: 'Could not save.', requestId: errorId } });
+      return err({ error: recordRouteIncident({ error: new Error('disk full'), step: 'Save run', message: 'Could not save.', reporter: h.errors.reporter }) });
     } }).fetch(post({}));
     expect([response.status, (await errorOf(response)).requestId]).toEqual([500, IDS[0]]);
     expect([h.recording.entries.length, h.recording.reports.length, h.calls.record, h.calls.describe]).toEqual([1, 1, 1, 0]);
@@ -228,15 +228,18 @@ describe('jsonRoute reporter mode', () => {
   });
 });
 
-it('returns the host error response and marks its 503 status as a failed operation', async () => {
+it('returns a host-classified 503 as a refusal with no incident', async () => {
   const h = harness();
   const cause = new Error('database paused');
-  const onError = vi.fn(() => Response.json({ error: { code: 'SERVICE_UNAVAILABLE', message: 'Try again after maintenance.' } }, { status: 503 }));
+  const apiError = { code: 'SERVICE_UNAVAILABLE', message: 'Try again after maintenance.' };
+  const onError = vi.fn(() => markRouteErrorAnswer({
+    answer: Response.json({ error: apiError }, { status: 503 }), failure: new ClientFacingError({ apiError }),
+  }));
   const request = post({});
   const response = await h.mount({ handle: () => { throw cause; }, ports: { onError } }).fetch(request);
   expect([response.status, await errorOf(response)]).toEqual([503, { code: 'SERVICE_UNAVAILABLE', message: 'Try again after maintenance.' }]);
   expect(onError.mock.calls).toEqual([[{ error: cause, request }]]);
-  expect(h.ends).toEqual([verdict('failed', true, 503)]);
+  expect(h.ends).toEqual([verdict('refused', false, 503)]);
   expect(h.recording.reports).toEqual([]);
 });
 

@@ -156,7 +156,7 @@ it.each([true, false])('a failed response after headers destroys the stream (dia
     expect(destroy).toHaveBeenCalledExactlyOnceWith();
     expect(response.destroyed).toBe(true);
     expect(writeHead).not.toHaveBeenCalled();
-    expect(warn.mock.calls).toEqual(diagnostics ? [['MCP HTTP request failed']] : []);
+    expect(warn.mock.calls).toEqual(diagnostics ? [[expect.stringMatching(/^Dispatch MCP HTTP request \(error ERR-/)]] : []);
   } finally { request.destroy(); await fixture.host.close({}); }
 });
 

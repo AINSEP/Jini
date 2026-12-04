@@ -72,15 +72,15 @@ test("resolveUserLayerReadTarget: another principal's layer requires settings.us
 class FirstError extends Error {}
 class SecondError extends Error {}
 
-test("respondToSettingsError: the first matching mapping wins and carries the error's own message", () => {
+test("respondToSettingsError: the first matching mapping wins and uses its fixed copy", () => {
   const { res, capture } = createCapturingResponse();
-  respondToSettingsError({ response: res, error: new SecondError("definition 'x' is gone"), mappings: [
+  respondToSettingsError({ response: res, error: new SecondError("private-settings-canary"), mappings: [
     { matches: (e) => e instanceof FirstError, status: 404, code: "FIRST" },
-    { matches: (e) => e instanceof SecondError, status: 409, code: "SECOND" },
+    { matches: (e) => e instanceof SecondError, status: 409, code: "SECOND", message: "This setting is no longer available." },
     { matches: () => true, status: 400, code: "CATCH_ALL" },
   ] });
   assert.equal(capture.statusCode, 409);
-  assert.deepEqual(capture.jsonBody, { error: "definition 'x' is gone", code: "SECOND" });
+  assert.deepEqual(capture.jsonBody, { error: "This setting is no longer available.", code: "SECOND" });
 });
 
 test("respondToSettingsError: an unmapped error is a fixed 500 that never echoes its message", () => {
@@ -89,14 +89,14 @@ test("respondToSettingsError: an unmapped error is a fixed 500 that never echoes
     { matches: (e) => e instanceof FirstError, status: 404, code: "FIRST" },
   ] });
   assert.equal(capture.statusCode, 500);
-  assert.deepEqual(capture.jsonBody, { error: "internal error", code: "INTERNAL_ERROR" });
+  assert.deepEqual(capture.jsonBody, { error: "The server could not finish this settings request. Try again.", code: "INTERNAL_ERROR" });
 });
 
-test("respondToSettingsError: a mapped non-Error throw (a bare string) is stringified into the response message", () => {
+test("respondToSettingsError: a mapping without copy uses a safe default", () => {
   const { res, capture } = createCapturingResponse();
   respondToSettingsError({ response: res, error: "definition 'x' is locked", mappings: [
     { matches: (e) => typeof e === "string", status: 423, code: "LOCKED" },
   ] });
   assert.equal(capture.statusCode, 423);
-  assert.deepEqual(capture.jsonBody, { error: "definition 'x' is locked", code: "LOCKED" });
+  assert.deepEqual(capture.jsonBody, { error: "The settings request was refused. Check the requested setting and try again.", code: "LOCKED" });
 });

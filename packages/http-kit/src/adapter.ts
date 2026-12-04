@@ -5,7 +5,7 @@ import { assertRequestFactsPort, bindRequestDeps, withResponseSignal, routeReque
  * file in the module that knows about Express `req`/`res` on the mounting side.
  */
 import type { Express, Request, Response } from 'express';
-import { ClientFacingError, guardSameOrigin, httpFallbackCopy, internalErrorMessage, isRouteReply, routeHandlerReporter, statusForError, type JsonRouteAuthorize, type RouteReply, type Result, type RouteHostInternalErrorContext, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, guardSameOrigin, httpFallbackCopy, internalErrorMessage, isRouteReply, recordUnreportedRouteIncident, routeErrorOutcome, routeHandlerReporter, routePolicyVerdict, statusForError, type JsonRouteAuthorize, type RouteReply, type Result, type RouteHostInternalErrorContext, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
 import { UNAVAILABLE_ERROR_ID, type DescribedFailure, type OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { reportRouteInternalError } from './internal-error.js';
 import { CLIENT_DISCONNECTED, httpRouteAttributes, recordHttpFailure, runHttpRoute } from './reporter-internal-error.js';
@@ -88,15 +88,6 @@ function answer({ verdict, status, write }: { readonly verdict: OperationVerdict
   return { write, verdict: { ...verdict, attributes: { ...verdict.attributes, 'http.status_code': status } } };
 }
 
-/**
- * A returned `INTERNAL_ERROR` was produced inside the route by its reporter-backed
- * `reportInternalError`, which already wrote the one record and tracker report: the producer owns
- * that report, so this only classifies it `failed` and never records it again.
- */
-function verdictFor({ apiError }: { readonly apiError: ServerApiError }): OperationVerdict {
-  return apiError.code === 'INTERNAL_ERROR' ? FAILED : REFUSED;
-}
-
 /** Legacy mode (no `errors`): today's flow, every write at once, the SEC-005 sink on a throw. */
 async function legacyServe<Input, Output, Deps, Context>(call: ExpressRouteCall<Input, Output, Deps, Context>): Promise<void> {
   const { res, spec, adapter } = call;
@@ -154,11 +145,15 @@ function hostPolicyAnswer<Input, Output, Deps, Context>(
   try {
     onError({ res, error });
   } catch (policyError) {
-    if (call.mountOptions.preserveHostErrorRouting) return { verdict: FAILED, write: noWrite, forwarded: { error: policyError } };
+    if (call.mountOptions.preserveHostErrorRouting) {
+      // Express owns the forwarded policy failure. The original still belongs to this route.
+      recordHttpFailure({ reporter: errors.reporter, error, step: 'Handle HTTP route error' });
+      return { verdict: FAILED, write: noWrite, forwarded: { error: policyError } };
+    }
     recordHttpFailure({ reporter: errors.reporter, error: policyError, step: 'Answer with host error policy' });
     throw error;
   }
-  return answer({ verdict: res.statusCode >= 500 ? FAILED : REFUSED, status: res.statusCode, write: noWrite });
+  return answer({ verdict: routePolicyVerdict({ answer: res, status: res.statusCode, error, reporter: errors.reporter }), status: res.statusCode, write: noWrite });
 }
 
 /**
@@ -227,11 +222,11 @@ async function serveExpressRoute<Input, Output, Deps, Context>(call: ExpressRout
   let context: Context | undefined;
   if (spec.ports?.authenticate) context = await spec.ports.authenticate({ raw, res, deps });
   const parsed = spec.parse(raw);
-  if (!parsed.ok) return returnedFailureAnswer({ res, onReturnedError, error: parsed.error, phase: 'parse' });
+  if (!parsed.ok) return returnedFailureAnswer({ res, onReturnedError, error: parsed.error, phase: 'parse' }, { method: spec.method, reporter: adapter?.errors?.reporter });
   const authorize = routeAuthorize({ ports: spec.ports, deps, context });
   const reporter = routeHandlerReporter({ reportInternalError: reportRouteInternalError, method: spec.method, path: spec.path }, { host: adapter });
   const result = await spec.handle({ input: parsed.value, deps, context, authorize }, { signal, reporter });
-  return routeResultAnswer({ res, result, spec: { successStatus: spec.successStatus, onReturnedError }, signal });
+  return routeResultAnswer({ res, result, spec: { successStatus: spec.successStatus, onReturnedError }, signal }, { method: spec.method, reporter: adapter?.errors?.reporter });
 }
 
 /** The origin gate's refusal: its own status and core's words, written by the adapter (the body cap has `writeBodyRefusal`). */
@@ -289,14 +284,14 @@ function routeResultAnswer<Output>({ res, result, spec, signal }: {
   readonly result: Result<Output>;
   readonly spec: { readonly successStatus: number | undefined; readonly onReturnedError: JsonRoutePorts<unknown>['onReturnedError'] };
   readonly signal: AbortSignal;
-}, _optional: Record<string, never> = {}): ExpressAnswer {
+}, options: ReturnedFailureOptions): ExpressAnswer {
   // `signal` can only have been aborted by `onResponseClose` firing while the `await spec.handle`
   // in `serveExpressRoute` was pending — nothing here runs concurrently with it — so this
   // unambiguously means the client was already gone before any response was sent. Writing one now
   // would be wasted work at best and, worse, would route a benign disconnect into the SEC-005
   // catch as a false internal error if the socket rejects the write.
   if (signal.aborted) return { verdict: CLIENT_DISCONNECTED, write: noWrite };
-  if (!result.ok) return returnedFailureAnswer({ res, onReturnedError: spec.onReturnedError, error: result.error, phase: 'handle' });
+  if (!result.ok) return returnedFailureAnswer({ res, onReturnedError: spec.onReturnedError, error: result.error, phase: 'handle' }, options);
   const value = result.value;
   const candidate = { value };
   if (isRouteReply(candidate)) {
@@ -310,22 +305,23 @@ function routeResultAnswer<Output>({ res, result, spec, signal }: {
   return answer({ verdict: COMPLETED, status, write: () => { res.status(status).json(value); } });
 }
 
-/**
- * A returned parse/handle failure. It is classified here, from the core status, BEFORE the host's
- * `onReturnedError` shapes the wire: that port only chooses the bytes, never the verdict, so a
- * host that re-maps the status cannot turn a producer-reported `INTERNAL_ERROR` into a refusal.
- */
-function returnedFailureAnswer({ res, onReturnedError, error, phase }: {
-  readonly res: Response;
-  readonly onReturnedError: JsonRoutePorts<unknown>['onReturnedError'];
-  readonly error: ServerApiError;
-  readonly phase: 'parse' | 'handle';
-}): ExpressAnswer {
-  const status = statusForError({ error });
-  return answer({ verdict: verdictFor({ apiError: error }), status, write: () => {
-    // The host shapes the reply after the operation ends; classification uses the original error.
-    if (onReturnedError) onReturnedError({ res, error, status, phase });
-    else sendApiError({ res, status, error });
+type ReturnedFailureOptions = { method: string; reporter: RouteErrorPorts['reporter'] | undefined };
+
+/** Keep the registered return-error writer, giving it only the admitted error and reference. */
+function returnedFailureAnswer(
+  { res, onReturnedError, error, phase }: {
+    readonly res: Response; readonly onReturnedError: JsonRoutePorts<unknown>['onReturnedError'];
+    readonly error: ServerApiError; readonly phase: 'parse' | 'handle';
+  },
+  { method, reporter }: ReturnedFailureOptions,
+): ExpressAnswer {
+  const outcome = routeErrorOutcome({ answer: error });
+  const internal = error.code === 'INTERNAL_ERROR' && outcome !== 'refused';
+  const safe = internal && outcome === undefined && reporter ? recordUnreportedRouteIncident({ method, reporter }) : error;
+  const status = statusForError({ error: safe });
+  return answer({ verdict: internal ? FAILED : REFUSED, status, write: () => {
+    if (onReturnedError) onReturnedError({ res, error: safe, status, phase });
+    else sendApiError({ res, status, error: safe });
   } });
 }
 

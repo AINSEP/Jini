@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Request, Response, Express } from "express";
 import type { Authorize, SettingsPermissions, SettingsService, SettingsChangeFeed, createCmsSettingsService } from "@jini-ai/core/settings";
 
@@ -28,5 +29,7 @@ export interface SettingsHttpOptions {
   keepaliveIntervalMs?: number;
   reauthorizeIntervalMs?: number;
   revisionPageSize?: number;
-  onError?: (required: { operation: string; error: unknown }) => void;
+  /** Owns incidents when supplied. The legacy diagnostic hook remains available to older bindings. */
+  reporter?: Pick<ErrorReporter, "record">;
+  onError?: (required: { operation: string; error: unknown; requestId?: string }) => void;
 }

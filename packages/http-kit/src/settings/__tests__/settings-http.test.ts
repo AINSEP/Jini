@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { expect, test, vi } from "vitest";
 import { ForbiddenError, PrincipalNotFoundError, ValueValidationFailedError } from "@jini-ai/core/settings";
 import { registerSettingsRoutes } from "../index.js";
@@ -76,13 +77,13 @@ test("authorization denial returns the existing structured body and never writes
   expect(f.deps.service.set).not.toHaveBeenCalled();
 });
 test.each([
-  [new PrincipalNotFoundError("missing", "them", "workspace-a"), 404, "PRINCIPAL_NOT_FOUND"],
-  [new ValueValidationFailedError("invalid"), 400, "VALUE_VALIDATION_FAILED"],
-  [new ForbiddenError("denied"), 403, "FORBIDDEN"],
-] as const)("maps CMS write errors without changing error codes", async (error, status, code) => {
+  [new PrincipalNotFoundError("missing", "them", "workspace-a"), 404, "PRINCIPAL_NOT_FOUND", "The selected account could not be found."],
+  [new ValueValidationFailedError("invalid"), 400, "VALUE_VALIDATION_FAILED", "Enter a valid value for this setting."],
+  [new ForbiddenError("denied"), 403, "FORBIDDEN", "You do not have permission to change this setting."],
+] as const)("maps CMS write errors without changing error codes", async (error, status, code, message) => {
   const f = fixture(); vi.mocked(f.deps.service.set).mockRejectedValue(error); registerSettingsRoutes(f.deps);
   const { capture } = await f.invoke("PUT", "/prefs/value", { body: { namespace: "preferences", key: "color", scope: "workspace", valueJson: "blue" } });
-  expect(capture.statusCode).toBe(status); expect(capture.jsonBody).toEqual({ error: error.message, code });
+  expect(capture.statusCode).toBe(status); expect(capture.jsonBody).toEqual({ error: message, code });
 });
 test("null principal returns 401 and does not authorize", async () => {
   const f = fixture(); vi.mocked(f.deps.principalResolver).mockReturnValue(null); registerSettingsRoutes(f.deps);
@@ -90,17 +91,19 @@ test("null principal returns 401 and does not authorize", async () => {
   expect(capture.jsonBody).toEqual({ error: "unauthenticated", code: "UNAUTHENTICATED" }); expect(f.deps.authorize).not.toHaveBeenCalled();
 });
 
-// REGRESSION: fails if readiness and principal resolution share the handler's 500 catch.
-test.each(["readiness", "principal"])("%s failure returns the authentication envelope before service access", async (stage) => {
+test.each(["readiness", "principal"])("%s failure returns a 503 with one incident before service access", async (stage) => {
   const f = fixture();
+  const id = "ERR-AAAA-BBBB-CCCC-0001";
+  const { reporter, reports } = createRecordingReporter({ ids: [id], iso: "2026-01-01T00:00:00Z" });
   if (stage === "readiness") f.deps.ready = Promise.reject(new Error("private readiness failure"));
   else vi.mocked(f.deps.principalResolver).mockImplementation(() => { throw new Error("private principal failure"); });
-  registerSettingsRoutes(f.deps);
-  const { capture } = await f.invoke("GET", "/prefs/effective", { query: { namespace: "preferences" } });
-  expect(capture.statusCode).toBe(401);
-  expect(capture.jsonBody).toEqual({ error: "unauthenticated", code: "UNAUTHENTICATED" });
+  registerSettingsRoutes(f.deps, { reporter });
+  const { capture } = await f.invoke("PUT", "/prefs/value", { body: { namespace: "preferences", key: "color", scope: "workspace", valueJson: "blue" } });
+  expect(capture.statusCode).toBe(503);
+  expect(capture.jsonBody).toEqual({ error: "Settings sign-in is temporarily unavailable. Try again.", code: "UNAVAILABLE", requestId: id });
+  expect(reports.map(report => report.context.incidentId)).toEqual([id]);
   expect(f.deps.authorize).not.toHaveBeenCalled();
-  expect(f.deps.service.effective).not.toHaveBeenCalled();
+  expect(f.deps.service.set).not.toHaveBeenCalled();
 });
 test("unknown definition operations retain a validation response", async () => {
   const f = fixture(); vi.mocked(f.deps.service.definitions).mockResolvedValue({ unknownOp: "constructor" }); registerSettingsRoutes(f.deps);

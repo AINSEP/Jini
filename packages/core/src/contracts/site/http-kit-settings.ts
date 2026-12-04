@@ -6,5 +6,7 @@
  */
 
 export interface SettingsErrorMapping {
+  /** Fixed caller-facing copy for this refusal. */
+  readonly message?: string;
   readonly matches: (error: unknown) => boolean; readonly status: number; readonly code: string;
 }

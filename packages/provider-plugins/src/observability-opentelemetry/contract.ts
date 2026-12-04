@@ -19,7 +19,7 @@ export interface TraceSpanPort {
 export type TraceSpanKind = 'server' | 'client' | 'internal';
 export interface TracerPort {
  /** `parent` is a span this tracer returned earlier; absent means a root span. */
- startSpan(required: { name: string; kind: TraceSpanKind; attributes: Record<string, string | number> }, optional?: { parent?: TraceSpanPort; traceparent?: string }): TraceSpanPort;
+ startSpan(required: { name: string; kind: TraceSpanKind; attributes: Record<string, string | number> }, optional?: { parent?: TraceSpanPort; traceparent?: string; link?: TraceIds }): TraceSpanPort;
 }
 export interface SpanScopePort {
  active(): TraceSpanPort | undefined;

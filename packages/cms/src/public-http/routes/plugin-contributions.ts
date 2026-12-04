@@ -1,3 +1,7 @@
+import { randomBytes } from 'node:crypto';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { recordRouteIncident } from '@jini-ai/core/contracts/server';
 import type { Express, Request, RequestHandler, ErrorRequestHandler, Response, Router } from 'express';
 import type { PluginContributionsSnapshot } from '@jini-ai/core/contracts/site/plugins-host';
 import type { PluginAuthContext, PluginRouteResult } from '@jini-ai/core/contracts/plugin-sdk';
@@ -61,10 +65,10 @@ export function createPluginRouteAuthPorts({ deps }: { deps: {
     // plugin execution needs the same operator permission as plugin tools, not just a cookie.
     admin: (req, res, next) => operatorSession(req, res, error => {
       if (error) { next(error); return; }
-      void deps.authorizeOrRespond({ res, params: { principalId: res.locals.principal.id,
+      void Promise.resolve().then(() => deps.authorizeOrRespond({ res, params: { principalId: res.locals.principal.id,
         permission: 'admin.plugins.enable', workspaceId: deps.workspaceId,
         entityType: 'plugin', entityId: res.locals.pluginOwnerId,
-      } }).then(allowed => { if (allowed) next(); }).catch(next);
+      } })).then(allowed => { if (allowed) next(); }).catch(next);
     }),
     member: async (req, res, next) => {
       try {
@@ -112,17 +116,38 @@ const invokePluginRoute = (
 
 const passThrough: RequestHandler = (_req, _res, next) => next();
 
-const pluginRouteErrors: ErrorRequestHandler = (error, _req, res, next) => {
-  if (res.headersSent) { next(error); return; }
-  const invalidBody = error?.type === 'entity.parse.failed';
-  res.status(invalidBody ? 400 : 500).json({ code: invalidBody ? 'INVALID_BODY' : 'PLUGIN_ROUTE_FAILED' });
-};
+function pluginRouteErrors(onRouteError: ErrorRequestHandler | undefined): ErrorRequestHandler {
+  const logger = createConsoleLogger({ prefix: '[plugins]' });
+  return (error: unknown, req, res, next) => {
+    const type = error instanceof Error ? (error as Error & { type?: unknown }).type : undefined;
+    if (!res.headersSent && type === 'entity.parse.failed') {
+      res.status(400).json({ code: 'INVALID_BODY', message: 'Send a valid JSON request body.' });
+      return;
+    }
+    if (!res.headersSent && type === 'entity.too.large') {
+      res.status(413).json({ code: 'PAYLOAD_TOO_LARGE', message: 'Send a smaller request body.' });
+      return;
+    }
+    // A host may supply its shared tail. Legacy standalone mounts still need safe JSON.
+    if (onRouteError) { onRouteError(error, req, res, next); return; }
+    if (res.headersSent) { next(error); return; }
+    const failure = recordRouteIncident({
+      error, step: 'Handle plugin route', message: 'The plugin request could not be completed. Try again, or report this error ID.',
+      reporter: { record: ({ step, error }) => {
+        const errorId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
+        logger.error({ message: `${step} (error ${errorId})` }, { error });
+        return { errorId };
+      } },
+    });
+    res.status(500).json({ ...failure, code: 'PLUGIN_ROUTE_FAILED' });
+  };
+}
 
 /** All bodies, including authenticated ones, use the small public cap. The admin middleware
  * owns credential resolution; its parser also selects this cap for the /api/p mount.
  * Auth and a durable activation check precede reading any body. Handler errors are redacted. */
 export function registerPluginContributionRoutes(
-  { app, deps, auth, kit }: { app: Express; deps: PluginRouteDeps; auth: PluginRouteAuthPorts; kit: { Router: () => Router; parsers: readonly RequestHandler[]; respondToOversizedBody: ErrorRequestHandler; onError: PluginRouteErrorReporter } },
+  { app, deps, auth, kit }: { app: Express; deps: PluginRouteDeps; auth: PluginRouteAuthPorts; kit: { Router: () => Router; parsers: readonly RequestHandler[]; respondToOversizedBody: ErrorRequestHandler; onError: PluginRouteErrorReporter; onRouteError?: ErrorRequestHandler } },
   _optional: Record<string, never> = {},
 ): void {
   const { parsers, onError } = kit;
@@ -139,5 +164,5 @@ export function registerPluginContributionRoutes(
   };
   app.use('/api/p', (req, res, next) => buildRouter()(req, res, next));
   app.use('/api/p', kit.respondToOversizedBody);
-  app.use('/api/p', pluginRouteErrors);
+  app.use('/api/p', pluginRouteErrors(kit.onRouteError));
 }

@@ -14,12 +14,15 @@
  * borrowing by features, is what makes the feature set genuinely independent.
  */
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
-import { type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
+import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { join } from 'node:path';
 import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntimeState, type NativeAgentRuntime } from '@jini-ai/agent-runtime';
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
 import { type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 
+import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { observed, orFallback, runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
+import type { RouteErrorPorts } from '@jini-ai/core/contracts/server';
 import type { ToolRegistry } from '@jini-ai/core';
 import {
   createDaemonRunServices,
@@ -108,6 +111,9 @@ export interface CreateJiniKernelBaseOptions {
   /** Extra `createAgentExecutor` options (e.g. `mcpJsonInjection`). `lifecycle`/`journal`/`classifyFailure` are kernel-owned. */
   readonly agentExecutor?: Omit<NonNullable<Parameters<typeof createAgentExecutor>[1]>, 'journal' | 'classifyFailure'>
     & Partial<Pick<Parameters<typeof createAgentExecutor>[0], 'hostEnv' | 'runtime'>> & KernelAgentRuntimeOptions;
+  readonly errors?: RouteErrorPorts;
+  /** Lifecycle retention policy for this kernel's event log. */
+  readonly lifecycle?: Omit<NonNullable<Parameters<typeof createRunLifecycle>[1]>, 'onInternalError'>;
   /** Optional AI-run tracing: every run's normalized agent events are also recorded to `sink`. Absent = no tracing, no cost. */
   readonly aiTrace?: AiTracingOptions & { readonly sink: AiTraceSink };
 }
@@ -169,6 +175,39 @@ interface KernelStorageHandles {
   sqlite: KernelSqliteAccess | null;
 }
 
+function createKernelLifecycle(
+  { eventLog, options }: { eventLog: EventLog; options: CreateJiniKernelBaseOptions },
+  _optional: Record<string, never> = {},
+): RunLifecycle {
+  const reporter = options.errors?.reporter;
+  return createRunLifecycle({ eventLog }, {
+    ...options.lifecycle,
+    ...(reporter ? { onInternalError: ({ error, runId, source }) => {
+      // The lifecycle owns terminal state and cleanup. Report its fixed job label and run reference.
+      reporter.record({ error, step: source, operation: `daemon.lifecycle.${source}` }, { attributes: { runId } });
+    } } : {}),
+  });
+}
+
+function eventLogOpener(
+  { options, sqliteStorage, opened }: {
+    options: CreateJiniKernelBaseOptions; sqliteStorage: Extract<JiniKernelStorage, { kind: 'sqlite' }> | null;
+    opened: ClosableEventLog[];
+  },
+  { observability }: { observability?: NativeSqliteObservability | undefined } = {},
+): (path: string | null) => ClosableEventLog {
+  return path => {
+    const log = path === null || !sqliteStorage ? createInMemoryEventLog({}) : openSqliteEventLog({
+      file: path, clock: options.osPorts.clock,
+      open: (file, settings) => observeNativeSqlite({
+        db: sqliteStorage.open(file, settings), tables: ['jini_event_log_runs', 'jini_event_log_entries'],
+      }, { observability }),
+    });
+    opened.push(log);
+    return log;
+  };
+}
+
 /** Open the event logs, byte journal and run lifecycle; a failure after any handle opened closes them all first. */
 async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOptions }): Promise<KernelStorageHandles> {
   const sqliteStorage = options.storage.kind === 'sqlite' ? options.storage : null;
@@ -182,16 +221,10 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
   // reason: all four can fail after handles are already open, and two try/catch blocks with
   // near-identical cleanup is how one of them eventually drifts and starts leaking.
   const opened: ClosableEventLog[] = [];
-  const openEventLog = (path: string | null): ClosableEventLog => {
-    let log: ClosableEventLog;
-    if (path === null) log = createInMemoryEventLog({});
-    else {
-      // A non-null path is derived only from sqliteStorage above.
-      log = openSqliteEventLog({ file: path, open: sqliteStorage!.open, clock: options.osPorts.clock });
-    }
-    opened.push(log);
-    return log;
-  };
+  const observability = options.errors?.observability;
+  const trackDbQuery = observability?.trackDbQuery?.bind(observability);
+  const sqliteObservability: NativeSqliteObservability | undefined = trackDbQuery ? { trackDbQuery } : undefined;
+  const openEventLog = eventLogOpener({ options, sqliteStorage, opened }, { observability: sqliteObservability });
   let sqlite: KernelSqliteAccess | null = null;
   let featureConnection: SqliteDb | undefined;
   try {
@@ -208,11 +241,14 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
       featureConnection = openSqliteConnection({ filePath: eventsDbPath, open({ filePath }, settings) {
         return sqliteStorage.open(filePath, settings);
       } });
-      sqlite = { connection: featureConnection, eventsDbPath, dataDir };
+      const connection = observeNativeSqlite({
+        db: featureConnection, tables: ['jini_event_log_runs', 'jini_event_log_entries', 'tool_catalog'],
+      }, { observability: sqliteObservability });
+      sqlite = { connection, eventsDbPath, dataDir };
     }
 
     const journal = createRunByteJournal({ eventLog: journalEventLog });
-    const { lifecycle, disposeTracing } = tracedIfConfigured(createRunLifecycle({ eventLog }), options.aiTrace);
+    const { lifecycle, disposeTracing } = tracedIfConfigured(createKernelLifecycle({ eventLog, options }), options.aiTrace);
     await lifecycle.rehydrate({});
     return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite };
   } catch (error) {
@@ -239,8 +275,44 @@ function bindKernelExecutor(
   });
 }
 
+function watchAgentOutcome(
+  { lifecycle, runId, signal, end }: {
+    lifecycle: RunLifecycle; runId: string; signal: AbortSignal; end: (outcome: AgentRunTrackingOutcome) => void;
+  },
+): void {
+  const finish = (outcome: AgentRunTrackingOutcome) => settleTracker({ end: () => end(outcome) });
+  const work = Promise.resolve().then(() => lifecycle.waitForTerminal({ runId }, { signal })).then(
+    ({ state }) => finish({ status: state === 'cancelled' ? 'canceled' : state === 'succeeded' || state === 'failed' ? state : 'abandoned' }),
+    () => finish({ status: 'abandoned' }),
+  );
+  observed({ promise: work });
+}
+
+function instrumentAgentExecutor(
+  { executor, lifecycle, signal }: { executor: AgentExecutor; lifecycle: RunLifecycle; signal: AbortSignal },
+  { trackAgentRun }: { trackAgentRun?: ObservabilityPort['trackAgentRun'] | undefined } = {},
+): AgentExecutor {
+  if (!trackAgentRun) return executor;
+  return {
+    ...executor,
+    async run(required, optional = {}): Promise<void> {
+      const { runId } = required;
+      const runState = await orFallback({
+        work: () => lifecycle.get({ runId }), step: 'Read accepted run for telemetry', fallback: undefined,
+      });
+      if (runState?.state !== 'running' || signal.aborted) return executor.run(required, optional);
+      // Dispatch validates agent selection after entry, so the span uses the admitted run reference only.
+      const tracker = startTrackedLifecycle({ start: () => trackAgentRun({ runId }) });
+      if (!tracker) return executor.run(required, optional);
+      // Subscribe before dispatch so a fast child exit and an explicit cancellation settle the same observation.
+      watchAgentOutcome({ lifecycle, runId, signal, end: outcome => tracker.end(outcome) });
+      return runInTracker({ tracker, work: () => executor.run(required, optional) });
+    },
+  };
+}
+
 function kernelCloser(
-  { agentRuntime, storage }: { agentRuntime: NativeAgentRuntime; storage: KernelStorageHandles },
+  { agentRuntime, storage, tracking }: { agentRuntime: NativeAgentRuntime; storage: KernelStorageHandles; tracking: AbortController },
   _optional: Record<string, never> = {},
 ): JiniKernelBase['close'] {
   const { eventLog, journalEventLog, disposeTracing, sqlite } = storage;
@@ -249,6 +321,7 @@ function kernelCloser(
     closed ??= (async () => {
       try { await agentRuntime.dispose({}); } finally {
         // Stop the runtime first so traces can finish with the real outcome.
+        tracking.abort();
         disposeTracing();
         try { sqlite?.connection.close(); } finally {
           await Promise.all([eventLog.close?.({}), journalEventLog.close?.({})]);
@@ -270,13 +343,19 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
   let agentRuntime: NativeAgentRuntime | undefined;
   try {
     agentRuntime = createKernelAgentRuntime({ options });
-    const services = createDaemonRunServices({ lifecycle });
-    const agentExecutor = bindKernelExecutor({ options, agentRuntime, services, journal });
+    const reporter = options.errors?.reporter;
+    const services = createDaemonRunServices({ lifecycle }, reporter ? { toolFailureReporter: reporter } : {});
+    const executor = bindKernelExecutor({ options, agentRuntime, services, journal });
+    const tracking = new AbortController();
+    const observability = options.errors?.observability;
+    const agentExecutor = instrumentAgentExecutor({ executor, lifecycle, signal: tracking.signal }, {
+      trackAgentRun: observability?.trackAgentRun?.bind(observability),
+    });
     return {
       eventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
       registry: services.registry,
       toolExecutor: services.toolExecutor,
-      close: kernelCloser({ agentRuntime, storage }),
+      close: kernelCloser({ agentRuntime, storage, tracking }),
     };
   } catch (error) {
     await closeFailedAcquisition({ featureConnection: sqlite?.connection, opened: [eventLog, journalEventLog] }, { agentRuntime, disposeTracing });

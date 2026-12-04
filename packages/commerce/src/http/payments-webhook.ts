@@ -1,4 +1,7 @@
-import express, { type IRouter, type NextFunction, type Request, type Response } from "express";
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import express, { type ErrorRequestHandler, type RequestHandler, type IRouter, type NextFunction, type Request, type Response } from "express";
 
 import type { ResolvedEndpoint, WebhookPath, WebhookReceiver, WebhookResponse } from "../payments/ingest/receive.js";
 
@@ -39,6 +42,7 @@ import type { ResolvedEndpoint, WebhookPath, WebhookReceiver, WebhookResponse } 
 export interface PaymentsWebhookDeps {
   /** Resolved per request — see the file header on why this cannot be a captured value. `null` = payments not configured. */
   resolveReceiver: () => WebhookReceiver | null;
+  reporter?: Pick<ErrorReporter, 'record'>;
 }
 
 /**
@@ -65,9 +69,17 @@ const send = (res: Response, response: WebhookResponse): void => {
 /**
  * A failure on THIS side (ledger down, a throwing port) must not look like success — a 2xx would
  * make the provider stop retrying a delivery that was never recorded. 500 tells it to retry.
- * Port and provider exceptions may contain credentials; send the fixed error without logging them.
+ * The provider receives the established retry envelope. The reporter owns the private cause.
  */
-const internalError = (res: Response): void => {
+function internalError(
+  { res, error, step }: { res: Response; error: unknown; step: string },
+  { reporter }: Pick<PaymentsWebhookDeps, 'reporter'>,
+): void {
+  if (reporter) recordFailureReference({ error, step, operation: 'payments.webhook' }, { reporter });
+  else orFallbackSync({
+    work: () => createConsoleLogger({ prefix: '[payments]' }).error({ message: step }, { error }),
+    fallback: undefined, step,
+  });
   res.status(500).json({ code: "INTERNAL_ERROR", message: "internal error" });
 };
 
@@ -77,7 +89,7 @@ interface Locals {
 }
 
 /** Step 1: a 404/503 is answered before `express.raw` reads a single byte of the body. */
-function resolveStep(deps: PaymentsWebhookDeps) {
+function resolveStep(deps: PaymentsWebhookDeps): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const receiver = deps.resolveReceiver();
@@ -94,26 +106,36 @@ function resolveStep(deps: PaymentsWebhookDeps) {
       }
       res.locals.payments = { receiver, endpoint: resolved.endpoint } satisfies Locals;
       next();
-    } catch {
-      internalError(res);
+    } catch (error) {
+      internalError({ res, error, step: "Resolve payment webhook endpoint" }, deps);
     }
   };
 }
 
 /** Step 3: verify + record. */
-async function receiveStep(req: Request, res: Response): Promise<void> {
-  try {
-    const { receiver, endpoint } = res.locals.payments as Locals;
-    // `express.raw` here accepts every content type, but a request WITHOUT a body is skipped and
-    // leaves `req.body` as body-parser's `{}` (so does a host parser mounted ahead of this route by
-    // mistake). Empty bytes then fail signature verification: the correct 4xx.
-    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    const response = await receiver.receive({ endpoint, rawBody, headers: flattenHeaders(req) });
-    send(res, response);
-  } catch {
-    internalError(res);
-  }
+function receiveStep(deps: PaymentsWebhookDeps): RequestHandler {
+  return async (req, res): Promise<void> => {
+    try {
+      const { receiver, endpoint } = res.locals.payments as Locals;
+      // `express.raw` here accepts every content type, but a request WITHOUT a body is skipped and
+      // leaves `req.body` as body-parser's `{}` (so does a host parser mounted ahead of this route by
+      // mistake). Empty bytes then fail signature verification: the correct 4xx.
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const response = await receiver.receive({ endpoint, rawBody, headers: flattenHeaders(req) });
+      send(res, response);
+    } catch (error) {
+      internalError({ res, error, step: "Receive payment webhook" }, deps);
+    }
+  };
 }
+
+const refuseOversizedBody: ErrorRequestHandler = (error: unknown, _req, res, next) => {
+  if (error instanceof Error && (error as Error & { type?: unknown }).type === "entity.too.large") {
+    res.status(413).json({ code: "PAYLOAD_TOO_LARGE", message: "Send a smaller webhook body." });
+    return;
+  }
+  next(error);
+};
 
 /**
  * Register the webhook route. Must run BEFORE the host's blanket body parser (file header).
@@ -129,6 +151,7 @@ export function registerPaymentsWebhookRoute(
     resolveStep(deps),
     // Every content type: a provider signs the bytes it sent, whatever it labels them.
     express.raw({ type: () => true, limit: optional.limit ?? "1mb" }),
-    receiveStep
+    refuseOversizedBody,
+    receiveStep(deps)
   );
 }

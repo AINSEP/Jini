@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ToolInputError } from '@jini-ai/core';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
-import type { SqliteDb } from '@jini-ai/core/contracts/storage';
+import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb } from '@jini-ai/core/contracts/storage';
 import type { RoutineStore, RoutineCreateInput, RoutineUpdateInput } from '../routine-store.js';
 import { summarizeLastRun } from '../routine-store.js';
 import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePersistence, RoutineRun } from '../types.js';
@@ -267,11 +267,12 @@ function createRoutineRunPersistence({ db, scope, readers, statements, claimDueS
 }
 
 export function createSqliteRoutineStore(
-  { db, scope }: { db: SqliteDb; scope: string },
-  { now = Date.now, newId = randomUUID, holderId, schemaSetup = 'host', historyLimit = 100 }:
-  { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; historyLimit?: number } = {},
+  { db: borrowed, scope }: { db: SqliteDb; scope: string },
+  { now = Date.now, newId = randomUUID, holderId, schemaSetup = 'host', historyLimit = 100, observability }:
+  { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; historyLimit?: number; observability?: NativeSqliteObservability } = {},
 ): { store: RoutineStore; persistence: RoutineDurablePersistence } {
-  assertMigrationHistory({ db, schemaSetup });
+  assertMigrationHistory({ db: borrowed, schemaSetup });
+  const db = observeNativeSqlite({ db: borrowed, tables: ['jini_routines', 'jini_routine_runs', 'jini_routine_leases'] }, { observability });
   const readers = prepareRoutineReaders({ db, scope });
   const statements = prepareRunStatements({ db, scope, historyLimit });
   const claimDueSlot = prepareDueSlotClaim({ db, scope, list: readers.list, statements });

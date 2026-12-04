@@ -21,7 +21,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ClientFacingError, err, ok, routeReply, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
+import { ClientFacingError, err, markRouteErrorAnswer, ok, routeReply, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { defineJsonRoute, mountJsonRoute } from '../adapter.js';
@@ -186,6 +186,20 @@ describe('mountJsonRoute reporter mode', () => {
     expect(h.ends[1]).toEqual({ outcome: 'failed', failed: true });
   });
 
+  it.each([false, true])('records the original behind an unmarked policy 500 (typed refusal=%s)', async refusal => {
+    const h = harness();
+    const original = new Error('private failure behind policy');
+    const post = await h.mount({ handle: () => { throw original; }, ports: { onError: ({ res }) => {
+      if (refusal) markRouteErrorAnswer({ answer: res, failure: new ClientFacingError({
+        apiError: { code: 'SERVICE_UNAVAILABLE', message: 'Retry after maintenance.' },
+      }) });
+      res.status(503).json({ maintenance: true });
+    } } });
+    const response = await post();
+    expect([response.status, await response.json()]).toEqual([503, { maintenance: true }]);
+    expect(h.reports.map(report => report.error)).toEqual(refusal ? [] : [original]);
+  });
+
   it('an opted-in host policy rejection reaches Express unchanged after the operation ends', async () => {
     const h = harness();
     const policyError = { status: 422 };
@@ -196,7 +210,7 @@ describe('mountJsonRoute reporter mode', () => {
         nextError(error);
         expect(h.log).toEqual(['start', 'end']);
         expect(h.ends).toEqual([{ outcome: 'failed', failed: true }]);
-        expect([h.calls.describe, h.calls.record, h.entries.length, h.reports.length]).toEqual([0, 0, 0, 0]);
+        expect([h.calls.describe, h.calls.record, h.entries.length, h.reports.length]).toEqual([0, 1, 1, 1]);
         res.status(422).json({ host: 'refused' });
       },
     });
@@ -288,9 +302,9 @@ describe('mountJsonRoute reporter mode', () => {
     }) });
     const client = new AbortController();
     const ended = h.ended();
-    await expect(post({}, { signal: client.signal })).rejects.toThrow();
+    await expect(post({}, { signal: client.signal })).rejects.toMatchObject({ name: "AbortError" });
     await ended;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise<void>(resolve => setImmediate(resolve));
     return h;
   }
 
@@ -325,6 +339,19 @@ describe('mountJsonRoute reporter mode', () => {
     expect([response.status, body.error.requestId]).toEqual([500, IDS[0]]);
     expect(h.ends).toEqual([{ outcome: 'failed', failed: true, attributes: { 'http.status_code': 500 } }]);
     expect([h.calls.describe, h.calls.record, h.reports.length]).toEqual([0, 1, 1]);
+  });
+
+  it.each([undefined, 'ERR-FFFF-FFFF-FFFF-FFFF'])('replaces an unreported internal result with an owned receipt (%s)', async requestId => {
+    const h = harness();
+    const post = await h.mount({ handle: () => err({ error: {
+      code: 'INTERNAL_ERROR', message: 'private result detail', ...(requestId === undefined ? {} : { requestId }),
+    } }) });
+    const response = await post();
+    const body = await response.json();
+    expect(response.status).toBe(500);
+    expect(body.error).toMatchObject({ code: 'INTERNAL_ERROR', requestId: IDS[0] });
+    expect(body.error.message).not.toContain('private result detail');
+    expect(h.reports.map(report => report.context.incidentId)).toEqual([IDS[0]]);
   });
 
   it('an oversized Express body never starts an http.route operation', async () => {

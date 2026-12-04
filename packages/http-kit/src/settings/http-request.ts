@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import type { SettingScope } from "@jini-ai/core/settings";
 import type { SettingsHttpOptions, SettingsHttpRequired } from "./contracts.js";
-import { respondToSettingsError, type SettingsErrorMapping } from "./shared.js";
+import { recordSettingsFailure, respondToMappedSettingsError, SETTINGS_REQUEST_FAILED, type SettingsErrorMapping } from "./shared.js";
 
 /**
  * @file Request-level steps of the settings HTTP registrar (`http.ts`): the
@@ -13,27 +13,31 @@ export const SETTING_SCOPES: readonly string[] = ["global", "workspace", "user"]
 export function unauthenticated(res: Response): void {
   res.status(401).json({ error: "unauthenticated", code: "UNAUTHENTICATED" });
 }
-/** Readiness/principal failures preserve the authentication boundary's existing 401 envelope, so both collapse to null. */
+/** A successful anonymous lookup returns null. Infrastructure faults propagate to the request boundary. */
 export async function resolvePrincipal(
   required: Pick<SettingsHttpRequired, "ready" | "principalResolver">, context: { request: Request; response: Response },
 ): Promise<{ id: string } | null> {
-  try {
-    await required.ready;
-    return await required.principalResolver(context);
-  } catch {
-    return null;
-  }
+  await required.ready;
+  return required.principalResolver(context);
 }
-/** Map a handler failure to its envelope, or end a response whose headers have already been sent. */
+
+/** Write the safe settings envelope or close a response that has already started. */
 export function failRequest(
-  required: { response: Response; error: unknown; mappings: readonly SettingsErrorMapping[] }, optional: SettingsHttpOptions,
+  required: { response: Response; error: unknown; mappings: readonly SettingsErrorMapping[]; unavailable?: boolean },
+  optional: SettingsHttpOptions = {},
 ): void {
-  const { response, error, mappings } = required;
-  if (!response.headersSent) { respondToSettingsError({ response, error, mappings }); return; }
-  // Reporting cannot prevent ending a response whose headers have already been sent.
-  try { optional.onError?.({ operation: "settings-request", error }); }
-  catch { /* Host diagnostics are best-effort. */ }
-  finally { response.end(); }
+  const { response, error, unavailable } = required;
+  if (!response.headersSent && respondToMappedSettingsError(required)) return;
+  const requestId = recordSettingsFailure({
+    error, operation: "settings-request", step: unavailable ? "Resolve settings principal" : "Handle settings request",
+  }, optional);
+  if (response.destroyed || response.writableEnded) return;
+  if (response.headersSent) { response.end(); return; }
+  response.status(unavailable ? 503 : 500).json({
+    error: unavailable ? "Settings sign-in is temporarily unavailable. Try again." : SETTINGS_REQUEST_FAILED,
+    code: unavailable ? "UNAVAILABLE" : "INTERNAL_ERROR",
+    ...(requestId === undefined ? {} : { requestId }),
+  });
 }
 export type ValueMutationOperation = "set" | "clear";
 export const VALUE_MUTATION_REQUIRED: Record<ValueMutationOperation, string> = {

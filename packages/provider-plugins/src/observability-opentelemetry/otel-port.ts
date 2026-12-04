@@ -5,7 +5,7 @@ import type {
  ExporterFactory, ObservabilityConfigEnabled, ObservabilityHelpers, SpanScopePort,
  TraceSpanKind, TraceSpanPort, TracerPort, TracerProviderFactory,
 } from './contract.js';
-import type { AgentRunStatus, AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type { AgentRunStatus, AgentRunTrackingOutcome, ObservabilityPort, TraceIds } from '@jini-ai/core/contracts/observability';
 
 
 export type { ExporterFactory, TraceSpanKind, TracerPort, TracerProviderFactory } from './contract.js';
@@ -91,9 +91,9 @@ function finishWithOutcome({ ctx, span, attributes }: { ctx: OtelCtx; span: Trac
  finish({ ctx, span, attributes }, softFailure !== undefined ? { failure: softFailure } : {});
 }
 
-function start({ ctx, name, kind, attributes }: { ctx: OtelCtx; name: string; kind: TraceSpanKind; attributes: Attributes }, { root = false, traceparent }: { root?: boolean; traceparent?: string } = {}): TraceSpanPort {
+function start({ ctx, name, kind, attributes }: { ctx: OtelCtx; name: string; kind: TraceSpanKind; attributes: Attributes }, { root = false, traceparent, link }: { root?: boolean; traceparent?: string; link?: TraceIds } = {}): TraceSpanPort {
  const parent = root ? undefined : ctx.scope?.active();
- return ctx.tracer.startSpan({ name, kind, attributes }, { ...(parent ? { parent } : {}), ...(traceparent ? { traceparent } : {}) });
+ return ctx.tracer.startSpan({ name, kind, attributes }, { ...(parent ? { parent } : {}), ...(traceparent ? { traceparent } : {}), ...(link ? { link } : {}) });
 }
 
 function runIn({ ctx, span }: { ctx: OtelCtx; span: TraceSpanPort }) {
@@ -106,14 +106,15 @@ type RequestEnd = Parameters<ReturnType<ObservabilityPort['trackRequest']>['end'
 function trackRequest({ ctx, input, requestId }: { ctx: OtelCtx; input: RequestInput; requestId?: string }): ReturnType<ObservabilityPort['trackRequest']> {
  // The id the response echoes is recorded on the span, so a reported id finds its trace.
  const span = start({ ctx, name: input.method, kind: 'server', attributes: {
-  'http.method': input.method, 'http.target': redactRequestTarget({ path: input.path }), ...(requestId ? { 'http.request.id': requestId } : {}),
+  'http.method': input.method, 'http.target': 'unmatched', ...(requestId ? { 'http.request.id': requestId } : {}),
  } });
  return { ...(requestId ? { requestId } : {}), run: runIn({ ctx, span }), end: once((outcome: RequestEnd) => {
   // Routing finishes after startSpan, so open with a provisional name and assign the final
   // pattern at end. The consumer port needs no separate rename operation to express that timing.
-  span.updateName({ name: `${input.method} ${outcome.routePattern}` });
-  span.setAttribute({ name: 'http.route', value: outcome.routePattern });
-  span.setAttribute({ name: 'http.target', value: redactRequestTarget({ path: input.path }, { routePattern: outcome.routePattern }) });
+  const route = withoutQueryOrFragment(outcome.routePattern).slice(0, 1024) || 'unmatched';
+  span.updateName({ name: `${input.method} ${route}` });
+  span.setAttribute({ name: 'http.route', value: route });
+  span.setAttribute({ name: 'http.target', value: route });
   span.setAttribute({ name: 'http.status_code', value: outcome.statusCode });
   if (outcome.statusCode >= 500 && !ctx.reportedSpans.has(span)) span.setStatus({ code: 'error' });
   span.end({});
@@ -150,13 +151,31 @@ function trackOperation({ ctx, name, attributes = {}, traceparent }: { ctx: Otel
  }) };
 }
 
+function correlatedSpan({ scope, trace }: { scope: SpanScopePort | undefined; trace: TraceIds | undefined }): TraceSpanPort | undefined {
+ const active = scope?.active();
+ if (!active) return undefined;
+ if (!trace && !active.ids) return active;
+ const ids = active.ids?.();
+ return ids && (!trace || (ids.traceId === trace.traceId && ids.spanId === trace.spanId)) ? active : undefined;
+}
+
+function validLink(trace: TraceIds | undefined): trace is TraceIds {
+ return trace !== undefined && /^(?!0{32}$)[a-f0-9]{32}$/.test(trace.traceId)
+  && /^(?!0{16}$)[a-f0-9]{16}$/.test(trace.spanId);
+}
+
 function reportError({ ctx, error, context }: { ctx: OtelCtx; error: unknown; context: Parameters<ObservabilityPort['reportError']>[0]['context'] }): boolean {
  const { errorType, redactOperationAttributes } = ctx.helpers;
  try {
   // Inside a tracker's run() the exception lands on that tracker's span; elsewhere it is its own
   // short root span. Type only, never the message: the same export rule errorType documents.
-  const active = ctx.scope?.active();
-  const span = active ?? start({ ctx, name: `error ${context.operation}`, kind: 'internal', attributes: redactOperationAttributes({ attributes: context.attributes ?? {} }) }, { root: true });
+  const active = correlatedSpan({ scope: ctx.scope, trace: context.trace });
+  // Explicit IDs can come from a sibling provider. A link preserves correlation without assuming parentage or sampling.
+  const link = validLink(context.trace) ? context.trace : undefined;
+  const span = active ?? start({
+   ctx, name: `error ${context.operation}`, kind: 'internal',
+   attributes: redactOperationAttributes({ attributes: context.attributes ?? {} }),
+  }, { root: true, ...(link ? { link } : {}) });
   const type = context.incidentId && context.label ? context.label : errorType({ error });
   span.addEvent({ name: 'exception', attributes: { 'exception.type': type, 'operation.name': context.operation, ...(context.incidentId ? { 'incident.id': context.incidentId } : {}) } });
   span.setAttribute({ name: 'error.type', value: type });

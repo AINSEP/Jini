@@ -1,4 +1,6 @@
-import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { orFallback } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import type { Clock } from '@jini-ai/core/primitives';
 import type { SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 /**
  * @module create-local-node-daemon
@@ -41,7 +43,7 @@ import type { AnyPack, MissingTokenIds } from '@jini-ai/core/composition';
 import type { ResolveRunInput, RunLifecycle } from '@jini-ai/daemon';
 import type { BaseUrlGuardPort, ProviderToolTurnPort } from '@jini-ai/core/contracts/agents';
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
-import { installRouteRegistrationGuard, mountPackHttp } from '@jini-ai/http-kit';
+import { applyRequestTracking, createExpressErrorResponder, installRouteRegistrationGuard, mountPackHttp } from '@jini-ai/http-kit';
 import { createLocalSameOriginPolicy, type RouteErrorPorts, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost, DelegatedToolExecuteRequest,  RunStartHandler,  WorkspaceRootResolver } from '@jini-ai/daemon/http';
 import { removeDaemonRegistryRecordIfCurrent, resolveDaemonRegistryPath, writeDaemonRegistryRecord } from '@jini-ai/sidecar';
@@ -50,7 +52,7 @@ import { composeJiniKernel, type JiniKernelSecurity, type KernelBoundIds } from 
 import type { BuiltInFeatureOptions } from './builtin-features.js';
 import type { TerminalFeatureOptions } from './terminal-service.js';
 import type { CapabilityId, JiniProfileId } from './feature.js';
-import { closeHttpServer, normalizeDaemonBindHost } from './host-bootstrap.js'; import { PRESET_JSON_PARSER_LIMIT_BYTES, presetRouteHost } from './route-host.js';
+import { closeHttpServer, normalizeDaemonBindHost } from './host-bootstrap.js'; import { createLocalRouteErrors, PRESET_JSON_PARSER_LIMIT_BYTES, presetRouteHost } from './route-host.js';
 
 const DEFAULT_BIND_HOST_ENV_VAR = 'JINI_BIND_HOST';
 
@@ -190,7 +192,7 @@ export interface CreateLocalNodeDaemonConfig<
   /**
    * The host's reporter and tracker. Present → every route this daemon mounts (kernel features and
    * `httpExtensions` alike) answers an unanticipated failure with one ERR ID, one host record, one
-   * tracker report and one `http.route` operation per request. Absent → the legacy path, unchanged.
+   * tracker report and one `http.route` operation per typed route. Omit to use the local reporter.
    */
   errors?: RouteErrorPorts;
   /**
@@ -330,22 +332,13 @@ function localOriginPolicy(
   });
 }
 
-function createLocalDaemonApp(): Express {
+function createLocalDaemonApp({ observability }: RouteErrorPorts): Express {
   const app: Express = express();
   app.disable('x-powered-by');
   installRouteRegistrationGuard({ app });
+  const trackRequest = observability.trackRequest?.bind(observability);
+  if (trackRequest) applyRequestTracking({ app, observability: { trackRequest } });
   return app;
-}
-
-function requestLocalDaemonShutdown(stop: () => Promise<void>): void {
-  // `POST /api/daemon/shutdown` answers before shutdown begins, so nothing downstream can
-  // ever await this promise. Dropping it with a bare `void` turned any shutdown failure
-  // into a process-level unhandled rejection — which on Node's default policy terminates
-  // the very process this was trying to shut down gracefully. Reported here instead; the
-  // rejection stays on `stopPromise`, so an explicit `stop()` caller still observes it.
-  void stop().catch((error: unknown) => {
-    createConsoleLogger({ prefix: '' }).error({ message: '[@jini-ai/server] shutdown requested through POST /api/daemon/shutdown failed' }, { error });
-  });
 }
 
 function composeLocalDaemonKernel(config: LocalPresetConfig, context: {
@@ -357,7 +350,7 @@ function composeLocalDaemonKernel(config: LocalPresetConfig, context: {
  
   isShuttingDown: () => boolean;
   requestShutdown: () => void;
-}) {
+}): ReturnType<typeof composeJiniKernel> {
   const { app, adapter, host, env, resolvedPortRef, isShuttingDown, requestShutdown } = context;
   return composeJiniKernel({
     app, adapter, resolvedPortRef,
@@ -382,27 +375,47 @@ function composeLocalDaemonKernel(config: LocalPresetConfig, context: {
   });
 }
 
-function listenLocalNodeDaemon(app: Express, { requestedPort, host }: { requestedPort: number; host: string }): Promise<Server> {
+function listenLocalNodeDaemon(
+  { app, requestedPort, host, reporter }: { app: Express; requestedPort: number; host: string; reporter: ErrorReporter },
+  _optional: Record<string, never> = {},
+): Promise<Server> {
   return new Promise<Server>((resolve, reject) => {
-      let listeningServer: Server;
-      try {
-        listeningServer = app.listen(requestedPort, host);
-      } catch (error) {
-        reject(error);
-        return;
-      }
-      listeningServer.once('listening', () => resolve(listeningServer));
-      // `app.listen` throws synchronously when the port is already in use on some Node versions,
-      // but emits an `error` event on others — wiring both paths means this promise always settles.
-      listeningServer.on('error', (error) => reject(error));
-    });
+    // The Promise constructor also captures a synchronous bind failure.
+    const server = app.listen(requestedPort, host);
+    const startupError = (error: Error): void => {
+      server.off('listening', listening);
+      reject(error);
+    };
+    const listening = (): void => {
+      const runtimeError = (error: Error): void => {
+        recordFailureReference({ error, step: 'Serve daemon listener', operation: 'daemon.listen' }, { reporter });
+      };
+      server.on('error', runtimeError);
+      server.once('close', () => { server.off('error', runtimeError); });
+      server.off('error', startupError);
+      resolve(server);
+    };
+    server.once('error', startupError);
+    server.once('listening', listening);
+  });
 }
 
-async function startLocalDaemonListener({ kernel, host, registryPath, writer, resolvedPortRef, stop, activeFeatures, onListening, listen }: {
+function bestEffortDiscovery(
+  { step, work, reporter }: { step: string; work: () => Promise<void>; reporter: ErrorReporter },
+  _optional: Record<string, never> = {},
+): Promise<void> {
+  return orFallback({ work, step, fallback: undefined }, {
+    observe: ({ error }) => { recordFailureReference({ error, step, operation: 'daemon.discovery' }, { reporter }); },
+  });
+}
+
+async function startLocalDaemonListener({ kernel, host, registryPath, writer, clock, reporter, resolvedPortRef, stop, activeFeatures, onListening, listen }: {
   kernel: Awaited<ReturnType<typeof composeJiniKernel>>;
   host: string;
   registryPath: string | null;
   writer: Parameters<typeof composeJiniKernel>[0]['osPorts']['writer'];
+  clock: Clock;
+  reporter: ErrorReporter;
   resolvedPortRef: { current: number };
   stop: () => Promise<void>;
   activeFeatures: readonly string[];
@@ -424,12 +437,12 @@ async function startLocalDaemonListener({ kernel, host, registryPath, writer, re
     const reportedUrl = `http://${reportedHost}:${boundPort}`;
     // Publish the handle only after discovery I/O; discovery failure remains best-effort.
     if (registryPath !== null) {
-      try {
-        await writeDaemonRegistryRecord({ registryPath, writer, record: {
+      await bestEffortDiscovery({ reporter, step: 'Publish daemon discovery', work: () =>
+        writeDaemonRegistryRecord({ registryPath, writer, record: {
           url: reportedUrl, host: reportedHost, port: boundPort,
-          pid: process.pid, startedAt: new Date().toISOString(),
-        } });
-      } catch { /* A discovery failure must not fail a listening daemon. */ }
+          pid: process.pid, startedAt: new Date(clock.nowMs()).toISOString(),
+        } }),
+      });
     }
     return { url: reportedUrl, server, stop, activeFeatures };
   } catch (error) {
@@ -437,6 +450,36 @@ async function startLocalDaemonListener({ kernel, host, registryPath, writer, re
     try { await kernel.close(); } catch { /* Keep the startup error. */ }
     throw error;
   }
+}
+
+async function teardownLocalDaemon(
+  { server, kernel, registryPath, reporter, onShutdown }: {
+    server: Server; kernel: Awaited<ReturnType<typeof composeJiniKernel>>;
+    registryPath: string | null; reporter: ErrorReporter; onShutdown: LocalPresetConfig['onShutdown'];
+  },
+  _optional: Record<string, never> = {},
+): Promise<void> {
+  const steps = [
+    { step: 'Close daemon listener', work: () => closeHttpServer(server) },
+    { step: 'Dispose daemon features', work: () => kernel.disposeFeatures() },
+    { step: 'Dispose caller packs', work: () => kernel.disposeCallerPacks() },
+    { step: 'Remove daemon discovery', work: () => registryPath === null ? undefined : bestEffortDiscovery({
+      reporter, step: 'Remove daemon discovery',
+      work: () => removeDaemonRegistryRecordIfCurrent({ registryPath, pid: process.pid }),
+    }) },
+    { step: 'Run host shutdown hook', work: () => onShutdown?.() },
+    { step: 'Close daemon storage', work: () => kernel.closeBase() },
+  ];
+  let firstFailure: { error: unknown } | undefined;
+  for (const { step, work } of steps) {
+    try { await work(); }
+    catch (error) {
+      // Keep the first failure for stop() and its deferred caller, while still releasing everything.
+      if (!firstFailure) firstFailure = { error };
+      else recordFailureReference({ error, step, operation: 'daemon.shutdown' }, { reporter });
+    }
+  }
+  if (firstFailure) throw firstFailure.error;
 }
 
 /**
@@ -494,66 +537,34 @@ export async function createLocalNodeDaemon(
   // The kernel's origin middleware and per-route guards must share the same daemon-local env.
   // `errors` rides on the one adapter, so the kernel's route host and every extension's route host
   // (both built from this object) answer in the same reporter mode.
-  const adapter: RouteHostContext = { originPolicy: localOriginPolicy({ env, resolvedPortRef }), ...(config.errors ? { errors: config.errors } : {}) };
+  const errors = config.errors ?? createLocalRouteErrors({ clock: config.osPorts.clock });
+  const adapter: RouteHostContext = { originPolicy: localOriginPolicy({ env, resolvedPortRef }), errors };
 
   let shuttingDown = false;
   let stopPromise: Promise<void> | null = null;
   let server: Server;
 
-  const app = createLocalDaemonApp();
+  const app = createLocalDaemonApp(errors);
 
   const kernel = await composeLocalDaemonKernel(config, {
     app, adapter, host, env, resolvedPortRef,
     isShuttingDown: () => shuttingDown,
-    requestShutdown: () => requestLocalDaemonShutdown(stop),
+    requestShutdown: stop,
   });
+  app.use(createExpressErrorResponder({ reporter: errors.reporter }));
 
-  async function stop(): Promise<void> {
+  function stop(): Promise<void> {
     shuttingDown = true;
-    if (!stopPromise) {
-      stopPromise = (async () => {
-        // `finally`, not a bare sequence: `closeHttpServer` rejects on whatever error
-        // `server.close()`'s callback reports, and a listener that refused to close is a reason to
-        // report, never a reason to abandon every other resource this daemon holds. Skipping the
-        // rest would leave two sqlite handles open, a discovery record pointing at a dying process,
-        // and the host's `onShutdown` never run — a strictly worse outcome than the failure that
-        // caused it. The original rejection still propagates once teardown has finished.
-        try {
-          await closeHttpServer(server);
-        } finally {
-          // Feature teardown sits where a listener stop always has: after the
-          // listener is closed, before the discovery record is removed. `disposePacks` is
-          // best-effort by contract, so one feature's failure cannot block shutdown.
-          await kernel.disposeFeatures();
-          // The kernel built the caller's pack services too, so it releases them — after the
-          // features that were composed against them.
-          await kernel.disposeCallerPacks();
-          if (registryPath !== null) {
-            // Best-effort: a daemon that already served every request successfully must not fail
-            // its own shutdown just because its discovery record couldn't be removed.
-            await removeDaemonRegistryRecordIfCurrent({ registryPath, pid: process.pid }).catch(() => {
-              // Intentionally swallowed — removal is best-effort for a daemon that already served.
-            });
-          }
-          // A caller-supplied `onShutdown` failing must never leak any sqlite handle this call
-          // opened: `finally` guarantees the close still runs, then the original rejection (if any)
-          // propagates to whoever is awaiting `stop()`.
-          try {
-            await config.onShutdown?.();
-          } finally {
-            await kernel.closeBase();
-          }
-        }
-      })();
-    }
-    return stopPromise;
+    return stopPromise ??= teardownLocalDaemon({
+      server, kernel, registryPath, reporter: errors.reporter, onShutdown: config.onShutdown,
+    });
   }
 
   const activeFeatures = kernel.activation.active.map((record) => record.id);
 
   return await startLocalDaemonListener({
-    kernel, host, registryPath, writer: config.osPorts.writer, resolvedPortRef, stop, activeFeatures,
+    kernel, host, registryPath, writer: config.osPorts.writer, clock: config.osPorts.clock, reporter: errors.reporter, resolvedPortRef, stop, activeFeatures,
     onListening: (listeningServer) => { server = listeningServer; },
-    listen: () => listenLocalNodeDaemon(app, { requestedPort, host }),
+    listen: () => listenLocalNodeDaemon({ app, requestedPort, host, reporter: errors.reporter }),
   });
 }

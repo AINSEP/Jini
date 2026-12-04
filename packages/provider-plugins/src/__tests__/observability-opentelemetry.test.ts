@@ -697,6 +697,26 @@ test('active traceparent contains the SDK span context only while the span is li
   assert.equal(carrier, `00-${traceId}-${spanId}-${traceFlags.toString(16).padStart(2, '0')}`);
 });
 
+test('an out-of-scope incident exports a link even during an unrelated active request', () => {
+  const { port, exporter } = createPortUnderTest();
+  const original = port.trackOperation({ name: 'site.publish' });
+  const ids = original.traceIds?.();
+  assert.ok(ids);
+  original.end({ outcome: 'completed', failed: false });
+  const other = port.trackRequest({ method: 'GET', path: '/unrelated' });
+  other.run?.(() => port.reportError({
+    error: new Error('private value'), context: { operation: 'site.publish', trace: ids, incidentId: 'ERR-AAAA-BBBB-CCCC-0001' },
+  }));
+  other.end({ statusCode: 200, routePattern: '/unrelated' });
+  const [operation, incident, unrelated] = exporter.getFinishedSpans();
+  assert.equal(operation?.name, 'site.publish');
+  assert.equal(incident?.name, 'error site.publish');
+  assert.equal(incident?.parentSpanContext, undefined);
+  assert.deepEqual(incident?.links.map(({ context }) => [context.traceId, context.spanId]), [[ids.traceId, ids.spanId]]);
+  assert.equal(incident?.events[0]?.attributes?.['incident.id'], 'ERR-AAAA-BBBB-CCCC-0001');
+  assert.deepEqual(unrelated?.events, []);
+});
+
 test.each(['00', '01'])('explicit remote traceparent wins over local parentage with flags %s', (flags) => {
   const { port, exporter } = createPortUnderTest();
   const traceId = 'a'.repeat(32);

@@ -3,6 +3,7 @@ import http, { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import express from "express";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { afterEach, describe, expect, test } from "vitest";
 
 import type { ResolvedEndpoint, WebhookReceiver, WebhookResponse } from "../../payments/ingest/receive.js";
@@ -56,11 +57,11 @@ function post(url: string, optional: { body?: Uint8Array | string; headers?: htt
 
 const URL_PATH = "/payments/webhooks/site/lipay/ep1";
 
-async function signedWorld() {
+async function signedWorld(optional: { reporter?: PaymentsWebhookDeps["reporter"] } = {}) {
   const w = await ingestWorld();
   await w.insertPayment();
   await w.charge();
-  const app = appWith({ resolveReceiver: () => w.receiver });
+  const app = appWith({ resolveReceiver: () => w.receiver, ...optional });
   return { w, base: await listen(app) };
 }
 
@@ -169,11 +170,13 @@ describe("payments webhook route", () => {
   });
 
   test("a body tampered with after signing is a 400 SIGNATURE_INVALID", async () => {
-    const { w, base } = await signedWorld();
+    const { reporter, reports } = createRecordingReporter({ ids: [], iso: "2026-01-01T00:00:00Z" });
+    const { w, base } = await signedWorld({ reporter });
     const { rawBody, headers } = w.fake.server.webhook({ type: "charge.succeeded", id: "ch_1", eventId: "evt_1" });
     const tampered = Buffer.from(rawBody).toString("utf8").replace("{", "{ ");
     const res = await post(base + URL_PATH, { body: tampered, headers: { ...headers, "content-type": "application/json" } });
     expect(res).toEqual({ status: 400, body: { code: "SIGNATURE_INVALID", message: "webhook rejected" } });
+    expect(reports).toEqual([]);
   });
 
   test("a host parser mounted AHEAD of the route by mistake leaves no raw bytes: verification fails closed (400), never 2xx", async () => {
@@ -228,17 +231,22 @@ describe("payments webhook route", () => {
   });
 
   test.each([
-    ["resolving the receiver", (): PaymentsWebhookDeps => ({ resolveReceiver: () => { throw new Error("sk_live leaked"); } })],
-    ["resolving the endpoint", (): PaymentsWebhookDeps => {
-      const { receiver } = recordingReceiver({ resolveEndpoint: async () => { throw new Error("sk_live leaked"); } });
+    ["Resolve payment webhook endpoint", (): PaymentsWebhookDeps => ({ resolveReceiver: () => { throw new Error("payment fixture credential: ghp_abcdefghijklmnopqrstuvwxyz0123456789"); } })],
+    ["Resolve payment webhook endpoint", (): PaymentsWebhookDeps => {
+      const { receiver } = recordingReceiver({ resolveEndpoint: async () => { throw new Error("payment fixture credential: ghp_abcdefghijklmnopqrstuvwxyz0123456789"); } });
       return { resolveReceiver: () => receiver };
     }],
-    ["receiving", (): PaymentsWebhookDeps => {
-      const { receiver } = recordingReceiver({ receive: async () => { throw new Error("sk_live leaked"); } });
+    ["Receive payment webhook", (): PaymentsWebhookDeps => {
+      const { receiver } = recordingReceiver({ receive: async () => { throw new Error("payment fixture credential: ghp_abcdefghijklmnopqrstuvwxyz0123456789"); } });
       return { resolveReceiver: () => receiver };
     }],
-  ])("a throw while %s is a fixed 500 (the provider retries) that leaks nothing", async (_label, deps) => {
-    const base = await listen(appWith(deps()));
+  ])("a throw while %s is a fixed 500 (the provider retries) that leaks nothing", async (step, deps) => {
+    const id = "ERR-AAAA-BBBB-CCCC-0001";
+    const { reporter, entries, reports } = createRecordingReporter({ ids: [id], iso: "2026-01-01T00:00:00Z" });
+    const base = await listen(appWith({ ...deps(), reporter }));
     expect(await post(base + URL_PATH, { body: "{}" })).toEqual({ status: 500, body: { code: "INTERNAL_ERROR", message: "internal error" } });
+    expect(entries.map(entry => [entry.meta?.errorId, entry.meta?.step])).toEqual([[id, step]]);
+    expect(reports.map(report => report.context.incidentId)).toEqual([id]);
+    expect(JSON.stringify(entries)).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz0123456789");
   });
 });

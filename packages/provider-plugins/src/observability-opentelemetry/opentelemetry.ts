@@ -165,13 +165,15 @@ function adaptSpan({ span }: { span: Span }): TraceSpanPort {
  */
 export function adaptTracer({ tracer }: { tracer: Tracer }, _options = {}): TracerPort {
   return {
-    startSpan: ({ name, kind, attributes }, { parent, traceparent } = {}) => {
+    startSpan: ({ name, kind, attributes }, { parent, traceparent, link } = {}) => {
       const parentSpan = parent ? sdkSpans.get(parent) : undefined;
       const remote = traceparent?.match(/^00-([a-f0-9]{32})-([a-f0-9]{16})-([a-f0-9]{2})(?![\s\S])/);
       const remoteContext = remote ? { traceId: remote[1]!, spanId: remote[2]!, traceFlags: Number.parseInt(remote[3]!, 16), isRemote: true } : undefined;
       const context = remoteContext && isSpanContextValid(remoteContext) ? trace.setSpanContext(ROOT_CONTEXT, remoteContext)
         : parentSpan ? trace.setSpan(ROOT_CONTEXT, parentSpan) : ROOT_CONTEXT;
-      return adaptSpan({ span: tracer.startSpan(name, { kind: SDK_SPAN_KINDS[kind], attributes }, context) });
+      const linked = link && { ...link, traceFlags: 0 };
+      const links = linked && isSpanContextValid(linked) ? [{ context: linked }] : [];
+      return adaptSpan({ span: tracer.startSpan(name, { kind: SDK_SPAN_KINDS[kind], attributes, links }, context) });
     },
   };
 }

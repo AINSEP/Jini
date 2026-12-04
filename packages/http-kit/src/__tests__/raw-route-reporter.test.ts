@@ -5,6 +5,7 @@
 import express from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import type { ObservabilityPort, OperationTrackingOutcome } from '@jini-ai/core/contracts/observability';
+import { jsonErrorResponse, markRouteErrorAnswer, ClientFacingError } from '@jini-ai/core/contracts/server';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { defineRawRoute, mountRawRoute } from '../raw-route.js';
 import type { RawRouteSpec } from '../types.js';
@@ -108,6 +109,49 @@ describe('mountRawRoute reporter mode', () => {
     expect(ports.operations[0]?.ends).toEqual([{ outcome: 'failed', failed: true }]);
   });
 
+  it.each(['producer', 'bare', 'fabricated'] as const)('projects one real incident for a %s raw 500', async mode => {
+    const ports = reporterPorts();
+    const report = createReporterRouteInternalError({ reporter: ports.errors.reporter });
+    const spec = defineRawRoute<object>({ method: 'get', path: '/receipt', handle: async () => jsonErrorResponse({
+      error: mode === 'producer'
+        ? report({ report: { error: new Error('private detail') }, logSource: 'Read file', message: 'The file could not be read.' })
+        : { code: 'INTERNAL_ERROR', message: 'private detail', ...(mode === 'fabricated' ? { requestId: 'ERR-FFFF-FFFF-FFFF-FFFF' } : {}) },
+    }) });
+    const response = await fetch(`${await mounted(spec, ports)}/receipt`);
+    const body = await response.json();
+    expect(response.status).toBe(500);
+    expect(body.error.requestId).toBe(ID);
+    expect(body.error.message).not.toContain('private detail');
+    expect(ports.reports.map(report => report.context.incidentId)).toEqual([ID]);
+  });
+
+  it.each([false, true])('records the original behind a raw written 503 (typed refusal=%s)', async refusal => {
+    const ports = reporterPorts();
+    const original = new Error('private failure behind policy');
+    const spec = defineRawRoute<object>({ method: 'get', path: '/policy', handle: async () => { throw original; } }, {
+      ports: { onError: ({ res }) => {
+        if (refusal) markRouteErrorAnswer({ answer: res, failure: new ClientFacingError({
+          apiError: { code: 'SERVICE_UNAVAILABLE', message: 'Retry after maintenance.' },
+        }) });
+        res.status(503).send('host maintenance');
+      } },
+    });
+    const response = await fetch(`${await mounted(spec, ports)}/policy`);
+    expect([response.status, await response.text()]).toEqual([503, 'host maintenance']);
+    expect(ports.reports.map(report => report.error)).toEqual(refusal ? [] : [original]);
+  });
+
+  it('records an already-written raw 503 once and leaves its on-wire body unchanged', async () => {
+    const ports = reporterPorts();
+    const spec = defineRawRoute<object>({ method: 'get', path: '/written',
+      handle: async () => new Response('unused response'),
+    }, { ports: { authenticate: ({ res }) => { res.status(503).send('host maintenance'); return undefined; } } });
+    const response = await fetch(`${await mounted(spec, ports)}/written`);
+    expect([response.status, await response.text()]).toEqual([503, 'host maintenance']);
+    expect(ports.reports.map(report => report.context.incidentId)).toEqual([ID]);
+    expect(ports.operations[0]?.ends).toEqual([{ outcome: 'failed', failed: true, attributes: { 'http.status_code': 503 } }]);
+  });
+
   it('raw route operation ends before a streamed body drains', async () => {
     const ports = reporterPorts();
     let producer!: ReadableStreamDefaultController<Uint8Array>;
@@ -135,7 +179,7 @@ describe('mountRawRoute reporter mode', () => {
     const reader = response.body!.getReader();
     expect(new TextDecoder().decode((await reader.read()).value)).toBe('part');
     producer.error(new Error('disk gone'));
-    await expect(reader.read()).rejects.toThrow();
+    await expect(reader.read()).rejects.toMatchObject({ name: 'TypeError', cause: { code: 'UND_ERR_SOCKET' } });
     // Recorded synchronously before the cut: once the client sees the reset, every record is in.
     expect(ports.entries).toHaveLength(1);
     expect(ports.reports.map((r) => r.context.incidentId)).toEqual([ID]);
@@ -210,7 +254,7 @@ describe('mountRawRoute reporter mode', () => {
       nextError(error);
       expect(ports.operations).toHaveLength(1);
       expect(ports.operations[0]?.ends).toEqual([{ outcome: 'failed', failed: true }]);
-      expect([ports.entries.length, ports.reports.length, writes.mock.calls.length]).toEqual([0, 0, 0]);
+      expect([ports.entries.length, ports.reports.length, writes.mock.calls.length]).toEqual([1, 1, 0]);
       res.status(422).send('host refusal');
     });
     const response = await fetch(`${await listen({ app })}/policy`);
