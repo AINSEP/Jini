@@ -39,6 +39,7 @@ async function sealedTwiceHost(failOn: (version: string) => boolean) {
   dirs.push(installDir, `${installDir}-runtime`, `${installDir}-trash`);
   const repo = new InMemoryPluginActivationRepo({ initialRows: [] });
   const loads: string[] = [];
+  const reloadApprovalRequired = vi.fn(text.reloadApprovalRequired);
   let armed = false;
   const required = {
     workspaceId: WS, clock: { nowMs: () => Date.parse('2026-11-09T00:00:00Z') } as never, activationRepo: repo, sources: [],
@@ -50,7 +51,7 @@ async function sealedTwiceHost(failOn: (version: string) => boolean) {
       loads.push(version);
       return { exported: { definition: { setup: () => { if (failing) throw new Error(`setup boom ${version}`); } } } };
     }) as never,
-    text,
+    text: { ...text, reloadApprovalRequired },
     quarantineTelemetry: () => ({ event: {}, options: {} }),
   };
   const runtime = createPluginRuntimeCore(required, { installDir });
@@ -64,7 +65,7 @@ async function sealedTwiceHost(failOn: (version: string) => boolean) {
   armed = true;
   await source.recordApproval({ id: ID, capabilities: pluginCapabilitySet({ manifest: (await runtime.discoverPlugins()).find((r) => r.id === ID)!.manifest! }) }, {});
   await source.write({ id: ID, path: 'README.md', content: 'second version\n' }, {});
-  return { runtime, source, repo, loads };
+  return { runtime, source, repo, loads, reloadApprovalRequired };
 }
 
 describe('plugin reload rollback pin', () => {
@@ -117,10 +118,15 @@ describe('plugin reload rollback pin', () => {
   });
 
   it('a sealed update that widens capabilities is not reloaded until the owner approves, and the approved version keeps running', async () => {
-    const { runtime, source, repo, loads } = await sealedTwiceHost(() => false);
+    const { runtime, source, repo, loads, reloadApprovalRequired } = await sealedTwiceHost(() => false);
     const draft = JSON.parse((await source.read({ id: ID, path: 'jini.plugin.json' }, {})).content) as { capabilities: string[] };
     await source.write({ id: ID, path: 'jini.plugin.json', content: JSON.stringify({ ...draft, capabilities: [...draft.capabilities, 'content.read'] }) }, {});
-    expect(await source.seal({ id: ID }, {})).toMatchObject({ installed: true, reloaded: false, reloadError: 'approval' });
+    expect(await source.seal({ id: ID }, {})).toMatchObject({
+      installed: true,
+      reloaded: false,
+      reloadError: 'The plugin was installed but could not be activated. Review the activation error before enabling it again.',
+    });
+    expect(reloadApprovalRequired.mock.calls).toEqual([[{ added: ['capability:content.read'] }]]);
     expect(loads).toEqual([]);
     expect(runtime.pluginLoadedVersion({ id: ID })).toBe('0.1.0');
     expect(await repo.getActivation({ workspaceId: WS as never, pluginId: ID })).toMatchObject({ version: '0.1.0', enabled: true });
