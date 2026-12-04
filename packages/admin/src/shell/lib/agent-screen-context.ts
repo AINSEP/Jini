@@ -93,6 +93,16 @@ function withBoundedSelection(editor: AgentScreenEditorDetails): AgentScreenEdit
   return { ...editor, selection: { ...selection, text: selection.text.slice(0, 256) } };
 }
 
+// Split out of readContext to keep it under the complexity limit: the entry and editor are
+// present only while the open editor's publication matches the current route.
+function publishedEntryFields(
+  active: ScreenEntryPublication | undefined,
+): Pick<AgentScreenContext, "entry" | "editor"> {
+  if (active === undefined) return {};
+  const editor = active.readEditor?.();
+  return { entry: active.entry, ...(editor ? { editor: withBoundedSelection(editor) } : {}) };
+}
+
 /** Host-owned store for one authenticated frontend lifetime. Abort that lifetime on session loss. */
 export function createAgentScreenContextStore(
   { session }: { session: AbortSignal },
@@ -123,12 +133,10 @@ export function createAgentScreenContextStore(
     readContext() {
       if (route === undefined || session.aborted) return undefined;
       const active = sameRoute(route, publication?.route) ? publication : undefined;
-      const editor = active?.readEditor?.();
       return {
         path: route.path, section: route.section,
         ...(route.view === null ? {} : { view: route.view }),
-        ...(active ? { entry: active.entry } : {}),
-        ...(editor ? { editor: withBoundedSelection(editor) } : {}),
+        ...publishedEntryFields(active),
         drawingSurface: hasCanvas() ? "canvas" : "chat",
       };
     },
