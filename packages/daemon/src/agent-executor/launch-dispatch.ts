@@ -5,6 +5,7 @@ import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { runAcpDispatch } from './acp-events.js';
 import { writePromptToStdin } from './child-input.js';
 import { wireChildLifecycle } from './child-lifecycle.js';
+import { bindChildIoReporter } from './event-cleanup.js';
 import type {
   AgentExecutorRunInput,
   ChildDrivenStreamFormat,
@@ -37,6 +38,7 @@ function driverLifecycleDeps({ scope, cleanupStagedFiles }: { scope: ExecutorSco
     lifecycle: scope.lifecycle, ...scope.processTree, cleanupStagedFiles,
     identityKind: (required: Parameters<AgentRuntimePort['models']['identityKind']>[0]) => scope.agentRuntime.models.identityKind(required),
     onCleanupFailure: scope.onCleanupFailure, journal: scope.options.journal,
+    reportIo: bindChildIoReporter({ logger: scope.logger, reporter: scope.options.reporter }),
     classifyFailure: scope.options.classifyFailure,
   };
 }

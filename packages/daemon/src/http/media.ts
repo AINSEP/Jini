@@ -45,6 +45,8 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  */
 import { randomUUID } from 'node:crypto';
 import { createApiError } from '@jini-ai/protocol';
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { withHostReporter, defineJsonRoute, validationError, err, ok, type ReportRouteInternalError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -94,6 +96,7 @@ interface MediaTaskError {
   readonly message: string;
   readonly status?: number;
   readonly code?: string;
+  readonly requestId?: string;
 }
 
 interface MediaTask {
@@ -166,6 +169,7 @@ export interface MediaHttpDeps {
   readonly taskStore: MediaTaskStore;
   /** Required for direct handlers; {@link mediaRoutes} binds the host's reporter. */
   readonly reportInternalError: ReportRouteInternalError;
+  readonly now?: () => number;
 }
 
 /** Plain words per failing operation; the caller also gets the request ID. */
@@ -298,54 +302,71 @@ function parseMediaTaskListQuery(input: RouteInputContext): Result<MediaTaskList
   return ok({ value: { ownerRef, options: { includeTerminal } } });
 }
 
+function reportMediaJobFailure(required: Parameters<typeof reportInternalError>[0], _optional = {}): ReturnType<typeof createApiError> {
+  return orFallbackSync({
+    work: () => reportInternalError(required),
+    step: 'Report media task failure',
+    fallback: createApiError({ code: 'INTERNAL_ERROR', message: MEDIA_FAILURE_MESSAGES[required.source] }, { requestId: UNAVAILABLE_ERROR_ID }),
+  });
+}
+
+type MediaJob = { deps: MediaHttpDeps; taskId: string; ownerRef: string; request: MediaGenerationRequest; now: () => number };
+
+async function generateMedia({ deps, request }: Pick<MediaJob, 'deps' | 'request'>, _optional = {}): Promise<Pick<MediaTask, 'file' | 'progress'>> {
+  const { surface, model, ...options } = request;
+  const result = await deps.engine.generate({ surface, model }, options);
+  const mime = mimeTypeForSurface(surface, options.speechFormat);
+  return {
+    file: {
+      dataUrl: `data:${mime};base64,${result.bytes.toString('base64')}`,
+      providerId: result.providerId,
+      providerNote: result.providerNote,
+      ...(result.suggestedExt !== undefined ? { suggestedExt: result.suggestedExt } : {}),
+      usedStubFallback: result.usedStubFallback,
+    },
+    progress: result.warnings,
+  };
+}
+
+async function persistMediaFailure(
+  { deps, taskId, ownerRef, source, error, now }: Omit<MediaJob, 'request'> & { source: MediaInternalErrorContext['source']; error: unknown },
+  _optional = {},
+): Promise<void> {
+  const apiError = reportMediaJobFailure({ deps, source, error, taskId, ownerRef });
+  const { requestId } = apiError;
+  // The task store can legitimately already be closed by the time a slow in-flight
+  // generation's failure settles (e.g. daemon shutdown mid-generation — a real vendor call
+  // can take "tens of seconds" per this module's own doc). This function is invoked
+  // fire-and-forget from mediaGenerateRoute.handle, so letting this secondary write failure
+  // propagate could reject an unobserved promise — an unhandled rejection that crashes a
+  // default-configured Node process over a condition that isn't actually fatal (the real
+  // generation failure was already reported above; this is only "the store couldn't also
+  // persist that fact"). Reported through the same sink, never rethrown.
+  await orFallback({
+    work: () => deps.taskStore.update({ id: taskId, patch: {
+      status: 'failed',
+      error: { message: apiError.message, code: apiError.code, ...(requestId === undefined ? {} : { requestId }) },
+      endedAt: now(),
+    } }),
+    step: 'Persist failed media task', fallback: undefined,
+  }, { observe: ({ error }) => { reportMediaJobFailure({ deps, source: 'media-task-store', error, taskId, ownerRef }); } });
+}
+
 /**
  * Runs the real generation in the background and patches the task to its terminal state.
  * Deliberately fire-and-forget from `mediaGenerateRoute.handle`'s own perspective — the HTTP
  * response has already returned the `'queued'` task by the time this settles.
  */
-async function runMediaGenerationInBackground(deps: MediaHttpDeps, taskId: string, ownerRef: string, request: MediaGenerationRequest): Promise<void> {
+async function runMediaGenerationInBackground({ deps, taskId, ownerRef, request, now }: MediaJob, _optional = {}): Promise<void> {
+  let source: MediaInternalErrorContext['source'] = 'media-task-store';
   try {
     await deps.taskStore.update({ id: taskId, patch: { status: 'running' } });
-    const { surface, model, ...options } = request;
-    const result = await deps.engine.generate({ surface, model }, options);
-    const base64 = result.bytes.toString('base64');
-    const mime = mimeTypeForSurface(request.surface, request.speechFormat);
-    await deps.taskStore.update({
-      id: taskId, patch: {
-        status: 'done',
-        file: {
-          dataUrl: `data:${mime};base64,${base64}`,
-          providerId: result.providerId,
-          providerNote: result.providerNote,
-          ...(result.suggestedExt !== undefined ? { suggestedExt: result.suggestedExt } : {}),
-          usedStubFallback: result.usedStubFallback,
-        },
-        progress: result.warnings,
-        endedAt: Date.now(),
-      }
-    });
+    source = 'media-generate-dispatch';
+    const output = await generateMedia({ deps, request });
+    source = 'media-task-store';
+    await deps.taskStore.update({ id: taskId, patch: { ...output, status: 'done', endedAt: now() } });
   } catch (error) {
-    const apiError = reportInternalError({ deps, source: 'media-generate-dispatch', error, taskId, ownerRef });
-    try {
-      await deps.taskStore.update({
-        id: taskId, patch: {
-          status: 'failed',
-          error: { message: apiError.message, code: apiError.code },
-          endedAt: Date.now(),
-        }
-      });
-    } catch (writeError) {
-      // The task store can legitimately already be closed by the time a slow in-flight
-      // generation's failure settles (e.g. daemon shutdown mid-generation — a real vendor call
-      // can take "tens of seconds" per this module's own doc). This function is invoked
-      // fire-and-forget (`void runMediaGenerationInBackground(...)` in `mediaGenerateRoute.handle`
-      // below), so letting this secondary write failure propagate would reject an unobserved
-      // promise — an unhandled rejection that crashes a default-configured Node process over a
-      // condition that isn't actually fatal (the real generation failure was already reported
-      // above; this is only "the store couldn't also persist that fact"). Reported through the
-      // same sink, never rethrown.
-      reportInternalError({ deps, source: 'media-generate-dispatch', error: writeError, taskId, ownerRef });
-    }
+    await persistMediaFailure({ deps, taskId, ownerRef, source, error, now });
   }
 }
 
@@ -388,7 +409,11 @@ export const mediaGenerateRoute = defineJsonRoute<MediaGenerateRequest, MediaGen
     } catch (error) {
       return err({ error: reportInternalError({ deps, source: 'media-task-store', error, taskId: null, ownerRef }) });
     }
-    void runMediaGenerationInBackground(deps, task.id, ownerRef, request);
+    const taskId = task.id;
+    const now = deps.now ?? Date.now;
+    void orFallback({
+      work: () => runMediaGenerationInBackground({ deps, taskId, ownerRef, request, now }), step: 'Settle media background task', fallback: undefined,
+    }, { observe: ({ error }) => { reportMediaJobFailure({ deps, source: 'media-task-store', error, taskId, ownerRef }); } });
     return ok({ value: { task } });
   }
 }, { requireSameOrigin: true, successStatus: 202 });

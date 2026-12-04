@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { watchProviderRevisions } from '../../provider-revision-watch.js';
@@ -86,4 +87,56 @@ test("rows that belong to no plugin are ignored, and a failed read keeps polling
   rows = [{ id: key, revision: 2, attached_at: "a" }];
   await check(); assert.deepEqual(applied, ["analytics-example", "analytics-example"]);
   stop();
+});
+
+test("reports each read outage once and starts a new incident after recovery", async () => {
+  const fault = new Error("store offline");
+  const record = vi.fn<ErrorReporter["record"]>(() => ({ errorId: "ERR-AAAA-BBBB-CCCC-0001" }));
+  let failing = true;
+  let check!: () => Promise<void>;
+  const stop = watchProviderRevisions({ read: async () => { if (failing) throw fault; return []; }, pluginIdOf, reapply: async () => "now" },
+    { reporter: { record }, schedule: ({ run }) => { check = run; return () => {}; } });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    await check();
+    assert.deepEqual(record.mock.calls, [[{ error: fault, step: "Read provider revisions", operation: "plugin.provider-revision" }]]);
+    failing = false;
+    await check();
+    failing = true;
+    await check();
+    assert.equal(record.mock.calls.length, 2);
+  } finally { stop(); }
+});
+
+test.each([false, true])("reports a failing plugin once while applying its healthy sibling exactly once (returned failure: %s)", async returnedFailure => {
+  const fault = new Error("apply unavailable");
+  const record = vi.fn<ErrorReporter["record"]>(() => ({ errorId: "ERR-AAAA-BBBB-CCCC-0001" }));
+  const rows = ["bad", "healthy"].map(name => ({
+    id: `plugin-state:${name}:provider.config`, revision: 1, attached_at: "first",
+  }));
+  const attempts: string[] = [];
+  let check!: () => Promise<void>;
+  let failing = true;
+  const stop = watchProviderRevisions({
+    read: async () => rows, pluginIdOf,
+    reapply: async ({ pluginId }) => {
+      attempts.push(pluginId);
+      if (pluginId !== "bad" || !failing) return "now";
+      if (returnedFailure) return { appliesAt: "failed", reason: "private-provider-canary", action: "Retry setup." };
+      throw fault;
+    },
+  }, { reporter: { record }, schedule: ({ run }) => { check = run; return () => {}; } });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    await check();
+    assert.deepEqual(attempts, ["bad", "healthy", "bad"]);
+    if (returnedFailure) assert.equal(record.mock.calls[0]?.[0].error instanceof Error, true);
+    const error = returnedFailure ? new Error("Provider configuration could not be activated.") : fault;
+    assert.deepEqual(record.mock.calls, [[{ error, step: "Reapply provider configuration", operation: "plugin.provider-revision" },
+      { attributes: { "plugin.id": "bad" } }]]);
+    failing = false;
+    await check();
+    await check();
+    assert.deepEqual(attempts, ["bad", "healthy", "bad", "bad"]);
+  } finally { stop(); }
 });

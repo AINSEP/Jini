@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { RuntimeLock, RuntimeLockAcquireContext, RuntimeLockHandoffContext } from '@jini-ai/core/contracts/agents';
 import { delegatedResultMarker } from '@jini-ai/protocol';
 import { createDelegatedResultCorrelation, type DelegatedResultCorrelation } from '../../delegated-result-correlation.js';
@@ -365,6 +366,7 @@ interface SpawnCall {
 }
 
 interface HarnessOptions {
+  reporter?: Pick<ErrorReporter, 'record'>;
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */
   hostEnv?: NodeJS.ProcessEnv;
   delegatedResultCorrelation?: DelegatedResultCorrelation;
@@ -459,7 +461,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
       ? { claudeConfigDirIsolation: options.claudeConfigDirIsolation }
       : {}), ...(options.claudeConfigDirIsolationEnabled !== undefined
       ? { claudeConfigDirIsolationEnabled: options.claudeConfigDirIsolationEnabled }
@@ -1629,6 +1631,7 @@ interface FakeAcpAttachCall {
 }
 
 interface AcpHarnessOptions {
+  reporter?: Pick<ErrorReporter, 'record'>;
   durableSessionId?: string | null;
   def?: Partial<RuntimeAgentDef>;
   completedSuccessfully?: boolean;
@@ -1733,7 +1736,7 @@ function createAcpExecutor({ options, lifecycle, def, child, attachAcpSession: f
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: fakeAttachAcpSession }) }, { ...(options.acpPermissionHandler !== undefined ? { acpPermissionHandler: options.acpPermissionHandler as never } : {}), onCleanupFailure, ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}) });
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: fakeAttachAcpSession }) }, { ...(options.acpPermissionHandler !== undefined ? { acpPermissionHandler: options.acpPermissionHandler as never } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}) });
 }
 
 /** Builds an `AgentExecutor` wired to an `acp-json-rpc` def and a fully fake `attachAcpSession` — no real ACP handshake, matching `createHarness`'s JSON-stream-path precedent above. */
@@ -2117,6 +2120,7 @@ interface FakePiRpcAttachCall {
 }
 
 interface PiRpcHarnessOptions {
+  reporter?: Pick<ErrorReporter, 'record'>;
   def?: Partial<RuntimeAgentDef>;
   hasFatalError?: boolean;
   attachThrows?: unknown;
@@ -2204,7 +2208,7 @@ function createPiRpcHarness(options: PiRpcHarnessOptions = {}): PiRpcHarness {
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachPiRpcSession: fakeAttachPiRpcSession }) }, { onCleanupFailure, ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}) });
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachPiRpcSession: fakeAttachPiRpcSession }) }, { onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}) });
 
   return { lifecycle, executor, child, attachCalls, abort, stopProcessesCalls, onCleanupFailure };
 }
@@ -7383,4 +7387,41 @@ it('a failed prompt cleanup skips later staged log cleanup (reported, not fixed)
   expect(promptCleanup).toHaveBeenCalledTimes(1);
   expect(logCleanup).not.toHaveBeenCalled();
   expect(onCleanupFailure).toHaveBeenCalledWith(expect.objectContaining({ phase: 'staged-file-cleanup' }));
+});
+
+it('still kills the child and settles cancellation when the cleanup diagnostic throws', async () => {
+  const failure = new Error('process tree unavailable');
+  const { child, executor, lifecycle, onCleanupFailure } = createHarness({ stopProcessesRejects: failure });
+  onCleanupFailure.mockImplementationOnce(() => { throw new Error('diagnostic unavailable'); });
+  const { run } = await lifecycle.start({ contextRef: 'cancel' });
+  await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'stop', cwd: '/work' });
+  await lifecycle.cancel({ runId: run.id });
+  await flushAsync();
+  expect(onCleanupFailure).toHaveBeenCalledExactlyOnceWith({ error: failure, phase: 'cancel', pid: child.pid, runId: run.id });
+  expect(child.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
+  child.emit('close', null, 'SIGTERM');
+  expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('cancelled');
+});
+
+it.each([
+  ['CLI', createHarness], ['ACP', createAcpHarness], ['Pi RPC', createPiRpcHarness],
+] as const)('%s records unexpected child I/O while close owns one terminal event', async (name, create) => {
+  const record = vi.fn<ErrorReporter['record']>(() => ({ errorId: 'ERR-AAAA-BBBB-CCCC-0001' }));
+  const { lifecycle, executor, child } = create({ reporter: { record } });
+  const { run } = await lifecycle.start({ contextRef: 'io-fault' });
+  await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'go', cwd: '/work' });
+  const error = new Error('private-child-io-canary');
+  if (name === 'CLI') child.emit('error', error);
+  else child.stdin!.emit('error', error);
+  expect(record).toHaveBeenCalledExactlyOnceWith({
+    error, step: name === 'CLI' ? 'Handle agent process error' : 'Write agent input', operation: 'agent-executor.child-io',
+  }, { attributes: { 'run.id': run.id } });
+  await lifecycle.cancel({ runId: run.id });
+  child.stdin!.emit('error', Object.assign(new Error('pipe closed'), { code: 'EPIPE' }));
+  child.emit('close', null, 'SIGTERM');
+  expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('cancelled');
+  const events = await collectEvents(lifecycle, run.id);
+  expect(events.filter(event => event.kind === 'end')).toHaveLength(1);
+  expect(JSON.stringify(events)).not.toContain('private-child-io-canary');
+  expect(record).toHaveBeenCalledTimes(1);
 });

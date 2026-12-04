@@ -1,4 +1,5 @@
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { rm } from 'node:fs/promises';
 import type { ChildProcess } from 'node:child_process';
@@ -35,11 +36,46 @@ export function defaultCleanupFailureSink(context: AgentCleanupFailureContext): 
  */
 export function reportPostCloseFailure({ onCleanupFailure, context }: { onCleanupFailure: (context: AgentCleanupFailureContext) => void; context: AgentCleanupFailureContext }, _optional = {}
 ): void {
-  try {
-    onCleanupFailure(context);
-  } catch {
-    // Nothing further can be done from here, and the terminal transition below still must happen.
-  }
+  // If the sink fails, nothing further can be done from here, and the terminal transition below still must happen.
+  void orFallback({ work: () => onCleanupFailure(context), step: 'Report agent cleanup failure', fallback: undefined });
+}
+
+export function bindChildIoReporter(
+  { logger, reporter }: { logger: Pick<Logger, 'warn'>; reporter?: Pick<ErrorReporter, 'record'> | undefined },
+  _optional = {},
+): (required: { runId: string; step: string; error: unknown }) => unknown {
+  return ({ runId, step, error }) => {
+    const attributes = { 'run.id': runId };
+    if (reporter) return reporter.record({ error, step, operation: 'agent-executor.child-io' }, { attributes });
+    return logger.warn({ message: step }, { meta: attributes, error });
+  };
+}
+
+function isClosedPipe(error: NodeJS.ErrnoException): boolean {
+  return error.code === 'EPIPE' || error.code === 'ERR_STREAM_DESTROYED' || error.code === 'ERR_STREAM_WRITE_AFTER_END';
+}
+
+export function observeChildIo(
+  { child, runId, reportIo }: { child: ChildProcess; runId: string; reportIo?: ReturnType<typeof bindChildIoReporter> | undefined },
+  { waitForSpawn = false }: { waitForSpawn?: boolean } = {},
+): void {
+  let spawned = !waitForSpawn;
+  if (waitForSpawn) child.once('spawn', () => { spawned = true; });
+  const report = (step: string, error: unknown): void => {
+    void orFallback({ work: () => reportIo?.({ runId, step, error }), step: 'Report agent process I/O', fallback: undefined });
+  };
+  // Safety net for any child-level 'error' event that fires after the
+  // spawn-confirmation race (see waitForSpawnOrError) has already settled —
+  // EventEmitter throws on an unheard 'error' otherwise. The real outcome
+  // is still decided by 'close' below.
+  child.on('error', error => { if (spawned) report('Handle agent process error', error); });
+  // EPIPE-tolerant: a fast-exiting child that closes its stdin read end
+  // before every queued write lands must not crash the host process with
+  // an unhandled stream error — the real failure (if any) surfaces through
+  // the 'close' handler below regardless.
+  child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
+    if (spawned && !isClosedPipe(error)) report('Write agent input', error);
+  });
 }
 
 /** The subset of a close handler's context the two post-close guards below need. */
@@ -123,7 +159,7 @@ export function terminateChildTreeBestEffort(
     // never unset after being assigned — so `child.pid` is provably a number here. The non-null
     // assertion documents that invariant instead of a `?? null` fallback that could never
     // actually be exercised once the collection length is known.
-    onCleanupFailure({ runId, phase, pid: child.pid!, error });
+    reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid: child.pid!, error } });
     try {
       if (child.pid != null && !child.killed) child.kill('SIGKILL');
     } catch {

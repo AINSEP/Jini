@@ -1,4 +1,5 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
@@ -70,9 +71,19 @@ export class SiteImportRegistry {
     fs.mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     fs.chmodSync(this.directory, 0o700);
   }
-  private reportFailure({ failure, step, message }: { failure: unknown; step: string; message: string }): void {
-    const copy = recordFailureCopy({ error: failure, step, message, operation: "site.import.registry" }, { reporter: this.reporter });
-    this.log(copy, failure instanceof Error ? "Error" : typeof failure);
+  private reportFailure(
+    { failure, step, message }: { failure: unknown; step: string; message: string },
+    { importId }: { importId?: string } = {},
+  ): void {
+    const record = { error: failure, step, operation: "site.import.registry" };
+    const incident = orFallbackSync({ work: () => importId === undefined
+      ? this.reporter?.record(record)
+      : this.reporter?.record(record, { attributes: { "import.id": importId } }),
+    step: "Report import expiry failure", fallback: undefined });
+    const copy = `${message} (error ${incident?.errorId ?? UNAVAILABLE_ERROR_ID})`;
+    // A broken log sink must not stop expiry of the next import.
+    void orFallback({ work: () => this.log(copy, failure instanceof Error ? "Error" : typeof failure),
+      step: "Log import expiry failure", fallback: undefined });
   }
   private file({ id, suffix }: { id: string; suffix: string }, _optional: Record<string, never> = {}) {
     if (!IMPORT_ID.test(id)) throw new SiteShareRefusal({ code: "INVALID_INPUT", message: "Invalid import or upload id." });
@@ -194,7 +205,7 @@ export class SiteImportRegistry {
       if (importId === undefined) continue;
       // One entry that cannot be removed (permissions, a busy file) must not stop the rest of the sweep.
       try { this.expireOwnerSetup({ importId }); } catch (error) {
-        this.reportFailure({ failure: error, step: "Expire owner setup", message: "Could not clear an expired import entry. The rest of the sweep continues." });
+        this.reportFailure({ failure: error, step: "Expire owner setup", message: "Could not clear an expired import entry. The rest of the sweep continues." }, { importId });
       }
     }
   }

@@ -1,5 +1,6 @@
 import type { Principal, ToolRegistry } from '@jini-ai/core';
-import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { orFallback } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createToolGapCollector, decodeToolGapEntry } from '../core/tool-gaps.js';
 import type { RunLifecycle, Unsubscribe } from '../run-lifecycle.js';
 import type { ConversationStorePort } from './conversation-store.js';
@@ -54,6 +55,10 @@ export function createRunAudit(
   }, { onError: error => { reporter.record({ error, step: 'Write tool-gap audit', operation: 'assistant-host.audit' }); } });
   let stopped = false;
   let unsubscribe: Unsubscribe | undefined;
+  const stopSubscription = (stop: Unsubscribe): void => {
+    void orFallback({ work: stop, step: 'Unsubscribe tool-gap audit', fallback: undefined },
+      { observe: failure => { recordFailureReference({ ...failure, operation: 'assistant-host.audit' }, { reporter }); } });
+  };
   return {
     subscribe: async (_required, _optional = {}) => {
       const result = await lifecycle.stream({
@@ -67,13 +72,15 @@ export function createRunAudit(
       if (result.kind !== 'ok') {
         throw assistantHostError({ message: `Tool-gap subscription refused (${result.kind}).` });
       }
-      if (stopped) result.unsubscribe();
+      if (stopped) stopSubscription(result.unsubscribe);
       else unsubscribe = result.unsubscribe;
     },
     stop: (_required, _optional = {}) => {
       stopped = true;
-      unsubscribe?.();
+      // Clear first so a broken or reentrant teardown cannot run twice.
+      const stop = unsubscribe;
       unsubscribe = undefined;
+      if (stop) stopSubscription(stop);
     },
     flush: (_required, _optional = {}) => gaps.flush(),
   };

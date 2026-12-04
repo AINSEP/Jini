@@ -2,7 +2,7 @@ import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
 import { createRunEventQueue, createRawChannelListener, attachMessageRelay } from './event-io.js';
-import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, reportPostCloseFailure } from './event-cleanup.js';
+import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, reportPostCloseFailure, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createRpcAgentEventSender, translateAcpError } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
@@ -47,6 +47,7 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly attachAcpSession: AgentRuntimePort['sessions']['attachAcp'];
   readonly identityKind: AgentRuntimePort['models']['identityKind'];
   readonly onCleanupFailure: (context: AgentCleanupFailureContext) => void;
+  readonly reportIo?: ReturnType<typeof bindChildIoReporter>;
   /** Same seam as `WireChildLifecycleContext.cleanupStagedFiles` — no current ACP def declares `promptViaFile` or `needsAgentLogFile`, so this is always the no-op default in practice today, threaded through for consistency rather than special-cased away. */
   readonly cleanupStagedFiles: () => Promise<void>;
   /** Gap 1's byte-journal (see `continuation/journal.ts`). Covers this wrapper's own raw stdout/stderr forwarding only — the actual ACP prompt delivery happens inside `attachAcpSession`'s own transport, out of this module's direct view, so sent bytes are not journaled on this path (an honestly-scoped v1 gap, not an oversight). */
@@ -109,8 +110,7 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
 
   child.stdout?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' }));
   child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
-  child.stdin?.on('error', () => {});
-  child.on('error', () => {});
+  observeChildIo({ child, runId, reportIo: ctx.reportIo });
 
   let controller: ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null = null;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
@@ -212,7 +212,7 @@ type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,
   keyof TerminateChildTreeDeps | 'registerMessageRelay' | 'lifecycle' | 'attachAcpSession' |
-  'identityKind' | 'onPermissionRequest' | 'onCleanupFailure' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure'
+  'identityKind' | 'onPermissionRequest' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure'
 > & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;

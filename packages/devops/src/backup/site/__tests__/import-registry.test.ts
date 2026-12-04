@@ -175,8 +175,10 @@ it("leaves an inaccessible record intact and continues expiring the other owner'
   dirs.push(directory);
   const payload = nodePayload({ writes: [], locks: [] });
   const log = vi.fn();
-  const fault = Object.assign(new Error("entry is locked"), { code: "EBUSY" });
   const blocked = path.join(directory, `${ID_A}.json`);
+  const fault = Object.assign(new Error(`private-expiry-canary: ${blocked}`), { code: "EBUSY" });
+  const report = vi.fn<ErrorReporter["record"]>(() => ({ errorId: "ERR-0123-4567-89AB-CDEF" }));
+  log.mockImplementationOnce(() => { throw new Error("log unavailable"); });
   let readable = true;
   const registry = new SiteImportRegistry({ directory, payload: {
     ...payload, clock: { nowMs: () => 500 },
@@ -184,7 +186,7 @@ it("leaves an inaccessible record intact and continues expiring the other owner'
       if (args.file === blocked && !readable) throw fault;
       return payload.readJsonAt(args, options);
     },
-  } }, { log });
+  } }, { log, reporter: { record: report } });
   const a = record({ status: "needs-owner", expiresAt: 100 });
   const b = record({ importId: ID_B, principalId: "another-owner", status: "needs-owner", expiresAt: 200 });
   await registry.exclusive({ run: async () => {
@@ -196,7 +198,10 @@ it("leaves an inaccessible record intact and continues expiring the other owner'
     registry.expireHistory({});
   } });
 
-  expect(log.mock.calls).toEqual([["Could not clear an expired import entry. The rest of the sweep continues. (error ERR-0000-0000-0000-0000)", "Error"]]);
+  expect(log.mock.calls).toEqual([["Could not clear an expired import entry. The rest of the sweep continues. (error ERR-0123-4567-89AB-CDEF)", "Error"]]);
+  expect(report).toHaveBeenCalledExactlyOnceWith({ error: fault, step: "Expire owner setup", operation: "site.import.registry" }, { attributes: { "import.id": ID_A } });
+  expect(JSON.stringify(log.mock.calls)).not.toContain(blocked);
+  expect(JSON.stringify(log.mock.calls)).not.toContain("private-expiry-canary");
   expect(JSON.parse(fs.readFileSync(blocked, "utf8"))).toEqual(a);
   expect(fs.existsSync(registry.stagePath(a))).toBe(true);
   expect(registry.get({ importId: ID_B, principalId: "another-owner" })).toMatchObject({

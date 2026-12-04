@@ -12,6 +12,7 @@
  */
 import { createRequire } from 'node:module';
 import { loadOptionalPeer } from '@jini-ai/core/optional-peer';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { WebSocketServer, ServerOptions, WebSocket } from 'ws';
 
 const require = createRequire(import.meta.url);
@@ -36,11 +37,16 @@ export interface RealtimeWebSocketLike {
 /** The minimal structural subset of a `ws` `WebSocketServer` this adapter depends on. */
 export interface RealtimeWebSocketServerLike {
   on(required: { event: 'connection'; listener: (socket: RealtimeWebSocketLike) => void }): void;
+  onError?(required: { listener: (error: Error) => void }): void;
 }
 
 export interface WebSocketRealtimeProviderOptions {
   /** The (real or fake) WebSocket server to accept subscriber connections from. */
   readonly server: RealtimeWebSocketServerLike;
+}
+
+interface RealtimeDiagnostics {
+  readonly reporter?: Pick<ErrorReporter, 'record'>;
 }
 
 interface ClientMessage {
@@ -94,8 +100,22 @@ export class WebSocketRealtimeProvider implements RealtimeProvider {
   private readonly handlersByChannel = new Map<string, Set<RealtimeHandler>>();
   private readonly socketsByChannel = new Map<string, Set<RealtimeWebSocketLike>>();
 
-  constructor(options: WebSocketRealtimeProviderOptions) {
-    options.server.on({ event: 'connection', listener: (socket) => this.handleConnection(socket) });
+  private readonly reporter: RealtimeDiagnostics['reporter'];
+
+  constructor({ server }: WebSocketRealtimeProviderOptions, { reporter }: RealtimeDiagnostics = {}) {
+    this.reporter = reporter;
+    server.onError?.({ listener: error => this.reportFailure({ error, step: 'Handle realtime server error' }) });
+    server.on({ event: 'connection', listener: socket => this.handleConnection(socket) });
+  }
+
+  private reportFailure({ error, step }: { error: unknown; step: string }, _optional = {}): void {
+    try { this.reporter?.record({ error, step, operation: 'realtime.websocket' }); }
+    catch { /* A diagnostic failure cannot interrupt delivery or socket cleanup. */ }
+  }
+
+  private async deliver({ work }: { work: () => void }, _optional = {}): Promise<void> {
+    try { await work(); }
+    catch (error) { this.reportFailure({ error, step: 'Deliver realtime publication' }); }
   }
 
   private handleConnection(socket: RealtimeWebSocketLike): void {
@@ -119,9 +139,9 @@ export class WebSocketRealtimeProvider implements RealtimeProvider {
       }
     } });
 
-    // Swallow — `ws` always follows an 'error' with a 'close' for the same socket, which already
-    // performs the subscription cleanup above; there is nothing additional to do here.
-    socket.on({ event: 'error', listener: () => {} });
+    // `ws` always follows an 'error' with a 'close' for the same socket, which already
+    // performs the subscription cleanup above; there is nothing additional to do here beyond reporting.
+    socket.on({ event: 'error', listener: error => this.reportFailure({ error, step: 'Handle realtime socket error' }) });
   }
 
   private socketsFor(channel: string): Set<RealtimeWebSocketLike> {
@@ -145,14 +165,14 @@ export class WebSocketRealtimeProvider implements RealtimeProvider {
   async publish<T>({ channel, event }: { channel: string; event: T }): Promise<void> {
     const handlers = this.handlersByChannel.get(channel);
     if (handlers) {
-      for (const handler of [...handlers]) handler({ event });
+      for (const handler of [...handlers]) void this.deliver({ work: () => handler({ event }) });
     }
 
     const sockets = this.socketsByChannel.get(channel);
     if (sockets && sockets.size > 0) {
       const payload = JSON.stringify({ type: 'event', channel, event });
       for (const socket of [...sockets]) {
-        if (socket.readyState === WEBSOCKET_OPEN_STATE) socket.send({ data: payload });
+        if (socket.readyState === WEBSOCKET_OPEN_STATE) void this.deliver({ work: () => socket.send({ data: payload }) });
       }
     }
   }
@@ -177,16 +197,19 @@ export interface CreateWebSocketRealtimeProviderOptions {
 /** The optional createServer port injects server construction; native ws is the default adapter. The real, production entry point: constructs an actual `ws.WebSocketServer` and wires a `WebSocketRealtimeProvider` to it. Callers that want to inject a fake server for tests should construct `WebSocketRealtimeProvider` directly instead. */
 export function createWebSocketRealtimeProvider(
   options: CreateWebSocketRealtimeProviderOptions,
-  optional: { createServer?: (required: { wsOptions: ServerOptions }) => WebSocketServer } = {},
+  optional: RealtimeDiagnostics & { createServer?: (required: { wsOptions: ServerOptions }) => WebSocketServer } = {},
 ): { readonly provider: WebSocketRealtimeProvider; readonly server: WebSocketServer } {
   const server = (optional.createServer ?? createNativeServer)({ wsOptions: options.wsOptions });
   const provider = new WebSocketRealtimeProvider({
     server: {
       on({ listener }) {
-        server.on('connection', (socket) => listener(adaptWebSocket(socket)));
+        server.on('connection', socket => listener(adaptWebSocket(socket)));
+      },
+      onError({ listener }) {
+        server.on('error', listener);
       },
     },
-  });
+  }, optional);
   return { provider, server };
 }
 

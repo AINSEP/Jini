@@ -1,4 +1,5 @@
-import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { observed, orFallback } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { pickDefined } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isTerminalRunState } from '@jini-ai/protocol';
 import type { AgentExecutor } from '../agent-executor/index.js';
@@ -16,6 +17,7 @@ export interface HostRun<Scope> {
   dispatched: boolean;
   retired: boolean;
   audit?: RunAudit;
+  retirement?: Promise<void>;
 }
 
 export interface TurnState<Scope> {
@@ -81,11 +83,13 @@ function beginRun<Scope>(
 }
 
 function revokeRun<Scope>({ state, run }: { state: TurnState<Scope>; run: HostRun<Scope> }, _optional: Pad = {}): void {
+  if (run.retired) return;
   run.visible = false;
   run.retired = true;
   run.scope = null;
   state.credentials.revoke({ runId: run.id });
-  void state.toolViews?.release({ runId: run.id }).catch(error => state.reportToolReleaseError?.(error));
+  void orFallback({ work: () => state.toolViews?.release({ runId: run.id }), step: 'Release assistant tools', fallback: undefined },
+    { observe: ({ error }) => state.reportToolReleaseError?.(error) });
 }
 
 export function forgetRun<Scope>({ state, run }: { state: TurnState<Scope>; run: HostRun<Scope> }, _optional: Pad = {}): void {
@@ -94,36 +98,62 @@ export function forgetRun<Scope>({ state, run }: { state: TurnState<Scope>; run:
   state.runs.delete(run.id);
 }
 
-async function retireRun<Scope>({ state, run }: { state: TurnState<Scope>; run: HostRun<Scope> }, _optional: Pad = {}): Promise<void> {
+function retireRun<Scope>(
+  { state, run, reporter }: { state: TurnState<Scope>; run: HostRun<Scope>; reporter: ErrorReporter },
+  _optional: Pad = {},
+): void {
   revokeRun({ state, run });
+  // The terminal event and failed-start recovery can both request retirement.
+  run.retirement ??= flushRetiredRun({ state, run, reporter });
+  observed({ promise: run.retirement });
+}
+
+async function flushRetiredRun<Scope>(
+  { state, run, reporter }: { state: TurnState<Scope>; run: HostRun<Scope>; reporter: ErrorReporter },
+  _optional: Pad = {},
+): Promise<void> {
   run.audit?.stop({});
-  await run.audit?.flush({});
-  state.runs.delete(run.id);
+  try {
+    await orFallback({ work: () => run.audit?.flush({}), step: 'Flush tool-gap audit', fallback: undefined },
+      { observe: failure => { recordFailureReference({ ...failure, operation: 'assistant-host.audit' }, { reporter }); } });
+  } finally {
+    state.runs.delete(run.id);
+  }
+}
+
+async function finishFailedStart(
+  { lifecycle, runId, reporter, message, requestId }: {
+    lifecycle: RunLifecycle; runId: string; reporter: ErrorReporter; message: string; requestId: string;
+  },
+  _optional: Pad = {},
+): Promise<boolean> {
+  return orFallback({ step: 'Finish failed assistant turn', fallback: false, work: async () => {
+    await orFallback({ step: 'Publish assistant start failure', fallback: undefined, work: () => lifecycle.emit({
+      runId, input: { event: 'error', data: { message, error: { code: 'INTERNAL_ERROR', message, requestId } } },
+    }) }, { observe: failure => { recordFailureReference({ ...failure, operation: 'assistant-host.start' }, { reporter }); } });
+    await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
+    return true;
+  } }, { observe: failure => { recordFailureReference({ ...failure, operation: 'assistant-host.start' }, { reporter }); } });
 }
 
 async function recoverStart<Scope>(
   { state, run, reporter, message, error }: { state: TurnState<Scope>; run: HostRun<Scope>; reporter: ErrorReporter; message: string; error: unknown },
   _optional: Pad = {},
-): Promise<void> {
+): Promise<string> {
   revokeRun({ state, run });
-  reporter.record({ error, step: 'Start assistant turn', operation: 'assistant-host.start' });
+  const requestId = recordFailureReference({ error, step: 'Start assistant turn', operation: 'assistant-host.start' }, { reporter });
   const { lifecycle } = state;
   const runId = run.id;
-  const status = await lifecycle.get({ runId });
-  if (status && !isTerminalRunState({ state: status.state })) {
-    await lifecycle.emit({ runId, input: { event: 'error', data: { message } } }).catch((error: unknown) => {
-      reporter.record({ error, step: 'Publish assistant start failure', operation: 'assistant-host.start' });
-    });
-    try {
-      await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
-    } catch (error) {
-      reporter.record({ error, step: 'Finish failed assistant turn', operation: 'assistant-host.start' });
-      // Leave the run discoverable by shutdown, but never leave a callback credential live.
-      run.audit?.stop({});
-      return;
-    }
-  }
-  void retireRun({ state, run });
+  const settled = await orFallback({ step: 'Read failed assistant turn status', fallback: false, work: async () => {
+    const status = await lifecycle.get({ runId });
+    if (!status || isTerminalRunState({ state: status.state })) return true;
+    return finishFailedStart({ lifecycle, runId, reporter, message, requestId });
+  } }, { observe: failure => { recordFailureReference({ ...failure, operation: 'assistant-host.start' }, { reporter }); } });
+  // If durable settlement could not be confirmed, leave the run discoverable by shutdown,
+  // but never leave a callback credential live.
+  if (settled) retireRun({ state, run, reporter });
+  else run.audit?.stop({});
+  return requestId;
 }
 
 async function dispatchTurn<Scope, Signals, Message>(
@@ -159,7 +189,7 @@ export function bindStartTurn<Scope, Signals, Message>(
       location: { runId: run.id, site: plan.auditLocation, chatId: options.conversationId ?? run.id, provider: input.agentId },
       identity: required.identity, lifecycle: state.lifecycle, conversations: required.conversations,
       reporter, redact: args => required.diagnostics.redact(args),
-      onEnd: () => { void retireRun({ state, run }); },
+      onEnd: () => retireRun({ state, run, reporter }),
     });
     run.audit = audit;
     try {
@@ -170,13 +200,14 @@ export function bindStartTurn<Scope, Signals, Message>(
     } catch (error) {
       assertOpen(state);
       const message = required.diagnostics.startFailureMessage;
-      await recoverStart({ state, run, reporter, message, error });
-      throw assistantHostError({ message });
+      const requestId = await recoverStart({ state, run, reporter, message, error });
+      throw Object.assign(assistantHostError({ message }), { requestId });
     }
     assertOpen(state);
     run.visible = true;
     run.dispatched = true;
-    void dispatchTurn({ deps, run, input, plan }, options);
+    void orFallback({ work: () => dispatchTurn({ deps, run, input, plan }, options), step: 'Dispatch assistant turn', fallback: undefined },
+      { observe: failure => { recordFailureReference({ ...failure, operation: 'assistant-host.start' }, { reporter }); } });
     return { runId: run.id };
   };
 }

@@ -386,7 +386,7 @@ describe('mediaGenerateRoute.handle', () => {
       expect(task?.status).toBe('failed');
     });
     const task = await deps.taskStore.get({ id: taskId });
-    expect(task?.error).toEqual({ message: 'The media could not be generated. Try again; if it keeps failing, copy the request ID and report this problem.', code: 'INTERNAL_ERROR' });
+    expect(task?.error).toEqual({ message: 'The media could not be generated. Try again; if it keeps failing, copy the request ID and report this problem.', code: 'INTERNAL_ERROR', requestId: 'req-1' });
     expect(onInternalError).toHaveBeenCalledTimes(1);
     const context = onInternalError.mock.calls[0]![0];
     expect(context.source).toBe('media-generate-dispatch');
@@ -461,7 +461,7 @@ describe('mediaGenerateRoute.handle', () => {
     expect(unhandledRejections).toEqual([]);
     expect(onInternalError.mock.calls[0]![0]).toMatchObject({ source: 'media-generate-dispatch', error: new Error('vendor call failed') });
     expect(onInternalError.mock.calls[1]![0]).toMatchObject({
-      source: 'media-generate-dispatch',
+      source: 'media-task-store',
       error: new Error('The database connection is not open'),
     });
   });
@@ -484,7 +484,7 @@ describe('mediaGenerateRoute.handle', () => {
     expect(fixture.reports).toHaveLength(1);
     expect(fixture.entries[0]?.meta).toMatchObject({ errorId: 'ERR-AAAA-BBBB-CCCC-0001', label: 'Error' });
     expect(fixture.reports[0]?.context.incidentId).toBe('ERR-AAAA-BBBB-CCCC-0001');
-    expect((await deps.taskStore.get({ id: taskId }))?.error).toEqual({ code: 'INTERNAL_ERROR', message: 'The media could not be generated. Try again; if it keeps failing, copy the request ID and report this problem. (error ERR-AAAA-BBBB-CCCC-0001)' });
+    expect((await deps.taskStore.get({ id: taskId }))?.error).toEqual({ code: 'INTERNAL_ERROR', requestId: 'ERR-AAAA-BBBB-CCCC-0001', message: 'The media could not be generated. Try again; if it keeps failing, copy the request ID and report this problem. (error ERR-AAAA-BBBB-CCCC-0001)' });
     expect(JSON.stringify((await deps.taskStore.get({ id: taskId }))?.error)).not.toContain('boom');
   });
 });
@@ -706,6 +706,27 @@ describe('mediaRoutes', () => {
     const result = await send({ deps: makeDeps(), method: 'POST', path: '/api/media/generate', body: { ownerRef: 'r1', surface: 'image', model: 'm1' } });
     expect(result.status).toBe(202);
     expect((result.body as { task: Record<string, unknown> }).task).toMatchObject({ ownerRef: 'r1', status: 'queued', surface: 'image', model: 'm1' });
+  });
+
+  it('persists a failed task after 202 even when the generation diagnostic throws', async () => {
+    const failure = new Error('private-generation-canary');
+    const record = vi.fn(() => { throw new Error('diagnostics unavailable'); });
+    const taskStore = createInMemoryMediaTaskStore();
+    const deps = makeDeps({
+      taskStore, reportInternalError: injectedRecordingReporter({ record }),
+      engine: makeEngine(async () => { throw failure; }),
+    });
+    const result = await send({ deps, method: 'POST', path: '/api/media/generate', body: { ownerRef: 'owner-1', surface: 'image', model: 'm' } });
+    expect(result.status).toBe(202);
+    const { task } = result.body as { task: MediaTask };
+    await vi.waitFor(async () => expect(await taskStore.get({ id: task.id })).toMatchObject({
+      status: 'failed',
+      error: {
+        code: 'INTERNAL_ERROR', requestId: 'ERR-0000-0000-0000-0000',
+        message: 'The media could not be generated. Try again; if it keeps failing, copy the request ID and report this problem.',
+      },
+    }));
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: failure, source: 'media-generate-dispatch' }));
   });
 
   it('serves GET then DELETE /api/media/tasks/:id against the real task store, then 404s the deleted id', async () => {

@@ -3,7 +3,7 @@ import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
 import { classifyRunCloseStatus } from '../close-status.js';
 import { createRunEventQueue, createRawChannelListener } from './event-io.js';
-import { reportPostCloseFailure, cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort } from './event-cleanup.js';
+import { reportPostCloseFailure, cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
 import { createStdoutDiagnostics, createChildStdout } from './child-stdout.js';
 import { createChildInput } from './child-input.js';
 import { createChildStreamHandler } from './child-stream-events.js';
@@ -33,6 +33,7 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   readonly child: ChildProcess;
   readonly lifecycle: RunLifecycle;
   readonly onCleanupFailure: (context: AgentCleanupFailureContext) => void;
+  readonly reportIo?: ReturnType<typeof bindChildIoReporter>;
   /**
    * Removes every temp file `run()` staged for this run — a `promptViaFile`
    * def's prompt file (grok-build) and a `needsAgentLogFile` def's log file
@@ -210,16 +211,7 @@ function registerChildLifecycle({ ctx, signals, enqueueEmit }: {
   const { runId, child, lifecycle, journal } = ctx;
   child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
 
-  // EPIPE-tolerant: a fast-exiting child that closes its stdin read end
-  // before every queued write lands must not crash the host process with
-  // an unhandled stream error — the real failure (if any) surfaces through
-  // the 'close' handler below regardless.
-  child.stdin?.on('error', () => {});
-  // Safety net for any child-level 'error' event that fires after the
-  // spawn-confirmation race (see waitForSpawnOrError) has already settled —
-  // EventEmitter throws on an unheard 'error' otherwise. The real outcome
-  // is still decided by 'close' below.
-  child.on('error', () => {});
+  observeChildIo({ child, runId, reportIo: ctx.reportIo }, { waitForSpawn: true });
 
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     signals.cancelRequested = true;

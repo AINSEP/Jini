@@ -1,5 +1,7 @@
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { describeErrorForLog } from '@jini-ai/core';
+import { observed, orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { SchedulerPort } from '../scheduler.js';
 import { nextRunAtForSchedule } from './schedule.js';
 import { RoutinePausedError, ScheduledRunPersistenceError } from './routine-errors.js';
@@ -15,7 +17,7 @@ export class DurableScheduler {
   private retry: (() => void) | undefined;
   private drains = new Set<() => void>();
   private ready: Promise<void> = Promise.resolve();
-  private resolveReady: (() => void) | undefined;
+  private pendingReady: { resolve: () => void; reject: (error: unknown) => void } | undefined;
   private reason: ReconcileReason = 'start';
   /** Wall-clock expiry of the lease this process last wrote; past it, the row may already be someone else's. */
   private leaseExpiresAt = 0;
@@ -27,6 +29,7 @@ export class DurableScheduler {
     graceMs: number; maxArmMs: number; leaseTtlMs: number;
     policy: { activeSlotVisibility: 'diagnostic-only'; catchUpOnAssistantEnable: boolean };
     log: (code: string, detail: unknown) => void;
+    reporter?: Pick<ErrorReporter, 'record'> | undefined;
     onInterrupted: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
     fireSlot: (routineId: string, options: { scheduledSlotAt: number; catchUp: boolean; current: () => boolean }) => Promise<unknown>;
     pendingRunIds: () => string[];
@@ -34,11 +37,50 @@ export class DurableScheduler {
 
   start(_required = {}, { reason = 'start' }: { reason?: ReconcileReason } = {}): void {
     if (this.state !== 'stopped' && this.accepting) return;
-    if (this.state === 'owner') { this.accepting = true; void this.reconcile({ reason }, {}); return; }
     this.reason = reason;
     this.accepting = true;
-    this.ready = new Promise((resolve) => { this.resolveReady = resolve; });
+    this.ready = new Promise((resolve, reject) => { this.pendingReady = { resolve, reject }; });
+    observed({ promise: this.ready });
+    if (this.state === 'owner') {
+      this.startWork({ work: () => this.reconcileSlots(reason) });
+      return;
+    }
     this.acquireLease();
+  }
+
+  private reportFailure({ error, step }: { error: unknown; step: string }, { code = 'ROUTINES_SCHEDULER_FAILED' } = {}): void {
+    recordFailureReference({ error, step, operation: 'routine.schedule' }, { reporter: this.input.reporter });
+    this.log({ code, detail: describeErrorForLog({ err: error }) });
+  }
+
+  private log({ code, detail }: { code: string; detail: unknown }, _optional = {}): void {
+    void orFallback({ work: () => this.input.log(code, detail), fallback: undefined, step: 'Log routine scheduler diagnostic' });
+  }
+
+  private detach({ work, step }: { work: () => void | Promise<void>; step: string }, _optional = {}): void {
+    void orFallback({ work, step, fallback: undefined }, { observe: failure => this.reportFailure(failure) });
+  }
+
+  private startWork({ work }: { work: () => void | Promise<void> }, _optional = {}): void {
+    const generation = this.generation;
+    const ready = this.pendingReady;
+    const step = 'Reconcile routine startup';
+    void orFallback({ work: async () => {
+      await work();
+      if (ready !== this.pendingReady || generation !== this.generation || this.state !== 'owner') return;
+      this.pendingReady = undefined;
+      ready?.resolve();
+    }, step, fallback: undefined }, { observe: failure => {
+      if (generation !== this.generation) return;
+      if (ready && ready === this.pendingReady) {
+        this.pendingReady = undefined;
+        this.detach({ work: () => this.stop(), step: 'Stop failed routine startup' });
+        ready.reject(failure.error);
+      } else {
+        this.loseLease();
+      }
+      this.reportFailure(failure);
+    } });
   }
 
   whenReady(_required = {}, _optional = {}): Promise<void> { return this.ready; }
@@ -52,25 +94,40 @@ export class DurableScheduler {
   }
 
   private acquireLease(): void {
-    const { persistence, holderId, now, leaseTtlMs } = this.input;
+    const generation = this.generation;
+    this.startWork({ work: async () => {
+      if (!this.tryAcquireLease()) {
+        if (!this.pendingReady) this.schedulePassiveAcquisition();
+        else this.goPassive();
+        return;
+      }
+      this.state = 'owner';
+      this.lastLook = undefined;
+      this.renewLease();
+      await this.reconcileInFlight();
+      if (generation === this.generation && this.state === 'owner') await this.reconcileSlots(this.reason);
+    } });
+  }
+
+  private tryAcquireLease(): boolean {
     // Sleep-safe takeover: when the whole machine slept past the TTL, every holder's lease looks
     // expired on wake, and whichever process's timer fires first could take over and interrupt a run
     // whose owner is alive and about to renew. A wall-vs-monotonic gap proves this process slept, so
     // it waits one more TTL of awake time; a live owner renews within TTL/3, a dead one does not.
-    if (this.sleptSinceLastLook() || !persistence.acquireLease({ holderId, now: now(), ttlMs: leaseTtlMs }, {})) {
-      this.goPassive();
-      return;
-    }
-    this.state = 'owner';
-    this.lastLook = undefined;
-    this.leaseExpiresAt = now() + leaseTtlMs;
-    const generation = this.generation;
-    this.renewLease();
-    void this.reconcileInFlight().then(() => {
-      if (generation !== this.generation || this.state !== 'owner') return;
-      void this.reconcile({ reason: this.reason }, {});
-      this.resolveReady?.();
-    });
+    const work = (): boolean => !this.sleptSinceLastLook() && this.writeLease();
+    // The initial caller observes a startup failure. An already-running scheduler stays passive
+    // and can use its regular acquisition timer after a transient storage fault.
+    if (this.pendingReady) return work();
+    return orFallbackSync({ work, step: 'Acquire routine lease', fallback: false },
+      { observe: failure => this.reportFailure(failure) });
+  }
+
+  private writeLease(): boolean {
+    const { persistence, holderId, now, leaseTtlMs } = this.input;
+    const acquiredAt = now();
+    const acquired = persistence.acquireLease({ holderId, now: acquiredAt, ttlMs: leaseTtlMs }, {});
+    if (acquired) this.leaseExpiresAt = acquiredAt + leaseTtlMs;
+    return acquired;
   }
 
   /** True when wall time ran ahead of monotonic time since the last look by more than TTL/3 (a suspend). */
@@ -84,18 +141,56 @@ export class DurableScheduler {
 
   private goPassive(): void {
     this.state = 'passive';
+    if (!this.accepting) return;
     if (this.lastLook === undefined) this.lastLook = { wall: this.input.now(), mono: this.input.monotonicNow() };
-    this.retry = this.input.timers.schedule({ delayMs: this.input.leaseTtlMs, callback: () => this.acquireLease() });
+    const generation = this.generation;
+    this.retry = this.input.timers.schedule({ delayMs: this.input.leaseTtlMs, callback: () => {
+      if (generation === this.generation && this.state === 'passive' && this.accepting) this.acquireLease();
+    } });
   }
 
-  /** Fences every claim path the moment a renewal fails: no timer of this generation may fire again. */
+  /** Fences every claim path the moment a renewal fails: no timer of this generation may fire again.
+   * Invalidate ownership before teardown or diagnostics, since either can call back into the scheduler. */
   private loseLease(): void {
+    this.state = 'passive';
     this.generation += 1;
-    for (const entry of this.armed.values()) entry.cancel();
+    this.cancelArmed();
+    this.cancelHeartbeat();
+    this.log({ code: 'ROUTINES_LEASE_LOST', detail: { holderId: this.input.holderId } });
+    this.schedulePassiveAcquisition();
+  }
+
+  private schedulePassiveAcquisition(): void {
+    const rearmed = orFallbackSync({ work: () => { this.goPassive(); return true; }, step: 'Schedule routine lease acquisition', fallback: false },
+      { observe: failure => this.reportFailure(failure) });
+    if (!rearmed) this.quiesce();
+  }
+
+  private cancelHeartbeat(): void {
+    const cancel = this.heartbeat;
+    this.heartbeat = undefined;
+    this.cancelTimer(cancel);
+  }
+
+  private cancelTimer(cancel: (() => void) | undefined): void {
+    this.detach({ work: () => cancel?.(), step: 'Cancel routine timer' });
+  }
+
+  private cancelArmed(): void {
+    for (const entry of this.armed.values()) this.cancelTimer(entry.cancel);
     this.armed.clear();
-    this.heartbeat?.();
-    this.input.log('ROUTINES_LEASE_LOST', { holderId: this.input.holderId });
-    this.goPassive();
+  }
+
+  /** Confirm ownership before claiming after a suspend or renewing the heartbeat. */
+  private refreshLease(): boolean {
+    const renewed = orFallbackSync({ work: () => this.writeLease(), step: 'Renew routine lease', fallback: false }, {
+      observe: failure => {
+        this.loseLease();
+        this.reportFailure(failure);
+      },
+    });
+    if (!renewed && this.state === 'owner') this.loseLease();
+    return renewed;
   }
 
   /**
@@ -104,36 +199,44 @@ export class DurableScheduler {
    * fence if another holder has legitimately taken over meanwhile.
    */
   private ensureLease(): boolean {
-    if (this.state !== 'owner') return false;
-    const { persistence, holderId, now, leaseTtlMs } = this.input;
-    if (now() < this.leaseExpiresAt) return true;
-    if (persistence.acquireLease({ holderId, now: now(), ttlMs: leaseTtlMs }, {})) {
-      this.leaseExpiresAt = now() + leaseTtlMs;
-      return true;
-    }
-    this.loseLease();
-    return false;
+    return this.state === 'owner' && (this.input.now() < this.leaseExpiresAt || this.refreshLease());
   }
 
   private renewLease(): void {
-    const { timers, leaseTtlMs, persistence, holderId, now } = this.input;
-    this.heartbeat = timers.schedule({ delayMs: leaseTtlMs / 3, callback: () => {
-      if (this.state !== 'owner') return;
-      if (!persistence.acquireLease({ holderId, now: now(), ttlMs: leaseTtlMs }, {})) { this.loseLease(); return; }
-      this.leaseExpiresAt = now() + leaseTtlMs;
-      this.renewLease();
+    const { timers, leaseTtlMs } = this.input;
+    const cancel = timers.schedule({ delayMs: leaseTtlMs / 3, callback: () => {
+      // A queued heartbeat may outlive its cancellation and the next lease acquisition.
+      if (this.heartbeat !== cancel || this.state !== 'owner' || !this.refreshLease()) return;
+      orFallbackSync({ work: () => this.renewLease(), step: 'Schedule routine lease renewal', fallback: undefined }, {
+        observe: failure => {
+          this.loseLease();
+          this.reportFailure(failure);
+        },
+      });
     } });
+    this.heartbeat = cancel;
   }
 
   private async reconcileInFlight(): Promise<void> {
-    const { persistence, holderId, now, onInterrupted, log } = this.input;
+    const { persistence, holderId, now, onInterrupted } = this.input;
     const runs = persistence.listInFlight({}, {});
     persistence.markInterrupted({ runIds: runs.map((r) => r.id), now: now(), holderId }, {});
     try { await onInterrupted({ runs }, {}); }
-    catch (err) { log('ROUTINES_INTERRUPT_HOOK_FAILED', describeErrorForLog({ err })); }
+    catch (error) {
+      this.reportFailure({ error, step: 'Notify interrupted routine runs' }, { code: 'ROUTINES_INTERRUPT_HOOK_FAILED' });
+    }
   }
 
   async reconcile({ reason }: { reason: ReconcileReason }, _optional = {}): Promise<void> {
+    try {
+      await this.reconcileSlots(reason);
+    } catch (error) {
+      this.reportFailure({ error, step: 'Reconcile routine schedule' });
+      throw error;
+    }
+  }
+
+  private async reconcileSlots(reason: ReconcileReason): Promise<void> {
     if (this.state !== 'owner' || !this.accepting || !this.ensureLease()) return;
     const routines = this.input.persistence.list();
     for (const id of this.armed.keys()) {
@@ -143,16 +246,19 @@ export class DurableScheduler {
   }
 
   rescheduleOne({ routineId }: { routineId: string }, _optional = {}): void {
-    this.unschedule({ routineId });
-    if (this.state !== 'owner' || !this.accepting) return;
-    const routine = this.input.persistence.list().find((r) => r.id === routineId);
-    if (routine) void this.applySlotDecision(routine, 'edit');
+    this.detach({ step: 'Reschedule routine', work: () => {
+      this.unschedule({ routineId });
+      if (!this.accepting || !this.ensureLease()) return;
+      const routine = this.input.persistence.list().find((r) => r.id === routineId);
+      if (routine) return this.applySlotDecision(routine, 'edit');
+    } });
   }
 
   unschedule({ routineId }: { routineId: string }): void {
     this.generations.set(routineId, (this.generations.get(routineId) ?? 0) + 1);
-    this.armed.get(routineId)?.cancel();
+    const entry = this.armed.get(routineId);
     this.armed.delete(routineId);
+    this.cancelTimer(entry?.cancel);
   }
 
   private classifySlot(routine: Routine, reason: ReconcileReason): 'seed' | 'future' | 'ordinary' | 'catch-up' | 'skip' {
@@ -198,7 +304,7 @@ export class DurableScheduler {
     const cancel = this.input.timers.schedule({ delayMs, callback: () => {
       if (!current()) return;
       this.armed.delete(routineId);
-      void this.onTimer(routineId);
+      this.detach({ work: () => this.onTimer(routineId), step: 'Wake scheduled routine' });
     } });
     this.armed.set(routineId, { cancel, slotAt });
   }
@@ -221,7 +327,8 @@ export class DurableScheduler {
         return;
       }
       if (this.retryPersistenceFailure({ err, routineId, slotAt, catchUp, retry, current })) return;
-      this.input.log('ROUTINE_RUN_FAILED', describeErrorForLog({ err }));
+      const error = err instanceof ScheduledRunPersistenceError ? err.originalError : err;
+      this.reportFailure({ error, step: 'Run scheduled routine' }, { code: 'ROUTINE_RUN_FAILED' });
     }
     if (current()) this.rearmFromStore(routineId);
   }
@@ -233,17 +340,21 @@ export class DurableScheduler {
     const delayMs = [1000, 2000, 4000, 8000, 16000][retry];
     if (delayMs !== undefined) {
       const cancel = this.input.timers.schedule({ delayMs, callback: () => {
-        if (current()) void this.fireSlot(routineId, slotAt, catchUp, retry + 1);
+        if (current()) this.detach({ work: () => this.retrySlot(routineId, slotAt, catchUp, retry + 1), step: 'Retry scheduled routine' });
       } });
       this.armed.set(routineId, { cancel, slotAt });
       return true;
     }
-    this.input.log('ROUTINE_SLOT_PERSIST_FAILED', describeErrorForLog({ err }));
+    this.reportFailure({ error: err.originalError, step: 'Persist scheduled routine slot' }, { code: 'ROUTINE_SLOT_PERSIST_FAILED' });
     const cancel = this.input.timers.schedule({ delayMs: this.input.maxArmMs, callback: () => {
-      if (current()) this.rearmFromStore(routineId);
+      if (current()) this.detach({ work: () => this.rearmFromStore(routineId), step: 'Rearm scheduled routine' });
     } });
     this.armed.set(routineId, { cancel, slotAt });
     return true;
+  }
+
+  private async retrySlot(routineId: string, slotAt: number, catchUp: boolean, retry: number): Promise<void> {
+    if (this.ensureLease()) await this.fireSlot(routineId, slotAt, catchUp, retry);
   }
 
   /** Keep the original durable slot while held; no run row or cadence advance exists yet. */
@@ -253,7 +364,7 @@ export class DurableScheduler {
     if (!current()) return;
     const cancel = this.input.timers.schedule({ delayMs: this.input.maxArmMs, callback: () => {
       // A held routine may be disabled, deleted or rescheduled before approval arrives.
-      if (current()) void this.onTimer(routineId);
+      if (current()) this.detach({ work: () => this.onTimer(routineId), step: 'Wake held routine' });
     } });
     this.armed.set(routineId, { cancel, slotAt });
   }
@@ -273,9 +384,10 @@ export class DurableScheduler {
   quiesce(_required = {}, _optional = {}): void {
     this.accepting = false;
     this.generation += 1;
-    for (const entry of this.armed.values()) entry.cancel();
-    this.armed.clear();
-    this.retry?.();
+    this.cancelArmed();
+    this.cancelTimer(this.retry);
+    this.pendingReady?.reject(new Error('Routine scheduling stopped before startup completed.'));
+    this.pendingReady = undefined;
   }
 
   drainActive(_required = {}, { timeoutMs = 2000 } = {}): Promise<{ drained: boolean; pendingRunIds: string[] }> {
@@ -301,10 +413,11 @@ export class DurableScheduler {
 
   stop(_required = {}, { releaseLease = true } = {}): void {
     this.quiesce({}, {});
-    this.heartbeat?.();
-    for (const cancel of this.drains) cancel();
-    if (releaseLease && this.state === 'owner') this.input.persistence.releaseLease({ holderId: this.input.holderId }, {});
+    const ownedLease = this.state === 'owner';
     this.state = 'stopped';
+    this.cancelHeartbeat();
+    for (const cancel of this.drains) cancel();
+    if (releaseLease && ownedLease) this.input.persistence.releaseLease({ holderId: this.input.holderId }, {});
   }
 }
 

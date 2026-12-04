@@ -20,6 +20,7 @@
  * faithful port, not a redesign, per the proposal's own warning against "casually reinventing"
  * the race-safe scheduled-slot claim below.
  */
+import { observed, orFallback } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
@@ -132,7 +133,7 @@ export class RoutineService {
     const { now, monotonicNow, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted } = opts;
     if (!holderId) throw new Error('Durable routines require holderId');
     return new DurableScheduler({ persistence,
-      now, monotonicNow, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted,
+      now, monotonicNow, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted, reporter: this.reporter,
       policy: { activeSlotVisibility: policy.activeSlotVisibility ?? 'diagnostic-only',
         catchUpOnAssistantEnable: policy.catchUpOnAssistantEnable ?? false },
       fireSlot: (id, options) => this.start_(id, 'scheduled', options),
@@ -159,7 +160,7 @@ export class RoutineService {
   }
 
   rescheduleAll(_args: Record<string, never>): void {
-    if (this.durable) { void this.durable.reconcile({ reason: 'edit' }, {}); return; }
+    if (this.durable) { observed({ promise: this.durable.reconcile({ reason: 'edit' }, {}) }); return; }
     for (const entry of this.timers.values()) entry.timer();
     this.timers.clear();
     if (!this.started) return;
@@ -225,24 +226,23 @@ export class RoutineService {
     const delay = Math.max(1_000, Math.min(2_000_000_000, fireAt.getTime() - this.now()));
     const timer = this.timerPort.schedule({ delayMs: delay, callback: () => {
       this.timers.delete(routine.id);
-      const slotAt = fireAt.getTime();
-      this.start_(routine.id, 'scheduled', { scheduledSlotAt: slotAt })
-        .then(() => {
-          // Always reschedule so a single fire keeps the cadence alive.
-          this.rescheduleOne({ routineId: routine.id });
-        })
-        .catch((error) => {
-          if (error instanceof RoutinePausedError) { this.retryScheduledSlot(routine.id, fireAt); return; }
-          const failure = error instanceof ScheduledRunPersistenceError ? error.originalError : error;
-          this.reportFailure({ failure, step: 'Run scheduled routine', message: `routine ${routine.id} scheduled run failed` });
-          if (error instanceof ScheduledRunPersistenceError) {
-            this.retryScheduledSlot(routine.id, fireAt);
-          } else {
-            this.rescheduleOne({ routineId: routine.id });
-          }
-        });
+      void orFallback({ work: () => this.runScheduledSlot({ routineId: routine.id, fireAt }), step: 'Reschedule routine', fallback: undefined },
+        { observe: ({ error, step }) => this.reportFailure({ failure: error, step, message: 'The routine schedule could not be refreshed.' }) });
     } });
     this.timers.set(routine.id, { timer, fireAt });
+  }
+
+  private async runScheduledSlot({ routineId, fireAt }: { routineId: string; fireAt: Date }, _optional = {}): Promise<void> {
+    try {
+      await this.start_(routineId, 'scheduled', { scheduledSlotAt: fireAt.getTime() });
+    } catch (error) {
+      if (error instanceof RoutinePausedError) { this.retryScheduledSlot(routineId, fireAt); return; }
+      const failure = error instanceof ScheduledRunPersistenceError ? error.originalError : error;
+      this.reportFailure({ failure, step: 'Run scheduled routine', message: `routine ${routineId} scheduled run failed` });
+      if (error instanceof ScheduledRunPersistenceError) { this.retryScheduledSlot(routineId, fireAt); return; }
+    }
+    // Always reschedule so a single fire keeps the cadence alive.
+    this.rescheduleOne({ routineId });
   }
 
   nextRunAt({ routineId }: { readonly routineId: string }): Date | null {
@@ -392,7 +392,8 @@ export class RoutineService {
 
   private reportFailure(required: Parameters<RoutineService['failureCopy']>[0]): void {
     const message = this.failureCopy(required);
-    this.report(message, describeErrorForLog({ err: required.failure }));
+    void orFallback({ work: () => this.report(message, describeErrorForLog({ err: required.failure })),
+      step: 'Log routine run diagnostic', fallback: undefined });
   }
 
   /** Persists the terminal row once the host's run completes (or its completion promise rejects). */

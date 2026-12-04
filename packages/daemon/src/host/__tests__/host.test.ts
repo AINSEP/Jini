@@ -5,7 +5,7 @@ import { fixtureDef, fixtureLaunch, streamedText } from '../../agent-executor/__
 import { agentRuntimeFixture, nodeRuntime } from '../../agent-executor/__tests__/runtime-fixture.js';
 import { createToolExecutor } from '../../tool-executor.js';
 import type { RunLifecycle } from '../../run-lifecycle.js';
-import { registerToolGapList } from '../tool-gaps.js';
+import * as toolGaps from '../tool-gaps.js';
 import { boot, credential, finish, fixture, gate, PRIVATE, stubExecutor, URL } from './fixture.js';
 
 const turn = { agentId: 'agent-a', prompt: 'ask' };
@@ -65,7 +65,7 @@ it('boots on fake ports and reuses one executor for two providers with fresh pol
 it('lets only the injected owner read the audit, through the actual tool executor', async () => {
   const f = fixture();
   const registry = createToolRegistry({});
-  registerToolGapList({ registry, identity: f.required.identity, conversations: f.required.conversations, description: 'List the owner audit' });
+  toolGaps.registerToolGapList({ registry, identity: f.required.identity, conversations: f.required.conversations, description: 'List the owner audit' });
   const executor = createToolExecutor({ registry });
   const request = { toolId: 'tool_gaps_list', run: { id: 'test' }, input: {} };
   expect((await executor.execute({ ...request, principal: { id: 'foreign' } })).status).toBe('denied');
@@ -113,7 +113,7 @@ it('terminalizes a created run when audit subscription fails, without dispatch o
   const run = vi.fn(async () => {});
   const make = stubExecutor(run);
   const host = await boot(f.required, { makeAgentExecutor: make });
-  await expect(host.startTurn(turn, { scope: { name: 'Alpha' } })).rejects.toMatchObject({ name: 'AssistantHostError', message: 'The assistant could not start this turn.' });
+  await expect(host.startTurn(turn, { scope: { name: 'Alpha' } })).rejects.toMatchObject({ name: 'AssistantHostError', message: 'The assistant could not start this turn.', requestId: 'ERR-AAAA-BBBB-CCCC-0001' });
   const [runId] = await f.eventLog.listRunIds({});
   expect(runId).toBeTypeOf('string');
   expect((await host.lifecycle.get({ runId: runId! }))?.state).toBe('failed');
@@ -158,7 +158,7 @@ it('revokes a failed start even while its fallback terminal write is blocked and
   await lap();
   expect(auth({ authorization })).toMatchObject({ allowed: false, status: 401 });
   expect((await eventsFor(host.lifecycle, runId)).filter(e => e.kind === 'error')).toMatchObject([
-    { payload: { message: 'The assistant could not start this turn.' } },
+    { payload: { message: 'The assistant could not start this turn.', error: { code: 'INTERNAL_ERROR', requestId: 'ERR-AAAA-BBBB-CCCC-0001' } } },
   ]);
   expect((await host.lifecycle.get({ runId }))?.state).toBe('running');
   expect(f.diagnostics.entries).toHaveLength(2);
@@ -178,7 +178,10 @@ it('publishes a safe start failure and finishes even if publishing the error fai
   const host = await boot(f.required, { makeAgentExecutor: stubExecutor(async () => { throw new Error(PRIVATE); }) });
   const { runId } = await host.startTurn(turn);
   expect((await host.lifecycle.waitForTerminal({ runId })).state).toBe('failed');
-  expect(refused).toHaveBeenCalledExactlyOnceWith({ message: 'The assistant could not start this turn.' });
+  expect(refused).toHaveBeenCalledExactlyOnceWith({
+    message: 'The assistant could not start this turn.',
+    error: { code: 'INTERNAL_ERROR', message: 'The assistant could not start this turn.', requestId: 'ERR-AAAA-BBBB-CCCC-0001' },
+  });
   expect(f.diagnostics.entries).toHaveLength(2);
   await host.close({});
 });
@@ -304,4 +307,81 @@ it('records lifecycle event-drop failures through the host reporter after termin
     expect(f.diagnostics.reports[0]).toMatchObject({ error: failure, context: { operation: 'assistant-host.lifecycle' } });
     expect(JSON.stringify(f.diagnostics.entries)).not.toContain(PRIVATE);
   } finally { await host?.close({}); drop.mockRestore(); vi.useRealTimers(); }
+});
+
+it('reports failed start recovery and revokes callbacks before shutdown reconciles the run', async () => {
+  const f = fixture();
+  const release = gate();
+  const original = new Error(PRIVATE);
+  const lookup = new Error('run lookup unavailable');
+  const make = stubExecutor(async ({ runId }, _, lifecycle) => {
+    lifecycle.onCancelRequested({ runId, listener: () => { void finish(lifecycle, runId, 'cancelled'); } });
+    await release.promise;
+    throw original;
+  });
+  const host = await boot(f.required, { makeAgentExecutor: make });
+  const { runId } = await host.startTurn(turn);
+  const authorization = `Bearer ${await credential(make)({ runId })}`;
+  const authenticate = f.app.prepare.mock.calls[0]![0].authenticate;
+  expect(authenticate({ authorization })).toMatchObject({ allowed: true });
+  const lifecycle = make.mock.calls[0]![0].lifecycle;
+  vi.spyOn(lifecycle, 'get').mockRejectedValueOnce(lookup);
+  release.release();
+  await lap();
+  expect(f.diagnostics.entries.map(({ meta }) => [meta?.step, meta?.errorId])).toEqual([
+    ['Start assistant turn', 'ERR-AAAA-BBBB-CCCC-0001'],
+    ['Read failed assistant turn status', 'ERR-AAAA-BBBB-CCCC-0002'],
+  ]);
+  expect(authenticate({ authorization })).toMatchObject({ allowed: false, status: 401 });
+  expect(() => credential(make)({ runId })).toThrow(/not live/);
+  await host.close({});
+  expect((await host.lifecycle.get({ runId }))?.state).toBe('cancelled');
+});
+
+it.each([false, true])('retires and flushes a run whose audit unsubscribe throws (failed start: %s)', async failedStart => {
+  const f = fixture();
+  const flush = vi.fn();
+  const createRunAudit = toolGaps.createRunAudit;
+  const audit = vi.spyOn(toolGaps, 'createRunAudit').mockImplementationOnce((args, options) => {
+    const runAudit = createRunAudit(args, options);
+    return { ...runAudit, flush: (args, options) => { flush(); return runAudit.flush(args, options); } };
+  });
+  const gateRun = gate();
+  const appended = gate();
+  f.appendToolGap.mockImplementationOnce(() => appended.promise);
+  const make = stubExecutor(async ({ runId }, _, lifecycle) => {
+    await gateRun.promise;
+    await lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'tool_use', id: 'audit-1', name: 'Bash', input: { command: 'ls' } } } });
+    if (failedStart) throw new Error(PRIVATE);
+    await finish(lifecycle, runId);
+  });
+  const host = await boot(f.required, { makeAgentExecutor: make });
+  const lifecycle = make.mock.calls[0]![0].lifecycle;
+  const stream = lifecycle.stream;
+  const failure = new Error('unsubscribe failed');
+  const unsubscribe = vi.fn(() => { throw failure; });
+  vi.spyOn(lifecycle, 'stream').mockImplementationOnce(async (args, options) => {
+    const result = await stream(args, options);
+    if (result.kind !== 'ok') return result;
+    return { ...result, unsubscribe: () => { result.unsubscribe(); unsubscribe(); } };
+  });
+  try {
+    const { runId } = await host.startTurn(turn);
+    gateRun.release();
+    await host.lifecycle.waitForTerminal({ runId });
+    await lap();
+    expect(f.appendToolGap).toHaveBeenCalledTimes(1);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(flush).toHaveBeenCalledTimes(1);
+    expect(f.diagnostics.reports.filter(report => report.error === failure)).toHaveLength(1);
+    const cancel = vi.spyOn(lifecycle, 'cancel');
+    appended.release();
+    await lap();
+    await host.close({});
+    expect(cancel).not.toHaveBeenCalled();
+  } finally {
+    appended.release();
+    await host.close({});
+    audit.mockRestore();
+  }
 });

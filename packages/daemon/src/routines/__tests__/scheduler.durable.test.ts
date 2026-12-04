@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { RoutineService } from '../scheduler.js';
 import { RoutineActiveError } from '../routine-errors.js';
 import type { Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart, RoutineRunHandler, RoutineAgentPauseGate } from '../types.js';
@@ -45,8 +46,9 @@ function fixture({ agentPauseGate }: { agentPauseGate?: RoutineAgentPauseGate } 
   };
   let id = 0;
   const log = vi.fn();
+  const report = vi.fn<ErrorReporter['record']>(() => ({ errorId: 'ERR-AAAA-BBBB-CCCC-0001' }));
   const onInterrupted = vi.fn(async () => {});
-  const service = new RoutineService({ persistence, ...(agentPauseGate ? { agentPauseGate } : {}) }, { holderId: 'a', now: Date.now, newId: () => String(++id), log, onInterrupted });
+  const service = new RoutineService({ persistence, ...(agentPauseGate ? { agentPauseGate } : {}) }, { holderId: 'a', now: Date.now, newId: () => String(++id), log, onInterrupted, reporter: { record: report } });
   const prepare = vi.fn();
   const start = vi.fn();
   const discardUnstarted = vi.fn();
@@ -54,7 +56,7 @@ function fixture({ agentPauseGate }: { agentPauseGate?: RoutineAgentPauseGate } 
     assistantMessageId: 'm', completion: new Promise(() => {}), prepare, start, discardUnstarted };
   const handler = vi.fn(async (_input: Parameters<RoutineRunHandler>[0]) => handle);
   service.setRunHandler({ handler });
-  return { routine, runs, persistence, service, handler, handle, prepare, start, discardUnstarted, log, onInterrupted };
+  return { routine, runs, persistence, service, handler, handle, prepare, start, discardUnstarted, log, onInterrupted, report };
 }
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -159,8 +161,9 @@ describe('durable routine slots', () => {
   it('lost claim reloads and does not run', async () => {
     const f = fixture(); f.routine.nextRunAt = boot;
     vi.mocked(f.persistence.claimDueSlot).mockImplementation(() => { f.routine.nextRunAt = boot + 2 * hour; return { claimed: false, reason: 'slot-moved' }; });
-    // whenReady covers the lease and boot interruption only; the first slot decision settles a tick later.
-    f.service.start({}); await f.service.whenReady({}, {}); await vi.advanceTimersByTimeAsync(0);
+    // Previously: whenReady covers the lease and boot interruption only; the first slot decision
+    // settles a tick later. Readiness now includes the slot decision and its rearm.
+    f.service.start({}); await f.service.whenReady({}, {});
     expect(f.start).not.toHaveBeenCalled(); expect(f.service.nextRunAt({ routineId: 'r' })?.getTime()).toBe(boot + 2 * hour); f.service.stop({});
   });
   it('clock set back one hour re-arms and does not refire the same slot', async () => {
@@ -202,9 +205,11 @@ describe('durable routine slots', () => {
     expect(f.persistence.releaseLease).not.toHaveBeenCalled(); expect(f.service.leaseState({}, {})).toBe('owner'); f.service.stop({});
   });
   it('rejected interruption hook logs and still arms', async () => {
-    const f = fixture(); f.onInterrupted.mockRejectedValue(new Error('private hook failure'));
+    const f = fixture(); const error = new Error('private hook failure');
+    f.onInterrupted.mockRejectedValue(error);
     f.service.start({}); await f.service.whenReady({}, {});
     expect(f.log).toHaveBeenCalledWith('ROUTINES_INTERRUPT_HOOK_FAILED', expect.anything());
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({ error, step: 'Notify interrupted routine runs', operation: 'routine.schedule' });
     expect(f.service.nextRunAt({ routineId: 'r' })?.getTime()).toBe(boot + hour); f.service.stop({});
   });
 });
@@ -247,8 +252,9 @@ it('leaves an exhausted slot unclaimed and rearms from storage after the retry b
   const f = fixture();
   f.routine.nextRunAt = boot;
   const claim = vi.mocked(f.persistence.claimDueSlot);
+  const error = new Error('temporary write failure');
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    claim.mockImplementationOnce(() => { throw new Error('temporary write failure'); });
+    claim.mockImplementationOnce(() => { throw error; });
   }
   f.service.start({});
   try {
@@ -258,10 +264,12 @@ it('leaves an exhausted slot unclaimed and rearms from storage after the retry b
     for (const [index, delay] of [1000, 2000, 4000, 8000, 16000].entries()) {
       await vi.advanceTimersByTimeAsync(delay - 1);
       expect(claim).toHaveBeenCalledTimes(index + 1);
+      expect(f.report).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect(claim).toHaveBeenCalledTimes(index + 2);
     }
     expect(f.log.mock.calls).toEqual([['ROUTINE_SLOT_PERSIST_FAILED', 'Error']]);
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({ error, step: 'Persist scheduled routine slot', operation: 'routine.schedule' });
     expect(f.runs).toEqual([]);
     expect(f.routine.nextRunAt).toBe(boot);
     await vi.advanceTimersByTimeAsync(299_999);
@@ -328,12 +336,14 @@ it('uses the persisted winner’s slot when seeding loses a compare-and-set race
 it('reports an ordinary run-handler failure without treating it as a persistence retry', async () => {
   const f = fixture();
   f.routine.nextRunAt = boot;
-  f.handler.mockRejectedValueOnce(new TypeError('preparation failed'));
+  const error = new TypeError('preparation failed');
+  f.handler.mockRejectedValueOnce(error);
   f.service.start({});
   try {
     await f.service.whenReady();
     await vi.advanceTimersByTimeAsync(0);
     expect(f.log.mock.calls).toEqual([['ROUTINE_RUN_FAILED', 'TypeError']]);
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({ error, step: 'Run scheduled routine', operation: 'routine.schedule' });
     expect(f.persistence.claimDueSlot).not.toHaveBeenCalled();
     expect(f.runs).toEqual([]);
     // A subsequent edit, rather than a persistence retry, may replace this slot.
@@ -375,4 +385,76 @@ it('keeps a held durable slot across restart and releases it once after approval
     expect(f.runs[0]?.slotAt).toBe(boot);
     expect(f.routine.nextRunAt).toBe(boot + hour);
   } finally { restarted.stop({}); }
+});
+
+it('rejects readiness and fences claims when startup cannot reconcile in-flight runs', async () => {
+  const f = fixture();
+  const failure = new Error('in-flight lookup unavailable');
+  vi.spyOn(f.persistence, 'listInFlight').mockImplementationOnce(() => { throw failure; });
+  f.service.start({});
+  try {
+    await expect(f.service.whenReady()).rejects.toBe(failure);
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({
+      error: failure, step: 'Reconcile routine startup', operation: 'routine.schedule',
+    });
+    expect(f.persistence.claimDueSlot).not.toHaveBeenCalled();
+    expect(f.service.nextRunAt({ routineId: 'r' })).toBeNull();
+  } finally { f.service.stop({}); }
+});
+
+it('reports a wake lookup failure without firing the stale slot', async () => {
+  const f = fixture();
+  f.routine.nextRunAt = boot + 1000;
+  const failure = new Error('routine lookup unavailable');
+  f.service.start({});
+  try {
+    await f.service.whenReady();
+    vi.spyOn(f.persistence, 'list').mockImplementationOnce(() => { throw failure; });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({
+      error: failure, step: 'Wake scheduled routine', operation: 'routine.schedule',
+    });
+    expect(f.persistence.claimDueSlot).not.toHaveBeenCalled();
+    expect(f.service.nextRunAt({ routineId: 'r' })).toBeNull();
+  } finally { f.service.stop({}); }
+});
+
+it('fences the old wake after a throwing heartbeat until lease reacquisition', async () => {
+  const f = fixture();
+  f.routine.nextRunAt = boot + 31_000;
+  const failure = new Error('lease write unavailable');
+  f.service.start({});
+  try {
+    await f.service.whenReady();
+    vi.mocked(f.persistence.acquireLease).mockImplementationOnce(() => { throw failure; });
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(f.service.leaseState()).toBe('passive');
+    expect(f.persistence.claimDueSlot).not.toHaveBeenCalled();
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({
+      error: failure, step: 'Renew routine lease', operation: 'routine.schedule',
+    });
+    await vi.advanceTimersByTimeAsync(89_000);
+    expect(f.service.leaseState()).toBe('owner');
+    expect(f.persistence.claimDueSlot).toHaveBeenCalledTimes(1);
+    expect(f.start).toHaveBeenCalledTimes(1);
+  } finally { f.service.stop({}); }
+});
+
+it('keeps the passive acquisition cadence when a retry throws after readiness', async () => {
+  const f = fixture();
+  f.routine.nextRunAt = boot + 31_000;
+  const acquire = vi.mocked(f.persistence.acquireLease);
+  const failure = new Error('lease lookup unavailable');
+  f.service.start({});
+  try {
+    await f.service.whenReady();
+    acquire.mockReturnValueOnce(false).mockImplementationOnce(() => { throw failure; });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(f.service.leaseState()).toBe('passive');
+    expect(f.persistence.claimDueSlot).not.toHaveBeenCalled();
+    expect(f.report).toHaveBeenCalledExactlyOnceWith({ error: failure, step: 'Acquire routine lease', operation: 'routine.schedule' });
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(f.service.leaseState()).toBe('owner');
+    expect(f.persistence.claimDueSlot).toHaveBeenCalledTimes(1);
+  } finally { f.service.stop({}); }
 });

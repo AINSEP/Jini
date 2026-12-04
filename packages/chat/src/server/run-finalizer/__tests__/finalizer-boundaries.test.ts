@@ -92,13 +92,31 @@ describe('run finalizer boundaries: unusable event streams', () => {
     expect(h.settlements).toEqual([]);
   });
 
-  it('treats a rejected openEvents as dropped and sleeps the reconnect delay', async () => {
+  it('reports the last rejected open and settles once after exhausting reconnects', async () => {
     let opens = 0;
-    const h = setup({ maxReconnects: 1, open: async () => { opens += 1; throw new Error('connection refused'); } });
+    const failures = [new Error('initial connection refused'), new Error('final connection refused')];
+    const h = setup({ maxReconnects: 1, open: async () => { throw failures[opens++]; } });
     await h.run();
     expect(opens).toBe(2);
     expect(h.sleeps).toEqual([7, 7]);
+    expect(h.errors).toEqual([{ operation: 'watch', runId: 'run-1', error: failures[1] }]);
+    expect(h.settlements).toEqual([{ conversationId: 'c', messageId: 'a1', runId: 'run-1',
+      status: 'canceled', events: [notices.interrupted], content: '', endedAt: 1_000 }]);
+  });
+
+  it('reports nothing when a rejected open is followed by a successful reconnect', async () => {
+    let opens = 0;
+    const { body } = trackedBody([text('recovered'), frame('end', { status: 'succeeded' })]);
+    const h = setup({ maxReconnects: 1, open: async () => {
+      if (opens++ === 0) throw new Error('first connection refused');
+      return new Response(body);
+    } });
+    await h.run();
+    expect(opens).toBe(2);
+    expect(h.sleeps).toEqual([7]);
     expect(h.errors).toEqual([]);
+    expect(h.settlements).toHaveLength(1);
+    expect(h.settlements[0]).toMatchObject({ status: 'succeeded', content: 'recovered' });
   });
 
   it('settles as interrupted when the status check confirms the run is gone', async () => {

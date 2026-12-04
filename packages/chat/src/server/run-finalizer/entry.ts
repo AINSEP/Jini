@@ -1,3 +1,4 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { Clock } from '@jini-ai/core/primitives';
 /** Saves completed run output independently of a connected client, through host ports. */
 
@@ -188,7 +189,7 @@ async function checkpointWatch({ watch, deps }: { watch: Watch; deps: Checkpoint
     });
 }
 
-async function followWatch({ watch, readStream, settle, settleInterrupted, daemon, scheduler, maxReconnects, reconnectDelayMs }: {
+async function followWatch({ watch, readStream, settle, settleInterrupted, daemon, scheduler, maxReconnects, reconnectDelayMs, report }: {
   watch: Watch;
   readStream: (watch: Watch) => Promise<StreamResult>;
   settle: (watch: Watch, status: RunSettlement["status"], events: AgentEvent[]) => Promise<void>;
@@ -197,22 +198,31 @@ async function followWatch({ watch, readStream, settle, settleInterrupted, daemo
   scheduler: Scheduler;
   maxReconnects: number;
   reconnectDelayMs: number;
+  report: CheckpointDeps["report"];
 }): Promise<void> {
+  let transportFailure: { error: unknown } | undefined;
   for (let attempt = 0; attempt <= maxReconnects; attempt += 1) {
-    const result = await readStream(watch).catch((): StreamResult => ({ kind: "dropped" }));
+    const result = await readStream(watch).catch((error: unknown): StreamResult => {
+      transportFailure = { error };
+      return { kind: "dropped" };
+    });
     if (result.kind === "ended") return settle(watch, result.status, watch.events);
     if (result.kind === "gone") return settleInterrupted(watch);
     if ((await daemon.runStatus({ runId: watch.runId, principalId: watch.principalId })) === 404) return settleInterrupted(watch);
     await scheduler.sleep({ delayMs: reconnectDelayMs });
   }
   // Exhaustion alone is not evidence of a terminal run; the host can reattach or repair at boot.
-  return undefined;
+  // An exhausted transport exception gives the host an interruption to record, with the most recent cause.
+  if (transportFailure) {
+    report({ operation: "watch", runId: watch.runId, error: transportFailure.error });
+    await settleInterrupted(watch);
+  }
 }
 
 /** Follow replayable run streams and save through atomic host ledger operations.
  * The host retains authorization, owner scope, kernel transactions, boot reconciliation, HTTP
  * credentials and excluded run-ID prefixes. Replay starts at zero; error-before-success and
- * reconnect exhaustion must not falsely settle a run. Checkpoints are throttled with a trailing
+ * cause-free reconnect exhaustion must not falsely settle a run. Checkpoints are throttled with a trailing
  * write, and checkpoint/settle atomically reject other runs or terminal rows: first terminal wins.
  * Frame vocabulary, paragraph boundaries and compaction are shared with the run-event reducer.
  * Non-success bodies are cancelled and progress scheduling stops at completion. Real database
@@ -224,16 +234,14 @@ export function createAssistantRunFinalizer(args: AssistantRunFinalizerArgs, opt
   const maxReconnects = options.maxReconnects ?? 30;
   const checkpointIntervalMs = options.checkpointIntervalMs ?? 1_000;
   // Diagnostics must not change run/checkpoint behavior, even when the host callback throws.
-  function reportError(input: Parameters<AssistantRunFinalizerArgs["onError"]>[0]): void {
-    try { args.onError(input); } catch { /* The host owns reporting failures. */ }
-  }
-  const active = new Map<string, { watch: Watch; done: Promise<void> }>();
-
-  const clearTrailing = (watch: Watch): void => clearTrailingTimer({ watch, scheduler });
+  const reportError: CheckpointDeps["report"] = input => {
+    void orFallback({ work: () => args.onError(input), fallback: undefined, step: "Report run finalizer failure" });
+  };
+  const active = new Map<string, Promise<void>>();
 
   async function settle(watch: Watch, status: RunSettlement["status"], events: AgentEvent[]): Promise<void> {
     watch.terminal = true;
-    clearTrailing(watch);
+    clearTrailingTimer({ watch, scheduler });
     await args.ledger.settle(settlementOf({ watch, status, events, endedAt: now() }));
   }
 
@@ -242,9 +250,7 @@ export function createAssistantRunFinalizer(args: AssistantRunFinalizerArgs, opt
   }
 
   const checkpointDeps: CheckpointDeps = { ledger: args.ledger, scheduler, now, intervalMs: checkpointIntervalMs, report: reportError };
-  const checkpoint = (watch: Watch): Promise<void> => checkpointWatch({ watch, deps: checkpointDeps });
-
-  const readStream = (watch: Watch) => readWatchStream({ daemon, watch, notices: args.notices, onFrame: () => { void checkpoint(watch); } });
+  const readStream = (watch: Watch) => readWatchStream({ daemon, watch, notices: args.notices, onFrame: () => { void checkpointWatch({ watch, deps: checkpointDeps }); } });
 
   return {
     watch({ principalId, conversationId, message }) {
@@ -253,20 +259,18 @@ export function createAssistantRunFinalizer(args: AssistantRunFinalizerArgs, opt
       if (active.has(runId)) return;
 
       const watch = newWatch({ principalId, conversationId, message, runId });
-      const done = followWatch({ watch, readStream, settle, settleInterrupted, daemon, scheduler, maxReconnects, reconnectDelayMs })
-        .catch((error: unknown) => {
-          reportError({ operation: "watch", runId, error });
-        })
+      const done = followWatch({ watch, readStream, settle, settleInterrupted, daemon, scheduler, maxReconnects, reconnectDelayMs, report: reportError })
+        .catch((error: unknown) => reportError({ operation: "watch", runId, error }))
         .finally(() => {
           watch.terminal = true;
-          clearTrailing(watch);
+          clearTrailingTimer({ watch, scheduler });
           active.delete(runId);
         });
-      active.set(runId, { watch, done });
+      active.set(runId, done);
     },
 
     async idle(_args) {
-      while (active.size > 0) await Promise.all([...active.values()].map((entry) => entry.done));
+      while (active.size > 0) await Promise.all(active.values());
     },
 
     activeCount: (_args) => active.size,
