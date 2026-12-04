@@ -1,3 +1,6 @@
+import { KitProvider } from '@jini-ai/ui-kit/react';
+import { testUiKit } from '../../__tests__/ui-kit-render-support.js';
+import { CustomSelect } from '../components/CustomSelect.js';
 import { createRef } from 'react';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -70,4 +73,36 @@ describe('fakeUiKit', () => {
     fireEvent.change(input, { target: { value: 'tok-b' } });
     expect(changes).toEqual(['tok-b']);
   });
+});
+
+it('binds the real masked input, ref and reveal toggle through the prebuilt kit', () => {
+  const ref = createRef<HTMLInputElement>();
+  render(<UiKitProvider kit={testUiKit}>
+    <SecretInput label="Service token" aria-label="Service token" ref={ref} defaultValue="sample" />
+  </UiKitProvider>);
+  const input = screen.getByLabelText('Service token');
+  expect(ref.current).toBe(input);
+  expect(input).toHaveAttribute('type', 'password');
+  fireEvent.click(screen.getByRole('button', { name: 'Show Service token' }));
+  expect(input).toHaveAttribute('type', 'text');
+  expect(input).toHaveValue('sample');
+  fireEvent.click(screen.getByRole('button', { name: 'Hide Service token' }));
+  expect(input).toHaveAttribute('type', 'password');
+});
+
+it.each([false, true])('mounts a UI overlay in the kit container or body (custom container=%s)', async (custom) => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  try {
+    render(<KitProvider {...(custom ? { overlayContainer: container } : {})}>
+      <UiKitProvider kit={testUiKit}>
+        <CustomSelect ariaLabel="Theme" value="a" options={[{ value: 'a', label: 'A' }]} onChange={vi.fn()} />
+      </UiKitProvider>
+    </KitProvider>);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Theme' }));
+    const listbox = await screen.findByRole('listbox');
+    expect(listbox.parentElement).toBe(custom ? container : document.body);
+  } finally {
+    container.remove();
+  }
 });

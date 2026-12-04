@@ -226,6 +226,8 @@ export interface AnalyticsAdapter {
  * components is wrapped in `useT()`'s `t()` — the English string itself is
  * the key, per the i18n policy in
  * `ADS-memory/reports/jini-port/god-components-extraction-plan.md`.
+ *
+ * The provider can also select a bundled adapter from its optional locale.
  */
 export interface I18nAdapter {
   t: (key: string, vars?: Record<string, string | number>) => string;

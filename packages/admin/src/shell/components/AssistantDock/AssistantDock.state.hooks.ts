@@ -164,7 +164,7 @@ function useDockExecution({ props, locale, hooks }: { props: DockProps["props"];
   const { executionConfig, executionConfigRef, setExecutionConfig, handleExecutionModeChange, hasStoredAdminKey, configLoaded, readExecutionConfigForSend } = executionPolicy;
   // The dock, not the layout, owns the pre-warm: only it knows the chat's execution mode.
   const pageActivationError = usePrewarm({ mode: executionConfig.mode, configLoaded, agentBridge });
-  const { byokRuntime, handleByokModelChange } = useByokRuntimeSeam({ override: useByokRuntimeOverride, input: { executionConfig, setExecutionConfig } });
+  const { byokRuntime, handleByokModelChange, handleByokReasoningChange } = useByokRuntimeSeam({ override: useByokRuntimeOverride, input: { executionConfig, setExecutionConfig } });
   const { localCliSelection, handleLocalCliSelectionChange, readLocalCliSelectionForSend } = useLocalCliSelectionSeam({
     override: useLocalCliSelectionOverride,
     input: { executionConfig, setExecutionConfig, configLoaded },
@@ -172,7 +172,8 @@ function useDockExecution({ props, locale, hooks }: { props: DockProps["props"];
 
   return {
     executionPolicy, executionConfig, executionConfigRef, setExecutionConfig, handleExecutionModeChange, hasStoredAdminKey, configLoaded,
-    readExecutionConfigForSend, pageActivationError, byokRuntime, handleByokModelChange, localCliSelection, handleLocalCliSelectionChange,
+    readExecutionConfigForSend, pageActivationError, byokRuntime, handleByokModelChange,
+    ...(handleByokReasoningChange ? { handleByokReasoningChange } : {}), localCliSelection, handleLocalCliSelectionChange,
     readLocalCliSelectionForSend,
   };
 }

@@ -147,3 +147,23 @@ describe("activating rows", () => {
   });
 });
 
+
+it("renders appended toggle state from the host on each update", () => {
+  const onSelect = vi.fn();
+  const fake = fakeMenu(PLACED);
+  const view = (checked: boolean) => <AdminKitProvider kit={kit}>
+    <DockSettingsMenu label="Chat settings" sections={[
+      ...SECTIONS,
+      { key: "host", items: [{ key: "custom-toggle", label: "Host toggle", role: "menuitemcheckbox", checked, onSelect }] },
+    ]} useTaxonomyRowMenuHook={fake.useMenu} ChatSettingsSegmented={Segmented} />
+  </AdminKitProvider>;
+  const { rerender } = renderBare(view(false));
+  const toggle = screen.getByRole("menuitemcheckbox", { name: "Host toggle", checked: false });
+  fireEvent.click(toggle);
+  expect(fake.selected).toEqual([onSelect]);
+  fake.selected[0]!();
+  expect(onSelect).toHaveBeenCalledOnce();
+  expect(toggle).toHaveAttribute("aria-checked", "false");
+  rerender(view(true));
+  expect(screen.getByRole("menuitemcheckbox", { name: "Host toggle", checked: true })).toHaveAttribute("aria-checked", "true");
+});

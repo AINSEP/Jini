@@ -2,20 +2,25 @@ import { writeNumericBinding, type ComponentInstance, type UpdateDataModelMessag
 import type { ChangeEvent } from 'react';
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import { parseDynamicValue, type A2uiInterpreter } from '@jini-ai/protocol/a2ui';
+import { interpolate, type useT } from '../hooks/context.js';
 import type { RenderComponentProps } from './A2uiSurfaceCard.hooks.js';
+
+export type A2uiCardNodeProps = RenderComponentProps & { t?: ReturnType<typeof useT> };
 
 /** Resolve dynamic text and explicit child IDs for the card's renderer. */
 export function createA2uiCardNodeHelpers({ interpreter, surfaceId, childProps, renderNode: Node }: {
-  interpreter: A2uiInterpreter; surfaceId: string; childProps: Omit<RenderComponentProps, 'componentId'>;
-  renderNode: ComponentType<RenderComponentProps>;
+  interpreter: A2uiInterpreter; surfaceId: string; childProps: Omit<A2uiCardNodeProps, 'componentId'>;
+  renderNode: ComponentType<A2uiCardNodeProps>;
 }, _options = {}) {
+  const t = childProps.t ?? interpolate;
+
   function resolveText(value: unknown): string {
     // Text props already passed the catalog schema. Parsing preserves that wire type at this
     // Record<string, unknown> boundary without asserting a shape the compiler cannot verify.
     const parsed = parseDynamicValue({ value });
     if (!parsed.ok) throw new Error(parsed.error);
     const result = interpreter.resolve({ surfaceId, value: parsed.value });
-    if (!result.ok) return `⚠ unresolved (${result.reason})`;
+    if (!result.ok) return t('⚠ unresolved ({reason})', { reason: result.reason });
     return typeof result.value === 'string' ? result.value : JSON.stringify(result.value);
   }
 
@@ -24,7 +29,7 @@ export function createA2uiCardNodeHelpers({ interpreter, surfaceId, childProps, 
       return children.map((childId) => createElement(Node, { key: String(childId), componentId: String(childId), ...childProps }));
     }
     return createElement('span', { className: 'a2ui-placeholder', 'data-a2ui-status': 'unimplemented-template-list' },
-      '⚠ dynamic (template) child lists are not implemented by this port');
+      t('⚠ dynamic (template) child lists are not implemented by this port'));
   }
 
   return { resolveText, renderChildList };

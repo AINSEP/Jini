@@ -92,7 +92,7 @@ const input: Parameters<typeof useAssistantDockState>[0] = {
     useExecutionConfig: () => ({ executionConfig: config, executionConfigRef: { current: config }, setExecutionConfig: vi.fn(), handleExecutionModeChange: vi.fn(), hasStoredAdminKey: false, configLoaded: true }),
     useDockExecutionPolicy: ({ controller }) => ({ ...controller, visibility: "available", note: null, runtimeAccess: value => value, agents: ({ agents }) => agents, selectionChange: ({ change }) => change }),
     usePrewarm: () => null,
-    useByokRuntimeSeam: () => ({ byokRuntime: { model: "", models: [] }, handleByokModelChange: vi.fn() }),
+    useByokRuntimeSeam: ({ override, input }) => override?.(input) ?? { byokRuntime: { model: "", models: [] }, handleByokModelChange: vi.fn() },
     useLocalCliSelectionSeam: () => ({ localCliSelection: { agentId: "agent" }, handleLocalCliSelectionChange: vi.fn() }),
     useChatsSeam: () => { order.push("chats"); return chats; },
     useAssistantTransportSeam,
@@ -462,8 +462,18 @@ test.each([false, true])("the composed dock shares one cleanup between settings 
       kit: { ...paneInput.kit, DockCleanupHeader: header, ChatSettingsDialog: dialog, ChatCleanupPanel: panel },
       deps: { ...paneInput.deps, createAdminTypedAnswerPoster, createMidRunMessagePoster, baseUrl: "/host" } },
   }, override ? { state: { hooks: { useConfirmRequest } }, pane: { hooks: { useDockChatCleanup } } } : {});
-  const ChatPane = ({ header }: { header?: ReactNode }) => <>{header}</>;
-  render(<Dock {...input.props} ChatPane={ChatPane} />);
+  const ChatPane = vi.fn(({ header }: KitChatPaneProps) => <>{header}</>);
+  const additionalSettingsMenuSections = [{ key: "host", items: [{ key: "host-action", label: "Host action" }] }];
+  const handleByokReasoningChange = vi.fn();
+  const byokRuntime = { model: "api-model", models: [], reasoning: { options: [{ id: "high", label: "High" }] } };
+  render(<Dock {...input.props} ChatPane={ChatPane} additionalSettingsMenuSections={additionalSettingsMenuSections}
+    useByokRuntime={() => ({ byokRuntime, handleByokModelChange: vi.fn(), handleByokReasoningChange })} />);
+  expect(header.mock.calls[0]![0].additionalSettingsMenuSections).toBe(additionalSettingsMenuSections);
+  expect(dialog.mock.calls[0]![0].displaySections?.map((section) => section.key)).not.toContain("host");
+  const paneProps = ChatPane.mock.calls[0]![0];
+  expect(paneProps.byokRuntime).toEqual(byokRuntime);
+  paneProps.onByokReasoningChange?.("high");
+  expect(handleByokReasoningChange.mock.calls).toEqual([["high"]]);
   expect(useConfirmRequest).toHaveBeenCalledOnce();
   expect(useDockChatCleanup).toHaveBeenCalledExactlyOnceWith({ t: header.mock.calls[0]![0].t, locale: "en", untitled: "Untitled" });
   expect(defaultConfirm).not.toHaveBeenCalled();

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { ExecutionConfig, ExecutionPort, ProviderPreset } from "@jini-ai/core/contracts/execution";
 
+import type { KitByokRuntimeSummary } from "../../../../react/kit-chat-component-types.js";
 import type { useExecutionConfig } from "./execution-config.hooks.js";
 
 /**
@@ -52,13 +53,14 @@ export function useByokModels(
 }
 
 export interface UseByokRuntime {
-  byokRuntime: {
+  byokRuntime: Pick<KitByokRuntimeSummary, "reasoning"> & {
     providerLabel?: string;
     iconId?: string;
     model: string;
     models: readonly { id: string; label: string }[];
   };
   handleByokModelChange: (model: string) => void;
+  handleByokReasoningChange?: (id: string) => void;
 }
 
 /**

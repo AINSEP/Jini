@@ -487,3 +487,8 @@ hooks and bulk privacy actions have also been removed. Import query hooks and
 no longer re-export that API. `SettingsSliceOptions` remains exported for Tovu's
 settings adapter. See [the cut log](../../development/cut-log/w2-154.md) for the
 removed names, caller checks, retained contracts and restoration commands.
+
+The controlled `ThemeGalleryPicker` from `@jini-ai/ui/theme` displays a host
+catalog of named themes. Import `@jini-ai/ui/styles/theme-gallery.css` for the
+gallery layout and selection treatment. Supply decorative, noninteractive
+previews and apply the selected theme from `onSelect`.

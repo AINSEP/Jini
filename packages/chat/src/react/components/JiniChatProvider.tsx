@@ -21,6 +21,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { ChatTransport, OnFeedback } from '../../core/index.js';
 import type { AnalyticsAdapter, AttachmentTraySlot, ComposerSlots, FilePreviewSlot, I18nAdapter, ModelAgentPickerSlot, AnnotationAdapter, ProjectContextValue } from '../slots.js';
+import { createBundledChatI18n } from './bundled-chat-i18n.js';
 import type { RendererRegistry } from '../artifact-types.js';
 import { AnalyticsContext, ArtifactRegistryContext, ToolRendererRegistryContext, ExtEventRendererRegistryContext, ChatTransportContext, I18nContext, ProjectContext } from '../hooks/context.js';
 
@@ -40,6 +41,8 @@ export interface JiniChatProviderProps {
   project?: ProjectContextValue;
   analytics?: AnalyticsAdapter;
   i18n?: I18nAdapter;
+  /** Selects a bundled dictionary when an explicit adapter is omitted. */
+  locale?: string;
   artifactRegistry?: RendererRegistry;
   /** Optional owned state; omitted bindings inherit the nearest provider or global default. */
   toolRendererRegistry?: ToolRendererRegistry;
@@ -52,7 +55,7 @@ export interface JiniChatProviderProps {
 const JiniChatSlotsContext = createContext<JiniChatSlots>({});
 const OnFeedbackContext = createContext<OnFeedback | undefined>(undefined);
 
-export function JiniChatProvider({ transport, project, analytics, i18n, artifactRegistry, toolRendererRegistry, extEventRendererRegistry, slots, onFeedback, children }: JiniChatProviderProps) {
+export function JiniChatProvider({ transport, project, analytics, i18n, locale, artifactRegistry, toolRendererRegistry, extEventRendererRegistry, slots, onFeedback, children }: JiniChatProviderProps) {
   let tree = (
     <ChatTransportContext.Provider value={transport}>
       <JiniChatSlotsContext.Provider value={slots ?? {}}>
@@ -65,7 +68,8 @@ export function JiniChatProvider({ transport, project, analytics, i18n, artifact
   if (artifactRegistry) tree = <ArtifactRegistryContext.Provider value={artifactRegistry}>{tree}</ArtifactRegistryContext.Provider>;
   if (project) tree = <ProjectContext.Provider value={project}>{tree}</ProjectContext.Provider>;
   if (analytics) tree = <AnalyticsContext.Provider value={analytics}>{tree}</AnalyticsContext.Provider>;
-  if (i18n) tree = <I18nContext.Provider value={i18n}>{tree}</I18nContext.Provider>;
+  const adapter = i18n ?? (locale === undefined ? undefined : createBundledChatI18n(locale));
+  if (adapter) tree = <I18nContext.Provider value={adapter}>{tree}</I18nContext.Provider>;
   return tree;
 }
 

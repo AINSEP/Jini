@@ -1,3 +1,4 @@
+import type { DockSettingsMenuSection } from "./dock-header-rules.js";
 import type { ComponentType, Dispatch, DragEvent, SetStateAction } from "react";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import type { ChatTransport, ChatPaneRuntimeAccess, FrontendSessionBridge, KitChatPaneProps, KitUploadAttachments } from "../../../react/kit.js";
@@ -57,7 +58,9 @@ import type { AssistantDockState } from "./AssistantDock.state.hooks.js";
  */
 
 export interface AssistantDockProps {
-  kit: { DockChatPane: ComponentType<{ dock: AssistantDockState }> };
+  /** Host-controlled preferences appended to this dock’s gear menu. */
+  additionalSettingsMenuSections?: readonly DockSettingsMenuSection[];
+  kit: { DockChatPane: ComponentType<{ dock: AssistantDockState; additionalSettingsMenuSections?: readonly DockSettingsMenuSection[] }> };
   /** The route query when the AI Assistant panel is showing, else null: `?conversation=` is applied only from there. */
   query: URLSearchParams | null;
   /** Query key shared with the host's conversation link builder. Defaults to `conversation`. */
@@ -175,9 +178,9 @@ export interface AssistantDockProps {
 }
 
 /** The injected state hook owns preferences and transport; DockChatPane builds the view props. */
-export function AssistantDock({ useAssistantDockStateHook, kit: { DockChatPane }, ...props }: AssistantDockProps, _optional = {}) {
+export function AssistantDock({ useAssistantDockStateHook, kit: { DockChatPane }, additionalSettingsMenuSections, ...props }: AssistantDockProps, _optional = {}) {
   const dock = useAssistantDockStateHook(props);
-  return <DockChatPane dock={dock} />;
+  return <DockChatPane dock={dock} {...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {})} />;
 }
 
 export function bindAssistantDock({ hooks, kit }: {

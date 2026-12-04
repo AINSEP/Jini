@@ -867,3 +867,55 @@ it('offers the selected model effort levels with the advertised Default and norm
   rerender(<AgentRuntimePicker agents={[{ ...agent, reasoningInModelId: { levels: [{ id: 'high', label: 'High' }] } }]} value={{ agentId: 'codex', model: 'gpt-a' }} onChange={onChange} />);
   expect(screen.queryByRole('button', { name: /^Reasoning:/ })).not.toBeInTheDocument();
 });
+
+describe('BYOK reasoning', () => {
+  const reasoningOptions = [{ id: 'low', label: 'Quick' }, { id: 'high', label: 'Thorough' }];
+
+  it('renders beside the runtime trigger and sends only the API callback', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onByokReasoningChange = vi.fn();
+    const onByokModelChange = vi.fn();
+    render(<AgentRuntimePicker agents={agents} value={{ agentId: 'codex' }} onChange={onChange}
+      executionMode="api" apiModeAvailable onByokModelChange={onByokModelChange}
+      byokRuntime={{ model: 'api-model', reasoning: { value: 'high', options: reasoningOptions } }}
+      onByokReasoningChange={onByokReasoningChange} />);
+    const runtime = screen.getByRole('button', { name: 'Choose AI runtime' });
+    const effort = screen.getByRole('button', { name: 'Reasoning: Thorough' });
+    expect(runtime.nextElementSibling).toBe(effort);
+    await user.click(effort);
+    const choice = within(screen.getByRole('menu', { name: 'Reasoning' }));
+    expect(choice.getByRole('menuitemradio', { name: 'Thorough', checked: true })).toHaveFocus();
+    await user.click(choice.getByRole('menuitemradio', { name: 'Quick' }));
+    expect(onByokReasoningChange.mock.calls).toEqual([['low']]);
+    expect(onByokModelChange).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(runtime).toHaveAttribute('aria-expanded', 'false');
+    expect(effort).toHaveFocus();
+  });
+
+  it('shows the translated default without checking a row for stale or unset effort', () => {
+    const onByokReasoningChange = vi.fn();
+    const view = (value?: string) => <I18nContext.Provider value={{ locale: 'es', t: (key) => key === 'Default' ? 'Predeterminado' : key }}>
+      <AgentRuntimePicker agents={agents} value={{ agentId: 'codex' }} onChange={vi.fn()} executionMode="api"
+        byokRuntime={{ reasoning: { ...(value === undefined ? {} : { value }), options: reasoningOptions } }}
+        onByokReasoningChange={onByokReasoningChange} />
+    </I18nContext.Provider>;
+    const { rerender } = render(view('removed-option'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reasoning: Predeterminado' }));
+    const menu = within(screen.getByRole('menu', { name: 'Reasoning' }));
+    expect(menu.getAllByRole('menuitemradio', { checked: false })).toHaveLength(2);
+    rerender(view());
+    expect(screen.getByRole('button', { name: 'Reasoning: Predeterminado' })).toHaveAttribute('aria-expanded', 'true');
+    expect(menu.queryByRole('menuitemradio', { checked: true })).toBeNull();
+    expect(onByokReasoningChange).not.toHaveBeenCalled();
+  });
+
+  it('requires both choices and a callback', () => {
+    const props = { agents, value: { agentId: 'codex' }, onChange: vi.fn(), executionMode: 'api' as const };
+    const { rerender } = render(<AgentRuntimePicker {...props} byokRuntime={{ reasoning: { options: reasoningOptions } }} />);
+    expect(screen.queryByRole('button', { name: /^Reasoning:/ })).toBeNull();
+    rerender(<AgentRuntimePicker {...props} byokRuntime={{ reasoning: { options: [] } }} onByokReasoningChange={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /^Reasoning:/ })).toBeNull();
+  });
+});

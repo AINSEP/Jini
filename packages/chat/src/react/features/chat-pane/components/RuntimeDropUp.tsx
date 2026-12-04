@@ -17,7 +17,7 @@ export interface RuntimeDropUpProps {
   /** A shorter form the trigger shows instead (e.g. "Opus 5.5"); the full `valueLabel` then
    *  appears in a hover/focus tooltip and stays the trigger's accessible name. */
   triggerLabel?: string | undefined;
-  value: string;
+  value: string | undefined;
   options: readonly { id: string; label: string }[];
   onSelect: (id: string) => void;
   /** Small muted line above the options (e.g. the model catalog's "Cached · …" note). */
@@ -49,7 +49,7 @@ interface RuntimeDropUpMenuProps {
   base: string | undefined;
   dropUp: UseRuntimeDropUpResult;
   label: string;
-  value: string;
+  value: string | undefined;
   options: RuntimeDropUpProps['options'];
   onSelect: (id: string) => void;
   note: string | undefined;

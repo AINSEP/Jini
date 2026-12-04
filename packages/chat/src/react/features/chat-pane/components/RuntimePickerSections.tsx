@@ -10,10 +10,13 @@ import { RuntimeDropUp } from './RuntimeDropUp.js';
 import { defaultChatPaneSelection, resolveChatPaneSelection } from '../rules.js';
 import type { ChatPaneAgent, ChatPaneAgentSelection, ByokRuntimeSummary } from '../types.js';
 
-export function runtimeAgentStatus({ agent }: { agent: ChatPaneAgent }): string {
-  if (agent.available === false) return agent.diagnostic ?? 'Not found on PATH';
-  if (agent.authStatus === 'missing') return 'Installed · sign-in required';
-  return agent.version ?? 'Installed';
+export function runtimeAgentStatus({ agent }: { agent: ChatPaneAgent }, { t = (key) => key }: {
+  t?: (key: string) => string;
+} = {}): string {
+  // A runtime diagnostic or version is already display-ready; translate the stock fallback only.
+  if (agent.available === false) return agent.diagnostic ?? t('Not found on PATH');
+  if (agent.authStatus === 'missing') return t('Installed · sign-in required');
+  return agent.version ?? t('Installed');
 }
 
 /**
@@ -133,7 +136,7 @@ export function RuntimeAgentList({
           key={agent.id}
           base={base}
           agent={agent}
-          status={runtimeAgentStatus({ agent })}
+          status={runtimeAgentStatus({ agent }, { t })}
           active={agent.id === value.agentId}
           noteId={agent.fullCliAccessNote ? `${noteIdPrefix}-${agent.id}-note` : undefined}
           onChange={onChange}
@@ -238,23 +241,56 @@ export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLab
           }) : { agentId: value.agentId, model })}
         />
       ) : null}
-      {efforts.length > 0 ? (
-        <RuntimeDropUp
-          agentHandle={base ? `${base}-reasoning` : false}
-          label={t('Reasoning')}
-          // An unset reasoning shows the first option, as the old native select did.
-          valueLabel={efforts.find((option) => option.id === value.reasoning)?.label ?? efforts[0]!.label}
-          value={value.reasoning ?? ''} options={efforts} width={180}
-          className="jini-runtime-dropup-trigger--effort"
-          onSelect={(reasoning) => onChange({
-            agentId: value.agentId,
-            ...(value.model ? { model: value.model } : {}),
-            reasoning,
-          })}
-        />
-      ) : null}
+      <RuntimeEffortMenu base={base} value={value.reasoning} options={efforts} t={t}
+        onSelect={(reasoning) => onChange({
+          agentId: value.agentId,
+          ...(value.model ? { model: value.model } : {}),
+          reasoning,
+        })}
+      />
     </>
   );
+}
+
+interface RuntimeEffortMenuProps {
+  base: string | undefined;
+  value: string | undefined;
+  options: NonNullable<ByokRuntimeSummary['reasoning']>['options'];
+  onSelect: ((id: string) => void) | undefined;
+  t: (key: string) => string;
+  useDefaultLabel?: boolean;
+}
+
+function RuntimeEffortMenu({
+  base, value, options, onSelect, t, useDefaultLabel,
+}: RuntimeEffortMenuProps): ReactNode {
+  const firstChoice = options[0];
+  if (!firstChoice || !onSelect) return null;
+
+  const selected = options.find((option) => option.id === value);
+  // An unset reasoning shows the first option, as the old native select did.
+  // API choices can change with the model, so an unset or stale value keeps the provider default.
+  const valueLabel = selected?.label ?? (useDefaultLabel ? t('Default') : firstChoice.label);
+  return (
+    <RuntimeDropUp
+      agentHandle={base ? `${base}-reasoning` : false}
+      label={t('Reasoning')} valueLabel={valueLabel}
+      value={useDefaultLabel ? selected?.id : (value ?? '')} options={options} width={180}
+      className="jini-runtime-dropup-trigger--effort" onSelect={onSelect}
+    />
+  );
+}
+
+export function RuntimeByokEffort({ base, byokRuntime, onSelect, t }: {
+  base: string | undefined;
+  byokRuntime: ByokRuntimeSummary | undefined;
+  onSelect: RuntimeEffortMenuProps['onSelect'];
+  t: RuntimeEffortMenuProps['t'];
+}): ReactNode {
+  const reasoning = byokRuntime?.reasoning;
+  if (!reasoning) return null;
+  return <RuntimeEffortMenu base={base} value={reasoning.value} options={reasoning.options}
+    onSelect={onSelect} t={t} useDefaultLabel />;
 }
 
 interface RuntimeByokDetailsProps {

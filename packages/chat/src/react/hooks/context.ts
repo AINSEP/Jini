@@ -26,7 +26,7 @@ const PASSTHROUGH_I18N: I18nAdapter = {
   locale: 'en',
 };
 
-function interpolate(template: string, vars: Record<string, string | number> | undefined): string {
+export function interpolate(template: string, vars?: Record<string, string | number>): string {
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (_match, name: string) => {
     const value = vars[name];

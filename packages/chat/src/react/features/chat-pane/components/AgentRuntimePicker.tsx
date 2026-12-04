@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AgentIcon, RemixIcon, useAgentHandle, useOverlayContainer } from '@jini-ai/ui';
 import { agentHandleProps } from '@jini-ai/core/agent-handles';
 
-import { NativeToolPolicyWarning, RuntimeModeButtons, RuntimeAgentList, RuntimeBarMenus, RuntimeByokDetails, RuntimeRescanFooter } from './RuntimePickerSections.js';
+import { NativeToolPolicyWarning, RuntimeModeButtons, RuntimeAgentList, RuntimeBarMenus, RuntimeByokEffort, RuntimeByokDetails, RuntimeRescanFooter } from './RuntimePickerSections.js';
 import { useT } from '../../../hooks/context.js';
 import { definedProps } from '../../../util/defined-props.js';
 import {
@@ -159,7 +159,7 @@ export function AgentRuntimePicker({
   placement = 'up',
   executionMode = 'local',
   apiModeAvailable = false,
-  onExecutionModeChange, byokRuntime, onByokModelChange,
+  onExecutionModeChange, byokRuntime, onByokModelChange, onByokReasoningChange,
   // No default here (was '/agent-icons'): omitted means "let AgentIcon fall back to its own
   // bundled icon set" — see AgentIcon.tsx's BUNDLED_ICON_URLS. A host that still wants to vendor
   // its own asset directory can pass this explicitly, same as before.
@@ -179,7 +179,10 @@ export function AgentRuntimePicker({
   return (
     <div className="jini-runtime-picker">
       <RuntimeTrigger base={base} picker={picker} isApi={isApi} byokRuntime={byokRuntime} agentIconBasePath={agentIconBasePath} t={t} />
-      {isApi ? null : (
+      {/* Each menu owns its keyboard focus, so API effort sits beside the runtime trigger. */}
+      {isApi ? (
+        <RuntimeByokEffort base={base} byokRuntime={byokRuntime} onSelect={onByokReasoningChange} t={t} />
+      ) : (
         <RuntimeBarMenus base={base} selectedAgent={picker.selectedAgent} value={value} onChange={onChange} modelLabel={picker.modelLabel} t={t} />
       )}
       <NativeToolPolicyWarning agent={picker.selectedAgent} policy={nativeToolPolicy} isApi={isApi} t={t} />

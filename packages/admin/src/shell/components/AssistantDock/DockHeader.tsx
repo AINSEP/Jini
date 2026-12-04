@@ -7,7 +7,7 @@ import type { UseAssistantChats } from "../../hooks/use-assistant-chats.hooks.js
 import { SubagentsIndicator, type UseSubagentsIndicatorSettings } from "./SubagentsIndicator.js";
 import { DockHeaderTip } from "./DockHeaderTip.js";
 import { DockSettingsMenu } from "./DockSettingsMenu.js";
-import { dockSettingsMenuSections, renameActiveConversation, type DockReplyLengthOptions, type DockRuntimeSwitches, type DockToolCallOptions } from "./dock-header-rules.js";
+import { dockSettingsMenuSections, renameActiveConversation, type DockReplyLengthOptions, type DockRuntimeSwitches, type DockSettingsMenuSection, type DockToolCallOptions } from "./dock-header-rules.js";
 import type { ChatDisplayPreferencesController } from "./hooks/use-chat-display-preferences.hooks.js";
 import type { ChatAgentPluginsController } from "./hooks/use-chat-agent-plugins.hooks.js";
 
@@ -26,6 +26,8 @@ export interface DockConversationTools {
 }
 
 export interface DockHeaderProps {
+  /** Host-controlled sections shown after the stock gear controls. */
+  readonly additionalSettingsMenuSections?: readonly DockSettingsMenuSection[];
   /** The dock's conversation state; the switcher and the title editor drive it directly. */
   readonly chats: Pick<UseAssistantChats, "conversations" | "activeId" | "select" | "create" | "remove" | "rename">;
   /** The resolved display title (`resolveAssistantConversationTitle`), also the hover tooltip. */
@@ -90,7 +92,7 @@ function activeStoredTitle({ chats }: Pick<DockHeaderProps, "chats">): string | 
  */
 export function DockHeader({
   chats, activeTitle, mode, agentId, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, onMoreSettings, empty,
-  translateAiAssistant, useSubagentsSettingsHook, ConversationTitle, toolCallOptions, replyLengthOptions, conversationTools,
+  translateAiAssistant, useSubagentsSettingsHook, ConversationTitle, toolCallOptions, replyLengthOptions, conversationTools, additionalSettingsMenuSections = [],
 }: DockHeaderProps) {
   const onSelect = useCallback((id: string) => chats.select({ id }), [chats.select]);
   const onDelete = useCallback((id: string) => chats.remove({ id }), [chats.remove]);
@@ -146,11 +148,9 @@ export function DockHeader({
           />
         </DockHeaderTip>
         {/* Right of the switcher; the bar's ✕ (App.tsx) sits to its right. */}
-        <DockHeaderTip label={t({ key: "Settings" })}>
-          <DockSettingsMenu label={t({ key: "Settings" })} sections={dockSettingsMenuSections({ t: (key) => t({ key }), toolCallOptions, replyLengthOptions }, { display: chatDisplay, agentPlugins, runtime, onMoreSettings })}
-            notice={anySaveFailed({ chatDisplay, agentPlugins, runtime }) ? t({ key: "Couldn't save. This choice lasts until you reload." }) : undefined}
-            useTaxonomyRowMenuHook={useTaxonomyRowMenu} ChatSettingsSegmented={ChatSettingsSegmented} />
-        </DockHeaderTip>
+        <DockGear t={t} chatDisplay={chatDisplay} agentPlugins={agentPlugins} runtime={runtime}
+          onMoreSettings={onMoreSettings} toolCallOptions={toolCallOptions} replyLengthOptions={replyLengthOptions}
+          additionalSettingsMenuSections={additionalSettingsMenuSections} />
       </div>
       {empty ? (
         <div className="jini-assistant-empty-state" role="status">
@@ -158,5 +158,27 @@ export function DockHeader({
         </div>
       ) : null}
     </>
+  );
+}
+
+
+function DockGear({
+  t, chatDisplay, agentPlugins, runtime, onMoreSettings, toolCallOptions, replyLengthOptions,
+  additionalSettingsMenuSections,
+}: Pick<DockHeaderProps, "t" | "chatDisplay" | "agentPlugins" | "onMoreSettings" | "toolCallOptions" | "replyLengthOptions"> & {
+  runtime: DockHeaderProps["runtime"];
+  additionalSettingsMenuSections: readonly DockSettingsMenuSection[];
+}) {
+  const stockSections = dockSettingsMenuSections(
+    { t: (key) => t({ key }), toolCallOptions, replyLengthOptions },
+    { display: chatDisplay, agentPlugins, runtime, onMoreSettings },
+  );
+  const label = t({ key: "Settings" });
+  return (
+    <DockHeaderTip label={label}>
+      <DockSettingsMenu label={label} sections={[...stockSections, ...additionalSettingsMenuSections]}
+        notice={anySaveFailed({ chatDisplay, agentPlugins, runtime }) ? t({ key: "Couldn't save. This choice lasts until you reload." }) : undefined}
+        useTaxonomyRowMenuHook={useTaxonomyRowMenu} ChatSettingsSegmented={ChatSettingsSegmented} />
+    </DockHeaderTip>
   );
 }

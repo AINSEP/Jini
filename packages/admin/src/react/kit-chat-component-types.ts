@@ -27,7 +27,13 @@ export interface KitChatPaneAgentControlOptions { enabled?: boolean; bridgeAcces
 interface KitChatPaneRunContextInput { prompt: string; selection: ChatPaneAgentSelection; workingDirectory: string | null }
 /** Builds the daemon's opaque run context from the composer's state at send time. */
 export type KitChatPaneRunContext = (input: KitChatPaneRunContextInput) => Record<string, unknown> | undefined;
-export interface KitByokRuntimeSummary { providerLabel?: string; model?: string; iconId?: string; models?: readonly { id: string; label: string }[] }
+export interface KitByokRuntimeSummary {
+  providerLabel?: string;
+  model?: string;
+  iconId?: string;
+  models?: readonly { id: string; label: string }[];
+  reasoning?: { value?: string; options: readonly { id: string; label: string }[] };
+}
 export interface KitChatPaneAttachmentUploadOptions { signal: AbortSignal; batchId: string }
 export type KitUploadAttachments = (files: File[], options?: KitChatPaneAttachmentUploadOptions) => Promise<ChatAttachment[]>;
 /** The composer's slots the dock fills: the discovery menu and the footer's leading accessory. */
@@ -47,6 +53,7 @@ export interface KitChatPaneProps {
   subscribeToSurfaces?: (listener: (emission: SurfaceEmission) => void) => () => void;
   daemonOnline?: boolean; executionMode?: 'local' | 'api'; apiModeAvailable?: boolean;
   onExecutionModeChange?: (mode: 'local' | 'api') => void; byokRuntime?: KitByokRuntimeSummary; onByokModelChange?: (model: string) => void;
+  onByokReasoningChange?: (id: string) => void;
   composerHistoryScope?: string; validateAttachments?: (attachments: readonly ChatAttachment[]) => Promise<readonly ChatAttachment[]>;
   composerHandle?: RefObject<ChatPaneComposerHandle | null>; deliverTypedAnswer?: KitDeliverTypedAnswer; deliverMidRunMessage?: KitDeliverMidRunMessage;
   redactUserText?: KitRedactUserText; onSecretRedacted?: (signal: KitSecretRedactionSignal) => void; placeholder?: string;

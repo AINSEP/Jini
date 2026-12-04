@@ -35,9 +35,9 @@ import type { ReactNode } from 'react';
 import type { Clock } from '@jini-ai/core/primitives';
 import { useChatSurfaces, type ChatSurfaceRegistry } from '../surfaces.js';
 import type { ExtEventRenderProps } from '../ext-event-renderer-registry.js';
-import { useT } from '../hooks/context.js';
-import { useA2uiSurfaceCard, type RenderComponentProps } from './A2uiSurfaceCard.hooks.js';
-import { createA2uiCardNodeHelpers, renderA2uiPrimitive } from './A2uiSurfaceCard.rules.js';
+import { interpolate, useT } from '../hooks/context.js';
+import { useA2uiSurfaceCard } from './A2uiSurfaceCard.hooks.js';
+import { createA2uiCardNodeHelpers, renderA2uiPrimitive, type A2uiCardNodeProps } from './A2uiSurfaceCard.rules.js';
 
 /** Renders one component and its children by walking the surface's component map from `componentId` — identical degrade-sanely behavior to `A2uiLab.tsx`'s `RenderComponent`. */
 function RenderComponent({
@@ -48,11 +48,12 @@ function RenderComponent({
   onAction,
   registry,
   onDataModelChange,
-}: RenderComponentProps): ReactNode {
+  t = interpolate,
+}: A2uiCardNodeProps): ReactNode {
   if (ancestors.has(componentId)) {
     return (
       <span className="a2ui-placeholder a2ui-placeholder-cycle" data-a2ui-status="cycle" data-a2ui-component-id={componentId}>
-        ⟲ circular reference at “{componentId}”
+        {t('⟲ circular reference at “{id}”', { id: componentId })}
       </span>
     );
   }
@@ -61,14 +62,14 @@ function RenderComponent({
   if (!component) {
     return (
       <span className="a2ui-placeholder a2ui-placeholder-missing" data-a2ui-status="missing" data-a2ui-component-id={componentId}>
-        ⚠ missing component “{componentId}”
+        {t('⚠ missing component “{id}”', { id: componentId })}
       </span>
     );
   }
 
   const nextAncestors = new Set(ancestors);
   nextAncestors.add(componentId);
-  const childProps = { interpreter, surfaceId, ancestors: nextAncestors, onAction, registry, ...(onDataModelChange ? { onDataModelChange } : {}) };
+  const childProps = { interpreter, surfaceId, t, ancestors: nextAncestors, onAction, registry, ...(onDataModelChange ? { onDataModelChange } : {}) };
 
   const { resolveText, renderChildList } = createA2uiCardNodeHelpers({ interpreter, surfaceId, childProps, renderNode: RenderComponent });
 
@@ -78,7 +79,7 @@ function RenderComponent({
   if (primitive !== undefined) return primitive;
   const entry = registry.resolveById({ id: component.component });
   if (!entry) return <span className="a2ui-placeholder" data-a2ui-status="unrenderable-type">
-    ⚠ no renderer yet for component type “{component.component}”
+    {t('⚠ no renderer yet for component type “{type}”', { type: component.component })}
   </span>;
   const RegistryComponent = entry.Component;
   return <RegistryComponent {...component.props} onRowClick={() => onAction(componentId)} />;
@@ -150,7 +151,7 @@ export function A2uiSurfaceCard({ events, runId, onAgentAction, onDataModelChang
 
   return (
     <div className="a2ui-surface-card" data-a2ui-surface-id={surfaceId}>
-      <RenderComponent interpreter={interpreter} surfaceId={surfaceId!} componentId="root" ancestors={new Set()} onAction={handleAction} registry={registry} {...(onDataModelChange ? { onDataModelChange } : {})} />
+      <RenderComponent interpreter={interpreter} surfaceId={surfaceId!} componentId="root" t={t} ancestors={new Set()} onAction={handleAction} registry={registry} {...(onDataModelChange ? { onDataModelChange } : {})} />
       {refusalNotice ? (
         <div className="jini-a2ui-surface-notice a2ui-surface-notice-refused" role="status">
           {t('Action refused: {reason}', { reason: refusalNotice })}

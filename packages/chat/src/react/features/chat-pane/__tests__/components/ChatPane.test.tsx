@@ -1543,3 +1543,21 @@ it('hides the manual working-directory control when the host requests no control
   expect(transport.calls[0]?.input.history).toMatchObject([{ content: 'Use the host default directory' }]);
   act(() => transport.finish([]));
 });
+
+it('forwards API reasoning to the workspace composer and keeps the embed composer clear', async () => {
+  const onByokReasoningChange = vi.fn();
+  const transport = createFakeChatTransport();
+  const props = {
+    transport, agents: [], executionMode: 'api' as const, apiModeAvailable: true,
+    byokRuntime: { model: 'api-model', reasoning: { options: [{ id: 'high', label: 'High' }] } },
+    onByokReasoningChange,
+    composerSlots: { footerLeadingAccessory: <span>Host composer accessory</span> },
+  };
+  const { rerender } = renderWithChatSurfaces(<ChatPane {...props} />);
+  expect(screen.getByText('Host composer accessory')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Reasoning: Default' }));
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'High' }));
+  expect(onByokReasoningChange.mock.calls).toEqual([['high']]);
+  rerender(<ChatPane {...props} variant="embed" />);
+  expect(screen.queryByRole('button', { name: 'Reasoning: Default' })).toBeNull();
+});

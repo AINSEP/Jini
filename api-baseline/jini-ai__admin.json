@@ -1467,14 +1467,14 @@
    "KitA2uiActionPosterInput": "interface:f42d94b563",
    "KitA2uiSurfaceCardProps": "interface:4cda3ace84",
    "KitAttrs": "type:a54a0e70b2",
-   "KitByokRuntimeSummary": "interface:1ebda724a4",
+   "KitByokRuntimeSummary": "interface:a909581d7c",
    "KitChatAttachment": "interface:28d8e6c835",
    "KitChatPaneAgentBridgeAccess": "interface:70558bdb93",
    "KitChatPaneAgentControlOptions": "interface:31d68b3149",
    "KitChatPaneAgentToolAction": "interface:b388748d74",
    "KitChatPaneAttachmentUploadOptions": "interface:dcff82a358",
    "KitChatPaneComposerSlots": "interface:03307f9bf0",
-   "KitChatPaneProps": "interface:5f76d41f6a",
+   "KitChatPaneProps": "interface:7c675203e7",
    "KitChatPaneRunContext": "type:922117b9eb",
    "KitChatPermissionsPort": "interface:47249f60e1",
    "KitChatSettingsDialogProps": "interface:a4041e5a26",
@@ -5701,8 +5701,8 @@
   "types": "./dist/shell/components/AssistantDock/DockHeader.d.ts",
   "symbols": {
    "DockConversationTools": "interface:cee1550cca",
-   "DockHeader": "function:9d0ab13848",
-   "DockHeaderProps": "interface:c02177c8c6"
+   "DockHeader": "function:a1c69b3971",
+   "DockHeaderProps": "interface:cb12375eb9"
   }
  },
  "./shell/components/AssistantDock/DockHeaderTip": {
@@ -5788,7 +5788,7 @@
  "./shell/components/AssistantDock/hooks/byok-runtime.hooks": {
   "types": "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.d.ts",
   "symbols": {
-   "UseByokRuntime": "interface:d1709592f8",
+   "UseByokRuntime": "interface:e4c6eab14d",
    "useByokModels": "function:2d32050853",
    "useByokRuntime": "function:929874672f"
   }
@@ -7223,6 +7223,31 @@
   "symbols": {
    "chatPackageKind": "function:b46a5ee845",
    "partitionChatPackages": "function:72fe1af8ee"
+  }
+ },
+ "./shell/components/AssistantDock/AssistantDock.binding": {
+  "types": "./dist/shell/components/AssistantDock/AssistantDock.binding.d.ts",
+  "symbols": {
+   "AssistantDockBinding": "interface:69f37ecc5b",
+   "AssistantDockBindingOptions": "interface:a7ffc6aa53",
+   "bindAssistantDockShell": "function:051e2fa448"
+  }
+ },
+ "./shell/components/AssistantDock/DockChatPane": {
+  "types": "./dist/shell/components/AssistantDock/DockChatPane.d.ts",
+  "symbols": {
+   "DockChatPane": "function:00e858b200",
+   "bindDockChatPane": "function:f09ecf63fd"
+  }
+ },
+ "./shell/components/AssistantDock/DockCleanupHeader": {
+  "types": "./dist/shell/components/AssistantDock/DockCleanupHeader.d.ts",
+  "symbols": {
+   "DockChatCleanup": "interface:6fc061fd9e",
+   "DockChatCleanupPanel": "type:08b2235a1e",
+   "DockCleanupHeader": "function:fd806a0934",
+   "DockCleanupHeaderProps": "interface:1c97cfb5a5",
+   "UseDockChatCleanup": "type:33685c6393"
   }
  }
 }

@@ -623,3 +623,101 @@ describe('TooltipLayer with hook override prop', () => {
     expect(tooltip.style.visibility).toBe('visible');
   });
 });
+
+describe('opt-in title sources', () => {
+  it('leaves native-only titles in place by default', () => {
+    render(<><button title="Native">Control</button><TooltipLayer /></>);
+    const button = screen.getByRole('button', { name: 'Control' });
+    fireEvent.pointerOver(button);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(button).toHaveAttribute('title', 'Native');
+  });
+
+  it('shows title text on hover and keyboard focus and restores it when either exits', () => {
+    render(<><button title="<b>Native</b>" data-testid="native" /><TooltipLayer includeTitleAttributes /></>);
+    const button = screen.getByTestId('native');
+    fireEvent.pointerOver(button);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('<b>Native</b>');
+    expect(screen.getByRole('tooltip').querySelector('b')).toBeNull();
+    expect(button).toHaveAttribute('title', '');
+    expect(button).toHaveAccessibleName('<b>Native</b>');
+    fireEvent.pointerOut(button);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(button).toHaveAttribute('title', '<b>Native</b>');
+    fireEvent.keyDown(document, { key: 'Tab' });
+    fireEvent.focusIn(button);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('<b>Native</b>');
+    fireEvent.focusOut(button);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(button).toHaveAttribute('title', '<b>Native</b>');
+  });
+
+  it('dismisses a title-only tooltip on the second touch tap', () => {
+    render(<><button title="Native">Control</button><TooltipLayer includeTitleAttributes /></>);
+    const button = screen.getByRole('button', { name: 'Control' });
+    tap(button);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Native');
+    tap(button);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(button).toHaveAttribute('title', 'Native');
+  });
+
+  it('prefers explicit copy and suppresses expanded controls', () => {
+    render(<>
+      <button className="jini-tooltip" data-tooltip="Explicit" title="Native">Control</button>
+      <button aria-expanded="true" title="Already open">Expanded control</button>
+      <TooltipLayer includeTitleAttributes />
+    </>);
+    const control = screen.getByRole('button', { name: 'Control' });
+    fireEvent.pointerOver(control);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Explicit');
+    fireEvent.pointerOut(control);
+    expect(control).toHaveAttribute('title', 'Native');
+    const expanded = screen.getByRole('button', { name: 'Expanded control' });
+    fireEvent.pointerOver(expanded);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(expanded).toHaveAttribute('title', 'Already open');
+  });
+
+  it('restores a bare title on flag changes and when the layer unmounts', () => {
+    const target = document.createElement('button');
+    target.title = 'Native';
+    document.body.append(target);
+    try {
+      const { rerender, unmount } = render(<TooltipLayer includeTitleAttributes />);
+      fireEvent.pointerOver(target);
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Native');
+      rerender(<TooltipLayer />);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      expect(target).toHaveAttribute('title', 'Native');
+      rerender(<TooltipLayer includeTitleAttributes />);
+      fireEvent.pointerOver(target);
+      expect(target).toHaveAttribute('title', '');
+      unmount();
+      expect(target).toHaveAttribute('title', 'Native');
+      expect(target).not.toHaveAttribute('aria-label');
+    } finally {
+      target.remove();
+    }
+  });
+
+  it('tracks a host title update and respects host removal during suppression', async () => {
+    render(<><button title="Before" data-testid="target" /><TooltipLayer includeTitleAttributes /></>);
+    const target = screen.getByTestId('target');
+    fireEvent.pointerOver(target);
+    await act(async () => { target.setAttribute('title', 'After'); });
+    expect(screen.getByRole('tooltip')).toHaveTextContent('After');
+    expect(target).toHaveAttribute('title', '');
+    expect(target).toHaveAccessibleName('After');
+    await act(async () => { target.removeAttribute('title'); });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(target).not.toHaveAttribute('title');
+    expect(target).not.toHaveAttribute('aria-label');
+  });
+
+  it('passes the opt-in to an injected hook', () => {
+    const hook = vi.fn(() => ({ state: null, tooltipRef: { current: null }, showTooltip: vi.fn(), hideTooltip: vi.fn() }));
+    render(<TooltipLayer includeTitleAttributes useTooltipLayer={hook} />);
+    expect(hook).toHaveBeenCalledWith(true);
+  });
+});

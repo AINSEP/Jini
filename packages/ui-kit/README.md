@@ -153,3 +153,16 @@ These migrations are separate work; v1 changes no consumer package.
 ## Contracts and decision
 
 See [API](docs/spec/api.spec.md), [behavior](docs/spec/behavior.spec.md), [errors](docs/spec/errors.spec.md), [state](docs/spec/state.spec.md), [UI](docs/spec/ui.spec.md), and [DR-001](docs/decisions/DR-001.md).
+
+### Bind the UI package
+
+Pass the prebuilt value to your application's UI provider. The value uses the same
+secret input, reveal state, and overlay container as the rest of UI Kit. Nest it
+under your configured KitProvider when overlays should mount in a host container.
+
+```tsx
+import { UiKitProvider } from '@jini-ai/ui';
+import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
+
+<UiKitProvider kit={uiKit}>{children}</UiKitProvider>;
+```

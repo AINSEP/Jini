@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
@@ -14,4 +15,11 @@ it('ships the theme subpath and both stylesheets while preserving legacy CSS ent
   }
   const wrapper = readFileSync(path.resolve(__dirname, '../../features/admin-widgets/styles/admin-widgets.css'), 'utf8');
   expect(wrapper).toContain('@import "../../../styles/admin.css";');
+});
+
+it('publishes the gallery component and stylesheet', async () => {
+  const { ThemeGalleryPicker } = await import('@jini-ai/ui/theme');
+  expect(typeof ThemeGalleryPicker).toBe('function');
+  const css = readFileSync(createRequire(import.meta.url).resolve('@jini-ai/ui/styles/theme-gallery.css'), 'utf8');
+  expect(css).toContain('.jini-theme-gallery__item[aria-pressed="true"]');
 });

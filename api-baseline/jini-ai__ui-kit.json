@@ -100,5 +100,11 @@
    "reactConformanceDriver": "variable:116f7a823d",
    "runKitConformance": "function:d11ff30ed4"
   }
+ },
+ "./react/ui-binding": {
+  "types": "./dist/react/ui-binding.d.ts",
+  "symbols": {
+   "uiKit": "variable:e4206431de"
+  }
  }
 }

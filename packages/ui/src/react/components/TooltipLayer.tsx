@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useNativeTitleSuppression } from './tooltip-native-title.hooks.js';
 
 export type TooltipPlacement = 'top' | 'bottom' | 'left' | 'right';
 export type InputModality = 'keyboard' | 'pointer';
@@ -42,6 +43,30 @@ export function readTooltipTarget({ start }: { start: EventTarget | null }, _opt
   if (!(start instanceof Element)) return null;
   const candidate = start.closest('.jini-tooltip[data-tooltip]');
   return isTooltipTarget(candidate) ? candidate : null;
+}
+
+type TooltipSource = { target: HTMLElement; text: string; fromTitle: boolean };
+type ReadSource = (start: EventTarget | null) => TooltipSource | null;
+
+function readExplicitSource(start: EventTarget | null): TooltipSource | null {
+  const target = readTooltipTarget({ start });
+  return target ? explicitSource(target) : null;
+}
+
+function explicitSource(target: HTMLElement): TooltipSource {
+  return { target, text: target.dataset.tooltip!.trim(), fromTitle: false };
+}
+
+function readTitleSource({ start, readTitle }: {
+  start: EventTarget | null;
+  readTitle: (target: HTMLElement) => string | null;
+}): TooltipSource | null {
+  if (!(start instanceof Element)) return null;
+  const target = start.closest<HTMLElement>('.jini-tooltip[data-tooltip], [title]');
+  if (!(target instanceof HTMLElement) || target.getAttribute('aria-expanded') === 'true') return null;
+  if (isTooltipTarget(target)) return explicitSource(target);
+  const title = readTitle(target)?.trim();
+  return title ? { target, text: title, fromTitle: true } : null;
 }
 
 export function tooltipPlacement(target: HTMLElement): TooltipPlacement {
@@ -131,7 +156,7 @@ function nextStateForPosition({ current, node }: {
   if (current.target.getAttribute('aria-expanded') === 'true') return null;
   if (!node) return current;
   const placement = tooltipPlacement(current.target);
-  const nextText = current.target.dataset.tooltip?.trim() ?? current.text;
+  const nextText = isTooltipTarget(current.target) ? explicitSource(current.target).text : current.text;
   const nextStyle = positionTooltip({ target: current.target, tooltip: node, placement });
   if (
     current.text === nextText
@@ -143,42 +168,16 @@ function nextStateForPosition({ current, node }: {
   return { ...current, text: nextText, placement, style: nextStyle };
 }
 
-/** Swaps a target's native `title` out while its tooltip is in play, so the two never double up. */
-function useNativeTitleSuppression() {
-  const suppressedTitleRef = useRef<{ target: HTMLElement; title: string } | null>(null);
-
-  const restoreNativeTitle = useCallback(() => {
-    const suppressed = suppressedTitleRef.current;
-    if (!suppressed) return;
-    if (document.contains(suppressed.target)) {
-      if (!suppressed.target.hasAttribute('title')) {
-        suppressed.target.setAttribute('title', suppressed.title);
-      }
-    }
-    suppressedTitleRef.current = null;
-  }, []);
-
-  const suppressNativeTitle = useCallback((target: HTMLElement) => {
-    if (suppressedTitleRef.current?.target === target) return;
-    restoreNativeTitle();
-    const title = target.getAttribute('title');
-    if (!title) return;
-    target.removeAttribute('title');
-    suppressedTitleRef.current = { target, title };
-  }, [restoreNativeTitle]);
-
-  return { restoreNativeTitle, suppressNativeTitle };
-}
-
 interface TooltipActionsDeps {
   rafRef: MutableRefObject<number | null>;
   setState: SetTooltipState;
   restoreNativeTitle: () => void;
+  readSource: ReadSource;
   suppressNativeTitle: (target: HTMLElement) => void;
 }
 
 /** show / hide / hide-for-activation callbacks. */
-function useTooltipActions({ rafRef, setState, restoreNativeTitle, suppressNativeTitle }: TooltipActionsDeps) {
+function useTooltipActions({ rafRef, setState, restoreNativeTitle, suppressNativeTitle, readSource }: TooltipActionsDeps) {
   const hideTooltip = useCallback((options: { restoreTitle?: boolean } = {}) => {
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
@@ -188,24 +187,33 @@ function useTooltipActions({ rafRef, setState, restoreNativeTitle, suppressNativ
     setState(null);
   }, [rafRef, restoreNativeTitle, setState]);
 
-  const hideTooltipForActivation = useCallback((target: HTMLElement | null) => {
-    if (!target) {
+  const hideTooltipForActivation = useCallback((source: TooltipSource | null) => {
+    if (!source || source.fromTitle) {
       hideTooltip();
       return;
     }
-    suppressNativeTitle(target);
+    suppressNativeTitle(source.target);
     hideTooltip({ restoreTitle: false });
   }, [hideTooltip, suppressNativeTitle]);
 
-  const showTooltip = useCallback((target: HTMLElement) => {
-    const text = target.dataset.tooltip?.trim();
-    if (!text) return;
+  const showSource = useCallback(({ target, text }: TooltipSource) => {
     suppressNativeTitle(target);
     const placement = tooltipPlacement(target);
     setState((current) => nextStateForShow({ current, target, text, placement }));
   }, [suppressNativeTitle, setState]);
 
-  return { hideTooltip, hideTooltipForActivation, showTooltip };
+  const showTooltip = useCallback((target: HTMLElement) => {
+    // Imperative callers can supply data-tooltip directly without opting into delegation.
+    const text = target.dataset.tooltip?.trim();
+    if (text) {
+      showSource({ target, text, fromTitle: false });
+      return;
+    }
+    const source = readSource(target);
+    if (source?.target === target) showSource(source);
+  }, [readSource, showSource]);
+
+  return { hideTooltip, hideTooltipForActivation, showTooltip, showSource };
 }
 
 interface TooltipEventDeps {
@@ -216,24 +224,26 @@ interface TooltipEventDeps {
   // (and whether its tip was already open) until the matching click.
   touchTapRef: MutableRefObject<TouchTap>;
   openTargetRef: MutableRefObject<HTMLElement | null>;
-  showTooltip: (target: HTMLElement) => void;
+  readSource: ReadSource;
+  showSource: (source: TooltipSource) => void;
   hideTooltip: (options?: { restoreTitle?: boolean }) => void;
-  hideTooltipForActivation: (target: HTMLElement | null) => void;
+  hideTooltipForActivation: (source: TooltipSource | null) => void;
   suppressNativeTitle: (target: HTMLElement) => void;
 }
 
 function createPointerHandlers(deps: TooltipEventDeps) {
-  const { lastInputRef, touchTapRef, openTargetRef, showTooltip, hideTooltip, hideTooltipForActivation } = deps;
+  const { lastInputRef, touchTapRef, openTargetRef, readSource, showSource, hideTooltip, hideTooltipForActivation } = deps;
   return {
     onPointerOver: (event: PointerEvent) => {
       lastInputRef.current = 'pointer';
       if (event.pointerType === 'touch') return;
-      const target = readTooltipTarget({ start: event.target });
-      if (target) showTooltip(target);
+      const source = readSource(event.target);
+      if (source) showSource(source);
     },
     onTargetExit: (event: PointerEvent | FocusEvent) => {
       if ('pointerType' in event && event.pointerType === 'touch') return;
-      const target = readTooltipTarget({ start: event.target });
+      const source = readSource(event.target);
+      const target = source?.target;
       if (!target) return;
       const next = event.relatedTarget;
       if (next instanceof Node && target.contains(next)) return;
@@ -241,13 +251,13 @@ function createPointerHandlers(deps: TooltipEventDeps) {
     },
     onPointerDown: (event: PointerEvent) => {
       lastInputRef.current = 'pointer';
-      const target = readTooltipTarget({ start: event.target });
+      const source = readSource(event.target);
       touchTapRef.current = null;
-      if (event.pointerType === 'touch' && target) {
-        touchTapRef.current = { target, wasOpen: openTargetRef.current === target };
+      if (event.pointerType === 'touch' && source) {
+        touchTapRef.current = { target: source.target, wasOpen: openTargetRef.current === source.target };
         return;
       }
-      hideTooltipForActivation(target);
+      hideTooltipForActivation(source);
     },
     onPointerCancel: () => {
       lastInputRef.current = 'pointer';
@@ -255,20 +265,20 @@ function createPointerHandlers(deps: TooltipEventDeps) {
       hideTooltip();
     },
     onClick: (event: MouseEvent) => {
-      const target = readTooltipTarget({ start: event.target });
+      const source = readSource(event.target);
       const touchTap = touchTapRef.current;
       touchTapRef.current = null;
-      if (target && touchTap?.target === target && !touchTap.wasOpen) {
-        showTooltip(target);
+      if (source && touchTap?.target === source.target && !touchTap.wasOpen) {
+        showSource(source);
         return;
       }
-      hideTooltipForActivation(target);
+      hideTooltipForActivation(source);
     },
   };
 }
 
 function createFocusKeyHandlers(deps: TooltipEventDeps) {
-  const { lastInputRef, showTooltip, hideTooltip, hideTooltipForActivation, suppressNativeTitle } = deps;
+  const { lastInputRef, readSource, showSource, hideTooltip, hideTooltipForActivation, suppressNativeTitle } = deps;
   const shouldShowForFocus = (target: HTMLElement) => {
     if (lastInputRef.current === 'keyboard') return true;
     try {
@@ -279,19 +289,19 @@ function createFocusKeyHandlers(deps: TooltipEventDeps) {
   };
   return {
     onFocusIn: (event: FocusEvent) => {
-      const target = readTooltipTarget({ start: event.target });
-      if (!target) return;
-      if (shouldShowForFocus(target)) {
-        showTooltip(target);
+      const source = readSource(event.target);
+      if (!source) return;
+      if (shouldShowForFocus(source.target)) {
+        showSource(source);
         return;
       }
-      suppressNativeTitle(target);
+      if (!source.fromTitle) suppressNativeTitle(source.target);
     },
     onKeyDown: (event: KeyboardEvent) => {
       lastInputRef.current = 'keyboard';
       if (event.key === 'Escape') hideTooltip();
       if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
-        hideTooltipForActivation(readTooltipTarget({ start: event.target }));
+        hideTooltipForActivation(readSource(event.target));
       }
     },
   };
@@ -302,12 +312,12 @@ function useTooltipEventDelegation({ deps, scheduleUpdatePosition }: {
   deps: TooltipEventDeps;
   scheduleUpdatePosition: () => void;
 }) {
-  const { showTooltip, hideTooltip, hideTooltipForActivation, suppressNativeTitle } = deps;
+  const { readSource, showSource, hideTooltip, hideTooltipForActivation, suppressNativeTitle } = deps;
   const { lastInputRef, touchTapRef, openTargetRef } = deps;
 
   useEffect(() => {
     const handlerDeps = {
-      lastInputRef, touchTapRef, openTargetRef, showTooltip, hideTooltip, hideTooltipForActivation, suppressNativeTitle,
+      lastInputRef, touchTapRef, openTargetRef, readSource, showSource, hideTooltip, hideTooltipForActivation, suppressNativeTitle,
     };
     const pointer = createPointerHandlers(handlerDeps);
     const focusKey = createFocusKeyHandlers(handlerDeps);
@@ -330,29 +340,32 @@ function useTooltipEventDelegation({ deps, scheduleUpdatePosition }: {
       window.removeEventListener('scroll', scheduleUpdatePosition, true);
     };
   }, [
-    hideTooltip, hideTooltipForActivation, scheduleUpdatePosition, showTooltip, suppressNativeTitle,
+    hideTooltip, hideTooltipForActivation, scheduleUpdatePosition, showSource, suppressNativeTitle, readSource,
     lastInputRef, touchTapRef, openTargetRef,
   ]);
 }
 
 /** Hides the tip as soon as its target stops being a valid trigger (class/attr/disabled changes). */
-function useTargetMutationGuard({ target, hideTooltip }: {
+function useTargetMutationGuard({ target, includeTitle, hideTooltip, readSource, showSource }: {
   target: HTMLElement | undefined;
-  hideTooltip: (options?: { restoreTitle?: boolean }) => void;
-}) {
+  includeTitle: boolean;
+} & Pick<TooltipEventDeps, 'hideTooltip' | 'readSource' | 'showSource'>) {
   useEffect(() => {
     if (!target || typeof MutationObserver === 'undefined') return undefined;
     const observer = new MutationObserver(() => {
-      if (!isTooltipTarget(target)) {
-        hideTooltip({ restoreTitle: false });
+      const source = readSource(target);
+      if (source?.target !== target) {
+        hideTooltip({ restoreTitle: includeTitle });
+        return;
       }
+      if (includeTitle) showSource(source);
     });
     observer.observe(target, {
       attributes: true,
       attributeFilter: ['aria-expanded', 'class', 'data-tooltip'],
     });
     return () => observer.disconnect();
-  }, [hideTooltip, target]);
+  }, [hideTooltip, includeTitle, readSource, showSource, target]);
 }
 
 /**
@@ -363,7 +376,7 @@ function useTargetMutationGuard({ target, hideTooltip }: {
  * Exported (with the pure helpers above) so the logic is testable and mockable
  * in isolation from the DOM render; `TooltipLayer` is the dumb consumer.
  */
-export function useTooltipLayer(): UseTooltipLayerResult {
+export function useTooltipLayer(includeTitleAttributes = false): UseTooltipLayerResult {
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastInputRef = useRef<InputModality>('pointer');
@@ -371,8 +384,16 @@ export function useTooltipLayer(): UseTooltipLayerResult {
   const openTargetRef = useRef<HTMLElement | null>(null);
   const [state, setState] = useState<TooltipState | null>(null);
 
-  const { restoreNativeTitle, suppressNativeTitle } = useNativeTitleSuppression();
-  const actions = useTooltipActions({ rafRef, setState, restoreNativeTitle, suppressNativeTitle });
+  const onTitleMutation = useRef<(target: HTMLElement) => void>(() => {});
+  const suppression = useNativeTitleSuppression(onTitleMutation);
+  const { restoreNativeTitle, readTitle } = suppression;
+  const suppressTitle = suppression.suppressNativeTitle;
+  const suppressNativeTitle = useCallback((target: HTMLElement) =>
+    suppressTitle(target, includeTitleAttributes), [includeTitleAttributes, suppressTitle]);
+  const readSource = useCallback<ReadSource>((start) => includeTitleAttributes
+    ? readTitleSource({ start, readTitle })
+    : readExplicitSource(start), [includeTitleAttributes, readTitle]);
+  const actions = useTooltipActions({ rafRef, setState, restoreNativeTitle, suppressNativeTitle, readSource });
   const { hideTooltip, showTooltip } = actions;
 
   const updatePosition = useCallback(() => {
@@ -400,9 +421,21 @@ export function useTooltipLayer(): UseTooltipLayerResult {
     };
   }, [restoreNativeTitle]);
 
-  useTargetMutationGuard({ target: state?.target, hideTooltip });
+  useLayoutEffect(() => {
+    onTitleMutation.current = (target) => {
+      if (openTargetRef.current !== target) return;
+      const source = readSource(target);
+      if (source?.target === target) actions.showSource(source);
+      else hideTooltip();
+    };
+    // An open title-only tip cannot outlive the opt-in, even before the next pointer event.
+    const target = openTargetRef.current;
+    if (!includeTitleAttributes && target && !isTooltipTarget(target)) hideTooltip();
+  }, [actions.showSource, hideTooltip, includeTitleAttributes, readSource]);
+
+  useTargetMutationGuard({ target: state?.target, includeTitle: includeTitleAttributes, readSource, ...actions });
   useTooltipEventDelegation({
-    deps: { lastInputRef, touchTapRef, openTargetRef, suppressNativeTitle, ...actions },
+    deps: { lastInputRef, touchTapRef, openTargetRef, suppressNativeTitle, readSource, ...actions },
     scheduleUpdatePosition,
   });
 
@@ -417,14 +450,17 @@ export function useTooltipLayer(): UseTooltipLayerResult {
  * tooltip via a portal.
  */
 export interface TooltipLayerProps {
+  /** Also delegate non-empty HTML title attributes as tooltip sources. */
+  includeTitleAttributes?: boolean;
   /** Custom hook override for dependency injection / testing. */
   useTooltipLayer?: typeof useTooltipLayer;
 }
 
 export function TooltipLayer({
   useTooltipLayer: useTooltipLayerHook = useTooltipLayer,
+  includeTitleAttributes = false,
 }: TooltipLayerProps = {}) {
-  const { state, tooltipRef } = useTooltipLayerHook();
+  const { state, tooltipRef } = useTooltipLayerHook(includeTitleAttributes);
 
   if (!state || typeof document === 'undefined') return null;
 

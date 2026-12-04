@@ -805,8 +805,8 @@
    "ToggleRowProps": "interface:08bfa37b67",
    "TokenChip": "function:e2fb16f705",
    "TokenChipProps": "interface:f37e409410",
-   "TooltipLayer": "function:aabdbf8e97",
-   "TooltipLayerProps": "interface:0450478fec",
+   "TooltipLayer": "function:2272b7e305",
+   "TooltipLayerProps": "interface:df3f7c7da8",
    "TooltipPlacement": "type:116a54f3ef",
    "TooltipState": "interface:1099d78462",
    "TranslationDict": "interface:d22cc51b46",
@@ -1542,7 +1542,7 @@
    "useTabLauncherMenu": "function:9816c45399",
    "useTabbedDialog": "function:2456a30622",
    "useToastAutoDismiss": "function:1aa7d2ad65",
-   "useTooltipLayer": "function:689c83d323",
+   "useTooltipLayer": "function:54712aeb3c",
    "useVersionManager": "function:a38eb06252",
    "useVisibleActionGroups": "function:f53cf399f2",
    "useWiredBrowserBridgeRegistration": "function:9a7f15336e",
@@ -2943,7 +2943,10 @@
    "applyAdminTheme": "function:aa11ef9159",
    "defaultAdminTheme": "variable:74b615cabc",
    "resolveColorScheme": "function:90555cdec1",
-   "validateAdminTheme": "function:b09183ded0"
+   "validateAdminTheme": "function:b09183ded0",
+   "ThemeGalleryItem": "interface:25a60068cd",
+   "ThemeGalleryPicker": "function:add6e43cef",
+   "ThemeGalleryPickerProps": "interface:d23b62c1e3"
   }
  },
  "./visible-interval": {

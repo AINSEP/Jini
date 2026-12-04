@@ -107,3 +107,18 @@ it('focuses the first choice when the model is unset, then accepts a different c
   expect(screen.queryByRole('menu')).toBeNull();
   expect(trigger).toHaveFocus();
 });
+
+it('supports a missing selection even when an option has an empty id', async () => {
+  const user = userEvent.setup();
+  const onSelect = vi.fn();
+  render(<RuntimeDropUp {...props} label="Reasoning" value={undefined} valueLabel="Default"
+    options={[{ id: '', label: 'Provider choice' }, { id: 'high', label: 'High' }]} onSelect={onSelect} />);
+  const trigger = screen.getByRole('button', { name: 'Reasoning: Default' });
+  await user.click(trigger);
+  const first = screen.getByRole('menuitemradio', { name: 'Provider choice' });
+  expect(first).toHaveAttribute('aria-checked', 'false');
+  expect(first).toHaveFocus();
+  await user.keyboard('{ArrowDown}{Enter}');
+  expect(onSelect.mock.calls).toEqual([['high']]);
+  expect(trigger).toHaveFocus();
+});

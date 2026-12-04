@@ -14,7 +14,7 @@ type PaneProps = Partial<KitChatPaneProps>;
 /** The pane's transport, session selection and runtime-picker wiring. */
 export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatPane>[0], _optional = {}) {
   const { typedAnswerPoster, midRunMessagePoster, onSecretRedacted, subscribeToAdminPageSurfaces, hasUsableAdminKey } = deps;
-  const { principalId, t, agentPermissions, executionConfig, hasStoredAdminKey, handleExecutionModeChange, byokRuntime, handleByokModelChange, localCliSelection, chats, daemonStarting, agentsPlaceholder, handleSelectionChange, failureSurface, refreshSignal } = dock;
+  const { principalId, t, agentPermissions, executionConfig, hasStoredAdminKey, handleExecutionModeChange, byokRuntime, handleByokModelChange, handleByokReasoningChange, localCliSelection, chats, daemonStarting, agentsPlaceholder, handleSelectionChange, failureSurface, refreshSignal } = dock;
   return {
         transport: failureSurface.transport,
         sendingLabel: daemonStarting ? t({ key: "Starting assistant…" }) : undefined,
@@ -54,6 +54,7 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
         onExecutionModeChange: handleExecutionModeChange,
         byokRuntime: byokRuntime,
         onByokModelChange: handleByokModelChange,
+        ...(handleByokReasoningChange ? { onByokReasoningChange: handleByokReasoningChange } : {}),
   } satisfies PaneProps;
 }
 
@@ -71,13 +72,13 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
          * the title where a history control is looked for.
          */
 /** The header, copy, run context and agent-control wiring. */
-export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup }: Parameters<typeof DockChatPane>[0] & { chatCleanup: DockChatCleanup }, _optional = {}) {
+export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, additionalSettingsMenuSections }: Parameters<typeof DockChatPane>[0] & { chatCleanup: DockChatCleanup }, _optional = {}) {
   const { DockCleanupHeader, ChatCleanupSelectionActions, ConversationTitle } = kit;
   const { useWiredAssistantSubagentsSettings } = hooks;
   const { translateAiAssistant, assistantTitleKey, toolCallOptions, replyLengthOptions } = deps;
   const { agentBridge, webMcpEnabled, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, agentPermissions, executionConfig, localCliSelection, chats, runContext, activeTitle, emptyState } = dock;
   return {
-        header: <DockCleanupHeader ChatCleanupSelectionActions={ChatCleanupSelectionActions} chats={chats} activeTitle={activeTitle} mode={executionConfig.mode} agentId={localCliSelection.agentId}
+        header: <DockCleanupHeader {...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {})} ChatCleanupSelectionActions={ChatCleanupSelectionActions} chats={chats} activeTitle={activeTitle} mode={executionConfig.mode} agentId={localCliSelection.agentId}
             locale={locale} t={t} chatI18n={chatI18n} conversationDelete={conversationDelete} chatDisplay={chatDisplay}
             agentPlugins={agentPlugins} runtime={runtime} onMoreSettings={agentPermissions.onMoreSettings} empty={emptyState.empty}
             toolCallOptions={toolCallOptions} replyLengthOptions={replyLengthOptions}

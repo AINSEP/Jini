@@ -471,8 +471,8 @@
    "AgentModelContextToolRegistration": "interface:2c41de2529",
    "AgentOption": "interface:c88a066a14",
    "AgentPluginUsage": "interface:ba154de11a",
-   "AgentRuntimePicker": "function:ec59b817cc",
-   "AgentRuntimePickerProps": "interface:108c5accd7",
+   "AgentRuntimePicker": "function:572bd896f5",
+   "AgentRuntimePickerProps": "interface:13465ae7ca",
    "AgentSelection": "interface:b62298229f",
    "AnalyticsAdapter": "interface:434f19ab6e",
    "AnnotationAdapter": "interface:22e3e9b3d0",
@@ -486,7 +486,7 @@
    "AttachmentTray": "function:12c57b068c",
    "AttachmentTrayProps": "type:4fa704081c",
    "AttachmentTraySlot": "interface:7a47d7a4c8",
-   "ByokRuntimeSummary": "interface:1bbd9392e2",
+   "ByokRuntimeSummary": "interface:0fdf6c014a",
    "CHAT_FAB_DRAG_THRESHOLD_PX": "variable:2465549ca2",
    "CHAT_FAB_EDGE_MARGIN_PX": "variable:c48438b0ac",
    "ChatCleanupDialog": "function:0340892050",
@@ -495,7 +495,7 @@
    "ChatFabProps": "interface:f838866ade",
    "ChatMessage": "interface:896c333bd9",
    "ChatPagePort": "interface:9f644f54af",
-   "ChatPane": "function:628d5ea5d3",
+   "ChatPane": "function:ac57170fd2",
    "ChatPaneActivity": "type:66e2fa592d",
    "ChatPaneAgent": "interface:c93904b43a",
    "ChatPaneAgentBridgeAccess": "interface:1f4325bcd1",
@@ -505,7 +505,7 @@
    "ChatPaneAgentToolAction": "interface:477fa88e18",
    "ChatPaneAttachmentUploadOptions": "interface:32bf4cccbf",
    "ChatPaneComposerHandle": "interface:9698ff390b",
-   "ChatPaneProps": "interface:09e59c0cab",
+   "ChatPaneProps": "interface:1f64813786",
    "ChatPaneRunContext": "type:c53d529ca8",
    "ChatPaneRunContextInput": "interface:e224460014",
    "ChatPaneRuntimeAccess": "interface:acad090f4b",
@@ -568,8 +568,8 @@
    "I18nAdapter": "interface:6cf1b517a0",
    "Icon": "function:04990c1535",
    "IconName": "type:e83c5dff41",
-   "JiniChatProvider": "function:8a0f1497e4",
-   "JiniChatProviderProps": "interface:db844e82b9",
+   "JiniChatProvider": "function:c84e8c3b11",
+   "JiniChatProviderProps": "interface:276f3e6a55",
    "JiniChatSlots": "interface:86f4a03ae0",
    "LAST_CONVERSATION_STORAGE_PREFIX": "variable:bc7c40322f",
    "LastConversationStorage": "interface:ac5d379842",
@@ -781,11 +781,11 @@
  "./react/chat-pane": {
   "types": "./dist/react/chat-pane.d.ts",
   "symbols": {
-   "AgentRuntimePicker": "function:ec59b817cc",
-   "AgentRuntimePickerProps": "interface:108c5accd7",
-   "ByokRuntimeSummary": "interface:1bbd9392e2",
+   "AgentRuntimePicker": "function:572bd896f5",
+   "AgentRuntimePickerProps": "interface:13465ae7ca",
+   "ByokRuntimeSummary": "interface:0fdf6c014a",
    "CHAT_PANE_AGENT_TOOLS": "variable:44a666e6c2",
-   "ChatPane": "function:628d5ea5d3",
+   "ChatPane": "function:ac57170fd2",
    "ChatPaneActivity": "type:66e2fa592d",
    "ChatPaneAgent": "interface:c93904b43a",
    "ChatPaneAgentBridgeAccess": "interface:1f4325bcd1",
@@ -798,7 +798,7 @@
    "ChatPaneAgentToolRisk": "type:c81e6a3c53",
    "ChatPaneAttachmentUploadOptions": "interface:32bf4cccbf",
    "ChatPaneComposerHandle": "interface:9698ff390b",
-   "ChatPaneProps": "interface:09e59c0cab",
+   "ChatPaneProps": "interface:1f64813786",
    "ChatPaneRunContext": "type:c53d529ca8",
    "ChatPaneRunContextInput": "interface:e224460014",
    "ChatPaneRuntimeAccess": "interface:acad090f4b",
@@ -1174,6 +1174,12 @@
    "conversationListView": "function:023f671e61",
    "selectionRunContext": "variable:9f0c2c9d88",
    "useConversationChatPane": "function:ed7d51d03a"
+  }
+ },
+ "./i18n/dictionaries": {
+  "types": "./dist/i18n/dictionaries/index.d.ts",
+  "symbols": {
+   "CHAT_DICTIONARIES": "variable:afb1b27c21"
   }
  }
 }

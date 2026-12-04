@@ -230,3 +230,23 @@ describe("SubagentsIndicator", () => {
     expect(within(screen.getByRole("status")).getByTitle("Subagents are on")).toBeInTheDocument();
   });
 });
+
+it("appends host gear sections after stock items and navigates into them", async () => {
+  const user = userEvent.setup();
+  const onSelect = vi.fn();
+  render(<DockHeader {...headerProps({
+    onMoreSettings: vi.fn(),
+    additionalSettingsMenuSections: [{ key: "host", label: "Workspace", items: [{ key: "host-action", label: "Host action", onSelect }] }],
+  })} />);
+  const menu = within(await openSettingsMenu());
+  const stockLast = menu.getByRole("menuitem", { name: "More settings…" });
+  const hostAction = menu.getByRole("menuitem", { name: "Host action" });
+  expect(stockLast.compareDocumentPosition(hostAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  stockLast.focus();
+  await user.keyboard("{ArrowDown}");
+  expect(hostAction).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(onSelect).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("menu", { name: "Settings" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
+});

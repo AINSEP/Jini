@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { JiniChatProvider, useJiniChatSlots, useOnFeedback } from '../JiniChatProvider.js';
-import { useT, useProjectContext, useAnalytics, useChatTransport, useArtifactRegistry } from '../../hooks/context.js';
+import { useI18n, useT, useProjectContext, useAnalytics, useChatTransport, useArtifactRegistry } from '../../hooks/context.js';
 import { createFakeChatTransport } from '../../hooks/testing/fake-transport.js';
 import { RendererRegistry } from '../../artifact-types.js';
 
@@ -72,4 +72,43 @@ describe('JiniChatProvider', () => {
     }
     expect(() => render(<Bare />)).toThrow(/JiniChatProvider/);
   });
+});
+
+function LocaleProbe() {
+  const { locale, t } = useI18n();
+  return <div>
+    <span data-testid="locale">{locale}</span>
+    <span data-testid="folders">{t('Folders ({count})', { count: 3 })}</span>
+    <span data-testid="missing">{t('Host {name} {remaining}', { name: 'Ada' })}</span>
+  </div>;
+}
+
+it('updates locale, resolves regional tags and interpolates unknown keys', () => {
+  const transport = createFakeChatTransport();
+  const view = (locale: string) => <JiniChatProvider transport={transport} locale={locale}><LocaleProbe /></JiniChatProvider>;
+  const { rerender } = render(view('es-MX'));
+  expect(screen.getByTestId('locale')).toHaveTextContent('es');
+  expect(screen.getByTestId('folders')).toHaveTextContent('Carpetas (3)');
+  expect(screen.getByTestId('missing')).toHaveTextContent('Host Ada {remaining}');
+  rerender(view('zh-Hant-HK'));
+  expect(screen.getByTestId('locale')).toHaveTextContent('zh-TW');
+  expect(screen.getByTestId('folders')).toHaveTextContent('資料夾（3）');
+  rerender(view('zh-CN'));
+  expect(screen.getByTestId('folders')).toHaveTextContent('文件夹（3）');
+  rerender(view('invalid-locale'));
+  expect(screen.getByTestId('locale')).toHaveTextContent('en');
+  expect(screen.getByTestId('folders')).toHaveTextContent('Folders (3)');
+});
+
+it('inherits the nearest adapter unless the nested provider supplies a locale or adapter', () => {
+  const transport = createFakeChatTransport();
+  const adapter = { locale: 'host', t: (key: string) => `Custom: ${key}` };
+  const outer = (children: import('react').ReactNode) => <JiniChatProvider transport={transport} locale="es">{children}</JiniChatProvider>;
+  const { rerender } = render(outer(<JiniChatProvider transport={transport}><LocaleProbe /></JiniChatProvider>));
+  expect(screen.getByTestId('folders')).toHaveTextContent('Carpetas (3)');
+  rerender(outer(<JiniChatProvider transport={transport} locale="zh-TW"><LocaleProbe /></JiniChatProvider>));
+  expect(screen.getByTestId('folders')).toHaveTextContent('資料夾（3）');
+  rerender(outer(<JiniChatProvider transport={transport} locale="en" i18n={adapter}><LocaleProbe /></JiniChatProvider>));
+  expect(screen.getByTestId('locale')).toHaveTextContent('host');
+  expect(screen.getByTestId('folders')).toHaveTextContent('Custom: Folders ({count})');
 });

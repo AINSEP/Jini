@@ -14,6 +14,7 @@
     "runtime": "universal",
     "entries": {
       ".": "universal",
+      "./react/ui-binding": "browser",
       "./react": "browser",
       "./react/native": "browser",
       "./react/native/styles.css": "browser",
@@ -29,6 +30,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./react/ui-binding": {
+      "types": "./dist/react/ui-binding.d.ts",
+      "import": "./dist/react/ui-binding.js",
+      "default": "./dist/react/ui-binding.js"
     },
     "./react": {
       "types": "./dist/react/index.d.ts",

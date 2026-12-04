@@ -16,6 +16,7 @@
       ".": "universal",
       "./testing": "universal",
       "./core": "universal",
+      "./i18n/dictionaries": "universal",
       "./react": "browser",
       "./react/conversations": "browser",
       "./react/bridged-chat": "browser",
@@ -66,6 +67,9 @@
       "src/store/contracts"
     ],
     "isolation": {
+      "shared": [
+        "src/i18n/dictionaries"
+      ],
       "entries": {
         "./transports/http": "core",
         "./transports/ag-ui": "core",
@@ -108,6 +112,11 @@
       "types": "./dist/core/index.d.ts",
       "import": "./dist/core/index.js",
       "default": "./dist/core/index.js"
+    },
+    "./i18n/dictionaries": {
+      "types": "./dist/i18n/dictionaries/index.d.ts",
+      "import": "./dist/i18n/dictionaries/index.js",
+      "default": "./dist/i18n/dictionaries/index.js"
     },
     "./react": {
       "types": "./dist/react/index.d.ts",

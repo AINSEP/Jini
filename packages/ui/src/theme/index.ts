@@ -2,3 +2,4 @@ export type { AdminTheme, AdminThemeColors, AdminThemeTarget, AdminThemeDocument
 export { defaultAdminTheme } from '../core/theme/default.js';
 export { applyAdminTheme } from './apply.js';
 export { resolveColorScheme } from './color-scheme.js';
+export { ThemeGalleryPicker, type ThemeGalleryPickerProps, type ThemeGalleryItem } from './ThemeGalleryPicker.js';
