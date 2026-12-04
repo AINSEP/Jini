@@ -94,12 +94,14 @@ it.each([false, true])('mounts a UI overlay in the kit container or body (custom
   const container = document.createElement('div');
   document.body.append(container);
   try {
-    render(<KitProvider {...(custom ? { overlayContainer: container } : {})}>
+    const select = (
       <UiKitProvider kit={testUiKit}>
         <CustomSelect ariaLabel="Theme" value="a" options={[{ value: 'a', label: 'A' }]} onChange={vi.fn()} />
       </UiKitProvider>
-    </KitProvider>);
-    fireEvent.click(screen.getByRole('combobox', { name: 'Theme' }));
+    );
+    // KitProvider creates its own overlay root by default, so omit it to exercise the body fallback.
+    render(custom ? <KitProvider overlayContainer={container}>{select}</KitProvider> : select);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Theme: A' }));
     const listbox = await screen.findByRole('listbox');
     expect(listbox.parentElement).toBe(custom ? container : document.body);
   } finally {

@@ -160,9 +160,8 @@ it("renders appended toggle state from the host on each update", () => {
   const { rerender } = renderBare(view(false));
   const toggle = screen.getByRole("menuitemcheckbox", { name: "Host toggle", checked: false });
   fireEvent.click(toggle);
-  expect(fake.selected).toEqual([onSelect]);
-  fake.selected[0]!();
   expect(onSelect).toHaveBeenCalledOnce();
+  expect(fake.selected).toEqual([]);
   expect(toggle).toHaveAttribute("aria-checked", "false");
   rerender(view(true));
   expect(screen.getByRole("menuitemcheckbox", { name: "Host toggle", checked: true })).toHaveAttribute("aria-checked", "true");
