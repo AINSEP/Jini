@@ -1,3 +1,5 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { UiFailureProvider } from '../../../../../react/components/KitErrorBoundary.js';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -114,20 +116,26 @@ describe('AboutTab', () => {
 
     expect(onPerformUpdateAction).toHaveBeenCalledWith('check');
     await waitFor(() => expect(button).toBeEnabled());
-    expect(screen.queryByText('Something went wrong. Try again.')).not.toBeInTheDocument();
+    expect(screen.queryByText('The update check could not finish. Try checking again.')).not.toBeInTheDocument();
   });
 
-  it('shows a generic failure message when the host action rejects, and clears it on the next successful attempt', async () => {
-    const onPerformUpdateAction = vi.fn().mockRejectedValueOnce(new Error('network down')).mockResolvedValueOnce(undefined);
-    renderTab({ onPerformUpdateAction });
+  it('shows update-check copy and the report reference, then clears both when checking again succeeds', async () => {
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0051'], iso: '2026-01-01T00:00:00Z' });
+    const onPerformUpdateAction = vi.fn().mockRejectedValueOnce(new Error('private update canary')).mockResolvedValueOnce(undefined);
+    render(<UiFailureProvider reporter={reporter}>
+      <AboutTab appVersionInfo={versionInfo()} updaterModel={model()} onPerformUpdateAction={onPerformUpdateAction} onOpenReleaseLink={vi.fn()} />
+    </UiFailureProvider>);
     const button = screen.getByTestId('about-update-action');
 
     await userEvent.click(button);
-    expect(await screen.findByText('Something went wrong. Try again.')).toBeInTheDocument();
+    const notice = await screen.findByText('The update check could not finish. Try checking again. (error ERR-0000-0000-0000-0051)');
+    expect(notice).not.toHaveTextContent('private update canary');
+    expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0051']);
     await waitFor(() => expect(button).toBeEnabled());
 
     await userEvent.click(button);
-    await waitFor(() => expect(screen.queryByText('Something went wrong. Try again.')).not.toBeInTheDocument());
+    await waitFor(() => expect(notice).not.toBeInTheDocument());
+    expect(onPerformUpdateAction.mock.calls).toEqual([['check'], ['check']]);
   });
 
   it('clicking the release link calls the host callback', async () => {

@@ -1,3 +1,4 @@
+import { useUiFailureReporter } from '@jini-ai/ui';
 import type { Logger } from '@jini-ai/core/primitives';
 import React, { type ReactNode } from 'react';
 import { splitOnQuestionForms } from '../../core/index.js';
@@ -38,6 +39,7 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
   sendingLabel: string | undefined; visibleContent: string; fallback: { tools: { rows: readonly ToolTimelineRow[]; key: string }[]; extGroups: ExtEventGroup[] } | undefined;
   UsageSummary: typeof UsageSummaryComponent; ThinkingBlock: typeof ThinkingBlockComponent; AssistantMessageFooter: typeof AssistantMessageFooterComponent;
 }, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
+  const reporter = useUiFailureReporter();
   const retriedRows = retriedToolRowIds({ rows });
   const renderToolCard = (row: ToolTimelineRow) => (
     <ToolCard
@@ -63,7 +65,7 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
     if (!renderer && group.name === MID_RUN_USER_MESSAGE_EXT_EVENT_NAME) return <MidRunUserMessage key={group.slot} events={group.events} runStreaming={runInProgress} transcriptRow />;
     if (!renderer) return null;
     const answerText = answeredCards.answerText(group.slot);
-    const node = renderer({
+    const renderNode = (): ReactNode => renderer({
       name: group.name,
       events: group.events,
       runStreaming: group.name === MID_RUN_USER_MESSAGE_EXT_EVENT_NAME ? runInProgress : answeredCards.runStreaming,
@@ -77,13 +79,12 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
       onAnswerText: (text) => answeredCards.markAnswered(group.slot, text),
       ...answerRenderProps({ answeredCards, slot: group.slot, answerText }),
     });
-    if (!node) return null;
     return (
       // `key` includes the event count so a group that failed on an earlier, shorter event list
       // gets a fresh boundary instance (not the still-tripped one) once a new event actually
       // arrives for it, instead of staying tombstoned for the message's whole lifetime.
-      <ExtEventErrorBoundary key={`${group.slot}:${group.events.length}`} name={group.name} report={report}>
-        {transcriptRow ? node : <div>{node}</div>}
+      <ExtEventErrorBoundary key={`${group.slot}:${group.events.length}`} name={group.name} report={report} reporter={reporter}>
+        <ExtensionContent renderNode={renderNode} transcriptRow={transcriptRow} />
       </ExtEventErrorBoundary>
     );
   };
@@ -163,4 +164,11 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
     </div>
   );
   return { renderBlock, renderExtGroup, renderAssistantSection };
+}
+
+
+// Invoke custom renderers inside the boundary so an eager callback throw stays in its transcript slot.
+function ExtensionContent({ renderNode, transcriptRow }: { renderNode: () => ReactNode; transcriptRow: boolean }): ReactNode {
+  const node = renderNode();
+  return !node || transcriptRow ? node : <div>{node}</div>;
 }

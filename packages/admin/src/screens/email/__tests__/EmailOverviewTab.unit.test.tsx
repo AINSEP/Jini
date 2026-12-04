@@ -105,7 +105,7 @@ it("shows a retryable Uses read without rendering the test form in the Uses segm
     .mockResolvedValueOnce(report);
   const sendTest = vi.fn<Api["sendTest"]>();
   renderOverview({ readUses, sendTest }, () => "unused", "uses");
-  expect(await screen.findByRole("alert")).toHaveTextContent("Uses read refused");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Email settings could not load. Try loading them again.");
   expect(screen.queryByRole("button", { name: "Send test" })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("Nothing on this site sends email yet.")).toBeInTheDocument();

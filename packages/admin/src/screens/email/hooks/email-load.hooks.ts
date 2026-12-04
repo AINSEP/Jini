@@ -1,3 +1,5 @@
+import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { useAdminRecoveryReporter } from "../../../core/react/bind-react.js";
 import { useCallback, useEffect, useState } from "react";
 
 /**
@@ -6,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
  */
 
 /** The host's transport error class, read for its caller-safe message and its HTTP status. */
-export type EmailLoadApiError = abstract new (...args: never[]) => Error & { readonly status: number };
+export type EmailLoadApiError = abstract new (...args: never[]) => Error & { readonly status: number; readonly body?: unknown };
 
 export type LoadView<T> =
   | { kind: "loading" }
@@ -28,24 +30,60 @@ export function isForbidden({ error, ApiError }: { error: unknown; ApiError: Ema
   return error instanceof ApiError && error.status === 403;
 }
 
+const EMAIL_READ_FAILURE = "Email settings could not load. Try loading them again.";
+
+function upstreamReference(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null || !("error" in body)) return undefined;
+  const envelope = body.error;
+  if (typeof envelope !== "object" || envelope === null || !("code" in envelope) || envelope.code !== "INTERNAL_ERROR") return undefined;
+  if (!("requestId" in envelope) || typeof envelope.requestId !== "string") return undefined;
+  return /^ERR-[a-f0-9]{4}(?:-[a-f0-9]{4}){3}$/i.test(envelope.requestId) ? envelope.requestId : undefined;
+}
+
+function readFailure<T>(
+  { error, ApiError }: { error: unknown; ApiError: EmailLoadApiError },
+  { reporter, fallback = EMAIL_READ_FAILURE }: { reporter?: Pick<ErrorReporter, "record"> | undefined; fallback?: string | undefined } = {},
+): LoadView<T> {
+  if (isForbidden({ error, ApiError })) return { kind: "forbidden" };
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+    return { kind: "error", message: errorMessage({ error, ApiError }, { fallback }) };
+  }
+  // Only the injected API transport's incident envelope may reuse an upstream ID.
+  const reference = error instanceof ApiError && error.status >= 500 ? upstreamReference(error.body) : undefined;
+  if (reference) return { kind: "error", message: `${fallback} (error ${reference})` };
+  const message = reporter ? recordFailureCopy({
+    error, message: fallback, step: "Load email settings", operation: "email.settings.load",
+  }, { reporter }) : fallback;
+  return { kind: "error", message };
+}
+
 /**
  * Runs `load` on mount and on `reload`; a stale answer (unmounted or superseded) is dropped.
  * @param required.load - the read; its identity is the dependency, so pass a stable function.
  * @param required.ApiError - the host's transport error class (a stable class identity).
  */
-export function useLoad<T>(required: { load: () => Promise<T>; ApiError: EmailLoadApiError }): { view: LoadView<T>; reload: () => void; setData: (data: T) => void } {
+export function useLoad<T>(
+  required: { load: () => Promise<T>; ApiError: EmailLoadApiError },
+  { fallback }: { fallback?: string | undefined } = {},
+): { view: LoadView<T>; reload: () => void; setData: (data: T) => void } {
   const { load, ApiError } = required;
+  const reporter = useAdminRecoveryReporter();
   const [view, setView] = useState<LoadView<T>>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setView((previous) => (previous.kind === "loaded" ? previous : { kind: "loading" }));
-    load().then(
-      (data) => { if (live) setView({ kind: "loaded", data }); },
-      (error: unknown) => { if (live) setView(isForbidden({ error, ApiError }) ? { kind: "forbidden" } : { kind: "error", message: errorMessage({ error, ApiError }) }); },
-    );
+    async function read(): Promise<void> {
+      try {
+        const data = await load();
+        if (live) setView({ kind: "loaded", data });
+      } catch (error) {
+        if (live) setView(readFailure<T>({ error, ApiError }, { reporter, fallback }));
+      }
+    }
+    void read();
     return () => { live = false; };
-  }, [load, attempt, ApiError]);
+  }, [load, attempt, ApiError, reporter, fallback]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const setData = useCallback((data: T) => setView({ kind: "loaded", data }), []);
   return { view, reload, setData };

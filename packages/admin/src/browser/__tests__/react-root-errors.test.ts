@@ -21,7 +21,23 @@ describe('createReactRootErrorHandlers', () => {
     const handlers = createReactRootErrorHandlers({
       report: () => { throw reportFailure; }, telemetry: { reportError },
     });
-    expect(() => handlers[handler](error, {})).toThrow(reportFailure);
+    expect(() => handlers[handler](error, {})).not.toThrow();
     expect(reportError.mock.calls).toEqual([[{ error, componentStack: undefined }]]);
   });
+});
+
+it('contains telemetry faults and leaves a handled boundary as the sole incident owner', () => {
+  const error = new Error('render failed');
+  const report = vi.fn();
+  const reportError = vi.fn(() => { throw new Error('tracker failed'); });
+  const boundary = {};
+  const handlers = createReactRootErrorHandlers({ report, telemetry: { reportError } }, {
+    ownsCaughtError: ({ errorBoundary }) => errorBoundary === boundary,
+  });
+  handlers.onCaughtError(error, { errorBoundary: boundary });
+  expect(report.mock.calls).toEqual([]);
+  expect(reportError.mock.calls).toEqual([]);
+  expect(() => handlers.onUncaughtError(error, { componentStack: 'Root' })).not.toThrow();
+  expect(report.mock.calls).toEqual([[{ error }]]);
+  expect(reportError.mock.calls).toEqual([[{ error, componentStack: 'Root' }]]);
 });

@@ -244,3 +244,19 @@ describe('installWhiteScreenDetector', () => {
     expect(reporter).not.toHaveBeenCalled();
   });
 });
+
+it('contains a throwing white-screen reporter when the mount deadline expires', async () => {
+  const { installWhiteScreenDetector } = await freshModule();
+  const reporter = vi.fn(() => { throw new Error('diagnostics offline'); });
+  vi.useFakeTimers();
+  document.body.replaceChildren();
+  document.documentElement.removeAttribute('data-app-mounted');
+  const stop = installWhiteScreenDetector({ reporter, timeoutMs: 10 });
+  try {
+    expect(() => vi.advanceTimersByTime(10)).not.toThrow();
+    expect(reporter).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    vi.useRealTimers();
+  }
+});

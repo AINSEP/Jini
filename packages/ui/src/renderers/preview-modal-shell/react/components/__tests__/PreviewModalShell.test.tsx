@@ -377,7 +377,7 @@ describe('PreviewModalShell — content stage states', () => {
     render(
       <PreviewModalShell title="T" views={[{ id: 'a', label: 'A', error: 'boom' }]} onView={onView} onClose={vi.fn()} />,
     );
-    expect(screen.getByText('Something went wrong.')).toBeInTheDocument();
+    expect(screen.getByText('Preview unavailable')).toBeInTheDocument();
     onView.mockClear();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onView).toHaveBeenCalledWith('a');
@@ -438,7 +438,7 @@ describe('PreviewModalShell — i18n wiring', () => {
         dictionary={{
           '{title} preview': '{title} — aperçu',
           Close: 'Fermer',
-          'Something went wrong.': 'Une erreur est survenue.',
+          'Preview unavailable': 'Une erreur est survenue.',
         }}
       >
         <PreviewModalShell title="Mon titre" views={[{ id: 'a', label: 'A', error: 'boom' }]} onClose={vi.fn()} />

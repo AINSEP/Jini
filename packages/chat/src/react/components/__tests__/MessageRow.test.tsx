@@ -1,3 +1,5 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { UiFailureProvider } from '@jini-ai/ui';
 import { ExtEventRendererRegistryContext, I18nContext } from '../../hooks/context.js';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -682,7 +684,7 @@ describe('MessageRow', () => {
       };
       render(<MessageRow message={message} runSucceeded />);
       expect(screen.getByText('still here')).toBeInTheDocument();
-      expect(screen.getByRole('alert')).toHaveTextContent('"a2ui" could not be rendered (Error).');
+      expect(screen.getByRole('alert')).toHaveTextContent('"a2ui" could not be displayed.');
       consoleError.mockRestore();
     });
   });
@@ -909,4 +911,30 @@ it('renders an unregistered mid-run receipt inline and preserves the host sendin
   view.rerender(row(false));
   expect(screen.queryByText('Submitting to workspace…')).toBeNull();
   expect(screen.getByText('Use the revised outline')).toBeInTheDocument();
+});
+
+
+it('contains an eager extension callback fault and remounts its slot when a new event arrives', () => {
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0055'], iso: '2026-01-01T00:00:00Z' });
+  const registry = createExtEventRendererRegistry();
+  registry.register({ name: 'example', renderer: ({ events }) => {
+    if (events.length === 1) throw new Error('private extension canary');
+    return <p>Extension restored</p>;
+  } });
+  const ext = { kind: 'ext', name: 'example', data: {} } as const;
+  const row = (events: AgentEvent[]) => <UiFailureProvider reporter={reporter}>
+    <ExtEventRendererRegistryContext.Provider value={registry}>
+      <MessageRow message={{ id: 'extension', role: 'assistant', content: 'Transcript text remains.',
+        runStatus: 'succeeded', events }} />
+    </ExtEventRendererRegistryContext.Provider>
+  </UiFailureProvider>;
+  const text = { kind: 'text', text: 'Transcript text remains.' } as const;
+  const view = render(row([text, ext]), { onCaughtError: () => undefined });
+  expect(screen.getByText('Transcript text remains.')).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('ERR-0000-0000-0000-0055');
+  expect(screen.queryByText(/private extension canary/)).toBeNull();
+  view.rerender(row([text, ext, ext]));
+  expect(screen.getByText('Extension restored')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0055']);
 });

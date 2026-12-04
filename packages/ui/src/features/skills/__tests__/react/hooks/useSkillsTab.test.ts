@@ -1,4 +1,5 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeSkillsPort } from '../../../dependencies.js';
 import type { SkillsPort } from '../../../ports.js';
@@ -122,7 +123,7 @@ describe('useSkillsTab — commitDelete', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     result.current.commitDelete('skill-custom');
-    await waitFor(() => expect(result.current.draftError).toEqual({ kind: 'submit-failed', message: 'registry locked' }));
+    await waitFor(() => expect(result.current.draftError).toEqual({ kind: 'submit-failed', message: 'The skill could not be deleted. Try deleting it again.' }));
     // The rejected delete must not have landed.
     expect(result.current.skills.map((s) => s.id)).toEqual(['skill-custom']);
   });
@@ -161,7 +162,7 @@ describe('useSkillsTab — initial load', () => {
     };
     const { result } = renderHook(() => useSkillsTab({ port }));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.loadError).toBe('registry offline');
+    expect(result.current.loadError).toBe('The skills list could not load. Reopen Skills to try again.');
   });
 });
 
@@ -364,13 +365,14 @@ describe('useSkillsTab — submitDraft', () => {
     expect(result.current).toBe(beforeUnmount);
   });
 
-  it('reports a submit-failed draft error with a non-Error rejection', async () => {
+  it('keeps a failed skill draft and shows a safe retry message with its incident reference', async () => {
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0047'], iso: '2026-01-01T00:00:00Z' });
     const port = createFakeSkillsPort({ skills: [] });
     // A lazy implementation, not an eagerly-created rejected promise — the
     // latter fires before submitDraft's `.then(..., onRejected)` is attached
     // and trips Node's unhandled-rejection detector.
     vi.spyOn(port, 'createSkill').mockImplementation(() => Promise.reject('server exploded'));
-    const { result } = renderHook(() => useSkillsTab({ port }));
+    const { result } = renderHook(() => useSkillsTab({ port, reporter }));
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     result.current.startCreate();
@@ -379,8 +381,10 @@ describe('useSkillsTab — submitDraft', () => {
     result.current.submitDraft();
 
     await waitFor(() =>
-      expect(result.current.draftError).toEqual({ kind: 'submit-failed', message: 'server exploded' }),
+      expect(result.current.draftError).toEqual({ kind: 'submit-failed', message: 'The skill could not be saved. Try saving it again. (error ERR-0000-0000-0000-0047)' }),
     );
+    expect(result.current.draft).toEqual(VALID_DRAFT);
+    expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0047']);
   });
 
   it('does not report a draft error once unmounted before a failing create call rejects', async () => {
@@ -457,7 +461,7 @@ describe('useSkillsTab — commitDelete (unmount safety)', () => {
 
     result.current.commitDelete('skill-custom');
     await waitFor(() =>
-      expect(result.current.draftError).toEqual({ kind: 'submit-failed', message: 'registry locked' }),
+      expect(result.current.draftError).toEqual({ kind: 'submit-failed', message: 'The skill could not be deleted. Try deleting it again.' }),
     );
   });
 
@@ -477,4 +481,22 @@ describe('useSkillsTab — commitDelete (unmount safety)', () => {
 
     expect(result.current).toBe(beforeUnmount);
   });
+});
+
+
+it('does not display or report a save rejection after its draft was cancelled', async () => {
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0056'], iso: '2026-01-01T00:00:00Z' });
+  const pending = deferred<SkillDetail>();
+  const port = createFakeSkillsPort({ skills: [] });
+  vi.spyOn(port, 'createSkill').mockReturnValue(pending.promise);
+  const { result } = renderHook(() => useSkillsTab({ port, reporter }));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  act(() => { result.current.startCreate(); result.current.setDraft(() => VALID_DRAFT); });
+  act(() => result.current.submitDraft());
+  expect(result.current.draftSaving).toBe(true);
+  act(() => result.current.cancelDraft());
+  await act(async () => { pending.reject(new Error('private cancelled draft')); });
+  expect(result.current.draftSaving).toBe(false);
+  expect(result.current.draftError).toBeNull();
+  expect(reports).toEqual([]);
 });

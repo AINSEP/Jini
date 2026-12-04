@@ -1,3 +1,5 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { UploadButton } from '../components/UploadButton.js';
 import { reactModuleUi } from '../../../core/react/module-ui.js';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render as renderController } from '@testing-library/react';
@@ -397,4 +399,21 @@ it('forwards kit refs to focusable controls and restores dialog trigger focus', 
     </>,
   );
   expect(button.current).toHaveFocus();
+});
+
+
+it('offers upload again with a safe alert whose reference matches the media incident', async () => {
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0057'], iso: '2026-01-01T00:00:00Z' });
+  const upload = vi.fn().mockRejectedValue(new Error('private media transport'));
+  render(<UploadButton reporter={reporter} upload={upload} />);
+  fireEvent.change(screen.getByLabelText('File to upload'), { target: {
+    files: [new File(['image'], 'hero.png', { type: 'image/png' })],
+  } });
+  fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('The selected files could not be uploaded. Try uploading them again. (error ERR-0000-0000-0000-0057)');
+  expect(alert).not.toHaveTextContent('private media transport');
+  expect(screen.getByRole('button', { name: 'Upload' })).toBeEnabled();
+  expect(screen.getByText('hero.png')).toBeVisible();
+  expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0057']);
 });

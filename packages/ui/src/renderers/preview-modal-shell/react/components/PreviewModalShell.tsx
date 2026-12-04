@@ -27,6 +27,8 @@ export interface PreviewModalView {
   html?: string | null | undefined;
   /** When set, the stage shows an error state with a Retry button that re-fires `onView` for this view id. */
   error?: string | null | undefined;
+  /** An incident reference admitted by the host's preview transport. */
+  errorId?: string | undefined;
   /** Set when this view genuinely has no preview to render. The shell shows `unavailable.message` instead of the loading/error states. Mutually exclusive with `html`/`error`. */
   unavailable?: PreviewModalUnavailable | null | undefined;
   /** Render an arbitrary node in the stage instead of the built-in HTML sandbox — e.g. an image/video/audio player. The shell still owns chrome (header/tabs/sidebar/fullscreen/close) around it. */
@@ -509,9 +511,10 @@ function ErrorStage({
   t: ReturnType<typeof useT>;
 }) {
   return (
-    <div data-preview-modal-error="">
-      <div data-preview-modal-error-title="">{t('Something went wrong.')}</div>
+    <div data-preview-modal-error="" role="alert">
+      <div data-preview-modal-error-title="">{t('Preview unavailable')}</div>
       <div data-preview-modal-error-body="">{t('This preview could not be loaded.')}</div>
+      {view?.errorId && <p>{view.errorId}</p>}
       {onView && view ? (
         <button type="button" onClick={() => onView(view.id)}>
           {t('Retry')}

@@ -1,3 +1,5 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { UiFailureProvider } from '@jini-ai/ui';
 import { screen, waitFor } from '@testing-library/react';
 import { renderWithChatSurfaces } from '../../__tests__/fake-chat-surfaces.js';
 import { hostChatSurfaces } from '../../__tests__/host-chat-surfaces.js';
@@ -16,11 +18,16 @@ const continueSurface = () => [{ version: 'v1.0', createSurface: { surfaceId: 's
 ] } }];
 
 describe('A2uiSurfaceCard agent delivery', () => {
-  it('shows a non-Error rejection reason as text', async () => {
-    const onAgentAction = vi.fn(() => Promise.reject('socket closed'));
-    renderWithChatSurfaces(<A2uiSurfaceCard name="a2ui" clock={testClock} events={continueSurface()} runStreaming runSucceeded={false} runId="run-1" onAgentAction={onAgentAction} />);
+  it('shows safe delivery copy and one incident reference when the transport rejects', async () => {
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0046'], iso: '2026-01-01T00:00:00Z' });
+    const onAgentAction = vi.fn(() => Promise.reject('private delivery canary'));
+    renderWithChatSurfaces(<UiFailureProvider reporter={reporter}>
+      <A2uiSurfaceCard name="a2ui" clock={testClock} events={continueSurface()} runStreaming runSucceeded={false} runId="run-1" onAgentAction={onAgentAction} />
+    </UiFailureProvider>);
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByText('This action could not be delivered: socket closed')).toBeInTheDocument();
+    expect(await screen.findByText('This action could not be delivered: Select the action again to resend it. (error ERR-0000-0000-0000-0046)')).toBeVisible();
+    expect(screen.queryByText(/private delivery canary/)).toBeNull();
+    expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0046']);
   });
 
   it('ignores an older attempt that rejects after a newer one succeeded', async () => {

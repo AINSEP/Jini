@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { AdminRecoveryProvider } from '../../../../core/react/bind-react.js';
 import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
@@ -518,4 +520,23 @@ test.each([false, true])("composition uses the host prewarm hook and voice polic
   expect(usePrewarm).toHaveBeenCalledExactlyOnceWith({ mode: "byok", configLoaded: true, agentBridge: null });
   expect(screen.getByRole("alert").textContent).toBe("Host page service unavailable");
   expect(screen.queryByRole("button", { name: "Host microphone" }) !== null).toBe(voiceInputEnabled);
+});
+
+
+test("a failed chat pane keeps dock controls visible and shows its recorded incident", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-0000-0000-0000-0049"], iso: "2026-01-01T00:00:00Z" });
+  const Pane = bindDockChatPane({ ...paneInput, kit: {
+    ...paneInput.kit, ChatSettingsDialog: () => <button>Dock settings</button>,
+  } });
+  const ChatPaneView = () => { throw new Error("private dock canary"); };
+  render(<AdminRecoveryProvider reporter={reporter}>
+    <Pane dock={{ ...result.current, ChatPaneView }} />
+  </AdminRecoveryProvider>, { onCaughtError: () => undefined });
+  expect(screen.getByRole("button", { name: "Dock settings" })).toBeEnabled();
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent("The assistant conversation could not open.");
+  expect(alert).toHaveTextContent("ERR-0000-0000-0000-0049");
+  expect(alert).not.toHaveTextContent("private dock canary");
+  expect(reports.map(report => report.context.incidentId)).toEqual(["ERR-0000-0000-0000-0049"]);
 });

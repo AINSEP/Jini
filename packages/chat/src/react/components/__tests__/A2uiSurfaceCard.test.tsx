@@ -193,7 +193,7 @@ describe('A2uiSurfaceCard', () => {
     const onAgentAction = vi.fn().mockRejectedValue(new Error('network down'));
     renderWithChatSurfaces(<A2uiSurfaceCard name="a2ui" clock={testClock} events={events} runStreaming runSucceeded={false} runId="run-1" onAgentAction={onAgentAction} />);
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByText('This action could not be delivered: network down')).toBeInTheDocument();
+    expect(await screen.findByText('This action could not be delivered: Select the action again to resend it.')).toBeInTheDocument();
   });
 
   /**

@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { mountChart, type MountChartOptions } from '../browser.js';
 import { createChartProviderRegistry } from '../registry.js';
@@ -283,4 +284,21 @@ describe('chart browser lifecycle characterization', () => {
     expect(view.renderer.children).toHaveLength(0);
     view.chart.destroy({});
   });
+});
+
+
+it('retains the latest table and shows the operator reference when a mounted provider fails', async () => {
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0050'], iso: '2026-01-01T00:00:00Z' });
+  const error = new Error('private chart canary');
+  const mount: ChartProvider<HTMLElement>['mount'] = () => ({ update() { throw error; }, destroy() {} });
+  const view = host({ providers: [provider({ id: 'first', mount })] }, { reporter });
+  await view.chart.ready;
+  expect(view.fallback.hidden).toBe(true);
+  await view.chart.update({ spec: nextSpec });
+  expect(view.fallback.hidden).toBe(false);
+  expect(view.fallback.querySelector('tbody')?.textContent).toBe('9New');
+  expect(view.fallback.textContent).toContain('Chart rendering failed. The data is shown below. (error ERR-0000-0000-0000-0050)');
+  expect(view.fallback.textContent).not.toContain('private chart canary');
+  expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0050']);
+  view.chart.destroy({});
 });

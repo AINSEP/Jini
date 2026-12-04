@@ -1,4 +1,5 @@
 /** The only React adapter for the vanilla chart lifecycle; providers own any internal roots. */
+import { useUiFailureReporter } from '../../react/components/KitErrorBoundary.js';
 import { useEffect, useRef, type ComponentType, type ReactElement } from 'react';
 import { InteractiveUiRegistry, type InteractiveComponentEntry } from '../interactive-ui/registry.js';
 import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
@@ -19,10 +20,16 @@ export interface ChartHostProps {
   readonly theme?: ChartTheme;
   readonly siteProvider?: string | undefined;
   readonly onProviderError?: MountChartOptions['onProviderError'];
+  readonly reporter?: MountChartOptions['reporter'];
+  readonly useUiFailureReporterHook?: typeof useUiFailureReporter;
 }
 
 /** React owns only the container; mountChart owns its descendants and lifecycle. */
-export function ChartHost({ spec, registry, theme = DEFAULT_CHART_THEME, siteProvider, onProviderError }: ChartHostProps): ReactElement {
+export function ChartHost({ spec, registry, theme = DEFAULT_CHART_THEME, siteProvider, onProviderError, reporter: injectedReporter,
+  useUiFailureReporterHook = useUiFailureReporter,
+}: ChartHostProps): ReactElement {
+  const inheritedReporter = useUiFailureReporterHook();
+  const reporter = injectedReporter ?? inheritedReporter;
   const element = useRef<HTMLDivElement>(null);
   const instance = useRef<MountedChart | undefined>(undefined);
   const previous = useRef({ spec, theme });
@@ -30,12 +37,12 @@ export function ChartHost({ spec, registry, theme = DEFAULT_CHART_THEME, sitePro
     // The container `<div>` below is rendered unconditionally, so React has always attached the ref
     // by the time this effect runs; the old `if (!element.current) return` could never fire.
     const mounted = mountChart({ element: element.current!, spec, registry }, {
-      theme, siteProvider, ...(onProviderError ? { onProviderError } : {}),
+      theme, siteProvider, reporter, ...(onProviderError ? { onProviderError } : {}),
     });
     instance.current = mounted; previous.current = { spec, theme };
     return () => { mounted.destroy({}); instance.current = undefined; };
     // Registry snapshots and site defaults define a lifecycle. Data/theme changes use update below.
-  }, [registry, siteProvider, onProviderError]);
+  }, [registry, siteProvider, onProviderError, reporter]);
   useEffect(() => {
     if (previous.current.spec === spec && previous.current.theme === theme) return;
     previous.current = { spec, theme }; void instance.current?.update({ spec, theme });
@@ -43,7 +50,7 @@ export function ChartHost({ spec, registry, theme = DEFAULT_CHART_THEME, sitePro
   return <div ref={element} className="jini-chart-host" />;
 }
 
-type ChartHostOptions = { siteProvider?: string | undefined; theme?: ChartTheme };
+type ChartHostOptions = Pick<ChartHostProps, 'siteProvider' | 'theme' | 'onProviderError' | 'reporter'>;
 
 /** Known wire kinds use the established shapes. Every other entry, `chart.spec` included, takes
  * `{ spec }`, so providers add kinds without adding fields or kinds to the core grammar.

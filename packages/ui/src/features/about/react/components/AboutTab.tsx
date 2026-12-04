@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
+import { recordUiIncident, useUiFailureReporter } from '../../../../react/components/KitErrorBoundary.js';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useT } from '../../../i18n/index.js';
 import { deriveAboutUpdateControl, isAboutUpdateActionDisabled } from '../../rules.js';
 import type { AboutUpdateControl, AboutUpdatePrimaryAction, AppVersionInfo, UpdaterModel } from '../../types.js';
@@ -49,9 +50,11 @@ export interface AboutTabProps {
    * (check/download/install/quit). The host owns the real platform bridge
    * and is responsible for advancing `updaterModel` afterward (its own
    * subscription is the natural place); this tab only tracks the in-flight
-   * promise to disable the button and surface a generic failure.
+   * promise to disable the button and surface an action-specific failure.
    */
   onPerformUpdateAction: (action: AboutUpdatePrimaryAction) => Promise<void>;
+  /** Reads an incident already recorded by the host's typed update bridge. */
+  readUpdateIncident?: ((error: unknown) => string | undefined) | undefined;
   /** Opens the release notes / changelog link. Origin hardcoded this to
    *  Open Design's own GitHub releases page — host-supplied here instead,
    *  same convention as `ProviderPreset`/`LocaleOption`. */
@@ -84,7 +87,7 @@ const DEFAULT_LABELS: ResolvedAboutTabLabels = {
   platformLabel: 'Platform',
   archLabel: 'Architecture',
   releaseLinkLabel: 'View releases',
-  actionFailedLabel: 'Something went wrong. Try again.',
+  actionFailedLabel: 'The update action could not finish. Try again.',
   versionUnavailableLabel: 'Version information is unavailable.',
   silentUpdatesLabel: 'Install updates automatically',
   silentUpdatesHint: 'Apply updates in the background without asking first.',
@@ -103,23 +106,40 @@ function resolveLabels({ t }: { t: Translate }, { labels }: { labels?: AboutTabL
  * The one thing that's genuinely render-local: whether an update action this
  * tab itself kicked off is still in flight, and whether the last one failed.
  */
+type UpdateFailure = { action: AboutUpdatePrimaryAction; reference: string | undefined };
+const UPDATE_FAILURE_TEXT: Record<AboutUpdatePrimaryAction, string> = {
+  check: 'The update check could not finish. Try checking again.',
+  download: 'The update could not be downloaded. Try downloading it again.',
+  install: 'The update could not be installed. Try installing it again.',
+  quit: 'The application could not close to finish the update. Try closing it again.',
+};
+
 function useUpdateActionRunner({
-  onPerformUpdateAction,
-}: Pick<AboutTabProps, 'onPerformUpdateAction'>) {
+  onPerformUpdateAction, readUpdateIncident,
+}: Pick<AboutTabProps, 'onPerformUpdateAction' | 'readUpdateIncident'>): {
+  actionBusy: boolean; actionFailed: boolean; failure?: UpdateFailure | undefined; run: (action: AboutUpdatePrimaryAction) => void;
+} {
+  const reporter = useUiFailureReporter();
   const [actionBusy, setActionBusy] = useState(false);
-  const [actionFailed, setActionFailed] = useState(false);
-  const run = (action: AboutUpdatePrimaryAction) => {
+  const [failure, setFailure] = useState<UpdateFailure>();
+  const run = async (action: AboutUpdatePrimaryAction): Promise<void> => {
     setActionBusy(true);
-    setActionFailed(false);
-    void onPerformUpdateAction(action).then(
-      () => setActionBusy(false),
-      () => {
-        setActionBusy(false);
-        setActionFailed(true);
-      },
-    );
+    setFailure(undefined);
+    try {
+      await onPerformUpdateAction(action);
+    } catch (error) {
+      const upstream = orFallbackSync({
+        work: () => readUpdateIncident?.(error), fallback: undefined, step: 'Read update incident reference',
+      });
+      const reference = upstream ?? recordUiIncident({
+        error, step: 'Perform application update action', operation: `about.update.${action}`,
+      }, { reporter });
+      setFailure({ action, reference });
+    } finally {
+      setActionBusy(false);
+    }
   };
-  return { actionBusy, actionFailed, run };
+  return { actionBusy, actionFailed: failure !== undefined, failure, run: action => { void run(action); } };
 }
 
 interface UpdateActionsProps {
@@ -189,9 +209,10 @@ interface VersionDetailsProps {
   statusText: string;
   actions: ReactNode;
   actionFailed: boolean;
+  actionFailureText?: string | undefined;
 }
 
-function VersionDetails({ appVersionInfo, labels, statusTone, statusText, actions, actionFailed }: VersionDetailsProps) {
+function VersionDetails({ appVersionInfo, labels, statusTone, statusText, actions, actionFailed, actionFailureText }: VersionDetailsProps) {
   return (
     <dl className="jini-settings-about-list">
       <div className="jini-settings-about-version-row">
@@ -207,7 +228,7 @@ function VersionDetails({ appVersionInfo, labels, statusTone, statusText, action
 
       {actionFailed ? (
         <p className="jini-hint jini-settings-about-error" role="status">
-          {labels.actionFailedLabel}
+          {actionFailureText ?? labels.actionFailedLabel}
         </p>
       ) : null}
 
@@ -272,6 +293,7 @@ export function AboutTab({
   appVersionInfo,
   updaterModel,
   onPerformUpdateAction,
+  readUpdateIncident,
   onOpenReleaseLink,
   allowSilentUpdates = false,
   onSilentUpdatePreferenceChange,
@@ -279,17 +301,15 @@ export function AboutTab({
   useTHook = useT,
   useUpdateActionRunnerHook = useUpdateActionRunner,
   useSilentUpdatesToggleHook = useSilentUpdatesToggle,
-}: AboutTabProps) {
+}: AboutTabProps): ReactElement {
   const t = useTHook();
-  const { actionBusy, actionFailed, run } = useUpdateActionRunnerHook({ onPerformUpdateAction });
+  const { actionBusy, actionFailed, failure, run } = useUpdateActionRunnerHook({ onPerformUpdateAction, ...(readUpdateIncident && { readUpdateIncident }) });
   const silentUpdates = useSilentUpdatesToggleHook({ allowSilentUpdates, onSilentUpdatePreferenceChange });
 
-  const control = useMemo(
-    () => deriveAboutUpdateControl({ model: updaterModel, appVersionInfo }),
-    [updaterModel, appVersionInfo],
-  );
+  const control = useMemo(() => deriveAboutUpdateControl({ model: updaterModel, appVersionInfo }), [updaterModel, appVersionInfo]);
   const actionDisabled = isAboutUpdateActionDisabled({ control, model: updaterModel }, { actionBusy });
   const resolvedLabels = resolveLabels({ t }, { labels });
+  const failureText = describeUpdateFailure({ failure, t }, { label: labels?.actionFailedLabel });
 
   // `handlePrimaryAction` only exists when there is an action to run — it is
   // `undefined` in every state that renders the button disabled-and-inert
@@ -307,6 +327,7 @@ export function AboutTab({
           statusTone={control.statusTone}
           statusText={t(control.statusKey, control.statusVars)}
           actionFailed={actionFailed}
+          actionFailureText={failureText}
           actions={
             <UpdateActions
               control={control}
@@ -325,4 +346,14 @@ export function AboutTab({
       {onSilentUpdatePreferenceChange ? <SilentUpdatesToggle silentUpdates={silentUpdates} labels={resolvedLabels} /> : null}
     </section>
   );
+}
+
+
+function describeUpdateFailure(
+  { failure, t }: { failure: UpdateFailure | undefined; t: Translate },
+  { label }: { label?: string | undefined } = {},
+): string | undefined {
+  if (!failure) return undefined;
+  const text = label ?? t(UPDATE_FAILURE_TEXT[failure.action]);
+  return failure.reference ? `${text} (error ${failure.reference})` : text;
 }

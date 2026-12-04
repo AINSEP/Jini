@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ExtEventErrorBoundary } from '../ExtEventErrorBoundary.js';
@@ -35,16 +36,21 @@ describe('ExtEventErrorBoundary', () => {
 
   it('confines a render-phase throw to its own subtree, leaving sibling content mounted', () => {
     silenceReactErrorLogging();
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0048'], iso: '2026-01-01T00:00:00Z' });
     render(
       <div>
-        <ExtEventErrorBoundary name="a2ui">
+        <ExtEventErrorBoundary name="a2ui" reporter={reporter}>
           <Boom message="unbounded recursive component tree" />
         </ExtEventErrorBoundary>
         <div>the rest of the transcript</div>
       </div>,
     );
     expect(screen.getByText('the rest of the transcript')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('"a2ui" could not be rendered (Error).');
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('"a2ui" could not be displayed.');
+    expect(alert).toHaveTextContent('ERR-0000-0000-0000-0048');
+    expect(alert).not.toHaveTextContent('unbounded recursive component tree');
+    expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0048']);
   });
 
   it('names the failing ext event on the fallback so a host can tell which protocol broke', () => {
@@ -86,7 +92,7 @@ describe('ExtEventErrorBoundary', () => {
     expect(info.componentStack).toContain('Boom');
     // The built-in fallback is not opt-out: a host that only wants to log must still not get a
     // silently blank slot where the surface was.
-    expect(screen.getByRole('alert')).toHaveTextContent('"a2ui" could not be rendered (Error).');
+    expect(screen.getByRole('alert')).toHaveTextContent('"a2ui" could not be displayed.');
   });
 
   it('still renders the fallback when no onError handler is supplied', () => {
@@ -98,6 +104,6 @@ describe('ExtEventErrorBoundary', () => {
         <Boom message="no handler" />
       </ExtEventErrorBoundary>,
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('"a2ui" could not be rendered (Error).');
+    expect(screen.getByRole('alert')).toHaveTextContent('"a2ui" could not be displayed.');
   });
 });

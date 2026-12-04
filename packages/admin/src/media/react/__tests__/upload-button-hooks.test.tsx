@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { act, renderHook } from '../../../__tests__/fetch-query-support.js';
 import type { ChangeEvent, DragEvent } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -163,13 +164,15 @@ describe('useUploadButton', () => {
     expect(result.current).toMatchObject({ error: 'Upload failed for b.png', success: 'Uploaded a.png', selectedFileName: 'b.png, c.png' });
   });
 
-  it('reports a generic message for a non-Error failure', async () => {
-    const readFile = vi.fn(async () => { throw 'boom'; });
-    const { result, upload } = mount({}, readFile);
+  it('keeps the selected file and reports a safe retry message with the incident reference', async () => {
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0044'], iso: '2026-01-01T00:00:00Z' });
+    const readFile = vi.fn(async () => { throw 'private upload canary'; });
+    const { result, upload } = mount({ reporter }, readFile);
     act(() => result.current.onFile(changeEvent([file('a.png')])));
     await act(async () => result.current.onUpload());
     expect(upload).not.toHaveBeenCalled();
-    expect(result.current).toMatchObject({ error: 'Upload failed', success: null, selectedFileName: 'a.png' });
+    expect(result.current).toMatchObject({ error: 'The selected files could not be uploaded. Try uploading them again. (error ERR-0000-0000-0000-0044)', success: null, selectedFileName: 'a.png' });
+    expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0044']);
   });
 
   it('ignores new picks, uploads and drops while a batch is in flight', async () => {

@@ -1,4 +1,5 @@
-import type { ComponentProps, ComponentType } from "react";
+import { AdminRecoveryBoundary } from '../../../core/react/bind-react.js';
+import type { ComponentProps, ComponentType, ReactElement } from "react";
 import type { KitChatPaneProps, KitChatSettingsDialogProps, KitJiniChatProviderProps } from "../../../react/kit.js";
 import type { ConfirmDialog } from "../../../react/index.js";
 import type { SkillInstallConfirmation } from "../../../screens/skills/SkillInstallConfirmation.js";
@@ -84,8 +85,16 @@ export function bindDockChatPane({ kit, hooks, deps }: {
   };
 }
 
+/** The dock owns recovery even if one of its providers fails before the conversation renders. */
+export function DockChatPane(props: PaneProps, _optional = {}): ReactElement {
+  return <AdminRecoveryBoundary title={props.dock.t({ key: "The assistant dock could not open." })}
+    incident={{ step: "Open assistant dock", operation: "admin.assistant.dock" }}>
+    <DockChatPaneContents {...props} />
+  </AdminRecoveryBoundary>;
+}
+
 /** The dock's view: providers, the failure/skill surfaces, the drop zone around the chat pane, and its dialogs. */
-export function DockChatPane({ dock, kit, hooks, deps, additionalSettingsMenuSections }: PaneProps, _optional = {}) {
+function DockChatPaneContents({ dock, kit, hooks, deps, additionalSettingsMenuSections }: PaneProps): ReactElement {
   const { JiniChatProvider, FailureSurfaceProvider, SkillInstallConfirmation, ConfirmDialog, ChatSettingsDialog, ChatCleanupPanel } = kit;
   const { skillInstallConfirmationHost: SKILL_INSTALL_CONFIRMATION_HOST, dockSettingsMenuSections, toolCallOptions, replyLengthOptions } = deps;
   const { ChatPaneView, renderers, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, chatSettings, agentPermissions, executionPolicy, pageActivationError, chats, skillInstall, discoveryDraft, captureComposerClick, folderDrop, failureSurface } = dock;
@@ -100,6 +109,8 @@ export function DockChatPane({ dock, kit, hooks, deps, additionalSettingsMenuSec
       {/* ChatPane takes `transport` directly as well as via the provider — the package's
           components read their dependencies from props, not implicitly from context. */}
       <div className="admin-chat-dock-drop" data-testid="admin-chat-driver-root" {...{ [deps.localCliDataAttribute]: executionPolicy.visibility }} data-conversation-id={chats.activeId ?? ""} ref={discoveryDraft.rootRef} style={{ display: "contents" }} onClickCapture={captureComposerClick} onChangeCapture={discoveryDraft.captureDraft} onDropCapture={folderDrop.handleDropCapture}>
+      <AdminRecoveryBoundary key={chats.paneKey} title={t({ key: "The assistant conversation could not open." })}
+        incident={{ step: "Open assistant conversation", operation: "admin.assistant.render" }}>
       <ChatPaneView
         // Remounts the pane on a conversation switch. `ChatPane` owns its transcript and takes
         // `initialMessages` only at mount, so re-keying is how a different conversation's history
@@ -109,6 +120,7 @@ export function DockChatPane({ dock, kit, hooks, deps, additionalSettingsMenuSec
         {...chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {}) })}
         {...chatPaneComposerProps({ dock, kit, hooks, deps })}
       />
+      </AdminRecoveryBoundary>
       <ConfirmDialog {...conversationDelete.dialog} />
       <ChatSettingsDialog open={chatSettings.open} onClose={chatSettings.close} t={(key) => t({ key })}
         displaySections={dockSettingsMenuSections({ t: (key) => t({ key }), toolCallOptions, replyLengthOptions }, { display: chatDisplay, agentPlugins })} permissions={agentPermissions}

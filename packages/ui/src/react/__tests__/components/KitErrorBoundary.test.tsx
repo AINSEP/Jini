@@ -1,16 +1,25 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { KitErrorBoundary } from '../../components/KitErrorBoundary.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { defineErrorSentences } from '@jini-ai/core/errors/sentences';
+import { defineErrorScope } from '@jini-ai/core/errors/bindings';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { KitErrorBoundary, uiActionFailure } from '../../components/KitErrorBoundary.js';
+
+const failure = new Error('private renderer canary');
 
 function Bomb({ shouldThrow }: { shouldThrow: boolean }) {
-  if (shouldThrow) throw new Error('boom');
+  if (shouldThrow) throw failure;
   return <div>fine</div>;
 }
 
 describe('KitErrorBoundary', () => {
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it('renders children when nothing throws', () => {
     render(
       <KitErrorBoundary>
@@ -22,20 +31,20 @@ describe('KitErrorBoundary', () => {
 
   it('shows the fallback and calls onError when a child throws', () => {
     const onError = vi.fn();
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     render(
       <KitErrorBoundary onError={onError}>
         <Bomb shouldThrow />
       </KitErrorBoundary>,
     );
-    expect(screen.getByTestId('kit-error-boundary')).toBeTruthy();
-    expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0]![0]).toBeInstanceOf(Error);
-    consoleError.mockRestore();
+    const [alert] = screen.getAllByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(within(alert!).getByRole('heading', { name: 'Something went wrong loading this view.' })).toBeVisible();
+    expect(within(alert!).getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(onError.mock.calls).toEqual([[failure]]);
+    expect(onError.mock.calls[0]![0]).toBe(failure);
   });
 
   it('does not throw when onError is omitted (defaults to a no-op)', () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() =>
       render(
         <KitErrorBoundary>
@@ -43,11 +52,9 @@ describe('KitErrorBoundary', () => {
         </KitErrorBoundary>,
       ),
     ).not.toThrow();
-    consoleError.mockRestore();
   });
 
   it('supports custom title/retryLabel text', () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     render(
       <KitErrorBoundary title="Custom title" retryLabel="Retry now">
         <Bomb shouldThrow />
@@ -55,28 +62,54 @@ describe('KitErrorBoundary', () => {
     );
     expect(screen.getByText('Custom title')).toBeTruthy();
     expect(screen.getByText('Retry now')).toBeTruthy();
-    consoleError.mockRestore();
   });
 
-  it('retry resets the boundary and re-renders children', async () => {
+  it('clears the incident and restores children even when the observer throws', async () => {
     const user = userEvent.setup();
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reporter = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0041'], iso: '2026-01-01T00:00:00Z' });
+    const onError = vi.fn(() => { throw new Error('observer offline'); });
     function Harness() {
       const [broken, setBroken] = useState(true);
-      return (
-        <KitErrorBoundary>
-          <button onClick={() => setBroken(false)}>fix</button>
+      return <>
+        <button onClick={() => setBroken(false)}>Fix source</button>
+        <KitErrorBoundary title="The editor could not open." onError={onError}
+          incident={{ reporter: reporter.reporter, operation: 'editor.open', step: 'Open editor' }}>
           <Bomb shouldThrow={broken} />
         </KitErrorBoundary>
-      );
+      </>;
     }
     render(<Harness />);
-    expect(screen.getByTestId('kit-error-boundary')).toBeTruthy();
-    await user.click(screen.getByText('Try again'));
-    // The boundary re-renders its (still-throwing) children and catches
-    // again — this confirms retry actually clears local error state rather
-    // than getting stuck.
-    expect(screen.getByTestId('kit-error-boundary')).toBeTruthy();
-    consoleError.mockRestore();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('ERR-0000-0000-0000-0041');
+    expect(alert).not.toHaveTextContent(failure.message);
+    expect(reporter.reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0041']);
+    expect(onError).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Fix source' }));
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText('fine')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
+});
+
+
+it('keeps catalog-approved action copy without making a refusal into an incident', () => {
+  class DraftTooLarge extends Error {}
+  const catalog = createErrorCatalog({
+    sentences: [defineErrorSentences({ domain: 'SKILLS', codes: {
+      SKILL_TOO_LARGE: {
+        status: 413, retryable: false, message: 'Reduce the skill body before saving.', action: 'Reduce the body.',
+        audience: 'anyone',
+      },
+    } })],
+    scopes: [defineErrorScope({ scope: 'skills', bindings: [
+      { error: DraftTooLarge, code: 'SKILL_TOO_LARGE', text: { mode: 'sentence' } },
+    ] })],
+  });
+  const { reporter, reports, entries } = createRecordingReporter({ ids: [], iso: '2026-01-01T00:00:00Z' }, { catalog });
+  expect(uiActionFailure({
+    error: new DraftTooLarge('private draft data'), operation: 'skills.save', step: 'Save skill',
+    message: 'The skill could not be saved. Try saving it again.',
+  }, { reporter })).toBe('Reduce the skill body before saving.');
+  expect(reports).toEqual([]);
+  expect(entries).toEqual([]);
 });

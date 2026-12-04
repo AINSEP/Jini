@@ -165,7 +165,7 @@ it("allows writes from a retained selection without treating a failed list as lo
     result.current.setRenameName("Introduction");
   });
   await act(async () => { reread.reject(new ApiError("List unavailable", 503)); });
-  const failedList = { kind: "error", message: "List unavailable" };
+  const failedList = { kind: "error", message: "Email settings could not load. Try loading them again." };
   expect(result.current.view).toEqual(failedList);
 
   api.renameTemplate.mockResolvedValueOnce(renamed);

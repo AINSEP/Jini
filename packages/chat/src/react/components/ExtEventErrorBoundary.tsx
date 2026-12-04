@@ -1,4 +1,5 @@
-import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 /**
  * @module ExtEventErrorBoundary
@@ -20,6 +21,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 export interface ExtEventErrorBoundaryProps {
   report?: Pick<Logger, 'error'> | undefined;
+  reporter?: Pick<ErrorReporter, 'record'> | undefined;
   /** The ext-event `name` this boundary wraps — surfaced in the fallback and passed to `onError`, so a host can tell which protocol/renderer failed. */
   name: string;
   /** Called once per catch, in addition to always rendering the built-in fallback — for a host that wants to log/report beyond what this module does on its own. */
@@ -28,33 +30,49 @@ export interface ExtEventErrorBoundaryProps {
 }
 
 interface ExtEventErrorBoundaryState {
-  error: Error | null;
+  failed: boolean;
+  reference: string | undefined;
 }
 
 export class ExtEventErrorBoundary extends Component<ExtEventErrorBoundaryProps, ExtEventErrorBoundaryState> {
-  override state: ExtEventErrorBoundaryState = { error: null };
+  override state: ExtEventErrorBoundaryState = { failed: false, reference: undefined };
 
-  static getDerivedStateFromError(error: Error): ExtEventErrorBoundaryState {
-    return { error };
+  static getDerivedStateFromError(): ExtEventErrorBoundaryState {
+    return { failed: true, reference: undefined };
+  }
+
+  static ownsRenderFailure({ errorBoundary }: { errorBoundary?: unknown }): boolean {
+    return errorBoundary instanceof ExtEventErrorBoundary && errorBoundary.props.reporter !== undefined;
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     // React already surfaces this in the dev console via its own error-boundary reporting; this
     // adds the ext-event `name` React's generic report has no way to know, and gives a host a
     // hook to route it into its own error reporting.
-    const logger = this.props.report ?? createConsoleLogger({ prefix: '' });
-    logger.error({ message: `[ExtEventErrorBoundary] ext event "${this.props.name}" failed to render:` }, { error });
-    this.props.onError?.(error, info);
+    const { reporter, report, onError, name } = this.props;
+    const reference = orFallbackSync({
+      work: () => reporter?.record({ error, step: 'Render chat extension', operation: 'chat.extension.render' }).receipt?.errorId,
+      step: 'Report chat extension failure',
+      fallback: undefined,
+    });
+    if (reference) this.setState({ reference });
+    else orFallbackSync({
+      work: () => (report ?? createConsoleLogger({ prefix: '' })).error({
+        message: `[ExtEventErrorBoundary] ext event "${name}" failed to render:`,
+      }, { error }),
+      step: 'Log chat extension failure',
+      fallback: undefined,
+    });
+    orFallbackSync({ work: () => onError?.(error, info), step: 'Notify chat extension observer', fallback: undefined });
   }
 
   override render(): ReactNode {
-    if (this.state.error) {
-      return (
-        <div className="jini-ext-event-error" role="alert" data-ext-event-name={this.props.name}>
-          {`"${this.props.name}" could not be rendered (${describeErrorForLog({ err: this.state.error })}).`}
-        </div>
-      );
-    }
-    return this.props.children;
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="jini-ext-event-error" role="alert" data-ext-event-name={this.props.name}>
+        {`"${this.props.name}" could not be displayed.`}
+        {this.state.reference && <p>{this.state.reference}</p>}
+      </div>
+    );
   }
 }

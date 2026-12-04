@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { reactModuleUi } from '../../../core/react/module-ui.js';
 import { Suspense, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '../../../__tests__/fetch-query-support.js';
@@ -133,13 +134,18 @@ describe('media picker bridge', () => {
     expect(props.onSelect).not.toHaveBeenCalled();
   });
 
-  it('surfaces a picker failure message, or a generic one for non-Error failures', async () => {
-    for (const [failure, message] of [[new Error('library offline'), 'library offline'], ['nope', 'Media picker unavailable']] as const) {
-      const props = slotProps();
-      const { result, unmount } = renderHook(() => useMediaPickerBridge(props), { wrapper: ({ children }) => scope({ ports: { seoApi: createMemorySeoApi({}), mediaPicker: { pick: () => Promise.reject(failure) } }, children }) });
-      await waitFor(() => expect(result.current.error).toBe(message));
-      unmount();
-    }
+  it('shows a safe picker failure with a matching reference and a Cancel action', async () => {
+    const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0045'], iso: '2026-01-01T00:00:00Z' });
+    const props = slotProps();
+    const pick = vi.fn().mockRejectedValue(new Error('private picker canary'));
+    render(scope({ ports: { seoApi: createMemorySeoApi({}), mediaPicker: { pick } },
+      children: <MediaPickerBridge {...props} reporter={reporter} /> }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The media library could not open. (error ERR-0000-0000-0000-0045)');
+    expect(alert).not.toHaveTextContent('private picker canary');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }));
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0045']);
   });
 
   it('ignores a pick that settles after the bridge unmounted', async () => {

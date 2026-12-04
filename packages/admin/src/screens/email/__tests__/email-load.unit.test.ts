@@ -6,7 +6,8 @@ import { errorMessage, useLoad } from "../hooks/email-load.hooks.js";
 /** Stand-in for the host's transport error class (message + HTTP status), injected as `ApiError`. */
 class ApiError extends Error {
   readonly status: number;
-  constructor({ message, status }: { message: string; status: number }) { super(message); this.status = status; }
+  readonly body?: unknown;
+  constructor({ message, status, body }: { message: string; status: number; body?: unknown }) { super(message); this.status = status; this.body = body; }
 }
 
 /** @file Tab reads distinguish permission, transport failure and empty data, and discard stale reads. */
@@ -24,19 +25,19 @@ describe("useLoad", () => {
     await waitFor(() => expect(result.current.view).toEqual({ kind: "forbidden" }));
   });
 
-  it("keeps safe API errors and retries after a failure", async () => {
-    const load = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new ApiError({ message: "Try later", status: 503 })).mockResolvedValueOnce(["fresh"]);
+  it("shows safe email copy and the upstream incident reference, then retries the read", async () => {
+    const load = vi.fn<() => Promise<string[]>>().mockRejectedValueOnce(new ApiError({ message: "private email canary", status: 503, body: { error: { code: "INTERNAL_ERROR", requestId: "ERR-0000-0000-0000-0052" } } })).mockResolvedValueOnce(["fresh"]);
     const { result } = renderHook(() => useLoad({ ApiError, load }));
-    await waitFor(() => expect(result.current.view).toEqual({ kind: "error", message: "Try later" }));
+    await waitFor(() => expect(result.current.view).toEqual({ kind: "error", message: "Email settings could not load. Try loading them again. (error ERR-0000-0000-0000-0052)" }));
     act(() => result.current.reload());
     await waitFor(() => expect(result.current.view).toEqual({ kind: "loaded", data: ["fresh"] }));
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("uses the generic message rather than exposing a non-API exception", async () => {
+  it("uses email-specific copy for an unexpected local exception", async () => {
     const load = vi.fn(async () => { throw new Error("private disk path and token"); });
     const { result } = renderHook(() => useLoad({ ApiError, load }));
-    await waitFor(() => expect(result.current.view).toEqual({ kind: "error", message: "Something went wrong. Try again." }));
+    await waitFor(() => expect(result.current.view).toEqual({ kind: "error", message: "Email settings could not load. Try loading them again." }));
   });
 
   it("a superseded read cannot replace the new result", async () => {

@@ -1,3 +1,5 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { describeAdminActionFailure, useAdminRecoveryReporter } from '../../../core/react/bind-react.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 import type { UploadInput } from '../../models.js';
@@ -6,6 +8,7 @@ export interface UploadButtonProps {
     required: { input: UploadInput; alt?: string },
     optional?: Record<string, never>,
   ) => Promise<boolean>;
+  readonly reporter?: Pick<ErrorReporter, 'record'> | undefined;
   readonly disabled?: boolean;
   readonly label?: string;
   readonly multiple?: boolean;
@@ -57,7 +60,7 @@ async function sendFiles(
     const input = await readFile({ file }, { signal });
     if (signal.aborted) return false;
     if (!await upload({ input, ...(trimmed ? { alt: trimmed } : {}) }))
-      throw new Error(`Upload failed for ${file.name}`);
+      return false;
     if (signal.aborted) return false;
     uploaded.push(file.name);
   }
@@ -67,6 +70,8 @@ export function useUploadButton(
   props: UploadButtonProps,
   { readFile = readMediaFile }: { readFile?: ReadFile } = {},
 ) {
+  const inheritedReporter = useAdminRecoveryReporter();
+  const reporter = props.reporter ?? inheritedReporter;
   // Advisory picker formats mirror the host's standard ceiling, including video. The
   // injected server still validates/sniffs bytes; a file picker is never a security boundary.
   const inputRef = useRef<HTMLInputElement>(null);
@@ -102,9 +107,15 @@ export function useUploadButton(
     inFlight.current = true; setBusy(true); setError(null); setSuccess(null);
     const uploaded: string[] = [];
     try {
-      if (await sendFiles({ files, signal, uploaded, alt, upload: props.upload, readFile })) clearForm();
+      const completed = await sendFiles({ files, signal, uploaded, alt, upload: props.upload, readFile });
+      if (signal.aborted) return;
+      if (completed) clearForm();
+      else setError(`Upload failed for ${files[uploaded.length]!.name}`);
     } catch (error) {
-      if (!signal.aborted) setError(error instanceof Error ? error.message : 'Upload failed');
+      const message = 'The selected files could not be uploaded. Try uploading them again.';
+      if (!signal.aborted) setError(describeAdminActionFailure({
+        error, message, step: 'Upload media files', operation: 'media.upload',
+      }, { reporter }));
     } finally {
       inFlight.current = false;
       if (!signal.aborted) settle({ files, uploaded });

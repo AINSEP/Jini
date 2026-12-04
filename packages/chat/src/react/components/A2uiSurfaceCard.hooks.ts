@@ -1,3 +1,4 @@
+import { uiActionFailure, useUiFailureReporter } from '@jini-ai/ui';
 import { useEffect, useRef, useState } from 'react';
 import {
   a2uiSurfaceIdOf,
@@ -37,6 +38,32 @@ function isThenable(value: unknown): value is PromiseLike<A2uiAgentActionOutcome
   return typeof value === 'object' && value !== null && typeof (value as { then?: unknown }).then === 'function';
 }
 
+function deliverSurfaceAction(
+  { send, isLatestAttempt, setDeliveryFailureNotice, t }: {
+    send: () => ReturnType<NonNullable<A2uiSurfaceCardProps['onAgentAction']>>;
+    isLatestAttempt: () => boolean; setDeliveryFailureNotice: (notice: string) => void; t: ReturnType<typeof useT>;
+  },
+  { reporter }: { reporter?: ReturnType<typeof useUiFailureReporter> } = {},
+): void {
+  const fail = (error: unknown): void => {
+    if (!isLatestAttempt()) return;
+    setDeliveryFailureNotice(uiActionFailure({
+      error, message: t('Select the action again to resend it.'), step: 'Deliver surface action', operation: 'chat.a2ui.delivery',
+    }, { reporter }));
+  };
+  try {
+    const outcome = send();
+    // `isThenable`, not `instanceof Promise` — see that helper's own doc for why.
+    if (isThenable(outcome)) {
+      void outcome.then(result => {
+        if (!result.ok && isLatestAttempt()) setDeliveryFailureNotice(result.reason);
+      }, fail);
+    }
+  } catch (error) {
+    fail(error);
+  }
+}
+
 /** Apply streamed surface events and report local or agent action outcomes. */
 export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, clock, a2ui }: {
   clock: Clock;
@@ -45,6 +72,7 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
   t: ReturnType<typeof useT>;
   a2ui: ChatSurfaces['a2ui'];
 }, _options = {}) {
+  const reporter = useUiFailureReporter();
   const interpreterRef = useRef<A2uiInterpreter | null>(null);
   const actionIdCounterRef = useRef(0); // per-card sequence; the clock suffix keeps the wire format
   if (!interpreterRef.current) {
@@ -74,7 +102,10 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
   useEffect(() => {
     const unsubscribe = interpreter.subscribe({ listener: () => forceRender((n) => n + 1) });
     // React invokes cleanup with no arguments; the interpreter's port takes a required bag.
-    return () => unsubscribe({});
+    return () => {
+      agentActionAttemptRef.current += 1;
+      unsubscribe({});
+    };
   }, [interpreter]);
 
   useEffect(() => {
@@ -119,7 +150,22 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
   const surfaceId = surfaceIdRef.current;
   const root = surfaceId ? interpreter.getRoot({ surfaceId }) : undefined;
 
-  function handleAction(componentId: string) {
+  function deliverAction(send: () => ReturnType<NonNullable<typeof onAgentAction>>): void {
+    // Clearing here, not just at the top of `handleAction`: a *previous* click's delivery failure
+    // must not linger next to a new attempt that has not resolved yet — same "stale notice beside
+    // a working control" concern `refusalNotice`'s own clearing already guards against.
+    setPendingAgentAction(null);
+    setDeliveryFailureNotice(null);
+    // Clearing the notice is not enough on its own: `onAgentAction` is host-supplied and its
+    // promises are not guaranteed to settle in call order, so an OLDER click's rejection could
+    // land after a newer one had already cleared the notice — repainting a failure the human has
+    // since superseded, next to a control that just worked. Only the latest attempt may write.
+    const attempt = ++agentActionAttemptRef.current;
+    const isLatestAttempt = (): boolean => agentActionAttemptRef.current === attempt;
+    deliverSurfaceAction({ send, isLatestAttempt, setDeliveryFailureNotice, t }, { reporter });
+  }
+
+  function handleAction(componentId: string): void {
     // `surfaceId` is non-null here by construction, not by luck: this callback is only ever reached
     // from a `Button` inside the rendered tree, and nothing renders until `root` resolves — which
     // the `!root` early return below only permits when `surfaceId` was already truthy. Asserted
@@ -135,42 +181,15 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
       // registered catalog function's `impl`) — it never touches interpreter state, so there is
       // nothing for `interpreter.subscribe` to notify and no re-render to "reflect" it. The only
       // honest thing this component can do with the resolved value is show it.
+      agentActionAttemptRef.current += 1;
+      setDeliveryFailureNotice(null);
       setPendingAgentAction(null);
       setLocalActionResult({ componentId, value: built.result });
       return;
     }
     setLocalActionResult(null);
-    if (onAgentAction) {
-      // Clearing here, not just at the top of `handleAction`: a *previous* click's delivery failure
-      // must not linger next to a new attempt that has not resolved yet — same "stale notice beside
-      // a working control" concern `refusalNotice`'s own clearing already guards against.
-      setPendingAgentAction(null);
-      setDeliveryFailureNotice(null);
-      // Clearing the notice is not enough on its own: `onAgentAction` is host-supplied and its
-      // promises are not guaranteed to settle in call order, so an OLDER click's rejection could
-      // land after a newer one had already cleared the notice — repainting a failure the human has
-      // since superseded, next to a control that just worked. Only the latest attempt may write.
-      const attempt = (agentActionAttemptRef.current += 1);
-      const isLatestAttempt = () => agentActionAttemptRef.current === attempt;
-      const outcome = onAgentAction(runId, built.message);
-      // `isThenable`, not `instanceof Promise` — see that helper's own doc for why.
-      if (isThenable(outcome)) {
-        void outcome.then(
-          (result) => {
-            if (!result.ok && isLatestAttempt()) setDeliveryFailureNotice(result.reason);
-          },
-          (error: unknown) => {
-            // A rejection is the host's transport breaking, not a message the host chose to report —
-            // still surfaced, so the human sees *something* rather than a click that silently did
-            // nothing.
-            if (!isLatestAttempt()) return;
-            setDeliveryFailureNotice(error instanceof Error ? error.message : String(error));
-          },
-        );
-      }
-    } else {
-      setPendingAgentAction(JSON.stringify(built.message));
-    }
+    if (onAgentAction) deliverAction(() => onAgentAction(runId, built.message));
+    else setPendingAgentAction(JSON.stringify(built.message));
   }
 
   function formatLocalActionValue(value: unknown): string {

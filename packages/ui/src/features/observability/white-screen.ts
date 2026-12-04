@@ -24,6 +24,7 @@
  * latter usually accompanies a runtime exception a host's own error
  * tracking already captured.
  */
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { noopSafetyEventReporter, type SafetyEventReporter } from './ports.js';
 
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -94,15 +95,10 @@ export function installWhiteScreenDetector(options: WhiteScreenDetectorOptions =
   // pattern as this package's `stuck-run.ts` `emitStuck`.
   const timer = window.setTimeout(() => {
     if (isAppMounted()) return;
-    reporter('client_white_screen', {
-      reason: 'app_not_mounted_after_timeout',
-      timeout_ms: timeoutMs,
-      ready_state: document.readyState,
-      // Backgrounded tabs throttle setTimeout, so a "white screen" here is
-      // much more likely an OS-side scheduling artifact than a real mount
-      // failure. Surfacing it lets a host filter the noise.
-      visibility_state: document.visibilityState,
-      body_child_count: document.body?.children.length ?? 0,
+    orFallbackSync({
+      work: () => reportWhiteScreen({ reporter, timeoutMs }),
+      step: 'Report initial white screen',
+      fallback: undefined,
     });
   }, timeoutMs);
 
@@ -114,6 +110,19 @@ export function installWhiteScreenDetector(options: WhiteScreenDetectorOptions =
     window.clearTimeout(timer);
     stopMonitor();
   };
+}
+
+function reportWhiteScreen({ reporter, timeoutMs }: { reporter: SafetyEventReporter; timeoutMs: number }): void {
+  reporter('client_white_screen', {
+    reason: 'app_not_mounted_after_timeout',
+    timeout_ms: timeoutMs,
+    ready_state: document.readyState,
+    // Backgrounded tabs throttle setTimeout, so a "white screen" here is
+    // much more likely an OS-side scheduling artifact than a real mount
+    // failure. Surfacing it lets a host filter the noise.
+    visibility_state: document.visibilityState,
+    body_child_count: document.body?.children.length ?? 0,
+  });
 }
 
 interface CheckAppMountedOptions {
@@ -141,6 +150,8 @@ function checkAppMounted(options: CheckAppMountedOptions): boolean {
     (options.rootElementId ? document.getElementById(options.rootElementId) : null) ??
     document.body;
   if (!root) return false;
+  // A visible recovery screen already owns the render fault and ends initial detection.
+  if (root.querySelector('[data-kit-render-recovery]')) return true;
   const meaningful = Array.from(root.children).filter(
     (el) => !isLoadingShell(el, options.loadingShellClasses),
   );

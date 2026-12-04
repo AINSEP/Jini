@@ -147,7 +147,7 @@ describe("Sender and DNS", () => {
     await user.click(dns.getByRole("button", { name: "Check again" }));
     expect(dns.getByRole("button", { name: "Checking…" })).toBeDisabled();
     await act(async () => { fail(new ApiError(503, "Resolver unavailable.")); });
-    expect(dns.getByRole("alert")).toHaveTextContent("Resolver unavailable.");
+    expect(dns.getByRole("alert")).toHaveTextContent("Email settings could not load. Try loading them again.");
     expect(dns.getByText("MX", { exact: true })).toBeInTheDocument();
     await user.click(dns.getByRole("button", { name: "Check again" }));
     expect(await dns.findByText("This provider needs no DNS records.")).toBeInTheDocument();

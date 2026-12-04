@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { uiActionFailure, useUiFailureReporter } from '../../../../react/components/KitErrorBoundary.js';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { SkillsPort } from '../../ports.js';
 import {
   EMPTY_SKILL_DRAFT,
@@ -23,6 +25,7 @@ import type {
 
 export interface UseSkillsTabOptions {
   port: SkillsPort;
+  reporter?: Pick<ErrorReporter, 'record'> | undefined;
   /** Locale for `localizedSkillName`/`localizedSkillDescription` and the
    *  search that matches against them. Defaults to `'en'`. */
   locale?: string | undefined;
@@ -81,6 +84,43 @@ export interface UseSkillsTabResult {
   commitDelete: (id: string) => void;
 }
 
+function useSkillListing(
+  { portRef, alive }: { portRef: RefObject<SkillsPort>; alive: RefObject<boolean> },
+  { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
+): {
+  skills: readonly SkillSummary[]; loading: boolean; loadError: string | null;
+  setLoadError: (message: string | null) => void; refresh: () => Promise<readonly SkillSummary[]>;
+} {
+  const [skills, setSkills] = useState<readonly SkillSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const refresh = useCallback(async (): Promise<readonly SkillSummary[]> => {
+    const list = await portRef.current.listSkills();
+    if (alive.current) setSkills(list);
+    return list;
+  }, [portRef, alive]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    refresh()
+      .catch((error: unknown) => {
+        if (cancelled || !alive.current) return;
+        setLoadError(uiActionFailure({
+          error, message: 'The skills list could not load. Reopen Skills to try again.', step: 'Load skills', operation: 'skills.list',
+        }, { reporter }));
+      })
+      .finally(() => {
+        if (!cancelled && alive.current) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [refresh, reporter, alive]);
+
+  return { skills, loading, loadError, setLoadError, refresh };
+}
+
 /**
  * Owns every async edge and piece of interaction state for the Skills tab:
  * the initial list load, lazy per-skill body/file-tree fetches, the
@@ -95,10 +135,9 @@ export interface UseSkillsTabResult {
  * `filters` — see
  * `filterSkills`/`skillFilterOptions` for the actual logic.
  */
-export function useSkillsTab({ port, locale = 'en' }: UseSkillsTabOptions): UseSkillsTabResult {
-  const [skills, setSkills] = useState<readonly SkillSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+export function useSkillsTab({ port, locale = 'en', reporter: injectedReporter }: UseSkillsTabOptions): UseSkillsTabResult {
+  const inheritedReporter = useUiFailureReporter();
+  const reporter = injectedReporter ?? inheritedReporter;
 
   const [filters, setFilters] = useState<SkillFilters>({ search: '', source: 'all', mode: 'all', category: 'all' });
 
@@ -113,6 +152,7 @@ export function useSkillsTab({ port, locale = 'en' }: UseSkillsTabOptions): UseS
   const [draft, setDraftState] = useState<SkillDraft>(EMPTY_SKILL_DRAFT);
   const [draftError, setDraftError] = useState<SkillDraftError | null>(null);
   const [draftSaving, setDraftSaving] = useState(false);
+  const draftAttempt = useRef(0);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmBuiltInEditId, setConfirmBuiltInEditId] = useState<string | null>(null);
@@ -129,30 +169,11 @@ export function useSkillsTab({ port, locale = 'en' }: UseSkillsTabOptions): UseS
     alive.current = true;
     return () => {
       alive.current = false;
+      draftAttempt.current += 1;
     };
   }, []);
 
-  const refresh = useCallback(async (): Promise<readonly SkillSummary[]> => {
-    const list = await portRef.current.listSkills();
-    if (alive.current) setSkills(list);
-    return list;
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    refresh()
-      .catch((error: unknown) => {
-        if (cancelled || !alive.current) return;
-        setLoadError(error instanceof Error ? error.message : String(error));
-      })
-      .finally(() => {
-        if (!cancelled && alive.current) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [refresh]);
+  const { skills, loading, loadError, setLoadError, refresh } = useSkillListing({ portRef, alive }, { reporter });
 
   const filteredSkills = useMemo(() => filterSkills({ skills, filters, locale }), [skills, filters, locale]);
   const sourceOptions = useMemo(() => skillFilterOptions({ skills, filters, locale, dimension: 'source' }), [skills, filters, locale]);
@@ -207,6 +228,8 @@ export function useSkillsTab({ port, locale = 'en' }: UseSkillsTabOptions): UseS
   );
 
   const startCreate = useCallback(() => {
+    draftAttempt.current += 1;
+    setDraftSaving(false);
     setCreating(true);
     setDraftState(EMPTY_SKILL_DRAFT);
     setDraftError(null);
@@ -217,8 +240,10 @@ export function useSkillsTab({ port, locale = 'en' }: UseSkillsTabOptions): UseS
 
   const startEdit = useCallback(
     async (skill: SkillSummary) => {
+      const attempt = ++draftAttempt.current;
+      setDraftSaving(false);
       const body = await ensureBody(skill.id);
-      if (!alive.current) return;
+      if (!alive.current || draftAttempt.current !== attempt) return;
       setDraftState(summaryToDraft({ skill, body }));
       setDraftError(null);
       setEditingId(skill.id);
@@ -253,6 +278,8 @@ export function useSkillsTab({ port, locale = 'en' }: UseSkillsTabOptions): UseS
   const cancelBuiltInEdit = useCallback(() => setConfirmBuiltInEditId(null), []);
 
   const cancelDraft = useCallback(() => {
+    draftAttempt.current += 1;
+    setDraftSaving(false);
     setDraftState(EMPTY_SKILL_DRAFT);
     setDraftError(null);
     setEditingId(null);
@@ -278,34 +305,48 @@ export function useSkillsTab({ port, locale = 'en' }: UseSkillsTabOptions): UseS
     };
     setDraftSaving(true);
     setDraftError(null);
-    const write = editingId ? portRef.current.updateSkill(editingId, payload) : portRef.current.createSkill(payload);
-    void write.then(
-      async (updated: SkillDetail) => {
-        if (!alive.current) return;
+    const attempt = ++draftAttempt.current;
+    const isCurrent = (): boolean => alive.current && draftAttempt.current === attempt;
+    async function save(): Promise<void> {
+      let updated: SkillDetail;
+      try {
+        updated = editingId
+          ? await portRef.current.updateSkill(editingId, payload)
+          : await portRef.current.createSkill(payload);
+      } catch (error) {
+        if (!isCurrent()) return;
         setDraftSaving(false);
-        await refresh();
-        if (!alive.current) return;
-        setBodyById((cur) => ({ ...cur, [updated.id]: updated.body }));
-        // Drop the cached file tree so the next expand re-walks the on-disk
-        // folder — the body may have been the only file before, but the
-        // operator might have meant to add more.
-        setFilesById((cur) => {
-          const next = { ...cur };
-          delete next[updated.id];
-          return next;
-        });
-        setExpandedId(updated.id);
-        setEditingId(null);
-        setCreating(false);
-        setDraftState(EMPTY_SKILL_DRAFT);
-      },
-      (error: unknown) => {
-        if (!alive.current) return;
-        setDraftSaving(false);
-        setDraftError({ kind: 'submit-failed', message: error instanceof Error ? error.message : String(error) });
-      },
-    );
-  }, [draft, draftSaving, editingId, refresh]);
+        setDraftError({ kind: 'submit-failed', message: uiActionFailure({
+          error, message: 'The skill could not be saved. Try saving it again.', step: 'Save skill', operation: 'skills.save',
+        }, { reporter }) });
+        return;
+      }
+      if (!alive.current) return;
+      if (isCurrent()) setDraftSaving(false);
+      await refresh().catch(error => {
+        if (!isCurrent()) return;
+        setLoadError(uiActionFailure({
+          error, message: 'The skill was saved, but the list could not refresh. Reopen Skills to see it.',
+          step: 'Refresh saved skills', operation: 'skills.list',
+        }, { reporter }));
+      });
+      if (!isCurrent()) return;
+      setBodyById((cur) => ({ ...cur, [updated.id]: updated.body }));
+      // Drop the cached file tree so the next expand re-walks the on-disk
+      // folder — the body may have been the only file before, but the
+      // operator might have meant to add more.
+      setFilesById((cur) => {
+        const next = { ...cur };
+        delete next[updated.id];
+        return next;
+      });
+      setExpandedId(updated.id);
+      setEditingId(null);
+      setCreating(false);
+      setDraftState(EMPTY_SKILL_DRAFT);
+    }
+    void save();
+  }, [draft, draftSaving, editingId, refresh, reporter]);
 
   const armDelete = useCallback((id: string) => setConfirmDeleteId(id), []);
   const cancelDelete = useCallback(() => setConfirmDeleteId(null), []);
@@ -337,11 +378,13 @@ export function useSkillsTab({ port, locale = 'en' }: UseSkillsTabOptions): UseS
         },
         (error: unknown) => {
           if (!alive.current) return;
-          setDraftError({ kind: 'submit-failed', message: error instanceof Error ? error.message : String(error) });
+          setDraftError({ kind: 'submit-failed', message: uiActionFailure({
+            error, message: 'The skill could not be deleted. Try deleting it again.', step: 'Delete skill', operation: 'skills.delete',
+          }, { reporter }) });
         },
       );
     },
-    [refresh],
+    [refresh, reporter],
   );
 
   return {

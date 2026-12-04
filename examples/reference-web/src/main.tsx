@@ -1,5 +1,5 @@
-import { StrictMode, useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+import { useEffect, useState } from 'react';
+import { mountReferenceRenderer } from './renderer-root.js';
 import { A2uiLab } from './A2uiLab.js';
 import { AgentLab } from './AgentLab.js';
 import { App } from './App.js';
@@ -37,11 +37,4 @@ function Playground() {
   return <App />;
 }
 
-const root = document.getElementById('root');
-if (!root) throw new Error('Jini Playground could not find #root');
-
-createRoot(root).render(
-  <StrictMode>
-    <Playground />
-  </StrictMode>,
-);
+mountReferenceRenderer({ app: <Playground />, title: 'The Jini playground could not open.' });
