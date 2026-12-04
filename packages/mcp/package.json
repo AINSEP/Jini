@@ -189,7 +189,6 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@jini-ai/platform": "workspace:^",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/protocol": "workspace:^",
     "@cfworker/json-schema": "^4.1.1",
@@ -200,6 +199,7 @@
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/daemon": "workspace:^",
+    "@jini-ai/platform": "workspace:^",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "kysely": "^0.29.6",
     "react": "^19.2.0",

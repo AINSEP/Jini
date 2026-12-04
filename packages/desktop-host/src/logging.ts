@@ -12,9 +12,9 @@
  * app embedding fetch can hit) but is now overridable — a generic host
  * package should not hardcode that a caller's error taxonomy matches OD's.
  */
-import { installProcessFatalHandlers } from '@jini-ai/platform/process';
-import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { appendFileSync } from 'node:fs';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { describeLogMeta, type LogDiagnosticsSink, type Logger } from '@jini-ai/core/primitives';
 
@@ -122,10 +122,18 @@ export function isHarmlessSocketOptionError({ value }: { value: unknown }): bool
 export interface InstallFatalExceptionHandlersOptions {
   isHarmless?: (args: { value: unknown }) => boolean;
   reporter?: Pick<ErrorReporter, 'record'>;
-  events?: Parameters<typeof installProcessFatalHandlers>[0]['events'];
   /** Host-owned native crash or exit hook. Defaults to a nonzero process exit. */
   exit?: (args: { code: number }) => void;
 }
+
+type FatalFault = { error: unknown; step: string };
+type FatalExceptionHandlerPorts = {
+  logger: Logger;
+  bindFatalEvents: (listeners: {
+    uncaught: (error: unknown) => void;
+    rejected: (error: unknown) => void;
+  }) => () => void;
+};
 
 /**
  * Installs `uncaughtException`/`unhandledRejection` handlers that log and
@@ -134,12 +142,51 @@ export interface InstallFatalExceptionHandlersOptions {
  * from reaching the same handlers during teardown. Returns a function that uninstalls both handlers.
  */
 export function installFatalExceptionHandlers(
-  { logger }: { logger: Logger },
-  { isHarmless = isHarmlessSocketOptionError, reporter, events = process, exit = ({ code }) => process.exit(code) }: InstallFatalExceptionHandlersOptions = {},
+  { logger, bindFatalEvents }: FatalExceptionHandlerPorts,
+  { reporter, isHarmless = isHarmlessSocketOptionError, ...options }: InstallFatalExceptionHandlersOptions = {},
 ): () => void {
-  return installProcessFatalHandlers({ events, exit }, {
-    harmless: isHarmless, reporter,
-    onHarmless: ({ error, step }) => logger.warn({ message: `swallowed harmless ${step.toLowerCase()}` }, { meta: { label: describeErrorForLog({ err: error }) } }),
-    onFatal: ({ errorId }) => logger.error({ message: `The desktop host stopped unexpectedly. Reopen the application. (error ${errorId})` }),
+  return installDesktopFatalBoundary({
+    bindFatalEvents,
+    onFatal: fault => {
+      const errorId = recordFailureReference({ ...fault, operation: 'process.fatal' }, { reporter });
+      logger.error({ message: `The desktop host stopped unexpectedly. Reopen the application. (error ${errorId})` });
+    },
+  }, {
+    ...options,
+    handleHarmless: ({ error, step }) => {
+      if (!isHarmless({ value: error })) return false;
+      orFallbackSync({
+        work: () => logger.warn({ message: `swallowed harmless ${step.toLowerCase()}` }, { meta: { label: describeErrorForLog({ err: error }) } }),
+        fallback: undefined,
+        step: 'Log harmless desktop failure',
+      });
+      return true;
+    },
   }).uninstall;
+}
+
+/** Like installFatalExceptionHandlers, with an explicit fatal path for startup failures. */
+export function installDesktopFatalBoundary(
+  { bindFatalEvents, onFatal }: Pick<FatalExceptionHandlerPorts, 'bindFatalEvents'> & { onFatal: (fault: FatalFault) => void },
+  { handleHarmless, exit = ({ code }) => process.exit(code) }: Pick<InstallFatalExceptionHandlersOptions, 'exit'> & {
+    handleHarmless?: (fault: FatalFault) => boolean;
+  } = {},
+): { fatal(fault: FatalFault): void; uninstall(): void } {
+  let exiting = false;
+  function fatal(fault: FatalFault): void {
+    if (exiting) return;
+    exiting = true;
+    uninstall();
+    orFallbackSync({ work: () => onFatal(fault), fallback: undefined, step: 'Log fatal desktop failure' });
+    exit({ code: 1 });
+  }
+  function receive(fault: FatalFault): void {
+    const handled = orFallbackSync({ work: () => handleHarmless?.(fault), fallback: false, step: 'Classify fatal desktop failure' });
+    if (!handled) fatal(fault);
+  }
+  const uninstall = bindFatalEvents({
+    uncaught: error => receive({ error, step: 'Uncaught exception' }),
+    rejected: error => receive({ error, step: 'Unhandled rejection' }),
+  });
+  return { fatal, uninstall };
 }

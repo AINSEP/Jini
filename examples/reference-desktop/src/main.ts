@@ -1,7 +1,15 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
+import { randomBytes } from 'node:crypto';
+import { writeSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installNodeExecutableBoundary } from '@jini-ai/platform/process';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import { createErrorReporter } from '@jini-ai/core/errors/reporter';
+import { installDesktopFatalBoundary } from '@jini-ai/desktop-host';
+import { bindProcessFatalEvents } from '@jini-ai/platform/process';
+import { createSystemClock } from '@jini-ai/platform/system';
 import { createAppWindowRecovery } from '@jini-ai/desktop-host/electron/windows';
 import {
   createElectronDesktopHost,
@@ -25,7 +33,22 @@ import {
   toBrowserWindowOptions,
 } from './electron-surfaces.js';
 
-const boundary = installNodeExecutableBoundary({ name: 'Jini Playground desktop' });
+function writeIncident({ message }: { message: string }): void {
+  writeSync(process.stderr.fd, `Jini Playground desktop: ${message}\n`);
+}
+
+const reporter = createErrorReporter({
+  logger: { error: writeIncident, warn: writeIncident },
+  ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
+  clock: createSystemClock(),
+  catalog: createErrorCatalog({ sentences: [], scopes: [] }),
+  versions: { app: 'unknown', jini: 'unknown' },
+  observability: createNoopObservabilityPort({}),
+});
+const boundary = installDesktopFatalBoundary({
+  bindFatalEvents: listeners => bindProcessFatalEvents({ events: process, ...listeners }),
+  onFatal: fault => reporter.record({ ...fault, operation: 'process.fatal' }),
+});
 let shuttingDown = false;
 const rendererUrl = resolveTrustedRendererUrl(
   process.env.JINI_PLAYGROUND_URL ?? 'http://127.0.0.1:4173/?shell=desktop',
@@ -74,7 +97,7 @@ const surfaces: ElectronDesktopHostSurfaces = {
       event.preventDefault();
     });
     const recovery = createAppWindowRecovery({ window, url: rendererUrl }, {
-      reporter: boundary.reporter, recover: showWindowRecovery, isShuttingDown: () => shuttingDown,
+      reporter, recover: showWindowRecovery, isShuttingDown: () => shuttingDown,
     });
     return {
       ...bindBrowserWindow(window),
@@ -129,7 +152,7 @@ function registerRendererBridge(): void {
   }): void {
     ipcMain.handle(channel, (event, argument: unknown) => {
       if (!isTrustedRendererFrame(event.senderFrame, rendererOrigin)) throw new Error('Untrusted renderer IPC request');
-      return runDesktopIpc({ work: () => work(argument), step, message }, boundary);
+      return runDesktopIpc({ work: () => work(argument), step, message }, { reporter });
     });
   }
   handle({
@@ -178,7 +201,7 @@ if (ownsLock) {
   app.on('child-process-gone', (_event, details) => {
     if (shuttingDown || details.reason === 'clean-exit') return;
     // Electron emits renderer loss separately on webContents; that window owns its incident.
-    boundary.reporter.record({ error: new Error('A native child process exited unexpectedly.'), step: 'Run desktop child process', operation: 'desktop.child' });
+    reporter.record({ error: new Error('A native child process exited unexpectedly.'), step: 'Run desktop child process', operation: 'desktop.child' });
   });
 
   app.on('window-all-closed', () => {

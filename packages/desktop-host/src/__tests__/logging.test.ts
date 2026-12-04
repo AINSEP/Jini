@@ -166,9 +166,21 @@ describe('createFileLogger', () => {
 });
 
 describe('installFatalExceptionHandlers', () => {
+  function bindEvents(events: EventEmitter) {
+    const bind: Parameters<typeof installFatalExceptionHandlers>[0]['bindFatalEvents'] = ({ uncaught, rejected }) => {
+      events.on('uncaughtException', uncaught);
+      events.on('unhandledRejection', rejected);
+      return () => {
+        events.removeListener('uncaughtException', uncaught);
+        events.removeListener('unhandledRejection', rejected);
+      };
+    };
+    return bind;
+  }
+
   it('swallows a harmless uncaughtException and does not remove itself', () => {
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const uninstall = installFatalExceptionHandlers({ logger });
+    const uninstall = installFatalExceptionHandlers({ logger, bindFatalEvents: bindEvents(process) });
     const listenersBefore = process.listenerCount('uncaughtException');
     const harmless = Object.assign(new Error('setTypeOfService EINVAL'), { code: 'EINVAL' });
     process.emit('uncaughtException', harmless);
@@ -180,7 +192,7 @@ describe('installFatalExceptionHandlers', () => {
   it('uninstall removes both handlers', () => {
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const before = { unc: process.listenerCount('uncaughtException'), rej: process.listenerCount('unhandledRejection') };
-    const uninstall = installFatalExceptionHandlers({ logger });
+    const uninstall = installFatalExceptionHandlers({ logger, bindFatalEvents: bindEvents(process) });
     expect(process.listenerCount('uncaughtException')).toBe(before.unc + 1);
     expect(process.listenerCount('unhandledRejection')).toBe(before.rej + 1);
     uninstall();
@@ -190,7 +202,7 @@ describe('installFatalExceptionHandlers', () => {
 
   it('swallows a harmless unhandledRejection and does not remove itself', () => {
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    const uninstall = installFatalExceptionHandlers({ logger });
+    const uninstall = installFatalExceptionHandlers({ logger, bindFatalEvents: bindEvents(process) });
     const listenersBefore = process.listenerCount('unhandledRejection');
     const harmless = Object.assign(new Error('setTypeOfService EINVAL'), { code: 'EINVAL' });
     process.emit('unhandledRejection', harmless, Promise.resolve());
@@ -214,7 +226,7 @@ describe('installFatalExceptionHandlers', () => {
         throw new Error('reporter unavailable');
       }) };
       const exit = vi.fn();
-      installFatalExceptionHandlers({ logger }, { events, reporter, exit });
+      installFatalExceptionHandlers({ logger, bindFatalEvents: bindEvents(events) }, { reporter, exit });
       events.emit(event, error);
       events.emit(event, error);
       expect(countsDuringReport).toEqual([0, 0]);

@@ -4,10 +4,10 @@ import { createGoogleProxyRegistration } from '@jini-ai/provider-plugins/model-p
 import { createOllamaProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-ollama';
 import { createOpenAiProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-openai';
 import { driveA2uiDemoRun } from './a2ui-demo-run.js';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, resolve } from 'node:path';
 import { parseRendererToAgentMessage, type RendererToAgentMessage } from '@jini-ai/protocol/a2ui';
@@ -16,12 +16,16 @@ import { createAgentExecutor } from '@jini-ai/daemon';
 import { createAtomicWriterPort, createFileLockPort } from '@jini-ai/node-adapters/fs';
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import { createProcessControlPort, nodeCommandShell, nodeSpawnPort } from '@jini-ai/node-adapters/process';
-import { installNodeExecutableBoundary, listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
+import { installProcessFatalHandlers, listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
 import { createSystemClock } from '@jini-ai/platform/system';
 import type { AgentExecutorRuntimePorts } from '@jini-ai/daemon/ports/runtime';
 import { createAgentRuntimeBindings, createNativeAgentRuntime, runAnthropicToolTurn, runAzureToolTurn, runGoogleToolTurn, runOllamaToolTurn, runOpenAiToolTurn, validateBaseUrl } from '@jini-ai/agent-runtime';
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
 import type { ToolRegistration } from '@jini-ai/core';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import { createErrorReporter } from '@jini-ai/core/errors/reporter';
 import { attachmentCleanupRoutes, attachmentUploadRoutes, createDiskAttachmentStore, createFrontendControl, mediaRoutes, memoryRoutes } from '@jini-ai/daemon/http';
 import { createBuiltinVendorAdapterRegistry, createMediaDispatchEngine, createSqliteMediaTaskStore } from '@jini-ai/integrations/media-providers';
 import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '@jini-ai/integrations/media-providers/node';
@@ -628,5 +632,19 @@ async function main(): Promise<void> {
   } });
 }
 
-const boundary = installNodeExecutableBoundary({ name: 'Jini Playground daemon' });
+function writeIncident({ message }: { message: string }): void {
+  writeSync(process.stderr.fd, `Jini Playground daemon: ${message}\n`);
+}
+
+const reporter = createErrorReporter({
+  logger: { error: writeIncident, warn: writeIncident },
+  ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
+  clock: createSystemClock(),
+  catalog: createErrorCatalog({ sentences: [], scopes: [] }),
+  versions: { app: 'unknown', jini: 'unknown' },
+  observability: createNoopObservabilityPort({}),
+});
+const boundary = installProcessFatalHandlers({ events: process, exit: ({ code }) => process.exit(code) }, {
+  onFatal: fault => reporter.record({ ...fault, operation: 'process.fatal' }),
+});
 main().catch((error: unknown) => boundary.fatal({ error, step: 'Start the reference daemon' }));

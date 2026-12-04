@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@jini-ai/core": "workspace:*",
     "@jini-ai/desktop-host": "workspace:*",
     "@jini-ai/platform": "workspace:*"
   },

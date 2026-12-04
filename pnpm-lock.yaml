@@ -230,6 +230,9 @@ importers:
 
   examples/reference-desktop:
     dependencies:
+      '@jini-ai/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@jini-ai/desktop-host':
         specifier: workspace:*
         version: link:../../packages/desktop-host
@@ -1020,9 +1023,6 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
-      '@jini-ai/platform':
-        specifier: workspace:^
-        version: link:../platform
     devDependencies:
       '@vitest/coverage-v8':
         specifier: ^3.2.6
@@ -1215,9 +1215,6 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
-      '@jini-ai/platform':
-        specifier: workspace:^
-        version: link:../platform
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
@@ -1234,6 +1231,9 @@ importers:
       '@jini-ai/daemon':
         specifier: workspace:^
         version: link:../daemon
+      '@jini-ai/platform':
+        specifier: workspace:^
+        version: link:../platform
       '@jini-ai/ui':
         specifier: workspace:^
         version: link:../ui

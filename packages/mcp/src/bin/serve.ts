@@ -36,12 +36,16 @@
  * `resolveDaemonUrl` throws, and this file's own top-level error boundary turns that into a clean
  * stderr message + non-zero exit rather than an unhandled rejection.
  */
-import { existsSync, realpathSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, realpathSync, writeSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { isLoopbackHostname } from '@jini-ai/core/net';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { installNodeExecutableBoundary } from '@jini-ai/platform/process';
+import { createErrorReporter } from '@jini-ai/core/errors/reporter';
 import { withoutUndefined } from '@jini-ai/core/records';
 import { createMcpToolServer as createMcpToolServerDefault } from '../server/tool-server.js';
 import { assembleRunToolHost, type RunToolHostOptions } from '../server/run-tool-host.js';
@@ -257,6 +261,47 @@ function parseLaunchToolIds({ env, key }: { env: NodeJS.ProcessEnv; key: string 
   return toolIds;
 }
 
+async function runMcpExecutable(): Promise<void> {
+  // Write only the incident summary, synchronously, before the process exits.
+  const write = ({ message }: { message: string }): void => {
+    writeSync(process.stderr.fd, `${SERVER_NAME}: ${message}\n`);
+  };
+  const reporter = createErrorReporter({
+    logger: { error: write, warn: write },
+    ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
+    clock: { nowMs: () => Date.now() },
+    catalog: createErrorCatalog({ sentences: [], scopes: [] }),
+    versions: { app: 'unknown', jini: 'unknown' },
+    observability: createNoopObservabilityPort({}),
+  });
+  let exiting = false;
+  function fatal(fault: { error: unknown; step: string }): void {
+    if (exiting) return;
+    exiting = true;
+    uninstall();
+    try {
+      reporter.record({ ...fault, operation: 'process.fatal' });
+    } finally {
+      process.exit(1);
+    }
+  }
+  const uncaught = (error: unknown): void => fatal({ error, step: 'Uncaught exception' });
+  const rejected = (error: unknown): void => fatal({ error, step: 'Unhandled rejection' });
+  function uninstall(): void {
+    process.removeListener('uncaughtException', uncaught);
+    process.removeListener('unhandledRejection', rejected);
+  }
+  process.on('uncaughtException', uncaught);
+  process.on('unhandledRejection', rejected);
+  try {
+    await serve({}, { onStartFailure: fatal });
+  } catch (error) {
+    fatal({ error, step: 'Start the MCP server' });
+  } finally {
+    uninstall();
+  }
+}
+
 // Only run for real when this module is the actual process entrypoint (`node dist/bin/serve.js`,
 // or the `jini-mcp` bin shim pnpm/npm links to it) — not merely imported, e.g. by this file's own
 // tests importing the named `serve` export above. Mirrors the CLI entry point's identical guard.
@@ -264,12 +309,5 @@ function parseLaunchToolIds({ env, key }: { env: NodeJS.ProcessEnv; key: string 
 const isMainModule = process.argv[1] !== undefined && existsSync(process.argv[1])
   && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
 if (isMainModule) {
-  const boundary = installNodeExecutableBoundary({ name: SERVER_NAME });
-  try {
-    await serve({}, { onStartFailure: boundary.fatal });
-  } catch (error) {
-    boundary.fatal({ error, step: 'Start the MCP server' });
-  } finally {
-    boundary.uninstall();
-  }
+  await runMcpExecutable();
 }
