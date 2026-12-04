@@ -2016,6 +2016,14 @@
     {
       "id": "1849524ebf4a",
       "reason": "2026-12-04 Jini fix batch 2: mcpInternalError's JSDoc was reworded, not dropped. Both sentences (the SDK's numeric code and plain detail, the client adding the protocol prefix, and the incident reference kept in structured error data) live on in the merged JSDoc block above mcpInternalError in packages/mcp/src/server/adapters/sdk-server.ts (3b3c4e729)."
+    },
+    {
+      "id": "3d79e88e25b6",
+      "reason": "The tests and setImmediate stub for detaching before a scheduled rethrow of the original error were removed. The replacement regression covers detachment before diagnostics and one host exit when diagnostics fail."
+    },
+    {
+      "id": "d89a527f7a97",
+      "reason": "The setImmediate rethrow into Node's default crash path and Electron's native error dialog was removed. The fatal boundary now detaches both handlers before reporting and calls the host exit hook."
     }
   ]
 }

@@ -283,10 +283,13 @@ export async function createJsonIpcServer({
 function bindJsonIpcSocket({ socket, socketPath, handler, maxFrameBytes, idleTimeoutMs, ports }: {
   socket: Socket; socketPath: string; handler: JsonIpcHandler; maxFrameBytes: number; idleTimeoutMs: number; ports: IpcFailurePorts;
 }, _optional: Record<string, never> = {}): void {
-  // One-request-per-connection guard (SEC-004): the listener claims a frame synchronously before
-  // a handler can await. Once a frame has been claimed, any further bytes on this connection
-  // (a second frame arriving while the handler is still awaiting, or trailing garbage after the
-  // first frame) are ignored rather than starting a second concurrent handler call / response race.
+  // The original async listener relied on this ordering, which `orFallback` preserves by calling its work synchronously.
+  // One-request-per-connection guard (SEC-004): the `data` listener is `async`, so its
+  // synchronous prefix (up to the first `await`) always finishes — and can set this flag —
+  // before Node dispatches the next queued `data` event on this same socket. Once a frame has
+  // been claimed, any further bytes on this connection (a second frame arriving while the
+  // handler is still awaiting, or trailing garbage after the first frame) are ignored rather
+  // than starting a second concurrent handler call / response race.
   let handled = false;
   // Decode UTF-8 across chunk boundaries: a multibyte character (e.g. CJK,
   // 3 bytes) can be split across two `data` events. `chunk.toString()` per
@@ -444,7 +447,7 @@ async function dispatchJsonIpcHandler(required: DispatchRequired, _optional: Rec
   else await dispatchLegacy(required);
 }
 
-/** The pre-reporter path keeps the legacy reply framing for hosts that do not pass `errors`. */
+/** The pre-reporter path, kept byte-for-byte in behavior for hosts that do not pass `errors`. */
 async function dispatchLegacy(required: DispatchRequired): Promise<void> {
   const { socket, socketPath, handler, traceId, startedAt, message, messageSummary, ports } = required;
   const trace = (event: string, optional: { errorSummary?: string } = {}): void =>
@@ -470,6 +473,7 @@ async function dispatchLegacy(required: DispatchRequired): Promise<void> {
       error: { code: "HANDLER_ERROR", message: "The sidecar could not finish this request. Try again, and report the request ID if it keeps failing.", requestId: traceId },
     })}\n`;
   }
+  // Compatibility covers the reply bytes. Transport failures use the shared socket cleanup.
   safeEnd({ socket, frame, ports });
 }
 

@@ -300,7 +300,7 @@ function bindNativeIpcTransport(
   transportFault(fault: { error: unknown; step: string }): void;
 } {
   function transportFault({ error, step }: { error: unknown; step: string }): void {
-    if (disposed() || !peer.connected || knownIpcDisconnect({ error })) return;
+    if (disposed() || !peer.connected || knownIpcDisconnect({ error })) return; // A disconnected peer cannot receive its reply.
     recordFailureReference({ error, step, operation: "ipc.native.transport" }, { reporter });
   }
   function send(envelope: Record<string, Serializable>, step: string): void {
@@ -311,7 +311,6 @@ function bindNativeIpcTransport(
     } }, { channel });
   }
   function reply(envelope: Record<string, Serializable>): void {
-    // A departing peer cannot receive a refusal.
     const step = "Write native sidecar reply";
     try { send(envelope, step); } catch (error) {
       transportFault({ error, step });
