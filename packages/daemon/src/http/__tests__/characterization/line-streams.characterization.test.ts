@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { HARNESS_BEARER_TOKEN, startRouteHarness, type RouteHarness } from './harness.js';
 import { jsonResponse } from '@jini-ai/core/contracts/server';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import type { ToolExecutionResult } from '../../../tool-executor-types.js';
 import type { AuthorizeToolRun } from '../../tool-execution-routes.js';
 import { probe } from './probes.js';
 import { openStream } from './stream-reader.js';
@@ -15,10 +16,10 @@ import { openStream } from './stream-reader.js';
  */
 
 type ExecuteCall = { call: Record<string, unknown>; signal: AbortSignal; emitSurface: (emission: unknown) => Promise<void> };
-type Outcome = { resolve(result: unknown): void; reject(error: unknown): void };
+type Outcome = { resolve(result: ToolExecutionResult): void; reject(error: unknown): void };
 
 /** An executor whose every call waits until the test settles it. */
-function pendingExecutor(): { execute: (call: Record<string, unknown>, options: { signal: AbortSignal; emitSurface: ExecuteCall['emitSurface'] }) => Promise<unknown>; calls: ExecuteCall[]; outcomes: Outcome[] } {
+function pendingExecutor(): { execute: (call: Record<string, unknown>, options: { signal: AbortSignal; emitSurface: ExecuteCall['emitSurface'] }) => Promise<ToolExecutionResult>; calls: ExecuteCall[]; outcomes: Outcome[] } {
   const calls: ExecuteCall[] = [];
   const outcomes: Outcome[] = [];
   return {
@@ -32,6 +33,7 @@ function pendingExecutor(): { execute: (call: Record<string, unknown>, options: 
 }
 
 const LINE_STREAM_HEADERS = { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' };
+const COMPLETED_RESULT = { executionId: 'exec-result', status: 'completed' } as const satisfies ToolExecutionResult;
 const line = (value: unknown): string => JSON.stringify(value);
 const fakeIntervals = (): void => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); };
 afterEach(() => { vi.useRealTimers(); });
@@ -58,14 +60,15 @@ describe('tool execution (POST /internal/tool-executions)', () => {
     expect(stream.response.status).toBe(200);
     for (const [name, value] of Object.entries(LINE_STREAM_HEADERS)) expect(stream.response.headers.get(name)).toBe(value);
     expect(executor.outcomes).toHaveLength(1);
-    executor.outcomes[0]!.resolve({ ok: true, output: { text: 'done' } });
-    expect(await stream.rest()).toEqual([line({ type: 'result', result: { ok: true, output: { text: 'done' } } })]);
+    const result = { ...COMPLETED_RESULT, output: { text: 'done' } };
+    executor.outcomes[0]!.resolve(result);
+    expect(await stream.rest()).toEqual([line({ type: 'result', result })]);
   });
 
   it('the tool receives the principal as sent, the run reduced to its id, the tool id and the input', async () => {
     const stream = await open();
     expect(executor.calls[0]?.call).toEqual({ principal: call.principal, run: { id: 'run-1' }, toolId: 'tool.one', input: { n: 1 } });
-    executor.outcomes[0]!.resolve(null);
+    executor.outcomes[0]!.resolve(COMPLETED_RESULT);
     await stream.rest();
   });
 
@@ -75,8 +78,11 @@ describe('tool execution (POST /internal/tool-executions)', () => {
     await emitSurface({ surfaceId: 's-1' });
     expect(await stream.next()).toEqual([line({ type: 'surface', emission: { surfaceId: 's-1' } })]);
     await emitSurface({ surfaceId: 's-2' });
-    executor.outcomes[0]!.resolve({ ok: true });
-    expect(await stream.next(2)).toEqual([line({ type: 'surface', emission: { surfaceId: 's-2' } }), line({ type: 'result', result: { ok: true } })]);
+    executor.outcomes[0]!.resolve(COMPLETED_RESULT);
+    expect(await stream.next(2)).toEqual([
+      line({ type: 'surface', emission: { surfaceId: 's-2' } }),
+      line({ type: 'result', result: COMPLETED_RESULT }),
+    ]);
     await emitSurface({ surfaceId: 'too-late' });
     expect(await stream.rest()).toEqual([]);
   });
@@ -110,7 +116,7 @@ describe('tool execution (POST /internal/tool-executions)', () => {
     expect(signal.aborted).toBe(false);
     stream.abort();
     await vi.waitFor(() => { expect(signal.aborted).toBe(true); });
-    executor.outcomes[0]!.resolve(null);
+    executor.outcomes[0]!.resolve(COMPLETED_RESULT);
   });
 
   it('sends no keepalive: no timer is scheduled while the tool runs', async () => {
@@ -118,8 +124,9 @@ describe('tool execution (POST /internal/tool-executions)', () => {
     const stream = await open();
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(60_000);
-    executor.outcomes[0]!.resolve('late');
-    expect(await stream.rest()).toEqual([line({ type: 'result', result: 'late' })]);
+    const result = { ...COMPLETED_RESULT, output: 'late' };
+    executor.outcomes[0]!.resolve(result);
+    expect(await stream.rest()).toEqual([line({ type: 'result', result })]);
   });
 
   it('a call without its required fields is answered as a JSON 400 and the tool is not run', async () => {
@@ -154,8 +161,8 @@ describe('page request (POST /api/frontend-requests)', () => {
     expect(executor.calls[0]!.call).toEqual({ principal: { id: 'visitor-1' }, run: { id: runId }, toolId: 'characterization.capability', input: { q: 'x' } });
     expect(bindRequest).toHaveBeenCalledWith({ runId, bindToken: 'bind-1', owner, signal: executor.calls[0]!.signal });
     expect(release).not.toHaveBeenCalled();
-    executor.outcomes[0]!.resolve({ ok: true });
-    expect(await stream.rest()).toEqual([line({ type: 'result', result: { ok: true } })]);
+    executor.outcomes[0]!.resolve(COMPLETED_RESULT);
+    expect(await stream.rest()).toEqual([line({ type: 'result', result: COMPLETED_RESULT })]);
     expect(release).toHaveBeenCalledTimes(1);
   });
 
@@ -167,8 +174,9 @@ describe('page request (POST /api/frontend-requests)', () => {
     expect(await stream.next()).toEqual(['{"type":"keepalive"}']);
     vi.advanceTimersByTime(15_000);
     expect(await stream.next()).toEqual(['{"type":"keepalive"}']);
-    executor.outcomes[0]!.resolve('done');
-    expect(await stream.rest()).toEqual([line({ type: 'result', result: 'done' })]);
+    const result = { ...COMPLETED_RESULT, output: 'done' };
+    executor.outcomes[0]!.resolve(result);
+    expect(await stream.rest()).toEqual([line({ type: 'result', result })]);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -229,7 +237,7 @@ describe('tool execution with a host run check (authorizeRun)', () => {
     const stream = await openStream({ harness, route: 'POST /internal/tool-executions' }, { headers, body: line(call), separator: '\n' });
     expect(seen).toEqual([call]);
     expect(executor.calls[0]?.call.principal).toEqual({ id: 'as-recorded' });
-    executor.outcomes[0]!.resolve(null);
+    executor.outcomes[0]!.resolve(COMPLETED_RESULT);
     await stream.rest();
   });
 
