@@ -4,7 +4,7 @@ import { reportRouteInternalError } from './internal-error.js';
 import { createReporterRouteInternalError } from './reporter-internal-error.js';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 
-const PARSER_REFUSALS = new Map([
+const PARSER_REFUSALS: ReadonlyMap<string, Readonly<{ status: number; code: string; message: string }>> = new Map([
   ['route.path.invalid', { status: 400, code: 'BAD_REQUEST', message: 'Use a valid percent-encoded request path.' }],
   ['entity.parse.failed', { status: 400, code: 'BAD_REQUEST', message: 'Send a valid JSON request body.' }],
   ['request.size.invalid', { status: 400, code: 'BAD_REQUEST', message: 'Send a request body that matches its declared length.' }],

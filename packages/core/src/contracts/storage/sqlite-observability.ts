@@ -3,7 +3,7 @@ import { runInTracker, settleTracker, startTrackedLifecycle } from '../../errors
 import type { SqliteDb, SqliteSyncTransaction } from './sqlite.js';
 
 const OBSERVED_SQLITE = Symbol('observed sqlite');
-const STATEMENT_METHODS = new Set(['all', 'get', 'iterate', 'run']);
+const STATEMENT_METHODS: ReadonlySet<string> = new Set(['all', 'get', 'iterate', 'run']);
 
 export type NativeSqliteObservability = Pick<ObservabilityPort, 'trackDbQuery'>;
 type QueryLabel = Pick<DbQueryTrackingOutcome, 'operation' | 'table'>;
