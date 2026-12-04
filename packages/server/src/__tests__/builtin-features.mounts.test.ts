@@ -94,8 +94,8 @@ it('serves fixed and parameterized proxy paths over the real built-in listener w
   const failure = await post('/api/proxy/%66ixture/stream', { fail: true });
   const body = await failure.json();
   expect(failure.status).toBe(500);
-  expect(body.error).toMatchObject({ code: 'INTERNAL_ERROR', requestId: receiptId });
-  expect(body.error.message).not.toContain('private provider parser');
+  expect(body).toMatchObject({ error: { code: 'INTERNAL_ERROR', requestId: receiptId, message: expect.any(String) } });
+  expect(JSON.stringify(body)).not.toContain('private provider parser');
   expect(reports.map(report => report.context.incidentId)).toEqual([receiptId]);
   expect(end.mock.calls).toEqual([
     [{ statusCode: 200, routePattern: '/api/proxy/fixture/stream' }],

@@ -331,7 +331,7 @@ it('reports one incident per kernel and delegated execution and keeps validation
     const failure = await invoke('fixture.broken');
     const body = await failure.json();
     expect(failure.status).toBe(500);
-    expect(body.error).toMatchObject({ requestId: ids[1], message: expect.stringContaining(ids[1]!) });
+    expect(body).toMatchObject({ error: { requestId: ids[1], message: expect.stringContaining(ids[1]!) } });
     expect(JSON.stringify(body)).not.toContain(privateDetail);
     const refusal = await invoke('fixture.invalid');
     expect([refusal.status, await refusal.json()]).toEqual([400, { error: { code: 'BAD_REQUEST', message: 'Supply a title.' } }]);

@@ -120,8 +120,8 @@ describe('mountRawRoute reporter mode', () => {
     const response = await fetch(`${await mounted(spec, ports)}/receipt`);
     const body = await response.json();
     expect(response.status).toBe(500);
-    expect(body.error.requestId).toBe(ID);
-    expect(body.error.message).not.toContain('private detail');
+    expect(body).toMatchObject({ error: { requestId: ID, message: expect.any(String) } });
+    expect(JSON.stringify(body)).not.toContain('private detail');
     expect(ports.reports.map(report => report.context.incidentId)).toEqual([ID]);
   });
 

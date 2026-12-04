@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DetectedAgent } from '@jini-ai/agent-runtime';
 import { definePack } from '@jini-ai/core';
 import { createRecordingObservability, createRecordingReporter } from '@jini-ai/core/errors/testing';
-import { httpFallbackCopy, internalErrorMessage, type ServerRoute } from '@jini-ai/core/contracts/server';
+import { httpFallbackCopy, internalErrorMessage, type ServerApiError, type ServerRoute } from '@jini-ai/core/contracts/server';
 import { AgentExecutorToken } from '@jini-ai/daemon';
 import { componentCatalogRoutes, type DaemonStatusResponse, type RunStartContext, type RunStartHandler } from '@jini-ai/daemon/http';
 import { readLiveDaemonRegistryRecord, resolveDaemonRegistryPath } from '@jini-ai/sidecar';
@@ -328,7 +328,7 @@ describe('createLocalNodeDaemon', () => {
       });
       daemonsToStop.push(daemon);
       const response = await fetch(daemon.url + '/api/agents');
-      const { error } = await response.json();
+      const { error } = await response.json() as { error: ServerApiError };
       expect(response.status).toBe(500);
       const { message, action } = httpFallbackCopy({ method: 'GET' });
       expect(error).toEqual({

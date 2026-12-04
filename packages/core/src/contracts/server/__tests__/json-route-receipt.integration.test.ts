@@ -33,7 +33,7 @@ it.each(['producer', 'described', 'bare', 'fabricated'] as const)('gives a %s re
   const response = await route.handler({ request: new Request('https://example.test/item'), params: {} });
   const body = await response.json();
   expect(response.status).toBe(500);
-  expect(body.error.requestId).toBe(id);
+  expect(body).toMatchObject({ error: { requestId: id } });
   expect(JSON.stringify(body)).not.toMatch(/private fixture|ERR-FFFF/);
   expect(entries.map(entry => entry.meta?.errorId)).toEqual([id]);
   expect(reports.map(report => report.context.incidentId)).toEqual([id]);

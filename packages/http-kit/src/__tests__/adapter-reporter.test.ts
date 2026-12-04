@@ -349,8 +349,8 @@ describe('mountJsonRoute reporter mode', () => {
     const response = await post();
     const body = await response.json();
     expect(response.status).toBe(500);
-    expect(body.error).toMatchObject({ code: 'INTERNAL_ERROR', requestId: IDS[0] });
-    expect(body.error.message).not.toContain('private result detail');
+    expect(body).toMatchObject({ error: { code: 'INTERNAL_ERROR', requestId: IDS[0], message: expect.any(String) } });
+    expect(JSON.stringify(body)).not.toContain('private result detail');
     expect(h.reports.map(report => report.context.incidentId)).toEqual([IDS[0]]);
   });
 
