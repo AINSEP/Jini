@@ -449,7 +449,7 @@ export function installNodeExecutableBoundary(
   // A synchronous stderr write survives immediate exit, and this logger drops diagnostic metadata.
   const write = ({ message }: { message: string }): void => { writeSync(process.stderr.fd, `${name}: ${message}\n`); };
   const reporter = createErrorReporter({
-    logger: { error: write, warn: write, info: write },
+    logger: { error: write, warn: write },
     ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
     clock: createSystemClock(), catalog: createErrorCatalog({ sentences: [], scopes: [] }), versions,
     observability: createNoopObservabilityPort({}),

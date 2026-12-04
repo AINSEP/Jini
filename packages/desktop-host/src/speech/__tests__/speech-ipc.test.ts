@@ -213,7 +213,7 @@ test("speech preserves refusal and reports a trusted recognizer rejection with o
   const transcribe = ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!;
   assert.throws(() => transcribe(undefined, [0], 16000), SENDER_REFUSED);
   assert.deepEqual(incidents, []);
-  await assert.rejects(transcribe(TRUSTED_EVENT, [0], 16000), {
+  await assert.rejects(async () => transcribe(TRUSTED_EVENT, [0], 16000), {
     message: "The recording could not be transcribed. Try recording again. (error ERR-0001-0002-0003-0004)",
   });
   assert.deepEqual(incidents, [error]);

@@ -6,10 +6,17 @@ import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { RenderServiceError, type RenderServiceErrorCode } from './render-service.js';
+import {
+  readUrlCaptureRequest,
+  URL_CAPTURE_MAX_BYTES,
+  URL_CAPTURE_TIMEOUT_MS,
+  type UrlCapturePort,
+  type UrlCaptureRequest,
+  type UrlCaptureResult,
+} from './url-capture.js';
 
 /** The error code for every capture that could not be loaded or delivered intact. */
 const LOAD_FAILED = 'load-failed' satisfies RenderServiceErrorCode;
-import { readUrlCaptureRequest, URL_CAPTURE_MAX_BYTES, URL_CAPTURE_TIMEOUT_MS, type UrlCapturePort, type UrlCaptureResult } from './url-capture.js';
 
 export const RENDER_BRIDGE_URL_ENV = 'JINI_DESKTOP_RENDER_URL';
 export const RENDER_BRIDGE_TOKEN_ENV = 'JINI_DESKTOP_RENDER_TOKEN';
