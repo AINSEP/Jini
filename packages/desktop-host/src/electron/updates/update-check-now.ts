@@ -147,10 +147,11 @@ function observeDownload(
   { deps, version, download }: { deps: UpdateCheckNowDeps; version: string; download: Promise<unknown> | null | undefined },
 ): void {
   if (download == null) return;
+  const { describeErrorForLog } = deps; // the log-safety check recognizes the redacting formatter by its bare name
   observed({ promise: orFallback({ work: () => download, fallback: undefined, step: 'Download desktop update' }, {
     observe: ({ error, step }) => {
       recordFailureReference({ error, step, operation: 'desktop.update.download' }, deps);
-      orFallbackSync({ work: () => deps.log({ message: `update download failed: ${deps.describeErrorForLog({ error })}` }), fallback: undefined, step: 'Log update download failure' });
+      orFallbackSync({ work: () => deps.log({ message: `update download failed: ${describeErrorForLog({ error })}` }), fallback: undefined, step: 'Log update download failure' });
       deliverUpdateNotice({ work: () => deps.notify(deps.copy.downloadFailed({ version, error })) }, deps);
     },
   }) });
