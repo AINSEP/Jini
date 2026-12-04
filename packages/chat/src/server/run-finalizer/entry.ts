@@ -233,6 +233,7 @@ export function createAssistantRunFinalizer(args: AssistantRunFinalizerArgs, opt
   const reconnectDelayMs = options.reconnectDelayMs ?? 2_000;
   const maxReconnects = options.maxReconnects ?? 30;
   const checkpointIntervalMs = options.checkpointIntervalMs ?? 1_000;
+  // The host owns reporting failures.
   // Diagnostics must not change run/checkpoint behavior, even when the host callback throws.
   const reportError: CheckpointDeps["report"] = input => {
     void orFallback({ work: () => args.onError(input), fallback: undefined, step: "Report run finalizer failure" });

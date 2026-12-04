@@ -96,7 +96,7 @@ export function watchProviderRevisions(
     running = true;
     try {
       const next = await orFallback({ work: () => readSnapshot({ read, readSite, pluginIdOf }), step: 'Read provider revisions', fallback: undefined }, { observe: reportReadFailure });
-      if (!next) return;
+      if (!next) return; // A transient store read must not terminate the site's polling loop.
       readOutage = false;
       for (const pluginId of new Set([...applied.keys(), ...next.keys(), ...applyOutages])) {
         if (closed) break;
