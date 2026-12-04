@@ -40,14 +40,17 @@ export function reportPostCloseFailure({ onCleanupFailure, context }: { onCleanu
   void orFallback({ work: () => onCleanupFailure(context), step: 'Report agent cleanup failure', fallback: undefined });
 }
 
+type ChildIoStep = 'Handle agent process error' | 'Write agent input';
+
 export function bindChildIoReporter(
   { logger, reporter }: { logger: Pick<Logger, 'warn'>; reporter?: Pick<ErrorReporter, 'record'> | undefined },
   _optional = {},
-): (required: { runId: string; step: string; error: unknown }) => unknown {
-  return ({ runId, step, error }) => {
-    const attributes = { 'run.id': runId };
-    if (reporter) return reporter.record({ error, step, operation: 'agent-executor.child-io' }, { attributes });
-    return logger.warn({ message: step }, { meta: attributes, error });
+): (required: { runId: string; step: ChildIoStep; error: unknown }) => unknown {
+  return ({ runId, step: label, error }) => {
+    if (reporter) {
+      return reporter.record({ error, step: label, operation: 'agent-executor.child-io' }, { attributes: { 'run.id': runId } });
+    }
+    return logger.warn({ message: `${label} (run ${runId})` }, { error });
   };
 }
 
@@ -61,7 +64,7 @@ export function observeChildIo(
 ): void {
   let spawned = !waitForSpawn;
   if (waitForSpawn) child.once('spawn', () => { spawned = true; });
-  const report = (step: string, error: unknown): void => {
+  const report = (step: ChildIoStep, error: unknown): void => {
     void orFallback({ work: () => reportIo?.({ runId, step, error }), step: 'Report agent process I/O', fallback: undefined });
   };
   // Safety net for any child-level 'error' event that fires after the
