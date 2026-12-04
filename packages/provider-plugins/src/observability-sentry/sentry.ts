@@ -110,11 +110,20 @@ function sanitizedException({ error, context }: ErrorReport, helpers: SentryProv
   return { sanitized, frames };
 }
 
+function reportAttributes({ context, helpers }: { context: ErrorReport['context']; helpers: SentryProviderContext }): Record<string, string | number> {
+  const { attributes = {}, exactSecrets = [] } = context;
+  const redact = (input: string): string => redactSecrets({ input }, { exactSecrets });
+  // A provider may be loaded by a host whose attribute helper only knows standing redaction rules.
+  const safe = Object.entries(attributes).filter(([name]) => redact(name) === name)
+    .map(([name, value]) => [name, typeof value === 'string' ? redact(value) : value] as const);
+  return helpers.redactOperationAttributes({ attributes: Object.fromEntries(safe) });
+}
+
 function captureReport(report: ErrorReport, helpers: SentryProviderContext): void {
   const { context } = report;
   const { sanitized, frames } = sanitizedException(report, helpers);
   const details = { ...(context.level ? { level: context.level } : {}), tags: { operation: context.operation }, contexts: {
-    operation: helpers.redactOperationAttributes({ attributes: context.attributes ?? {} }),
+    operation: reportAttributes({ context, helpers }),
     ...(context.trace ? { otel: { trace_id: context.trace.traceId, span_id: context.trace.spanId } } : {}),
   } };
   if (context.incidentId === undefined) {

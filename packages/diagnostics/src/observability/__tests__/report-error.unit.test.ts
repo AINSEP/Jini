@@ -74,6 +74,19 @@ test("exact secrets are blanked even when they have no recognizable shape", () =
   assert.ok(!(reports[0]!.error as Error).message.includes(plain));
 });
 
+test("incident attributes drop private keys and redact exact secrets in values before provider admission", () => {
+  const { port, reports } = recording();
+  assert.equal(reportErrorOnce({ observability: port, error: new Error("write failed"), operation: "site.publish" }, {
+    attributes: { moss: "hidden-key", "publish.target": "host", "publish.detail": "moss" },
+    exactSecrets: ["moss"],
+  }), true);
+  const { attributes } = reports[0]!.context;
+  assert.deepEqual(Object.keys(attributes ?? {}).sort(), ["publish.detail", "publish.target"]);
+  assert.equal(attributes?.["publish.target"], "host");
+  assert.match(String(attributes?.["publish.detail"]), /REDACTED/);
+  assert.equal(JSON.stringify(reports[0]!.context).includes("moss"), false);
+});
+
 test("the same error is independent across occurrences and destination ports", () => {
   const a = recording(), b = recording();
   const error = new Error("reusable");

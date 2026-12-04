@@ -7,11 +7,15 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import * as semver from 'semver';
 import { FileLockTimeoutError, type FileLockPort, type FileLockPortOptions } from '@jini-ai/core/contracts/runtime';
+import type { OperationTracker } from '@jini-ai/core/contracts/observability';
+import { orFallbackSync, runInTracker } from '@jini-ai/core/errors/idioms';
+import { endOnce, startOperation, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { validateManifest, validatePluginIdFormat } from '../manifest.js';
 import { PLUGIN_MANIFEST_FILENAME as MANIFEST, pluginManifestFilenames, type PluginManifestReadOptions, canonicalizePluginManifest } from '../plugin-format.js';
 import type { ManifestHostPorts } from '../ports.js';
 import type { PluginSourcePolicyPort } from '../source-policy.js';
-import { computePluginIntegrity, digestSitePluginSnapshot, snapshotSitePluginPackage, type PluginInstallerPort, type PluginInstallPreview, type PluginPackageSnapshot } from './install.js';
+import { computePluginIntegrity, digestSitePluginSnapshot, snapshotSitePluginPackage, type PluginInstallDeps, type PluginInstallerPort, type PluginInstallPreview, type PluginPackageSnapshot } from './install.js';
+import { PluginLoadError } from './loader.js';
 
 export { PluginSourceError } from '../plugin-tool-errors.js';
 export const PLUGIN_SOURCE_LIMITS = { maxFileBytes: 1024 * 1024, maxTotalBytes: 8 * 1024 * 1024, maxEntries: 512 } as const;
@@ -23,6 +27,8 @@ export interface PluginSourceSealResult {
   readonly plugin: PluginInstallPreview;
   readonly reloaded: boolean;
   readonly reloadError?: string;
+  /** Incident reference for a plugin that was installed but could not be activated. */
+  readonly reloadErrorId?: string;
   readonly rollbackFrom?: string;
 }
 /** Only relative paths and model-facing facts cross this port; no local filesystem handles. */
@@ -46,6 +52,8 @@ export interface PluginSourceDeps extends ManifestHostPorts {
   readonly installDir: string;
   readonly builtInIds: readonly string[];
   readonly installer: PluginInstallerPort;
+  readonly observability?: NonNullable<PluginInstallDeps['observability']>;
+  readonly reporter?: Pick<ErrorReporter, 'record'>;
   readonly policy: PluginSourcePolicyPort;
   /** The host's cross-process file lock (Node hosts pass `createFileLockPort({ withFileLock })` of `@jini-ai/node-adapters/fs`). Required: a default would re-import platform. */
   readonly fileLock: FileLockPort;
@@ -278,9 +286,14 @@ async function stageSealedPackage(staging: string, files: ReadonlyMap<string, Bu
 
 async function reloadAndPrune({ ctx, id, plugin }: { ctx: DraftContext; id: string; plugin: PluginInstallPreview }, rollback: { rollbackFrom?: string } = {}): Promise<PluginSourceSealResult> {
   const { required, root, marker } = ctx;
-  let reloaded = false;
-  try { reloaded = await required.reload({ id }, {}); }
-  catch (error) { return { installed: true, plugin, reloaded: false, reloadError: error instanceof Error ? error.message : String(error), ...rollback }; }
+  const tracker = startOperation({ observability: required.observability, name: 'plugin.activate' });
+  let reloaded: boolean;
+  try {
+    reloaded = await runInTracker({ tracker, work: () => required.reload({ id }, {}) });
+  } catch (error) {
+    return { installed: true, plugin, reloaded: false, ...recordReloadFailure({ error, tracker, reporter: required.reporter }), ...rollback };
+  }
+  endOnce({ tracker, verdict: { outcome: reloaded ? 'completed' : 'disabled', failed: false } });
   // Failed reloads retain all recovery bytes. The installer owns which versions are safe to
   // retire, including old active pointers belonging to other workspaces.
   for (const retired of await required.pruneVersions({ id }, {})) {
@@ -288,6 +301,28 @@ async function reloadAndPrune({ ctx, id, plugin }: { ctx: DraftContext; id: stri
     await rm(path.dirname(marker(id, retired)), { recursive: true, force: true });
   }
   return { installed: true, plugin, reloaded, ...rollback };
+}
+
+function recordReloadFailure({ error, tracker, reporter }: {
+  error: unknown; tracker: OperationTracker; reporter: PluginSourceDeps['reporter'];
+}): Required<Pick<PluginSourceSealResult, 'reloadError' | 'reloadErrorId'>> {
+  const reloadErrorId = orFallbackSync({
+    work: () => reporter?.record({ error, tracker, step: 'Activate installed plugin', operation: 'plugin.activate' }).errorId,
+    fallback: undefined, step: 'Record plugin activation failure',
+  }) ?? UNAVAILABLE_ERROR_ID;
+  endOnce({ tracker, verdict: { outcome: 'failed', failed: true } });
+  return { reloadErrorId, reloadError: reloadFailureCopy({ error }) };
+}
+
+function reloadFailureCopy({ error }: { error: unknown }): string {
+  // The loader's fixed classifications give an author a next step without returning its cause.
+  const reason = orFallbackSync({
+    work: () => error instanceof PluginLoadError ? error.reason : undefined,
+    fallback: undefined, step: 'Classify plugin activation failure',
+  });
+  if (reason === 'PLUGIN_EXPORT_INVALID') return 'The plugin was installed but its module export is invalid (PLUGIN_EXPORT_INVALID). Review the plugin entry point.';
+  if (reason === 'PLUGIN_SETUP_FAILED') return 'The plugin was installed but setup failed (PLUGIN_SETUP_FAILED). Review the setup code before enabling it again.';
+  return 'The plugin was installed but could not be activated. Review the activation error before enabling it again.';
 }
 
 function draftFileOperations(ctx: DraftContext): Pick<PluginSourcePort, 'create' | 'open' | 'list' | 'read' | 'write'> {

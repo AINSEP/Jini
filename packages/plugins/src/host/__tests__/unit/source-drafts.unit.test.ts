@@ -15,6 +15,8 @@ import { manifestHost, tierPolicy, createInvocationCoreDeps } from '../support/f
 import { InMemoryPluginActivationRepo } from '../support/repo.memory.js';
 import { loadPlugin } from '../support/loader.js';
 import { withFileLock } from '@jini-ai/platform/fs/file-lock';
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
@@ -282,11 +284,46 @@ test('local sealing needs no switch; hosted sealing requires opt-in and returns 
 });
 
 test('reload failures report installation honestly and leave rollback bytes intact', async () => {
-  const f = await fixture({ reload: async () => { throw new Error('bad export'); } }); await f.create();
-  const first = await f.service.seal({ id });
-  assert.equal(first.installed, true); assert.equal(first.reloaded, false); assert.equal(first.reloadError, 'bad export');
-  assert.equal((await f.service.seal({ id })).plugin.version, '0.1.1');
+  const canary = new Error('private reload path /Users/fixture/canary');
+  const errorId = 'ERR-1111-2222-3333-4444';
+  const events: string[] = [];
+  const incidentCalls: Parameters<ErrorReporter['record']>[0][] = [];
+  const reporter: Pick<ErrorReporter, 'record'> = {
+    record(input) { incidentCalls.push(input); events.push('incident'); return { errorId }; },
+  };
+  const observability: Pick<ObservabilityPort, 'trackOperation'> = {
+    trackOperation({ name }) {
+      events.push(`start:${name}`);
+      return { run: work => work(), end: ({ outcome }) => { events.push(`end:${name}:${outcome}`); } };
+    },
+  };
+  const f = await fixture();
+  await f.create();
+  await f.service.seal({ id });
+  const service = createPluginSourceService({
+    ...f.sourceDeps, observability, reporter,
+    installer: {
+      ...f.installer,
+      install: (input, optional = {}) => installSitePlugin({ ...input, deps: { ...f.deps, ...optional, observability } }),
+    },
+    reload: async () => { throw canary; },
+  }, { temporaryDir: f.root });
+  const result = await service.seal({ id });
+  assert.equal(result.installed, true);
+  assert.equal(result.plugin.version, '0.1.1');
+  assert.equal(result.reloaded, false);
+  assert.equal(result.reloadError, 'The plugin was installed but could not be activated. Review the activation error before enabling it again.');
+  assert.equal(result.reloadErrorId, errorId);
+  assert.equal(JSON.stringify(result).includes('canary'), false);
+  assert.equal(incidentCalls.length, 1);
+  assert.equal(incidentCalls[0]?.error, canary);
+  assert.equal(incidentCalls[0]?.operation, 'plugin.activate');
+  assert.deepEqual(events, [
+    'start:plugin.install', 'end:plugin.install:completed', 'start:plugin.activate', 'incident', 'end:plugin.activate:failed',
+  ]);
   assert.deepEqual((await readdir(path.join(f.installDir, id))).sort(), ['0.1.0', '0.1.1']);
+  assert.equal(await service.isSealedHere({ id, version: '0.1.1' }), true);
+  assert.equal(await readFile(path.join(f.installDir, id, '0.1.0/server/index.mjs'), 'utf8'), entry);
 });
 
 test('provenance is bound to every byte including the manifest, and cannot be forged from a draft path', async () => {
@@ -362,7 +399,13 @@ test('successful reload keeps every active version and the newest three, and ret
 
 test('failed reload never prunes recovery bytes', async () => {
   const f = await fixture({ reload: async () => { throw new Error('broken generation'); } }); await f.create();
-  for (let index = 0; index < 5; index++) assert.equal((await f.service.seal({ id })).reloadError, 'broken generation');
+  for (let index = 0; index < 5; index++) {
+    const result = await f.service.seal({ id });
+    assert.equal(result.installed, true);
+    assert.equal(result.reloaded, false);
+    assert.equal(result.reloadErrorId, 'ERR-0000-0000-0000-0000');
+    assert.equal(result.reloadError?.includes('broken generation'), false);
+  }
   assert.deepEqual((await readdir(path.join(f.installDir, id))).sort(), ['0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4']);
 });
 
@@ -445,13 +488,14 @@ test('seal refuses a manifest id that differs from the draft id and an unrecogni
   await assert.rejects(f.service.seal({ id }), { code: 'PLUGIN_SOURCE_VERSION_INVALID' });
 });
 
-test('a non-Error reload failure is stringified and a failed rollback reload names its source version', async () => {
+test('a non-Error reload failure has safe copy and a failed rollback reload names its source version', async () => {
   let fail = false;
   const f = await fixture({ reload: async () => { if (fail) throw 'plain failure'; return true; } }); await f.create();
   await f.service.seal({ id }); await f.service.seal({ id });
   fail = true;
   const result = await f.service.rollback({ id });
-  assert.equal(result.reloadError, 'plain failure');
+  assert.equal(result.reloadError, 'The plugin was installed but could not be activated. Review the activation error before enabling it again.');
+  assert.equal(result.reloadErrorId, 'ERR-0000-0000-0000-0000');
   assert.equal(result.rollbackFrom, '0.1.0');
 });
 

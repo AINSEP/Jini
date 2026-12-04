@@ -441,7 +441,10 @@ test.each(['non-Error', 'stackless Error'])('an incident with %s exports its ID 
 
 test.each([true, false])('tagged=%s exports safe frames and omits message secrets, frame URL data, home paths and causes', async tagged => {
   const { items, transport } = recordingTransport();
-  const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
+  // An older host's helper only recognizes the attribute argument.
+  const context = { ...OBSERVABILITY_CONTEXT, redactOperationAttributes: (input: Parameters<typeof OBSERVABILITY_CONTEXT.redactOperationAttributes>[0]) =>
+    OBSERVABILITY_CONTEXT.redactOperationAttributes(input) };
+  const { port, dispose } = sentryAdapter({ config: CONFIG, context }, { exportEnabled: true, transport });
   const id = 'ERR-1111-2222-3333-4444';
   const cause = new Error('private nested cause');
   const original = new Error('Write failed with moss', { cause });
@@ -451,15 +454,19 @@ test.each([true, false])('tagged=%s exports safe frames and omits message secret
     '    at open (/Users/private-home/work/secret-folder/safe-source.js:12:3)',
     '    at call (/opt/moss.js:20:3)',
   ].join('\n');
-  port.reportError({ error: original, context: { operation: 'site.export', exactSecrets: ['moss'], ...(tagged ? { incidentId: id, label: 'Error' } : {}) } });
+  port.reportError({ error: original, context: {
+    operation: 'site.export', attributes: { moss: 'private-attribute-key', 'site.target': 'known-host', 'site.label': 'moss' },
+    exactSecrets: ['moss'], ...(tagged ? { incidentId: id, label: 'Error' } : {}),
+  } });
   await dispose();
   const events = items.filter(item => item.type === 'event');
   assert.equal(events.length, 1);
   const body = JSON.stringify(events);
-  for (const secret of ['moss', 'privateFunction', 'secret-user', 'secret-pass', 'query-canary', 'fragment-canary', 'private-home', 'secret-folder', 'private nested cause']) {
+  for (const secret of ['moss', 'private-attribute-key', 'privateFunction', 'secret-user', 'secret-pass', 'query-canary', 'fragment-canary', 'private-home', 'secret-folder', 'private nested cause']) {
     assert.equal(body.includes(secret), false, secret);
   }
   const [exception] = events[0]!.payload.exception.values;
+  assert.equal(events[0]!.payload.contexts.operation['site.target'], 'known-host');
   assert.equal(exception.stacktrace.frames.some((frame: { filename?: string }) => frame.filename === 'safe-source.js'), true);
   if (tagged) assert.equal(exception.value, id);
   else assert.match(exception.value, /^Write failed with /);

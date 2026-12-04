@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import { redactSecrets, type SecretRedactionPattern } from "@jini-ai/core";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { redactOperationAttributes } from "./otel.js";
 
 /**
  * @file The shared way a host hands an error to `ObservabilityPort.reportError` (provider wave 2,
@@ -89,11 +90,14 @@ function deliverErrorReport(
   optional: ErrorReportOptions = {},
 ): boolean {
   try {
+    const attributes = optional.attributes === undefined ? undefined : redactOperationAttributes(
+      { attributes: optional.attributes }, { exactSecrets: optional.exactSecrets ?? [] },
+    );
     const result = observability.reportError({
       error: redactedError({ error }, { exactSecrets: optional.exactSecrets }),
       context: {
         operation,
-        ...(optional.attributes ? { attributes: optional.attributes } : {}),
+        ...(attributes === undefined ? {} : { attributes }),
         ...(optional.level ? { level: optional.level } : {}),
       },
     });
