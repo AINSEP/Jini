@@ -1,4 +1,5 @@
-import { uiActionFailure, useUiFailureReporter } from '@jini-ai/ui';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { NOOP_OPERATION_TRACKER } from '@jini-ai/core/errors/reporter';
 import { useEffect, useRef, useState } from 'react';
 import {
   a2uiSurfaceIdOf,
@@ -10,6 +11,7 @@ import type { Clock } from '@jini-ai/core/primitives';
 import type { ChatSurfaces, ChatSurfaceRegistry } from '../surfaces.js';
 import type { useT } from '../hooks/context.js';
 import type { A2uiAgentActionOutcome, A2uiSurfaceCardProps } from './A2uiSurfaceCard.js';
+import { useChatExtensionReporter, type ChatExtensionReporter } from './ExtEventErrorBoundary.js';
 
 export interface RenderComponentProps {
   onDataModelChange?: (message: import('@jini-ai/protocol/a2ui').UpdateDataModelMessage) => void;
@@ -38,17 +40,36 @@ function isThenable(value: unknown): value is PromiseLike<A2uiAgentActionOutcome
   return typeof value === 'object' && value !== null && typeof (value as { then?: unknown }).then === 'function';
 }
 
+function describeDeliveryFailure(
+  { error, message }: { error: unknown; message: string },
+  { reporter }: { reporter?: ChatExtensionReporter | undefined } = {},
+): string {
+  if (!reporter) return message;
+  const incident = { error, step: 'Deliver surface action', operation: 'chat.a2ui.delivery' };
+  const failure = orFallbackSync({
+    work: () => reporter.describe?.({ ...incident, scope: 'chat', tracker: NOOP_OPERATION_TRACKER, fallback: { message, action: '' } }),
+    step: 'Classify surface delivery failure', fallback: undefined,
+  });
+  if (failure?.kind === 'refusal') return failure.error.message;
+  // Classification already reports incidents when the host supports it.
+  const reference = failure ? failure.receipt?.errorId : orFallbackSync({
+    work: () => reporter.record(incident).receipt?.errorId,
+    step: 'Report surface delivery failure', fallback: undefined,
+  });
+  return reference ? `${message} (error ${reference})` : message;
+}
+
 function deliverSurfaceAction(
   { send, isLatestAttempt, setDeliveryFailureNotice, t }: {
     send: () => ReturnType<NonNullable<A2uiSurfaceCardProps['onAgentAction']>>;
     isLatestAttempt: () => boolean; setDeliveryFailureNotice: (notice: string) => void; t: ReturnType<typeof useT>;
   },
-  { reporter }: { reporter?: ReturnType<typeof useUiFailureReporter> } = {},
+  { reporter }: { reporter?: ChatExtensionReporter | undefined } = {},
 ): void {
   const fail = (error: unknown): void => {
     if (!isLatestAttempt()) return;
-    setDeliveryFailureNotice(uiActionFailure({
-      error, message: t('Select the action again to resend it.'), step: 'Deliver surface action', operation: 'chat.a2ui.delivery',
+    setDeliveryFailureNotice(describeDeliveryFailure({
+      error, message: t('Select the action again to resend it.'),
     }, { reporter }));
   };
   try {
@@ -72,7 +93,7 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
   t: ReturnType<typeof useT>;
   a2ui: ChatSurfaces['a2ui'];
 }, _options = {}) {
-  const reporter = useUiFailureReporter();
+  const reporter = useChatExtensionReporter();
   const interpreterRef = useRef<A2uiInterpreter | null>(null);
   const actionIdCounterRef = useRef(0); // per-card sequence; the clock suffix keeps the wire format
   if (!interpreterRef.current) {

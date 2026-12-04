@@ -28,7 +28,9 @@ export function mountReferenceRenderer({ app, title }: { app: ReactNode; title: 
     },
     wrap: children => <StrictMode>
       <UiFailureProvider reporter={reporter}>
-        <KitErrorBoundary title={title} incident={incident}>{children}</KitErrorBoundary>
+        <ExtEventErrorBoundary.ReporterProvider reporter={reporter}>
+          <KitErrorBoundary title={title} incident={incident}>{children}</KitErrorBoundary>
+        </ExtEventErrorBoundary.ReporterProvider>
       </UiFailureProvider>
     </StrictMode>,
   });

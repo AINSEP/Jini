@@ -17,7 +17,14 @@ import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
  *
  * React error boundaries must be class components (no Hook equivalent exists as of React 19).
  */
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, createContext, useContext, type ErrorInfo, type ReactNode } from 'react';
+
+export type ChatExtensionReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>>;
+const ChatExtensionReporterContext = createContext<ChatExtensionReporter | undefined>(undefined);
+
+export function useChatExtensionReporter(): ChatExtensionReporter | undefined {
+  return useContext(ChatExtensionReporterContext);
+}
 
 export interface ExtEventErrorBoundaryProps {
   report?: Pick<Logger, 'error'> | undefined;
@@ -35,6 +42,11 @@ interface ExtEventErrorBoundaryState {
 }
 
 export class ExtEventErrorBoundary extends Component<ExtEventErrorBoundaryProps, ExtEventErrorBoundaryState> {
+  /** Supplies the host reporter for extension rendering and action delivery. */
+  static ReporterProvider({ reporter, children }: { reporter: ChatExtensionReporter; children: ReactNode }): ReactNode {
+    return <ChatExtensionReporterContext.Provider value={reporter}>{children}</ChatExtensionReporterContext.Provider>;
+  }
+
   override state: ExtEventErrorBoundaryState = { failed: false, reference: undefined };
 
   static getDerivedStateFromError(): ExtEventErrorBoundaryState {

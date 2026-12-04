@@ -259,7 +259,10 @@ describe('SkillsTab', () => {
     await userEvent.type(screen.getByPlaceholderText(/Explain the workflow/), '# body');
     await userEvent.click(screen.getByTestId('skills-save'));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('name already taken');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/^The skill could not be saved\. Try saving it again\.$/);
+    expect(screen.queryByText(/name already taken/)).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('my-skill')).toHaveValue('dup-skill');
   });
 
   it('shows a load error when the initial listSkills call rejects', async () => {
@@ -272,7 +275,8 @@ describe('SkillsTab', () => {
       deleteSkill: () => Promise.reject(new Error('n/a')),
     };
     renderTab(port);
-    expect(await screen.findByText(/registry unreachable/)).toBeInTheDocument();
+    expect(await screen.findByText(/The skills list could not load\. Reopen Skills to try again\.$/)).toBeVisible();
+    expect(screen.queryByText(/registry unreachable/)).not.toBeInTheDocument();
   });
 
   it('renders host-supplied labels instead of the built-in defaults', async () => {
@@ -337,7 +341,7 @@ describe('SkillsTab', () => {
 
   it('prefixes the default load error with "Could not load skills:"', async () => {
     renderTab(FAILING_LIST_PORT);
-    expect(await screen.findByText('Could not load skills: registry unreachable')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load skills: The skills list could not load. Reopen Skills to try again.')).toBeVisible();
   });
 
   it('shows a host loadErrorLabel verbatim, dropping the underlying error text (reported, not fixed)', async () => {

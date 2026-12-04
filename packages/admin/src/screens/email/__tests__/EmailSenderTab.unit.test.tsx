@@ -123,7 +123,7 @@ describe("Sender and DNS", () => {
     expect(result.current.dirty).toBe(false);
   });
 
-  it("shows observed mismatches, then recovers from a denied DNS check without losing its prior results", async () => {
+  it("shows observed mismatches, then recovers from a failed DNS recheck without losing its prior results", async () => {
     const user = userEvent.setup();
     const api = memoryApi();
     let fail!: (error: Error) => void;
@@ -147,7 +147,7 @@ describe("Sender and DNS", () => {
     await user.click(dns.getByRole("button", { name: "Check again" }));
     expect(dns.getByRole("button", { name: "Checking…" })).toBeDisabled();
     await act(async () => { fail(new ApiError(503, "Resolver unavailable.")); });
-    expect(dns.getByRole("alert")).toHaveTextContent("Email settings could not load. Try loading them again.");
+    expect(dns.getByRole("alert")).toHaveTextContent(/^Resolver unavailable\.$/);
     expect(dns.getByText("MX", { exact: true })).toBeInTheDocument();
     await user.click(dns.getByRole("button", { name: "Check again" }));
     expect(await dns.findByText("This provider needs no DNS records.")).toBeInTheDocument();

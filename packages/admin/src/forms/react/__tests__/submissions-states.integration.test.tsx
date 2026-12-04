@@ -1,7 +1,7 @@
 import { reactModuleUi } from '../../../core/react/module-ui.js';
 import { Component, Suspense, type ReactNode } from "react";
 import { AdminConfigError } from '@jini-ai/core/admin-runtime';
-import { cleanup, render, renderHook, screen } from "../../../__tests__/fetch-query-support.js";
+import { cleanup, render, renderHook, screen, within } from "../../../__tests__/fetch-query-support.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FetchQueryProvider } from "@jini-ai/ui/fetch-query";
 import { createAdmin } from "../../../core/module/create-admin.js";
@@ -50,7 +50,11 @@ describe("forms module editor page", () => {
   it("refuses to render the editor without a form id", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const admin = mountEditor({});
-    expect(await screen.findByRole("alert")).toHaveTextContent("Forms editor page requires formId");
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("heading", { name: "The Form page could not open." })).toBeVisible();
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(alert).not.toHaveTextContent("Forms editor page requires formId");
+    expect(screen.queryByDisplayValue("Contact")).not.toBeInTheDocument();
     admin.dispose();
   });
 

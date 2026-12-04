@@ -1,5 +1,5 @@
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
-import { UiFailureProvider } from '@jini-ai/ui';
+import { ExtEventErrorBoundary } from '../ExtEventErrorBoundary.js';
 import { ExtEventRendererRegistryContext, I18nContext } from '../../hooks/context.js';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -922,12 +922,12 @@ it('contains an eager extension callback fault and remounts its slot when a new 
     return <p>Extension restored</p>;
   } });
   const ext = { kind: 'ext', name: 'example', data: {} } as const;
-  const row = (events: AgentEvent[]) => <UiFailureProvider reporter={reporter}>
+  const row = (events: AgentEvent[]) => <ExtEventErrorBoundary.ReporterProvider reporter={reporter}>
     <ExtEventRendererRegistryContext.Provider value={registry}>
       <MessageRow message={{ id: 'extension', role: 'assistant', content: 'Transcript text remains.',
         runStatus: 'succeeded', events }} />
     </ExtEventRendererRegistryContext.Provider>
-  </UiFailureProvider>;
+  </ExtEventErrorBoundary.ReporterProvider>;
   const text = { kind: 'text', text: 'Transcript text remains.' } as const;
   const view = render(row([text, ext]), { onCaughtError: () => undefined });
   expect(screen.getByText('Transcript text remains.')).toBeVisible();

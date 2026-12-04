@@ -96,13 +96,13 @@ it('keeps catalog-approved action copy without making a refusal into an incident
   class DraftTooLarge extends Error {}
   const catalog = createErrorCatalog({
     sentences: [defineErrorSentences({ domain: 'SKILLS', codes: {
-      SKILL_TOO_LARGE: {
+      SKILLS_TOO_LARGE: {
         status: 413, retryable: false, message: 'Reduce the skill body before saving.', action: 'Reduce the body.',
         audience: 'anyone',
       },
     } })],
     scopes: [defineErrorScope({ scope: 'skills', bindings: [
-      { error: DraftTooLarge, code: 'SKILL_TOO_LARGE', text: { mode: 'sentence' } },
+      { error: DraftTooLarge, code: 'SKILLS_TOO_LARGE', text: { mode: 'sentence' } },
     ] })],
   });
   const { reporter, reports, entries } = createRecordingReporter({ ids: [], iso: '2026-01-01T00:00:00Z' }, { catalog });

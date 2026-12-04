@@ -1,5 +1,4 @@
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
-import { UiFailureProvider } from '@jini-ai/ui';
 import { screen, waitFor } from '@testing-library/react';
 import { renderWithChatSurfaces } from '../../__tests__/fake-chat-surfaces.js';
 import { hostChatSurfaces } from '../../__tests__/host-chat-surfaces.js';
@@ -7,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { createLabCatalog } from '@jini-ai/protocol/a2ui';
 import { A2uiSurfaceCard } from '../A2uiSurfaceCard.js';
+import { ExtEventErrorBoundary } from '../ExtEventErrorBoundary.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
 const testClock = { nowMs: () => Date.now() };
@@ -21,9 +21,9 @@ describe('A2uiSurfaceCard agent delivery', () => {
   it('shows safe delivery copy and one incident reference when the transport rejects', async () => {
     const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0046'], iso: '2026-01-01T00:00:00Z' });
     const onAgentAction = vi.fn(() => Promise.reject('private delivery canary'));
-    renderWithChatSurfaces(<UiFailureProvider reporter={reporter}>
+    renderWithChatSurfaces(<ExtEventErrorBoundary.ReporterProvider reporter={reporter}>
       <A2uiSurfaceCard name="a2ui" clock={testClock} events={continueSurface()} runStreaming runSucceeded={false} runId="run-1" onAgentAction={onAgentAction} />
-    </UiFailureProvider>);
+    </ExtEventErrorBoundary.ReporterProvider>);
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByText('This action could not be delivered: Select the action again to resend it. (error ERR-0000-0000-0000-0046)')).toBeVisible();
     expect(screen.queryByText(/private delivery canary/)).toBeNull();

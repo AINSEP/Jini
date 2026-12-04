@@ -1,4 +1,3 @@
-import { useUiFailureReporter } from '@jini-ai/ui';
 import type { Logger } from '@jini-ai/core/primitives';
 import React, { type ReactNode } from 'react';
 import { splitOnQuestionForms } from '../../core/index.js';
@@ -12,7 +11,7 @@ import { retriedToolRowIds, type ToolCallDisplay } from '../tool-call-display.js
 import { usageLineMeetsActions, type usageLayout } from './MessageRow.usage.js';
 import type { MessageRowProps, UsageSummary as UsageSummaryComponent, ThinkingBlock as ThinkingBlockComponent, AssistantMessageFooter as AssistantMessageFooterComponent } from './MessageRow.js';
 import { MidRunUserMessage, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
-import { ExtEventErrorBoundary } from './ExtEventErrorBoundary.js';
+import { ExtEventErrorBoundary, useChatExtensionReporter } from './ExtEventErrorBoundary.js';
 import { Markdown } from './Markdown.js';
 import { ToolCard } from './ToolCard.js';
 import { QuestionForm } from './QuestionForm.js';
@@ -39,7 +38,7 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
   sendingLabel: string | undefined; visibleContent: string; fallback: { tools: { rows: readonly ToolTimelineRow[]; key: string }[]; extGroups: ExtEventGroup[] } | undefined;
   UsageSummary: typeof UsageSummaryComponent; ThinkingBlock: typeof ThinkingBlockComponent; AssistantMessageFooter: typeof AssistantMessageFooterComponent;
 }, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
-  const reporter = useUiFailureReporter();
+  const reporter = useChatExtensionReporter();
   const retriedRows = retriedToolRowIds({ rows });
   const renderToolCard = (row: ToolTimelineRow) => (
     <ToolCard
