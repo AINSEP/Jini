@@ -1,5 +1,4 @@
 import type { Express, Request, RequestHandler } from 'express';
-import { randomBytes } from 'node:crypto';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
@@ -122,7 +121,10 @@ function reportSetupFailure(
 ): string {
   const step = 'Prepare comment submission';
   if (reporter) return recordFailureReference({ error, step, operation: 'comments.submit' }, { reporter });
-  const id = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
+  const id = mintToolErrorId({ randomHex: ({ bytes }) => {
+    const random = globalThis.crypto.getRandomValues(new Uint8Array(bytes));
+    return Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('');
+  } });
   orFallbackSync({
     work: () => logger.error({ message: `${step} (error ${id})` }, { error }),
     step, fallback: undefined,

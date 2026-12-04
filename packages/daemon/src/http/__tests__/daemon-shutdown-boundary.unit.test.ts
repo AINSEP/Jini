@@ -1,6 +1,6 @@
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { expect, it, vi } from 'vitest';
-import { daemonShutdownRoute } from '../daemon-status.js';
+import { createDaemonShutdownRoute } from '../daemon-status.js';
 
 it.each([false, true])('reports one deferred shutdown fault (asynchronous=%s)', async asynchronous => {
   const id = 'ERR-AAAA-BBBB-CCCC-0001';
@@ -8,9 +8,9 @@ it.each([false, true])('reports one deferred shutdown fault (asynchronous=%s)', 
   const error = new Error('private shutdown detail');
   const deferred: Array<() => void> = [];
   const requestShutdown = vi.fn(asynchronous ? async () => { throw error; } : () => { throw error; });
-  const reply = await daemonShutdownRoute.handle({ input: undefined, deps: {
+  const route = createDaemonShutdownRoute({ deferShutdown: ({ callback }) => { deferred.push(callback); } });
+  const reply = await route.handle({ input: undefined, deps: {
     getVersion: () => 'test', host: '127.0.0.1', getPort: () => 0, dataDir: '', isShuttingDown: () => false,
-    deferShutdown: ({ callback }) => { deferred.push(callback); },
     requestShutdown,
   } }, { reporter });
   expect(reply).toEqual({ ok: true, value: { ok: true, scheduled: true } });

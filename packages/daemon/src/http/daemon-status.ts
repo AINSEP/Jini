@@ -12,8 +12,8 @@
  * particular process/runtime wiring.
  */
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
-import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
+import { recordFailureReference } from '@jini-ai/core/errors/reporter';
+import { defineJsonRoute, ok, type JsonRouteSpec } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
@@ -38,8 +38,6 @@ export interface DaemonStatusDeps {
   isShuttingDown: () => boolean;
   /** Invoked (after the response is sent) when a shutdown is requested. */
   requestShutdown: () => void;
-  /** Schedules shutdown after the acknowledgement. Node hosts default to setImmediate. */
-  deferShutdown?: (required: { callback: () => void }) => void;
 }
 
 export interface DaemonStatusResponse {
@@ -88,18 +86,25 @@ function deferShutdownOnNode({ callback }: { callback: () => void }): void {
   setImmediate(callback);
 }
 
-function scheduleShutdown(
-  { deps, reporter }: { deps: DaemonStatusDeps; reporter: Pick<ErrorReporter, 'record'> | undefined },
+/** Builds the same-origin shutdown route with its scheduler. */
+export function createDaemonShutdownRoute(
+  { deferShutdown }: { deferShutdown: (required: { callback: () => void }) => void },
   _optional: Record<string, never> = {},
-): void {
-  const defer = deps.deferShutdown ?? deferShutdownOnNode;
-  const step = 'Shutdown daemon';
-  defer({ callback: () => {
-    // The callback owns the returned work after the HTTP acknowledgement has completed.
-    void orFallback({ work: () => deps.requestShutdown(), fallback: undefined, step }, {
-      observe: ({ error }) => { recordFailureReference({ error, step, operation: 'daemon.shutdown' }, { reporter }); },
-    });
-  } });
+): JsonRouteSpec<void, DaemonShutdownResponse, DaemonStatusDeps> {
+  return defineJsonRoute<void, DaemonShutdownResponse, DaemonStatusDeps>({
+    method: 'post', path: '/api/daemon/shutdown', parse: () => ok({ value: undefined }),
+    handle: ({ deps }, optional) => {
+      const step = 'Shutdown daemon';
+      deferShutdown({ callback: () => {
+        void orFallback({ work: () => deps.requestShutdown(), fallback: undefined, step }, {
+          observe: ({ error }) => {
+            recordFailureReference({ error, step, operation: 'daemon.shutdown' }, { reporter: optional?.reporter });
+          },
+        });
+      } });
+      return ok({ value: { ok: true, scheduled: true } });
+    },
+  }, { requireSameOrigin: true });
 }
 
 /**
@@ -109,12 +114,7 @@ function scheduleShutdown(
  * written before whatever the caller's shutdown callback does takes effect.
  * Gated same-origin: this is a control-plane action, not a public read.
  */
-export const daemonShutdownRoute = defineJsonRoute<void, DaemonShutdownResponse, DaemonStatusDeps>({
-  method: 'post', path: '/api/daemon/shutdown', parse: () => ok({ value: undefined }), handle: ({ input: _input, deps }, optional) => {
-    scheduleShutdown({ deps, reporter: optional?.reporter });
-    return ok({ value: { ok: true, scheduled: true } });
-  }
-}, { requireSameOrigin: true });
+export const daemonShutdownRoute = createDaemonShutdownRoute({ deferShutdown: deferShutdownOnNode });
 
 /** Both daemon-status routes as data; the shutdown route sits behind the same-origin gate its spec declares. */
 export function daemonStatusRoutes({ deps, host }: { readonly deps: DaemonStatusDeps; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {

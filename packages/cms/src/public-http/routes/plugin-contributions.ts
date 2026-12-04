@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { recordRouteIncident } from '@jini-ai/core/contracts/server';
@@ -134,7 +133,10 @@ function pluginRouteErrors(onRouteError: ErrorRequestHandler | undefined): Error
     const failure = recordRouteIncident({
       error, step: 'Handle plugin route', message: 'The plugin request could not be completed. Try again, or report this error ID.',
       reporter: { record: ({ step, error }) => {
-        const errorId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
+        const errorId = mintToolErrorId({ randomHex: ({ bytes }) => {
+          const random = globalThis.crypto.getRandomValues(new Uint8Array(bytes));
+          return Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('');
+        } });
         logger.error({ message: `${step} (error ${errorId})` }, { error });
         return { errorId };
       } },
