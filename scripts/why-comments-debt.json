@@ -2008,6 +2008,14 @@
     {
       "id": "4df436e9f15e",
       "reason": "2026-11-29 pin/broom fix: ChatCleanupPanel no longer sits beside the switcher or holds delete-selected; its rewritten header explains the settings-dialog home and why the toggle is not the kit button, and ChatCleanupSelectionActions documents delete-selected."
+    },
+    {
+      "id": "dd0048a5f248",
+      "reason": "2026-12-04 Jini fix batch 2: mcpInternalError's JSDoc was reworded, not dropped. Both sentences (the SDK's numeric code and plain detail, the client adding the protocol prefix, and the incident reference kept in structured error data) live on in the merged JSDoc block above mcpInternalError in packages/mcp/src/server/adapters/sdk-server.ts (3b3c4e729)."
+    },
+    {
+      "id": "1849524ebf4a",
+      "reason": "2026-12-04 Jini fix batch 2: mcpInternalError's JSDoc was reworded, not dropped. Both sentences (the SDK's numeric code and plain detail, the client adding the protocol prefix, and the incident reference kept in structured error data) live on in the merged JSDoc block above mcpInternalError in packages/mcp/src/server/adapters/sdk-server.ts (3b3c4e729)."
     }
   ]
 }
