@@ -79,16 +79,9 @@
   {
     "file": "packages/server/src/builtin-features.ts",
     "function": "createBuiltInFeatures",
-    "line": 244,
+    "line": 222,
     "rule": "max-lines-per-function",
-    "value": 359
-  },
-  {
-    "file": "packages/server/src/builtin-features.ts",
-    "function": "<file>",
-    "line": 643,
-    "rule": "max-lines",
-    "value": 510
+    "value": 355
   },
   {
     "file": "packages/ui/src/features/memory/react/components/MemoryList.tsx",

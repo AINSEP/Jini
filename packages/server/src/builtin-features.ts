@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRemoteToolEventRecorder } from '@jini-ai/daemon';
 import { routineRoutes, remoteRunEventRoutes, type RoutineHttpDeps, type RemoteToolBridgeTokenConfig } from '@jini-ai/daemon/http';
 /**
@@ -33,7 +32,7 @@ import {
   type ResolveRunInput,
   type TerminalSessionManager,
 } from '@jini-ai/daemon';
-import { buildTerminalService, type TerminalFeatureOptions } from './terminal-service.js'; import { mountRoutes } from './mount-routes.js';
+import { buildTerminalService, type TerminalFeatureOptions } from './terminal-service.js';
 import {
   ensureToolCatalogTables,
   getToolCatalogEntry,
@@ -41,11 +40,13 @@ import {
   searchToolCatalog,
 } from '@jini-ai/registry/tool-catalog/sqlite';
 import { inspectSqliteDatabase, verifySqliteIntegrity } from '@jini-ai/db/sqlite'; import type { SqliteDb } from '@jini-ai/core/contracts/storage';
-import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, delegatedToolRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
-import type { Express } from 'express';
+import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
 
+import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes } from './builtin-feature-routes.js';
 import { packageVersion } from './route-host.js';
-import { defineJiniFeature, type FeatureBuildContext, type FeatureComposition, type JiniFeature } from './feature.js';
+import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
+
+export { resolveDelegatedToolPrincipal } from './builtin-feature-routes.js';
 
 /**
  * The identity every zero-config, `ToolExecutor`-gated tool this module registers (`terminal.create`,
@@ -55,16 +56,6 @@ import { defineJiniFeature, type FeatureBuildContext, type FeatureComposition, t
  * existed before it.
  */
 export const LOCAL_DAEMON_PRINCIPAL: Principal = { id: 'local-daemon' };
-
-/** Resolves a delegated caller through the host's identity owner, refusing absent resolution.
- * @throws Error when the host supplies no resolver. O(1) plus the host resolver's work. */
-export function resolveDelegatedToolPrincipal({ request, resolvePrincipal }: {
-  request: DelegatedToolExecuteRequest;
-  resolvePrincipal: ((request: DelegatedToolExecuteRequest) => Principal | Promise<Principal>) | undefined;
-}, _options = {}): Principal | Promise<Principal> {
-  if (!resolvePrincipal) throw new Error('Delegated tool calls require a host principal resolver');
-  return resolvePrincipal(request);
-}
 
 /** Per-feature configuration, closed over when the catalog is built. */
 export interface BuiltInFeatureOptions {
@@ -219,58 +210,6 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
     ...(agent.supportsCustomModel !== undefined ? { supportsCustomModel: agent.supportsCustomModel } : {}),
     ...projectAgentDiagnostic({ agent }),
   };
-}
-
-/** The bridge owns write failures for every built-in, including streamed replies. */
-function mountBuiltinRoutes(
-  { app, routes, context }: Parameters<typeof mountRoutes>[0] & { context: FeatureBuildContext },
-  _optional: Record<string, never> = {},
-): void {
-  const reporter = context.routeHost.context.errors?.reporter;
-  mountRoutes({ app, routes }, reporter ? { reporter } : {});
-}
-
-/** Keep route creation in the HTTP phase; composition-time option checks remain at each feature. */
-function httpRoutePack({ name, context, routes }: {
-  name: string;
-  context: FeatureBuildContext;
-  routes: (context: FeatureBuildContext) => Parameters<typeof mountRoutes>[0]['routes'];
-}, _optional: Record<string, never> = {}): FeatureComposition['pack'] {
-  return definePack({ name, deps: [], services: () => ({ context }) }, {
-    http: ({ app, services }) => mountBuiltinRoutes({ app, routes: routes(services.context), context: services.context }),
-  });
-}
-
-function delegatedFeatureRoutes(
-  { context, resolvePrincipal }: {
-    context: FeatureBuildContext;
-    resolvePrincipal: ((request: DelegatedToolExecuteRequest) => Principal | Promise<Principal>) | undefined;
-  },
-  _optional: Record<string, never> = {},
-): ReturnType<typeof delegatedToolRoutes> {
-  // The older route projects a new API error after consulting its trusted executor receipt.
-  // Carry that receipt only for this invocation, before the generic JSON adapter sees the error.
-  const receipt = new AsyncLocalStorage<{ errorId?: string }>();
-  const host = {
-    ...context.routeHost,
-    context: {
-      ...context.routeHost.context,
-      ownsReturnedIncident: ({ error }: { error: { requestId?: string } }) => {
-        const proof = receipt.getStore()?.errorId;
-        return proof !== undefined && proof === error.requestId;
-      },
-    },
-  };
-  const routes = delegatedToolRoutes({ host, deps: {
-    lifecycle: context.kernel.lifecycle, toolExecutor: context.kernel.toolExecutor, toolRegistry: context.kernel.registry,
-    resolvePrincipal: ({ request }) => resolveDelegatedToolPrincipal({ request, resolvePrincipal }),
-    describeInternalError: ({ errorId }) => {
-      const current = receipt.getStore();
-      if (current && errorId !== undefined) current.errorId = errorId;
-      return undefined;
-    },
-  } });
-  return routes.map(route => ({ ...route, handler: (input, optional) => receipt.run({}, () => route.handler(input, optional)) }));
 }
 
 /**
