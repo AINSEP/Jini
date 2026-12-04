@@ -74,7 +74,10 @@ export function bindSdkResourceHandlers({ server, listResources, readResource }:
   server.setRequestHandler({ schema: ReadResourceRequestSchema, handler: readResource() });
 }
 
-/** Supply the SDK's numeric code and plain detail. Keep the reference in structured error data. */
+/**
+ * Supply the SDK's numeric code and plain detail. The client adds the protocol prefix.
+ * Keep the incident reference in structured error data so clients can read it directly.
+ */
 export function mcpInternalError(
   { message }: { message: string }, { errorId }: { errorId?: string } = {},
 ): Error & { code: ErrorCode; data?: { errorId: string } } {
