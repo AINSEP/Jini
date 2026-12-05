@@ -136,13 +136,14 @@ function resolveMountCheckOptions(document: Document, options: WhiteScreenDetect
 }
 
 function checkAppMounted(options: CheckAppMountedOptions): boolean {
+  const { document } = options;
+  // The installer now resolves the injected or global document before its undefined guard.
   // `checkAppMounted`'s only call site is the `isAppMounted` closure inside
   // `installWhiteScreenDetector`, itself only ever reachable after that
-  // function has resolved a document and passed its guard.
-  // A second check here was dead code for every real call,
+  // function's own `typeof document === 'undefined'` guard has already
+  // passed — a second check here was dead code for every real call,
   // removed rather than tested around (see 070311a07^:packages/ui/source-map.md's
   // 2026-07-22 dated entry).
-  const { document } = options;
   // Primary signal: the host's root-mount effect ran.
   if (document.documentElement.getAttribute(options.mountedAttribute) === options.mountedAttributeValue) {
     return true;
