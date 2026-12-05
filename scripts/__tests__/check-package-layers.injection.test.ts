@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkPackageLayers } from '../check-package-layers.js';
+import { loadThemeTokens } from '../lib/css-tokens.js';
 import { loadDebt, loadExceptions, specMatches } from '../lib/injection-debt.js';
 import { injectedEdgeFindings, type Edge } from '../lib/injection-edges.js';
 import { importSites } from '../lib/import-sites.js';
@@ -368,6 +369,12 @@ describe('helpers', () => {
 });
 
 describe('the real workspace baseline', () => {
+  it('does not retain CSS token debt for registered shared inputs', () => {
+    const scope = { root: REPO_ROOT };
+    const tokens = loadThemeTokens(scope);
+    expect(loadDebt(scope).filter(entry => entry.rule === 'L7-css-tokens' && tokens.has(entry.spec))).toEqual([]);
+  });
+
   it('ships a parsable debt file, no exceptions (pinned in injection-exceptions.q2.test.ts), and passes the gate', () => {
     const entries = loadDebt({ root: REPO_ROOT });
     expect(entries.length).toBeGreaterThan(0);
