@@ -7,6 +7,14 @@ import { collectHardwiring } from '../check-hardwiring.js';
 import ts from 'typescript';
 import { createHardwiringInspector, diffHardwiringDebt, type HardwiringViolation } from '../../packages/devops/src/checks/hardwiring.js';
 
+test('Codex session store owns no mutable module state', () => {
+  const file = 'packages/agent-runtime/src/defs/codex/session-store.ts';
+  const source = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+  const inspector = createHardwiringInspector({ compiler: ts });
+  assert.deepEqual(inspector.inspect({ file, source, mode: 'jini', server: true })
+    .filter(finding => finding.rule === 'HW3-module-state'), []);
+});
+
 test('boot identity waiver retains exact file, fingerprint and occurrence count', () => {
   const file = 'packages/platform/src/fs/boot-identity.ts';
   const baseline = (JSON.parse(readFileSync(new URL('../hardwiring-debt.json', import.meta.url), 'utf8')) as {

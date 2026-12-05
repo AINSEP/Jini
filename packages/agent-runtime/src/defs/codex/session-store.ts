@@ -4,8 +4,6 @@ import type { CodexHomeIo } from './contracts.js';
 import { CODEX_HOME_ENV, type stageCodexHome } from './home-staging.js';
 
 const rollouts: readonly string[] = ['sessions', 'archived_sessions'];
-const privateEntries = new Set([...rollouts, 'config.toml', 'auth.json', 'session_index.jsonl', 'session_index.jsonl.lock',
-  'history.jsonl', 'history.jsonl.lock', 'thread-writer-locks']);
 
 type Stage = typeof stageCodexHome;
 
@@ -14,7 +12,9 @@ export interface CodexSessionStore {
   wrapStage(required: { stage: Stage }): Stage;
 }
 
-async function linkPersonalSettings({ runHome, sourceHome }: { runHome: string; sourceHome: string }): Promise<void> {
+async function linkPersonalSettings({ runHome, sourceHome, privateEntries }: {
+  runHome: string; sourceHome: string; privateEntries: ReadonlySet<string>;
+}): Promise<void> {
   const entries = await readdir(sourceHome, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return []; // Let Codex report a missing native login.
     throw error;
@@ -27,7 +27,9 @@ async function linkPersonalSettings({ runHome, sourceHome }: { runHome: string; 
   }
 }
 
-async function linkSessionStore({ runHome, sourceHome, store }: { runHome: string; sourceHome: string; store: string },
+async function linkSessionStore({ runHome, sourceHome, store, privateEntries }: {
+  runHome: string; sourceHome: string; store: string; privateEntries: ReadonlySet<string>;
+},
   { inheritUserConfig = true }: { inheritUserConfig?: boolean } = {},
 ): Promise<void> {
   // Keep the native login refreshable, but point both rollout directories at the app, not the login's home.
@@ -37,7 +39,7 @@ async function linkSessionStore({ runHome, sourceHome, store }: { runHome: strin
     await symlink(target, join(runHome, name), 'junction');
   }
   await symlink(resolve(sourceHome, 'auth.json'), join(runHome, 'auth.json'), 'file');
-  if (inheritUserConfig) await linkPersonalSettings({ runHome, sourceHome });
+  if (inheritUserConfig) await linkPersonalSettings({ runHome, sourceHome, privateEntries });
 }
 
 /** Remove run credentials first, but keep the alias paths Codex records in SQLite usable after cleanup. */
@@ -55,6 +57,9 @@ function withSourceHome({ hostEnv, sourceHome }: { hostEnv: NodeJS.ProcessEnv; s
 }
 
 function sessionStoreIo({ store, runHomes, sqliteHome }: { store: string; runHomes: string; sqliteHome: string }): Pick<CodexHomeIo, 'mkdtemp' | 'removeDir' | 'linkSessionStore'> {
+  // Personal settings may link back to the login home, but run state must stay app-owned.
+  const privateEntries = new Set([...rollouts, 'config.toml', 'auth.json', 'session_index.jsonl', 'session_index.jsonl.lock',
+    'history.jsonl', 'history.jsonl.lock', 'thread-writer-locks']);
   return {
     mkdtemp: async ({ prefix }) => {
       await mkdir(store, { recursive: true, mode: 0o700 });
@@ -64,7 +69,7 @@ function sessionStoreIo({ store, runHomes, sqliteHome }: { store: string; runHom
     },
     // Failed staging never produced an indexed path. Remove its whole home using the same filesystem as mkdtemp.
     removeDir: ({ path }) => rm(path, { recursive: true, force: true }),
-    linkSessionStore: (paths, optional) => linkSessionStore({ ...paths, store }, optional),
+    linkSessionStore: (paths, optional) => linkSessionStore({ ...paths, store, privateEntries }, optional),
   };
 }
 
