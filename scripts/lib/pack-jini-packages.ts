@@ -54,7 +54,7 @@ export function jiniDependencyNames(pkg: PackageJson, _optional: Record<string, 
   return Object.keys(pkg.dependencies ?? {}).filter((name) => name.startsWith('@jini-ai/'));
 }
 
-/** The exact filename `npm pack`/`pnpm pack` produce for a scoped package: `@jini-ai/core@0.0.0` -> `jini-core-0.0.0.tgz`. */
+/** The exact filename `npm pack`/`pnpm pack` produce for a scoped package: `@jini-ai/core@0.0.0` -> `jini-ai-core-0.0.0.tgz`. */
 export function tarballFileName({ name, version }: { name: string; version: string }, _optional: Record<string, never> = {}): string {
   return `${name.replace(/^@/, '').replace(/\//g, '-')}-${version}.tgz`;
 }

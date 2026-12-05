@@ -22,32 +22,35 @@ async function verifyCrash({ base }) {
   });
   // A distinct session keeps the healthy window out of the process being deliberately crashed.
   const sibling = new BrowserWindow({ show: false, webPreferences: { sandbox: true, partition: 'jini-crash-sibling' } });
+  await Promise.all([once(window.webContents, 'did-finish-load'), sibling.loadURL(`${base}/sibling`)]);
+  window.webContents.forcefullyCrashRenderer();
+  const retry = await recovery;
+  assert.deepEqual(records, ['Run desktop renderer']);
+  assert.deepEqual(actions, [id]);
+  const loaded = once(window.webContents, 'did-finish-load');
+  retry();
+  await loaded;
+  assert.equal(await window.webContents.executeJavaScript('document.querySelector("main").textContent'), 'Renderer is ready');
+  assert.equal(await sibling.webContents.executeJavaScript('document.querySelector("main").textContent'), 'Sibling stays open');
+  assert.deepEqual(records, ['Run desktop renderer']);
+  assert.deepEqual(actions, [id]);
+}
+
+async function runCrashContract({ server }) {
   try {
-    await Promise.all([once(window.webContents, 'did-finish-load'), sibling.loadURL(`${base}/sibling`)]);
-    window.webContents.forcefullyCrashRenderer();
-    const retry = await recovery;
-    assert.deepEqual(records, ['Run desktop renderer']);
-    assert.deepEqual(actions, [id]);
-    const loaded = once(window.webContents, 'did-finish-load');
-    retry();
-    await loaded;
-    assert.equal(await window.webContents.executeJavaScript('document.querySelector("main").textContent'), 'Renderer is ready');
-    assert.equal(await sibling.webContents.executeJavaScript('document.querySelector("main").textContent'), 'Sibling stays open');
-    assert.deepEqual(records, ['Run desktop renderer']);
-    assert.deepEqual(actions, [id]);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    await verifyCrash({ base: `http://127.0.0.1:${server.address().port}` });
   } finally {
-    window.destroy();
-    sibling.destroy();
+    server.close();
   }
 }
 
-await app.whenReady();
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
-try {
-  await verifyCrash({ base: `http://127.0.0.1:${server.address().port}` });
-  process.stdout.write('native renderer crash contract verified\n');
-  app.exit(0);
-} finally {
-  server.close();
-}
+// Electron does not become ready until its ESM entry point finishes evaluating.
+// Let app.exit close the windows so window-all-closed cannot choose the exit status first.
+void app.whenReady().then(() => runCrashContract({ server })).then(() => {
+  process.stdout.write('native renderer crash contract verified\n', () => app.exit(0));
+}, error => {
+  console.error('Native renderer crash contract failed', error);
+  app.exit(1);
+});

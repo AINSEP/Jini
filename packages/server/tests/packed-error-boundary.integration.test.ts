@@ -1,15 +1,18 @@
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, globSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { tarballFileName } from '../../../scripts/lib/pack-jini-packages.js';
 import { copyRuntimeTree, fixture, pack, packages, unpackExternalArchive } from './fixtures/packed-fixture.js';
 
 function installContractArchives({ dir }: { dir: string }, { archiveDir }: { archiveDir?: string | undefined } = {}): void {
   for (const name of ['server', 'core', 'http-kit']) {
     if (archiveDir === undefined) { pack(dir, name); continue; }
-    const archives = globSync(`jini-${name}-[0-9]*.tgz`, { cwd: archiveDir });
+    const pattern = tarballFileName({ name: `@jini-ai/${name}`, version: '[0-9]*' });
+    const archives = globSync(pattern, { cwd: archiveDir });
     const [archive] = archives;
-    if (!archive || archives.length !== 1) throw new Error(`Expected exactly one packed archive for ${name}`);
+    assert(archive && archives.length === 1, `Expected one packed archive matching ${pattern}, found ${archives.length}`);
     unpackExternalArchive({ dir, name, archive: join(archiveDir, archive) });
   }
 }

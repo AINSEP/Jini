@@ -16,6 +16,8 @@ import ts from 'typescript';
 import { expect, it } from 'vitest';
 
 const packagesRoot = fileURLToPath(new URL('../../..', import.meta.url));
+// These two full-tree AST scans share the 120s budget of the repository's CI disclosure scan.
+const WORKSPACE_SCAN_TIMEOUT_MS = 120_000;
 // Chart libraries count too: Recharts and ECharts ship only inside their provider plugins (plan §2.4).
 const VENDOR = /^(?:@opentelemetry\/|@sentry\/|posthog-(?:node|js)$|langfuse(?:$|-)|stripe$|(?:re|e)charts(?:$|\/))/;
 
@@ -140,7 +142,7 @@ it('no core package imports or declares a vendor SDK', async () => {
     offenders.push(...await manifestOffenders({ name, root }), ...await sourceOffenders({ root }));
   }
   expect(offenders).toEqual([]);
-}, 60_000);
+}, WORKSPACE_SCAN_TIMEOUT_MS);
 
 it.each(['@opentelemetry/api', '@sentry/node', 'posthog-node', 'posthog-js', 'langfuse', 'stripe', 'recharts', 'echarts', 'echarts/core'])('the scan recognizes %s', (specifier) => {
   expect(VENDOR.test(specifier)).toBe(true);
@@ -217,4 +219,4 @@ it.each<{ name: string; files: Record<string, string>; expected: string[] }>([
 
 it('production sources keep Stripe endpoints in its plugin and never import sibling plugins', async () => {
   expect(await paymentBoundaryOffenders({ roots: [packagesRoot], pluginSourceRoot: path.join(packagesRoot, 'provider-plugins/src') })).toEqual([]);
-}, 60_000);
+}, WORKSPACE_SCAN_TIMEOUT_MS);
