@@ -348,6 +348,23 @@ describe('MessageRow', () => {
       expect(screen.getByText('Final reply.').compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it('puts assistant actions before usage and the terminal notice', () => {
+      const { container } = render(<MessageRow message={reply('footer-order', [
+        { kind: 'text', text: 'Partial reply.' },
+        { kind: 'usage', costUsd: 0.39 },
+        { kind: 'status', code: 'run_terminal', label: 'The agent stopped before finishing.' },
+      ], 'failed')} />);
+      const actions = container.querySelector('.jini-message-actions--assistant')!;
+      const usage = screen.getByRole('note');
+      const notice = screen.getByText('The agent stopped before finishing.');
+
+      // Keep copy with the reply so it doesn't look like it copies the cost.
+      expect(screen.getByText('Partial reply.').compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(actions.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(actions.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(usage.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('keeps late stopped-reply usage above a trailing mid-run input with no assistant reply', () => {
       registerMidRunUserMessageRenderer();
       render(<MessageRow message={reply('trailing-input', [

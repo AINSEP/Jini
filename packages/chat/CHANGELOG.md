@@ -386,6 +386,7 @@
 
 ## Unreleased
 
+- Show assistant reply actions directly below the reply, above the usage summary and terminal notice.
 - Add neutral owner-scoped ChatStore, structured errors and bounded keyset pages.
 - Add SQLite, embedded/socket PGlite and Postgres adapters over the same borrowed kernel SQL body.
 - Preserve the eight-method ChatHistoryStore contract and existing stored schema/projection.
