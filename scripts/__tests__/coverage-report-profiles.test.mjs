@@ -1,0 +1,55 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { expect, it } from 'vitest';
+import { coverageProfile, mergeCoverage, requireCoverageMap, summarizeCoverageProfiles } from '../coverage-report.mjs';
+
+function fixture({ candidates }, { hits = [1, 0] } = {}) {
+  const location = { start: { line: 3, column: 0 }, end: { line: 3, column: 18 } };
+  const inputs = candidates.map(path => ({
+    packageDir: 'packages/chat',
+    coverage: { [path]: { path, statementMap: {}, fnMap: {}, s: {}, f: {},
+      branchMap: { 0: { type: 'if', loc: location, locations: [location, location] } }, b: { 0: hits } } },
+  }));
+  return mergeCoverage({ inputs });
+}
+
+function write({ root, file, source }) {
+  const destination = join(root, file);
+  mkdirSync(dirname(destination), { recursive: true });
+  writeFileSync(destination, source);
+}
+
+it('fails the denominator when a runtime source was never instrumented, but excludes tests and type-only files', ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'jini-profile-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const tested = 'packages/chat/src/react/active.ts';
+  const omitted = 'packages/chat/src/react/omitted.ts';
+  for (const file of [tested, omitted, 'packages/chat/src/react/__tests__/active.ts']) {
+    write({ root, file, source: 'export const value = 1;' });
+  }
+  write({ root, file: 'packages/chat/src/react/types.ts', source: 'export interface Options { enabled: boolean }' });
+  const profile = coverageProfile({ id: 'chat-react' });
+  const [report] = summarizeCoverageProfiles({ root, profiles: [profile], merged: fixture({ candidates: [tested] }), changed: [omitted] });
+  expect(report).toEqual({
+    id: 'chat-react', files: [{ path: tested, covered: 1, total: 2 }],
+    missing: [omitted], branches: { covered: 1, total: 2 },
+    changed: { covered: 0, total: 0, files: [], missing: [omitted] },
+  });
+});
+
+it('uses merged branch hit counts and requires a nonempty coverage artifact', ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'jini-profile-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const file = 'packages/chat/src/server/route.ts';
+  const artifact = join(root, 'coverage-final.json');
+  write({ root, file, source: 'export const answer = Date.now() ? 1 : 0;' });
+  const profile = coverageProfile({ id: 'chat-server' });
+  const [report] = summarizeCoverageProfiles({ root, profiles: [profile],
+    merged: fixture({ candidates: [file], hits: [1, 1] }), changed: [file] });
+  expect(report.branches).toEqual({ covered: 2, total: 2 });
+  expect(report.changed).toEqual({ covered: 2, total: 2, files: [file], missing: [] });
+  expect(() => requireCoverageMap({ file: artifact })).toThrow('Missing coverage artifact');
+  writeFileSync(artifact, '{}');
+  expect(() => requireCoverageMap({ file: artifact })).toThrow('Empty coverage artifact');
+});

@@ -62,6 +62,18 @@ it('making a backend peer required must not disable neutral-driver isolation', a
   write('packages/sample/src/core/index.ts', "import 'driver';");
   expect(await checkDriverIsolation({ repoRoot: root })).toContainEqual(expect.objectContaining({ rule: 'R12-driver-isolation' }));
 });
+it('detects a raw driver in a neutral directory even when it is undeclared or built in', async () => {
+  const { checkDriverIsolation } = await import('../check-driver-isolation.js');
+  fixture({ jini: { neutralEntries: ['src/core'] } });
+  write('packages/sample/src/core/index.ts', "import fs from 'node:fs'; import { DatabaseSync } from 'node:sqlite'; void import('better-sqlite3');");
+  write('packages/sample/src/feature.ts', "import { DatabaseSync } from 'node:sqlite';");
+  const violations = await checkDriverIsolation({ repoRoot: root });
+  expect(violations.map(v => [v.file, v.rule])).toEqual([
+    ['packages/sample/src/core/index.ts', 'R12-driver-isolation'],
+    ['packages/sample/src/core/index.ts', 'R12-driver-isolation'],
+  ]);
+  expect(violations.map(v => v.reason).join(' ')).toMatch(/node:sqlite.*better-sqlite3/);
+});
 it('required integration peers keep their approved adapter boundary, never the neutral core', async () => {
   const { checkPackageLayers } = await import('../check-package-layers.js');
   write('boundary/packages/user-management/package.json', { name: '@jini-ai/user-management', peerDependencies: { '@jini-ai/admin': '*' } });

@@ -1,8 +1,71 @@
 /** Cloud-only measurement: keep existing Vitest exclusions and gates, and expose incomplete runs. */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, globSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const localRequire = createRequire(import.meta.url);
+const profiles = [
+  { id: 'chat-react', packageDir: 'packages/chat', scope: 'src/react' },
+  { id: 'chat-server', packageDir: 'packages/chat', scope: 'src/server' },
+  ...['observability-opentelemetry', 'observability-sentry', 'ai-trace-langfuse', 'analytics-posthog']
+    .map(id => ({ id, packageDir: 'packages/provider-plugins', scope: `src/${id}` })),
+];
+const sourceExt = '{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
+const nonRuntime = ['**/{__tests__,__mocks__,__fixtures__,test,tests,fixtures}/**', '**/*.{test,spec,typecheck,stories,story}.*', '**/*.d.{ts,mts,cts}'];
+
+export function coverageProfile({ id }) {
+  const profile = profiles.find(profile => profile.id === id);
+  if (!profile) throw new Error(`Unknown coverage profile: ${id}`);
+  return profile;
+}
+
+/** Match the instrumentation denominator without mistaking type-only files or bare barrels for lost branches. */
+function hasExecutableStatements({ file, source }) {
+  // Matrix planning runs before installation; only a report needs to inspect emitted code.
+  const ts = localRequire('typescript');
+  const { outputText } = ts.transpileModule(source, {
+    fileName: file, compilerOptions: { jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ESNext, removeComments: true },
+  });
+  const js = ts.createSourceFile('profile.mjs', outputText, ts.ScriptTarget.ESNext, false);
+  return js.statements.some(node => !ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)
+    && !(ts.isExpressionStatement(node) && ts.isStringLiteral(node.expression)));
+}
+
+function expectedProfileSources({ root, packageDir, scope }) {
+  return globSync(`${packageDir}/${scope}/**/*.${sourceExt}`, { cwd: root, exclude: nonRuntime })
+    .map(file => file.replaceAll('\\', '/')).sort()
+    .filter(file => hasExecutableStatements({ file, source: readFileSync(join(root, file), 'utf8') }));
+}
+
+const branchTotals = files => files.reduce((sum, file) => ({ covered: sum.covered + file.covered, total: sum.total + file.total }), { covered: 0, total: 0 });
+
+/** Expose exact file and branch denominators, including omissions, both overall and for changed files. */
+export function summarizeCoverageProfiles({ root, profiles, merged, changed = [] }) {
+  const measured = new Set(merged.files());
+  const changedPaths = new Set(changed);
+  return profiles.map(({ id, packageDir, scope }) => {
+    const expected = expectedProfileSources({ root, packageDir, scope });
+    const missing = expected.filter(file => !measured.has(file));
+    const files = [...measured].filter(file => file.startsWith(`${packageDir}/${scope}/`)).sort().map(path => {
+      const { covered, total } = merged.fileCoverageFor(path).toSummary().toJSON().branches;
+      return { path, covered, total };
+    });
+    const changedFiles = files.filter(file => changedPaths.has(file.path));
+    return { id, files, missing, branches: branchTotals(files),
+      changed: { ...branchTotals(changedFiles), files: changedFiles.map(file => file.path), missing: missing.filter(file => changedPaths.has(file)) } };
+  });
+}
+
+export function requireCoverageMap({ file }) {
+  if (!existsSync(file)) throw new Error(`Missing coverage artifact: ${file}`);
+  const coverage = JSON.parse(readFileSync(file, 'utf8'));
+  if (!coverage || Array.isArray(coverage) || typeof coverage !== 'object' || !Object.keys(coverage).length) {
+    throw new Error(`Empty coverage artifact: ${file}`);
+  }
+  return coverage;
+}
 
 const groups = [
   ['agent-runtime', 'core'], ['daemon', 'platform'], ['chat', 'user-management'],
@@ -54,7 +117,6 @@ function sourcePath({ path, packageDir }) {
 
 /** Reuse the provider's locked Istanbul dependency rather than introducing a second coverage merger. */
 export function mergeCoverage({ inputs }) {
-  const localRequire = createRequire(import.meta.url);
   const providerRequire = createRequire(localRequire.resolve('@vitest/coverage-v8'));
   const { createCoverageMap } = providerRequire('istanbul-lib-coverage');
   const merged = createCoverageMap({});
@@ -161,6 +223,51 @@ function reportHeader({ rows, statuses, warnings, revision }) {
   ].join('\n');
 }
 
+function changedSources({ root, base }) {
+  if (!base) return [];
+  if (!/^[0-9a-f]{40}$/i.test(base)) throw new Error('Coverage comparison requires an exact base SHA.');
+  return execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMR', '-z', base, 'HEAD', '--', 'packages/'],
+    { cwd: root, encoding: 'utf8' }).split('\u0000').filter(Boolean);
+}
+
+function renderProfileDenominators({ reports, warnings }) {
+  const lines = reports.flatMap(({ id, files, missing, branches, changed }) => [
+    `## ${id}`, '', `Measured files: ${files.length}. Branch arms: ${branches.covered}/${branches.total}.`,
+    `Changed-file branch arms: ${changed.covered}/${changed.total}. Missing changed files: ${changed.missing.length}.`, '',
+    ...missing.map(file => `- Missing: ${file}`), '',
+    '| File | Branch arms covered | Branch arms measured | Changed |', '|---|---:|---:|---|',
+    ...files.map(file => `| ${markdownCell({ text: file.path })} | ${file.covered} | ${file.total} | ${changed.files.includes(file.path) ? 'yes' : ''} |`), '',
+  ]);
+  return ['# Coverage profile denominators', '', ...warnings.map(warning => `- ${warning}`), '', ...lines].join('\n');
+}
+
+function writeProfileDenominators({ root, output, merged, warnings, base }, { summaryFile } = {}) {
+  const reports = summarizeCoverageProfiles({ root, profiles, merged, changed: changedSources({ root, base }) });
+  const markdown = renderProfileDenominators({ reports, warnings });
+  mkdirSync(output, { recursive: true });
+  writeFileSync(join(output, 'coverage-profile-denominators.md'), markdown);
+  writeFileSync(join(output, 'coverage-profile-denominators.json'), `${JSON.stringify(reports, null, 2)}\n`);
+  if (summaryFile) {
+    const totals = reports.map(report => `- ${report.id} — ${report.files.length} files, ${report.branches.covered}/${report.branches.total} branch arms, ${report.missing.length} missing`);
+    appendFileSync(summaryFile, ['\n## Coverage profiles', ...warnings.map(warning => `- ${warning}`), ...totals, ''].join('\n'));
+  }
+  return warnings.length > 0 || reports.some(report => !report.files.length || report.missing.length);
+}
+
+function writeRequiredProfiles({ root, output, base }, { summaryFile } = {}) {
+  const warnings = [];
+  const inputs = [];
+  for (const packageDir of new Set(profiles.map(profile => profile.packageDir))) {
+    const file = join(root, packageDir, 'coverage/batch8/coverage-final.json');
+    if (!existsSync(file)) {
+      warnings.push(`Missing coverage artifact for ${packageDir}`);
+      continue;
+    }
+    inputs.push({ packageDir, coverage: requireCoverageMap({ file }) });
+  }
+  return writeProfileDenominators({ root, output, merged: mergeCoverage({ inputs }), warnings, base }, { summaryFile });
+}
+
 /** Use exact counts for filtering; a displayed 100.0 can still contain a small uncovered gap. */
 export function renderReports({ merged, statuses, warnings, revision }) {
   const rows = merged.files().sort().map(path => coverageRow({ coverage: merged.fileCoverageFor(path) }));
@@ -174,7 +281,7 @@ export function renderReports({ merged, statuses, warnings, revision }) {
 }
 
 /** Report generation is independent of the test exit codes and never reruns or adjusts a coverage gate. */
-export function writeReport({ root, input, output, revision }, { summaryFile } = {}) {
+export function writeReport({ root, input, output, revision }, { summaryFile, base } = {}) {
   const expected = coverageMatrix({ root }).include;
   const { inputs, statuses, warnings } = readShardInputs({ input, expected });
   const merged = mergeCoverage({ inputs });
@@ -184,19 +291,24 @@ export function writeReport({ root, input, output, revision }, { summaryFile } =
   writeFileSync(join(output, 'coverage-report.md'), rendered.full);
   writeFileSync(join(output, 'coverage-report-summary.md'), rendered.summary);
   if (summaryFile) appendFileSync(summaryFile, rendered.summary);
+  if (profiles.some(profile => existsSync(join(root, profile.packageDir, profile.scope)))) {
+    writeProfileDenominators({ root, output, merged, warnings, base }, { summaryFile });
+  }
 }
 
-export function main({ argv, root }) {
+export function main({ argv, root }, { base, summaryFile } = {}) {
   if (argv[0] === 'matrix') {
     process.stdout.write(`matrix=${JSON.stringify(coverageMatrix({ root }))}\n`);
     return;
   }
-  if (argv[0] !== 'report') throw new Error('Usage: coverage-report.mjs matrix | report [input] [output]');
+  if (argv[0] === 'profiles') return writeRequiredProfiles({ root, output: resolve(argv[1] ?? 'coverage-output'), base }, { summaryFile }) ? 1 : 0;
+  if (argv[0] !== 'report') throw new Error('Usage: coverage-report.mjs matrix | profiles [output] | report [input] [output]');
   writeReport({ root, input: resolve(argv[1] ?? 'coverage-shards'), output: resolve(argv[2] ?? 'coverage-output'),
     revision: `${process.env.GITHUB_SHA ?? 'local'} (${process.env.GITHUB_REF_NAME ?? 'local'})` },
-  { summaryFile: process.env.GITHUB_STEP_SUMMARY });
+  { summaryFile, base });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main({ argv: process.argv.slice(2), root: resolve(dirname(fileURLToPath(import.meta.url)), '..') });
+  process.exitCode = main({ argv: process.argv.slice(2), root: resolve(dirname(fileURLToPath(import.meta.url)), '..') },
+    { base: process.env.COVERAGE_BASE_SHA, summaryFile: process.env.GITHUB_STEP_SUMMARY }) ?? 0;
 }

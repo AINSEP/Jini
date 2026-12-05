@@ -74,7 +74,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/jini-consumer"
           cd "$RUNNER_TEMP/jini-consumer"
           npm init -y
-          npm install "$RUNNER_TEMP/jini-candidate"/*.tgz --ignore-scripts --no-audit --no-fund
+          npm install "$RUNNER_TEMP/jini-candidate"/*.tgz 'better-sqlite3@13.0.3' 'express@^4.21.0' --ignore-scripts --no-audit --no-fund
           node --input-type=module - <<'NODE'
           import assert from 'node:assert/strict';
           import { readFileSync, readdirSync } from 'node:fs';
@@ -97,3 +97,10 @@ jobs:
           await import('@jini-ai/cms/presentation/html');
           await import('@jini-ai/agent-plugins/cloudflare/lib/forms.mjs');
           NODE
+
+      - name: Packed HTTP incident contract against release-candidate archives
+        run: |
+          cd "$RUNNER_TEMP/jini-consumer"
+          npm rebuild better-sqlite3
+          cp "$GITHUB_WORKSPACE/packages/server/tests/fixtures/packed-error-boundary.mjs" .
+          node packed-error-boundary.mjs

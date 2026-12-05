@@ -52,8 +52,11 @@ interface NeutralTarget {
 }
 
 /** `node:`-prefixed builtins are always fine — they ship with the runtime, never with a driver. */
+// Node now ships a raw SQLite driver. It is a driver boundary despite not needing installation.
+const RAW_DRIVERS = new Set(['node:sqlite', 'better-sqlite3', 'pg', '@electric-sql/pglite']);
+
 function isNodeBuiltin(specifier: string): boolean {
-  return specifier.startsWith('node:');
+  return specifier.startsWith('node:') && !RAW_DRIVERS.has(specifier);
 }
 
 function isRelative(specifier: string): boolean {
@@ -177,6 +180,10 @@ function evaluateImport(
   }
 
   const pkg = packageNameOf(specifier);
+  if (RAW_DRIVERS.has(pkg) && !target.optionalPeers.includes(pkg)) {
+    return { rule: 'R12-driver-isolation', file,
+      reason: `"${target.neutralRel}" loads raw driver "${specifier}". Bind the driver in its owning adapter and inject a neutral port.` };
+  }
   if (!target.optionalPeers.includes(pkg)) return null;
   return {
     rule: 'R12-driver-isolation',
@@ -200,7 +207,7 @@ export async function checkDriverIsolation(
   const violations: Violation[] = [];
 
   for (const target of collectTargets(packagesDir)) {
-    for (const absFile of listSourceFiles({ dir: target.neutralDir })) {
+    for (const absFile of listSourceFiles({ dir: target.neutralDir }, { includeJavaScript: true })) {
       const file = relative(root, absFile).split('\\').join('/');
 
       for (const ref of extractImports({ absFilePath: absFile })) {

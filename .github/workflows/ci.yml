@@ -79,6 +79,7 @@ jobs:
       # `eslint.config.mjs`) — but building once up front is cheaper than reasoning per-gate about
       # which ones can skip it.
       - run: pnpm -r run build
+        id: workspace_build
 
       # Public-API surface vs api-baseline/ (see scripts/check-api-surface.ts): fails only when a package
       # removed/renamed an export or exports subpath with no pending major/minor changeset for it.
@@ -148,13 +149,117 @@ jobs:
           LOG_SAFETY_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:log-safety
 
-      - name: error gate (WARN mode; prints new entries, never fails the build yet)
-        if: ${{ !cancelled() }}
-        run: pnpm check:errors
+      - name: resolve the exact base for error and coverage gates
+        id: boundary_base
+        env:
+          BASE_SHA: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            BASE_SHA="$(git rev-parse HEAD^)"
+          fi
+          git cat-file -e "${BASE_SHA}^{commit}"
+          echo "sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: error gate (blocking changed-debt and ledger ratchets)
+        env:
+          ERROR_GATE_BASE_REF: ${{ steps.boundary_base.outputs.sha }}
+          ERROR_GATE_BASE_ROOT: ${{ runner.temp }}/jini-error-base
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          git worktree add --detach "$ERROR_GATE_BASE_ROOT" "$ERROR_GATE_BASE_REF"
+          trap 'git worktree remove --force "$ERROR_GATE_BASE_ROOT"' EXIT
+          # Type-aware scans must resolve each revision's actual dependency types and workspace dist.
+          pnpm --dir "$ERROR_GATE_BASE_ROOT" install --frozen-lockfile
+          pnpm --dir "$ERROR_GATE_BASE_ROOT" -r run build
+          pnpm check:errors --strict
+
+      - name: test suppressions (blocking changed-debt ratchet)
+        if: ${{ !cancelled() && steps.boundary_base.outcome == 'success' }}
+        env:
+          BASE_SHA: ${{ steps.boundary_base.outputs.sha }}
+        run: node scripts/check-test-integrity.mjs "$BASE_SHA"
 
       - name: error gate rules on copied sites (the exemption's executable examples; blocking)
         if: ${{ !cancelled() }}
-        run: pnpm exec vitest run scripts/__tests__/check-error-gate.test.ts scripts/__tests__/check-error-disclosure-callers.test.ts
+        run: >-
+          pnpm exec vitest run
+          scripts/__tests__/check-error-gate.test.ts
+          scripts/__tests__/check-error-entrypoints.test.mjs
+          scripts/__tests__/check-error-disclosure-callers.test.ts
+          scripts/__tests__/check-error-mutations.test.mjs
+          scripts/__tests__/optional-peer-contract.test.ts
+          scripts/__tests__/packed-fixture.test.ts
+          scripts/__tests__/check-test-integrity.test.mjs
+          scripts/__tests__/coverage-report.test.ts
+          scripts/__tests__/coverage-report-profiles.test.mjs
+
+      - name: reviewed callers for sensitive cause access
+        if: ${{ !cancelled() && steps.workspace_build.outcome == 'success' }}
+        run: node --import tsx scripts/check-error-disclosure-callers.ts
+
+      - name: telemetry lifecycle and exported envelope contracts
+        if: ${{ !cancelled() && steps.workspace_build.outcome == 'success' }}
+        run: |
+          pnpm --dir packages/core run test src/errors/__tests__/boundary.test.ts src/errors/__tests__/reporter.test.ts
+          pnpm --dir packages/diagnostics run test src/observability/__tests__/report-error.unit.test.ts src/observability/__tests__/instrumentation.unit.test.ts src/observability/__tests__/telemetry-test.unit.test.ts
+          pnpm --dir packages/provider-plugins run test src/__tests__/observability-otel src/__tests__/observability-sentry.test.ts src/__tests__/ai-trace-langfuse.test.ts src/__tests__/analytics-posthog src/__tests__/error-lifecycle.contract.test.ts
+          pnpm exec vitest run scripts/__tests__/telemetry-deadline.contract.test.mjs
+
+      - name: outbound transport ownership contracts
+        if: ${{ !cancelled() && steps.workspace_build.outcome == 'success' }}
+        run: |
+          pnpm --dir packages/daemon run test src/http/__tests__/research-ports.test.ts
+          pnpm --dir packages/mcp run test src/server/__tests__/loopback-fetch.integration.test.ts src/server/__tests__/outbound-observability.integration.test.ts src/federation/__tests__/default-connect.unit.test.ts
+          pnpm --dir packages/chat run test src/core/assistant-client/__tests__/ag-ui-transport.test.ts src/react/features/chat-pane/__tests__/createDaemonAttachmentUploader.test.ts src/embed-widget/browser/__tests__/frontend-session-bridge.test.ts
+          pnpm --dir packages/desktop-host run test src/electron/__tests__/electron-protocol.test.ts src/electron/__tests__/electron-url-capture.test.ts
+
+      - name: renderer and desktop crash contracts
+        if: ${{ !cancelled() && steps.workspace_build.outcome == 'success' }}
+        run: |
+          pnpm --dir packages/ui run test src/browser/__tests__/renderer-failure.integration.test.tsx src/react/__tests__/components/KitErrorBoundary.test.tsx src/features/observability/__tests__/white-screen.test.ts
+          pnpm --dir packages/admin run test src/browser/__tests__/react-root-errors.test.ts src/core/react/__tests__/lazy-outlet.integration.test.tsx
+          pnpm --dir packages/chat run test src/react/components/__tests__/MessageRow.test.tsx src/react/components/__tests__/ExtEventErrorBoundary.test.tsx
+          pnpm --dir packages/desktop-host run test src/electron/__tests__/ipc-boundary.integration.test.ts src/electron/windows/__tests__/app-window.test.ts src/shell/__tests__/site-presence.test.ts src/__tests__/logging.test.ts
+          pnpm --dir packages/sidecar run test src/supervision/__tests__/native-ipc.test.ts
+          pnpm exec vitest run scripts/__tests__/desktop-fatal.integration.test.mjs
+
+      - name: packed preset and embedded HTTP contract (loopback integration)
+        if: ${{ !cancelled() && steps.workspace_build.outcome == 'success' }}
+        env:
+          PACKED_BOUNDARY_ARCHIVES: ${{ github.workspace }}/dist-tarballs
+        run: |
+          node --import tsx scripts/pack-for-external-use.ts --only server --already-built
+          pnpm --dir packages/server run test tests/packed-error-boundary.integration.test.ts
+
+      - name: chat and telemetry coverage profiles
+        id: boundary_coverage
+        if: ${{ !cancelled() && steps.workspace_build.outcome == 'success' }}
+        run: |
+          chat=0
+          providers=0
+          pnpm --dir packages/chat exec vitest run --config vitest.profiles.config.ts --coverage --maxWorkers=2 --minWorkers=1 || chat=$?
+          pnpm --dir packages/provider-plugins exec vitest run --config vitest.profiles.config.ts --coverage --maxWorkers=2 --minWorkers=1 || providers=$?
+          exit "$((chat != 0 || providers != 0))"
+
+      - name: require coverage denominators and record changed-file branches
+        if: ${{ !cancelled() && steps.boundary_coverage.outcome != 'skipped' }}
+        env:
+          COVERAGE_BASE_SHA: ${{ steps.boundary_base.outputs.sha }}
+        run: node scripts/coverage-report.mjs profiles coverage-output
+
+      - name: publish required coverage profiles
+        if: ${{ !cancelled() && steps.boundary_coverage.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: required-coverage-profiles
+          path: |
+            coverage-output/coverage-profile-denominators.*
+            packages/*/coverage/batch8/coverage-final.json
+          if-no-files-found: error
+
+      - name: targeted incident-contract mutations
+        if: ${{ !cancelled() && steps.workspace_build.outcome == 'success' }}
+        run: node scripts/check-error-mutations.mjs
 
       - name: fail if a blocking gate failed
         if: steps.guard.outcome == 'failure' || steps.typecheck.outcome == 'failure' || steps.agent_plugin_content.outcome == 'failure'
@@ -163,6 +268,26 @@ jobs:
           echo "typecheck: ${{ steps.typecheck.outcome }}"
           echo "agent-plugin content tests: ${{ steps.agent_plugin_content.outcome }}"
           exit 1
+
+  desktop-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r --filter '@jini-app/reference-desktop...' run build
+      - name: recover an actual Electron renderer crash
+        run: |
+          set -o pipefail
+          timeout 45s xvfb-run -a pnpm --dir examples/reference-desktop exec electron --no-sandbox "$GITHUB_WORKSPACE/scripts/__tests__/fixtures/error-gate/electron-renderer-crash.mjs" |
+            grep -Fx 'native renderer crash contract verified'
 
   secrets-report:
     if: github.event_name != 'workflow_dispatch'

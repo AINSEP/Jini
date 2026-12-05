@@ -231,13 +231,15 @@ export function packAndRewrite(
  * for external consumption, as `pack-for-external-use.ts` does).
  */
 export function buildAndPackClosure(
-  { repoRoot, rootNames, destDir }: { repoRoot: string; rootNames: readonly string[]; destDir: string }, _optional: Record<string, never> = {},
+  { repoRoot, rootNames, destDir }: { repoRoot: string; rootNames: readonly string[]; destDir: string },
+  { alreadyBuilt = false }: { alreadyBuilt?: boolean } = {},
 ): { readonly closure: readonly string[]; readonly tarballPathByName: ReadonlyMap<string, string> } {
   const registry = discoverJiniPackages({ workspaceRoot: repoRoot });
   const closure = computeClosure({ registry, rootNames });
 
   // Build each package's TypeScript project, producing the dist/ its own "files" field packs.
-  for (const name of closure) {
+  // CI can reuse the workspace build immediately preceding this pack in the same checkout.
+  if (!alreadyBuilt) for (const name of closure) {
     execFileSync('pnpm', ['--filter', name, 'run', 'build'], { cwd: repoRoot, stdio: 'inherit' });
   }
 

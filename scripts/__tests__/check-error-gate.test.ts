@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Linter } from 'eslint';
 import { expect, test } from 'vitest';
-import { compareErrorGateDebt, errorGateConfig, findErrorGateViolations, sanctionedModules, updateErrorGateDebt } from '../check-error-gate.mjs';
+import { compareErrorGateDebt, errorGateConfig, findErrorGateViolations, reviewErrorGateDebt, sanctionedModules, updateErrorGateDebt } from '../check-error-gate.mjs';
 
 interface CopiedSite { site: string; kind: string; expect: 'passes' | 'flagged'; catchLine: number; findings: string[]; imports: string[]; code: string }
 const copiedSites = JSON.parse(readFileSync(new URL('./fixtures/error-gate/sites.json', import.meta.url), 'utf8')) as CopiedSite[];
@@ -246,4 +246,73 @@ test('the first full update creates an absent ledger', ({ onTestFinished }) => {
   const current = [{ file: 'a.ts', rule: 'catch-reads-error', value: 1 }];
   expect(updateErrorGateDebt({ debtPath, current, scoped: false }), 'The first full update must create the baseline').toBe(0);
   expect(readFileSync(debtPath, 'utf8'), 'The initial ledger must store the full scan with the existing serialization').toBe(`${JSON.stringify(current, null, 2)}\n`);
+});
+
+test('the PR ratchet rejects hidden growth and honors a proposed shrink', () => {
+  const row = (file: string, value: number) => ({ file, value, rule: 'catch-reads-error' });
+  const counted = row('counted.ts', 2);
+  const legacy = row('legacy.ts', 3);
+  const result = reviewErrorGateDebt({
+    baseDebt: [counted], baseFindings: [counted, legacy],
+    proposedDebt: [row('counted.ts', 1), row('brand-new.ts', 1)],
+    current: [counted, row('legacy.ts', 4), row('brand-new.ts', 1)],
+  });
+  expect(result.ledgerGrowth.added).toEqual([row('brand-new.ts', 1)]);
+  expect(result.regressions.added).toEqual([row('brand-new.ts', 1)]);
+  expect(result.regressions.worsened).toEqual([
+    { prior: row('counted.ts', 1), violation: counted },
+    { prior: legacy, violation: row('legacy.ts', 4) },
+  ]);
+});
+
+test('the PR ratchet grandfathers only live debt at the measured base revision', () => {
+  const row = (file: string, value: number) => ({ file, value, rule: 'catch-reads-error' });
+  const baseDebt = [row('resolved.ts', 2)];
+  const baseFindings = [row('legacy.ts', 2)];
+  const { regressions, ledgerGrowth } = reviewErrorGateDebt({
+    baseDebt, baseFindings, proposedDebt: baseDebt,
+    current: [row('legacy.ts', 1), row('resolved.ts', 1)],
+  });
+  expect(ledgerGrowth.added).toEqual([]);
+  expect(ledgerGrowth.worsened).toEqual([]);
+  expect(regressions.added).toEqual([row('resolved.ts', 1)]);
+  expect(regressions.improved).toEqual([{ prior: row('legacy.ts', 2), violation: row('legacy.ts', 1) }]);
+});
+
+test('reported, propagated and classified causes pass, while a cosmetic read does not', () => {
+  const caught = (body: string) => `try { save(); } catch (error) { ${body} }`;
+  for (const body of [
+    'reporter.record({ error, step: "Save" });', 'throw error;',
+    'if (error instanceof Refusal) return refuse(error.code); throw error;',
+  ]) expect(findings(`function run() { ${caught(body)} }`)).toEqual([]);
+  expect(findings(caught('void error;'))).toEqual(['1:errors/catch-reads-error']);
+  expect(findings('save().catch(error => { error; });')).toEqual(['1:errors/catch-reads-error']);
+});
+
+test('HTTP and tool failure sinks reject cause disclosure and accept typed public copy', () => {
+  const caught = (body: string) => `async function route(res) { try { await save(); } catch (error) { ${body} } }`;
+  for (const body of [
+    'res.status(500).json({ error: error.message });',
+    'res.status(500).json({ error: String(error) });',
+    'res.send(JSON.stringify(error));',
+    'return { ok: false, error: { message: error.stack } };',
+    'const raw = error.message; res.json({ error: raw });',
+    'res.json({ ...error });',
+  ]) expect(findings(caught(body))).toContain('1:errors/failure-text-from-catalog');
+  expect(findings(caught('res.status(500).end();'))).toContain('1:errors/failure-text-from-catalog');
+  expect(findings(caught('const safe = reporter.describe({ error, step }); res.status(500).json({ error: safe.error, requestId: safe.requestId });'))).toEqual([]);
+});
+
+test('ambient transport is blocked but injected transport and shadowed names remain usable', () => {
+  const source = `fetch(url);
+globalThis.fetch(url);
+new WebSocket(url);
+ports.fetch(url);
+function run(fetch) { return fetch(url); }
+import { request as outgoing } from 'node:https';
+outgoing(url);`;
+  expect(findings(source)).toEqual([
+    '1:errors/ambient-transport', '2:errors/ambient-transport', '3:errors/ambient-transport', '7:errors/ambient-transport',
+  ]);
+  expect(findings(source, { filename: 'packages/platform/src/http/guarded/transport.fetch.ts' })).toEqual([]);
 });

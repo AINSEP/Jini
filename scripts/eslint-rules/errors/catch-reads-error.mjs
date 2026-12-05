@@ -91,7 +91,12 @@ export function createPureParseCheck({ context }) {
 }
 
 function readsValue({ node, sourceCode }) {
-  return sourceCode.getDeclaredVariables(node).some(variable => variable.references.length > 0);
+  return sourceCode.getDeclaredVariables(node).some(variable => variable.references.some(reference => {
+    if (!reference.isRead()) return false;
+    const parent = reference.identifier.parent;
+    // A bare or voided reference silences an unused-binding warning without using the cause.
+    return parent.type !== 'ExpressionStatement' && !(parent.type === 'UnaryExpression' && parent.operator === 'void');
+  }));
 }
 
 export const pureHelpersSchema = { type: 'array', items: { type: 'object', required: ['name', 'module'], additionalProperties: false, properties: { name: { type: 'string' }, module: { type: 'string' } } } };

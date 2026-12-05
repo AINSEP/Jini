@@ -2,6 +2,11 @@ name: Coverage report
 
 on:
   workflow_dispatch:
+    inputs:
+      base:
+        description: Optional commit SHA for changed-file branch denominators
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -15,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -106,6 +112,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -120,10 +127,12 @@ jobs:
           pattern: coverage-shard-*
           path: coverage-shards
       - name: Merge coverage and write the full report and job summary
+        env:
+          COVERAGE_BASE_SHA: ${{ inputs.base }}
         run: node scripts/coverage-report.mjs report coverage-shards coverage-output
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
           name: coverage-report
-          path: coverage-output/*.md
+          path: coverage-output/coverage-*
           if-no-files-found: error

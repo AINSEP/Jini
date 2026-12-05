@@ -19,6 +19,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { Violation } from './check-engine-boundaries.js';
 import { listSourceFiles, REPO_ROOT, stripComments } from './lib/walk-imports.js';
 
@@ -66,4 +67,10 @@ export function checkErrorDisclosureCallers(_required: Record<never, never> = {}
   const files = listSourceFiles({ dir: packagesDir }, { includeJavaScript: true })
     .map(path => ({ file: relative(REPO_ROOT, path).split('\\').join('/'), text: readFileSync(path, 'utf8') }));
   return findDisclosureCallerViolations({ files }, optional);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const violations = checkErrorDisclosureCallers();
+  for (const { file, reason } of violations) console.log(`${file}: ${reason}`);
+  process.exitCode = violations.length ? 1 : 0;
 }
