@@ -2,9 +2,6 @@ import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import { OriginNotVerifiedError } from "@jini-ai/core/contracts/server/verified-origin";
 import { randomInt } from "node:crypto";
 import type { MailerSendOptions, OutboundEmail } from "@jini-ai/core/contracts/mail";
-import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
-import { runInTracker } from "@jini-ai/core/errors/idioms";
 import { newChallengeSecrets, hashChallengeCode } from "../server/auth-challenge.js";
 import { renderMemberAuthMail } from "./auth-mail.js";
 import { MemberSignInUnavailableError } from "./types.js";
@@ -93,25 +90,6 @@ export type MemberChallengeRequest = {
   purpose: "signin" | "password_reset";
 };
 
-type ProofMailObservation = { observability?: Pick<ObservabilityPort, "trackOperation"> | undefined };
-
-async function sendChallengeMail(
-  { mailer, message, sendOptions }: { mailer: MembersWriteServiceDeps["mailer"]; message: OutboundEmail; sendOptions: MailerSendOptions },
-  { observability }: ProofMailObservation = {},
-): Promise<Awaited<ReturnType<MembersWriteServiceDeps["mailer"]["send"]>>> {
-  if (!observability) return mailer.send(message, sendOptions);
-  // Observe delivery only, not address lookup, challenge creation or the reporting owner.
-  const tracker = startOperation({ observability, name: "members.login-proof.mail" });
-  try {
-    const result = await runInTracker({ tracker, work: () => mailer.send(message, sendOptions) });
-    endOnce({ tracker, verdict: { outcome: result.ok ? "completed" : "not_delivered", failed: !result.ok } });
-    return result;
-  } catch (error) {
-    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
-    throw error;
-  }
-}
-
 /**
  * Issue sign-in or link-only reset through the same mail/readiness and challenge lifecycle.
  * Ineligible addresses receive a fresh, unstored handle; requests never create members.
@@ -120,7 +98,7 @@ async function sendChallengeMail(
  * @throws MemberSignInUnavailableError for site-wide setup; validation/adapter errors propagate.
  * @complexity O(1) reads/writes and one bounded password hash for sign-in codes.
  */
-export async function prepareMemberChallenge(required: MemberChallengeRequest, options: ProofMailObservation = {}): Promise<{ challengeId: string; deliver: () => Promise<{ delivered: boolean; challengeId: string }> }> {
+export async function prepareMemberChallenge(required: MemberChallengeRequest, _options: Record<string, never> = {}): Promise<{ challengeId: string; deliver: () => Promise<{ delivered: boolean; challengeId: string }> }> {
   const { deps, input, purpose } = required;
   const email = assertValidEmail({ email: input.email });
   const nowIso = clockNowIso({ clock: deps.clock });
@@ -156,14 +134,14 @@ export async function prepareMemberChallenge(required: MemberChallengeRequest, o
       // Interactive auth mail proceeds without a durable outbox (SPEC-022 REQ-09).
       lane: "interactive",
     };
-    const result = await sendChallengeMail({ mailer: deps.mailer, message, sendOptions }, options);
+    const result = await deps.mailer.send(message, sendOptions);
     return { delivered: result.ok && !result.providerMessageId.startsWith("captured:"), challengeId };
   } };
 }
 
 /** Existing callers retain the awaited delivery contract; public HTTP uses the same prepared owner. */
-export async function requestMemberChallenge(required: MemberChallengeRequest, options: ProofMailObservation = {}): Promise<{ delivered: boolean; challengeId: string }> {
-  const prepared = await prepareMemberChallenge(required, options);
+export async function requestMemberChallenge(required: MemberChallengeRequest, _options: Record<string, never> = {}): Promise<{ delivered: boolean; challengeId: string }> {
+  const prepared = await prepareMemberChallenge(required);
   return prepared.deliver();
 }
 
@@ -171,8 +149,8 @@ export async function requestMemberChallenge(required: MemberChallengeRequest, o
 export async function requestSignInLink(required: {
   deps: MembersWriteServiceDeps;
   input: { workspaceId: string; email: string; redirectPath?: string };
-}, options: ProofMailObservation = {}): Promise<{ delivered: boolean; challengeId: string }> {
-  return requestMemberChallenge({ ...required, purpose: "signin" }, options);
+}, _options: Record<string, never> = {}): Promise<{ delivered: boolean; challengeId: string }> {
+  return requestMemberChallenge({ ...required, purpose: "signin" });
 }
 
 /**

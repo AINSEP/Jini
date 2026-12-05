@@ -1,9 +1,11 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, expectTypeOf, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createSiteImportBackend, parseSiteImportInput, type SiteImportBackendRequired, type SiteImportHost, type SiteImportWorkspace } from "../import-backend.js";
+import { createSiteImportBackend, parseSiteImportInput, type SiteImportBackendOptional, type SiteImportBackendRequired, type SiteImportHost, type SiteImportWorkspace } from "../import-backend.js";
 import type { ImportHttpClient } from "../import-backend-steps.js";
+import { createNoopObservabilityPort, type OperationTrackingOutcome } from "@jini-ai/core/contracts/observability";
+import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import type { SiteImportRecord } from "@jini-ai/core/contracts/site/site-import-history";
 import { SiteShareRefusal } from "../share-refusal.js";
 import Database from "better-sqlite3";
@@ -42,7 +44,7 @@ function memoryRegistry(directory: string): SiteImportRegistry {
   } as unknown as SiteImportRegistry;
 }
 
-function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"]; optional?: Parameters<typeof createSiteImportBackend>[1] } = {}) {
+function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"]; tracker?: SiteImportBackendRequired<SiteImportWorkspace>["tracker"] } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "import-backend-"));
   roots.push(directory);
   const registry = overrides.registry ?? memoryRegistry(directory);
@@ -59,6 +61,7 @@ function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpC
     registry, workspace, host, setupBase: "/imports", reader: {} as never, schema: { index: 1, tag: "t" }, sanitize: async () => ({ bytes: Buffer.alloc(0) }),
     http: overrides.http ?? { send: async () => ({ status: 200, headers: { "content-type": "application/zip" }, bodyBytes: Buffer.from("zip"), bodyBytesTruncated: false }) },
     startSite: async () => ({ adminUrl: "http://site.example/admin", status: "running" }),
+    ...(overrides.tracker ? { tracker: overrides.tracker } : {}),
     createSite: overrides.createSite ?? (async (required, optional) => {
       created.push(required);
       optional.onAllocated({ siteId: "site-1", name: required.name, dbPath: "/db" } as never);
@@ -66,25 +69,31 @@ function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpC
       return { siteId: "site-1", name: required.name } as never;
     }),
     restoreStagedImport: async () => undefined,
-  }, overrides.optional);
+  });
   return { backend, registry, created, directory };
 }
 
 it("observes a failed import stage write without changing the failed job or rejection", async () => {
+  expectTypeOf<SiteImportBackendOptional<SiteImportWorkspace>>().not.toHaveProperty("observability");
   const cause = new Error("private staging detail");
-  const end = vi.fn();
-  const trackOperation = vi.fn(() => ({ run: <T>(work: () => T): T => work(), end }));
+  const exportedSpans: (OperationTrackingOutcome & { name: string })[] = [];
+  const tracker = createTracker({ observability: {
+    ...createNoopObservabilityPort({}),
+    trackOperation: ({ name }) => ({
+      run: work => work(),
+      end: outcome => { exportedSpans.push({ name, ...outcome }); },
+    }),
+  } });
   const { backend } = fixture({
     host: { stageVerifiedImport: () => { throw cause; } },
-    optional: { observability: { trackOperation } },
+    tracker,
   });
   const input = { principalId: "p1", source: { url: "https://share.example/a.zip" } };
   await expect(backend.importBackup(input)).rejects.toBe(cause);
   expect(await backend.list({ principalId: "p1" })).toEqual([expect.objectContaining({
     status: "failed", error: "Archive verification failed. No site was created. (error ERR-0000-0000-0000-0000)",
   })]);
-  expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: "site.import.verify" });
-  expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "failed", failed: true });
+  expect(exportedSpans).toEqual([{ name: "site.import.verify", outcome: "error", failed: true }]);
 });
 
 describe("parseSiteImportInput", () => {

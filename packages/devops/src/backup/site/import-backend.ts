@@ -1,6 +1,4 @@
-import { endOnce, recordFailureCopy, startOperation } from "@jini-ai/core/errors/reporter";
-import { runInTracker } from "@jini-ai/core/errors/idioms";
-import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import type { ImportHistoryUnavailable } from "./import-index/errors.js";
 import type { SiteImportRecord, SiteImportSource, SiteImportView, SiteImportPage, SiteImportPageInput } from "@jini-ai/core/contracts/site/site-import-history";
 import { admitImport } from "./import-index/admission.js";
@@ -81,6 +79,9 @@ export type SiteImportBackendRequired<W extends SiteImportWorkspace> = {
   registry: SiteImportRegistry; workspace: W; reader: AgentPluginArchiveReaderPort; http: ImportHttpClient;
   sanitize: SiteImportSanitizer; schema: { index: number; tag: string };
   startSite: (required: { name: string }) => Promise<{ adminUrl: string | null; status: string }>;
+  /** Operation owner for verify and restore. The legacy tracker still owns product events.
+   * Both roles now use the same tracker bound at composition.
+   */
   tracker?: Tracker;
   createSite: SiteImportCreateSite<W>;
   restoreStagedImport: (required: { root: string; dir: string; dbPath: string; siteId: string }, optional?: { pluginSourceRoot?: string; savedKeysPassword?: string | undefined; signal?: AbortSignal }) => Promise<void>;
@@ -93,8 +94,6 @@ export type SiteImportBackendRequired<W extends SiteImportWorkspace> = {
 export type SiteImportBackendOptional<W extends SiteImportWorkspace> = {
   createSite?: SiteImportCreateSite<W>;
   report?: (required: { importId: string; status: string }) => void;
-  /** Operation owner for verify and restore. The legacy tracker still owns product events. */
-  observability?: Pick<ObservabilityPort, "trackOperation">;
 };
 
 /** The ports and bookkeeping every import step shares; `exclusive` allows one import at a time. */
@@ -200,19 +199,11 @@ async function uploadImportArchive<W extends SiteImportWorkspace>({ ctx, input }
   } });
 }
 
-async function traced<T, W extends SiteImportWorkspace>({ ctx, name, run }: { ctx: ImportBackendContext<W>; name: string; run: () => Promise<T> }, _optional = {}): Promise<T> {
-  const { observability } = ctx.optional;
+function traced<T, W extends SiteImportWorkspace>({ ctx, name, run }: { ctx: ImportBackendContext<W>; name: string; run: () => Promise<T> }, _optional = {}): Promise<T> {
+  // The next line records the previous batch-7 rule.
   // Prefer the operation port over the legacy trace so one stage never produces two feature spans.
-  if (!observability) return ctx.required.tracker ? ctx.required.tracker.trace({ name, run }) : run();
-  const tracker = startOperation({ observability, name });
-  try {
-    const value = await runInTracker({ tracker, work: run });
-    endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
-    return value;
-  } catch (error) {
-    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
-    throw error;
-  }
+  // One tracker bound at composition now prevents duplicate spans without a precedence rule.
+  return ctx.required.tracker ? ctx.required.tracker.trace({ name, run }) : run();
 }
 
 type StartImportInput = { principalId: string; source: SiteImportSource; displayName?: string; requestId?: string };

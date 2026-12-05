@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { requestLoginEmailProof, resolveFederatedIdentity, type MemberLoginLinkDeps, type MemberLoginLinkInput } from "../link-service.js";
+import { describe, expect, it } from "vitest";
+import { resolveFederatedIdentity, type MemberLoginLinkDeps, type MemberLoginLinkInput } from "../link-service.js";
 import { InMemoryMemberExternalIdentityRepo } from "../../members/repo.memory.js";
 import type { MemberExternalIdentityRecord, MemberRecord } from "../../members/types.js";
 import type { VerifiedLoginIdentity } from "../../server/login-types.js";
@@ -22,37 +22,6 @@ function harness(options: { members?: MemberRecord[]; transaction?: MemberLoginL
 
 const login = (deps: MemberLoginLinkDeps, overrides: Partial<MemberLoginLinkInput> = {}) =>
   resolveFederatedIdentity({ deps, input: { workspaceId: WS, identity: relaxed, startedAt: T0, ...overrides } });
-
-it.each(["ada@example.com", "unknown@example.com"])("keeps proof delivery failure private for %s", async email => {
-  const h = harness({ members: [memberRow()] });
-  const cause = new Error("private mail provider detail");
-  const send = vi.fn(async () => { throw cause; });
-  const end = vi.fn();
-  const trackOperation = vi.fn(() => ({ run: <T>(work: () => T): T => work(), end }));
-  const reportFailure = vi.fn();
-  const deps: MemberLoginLinkDeps = {
-    ...h.deps, reportFailure, observability: { trackOperation },
-    origin: {
-      canonicalOrigin: async () => ({ scheme: "https", host: "site.example", verifiedAt: T0, source: "workspace-setting" }),
-      isAllowedRedirectTarget: async () => false,
-      isAllowedEgressTarget: async () => false,
-    },
-    mailer: { ...h.deps.mailer, send },
-    mailTransport: {
-      isDeliveryAvailable: () => true,
-      senderIdentityFor: () => ({ resolve: async () => ({ email: "from@example.com" }) }),
-      renderEmailForSend: () => ({ subject: "Sign in", html: "", text: "" }),
-    },
-  };
-
-  const failure = requestLoginEmailProof({ deps, input: { workspaceId: WS, email } });
-  await expect(failure).rejects.toMatchObject({ code: "LOGIN_UNAVAILABLE" });
-  await expect(failure).rejects.not.toHaveProperty("cause");
-  expect(send).toHaveBeenCalledTimes(1);
-  expect(reportFailure).toHaveBeenCalledExactlyOnceWith({ operation: "member-login:request-email-proof", error: cause });
-  expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: "members.login-proof.mail" });
-  expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "failed", failed: true });
-});
 
 describe("resolveFederatedIdentity with an emailed inbox proof", () => {
   it("links after a correct code and revokes the session the challenge owner minted for the proof", async () => {

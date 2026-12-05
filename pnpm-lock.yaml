@@ -1046,6 +1046,9 @@ importers:
       '@jini-ai/db':
         specifier: workspace:*
         version: link:../db
+      '@jini-ai/diagnostics':
+        specifier: workspace:^
+        version: link:../diagnostics
       '@jini-ai/integrations':
         specifier: workspace:*
         version: link:../integrations
