@@ -2,9 +2,9 @@
   {
     "file": "packages/chat/src/react/components/A2uiSurfaceCard.hooks.ts",
     "function": "useA2uiSurfaceCard",
-    "line": 41,
+    "line": 89,
     "rule": "max-lines-per-function",
-    "value": 94
+    "value": 89
   },
   {
     "file": "packages/chat/src/react/components/Composer.hooks.ts",
@@ -114,9 +114,9 @@
   {
     "file": "packages/ui/src/features/skills/react/hooks/useSkillsTab.ts",
     "function": "useSkillsTab",
-    "line": 98,
+    "line": 147,
     "rule": "max-lines-per-function",
-    "value": 260
+    "value": 259
   },
   {
     "file": "packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts",

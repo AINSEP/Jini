@@ -1,7 +1,7 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { uiActionFailure, useUiFailureReporter } from '../../../../react/components/KitErrorBoundary.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { SkillsPort } from '../../ports.js';
+import type { SkillsPort, SkillWritePayload } from '../../ports.js';
 import {
   EMPTY_SKILL_DRAFT,
   filterSkills,
@@ -119,6 +119,15 @@ function useSkillListing(
   }, [refresh, reporter, alive]);
 
   return { skills, loading, loadError, setLoadError, refresh };
+}
+
+function skillWritePayload(draft: SkillDraft): SkillWritePayload {
+  return {
+    name: draft.name.trim(),
+    description: draft.description.trim() || undefined,
+    body: draft.body.trim(),
+    triggers: parseTriggers({ raw: draft.triggers }),
+  };
 }
 
 /**
@@ -297,12 +306,7 @@ export function useSkillsTab({ port, locale = 'en', reporter: injectedReporter }
       setDraftError({ kind: validation });
       return;
     }
-    const payload = {
-      name: draft.name.trim(),
-      description: draft.description.trim() || undefined,
-      body: draft.body.trim(),
-      triggers: parseTriggers({ raw: draft.triggers }),
-    };
+    const payload = skillWritePayload(draft);
     setDraftSaving(true);
     setDraftError(null);
     const attempt = ++draftAttempt.current;
