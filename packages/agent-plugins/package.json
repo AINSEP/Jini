@@ -620,6 +620,7 @@
     "site-import",
     "slide-design",
     "software-engineering",
+    "!software-engineering/skills/shadcn-ui/tests/tailwind-v4.test.mjs",
     "supabase",
     "ui-ux-design",
     "vercel",
