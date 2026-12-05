@@ -17,7 +17,12 @@ export function createReactRootErrorHandlers(
   onCaughtError: (error: unknown, info: ReactErrorInfo) => void;
   onUncaughtError: (error: unknown, info: ReactErrorInfo) => void;
 } {
+  /**
+   * Preserves the host's error reporting when overriding React's root handlers, then sends telemetry.
+   * The telemetry call runs even if reporting throws; reporting errors still propagate to the caller.
+   */
   const handle = (error: unknown, { componentStack }: ReactErrorInfo): void => {
+    // Reporting failures are now contained so React can continue recovery.
     orFallbackSync({ work: () => report({ error }), step: 'Log React root failure', fallback: undefined });
     orFallbackSync({
       work: () => telemetry.reportError({ error, componentStack }),

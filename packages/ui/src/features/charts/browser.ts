@@ -73,7 +73,9 @@ interface ChartMountState {
 function createChartPresentation(state: ChartMountState) {
   const { element, registry, options, fallback, renderer, failed } = state;
 
+  /** Provider errors never prevent other providers or the data table from remaining usable. */
   function report(entry: RegisteredChartProvider, error: unknown, cleanup = false): void {
+    // The data fallback can now show the incident reference when all providers fail.
     const reference = reportChartFailure({ options, entry, error, cleanup });
     if (reference && !cleanup) state.reference = reference;
   }

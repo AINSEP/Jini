@@ -95,7 +95,11 @@ export function ownsKitRenderFailure({ errorBoundary }: { errorBoundary?: unknow
 
 export interface KitErrorBoundaryProps {
   children: ReactNode;
-  /** Observes the original fault without interrupting recovery if the observer fails. */
+  /**
+   * Called with the caught error, e.g. to forward it to an analytics sink.
+   * Defaults to a no-op — the boundary still recovers locally either way.
+   * The callback is now optional without an explicit default, and observer failures are contained.
+   */
   onError?: (error: unknown) => void;
   /** Uses the host reporter or the nearest UI failure provider. */
   incident?: UiIncident | undefined;

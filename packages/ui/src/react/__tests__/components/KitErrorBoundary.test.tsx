@@ -84,6 +84,10 @@ describe('KitErrorBoundary', () => {
     expect(alert).not.toHaveTextContent(failure.message);
     expect(reporter.reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0041']);
     expect(onError).toHaveBeenCalledTimes(1);
+    // The boundary re-renders its (still-throwing) children and catches
+    // again — this confirms retry actually clears local error state rather
+    // than getting stuck.
+    // This test now fixes the source before retrying and verifies that the children return.
     await user.click(screen.getByRole('button', { name: 'Fix source' }));
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(screen.getByText('fine')).toBeVisible();

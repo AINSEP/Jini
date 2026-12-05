@@ -67,6 +67,10 @@ function deliverSurfaceAction(
   { reporter }: { reporter?: ChatExtensionReporter | undefined } = {},
 ): void {
   const fail = (error: unknown): void => {
+    // A rejection is the host's transport breaking, not a message the host chose to report —
+    // still surfaced, so the human sees *something* rather than a click that silently did
+    // nothing.
+    // Synchronous throws now share this path, which uses classified copy or a localized retry notice.
     if (!isLatestAttempt()) return;
     setDeliveryFailureNotice(describeDeliveryFailure({
       error, message: t('Select the action again to resend it.'),
