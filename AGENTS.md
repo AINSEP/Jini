@@ -1,5 +1,8 @@
 # Jini — Directory Guide (agent entry point)
 
+## Shared gotchas (TEMPORARY cross-product link, owner 2026-12-05; remove later)
+Before debugging a CI, Codex, Jini-package, packaging or database problem, search the shared gotchas file for the symptom (don't read it whole): `rg -n "<error text>" /Users/la/Programming/Tovu/docs/gotchas.md`. When you hit something other apps' agents will likely hit, add an entry there in its format. This local path links products together on purpose for now; it is scheduled to be replaced, so don't build on it.
+
 > **MANDATORY STARTUP — do this before anything else (blocking):**
 > 1. Read **`AI-Dev-Shop/AGENTS.md`** and activate the AI Dev Shop multi-agent pipeline. It defines the agents, skills, and delivery workflow used to build this repo — do not proceed without loading it.
 > 2. Then read **`ADS-memory/reports/jini-port/START-HERE.md`** and **`ADS-memory/reports/jini-port/extraction-plan.md`** for the locked architecture and the task list.
