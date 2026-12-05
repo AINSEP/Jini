@@ -56,7 +56,8 @@ it('gives the default admin boundary sole ownership and resets after a host retr
       <Tab broken={broken} />
     </AdminRecoveryBoundary>;
   }
-  render(<Harness />, createReactRootErrorHandlers({ report, telemetry: { reportError } }));
+  const { onCaughtError } = createReactRootErrorHandlers({ report, telemetry: { reportError } });
+  render(<Harness />, { onCaughtError });
   const alert = screen.getByRole('alert');
   expect(alert).toHaveTextContent('Error reference: ERR-0000-0000-0000-0043');
   expect(record).toHaveBeenCalledOnce();
