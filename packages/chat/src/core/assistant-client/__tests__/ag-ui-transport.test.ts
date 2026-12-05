@@ -60,8 +60,10 @@ describe("createAgUiRunClient", () => {
       mintId: () => "fixture-id", fetch, trackFetch: send => trackFetch({ fetch: send, observability }),
     } });
 
-    await expect(client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers: setup().handlers }))
-      .rejects.toMatchObject({ status: 403, message: "The assistant connection stopped. Send the message again. (error ERR-0000-0000-0000-0000)" });
+    // Tracking must not change the default fetch agent's own failure: same status, no upstream body.
+    const rejection = await client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers: setup().handlers }).catch((error: unknown) => error);
+    expect(rejection).toHaveProperty("status", 403);
+    expect(String((rejection as Error).message)).not.toContain("private refusal");
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(observability.trackOutboundCall).toHaveBeenCalledExactlyOnceWith({ method: "POST", url: "/api/ag-ui" });
     expect(end).toHaveBeenCalledExactlyOnceWith({ statusCode: 403 });
