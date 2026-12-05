@@ -1,5 +1,4 @@
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { NOOP_OPERATION_TRACKER } from '@jini-ai/core/errors/reporter';
+import { describeActionFailureCopy } from '@jini-ai/core/errors/reporter';
 import { useEffect, useRef, useState } from 'react';
 import {
   a2uiSurfaceIdOf,
@@ -40,25 +39,6 @@ function isThenable(value: unknown): value is PromiseLike<A2uiAgentActionOutcome
   return typeof value === 'object' && value !== null && typeof (value as { then?: unknown }).then === 'function';
 }
 
-function describeDeliveryFailure(
-  { error, message }: { error: unknown; message: string },
-  { reporter }: { reporter?: ChatExtensionReporter | undefined } = {},
-): string {
-  if (!reporter) return message;
-  const incident = { error, step: 'Deliver surface action', operation: 'chat.a2ui.delivery' };
-  const failure = orFallbackSync({
-    work: () => reporter.describe?.({ ...incident, scope: 'chat', tracker: NOOP_OPERATION_TRACKER, fallback: { message, action: '' } }),
-    step: 'Classify surface delivery failure', fallback: undefined,
-  });
-  if (failure?.kind === 'refusal') return failure.error.message;
-  // Classification already reports incidents when the host supports it.
-  const reference = failure ? failure.receipt?.errorId : orFallbackSync({
-    work: () => reporter.record(incident).receipt?.errorId,
-    step: 'Report surface delivery failure', fallback: undefined,
-  });
-  return reference ? `${message} (error ${reference})` : message;
-}
-
 function deliverSurfaceAction(
   { send, isLatestAttempt, setDeliveryFailureNotice, t }: {
     send: () => ReturnType<NonNullable<A2uiSurfaceCardProps['onAgentAction']>>;
@@ -72,8 +52,8 @@ function deliverSurfaceAction(
     // nothing.
     // Synchronous throws now share this path, which uses classified copy or a localized retry notice.
     if (!isLatestAttempt()) return;
-    setDeliveryFailureNotice(describeDeliveryFailure({
-      error, message: t('Select the action again to resend it.'),
+    setDeliveryFailureNotice(describeActionFailureCopy({
+      error, step: 'Deliver surface action', operation: 'chat.a2ui.delivery', message: t('Select the action again to resend it.'),
     }, { reporter }));
   };
   try {

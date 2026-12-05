@@ -1,9 +1,14 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { ADMIN_RECOVERY_OWNER } from '../core/react/recovery-owner.js';
 import type { BrowserTelemetry } from './telemetry.js';
 
 interface ReactErrorInfo {
   componentStack?: string | undefined;
   errorBoundary?: unknown;
+}
+
+function isOwnedAdminRecovery(boundary: unknown): boolean {
+  return typeof boundary === 'object' && boundary !== null && ADMIN_RECOVERY_OWNER in boundary && boundary[ADMIN_RECOVERY_OWNER] === true;
 }
 
 /** Allows a recovery boundary to own its incident while keeping root diagnostics for other faults. */
@@ -19,7 +24,8 @@ export function createReactRootErrorHandlers(
 } {
   /**
    * Preserves the host's error reporting when overriding React's root handlers, then sends telemetry.
-   * The telemetry call runs even if reporting throws; reporting errors still propagate to the caller.
+   * Previous contract: The telemetry call runs even if reporting throws; reporting errors still propagate to the caller.
+   * Telemetry still runs after a reporting error, and both calls now contain observer failures.
    */
   const handle = (error: unknown, { componentStack }: ReactErrorInfo): void => {
     // Reporting failures are now contained so React can continue recovery.
@@ -32,7 +38,11 @@ export function createReactRootErrorHandlers(
   };
   return {
     onCaughtError(error, info) {
-      const owned = orFallbackSync({ work: () => ownsCaughtError?.(info), step: 'Resolve React incident owner', fallback: false });
+      const owned = orFallbackSync({
+        work: () => isOwnedAdminRecovery(info.errorBoundary) || ownsCaughtError?.(info),
+        step: 'Resolve React incident owner',
+        fallback: false,
+      });
       if (!owned) handle(error, info);
     },
     onUncaughtError: handle,

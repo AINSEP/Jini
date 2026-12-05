@@ -1,5 +1,5 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { tryRecordFailureReference, type ActionFailureReporter, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 /**
@@ -20,7 +20,7 @@ import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
  */
 import { Component, createContext, useContext, type ErrorInfo, type ReactNode } from 'react';
 
-export type ChatExtensionReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>>;
+export type ChatExtensionReporter = ActionFailureReporter;
 const ChatExtensionReporterContext = createContext<ChatExtensionReporter | undefined>(undefined);
 
 export function useChatExtensionReporter(): ChatExtensionReporter | undefined {
@@ -63,11 +63,7 @@ export class ExtEventErrorBoundary extends Component<ExtEventErrorBoundaryProps,
     // adds the ext-event `name` React's generic report has no way to know, and gives a host a
     // hook to route it into its own error reporting.
     const { reporter, report, onError, name } = this.props;
-    const reference = orFallbackSync({
-      work: () => reporter?.record({ error, step: 'Render chat extension', operation: 'chat.extension.render' }).receipt?.errorId,
-      step: 'Report chat extension failure',
-      fallback: undefined,
-    });
+    const reference = tryRecordFailureReference({ error, step: 'Render chat extension', operation: 'chat.extension.render' }, { reporter });
     if (reference) this.setState({ reference });
     else orFallbackSync({
       work: () => (report ?? createConsoleLogger({ prefix: '' })).error({

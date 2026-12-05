@@ -2,12 +2,12 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { defineErrorSentences } from '@jini-ai/core/errors/sentences';
 import { defineErrorScope } from '@jini-ai/core/errors/bindings';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
-import { KitErrorBoundary, uiActionFailure } from '../../components/KitErrorBoundary.js';
+import { KitErrorBoundary, uiActionFailure, type KitErrorBoundaryProps } from '../../components/KitErrorBoundary.js';
 
 const failure = new Error('private renderer canary');
 
@@ -38,7 +38,7 @@ describe('KitErrorBoundary', () => {
     );
     const [alert] = screen.getAllByRole('alert');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(within(alert!).getByRole('heading', { name: 'Something went wrong loading this view.' })).toBeVisible();
+    expect(within(alert!).getByText('Something went wrong loading this view.', { selector: 'p' })).toBeVisible();
     expect(within(alert!).getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(onError.mock.calls).toEqual([[failure]]);
     expect(onError.mock.calls[0]![0]).toBe(failure);
@@ -92,6 +92,28 @@ describe('KitErrorBoundary', () => {
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(screen.getByText('fine')).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the record-only incident reference and resets after the host retry fixes the source', async () => {
+    const record = vi.fn(() => ({ errorId: 'ERR-0000-0000-0000-0041' }));
+    const incident = { reporter: { record }, step: 'Open editor', operation: 'editor.open' };
+    function Harness() {
+      const [broken, setBroken] = useState(true);
+      return <KitErrorBoundary title="The editor could not open." incident={incident} onRetry={() => setBroken(false)}>
+        <Bomb shouldThrow={broken} />
+      </KitErrorBoundary>;
+    }
+    render(<Harness />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Error reference: ERR-0000-0000-0000-0041');
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText('fine')).toBeVisible();
+    expect(record).toHaveBeenCalledOnce();
+  });
+
+  it('requires task-specific copy for an incident boundary', () => {
+    expectTypeOf<{ children: null; incident: { step: string; operation: string } }>().not.toExtend<KitErrorBoundaryProps>();
+    expectTypeOf<{ children: null }>().toExtend<KitErrorBoundaryProps>();
   });
 });
 

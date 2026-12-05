@@ -8,9 +8,11 @@
 // the functional `KitErrorBoundary` wrapper.
 import { Component, createContext, useContext, type ReactElement, type ReactNode } from 'react';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { NOOP_OPERATION_TRACKER, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { tryRecordFailureReference, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
 
-type UiReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>>;
+export { describeActionFailureCopy as uiActionFailure, tryRecordFailureReference as recordUiIncident } from '@jini-ai/core/errors/reporter';
+
+type UiReporter = ActionFailureReporter;
 type UiIncident = { step: string; operation: string; reporter?: UiReporter | undefined };
 const UiReporterContext = createContext<UiReporter | undefined>(undefined);
 
@@ -20,38 +22,6 @@ export function UiFailureProvider({ reporter, children }: { reporter: UiReporter
 
 export function useUiFailureReporter(): UiReporter | undefined {
   return useContext(UiReporterContext);
-}
-
-export function uiActionFailure(
-  { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
-  { reporter }: { reporter?: UiReporter | undefined } = {},
-): string {
-  const failure = orFallbackSync({
-    work: () => reporter?.describe?.({
-      error, step, operation, scope: operation.split('.', 1)[0]!, tracker: NOOP_OPERATION_TRACKER,
-      fallback: { message, action: '' },
-    }),
-    step: 'Classify UI action failure',
-    fallback: undefined,
-  });
-  if (failure?.kind === 'refusal') {
-    const { message: refusal } = failure.error;
-    return refusal;
-  }
-  // A classified incident already has an owner. Record only when the port did not classify it.
-  const reference = failure ? failure.receipt?.errorId : recordUiIncident({ error, step, operation }, { reporter });
-  return reference ? `${message} (error ${reference})` : message;
-}
-
-export function recordUiIncident(
-  { error, step, operation }: Omit<UiIncident, 'reporter'> & { error: unknown },
-  { reporter }: { reporter?: UiReporter | undefined } = {},
-): string | undefined {
-  return orFallbackSync({
-    work: () => reporter?.record({ error, step, operation }).receipt?.errorId,
-    step: 'Report UI incident',
-    fallback: undefined,
-  });
 }
 
 interface ErrorBoundaryProps {
@@ -75,7 +45,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
   override componentDidCatch(error: unknown): void {
     const { incident, onError } = this.props;
-    const reference = incident && recordUiIncident({ ...incident, error }, { reporter: incident.reporter });
+    const reference = incident && tryRecordFailureReference({ ...incident, error }, { reporter: incident.reporter });
     if (reference) this.setState({ reference });
     orFallbackSync({ work: () => onError?.(error), step: 'Notify UI render observer', fallback: undefined });
   }
@@ -93,7 +63,7 @@ export function ownsKitRenderFailure({ errorBoundary }: { errorBoundary?: unknow
   return errorBoundary instanceof ErrorBoundary && errorBoundary.props.incident?.reporter !== undefined;
 }
 
-export interface KitErrorBoundaryProps {
+export type KitErrorBoundaryProps = {
   children: ReactNode;
   /**
    * Called with the caught error, e.g. to forward it to an analytics sink.
@@ -101,14 +71,15 @@ export interface KitErrorBoundaryProps {
    * The callback is now optional without an explicit default, and observer failures are contained.
    */
   onError?: (error: unknown) => void;
-  /** Uses the host reporter or the nearest UI failure provider. */
-  incident?: UiIncident | undefined;
-  title?: string;
   retryLabel?: string;
   /** Use when the owner needs to recreate resources or reload the page. */
   onRetry?: (() => void) | undefined;
   useUiFailureReporterHook?: typeof useUiFailureReporter;
-}
+} & ({ incident?: undefined; title?: string } | {
+  /** Uses the host reporter or the nearest UI failure provider. */
+  incident: UiIncident;
+  title: string;
+});
 
 export function KitErrorBoundary({
   children,
@@ -126,9 +97,9 @@ export function KitErrorBoundary({
       incident={incident && { ...incident, reporter: incident.reporter ?? reporter }}
       fallback={(retry, reference) => (
         <div className="jini-kit-error" role="alert" data-testid="kit-error-boundary" data-kit-render-recovery="">
-          <h2 className="jini-kit-error-text">{title}</h2>
-          {reference && <p>{reference}</p>}
-          <button type="button" className="jini-kit-error-retry" onClick={onRetry ?? retry}>
+          <p className="jini-kit-error-text">{title}</p>
+          {reference && <p>Error reference: {reference}</p>}
+          <button type="button" className="jini-kit-error-retry" onClick={() => { onRetry?.(); retry(); }}>
             {retryLabel}
           </button>
         </div>

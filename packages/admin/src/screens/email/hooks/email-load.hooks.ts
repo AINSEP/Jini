@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { formatIncidentCopy, isIncidentId, tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { useAdminRecoveryReporter } from "../../../core/react/bind-react.js";
 import { useCallback, useEffect, useState } from "react";
 
@@ -34,8 +34,7 @@ const EMAIL_READ_FAILURE = "Email settings could not load. Try loading them agai
 
 function internalErrorReference(envelope: unknown): string | undefined {
   if (typeof envelope !== "object" || envelope === null || !("code" in envelope) || envelope.code !== "INTERNAL_ERROR") return undefined;
-  if (!("requestId" in envelope) || typeof envelope.requestId !== "string") return undefined;
-  return /^ERR-[a-f0-9]{4}(?:-[a-f0-9]{4}){3}$/i.test(envelope.requestId) ? envelope.requestId : undefined;
+  return "requestId" in envelope && isIncidentId(envelope.requestId) ? envelope.requestId : undefined;
 }
 
 function upstreamReference({ error, ApiError }: { error: unknown; ApiError: EmailLoadApiError }): string | undefined {
@@ -54,12 +53,10 @@ function readFailure<T>(
     return { kind: "error", message: errorMessage({ error, ApiError }, { fallback }) };
   }
   // Only the injected API transport's incident envelope may reuse an upstream ID.
-  const reference = upstreamReference({ error, ApiError });
-  if (reference) return { kind: "error", message: `${fallback} (error ${reference})` };
-  const message = reporter ? recordFailureCopy({
-    error, message: fallback, step: "Load email settings", operation: "email.settings.load",
-  }, { reporter }) : fallback;
-  return { kind: "error", message };
+  const reference = upstreamReference({ error, ApiError }) ?? tryRecordFailureReference({
+    error, step: "Load email settings", operation: "email.settings.load",
+  }, { reporter });
+  return { kind: "error", message: formatIncidentCopy({ message: fallback, reference }) };
 }
 
 /**

@@ -104,14 +104,30 @@ export interface ErrorReporter {
   operationAttributes?(required: { attributes: OperationAttributes | undefined }, optional?: Pick<DescribeFailureOptions, 'exactSecrets'>): OperationAttributes | undefined;
 }
 
+/** A UI host may provide its active operation tracker along with either reporter capability. */
+export type ActionFailureReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>> & {
+  readonly tracker?: OperationTracker | undefined;
+};
+
 /** Stands in when the host's ID port itself fails, so the record and the caller still agree on one value. */
 export const UNAVAILABLE_ERROR_ID = 'ERR-0000-0000-0000-0000';
+
+/** Validate an incident reference carried by an upstream transport. */
+export function isIncidentId(value: unknown): value is string {
+  return typeof value === 'string' && /^ERR-[a-f0-9]{4}(?:-[a-f0-9]{4}){3}(?![\s\S])/i.test(value);
+}
+
+/** Attach a known incident reference to boundary-owned copy. */
+export function formatIncidentCopy({ message, reference }: { message: string; reference: string | undefined }): string {
+  return reference === undefined ? message : `${message} (error ${reference})`;
+}
+
 /** Record a failure at a boundary that returns plain text, such as a job result or UI state. */
 export function recordFailureCopy(
   { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
   { reporter }: { readonly reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
 ): string {
-  return `${message} (error ${recordFailureReference({ error, step, operation }, { reporter })})`;
+  return formatIncidentCopy({ message, reference: recordFailureReference({ error, step, operation }, { reporter }) });
 }
 
 /** Record a failure when the output has its own separate reference field. */
@@ -119,10 +135,41 @@ export function recordFailureReference(
   { error, step, operation }: { error: unknown; step: string; operation: string },
   { reporter }: { readonly reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): string {
-  let errorId = UNAVAILABLE_ERROR_ID;
+  return tryRecordFailureReference({ error, step, operation }, { reporter }) ?? UNAVAILABLE_ERROR_ID;
+}
+
+/** Record a failure when its presentation may omit an unavailable reference. */
+export function tryRecordFailureReference(
+  { error, step, operation }: { error: unknown; step: string; operation: string },
+  { reporter }: { reporter?: ActionFailureReporter | undefined } = {},
+): string | undefined {
   // An older host may have no reporter, and a host adapter may throw while recording.
-  try { errorId = reporter?.record({ error, step, operation }).errorId ?? errorId; } catch { /* Keep the fixed answer usable. */ }
-  return errorId;
+  try {
+    const tracker = reporter?.tracker;
+    return reporter?.record({ error, step, operation, ...(tracker === undefined ? {} : { tracker }) }).errorId;
+  } catch { /* Keep the fixed answer usable. */ }
+  return undefined;
+}
+
+/** Use catalog copy for a refusal and boundary-owned copy for an incident. */
+export function describeActionFailureCopy(
+  { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
+  { reporter }: { reporter?: ActionFailureReporter | undefined } = {},
+): string {
+  const failure = attempt({ read: () => reporter?.describe?.({
+    error, step, operation, scope: operation.split('.', 1)[0]!, tracker: reporter.tracker ?? NOOP_OPERATION_TRACKER,
+    fallback: { message, action: '' },
+  }), fallback: undefined });
+  if (failure?.kind === 'refusal') {
+    const { message: refusal } = failure.error;
+    return refusal;
+  }
+  // A classified incident already has an owner. Record only when the port did not classify it.
+  // Classification already reports incidents when the host supports it.
+  // Both paths carry the ID directly, including when a host omits a receipt.
+  const reference = failure ? failure.error.requestId ?? failure.receipt?.errorId
+    : tryRecordFailureReference({ error, step, operation }, { reporter });
+  return formatIncidentCopy({ message, reference: reference === UNAVAILABLE_ERROR_ID ? undefined : reference });
 }
 
 const MAX_RECORD_TEXT = 8192;

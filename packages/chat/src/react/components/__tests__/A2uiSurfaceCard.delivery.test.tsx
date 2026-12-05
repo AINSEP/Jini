@@ -18,6 +18,17 @@ const continueSurface = () => [{ version: 'v1.0', createSurface: { surfaceId: 's
 ] } }];
 
 describe('A2uiSurfaceCard agent delivery', () => {
+  it('shows the recorded delivery reference from a record-only reporter', async () => {
+    const record = vi.fn(() => ({ errorId: 'ERR-0000-0000-0000-0046' }));
+    const onAgentAction = vi.fn(() => Promise.reject(new Error('private delivery canary')));
+    renderWithChatSurfaces(<ExtEventErrorBoundary.ReporterProvider reporter={{ record }}>
+      <A2uiSurfaceCard name="a2ui" clock={testClock} events={continueSurface()} runStreaming runSucceeded={false} runId="run-1" onAgentAction={onAgentAction} />
+    </ExtEventErrorBoundary.ReporterProvider>);
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText('This action could not be delivered: Select the action again to resend it. (error ERR-0000-0000-0000-0046)')).toBeVisible();
+    expect(record).toHaveBeenCalledOnce();
+  });
+
   it('shows safe delivery copy and one incident reference when the transport rejects', async () => {
     const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0046'], iso: '2026-01-01T00:00:00Z' });
     const onAgentAction = vi.fn(() => Promise.reject('private delivery canary'));

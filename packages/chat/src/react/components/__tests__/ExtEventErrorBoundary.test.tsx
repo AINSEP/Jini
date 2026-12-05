@@ -24,6 +24,15 @@ afterEach(() => {
 });
 
 describe('ExtEventErrorBoundary', () => {
+  it('shows the recorded reference when the reporter omits a receipt', () => {
+    const record = vi.fn(() => ({ errorId: 'ERR-0000-0000-0000-0048' }));
+    render(<ExtEventErrorBoundary name="a2ui" reporter={{ record }}>
+      <Boom message="private failure" />
+    </ExtEventErrorBoundary>, { onCaughtError: () => undefined });
+    expect(screen.getByRole('alert')).toHaveTextContent('ERR-0000-0000-0000-0048');
+    expect(record).toHaveBeenCalledOnce();
+  });
+
   it('renders its children untouched when nothing throws', () => {
     render(
       <ExtEventErrorBoundary name="a2ui">

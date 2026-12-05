@@ -1,5 +1,5 @@
 import { recordUiIncident, useUiFailureReporter } from '../../../../react/components/KitErrorBoundary.js';
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { formatIncidentCopy } from '@jini-ai/core/errors/reporter';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useT } from '../../../i18n/index.js';
 import { deriveAboutUpdateControl, isAboutUpdateActionDisabled } from '../../rules.js';
@@ -53,8 +53,6 @@ export interface AboutTabProps {
    * promise to disable the button and surface an action-specific failure.
    */
   onPerformUpdateAction: (action: AboutUpdatePrimaryAction) => Promise<void>;
-  /** Reads an incident already recorded by the host's typed update bridge. */
-  readUpdateIncident?: ((error: unknown) => string | undefined) | undefined;
   /** Opens the release notes / changelog link. Origin hardcoded this to
    *  Open Design's own GitHub releases page — host-supplied here instead,
    *  same convention as `ProviderPreset`/`LocaleOption`. */
@@ -115,8 +113,8 @@ const UPDATE_FAILURE_TEXT: Record<AboutUpdatePrimaryAction, string> = {
 };
 
 function useUpdateActionRunner({
-  onPerformUpdateAction, readUpdateIncident,
-}: Pick<AboutTabProps, 'onPerformUpdateAction' | 'readUpdateIncident'>): {
+  onPerformUpdateAction,
+}: Pick<AboutTabProps, 'onPerformUpdateAction'>): {
   actionBusy: boolean; actionFailed: boolean; failure?: UpdateFailure | undefined; run: (action: AboutUpdatePrimaryAction) => void;
 } {
   const reporter = useUiFailureReporter();
@@ -128,10 +126,9 @@ function useUpdateActionRunner({
     try {
       await onPerformUpdateAction(action);
     } catch (error) {
-      const upstream = orFallbackSync({
-        work: () => readUpdateIncident?.(error), fallback: undefined, step: 'Read update incident reference',
-      });
-      const reference = upstream ?? recordUiIncident({
+      // Former hook: Reads an incident already recorded by the host's typed update bridge.
+      // Update failures now use the tab's reporter.
+      const reference = recordUiIncident({
         error, step: 'Perform application update action', operation: `about.update.${action}`,
       }, { reporter });
       setFailure({ action, reference });
@@ -302,7 +299,6 @@ export function AboutTab({
   appVersionInfo,
   updaterModel,
   onPerformUpdateAction,
-  readUpdateIncident,
   onOpenReleaseLink,
   allowSilentUpdates = false,
   onSilentUpdatePreferenceChange,
@@ -312,7 +308,7 @@ export function AboutTab({
   useSilentUpdatesToggleHook = useSilentUpdatesToggle,
 }: AboutTabProps): ReactElement {
   const t = useTHook();
-  const { actionBusy, actionFailed, failure, run } = useUpdateActionRunnerHook({ onPerformUpdateAction, ...(readUpdateIncident && { readUpdateIncident }) });
+  const { actionBusy, actionFailed, failure, run } = useUpdateActionRunnerHook({ onPerformUpdateAction });
   const silentUpdates = useSilentUpdatesToggleHook({ allowSilentUpdates, onSilentUpdatePreferenceChange });
 
   const control = useMemo(() => deriveAboutUpdateControl({ model: updaterModel, appVersionInfo }), [updaterModel, appVersionInfo]);
@@ -355,6 +351,5 @@ function describeUpdateFailure(
   { label }: { label?: string | undefined } = {},
 ): string | undefined {
   if (!failure) return undefined;
-  const text = label ?? t(UPDATE_FAILURE_TEXT[failure.action]);
-  return failure.reference ? `${text} (error ${failure.reference})` : text;
+  return formatIncidentCopy({ message: label ?? t(UPDATE_FAILURE_TEXT[failure.action]), reference: failure.reference });
 }

@@ -29,6 +29,22 @@ describe('installWhiteScreenDetector', () => {
     );
   });
 
+  it('checks an injected renderer document even when the outer app has mounted', async () => {
+    document.documentElement.setAttribute('data-app-mounted', '1');
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const rendererDocument = frame.contentDocument!;
+    const { installWhiteScreenDetector } = await freshModule();
+    const reporter = vi.fn();
+    const stop = installWhiteScreenDetector({ document: rendererDocument, reporter, timeoutMs: 10 });
+    try {
+      vi.advanceTimersByTime(10);
+      expect(reporter).toHaveBeenCalledWith('client_white_screen', expect.anything());
+    } finally {
+      stop();
+      frame.remove();
+    }
+  });
+
   it('does not report when the mounted attribute is present before the timeout', async () => {
     document.documentElement.setAttribute('data-app-mounted', '1');
     const { installWhiteScreenDetector } = await freshModule();

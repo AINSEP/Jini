@@ -2,13 +2,15 @@ import { Component, createContext, createElement, lazy, useContext, useState } f
 import type { ComponentType, ReactNode, LazyExoticComponent, Context as ReactContext } from 'react';
 import type { AdminInstance, AdminModule, ModulePageProps, ScopedPorts, TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { AdminConfigError } from '@jini-ai/core/admin-runtime';
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { NOOP_OPERATION_TRACKER, recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { tryRecordFailureReference, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
+import { ADMIN_RECOVERY_OWNER } from './recovery-owner.js';
+
+export { describeActionFailureCopy as describeAdminActionFailure } from '@jini-ai/core/errors/reporter';
 
 /** The shell renders every module tab as a lazy component. */
 export type LazyTabView = LazyExoticComponent<ComponentType<TabViewProps>>;
 type Loader<P> = () => Promise<{ default: ComponentType<P> }>;
-type Reporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>>;
+type Reporter = ActionFailureReporter;
 export type ReactViews<M extends AdminModule> = {
   readonly [P in keyof M['pages']]: {
     readonly page: Loader<ModulePageProps<LazyTabView>>;
@@ -35,30 +37,12 @@ export function useAdminRecoveryReporter(): Reporter | undefined {
   return useContext(RecoveryContext).reporter;
 }
 
-export function describeAdminActionFailure(
-  { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
-  { reporter }: { reporter?: Reporter | undefined } = {},
-): string {
-  if (!reporter) return message;
-  const failure = orFallbackSync({
-    work: () => reporter.describe?.({
-      error, step, operation, scope: operation.split('.', 1)[0]!, tracker: NOOP_OPERATION_TRACKER,
-      fallback: { message, action: '' },
-    }),
-    step: 'Classify admin action failure',
-    fallback: undefined,
-  });
-  if (!failure) return recordFailureCopy({ error, step, operation, message }, { reporter });
-  if (failure.kind === 'refusal') {
-    const { message: refusal } = failure.error;
-    return refusal;
-  }
-  const reference = failure.receipt?.errorId;
-  return reference ? `${message} (error ${reference})` : message;
-}
-
 class DefaultRecoveryBoundary extends Component<RecoveryProps, { failed: boolean; reference: string | undefined }> {
   override state = { failed: false, reference: undefined as string | undefined };
+
+  get [ADMIN_RECOVERY_OWNER](): boolean {
+    return this.props.incident.reporter !== undefined;
+  }
 
   static getDerivedStateFromError(): { failed: boolean; reference: undefined } {
     return { failed: true, reference: undefined };
@@ -66,11 +50,7 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, { failed: boolean
 
   override componentDidCatch(error: unknown): void {
     const { operation, step, reporter } = this.props.incident;
-    const reference = orFallbackSync({
-      work: () => reporter?.record({ operation, step, error }).receipt?.errorId,
-      step: 'Report admin outlet failure',
-      fallback: undefined,
-    });
+    const reference = tryRecordFailureReference({ operation, step, error }, { reporter });
     if (reference) this.setState({ reference });
   }
 
@@ -78,12 +58,15 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, { failed: boolean
     if (!this.state.failed) return this.props.children;
     return createElement('div', { role: 'alert' },
       createElement('h2', null, this.props.title),
-      this.state.reference && createElement('p', null, this.state.reference),
-      createElement('button', { type: 'button', onClick: this.props.onRetry ?? this.retry }, 'Try again'),
+      this.state.reference && createElement('p', null, `Error reference: ${this.state.reference}`),
+      createElement('button', { type: 'button', onClick: this.retry }, 'Try again'),
     );
   }
 
-  private retry = (): void => this.setState({ failed: false, reference: undefined });
+  private retry = (): void => {
+    this.props.onRetry?.();
+    this.setState({ failed: false, reference: undefined });
+  };
 }
 
 /** Admin engines without a UI kit still contain faults. Composed hosts can supply KitErrorBoundary. */

@@ -11,7 +11,7 @@ import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
-import { createErrorReporter, recordFailureCopy, runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
+import { createErrorReporter, describeActionFailureCopy, isIncidentId, recordFailureCopy, runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
@@ -384,6 +384,36 @@ test('fixed failure copy keeps one incident reference when recording succeeds or
   const broken = vi.fn(() => { throw new Error(CANARIES[1]); });
   expect(recordFailureCopy(required, { reporter: { record: broken } })).toBe(`${fallback.message} (error ${UNAVAILABLE_ERROR_ID})`);
   expect(broken).toHaveBeenCalledOnce();
+});
+
+test('action copy keeps the classified incident ID and the active tracker', () => {
+  const { reporter, reports, entries } = build();
+  const describe = vi.fn<typeof reporter.describe>((required) => {
+    const { kind, error, status } = reporter.describe(required);
+    return { kind, error, status };
+  });
+  const record = vi.fn(reporter.record);
+  const required = { error: new Error(CANARIES[0]), step: STEP, operation: OPERATION, message: fallback.message };
+  expect(describeActionFailureCopy(required, { reporter: { describe, record, tracker } })).toBe(`${fallback.message} (error ${ID})`);
+  expect(entries).toHaveLength(1);
+  expect(reports.map(report => report.context)).toEqual([{ operation: OPERATION, level: 'error', incidentId: ID, label: 'Error', trace }]);
+  expect(record).not.toHaveBeenCalled();
+});
+
+test('action copy uses the record ID and keeps plain copy when no usable ID was recorded', () => {
+  const required = { error: new Error(CANARIES[0]), step: STEP, operation: OPERATION, message: fallback.message };
+  const record = vi.fn().mockReturnValueOnce({ errorId: ID }).mockReturnValueOnce({ errorId: UNAVAILABLE_ERROR_ID })
+    .mockImplementationOnce(() => { throw new Error(CANARIES[1]); });
+  expect(describeActionFailureCopy(required, { reporter: { record } })).toBe(`${fallback.message} (error ${ID})`);
+  expect(describeActionFailureCopy(required, { reporter: { record } })).toBe(fallback.message);
+  expect(describeActionFailureCopy(required, { reporter: { record } })).toBe(fallback.message);
+  expect(describeActionFailureCopy(required)).toBe(fallback.message);
+  expect(record).toHaveBeenCalledTimes(3);
+});
+
+test('recognizes only a full incident ID, including lowercase hex from an upstream transport', () => {
+  expect([ID, ID.toLowerCase(), UNAVAILABLE_ERROR_ID, `${ID}1`, `error ${ID}`, `${ID}\n`, 42].map(value => isIncidentId(value)))
+    .toEqual([true, true, true, false, false, false, false]);
 });
 
 describe('record', () => {

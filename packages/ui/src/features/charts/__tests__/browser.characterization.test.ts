@@ -82,14 +82,17 @@ describe('chart browser lifecycle characterization', () => {
     const loadSecond = vi.fn(async (): Promise<ChartProvider<HTMLElement>> => ({ mount: ({ element }) => {
       element.textContent = 'Recovered'; return { update() {}, destroy() {} };
     } }));
+    const record = vi.fn(() => ({ errorId: 'ERR-0000-0000-0000-0050' }));
     const view = host({ providers: [first, { ...provider({ id: 'second', mount: () => ({ update() {}, destroy() {} }) }), load: loadSecond }] }, {
       onProviderError(report) { reports.push(report); throw new Error('diagnostic'); },
+      reporter: { record },
     });
     await view.chart.ready;
     expect(reports).toEqual(phase === 'ready' ? [{ provider: 'first', error }, { provider: 'first', error: cleanupError }] : [{ provider: 'first', error }]);
     expect(destroy).toHaveBeenCalledTimes(phase === 'ready' ? 1 : 0);
     expect(view.renderer.textContent).toBe('Recovered');
     expect(view.fallback.hidden).toBe(true);
+    expect(record).not.toHaveBeenCalled();
     expect(loadSecond.mock.calls).toEqual([[{}]]);
     view.chart.destroy({});
   });
@@ -300,5 +303,23 @@ it('retains the latest table and shows the operator reference when a mounted pro
   expect(view.fallback.textContent).toContain('Chart rendering failed. The data is shown below. (error ERR-0000-0000-0000-0050)');
   expect(view.fallback.textContent).not.toContain('private chart canary');
   expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0050']);
+  view.chart.destroy({});
+});
+
+it('records only the visible fallback after exhausting providers', async () => {
+  const record = vi.fn(() => ({ errorId: 'ERR-0000-0000-0000-0050' }));
+  const onProviderError = vi.fn();
+  const error = new Error('private chart failure');
+  const mount = () => { throw error; };
+  const view = host({ providers: ['first', 'second', 'third'].map(id => provider({ id, mount })) }, {
+    reporter: { record }, onProviderError,
+  });
+  await view.chart.ready;
+  expect(onProviderError.mock.calls).toEqual(['first', 'second', 'third'].map(id => [{ provider: id, error }]));
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error, step: 'Render chart', operation: 'chart.render' });
+  expect(view.fallback.textContent).toContain('Chart rendering failed. The data is shown below. (error ERR-0000-0000-0000-0050)');
+  await view.chart.update({ spec: nextSpec });
+  expect(view.fallback.textContent).toContain('ERR-0000-0000-0000-0050');
+  expect(record).toHaveBeenCalledOnce();
   view.chart.destroy({});
 });

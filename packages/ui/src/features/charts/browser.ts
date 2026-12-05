@@ -1,5 +1,5 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { tryRecordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 
 /** Framework-free mounting, failure recovery and table fallback. No React imports. */
 import {
@@ -51,7 +51,7 @@ export function mountChart(
   const state: ChartMountState = {
     element, registry, options, fallback, renderer, failed: new Set<string>(),
     input: { spec, theme: options.theme ?? DEFAULT_CHART_THEME },
-    active: undefined, reference: undefined, generation: 0, revision: 0, destroyed: false,
+    active: undefined, pendingFailure: undefined, reference: undefined, generation: 0, revision: 0, destroyed: false,
   };
   const presentation = createChartPresentation(state);
   const { showData } = presentation;
@@ -66,6 +66,7 @@ interface ChartMountState {
   element: HTMLElement; registry: ChartProviderRegistry; options: MountChartOptions;
   fallback: HTMLElement; renderer: HTMLElement; failed: Set<string>;
   input: ChartRenderInput; active: ActiveChart | undefined;
+  pendingFailure: { error: unknown } | undefined;
   reference: string | undefined;
   generation: number; revision: number; destroyed: boolean;
 }
@@ -74,16 +75,19 @@ function createChartPresentation(state: ChartMountState) {
   const { element, registry, options, fallback, renderer, failed } = state;
 
   /** Provider errors never prevent other providers or the data table from remaining usable. */
-  function report(entry: RegisteredChartProvider, error: unknown, cleanup = false): void {
-    // The data fallback can now show the incident reference when all providers fail.
-    const reference = reportChartFailure({ options, entry, error, cleanup });
-    if (reference && !cleanup) state.reference = reference;
+  function report({ entry, error }: { entry: RegisteredChartProvider; error: unknown }, { cleanup = false } = {}): void {
+    if (!cleanup) state.pendingFailure = { error };
+    // A host diagnostic failure must not strand a renderer or hide the data fallback.
+    orFallbackSync({
+      work: () => options.onProviderError?.({ provider: entry.id, error }),
+      step: 'Notify chart error observer', fallback: undefined,
+    });
   }
 
   function dispose(): void {
     const previous = state.active; state.active = undefined;
     if (previous) {
-      try { previous.instance.destroy({}); } catch (error) { report(previous.entry, error, true); }
+      try { previous.instance.destroy({}); } catch (error) { report({ entry: previous.entry, error }, { cleanup: true }); }
     }
     renderer.replaceChildren(); fallback.hidden = false;
   }
@@ -103,7 +107,7 @@ function createChartPresentation(state: ChartMountState) {
 
   function showFailure({ token }: { token: number }): void {
     if (isStaleMount({ token })) return;
-    showChartFailure({ fallback, reference: state.reference });
+    showChartFailure(state);
   }
 
   function isCurrentUpdate(
@@ -118,25 +122,15 @@ function createChartPresentation(state: ChartMountState) {
   return { report, dispose, showData, showFailure, candidates, isStaleMount, isCurrentUpdate, isStaleRender };
 }
 
-function reportChartFailure({ options, entry, error, cleanup }: {
-  options: MountChartOptions; entry: RegisteredChartProvider; error: unknown; cleanup: boolean;
-}): string | undefined {
-  // A host diagnostic failure must not strand a renderer or hide the data fallback.
-  orFallbackSync({
-    work: () => options.onProviderError?.({ provider: entry.id, error }),
-    step: 'Notify chart error observer',
-    fallback: undefined,
-  });
-  return orFallbackSync({
-    work: () => options.reporter?.record({
-      error, step: cleanup ? 'Close chart provider' : 'Render chart', operation: 'chart.render',
-    }).receipt?.errorId,
-    step: 'Report chart provider failure',
-    fallback: undefined,
-  });
-}
-
-function showChartFailure({ fallback, reference }: { fallback: HTMLElement; reference: string | undefined }): void {
+function showChartFailure(state: ChartMountState): void {
+  // The data fallback can now show the incident reference when all providers fail.
+  // Consume the failure here so later table updates keep the same reference.
+  const { pendingFailure, fallback, options } = state;
+  state.pendingFailure = undefined;
+  if (pendingFailure) state.reference = tryRecordFailureReference({
+    error: pendingFailure.error, step: 'Render chart', operation: 'chart.render',
+  }, { reporter: options.reporter });
+  const { reference } = state;
   if (!reference) return;
   const notice = fallback.ownerDocument.createElement('p');
   notice.setAttribute('role', 'status');
@@ -157,7 +151,7 @@ function createChartAttempt({ state, presentation }: {
   function renderError({ entry, error, token }: { entry: RegisteredChartProvider; error: unknown; token: number }): void {
     queueMicrotask(() => {
       if (isStaleMount({ token }) || state.active?.entry.id !== entry.id) return;
-      failed.add(entry.id); report(entry, error); state.generation++; dispose();
+      failed.add(entry.id); report({ entry, error }); state.generation++; dispose();
       void attempt({ token: state.generation });
     });
   }
@@ -173,11 +167,11 @@ function createChartAttempt({ state, presentation }: {
         state.active = { entry, instance };
         await instance.ready;
         if (isStaleRender({ token, renderRevision })) return;
-        state.reference = undefined;
+        state.pendingFailure = undefined; state.reference = undefined;
         fallback.hidden = true; return;
       } catch (error) {
         if (isStaleRender({ token, renderRevision })) return;
-        failed.add(entry.id); report(entry, error); dispose();
+        failed.add(entry.id); report({ entry, error }); dispose();
       }
     }
     showFailure({ token });
@@ -204,7 +198,7 @@ function createMountedChart(state: ChartMountState, { showData, candidates, isCu
           return;
         } catch (error) {
           if (!isCurrentUpdate({ current, updateRevision })) return;
-          failed.add(current.entry.id); report(current.entry, error);
+          failed.add(current.entry.id); report({ entry: current.entry, error });
         }
       }
       state.generation++; dispose(); await attempt({ token: state.generation });

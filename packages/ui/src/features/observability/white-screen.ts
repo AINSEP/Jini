@@ -34,6 +34,7 @@ const DEFAULT_MOUNTED_ATTRIBUTE_VALUE = '1';
 const DEFAULT_LOADING_SHELL_CLASSES: readonly string[] = ['app-loading-shell'];
 
 export interface WhiteScreenDetectorOptions {
+  document?: Document;
   reporter?: SafetyEventReporter | undefined;
   /** How long to wait for the mounted signal before reporting. Defaults to 5000. */
   timeoutMs?: number;
@@ -67,9 +68,11 @@ export function installWhiteScreenDetector(options: WhiteScreenDetectorOptions =
   const rootElementId = options.rootElementId;
 
   if (typeof window === 'undefined') return () => undefined;
-  if (typeof document === 'undefined') return () => undefined;
+  const doc = options.document ?? globalThis.document;
+  if (doc === undefined) return () => undefined;
 
   const isAppMounted = (): boolean => checkAppMounted({
+    document: doc,
     mountedAttribute,
     mountedAttributeValue,
     loadingShellClasses,
@@ -96,15 +99,13 @@ export function installWhiteScreenDetector(options: WhiteScreenDetectorOptions =
   const timer = window.setTimeout(() => {
     if (isAppMounted()) return;
     orFallbackSync({
-      work: () => reportWhiteScreen({ reporter, timeoutMs }),
+      work: () => reportWhiteScreen({ reporter, timeoutMs, document: doc }),
       step: 'Report initial white screen',
       fallback: undefined,
     });
   }, timeoutMs);
 
-  const stopMonitor = monitorMount(isAppMounted, () => {
-    window.clearTimeout(timer);
-  });
+  const stopMonitor = monitorMount({ document: doc, isAppMounted, onMounted: () => window.clearTimeout(timer) });
 
   return () => {
     window.clearTimeout(timer);
@@ -112,7 +113,7 @@ export function installWhiteScreenDetector(options: WhiteScreenDetectorOptions =
   };
 }
 
-function reportWhiteScreen({ reporter, timeoutMs }: { reporter: SafetyEventReporter; timeoutMs: number }): void {
+function reportWhiteScreen({ reporter, timeoutMs, document }: { reporter: SafetyEventReporter; timeoutMs: number; document: Document }): void {
   reporter('client_white_screen', {
     reason: 'app_not_mounted_after_timeout',
     timeout_ms: timeoutMs,
@@ -126,6 +127,7 @@ function reportWhiteScreen({ reporter, timeoutMs }: { reporter: SafetyEventRepor
 }
 
 interface CheckAppMountedOptions {
+  document: Document;
   mountedAttribute: string;
   mountedAttributeValue: string;
   loadingShellClasses: ReadonlySet<string>;
@@ -140,6 +142,8 @@ function checkAppMounted(options: CheckAppMountedOptions): boolean {
   // passed — a second check here was dead code for every real call,
   // removed rather than tested around (see 070311a07^:packages/ui/source-map.md's
   // 2026-07-22 dated entry).
+  // The guard now also accepts the renderer's injected document.
+  const { document } = options;
   // Primary signal: the host's root-mount effect ran.
   if (document.documentElement.getAttribute(options.mountedAttribute) === options.mountedAttributeValue) {
     return true;
@@ -177,7 +181,9 @@ function isLoadingShell(el: Element, loadingShellClasses: ReadonlySet<string>): 
   return false;
 }
 
-function monitorMount(isAppMounted: () => boolean, onMounted: () => void): () => void {
+function monitorMount({ document, isAppMounted, onMounted }: {
+  document: Document; isAppMounted: () => boolean; onMounted: () => void;
+}): () => void {
   // There is no `stopped` flag or guard at the top of this callback (both
   // removed in the 2026-10-21 coverage pass) — the guard was a defensive
   // invariant check, empirically confirmed unreachable: a `MutationObserver`
