@@ -6,6 +6,8 @@
  * keeps a dropped `.json` file from being eaten by a body parser on the daemon.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { trackFetch } from '@jini-ai/diagnostics/observability';
 import { createDaemonAttachmentUploader } from '../create-daemon-attachment-uploader.js';
 
 const originalFetch = globalThis.fetch;
@@ -41,6 +43,23 @@ function signalOptions(batchId: string, controller = new AbortController()) {
 }
 
 describe('createDaemonAttachmentUploader', () => {
+  it('observes one refused upload without resending its bytes', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => jsonResponse({ error: { message: 'Attachment limit reached' } }, 413));
+    const end = vi.fn();
+    const observability = { ...createNoopObservabilityPort({}),
+      trackOutboundCall: vi.fn(() => ({ run: <T>(work: () => T): T => work(), end })) };
+    const upload = createDaemonAttachmentUploader({ baseUrl: 'https://upload.example', fetch },
+      { trackFetch: send => trackFetch({ fetch: send, observability }) });
+    const file = new File(['contents'], 'private-file.txt');
+
+    await expect(upload([file], signalOptions('batch-observation'))).rejects.toThrow('Attachment limit reached');
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      'https://upload.example/api/attachments?batch=batch-observation&name=private-file.txt',
+      expect.objectContaining({ method: 'POST', body: file }),
+    );
+    expect(observability.trackOutboundCall).toHaveBeenCalledTimes(1);
+    expect(end).toHaveBeenCalledExactlyOnceWith({ statusCode: 413 });
+  });
   it('uploads every file to the daemon and returns records in input order', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ attachment: uploadedImage }, 201))

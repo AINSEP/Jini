@@ -25,12 +25,16 @@ export interface RemoteAttachmentLookupOptional {
   readonly pathPrefix?: string;
   /** Injectable `node:http.request`. */
   readonly request?: typeof http.request;
+  /** Decorate the native response before projecting the attachment-store result. */
+  readonly trackFetch?: (send: LookupTransport) => LookupTransport;
 }
 
 interface LookupResponse {
   readonly status: number;
   readonly body: unknown;
 }
+
+type LookupTransport = (url: URL, init: { readonly method: 'POST'; readonly payload: AttachmentLookupRequest }) => Promise<LookupResponse>;
 
 function postJson(
   { url, token, payload }: { readonly url: URL; readonly token: string; readonly payload: AttachmentLookupRequest },
@@ -82,10 +86,13 @@ function unwrap({ status, body }: LookupResponse): unknown {
  */
 export function createRemoteAttachmentLookup(
   { baseUrl, token }: RemoteAttachmentLookupRequired,
-  { request = http.request, pathPrefix = '' }: RemoteAttachmentLookupOptional = {},
+  { request = http.request, pathPrefix = '', trackFetch }: RemoteAttachmentLookupOptional = {},
 ): AttachmentLookup {
   const url = new URL(`${pathPrefix.replace(/\/$/, '')}${ATTACHMENT_LOOKUP_ROUTE_PATH}`, baseUrl);
-  const call = async (payload: AttachmentLookupRequest): Promise<unknown> => unwrap(await postJson({ url, token, payload }, { request }));
+  // Keep the native transport, and let the observer see the HTTP status before unwrap can throw.
+  const nativeSend: LookupTransport = (target, { payload }) => postJson({ url: target, token, payload }, { request });
+  const send = trackFetch?.(nativeSend) ?? nativeSend;
+  const call = async (payload: AttachmentLookupRequest): Promise<unknown> => unwrap(await send(url, { method: 'POST', payload }));
   return {
     resolveForRun: async ({ ref, runId }) => ((await call({ op: 'resolveForRun', ref, runId })) ?? undefined) as Awaited<ReturnType<AttachmentLookup['resolveForRun']>>,
     listPendingForOwner: async ({ ownerId }, optional = {}) => (await call({

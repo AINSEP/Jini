@@ -17,9 +17,11 @@ export function createDefaultConnect(
     bearerToken: McpBearerTokenSupplier;
   },
   { spawnChannel = ({ resolved }: { resolved: ResolvedStdioLaunch }) => spawnMcpStdioChannel({ ...resolved, messages }), fetch: fetchImpl = globalThis.fetch,
-    connectHttp = connectMcpHttpSession, onAuthenticationChallenge, logger = createConsoleLogger({ prefix: '' }) }: {
+    connectHttp = connectMcpHttpSession, onAuthenticationChallenge, trackFetch, logger = createConsoleLogger({ prefix: '' }) }: {
     spawnChannel?: ((required: { resolved: ResolvedStdioLaunch }) => McpStdioChannel) | undefined;
     fetch?: typeof fetch | undefined;
+    /** Hosted HTTP only. The stdio adapter does not use fetch. */
+    trackFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
     connectHttp?: typeof connectMcpHttpSession | undefined;
     onAuthenticationChallenge?: McpAuthenticationChallengeHook | undefined;
     logger?: Pick<Logger, 'warn'> | undefined;
@@ -36,11 +38,13 @@ export function createDefaultConnect(
       return resolved;
     },
   };
+  // Use the same decorated exchange for the handshake and the later session traffic.
+  const hostedFetch = trackFetch?.(fetchImpl) ?? fetchImpl;
   return async function defaultConnect({ connection }: { connection: ResolvedFederatedConnection }): Promise<McpSessionPort> {
     if ("url" in connection.launch) {
       return connectHttp({
         messages,
-        exchange: createFetchMcpHttpExchange({ fetch: fetchImpl }),
+        exchange: createFetchMcpHttpExchange({ fetch: hostedFetch }),
         spec: connection.launch,
         // Unlike the stdio arm, the hosted adapter has ONE timeout field, and it governs every
         // request the session ever sends (`adapter.http.ts`'s `McpHttpSession.postWithTimeout`),

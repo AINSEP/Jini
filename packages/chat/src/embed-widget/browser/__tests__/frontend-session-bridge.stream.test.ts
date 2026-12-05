@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { trackFetch } from '@jini-ai/diagnostics/observability';
 import { openFetchFrontendStream } from '../frontend-session-bridge.js';
 
 afterEach(() => { vi.useRealTimers(); });
@@ -23,13 +25,19 @@ it('fetch stream reconnects after a dropped stream and resets the backoff once a
 it.each([401, 403, 404, 429])('fetch stream does not retry a terminal %i refusal', async (status) => {
   vi.useFakeTimers();
   const send = vi.fn<typeof fetch>(async () => new Response('', { status }));
-  const stream = openFetchFrontendStream({ url: '/stream', headers: none }, { fetch: send as typeof fetch });
+  const end = vi.fn();
+  const observability = { ...createNoopObservabilityPort({}),
+    trackOutboundCall: vi.fn(() => ({ run: <T>(work: () => T): T => work(), end })) };
+  const stream = openFetchFrontendStream({ url: '/stream', headers: none },
+    { fetch: send, trackFetch: raw => trackFetch({ fetch: raw, observability }) });
   const errors = vi.fn();
   stream.addEventListener('error', errors);
   try {
     await vi.advanceTimersByTimeAsync(120_000);
     expect(send).toHaveBeenCalledTimes(1);
     expect(errors).toHaveBeenCalledTimes(1);
+    expect(observability.trackOutboundCall).toHaveBeenCalledExactlyOnceWith({ method: 'GET', url: '/stream' });
+    expect(end).toHaveBeenCalledExactlyOnceWith({ statusCode: status });
   } finally { stream.close(); }
 });
 

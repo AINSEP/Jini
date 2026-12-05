@@ -46,6 +46,8 @@ export interface AgUiClientPorts {
  readonly mintId: (required: Record<string, never>, optional: Record<string, never>) => string;
  /** Override the default fetch agent for custom SDK/HTTP integration. */
  readonly fetch?: typeof fetch;
+ /** Observe the raw default-agent fetch. A supplied SDK agent owns its own transport. */
+ readonly trackFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
  readonly createAgent?: (required: { url: string; threadId: string }, optional: Record<string, never>) => AgUiClient;
  /** Opt-in: bind each start to the durable Local CLI lifecycle. Absent, behavior is unchanged. */
  readonly durableLocalCli?: AgUiDurableLocalCliBinding;
@@ -508,9 +510,10 @@ export function createAgUiRunClient(
 }
 
 function runClient(
-  { ports }: { ports: AgUiClientPorts },
+  { ports: raw }: { ports: AgUiClientPorts },
   { prepareStart, prepareResume }: { prepareStart?: SegmentHook; prepareResume?: SegmentHook } = {},
 ): AgUiRunClient {
+  const ports = raw.trackFetch && !raw.createAgent ? { ...raw, fetch: raw.trackFetch(raw.fetch ?? globalThis.fetch) } : raw;
   const turns = new Map<string, AgUiRunTurn>();
   const acceptedRuns = new Map<string, AcceptedEntry>();
   const binding = ports.durableLocalCli;

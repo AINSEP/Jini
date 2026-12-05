@@ -400,6 +400,25 @@ it("refuses a failed snapshot before collection and keeps diagnostics on the ser
   expect(f.save).not.toHaveBeenCalled();
 });
 
+it("ends one failed plan span and stores no plan when snapshot preparation throws", async () => {
+  const f = fixture();
+  const cause = new Error("snapshot failed");
+  const end = vi.fn(() => { throw new Error("tracker settlement failed"); });
+  const trackOperation = vi.fn(() => ({
+    run: <T>(work: () => T): T => { work(); return work(); },
+    end,
+  }));
+  const observability = { ...createNoopObservabilityPort({}), trackOperation };
+  const deps = { ...f.deps, request: { ...f.deps.request, observability } };
+  f.captureDatabaseSnapshot.mockRejectedValueOnce(cause);
+
+  await expect(planSiteBackup({ deps, call: planCall() })).rejects.toBe(cause);
+  expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: "site.backup.plan" });
+  expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "failed", failed: true });
+  expect(f.captureDatabaseSnapshot).toHaveBeenCalledTimes(1);
+  expect(f.save).not.toHaveBeenCalled();
+});
+
 it("returns the projection's typed refusal but does not relabel an unexpected projection failure", async () => {
   const f = fixture();
   const unexpected = new Error("projection crashed");

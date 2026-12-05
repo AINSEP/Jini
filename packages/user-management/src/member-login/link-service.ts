@@ -2,6 +2,7 @@
 import { nowIso } from "@jini-ai/core/primitives";
 import { isUniqueViolation, type StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { MemberExternalIdentityRepoPort, MemberSignInResult, MembersWriteServiceDeps } from "../members/ports.js";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { completeSignIn, createMember, notifyMemberCreated } from "../members/member-sign-in.js";
 import { issueMemberSession } from "../members/member-credentials.js";
 import { requestSignInLink } from "../members/member-challenge-request.js";
@@ -10,6 +11,7 @@ import { decideMemberLogin } from "../server/link-policy.js";
 import { MemberLoginError, type VerifiedLoginIdentity } from "../server/login-types.js";
 
 export interface MemberLoginLinkDeps extends MembersWriteServiceDeps {
+  readonly observability?: Pick<ObservabilityPort, "trackOperation">;
   readonly identities: MemberExternalIdentityRepoPort;
   /** Bind both to the SAME kernel as all member/principal/session/identity adapters. */
   readonly transaction: StorageKernel<unknown>["transaction"];
@@ -173,10 +175,11 @@ async function retryLink({ deps, input, proof }: { deps: MemberLoginLinkDeps; in
  * @complexity O(1) challenge issuance plus existing provider-owned email delivery.
  */
 export async function requestLoginEmailProof(required: {
-  deps: MembersWriteServiceDeps & Pick<MemberLoginLinkDeps, "reportFailure">; input: { workspaceId: string; email: string };
-}, _options: Record<string, never> = {}) {
+  deps: MembersWriteServiceDeps & Pick<MemberLoginLinkDeps, "reportFailure" | "observability">; input: { workspaceId: string; email: string };
+}, _options: Record<string, never> = {}): Promise<{ delivered: boolean; challengeId: string }> {
   try {
-    return await requestSignInLink(required);
+    const { observability } = required.deps;
+    return await requestSignInLink(required, { observability });
   } catch (error) {
     required.deps.reportFailure({ operation: "member-login:request-email-proof", error });
     throw new MemberLoginError({ code: "LOGIN_UNAVAILABLE" });

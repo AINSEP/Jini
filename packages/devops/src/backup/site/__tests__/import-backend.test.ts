@@ -42,7 +42,7 @@ function memoryRegistry(directory: string): SiteImportRegistry {
   } as unknown as SiteImportRegistry;
 }
 
-function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"] } = {}) {
+function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"]; optional?: Parameters<typeof createSiteImportBackend>[1] } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "import-backend-"));
   roots.push(directory);
   const registry = overrides.registry ?? memoryRegistry(directory);
@@ -66,9 +66,26 @@ function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpC
       return { siteId: "site-1", name: required.name } as never;
     }),
     restoreStagedImport: async () => undefined,
-  });
+  }, overrides.optional);
   return { backend, registry, created, directory };
 }
+
+it("observes a failed import stage write without changing the failed job or rejection", async () => {
+  const cause = new Error("private staging detail");
+  const end = vi.fn();
+  const trackOperation = vi.fn(() => ({ run: <T>(work: () => T): T => work(), end }));
+  const { backend } = fixture({
+    host: { stageVerifiedImport: () => { throw cause; } },
+    optional: { observability: { trackOperation } },
+  });
+  const input = { principalId: "p1", source: { url: "https://share.example/a.zip" } };
+  await expect(backend.importBackup(input)).rejects.toBe(cause);
+  expect(await backend.list({ principalId: "p1" })).toEqual([expect.objectContaining({
+    status: "failed", error: "Archive verification failed. No site was created. (error ERR-0000-0000-0000-0000)",
+  })]);
+  expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: "site.import.verify" });
+  expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "failed", failed: true });
+});
 
 describe("parseSiteImportInput", () => {
   it("accepts one source and refuses an unknown key", () => {

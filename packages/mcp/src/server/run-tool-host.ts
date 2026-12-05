@@ -46,6 +46,8 @@ export interface RunToolHostOptions {
   readonly delegatedResultMarkers?: boolean;
   readonly generateToolUseId?: (required: Record<string, never>) => string;
   readonly fetchImpl?: typeof fetch;
+  /** Optional decorator when fetchImpl is raw. Already observed host transports need no decorator. */
+  readonly trackFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
 }
 export interface RunToolHost {
   readonly required: McpToolServerRequiredArgs;
@@ -73,11 +75,12 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
   const required: McpToolServerRequiredArgs = { name: SERVER_NAME, version: SERVER_VERSION, resolveBaseUrl,
     tools: [...buildTools({ runId, delegatedGatewayOptions, componentCatalog: options.componentCatalog !== false }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
   // Absent credential => no authHeaders, preserving unauthenticated loopback hosts.
+  const fetchImpl = options.trackFetch?.(options.fetchImpl ?? fetch) ?? options.fetchImpl;
   const serverOptions: McpToolServerOptions = {
     resources: [...KERNEL_RESOURCES, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
     ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
-      fetchImpl: options.fetchImpl, diagnosticToolIds: options.diagnosticToolIds } }),
+      fetchImpl, diagnosticToolIds: options.diagnosticToolIds } }),
     ...(messageRelay ? { messageRelay, instructions: `${INSTRUCTIONS} ${messageRelayInstructions(messageRelay)}` } : {}),
   };
   const initialTools = await resolveStartupTools({ toolIds: options.startupToolIds ?? [], resolveBaseUrl, serverOptions });

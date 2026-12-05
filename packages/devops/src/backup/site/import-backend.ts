@@ -1,4 +1,6 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
+import { endOnce, recordFailureCopy, startOperation } from "@jini-ai/core/errors/reporter";
+import { runInTracker } from "@jini-ai/core/errors/idioms";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ImportHistoryUnavailable } from "./import-index/errors.js";
 import type { SiteImportRecord, SiteImportSource, SiteImportView, SiteImportPage, SiteImportPageInput } from "@jini-ai/core/contracts/site/site-import-history";
 import { admitImport } from "./import-index/admission.js";
@@ -91,6 +93,8 @@ export type SiteImportBackendRequired<W extends SiteImportWorkspace> = {
 export type SiteImportBackendOptional<W extends SiteImportWorkspace> = {
   createSite?: SiteImportCreateSite<W>;
   report?: (required: { importId: string; status: string }) => void;
+  /** Operation owner for verify and restore. The legacy tracker still owns product events. */
+  observability?: Pick<ObservabilityPort, "trackOperation">;
 };
 
 /** The ports and bookkeeping every import step shares; `exclusive` allows one import at a time. */
@@ -196,8 +200,19 @@ async function uploadImportArchive<W extends SiteImportWorkspace>({ ctx, input }
   } });
 }
 
-function traced<T, W extends SiteImportWorkspace>({ ctx, name, run }: { ctx: ImportBackendContext<W>; name: string; run: () => Promise<T> }, _optional = {}): Promise<T> {
-  return ctx.required.tracker ? ctx.required.tracker.trace({ name, run }) : run();
+async function traced<T, W extends SiteImportWorkspace>({ ctx, name, run }: { ctx: ImportBackendContext<W>; name: string; run: () => Promise<T> }, _optional = {}): Promise<T> {
+  const { observability } = ctx.optional;
+  // Prefer the operation port over the legacy trace so one stage never produces two feature spans.
+  if (!observability) return ctx.required.tracker ? ctx.required.tracker.trace({ name, run }) : run();
+  const tracker = startOperation({ observability, name });
+  try {
+    const value = await runInTracker({ tracker, work: run });
+    endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
+    return value;
+  } catch (error) {
+    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
+    throw error;
+  }
 }
 
 type StartImportInput = { principalId: string; source: SiteImportSource; displayName?: string; requestId?: string };

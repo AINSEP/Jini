@@ -33,6 +33,8 @@ import type { ChatAttachment } from '@jini-ai/chat';
 import type { ChatPaneAttachmentUploadOptions, ChatPaneProps } from './types.js';
 
 export interface CreateDaemonAttachmentUploaderOptions {
+  /** Host-bound decorator for raw uploads and partial-upload cleanup requests. */
+  readonly trackFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
   /** Per-file cap checked before any request is sent. Defaults to 20 MB, matching the route pack. */
   readonly maxAttachmentBytes?: number;
   /** Per-file cap chosen from the file itself (a host that lets videos exceed every other type passes one
@@ -274,7 +276,8 @@ export function createDaemonAttachmentUploader({ baseUrl, fetch }: { baseUrl: st
   const concurrency = options.concurrency ?? DEFAULTS.concurrency;
   const endpoint = `${baseUrl.replace(/\/$/u, '')}/api/attachments`;
   // Read per request rather than captured once, so a global installed after construction is used.
-  const send: typeof globalThis.fetch = (input, init) => (fetch ?? globalThis.fetch)(input, init);
+  const rawSend: typeof globalThis.fetch = (input, init) => (fetch ?? globalThis.fetch)(input, init);
+  const send = options.trackFetch?.(rawSend) ?? rawSend;
   // Per-uploader, not module-level: two panes pointed at two daemons must not share a quota.
   const batchUsage = new Map<string, BatchUsage>();
 

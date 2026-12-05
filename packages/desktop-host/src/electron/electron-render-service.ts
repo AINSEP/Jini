@@ -16,17 +16,45 @@ import type { ElectronBrowserWindowFactory } from './electron-surfaces.js';
 import { withRenderWindow } from './render-window.js';
 import { captureElectronUrl, type ElectronUrlCaptureOptions, type ElectronUrlCapturePoolPort } from './electron-url-capture.js';
 import type { UrlCaptureRequest, UrlCaptureResult } from '../url-capture.js';
+import type { ObservabilityPort, OperationTrackingOutcome } from '@jini-ai/core/contracts/observability';
+import { endOnce, startOperation } from '@jini-ai/core/errors/reporter';
+import { runInTracker } from '@jini-ai/core/errors/idioms';
+
+function captureOutcome({ error }: { error: unknown }): OperationTrackingOutcome {
+  if (error instanceof RenderServiceError && error.code === 'navigation-blocked') return { outcome: 'navigation-blocked', failed: false };
+  if (error instanceof RenderServiceError && error.code === 'aborted') return { outcome: 'cancelled', failed: false };
+  return { outcome: 'failed', failed: true };
+}
+
+/** Native window navigation has no fetch response to decorate. Observe the capture as a unit. */
+async function observeNativeCapture({ work }: { work: () => Promise<UrlCaptureResult> },
+  { observability }: { observability?: Pick<ObservabilityPort, 'trackOperation'> | undefined } = {},
+): Promise<UrlCaptureResult> {
+  const tracker = startOperation({ observability, name: 'desktop.capture' });
+  try {
+    const result = await runInTracker({ tracker, work });
+    endOnce({ tracker, verdict: { outcome: 'completed', failed: false } });
+    return result;
+  } catch (error) {
+    endOnce({ tracker, verdict: captureOutcome({ error }) });
+    throw error;
+  }
+}
 
 /** Bind HTML exports and bounded URL capture to an injected native window factory.
  * @example const service = createElectronRenderService({ createBrowserWindow, capturePool });
  * @complexity O(1) setup; each operation owns one temporary native window.
  */
-export function createElectronRenderService({ createBrowserWindow, capturePool }: { createBrowserWindow: ElectronBrowserWindowFactory; capturePool: ElectronUrlCapturePoolPort }, _options = {}): RenderService & {
+export function createElectronRenderService(
+  { createBrowserWindow, capturePool }: { createBrowserWindow: ElectronBrowserWindowFactory; capturePool: ElectronUrlCapturePoolPort },
+  { observability }: { observability?: Pick<ObservabilityPort, 'trackOperation'> | undefined } = {},
+): RenderService & {
   captureUrl(request: UrlCaptureRequest, options?: ElectronUrlCaptureOptions): Promise<UrlCaptureResult>;
 } {
   return {
     captureUrl(request: UrlCaptureRequest, options: ElectronUrlCaptureOptions = {}): Promise<UrlCaptureResult> {
-      return captureElectronUrl({ createBrowserWindow, capturePool, request }, options);
+      const work = () => captureElectronUrl({ createBrowserWindow, capturePool, request }, options);
+      return observability ? observeNativeCapture({ work }, { observability }) : work();
     },
     async renderToPdf({ html }: { html: string }, options: RenderToPdfOptions = {}): Promise<Uint8Array> {
       const buffer = await withRenderWindow({ createBrowserWindow, html, options, run: (win) =>

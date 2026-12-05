@@ -4,6 +4,8 @@ import { rm } from "node:fs/promises";
 import { resolveConfiguredOrigin, type OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import type { SiteCookieConsentDeps } from "@jini-ai/core/contracts/headless/site-cookie-consent";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
+import { runInTracker } from "@jini-ai/core/errors/idioms";
 import type { SecurityHeaderSet } from "@jini-ai/core/contracts/server/security-headers";
 import { exportSite as runExport } from "../entry.js";
 import type { ExportReport as BaseExportReport, ExportSiteArgs, RouteManifest } from "../contracts.js";
@@ -102,7 +104,20 @@ async function resolveExportIdentity({ routeDeps, publicUrl }: Pick<ExportSiteOp
 }
 
 /** Compose the real CMS manifest/theme/security policy with Jini's export engine. */
-export async function exportHostSite({ routeDeps, outputDir, clean, basePath, includeThemePreviews, themeId, publicUrl }: ExportSiteOptions, _options = {}) {
+export async function exportHostSite(required: ExportSiteOptions, _options = {}): Promise<ReturnType<typeof finishExportReport>> {
+  // Packaging and manifest failures may happen without any outbound requests to observe.
+  const tracker = startOperation({ observability: required.routeDeps.observability, name: "site.export" });
+  try {
+    const report = await runInTracker({ tracker, work: () => packageHostSite(required) });
+    endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
+    return report;
+  } catch (error) {
+    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
+    throw error;
+  }
+}
+
+async function packageHostSite({ routeDeps, outputDir, clean, basePath, includeThemePreviews, themeId, publicUrl }: ExportSiteOptions): Promise<ReturnType<typeof finishExportReport>> {
   const tracedFetch = routeDeps.trackFetch({ fetch: (input, init) => routeDeps.fetch(input, init), observability: routeDeps.observability });
   const { manifest, themeCount } = await exportManifestForTheme({ routeDeps }, { themeId, includeThemePreviews });
   const { publicOrigin, publicBaseUrl, sourceOrigin } = await resolveExportIdentity({ routeDeps, publicUrl });
@@ -124,9 +139,7 @@ export async function exportHostSite({ routeDeps, outputDir, clean, basePath, in
       await writer.prepare(required, optional);
       for (const file of omitted) await rm(path.join(required.outputDir, file.slice(1)), { force: true });
     } },
-    fetch: async ({ url }, options) => rewriteExportMediaResponse({
-      response: await rewriteExportOriginResponse({ response: await tracedFetch(url, options?.init), url, publicOrigin: publicBaseUrl, sourceOrigin }), deps: routeDeps.bindExportMediaUrls({ deps: routeDeps }),
-    }),
+    fetch: exportFetch({ routeDeps, tracedFetch, publicBaseUrl, sourceOrigin }),
     assetSource: createNodeAssetSource({}, {}),
     themeLayout: routeDeps.themeLayout,
     assetUrlPrefixes: routeDeps.assetUrlPrefixes,
@@ -144,18 +157,33 @@ export async function exportHostSite({ routeDeps, outputDir, clean, basePath, in
     errorPage: { outputFile: "404.html", acceptStatus: ({ status }) => status >= 400 && status < 500,
       rejectionReason: ({ status }) => `expected a 4xx response for the 404 probe, got ${status}` },
     assetPathFailureReason: "asset URL resolved outside the output directory — refused",
-    describeError: ({ error }) => error instanceof Error ? error.message : String(error),
-    // See-more batches (`<page>/_more/<key>/<after>`): each exported page's next-batch link is
-    // exported too, and that batch's own link after it, so the button works on a static host.
-    // A JSON batch's next batch comes from its `nextCursor`; a page or HTML batch names it in its button.
-    // Numbered listing pages (`<page>/page/<n>`, Bug C): each page's prev/next links are followed
-    // the same way, so every page is written as `.../page/<n>/index.html`.
-    discoverRoutes: ({ path, html }) => [
-      ...listingRoutes({ hrefs: [...routeDeps.extractListingMoreHrefs({ html }), ...[routeDeps.listingJsonNextPath({ path, body: html })].filter((next) => next !== undefined)], kind: "listing-batch" }),
-      ...listingRoutes({ hrefs: routeDeps.extractListingPageHrefs({ html }), kind: "listing-page" }),
-    ],
+    describeError: () => "Could not read or write an export resource. Check the site and the output directory, then try the export again.",
+    discoverRoutes: ({ path, html }) => discoverExportRoutes({ routeDeps, path, html }),
   }, { ...(clean !== undefined ? { clean } : {}), ...(outputBasePath !== undefined ? { basePath: outputBasePath } : {}) });
   return finishExportReport({ report, outputDir, publicOrigin, publicUrl, basePath, themeCount, consentWarning: preflight.joinWarnings({ existing: consentWarning }), themePreviewExportSize: routeDeps.themePreviewExportSize, reportInfo: routeDeps.reportInfo });
+}
+
+function exportFetch({ routeDeps, tracedFetch, publicBaseUrl, sourceOrigin }: {
+  routeDeps: ExportSiteRouteDeps; tracedFetch: typeof globalThis.fetch; publicBaseUrl: string | undefined; sourceOrigin: string | undefined;
+}): ExportSiteArgs["fetch"] {
+  return async ({ url }, options) => rewriteExportMediaResponse({
+    response: await rewriteExportOriginResponse({ response: await tracedFetch(url, options?.init), url, publicOrigin: publicBaseUrl, sourceOrigin }),
+    deps: routeDeps.bindExportMediaUrls({ deps: routeDeps }),
+  });
+}
+
+// See-more batches (`<page>/_more/<key>/<after>`): each exported page's next-batch link is
+// exported too, and that batch's own link after it, so the button works on a static host.
+// A JSON batch's next batch comes from its `nextCursor`; a page or HTML batch names it in its button.
+// Numbered listing pages (`<page>/page/<n>`, Bug C): each page's prev/next links are followed
+// the same way, so every page is written as `.../page/<n>/index.html`.
+function discoverExportRoutes({ routeDeps, path, html }: { routeDeps: ExportSiteRouteDeps; path: string; html: string }): ReturnType<typeof listingRoutes> {
+  const more = routeDeps.extractListingMoreHrefs({ html });
+  const jsonNext = routeDeps.listingJsonNextPath({ path, body: html });
+  return [
+    ...listingRoutes({ hrefs: [...more, ...(jsonNext === undefined ? [] : [jsonNext])], kind: "listing-batch" }),
+    ...listingRoutes({ hrefs: routeDeps.extractListingPageHrefs({ html }), kind: "listing-page" }),
+  ];
 }
 
 /** The site's manifest for its active theme, or for one chosen theme rendered as if active (then without previews). */

@@ -1,4 +1,6 @@
 import type { PushFailure } from "../upload.node.js";
+import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
+import { runInTracker } from "@jini-ai/core/errors/idioms";
 import type { SiteBackupSources } from "./sources.js";
 import type { SourceControlProvider } from "../../source-control/site/provider-module.js";
 
@@ -73,16 +75,17 @@ async function pushPlannedBackup<TSource extends SiteBackupSources, TContent ext
 }
 
 export async function runObservedBackupPush<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(required: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; plan: SiteBackupPlan<TContent>; run: { signal: AbortSignal; progress: SiteBackupPushProgress } } & Pick<SiteBackupPushInput, "acknowledgeCredentialWarnings">): Promise<PushResult> {
-  if (!required.deps.request.observability) return pushPlannedBackup(required);
-  const operation = required.deps.request.observability.trackOperation({ name: "site.backup" });
-  return operation.run(() => pushPlannedBackup(required)).then(result => {
+  // Keep the existing push label for dashboards; a plan has its own independent operation.
+  const tracker = startOperation({ observability: required.deps.request.observability, name: "site.backup" });
+  try {
+    const result = await runInTracker({ tracker, work: () => pushPlannedBackup(required) });
     const cancelled = !result.pushed && (result.cancelled || ("reason" in result && result.reason === "abandoned"));
-    operation.end({ outcome: result.pushed ? "completed" : cancelled ? "cancelled" : "not_pushed", failed: !result.pushed && !cancelled });
+    endOnce({ tracker, verdict: { outcome: result.pushed ? "completed" : cancelled ? "cancelled" : "not_pushed", failed: !result.pushed && !cancelled } });
     return result;
-  }, error => {
-    operation.end({ outcome: "failed", failed: true });
+  } catch (error) {
+    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
     throw error;
-  });
+  }
 }
 
 export const PLAN_TAKE_MESSAGES = {

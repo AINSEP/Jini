@@ -25,6 +25,9 @@
  * would otherwise be judged before its own response arrives. A failure on one row is counted and
  * the run moves on.
  */
+import { orFallbackSync, runInTracker } from "@jini-ai/core/errors/idioms";
+import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ObservabilityPort, OperationTracker } from "@jini-ai/core/contracts/observability";
 import type { PaymentEvidence, RefundEvidence } from "../contract/evidence.js";
 import type { PaymentProvider } from "../contract/provider.js";
 import type { LedgerKeyScope, ScanCursor } from "../ledger/repo.js";
@@ -69,6 +72,13 @@ export interface ReconcileOptions {
   /** Resume after a previous pass's `cursor`; default: from the least recently updated rows. */
   readonly cursor?: ReconcileCursor;
 }
+
+type ReconcileObservation = {
+  readonly observability?: Pick<ObservabilityPort, "trackOperation">;
+  readonly reporter?: Pick<ErrorReporter, "record">;
+};
+type ReconcilePassInput = { deps: OpsDeps; olderThanMs: number; limit: number; checked?: Map<string, number> };
+const RECONCILE_OPERATION = "payments.reconcile";
 
 async function reconcilePayment({ deps, payment, checked }: { deps: OpsDeps; payment: PaymentRecord; checked: Map<string, number> | undefined }): Promise<Verdict> {
   let accepted = false;
@@ -126,13 +136,28 @@ async function reconcileRefund({ deps, refund }: { deps: OpsDeps; refund: Refund
   return judgeRefund({ deps, payment, refundId: refund.id, snapshot });
 }
 
-async function tally<R>({ rows, judge }: { rows: readonly R[]; judge: (row: R) => Promise<Verdict> }): Promise<ReconcileCounts> {
+async function tally<R extends { id: string; paymentId?: string }>({ rows, judge, report }: {
+  rows: readonly R[]; judge: (row: R) => Promise<Verdict>; report: (required: { error: unknown; paymentId: string }) => void;
+}): Promise<ReconcileCounts> {
   const counts = { scanned: rows.length, settled: 0, failed: 0, left: 0, errors: 0 };
   for (const row of rows) {
-    const verdict = await judge(row).catch((): Verdict => "errors");
-    counts[verdict] += 1;
+    try {
+      counts[await judge(row)] += 1;
+    } catch (error) {
+      counts.errors += 1;
+      // These are ledger IDs, not provider references, customer text or credentials.
+      report({ error, paymentId: row.paymentId ?? row.id });
+    }
   }
   return counts;
+}
+
+function rowReporter({ reporter, tracker }: { reporter: ReconcileObservation["reporter"]; tracker: OperationTracker }): (required: { error: unknown; paymentId: string }) => void {
+  return ({ error, paymentId }) => {
+    // Reporting must not starve healthy siblings or move the cursor differently.
+    orFallbackSync({ work: () => reporter?.record({ error, operation: RECONCILE_OPERATION, step: "Reconcile payment row", tracker },
+      { attributes: { "payment.id": paymentId } }), fallback: undefined, step: "Report reconcile row failure" });
+  };
 }
 
 /** Where a limited scan stopped: its last row when it filled the limit (there may be more), else null (start over). */
@@ -168,8 +193,25 @@ function sessionDue({ payment, now, checked }: { payment: PaymentRecord; now: nu
  * @param optional.cursor - A previous pass's `cursor`; default: start from the oldest rows.
  */
 async function reconcilePass(
-  { deps, olderThanMs, limit, checked }: { deps: OpsDeps; olderThanMs: number; limit: number; checked?: Map<string, number> },
-  optional: ReconcileOptions = {}
+  required: ReconcilePassInput,
+  optional: ReconcileOptions & ReconcileObservation = {},
+): Promise<ReconcileReport> {
+  const tracker = startOperation({ observability: optional.observability, name: RECONCILE_OPERATION });
+  const report = rowReporter({ reporter: optional.reporter, tracker });
+  try {
+    const result = await runInTracker({ tracker, work: () => scanReconcileRows({ ...required, report }, optional) });
+    const failed = result.payments.errors + result.refunds.errors + result.attempts.errors > 0;
+    endOnce({ tracker, verdict: { outcome: failed ? "row_errors" : "completed", failed } });
+    return result;
+  } catch (error) {
+    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
+    throw error;
+  }
+}
+
+async function scanReconcileRows(
+  { deps, olderThanMs, limit, checked, report }: ReconcilePassInput & { report: ReturnType<typeof rowReporter> },
+  optional: ReconcileOptions = {},
 ): Promise<ReconcileReport> {
   const updatedBefore = deps.now() - olderThanMs;
   // Customer action can take minutes; query stale sessions only after a missed-webhook grace.
@@ -184,9 +226,9 @@ async function reconcilePass(
   const due = unconfirmed.filter(payment => sessionDue({ payment, now: deps.now(), checked }));
   const unconfirmedCursor = nextCursor({ rows: unconfirmed, limit });
   return {
-    payments: await tally({ rows: [...payments, ...due], judge: (payment) => reconcilePayment({ deps, payment, checked }) }),
-    refunds: await tally({ rows: refunds, judge: (refund) => reconcileRefund({ deps, refund }) }),
-    attempts: await tally({ rows: attempts, judge: (attempt) => reconcileAttempt({ deps, attempt }) }),
+    payments: await tally({ rows: [...payments, ...due], report, judge: (payment) => reconcilePayment({ deps, payment, checked }) }),
+    refunds: await tally({ rows: refunds, report, judge: (refund) => reconcileRefund({ deps, refund }) }),
+    attempts: await tally({ rows: attempts, report, judge: (attempt) => reconcileAttempt({ deps, attempt }) }),
     cursor: {
       payments: nextCursor({ rows: payments, limit }), refunds: nextCursor({ rows: refunds, limit }), attempts: nextCursor({ rows: attempts, limit }),
       ...(unconfirmedCursor ? { unconfirmed: unconfirmedCursor } : {}),
@@ -201,7 +243,7 @@ async function reconcilePass(
  */
 export async function reconcileUnknown(
   required: { deps: OpsDeps; olderThanMs: number; limit: number },
-  optional: ReconcileOptions = {}
+  optional: ReconcileOptions & ReconcileObservation = {}
 ): Promise<ReconcileReport> {
   return reconcilePass(required, optional);
 }
@@ -214,14 +256,14 @@ export async function reconcileUnknown(
  */
 export function createCursorReconciler(
   { deps }: { deps: OpsDeps },
-  _optional: Record<string, never> = {}
+  observation: ReconcileObservation = {}
 ): (required: { olderThanMs: number; limit: number }, optional?: ReconcileOptions) => Promise<ReconcileReport> {
   const cursors = new Map<string, ReconcileCursor>();
   const checked = new Map<string, number>();
   return async ({ olderThanMs, limit }, optional = {}) => {
     const key = optional.scope === undefined ? "*" : `${optional.scope.workspaceId}:${optional.scope.mode}`;
     const cursor = optional.cursor ?? cursors.get(key);
-    const report = await reconcilePass({ deps, olderThanMs, limit, checked }, { ...optional, ...(cursor ? { cursor } : {}) });
+    const report = await reconcilePass({ deps, olderThanMs, limit, checked }, { ...observation, ...optional, ...(cursor ? { cursor } : {}) });
     cursors.set(key, report.cursor);
     return report;
   };
