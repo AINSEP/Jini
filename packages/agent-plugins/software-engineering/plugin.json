@@ -1,17 +1,14 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "software-engineering",
-  "version": "0.2.1",
   "description": "Routes implementation, architecture, debugging, testing, code review, security and prototyping to portable engineering guidance.",
-  "license": "Apache-2.0",
   "extensions": {
     "jini": {
-      "id": "jini/software-engineering",
       "displayName": "Software Engineering",
-      "summary": "Helps write maintainable, secure, test-ready software with honest verification.",
+      "id": "jini/software-engineering",
       "provides": [
         "software-engineering"
-      ]
+      ],
+      "summary": "Helps write maintainable, secure, test-ready software with honest verification."
     }
   },
   "keywords": [
@@ -19,6 +16,12 @@
     "software-engineering",
     "architecture",
     "debugging",
-    "quality"
-  ]
+    "quality",
+    "expo",
+    "react",
+    "react-native"
+  ],
+  "license": "Apache-2.0",
+  "name": "software-engineering",
+  "version": "0.3.0"
 }

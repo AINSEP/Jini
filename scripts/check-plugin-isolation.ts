@@ -118,9 +118,12 @@ function assertPayloadPath(required: { owner: string; path: string; policy: Payl
 }
 
 /** Manifest markers also catch payloads for plugin IDs not yet present in the workspace inventory. */
+function hasPayloadMarker(path: string): boolean {
+  return /(?:^|\/)(?:jini\.plugin\.json|plugin\.json)$/.test(path) || /(?:^|\/)plugins\/[^/]+\/\d[^/]*\//.test(path);
+}
+
 function assertNoPayloadMarker(required: { owner: string; path: string }): void {
-  if (/(?:^|\/)(?:jini\.plugin\.json|plugin\.json)$/.test(required.path)
-    || /(?:^|\/)plugins\/[^/]+\/\d[^/]*\//.test(required.path)) {
+  if (hasPayloadMarker(required.path)) {
     throw new TypeError(`${required.owner}: core package publishes plugin payload ${required.path}`);
   }
 }
@@ -132,9 +135,13 @@ function assertSubpathPayloadPath(required: { path: string; names: ReadonlySet<s
   const [folder = '', ...rest] = path.split('/');
   if (!names.has(folder)) return assertNoPayloadMarker({ owner: AGENT_PLUGINS_PACKAGE, path });
   if (!isPublishedAgentPluginFile({ path: rest.join('/') })) throw new TypeError(`${AGENT_PLUGINS_PACKAGE}: unpublished file in ${path}`);
-  if (rest.some(segment => pluginIds.has(segment) && segment !== folder)) {
-    throw new TypeError(`${AGENT_PLUGINS_PACKAGE}: another plugin's payload in ${path}`);
-  }
+  const isSibling = (segment: string) => pluginIds.has(segment) && segment !== folder;
+  const collision = rest.findIndex(isSibling);
+  if (collision === -1) return;
+  // Only the skill-name slot can share a sibling's ID; manifests and nested payloads still fail.
+  if (collision === 1 && rest[0] === 'skills' && rest.length >= 3
+    && !rest.slice(2).some(isSibling) && !hasPayloadMarker(path)) return;
+  throw new TypeError(`${AGENT_PLUGINS_PACKAGE}: another plugin's payload in ${path}`);
 }
 
 /** Each row's exports are exactly its own two subpaths, and no other export reaches into a plugin folder,

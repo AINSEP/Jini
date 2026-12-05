@@ -5,29 +5,32 @@ description: Plan, implement, debug, test and review web app changes with explic
 
 # Software engineering
 
-## Start with the task
-
-Use the host's guidance reader to load only the references needed. Discover available tools and follow host permissions. Shell commands and dependency setup apply only in an authorized coding checkout. Missing capabilities are limitations to report, never permission to bypass restrictions. Follow requirements and repository conventions; no external framework or approval ceremony is required.
-
-Identify the intended outcome, workspace and acceptance criteria. Inspect its manifests, lockfile, configuration, owner and callers before choosing stack guidance; root dependencies alone do not identify a monorepo's affected stack. Search for an existing owner and extend it. Preserve user work, keep the diff limited to the task and list unrelated findings without fixing them.
+Identify the outcome, workspace and acceptance criteria. Inspect manifests, owner and callers before choosing stack guidance. Follow host permissions and repo conventions, preserve user work and keep the diff scoped.
 
 ## Route the work
 
-- Quick exploratory web app or prototype: [prototyping](references/prototyping.md).
-- Feature or refactor: [implementation](references/implementation.md).
-- Architecture, unclear behavior or a meaningful boundary change: [planning](references/planning.md), then implementation for the selected slice.
-- Bug or unexpected behavior: [debugging](references/debugging.md), then implementation for the fix.
-- Authentication, authorization, untrusted input, secrets or external integrations: [security](references/security.md).
-- Tests, code review or completion: [verification](references/verification.md). Use it before claiming completion.
+Route by task area, then load the named sub-skill as needed.
 
-Load individual references as needed, not the catalog. For UI work, discover available design and accessibility guidance; let it own visual direction and browser checks. Do not import or copy another plugin's files. Discover host memory/resource guidance when needed; keep its policy there.
+- Frontend React: web UI and shared core — `orc-bash`, `vercel-react-best-practices`, `vercel-composition-patterns`, `advanced-frontend-architecture`, `feature-slice-design`, `frontend-accessibility`
+- Expo / React Native: mobile UI, data, builds — `expo-overview`, `expo-ui`, `expo-router`, `expo-native-ui`, `expo-animation`, `expo-design-system`, `expo-data-fetching`, `eas-app-stores`, `eas-update`, `vercel-react-native-skills`
+- Backend and API: service boundaries and contracts — `backend-implementation`, `api-design`, `api-contracts`
+- Data: schema, SQL and durable storage — `data-engineering`, `postgresql`, `sql-data-modeling`, `supabase`, `supabase-upstream`, `supabase-postgres-best-practices`
+- Testing: design, scope and verification — `test-design`, `adversarial-test-design`, `e2e-test-architecture`, `focused-test`
+- Security: trust boundaries and input safety — `security-review`, `secure-input-handling`, `web-compliance`
+- Ops / delivery: deploy, observe and recover — `devops-delivery`, `observability-implementation`, `infrastructure-as-code`, `incident-response`, `backup-strategy`, `disaster-recovery-planning`, `performance-engineering`
+- Architecture: design and refactoring decisions — `architecture-decisions`, `design-patterns`, `testable-design-patterns`, `hexagonal-architecture`, `system-design`, `system-blueprint`, `architecture-migration`, `package-extensibility`, `improve-codebase-architecture`
+- Debugging: root cause and regression — `systematic-debugging`, `refactor-patterns`, `code-inspection`, `function-quality-assessment`, `browser-live-analysis`
+- UI / design: interface, themes and polish — `ui-ux-design`, `interface-design`, `theming`, `seo-geo`, `impeccable`, `shadcn-ui`, `design-taste-frontend`
+- AI / LLM: retrieval, agents and context — `rag-ai-integration`, `llm-operations`, `agent-evaluation`, `context-engineering`, `tool-design`
+- Workflow: scope, implement and document — `coding-foundations`, `implementation-guardrails`, `pattern-priming`, `spec-writing`, `reverse-spec`, `non-functional-requirements-discovery`, `vibe-coding`, `change-management`, `syntax-aware-editing`, `developer-documentation`, `inline-code-documentation`, `superpowers-brainstorming`, `superpowers-writing-plans`, `superpowers-verification-before-completion`
+- Roles: load a focused specialist — `role-code-inspection`, `role-database`, `role-devops`, `role-docs`, `role-programmer`, `role-qa-e2e`, `role-red-team`, `role-refactor`, `role-search-visibility`, `role-security`, `role-software-architect`, `role-system-design`, `role-tdd`, `role-vibecoder`, `role-web-design`
+
+React or React Native with a shared core (logic, API, state and hooks behind injected ports) loads `orc-bash`. For UI, load the `vercel-*` skills on web or `expo-*` on mobile.
 
 ## Keep changes understandable
 
-Keep one owner per rule. Inject clocks, randomness, configuration, storage and clients at effect boundaries. Separate decisions from I/O and keep orchestration thin. Use explicit named inputs and return/error contracts. Avoid mutating inputs and adding abstractions without a concrete requirement.
+Keep one owner per rule. Inject effects at boundaries; keep decisions separate and orchestration thin. Use explicit inputs and return/error contracts. Avoid incidental mutation and speculative abstractions.
 
-Make decisions observable and effects replaceable even when feature tests are optional. Preserve useful validation, recovery and supported behavior. Validate untrusted input before effects and authorize each protected resource. Do not hide failures behind broad catches or success-shaped fallbacks.
+Validate before effects and authorize protected resources. Preserve recovery and supported behavior. State the failure, safe context and next action; redact secrets. Bound I/O, retries and waits; handle cancellation and partial failures.
 
-Errors name the failure, safe context and next action. Redact credentials, private data and raw vendor responses; keep safe details copyable. Bound collections, payloads, concurrency, retries and external call durations. Define cancellation and partial-failure behavior. Prefer bulk I/O and account for frequency × payload of added reads, writes and polls.
-
-Follow existing checks. Bugs start with a failing regression; added executable tests require scoped mutation testing. Missing checkers mean UNVERIFIED, never PASS. See verification for measurements and the narrow exhaustive-switch exception. Report changed behavior, exact commands/results and limitations.
+Start bugs with a failing regression. Mutate added executable guards in scope. Report exact checks and limitations. Missing evidence is UNVERIFIED, never PASS.

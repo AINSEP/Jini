@@ -18,7 +18,12 @@ export default defineConfig({
   test: {
     // Plugin folders (`<id>/**/__tests__/*.test.mjs`) hold node:test suites; the root
     // `test:agent-plugins:content` script runs them, so vitest must not collect them.
-    exclude: [...configDefaults.exclude, '**/__tests__/**/*.mjs'],
+    exclude: [
+      ...configDefaults.exclude,
+      '**/__tests__/**/*.mjs',
+      // Vendored upstream node:test fixture, not a Jini suite.
+      'software-engineering/skills/shadcn-ui/tests/tailwind-v4.test.mjs',
+    ],
     // Deliberately NO `environment: 'jsdom'`, matching `@jini-ai/cms`'s core layer — this
     // package's root export is universal (types + structural validation only, no DOM, no
     // node:* beyond what a test itself reaches for).

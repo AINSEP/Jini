@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   assertAgentPluginSubpathExports, assertPluginBundleIsolation, assertPluginPackageIsolation, isProviderLibraryModule,
@@ -125,6 +129,26 @@ describe('plugin package installation isolation', () => {
       expect(() => subpaths(['posthog/plugin.json', 'posthog/skills/posthog/SKILL.md', 'vercel/plugin.json',
         'vercel/targets/vercel.mjs', 'netlify/plugin.json', 'netlify/mcp.json'])).not.toThrow();
     });
+
+    it('checks the real software-engineering tarball with same-named skills and no nested plugins', () => {
+      const scratch = mkdtempSync(join(tmpdir(), 'jini-isolation-test-'));
+      try {
+        const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--json',
+          '--cache', join(scratch, 'cache'), '--pack-destination', scratch], {
+          cwd: new URL('../../packages/agent-plugins/', import.meta.url), encoding: 'utf8',
+        }));
+        const archive = join(scratch, filename);
+        const manifest = JSON.parse(execFileSync('tar', ['-xzOf', archive, 'package/package.json'], { encoding: 'utf8' }));
+        const packedPaths = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
+        const prefix = 'package/software-engineering/skills/';
+        expect(packedPaths).toEqual(expect.arrayContaining(['shadcn-ui', 'supabase', 'ui-ux-design']
+          .map(id => `${prefix}${id}/SKILL.md`)));
+        expect(() => assertPluginPackageIsolation({ manifest, packedPaths, pluginIds })).not.toThrow();
+        for (const file of [`${prefix}shadcn-ui/plugin.json`, `${prefix}shadcn-ui/plugins/payments-stripe/0.6.17/server/index.mjs`]) {
+          expect(() => assertPluginPackageIsolation({ manifest, packedPaths: [...packedPaths, file], pluginIds })).toThrow();
+        }
+      } finally { rmSync(scratch, { recursive: true, force: true }); }
+    }, 20_000);
 
     it.each(['vercel/__tests__/vercel.test.mjs', 'vercel/targets/__tests__/fixture.mjs', 'vercel/lib/helper.test.mjs',
       'vercel/node_modules/x/index.js'])('refuses an unpublished file inside a subpath folder: %s', path => {
