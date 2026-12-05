@@ -61,24 +61,13 @@ export interface WhiteScreenDetectorOptions {
 export function installWhiteScreenDetector(options: WhiteScreenDetectorOptions = {}): () => void {
   const reporter = options.reporter ?? noopSafetyEventReporter;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const minVisibleText = options.minVisibleText ?? DEFAULT_MIN_VISIBLE_TEXT;
-  const mountedAttribute = options.mountedAttribute ?? DEFAULT_MOUNTED_ATTRIBUTE;
-  const mountedAttributeValue = options.mountedAttributeValue ?? DEFAULT_MOUNTED_ATTRIBUTE_VALUE;
-  const loadingShellClasses = new Set(options.loadingShellClasses ?? DEFAULT_LOADING_SHELL_CLASSES);
-  const rootElementId = options.rootElementId;
 
   if (typeof window === 'undefined') return () => undefined;
   const doc = options.document ?? globalThis.document;
   if (doc === undefined) return () => undefined;
 
-  const isAppMounted = (): boolean => checkAppMounted({
-    document: doc,
-    mountedAttribute,
-    mountedAttributeValue,
-    loadingShellClasses,
-    minVisibleText,
-    rootElementId,
-  });
+  const mountCheckOptions = resolveMountCheckOptions(doc, options);
+  const isAppMounted = (): boolean => checkAppMounted(mountCheckOptions);
 
   // There is no `cancelled` flag guarding the timer callback or the
   // `monitorMount` completion callback just below. Such guards were defensive
@@ -135,14 +124,24 @@ interface CheckAppMountedOptions {
   rootElementId: string | undefined;
 }
 
+function resolveMountCheckOptions(document: Document, options: WhiteScreenDetectorOptions): CheckAppMountedOptions {
+  return {
+    document,
+    mountedAttribute: options.mountedAttribute ?? DEFAULT_MOUNTED_ATTRIBUTE,
+    mountedAttributeValue: options.mountedAttributeValue ?? DEFAULT_MOUNTED_ATTRIBUTE_VALUE,
+    loadingShellClasses: new Set(options.loadingShellClasses ?? DEFAULT_LOADING_SHELL_CLASSES),
+    minVisibleText: options.minVisibleText ?? DEFAULT_MIN_VISIBLE_TEXT,
+    rootElementId: options.rootElementId,
+  };
+}
+
 function checkAppMounted(options: CheckAppMountedOptions): boolean {
   // `checkAppMounted`'s only call site is the `isAppMounted` closure inside
   // `installWhiteScreenDetector`, itself only ever reachable after that
-  // function's own `typeof document === 'undefined'` guard has already
-  // passed — a second check here was dead code for every real call,
+  // function has resolved a document and passed its guard.
+  // A second check here was dead code for every real call,
   // removed rather than tested around (see 070311a07^:packages/ui/source-map.md's
   // 2026-07-22 dated entry).
-  // The guard now also accepts the renderer's injected document.
   const { document } = options;
   // Primary signal: the host's root-mount effect ran.
   if (document.documentElement.getAttribute(options.mountedAttribute) === options.mountedAttributeValue) {
