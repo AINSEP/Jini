@@ -9,6 +9,7 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
  * handle `cleanupStagedFiles` should later release (`null` when the def has no such slot, or the host is unconfigured —
  * matching `writeMcpJsonIfNeeded`'s identical gate). The slot owns what goes into the directory and its isolation; this
  * owns the order the host depends on: a refusal or failure releases every earlier staged resource before the run fails.
+ * An app-owned state slot also stages a home without a bridge, so the child cannot fall back to native state.
  * @param input.def - Only used for its `id`, in the failure message.
  * @param input.mcpBridge - Existing stdio delivery; HTTP uses the optional `httpEndpoint` instead.
  * @param input.httpEndpoint - Explicit run listener, using the same isolation, state links and cleanup as stdio.
@@ -28,12 +29,17 @@ export async function prepareRunHomeIfNeeded({ input, deps }: { readonly input: 
   const { mcpHome, mcpJsonInjection } = deps;
   if (mcpHome === undefined) return null;
   const entry = input.httpEndpoint ?? (input.mcpBridge?.kind === mcpHome.deliveryKind ? input.mcpBridge.serverEntry : undefined);
-  if (entry === undefined || mcpJsonInjection === undefined) return refuseUnstageableOrSkip({ input, mcpHome, deps });
-  return stageRunHome({ input, entry, mcpHome, mcpJsonInjection, deps });
+  if (entry !== undefined && mcpJsonInjection !== undefined) {
+    return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: required => mcpHome.stage({ ...required, entry }) });
+  }
+  const stageWithoutBridge = mcpHome.stageWithoutBridge?.bind(mcpHome);
+  if (stageWithoutBridge === undefined) return refuseUnstageableOrSkip({ input, mcpHome, deps });
+  return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: stageWithoutBridge });
 }
 
 type HomeDeps = { readonly hostEnv: NodeJS.ProcessEnv; readonly releaseStagedResources: () => Promise<void>; readonly failBeforeSpawn: FailBeforeSpawn };
 type HomeSlot = NonNullable<AgentRuntimeStrategies['mcpHome']>;
+type Stage = NonNullable<HomeSlot['stageWithoutBridge']>;
 
 /** With nothing to stage, only a run that turns off personal config must refuse: that isolation exists solely in a staged home. */
 async function refuseUnstageableOrSkip({ input, mcpHome, deps }: { input: { readonly runId: string; readonly nativeCapabilities?: Partial<NativeCapabilities> }; mcpHome: HomeSlot; deps: HomeDeps }, _optional: Record<string, never> = {}): Promise<null> {
@@ -44,13 +50,13 @@ async function refuseUnstageableOrSkip({ input, mcpHome, deps }: { input: { read
 }
 
 /** Stages through the slot; a rejection or a refusal releases every earlier staged resource before the run fails. */
-async function stageRunHome({ input, entry, mcpHome, mcpJsonInjection, deps }: { input: { readonly runId: string; readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly def: RuntimeAgentDef }; entry: Parameters<HomeSlot['stage']>[0]['entry']; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions; deps: HomeDeps }, _optional: Record<string, never> = {}): Promise<PreparedRunHome | null> {
+async function stageRunHome({ input, stage, mcpHome, mcpJsonInjection, deps }: { input: { readonly runId: string; readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly def: RuntimeAgentDef }; stage: Stage; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions | undefined; deps: HomeDeps }, _optional: Record<string, never> = {}): Promise<PreparedRunHome | null> {
   let staged: Awaited<ReturnType<HomeSlot['stage']>>;
   try {
-    staged = await mcpHome.stage({
-      runId: input.runId, entry, nativeToolAccess: input.nativeToolAccess, nativeCapabilities: input.nativeCapabilities,
-      hostEnv: deps.hostEnv, toolApprovalOwner: mcpJsonInjection.toolApprovalOwner,
-      io: { ...mcpJsonInjection, readFile: mcpJsonInjection.readFile ?? defaultReadMcpJsonFile, writeFile: mcpJsonInjection.writeFile ?? defaultWriteMcpJsonFile },
+    staged = await stage({
+      runId: input.runId, nativeToolAccess: input.nativeToolAccess, nativeCapabilities: input.nativeCapabilities,
+      hostEnv: deps.hostEnv, toolApprovalOwner: mcpJsonInjection?.toolApprovalOwner,
+      io: { ...mcpJsonInjection, readFile: mcpJsonInjection?.readFile ?? defaultReadMcpJsonFile, writeFile: mcpJsonInjection?.writeFile ?? defaultWriteMcpJsonFile },
     });
   } catch (err) {
     await deps.releaseStagedResources();

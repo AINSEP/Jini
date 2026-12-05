@@ -14,6 +14,8 @@ import { createClaudeStreamHandler } from './claude-stream-handler.js';
 import { modelIdentityKind } from './core/model-discovery-shared.js';
 import { ensureAgentCapabilities } from './detection.js';
 import { startupFailureMessage } from './diagnostics.js';
+import type { CodexDefOptions } from './defs/codex/options.js';
+import { createCodexSessionStore, type CodexSessionStore } from './defs/codex/session-store.js';
 import { userToolchainBinDirs } from './executables.js';
 import { createJsonEventStreamHandler } from './json-event-stream.js';
 import { applyAgentLaunchEnv } from './launch.js';
@@ -34,11 +36,11 @@ type PlanningDef = Parameters<typeof planRun>[0]['def'];
 type AcpRequired = Pick<AttachAcpSessionOptions, 'child' | 'prompt' | 'send'>;
 type PiRequired = Pick<PiRpcSessionOptions, 'child' | 'prompt' | 'send'>;
 
-function bindDefs({ runtime }: { runtime: NativeAgentRuntime }, _optional: Record<string, never> = {}) {
-  const { state, codex } = runtime;
+function bindDefs({ runtime }: { runtime: NativeAgentRuntime }, { codex }: { codex?: CodexDefOptions | undefined } = {}) {
+  const { state } = runtime;
   return {
-    get: ({ id }: { id: string }) => runtime.getAgentDef({ id }),
-    bind: ({ def }: { def: RuntimeAgentDef }) => bindRuntimeAgentDef({ def, state }, { codex }),
+    get: ({ id }: { id: string }) => codex && id === 'codex' ? runtime.getAgentDef({ id }, { codex }) : runtime.getAgentDef({ id }),
+    bind: ({ def }: { def: RuntimeAgentDef }) => bindRuntimeAgentDef({ def, state }, { codex: codex ?? runtime.codex }),
     capabilities: ({ defId }: { defId: string }) => state.capabilities.get(defId),
     ensureCapabilities: (required: { def: RuntimeAgentDef; launchPath: string; env: RuntimeEnv }) => ensureAgentCapabilities(required, { state }),
   };
@@ -97,16 +99,25 @@ function bindSessionsAndStreams({ runtime }: { runtime: NativeAgentRuntime }, _o
   };
 }
 
-/** Bind a native runtime to the launcher's port shape. Every member forwards its arguments unchanged except where a
- * comment above says what the binding adds. @example createAgentRuntimeBindings({ runtime }) satisfies AgentRuntimePort */
-export function createAgentRuntimeBindings({ runtime }: { runtime: NativeAgentRuntime }, _optional: Record<string, never> = {}) {
+/** The app-owned store wraps only Codex's existing home strategy, whose native state it owns. */
+function bindStrategies({ store }: { store: CodexSessionStore | undefined }): { for(required: { def: RuntimeAgentDef }): ReturnType<typeof strategiesForDef> } {
+  return { for: (required) => {
+    // Vendor behaviour chosen by what the definition declares, never by its id (see runtime-strategies.ts).
+    const slots = strategiesForDef(required);
+    const { mcpHome } = slots;
+    if (!store || required.def.id !== 'codex' || !mcpHome) return slots;
+    const stage = store.wrapStage({ stage: mcpHome.stage });
+    return { ...slots, mcpHome: { ...mcpHome, stage, stageWithoutBridge: stage } };
+  } };
+}
+
+function assembleAgentRuntimeBindings({ runtime, store }: { runtime: NativeAgentRuntime; store: CodexSessionStore | undefined }) {
   const { state } = runtime;
   return {
-    defs: bindDefs({ runtime }),
+    defs: bindDefs({ runtime }, { codex: store && { ...runtime.codex, sqliteHome: store.sqliteHome } }),
     launch: bindLaunch({ runtime }),
     filesystem: bindFilesystem({}),
-    // Vendor behaviour chosen by what the definition declares, never by its id (see runtime-strategies.ts).
-    strategies: { for: (required: { def: RuntimeAgentDef }) => strategiesForDef(required) },
+    strategies: bindStrategies({ store }),
     models: {
       resolveForLaunch: (required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional: { signal?: AbortSignal } = {}) =>
         resolveModelForLaunch(required, { ...optional, deps: getRuntimeModelDiscoveryDeps({ state }) }),
@@ -117,4 +128,14 @@ export function createAgentRuntimeBindings({ runtime }: { runtime: NativeAgentRu
       startupMessage: (required: { stage: string; error: unknown }, optional: { exactSecrets?: readonly string[]; notice?: string } = {}) => startupFailureMessage(required, optional),
     },
   };
+}
+
+/** Bind a native runtime to the launcher's port shape. Every member forwards its arguments unchanged except where a
+ * comment above says what the binding adds. @example createAgentRuntimeBindings({ runtime }) satisfies AgentRuntimePort */
+export function createAgentRuntimeBindings({ runtime }: { runtime: NativeAgentRuntime }, { codexSessionStoreDir }: {
+  /** App-private root for Codex rollouts, SQLite and run-home aliases. Omit to keep using native state. */
+  codexSessionStoreDir?: string;
+} = {}): ReturnType<typeof assembleAgentRuntimeBindings> {
+  const store = codexSessionStoreDir === undefined ? undefined : createCodexSessionStore({ dir: codexSessionStoreDir, hostEnv: runtime.hostEnv });
+  return assembleAgentRuntimeBindings({ runtime, store });
 }

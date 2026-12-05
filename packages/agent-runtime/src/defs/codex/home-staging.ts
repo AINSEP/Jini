@@ -97,7 +97,7 @@ function resolveCodexHomeSeams(options: CodexHomeIo): CodexHomeSeams {
  * @throws {@link CodexMcpIsolationError} when the run can't be isolated.
  */
 function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome, toolApprovalOwner }: {
-  existingRaw: string | undefined; entry: CodexBridgeEntry | CodexHttpEndpoint; inheritUserConfig: boolean; inheritUserMcp: boolean; sourceHome: string;
+  existingRaw: string | undefined; entry: CodexBridgeEntry | CodexHttpEndpoint | undefined; inheritUserConfig: boolean; inheritUserMcp: boolean; sourceHome: string;
   toolApprovalOwner?: CodexToolApprovalOwner;
 }): string {
   const path = join(sourceHome, 'config.toml');
@@ -139,7 +139,7 @@ function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inherit
  */
 async function prepareCodexHomeForRun(
   { runId, entry, sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp, toolApprovalOwner }: {
-    runId: string; entry: CodexBridgeEntry | CodexHttpEndpoint; sourceCodexHomeDir: string; seams: CodexHomeSeams;
+    runId: string; entry: CodexBridgeEntry | CodexHttpEndpoint | undefined; sourceCodexHomeDir: string; seams: CodexHomeSeams;
     inheritUserConfig: boolean; inheritUserMcp: boolean; toolApprovalOwner?: CodexToolApprovalOwner;
   },
 ): Promise<PreparedCodexHome> {
@@ -197,12 +197,13 @@ type CodexHomeStageResult =
  * `refused` with the user-facing message; any other staging failure rejects, for the host to turn into a pre-spawn failure.
  * Either way a partially staged directory is already removed by {@link prepareCodexHomeForRun}.
  * @param input.entry - The stdio bridge entry, or the explicit run listener (same isolation, state links and cleanup).
+ * The app-owned store can omit the entry for a launch without an MCP bridge.
  * @param input.hostEnv - The daemon's own environment, passed in rather than read from `process.env` so staging stays testable with an injected env.
  * @complexity O(1) plus {@link prepareCodexHomeForRun}'s own cost.
  * @overallScore 100/100
  */
 export async function stageCodexHome(input: {
-  readonly runId: string; readonly entry: CodexBridgeEntry | CodexHttpEndpoint; readonly nativeToolAccess?: boolean | undefined;
+  readonly runId: string; readonly entry?: CodexBridgeEntry | CodexHttpEndpoint | undefined; readonly nativeToolAccess?: boolean | undefined;
   readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly hostEnv: NodeJS.ProcessEnv; readonly io: CodexHomeIo;
   readonly toolApprovalOwner?: CodexToolApprovalOwner;
 }, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}): Promise<CodexHomeStageResult> {

@@ -64,6 +64,17 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
 
 ## Wiring
 
+- **App-owned Codex sessions**. Create the runtime with the host environment using
+  `createNativeAgentRuntime({ env: process.env })`, then call
+  `createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir })` with the app's private
+  Codex state directory. The option is the store root itself. It holds `sessions`,
+  `archived_sessions`, `sqlite`, and `run-homes`. Every run stages a fresh home and uses the
+  same SQLite directory on create and resume. The native login still comes from the host's
+  `CODEX_HOME`, or `~/.codex` if unset. Owner rollouts and indexes are not imported.
+  After each run, cleanup removes credentials and config from its home but leaves the
+  rollout links. SQLite can record those paths, so do not prune alias directories while
+  their rollouts are still in use. Omit the option to keep the existing native session store.
+
 - **Provider tool turns / BYOK** (`@jini-ai/agent-runtime/providers/tool-turn`): the host calls
   `runProviderToolTurn({ protocol, adapters: providerTurnAdapters, apiKey, model, system, messages, tools, executeTool, onEvent }, { baseUrl, maxTokens, maxToolTurns, signal, getToolSnapshot, onSchemaFallback, onUnexposedToolCall })`
   directly — no host wrapper. The host injects `executeTool` (its own tool surface/executor),

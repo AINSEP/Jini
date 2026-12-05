@@ -211,15 +211,17 @@ function stripExistingJiniMcpServerTable(existingRaw: string, optional: { allSer
  * exist (a fresh Codex install — degrades to "start from just this run's block", matching
  * {@link mergeMcpJsonContent}'s own "missing file" handling).
  * @param entry - The shared bridge entry.
+ * An app-owned home can also stage without a bridge, while still removing any stale Jini table.
  * @returns The full text to write to the scratch `CODEX_HOME`'s `config.toml`.
  * @complexity O(n) in the existing config's length.
  */
 export function buildCodexHomeConfigToml({ existingRaw, entry, inheritUserMcp = true, inheritUserSettings = true, toolApprovalOwner }: {
-  readonly existingRaw: string | undefined; readonly entry: CodexBridgeEntry | CodexHttpEndpoint;
+  readonly existingRaw: string | undefined; readonly entry?: CodexBridgeEntry | CodexHttpEndpoint | undefined;
   readonly inheritUserMcp?: boolean; readonly inheritUserSettings?: boolean;
   readonly toolApprovalOwner?: CodexToolApprovalOwner;
 }, _optional: Record<string, never> = {}): string {
   const base = stripExistingJiniMcpServerTable(existingRaw ?? '', { allServers: !inheritUserMcp, mcpOnly: !inheritUserSettings });
+  if (entry === undefined) return base;
   const blockBreak = base.endsWith('\n') ? '\n' : '\n\n';
   const separator = base.length === 0 ? '' : blockBreak;
   return `${base}${separator}${buildCodexMcpServerToml({ entry, toolApprovalOwner })}`;
