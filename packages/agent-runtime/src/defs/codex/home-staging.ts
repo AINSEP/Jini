@@ -183,7 +183,7 @@ export function codexTurnsOffPersonalConfig({ nativeCapabilities }: { readonly n
 }
 
 /** Which personal Codex config a staged home keeps: none when native tools are locked, else what the run's capabilities allow. */
-function codexInheritance(input: { readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities> }): { settings: boolean; mcp: boolean } {
+function codexInheritance(input: { readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities> | undefined }): { settings: boolean; mcp: boolean } {
   const nativeAllowed = input.nativeToolAccess !== false;
   return { settings: nativeAllowed && input.nativeCapabilities?.userSettings !== false, mcp: nativeAllowed && input.nativeCapabilities?.userMcp !== false };
 }
@@ -198,13 +198,14 @@ type CodexHomeStageResult =
  * Either way a partially staged directory is already removed by {@link prepareCodexHomeForRun}.
  * @param input.entry - The stdio bridge entry, or the explicit run listener (same isolation, state links and cleanup).
  * The app-owned store can omit the entry for a launch without an MCP bridge.
+ * @param input.nativeCapabilities - The daemon may pass `undefined` explicitly when it has no capability overrides.
  * @param input.hostEnv - The daemon's own environment, passed in rather than read from `process.env` so staging stays testable with an injected env.
  * @complexity O(1) plus {@link prepareCodexHomeForRun}'s own cost.
  * @overallScore 100/100
  */
 export async function stageCodexHome(input: {
   readonly runId: string; readonly entry?: CodexBridgeEntry | CodexHttpEndpoint | undefined; readonly nativeToolAccess?: boolean | undefined;
-  readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly hostEnv: NodeJS.ProcessEnv; readonly io: CodexHomeIo;
+  readonly nativeCapabilities?: Partial<NativeCapabilities> | undefined; readonly hostEnv: NodeJS.ProcessEnv; readonly io: CodexHomeIo;
   readonly toolApprovalOwner?: CodexToolApprovalOwner;
 }, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}): Promise<CodexHomeStageResult> {
   const inherit = codexInheritance(input);

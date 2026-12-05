@@ -48,7 +48,8 @@ async function stageRun({ fixture, runId, nativeToolAccess }: {
   const bound = bindings(fixture);
   const def = bound.defs.get({ id: 'codex' })!;
   const slot = bound.strategies.for({ def }).mcpHome!;
-  const staged = await slot.stage({ runId, nativeToolAccess, hostEnv: {},
+  // Daemon staging forwards an explicit undefined when no capability overrides were supplied.
+  const staged = await slot.stage({ runId, nativeToolAccess, nativeCapabilities: undefined, hostEnv: {},
     entry: { command: 'bridge', args: ['serve'], env: { JINI_RUN_ID: runId } },
     io: {
       readFile: ({ path }) => path === join(fixture.sourceHome, 'config.toml') ? readFile(path, 'utf8') : Promise.reject(new Error('Unexpected Codex config path')),
