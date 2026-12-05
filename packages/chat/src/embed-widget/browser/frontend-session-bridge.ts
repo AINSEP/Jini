@@ -44,7 +44,7 @@ import type { ChatPaneAgentToolAction, ChatPaneAgentBridgeAccess } from '../../r
 
 export interface FrontendSessionBridgeOptions {
   /** Wrap the raw fetch relay. A custom request keeps its own observation and deadlines. */
-  readonly trackFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
+  readonly trackFetch?: (send: typeof fetch) => typeof fetch;
   /** Host validates its server-bound envelope before the shared page executor sees plain args. */
   readonly preparePageInput?: (args: { action: ChatPaneAgentToolAction }) => Record<string, unknown>;
   readonly capabilityIds?: readonly string[];
@@ -367,7 +367,7 @@ function resolveSend({ request, fetch }: { request: FrontendSessionBridgeArgs['r
   { trackFetch }: Pick<FrontendSessionBridgeOptions, 'trackFetch'> = {},
 ): NonNullable<FrontendSessionBridgeArgs['request']> {
   if (request) return request;
-  const raw: typeof globalThis.fetch = (input, init) => (fetch ?? globalThis.fetch)(input, init);
+  const raw: NonNullable<FrontendSessionBridgeArgs['fetch']> = (input, init) => (fetch ?? globalThis.fetch)(input, init);
   const send = trackFetch?.(raw) ?? raw;
   return ({ url, init, timeoutMs }) => send(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
 }
@@ -496,19 +496,19 @@ export function createFrontendSessionBridge(
 // 0.6.x compatibility: existing hosts may omit fetch;
 // remove when fetch injection becomes required in the next minor.
 export function openFetchFrontendStream({ url, headers }: { url: string; headers: () => Record<string, string> },
-  { fetch: rawSend = globalThis.fetch, reconnectMs = 1000, trackFetch }: {
+  { fetch: send = globalThis.fetch, reconnectMs = 1000, trackFetch }: {
     fetch?: typeof globalThis.fetch; reconnectMs?: number; trackFetch?: FrontendSessionBridgeOptions['trackFetch'];
   } = {},
 ): Pick<EventSource, 'addEventListener' | 'close'> {
   // Track each actual fetch, not the reader lifetime or the reconnect schedule.
-  const send = trackFetch?.(rawSend) ?? rawSend;
+  const trackedSend = trackFetch?.(send) ?? send;
   const events = new EventTarget();
   const abort = new AbortController();
   let retry: ReturnType<typeof setTimeout> | undefined;
   let delay = reconnectMs;
   async function connect(): Promise<void> {
     const { retryable } = await attemptFrontendStream({
-      send, url, headers, signal: abort.signal, events,
+      send: trackedSend, url, headers, signal: abort.signal, events,
       onDelivered: () => { delay = reconnectMs; }, // A delivered event proves the connection recovered.
     });
     if (abort.signal.aborted) return;
