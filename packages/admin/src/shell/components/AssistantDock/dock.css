@@ -1,0 +1,986 @@
+/* Opt-in dock chrome. ChatPane injects its standalone baseline at mount, after host styles.
+   Scope pane overrides to the dock and add specificity only where a later baseline rule ties. */
+.admin-chat-dock {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--jini-panel-bg);
+  background-image: var(--jini-panel-texture, none);
+  box-shadow: var(--jini-panel-shadow);
+  /* Hidden overflow still scrolls on focus() or scrollIntoView(); clip keeps the composer from
+     riding up mid-run. The injected pane and body already clip, so only the transcript scrolls. */
+  overflow: clip;
+}
+
+/* Composer discovery/workdir menus use viewport-fixed coordinates. Frost the paint layer
+   so the dock itself never becomes their containing block. */
+.admin-chat-dock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--jini-panel-backdrop, none);
+  backdrop-filter: var(--jini-panel-backdrop, none);
+}
+
+.admin-chat-dock[hidden] { display: none; }
+
+/* The drop-capture wrapper is display: contents, so its pane participates directly in the dock's
+   flex layout. Keep the length-zero basis: flex: 1 expands to a 0% basis, which can resolve to
+   content in an auto-height column. */
+.admin-chat-dock > .admin-chat-dock-drop > .jini-chat-pane {
+  flex: 1 1 0;
+}
+
+/* Own the dock's height chain. A flex sibling reserves the composer's actual height instead of
+   borrowing the standalone overlay's reservation. The pane's auto height leaves room for host
+   chrome such as a sheet header. */
+.admin-chat-dock .jini-chat-pane {
+  --jini-chat-bg: var(--jini-theme-chat-bg, var(--jini-bg));
+  --jini-chat-panel: var(--jini-theme-chat-panel, var(--jini-bg-panel));
+  --jini-chat-subtle: var(--jini-theme-chat-subtle, var(--jini-bg-subtle));
+  --jini-chat-text: var(--jini-theme-chat-text, var(--jini-text));
+  --jini-chat-text-strong: var(--jini-theme-chat-text-strong, var(--jini-text-strong));
+  --jini-chat-muted: var(--jini-theme-chat-muted, var(--jini-text-muted));
+  --jini-chat-faint: var(--jini-theme-chat-faint, var(--jini-text-faint));
+  /* Never read the pane's --border or --danger aliases here; they read back from these inputs. */
+  --jini-chat-border: var(--jini-theme-chat-border, var(--jini-border));
+  --jini-chat-border-soft: var(--jini-theme-chat-border-soft, var(--jini-border-soft));
+  --jini-chat-border-strong: var(--jini-theme-chat-border-strong, var(--jini-border-strong));
+  --jini-chat-accent: var(--jini-theme-chat-accent, var(--jini-accent));
+  --jini-chat-accent-soft: var(--jini-theme-chat-accent-soft, var(--jini-accent-soft));
+  --jini-chat-danger: var(--jini-theme-chat-danger, var(--jini-danger));
+  --jini-chat-user-bubble: var(--jini-theme-chat-user-bubble, var(--jini-primary));
+  --jini-chat-user-bubble-ink: var(--jini-theme-chat-user-bubble-ink, var(--jini-primary-ink));
+  --jini-chat-radius: var(--jini-theme-chat-radius, var(--jini-radius));
+  --jini-chat-radius-lg: var(--jini-theme-chat-radius-lg, var(--jini-radius-lg));
+  --jini-chat-font-body: var(--jini-theme-chat-font-body, var(--jini-font-body));
+  --jini-chat-font-mono: var(--jini-theme-chat-font-mono, var(--jini-font-mono));
+  --jini-chat-popover-shadow: var(--jini-theme-chat-popover-shadow, var(--jini-overlay-menu-shadow));
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  height: auto;
+}
+
+.admin-chat-dock .jini-chat-pane__header,
+.admin-chat-dock .jini-chat-pane__controls {
+  flex: 0 0 auto;
+}
+
+.admin-chat-dock .jini-chat-pane__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+}
+
+.admin-chat-dock .jini-chat-pane .jini-message-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  gap: var(--jini-space-3);
+  /* With only overflow-y set, the other axis computes to auto. A long URL or fenced code
+     block then drags the entire transcript sideways instead of scrolling its own <pre>. */
+  overflow-x: hidden;
+  /* The in-flow controls now reserve their own space. Keeping overlay padding would leave a
+     composer-sized blank region after the last message. */
+  padding-block-end: var(--jini-space-2);
+}
+
+/* Transcript rows must retain their content height when scrollback exceeds the panel. */
+.admin-chat-dock .jini-message-list > * { flex-shrink: 0; }
+.admin-chat-dock .jini-message-list > .jini-message:nth-last-child(1 of .jini-message) {
+  margin-block-end: 0;
+}
+
+/* Wrap suggestions, notices and the composer in one in-flow column. Its auto margin keeps the
+   composer on the bottom edge even when the transcript is shorter than the room above it. */
+.admin-chat-dock .jini-chat-pane__controls {
+  display: flex;
+  flex-direction: column;
+  position: static;
+  margin-block-start: auto;
+}
+
+/* The baseline already positions the jump against the pane body above the transcript clip,
+   with z-index 5 to clear the controls' 4. Move it onto the seam: measured controls content
+   height + their 14px bottom padding - half the 40px hit target. At the seam it no longer
+   covers the last tool row's expand chevron. The pane ancestor beats the later baseline's
+   physical left/right/bottom declarations in both directions. */
+.admin-chat-dock .jini-chat-pane .jini-message-list__jump {
+  inset-inline-start: auto;
+  inset-inline-end: calc(var(--jini-space-6) + var(--jini-space-1) / 2);
+  inset-block-end: calc(var(--jini-chat-controls-height, 240px) + 14px - 20px);
+}
+
+/* The queued bubble's Cancel occupies the normal inline-end position, even at phone width.
+   Queued entries live in the transcript, not in the retired controls strip. */
+.admin-chat-dock .jini-chat-pane:has(.jini-message-user--queued) .jini-message-list__jump {
+  inset-inline-start: calc(var(--jini-space-6) + var(--jini-space-1) / 2);
+  inset-inline-end: auto;
+}
+
+.admin-chat-dock .jini-message-list__jump-btn svg { width: 16px; height: 16px; }
+
+/* Ordinary rows get the injected 20px bottom margin plus the dock's list gap. A mid-run user
+   row follows tool/text blocks inside a turn, so it gets neither contribution by default. */
+.admin-chat-dock .jini-chat-pane .jini-message-user--mid-run {
+  margin-block-start: calc(var(--jini-space-5) + var(--jini-space-3));
+}
+
+/* Assistant replies use the full row rather than wearing user-bubble chrome. Collapse the gap
+   between adjacent text blocks; their first/last paragraphs should not add to it. */
+.admin-chat-dock .jini-message-assistant > .jini-message-content {
+  padding: 0;
+  margin-block: calc(var(--jini-space-2) + var(--jini-space-1) / 2);
+  overflow-wrap: anywhere;
+}
+
+.admin-chat-dock .jini-message-assistant > .jini-message-content > :first-child { margin-block-start: 0; }
+.admin-chat-dock .jini-message-assistant > .jini-message-content > :last-child { margin-block-end: 0; }
+
+/* An ext-event wrapper or embedded surface must never expand beyond its message row. A View
+   can set an iframe's width inline, even using min-content measured while the dock is hidden,
+   so clamp both min and max rather than assuming a declared width will win. */
+.admin-chat-dock .jini-message-ext-events,
+.admin-chat-dock .mcpui-surface-card {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.admin-chat-dock .mcpui-surface-card iframe {
+  min-width: 100%;
+  max-width: 100%;
+}
+
+/* An answered, expired or closed card is a record, not an active question. */
+.admin-chat-dock .mcpui-surface-card-closed {
+  padding: var(--jini-space-2) var(--jini-space-3);
+  border: var(--jini-border-width) dashed var(--jini-chat-border-strong);
+  border-radius: var(--jini-chat-radius);
+  color: var(--jini-chat-muted);
+  font-size: 0.9em;
+}
+
+/* Quiet like the closed line; tabular figures keep the live countdown from shifting. */
+.admin-chat-dock .mcpui-surface-expiry {
+  margin-block-start: var(--jini-space-1);
+  color: var(--jini-chat-muted);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Draw the usage dot as a centered box, not a glyph that hangs below the text baseline. */
+.admin-chat-dock .jini-chat-pane .jini-message-usage-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  font-size: 0;
+  line-height: 0;
+  overflow: hidden;
+}
+
+/* Copy shares the usage line only when the row marks them as adjacent. Using the row modifier
+   avoids a transcript-wide :has() invalidation on each keystroke in long chats. */
+.admin-chat-dock .jini-message-assistant--usage-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--jini-space-2);
+  align-items: center;
+}
+
+.admin-chat-dock .jini-message-assistant--usage-actions > * { grid-column: 1 / -1; }
+.admin-chat-dock .jini-message-assistant--usage-actions > .jini-message-usage { grid-column: 1; }
+.admin-chat-dock .jini-message-assistant--usage-actions > .jini-message-actions--assistant { grid-column: 2; }
+
+/* The package's attachment rail makes no sense for the copy action aligned to the usage line.
+   Cancel its physical left edge (including in RTL) rather than removing any inherited rail. */
+.admin-chat-dock .jini-chat-pane .jini-message-actions--assistant { padding-left: 0; border-left: 0; }
+.admin-chat-dock .jini-message-usage + .jini-message-error { margin-block-start: var(--jini-space-2); }
+
+/* The tool head's error icon is the only failure signal the result markup carries. */
+.admin-chat-dock .op-card:has(> .op-card-head .op-status-error) .op-output {
+  color: var(--jini-chat-danger);
+  background: var(--jini-danger-bg);
+  border-inline-start: 3px solid var(--jini-chat-danger);
+}
+
+/* A diagnostic card owns the notice when rendered; without diagnostics keep the fallback.
+   ChatPane already supplies the error text color and font size. */
+.admin-chat-dock .jini-message-assistant:has(.jini-agent-failure) > .jini-message-error { display: none; }
+.admin-chat-dock .jini-message-error {
+  background: var(--jini-danger-bg);
+  border-radius: var(--jini-radius-sm);
+  padding: calc(var(--jini-space-1) * 1.5) calc(var(--jini-space-2) * 1.25);
+}
+.admin-chat-dock .jini-ext-event-error {
+  color: var(--jini-chat-danger);
+  font-size: var(--jini-font-size-xs);
+}
+.admin-chat-dock .jini-agent-failure p { margin: 0 0 var(--jini-space-2); overflow-wrap: anywhere; }
+.admin-chat-dock .jini-agent-failure summary { cursor: pointer; }
+.admin-chat-dock .jini-agent-failure pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 18rem;
+  overflow: auto;
+}
+
+/* Let the title yield before the fixed header buttons. One line leaves short docks more room
+   for the transcript; the full title remains available on the heading. The header, not the
+   trigger, anchors the switcher so the menu opens inward without clipping against the dock. */
+.admin-chat-dock .jini-chat-pane__header {
+  position: relative;
+  min-height: 48px;
+  padding-block: calc(var(--jini-space-1) * 1.5);
+  gap: var(--jini-space-2);
+  box-sizing: border-box;
+}
+.admin-chat-dock .jini-chat-pane__heading { flex: 1 1 auto; font-family: var(--jini-font-display); }
+.admin-chat-dock .jini-chat-pane__title { font-size: var(--jini-font-size-lg); line-height: 1.3; }
+.admin-chat-dock .jini-chat-pane__subagents {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  flex: 0 0 auto;
+  color: var(--jini-chat-muted);
+}
+
+/* The shared InfoTip trigger shows the subagents icon instead of ⓘ. Keep its natural size
+   and normal cursor rather than the default help cursor and fixed circle. */
+.admin-chat-dock .jini-chat-pane__subagents .info-tip { margin-inline-start: 0; }
+.admin-chat-dock .jini-chat-pane__subagents .info-tip-icon--custom {
+  width: auto;
+  height: auto;
+  padding: calc(var(--jini-space-1) * .8);
+  border-radius: var(--jini-radius-sm);
+  color: var(--jini-chat-muted);
+  cursor: default;
+}
+
+/* Fixed-size header tips keep their buttons visible when the title has to shrink. */
+.admin-chat-dock .dock-header-tip {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+/* A compact greeting in the header slot leaves the composer reachable on short sheets. */
+.admin-chat-dock .jini-assistant-empty-state {
+  padding: var(--jini-space-4);
+  color: var(--jini-chat-muted);
+  font-size: var(--jini-font-size-sm);
+}
+.admin-chat-dock .jini-assistant-empty-state p { margin: 0; }
+
+/* The composer keeps one focus indicator: a stronger border with the same fill, not two
+   concentric rings. A host's plain textarea rule can add its own shadow, so clear it at the
+   input as well; setting box-shadow on the wrapper alone cannot reach that rule. */
+.admin-chat-dock .jini-chat-pane .jini-composer {
+  border-color: var(--jini-chat-border-strong);
+  border-radius: var(--jini-chat-radius-lg);
+}
+.admin-chat-dock .jini-chat-pane .jini-composer:focus-within {
+  background: var(--jini-chat-subtle);
+  border-color: var(--jini-control-composer-border-focus);
+  box-shadow: var(--jini-control-shadow);
+}
+.admin-chat-dock .jini-chat-pane .jini-composer-input:focus {
+  box-shadow: var(--jini-control-shadow);
+}
+.admin-chat-dock .jini-composer-input { max-height: 160px; }
+
+/* The drop target must fill the controls row rather than shrink-wrap the composer. */
+.admin-chat-dock .jini-chat-pane__drop-target { flex: 1; min-width: 0; }
+
+/* "+" and the folder button take less room than Send. Tighten the footer and picker gaps so
+   the trailing group stays together and the model name has more room before it truncates. */
+.admin-chat-dock .jini-chat-pane .jini-composer-footer .jini-composer-attach {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+}
+.admin-chat-dock .jini-composer-folder-path { margin-inline-start: calc(var(--jini-space-1) / -2); }
+.admin-chat-dock .jini-chat-pane :is(.jini-composer-footer, .jini-composer-footer-trailing) {
+  gap: var(--jini-space-1);
+}
+.admin-chat-dock .jini-composer-footer .jini-runtime-trigger--icon-only {
+  padding: calc(var(--jini-space-1) * .75) calc(var(--jini-space-1) / 2);
+}
+.admin-chat-dock .jini-composer-footer .jini-runtime-dropup-trigger {
+  gap: calc(var(--jini-space-1) / 2);
+  padding: calc(var(--jini-space-1) * .75) var(--jini-space-1);
+}
+
+/* Frost the in-dock menu itself, not an ancestor of fixed descendants. The runtime popover
+   uses its own portaled baseline and is deliberately not selected here. */
+.admin-chat-dock .jini-chat-pane :is(.jini-composer-discovery-menu, .jini-composer-slash-menu) {
+  -webkit-backdrop-filter: var(--jini-panel-backdrop, none);
+  backdrop-filter: var(--jini-panel-backdrop, none);
+}
+
+/* Match admin menu highlights while retaining a visible keyboard selection without the accent bar. */
+.admin-chat-dock .jini-chat-pane .jini-composer-discovery-item.is-active {
+  outline-color: var(--jini-chat-border-strong);
+  box-shadow: var(--jini-control-shadow);
+  background: var(--jini-chat-subtle);
+}
+
+/* The leading slot holds notices and pinned trays, not only buttons. Let this slot grow and
+   wrap in the dock while preserving the shared :empty collapse and attachment tray baseline. */
+.admin-chat-dock .jini-chat-pane .jini-composer-leading:not(:empty) {
+  flex-direction: column;
+  align-items: stretch;
+  max-height: none;
+  min-width: 0;
+  overflow: visible;
+  background-image: none;
+}
+.admin-chat-dock .jini-chat-pane .jini-composer-leading > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* A sign-in warning must grow and wrap even on a narrow sheet. */
+.admin-chat-dock .assistant-agent-auth-warning {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 var(--jini-space-2);
+  padding: var(--jini-space-2) calc(var(--jini-space-2) * 1.25);
+  border: var(--jini-border-width) solid var(--jini-warning);
+  border-radius: var(--jini-radius-sm);
+  background: var(--jini-warning-bg);
+  color: var(--jini-warning);
+  font-size: var(--jini-font-size-xs);
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The pinned plugin tray reuses attachment classes. Scope the wrap and separator to this slot
+   so the sibling file tray is unaffected. Wrapping keeps Send selected skills visible. */
+.admin-chat-dock .jini-chat-pane .jini-composer-leading .jini-attachment-tray {
+  flex-wrap: wrap;
+  padding-block-end: calc(var(--jini-space-2) * 1.25);
+  margin-block-end: calc(var(--jini-space-1) / 2);
+  border-block-end: var(--jini-border-width) solid var(--jini-chat-border-soft);
+}
+.admin-chat-dock .jini-chat-pane .jini-composer-leading .jini-attachment-chip {
+  flex: none;
+  max-width: 100%;
+}
+.admin-chat-dock .jini-composer-leading button.jini-attachment-chip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* On phones the package's 92px textarea left too little transcript. Start at the touch target
+   and grow with the text without changing the standalone pane. */
+@media (max-width: 640px) {
+  .admin-chat-dock .jini-chat-pane .jini-composer-input {
+    min-height: 44px;
+    field-sizing: content;
+  }
+}
+
+/* Conversation switcher rows and selection. */
+.admin-chat-dock .jini-conv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--jini-space-2);
+  padding: var(--jini-space-3) calc(var(--jini-space-3) + var(--jini-space-1) / 2);
+  border-block-end: var(--jini-border-width) solid var(--jini-chat-border);
+}
+
+.admin-chat-dock .jini-conv-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--jini-space-2);
+  font-size: var(--jini-font-size-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--jini-chat-faint);
+}
+
+/* Its own element and its own gap — as a bare sibling text node the count rendered flush
+   against the heading, reading as "Conversations0". */
+.admin-chat-dock .jini-conv-count {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  color: var(--jini-chat-muted);
+}
+
+.admin-chat-dock .jini-conv-new {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--jini-space-1);
+  padding: var(--jini-space-1) calc(var(--jini-space-2) * 1.25);
+  font-size: var(--jini-font-size-xs);
+  font-weight: 500;
+  color: var(--jini-chat-text);
+  background: var(--jini-chat-subtle);
+  border: var(--jini-border-width) solid var(--jini-chat-border);
+  border-radius: var(--jini-radius-pill);
+  cursor: pointer;
+}
+
+.admin-chat-dock .jini-conv-new:hover:not(:disabled) {
+  border-color: var(--jini-chat-border-strong);
+}
+
+.admin-chat-dock .jini-conv-new:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.admin-chat-dock .jini-conv-search {
+  display: flex;
+  align-items: center;
+  gap: var(--jini-space-2);
+  margin: calc(var(--jini-space-2) * 1.25) var(--jini-space-3);
+  padding: 0 calc(var(--jini-space-2) * 1.25);
+  /* Same fill as the composer textarea (`--jini-chat-subtle`, which resolves to this same
+     `--surface-2` on `.admin-chat-dock .jini-chat-pane` above) — the owner wants the two to read
+     as one system rather than a white search box sitting inside a white panel next to a grey
+     composer. */
+  background: var(--jini-chat-subtle);
+  border: var(--jini-border-width) solid var(--jini-chat-border);
+  border-radius: var(--jini-chat-radius);
+  color: var(--jini-chat-faint);
+  transition: border-color 120ms ease;
+}
+
+/*
+ * Focus ring, not just a border-color swap on the wrapper above — same two-part shape the
+ * composer's own fix (`.admin-chat-dock .jini-chat-pane .jini-composer:focus-within` /
+ * `.jini-composer-input:focus` a few hundred lines up) already uses, for the same reason: this is
+ * a bare `<input>` too, so `styles.css`'s global WCAG 2.1 SC 1.4.11 rule
+ * (`input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--primary-ring) }`,
+ * unscoped, `styles.css` line ~289) matches it and painted the accent-coloured ring the owner saw
+ * as "light red/pink" — `--primary-ring` is `--primary` (the burnt-orange accent) at low alpha,
+ * which desaturates to a dusty pink on the search box's own light fill. `box-shadow` never
+ * cascades from a parent, so suppressing it anywhere other than on the `<input>` itself (as the
+ * composer fix's own comment found the hard way) would not reach it.
+ *
+ * Suppressing the ring outright would leave focus with no visible state change at all — an
+ * accessibility regression the composer fix deliberately avoided by stepping the WRAPPER's own
+ * border a stop darker instead, and this reuses that exact idiom (`.jini-conv-new:hover` a few
+ * rules up already steps `--border` to `--border-strong` the same way) rather than inventing a
+ * second focus language for this one control.
+ */
+.admin-chat-dock .jini-conv-search:focus-within {
+  border-color: var(--jini-chat-border-strong);
+}
+
+.admin-chat-dock .jini-conv-search input {
+  flex: 1;
+  min-width: 0;
+  padding: calc(var(--jini-space-2) * .875) 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: var(--jini-font-size-sm);
+  color: var(--jini-chat-text);
+}
+
+.admin-chat-dock .jini-conv-search input:focus {
+  outline: none;
+  box-shadow: var(--jini-control-shadow);
+}
+
+/* Native affordance removed: it sits inside our bordered wrapper and renders as a second,
+   differently-styled control. */
+.admin-chat-dock .jini-conv-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* Scrolls rather than growing without limit — a year of chats must not produce a panel taller
+   than the viewport with its "New" button pushed off-screen. */
+.admin-chat-dock .jini-conv-list {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: var(--jini-space-1) var(--jini-space-2) var(--jini-space-2);
+}
+
+.admin-chat-dock .jini-conv-item {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--jini-space-1) * 1.5);
+  padding-block: calc(var(--jini-space-1) / 2);
+  padding-inline: var(--jini-space-2) var(--jini-space-1);
+  border-radius: var(--jini-chat-radius);
+}
+
+.admin-chat-dock .jini-conv-item:hover {
+  background: var(--jini-chat-subtle);
+}
+
+.admin-chat-dock .jini-conv-item-active {
+  background: var(--jini-chat-accent-soft);
+}
+
+.admin-chat-dock .jini-conv-item-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--jini-space-2) * 1.25);
+  padding: var(--jini-space-2) 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  color: var(--jini-chat-text);
+  cursor: pointer;
+}
+
+/* The title yields to the meta rather than wrapping to a second line: a list of chats is
+   scanned by first words, and ragged two-line rows destroy that. */
+.admin-chat-dock .jini-conv-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--jini-font-size-sm);
+}
+
+.admin-chat-dock .jini-conv-item-meta {
+  flex: none;
+  font-size: var(--jini-font-size-2xs);
+  color: var(--jini-chat-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hidden until the row is hovered or the button itself is focused. Keeping the focus-visible
+   case is what stops this being keyboard-inaccessible — a delete you can tab to but never see
+   is worse than no delete at all. The pin joins the same column (owner, 2026-11-29: unstyled, the
+   bare `button` rule in styles.css painted it as a full filled accent "Pin" button on every row). */
+.admin-chat-dock .jini-conv-item-delete,
+.admin-chat-dock .jini-conv-item-rename,
+.admin-chat-dock .jini-conv-item-pin {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--jini-radius-sm);
+  background: transparent;
+  color: var(--jini-chat-faint);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.admin-chat-dock .jini-conv-item:hover .jini-conv-item-delete,
+.admin-chat-dock .jini-conv-item-delete:focus-visible,
+.admin-chat-dock .jini-conv-item:hover .jini-conv-item-rename,
+.admin-chat-dock .jini-conv-item:focus-within .jini-conv-item-rename,
+.admin-chat-dock .jini-conv-item:hover .jini-conv-item-pin,
+.admin-chat-dock .jini-conv-item:focus-within .jini-conv-item-pin {
+  opacity: 1;
+}
+
+/* A pinned row says so at rest: the filled pin stays visible, which is the only place the list
+   shows why that chat sorts first. */
+.admin-chat-dock .jini-conv-item-pin--pinned {
+  opacity: 1;
+  color: var(--jini-chat-muted);
+}
+
+.admin-chat-dock .jini-conv-item-pin:hover {
+  background: var(--jini-chat-panel);
+  color: var(--jini-chat-text);
+}
+
+.admin-chat-dock .jini-conv-item-delete:hover {
+  background: var(--jini-chat-panel);
+  color: var(--jini-chat-danger);
+}
+
+.admin-chat-dock .jini-conv-item-rename:hover {
+  background: var(--jini-chat-panel);
+  color: var(--jini-chat-text);
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 640px) {
+  .admin-chat-dock .jini-conv-item-rename,
+  .admin-chat-dock .jini-conv-item-pin { opacity: 1; }
+}
+
+/* The cleanup's row tick: an empty `role="checkbox"` button, so it must draw its own box or the
+   bare `button` rule paints it as a filled accent pill. Outlined like the switcher's search field;
+   ticked shows an accent check, never a filled block. */
+.admin-chat-dock .jini-conv-item-check {
+  flex: none;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: var(--jini-border-width) solid var(--jini-chat-border);
+  border-radius: var(--jini-radius-xs);
+  background: transparent;
+  cursor: pointer;
+}
+
+.admin-chat-dock .jini-conv-item-check:hover {
+  border-color: var(--jini-chat-muted);
+  opacity: 1;
+}
+
+.admin-chat-dock .jini-conv-item-check[aria-checked="true"] {
+  border-color: var(--jini-chat-accent);
+}
+
+.admin-chat-dock .jini-conv-item-check[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--jini-space-1) * 1.125);
+  inset-block-start: calc(var(--jini-space-1) * .375);
+  width: .25rem;
+  height: .5rem;
+  border: solid var(--jini-chat-accent);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+/* "Delete selected" and "Done" under the ticks they act on (`ConversationList`'s
+   `selectionActions`), set off from the scrolling list by the menu's own border. */
+.admin-chat-dock .jini-conv-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--jini-space-2);
+  padding: var(--jini-space-2) var(--jini-space-3);
+  border-block-start: var(--jini-border-width) solid var(--jini-chat-border);
+}
+
+/* The kit buttons keep their variant colours but take the switcher's compact size (the "New" pill's
+   12px type), so the foot does not outweigh the 40px rows above it (Chrome check, 2026-11-29). */
+.admin-chat-dock .jini-conv-selection-actions > .jini-btn {
+  padding: var(--jini-space-1) var(--jini-space-3);
+  font-size: var(--jini-font-size-xs);
+  font-weight: 500;
+}
+
+.admin-chat-dock .jini-conv-selection-actions > .jini-chat-cleanup-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--jini-font-size-xs);
+  color: var(--jini-chat-danger);
+}
+
+.admin-chat-dock .jini-conv-title-button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  /* Room around the title so its hover pill does not hug the letters. */
+  padding: calc(var(--jini-space-1) * .75) calc(var(--jini-space-2) * 1.25);
+  border-radius: var(--jini-chat-radius);
+}
+
+.admin-chat-dock .jini-conv-title-button:disabled { cursor: default; }
+
+.admin-chat-dock .jini-conv-title-button:focus-visible {
+  outline: 2px solid var(--jini-chat-accent);
+  outline-offset: 2px;
+}
+
+.admin-chat-dock .jini-conv-rename {
+  flex: 1;
+  min-width: 0;
+  margin: var(--jini-space-1) 0;
+  padding: calc(var(--jini-space-1) * 1.5) var(--jini-space-2);
+  border: var(--jini-border-width) solid var(--jini-chat-accent);
+  border-radius: var(--jini-radius-sm);
+  background: var(--jini-chat-panel);
+  font: inherit;
+  font-size: var(--jini-font-size-sm);
+  color: var(--jini-chat-text);
+  outline: none;
+}
+
+.admin-chat-dock .jini-conv-empty {
+  padding: calc(var(--jini-space-4) + var(--jini-space-1) / 2) var(--jini-space-3);
+  text-align: center;
+  font-size: var(--jini-font-size-xs);
+  color: var(--jini-chat-faint);
+}
+
+/* The switcher and the gear read as one header row. Only the title should give way. */
+.admin-chat-dock .jini-conv {
+  position: static;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.admin-chat-dock :is(.jini-conv-trigger, .jini-assistant-dock-icon-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: var(--jini-border-width) solid var(--jini-chat-border);
+  border-radius: var(--jini-chat-radius);
+  background: transparent;
+  color: var(--jini-chat-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.admin-chat-dock :is(.jini-conv-trigger, .jini-assistant-dock-icon-button):hover {
+  background: var(--jini-chat-subtle);
+  color: var(--jini-chat-text);
+}
+
+.admin-chat-dock :is(.jini-conv-trigger-open, .jini-assistant-dock-icon-button[aria-expanded="true"]) {
+  border-color: var(--jini-chat-accent);
+  color: var(--jini-chat-accent);
+}
+
+/* Absolute rather than in flow: the panel must float above the transcript, not push it down.
+   The trigger is inset by gear/sheet buttons, so anchor to the full header's logical end
+   instead. Cap the menu against the header, not the viewport. */
+.admin-chat-dock .jini-conv-menu {
+  position: absolute;
+  inset-block-start: calc(100% + var(--jini-space-1));
+  inset-inline-end: var(--jini-space-2);
+  z-index: 40;
+  width: max-content;
+  min-width: min(260px, calc(100% - var(--jini-space-4)));
+  max-width: calc(100% - var(--jini-space-4));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--jini-chat-panel);
+  border: var(--jini-border-width) solid var(--jini-chat-border);
+  border-radius: var(--jini-chat-radius-lg);
+  box-shadow: var(--jini-chat-popover-shadow);
+  overflow: hidden;
+  background-image: var(--jini-panel-texture, none);
+  -webkit-backdrop-filter: var(--jini-panel-backdrop, none);
+  backdrop-filter: var(--jini-panel-backdrop, none);
+}
+
+/* The gear popup portals to the document, so style only its own class (not all row menus).
+   Theme overrides can be inherited at the portal destination when the host sets them on <html>. */
+.jini-dock-settings-menu {
+  --jini-chat-panel: var(--jini-theme-chat-panel, var(--jini-bg-panel));
+  --jini-chat-subtle: var(--jini-theme-chat-subtle, var(--jini-bg-subtle));
+  --jini-chat-text: var(--jini-theme-chat-text, var(--jini-text));
+  --jini-chat-muted: var(--jini-theme-chat-muted, var(--jini-text-muted));
+  --jini-chat-border: var(--jini-theme-chat-border, var(--jini-border));
+  --jini-chat-accent: var(--jini-theme-chat-accent, var(--jini-accent));
+  --jini-chat-danger: var(--jini-theme-chat-danger, var(--jini-danger));
+  min-width: 11rem;
+  max-width: calc(100vw - var(--jini-space-2));
+  box-sizing: border-box;
+  padding: var(--jini-space-1);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--jini-space-1) / 4);
+  z-index: 70;
+  color: var(--jini-chat-text);
+  background: var(--jini-chat-panel);
+  border: var(--jini-border-width) solid var(--jini-chat-border);
+  border-radius: var(--jini-radius-lg);
+  box-shadow: var(--jini-overlay-menu-shadow);
+  background-image: var(--jini-panel-texture, none);
+  -webkit-backdrop-filter: var(--jini-panel-backdrop, none);
+  backdrop-filter: var(--jini-panel-backdrop, none);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.jini-dock-settings-menu.jini-row-menu-popup-above {
+  box-shadow: var(--jini-overlay-menu-shadow-above);
+}
+
+/* Once height-capped, the column scrolls instead of shrinking groups or collapsing dividers. */
+.jini-dock-settings-menu > * { flex-shrink: 0; }
+.jini-dock-settings-menu-row,
+.jini-dock-settings-menu-heading-row { display: flex; align-items: center; }
+.jini-dock-settings-menu-row > .jini-row-menu-item { flex: 1; min-width: 0; }
+.jini-dock-settings-menu-row > .info-tip { flex: none; margin-inline: 0 calc(var(--jini-space-1) * 1.4); }
+
+/* A radio group's one ⓘ follows its heading's text. */
+.jini-dock-settings-menu-heading-row > .jini-dock-settings-menu-heading { padding-inline-end: 0; }
+.jini-dock-settings-menu-heading-row > .info-tip {
+  flex: none;
+  margin-block-start: calc(var(--jini-space-1) * .3);
+  margin-inline: calc(var(--jini-space-1) * 1.2) 0;
+}
+
+.jini-dock-settings-menu-heading {
+  padding: calc(var(--jini-space-1) * 1.4) calc(var(--jini-space-2) * 1.3) calc(var(--jini-space-1) * .8);
+  font-size: var(--jini-font-size-xs);
+  font-weight: 600;
+  color: var(--jini-chat-muted);
+}
+
+/* Tool calls / Agent plugins reuse the settings dialog's segmented control. */
+.jini-dock-settings-menu-choice {
+  display: flex;
+  padding: calc(var(--jini-space-1) * .6) calc(var(--jini-space-2) * 1.3) calc(var(--jini-space-1) * 1.4);
+}
+
+.jini-dock-settings-menu-separator {
+  height: 1px;
+  margin: var(--jini-space-1) 0;
+  background: var(--jini-chat-border);
+}
+
+.jini-dock-settings-menu .jini-row-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: calc(var(--jini-space-1) * 1.6);
+  padding: calc(var(--jini-space-2) * .9) calc(var(--jini-space-2) * 1.3);
+  border: 0;
+  border-radius: var(--jini-radius-sm);
+  background: transparent;
+  color: var(--jini-chat-muted);
+  font: inherit;
+  font-size: var(--jini-font-size-sm);
+  font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.jini-dock-settings-menu .jini-row-menu-item:is(:hover, :focus-visible) {
+  background: var(--jini-chat-subtle);
+  color: var(--jini-chat-text);
+}
+
+/* Inset outline keeps keyboard focus visible even when the popup's edge would clip it. */
+.jini-dock-settings-menu .jini-row-menu-item:focus-visible {
+  outline: 2px solid var(--jini-chat-accent);
+  outline-offset: -2px;
+}
+
+/* Coming-soon rows are inert on hover but remain reachable in the roving menu focus order. */
+.jini-dock-settings-menu .jini-row-menu-item[aria-disabled="true"] {
+  color: var(--jini-chat-muted);
+  cursor: default;
+}
+.jini-dock-settings-menu .jini-row-menu-item[aria-disabled="true"]:not(:focus-visible) {
+  background: transparent;
+}
+
+.jini-dock-settings-menu-check {
+  flex: 0 0 14px;
+  display: inline-flex;
+  visibility: hidden;
+  color: var(--jini-chat-text);
+}
+.jini-dock-settings-menu .jini-row-menu-item[aria-checked="true"] { color: var(--jini-chat-text); }
+.jini-dock-settings-menu .jini-row-menu-item[aria-checked="true"] .jini-dock-settings-menu-check {
+  visibility: visible;
+}
+
+.jini-dock-settings-menu-notice {
+  max-width: 14rem;
+  margin: var(--jini-space-1) 0 0;
+  padding: calc(var(--jini-space-1) * 1.4) calc(var(--jini-space-2) * 1.3);
+  font-size: var(--jini-font-size-xs);
+  color: var(--jini-chat-danger);
+}
+
+/* The help glyph stays compact while the coarse-pointer hit area is expanded. */
+@media (pointer: coarse), (max-width: 640px) {
+  :is(.jini-dock-settings-menu-row, .jini-dock-settings-menu-heading-row) .info-tip-icon {
+    position: relative;
+  }
+  :is(.jini-dock-settings-menu-row, .jini-dock-settings-menu-heading-row) .info-tip-icon::before {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+}
+
+/* Folder drop feedback appears transiently in the composer's leading slot. The capture wrapper
+   stays boxless above so mounting this feedback cannot insert a new box in the height chain. */
+.admin-chat-dock .jini-folder-drop-notice {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--jini-space-1) * 1.5);
+  flex-wrap: wrap;
+  padding: calc(var(--jini-space-1) * 1.5) var(--jini-space-4) calc(var(--jini-space-2) * 1.25);
+  border-block-end: var(--jini-border-width) solid var(--jini-chat-border-soft);
+  font-size: var(--jini-font-size-xs);
+}
+
+/* The folder-window status needs no padding or seam of its own; its leading slot draws both. */
+.admin-chat-dock .jini-folder-drop-notice.jini-folder-window-note {
+  padding: 0;
+  border-block-end: 0;
+  color: var(--jini-chat-muted);
+}
+
+.admin-chat-dock .jini-folder-drop-notice__icon {
+  display: inline-flex;
+  color: var(--jini-chat-faint);
+}
+
+.admin-chat-dock :is(.jini-folder-drop-notice--error, .jini-folder-drop-notice--error .jini-folder-drop-notice__icon) {
+  color: var(--jini-chat-danger);
+}
+
+.admin-chat-dock .jini-folder-drop-notice__label {
+  flex: 1;
+  min-width: 140px;
+  overflow-wrap: anywhere;
+}
+
+.admin-chat-dock .jini-folder-drop-notice__action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--jini-space-1);
+  border: var(--jini-border-width) solid var(--jini-chat-border);
+  background: var(--jini-chat-subtle);
+  color: var(--jini-chat-text);
+  border-radius: var(--jini-radius-sm);
+  padding: var(--jini-space-1) var(--jini-space-2);
+  font-size: var(--jini-font-size-xs);
+  cursor: pointer;
+}
+
+.admin-chat-dock .jini-folder-drop-notice__dismiss {
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--jini-chat-faint);
+  padding: calc(var(--jini-space-1) / 2);
+  line-height: 1;
+  cursor: pointer;
+}

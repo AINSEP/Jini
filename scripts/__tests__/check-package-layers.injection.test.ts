@@ -323,6 +323,16 @@ describe('L7-css-tokens', () => {
     put('packages/ui/src/c.css', '@import "@jini-ai/admin/themes/default.css";');
     expect(gate()).toEqual(['L7-css-tokens packages/ui/src/b.css', 'L7-css-tokens packages/ui/src/c.css']);
   });
+
+  it('rejects raw dock paint and spacing while allowing breakpoint and hit-target geometry', () => {
+    manifest('admin');
+    put('scripts/injection-css-tokens.json', { tokens: ['--jini-space-2'] });
+    const dock = 'packages/admin/src/shell/components/AssistantDock/dock.css';
+    put(dock, '#abc { padding: var(--jini-space-2); } @media (max-width: 640px) { .a { min-width: 44px; } }');
+    expect(gate()).toEqual([]);
+    put(dock, '.a { color: #fdfcfa; padding-inline: 8px; }');
+    expect(gate()).toEqual([`L7-css-tokens ${dock}`, `L7-css-tokens ${dock}`]);
+  });
 });
 
 describe('helpers', () => {

@@ -382,6 +382,31 @@ inputs; Jini never names one.
   protocol) and the server codes a passive read answers while the assistant is not running.
   `isClipboardRefusal` is a plain export. The host calls the factory once in its composition module.
 
+## Opt-in assistant dock styles
+
+Load the styles once in the browser renderer, before host overrides:
+
+```ts
+import "@jini-ai/ui/styles/admin.css";
+import "@jini-ai/ui/settings-dialog.css";
+import "@jini-ai/admin/shell/components/AssistantDock/dock.css";
+```
+
+Wire the dock kit with `@jini-ai/chat` **0.7.5 or newer in the same release line**, or use the chat
+package from the same Jini release set as admin. The host supplies ChatPane through the kit, so the
+CSS does not install another chat runtime. Give the `.admin-chat-dock` wrapper a finite height and
+place it in the host layout. The stylesheet supplies the pane's flex layout and dock controls, not
+the host's rail width, mobile sheet or floating button. A standalone ChatPane outside the wrapper
+continues to use the CSS it injects at mount.
+
+The UI admin stylesheet resolves shared tokens. The dock uses the existing `--jini-theme-chat-*`
+overrides first, so a host can also load `@jini-ai/admin/themes/default/chat.css` to opt into that
+palette. Import `settings-dialog.css` at the renderer entry because the runtime picker's BYOK
+searchable model select portals to the document even on routes that never open Settings.
+Set the theme, scheme and `dir` on the document element when body portals should share them.
+For a theme pinned to a subtree, the host remains responsible for the portal's theme and direction.
+The runtime popover itself is still styled by ChatPane. Electron uses the same renderer imports.
+
 ## Wiring: shell components (`shell/components`, step components-4)
 
 - `AdminFailureNotice({ channel, ...errorNoticePorts })` — the host passes its failure channel
