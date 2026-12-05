@@ -79,9 +79,6 @@ export type SiteImportBackendRequired<W extends SiteImportWorkspace> = {
   registry: SiteImportRegistry; workspace: W; reader: AgentPluginArchiveReaderPort; http: ImportHttpClient;
   sanitize: SiteImportSanitizer; schema: { index: number; tag: string };
   startSite: (required: { name: string }) => Promise<{ adminUrl: string | null; status: string }>;
-  /** Operation owner for verify and restore. The legacy tracker still owns product events.
-   * Both roles now use the same tracker bound at composition.
-   */
   tracker?: Tracker;
   createSite: SiteImportCreateSite<W>;
   restoreStagedImport: (required: { root: string; dir: string; dbPath: string; siteId: string }, optional?: { pluginSourceRoot?: string; savedKeysPassword?: string | undefined; signal?: AbortSignal }) => Promise<void>;
@@ -200,9 +197,6 @@ async function uploadImportArchive<W extends SiteImportWorkspace>({ ctx, input }
 }
 
 function traced<T, W extends SiteImportWorkspace>({ ctx, name, run }: { ctx: ImportBackendContext<W>; name: string; run: () => Promise<T> }, _optional = {}): Promise<T> {
-  // The next line records the previous batch-7 rule.
-  // Prefer the operation port over the legacy trace so one stage never produces two feature spans.
-  // One tracker bound at composition now prevents duplicate spans without a precedence rule.
   return ctx.required.tracker ? ctx.required.tracker.trace({ name, run }) : run();
 }
 
