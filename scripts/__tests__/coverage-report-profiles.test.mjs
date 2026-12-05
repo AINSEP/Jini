@@ -4,12 +4,13 @@ import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
 import { coverageProfile, mergeCoverage, requireCoverageMap, summarizeCoverageProfiles } from '../coverage-report.mjs';
 
-function fixture({ candidates }, { hits = [1, 0] } = {}) {
-  const location = { start: { line: 3, column: 0 }, end: { line: 3, column: 18 } };
-  const inputs = candidates.map(path => ({
+function fixture({ shards }) {
+  const locations = [35, 39].map(column => ({ start: { line: 1, column }, end: { line: 1, column: column + 1 } }));
+  const loc = { start: locations[0].start, end: locations[1].end };
+  const inputs = shards.map(({ path, hits }, id) => ({
     packageDir: 'packages/chat',
     coverage: { [path]: { path, statementMap: {}, fnMap: {}, s: {}, f: {},
-      branchMap: { 0: { type: 'if', loc: location, locations: [location, location] } }, b: { 0: hits } } },
+      branchMap: { [id]: { type: 'cond-expr', line: 1, loc, locations } }, b: { [id]: hits } } },
   }));
   return mergeCoverage({ inputs });
 }
@@ -30,7 +31,8 @@ it('fails the denominator when a runtime source was never instrumented, but excl
   }
   write({ root, file: 'packages/chat/src/react/types.ts', source: 'export interface Options { enabled: boolean }' });
   const profile = coverageProfile({ id: 'chat-react' });
-  const [report] = summarizeCoverageProfiles({ root, profiles: [profile], merged: fixture({ candidates: [tested] }), changed: [omitted] });
+  const [report] = summarizeCoverageProfiles({ root, profiles: [profile],
+    merged: fixture({ shards: [{ path: tested, hits: [1, 0] }] }), changed: [omitted] });
   expect(report).toEqual({
     id: 'chat-react', files: [{ path: tested, covered: 1, total: 2 }],
     missing: [omitted], branches: { covered: 1, total: 2 },
@@ -45,8 +47,12 @@ it('uses merged branch hit counts and requires a nonempty coverage artifact', ({
   const artifact = join(root, 'coverage-final.json');
   write({ root, file, source: 'export const answer = Date.now() ? 1 : 0;' });
   const profile = coverageProfile({ id: 'chat-server' });
-  const [report] = summarizeCoverageProfiles({ root, profiles: [profile],
-    merged: fixture({ candidates: [file], hits: [1, 1] }), changed: [file] });
+  // Neither runner sees both arms. The report must combine hits without doubling the denominator.
+  const merged = fixture({ shards: [
+    { path: `/runner-a/${file}`, hits: [1, 0] },
+    { path: `/runner-b/${file}`, hits: [0, 1] },
+  ] });
+  const [report] = summarizeCoverageProfiles({ root, profiles: [profile], merged, changed: [file] });
   expect(report.branches).toEqual({ covered: 2, total: 2 });
   expect(report.changed).toEqual({ covered: 2, total: 2, files: [file], missing: [] });
   expect(() => requireCoverageMap({ file: artifact })).toThrow('Missing coverage artifact');

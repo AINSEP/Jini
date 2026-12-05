@@ -846,7 +846,7 @@
   "expect": "flagged",
   "catchLine": 17,
   "findings": [
-   "5:ambient-transport",
+   "6:ambient-transport",
    "17:catch-reads-error",
    "20:failure-text-from-catalog"
   ],

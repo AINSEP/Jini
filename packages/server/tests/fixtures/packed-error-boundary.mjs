@@ -118,7 +118,11 @@ async function assertRawRoutes({ base, state, controls }) {
   const reader = streamed.body.getReader();
   assert.equal(new TextDecoder().decode((await reader.read()).value), 'first frame');
   controls.breakStream();
-  await assert.rejects(reader.read(), { name: 'TypeError', cause: { code: 'UND_ERR_SOCKET' } });
+  // Node deep-compares nested assertion objects. Match the socket error code without its connection metadata.
+  await assert.rejects(reader.read(), error => {
+    assert.deepEqual([error.name, error.cause?.code], ['TypeError', 'UND_ERR_SOCKET']);
+    return true;
+  });
   assert.equal(state.entries.at(-1).meta.step, 'Write response');
   assertIncidents({ state, expected: ids.slice(0, 4) });
   const controller = new AbortController();
