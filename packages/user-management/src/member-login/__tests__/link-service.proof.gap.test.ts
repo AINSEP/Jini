@@ -32,7 +32,11 @@ it.each(["ada@example.com", "unknown@example.com"])("keeps proof delivery failur
   const reportFailure = vi.fn();
   const deps: MemberLoginLinkDeps = {
     ...h.deps, reportFailure, observability: { trackOperation },
-    origin: { canonicalOrigin: async () => ({ scheme: "https", host: "site.example" }) } as NonNullable<MemberLoginLinkDeps["origin"]>,
+    origin: {
+      canonicalOrigin: async () => ({ scheme: "https", host: "site.example", verifiedAt: T0, source: "workspace-setting" }),
+      isAllowedRedirectTarget: async () => false,
+      isAllowedEgressTarget: async () => false,
+    },
     mailer: { ...h.deps.mailer, send },
     mailTransport: {
       isDeliveryAvailable: () => true,
