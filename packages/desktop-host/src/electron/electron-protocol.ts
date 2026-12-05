@@ -5,7 +5,7 @@ export function createElectronProtocolHandlerPort(
   { electronProtocol }: { electronProtocol: ElectronProtocolLike },
   { fetch, trackFetch }: { fetch?: typeof globalThis.fetch; trackFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch } = {},
 ): ProtocolHandlerPort {
-  const nativeFetch = trackFetch?.(fetch ?? ((input, init) => globalThis.fetch(input, init))) ?? fetch;
+  const nativeFetch = trackFetch?.(fetch ?? globalThis.fetch) ?? fetch;
   return {
     registerSchemeProxy({ scheme, targetBaseUrl }: { scheme: string; targetBaseUrl: string }): ProtocolSchemeRegistration {
       electronProtocol.registerSchemesAsPrivileged({ schemes: [
