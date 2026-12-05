@@ -144,18 +144,18 @@ function useUpdateActionRunner({
 
 interface UpdateActionsProps {
   control: AboutUpdateControl;
-  primaryLabel: string | null;
+  t: Translate;
   actionDisabled: boolean;
-  onPrimaryAction: (() => void) | undefined;
+  run: (action: AboutUpdatePrimaryAction) => void;
   onOpenReleaseLink: () => void;
   releaseLinkLabel: string;
 }
 
 function UpdateActions({
   control,
-  primaryLabel,
+  t,
   actionDisabled,
-  onPrimaryAction,
+  run,
   onOpenReleaseLink,
   releaseLinkLabel,
 }: UpdateActionsProps) {
@@ -165,6 +165,15 @@ function UpdateActions({
   // and it falls straight out of a field `deriveAboutUpdateControl` already
   // computes rather than re-deriving OD's three-way action match.
   const primaryButtonClassName = `jini-button${control.primaryAction ? ' jini-button-primary' : ' jini-button-ghost'}`;
+  const primaryLabel = control.primaryLabelKey ? t(control.primaryLabelKey) : null;
+
+  // `handlePrimaryAction` only exists when there is an action to run — it is
+  // `undefined` in every state that renders the button disabled-and-inert
+  // (e.g. "downloading"), so there is no dead "disabled but somehow clicked"
+  // branch to guard against inside the handler itself.
+  const { primaryAction } = control;
+  const handlePrimaryAction = primaryAction == null ? undefined : () => run(primaryAction);
+
   return (
     <div className="jini-settings-about-actions">
       {primaryLabel ? (
@@ -172,7 +181,7 @@ function UpdateActions({
           type="button"
           className={primaryButtonClassName}
           disabled={actionDisabled}
-          onClick={onPrimaryAction}
+          onClick={handlePrimaryAction}
           data-testid="about-update-action"
         >
           {primaryLabel}
@@ -310,14 +319,6 @@ export function AboutTab({
   const actionDisabled = isAboutUpdateActionDisabled({ control, model: updaterModel }, { actionBusy });
   const resolvedLabels = resolveLabels({ t }, { labels });
   const failureText = describeUpdateFailure({ failure, t }, { label: labels?.actionFailedLabel });
-
-  // `handlePrimaryAction` only exists when there is an action to run — it is
-  // `undefined` in every state that renders the button disabled-and-inert
-  // (e.g. "downloading"), so there is no dead "disabled but somehow clicked"
-  // branch to guard against inside the handler itself.
-  const { primaryAction } = control;
-  const handlePrimaryAction = primaryAction == null ? undefined : () => run(primaryAction);
-
   return (
     <section className="jini-settings-section jini-settings-about">
       {appVersionInfo ? (
@@ -331,9 +332,9 @@ export function AboutTab({
           actions={
             <UpdateActions
               control={control}
-              primaryLabel={control.primaryLabelKey ? t(control.primaryLabelKey) : null}
+              t={t}
               actionDisabled={actionDisabled}
-              onPrimaryAction={handlePrimaryAction}
+              run={run}
               onOpenReleaseLink={onOpenReleaseLink}
               releaseLinkLabel={resolvedLabels.releaseLinkLabel}
             />

@@ -32,12 +32,17 @@ export function isForbidden({ error, ApiError }: { error: unknown; ApiError: Ema
 
 const EMAIL_READ_FAILURE = "Email settings could not load. Try loading them again.";
 
-function upstreamReference(body: unknown): string | undefined {
-  if (typeof body !== "object" || body === null || !("error" in body)) return undefined;
-  const envelope = body.error;
+function internalErrorReference(envelope: unknown): string | undefined {
   if (typeof envelope !== "object" || envelope === null || !("code" in envelope) || envelope.code !== "INTERNAL_ERROR") return undefined;
   if (!("requestId" in envelope) || typeof envelope.requestId !== "string") return undefined;
   return /^ERR-[a-f0-9]{4}(?:-[a-f0-9]{4}){3}$/i.test(envelope.requestId) ? envelope.requestId : undefined;
+}
+
+function upstreamReference({ error, ApiError }: { error: unknown; ApiError: EmailLoadApiError }): string | undefined {
+  if (!(error instanceof ApiError && error.status >= 500)) return undefined;
+  const { body } = error;
+  if (typeof body !== "object" || body === null || !("error" in body)) return undefined;
+  return internalErrorReference(body.error);
 }
 
 function readFailure<T>(
@@ -49,7 +54,7 @@ function readFailure<T>(
     return { kind: "error", message: errorMessage({ error, ApiError }, { fallback }) };
   }
   // Only the injected API transport's incident envelope may reuse an upstream ID.
-  const reference = error instanceof ApiError && error.status >= 500 ? upstreamReference(error.body) : undefined;
+  const reference = upstreamReference({ error, ApiError });
   if (reference) return { kind: "error", message: `${fallback} (error ${reference})` };
   const message = reporter ? recordFailureCopy({
     error, message: fallback, step: "Load email settings", operation: "email.settings.load",

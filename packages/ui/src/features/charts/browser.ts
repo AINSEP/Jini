@@ -91,14 +91,17 @@ function createChartPresentation(state: ChartMountState) {
     fallback.hidden = false;
   }
 
-  const showFailure = (): void => showChartFailure({ fallback, reference: state.reference });
-
   function candidates(): readonly RegisteredChartProvider[] {
     return selectChartProviders({ registry, spec: state.input.spec }, { siteProvider: options.siteProvider }).filter(({ id }) => !failed.has(id));
   }
 
   function isStaleMount({ token }: { token: number }, _options: Record<string, never> = {}): boolean {
     return state.destroyed || token !== state.generation;
+  }
+
+  function showFailure({ token }: { token: number }): void {
+    if (isStaleMount({ token })) return;
+    showChartFailure({ fallback, reference: state.reference });
   }
 
   function isCurrentUpdate(
@@ -175,7 +178,7 @@ function createChartAttempt({ state, presentation }: {
         failed.add(entry.id); report(entry, error); dispose();
       }
     }
-    if (!isStaleMount({ token })) showFailure();
+    showFailure({ token });
   }
   return attempt;
 }
