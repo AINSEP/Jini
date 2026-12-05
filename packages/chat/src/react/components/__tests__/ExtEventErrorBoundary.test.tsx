@@ -63,7 +63,7 @@ describe('ExtEventErrorBoundary', () => {
     expect(screen.getByRole('alert')).toHaveAttribute('data-ext-event-name', 'mcp-ui');
   });
 
-  it('logs the ext event name alongside the error, which React\'s own report cannot know', () => {
+  it('logs the ext event name alongside a safe error description', () => {
     const spy = silenceReactErrorLogging();
     render(
       <ExtEventErrorBoundary name="a2ui">
@@ -71,8 +71,7 @@ describe('ExtEventErrorBoundary', () => {
       </ExtEventErrorBoundary>,
     );
     expect(spy).toHaveBeenCalledWith(
-      '[ExtEventErrorBoundary] ext event "a2ui" failed to render:',
-      'Error',
+      '[ExtEventErrorBoundary] ext event "a2ui" failed to render: Error',
     );
     const ours = spy.mock.calls.filter(([first]) => typeof first === 'string' && first.startsWith('[ExtEventErrorBoundary]'));
     for (const leak of ['boom', 'SECRETSECRET', 'ExtEventErrorBoundary.test']) expect(JSON.stringify(ours)).not.toContain(leak);

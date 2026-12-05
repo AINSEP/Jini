@@ -1,5 +1,6 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 /**
  * @module ExtEventErrorBoundary
@@ -70,8 +71,8 @@ export class ExtEventErrorBoundary extends Component<ExtEventErrorBoundaryProps,
     if (reference) this.setState({ reference });
     else orFallbackSync({
       work: () => (report ?? createConsoleLogger({ prefix: '' })).error({
-        message: `[ExtEventErrorBoundary] ext event "${name}" failed to render:`,
-      }, { error }),
+        message: `[ExtEventErrorBoundary] ext event "${name}" failed to render: ${describeErrorForLog({ err: error })}`,
+      }),
       step: 'Log chat extension failure',
       fallback: undefined,
     });

@@ -31,7 +31,7 @@ it.each(['sync', 'async'] as const)('delivers a %s host effect failure once with
   expect(JSON.stringify(output.mock.calls)).not.toContain(sentinel);
 });
 
-it('renders a fixed extension fallback and delivers the original to the host report', async () => {
+it('renders a fixed extension fallback and delivers only a safe description to the host logger', () => {
   const output = vi.spyOn(console, 'error').mockImplementation(() => {});
   const report = { error: vi.fn(createConsoleLogger({ prefix: '[owned-test]' }).error) };
   const error = failure();
@@ -40,7 +40,7 @@ it('renders a fixed extension fallback and delivers the original to the host rep
   expect(screen.getByRole('alert').textContent).toBe('"example" could not be displayed.');
   expect(screen.getByRole('alert').textContent).not.toContain(sentinel);
   expect(report.error).toHaveBeenCalledTimes(1);
-  expect(report.error.mock.calls[0]?.[1]?.error).toBe(error);
+  expect(report.error).toHaveBeenCalledWith({ message: '[ExtEventErrorBoundary] ext event "example" failed to render: Error' });
   expect(JSON.stringify(output.mock.calls.filter(([line]) => typeof line === 'string' && line.startsWith('[owned-test]')))).not.toContain(sentinel);
 });
 
