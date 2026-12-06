@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PAGE_CAPABILITIES } from '../../page-capabilities.js';
 import type { PageDriver } from '../../page-driver.js';
+import { createNavigationTools } from '../../navigation-tools.js';
 import { createDriverPagePort } from '../page-port.js';
 
 describe('createDriverPagePort', () => {
@@ -23,5 +24,19 @@ describe('createDriverPagePort', () => {
     const port = createDriverPagePort({ driver: { highlight } as unknown as PageDriver });
     await expect(port.execute({ capabilityId: 'page.teleport', input: {} })).rejects.toThrow('unknown page capability: page.teleport');
     expect(highlight).not.toHaveBeenCalled();
+  });
+
+  it('claims and executes only the explicitly installed navigation verbs alongside existing page verbs', async () => {
+    const openPage = vi.fn(() => ({ ok: true } as const));
+    const navigation = createNavigationTools({ ports: {
+      listPages: () => [{ id: 'notes', label: 'Notes', section: 'Work', description: 'Browse notes' }], openPage,
+      readContext: () => ({ route: '/notes', tab: null, openRecord: null, selection: null, visibleItems: [] }),
+    } });
+    const port = createDriverPagePort({ driver: {} as PageDriver }, { navigation });
+    expect(port.capabilityIds).toEqual([...PAGE_CAPABILITIES.map(({ id }) => id), ...navigation.capabilityIds]);
+    await expect(port.execute({ capabilityId: 'navigation.open', input: { page: 'notes', item: 'n1' } }))
+      .resolves.toEqual({ ok: true, page: 'notes', item: 'n1' });
+    expect(openPage).toHaveBeenCalledTimes(1);
+    await expect(port.execute({ capabilityId: 'page.context', input: {} })).resolves.toMatchObject({ route: '/notes' });
   });
 });

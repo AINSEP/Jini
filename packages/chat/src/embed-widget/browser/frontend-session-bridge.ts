@@ -58,7 +58,8 @@ export interface FrontendSessionBridgeOptions {
     isDirect(required: { capabilityId: string; input: Record<string, unknown> }): boolean;
     request(required: { capabilityId: string; input: Record<string, unknown>; signal: AbortSignal }): Promise<ApprovalAnswer>;
   };
-  /** Supplying one claims the six `page.*` verbs. Omit for a chat-only surface. */
+  /** Supplying one claims the six `page.*` verbs. Omit for a chat-only surface.
+   * Claims now include any opt-in navigation verbs listed in the port's exact capability IDs. */
   readonly page?: ChatPagePort;
   /**
    * Product capabilities, keyed by id prefix (`'cms.'`). Each claims every capability under it.

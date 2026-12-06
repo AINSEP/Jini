@@ -423,6 +423,33 @@ it('the page driver receives the host-prepared input instead of the relayed enve
   bridge.close();
 });
 
+it('queues claimed navigation verbs with page context and preserves typed refusals in the relay output', async () => {
+  let resolve!: (output: unknown) => void;
+  const promise = new Promise<unknown>(done => { resolve = done; });
+  const refusal = { ok: false, error: { code: 'unknown_item', reason: 'That item is not available.', validIds: ['r1'] } };
+  const execute = vi.fn(async ({ capabilityId }: { capabilityId: string }) => capabilityId === 'navigation.open' ? promise : { route: '/records' });
+  const preparePageInput = vi.fn(({ action }: { action: { input: Record<string, unknown> } }) => action.input);
+  const bodies: unknown[] = [];
+  const { bridge, frame } = pageBridgeHarness({ page: { capabilityIds: ['navigation.open', 'page.context'], execute }, preparePageInput },
+    async (_url, init) => { bodies.push(JSON.parse(String(init!.body))); return new Response('{"settled":true}'); });
+  try {
+    await bridge.ready;
+    frame({ type: 'invocation', invocationId: 'open', capabilityId: 'navigation.open', input: { page: 'records', item: 'missing' } });
+    frame({ type: 'invocation', invocationId: 'read', capabilityId: 'page.context', input: {} });
+    await vi.waitFor(() => expect(execute).toHaveBeenCalled());
+    expect(execute.mock.calls.map(([args]) => args.capabilityId)).toEqual(['navigation.open']);
+    expect(preparePageInput).toHaveBeenCalledTimes(1);
+    resolve(refusal);
+    await vi.waitFor(() => expect(bodies).toEqual([
+      { invocationId: 'open', ok: true, output: refusal },
+      { invocationId: 'read', ok: true, output: { route: '/records' } },
+    ]));
+  } finally {
+    resolve(refusal);
+    bridge.close();
+  }
+});
+
 it('a cancel that lands while the approval decision is being reported leaves the page untouched', async () => {
   const execute = vi.fn(async () => 'clicked');
   const onError = vi.fn();

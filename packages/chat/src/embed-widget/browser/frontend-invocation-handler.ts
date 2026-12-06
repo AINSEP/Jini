@@ -49,12 +49,17 @@ async function servePage(
   return options.page!.execute(args, { signal });
 }
 
+/** Exact page-port claims share the serialized view queue even outside the legacy page.* prefix. */
+function isPageInvocation({ capabilityId, options }: { capabilityId: string; options: FrontendSessionBridgeOptions }): boolean {
+  return capabilityId.startsWith('page.') || options.page?.capabilityIds.includes(capabilityId) === true;
+}
+
 /** Runs the page driver or the prefix-matched product executor for one non-chat invocation. */
 async function executeLocally(
   { action, signal, options, respond }: { action: ChatPaneAgentToolAction; signal: AbortSignal; options: FrontendSessionBridgeOptions; respond: InvocationResponder['respond'] },
 ): Promise<unknown> {
   signal.throwIfAborted();
-  if (options.page !== undefined && action.capabilityId.startsWith('page.')) {
+  if (options.page !== undefined && isPageInvocation({ capabilityId: action.capabilityId, options })) {
     return servePage({ action, signal, options, respond });
   }
   const entry = Object.entries(options.executors ?? {})
@@ -107,7 +112,7 @@ function remember({ executed, invocationId }: { executed: Set<string>; invocatio
 function schedule({ action, deps, serve }: { action: ChatPaneAgentToolAction; deps: InvocationDeps; serve: (controller: AbortController) => Promise<void> }): void {
   const controller = new AbortController();
   deps.pending.set(action.invocationId, controller);
-  if (action.capabilityId.startsWith('page.')) {
+  if (isPageInvocation({ capabilityId: action.capabilityId, options: deps.options })) {
     deps.enqueuePage(() => serve(controller));
   } else void serve(controller);
 }

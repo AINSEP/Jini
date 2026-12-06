@@ -1,3 +1,7 @@
+## Unreleased
+
+- Add opt-in navigation and page context tools, turn guidance, route eval and parity helpers, and a guarded desktop-renderer page port.
+
 ## 0.7.6
 
 ### Changes

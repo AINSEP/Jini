@@ -19,3 +19,38 @@ given host renderer draws it is a separate concern this package has no opinion o
 If `core` ever imports React, or imports from `@jini-ai/ui`, that claim stops being true, and
 everything that depends on `agentic` staying usable in a Node-only host (an MCP server, an
 agent-runtime with no browser) breaks silently.
+
+## Navigation, page context and driving pages: what Jini already provides — do not rebuild per app
+
+| Surface | Use it for |
+| --- | --- |
+| [`page-navigation`](page-navigation.ts) | `resolvePageNavigation` validates published route and query state and resolves declared entities through the host lookup. `validatePageLink` checks explicit links against the same screens. |
+| [`page-driver`](page-driver.ts) and [`dom`](dom/dom-page-driver.ts) | `PageDriver` is the framework-free seam. `createDomPageDriver` drives published handles under a host-supplied root. |
+| [`page-executor`](page-executor.ts) and [`page-capabilities`](page-capabilities.ts) | `executePageCapability` applies schema, handle, credential-field and navigation guards. `PAGE_CAPABILITIES` declares `page.find_elements`, `page.highlight`, `page.scroll_to`, `page.click`, `page.fill`, `page.select_option` and `page.navigate`. |
+| [`webmcp`](webmcp.ts) and [`dom/admin-page-tools`](dom/admin-page-tools.ts) | Reuse the WebMCP projection and existing admin page-tool registration path. The admin adapter stays on `PAGE_CAPABILITIES` and routes protected actions through host approval. |
+| [`search_tools` and `describe_tool`](../../../mcp/src/server/tools/tool-catalog-tools.ts) | Discover matching operations and request a single schema on demand. Build the underlying catalog with the [registry tool-catalog builder](../../../registry/src/tool-catalog-builder/index.ts). |
+| [`navigation.list`, `navigation.open`, `page.context`](navigation-tools.ts) | List published pages, open a page and select or scroll to an item, and read the current view without driving DOM controls. |
+| [Turn guidance](navigation-guidance.ts) and [eval helpers](navigation-eval.ts) | Append `NAVIGATION_TURN_GUIDANCE` with `appendNavigationTurnGuidance({ prompt })` when navigation is available. Record committed moves with `createRouteLogRecorder({})` and check them with `endsOn` and `noNavigation`. Call `assertNavParity` with the host's nav entries and listed pages to get missing entries. |
+
+### Opting in from a host
+
+Bind `createNavigationTools({ ports })` to `listPages()`, `openPage({ page, item, tab }, options?)`
+and `readContext()`. Use the same authorized page map for listing and opening. A listed page ID
+must be reachable on its own. For `item` and `tab`, validate the host's IDs before moving. Resolve
+`openPage` with `{ ok: true }` after the view settles, or return `{ ok: false, code, validIds }` for
+an unavailable page, item or tab. `navigation.open` returns those refusals as
+`{ ok: false, error: { code, reason, validIds } }` so callers can recover without parsing text.
+`readContext()` supplies the route, tab, open record, selection and visible items with ID and
+position. Use `null` for absent context fields and expose only information the assistant may read.
+
+With the admin `useAgentPageBridge` pattern, pass
+`createDriverPagePort({ driver }, { navigation })` as the frontend bridge's `page` port and add
+`...NAVIGATION_CAPABILITIES` alongside `...PAGE_CAPABILITIES` at the host's capability registration.
+The bridge claims and queues these exact IDs on the same surface. If the host has a separate
+approval table, classify these view-only calls as direct and retain the usual authorization gate.
+For a WebMCP surface, opt in separately by projecting `navigation.capabilities` with
+`toWebMcpTools` and invoking `navigation.execute` through the host's existing access gate.
+
+For a trusted desktop renderer, `createRendererPagePort({ root, pages }, { navigation })` from
+`@jini-ai/agentic/dom` composes the same DOM driver and guarded page port. See the
+[renderer notes](../../../desktop-host/README.md#driving-pages-from-a-trusted-renderer).

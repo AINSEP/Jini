@@ -24,7 +24,22 @@ export {
   type FindElementsResult,
 } from './page-executor.js';
 
-export { PAGE_CAPABILITIES } from './page-capabilities.js';
+export { NAVIGATION_CAPABILITIES, PAGE_CAPABILITIES } from './page-capabilities.js';
+export {
+  createNavigationTools,
+  type NavigationErrorCode,
+  type NavigationOpenResult,
+  type NavigationPage,
+  type NavigationPorts,
+  type NavigationTarget,
+  type NavigationTools,
+  type PageContext,
+} from './navigation-tools.js';
+export { appendNavigationTurnGuidance, NAVIGATION_TURN_GUIDANCE } from './navigation-guidance.js';
+export {
+  assertNavParity, createRouteLogRecorder, endsOn, noNavigation,
+  type RouteLog, type RouteLogEntry, type RouteLogRecorder,
+} from './navigation-eval.js';
 export {
   rewrapPageNavigateError,
   withPageNavigateErrorRewrap,

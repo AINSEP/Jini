@@ -81,6 +81,19 @@ before calling through. The ports are small: `SingleInstanceLockPort` is just `c
 `WindowLifecyclePort` is `createWindow` / `getMainWindow` / `showMainWindow`, and
 `ShellPort` supplies directory checks, recent locations and folder selection.
 
+### Driving pages from a trusted renderer
+
+The standard DOM driver runs unchanged in an Electron renderer. Bind it there with
+`createRendererPagePort({ root, pages }, { navigation })` from `@jini-ai/agentic/dom`, where
+`root` is the mounted application subtree and `pages` is the existing `page.navigate` map.
+Omit `navigation` when the host has not wired `navigation.list`, `navigation.open` and
+`page.context`. Pass the result as the frontend session bridge's `page` port, or use its exact
+capability IDs and `execute` function in the host's authenticated tool relay.
+
+Keep the driver in the same renderer realm as `root` so native element checks work. The adapter
+needs no desktop SDK import, preload privilege or `webContents.executeJavaScript`. It uses the
+same published handles and guarded executor as a web host.
+
 ## Entry points
 
 | subpath | what's behind it | extra dep it pulls in |
