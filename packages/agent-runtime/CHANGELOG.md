@@ -288,6 +288,7 @@
 
 ### Fixes
 
+- Keep explicitly allowed Claude personal MCP servers available on folder-limited runs without loading user settings or hooks.
 - Align parser parity and default-option fixtures with current argument objects and exact optional-property contracts. Preserve manifest fixture tuples and type Google continuation mocks with checked request bodies for strict indexed access.
 - Omit the probe environment's absent proxy override so the existing system-proxy default remains active.
 

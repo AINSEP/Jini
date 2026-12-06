@@ -117,6 +117,11 @@ function claudeToolPolicyArgs(options: RuntimeBuildOptions): string[] {
   ];
 }
 
+/** Share the blank-source policy with explicit personal MCP staging. */
+export function claudeSettingSourcesAreBlank({ options }: { options: RuntimeBuildOptions }, _optional = {}): boolean {
+  return options.nativeCapabilities?.userSettings === false || Boolean(options.filesystemRoot) || options.settingSources?.length === 0;
+}
+
 // See `RuntimeBuildOptions.settingSources`. Probe-gated like `--effort`: an older build
 // rejects an unknown option with exit 1, which would kill the chat rather than degrade it.
 function claudeSettingSourcesArgs({ options, caps }: { options: RuntimeBuildOptions; caps: RuntimeCapabilityMap }): string[] {
@@ -125,7 +130,7 @@ function claudeSettingSourcesArgs({ options, caps }: { options: RuntimeBuildOpti
     return ['--setting-sources', '', '--disable-slash-commands'];
   }
   // An explicit empty source list is a host isolation policy, not an optional enhancement.
-  if (options.filesystemRoot || options.settingSources?.length === 0) return ['--setting-sources', ''];
+  if (claudeSettingSourcesAreBlank({ options })) return ['--setting-sources', ''];
   if (options.settingSources !== undefined && caps.settingSources) {
     return ['--setting-sources', options.settingSources.join(',')];
   }

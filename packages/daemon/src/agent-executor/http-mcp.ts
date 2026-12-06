@@ -50,13 +50,14 @@ function httpLaunchOptions({ def, runId, injection }: {
 }
 
 /** Claude's path is staged before argv; other vendors use their existing env/home carriers. */
-async function stageHttpConfig({ cwd, mcpConfigFile, injection, endpoint, inheritUserMcp }: {
+async function stageHttpConfig({ cwd, mcpConfigFile, injection, endpoint, inheritUserMcp, personalServers }: {
   cwd: string; mcpConfigFile: AgentRuntimeStrategies['mcpConfigFile']; injection: McpJsonInjectionOptions;
-  endpoint: McpHttpEndpoint; inheritUserMcp: boolean;
+  endpoint: McpHttpEndpoint; inheritUserMcp: boolean; personalServers: Readonly<Record<string, unknown>> | undefined;
 }): Promise<{ mcpJsonPath?: string; cleanupConfig?: () => Promise<void> }> {
   if (mcpConfigFile === undefined) return {};
   const config = await mcpConfigFile.prepareHttp({ cwd, endpoint, serverName: JINI_MCP_SERVER_KEY }, { inheritUserMcp,
     ...(injection.readFile ? { readFile: injection.readFile } : {}),
+    ...(personalServers ? { personalServers } : {}),
   });
   return { mcpJsonPath: config.path, cleanupConfig: config.cleanup };
 }
@@ -75,7 +76,7 @@ function stdioFallback(injection: McpJsonInjectionOptions | undefined, reason: s
 export async function prepareHttpMcpForRun({ runId, cwd, def, lifecycle, injection, mcpConfigFile, inheritUserMcp = true }: {
   runId: string; cwd: string; def: RuntimeAgentDef; lifecycle: RunLifecycle; mcpConfigFile?: AgentRuntimeStrategies['mcpConfigFile'];
   injection: McpJsonInjectionOptions | undefined; inheritUserMcp?: boolean;
-}, _options = {}): Promise<PreparedHttpMcp | null> {
+}, { personalServers }: { personalServers?: Readonly<Record<string, unknown>> } = {}): Promise<PreparedHttpMcp | null> {
   if (!injection?.prepareHttp || !def.externalMcpInjection) return stdioFallback(injection, 'HTTP preparation is unavailable');
   if (def.mcpHttp !== true) {
     const fallback = stdioFallback(injection, `${def.name} does not support HTTP MCP`);
@@ -92,7 +93,7 @@ export async function prepareHttpMcpForRun({ runId, cwd, def, lifecycle, injecti
     return fallback;
   }
   try {
-    const config = await stageHttpConfig({ cwd, mcpConfigFile, injection, endpoint, inheritUserMcp });
+    const config = await stageHttpConfig({ cwd, mcpConfigFile, injection, endpoint, inheritUserMcp, personalServers });
     const cleanup = watchEndpoint({ endpoint, lifecycle, runId, ...config });
     return { endpoint, ...(config.mcpJsonPath ? { mcpJsonPath: config.mcpJsonPath } : {}), cleanup };
   } catch (error) { await endpoint.close({}); throw error; }

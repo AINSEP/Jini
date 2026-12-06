@@ -19,7 +19,7 @@ export interface McpServerEntryLike {
  * @complexity O(1) plus `JSON.parse`/`JSON.stringify`'s own cost on a small config file.
  * @overallScore 100/100
  */
-export function mergeMcpJsonContent({ existingRaw, serverEntry, serverName }: { readonly existingRaw: string | undefined; readonly serverEntry: McpServerEntryLike | { readonly type: 'http'; readonly url: string; readonly headers: Readonly<Record<string, string>> }; readonly serverName: string }): string {
+export function mergeMcpJsonContent({ existingRaw, serverEntry, serverName }: { readonly existingRaw: string | undefined; readonly serverEntry: McpServerEntryLike | { readonly type: 'http'; readonly url: string; readonly headers: Readonly<Record<string, string>> }; readonly serverName: string }, { personalServers }: { readonly personalServers?: Readonly<Record<string, unknown>> } = {}): string {
   let doc: Record<string, unknown> = {};
   if (existingRaw !== undefined) {
     try {
@@ -29,7 +29,8 @@ export function mergeMcpJsonContent({ existingRaw, serverEntry, serverName }: { 
     }
   }
   const existingServers = getRecord({ value: doc.mcpServers }) ?? {};
-  const mcpServers = { ...existingServers, [serverName]: serverEntry };
+  // The staged project and bridge entries win over the servers from the operator's profile.
+  const mcpServers = { ...personalServers, ...existingServers, [serverName]: serverEntry };
   return `${JSON.stringify({ ...doc, mcpServers }, null, 2)}\n`;
 }
 

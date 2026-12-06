@@ -81,8 +81,10 @@ type StagedPromptFile = Awaited<ReturnType<typeof stagePromptFile>>;
 type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
 type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>>;
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
-type RunRuntimeContext = ReturnType<typeof withHttpMcpJsonPath>;
+type RunRuntimeContext = ReturnType<typeof withPrivateMcpJsonPath>;
 type PreparedOverlayFile = Awaited<ReturnType<typeof prepareSystemPromptOverlayFileIfNeeded>>;
+type PersonalMcpSlot = NonNullable<NonNullable<AgentRuntimeStrategies['mcpConfigFile']>['personal']>;
+type PreparedPersonalMcp = Awaited<ReturnType<PersonalMcpSlot['stage']>>;
 
 interface AdmittedLaunch {
   readonly input: MutableRunInput;
@@ -107,6 +109,7 @@ interface LaunchResources {
    * nothing on disk, so this stays `undefined` for those.
    */
   preparedHttpMcp: PreparedHttpMcp | null;
+  preparedPersonalMcp: PreparedPersonalMcp | null;
   writtenMcpJsonPath: string | undefined;
   /**
    * Set once `prepareRunHomeIfNeeded` has actually staged this run's scratch `CODEX_HOME`, so
@@ -527,12 +530,13 @@ function stagedChildEnvOptions({ def, mcpHome, preparedRunHome, preparedClaudeCo
 }
 
 /** A staged `.mcp.json` from the HTTP MCP delivery joins the runtime context the def's argv reads. */
-function withHttpMcpJsonPath(
-  { runtimeContext, preparedHttpMcp }: { runtimeContext: RuntimeContext | undefined; preparedHttpMcp: PreparedHttpMcp | null },
+function withPrivateMcpJsonPath(
+  { runtimeContext, resources }: { runtimeContext: RuntimeContext | undefined; resources: LaunchResources },
   _options = {},
 ): RuntimeContext | undefined {
-  return preparedHttpMcp?.mcpJsonPath
-    ? { ...runtimeContext, mcpJsonPath: preparedHttpMcp.mcpJsonPath } : runtimeContext;
+  // A private file can also replace the project-local stdio config or carry personal MCP alone.
+  const mcpJsonPath = resources.preparedHttpMcp?.mcpJsonPath ?? resources.preparedPersonalMcp?.path;
+  return mcpJsonPath ? { ...runtimeContext, mcpJsonPath } : runtimeContext;
 }
 
 /** Supply the HTTP endpoint to this CLI's run-scoped home staging. `codex` receives the HTTP MCP endpoint through its staged home; every other def gets nothing extra.
@@ -726,13 +730,47 @@ function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mc
 /** Mint this run's HTTP MCP delivery; a failure removes what was staged and fails the run before spawn. */
 async function prepareRunHttpMcp({ scope, input, def, cleanupStagedFiles }: { scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; cleanupStagedFiles: () => Promise<void>;
-}, _options = {}): Promise<PreparedHttpMcp | null> {
+}, options: Parameters<typeof prepareHttpMcpForRun>[1] = {}): Promise<PreparedHttpMcp | null> {
   try {
     return await prepareHttpMcpForRun({ runId: input.runId, cwd: input.cwd, def, lifecycle: scope.lifecycle, mcpConfigFile: scope.agentRuntime.strategies.for({ def }).mcpConfigFile,
-      injection: scope.options.mcpJsonInjection, inheritUserMcp: input.nativeToolAccess !== false && input.nativeCapabilities?.userMcp !== false });
+      injection: scope.options.mcpJsonInjection, inheritUserMcp: input.nativeToolAccess !== false && input.nativeCapabilities?.userMcp !== false }, options);
   } catch {
     await cleanupStagedFiles();
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: httpMcpPreparationMessage(scope.options.mcpJsonInjection) });
+  }
+}
+
+/** Route personal servers through the private MCP file regardless of which host transport wins. */
+async function prepareLaunchMcp({ scope, admitted, resources, cleanupStagedFiles }: {
+  scope: ExecutorScope; admitted: AdmittedLaunch; resources: LaunchResources; cleanupStagedFiles: () => Promise<void>;
+}, _options = {}): Promise<McpBridgeDelivery | null> {
+  const { input, def } = admitted;
+  const bound = mcpDeliveryDep({ agentRuntime: scope.agentRuntime, def });
+  const personal = bound.mcpConfigFile?.personal;
+  const injection = scope.options.mcpJsonInjection;
+  const io = injection?.readFile ? { readFile: injection.readFile } : {};
+  const personalServers = await personal?.read({ cwd: input.cwd, hostEnv: scope.hostEnv, options: input }, io);
+  resources.preparedHttpMcp = await prepareRunHttpMcp({ scope, input, def, cleanupStagedFiles }, personalServers ? { personalServers } : {});
+  if (resources.preparedHttpMcp) return null;
+  const mcpBridge = await resolveMcpBridgeForRun({ input: { runId: input.runId, cwd: input.cwd, def, ...nativeCapabilityInput({ input }, {}) },
+    deps: { mechanism: undefined, mcpJsonInjection: injection, cleanupStagedFiles, failBeforeSpawn: scope.failBeforeSpawn, fileLock: scope.runtime.fileLock, writer: scope.runtime.writer, ...bound } });
+  if (personal && personalServers) {
+    resources.preparedPersonalMcp = await stagePrivatePersonalMcp({ scope, input, mcpBridge, personal, personalServers, cleanupStagedFiles }, io);
+  }
+  return mcpBridge;
+}
+
+/** The bridge still participates in lifecycle wiring even when its config path is replaced. */
+async function stagePrivatePersonalMcp({ scope, input, mcpBridge, personal, personalServers, cleanupStagedFiles }: {
+  scope: ExecutorScope; input: AgentExecutorRunInput; mcpBridge: McpBridgeDelivery | null; personal: PersonalMcpSlot;
+  personalServers: Readonly<Record<string, unknown>>; cleanupStagedFiles: () => Promise<void>;
+}, io: Parameters<PersonalMcpSlot['stage']>[1] = {}): Promise<PreparedPersonalMcp> {
+  const bridge = mcpBridge?.kind === 'claude-mcp-json' ? { serverName: JINI_MCP_SERVER_KEY, serverEntry: mcpBridge.serverEntry } : undefined;
+  try {
+    return await personal.stage({ cwd: input.cwd, personalServers, ...(bridge ? { bridge } : {}) }, io);
+  } catch {
+    await cleanupStagedFiles();
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'AgentExecutor: could not create a private MCP file for the selected personal servers.' });
   }
 }
 
@@ -768,7 +806,7 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
 }
 
 function createLaunchResources({ runId, preparedPromptFile, preparedLogFile }: { runId: string; preparedPromptFile: StagedPromptFile; preparedLogFile: StagedLogFile }, _optional: NoOptions = {}): LaunchResources {
-  return { runId, preparedPromptFile, preparedLogFile, preparedHttpMcp: null, writtenMcpJsonPath: undefined, preparedRunHome: null, preparedClaudeConfigDir: null, preparedSystemPromptOverlayFile: null };
+  return { runId, preparedPromptFile, preparedLogFile, preparedHttpMcp: null, preparedPersonalMcp: null, writtenMcpJsonPath: undefined, preparedRunHome: null, preparedClaudeConfigDir: null, preparedSystemPromptOverlayFile: null };
 }
 
 // Cleaned up after the child exits (wireChildLifecycle/wireAcpLifecycle/wirePiRpcLifecycle's
@@ -782,6 +820,11 @@ function createLaunchCleanup({ resources, cleanupFilesystemTemp, removeMcpJsonFi
       const http = resources.preparedHttpMcp;
       resources.preparedHttpMcp = null;
       await http.cleanup();
+    }
+    if (resources.preparedPersonalMcp) {
+      const personal = resources.preparedPersonalMcp;
+      resources.preparedPersonalMcp = null;
+      await personal.cleanup();
     }
     await cleanupFilesystemTemp({ runId: resources.runId }, {});
     if (resources.preparedPromptFile) await resources.preparedPromptFile.cleanup();
@@ -860,12 +903,11 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   // resolving here means the per-run bearer credential is minted exactly once no matter which of
   // the five mechanisms ends up carrying it. `null` for an unconfigured host or a def declaring
   // no strategy — see `buildMcpBridgeDelivery`'s doc.
-  resources.preparedHttpMcp = await prepareRunHttpMcp({ scope, input, def, cleanupStagedFiles });
-  const mcpBridge = resources.preparedHttpMcp ? null : await resolveMcpBridgeForRun({ input: { runId: input.runId, cwd: input.cwd, def, ...nativeCapabilityInput({ input }, {}) }, deps: { mechanism: undefined, mcpJsonInjection: scope.options.mcpJsonInjection, cleanupStagedFiles, failBeforeSpawn: scope.failBeforeSpawn, fileLock: scope.runtime.fileLock, writer: scope.runtime.writer, ...mcpDeliveryDep({ agentRuntime: scope.agentRuntime, def }) } }
-  );
+  // Personal MCP can now be staged here even when there is no host bridge.
+  const mcpBridge = await prepareLaunchMcp({ scope, admitted, resources, cleanupStagedFiles });
 
   const baseRuntimeContext = computeRuntimeContext({ preparedPromptFile: resources.preparedPromptFile, preparedLogFile: resources.preparedLogFile, mcpBridge }, sessionRuntimeContext(input, {}));
-  const runtimeContext = withHttpMcpJsonPath({ runtimeContext: baseRuntimeContext, preparedHttpMcp: resources.preparedHttpMcp });
+  const runtimeContext = withPrivateMcpJsonPath({ runtimeContext: baseRuntimeContext, resources });
 
   // A `runtimeLock` def's buildArgs mutates process-global state its own CLI reads back at
   // startup, so the mutex must be held from before buildArgs until the spawned child has
@@ -921,7 +963,8 @@ async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorSc
   // points at a real file. Skipped entirely for the other four mechanisms and whenever no bridge
   // was resolved at all. `writtenMcpJsonPath` is set only once the write actually happens, so
   // `cleanupStagedFiles` knows there is a live-token file to remove afterward.
-  resources.writtenMcpJsonPath = await writeMcpJsonIfNeeded({ input: { runId: input.runId, cwd: input.cwd, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge }, deps: { mcpJsonInjection: scope.options.mcpJsonInjection, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, ...mcpDeliveryDep({ agentRuntime: scope.agentRuntime, def }) } }
+  // If personal MCP already supplied the argv path, skip the project-local write entirely.
+  resources.writtenMcpJsonPath = await writeMcpJsonIfNeeded({ input: { runId: input.runId, cwd: input.cwd, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge: resources.preparedPersonalMcp ? null : mcpBridge }, deps: { mcpJsonInjection: scope.options.mcpJsonInjection, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, ...mcpDeliveryDep({ agentRuntime: scope.agentRuntime, def }) } }
   );
 
   // Mechanism 5 of 5's one effect — stage this run's scratch `CODEX_HOME` directory. Skipped
@@ -998,7 +1041,7 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
   // all emits no `'exit'`, and is covered instead by `releaseStagedResources` on the reject path.
   child.once('exit', releaseRuntimeLock);
 
-  const stdinHandle = wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath, mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID, resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}) }, {});
+  const stdinHandle = wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }), mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID, resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}) }, {});
   const runId = input.runId;
 
   try {
@@ -1018,6 +1061,11 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
   );
 
   await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
+}
+
+/** A personal-only config must not make lifecycle handling expect a host bridge. */
+function privateBridgeConfigPath({ resources, mcpBridge }: { resources: LaunchResources; mcpBridge: McpBridgeDelivery | null }, _options = {}): string | undefined {
+  return mcpBridge?.kind === 'claude-mcp-json' ? resources.preparedPersonalMcp?.path : undefined;
 }
 
 function validateStdoutJournalOptions(options: Pick<CreateAgentExecutorOptions, 'delegatedResultCorrelation' | 'journal' | 'stdoutJournalBlobs'>, _options = {}): void {

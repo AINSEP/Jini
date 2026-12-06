@@ -9,7 +9,7 @@ import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
 import { claudeFilesystemAdapter } from './defs/claude/filesystem.js';
-import { prepareClaudeHttpMcpConfig } from './defs/claude/mcp-config.js';
+import { prepareClaudeHttpMcpConfig, prepareClaudePersonalMcpConfig, readClaudePersonalMcp } from './defs/claude/mcp-config.js';
 import { buildClaudeMcpDelivery, writeMcpJsonForRun } from './defs/claude/mcp-delivery.js';
 import { prepareClaudeSubagentStartSettings } from './defs/claude/subagent-start.js';
 import { AMR_OPENCODE_BIN_ENV } from './defs/amr/executable-env.js';
@@ -98,6 +98,7 @@ const SUBAGENT_START: SubagentStartSlot = { prepare: prepareClaudeSubagentStartS
 const MCP_CONFIG_FILE_BY_STRATEGY: ReadonlyMap<string, McpConfigFileSlot> = new Map([
   ['claude-mcp-json', { build: buildClaudeMcpDelivery, write: writeMcpJsonForRun, prepareHttp: prepareClaudeHttpMcpConfig }],
 ]);
+const CLAUDE_PERSONAL_MCP = { read: readClaudePersonalMcp, stage: prepareClaudePersonalMcpConfig };
 
 const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['externalMcpInjection']>, McpBridgeMechanism> = {
   'claude-mcp-json': 'config-file',
@@ -146,10 +147,12 @@ function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<str
   const configDir = CONFIG_DIR_BY_ID.get(def.id);
   const subagentStart = def.subagentStartHook === true ? SUBAGENT_START : undefined;
   const mcpConfigFile = def.externalMcpInjection === undefined ? undefined : MCP_CONFIG_FILE_BY_STRATEGY.get(def.externalMcpInjection);
+  // A shared config-file format does not mean other CLIs may read the operator's Claude profile.
+  const personal = def.id === 'claude' ? { personal: CLAUDE_PERSONAL_MCP } : {};
   return {
     ...(configDir ? { configDir } : {}),
     ...(subagentStart ? { subagentStart } : {}),
-    ...(mcpConfigFile ? { mcpConfigFile } : {}),
+    ...(mcpConfigFile ? { mcpConfigFile: { ...mcpConfigFile, ...personal } } : {}),
   };
 }
 

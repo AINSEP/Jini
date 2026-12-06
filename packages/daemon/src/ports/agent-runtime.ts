@@ -22,6 +22,9 @@ export interface AgentStreamHandler { feed(required: { chunk: string }): void; f
 export type AgentStreamSink = (event: Record<string, unknown>) => void;
 
 type LaunchProbe = { agentId: string; launchPath: string; env: RuntimeEnv };
+type McpServerDocument = Readonly<Record<string, unknown>>;
+type ReadMcpConfig = (required: { readonly path: string }) => Promise<string>;
+type StagedMcpConfig = { path: string; cleanup: () => Promise<void> };
 
 export interface RunHomeSeams {
   /**
@@ -110,7 +113,12 @@ export interface AgentRuntimeStrategies {
   readonly mcpConfigFile?: {
     build<Entry extends { readonly command: string; readonly args: string[]; readonly env: Readonly<Record<string, string>> }>(required: { cwd: string; runId: string; serverEntry: Entry }): { kind: McpJsonFileStrategy; mcpJsonPath: string; serverEntry: Entry };
     write(required: { cwd: string; delivery: { readonly kind: string; readonly mcpJsonPath?: string; readonly serverEntry?: { readonly command: string; readonly args: string[]; readonly env: Readonly<Record<string, string>> } }; options: { readonly readFile?: (required: { path: string }) => Promise<string>; readonly writeFile?: (required: { path: string; content: string }) => Promise<void> }; serverName: string }, optional?: { inheritUserConfig?: boolean | undefined }): Promise<string>;
-    prepareHttp(required: { cwd: string; endpoint: { readonly url: string; readonly token: string }; serverName: string }, optional?: { inheritUserMcp?: boolean; readFile?: (required: { path: string }) => Promise<string> }): Promise<{ path: string; cleanup: () => Promise<void> }>;
+    prepareHttp(required: { cwd: string; endpoint: { readonly url: string; readonly token: string }; serverName: string }, optional?: { inheritUserMcp?: boolean; readFile?: ReadMcpConfig; personalServers?: McpServerDocument }): Promise<StagedMcpConfig>;
+    /** Only runtimes whose launch flags can hide an explicit personal MCP grant need this fallback. */
+    readonly personal?: {
+      read(required: { cwd: string; hostEnv: NodeJS.ProcessEnv; options: RuntimeBuildOptions }, optional?: { readFile?: ReadMcpConfig }): Promise<McpServerDocument | undefined>;
+      stage(required: { cwd: string; personalServers: McpServerDocument; bridge?: { serverName: string; serverEntry: { readonly command: string; readonly args: string[]; readonly env: Readonly<Record<string, string>> } } }, optional?: { readFile?: ReadMcpConfig }): Promise<StagedMcpConfig>;
+    };
   };
   /** Settings JSON that registers the CLI's own subagent-start hook so each child loads the parent's plugins. */
   readonly subagentStart?: {

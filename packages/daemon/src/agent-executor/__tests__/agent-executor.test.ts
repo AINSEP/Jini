@@ -4923,6 +4923,83 @@ describe('buildMcpJsonServerEntry', () => {
   });
 });
 
+describe('Claude personal MCP with blank setting sources', () => {
+  const endpoint = { url: 'http://127.0.0.1:4242/mcp', token: 'fixture-token', close: async () => {} };
+  const bridge = { command: 'host-bridge', daemonUrl: 'http://127.0.0.1:4242' };
+
+  it.each(['http', 'stdio', 'none'])('supplies only personal MCP servers through a private %s launch config', async transport => {
+    const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'personal-mcp-fixture-')));
+    const cwd = path.join(dir, 'site');
+    const home = path.join(dir, 'home');
+    const personal = { command: 'personal', env: { API_TOKEN: 'fixture-secret' } };
+    const project = { type: 'http', url: 'https://mcp.invalid/', headers: { Authorization: 'fixture-header' } };
+    const { lifecycle, executor, child, spawnCalls } = createHarness({
+      def: getAgentDef({ id: 'claude' })!, hostEnv: transport === 'http' ? { CLAUDE_CONFIG_DIR: home, HOME: dir } : { HOME: home },
+      ...(transport === 'none' ? {} : { mcpJsonInjection: transport === 'http' ? { ...bridge, prepareHttp: async () => endpoint } : bridge }),
+    });
+    const { run } = await lifecycle.start({ contextRef: 'personal-mcp' });
+    let configPath: string | undefined;
+    try {
+      await fs.mkdir(cwd);
+      await fs.mkdir(home);
+      await fs.writeFile(path.join(home, '.claude.json'), JSON.stringify({
+        hooks: { SessionStart: ['must-not-copy'] }, permissions: { allow: ['must-not-copy'] },
+        mcpServers: { personal, project: { command: 'global' }, disabled: personal, ...(transport === 'none' ? {} : { jini: personal }) },
+        projects: { [cwd]: { mcpServers: { project }, disabledMcpServers: ['disabled'] }, [dir]: { mcpServers: { foreign: personal } } },
+      }), { mode: 0o600 });
+      await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd }, {
+        filesystemRoot: cwd, nativeCapabilities: { userMcp: true },
+      });
+      const args = spawnCalls[0]!.args;
+      expect(args.slice(args.indexOf('--setting-sources'), args.indexOf('--setting-sources') + 2)).toEqual(['--setting-sources', '']);
+      expect(args).not.toContain('--strict-mcp-config');
+      expect(args).toContain('--mcp-config');
+      configPath = args[args.indexOf('--mcp-config') + 1]!;
+      const expectedBridge = transport === 'http' ? { type: 'http', url: endpoint.url, headers: { Authorization: 'Bearer fixture-token' } }
+        : expect.objectContaining({ command: bridge.command });
+      expect(JSON.parse(await fs.readFile(configPath, 'utf8'))).toEqual({
+        mcpServers: { personal, project, ...(transport === 'none' ? {} : { jini: expectedBridge }) },
+      });
+      expect(path.relative(cwd, configPath)).toMatch(/^\.\./);
+      expect((await fs.readdir(cwd)).filter(name => name.includes('mcp'))).toEqual([]);
+      if (process.platform !== 'win32') expect((await fs.stat(configPath)).mode & 0o777).toBe(0o600);
+    } finally {
+      if (spawnCalls.length > 0) {
+        child.emit('close', 0, null);
+        await lifecycle.waitForTerminal({ runId: run.id });
+      }
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+    await expect(fs.stat(path.dirname(configPath!))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it.each(['denied', 'missing', 'malformed'])('keeps launching with only host MCP when personal config is %s', async scenario => {
+    const denied = scenario === 'denied';
+    const readFile = vi.fn(async () => {
+      if (scenario === 'missing') throw Object.assign(new Error('not found'), { code: 'ENOENT' });
+      return '{ not valid json';
+    });
+    // A host that has verified strict isolation can admit the denied run without a consent prompt.
+    const def = { ...getAgentDef({ id: 'claude' })!, mcpIsolation: { perRun: 'fixture@2026-11-05' } };
+    const { lifecycle, executor, child, spawnCalls } = createHarness({ def,
+      hostEnv: { CLAUDE_CONFIG_DIR: '/fixture/config' }, mcpJsonInjection: { ...bridge, readFile, prepareHttp: async () => endpoint } });
+    const { run } = await lifecycle.start({ contextRef: 'unavailable-personal-mcp' });
+    await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/fixture/project' }, {
+      settingSources: [], nativeCapabilities: { userMcp: !denied },
+    });
+    try {
+      const args = spawnCalls[0]!.args;
+      expect(args.includes('--strict-mcp-config')).toBe(denied);
+      expect(readFile.mock.calls).toEqual(denied ? [] : [[{ path: '/fixture/config/.claude.json' }], [{ path: '/fixture/project/.mcp.json' }]]);
+      const staged = JSON.parse(await fs.readFile(args[args.indexOf('--mcp-config') + 1]!, 'utf8'));
+      expect(Object.keys(staged.mcpServers)).toEqual(['jini']);
+    } finally {
+      child.emit('close', 0, null);
+      await lifecycle.waitForTerminal({ runId: run.id });
+    }
+  });
+});
+
 describe('AgentExecutor — gap 3 part 2 spawn-time .mcp.json injection (CreateAgentExecutorOptions.mcpJsonInjection)', () => {
   function createMcpFsSpies(existing: string | undefined = undefined): {
     mcpJsonInjection: McpJsonInjectionOptions;
