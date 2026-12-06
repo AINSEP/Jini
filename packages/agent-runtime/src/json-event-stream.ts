@@ -1,8 +1,9 @@
 /** @module json-event-stream
  * Multi-CLI JSON event parsing with per-handler stream state. */
 import { createBoundedLineStream } from './core/bounded-line-stream.js';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { handleAntigravityEvent } from './defs/antigravity/event-stream.js';
-import { createCodexStreamState, handleCodexEvent } from './defs/codex/event-stream.js';
+import { codexStartupParser, createCodexStreamState, handleCodexEvent } from './defs/codex/event-stream.js';
 import { createOpenCodeStreamState, emitOpenCodeModelReceipt, handleOpenCodeEvent } from './defs/opencode/event-stream.js';
 import { createLegacyGoogleStreamState, flushPendingArtifactText, handleLegacyGoogleStreamEvent } from './defs/gemini/event-stream.js';
 import { handleKimiEvent } from './defs/kimi/event-stream.js';
@@ -32,7 +33,9 @@ const PARSERS_BY_KIND: ReadonlyMap<string, (required: { obj: unknown; onEvent: S
   ['codex', handleCodexEvent],
 ]);
 
-export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; onEvent: StreamEventHandler }, _optional: Record<string, never> = {}) {
+export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; onEvent: StreamEventHandler },
+  { startupTrace }: { startupTrace?: StartupTrace | undefined } = {},
+): { feed(required: { chunk: string }): void; flush(): void } {
   const lines = createBoundedLineStream({
     onLine: line => { const trimmed = line.trim(); if (trimmed) handleLine(trimmed); },
     onOverflow: error => onEvent({ type: 'error', message: error.message, raw: '' }),
@@ -44,7 +47,7 @@ export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; 
     codex: createCodexStreamState(),
     legacyGoogle: createLegacyGoogleStreamState(),
   };
-  const parse = PARSERS_BY_KIND.get(kind);
+  const parse = kind === 'codex' && startupTrace ? codexStartupParser({ trace: startupTrace }) : PARSERS_BY_KIND.get(kind);
 
   function handleLine(line: string): void {
     let obj: unknown;

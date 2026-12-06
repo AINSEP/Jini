@@ -10,7 +10,8 @@ import {
 } from 'node:path';
 import type { NativeCapabilities } from '@jini-ai/core/contracts/agents';
 import type { CodexBridgeEntry, CodexHomeIo, CodexHttpEndpoint, CodexToolApprovalOwner, PreparedCodexHome } from './contracts.js';
-import { buildCodexHomeConfigToml } from './home-config.js';
+import { applyCodexProfileConfig, buildCodexHomeConfigToml, type StagedCodexProfile } from './home-config.js';
+import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { assertCodexHomeConfigParses, assertStagedHomeIsolated, CodexMcpIsolationError, codexIsolationFailureCopy } from './isolation.js';
 
 export const CODEX_HOME_ENV = 'CODEX_HOME';
@@ -96,15 +97,27 @@ function resolveCodexHomeSeams(options: CodexHomeIo): CodexHomeSeams {
  * {@link stageCodexHome} stays the backstop for every blocked case.
  * @throws {@link CodexMcpIsolationError} when the run can't be isolated.
  */
-function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome, toolApprovalOwner }: {
+function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome, toolApprovalOwner, profile }: {
   existingRaw: string | undefined; entry: CodexBridgeEntry | CodexHttpEndpoint | undefined; inheritUserConfig: boolean; inheritUserMcp: boolean; sourceHome: string;
-  toolApprovalOwner?: CodexToolApprovalOwner;
+  toolApprovalOwner?: CodexToolApprovalOwner; profile?: StagedCodexProfile | undefined;
 }): string {
   const path = join(sourceHome, 'config.toml');
   if (!inheritUserMcp) assertCodexHomeConfigParses({ raw: existingRaw, path });
   const homeConfig = buildCodexHomeConfigToml({ existingRaw, entry, inheritUserMcp, inheritUserSettings: inheritUserConfig, toolApprovalOwner });
   if (!inheritUserMcp) assertStagedHomeIsolated({ homeConfig, path });
-  return homeConfig;
+  return profile ? applyCodexProfileConfig({ content: homeConfig, profile }, { inheritRoot: inheritUserConfig }) : homeConfig;
+}
+
+async function readStagedCodexConfig({ sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp }: {
+  sourceCodexHomeDir: string; seams: CodexHomeSeams; inheritUserConfig: boolean; inheritUserMcp: boolean;
+}, _optional: Record<string, never> = {}): Promise<string | undefined> {
+  try {
+    return inheritUserConfig || inheritUserMcp ? await seams.readFile({ path: join(sourceCodexHomeDir, 'config.toml') }) : undefined;
+  } catch {
+    // No config yet (fresh Codex install) or unreadable — start from just this run's block,
+    // matching writeMcpJsonForRun's identical "missing file" handling.
+    return undefined;
+  }
 }
 
 /**
@@ -138,9 +151,10 @@ function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inherit
  * @overallScore 100/100
  */
 async function prepareCodexHomeForRun(
-  { runId, entry, sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp, toolApprovalOwner }: {
+  { runId, entry, sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp, toolApprovalOwner, startupTrace: trace, profile }: {
     runId: string; entry: CodexBridgeEntry | CodexHttpEndpoint | undefined; sourceCodexHomeDir: string; seams: CodexHomeSeams;
     inheritUserConfig: boolean; inheritUserMcp: boolean; toolApprovalOwner?: CodexToolApprovalOwner;
+    startupTrace?: StartupTrace | undefined; profile?: StagedCodexProfile | undefined;
   },
 ): Promise<PreparedCodexHome> {
   // Stricter than `@jini-ai/agent-runtime`'s `prepareAgentLogFile`/`preparePromptFileForAgent`
@@ -151,18 +165,14 @@ async function prepareCodexHomeForRun(
   const safeRunId = runId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80) || 'run';
   // The config is read and judged BEFORE the directory exists: an isolation refusal must acquire nothing (no scratch dir, no
   // auth.json link), so there is nothing to release afterwards.
-  let existingConfigRaw: string | undefined;
+  const content = await timeStartupWork({ name: 'home.config-validate', trace, work: async () => {
+    const existingRaw = await readStagedCodexConfig({ sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp });
+    return buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome: sourceCodexHomeDir, toolApprovalOwner, profile });
+  } });
+  const dir = await timeStartupWork({ name: 'home.create', trace, work: () => seams.mkdtemp({ prefix: `jini-codex-home-${safeRunId}-` }) });
   try {
-    existingConfigRaw = inheritUserConfig || inheritUserMcp ? await seams.readFile({ path: join(sourceCodexHomeDir, 'config.toml') }) : undefined;
-  } catch {
-    // No config yet (fresh Codex install) or unreadable — start from just this run's block,
-    // matching writeMcpJsonForRun's identical "missing file" handling.
-  }
-  const content = buildStagedCodexConfig({ existingRaw: existingConfigRaw, entry, inheritUserConfig, inheritUserMcp, sourceHome: sourceCodexHomeDir, toolApprovalOwner });
-  const dir = await seams.mkdtemp({ prefix: `jini-codex-home-${safeRunId}-` });
-  try {
-    await seams.writeFile({ path: join(dir, 'config.toml'), content });
-    await seams.linkSessionStore({ runHome: dir, sourceHome: sourceCodexHomeDir }, { inheritUserConfig });
+    await timeStartupWork({ name: 'home.config-write', trace, work: () => seams.writeFile({ path: join(dir, 'config.toml'), content }) });
+    await timeStartupWork({ name: 'home.state-links', trace, work: () => seams.linkSessionStore({ runHome: dir, sourceHome: sourceCodexHomeDir }, { inheritUserConfig }) });
   } catch (err) {
     await seams.removeDir({ path: dir }).catch(() => {
       // Best-effort only — the original error below is what the caller must see either way.
@@ -207,6 +217,8 @@ export async function stageCodexHome(input: {
   readonly runId: string; readonly entry?: CodexBridgeEntry | CodexHttpEndpoint | undefined; readonly nativeToolAccess?: boolean | undefined;
   readonly nativeCapabilities?: Partial<NativeCapabilities> | undefined; readonly hostEnv: NodeJS.ProcessEnv; readonly io: CodexHomeIo;
   readonly toolApprovalOwner?: CodexToolApprovalOwner;
+  readonly startupTrace?: StartupTrace | undefined;
+  readonly profile?: StagedCodexProfile | undefined;
 }, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}): Promise<CodexHomeStageResult> {
   const inherit = codexInheritance(input);
   try {
@@ -216,6 +228,7 @@ export async function stageCodexHome(input: {
       seams: resolveCodexHomeSeams(input.io),
       inheritUserConfig: inherit.settings, inheritUserMcp: inherit.mcp,
       toolApprovalOwner: input.toolApprovalOwner,
+      startupTrace: input.startupTrace, profile: input.profile,
     });
     return { kind: 'staged', home };
   } catch (err) {

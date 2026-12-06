@@ -40,7 +40,7 @@ function bindExecutor(
     ...executorOptions,
     mcpJsonInjection: {
       ...launch,
-      daemonUrl, toolApprovalOwner: 'host', componentCatalog,
+      daemonUrl, toolApprovalOwner: 'host', componentCatalog, batchToolDescriptors: true,
       messageRelay: helpers.agentExecutor !== undefined, activeContext: helpers.readActiveContext !== undefined,
       credential: ({ runId }) => credentials.mint({ runId }),
     },

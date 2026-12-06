@@ -19,13 +19,14 @@ import {
 } from 'node:path';
 import type { AgentRuntimePort, AgentRuntimeStrategies, PreparedRunHome } from '../ports/agent-runtime.js';
 import {
-  RuntimeSelectionError,
   type ModelCatalogSnapshot,
   type PreparedAgentLogFile, type PreparedPromptFile,
   type RuntimeAgentDef,
   type RuntimeContext,
 } from '@jini-ai/core/contracts/agents';
-import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
+import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { measureChildSpawn, traceAgentLaunch } from './startup-timing.js';
+import { selectRunModel } from './launch-model.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
   type SupportedStreamFormat,
@@ -153,6 +154,7 @@ interface StagedLaunch {
 }
 
 export interface ExecutorScope {
+  readonly startupTrace?: StartupTrace;
   readonly options: CreateAgentExecutorOptions;
   readonly logger: Pick<Logger, 'warn'>;
   readonly lifecycle: CreateAgentExecutorOptions['lifecycle'];
@@ -495,17 +497,6 @@ function nativeCapabilityInput({ input }: { input: AgentExecutorRunInput }, _opt
   return { ...(input.nativeCapabilities !== undefined ? { nativeCapabilities: input.nativeCapabilities } : {}) };
 }
 
-/** Model discovery consumes the exact spawn environment and caller-supplied settings. */
-function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorRunInput; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv }, _options = {}) {
-  return {
-    executable: launch.launchPath, cwd: input.cwd, env: spawnEnv,
-    ...(input.model && input.model !== 'default' ? { model: input.model } : {}),
-    ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
-    ...(input.settingSources ? { settingSources: input.settingSources } : {}),
-    ...(input.settings ? { settings: input.settings } : {}),
-  };
-}
-
 /** Paths are available only after staging; retain the strategy gate for instructions files. */
 function stagedChildEnvOptions({ def, mcpHome, preparedRunHome, preparedClaudeConfigDir, preparedSystemPromptOverlayFile, systemPromptEnvOverrides, envContent, instructionsDocument }: {
   def: RuntimeAgentDef; envContent: AgentRuntimeStrategies['envContent']; instructionsDocument: AgentRuntimeStrategies['instructionsDocument']; mcpHome: AgentRuntimeStrategies['mcpHome']; preparedRunHome: PreparedRunHome | null; preparedClaudeConfigDir: StagedConfigDir | null;
@@ -671,23 +662,6 @@ async function resolveRunLaunch({ scope, input, def }: { scope: ExecutorScope; i
 
   const spawnEnv = scope.agentRuntime.launch.applyEnv({ env: { ...resolvedEnv }, launch });
   return { launch, spawnEnv };
-}
-
-async function selectRunModel({ scope, input, def, launch, spawnEnv }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv }, _options = {}) {
-  // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
-  // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
-  if (input.cliParity && input.model === 'default') delete input.model;
-  let modelCatalog: ModelCatalogSnapshot | undefined;
-  if (!input.cliParity || input.reasoning) {
-    try {
-      const selection = await scope.agentRuntime.models.resolveForLaunch({ def, context: launchModelContext({ input, launch, spawnEnv }, {}), ...(input.reasoning === undefined ? {} : { effort: input.reasoning }) });
-      input.model = selection.model;
-      modelCatalog = selection.catalog;
-    } catch (error) {
-      return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_MODEL_UNRESOLVED', message: error instanceof RuntimeSelectionError ? `AgentExecutor: ${error.message}` : 'AgentExecutor: choose a concrete model and supported effort from this agent’s model list; the selection could not be resolved for this launch.' });
-    }
-  }
-  return modelCatalog;
 }
 
 function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mcpBridge: McpBridgeDelivery | null }, _options = {}) {
@@ -903,7 +877,7 @@ async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorSc
   // parity, since the filtered spawn env can omit the native login location.
   const { mcpHome } = scope.agentRuntime.strategies.for({ def });
   resources.preparedRunHome = await prepareRunHomeIfNeeded({ input: { runId: input.runId, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge, ...homeHttpMcpInput({ mcpHome, preparedHttpMcp: resources.preparedHttpMcp }) }, deps: { mcpHome, mcpJsonInjection: scope.options.mcpJsonInjection, hostEnv: scope.hostEnv, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } },
-    input.cliParity ? { cliParityEnv: spawnEnv } : undefined);
+    { ...(input.cliParity ? { cliParityEnv: spawnEnv } : {}), startupTrace: scope.startupTrace });
   await stageIsolatedLaunchConfiguration({ scope, prepared });
   // Computed only now, not right after `mcpBridge` resolution: mechanism 5's directory path is
   // not known until the staging step directly above actually runs `mkdtemp` (see
@@ -952,7 +926,9 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
-  const spawnResult = spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation }, deps: { spawn: scope.runtime.spawn } });
+  const spawnResult = measureChildSpawn({ trace: scope.startupTrace,
+    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation }, deps: { spawn: scope.runtime.spawn } }),
+  });
   if (spawnResult.kind === 'error') {
     await releaseStagedResources();
     await scope.failBeforeSpawn(
@@ -1085,7 +1061,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });
@@ -1099,13 +1075,16 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
    * @complexity O(1) setup (registry lookup, launch resolution, one spawn call); steady-state cost thereafter belongs to {@link wireChildLifecycle}.
    * @overallScore 100/100
    */
-  const run: AgentExecutor['run'] = async (requiredArgs, optionalArgs = {}) => {
-    const admitted = await admitLaunch({ scope, requiredArgs, optionalArgs });
-    const prepared = await prepareLaunchInputs({ scope, admitted });
-    const configuration = await stageLaunchConfiguration({ scope, prepared });
-    const staged = await prepareLaunchInvocation({ scope, prepared, ...configuration });
-    await handoffLaunch({ scope, staged });
-  };
+  const run: AgentExecutor['run'] = (requiredArgs, optionalArgs = {}) => traceAgentLaunch({
+    runId: requiredArgs.runId, options, work: async startupTrace => {
+      const runScope = startupTrace ? { ...scope, startupTrace } : scope;
+      const admitted = await admitLaunch({ scope: runScope, requiredArgs, optionalArgs });
+      const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
+      const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
+      const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });
+      await handoffLaunch({ scope: runScope, staged });
+    },
+  });
 
   return { run, ...messaging };
 }

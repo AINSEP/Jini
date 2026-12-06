@@ -5,6 +5,15 @@ export interface CodexDefOptions {
   readonly disablePlugins?: boolean;
   /** Absolute directory for the app-owned state index, passed as a CLI config override. */
   readonly sqliteHome?: string;
+  /** Keep rollouts and their index in a host-owned profile while staging private per-run config. */
+  readonly profileState?: CodexProfileState;
+}
+
+export interface CodexProfileState {
+  /** A stable private directory, shared by all launches and resumes of this profile. */
+  readonly directory: string;
+  /** Native file login directory. Omit to use the effective operator home for each launch. */
+  readonly authHome?: string;
 }
 
 /** Explicit host/run policy wins; this is the environment default native composition falls back to. */

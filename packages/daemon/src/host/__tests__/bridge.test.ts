@@ -62,6 +62,12 @@ function nodeApp(): AssistantBridgeAppPort {
 const search = '/api/tools/search?q=scope';
 const delegated = '/API/Delegated-Tool-Calls/';
 
+function describeBatch({ base, bearer, ids }: { base: string; bearer: string; ids: readonly string[] }): Promise<Response> {
+  return fetch(`${base}/api/tools/describe-batch`, { method: 'POST',
+    headers: { authorization: bearer, 'content-type': 'application/json' }, body: JSON.stringify({ ids }),
+  });
+}
+
 function claim({ base, bearer, runId, via = 'check_messages' }: {
   base: string; bearer: string; runId: string; via?: 'check_messages' | 'tool-result';
 }): Promise<Response> {
@@ -184,7 +190,16 @@ it('authenticates before JSON parsing, preserves same-origin checks, and exposes
     const described = await fetch(host.daemonUrl + '/api/tools/scope_probe', { headers });
     expect(described.status).toBe(200);
     expect(await described.json()).toEqual({ id: 'scope_probe', source: 'fixture-source', description: 'Report scope', inputSchema: { type: 'object' } });
+    const batch = { base: host.daemonUrl, bearer: authorization, ids: ['tool_gaps_list', 'scope_probe'] };
+    expect((await describeBatch({ ...batch, bearer: 'Bearer invented' })).status).toBe(401);
+    const matched = await describeBatch(batch);
+    expect(matched.status).toBe(200);
+    expect(await matched.json()).toMatchObject({ descriptors: batch.ids.map(id => ({ id })) });
+    expect(f.handler).not.toHaveBeenCalled();
     expect((await fetch(host.daemonUrl + '/api/runs', { headers })).status).toBe(404);
+    held.release();
+    await host.lifecycle.waitForTerminal({ runId });
+    expect((await describeBatch(batch)).status).toBe(401);
   } finally {
     held.release();
     await host.close({});

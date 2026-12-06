@@ -1,12 +1,14 @@
 /** The run MCP surface shared by stdio children and in-process HTTP listeners. No process defaults. */
 import { withoutUndefined } from '@jini-ai/core/records';
+import { MAX_STARTUP_TOOL_DESCRIPTOR_BATCH } from '@jini-ai/core/tool-exposure';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createCheckMessagesTool, messageRelayInstructions, type McpMessageRelay } from './message-relay.js';
 import type { ToolDescriptor } from '@jini-ai/core';
 import type { McpToolServerRequiredArgs, McpToolServerOptions } from './tool-server.js';
 import type { McpToolDef, ToolPublication } from './tool-protocol.js';
 import { waitTool } from './tools/wait.js';
 import { cancelRunTool, getActiveContextTool, getRunTool, listAgentsTool, startRunTool } from './tools/run-tools.js';
-import { describeToolTool, TOOL_CATALOG_TOOLS } from './tools/tool-catalog-tools.js';
+import { describeToolTool, fetchStartupToolDescriptors, TOOL_CATALOG_TOOLS } from './tools/tool-catalog-tools.js';
 import { COMPONENT_CATALOG_TOOLS } from './tools/component-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from './tools/delegated-tool.js';
 import { activeContextResource } from './resources/active-resource.js';
@@ -47,6 +49,9 @@ export interface RunToolHostOptions {
   readonly agentList?: boolean;
   readonly credential?: string;
   readonly startupToolIds?: readonly string[];
+  /** Enable one authenticated request when the callback host advertises the batch route. */
+  readonly batchToolDescriptors?: boolean;
+  readonly startupTrace?: StartupTrace;
   readonly diagnosticToolIds?: readonly string[];
   /** A nonce is supplied only when the host has mounted the claim route for this run. */
   readonly messageRelayNonce?: string;
@@ -68,6 +73,7 @@ export interface RunToolHost {
  * @returns Transport-neutral arguments for the existing MCP host.
  * @throws Invalid relay nonce or existing authenticated descriptor resolution errors.
  * @complexity O(n + s) time/space and n sequential bounded GETs for n unique startup IDs and s schema bytes.
+ * Hosts advertising the batch route use one bounded POST instead.
  */
 export async function assembleRunToolHost(input: RunToolHostInput, options: RunToolHostOptions = {}): Promise<RunToolHost> {
   const { runId } = input;
@@ -88,11 +94,29 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
     resources: [...(options.activeContext ? [activeContextResource] : []), createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
     ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
-      fetchImpl, diagnosticToolIds: options.diagnosticToolIds } }),
+      fetchImpl, diagnosticToolIds: options.diagnosticToolIds, startupTrace: options.startupTrace } }),
     ...(messageRelay ? { messageRelay, instructions: `${INSTRUCTIONS} ${messageRelayInstructions(messageRelay)}` } : {}),
   };
-  const initialTools = await resolveStartupTools({ toolIds: options.startupToolIds ?? [], resolveBaseUrl, serverOptions });
+  const initialTools = await measureStartupTools({ toolIds: options.startupToolIds ?? [], resolveBaseUrl, serverOptions }, {
+    batch: options.batchToolDescriptors,
+  });
   return { required, options: { ...serverOptions, delegatedTools: { runId, ...delegatedGatewayOptions, initialTools } } };
+}
+
+type StartupToolsInput = {
+  toolIds: readonly string[]; resolveBaseUrl: () => Promise<string>; serverOptions: McpToolServerOptions;
+};
+
+async function measureStartupTools(input: StartupToolsInput, { batch = false }: { batch?: boolean | undefined } = {}): Promise<readonly ToolDescriptor[]> {
+  const trace = input.serverOptions.startupTrace;
+  if (input.toolIds.length === 0) return [];
+  trace?.({ name: 'mcp.descriptors', phase: 'start' });
+  let count = 0;
+  try {
+    const descriptors = await resolveStartupTools(input, { batch: batch && input.serverOptions.authHeaders !== undefined });
+    count = descriptors.length;
+    return descriptors;
+  } finally { trace?.({ name: 'mcp.descriptors', phase: 'end', count }); }
 }
 
 /** A malformed trusted relay flag must fail before a client receives a partially enabled surface. */
@@ -130,21 +154,25 @@ function buildTools({ runId, delegatedGatewayOptions, options }: {
  * @returns Authoritative descriptors; no daemon I/O when startup IDs are absent.
  * @throws The existing descriptor/daemon errors, reported by serve's stderr/exit boundary.
  * @complexity O(n + s) space/time plus n sequential bounded GETs for n unique IDs and s schema bytes.
+ * The advertised batch route replaces those GETs for bearer-authenticated callbacks.
  */
-async function resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }: {
-  toolIds: readonly string[]; resolveBaseUrl: () => Promise<string>; serverOptions: McpToolServerOptions;
-}): Promise<readonly ToolDescriptor[]> {
-  if (toolIds.length === 0) return [];
-  const descriptors: ToolDescriptor[] = [];
+async function resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }: StartupToolsInput,
+  { batch = false }: { batch?: boolean } = {},
+): Promise<readonly ToolDescriptor[]> {
+  const ids = [...new Set(toolIds)];
   const ctx = {
     baseUrl: await resolveBaseUrl(),
     fetchImpl: serverOptions.fetchImpl ?? fetch,
     ...withoutUndefined({ source: { authHeaders: serverOptions.authHeaders, diagnosticToolIds: serverOptions.diagnosticToolIds } }),
-    // Collection only: the exposure built later from `descriptors` decides what is published, and the
-    // describe result this answers is discarded, so nothing here is promised to a caller.
-    publishTool: async ({ descriptor }: { descriptor: ToolDescriptor }): Promise<ToolPublication> => { descriptors.push(descriptor); return { skipped: 'not-found' }; },
   };
-  for (const id of new Set(toolIds)) await describeToolTool.handler({ args: { id }, ctx });
+  // Large legacy rosters still feed the same exposure budget. Choose the old route before I/O
+  // when a roster cannot fit the batch contract, never retry after an auth or descriptor failure.
+  if (batch && ids.length <= MAX_STARTUP_TOOL_DESCRIPTOR_BATCH) return fetchStartupToolDescriptors({ ids, ctx });
+  const descriptors: ToolDescriptor[] = [];
+  // Collection only: the exposure built later from `descriptors` decides what is published, and the
+  // describe result this answers is discarded, so nothing here is promised to a caller.
+  const publishTool = async ({ descriptor }: { descriptor: ToolDescriptor }): Promise<ToolPublication> => { descriptors.push(descriptor); return { skipped: 'not-found' }; };
+  for (const id of ids) await describeToolTool.handler({ args: { id }, ctx: { ...ctx, publishTool } });
   return descriptors;
 }
 

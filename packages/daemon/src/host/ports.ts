@@ -104,7 +104,7 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
   conversations: ConversationStorePort<Message>;
   credentials: Pick<CredentialCryptoPort, 'mintToken' | 'digest'>;
   mcp: {
-    launch: Pick<NonNullable<ExecutorOptions['mcpJsonInjection']>, 'command' | 'args' | 'env'>;
+    launch: Pick<NonNullable<ExecutorOptions['mcpJsonInjection']>, 'command' | 'args' | 'env' | 'mcpStartupTiming' | 'startupToolIds'>;
     prepare(required: { agentId: string; allowed: boolean }, optional?: Pad): Awaitable<void>;
   };
   turn: {

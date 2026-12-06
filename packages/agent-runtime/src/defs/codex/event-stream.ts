@@ -1,4 +1,5 @@
 import { isNonArrayRecord } from '@jini-ai/core/records';
+import type { StartupStage, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromItems, trimmedNonBlank } from '../../json-event-stream-shared.js';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
@@ -77,6 +78,26 @@ function emitCodexTodoList({ item, onEvent, state }: { item: JsonObject; onEvent
 }
 
 type CodexItem = JsonObject & { id: string };
+
+/** Observe actual wire and output milestones without passing a wire frame to the sink. */
+export function codexStartupParser({ trace }: { trace: StartupTrace }, _optional: Record<string, never> = {}): typeof handleCodexEvent {
+  const seen = new Set<StartupStage>();
+  const mark = (name: StartupStage): void => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    trace({ name, phase: 'point' });
+  };
+  return ({ obj, onEvent, state }) => {
+    const type = getRecord({ value: obj })?.type;
+    if (type === 'thread.started') mark('stream.thread-started');
+    if (type === 'turn.completed') mark('stream.turn-completed');
+    return handleCodexEvent({ obj, state, onEvent: event => {
+      if (event.type === 'tool_use') mark('stream.first-tool');
+      if (event.type === 'text_delta') mark('stream.first-text');
+      onEvent(event);
+    } });
+  };
+}
 
 function hasStringId(item: JsonObject): item is CodexItem {
   return typeof item.id === 'string';

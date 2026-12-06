@@ -71,6 +71,7 @@ export function wireRunInput({ scope, input, def, streamFormat, child, modelCata
         continuation: scope.options.continuation,
         ...runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }),
         runId: input.runId,
+        startupTrace: scope.startupTrace,
         def,
         streamFormat: formatForStdin.streamFormat,
         child,

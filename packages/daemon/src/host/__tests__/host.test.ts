@@ -31,7 +31,7 @@ it('boots on fake ports and reuses one executor for two providers with fresh pol
   expect(host.daemonUrl).toBe(URL);
   expect(host.toolIds({})).toEqual(['scope_probe', 'tool_gaps_list']);
   expect(f.app.routes.map(({ method, path }) => [method.toLowerCase(), path])).toEqual([
-    ['get', '/api/tools/search'], ['get', '/api/tools/:id'], ['post', '/api/delegated-tool-calls'],
+    ['get', '/api/tools/search'], ['get', '/api/tools/:id'], ['post', '/api/tools/describe-batch'], ['post', '/api/delegated-tool-calls'],
     ['post', '/api/runs/:runId/messages/claim'],
   ]);
   expect(() => credential(make)({ runId: 'never-created' })).toThrow(/not live/);

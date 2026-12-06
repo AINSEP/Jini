@@ -3,8 +3,9 @@ import type { AgentRuntimeStrategies, PreparedRunHome } from '../ports/agent-run
 import type { FailBeforeSpawn, McpBridgeDelivery, McpHttpEndpoint, McpJsonInjectionOptions } from './contracts.js';
 import { defaultReadMcpJsonFile, defaultWriteMcpJsonFile } from './mcp-json-file.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 
-type RunHomeOptions = { readonly cliParityEnv?: NodeJS.ProcessEnv };
+type RunHomeOptions = { readonly cliParityEnv?: NodeJS.ProcessEnv; readonly startupTrace?: StartupTrace | undefined };
 
 /**
  * Phase 10b: stages this run's scratch home directory through the runtime's bound `mcpHome` slot, returning the prepared
@@ -65,6 +66,7 @@ async function stageRunHome({ input, stage, mcpHome, mcpJsonInjection, deps }: {
     staged = await stage({
       runId: input.runId, nativeToolAccess: input.nativeToolAccess, nativeCapabilities: input.nativeCapabilities,
       hostEnv, toolApprovalOwner: mcpJsonInjection?.toolApprovalOwner,
+      ...(optional.startupTrace ? { startupTrace: optional.startupTrace } : {}),
       io: { ...mcpJsonInjection, readFile: mcpJsonInjection?.readFile ?? defaultReadMcpJsonFile, writeFile: mcpJsonInjection?.writeFile ?? defaultWriteMcpJsonFile },
     });
   } catch (err) {

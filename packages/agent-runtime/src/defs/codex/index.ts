@@ -315,6 +315,15 @@ function codexSqliteArgs({ sqliteHome }: CodexDefOptions): string[] {
   return ['-c', `sqlite_home=${literal}`];
 }
 
+function codexStateArgs({ codex }: { codex: CodexDefOptions }, _optional: Record<string, never> = {}): string[] {
+  const args = codexSqliteArgs(codex);
+  // Only the profile staging binding supplies both the index and the alternate native login link.
+  if (codex.sqliteHome !== undefined && codex.profileState?.authHome !== undefined) {
+    args.push('-c', 'cli_auth_credentials_store="file"');
+  }
+  return args;
+}
+
 /** Non-empty string entries only; a nullish list (loosely-typed caller) yields none. */
 function nonEmptyStrings(values: readonly string[] | null | undefined): string[] {
   return (values || []).filter((value) => typeof value === 'string' && value.length > 0);
@@ -347,7 +356,7 @@ export function buildCodexArgs(
     // `--attachment` above does not filter either — a same-shaped
     // repeated-flag mechanism, see `imageDelivery`'s doc below.
     ...nonEmptyStrings(imagePaths).flatMap((p) => ['-i', p]),
-    ...codexSqliteArgs(codex),
+    ...codexStateArgs({ codex }),
     // The resume thread id is the positional SESSION_ID argument of
     // `codex exec resume`; it must come after the flags. The prompt is
     // delivered via stdin (promptViaStdin), so the thread id is the final

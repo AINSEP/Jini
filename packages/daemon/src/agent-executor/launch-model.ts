@@ -1,0 +1,43 @@
+import { RuntimeSelectionError, type ModelCatalogSnapshot, type ModelDiscoveryContext, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { timeStartupWork } from '@jini-ai/core/contracts/runtime';
+import { errorMessageOf } from '@jini-ai/core/primitives';
+import type { AgentExecutorRunInput } from './contracts.js';
+import type { ConfirmedAgentLaunchResolution } from './launch-admission.js';
+import type { ExecutorScope } from './launch.js';
+
+/** Model discovery consumes the exact spawn environment and caller-supplied settings. */
+function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorRunInput; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv },
+  _optional: Record<string, never> = {},
+): ModelDiscoveryContext {
+  return {
+    executable: launch.launchPath, cwd: input.cwd, env: spawnEnv,
+    ...(input.model && input.model !== 'default' ? { model: input.model } : {}),
+    ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
+    ...(input.settingSources ? { settingSources: input.settingSources } : {}),
+    ...(input.settings ? { settings: input.settings } : {}),
+  };
+}
+
+type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] };
+
+export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
+  scope: Pick<ExecutorScope, 'agentRuntime' | 'failBeforeSpawn' | 'startupTrace'>; input: LaunchSelectionInput;
+  def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
+}, _optional: Record<string, never> = {}): Promise<ModelCatalogSnapshot | undefined> {
+  // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
+  // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
+  if (input.cliParity && input.model === 'default') delete input.model;
+  if (input.cliParity && !input.reasoning) return undefined;
+  try {
+    const trace = scope.startupTrace;
+    const required = { def, context: launchModelContext({ input, launch, spawnEnv }), ...(input.reasoning === undefined ? {} : { effort: input.reasoning }) };
+    const models = scope.agentRuntime.models;
+    const work = () => trace ? models.resolveForLaunch(required, { startupTrace: trace }) : models.resolveForLaunch(required);
+    const selection = await timeStartupWork({ name: 'model.discovery', trace, work });
+    input.model = selection.model;
+    return selection.catalog;
+  } catch (error) {
+    // Only the shared validator's deliberately public refusal may supply a detail.
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_MODEL_UNRESOLVED', message: error instanceof RuntimeSelectionError ? `AgentExecutor: ${errorMessageOf({ error })}` : 'AgentExecutor: choose a concrete model and supported effort from this agent’s model list; the selection could not be resolved for this launch.' });
+  }
+}
