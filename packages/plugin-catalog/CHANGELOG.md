@@ -1,3 +1,9 @@
+## 0.7.7
+
+### Changes
+
+- List the bundled AINSEP browser plugin and its file integrity digests.
+
 ## 0.7.6
 
 ### Changes

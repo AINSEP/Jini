@@ -1,3 +1,9 @@
+## 0.7.7
+
+### Changes
+
+- Split the assistant MessageRow renderer into smaller tool, text, event-group, and section renderers.
+
 ## 0.7.6
 
 ### Changes

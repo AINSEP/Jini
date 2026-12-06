@@ -1,3 +1,9 @@
+## 0.7.7
+
+### Changes
+
+- Bundle the AINSEP browser plugin for working with browser tabs shared through the local companion.
+
 ## 0.7.6
 
 ### Changes

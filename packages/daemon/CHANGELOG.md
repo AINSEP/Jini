@@ -1,3 +1,9 @@
+## 0.7.7
+
+### Changes
+
+- Stage allowed user-scope MCP servers in a private Claude `--mcp-config` and support app-owned Codex session staging.
+
 ## 0.7.6
 
 ### Changes
