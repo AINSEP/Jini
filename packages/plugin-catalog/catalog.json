@@ -34,6 +34,27 @@
     }
   },
   {
+    "kind": "agent",
+    "path": "ainsep-browser",
+    "pluginVersion": "0.7.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "ainsep-browser",
+    "publisherIdentity": "jini/ainsep-browser",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.6",
+    "description": "Use the installed AINSEP companion to inspect and act in browser tabs shared with a local agent.",
+    "expectedDigests": {
+      "CHANGELOG.md": "sha256-1f6d10a770519bdc32ebcaf990e846ac26e84e9cce08f3ed475e9d83b1bb18ba",
+      "launch-mcp.mjs": "sha256-ace24d7fc530be3498f55ce50c7bf39f1482f861f7847aeafb4b1ed10734e9f4",
+      "mcp.json": "sha256-94cfd7bf973b38d819e55af38a6e36b52b32141ca25faed65d89041bc332a579",
+      "plugin.json": "sha256-b770392a0b83bf72644f4f01386859b22268851aae12906f0dcb8e6bb4fde209",
+      "skills/ainsep-browser/SKILL.md": "sha256-b2f8248f9ea92c4ed2891da09e15085406d239ff3ef42c256b19bd52b8fb61ef"
+    }
+  },
+  {
     "kind": "provider",
     "path": "plugins/analytics-posthog/0.7.6",
     "pluginVersion": "0.7.6",

@@ -66,6 +66,23 @@ test('the tarball passes the packed isolation gate and carries no test folder', 
   expect(Object.keys(manifest.dependencies ?? {}).filter(name => /^@jini-ai\/(?:plugin-|provider-plugins)/.test(name))).toEqual([]);
 });
 
+test('the staged AINSEP launcher resolves and its plugin seeds off', async () => {
+  const pluginId = 'ainsep-browser';
+  const specifier = `${AGENT_PLUGINS_PACKAGE}/${pluginId}`;
+  const sourceRoot = path.join(root, 'ainsep-browser-off-stage');
+  const stagedDir = path.join(sourceRoot, pluginId);
+  await fs.cp(path.dirname(resolve(specifier)), stagedDir, { recursive: true });
+  const launcher = resolve(`${specifier}/launch-mcp.mjs`);
+  expect(await fs.readFile(path.join(stagedDir, 'launch-mcp.mjs'), 'utf8')).toBe(await fs.readFile(launcher, 'utf8'));
+  const layout = createAgentPluginLayout({ root: path.join(root, 'ainsep-browser-off-seed') });
+  const api = createAgentPluginLifecycle({ ...ports, layout, seededEnabledPluginIds: new Set(), retiredBundledPlugins: new Map() });
+  const workspaceId = 'workspace-a';
+  const { root: workspaceRoot } = layout.forWorkspace({ workspaceId });
+  const result = await api.seedBundledAgentPlugins({ layout, workspaceId, sourceRoot });
+  expect(result.outcomes).toEqual([expect.objectContaining({ pluginId, status: 'seeded', activationRecorded: true })]);
+  expect(await api.resolveAgentPluginActivation({ workspaceRoot, pluginId })).toEqual({ verdict: 'inactive' });
+});
+
 describe.each(agentPluginPackages.map(row => ({ row, pluginId: row.name })))('subpath $pluginId', ({ row, pluginId }) => {
   const specifier = agentPluginSubpath(row);
   const sourceDir = path.join(workspace, row.sourceDir);

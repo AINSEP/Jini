@@ -2,8 +2,9 @@ import { access, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
-import { getAgentDef } from '@jini-ai/agent-runtime';
+import { createAgentRuntimeBindings, createNativeAgentRuntime, getAgentDef } from '@jini-ai/agent-runtime';
 import { expect, it } from 'vitest';
+import { prepareRunHomeIfNeeded } from '../run-home.js';
 import { prepareBoundRunHome } from './runtime-fixture.js';
 
 it.each(['stdio', 'http'] as const)('host-owned %s bridge staging keeps locked native capabilities and cleans up', async transport => {
@@ -57,4 +58,25 @@ it('HTTP configuration preserves MCP isolation and native state links', async ()
     expect(await readFile(join(source, 'sessions', 'native.jsonl'), 'utf8')).toBe('native session');
     expect(await readFile(join(source, 'auth.json'), 'utf8')).toBe('rotated login');
   } finally { await staged?.cleanup(); await rm(source, { recursive: true, force: true }); }
+});
+
+it('still stages the app-owned store when the host launches without an MCP bridge', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'codex-bridge-free-'));
+  const hostEnv = { CODEX_HOME: join(root, 'owner') };
+  const store = join(root, 'app-store');
+  try {
+    await mkdir(hostEnv.CODEX_HOME);
+    await writeFile(join(hostEnv.CODEX_HOME, 'auth.json'), 'login');
+    const runtime = createNativeAgentRuntime({ env: hostEnv });
+    const bindings = createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir: store });
+    const def = bindings.defs.get({ id: 'codex' })!;
+    const { mcpHome } = bindings.strategies.for({ def });
+    const staged = await prepareRunHomeIfNeeded({ input: { runId: 'no-bridge', def, mcpBridge: null }, deps: {
+      hostEnv, mcpHome, mcpJsonInjection: undefined, releaseStagedResources: async () => {}, failBeforeSpawn: async error => { throw error; },
+    } });
+    expect(staged?.path).toContain(join(store, 'run-homes'));
+    expect(await readFile(join(staged!.path, 'auth.json'), 'utf8')).toBe('login');
+    expect(parse(await readFile(join(staged!.path, 'config.toml'), 'utf8')).mcp_servers).toBeUndefined();
+    await staged!.cleanup();
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

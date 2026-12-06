@@ -29,6 +29,7 @@ type McpHomeSlot = {
   withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
   turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
   stage: typeof stageCodexHome;
+  stageWithoutBridge?: typeof stageCodexHome;
 };
 
 type EnvContentSlot = { mergeMcp: typeof mergeEnvContentMcpConfig };

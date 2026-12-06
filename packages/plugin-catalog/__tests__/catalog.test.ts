@@ -1,5 +1,6 @@
 /** Catalog metadata must correspond to real distribution subpaths without shipping their bytes. */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -61,6 +62,20 @@ describe('standalone plugin catalog', () => {
     expect(agent).toMatchObject({ packageName: AGENT_PLUGINS_PACKAGE, path: 'google-forms', publisherIdentity: 'jini/google-forms-agent' });
     expect(provider?.expectedDigests?.['server/index.mjs']).toMatch(/^sha256-[a-f0-9]{64}$/);
     expect(agent?.expectedDigests?.['skills/google-forms/SKILL.md']).toMatch(/^sha256-[a-f0-9]{64}$/);
+  });
+
+  it('binds the AINSEP catalog entry to the full published payload, including its launcher', async () => {
+    const agent = entries.find(entry => entry.id === 'ainsep-browser' && entry.kind === 'agent');
+    expect(agent).toMatchObject({
+      packageName: AGENT_PLUGINS_PACKAGE, path: 'ainsep-browser', publisherIdentity: 'jini/ainsep-browser',
+      version: agentPluginsPackage.version, pluginVersion: '0.7.0',
+    });
+    const payload = ['CHANGELOG.md', 'launch-mcp.mjs', 'mcp.json', 'plugin.json', 'skills/ainsep-browser/SKILL.md'];
+    const pairs = await Promise.all(payload.map(async file => {
+      const bytes = await readFile(path.join(packagesRoot, 'agent-plugins/ainsep-browser', file));
+      return [file, `sha256-${createHash('sha256').update(bytes).digest('hex')}`];
+    }));
+    expect(agent?.expectedDigests).toEqual(Object.fromEntries(pairs));
   });
 
   it('has no dependencies, executable exports or install hooks', async () => {

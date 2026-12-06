@@ -21,7 +21,7 @@ export interface NativeAgentRuntime {
   readonly detectAgents: typeof detectAgents;
   readonly probeAgentModels: typeof probeAgentModels;
   readonly resolveAgentLaunch: typeof resolveAgentLaunch;
-  readonly getAgentDef: (required: Parameters<typeof getAgentDef>[0], optional?: Record<string, never>) => ReturnType<typeof getAgentDef>;
+  readonly getAgentDef: (required: Parameters<typeof getAgentDef>[0], optional?: { codex?: CodexDefOptions }) => ReturnType<typeof getAgentDef>;
   /** Drain owned discovery before clearing caches, so late probes cannot repopulate them. */
   dispose(required: Record<string, never>, optional?: Record<string, never>): Promise<void>;
 }
@@ -59,9 +59,9 @@ export function createNativeAgentRuntime(
     detectAgents: (required, optional = {}) => track(() => detectAgents(required, { ...optional, state, env: hostEnv })),
     probeAgentModels: (required, optional = {}) => track(() => probeAgentModels(required, { ...optional, state, env: hostEnv })),
     resolveAgentLaunch: (required, optional = {}) => resolveAgentLaunch(required, { ...optional, state, env: hostEnv }),
-    getAgentDef: (required, _optional = {}) => {
+    getAgentDef: (required, optional = {}) => {
       const def = getAgentDef(required);
-      return def ? bindRuntimeAgentDef({ def, state }, { codex }) : def;
+      return def ? bindRuntimeAgentDef({ def, state }, { codex: optional.codex ?? codex }) : def;
     },
     dispose(_required, _optional = {}) {
       disposal ??= (async () => {

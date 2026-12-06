@@ -6140,20 +6140,26 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
     expect(env.CODEX_HOME).toBeUndefined();
   });
 
-  it('stages a scratch config.toml (real config appended) and sets CODEX_HOME on the spawned env, strictly before spawn', async () => {
+  it.each([
+    { cliParity: false, env: undefined, sourceHome: '/real/codex/home' },
+    { cliParity: true, env: undefined, sourceHome: '/real/codex/home' },
+    { cliParity: true, env: { CODEX_HOME: '/shell/home' }, sourceHome: '/shell/home' },
+  ])('stages from $sourceHome before spawn (Full CLI: $cliParity)', async ({ cliParity, env: runEnv, sourceHome }) => {
     const { mcpJsonInjection, mkdtempCalls, readCalls, writeCalls } = createCodexHomeFsSpies({
       existingConfigToml: '[sandbox]\nmode = "workspace-write"\n',
     });
     const def = createFakeDef({ id: 'codex', externalMcpInjection: 'codex-toml' });
     const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection, hostEnv: { CODEX_HOME: '/real/codex/home' } });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-    await executor.run({ runId: run.id, agentId: 'codex', prompt: 'hi', cwd: '/work' });
+    await executor.run({ runId: run.id, agentId: 'codex', prompt: 'hi', cwd: '/work', ...(runEnv ? { env: runEnv } : {}) }, cliParity
+      ? { cliParity, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: true } }
+      : {});
 
     expect(mkdtempCalls).toHaveLength(1);
     expect(mkdtempCalls[0]).toContain(run.id);
     const stagedDir = `/fake/tmp/${mkdtempCalls[0]}`;
 
-    expect(readCalls).toEqual(expect.arrayContaining(['/real/codex/home/config.toml']));
+    expect(readCalls).toEqual(expect.arrayContaining([`${sourceHome}/config.toml`]));
     const configWrite = writeCalls.find((c) => c.path === `${stagedDir}/config.toml`);
     expect(configWrite?.content).toContain('[sandbox]\nmode = "workspace-write"');
     expect(configWrite?.content).toContain('[mcp_servers.jini]');

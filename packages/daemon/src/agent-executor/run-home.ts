@@ -4,11 +4,14 @@ import type { FailBeforeSpawn, McpBridgeDelivery, McpHttpEndpoint, McpJsonInject
 import { defaultReadMcpJsonFile, defaultWriteMcpJsonFile } from './mcp-json-file.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 
+type RunHomeOptions = { readonly cliParityEnv?: NodeJS.ProcessEnv };
+
 /**
  * Phase 10b: stages this run's scratch home directory through the runtime's bound `mcpHome` slot, returning the prepared
  * handle `cleanupStagedFiles` should later release (`null` when the def has no such slot, or the host is unconfigured —
  * matching `writeMcpJsonIfNeeded`'s identical gate). The slot owns what goes into the directory and its isolation; this
  * owns the order the host depends on: a refusal or failure releases every earlier staged resource before the run fails.
+ * An app-owned state slot also stages a home without a bridge, so the child cannot fall back to native state.
  * @param input.def - Only used for its `id`, in the failure message.
  * @param input.mcpBridge - Existing stdio delivery; HTTP uses the optional `httpEndpoint` instead.
  * @param input.httpEndpoint - Explicit run listener, using the same isolation, state links and cleanup as stdio.
@@ -23,17 +26,22 @@ export async function prepareRunHomeIfNeeded({ input, deps }: { readonly input: 
     readonly hostEnv: NodeJS.ProcessEnv;
     readonly releaseStagedResources: () => Promise<void>;
     readonly failBeforeSpawn: FailBeforeSpawn;
-  } }
+  } }, optional: RunHomeOptions = {},
 ): Promise<PreparedRunHome | null> {
   const { mcpHome, mcpJsonInjection } = deps;
   if (mcpHome === undefined) return null;
   const entry = input.httpEndpoint ?? (input.mcpBridge?.kind === mcpHome.deliveryKind ? input.mcpBridge.serverEntry : undefined);
-  if (entry === undefined || mcpJsonInjection === undefined) return refuseUnstageableOrSkip({ input, mcpHome, deps });
-  return stageRunHome({ input, entry, mcpHome, mcpJsonInjection, deps });
+  if (entry !== undefined && mcpJsonInjection !== undefined) {
+    return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: required => mcpHome.stage({ ...required, entry }) }, optional);
+  }
+  const stageWithoutBridge = mcpHome.stageWithoutBridge?.bind(mcpHome);
+  if (stageWithoutBridge === undefined) return refuseUnstageableOrSkip({ input, mcpHome, deps });
+  return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: stageWithoutBridge }, optional);
 }
 
 type HomeDeps = { readonly hostEnv: NodeJS.ProcessEnv; readonly releaseStagedResources: () => Promise<void>; readonly failBeforeSpawn: FailBeforeSpawn };
 type HomeSlot = NonNullable<AgentRuntimeStrategies['mcpHome']>;
+type Stage = NonNullable<HomeSlot['stageWithoutBridge']>;
 
 /** With nothing to stage, only a run that turns off personal config must refuse: that isolation exists solely in a staged home. */
 async function refuseUnstageableOrSkip({ input, mcpHome, deps }: { input: { readonly runId: string; readonly nativeCapabilities?: Partial<NativeCapabilities> }; mcpHome: HomeSlot; deps: HomeDeps }, _optional: Record<string, never> = {}): Promise<null> {
@@ -43,14 +51,21 @@ async function refuseUnstageableOrSkip({ input, mcpHome, deps }: { input: { read
     message: `AgentExecutor: disabling personal configuration requires run-scoped ${mcpHome.envVar} staging.` });
 }
 
+function resolveStagingHostEnv({ hostEnv }: Pick<HomeDeps, 'hostEnv'>, { cliParityEnv }: RunHomeOptions = {}): NodeJS.ProcessEnv {
+  // Full CLI prefers a nonblank login-shell override before falling back to the host env.
+  const cliParityHome = cliParityEnv?.CODEX_HOME;
+  return cliParityHome?.trim() ? { ...hostEnv, CODEX_HOME: cliParityHome } : hostEnv;
+}
+
 /** Stages through the slot; a rejection or a refusal releases every earlier staged resource before the run fails. */
-async function stageRunHome({ input, entry, mcpHome, mcpJsonInjection, deps }: { input: { readonly runId: string; readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly def: RuntimeAgentDef }; entry: Parameters<HomeSlot['stage']>[0]['entry']; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions; deps: HomeDeps }, _optional: Record<string, never> = {}): Promise<PreparedRunHome | null> {
+async function stageRunHome({ input, stage, mcpHome, mcpJsonInjection, deps }: { input: { readonly runId: string; readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly def: RuntimeAgentDef }; stage: Stage; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions | undefined; deps: HomeDeps }, optional: RunHomeOptions = {}): Promise<PreparedRunHome | null> {
+  const hostEnv = resolveStagingHostEnv({ hostEnv: deps.hostEnv }, optional);
   let staged: Awaited<ReturnType<HomeSlot['stage']>>;
   try {
-    staged = await mcpHome.stage({
-      runId: input.runId, entry, nativeToolAccess: input.nativeToolAccess, nativeCapabilities: input.nativeCapabilities,
-      hostEnv: deps.hostEnv, toolApprovalOwner: mcpJsonInjection.toolApprovalOwner,
-      io: { ...mcpJsonInjection, readFile: mcpJsonInjection.readFile ?? defaultReadMcpJsonFile, writeFile: mcpJsonInjection.writeFile ?? defaultWriteMcpJsonFile },
+    staged = await stage({
+      runId: input.runId, nativeToolAccess: input.nativeToolAccess, nativeCapabilities: input.nativeCapabilities,
+      hostEnv, toolApprovalOwner: mcpJsonInjection?.toolApprovalOwner,
+      io: { ...mcpJsonInjection, readFile: mcpJsonInjection?.readFile ?? defaultReadMcpJsonFile, writeFile: mcpJsonInjection?.writeFile ?? defaultWriteMcpJsonFile },
     });
   } catch (err) {
     await deps.releaseStagedResources();

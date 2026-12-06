@@ -59,7 +59,8 @@ export interface RunHomeSeams {
 export type PreparedRunHome = {
   /** Absolute path to hand to the spawned child through the slot's `envVar`. */
   readonly path: string;
-  /** Recursively removes the staged directory — the live login link it may hold makes this a confidentiality cleanup, not just tidiness. Safe to call more than once. */
+  /** Recursively removes the staged directory — the live login link it may hold makes this a confidentiality cleanup, not just tidiness. Safe to call more than once.
+   * An app-owned home can retain state links if its native index still references them. */
   readonly cleanup: () => Promise<void>;
 };
 
@@ -136,17 +137,24 @@ export interface AgentRuntimeStrategies {
     withStagedHome(required: { env: NodeJS.ProcessEnv; homeDir: string }): NodeJS.ProcessEnv;
     /** True when the run turns off personal config, which only a staged home can do: with no staging available the host refuses the start. */
     turnsOffPersonalConfig(required: { nativeCapabilities?: Partial<NativeCapabilities> }): boolean;
-    stage(required: {
-      runId: string;
+    stage(required: RunHomeStageInput & {
       entry: { readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> } | { readonly url: string; readonly token: string };
-      nativeToolAccess?: boolean | undefined;
-      nativeCapabilities?: Partial<NativeCapabilities> | undefined;
-      hostEnv: NodeJS.ProcessEnv;
-      io: RunHomeSeams & { readFile(required: { path: string }): Promise<string>; writeFile(required: { path: string; content: string }): Promise<void> };
-      toolApprovalOwner?: 'host' | undefined;
-    }): Promise<{ readonly kind: 'staged'; readonly home: PreparedRunHome } | { readonly kind: 'refused'; readonly message: string }>;
+    }): Promise<RunHomeStageResult>;
+    /** Present when the home also owns app state, so skipping MCP must not fall back to the operator's home. */
+    stageWithoutBridge?(required: RunHomeStageInput): Promise<RunHomeStageResult>;
   };
 }
+
+interface RunHomeStageInput {
+  runId: string;
+  nativeToolAccess?: boolean | undefined;
+  nativeCapabilities?: Partial<NativeCapabilities> | undefined;
+  hostEnv: NodeJS.ProcessEnv;
+  io: RunHomeSeams & { readFile(required: { path: string }): Promise<string>; writeFile(required: { path: string; content: string }): Promise<void> };
+  toolApprovalOwner?: 'host' | undefined;
+}
+
+type RunHomeStageResult = { readonly kind: 'staged'; readonly home: PreparedRunHome } | { readonly kind: 'refused'; readonly message: string };
 
 export interface AgentRuntimePort {
   readonly defs: {

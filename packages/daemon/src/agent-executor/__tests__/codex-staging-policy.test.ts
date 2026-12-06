@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { getAgentDef } from '@jini-ai/agent-runtime';
-import { prepareBoundRunHome } from './runtime-fixture.js';
+import { boundMcpHome, prepareBoundRunHome } from './runtime-fixture.js';
 import { JINI_MCP_SERVER_KEY } from '../mcp-json-file.js';
+import { prepareRunHomeIfNeeded } from '../run-home.js';
 
 it('refuses to ignore a personal-MCP restriction when Codex home staging is unavailable', async () => {
   await expect(prepareBoundRunHome({ input: { runId: 'run', def: getAgentDef({ id: 'codex' })!,
@@ -15,6 +16,27 @@ const bridgeEntry = { command: 'host-bridge', args: [], env: { JINI_RUN_ID: 'run
 
 const codexDef = getAgentDef({ id: 'codex' })!;
 const refuse = async (error: { readonly code: string; readonly message: string }): Promise<never> => { throw error; };
+
+it.each([
+  { shellHome: '/shell/codex', sourceHome: '/shell/codex' },
+  { shellHome: '  ', sourceHome: '/host/codex' },
+])('stages the Codex session links from $sourceHome in Full CLI mode', async ({ shellHome, sourceHome }) => {
+  const linkedSources: string[] = [];
+  await prepareRunHomeIfNeeded({
+    input: { runId: 'run', def: codexDef, mcpBridge: { kind: 'codex-toml', serverEntry: bridgeEntry } },
+    deps: {
+      mcpHome: boundMcpHome(codexDef).mcpHome, hostEnv: { CODEX_HOME: '/host/codex' },
+      releaseStagedResources: async () => {}, failBeforeSpawn: refuse,
+      mcpJsonInjection: {
+        command: 'host-bridge', daemonUrl: 'http://site',
+        linkSessionStore: async ({ sourceHome: linked }) => { linkedSources.push(linked); },
+        mkdtemp: async () => '/tmp/fixture-run-home', removeDir: async () => {},
+        readFile: async () => '', writeFile: async () => {},
+      },
+    },
+  }, { cliParityEnv: { CODEX_HOME: shellHome } });
+  expect(linkedSources).toEqual([sourceHome]);
+});
 
 it('refuses to ignore a personal-settings restriction when Codex home staging is unavailable', async () => {
   let released = 0;

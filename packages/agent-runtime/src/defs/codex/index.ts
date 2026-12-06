@@ -308,6 +308,13 @@ function codexModelArgs(options: RuntimeBuildOptions): string[] {
   return args;
 }
 
+function codexSqliteArgs({ sqliteHome }: CodexDefOptions): string[] {
+  if (sqliteHome === undefined) return [];
+  // An env default loses to inherited or project config. JSON quoting also handles path backslashes and quotes.
+  const literal = JSON.stringify(sqliteHome).replace(/\u007f/g, '\\u007f');
+  return ['-c', `sqlite_home=${literal}`];
+}
+
 /** Non-empty string entries only; a nullish list (loosely-typed caller) yields none. */
 function nonEmptyStrings(values: readonly string[] | null | undefined): string[] {
   return (values || []).filter((value) => typeof value === 'string' && value.length > 0);
@@ -340,6 +347,7 @@ export function buildCodexArgs(
     // `--attachment` above does not filter either — a same-shaped
     // repeated-flag mechanism, see `imageDelivery`'s doc below.
     ...nonEmptyStrings(imagePaths).flatMap((p) => ['-i', p]),
+    ...codexSqliteArgs(codex),
     // The resume thread id is the positional SESSION_ID argument of
     // `codex exec resume`; it must come after the flags. The prompt is
     // delivered via stdin (promptViaStdin), so the thread id is the final

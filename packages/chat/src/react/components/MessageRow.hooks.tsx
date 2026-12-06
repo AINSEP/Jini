@@ -11,7 +11,7 @@ import { retriedToolRowIds, type ToolCallDisplay } from '../tool-call-display.js
 import type { usageLayout } from './MessageRow.usage.js';
 import type { MessageRowProps, UsageSummary as UsageSummaryComponent, ThinkingBlock as ThinkingBlockComponent, AssistantMessageFooter as AssistantMessageFooterComponent } from './MessageRow.js';
 import { MidRunUserMessage, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
-import { ExtEventErrorBoundary, useChatExtensionReporter } from './ExtEventErrorBoundary.js';
+import { ExtEventErrorBoundary, useChatExtensionReporter, type ChatExtensionReporter } from './ExtEventErrorBoundary.js';
 import { Markdown } from './Markdown.js';
 import { ToolCard } from './ToolCard.js';
 import { QuestionForm } from './QuestionForm.js';
@@ -27,8 +27,7 @@ function answerRenderProps({ answeredCards, slot, answerText }: {
     ...(answerText === undefined ? {} : { answerText }) };
 }
 
-/** Build the assistant transcript renderers with the current row's state and host callbacks. */
-export function useAssistantMessageRenderers({ message, rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive, questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal, lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel, visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter }: {
+type AssistantRendererInputs = {
   message: ChatMessage; rows: ToolTimelineRow[]; runStreaming: boolean; runSucceeded: boolean;
   projectFileNames: MessageRowProps['projectFileNames']; onRequestOpenFile: MessageRowProps['onRequestOpenFile']; toolCallDisplay: ToolCallDisplay;
   registry: ExtEventRendererRegistry; answeredCards: AnsweredCards; runInProgress: boolean; awaitingAnswer: boolean;
@@ -37,8 +36,64 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
   extGroups: ExtEventGroup[]; footerUsage: ReturnType<typeof usageLayout>['footer']; terminalNotice: string | null; pending: boolean; runSending: boolean;
   sendingLabel: string | undefined; visibleContent: string; fallback: { tools: { rows: readonly ToolTimelineRow[]; key: string }[]; extGroups: ExtEventGroup[] } | undefined;
   UsageSummary: typeof UsageSummaryComponent; ThinkingBlock: typeof ThinkingBlockComponent; AssistantMessageFooter: typeof AssistantMessageFooterComponent;
-}, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
+};
+
+type RendererLogging = { report?: Pick<Logger, 'error'> | undefined };
+type AssistantSection = { section: readonly AssistantBlock[] | null; key: string; footer: boolean };
+type AssistantMessageRenderers = {
+  renderBlock: (block: AssistantBlock) => ReactNode;
+  renderExtGroup: (group: ExtEventGroup) => React.JSX.Element | null;
+  renderAssistantSection: (section: AssistantSection) => React.JSX.Element;
+};
+type RenderTools = (rows: readonly ToolTimelineRow[], key?: string) => React.JSX.Element;
+type RenderTextSegments = (text: string, keyPrefix: string) => ReactNode;
+
+/** Build the assistant transcript renderers with the current row's state and host callbacks. */
+export function useAssistantMessageRenderers(input: AssistantRendererInputs, logging: RendererLogging = {}): AssistantMessageRenderers {
   const reporter = useChatExtensionReporter();
+  const renderTools = createToolRenderer(input, logging);
+  const renderExtGroup = createExtGroupRenderer({ input, reporter }, logging);
+  const renderTextSegments = createTextRenderer(input);
+  const { message, usage, showUsageLine, showUsageTotal, lastFinishedReply, extGroups, UsageSummary, ThinkingBlock } = input;
+
+  // A mid-run bubble is its own transcript row, so it skips the ext-events wrapper and its spacing.
+  const renderExtBlock = (block: Extract<AssistantBlock, { kind: 'ext' }>): ReactNode => {
+    const group = extGroups.find((g) => g.slot === block.slot);
+    if (!group) return null;
+    if (group.name === MID_RUN_USER_MESSAGE_EXT_EVENT_NAME) return <React.Fragment key={block.key}>{renderExtGroup(group)}</React.Fragment>;
+    return (
+      <div className="jini-message-ext-events" key={block.key}>
+        {renderExtGroup(group)}
+      </div>
+    );
+  };
+
+  const renderBlock = (block: AssistantBlock): ReactNode => {
+    if (block.kind === 'text') {
+      return <React.Fragment key={block.key}>{renderTextSegments(block.text, block.key)}</React.Fragment>;
+    }
+    if (block.kind === 'reply-end') {
+      const reply = usage.replies[block.index];
+      // A trailing input may have no reply: its predecessor's usage belongs above that input.
+      if (!reply || !showUsageLine) return null;
+      return <UsageSummary key={block.key} usage={reply} showTotal={showUsageTotal}
+        {...(block.index === lastFinishedReply ? { message } : {})} />;
+    }
+    if (block.kind === 'tools') return renderTools(block.rows, block.key);
+    if (block.kind === 'thinking') return <ThinkingBlock key={block.key} text={block.text} />;
+    return renderExtBlock(block);
+  };
+
+  const renderAssistantSection = createSectionRenderer({
+    input, renderers: { renderBlock, renderExtGroup, renderTextSegments, renderTools },
+  });
+  return { renderBlock, renderExtGroup, renderAssistantSection };
+}
+
+function createToolRenderer({
+  rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, toolCallDisplay,
+}: Pick<AssistantRendererInputs, 'rows' | 'runStreaming' | 'runSucceeded' | 'projectFileNames' | 'onRequestOpenFile' | 'toolCallDisplay'>,
+{ report }: RendererLogging = {}): RenderTools {
   const retriedRows = retriedToolRowIds({ rows });
   const renderToolCard = (row: ToolTimelineRow) => (
     <ToolCard
@@ -54,11 +109,18 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
   );
 
   // Hidden mode reuses the same disclosure and card renderer for unrecovered failures.
-  const renderTools = (rows: readonly ToolTimelineRow[], key?: string) => (toolCallDisplay !== 'show'
+  return (rows, key) => (toolCallDisplay !== 'show'
     ? <ToolCallGroup key={key} rows={rows} renderRow={renderToolCard} failureOnly={toolCallDisplay === 'hidden'} />
     : <div className="jini-message-tools" key={key}>{rows.map(renderToolCard)}</div>);
+}
 
-  const renderExtGroup = (group: ExtEventGroup) => {
+function createExtGroupRenderer({
+  input: { message, registry, answeredCards, runInProgress, awaitingAnswer, runSucceeded }, reporter,
+}: {
+  input: Pick<AssistantRendererInputs, 'message' | 'registry' | 'answeredCards' | 'runInProgress' | 'awaitingAnswer' | 'runSucceeded'>;
+  reporter: ChatExtensionReporter | undefined;
+}, { report }: RendererLogging = {}): AssistantMessageRenderers['renderExtGroup'] {
+  return (group) => {
     const transcriptRow = group.name === MID_RUN_USER_MESSAGE_EXT_EVENT_NAME;
     const renderer = registry.get({ name: group.name });
     if (!renderer && group.name === MID_RUN_USER_MESSAGE_EXT_EVENT_NAME) return <MidRunUserMessage key={group.slot} events={group.events} runStreaming={runInProgress} transcriptRow />;
@@ -87,8 +149,12 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
       </ExtEventErrorBoundary>
     );
   };
+}
 
-  const renderTextSegments = (text: string, keyPrefix: string): ReactNode =>
+function createTextRenderer({
+  questionFormInteractive, questionFormSubmittedAnswers, onQuestionFormSubmit,
+}: Pick<AssistantRendererInputs, 'questionFormInteractive' | 'questionFormSubmittedAnswers' | 'onQuestionFormSubmit'>): RenderTextSegments {
+  return (text, keyPrefix) =>
     splitOnQuestionForms({ input: text }).map((segment, i) => {
       if (segment.kind === 'text') return segment.text.trim() ? (
           <div className="jini-message-content" key={`${keyPrefix}-${i}`}>
@@ -105,39 +171,17 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
         />
       );
     });
+}
 
-  const renderBlock = (block: AssistantBlock): ReactNode => {
-    if (block.kind === 'text') {
-      return <React.Fragment key={block.key}>{renderTextSegments(block.text, block.key)}</React.Fragment>;
-    }
-    if (block.kind === 'reply-end') {
-      const reply = usage.replies[block.index];
-      // A trailing input may have no reply: its predecessor's usage belongs above that input.
-      if (!reply || !showUsageLine) return null;
-      return <UsageSummary key={block.key} usage={reply} showTotal={showUsageTotal}
-        {...(block.index === lastFinishedReply ? { message } : {})} />;
-    }
-    if (block.kind === 'tools') return renderTools(block.rows, block.key);
-    if (block.kind === 'thinking') return <ThinkingBlock key={block.key} text={block.text} />;
-    return renderExtBlock(block);
-  };
-
-  // A mid-run bubble is its own transcript row, so it skips the ext-events wrapper and its spacing.
-  const renderExtBlock = (block: Extract<AssistantBlock, { kind: 'ext' }>): ReactNode => {
-    const group = extGroups.find((g) => g.slot === block.slot);
-    if (!group) return null;
-    if (group.name === MID_RUN_USER_MESSAGE_EXT_EVENT_NAME) return <React.Fragment key={block.key}>{renderExtGroup(group)}</React.Fragment>;
-    return (
-      <div className="jini-message-ext-events" key={block.key}>
-        {renderExtGroup(group)}
-      </div>
-    );
-  };
-
+function createSectionRenderer({
+  input: { message, footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, answeredCards, fallback, AssistantMessageFooter },
+  renderers: { renderBlock, renderExtGroup, renderTextSegments, renderTools },
+}: {
+  input: Pick<AssistantRendererInputs, 'message' | 'footerUsage' | 'showUsageTotal' | 'terminalNotice' | 'pending' | 'runInProgress' | 'runStreaming' | 'runSending' | 'sendingLabel' | 'visibleContent' | 'answeredCards' | 'fallback' | 'AssistantMessageFooter'>;
+  renderers: Pick<AssistantMessageRenderers, 'renderBlock' | 'renderExtGroup'> & { renderTextSegments: RenderTextSegments; renderTools: RenderTools };
+}): AssistantMessageRenderers['renderAssistantSection'] {
   // The live footer follows the run as transcript sections split; its clock must not remount.
-  const renderAssistantSection = ({ section, key, footer }: {
-    section: readonly AssistantBlock[] | null; key: string; footer: boolean;
-  }) => (
+  return ({ section, key, footer }) => (
     <div
       key={footer ? message.id : key}
       className="jini-message jini-message-assistant"
@@ -160,7 +204,6 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
       {footer && <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard: answeredCards.isAnsweredCard }} />}
     </div>
   );
-  return { renderBlock, renderExtGroup, renderAssistantSection };
 }
 
 

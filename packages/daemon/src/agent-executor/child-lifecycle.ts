@@ -8,6 +8,8 @@ import { createStdoutDiagnostics, createChildStdout } from './child-stdout.js';
 import { createChildInput } from './child-input.js';
 import { createChildStreamHandler } from './child-stream-events.js';
 import type { ChildProcess } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
+import { debuglog } from 'node:util';
 import type { RuntimeAgentDef, ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 import type { StdoutJournalBlobPort } from '../tool-result-diagnostics.js';
@@ -79,6 +81,28 @@ export interface ChildRunSignals {
 export interface ChildBridgeState {
   bridgeChecked: boolean;
   bridgeUnavailable: boolean;
+}
+
+const codexTiming = debuglog('jini-codex');
+
+/** Time the actual spawn event, not bridge or filesystem staging. Ignore the parser's raw fallback. */
+function timeFirstCodexEvent({ child, runId }: Pick<WireChildLifecycleContext, 'child' | 'runId'>): (event: Record<string, unknown>) => void {
+  let spawnedAt: number | undefined;
+  child.once('spawn', () => { spawnedAt = performance.now(); });
+  return event => {
+    if (spawnedAt === undefined || event.type === 'raw' || event.raw === '') return;
+    const elapsedMs = Math.round(performance.now() - spawnedAt);
+    spawnedAt = undefined;
+    codexTiming('runId=%s spawnToFirstEventMs=%d', runId, elapsedMs);
+  };
+}
+
+function withCodexTiming({ ctx }: { ctx: WireChildLifecycleContext }): WireChildLifecycleContext {
+  if (ctx.def.eventParser !== 'codex' || ctx.streamFormat !== 'json-event-stream' || !codexTiming.enabled) return ctx;
+  const observe = timeFirstCodexEvent(ctx);
+  return { ...ctx, streams: { ...ctx.streams, jsonEvents: ({ kind, onEvent }) => ctx.streams.jsonEvents({
+    kind, onEvent: event => { observe(event); onEvent(event); },
+  }) } };
 }
 
 /**
@@ -161,7 +185,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
     scanControlLines: text => input.scanControlLines(text), getParser: () => streamHandler });
   if (ctx.startingModel) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.startingModel! } } }));
   const input = createChildInput({ ctx, enqueueEmit, parserFeed: chunk => streamHandler!.feed({ chunk }) });
-  const streamHandler = createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, input, modelReceipt });
+  const streamHandler = createChildStreamHandler({ ctx: withCodexTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
   child.stdout?.on('data', stdout.onData);
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, enqueueEmit });
   child.on('close', (code, signal) => {
