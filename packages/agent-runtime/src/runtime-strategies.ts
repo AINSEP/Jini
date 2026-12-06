@@ -37,7 +37,12 @@ type InstructionsDocumentSlot = { merge: typeof mergeEnvContentInstructions };
 /** Structurally the daemon port's `AgentRuntimeStrategies['filesystem' | 'configDir' | 'mcpConfigFile' | 'subagentStart']`; the host checks each binding against that port. */
 type FilesystemSlot = { prepare?: typeof claudeFilesystemAdapter.prepare; unsupported?: typeof claudeFilesystemAdapter.unsupported; supported: typeof claudeFilesystemAdapter.supported };
 type ConfigDirSlot = { readonly envKey: string; stage: (required: { runId: string; hostEnv: NodeJS.ProcessEnv }, optional?: { seams?: NonNullable<Parameters<typeof stageClaudeConfigDir>[1]>['seams'] }) => ReturnType<typeof stageClaudeConfigDir> };
-type McpConfigFileSlot = { build: typeof buildClaudeMcpDelivery; write: typeof writeMcpJsonForRun; prepareHttp: typeof prepareClaudeHttpMcpConfig };
+type McpConfigFileSlot = {
+  build: typeof buildClaudeMcpDelivery;
+  write: typeof writeMcpJsonForRun;
+  prepareHttp: typeof prepareClaudeHttpMcpConfig;
+  personal?: { read: typeof readClaudePersonalMcp; stage: typeof prepareClaudePersonalMcpConfig };
+};
 type SubagentStartSlot = { prepare: typeof prepareClaudeSubagentStartSettings };
 
 type ToolCallReceipt = (required: { event: Record<string, unknown> }) => Record<string, unknown>;
@@ -94,11 +99,16 @@ const CONFIG_DIR_BY_ID: ReadonlyMap<string, ConfigDirSlot> = new Map([['claude',
 /** Keyed by the declared `subagentStartHook`: a definition that says its CLI fires a SubagentStart hook gets the settings that register one. */
 const SUBAGENT_START: SubagentStartSlot = { prepare: prepareClaudeSubagentStartSettings };
 
+const CLAUDE_MCP_CONFIG_FILE: McpConfigFileSlot = { build: buildClaudeMcpDelivery, write: writeMcpJsonForRun, prepareHttp: prepareClaudeHttpMcpConfig };
+const CLAUDE_PERSONAL_MCP_CONFIG_FILE: McpConfigFileSlot = {
+  ...CLAUDE_MCP_CONFIG_FILE,
+  personal: { read: readClaudePersonalMcp, stage: prepareClaudePersonalMcpConfig },
+};
+
 /** Keyed by the declared `externalMcpInjection` strategy, which `codebuddy` shares with `claude`. */
 const MCP_CONFIG_FILE_BY_STRATEGY: ReadonlyMap<string, McpConfigFileSlot> = new Map([
-  ['claude-mcp-json', { build: buildClaudeMcpDelivery, write: writeMcpJsonForRun, prepareHttp: prepareClaudeHttpMcpConfig }],
+  ['claude-mcp-json', CLAUDE_MCP_CONFIG_FILE],
 ]);
-const CLAUDE_PERSONAL_MCP = { read: readClaudePersonalMcp, stage: prepareClaudePersonalMcpConfig };
 
 const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['externalMcpInjection']>, McpBridgeMechanism> = {
   'claude-mcp-json': 'config-file',
@@ -146,13 +156,13 @@ function declaredSlots({ def }: { def: StrategyDef }, _optional: Record<string, 
 function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const configDir = CONFIG_DIR_BY_ID.get(def.id);
   const subagentStart = def.subagentStartHook === true ? SUBAGENT_START : undefined;
-  const mcpConfigFile = def.externalMcpInjection === undefined ? undefined : MCP_CONFIG_FILE_BY_STRATEGY.get(def.externalMcpInjection);
+  const sharedMcpConfigFile = def.externalMcpInjection === undefined ? undefined : MCP_CONFIG_FILE_BY_STRATEGY.get(def.externalMcpInjection);
   // A shared config-file format does not mean other CLIs may read the operator's Claude profile.
-  const personal = def.id === 'claude' ? { personal: CLAUDE_PERSONAL_MCP } : {};
+  const mcpConfigFile = def.id === 'claude' && sharedMcpConfigFile === CLAUDE_MCP_CONFIG_FILE ? CLAUDE_PERSONAL_MCP_CONFIG_FILE : sharedMcpConfigFile;
   return {
     ...(configDir ? { configDir } : {}),
     ...(subagentStart ? { subagentStart } : {}),
-    ...(mcpConfigFile ? { mcpConfigFile: { ...mcpConfigFile, ...personal } } : {}),
+    ...(mcpConfigFile ? { mcpConfigFile } : {}),
   };
 }
 

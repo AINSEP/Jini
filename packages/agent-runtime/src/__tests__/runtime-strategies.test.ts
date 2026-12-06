@@ -3,6 +3,7 @@ import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { opencodeAgentDef } from '../defs/opencode/index.js';
 import { opencodeAcpAgentDef } from '../defs/opencode-acp/index.js';
 import { claudeAgentDef } from '../defs/claude/index.js';
+import { prepareClaudePersonalMcpConfig, readClaudePersonalMcp } from '../defs/claude/mcp-config.js';
 import { codebuddyAgentDef } from '../defs/codebuddy/index.js';
 import { mimoAgentDef } from '../defs/mimo/index.js';
 import { createNativeAgentRuntime } from '../native-runtime.js';
@@ -80,9 +81,13 @@ describe('claude staging slots bound by definition', () => {
     expect(buddy.filesystem?.prepare).toBeUndefined();
   });
 
-  it('shares the claude-mcp-json config-file slot with every def declaring that strategy', () => {
-    expect(slots(claudeAgentDef).mcpConfigFile).toBeDefined();
-    expect(slots(codebuddyAgentDef).mcpConfigFile).toBe(slots(claudeAgentDef).mcpConfigFile);
+  it('shares claude-mcp-json delivery methods but binds personal MCP only to Claude', () => {
+    const claude = slots(claudeAgentDef).mcpConfigFile!;
+    const buddy = slots(codebuddyAgentDef).mcpConfigFile!;
+    expect(claude).toEqual({ ...buddy, personal: { read: readClaudePersonalMcp, stage: prepareClaudePersonalMcpConfig } });
+    expect(buddy).not.toHaveProperty('personal');
+    expect(claude).toBe(slots(claudeAgentDef).mcpConfigFile);
+    expect(buddy).toBe(slots({ ...codebuddyAgentDef, id: 'another-agent' }).mcpConfigFile);
     expect(slots({ externalMcpInjection: 'acp-merge' } as RuntimeAgentDef).mcpConfigFile).toBeUndefined();
   });
 });

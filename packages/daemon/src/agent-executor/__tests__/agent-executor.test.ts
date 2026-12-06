@@ -65,7 +65,7 @@ import {
   type McpBridgeProbeResult,
   type McpBridgeProbe,
 } from '../../index.js';
-import { runtimeFixture, agentRuntimeFixture, boundEnvContent, boundInstructionsDocument, boundMcpDelivery, boundMcpConfigFile, boundMcpHome } from './runtime-fixture.js';
+import { runtimeFixture, agentRuntimeFixture, boundEnvContent, boundInstructionsDocument, boundMcpDelivery, boundMcpConfigFile, boundMcpHome, type AgentRuntimeScript } from './runtime-fixture.js';
 
 // Fake defs take no stream-json stdin, so every bridged run also carries the mid-run message
 // relay (f40db242) with a fresh per-run nonce.
@@ -374,6 +374,7 @@ interface HarnessOptions {
   probeMcpBridge?: McpBridgeProbe;
   def?: RuntimeAgentDef | null;
   launchPath?: string | null;
+  filesystemProbe?: Pick<AgentRuntimeScript, 'assertClaudeFilesystemSupport'>;
   spawnThrows?: unknown;
   spawnErrorEvent?: unknown;
   childPid?: number | undefined;
@@ -452,7 +453,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
       if (options.stopProcessesRejects !== undefined) throw options.stopProcessesRejects;
       const numericPids = pids.filter((pid): pid is number => typeof pid === 'number');
       return { alreadyStopped: false, forcedPids: [], matchedPids: numericPids, remainingPids: [], stoppedPids: numericPids };
-    } }), agentRuntime: agentRuntimeFixture({ ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
+    } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
       ({
         selectedPath: launchPath,
         pathResolvedPath: launchPath,
@@ -4935,6 +4936,8 @@ describe('Claude personal MCP with blank setting sources', () => {
     const project = { type: 'http', url: 'https://mcp.invalid/', headers: { Authorization: 'fixture-header' } };
     const { lifecycle, executor, child, spawnCalls } = createHarness({
       def: getAgentDef({ id: 'claude' })!, hostEnv: transport === 'http' ? { CLAUDE_CONFIG_DIR: home, HOME: dir } : { HOME: home },
+      // Folder isolation canonicalizes the executable even when spawn and the version probe are faked.
+      launchPath: process.execPath, filesystemProbe: { assertClaudeFilesystemSupport: async () => true },
       ...(transport === 'none' ? {} : { mcpJsonInjection: transport === 'http' ? { ...bridge, prepareHttp: async () => endpoint } : bridge }),
     });
     const { run } = await lifecycle.start({ contextRef: 'personal-mcp' });
