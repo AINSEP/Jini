@@ -3,6 +3,7 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { describeAgentPluginCompatibility, agentPluginDependentWarnings } from "../compatibility.js";
 import { projectAgentPluginSearchPage } from "../search-projection.js";
 import type { AgentPluginSearchCandidate } from "../search.js";
+import type { CheckAgentPluginEnablement } from "../resolve-agent-plugin-refs.js";
 import type { AgentPluginActivations } from "../activation.js";
 import { readInstalledAgentPluginIdentity, type PluginMaturity } from "./identity.js";
 import { readInstalledSkillDetail, type AgentPluginSkillDetail } from "./skill-tool.js";
@@ -248,13 +249,27 @@ function readAgentPluginSearchWindow({ input }: { input: Record<string, unknown>
   return { offset, limit };
 }
 
-type RankedAgentPluginSearchCandidate = IdentifiedAgentPluginSearchCandidate & { readonly score: number };
+type SearchCandidate = AgentPluginSearchCandidate & { readonly maturity?: PluginMaturity };
+type RankedAgentPluginSearchCandidate = SearchCandidate & { readonly score: number };
+type SearchRankingPort = Pick<AgentPluginHostToolPorts['lifecycle'], 'rankInstalledAgentPlugins'>;
+type AgentPluginSearchHostDeps = {
+  workspaceId: string;
+  requirePermission: RequireHostToolPermission;
+  ports: Pick<AgentPluginHostToolPorts, 'messages' | 'metadata'> & {
+    permissions: Pick<AgentPluginHostToolPorts['permissions'], 'use'>;
+    lifecycle: SearchRankingPort;
+  };
+};
+type SearchCatalogOptions = {
+  list?: (required: { workspaceId: string }) => Promise<readonly SearchCandidate[]>;
+  isEnabled?: CheckAgentPluginEnablement<{ workspaceId: string }>;
+};
 
 /** List the existing catalog for blank input; otherwise delegate ranking to its Jini owner.
  * Does not mutate candidates. Listing assigns score zero because no query was scored.
  * @complexity Listing O(p log p) time and O(p) space in installed plugins; ranking retains Jini's cost. */
 function selectAgentPluginSearchCandidates(
-  { query, candidates, ports }: { query: string; candidates: readonly IdentifiedAgentPluginSearchCandidate[]; ports: AgentPluginHostToolPorts },
+  { query, candidates, lifecycle }: { query: string; candidates: readonly SearchCandidate[]; lifecycle: SearchRankingPort },
   _optional = {},
 ): readonly RankedAgentPluginSearchCandidate[] {
   if (query.trim() === "") {
@@ -262,7 +277,22 @@ function selectAgentPluginSearchCandidates(
   }
   // Rank the whole local catalog once, then page it; the response bound is not a discovery cap.
   // The shared ranker spreads each candidate, preserving the host's metadata.
-  return ports.lifecycle.rankInstalledAgentPlugins({ query, candidates, limit: candidates.length }) as readonly RankedAgentPluginSearchCandidate[];
+  return lifecycle.rankInstalledAgentPlugins({ query, candidates, limit: candidates.length }) as readonly RankedAgentPluginSearchCandidate[];
+}
+
+async function readSearchCatalog({ workspaceId, ports }: AgentPluginSearchHostDeps, { list, isEnabled }: SearchCatalogOptions = {}): Promise<readonly SearchCandidate[]> {
+  const installed = list ? await list({ workspaceId }) : await readWorkspaceCatalog({ workspaceId, ports });
+  if (!isEnabled) return installed;
+  return Promise.all(installed.map(async candidate => ({ ...candidate, enabled: await isEnabled({ workspaceId, pluginId: candidate.pluginId }) })));
+}
+
+function hasWorkspaceStore(ports: AgentPluginSearchHostDeps['ports']): ports is AgentPluginHostToolPorts {
+  return 'layout' in ports && 'activations' in ports;
+}
+
+function readWorkspaceCatalog({ workspaceId, ports }: Pick<AgentPluginSearchHostDeps, 'workspaceId' | 'ports'>): Promise<readonly SearchCandidate[]> {
+  if (!hasWorkspaceStore(ports)) throw new TypeError('Provide an installed plugin list when the workspace plugin store is not bound.');
+  return loadAgentPluginSearchCandidates({ workspaceId, ports });
 }
 
 /**
@@ -276,15 +306,17 @@ function selectAgentPluginSearchCandidates(
  * @complexity O(1) to build; see {@link loadAgentPluginSearchCandidates} and
  * {@link selectAgentPluginSearchCandidates} for the handler's per-call cost.
  */
-export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearchToolDeps & { requirePermission: RequireHostToolPermission }, _optional: Record<string, never> = {}): ToolRegistration[] {
+export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearchToolDeps & { requirePermission: RequireHostToolPermission }, options?: SearchCatalogOptions): ToolRegistration[];
+export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearchHostDeps, options: SearchCatalogOptions & Required<Pick<SearchCatalogOptions, 'list'>>): ToolRegistration[];
+export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearchHostDeps, options: SearchCatalogOptions = {}): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {
     [SEARCH_AGENT_PLUGIN_LOCAL_TOOL_ID]: async (ctx) => {
       const input = requireInputRecord({ input: ctx.input });
       const query = optionalString({ input, key: "query" }) ?? "";
       const { offset, limit } = readAgentPluginSearchWindow({ input });
       await routeDeps.requirePermission({ workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: routeDeps.ports.permissions.use }, { entityType: "workspace", entityId: routeDeps.workspaceId });
-      const candidates = await loadAgentPluginSearchCandidates(routeDeps);
-      const ranked = selectAgentPluginSearchCandidates({ query, candidates, ports: routeDeps.ports });
+      const candidates = await readSearchCatalog(routeDeps, options);
+      const ranked = selectAgentPluginSearchCandidates({ query, candidates, lifecycle: routeDeps.ports.lifecycle });
       return projectAgentPluginSearchPage({ candidates: ranked, offset, limit, totalInstalled: candidates.length });
     },
   };

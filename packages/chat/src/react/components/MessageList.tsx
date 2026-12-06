@@ -19,7 +19,7 @@ import { useMessageListAutoScroll, useConversationUsage } from './MessageList.ho
 import { MessageRow, type MessageRowProps } from './MessageRow.js';
 import { QueuedUserMessage, type PendingPrompt, type QueuedUserMessageProps } from './QueuedUserMessage.js';
 
-export interface MessageListProps extends Pick<MessageRowProps, 'projectFileNames' | 'onRequestOpenFile' | 'renderAttachment' | 'showUsageTotal' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'sendingLabel'>, Pick<QueuedUserMessageProps, 'useTHook' | 'useAttachmentGalleryHook'> {
+export interface MessageListProps extends Pick<MessageRowProps, 'projectFileNames' | 'onRequestOpenFile' | 'renderAttachment' | 'renderMessageActions' | 'showUsageTotal' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'sendingLabel'>, Pick<QueuedUserMessageProps, 'useTHook' | 'useAttachmentGalleryHook'> {
   messages: ChatMessage[];
   isStreaming?: boolean;
   /** Mirrors `useConversation().scrollIntent` — when `true`, this component scrolls to the bottom on mount/update. */

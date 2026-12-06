@@ -10,3 +10,6 @@ Per-package provenance (original path, origin commit, transform) is recorded
 in each package's source-map.md, indexed by ADS-memory/reports/jini-port/extraction-plan.md.
 
 Modified files carry prominent notices per Apache-2.0 section 4(b).
+
+The sortable navigation feature in @jini-ai/ui is adapted from the
+MIT-licensed DoItForMe packages/sortable-nav (source revision 6729bfbb).

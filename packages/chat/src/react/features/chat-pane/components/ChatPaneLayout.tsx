@@ -94,6 +94,7 @@ export function useChatPaneTranscriptProps(
 interface ChatPaneTranscriptProps {
   pane: UseChatPaneResult;
   sendingLabel: ChatPaneProps['sendingLabel'];
+  renderMessageActions: ChatPaneProps['renderMessageActions'];
   emptyState: ReactNode;
   embed: boolean;
   suggestions: readonly string[];
@@ -108,7 +109,7 @@ interface ChatPaneTranscriptProps {
 
 function ChatPaneTranscript({
   pane,
-  sendingLabel,
+  sendingLabel, renderMessageActions,
   emptyState,
   embed,
   suggestions,
@@ -131,7 +132,7 @@ function ChatPaneTranscript({
   return (
     <MessageList
       messages={pane.conversation.messages}
-      {...definedProps({ source: { sendingLabel } })}
+      {...definedProps({ source: { sendingLabel, renderMessageActions } })}
       isStreaming={pane.conversation.isStreaming}
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
@@ -177,7 +178,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
         <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
-          showUsageLine={p.showUsageLine} showThinking={p.showThinking} t={t} />
+          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} t={t} />
         <ChatPaneControls p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base}
           unavailable={unavailable} fileDrop={fileDrop} inventory={inventory} t={t} slots={slots}
           composerPlaceholder={composerPlaceholder} selectSuggestion={selectSuggestion} controlsRef={controlsRef} />

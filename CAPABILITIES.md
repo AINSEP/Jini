@@ -351,6 +351,9 @@ react-library · [README](packages/ui/README.md)
 | `@jini-ai/ui/panel-kit` | Focus/dirty/async/serial-write helpers, timestamp formatting and panel infrastructure. | `useFocusTrap`, `useDirtyGuard`, `useSerialWrites`, `formatTimestamp` | browser | Tovu: admin; Jini: commerce, user-management |
 | `@jini-ai/ui/fetch-query` | React provider, cached loaders, mutations and invalidation hooks over core/fetch; deprecated neutral type re-exports. | `FetchQueryProvider`, `useFetchQuery`, `useFetchMutation`, `useCachedLoader` | browser | Tovu: admin |
 | `@jini-ai/ui/tab-strip` | Controlled tab bar, keyboard navigation and horizontal scrolling. | `TabBar`, `useTabBarKeyboard`, `useScrollableTabStrip` | browser | Tovu: admin |
+| `@jini-ai/ui/sortable` | Versioned navigation order, stable handles and replayable move commands. | `parseSortableOrder`, `applySortableCommand`, `describeSortable` | universal | none yet |
+| `@jini-ai/ui/sortable/react` | Host-rendered reorderable groups and rows with keyboard, touch and mouse sensors. | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder` | browser | none yet |
+| `@jini-ai/ui/sortable/style.css` | Optional base styles for hosts that do not supply their own. | stylesheet | browser | none yet |
 | `@jini-ai/ui/admin-widgets.css` | Admin widget styling; no JavaScript exports. | stylesheet | browser | Tovu: admin |
 | `@jini-ai/ui/theme` | Validate/apply palettes, fonts and density; resolve user/system color scheme. | `AdminTheme`, `validateAdminTheme`, `applyAdminTheme`, `resolveColorScheme` | browser | Jini: admin |
 | `@jini-ai/ui/styles/*` | Shared style assets including variables.css and admin.css; wildcard family. | `variables.css`, `admin.css` | browser | none yet |

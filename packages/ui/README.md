@@ -2,6 +2,25 @@
 
 `@jini-ai/ui/browser` exports browser interaction hooks, including IME-safe outside/Escape dismissal with opt-in capture and menu keyboard navigation with injectable document focus.
 
+## Sortable navigation
+
+Use `@jini-ai/ui/sortable` in persistence or command handlers to parse versioned order, merge it
+with the current layout, and apply `move-group`, `move-item` or `reset`. Apply commands against
+current defaults. The saved order retains unknown ids unless you opt into pruning.
+
+Wrap existing headings and rows in `SortableGroups`, `SortableGroup` and `SortableItem` from
+`@jini-ai/ui/sortable/react`. Pass the saved order and an `onOrderChange(next, { command })`
+callback. `useSortableOrder` can bind that callback to your own `load`, `save` and optional
+`subscribe` port. The React adapter uses optional peers `@dnd-kit/core@6.3.1`,
+`@dnd-kit/sortable@10.0.0` and `@dnd-kit/utilities@3.2.2`. The core does not import React or dnd-kit.
+
+Style the wrappers through `jini-sortable-*` classes and `data-part` / `data-handle` attributes,
+or import `@jini-ai/ui/sortable/style.css` for a baseline. Set `--jini-sortable-*` theme properties
+on `:root` so portaled menus and previews inherit them. The sortable feature was adapted from the
+MIT-licensed DoItForMe `packages/sortable-nav` implementation.
+
+## Surface toolkit
+
 `@jini-ai/ui/mcp-ui/secret-card` exports the framework-free `defineSecretCardTool` lifecycle.
 Provide a spec with `prepare`, `form`, `save`, `outcome` and `result`, then register
 `tool.handler({ surfaceExchanges, askThenReport })`; both dependencies come from

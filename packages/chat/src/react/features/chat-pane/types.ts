@@ -399,6 +399,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   toolCallDisplay?: ToolCallDisplay;
   showUsageLine?: boolean;
   showThinking?: boolean;
+  /** Render host controls beside Copy in each visible message action row. */
+  renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
   /** Hide prior automatic-usage chips immediately when the host selects Off. Loading policy stays server-owned. */
   agentPluginsMode?: 'auto' | 'ask' | 'off';
   uploadAttachments?: (

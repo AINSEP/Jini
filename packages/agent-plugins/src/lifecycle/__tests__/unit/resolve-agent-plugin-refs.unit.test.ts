@@ -83,8 +83,9 @@ async function installRealPackage(
   pluginId: string,
   skillMarkdown: string,
   archiveSeed: string,
+  skillName = pluginId,
 ) {
-  const entries = [fileEntry("plugin.json", manifest(pluginId)), fileEntry(`skills/${pluginId}/SKILL.md`, skillMarkdown)];
+  const entries = [fileEntry("plugin.json", manifest(pluginId)), fileEntry(`skills/${skillName}/SKILL.md`, skillMarkdown)];
   const archive = new Uint8Array(Buffer.from(archiveSeed));
   const digest = createHash("sha256").update(archive).digest("hex");
   return installAgentPlugin({
@@ -293,6 +294,23 @@ test('explicit read-only discovery reads real off-plugin guidance without changi
     assert.match(result.promptPrefix, /tools are unavailable/);
     assert.equal(await readFile(path.join(layout.root, 'activations.json'), 'utf8'), before);
     assert.equal((await resolveAgentPluginRefs(['ui-ux-design'], layout)).ok, false, 'run pinning still requires activation');
+  } finally { await forceRemove(cwd); }
+});
+
+test('checks host enablement on every read and falls back to the first declared skill', async () => {
+  const { cwd, layout } = await freshLayout();
+  try {
+    await installRealPackage(cwd, 'weather', '# US forecast\nCheck the local forecast.', 'host-weather', 'us-forecast');
+    let enabled = true;
+    const resolver = createResolveAgentPluginRefsModule(ports).resolveAgentPluginSelection;
+    const input = { pluginRefIds: ['weather'], workspaceLayout: layout };
+    const options = { isEnabled: async () => enabled, useFirstDeclaredSkill: true };
+    const guidance = await resolver(input, options);
+    assert.equal(guidance.ok, true);
+    assert.match(guidance.promptPrefix, /Check the local forecast/u);
+    assert.equal((await resolver(input, { ...options, skill: 'missing' })).ok, false);
+    enabled = false;
+    assert.equal((await resolver(input, options)).ok, false);
   } finally { await forceRemove(cwd); }
 });
 

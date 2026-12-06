@@ -30,6 +30,19 @@ const welcome: ChatMessage = {
 };
 
 describe('ChatPane', () => {
+  it('renders host actions beside Copy for earlier and latest replies', () => {
+    const renderMessageActions = (message: ChatMessage) => <button>Mark {message.id} successful</button>;
+    renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      initialMessages={[welcome, { ...welcome, id: 'latest', content: 'Another reply.' }]}
+      renderMessageActions={renderMessageActions} />);
+
+    for (const id of ['welcome', 'latest']) {
+      const action = screen.getByRole('button', { name: `Mark ${id} successful` });
+      expect(within(action.parentElement!).getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
+      expect(action.closest('[data-message-id]')).toHaveAttribute('data-message-id', id);
+    }
+  });
+
   it('enables Send with an off-list Claude default and sends the concrete picker model', async () => {
     const transport = createFakeChatTransport();
     const catalog = {

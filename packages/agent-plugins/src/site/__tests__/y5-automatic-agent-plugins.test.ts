@@ -1,6 +1,6 @@
 import { createAutomaticAgentPluginUse, readChatAgentPluginState } from "../../lifecycle/automatic-use.js";
 import { describe, expect, it, vi } from "vitest";
-import { createAutomaticPluginRuns, type AskAgentPluginChoice, type AutomaticPluginDeps, type AutomaticPluginRun } from "../automatic-agent-plugins.js";
+import { createAutomaticPluginRuns, createScopedAutomaticPluginRuns, type AskAgentPluginChoice, type AutomaticPluginDeps, type AutomaticPluginRun } from "../automatic-agent-plugins.js";
 
 function fixture() {
   let answer!: (value: { action: "auto" | "use" | "skip"; selected: readonly string[] }) => void;
@@ -26,6 +26,16 @@ function fixture() {
 }
 
 describe("automatic plugin run ownership", () => {
+  it('uses host consent without a chat deletion surface', async () => {
+    const f = fixture();
+    const ask = vi.fn<AskAgentPluginChoice<undefined>>(async ({ surfaces }) => {
+      expect(surfaces).toBeUndefined();
+      return { action: 'use', selected: ['synthetic'] };
+    });
+    const runs = createScopedAutomaticPluginRuns({ deps: { ...f.deps, resolveForEntry: () => f.deps.resolve }, askAgentPluginChoice: ask });
+    expect(await runs.start({ runId: 'host-consent', context: f.context })).toContain('Guidance');
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
   it("shares one choice and preparation across simultaneous attempts on a turn", async () => {
     const f = fixture();
     const first = f.runs.start({ runId: "first", messageId: "turn", context: f.context });
@@ -102,7 +112,7 @@ it('reads changing layouts once per logical turn and never at construction or re
       reads.push(root);
       return bindAutomaticGuidanceResolver({ workspaceLayout: { root, packages: root + '/packages', revision: root }, resolveGuidance: resolve });
     },
-  }, surfaces: {} as Parameters<typeof createScopedAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  }, surfaces: {} as NonNullable<Parameters<typeof createScopedAutomaticPluginRuns>[0]['surfaces']>, askAgentPluginChoice: f.askAgentPluginChoice });
   expect(reads).toEqual([]);
   await runs.start({ runId: 'first', messageId: 'turn', context: f.context });
   root = '/second';
