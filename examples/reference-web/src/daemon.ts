@@ -406,7 +406,8 @@ async function main(): Promise<void> {
    */
   const frontendControl = createFrontendControl({
     setTimer: nodeSessionTimer,
-    capabilities: [...PAGE_CAPABILITIES, ...CHAT_CAPABILITIES, ...WEBMCP_LAB_CAPABILITIES],
+    // The lab binds a DOM driver without a host file resolver.
+    capabilities: [...PAGE_CAPABILITIES.filter(({ id }) => id !== 'page.upload_file'), ...CHAT_CAPABILITIES, ...WEBMCP_LAB_CAPABILITIES],
     resolveBindToken: ({ request }) => {
       try {
         return decodePlaygroundRunRequest({

@@ -2,6 +2,7 @@
  * @module page-executor
  *
  * The six `page.*` verbs, as policy over a {@link PageDriver}.
+ * The same executor also dispatches newer verbs through optional driver methods.
  *
  * Every refusal happens here, before the driver is called: schema validation, handle validation,
  * the field guard, the page allowlist, highlight clamping. A driver is mechanical and is trusted
@@ -29,6 +30,7 @@ import {
   normalizeAgentLabel,
 } from './guards.js';
 import { PAGE_CAPABILITIES } from './page-capabilities.js';
+import { executePageInteraction, requireHandle } from './page-interactions.js';
 import type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { PageDriver, PageSummary } from './page-driver.js';
 
@@ -96,17 +98,6 @@ export interface PageWriteObservation {
    * a click can change much of a page while leaving the button it hit exactly as it was.
    */
   readonly targetChanged?: boolean;
-}
-
-function requireHandle({ input }: { input: Record<string, unknown> }): string {
-  const value = input.handle;
-  if (typeof value !== 'string' || !isValidElementHandle({ handle: value })) {
-    throw new Error(
-      '"handle" must be a published element handle from page.find_elements — '
-      + 'lowercase words joined by single hyphens, never a CSS selector',
-    );
-  }
-  return value;
 }
 
 function clampHighlightDuration(value: unknown): number {
@@ -282,11 +273,19 @@ async function summarizePage(driver: PageDriver): Promise<PageActivitySnapshot> 
  * a field no automated caller may fill, or the page is not published. Refusals are errors on
  * purpose: a caller must be told why, not handed a silent no-op it will retry forever.
  */
-export async function executePageCapability({ driver, capabilityId, input }: { driver: PageDriver; capabilityId: string; input: Record<string, unknown> }, { signal }: { signal?: AbortSignal } = {}
+export async function executePageCapability({ driver, capabilityId, input }: { driver: PageDriver; capabilityId: string; input: Record<string, unknown> }, options: { signal?: AbortSignal } = {}
 ): Promise<unknown> {
-  if (signal) driver = cancellablePageDriver({ driver, signal });
-  validatePageCapability({ capabilityId, input });
+  const capability = validatePageCapability({ capabilityId, input });
+  if (capability.driverMethod) {
+    return executePageInteraction({ driver, capabilityId, method: capability.driverMethod, input }, options);
+  }
+  if (options.signal) driver = cancellablePageDriver({ driver, signal: options.signal });
+  return executeOriginalPageCapability({ driver, capabilityId, input });
+}
 
+async function executeOriginalPageCapability(
+  { driver, capabilityId, input }: Parameters<typeof executePageCapability>[0],
+): Promise<unknown> {
   switch (capabilityId) {
     case 'page.find_elements':
       return findPageElements({ driver, input });
@@ -314,21 +313,8 @@ export async function executePageCapability({ driver, capabilityId, input }: { d
     case 'page.fill':
       return fillPageField({ driver, input });
 
-    case 'page.select_option': {
-      const handle = requireHandle({ input });
-      // Required and string-typed by the manifest, already enforced above. See page.fill.
-      const option = input['option'] as string;
-      // Optional and boolean-typed by the manifest; absent means "select it", same as before this
-      // argument existed.
-      const selected = input['selected'] !== false;
-      // No field guard: a dropdown's options are authored by the page, so choosing one reveals
-      // nothing the page had not already published, and none of the credential field types this
-      // surface refuses can be a `<select>`.
-      const observation = await observeWrite(driver, handle, () => driver.selectOption({ handle, option }, { selected }));
-      // `optionSelected` names the boolean rather than reusing `selected`, which already means
-      // "the handle this call acted on" for every verb in this switch (`clicked`, `filled`, …).
-      return { selected: handle, option, optionSelected: selected, ...observation };
-    }
+    case 'page.select_option':
+      return selectPageOption({ driver, input });
 
     case 'page.navigate':
       return navigatePage({ driver, input });
@@ -339,10 +325,28 @@ export async function executePageCapability({ driver, capabilityId, input }: { d
   }
 }
 
+async function selectPageOption(
+  { driver, input }: { driver: PageDriver; input: Record<string, unknown> },
+): Promise<unknown> {
+  const handle = requireHandle({ input });
+  // Required and string-typed by the manifest, already enforced above. See page.fill.
+  const option = input['option'] as string;
+  // Optional and boolean-typed by the manifest; absent means "select it", same as before this
+  // argument existed.
+  const selected = input['selected'] !== false;
+  // No field guard: a dropdown's options are authored by the page, so choosing one reveals
+  // nothing the page had not already published, and none of the credential field types this
+  // surface refuses can be a `<select>`.
+  const observation = await observeWrite(driver, handle, () => driver.selectOption({ handle, option }, { selected }));
+  // `optionSelected` names the boolean rather than reusing `selected`, which already means
+  // "the handle this call acted on" for every verb in this switch (`clicked`, `filled`, …).
+  return { selected: handle, option, optionSelected: selected, ...observation };
+}
+
 function validatePageCapability(
   { capabilityId, input }: { capabilityId: string; input: Record<string, unknown> },
   _optional: Record<string, never> = {},
-): void {
+): typeof PAGE_CAPABILITIES[number] {
   const capability = PAGE_CAPABILITIES.find(capability => capability.id === capabilityId);
   if (capability === undefined) throw new Error(`unknown page capability: ${capabilityId}`);
 
@@ -361,6 +365,7 @@ function validatePageCapability(
     // rather than merely papering over it turn by turn.
     throw new Error(`${capabilityId}: ${inputError}. Expected input: ${JSON.stringify(capability.inputSchema)}`);
   }
+  return capability;
 }
 
 function pageTextFields({ observing, pages }: { observing: boolean; pages: Awaited<ReturnType<PageDriver['listPages']>> }, _optional = {}): readonly string[] {

@@ -4,10 +4,14 @@ import type { PageDriver } from '../../page-driver.js';
 import { createNavigationTools } from '../../navigation-tools.js';
 import { createDriverPagePort } from '../page-port.js';
 
+// These fixtures use the original required driver methods, with no optional host verbs.
+const legacyCapabilities = PAGE_CAPABILITIES.filter(({ id }) =>
+  !['page.scroll', 'page.press_key', 'page.go_back', 'page.wait_for', 'page.upload_file'].includes(id));
+
 describe('createDriverPagePort', () => {
-  it('serves exactly the shared page capability ids, in order', () => {
+  it('advertises only the required page verbs on a legacy driver, in order', () => {
     const port = createDriverPagePort({ driver: {} as PageDriver });
-    expect(port.capabilityIds).toEqual(PAGE_CAPABILITIES.map((capability) => capability.id));
+    expect(port.capabilityIds).toEqual(legacyCapabilities.map((capability) => capability.id));
     expect(port.capabilityIds).toContain('page.highlight');
   });
 
@@ -33,7 +37,7 @@ describe('createDriverPagePort', () => {
       readContext: () => ({ route: '/notes', tab: null, openRecord: null, selection: null, visibleItems: [] }),
     } });
     const port = createDriverPagePort({ driver: {} as PageDriver }, { navigation });
-    expect(port.capabilityIds).toEqual([...PAGE_CAPABILITIES.map(({ id }) => id), ...navigation.capabilityIds]);
+    expect(port.capabilityIds).toEqual([...legacyCapabilities.map(({ id }) => id), ...navigation.capabilityIds]);
     await expect(port.execute({ capabilityId: 'navigation.open', input: { page: 'notes', item: 'n1' } }))
       .resolves.toEqual({ ok: true, page: 'notes', item: 'n1' });
     expect(openPage).toHaveBeenCalledTimes(1);

@@ -26,7 +26,7 @@ agent-runtime with no browser) breaks silently.
 | --- | --- |
 | [`page-navigation`](page-navigation.ts) | `resolvePageNavigation` validates published route and query state and resolves declared entities through the host lookup. `validatePageLink` checks explicit links against the same screens. |
 | [`page-driver`](page-driver.ts) and [`dom`](dom/dom-page-driver.ts) | `PageDriver` is the framework-free seam. `createDomPageDriver` drives published handles under a host-supplied root. |
-| [`page-executor`](page-executor.ts) and [`page-capabilities`](page-capabilities.ts) | `executePageCapability` applies schema, handle, credential-field and navigation guards. `PAGE_CAPABILITIES` declares `page.find_elements`, `page.highlight`, `page.scroll_to`, `page.click`, `page.fill`, `page.select_option` and `page.navigate`. |
+| [`page-executor`](page-executor.ts) and [`page-capabilities`](page-capabilities.ts) | `executePageCapability` applies schema, handle, credential-field and navigation guards. `PAGE_CAPABILITIES` declares `page.find_elements`, `page.highlight`, `page.scroll_to`, `page.click`, `page.fill`, `page.select_option`, `page.navigate`, `page.scroll`, `page.press_key`, `page.go_back`, `page.wait_for` and `page.upload_file`. |
 | [`webmcp`](webmcp.ts) and [`dom/admin-page-tools`](dom/admin-page-tools.ts) | Reuse the WebMCP projection and existing admin page-tool registration path. The admin adapter stays on `PAGE_CAPABILITIES` and routes protected actions through host approval. |
 | [`search_tools` and `describe_tool`](../../../mcp/src/server/tools/tool-catalog-tools.ts) | Discover matching operations and request a single schema on demand. Build the underlying catalog with the [registry tool-catalog builder](../../../registry/src/tool-catalog-builder/index.ts). |
 | [`navigation.list`, `navigation.open`, `page.context`](navigation-tools.ts) | List published pages, open a page and select or scroll to an item, and read the current view without driving DOM controls. |
@@ -51,6 +51,21 @@ approval table, classify these view-only calls as direct and retain the usual au
 For a WebMCP surface, opt in separately by projecting `navigation.capabilities` with
 `toWebMcpTools` and invoking `navigation.execute` through the host's existing access gate.
 
+Use `pageCapabilitiesForDriver({ driver })` when advertising a bound driver's tools. The bundled
+page port and admin WebMCP adapter already do this. For example, omit `page.upload_file` from a
+static host catalog unless the host supplies `resolveUpload(fileRef)` in its DOM driver options.
+The host must scope its opaque references to files the current user has authorized. The tool
+does not accept paths or bytes and does not report file contents or names.
+
+With the DOM driver, `page.press_key` sends keyboard events to app handlers without triggering
+native browser shortcuts or default keyboard actions. `page.go_back` requires a browser history
+entry it can prove is same-origin and same-document, such as a router's same-document history
+entry. It never calls blind browser back. `page.wait_for` checks visible text, a published handle,
+or a published role and name. Its timeout is capped at 10 seconds and returns
+`{ status: 'timed_out' }` without throwing. Visitor publications do not enable keyboard, history,
+or upload actions.
+
 For a trusted desktop renderer, `createRendererPagePort({ root, pages }, { navigation })` from
 `@jini-ai/agentic/dom` composes the same DOM driver and guarded page port. See the
 [renderer notes](../../../desktop-host/README.md#driving-pages-from-a-trusted-renderer).
+Pass `{ driver: { resolveUpload } }` in the renderer port's options to enable uploads there.

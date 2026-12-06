@@ -3,7 +3,7 @@
  * that runs a page capability against it. The shape is structural so a chat package can accept it
  * (its `ChatPagePort`) without agentic importing chat.
  */
-import { PAGE_CAPABILITIES } from '../page-capabilities.js';
+import { pageCapabilitiesForDriver } from '../page-capabilities.js';
 import { executePageCapability } from '../page-executor.js';
 import type { PageDriver } from '../page-driver.js';
 import type { NavigationTools } from '../navigation-tools.js';
@@ -28,7 +28,7 @@ export function createDriverPagePort(
   { navigation }: { navigation?: NavigationTools | undefined } = {},
 ): DriverPagePort {
   return {
-    capabilityIds: [...PAGE_CAPABILITIES.map(({ id }) => id), ...(navigation?.capabilityIds ?? [])],
+    capabilityIds: [...pageCapabilitiesForDriver({ driver }).map(({ id }) => id), ...(navigation?.capabilityIds ?? [])],
     execute: (args, optional) => navigation?.capabilityIds.includes(args.capabilityId)
       ? navigation.execute(args, optional)
       : executePageCapability({ driver, ...args }, optional),

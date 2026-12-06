@@ -4,6 +4,7 @@
  * What an outside caller may ask a *page* to do: find the tagged controls, point at one, and
  * operate it. Every verb addresses an element by its published `data-agent-element` handle —
  * never by a caller-supplied selector, and never by evaluating caller-supplied script.
+ * A verb without an element target stays scoped to the host's page or published UI.
  *
  * Deliberately small. `click` is unbounded by construction (it carries whatever effect that
  * button has), so the surface stays narrow and the page decides what is reachable by choosing
@@ -11,6 +12,11 @@
  */
 import { AGENT_ELEMENT_ROLES } from '@jini-ai/core/agent-handles';
 import type { CapabilityDef } from '@jini-ai/core/contracts/capabilities';
+import type { PageDriver, PageInteractionMethod } from './page-driver.js';
+
+interface PageCapabilityDef extends CapabilityDef {
+  readonly driverMethod?: PageInteractionMethod;
+}
 
 /** Handle argument shared by every element-addressed verb. */
 const HANDLE_PROPERTY = {
@@ -21,7 +27,7 @@ const HANDLE_PROPERTY = {
   },
 } as const;
 
-export const PAGE_CAPABILITIES: readonly CapabilityDef[] = [
+export const PAGE_CAPABILITIES: readonly PageCapabilityDef[] = [
   {
     id: 'page.find_elements',
     description:
@@ -152,7 +158,85 @@ export const PAGE_CAPABILITIES: readonly CapabilityDef[] = [
     risk: 'write',
     surface: 'session',
   },
+  {
+    id: 'page.scroll',
+    driverMethod: 'scroll',
+    description: 'Scroll the page viewport or one published scrollable region. Defaults to one page.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...HANDLE_PROPERTY,
+        direction: { type: 'string', enum: ['up', 'down'] },
+        amount: { type: 'string', enum: ['page', 'half', 'top', 'bottom'] },
+      },
+      required: ['direction'],
+      additionalProperties: false,
+    },
+    risk: 'read',
+    surface: 'session',
+  },
+  {
+    id: 'page.press_key',
+    driverMethod: 'pressKey',
+    description: 'Send one key or shortcut (e.g. Enter, Escape, Tab, ArrowDown, Mod+K) to focus or a published control. For app keyboard handlers, not browser shortcuts. Sensitive fields are refused.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...HANDLE_PROPERTY, key: { type: 'string' } },
+      required: ['key'],
+      additionalProperties: false,
+    },
+    risk: 'write',
+    surface: 'session',
+  },
+  {
+    id: 'page.go_back',
+    driverMethod: 'goBack',
+    description: 'Return to the previous entry in app history only if it can be verified to stay in the app.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    risk: 'read',
+    surface: 'session',
+  },
+  {
+    id: 'page.wait_for',
+    driverMethod: 'waitFor',
+    description: 'Wait for visible or hidden using exactly one target: text, a published handle, or a published role and name. Reports found or timed_out.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...HANDLE_PROPERTY,
+        text: { type: 'string' },
+        role: { type: 'string', enum: [...AGENT_ELEMENT_ROLES] },
+        name: { type: 'string' },
+        state: { type: 'string', enum: ['visible', 'hidden'] },
+        timeoutMs: { type: 'number', description: 'Nonnegative wait in milliseconds, capped at 10000. Zero checks once.' },
+      },
+      required: ['state', 'timeoutMs'],
+      additionalProperties: false,
+    },
+    risk: 'read',
+    surface: 'session',
+  },
+  {
+    id: 'page.upload_file',
+    driverMethod: 'uploadFile',
+    description: 'Set a published file input from one opaque host-issued file reference. Never pass a path or file bytes.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...HANDLE_PROPERTY, fileRef: { type: 'string', description: 'Opaque token from the host. Letters, numbers, underscores and hyphens only.' } },
+      required: ['handle', 'fileRef'],
+      additionalProperties: false,
+    },
+    risk: 'write',
+    surface: 'session',
+  },
 ];
+
+/** A catalog defines the vocabulary, but a bound surface claims only the methods it implements. */
+export function pageCapabilitiesForDriver(
+  { driver }: { driver: PageDriver },
+): readonly CapabilityDef[] {
+  return PAGE_CAPABILITIES.filter(({ driverMethod }) => !driverMethod || typeof driver[driverMethod] === 'function');
+}
 
 /** Opt in separately: publishing these without a host navigation port would advertise dead tools. */
 export const NAVIGATION_CAPABILITIES = [

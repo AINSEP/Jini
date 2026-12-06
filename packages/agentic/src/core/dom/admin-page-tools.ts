@@ -1,7 +1,7 @@
 import { ToolInputError } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
-import { PAGE_CAPABILITIES } from '../page-capabilities.js';
+import { pageCapabilitiesForDriver } from '../page-capabilities.js';
 import { executePageCapability } from '../page-executor.js';
 import type { PageDriver } from '../page-driver.js';
 import { toWebMcpTool, type WebMcpToolRegistration } from '../webmcp.js';
@@ -54,7 +54,7 @@ export function registerAdminPageWebMcpTools(
     if (signal.aborted || !isEnabled()) throw new ToolInputError({ message: 'WebMCP admin access is disabled or closed' });
   };
   const register = createToolRegistrationHandler({ modelContext, signal, onError });
-  for (const definition of PAGE_CAPABILITIES) {
+  for (const definition of pageCapabilitiesForDriver({ driver })) {
     const registration = toWebMcpTool({
       // Owner 2026-10-07: ordinary edits run directly; opaque clicks require explicit consent.
       // Classification lives in the shared host table used by the daemon and WebMCP.
@@ -64,7 +64,7 @@ export function registerAdminPageWebMcpTools(
         const capturedArgs = structuredClone(args);
         const execute = async () => {
           assertOpen();
-          return executePageCapability({ driver, capabilityId: id, input: capturedArgs });
+          return executePageCapability({ driver, capabilityId: id, input: capturedArgs }, { signal });
         };
         if (directPageAction({ capabilityId: id, input: capturedArgs })) return execute();
         if (!requestPageAction) throw new ToolInputError({ message: 'This page action requires an authenticated chat confirmation channel' });

@@ -17,6 +17,8 @@ const PUBLISHED_ACTION_CLASSES: Readonly<Record<string, readonly PublishedPageAc
  * @complexity O(1). */
 export function pageActionPublishedForTarget({ capabilityId, element }: { capabilityId: string; element?: PublishedPageElement | undefined }, _options = {}): boolean {
   if (capabilityId === 'page.navigate' || capabilityId === 'page.find_elements') return true;
+  // These effects are not authorized by any visitor publication class.
+  if (['page.press_key', 'page.upload_file', 'page.go_back'].includes(capabilityId)) return false;
   if (!element) return false;
   const allowed = PUBLISHED_ACTION_CLASSES[capabilityId];
   return !allowed || allowed.includes(element.action);

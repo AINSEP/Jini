@@ -48,6 +48,27 @@ export interface PageSummary {
   readonly navigation?: AgentNavigationScreen;
 }
 
+export interface PageScrollInput {
+  readonly direction: 'up' | 'down';
+  readonly amount: 'page' | 'half' | 'top' | 'bottom';
+  readonly handle?: string;
+}
+
+export interface PageKeyInput {
+  readonly key: string;
+  readonly modifiers: readonly ('Mod' | 'Control' | 'Alt' | 'Shift' | 'Meta')[];
+  readonly handle?: string;
+}
+
+export type PageWaitInput = {
+  readonly target: { handle: string } | { text: string } | { role: AgentElementRole; name: string };
+  readonly state: 'visible' | 'hidden';
+  readonly timeoutMs: number;
+};
+
+export type PageWaitStatus = 'found' | 'timed_out';
+export type PageInteractionMethod = 'scroll' | 'pressKey' | 'goBack' | 'waitFor' | 'uploadFile';
+
 /**
  * What a host must provide for the `page.*` capabilities to work.
  *
@@ -110,6 +131,15 @@ export interface PageDriver {
 
   /** Called only after `page` has been checked against {@link PageDriver.listPages}. */
   navigate(required: { page: string } & PageNavigationInput, _optional?: Record<string, never>): Promise<void | PageNavigationResult>;
+
+  // Optional so existing host implementations keep working without advertising unsupported verbs.
+  scroll?(required: PageScrollInput, options?: { signal?: AbortSignal }): Promise<void>;
+  pressKey?(required: PageKeyInput, options?: { signal?: AbortSignal }): Promise<void>;
+  /** Refuse before navigating if the host cannot prove the previous entry stays in the app. */
+  goBack?(required: Record<string, never>, options?: { signal?: AbortSignal }): Promise<void>;
+  waitFor?(required: PageWaitInput, options?: { signal?: AbortSignal }): Promise<PageWaitStatus>;
+  /** Only host-resolved references are accepted. The driver never takes paths or file bytes. */
+  uploadFile?(required: { handle: string; fileRef: string }, options?: { signal?: AbortSignal }): Promise<void>;
 
   /**
    * What the element currently is: its live text, a field's contents, checked/disabled/visible.

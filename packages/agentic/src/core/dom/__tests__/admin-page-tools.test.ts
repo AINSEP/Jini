@@ -4,6 +4,10 @@ import { PAGE_CAPABILITIES, type PageDriver, type WebMcpToolRegistration } from 
 import { registerAdminPageWebMcpTools, type RequestAdminPageAction } from '../admin-page-tools.js';
 import type { AgentModelContextRegisterToolOptions, AgentModelContextToolRegistration } from '../model-context.js';
 
+// These fixtures use the original required driver methods, with no optional host verbs.
+const legacyCapabilities = PAGE_CAPABILITIES.filter(({ id }) =>
+  !['page.scroll', 'page.press_key', 'page.go_back', 'page.wait_for', 'page.upload_file'].includes(id));
+
 /** Host approval-table double: reads, edits and navigation run directly; every click needs a card. */
 const directPageAction = ({ capabilityId }: { capabilityId: string }) => capabilityId !== 'page.click';
 
@@ -32,7 +36,7 @@ function fixture(options: { isEnabled?: () => boolean; requestPageAction?: Reque
 describe("admin page WebMCP", () => {
   it("publishes only page capabilities, with no approval response tool or answer instructions", () => {
     const f = fixture();
-    expect(f.tools.map(tool => tool.name)).toEqual(PAGE_CAPABILITIES.map(capability => capability.id));
+    expect(f.tools.map(tool => tool.name)).toEqual(legacyCapabilities.map(capability => capability.id));
     for (const tool of f.tools) {
       expect(tool.description).not.toContain("respond_page_approval");
       expect(tool.description).not.toContain("approval_required");
@@ -73,7 +77,7 @@ describe("admin page WebMCP", () => {
     vi.stubGlobal("document", host === "document" ? { modelContext: { registerTool } } : undefined);
     vi.stubGlobal("navigator", host === "navigator" ? { modelContext: { registerTool } } : undefined);
     registerAdminPageWebMcpTools({ driver: f.driver, signal: f.controller.signal, directPageAction, isEnabled: () => true, onError: vi.fn() });
-    expect(tools.map(tool => tool.name)).toEqual(PAGE_CAPABILITIES.map(capability => capability.id));
+    expect(tools.map(tool => tool.name)).toEqual(legacyCapabilities.map(capability => capability.id));
     expect(registerTool).toHaveBeenCalledWith(expect.objectContaining({ name: "page.find_elements" }), { signal: f.controller.signal });
     expect(await tools.find(tool => tool.name === "page.find_elements")!.execute({})).toMatchObject({ elements: [{ handle: "save" }], pages: [{ id: "pages" }] });
   });
@@ -84,7 +88,7 @@ describe("admin page WebMCP", () => {
     registerAdminPageWebMcpTools({ driver: f.driver, signal: f.controller.signal, directPageAction, isEnabled: () => true, onError: f.onError }, {
       modelContext: { registerTool: async () => { throw failure; } } });
     await Promise.resolve(); await Promise.resolve();
-    expect(f.onError.mock.calls).toEqual(PAGE_CAPABILITIES.map(capability => [{ name: capability.id, error: failure }]));
+    expect(f.onError.mock.calls).toEqual(legacyCapabilities.map(capability => [{ name: capability.id, error: failure }]));
   });
 
   it("asks the injected host approval table with the captured input before any local effect", async () => {
@@ -109,7 +113,7 @@ describe("admin page WebMCP", () => {
     registerAdminPageWebMcpTools({ driver: f.driver, signal: f.controller.signal, directPageAction, isEnabled: () => true, onError: f.onError }, {
       modelContext: { registerTool } });
     f.controller.abort(); await Promise.resolve(); await Promise.resolve();
-    expect(registerTool).toHaveBeenCalledTimes(PAGE_CAPABILITIES.length);
+    expect(registerTool).toHaveBeenCalledTimes(legacyCapabilities.length);
     expect(f.onError).not.toHaveBeenCalled();
   });
 
@@ -121,11 +125,11 @@ describe("admin page WebMCP", () => {
     expect(f.driver.click).not.toHaveBeenCalled();
   });
 
-  it("publishes the whole Jini page manifest with an abort signal and read hints", async () => {
+  it("publishes implemented Jini page verbs with an abort signal and read hints", async () => {
     const f = fixture();
     for (const [index, call] of f.registerTool.mock.calls.entries()) {
       expect(call[1]).toEqual({ signal: f.controller.signal });
-      expect(f.tools[index]!.annotations?.readOnlyHint).toBe(PAGE_CAPABILITIES[index]!.risk === "read");
+      expect(f.tools[index]!.annotations?.readOnlyHint).toBe(legacyCapabilities[index]!.risk === "read");
     }
     expect(await f.tool("page.find_elements").execute({})).toMatchObject({ elements: [{ handle: "save" }], pages: [{ id: "pages" }] });
     expect(f.requestPageAction).not.toHaveBeenCalled();

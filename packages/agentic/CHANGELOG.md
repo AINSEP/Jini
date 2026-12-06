@@ -1,6 +1,7 @@
 ## Unreleased
 
 - Add opt-in navigation and page context tools, turn guidance, route eval and parity helpers, and a guarded desktop-renderer page port.
+- Add shared web and desktop page tools for scrolling, keyboard events, safe app history, bounded visibility waits, and opt-in uploads from opaque host-issued file references.
 
 ## 0.7.6
 

@@ -16,7 +16,7 @@
  * OWN capabilities (`@jini-ai/chat-core`'s `chat.*` verbs stay in chat-core, which depends on this
  * package for the vocabulary rather than the other way around).
  */
-export type { PageDriver, FindElementsFilter, PageSummary } from './page-driver.js';
+export type { PageDriver, FindElementsFilter, PageSummary, PageScrollInput, PageKeyInput, PageWaitInput, PageWaitStatus } from './page-driver.js';
 
 export {
   executePageCapability,
@@ -24,7 +24,7 @@ export {
   type FindElementsResult,
 } from './page-executor.js';
 
-export { NAVIGATION_CAPABILITIES, PAGE_CAPABILITIES } from './page-capabilities.js';
+export { NAVIGATION_CAPABILITIES, PAGE_CAPABILITIES, pageCapabilitiesForDriver } from './page-capabilities.js';
 export {
   createNavigationTools,
   type NavigationErrorCode,

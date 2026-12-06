@@ -37,6 +37,12 @@ describe('pageActionPublishedForTarget', () => {
 });
 
 describe('acceptsPublishedPageInput', () => {
+  test('a visitor publication cannot authorize keyboard or file actions through a published handle', () => {
+    expect(acceptsPublishedPageInput({ capability: capability('page.press_key'), input: { handle: 'menu', key: 'Enter' }, publication })).toBe(false);
+    expect(acceptsPublishedPageInput({ capability: capability('page.upload_file'), input: { handle: 'field', fileRef: 'upload_1' }, publication })).toBe(false);
+    expect(acceptsPublishedPageInput({ capability: capability('page.go_back'), input: {}, publication })).toBe(false);
+  });
+
   test('rejects non-objects, schema failures and unpublished handles', () => {
     const click = capability('page.click');
     expect(acceptsPublishedPageInput({ capability: click, input: null, publication })).toBe(false);

@@ -4,6 +4,10 @@ import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { PAGE_CAPABILITIES, type PageDriver, type WebMcpToolRegistration } from '../../index.js';
 import { registerAdminPageWebMcpTools, type RequestAdminPageAction } from '../admin-page-tools.js';
 
+// These fixtures use the original required driver methods, with no optional host verbs.
+const legacyCapabilities = PAGE_CAPABILITIES.filter(({ id }) =>
+  !['page.scroll', 'page.press_key', 'page.go_back', 'page.wait_for', 'page.upload_file'].includes(id));
+
 /** Host approval-table double: reads, edits and navigation run directly; every click needs a card. */
 const directPageAction = ({ capabilityId }: { capabilityId: string }) => capabilityId !== 'page.click';
 const errorId = 'ERR-0160-0000-0000-0000';
@@ -44,7 +48,7 @@ it("waits on the authenticated card exchange without performing a local effect",
 it("cannot answer a pending card through any registered WebMCP capability", async () => {
   const f = fixture();
   await f.click();
-  expect(f.tools.map(tool => tool.name)).toEqual(PAGE_CAPABILITIES.map(capability => capability.id));
+  expect(f.tools.map(tool => tool.name)).toEqual(legacyCapabilities.map(capability => capability.id));
   expect(f.tools.find(tool => tool.name === "admin.respond_page_approval")).toBeUndefined();
   expect(f.driver.click).not.toHaveBeenCalled();
 });

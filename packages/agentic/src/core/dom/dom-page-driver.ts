@@ -1,4 +1,6 @@
 import { createPublicationFilter, publicElement, publishedText } from './publication-filter.js';
+import { bindDomPageInteractions } from './dom-page-interactions.js';
+import { waitForDomTarget } from './dom-page-wait.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
 import {
@@ -438,6 +440,8 @@ export interface DomPageDriverOptions {
   readonly publication?: PagePublication;
   /** Public hosts acknowledge terminal native submissions before executing the one saved effect. */
   readonly deferSubmit?: (args: { execute: () => Promise<void> }) => void;
+  /** Resolve only a host-issued opaque reference in the current renderer's authorized file scope. */
+  readonly resolveUpload?: (fileRef: string) => File | Promise<File>;
 }
 
 /**
@@ -490,6 +494,8 @@ function createDomElementResolver(root: DomPageDriverRequired['root'], options: 
     if (matches.length === 0) throw new Error(`no element published as "${handle}" on this page`);
     if (matches.length > 1) throw ambiguousHandleError({ handle, count: matches.length }, { report: options.report });
     const element = matches[0]!;
+    // A region's scroll position belongs to the tagged region, not a labelled control inside it.
+    if (action === 'scroll') return element;
     const control = controlOf(element, action);
     if (['click', 'fill', 'selectOption'].includes(action)) assertActiveControl({ element: control, handle, action });
     if (publicationFilter && !publicationFilter.allows({ element: control, action })) throw new Error('Published action unavailable');
@@ -534,24 +540,40 @@ function createDomElementResolver(root: DomPageDriverRequired['root'], options: 
   return { findAll, find, controlOf, publicationFilter };
 }
 
+function publishedElements(
+  { root, findAll, publicationFilter }: Pick<DomPageDriverRequired, 'root'> & Pick<ReturnType<typeof createDomElementResolver>, 'findAll' | 'publicationFilter'>,
+): Element[] {
+  return Array.from(root.querySelectorAll(`[${AGENT_ELEMENT_ATTRIBUTE}]`))
+    .filter(element => publicElement({ element }) && (!publicationFilter || findAll(element.getAttribute(AGENT_ELEMENT_ATTRIBUTE) ?? '').includes(element)));
+}
+
 function createDomReadOperations(
   { root, pages, pageOf, report }: DomPageDriverRequired & { pageOf: (element: Element) => string | undefined; report: Pick<Logger, 'warn'> | undefined },
   { findAll, find, controlOf, publicationFilter }: ReturnType<typeof createDomElementResolver>,
-): Pick<PageDriver, 'findElements' | 'listPages' | 'describeField' | 'describeState'> {
+): Pick<PageDriver, 'findElements' | 'listPages' | 'describeField' | 'describeState' | 'waitFor'> {
+  const nodes = (): Element[] => publishedElements({ root, findAll, publicationFilter });
+  const elements = (): AgentElementDescriptor[] => nodes()
+    .map((element) => describe(element, pageOf(element), publicationFilter ? publishedText({ element }) : undefined))
+    .filter((element) => element.handle.length > 0);
+  const hasHandle = ({ handle }: { handle: string }): boolean => {
+    const matches = findAll(handle);
+    if (matches.length > 1) throw ambiguousHandleError({ handle, count: matches.length }, { report });
+    return matches.length === 1;
+  };
   return {
     async findElements(_required: Record<string, never>, filter: FindElementsFilter = {}) {
-      const found = Array.from(root.querySelectorAll(`[${AGENT_ELEMENT_ATTRIBUTE}]`))
-        .filter(element => publicElement({ element }) && (!publicationFilter || findAll(element.getAttribute(AGENT_ELEMENT_ATTRIBUTE) ?? '').includes(element)))
-        .map((element) => describe(element, pageOf(element), publicationFilter ? publishedText({ element }) : undefined))
-        .filter((element) => element.handle.length > 0);
       const query = filter.query?.toLowerCase();
-      return found.filter((element) => {
+      return elements().filter((element) => {
         if (filter.role !== undefined && element.role !== filter.role) return false;
         if (query === undefined) return true;
         return element.handle.toLowerCase().includes(query)
           || element.label.toLowerCase().includes(query);
       });
     },
+
+    waitFor: (input, options = {}) => waitForDomTarget(
+      { scope: { root, elements, hasHandle, publishedNodes: publicationFilter ? nodes : undefined }, input }, options,
+    ),
 
     async listPages(_required: Record<string, never>, _optional: Record<string, never> = {}) {
       // `Object.entries`, same own-enumerable-keys-only guarantee `Object.keys` gives `navigate`'s
@@ -590,6 +612,10 @@ function createDomReadOperations(
       return publicationState({ state, element, filtered: Boolean(publicationFilter) });
     },
   };
+}
+
+function revealDomElement({ element }: { element: Element }): void {
+  if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function createDomVisualOperations(
@@ -640,7 +666,7 @@ function createDomVisualOperations(
       };
       Object.assign(element.style, HIGHLIGHT_STYLE);
       // Embedded DOMs may omit scrolling; highlighting must still restore its styles.
-      if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      revealDomElement({ element });
 
       const timer = setTimeout(() => {
         // Restore what was there rather than clearing: the element may have had its own outline.
@@ -653,7 +679,7 @@ function createDomVisualOperations(
     async scrollTo({ handle }: { handle: string }, _optional: Record<string, never> = {}) {
       const element = find(handle, 'scrollTo');
       // Revealing a clicked control is best-effort in DOMs without layout (including jsdom).
-      if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      revealDomElement({ element });
     },
   };
 }
@@ -780,6 +806,16 @@ export function createDomPageDriver({ root, pages }: DomPageDriverRequired, opti
     ...createDomVisualOperations(find, highlights),
 
     ...createDomWriteOperations({ find, controlOf }, options),
+
+    ...bindDomPageInteractions({
+      region: handle => find(handle, 'scroll'),
+      scope: {
+        root, assertActive: assertActiveControl, reveal: revealDomElement,
+        findControl: ({ handle, action }) => controlOf(find(handle, action), action),
+        describeField: control => fieldDescriptorOf(control)
+          ?? dropdownFieldDescriptorOf({ dropdown: control instanceof HTMLSelectElement ? control : undefined }),
+      },
+    }, options),
 
     async navigate({ page, ...input }: { page: string } & PageNavigationInput, _optional: Record<string, never> = {}) {
       // `hasOwnProperty`, not `pages[page]`: a plain object literal inherits everything
