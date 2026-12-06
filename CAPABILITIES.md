@@ -183,6 +183,7 @@ persistence-adapter · [README](packages/infra/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/infra/events/outbox` | Host-composed event outbox: delivery, retry policy and drain scheduling. | `processOutbox`, `startOutboxDrainer`, `createNodeOutboxScheduler` | node | Tovu: website |
+| `@jini-ai/infra/subject-erasure` | Ordered, replay-safe erasure coordination over a host-owned ledger and subject lane. | `createSubjectErasure`, `ErasureRepo`, `ErasureParticipant`, `ErasureReceipt` | universal | none yet |
 
 ## server · `@jini-ai/server`
 
