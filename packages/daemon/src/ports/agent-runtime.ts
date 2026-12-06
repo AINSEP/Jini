@@ -9,6 +9,7 @@ import type {
   RuntimeCapabilityMap, RuntimeEnv, RuntimePromptBudgetError, NativeCapabilities, McpBridgeMechanism,
 } from '@jini-ai/core/contracts/agents';
 import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
+import type { Logger } from '@jini-ai/core/primitives';
 import type { AcpAttachOptional, AcpAttachRequired, AcpSessionController, PiRpcAttachOptional, PiRpcAttachRequired, PiRpcSession } from './agent-runtime-sessions.js';
 
 /** The definition-declared MCP strategy that stages a JSON config file (every `*-mcp-json` value), named structurally so the port stays vendor-neutral. */
@@ -117,7 +118,7 @@ export interface AgentRuntimeStrategies {
     prepareHttp(required: { cwd: string; endpoint: { readonly url: string; readonly token: string }; serverName: string }, optional?: { inheritUserMcp?: boolean; readFile?: ReadMcpConfig; personalServers?: McpServerDocument }): Promise<StagedMcpConfig>;
     /** Only runtimes whose launch flags can hide an explicit personal MCP grant need this fallback. */
     readonly personal?: {
-      read(required: { cwd: string; hostEnv: NodeJS.ProcessEnv; options: RuntimeBuildOptions }, optional?: { readFile?: ReadMcpConfig }): Promise<McpServerDocument | undefined>;
+      read(required: { cwd: string; hostEnv: NodeJS.ProcessEnv; options: RuntimeBuildOptions }, optional?: { readFile?: ReadMcpConfig; logger?: Pick<Logger, 'warn'> }): Promise<McpServerDocument | undefined>;
       stage(required: { cwd: string; personalServers: McpServerDocument; bridge?: { serverName: string; serverEntry: { readonly command: string; readonly args: string[]; readonly env: Readonly<Record<string, string>> } } }, optional?: { readFile?: ReadMcpConfig }): Promise<StagedMcpConfig>;
     };
   };

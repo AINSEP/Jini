@@ -22,7 +22,7 @@ it('awaits staged-resource cleanup before reporting a safe personal MCP staging 
   const cleanupStagedFiles = async () => { await Promise.resolve(); effects.push('cleanup'); };
 
   await expect(prepareLaunchMcp({ input, def, resources, deps: {
-    agentRuntime: { strategies: { for: () => ({ mcpConfigFile }) } }, lifecycle, hostEnv: {},
+    agentRuntime: { strategies: { for: () => ({ mcpConfigFile }) } }, lifecycle, hostEnv: {}, logger: { warn: vi.fn() },
     fileLock, writer, mcpJsonInjection: undefined, cleanupStagedFiles, failBeforeSpawn,
   } })).rejects.toBe(failure);
   expect(stage).toHaveBeenCalledExactlyOnceWith({ cwd: input.cwd, personalServers }, {});

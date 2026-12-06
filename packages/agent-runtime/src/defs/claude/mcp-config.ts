@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import type { Logger } from '@jini-ai/core/primitives';
 import { resolveClaudeConfigPath } from '../../claude-code-models.js';
 import { getRecord } from '../../json-event-stream-shared.js';
 import { claudeSettingSourcesAreBlank } from './index.js';
@@ -33,12 +34,13 @@ function personalServerEntries({ raw, cwd }: { raw: string; cwd: string }, _opti
 /** Read only personal MCP, and only when argv would otherwise hide an explicit grant. */
 export async function readClaudePersonalMcp({ cwd, hostEnv, options }: {
   cwd: string; hostEnv: NodeJS.ProcessEnv; options: RuntimeBuildOptions;
-}, { readFile = defaultReadMcpJsonFile }: { readFile?: ReadConfig } = {}): Promise<PersonalServers | undefined> {
+}, { readFile = defaultReadMcpJsonFile, logger }: { readFile?: ReadConfig; logger?: Pick<Logger, 'warn'> } = {}): Promise<PersonalServers | undefined> {
   if (options.nativeToolAccess === false || options.nativeCapabilities?.userMcp !== true || !claudeSettingSourcesAreBlank({ options })) return undefined;
   try {
     return personalServerEntries({ raw: await readFile({ path: resolveClaudeConfigPath({ env: hostEnv }) }), cwd });
   } catch (err) {
-    console.warn('[agent-runtime] Continuing without personal MCP because its config could not be loaded', describeErrorForLog({ err }));
+    // A host sink must not receive parser excerpts or filesystem paths from the original error.
+    logger?.warn({ message: `Continuing without personal MCP because its config could not be loaded (${describeErrorForLog({ err })}).` });
     return undefined;
   }
 }

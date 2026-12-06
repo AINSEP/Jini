@@ -1,4 +1,5 @@
 import type { RuntimeAgentDef, RuntimeContext } from '@jini-ai/core/contracts/agents';
+import type { Logger } from '@jini-ai/core/primitives';
 import type { AgentRuntimePort, AgentRuntimeStrategies } from '../ports/agent-runtime.js';
 import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
@@ -19,6 +20,7 @@ interface LaunchMcpDeps extends Pick<AgentExecutorRuntimePorts, 'fileLock' | 'wr
   readonly agentRuntime: Pick<AgentRuntimePort, 'strategies'>;
   readonly lifecycle: RunLifecycle;
   readonly hostEnv: NodeJS.ProcessEnv;
+  readonly logger: Pick<Logger, 'warn'>;
   readonly mcpJsonInjection: McpJsonInjectionOptions | undefined;
   readonly cleanupStagedFiles: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;
@@ -86,7 +88,7 @@ export async function prepareLaunchMcp({ input, def, resources, deps }: {
   const personal = bound.mcpConfigFile?.personal;
   const injection = deps.mcpJsonInjection;
   const io = injection?.readFile ? { readFile: injection.readFile } : {};
-  const personalServers = await personal?.read({ cwd: input.cwd, hostEnv: deps.hostEnv, options: input }, io);
+  const personalServers = await personal?.read({ cwd: input.cwd, hostEnv: deps.hostEnv, options: input }, { ...io, logger: deps.logger });
   resources.preparedHttpMcp = await prepareRunHttpMcp({ input, def, deps }, personalServers ? { personalServers } : {});
   if (resources.preparedHttpMcp) return null;
   const mcpBridge = await resolveMcpBridgeForRun({

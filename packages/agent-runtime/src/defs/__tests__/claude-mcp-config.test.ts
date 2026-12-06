@@ -3,7 +3,28 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { prepareClaudeHttpMcpConfig } from '../claude/mcp-config.js';
+import { prepareClaudeHttpMcpConfig, readClaudePersonalMcp } from '../claude/mcp-config.js';
+
+// Parser diagnostics may quote the config, so assert the complete payload at the host sink.
+it('warns through the host logger without exposing malformed personal MCP config', async () => {
+  const logger = { warn: vi.fn() };
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const servers = await readClaudePersonalMcp({
+      cwd: '/fixture/workspace',
+      hostEnv: { CLAUDE_CONFIG_DIR: '/fixture/private-config' },
+      options: { settingSources: [], nativeCapabilities: { userMcp: true } },
+    }, { readFile: async () => '"fixture-config-secret', logger });
+
+    expect(servers).toBeUndefined();
+    expect(logger.warn.mock.calls).toEqual([[
+      { message: 'Continuing without personal MCP because its config could not be loaded (SyntaxError).' },
+    ]]);
+    expect(consoleWarn).not.toHaveBeenCalled();
+  } finally {
+    consoleWarn.mockRestore();
+  }
+});
 
 it('HTTP credentials appear only in the private config', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'http-project-'));
