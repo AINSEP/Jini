@@ -86,3 +86,51 @@ browser binding there too. Never feed saved transcripts or durable replay into e
 Existing entry points and legacy pause-store calls remain supported. An empty, non-aborted start
 rejects with the P26 retry sentence. Connectors that opt into the approval run client can inject
 separate copy for a started run that successfully completes without a transcript.
+
+## Batched approvals and action choices
+
+These cards are opt-in for a live turn. A server groups related actions explicitly, supplies a
+unique card ID and names every target. Park the card and its host continuation with
+`createAgUiResumeRegistry().parkCard(...)` before emitting `segment.approval({ card })` from
+`createAgUiTextSegment`. If parking fails, do not emit an answerable card. Each card is a single
+AG-UI `confirmation` interrupt with `metadata.approvalCard`, separate from legacy boolean
+confirmations and MCP-UI exchange cards. Separate pauses and separate runs are never auto-merged.
+
+Opt in with both `acceptApprovalCard` and `onApprovalCard` on `createAgUiLiveTurn` (or the existing
+confirmation session). Feed the received card to `ApprovalCard`, `MessageRow.approvalCards`, or
+`ChatPane.approvalCardsByMessageId`. Bind `onAnswer` to `turn.answerCard`. When the live callback
+clears, revoke its answer callback. A host can retain a submitted card component under the same
+key for its one-line receipt. Import `@jini-ai/chat/react/styles/reference.css` for the white
+background, thin yellow bar and black text, or style the `jini-approval-*` classes and override the
+`--jini-approval-card-*` variables in host CSS.
+
+One fresh resume segment carries one payload for the entire card. For a batch that payload is
+`{ kind: 'batch', decisions: [{ id, decision: 'allow' | 'deny' }, ...] }`. For a choice it is
+`{ kind: 'choice', value }`. Approve all explicitly submits `allow` for every named action.
+`claimCard` requires the verified user owner and matching thread, parent run and card ID. It rejects
+missing, duplicate, foreign or invalid answers without consuming the right. Stop uses the normal
+`cancelled` status. Apply decisions against the server-bound continuation, not against arbitrary
+client-supplied targets. HTTP acceptance acknowledges the decision, not completion of the action.
+
+For model visibility, project `registry.readCardContext({ ownerKey, threadId, parentRunId })` into
+the host's model context using the verified scope, for example as an AG-UI context entry. It
+contains only live card IDs, targets and options. It carries no continuation, owner key or tool.
+Only the user-facing resume route should call `claimCard`. Never publish that route or answer port
+as an agent tool, and keep it outside the pages controlled by browser tool bindings.
+
+### MCP elicitation mapping
+
+Choice cards use the [form-mode elicitation schema](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation#requested-schema)
+subset with `type: "object"`, exactly one required string property, and either `enum` or ordered
+`oneOf` entries with `const` and `title`. A plain enum string is both the option's label and value.
+For `oneOf`, the title displays and the const returns unchanged. A property title and description
+become the question label and help. The first item is marked recommended. A schema default is not
+preselected because neither a recommendation nor a default is a user's decision.
+
+`readApprovalChoiceSchema` returns the property name as `field`. For a strict choice,
+`{ action: 'accept', content: { [field]: answer.value } }` is the corresponding elicitation reply.
+Use `allowCustom: true` on the card (outside `requestedSchema`) only for hosts that can accept a
+free-form answer. An arbitrary custom value is not valid against a closed MCP enum. With custom
+enabled, three preset choices plus the last checkbox fit the four-option cap. Otherwise four
+preset choices fit. Oversize cards are rejected, not truncated. This mapping does not add an MCP
+elicitation transport handler or capability advertisement.

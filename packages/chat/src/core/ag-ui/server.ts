@@ -3,6 +3,7 @@ import { EventType, type AGUIEvent, type Interrupt } from '@ag-ui/core';
 import { closeAgUiRun, createAgUiTranslationState, translateAgentEventToAgUi,
   type AgUiEvent, type CustomEventNames, type EventIdGenerator } from './event-projection.js';
 import { confirmationInterrupt } from './resume.js';
+import { readApprovalCardRequest, type ApprovalCardRequest } from './approval-cards.js';
 
 interface AgUiSseEncoder {
   getContentType(): string;
@@ -33,6 +34,7 @@ interface AgUiTextSegment {
   toolCall(required: { toolCallId: string; toolCallName: string; args: string }, optional?: Record<string, never>): void;
   finish(required: { outcome: AgUiSegmentOutcome }, optional?: Record<string, never>): void;
   interrupt(required: { interrupt: Interrupt }, optional?: Record<string, never>): void;
+  approval(required: { card: ApprovalCardRequest }, optional?: Record<string, never>): void;
   settle(required: Record<string, never>, optional?: Record<string, never>): void;
 }
 
@@ -53,6 +55,13 @@ function finishEvent({ outcome, visible, required }: {
   }
   if (!visible) return { type: EventType.RUN_ERROR, message: required.copy.noReply, code: 'NO_REPLY' };
   return { type: EventType.RUN_FINISHED, threadId: required.threadId, runId: required.runId, result: { reason: outcome.reason } };
+}
+
+function approvalEvent({ request, threadId, runId }: { request: ApprovalCardRequest; threadId: string; runId: string }): AgUiEvent {
+  const card = readApprovalCardRequest({ value: request });
+  if (!card) throw new TypeError('Cannot emit an approval card with invalid targets or choices');
+  // One terminal interrupt owns the whole card, so a partial answer cannot resume the turn.
+  return confirmationInterrupt({ threadId, runId, interrupt: { id: card.id, reason: 'confirmation', metadata: { approvalCard: card } } });
 }
 
 /** Emit one ordered text/tool segment with at most one terminal and no whitespace-only success. */
@@ -96,6 +105,9 @@ export function createAgUiTextSegment(
     },
     finish({ outcome }, _optional = {}): void { terminate(finishEvent({ outcome, visible, required })); },
     interrupt({ interrupt }, _optional = {}): void { terminate(confirmationInterrupt({ threadId, runId, interrupt })); },
+    approval({ card: request }, _optional = {}): void {
+      if (!terminal) terminate(approvalEvent({ request, threadId, runId }));
+    },
     settle(_required, _optional = {}): void { terminate({ type: EventType.RUN_ERROR, message: copy.interrupted, code: 'INTERRUPTED' }); },
   };
 }

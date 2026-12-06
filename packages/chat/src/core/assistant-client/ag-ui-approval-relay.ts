@@ -5,6 +5,7 @@ import type { RunHandlers } from "../transport.js";
 import type { AgUiRunClient } from "./ag-ui-transport.js";
 import type { McpUiToolCallHandler } from "@jini-ai/protocol/mcp-ui";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+import { hasApprovalCardMarker, type ApprovalCardAnswer } from "../ag-ui/approval-cards.js";
 
 type Empty = Record<string, never>;
 const EXCHANGE_ID_PARAM = "__exchangeId";
@@ -70,11 +71,14 @@ export function readAgUiConfirmationInterrupt(
   const parsed = EventSchemas.safeParse(event);
   if (!parsed.success || parsed.data.type !== EventType.RUN_FINISHED || parsed.data.outcome?.type !== "interrupt") return undefined;
   // The validator's type includes explicit undefined on optionals, unlike the generated wire type.
-  const approval = findConfirmation(parsed.data.outcome.interrupts as Interrupt[], requireExchange);
+  const entries = parsed.data.outcome.interrupts as Interrupt[];
+  // A card is one answer right, never an ordinary exchange or a legacy boolean confirmation.
+  if (entries.some(interrupt => hasApprovalCardMarker({ interrupt }))) return undefined;
+  const approval = findConfirmation(entries, requireExchange);
   return approval ? { ...approval, threadId: parsed.data.threadId, parentRunId: parsed.data.runId } : undefined;
 }
 
-type ResumeDecision = "allow" | "deny" | "cancelled";
+type ResumeDecision = "allow" | "deny" | "cancelled" | ApprovalCardAnswer;
 function resumeEntry(interruptId: string, decision: ResumeDecision): NonNullable<RunAgentInput["resume"]>[number] {
   return decision === "cancelled" ? { interruptId, status: "cancelled" } : { interruptId, status: "resolved", payload: decision };
 }

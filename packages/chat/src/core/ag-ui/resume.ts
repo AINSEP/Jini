@@ -4,6 +4,7 @@ import { RunAgentInputSchema } from '@ag-ui/core/schemas';
 import { MCP_UI_ACTION_PLAN_META_KEY, MCP_UI_EXPIRES_AT_META_KEY } from '@jini-ai/protocol/mcp-ui';
 import { SURFACE_EXCHANGE_META } from '../surface-recovery.js';
 import type { AgUiEvent } from './event-projection.js';
+import { readApprovalCardAnswer, readApprovalCardRequest, type ApprovalCardAnswer, type ApprovalCardRequest } from './approval-cards.js';
 
 type Empty = Record<string, never>;
 type ResumeDecision = 'allow' | 'deny' | 'cancelled';
@@ -49,6 +50,9 @@ export interface AgUiResumeRecord<State> extends PauseAddress {
   interruptId: string;
   expiresAtMs: number;
   state: State;
+}
+interface CardResumeRecord<State> extends AgUiResumeRecord<State> {
+  card?: ApprovalCardRequest;
 }
 interface PauseSlot<Entry> {
   entry: Entry;
@@ -102,6 +106,14 @@ interface AgUiResumeRegistry<State> {
   shutdown(required: Empty, optional?: Empty): void;
 }
 
+type CardClaim<State> = { entry: AgUiResumeRecord<State>; runId: string; answer: ApprovalCardAnswer | 'cancelled' };
+interface AgUiCardResumeAccess<State> {
+  parkCard(required: Omit<AgUiResumeRecord<State>, 'interruptId'> & { card: ApprovalCardRequest }, optional?: Empty): boolean;
+  claimCard(required: { input: unknown; ownerKey: string }, optional?: Empty): CardClaim<State> | undefined;
+  /** Project scoped pending data into the model's context, without issuing a tool or an answer right. */
+  readCardContext(required: PauseAddress, optional?: Empty): { description: string; value: string } | undefined;
+}
+
 function wireId(value: string, max: number): boolean {
   return value.trim().length > 0 && value.length <= max;
 }
@@ -111,27 +123,65 @@ function sameAddress(entry: PauseAddress, claimant: PauseAddress): boolean {
 }
 
 function claimAddress(input: unknown, ownerKey: string, maxWireIdChars: number):
-  (PauseAddress & { runId: string; interruptId: string; decision: ResumeDecision }) | undefined {
+  (PauseAddress & { runId: string; answer: ResumeEntry }) | undefined {
   const resume = readResume(input);
   if (!resume?.parentRunId || !ownerKey || resume.runId === resume.parentRunId) return undefined;
   const { threadId, parentRunId, runId, answer } = resume;
   if (!wireId(runId, maxWireIdChars) || !wireId(answer.interruptId, maxWireIdChars)) return undefined;
-  const decision = decisionFor(answer);
-  return decision ? { ownerKey, threadId, parentRunId, runId, interruptId: answer.interruptId, decision } : undefined;
+  return { ownerKey, threadId, parentRunId, runId, answer };
 }
 
-function claimResume<State>(
-  { input, ownerKey, maxWireIdChars, table }: {
-    input: unknown; ownerKey: string; maxWireIdChars: number;
-    table: ReturnType<typeof createPauseTable<AgUiResumeRecord<State>>>;
-  },
-): ReturnType<AgUiResumeRegistry<State>['claim']> {
+type PauseTable<State> = ReturnType<typeof createPauseTable<CardResumeRecord<State>>>;
+type ClaimRequest<State> = { input: unknown; ownerKey: string; maxWireIdChars: number; table: PauseTable<State> };
+
+function addressedSlot<State>({ input, ownerKey, maxWireIdChars, table }: ClaimRequest<State>):
+  { slot: PauseSlot<CardResumeRecord<State>>; runId: string; answer: ResumeEntry } | undefined {
   const address = claimAddress(input, ownerKey, maxWireIdChars);
   if (!address) return undefined;
-  const slot = table.live(address.interruptId);
+  const slot = table.live(address.answer.interruptId);
   if (!slot || !sameAddress(slot.entry, address)) return undefined;
-  const entry = table.take(slot);
-  return entry ? { entry, runId: address.runId, decision: address.decision } : undefined;
+  return { slot, runId: address.runId, answer: address.answer };
+}
+
+function claimResume<State>(required: ClaimRequest<State>): ReturnType<AgUiResumeRegistry<State>['claim']> {
+  const match = addressedSlot(required);
+  if (!match || match.slot.entry.card) return undefined;
+  const decision = decisionFor(match.answer);
+  if (!decision) return undefined;
+  const entry = required.table.take(match.slot);
+  return entry ? { entry, runId: match.runId, decision } : undefined;
+}
+
+function claimCardResume<State>(required: ClaimRequest<State>): CardClaim<State> | undefined {
+  const match = addressedSlot(required);
+  if (!match?.slot.entry.card) return undefined;
+  const answer = match.answer.status === 'cancelled' ? 'cancelled' : readApprovalCardAnswer({
+    card: match.slot.entry.card, payload: match.answer.payload,
+  });
+  if (answer === undefined) return undefined;
+  const entry = required.table.take(match.slot);
+  return entry ? { entry, runId: match.runId, answer } : undefined;
+}
+
+function cardResumeAccess<State>({ table, nowMs, maxWireIdChars, park }: {
+  table: PauseTable<State>; nowMs: () => number; maxWireIdChars: number; park: (entry: CardResumeRecord<State>) => boolean;
+}): AgUiCardResumeAccess<State> {
+  return {
+    parkCard({ card: request, ...entry }, _optional = {}): boolean {
+      const card = readApprovalCardRequest({ value: request });
+      return card !== undefined && park({ ...entry, interruptId: card.id, card });
+    },
+    claimCard({ input, ownerKey }, _optional = {}): CardClaim<State> | undefined {
+      return claimCardResume({ input, ownerKey, maxWireIdChars, table });
+    },
+    readCardContext(address, _optional = {}): ReturnType<AgUiCardResumeAccess<State>['readCardContext']> {
+      const at = nowMs();
+      const cards = table.all().flatMap(({ entry }) =>
+        entry.card && entry.expiresAtMs > at && sameAddress(entry, address) ? [entry.card] : []);
+      if (cards.length === 0) return undefined;
+      return { description: 'Pending user decisions. You may recommend a choice, but only the user can submit it.', value: JSON.stringify(cards) };
+    },
+  };
 }
 
 /** Park typed host state until its verified owner claims it, or one abandonment path takes it. */
@@ -142,8 +192,8 @@ export function createAgUiResumeRegistry<State>(
     onAbandon: (required: Abandoned<State>, optional: Empty) => void;
   },
   { maxWireIdChars = 128 }: { maxWireIdChars?: number } = {},
-): AgUiResumeRegistry<State> {
-  const table = createPauseTable<AgUiResumeRecord<State>>({ caps, nowMs, onExpire: entry => onAbandon({ entry, reason: 'expired' }, {}) });
+): AgUiResumeRegistry<State> & AgUiCardResumeAccess<State> {
+  const table = createPauseTable<CardResumeRecord<State>>({ caps, nowMs, onExpire: entry => onAbandon({ entry, reason: 'expired' }, {}) });
   let closed = false;
   const abandon = (slot: PauseSlot<AgUiResumeRecord<State>> | undefined, reason: AbandonReason): boolean => {
     const entry = slot && table.take(slot);
@@ -175,7 +225,7 @@ export function createAgUiResumeRegistry<State>(
       registry.abandonWhere({ reason: 'shutdown', matches: () => true });
     },
   };
-  return registry;
+  return Object.assign(registry, cardResumeAccess({ table, nowMs, maxWireIdChars, park: registry.park }));
 }
 
 type LegacyAddress = { owner: string; threadId: string; runId: string; interruptId: string };
