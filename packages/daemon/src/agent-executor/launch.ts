@@ -1,4 +1,4 @@
-import { prepareHttpMcpForRun, type PreparedHttpMcp } from './http-mcp.js';
+import type { PreparedHttpMcp } from './http-mcp.js';
 import { redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import type { RunMessageRelay } from './message-relay.js';
@@ -61,13 +61,11 @@ import {
   type AgentBuildInput,
 } from './launch-arguments.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
+import { mcpDeliveryDep, prepareLaunchMcp, privateBridgeConfigPath, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink, reportUnknownFilesystemCapability } from './event-cleanup.js';
 import { confirmArgvPromptSelection, createArgvPromptComposer, fitArgvPromptVariant } from './argv-prompt-variants.js';
 import { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
-import {
-  resolveMcpBridgeForRun,
-  writeMcpJsonIfNeeded,
-} from './mcp-bridge.js';
+import { writeMcpJsonIfNeeded } from './mcp-bridge.js';
 import { JINI_MCP_SERVER_KEY, defaultRemoveMcpJsonFile } from './mcp-json-file.js';
 import { prepareRunHomeIfNeeded } from './run-home.js';
 import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
@@ -83,8 +81,6 @@ type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
 type RunRuntimeContext = ReturnType<typeof withPrivateMcpJsonPath>;
 type PreparedOverlayFile = Awaited<ReturnType<typeof prepareSystemPromptOverlayFileIfNeeded>>;
-type PersonalMcpSlot = NonNullable<NonNullable<AgentRuntimeStrategies['mcpConfigFile']>['personal']>;
-type PreparedPersonalMcp = Awaited<ReturnType<PersonalMcpSlot['stage']>>;
 
 interface AdmittedLaunch {
   readonly input: MutableRunInput;
@@ -97,7 +93,7 @@ interface AdmittedLaunch {
   readonly modelCatalog: ModelCatalogSnapshot | undefined;
 }
 
-interface LaunchResources {
+interface LaunchResources extends LaunchMcpResources {
   readonly runId: string;
   readonly preparedPromptFile: StagedPromptFile;
   readonly preparedLogFile: StagedLogFile;
@@ -108,8 +104,6 @@ interface LaunchResources {
    * `'claude-mcp-json'` mechanism stages a file at all — `'acp-merge'` and `'env-content'` leave
    * nothing on disk, so this stays `undefined` for those.
    */
-  preparedHttpMcp: PreparedHttpMcp | null;
-  preparedPersonalMcp: PreparedPersonalMcp | null;
   writtenMcpJsonPath: string | undefined;
   /**
    * Set once `prepareRunHomeIfNeeded` has actually staged this run's scratch `CODEX_HOME`, so
@@ -529,16 +523,6 @@ function stagedChildEnvOptions({ def, mcpHome, preparedRunHome, preparedClaudeCo
   };
 }
 
-/** A staged `.mcp.json` from the HTTP MCP delivery joins the runtime context the def's argv reads. */
-function withPrivateMcpJsonPath(
-  { runtimeContext, resources }: { runtimeContext: RuntimeContext | undefined; resources: LaunchResources },
-  _options = {},
-): RuntimeContext | undefined {
-  // A private file can also replace the project-local stdio config or carry personal MCP alone.
-  const mcpJsonPath = resources.preparedHttpMcp?.mcpJsonPath ?? resources.preparedPersonalMcp?.path;
-  return mcpJsonPath ? { ...runtimeContext, mcpJsonPath } : runtimeContext;
-}
-
 /** Supply the HTTP endpoint to this CLI's run-scoped home staging. `codex` receives the HTTP MCP endpoint through its staged home; every other def gets nothing extra.
  * A def with a staged home receives the HTTP MCP endpoint through it, so the runtime's `mcpHome` slot is the gate. */
 function homeHttpMcpInput({ mcpHome, preparedHttpMcp }: { mcpHome: AgentRuntimeStrategies['mcpHome']; preparedHttpMcp: PreparedHttpMcp | null }, _options = {}) {
@@ -560,20 +544,6 @@ function httpMcpSpawnEnv(
 function filesystemHooks({ slot }: { slot: AgentRuntimeStrategies['filesystem'] }, _options = {}) {
   const none = () => undefined;
   return { prepare: slot?.prepare?.bind(slot) ?? none, unsupported: slot?.unsupported?.bind(slot) ?? none, supported: slot?.supported.bind(slot) ?? none };
-}
-
-/** The runtime's bound MCP delivery slot for `def`, as the optional dep `resolveMcpBridgeForRun` reads.
- * Also carries the bound bridge-preparation slot (`mcpBridge`) the same function reads. */
-function mcpDeliveryDep({ agentRuntime, def }: { agentRuntime: Pick<AgentRuntimePort, 'strategies'>; def: RuntimeAgentDef }, _options = {}): { mechanism?: NonNullable<AgentRuntimeStrategies['mcpBridgeMechanism']>; mcpDelivery?: NonNullable<AgentRuntimeStrategies['mcpDelivery']>; mcpBridge?: NonNullable<AgentRuntimeStrategies['mcpBridge']>; mcpHome?: NonNullable<AgentRuntimeStrategies['mcpHome']>; mcpConfigFile?: NonNullable<AgentRuntimeStrategies['mcpConfigFile']> } {
-  const { mcpBridgeMechanism, mcpDelivery, mcpBridge, mcpHome, mcpConfigFile } = agentRuntime.strategies.for({ def });
-  return { ...(mcpBridgeMechanism === undefined ? {} : { mechanism: mcpBridgeMechanism }), ...(mcpDelivery === undefined ? {} : { mcpDelivery }), ...(mcpBridge === undefined ? {} : { mcpBridge }), ...(mcpHome === undefined ? {} : { mcpHome }), ...(mcpConfigFile === undefined ? {} : { mcpConfigFile }) };
-}
-
-/** A required transport refusal is actionable without exposing listener/configuration details. */
-function httpMcpPreparationMessage(injection: CreateAgentExecutorOptions['mcpJsonInjection']): string {
-  return injection?.httpPolicy === 'required'
-    ? 'AgentExecutor: this chat requires an HTTP tool connection, but it could not be prepared for this agent. Try again or choose an agent supporting HTTP MCP.'
-    : 'AgentExecutor: could not stage private HTTP MCP configuration';
 }
 
 /** Validates launch input and selects the definition synchronously before yielding. */
@@ -727,53 +697,6 @@ function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mc
     : undefined;
 }
 
-/** Mint this run's HTTP MCP delivery; a failure removes what was staged and fails the run before spawn. */
-async function prepareRunHttpMcp({ scope, input, def, cleanupStagedFiles }: { scope: ExecutorScope;
-  input: AgentExecutorRunInput; def: RuntimeAgentDef; cleanupStagedFiles: () => Promise<void>;
-}, options: Parameters<typeof prepareHttpMcpForRun>[1] = {}): Promise<PreparedHttpMcp | null> {
-  try {
-    return await prepareHttpMcpForRun({ runId: input.runId, cwd: input.cwd, def, lifecycle: scope.lifecycle, mcpConfigFile: scope.agentRuntime.strategies.for({ def }).mcpConfigFile,
-      injection: scope.options.mcpJsonInjection, inheritUserMcp: input.nativeToolAccess !== false && input.nativeCapabilities?.userMcp !== false }, options);
-  } catch {
-    await cleanupStagedFiles();
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: httpMcpPreparationMessage(scope.options.mcpJsonInjection) });
-  }
-}
-
-/** Route personal servers through the private MCP file regardless of which host transport wins. */
-async function prepareLaunchMcp({ scope, admitted, resources, cleanupStagedFiles }: {
-  scope: ExecutorScope; admitted: AdmittedLaunch; resources: LaunchResources; cleanupStagedFiles: () => Promise<void>;
-}, _options = {}): Promise<McpBridgeDelivery | null> {
-  const { input, def } = admitted;
-  const bound = mcpDeliveryDep({ agentRuntime: scope.agentRuntime, def });
-  const personal = bound.mcpConfigFile?.personal;
-  const injection = scope.options.mcpJsonInjection;
-  const io = injection?.readFile ? { readFile: injection.readFile } : {};
-  const personalServers = await personal?.read({ cwd: input.cwd, hostEnv: scope.hostEnv, options: input }, io);
-  resources.preparedHttpMcp = await prepareRunHttpMcp({ scope, input, def, cleanupStagedFiles }, personalServers ? { personalServers } : {});
-  if (resources.preparedHttpMcp) return null;
-  const mcpBridge = await resolveMcpBridgeForRun({ input: { runId: input.runId, cwd: input.cwd, def, ...nativeCapabilityInput({ input }, {}) },
-    deps: { mechanism: undefined, mcpJsonInjection: injection, cleanupStagedFiles, failBeforeSpawn: scope.failBeforeSpawn, fileLock: scope.runtime.fileLock, writer: scope.runtime.writer, ...bound } });
-  if (personal && personalServers) {
-    resources.preparedPersonalMcp = await stagePrivatePersonalMcp({ scope, input, mcpBridge, personal, personalServers, cleanupStagedFiles }, io);
-  }
-  return mcpBridge;
-}
-
-/** The bridge still participates in lifecycle wiring even when its config path is replaced. */
-async function stagePrivatePersonalMcp({ scope, input, mcpBridge, personal, personalServers, cleanupStagedFiles }: {
-  scope: ExecutorScope; input: AgentExecutorRunInput; mcpBridge: McpBridgeDelivery | null; personal: PersonalMcpSlot;
-  personalServers: Readonly<Record<string, unknown>>; cleanupStagedFiles: () => Promise<void>;
-}, io: Parameters<PersonalMcpSlot['stage']>[1] = {}): Promise<PreparedPersonalMcp> {
-  const bridge = mcpBridge?.kind === 'claude-mcp-json' ? { serverName: JINI_MCP_SERVER_KEY, serverEntry: mcpBridge.serverEntry } : undefined;
-  try {
-    return await personal.stage({ cwd: input.cwd, personalServers, ...(bridge ? { bridge } : {}) }, io);
-  } catch {
-    await cleanupStagedFiles();
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'AgentExecutor: could not create a private MCP file for the selected personal servers.' });
-  }
-}
-
 async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope; requiredArgs: RunRequired; optionalArgs: RunOptions }, _optional: NoOptions = {}): Promise<AdmittedLaunch> {
   const { input, def, streamFormat } = await prepareRunContext({ scope, requiredArgs, optionalArgs }, {});
 
@@ -904,7 +827,11 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   // the five mechanisms ends up carrying it. `null` for an unconfigured host or a def declaring
   // no strategy — see `buildMcpBridgeDelivery`'s doc.
   // Personal MCP can now be staged here even when there is no host bridge.
-  const mcpBridge = await prepareLaunchMcp({ scope, admitted, resources, cleanupStagedFiles });
+  const mcpBridge = await prepareLaunchMcp({ input, def, resources, deps: {
+    agentRuntime: scope.agentRuntime, lifecycle: scope.lifecycle, hostEnv: scope.hostEnv,
+    mcpJsonInjection: scope.options.mcpJsonInjection, cleanupStagedFiles, failBeforeSpawn: scope.failBeforeSpawn,
+    fileLock: scope.runtime.fileLock, writer: scope.runtime.writer,
+  } });
 
   const baseRuntimeContext = computeRuntimeContext({ preparedPromptFile: resources.preparedPromptFile, preparedLogFile: resources.preparedLogFile, mcpBridge }, sessionRuntimeContext(input, {}));
   const runtimeContext = withPrivateMcpJsonPath({ runtimeContext: baseRuntimeContext, resources });
@@ -1063,11 +990,6 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
   );
 
   await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
-}
-
-/** A personal-only config must not make lifecycle handling expect a host bridge. */
-function privateBridgeConfigPath({ resources, mcpBridge }: { resources: LaunchResources; mcpBridge: McpBridgeDelivery | null }, _options = {}): string | undefined {
-  return mcpBridge?.kind === 'claude-mcp-json' ? resources.preparedPersonalMcp?.path : undefined;
 }
 
 function validateStdoutJournalOptions(options: Pick<CreateAgentExecutorOptions, 'delegatedResultCorrelation' | 'journal' | 'stdoutJournalBlobs'>, _options = {}): void {
