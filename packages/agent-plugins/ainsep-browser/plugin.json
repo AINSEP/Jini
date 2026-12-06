@@ -1,0 +1,27 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ainsep-browser",
+  "version": "0.7.0",
+  "description": "Use the installed AINSEP companion to inspect and act in browser tabs shared with a local agent.",
+  "author": {
+    "name": "AINSEP"
+  },
+  "extensions": {
+    "jini": {
+      "displayName": "AINSEP in Browsers",
+      "summary": "Uses the installed AINSEP companion to open, inspect, and act in shared Chrome or Firefox tabs.",
+      "id": "jini/ainsep-browser",
+      "provides": [
+        "ainsep-browser"
+      ]
+    }
+  },
+  "keywords": [
+    "ainsep",
+    "browser",
+    "chrome",
+    "firefox",
+    "shared tab",
+    "browser automation"
+  ]
+}
