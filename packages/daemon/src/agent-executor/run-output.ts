@@ -6,7 +6,7 @@ import type { TerminalRunOutcome } from '../close-status.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 
 /** What the observer has seen of a run so far; `diagnostic` is the last terminal-prefixed failure line. */
-interface OutputSeen { text: boolean; tool: boolean; error: boolean; diagnostic: string | undefined }
+interface OutputSeen { text: boolean; tool: boolean; error: boolean; noReply: boolean; diagnostic: string | undefined }
 
 // Only a terminal-prefixed failure overrides real output; ordinary assistant explanations
 // can mention empty output or headless permissions without being failed runs themselves.
@@ -19,7 +19,10 @@ const DIAGNOSTIC_LINES: readonly RegExp[] = [
 
 /** Records whether the event is assistant text, tool activity or a run error. */
 function noteActivity(seen: OutputSeen, event: RunProtocolEvent): void {
-  if (event.kind === 'error') seen.error = true;
+  if (event.kind === 'error') {
+    seen.error = true;
+    if (event.payload.error?.code === 'NO_REPLY') seen.noReply = true;
+  }
   if (event.kind !== 'agent') return;
   const payload = event.payload;
   if (payload.type === 'text_delta' && payload.delta.trim()) seen.text = true;
@@ -66,7 +69,7 @@ export function observeRunOutput(
   { lifecycle, runId, agentName }: { lifecycle: RunLifecycle; runId: string; agentName: string },
   { plainStdout = false }: { plainStdout?: boolean } = {},
 ): { settle(input: { status: TerminalRunOutcome }, options?: Record<string, never>): Promise<TerminalRunOutcome> } {
-  const seen: OutputSeen = { text: false, tool: false, error: false, diagnostic: undefined };
+  const seen: OutputSeen = { text: false, tool: false, error: false, noReply: false, diagnostic: undefined };
   const tails = { stdout: '', stderr: '' };
   const subscription = lifecycle.stream({ runId, onEvent: event => {
     noteActivity(seen, event);
@@ -84,6 +87,8 @@ export function observeRunOutput(
       if (observer?.kind !== 'ok') return status;
       observer.unsubscribe();
       if (keepsOutcome(status, seen)) return status;
+      // The parser already emitted the redacted reason. A second error could mask it in clients.
+      if (seen.noReply) return 'failed';
       const message = redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) });
       // A watchdog can already have settled the run; its terminal state must still win.
       await afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'error', data: { message } } }) });

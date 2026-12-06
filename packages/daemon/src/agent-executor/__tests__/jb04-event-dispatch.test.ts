@@ -7,3 +7,14 @@ it.each(['__proto__', 'constructor', 'toString', 'valueOf', 'hasOwnProperty'])('
     kind: 'agent', payload: { type: 'text_delta', delta: 'kept' },
   });
 });
+
+it('carries a typed no-reply reason to the run error without copying wire details', () => {
+  const message = 'The agent returned no reply after denying a tool action.';
+  const event = { type: 'error', code: 'NO_REPLY', message, details: { token: 'private-wire-token' } };
+  expect(translateAgentRuntimeEvent({ rawEvent: { ...event, reason: 'permission_denied' } })).toEqual({
+    kind: 'error', payload: { message, error: { code: 'NO_REPLY', message, details: { reason: 'permission_denied' } } },
+  });
+  expect(translateAgentRuntimeEvent({ rawEvent: { ...event, reason: 'private-wire-reason' } })).toEqual({
+    kind: 'error', payload: { message, error: { code: 'NO_REPLY', message } },
+  });
+});
