@@ -54,9 +54,11 @@ export function ApprovalCard({ useTHook = useT, ...props }: ApprovalCardProps): 
   return <ApprovalCardBody key={props.card.id} {...props} t={t} />;
 }
 
-function ApprovalCardBody({ t, ...props }: ApprovalCardProps & { t: T }): ReactNode {
+function ApprovalCardBody(
+  { t, useSubmissionHook = useSubmission, ...props }: ApprovalCardProps & { t: T; useSubmissionHook?: typeof useSubmission },
+): ReactNode {
   const { card } = props;
-  const { state, send } = useSubmission(props);
+  const { state, send } = useSubmissionHook(props);
   const label = card.kind === 'batch' ? t('Review actions') : card.target;
   const interactive = props.onAnswer !== undefined && state.stage === 'ready';
   return <section className="jini-approval-card" role="group" aria-label={label} data-card-id={card.id}>
