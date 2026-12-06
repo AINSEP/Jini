@@ -1,7 +1,7 @@
 /*
  * Optional base styles for @jini-ai/ui/sortable/react. Everything is keyed on `jini-sortable-*`
  * classes and `data-part` attributes. Theme it by setting these on :root (defaults in brackets):
- * --jini-sortable-accent (Highlight), -surface (Canvas), -text (CanvasText), -muted (GrayText),
+ * --jini-ui-sortable-accent (Highlight), -surface (Canvas), -text (CanvasText), -muted (GrayText),
  * -hover, -border, -radius (6px), -shadow, -menu-inset (4px), -header-menu-inset (4px).
  */
 .jini-sortable {
@@ -25,21 +25,21 @@
   inset: -1px 0 auto;
   height: 2px;
   border-radius: 2px;
-  background: var(--jini-sortable-accent, Highlight);
+  background: var(--jini-ui-sortable-accent, Highlight);
   pointer-events: none;
 }
 
 /* A closed group an item will drop into; the line elsewhere would point at the wrong place. */
 .jini-sortable:has([data-drop='inside']) [data-dragging]::before { display: none; }
 .jini-sortable [data-part='group'][data-drop='inside'] > [data-part='header'] {
-  border-radius: var(--jini-sortable-radius, 6px);
-  box-shadow: inset 0 0 0 2px var(--jini-sortable-accent, Highlight);
+  border-radius: var(--jini-ui-sortable-radius, 6px);
+  box-shadow: inset 0 0 0 2px var(--jini-ui-sortable-accent, Highlight);
 }
 
 [data-part='menu-button'].jini-sortable-menu-button {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: var(--jini-sortable-menu-inset, 4px);
+  inset-inline-end: var(--jini-ui-sortable-menu-inset, 4px);
   z-index: 2;
   display: none;
   place-items: center;
@@ -48,14 +48,14 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: var(--jini-sortable-radius, 6px);
-  background: var(--jini-sortable-surface, Canvas);
-  color: var(--jini-sortable-muted, GrayText);
+  border-radius: var(--jini-ui-sortable-radius, 6px);
+  background: var(--jini-ui-sortable-surface, Canvas);
+  color: var(--jini-ui-sortable-muted, GrayText);
   cursor: pointer;
 }
-[data-part='header'] > [data-part='menu-button'].jini-sortable-menu-button { inset-inline-end: var(--jini-sortable-header-menu-inset, 4px); }
+[data-part='header'] > [data-part='menu-button'].jini-sortable-menu-button { inset-inline-end: var(--jini-ui-sortable-header-menu-inset, 4px); }
 .jini-sortable:not([data-dragging]) :is([data-part='item'], [data-part='header']):hover > [data-part='menu-button'] { display: grid; }
-[data-part='menu-button'].jini-sortable-menu-button:hover { background: var(--jini-sortable-hover, rgb(128 128 128 / 16%)); color: var(--jini-sortable-text, CanvasText); }
+[data-part='menu-button'].jini-sortable-menu-button:hover { background: var(--jini-ui-sortable-hover, rgb(128 128 128 / 16%)); color: var(--jini-ui-sortable-text, CanvasText); }
 
 .jini-sortable-preview {
   display: flex;
@@ -64,11 +64,11 @@
   width: max-content;
   max-width: 220px;
   padding: 6px 10px;
-  border: 1px solid var(--jini-sortable-border, rgb(128 128 128 / 30%));
-  border-radius: var(--jini-sortable-radius, 6px);
-  background: var(--jini-sortable-surface, Canvas);
-  box-shadow: var(--jini-sortable-shadow, 0 6px 20px rgb(0 0 0 / 18%));
-  color: var(--jini-sortable-text, CanvasText);
+  border: 1px solid var(--jini-ui-sortable-border, rgb(128 128 128 / 30%));
+  border-radius: var(--jini-ui-sortable-radius, 6px);
+  background: var(--jini-ui-sortable-surface, Canvas);
+  box-shadow: var(--jini-ui-sortable-shadow, 0 6px 20px rgb(0 0 0 / 18%));
+  color: var(--jini-ui-sortable-text, CanvasText);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -86,10 +86,10 @@
   flex-direction: column;
   min-width: 180px;
   padding: 4px;
-  border: 1px solid var(--jini-sortable-border, rgb(128 128 128 / 30%));
-  border-radius: var(--jini-sortable-radius, 6px);
-  background: var(--jini-sortable-surface, Canvas);
-  box-shadow: var(--jini-sortable-shadow, 0 6px 20px rgb(0 0 0 / 18%));
+  border: 1px solid var(--jini-ui-sortable-border, rgb(128 128 128 / 30%));
+  border-radius: var(--jini-ui-sortable-radius, 6px);
+  background: var(--jini-ui-sortable-surface, Canvas);
+  box-shadow: var(--jini-ui-sortable-shadow, 0 6px 20px rgb(0 0 0 / 18%));
 }
 .jini-sortable-menu [role='menuitem'] {
   display: flex;
@@ -99,7 +99,7 @@
   min-height: 30px;
   padding: 4px 10px;
   border: 0;
-  border-radius: calc(var(--jini-sortable-radius, 6px) - 2px);
+  border-radius: calc(var(--jini-ui-sortable-radius, 6px) - 2px);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -107,10 +107,10 @@
   text-align: start;
   cursor: pointer;
 }
-.jini-sortable-menu [role='menuitem']:is(:hover, :focus-visible, [aria-expanded='true']):not([aria-disabled]) { background: var(--jini-sortable-hover, rgb(128 128 128 / 16%)); }
-.jini-sortable-menu [role='menuitem']:focus-visible { outline: 2px solid var(--jini-sortable-accent, Highlight); outline-offset: -2px; }
+.jini-sortable-menu [role='menuitem']:is(:hover, :focus-visible, [aria-expanded='true']):not([aria-disabled]) { background: var(--jini-ui-sortable-hover, rgb(128 128 128 / 16%)); }
+.jini-sortable-menu [role='menuitem']:focus-visible { outline: 2px solid var(--jini-ui-sortable-accent, Highlight); outline-offset: -2px; }
 .jini-sortable-menu [role='menuitem'][aria-disabled] { opacity: .45; cursor: default; }
-.jini-sortable-menu [role='separator'] { height: 1px; margin: 4px 6px; background: var(--jini-sortable-border, rgb(128 128 128 / 30%)); }
+.jini-sortable-menu [role='separator'] { height: 1px; margin: 4px 6px; background: var(--jini-ui-sortable-border, rgb(128 128 128 / 30%)); }
 
 .jini-sortable-status {
   position: absolute;

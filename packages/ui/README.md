@@ -15,7 +15,7 @@ callback. `useSortableOrder` can bind that callback to your own `load`, `save` a
 `@dnd-kit/sortable@10.0.0` and `@dnd-kit/utilities@3.2.2`. The core does not import React or dnd-kit.
 
 Style the wrappers through `jini-sortable-*` classes and `data-part` / `data-handle` attributes,
-or import `@jini-ai/ui/sortable/style.css` for a baseline. Set `--jini-sortable-*` theme properties
+or import `@jini-ai/ui/sortable/style.css` for a baseline. Set `--jini-ui-sortable-*` theme properties
 on `:root` so portaled menus and previews inherit them. The sortable feature was adapted from the
 MIT-licensed DoItForMe `packages/sortable-nav` implementation.
 

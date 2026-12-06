@@ -42,10 +42,11 @@ function useClampedPosition(menu: RefObject<HTMLDivElement | null>, x: number, y
   return position;
 }
 
-function MenuList({ entries, label, x, y, menu, onKeyDown }: {
-  entries: Entry[]; label: string; x: number; y: number; menu: RefObject<HTMLDivElement | null>; onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+function MenuList({ entries, label, x, y, menu, onKeyDown, useClampedPositionHook = useClampedPosition }: {
+  entries: Entry[]; label: string; x: number; y: number; menu: RefObject<HTMLDivElement | null>;
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void; useClampedPositionHook?: typeof useClampedPosition;
 }) {
-  const position = useClampedPosition(menu, x, y);
+  const position = useClampedPositionHook(menu, x, y);
   useEffect(() => { menuItems(menu.current).find((item) => !item.hasAttribute('aria-disabled'))?.focus(); }, [menu]);
   return createPortal(<div ref={menu} role="menu" aria-label={label} className="jini-sortable-menu" data-part="menu" style={position} onKeyDown={onKeyDown}>
     {entries.map((entry) => entry.label === undefined ? <div role="separator" key={entry.key} /> : (
@@ -112,18 +113,25 @@ function useMenuKeys(onClose: (restoreFocus: boolean) => void, submenu: ReturnTy
   return { onKeyDown, onSubmenuKeyDown };
 }
 
-/** The open move menu for one group or item. Closing with Escape returns focus to the row. */
-export function RowMenu({ nav, request, onClose }: { nav: SortableNavValue; request: MenuRequest; onClose: (restoreFocus: boolean) => void }): ReactNode {
-  const { target } = request;
-  const t = nav.translate;
+function useRowMenu(onClose: (restoreFocus: boolean) => void) {
   const main = useRef<HTMLDivElement>(null);
   const second = useRef<HTMLDivElement>(null);
   const [menus] = useState(() => [main, second]);
   const submenu = useSubmenu(main);
   useOutsideClose(menus, () => onClose(false));
+  const keys = useMenuKeys(onClose, submenu);
+  return { main, second, submenu, keys };
+}
+
+/** The open move menu for one group or item. Closing with Escape returns focus to the row. */
+export function RowMenu({ nav, request, onClose, useRowMenuHook = useRowMenu }: {
+  nav: SortableNavValue; request: MenuRequest; onClose: (restoreFocus: boolean) => void; useRowMenuHook?: typeof useRowMenu;
+}): ReactNode {
+  const { target } = request;
+  const t = nav.translate;
+  const { main, second, submenu, keys } = useRowMenuHook(onClose);
   const act = (command: SortableCommand | undefined) => () => { if (command) { onClose(false); nav.commit(command, target, { focus: true }); } };
   const reset = () => { onClose(true); nav.commit({ type: 'reset' }, target); };
-  const keys = useMenuKeys(onClose, submenu);
   const targets = target.kind === 'item' ? itemGroupCommands({ groups: nav.groups, item: target.id }) : [];
   return <>
     <MenuList entries={mainEntries(nav, request, act, submenu, reset)} label={t('{name} options', { name: labelOf(nav, target) })}

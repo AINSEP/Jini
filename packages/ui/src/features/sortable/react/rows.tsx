@@ -85,11 +85,12 @@ export interface SortableItemProps {
   label: string;
   className?: string | undefined;
   children?: ReactNode;
+  useRowHook?: typeof useRow | undefined;
 }
 
 /** One reorderable row. `children` is the host's own row (a link, usually), unchanged. */
-export function SortableItem({ id, className, children }: SortableItemProps): ReactNode {
-  const { nav, handle, sortable, style, handlers, activator } = useRow({ kind: 'item', id });
+export function SortableItem({ id, className, children, useRowHook = useRow }: SortableItemProps): ReactNode {
+  const { nav, handle, sortable, style, handlers, activator } = useRowHook({ kind: 'item', id });
   const ref = (node: HTMLDivElement | null) => { sortable.setNodeRef(node); activator(node); };
   return <div ref={ref} className={['jini-sortable-item', className].filter(Boolean).join(' ')} data-part="item" data-handle={handle}
     data-dragging={sortable.isDragging || undefined} style={style} {...handlers}>
@@ -109,10 +110,12 @@ export interface SortableGroupProps {
   /** Props for the element that holds the items (an `id` for `aria-controls`, a class). */
   itemsProps?: HTMLAttributes<HTMLDivElement> | undefined;
   children?: ReactNode;
+  useRowHook?: typeof useRow | undefined;
 }
 
-function GroupItems({ id, collapsed, itemsProps }: Pick<SortableGroupProps, 'id' | 'collapsed' | 'itemsProps'>) {
-  const nav = useSortableNav();
+function GroupItems({ id, collapsed, itemsProps, useSortableNavHook = useSortableNav }:
+  Pick<SortableGroupProps, 'id' | 'collapsed' | 'itemsProps'> & { useSortableNavHook?: typeof useSortableNav }) {
+  const nav = useSortableNavHook();
   const ids = nav.groups.find((group) => group.id === id)?.items ?? [];
   return <div {...itemsProps} data-part="items" hidden={collapsed || undefined}>
     {!collapsed && <SortableContext id={sortableHandle({ kind: 'group', id })} items={ids.map((item) => sortableHandle({ kind: 'item', id: item }))}
@@ -126,8 +129,8 @@ function GroupItems({ id, collapsed, itemsProps }: Pick<SortableGroupProps, 'id'
  * A reorderable group: the host's heading plus its `<SortableItem>` children, which
  * `<SortableGroups>` renders in the saved order (including items moved here from other groups).
  */
-export function SortableGroup({ id, header, collapsed, className, itemsProps }: SortableGroupProps): ReactNode {
-  const { nav, handle, sortable, style, handlers, activator } = useRow({ kind: 'group', id });
+export function SortableGroup({ id, header, collapsed, className, itemsProps, useRowHook = useRow }: SortableGroupProps): ReactNode {
+  const { nav, handle, sortable, style, handlers, activator } = useRowHook({ kind: 'group', id });
   return <div ref={sortable.setNodeRef} className={['jini-sortable-group', className].filter(Boolean).join(' ')} data-part="group" data-handle={handle}
     data-dragging={sortable.isDragging || undefined} data-collapsed={collapsed || undefined} data-drop={nav.dropInto === id ? 'inside' : undefined} style={style}>
     <div ref={activator} className="jini-sortable-header" data-part="header" {...handlers}>

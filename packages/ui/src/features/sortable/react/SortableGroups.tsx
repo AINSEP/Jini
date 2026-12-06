@@ -33,6 +33,7 @@ export interface SortableGroupsProps {
   translate?: SortableTranslate | undefined;
   /** Replaces the default mouse, touch and keyboard sensors. */
   useSensorsHook?: (() => SensorDescriptor<object>[]) | undefined;
+  useSortableGroupsHook?: typeof useSortableGroups | undefined;
   className?: string | undefined;
   children?: ReactNode;
 }
@@ -116,9 +117,10 @@ function useSortableGroups(props: SortableGroupsProps, root: RefObject<HTMLDivEl
  * Alt+ArrowUp/Down moves a row one step.
  */
 export function SortableGroups(props: SortableGroupsProps): ReactNode {
+  const { useSortableGroupsHook = useSortableGroups } = props;
   const root = useRef<HTMLDivElement>(null);
   const sensors = (props.useSensorsHook ?? useSortableSensors)();
-  const { collected, nav, drag, status, menu, closeMenu } = useSortableGroups(props, root);
+  const { collected, nav, drag, status, menu, closeMenu } = useSortableGroupsHook(props, root);
   const [collision] = useState(createSortableCollision);
   const handlers = { ...drag.handlers, onDragStart: (event: DragStartEvent) => { collision.reset(); drag.handlers.onDragStart(event); } };
   const accessibility = { announcements: dragAnnouncements(collected, nav.translate), screenReaderInstructions: dragInstructions(nav.translate) };
