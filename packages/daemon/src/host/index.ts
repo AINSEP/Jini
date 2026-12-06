@@ -4,8 +4,8 @@ import { createRunLifecycle } from '../run-lifecycle.js';
 import { createDaemonRunServices, type DaemonRunServices } from '../run-services.js';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { createRunToolViews } from './run-tools.js';
-import { listenForBridge, validateBridgeUrl } from './bridge.js';
-import type { AssistantHost, AssistantHostRequired, Pad, ScopeLookup } from './ports.js';
+import { listenForBridge, validateBridgeUrl, type BridgeHelpers } from './bridge.js';
+import type { AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, Pad, ScopeLookup } from './ports.js';
 import { bindHostClose, releaseHost } from './shutdown.js';
 import { registerToolGapList } from './tool-gaps.js';
 import { bindStartTurn, type TurnState } from './turn.js';
@@ -24,13 +24,14 @@ export type { ConversationStorePort, ConversationSummary } from './conversation-
 export type { ApprovedAttachments, AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, ScopeLookup, TurnInput, TurnOptions, TurnPlan } from './ports.js';
 
 function bindExecutor(
-  { services, run, launch, daemonUrl, credentials, componentCatalog }: {
+  { services, run, launch, daemonUrl, credentials, componentCatalog, helpers }: {
     services: DaemonRunServices;
     run: AssistantHostRequired<unknown, unknown, unknown>['run'];
     launch: AssistantHostRequired<unknown, unknown, unknown>['mcp']['launch'];
     daemonUrl: string;
     credentials: RunScopedCredentials;
     componentCatalog: boolean;
+    helpers: BridgeHelpers;
   },
   _optional: Pad = {},
 ): AgentExecutor {
@@ -40,9 +41,28 @@ function bindExecutor(
     mcpJsonInjection: {
       ...launch,
       daemonUrl, toolApprovalOwner: 'host', componentCatalog,
+      messageRelay: helpers.agentExecutor !== undefined, activeContext: helpers.readActiveContext !== undefined,
       credential: ({ runId }) => credentials.mint({ runId }),
     },
   });
+}
+
+function bindBridgeHelpers<Scope>({ app, state, getExecutor }: {
+  app: AssistantBridgeAppPort; state: TurnState<Scope>; getExecutor: () => AgentExecutor | undefined;
+}, _optional: Pad = {}): BridgeHelpers {
+  const readActiveContext = app.readActiveContext?.bind(app);
+  return {
+    // The listener supplies the URL for executor construction. No live credential exists until both are ready.
+    agentExecutor: app.agentExecutor === false ? undefined : app.agentExecutor ?? {
+      claimUserMessages: input => getExecutor()?.claimUserMessages(input) ?? [],
+    },
+    readActiveContext: readActiveContext === undefined ? undefined : ({ runId }) => {
+      const run = state.runs.get(runId);
+      if (!state.accepting || !run?.visible) return { active: false };
+      const conversationId = run.conversationId;
+      return readActiveContext({ runId, ...(conversationId === undefined ? {} : { conversationId }) });
+    },
+  };
 }
 
 function createTurnState<Scope>(
@@ -120,13 +140,15 @@ export async function createAssistantHost<Scope, Signals, Message>(
   const { credentials } = state;
   const { services, scopeOf, toolViews, catalogFor } = prepareToolServices({ state, required },
     makeAgentExecutor === undefined ? {} : { makeAgentExecutor });
+  let executor: AgentExecutor | undefined;
+  const helpers = bindBridgeHelpers({ app, state, getExecutor: () => executor });
   const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalogFor, toolViews,
-    correlation: run.executorOptions.delegatedResultCorrelation,
+    correlation: run.executorOptions.delegatedResultCorrelation, helpers,
     ...(required.componentCatalog === undefined ? {} : { componentCatalog: required.componentCatalog }) });
   const resources = { state, listener, shutdown, reporter };
   try {
     const daemonUrl = validateBridgeUrl(listener);
-    const executor = bindExecutor({ services, run, launch: mcp.launch, daemonUrl, credentials, componentCatalog: required.componentCatalog !== undefined });
+    executor = bindExecutor({ services, run, launch: mcp.launch, daemonUrl, credentials, helpers, componentCatalog: required.componentCatalog !== undefined });
     return {
       daemonUrl, scopeOf,
       lifecycle: { get: lifecycle.get, cancel: lifecycle.cancel, stream: lifecycle.stream, waitForTerminal: lifecycle.waitForTerminal },

@@ -16,9 +16,10 @@ export function acceptsMidRunUserMessages({ def }: { def: RuntimeAgentDef }, _op
   return def.promptViaStdin === true && def.promptInputFormat === 'stream-json';
 }
 
-/** A definition without an injected MCP bridge must retain next-turn fallback. */
-export function supportsMessageRelay({ def }: { def: RuntimeAgentDef }, _options = {}): boolean {
-  return def.externalMcpInjection !== undefined && !acceptsMidRunUserMessages({ def });
+/** A definition without an injected MCP bridge must retain next-turn fallback.
+ * Delivery sites also pass the host capability so they never queue messages without a claim route. */
+export function supportsMessageRelay({ def }: { def: RuntimeAgentDef }, { hostServesClaims = true }: { hostServesClaims?: boolean } = {}): boolean {
+  return hostServesClaims && def.externalMcpInjection !== undefined && !acceptsMidRunUserMessages({ def });
 }
 
 /** One synchronous FIFO claim per process: parallel tool results get disjoint prefixes.

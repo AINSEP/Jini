@@ -6,6 +6,7 @@ import type { EventLog } from '../event-log.js';
 import type { DaemonRouteHost } from '../http/route-host.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
 import type { ComponentCatalogQuery } from '../http/component-catalog.js';
+import type { RunActiveContextAnswer } from '../http/run-active-context.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
 import type { BridgeAuthDecision, CredentialCryptoPort } from '../run-credentials.js';
@@ -44,6 +45,10 @@ export type TurnPlan = {
 };
 
 export interface AssistantBridgeAppPort {
+  /** Override the bound executor's claim port, or opt out if the host cannot relay messages. */
+  readonly agentExecutor?: Pick<AgentExecutor, 'claimUserMessages'> | false;
+  /** Return only context for this authenticated run and conversation, never a host-wide pointer. */
+  readActiveContext?(required: { runId: string; conversationId?: string }, optional?: Pad): Awaitable<RunActiveContextAnswer>;
   /** Authenticate before parsing the request body. The app owns any partial bind if listen rejects. */
   prepare(required: {
     reporter: ErrorReporter;

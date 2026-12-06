@@ -382,6 +382,7 @@ export const codexAgentDef = {
     // rather than dropped.
     fallbackModels: [
       DEFAULT_MODEL_OPTION,
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
       { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
       { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
       { id: 'gpt-6-sol', label: 'GPT-6 Sol' },

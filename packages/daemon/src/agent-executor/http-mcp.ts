@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { withoutUndefined } from '@jini-ai/core/records';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import type { McpHttpEndpoint, McpJsonInjectionOptions } from './contracts.js';
@@ -41,12 +42,15 @@ function watchEndpoint({ endpoint, lifecycle, runId, cleanupConfig }: {
 function httpLaunchOptions({ def, runId, injection }: {
   def: RuntimeAgentDef; runId: string; injection: McpJsonInjectionOptions;
 }): Parameters<NonNullable<McpJsonInjectionOptions['prepareHttp']>>[1] {
-  return {
-    ...(supportsMessageRelay({ def }) ? { messageRelayNonce: randomBytes(24).toString('hex') } : {}),
-    ...(injection.startupToolIds ? { startupToolIds: injection.startupToolIds({ runId }) } : {}),
-    ...(injection.diagnosticToolIds ? { diagnosticToolIds: injection.diagnosticToolIds() } : {}),
-    ...(injection.componentCatalog === undefined ? {} : { componentCatalog: injection.componentCatalog }),
-  };
+  return withoutUndefined({ source: {
+    messageRelayNonce: supportsMessageRelay({ def }, { hostServesClaims: injection.messageRelay === true }) ? randomBytes(24).toString('hex') : undefined,
+    startupToolIds: injection.startupToolIds?.({ runId }),
+    diagnosticToolIds: injection.diagnosticToolIds?.(),
+    componentCatalog: injection.componentCatalog,
+    activeContext: injection.activeContext,
+    runManagement: injection.runManagement,
+    agentList: injection.agentList,
+  } });
 }
 
 /** Claude's path is staged before argv; other vendors use their existing env/home carriers. */

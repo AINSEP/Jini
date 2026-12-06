@@ -2,11 +2,34 @@ import { expect, it, vi } from 'vitest';
 import { assembleRunToolHost } from '../run-tool-host.js';
 import { serve } from '../../bin/serve.js';
 
+it('does not advertise unavailable callback tools or the active context resource', async () => {
+  const fetchImpl = vi.fn<typeof fetch>();
+  const { required, options } = await assembleRunToolHost({ runId: 'run-1', resolveBaseUrl: () => 'http://daemon.invalid' }, { fetchImpl });
+  expect(required.tools.map(tool => tool.name)).toEqual([
+    'search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool', 'wait_for',
+  ]);
+  expect(options.resources?.map(resource => resource.uri)).toEqual(['jini://site-guide']);
+  expect(options.instructions).not.toContain('check_messages');
+  expect(options.messageRelay).toBeUndefined();
+  expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+it('advertises the opted-in active context without also enabling run management or agent listing', async () => {
+  const { required, options } = await assembleRunToolHost({ runId: 'run-1', resolveBaseUrl: () => 'http://daemon.invalid' },
+    { activeContext: true });
+  expect(required.tools.map(tool => tool.name)).toEqual([
+    'get_active_context', 'search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool', 'wait_for',
+  ]);
+  expect(options.resources?.map(resource => resource.uri)).toContain('jini://active');
+});
+
 it('stdio and HTTP assemble the same run surface', async () => {
   const resolveBaseUrl = async () => 'http://daemon.invalid';
-  const expected = await assembleRunToolHost({ runId: 'run-1', resolveBaseUrl }, { credential: 'callback', messageRelayNonce: 'a'.repeat(48) });
+  const expected = await assembleRunToolHost({ runId: 'run-1', resolveBaseUrl }, { credential: 'callback', messageRelayNonce: 'a'.repeat(48),
+    activeContext: true, runManagement: true, agentList: true });
   const create = vi.fn(() => ({ run: async () => {} }));
-  await serve({}, { env: { JINI_RUN_ID: 'run-1', JINI_DAEMON_TOKEN: 'callback', JINI_MESSAGE_RELAY: '1', JINI_MESSAGE_RELAY_NONCE: 'a'.repeat(48) },
+  await serve({}, { env: { JINI_RUN_ID: 'run-1', JINI_DAEMON_TOKEN: 'callback', JINI_MESSAGE_RELAY: '1', JINI_MESSAGE_RELAY_NONCE: 'a'.repeat(48),
+    JINI_ACTIVE_CONTEXT: '1', JINI_RUN_MANAGEMENT: '1', JINI_AGENT_LIST: '1' },
     resolveDaemonUrl: resolveBaseUrl, createMcpToolServer: create });
   const [required, options] = create.mock.calls[0] as unknown as [typeof expected.required, typeof expected.options];
   expect(required.tools.map(tool => tool.name)).toEqual(expected.required.tools.map(tool => tool.name));

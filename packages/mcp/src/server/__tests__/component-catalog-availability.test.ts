@@ -11,7 +11,8 @@ it.each([undefined, true, false])('assembles optional component discovery withou
   const fetchImpl = vi.fn<typeof fetch>();
   const assembled = await assembleRunToolHost(input, { fetchImpl, ...(componentCatalog === undefined ? {} : { componentCatalog }) });
   const names = assembled.required.tools.map(tool => tool.name);
-  expect(names).toEqual(defaults.required.tools.map(tool => tool.name).filter(name => componentCatalog !== false || !componentTools.includes(name)));
+  expect(names.filter(name => componentTools.includes(name))).toEqual(componentCatalog === true ? componentTools : []);
+  expect(names.filter(name => !componentTools.includes(name))).toEqual(defaults.required.tools.map(tool => tool.name));
   expect(fetchImpl).not.toHaveBeenCalled();
 });
 
@@ -19,7 +20,7 @@ it.each([undefined, '1', '0'])('carries the trusted stdio availability flag to a
   const create = vi.fn<typeof createMcpToolServer>(() => ({ run: async () => {} }));
   await serve({}, { env: { JINI_RUN_ID: 'run', ...(flag === undefined ? {} : { JINI_COMPONENT_CATALOG: flag }) },
     resolveDaemonUrl: async () => 'http://daemon.invalid', createMcpToolServer: create });
-  const expected = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => 'http://daemon.invalid' }, { componentCatalog: flag !== '0' });
+  const expected = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => 'http://daemon.invalid' }, { componentCatalog: flag === '1' });
   expect(create.mock.calls[0]![0].tools.map(tool => tool.name)).toEqual(expected.required.tools.map(tool => tool.name));
 });
 

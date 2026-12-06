@@ -15,6 +15,7 @@
  * contract `get_active_context`'s own description states.
  *
  * Trust: every value comes from the browser via the host's page-context reader, already validated and capped.
+ * A bridge with a run bearer now passes the resolved run id to read that exact screen instead.
  */
 import { ACTIVE_CONTEXT_TTL_MS } from './active-context.js';
 
@@ -46,7 +47,8 @@ export type RunActiveContextAnswer<C extends RunActiveScreen = RunActiveScreen> 
 export interface RunActiveContextStore<C extends RunActiveScreen = RunActiveScreen> {
   record(required: { runId: string; pageContext: C }, optional?: Record<string, never>): void;
   forget(required: { runId: string }, optional?: Record<string, never>): void;
-  read(): RunActiveContextAnswer<C>;
+  /** Pass the authenticated run id for a scoped read; omit it for the legacy agreement rule. */
+  read(required?: { runId: string }, optional?: Record<string, never>): RunActiveContextAnswer<C>;
 }
 
 interface Recorded<C extends RunActiveScreen> {
@@ -100,7 +102,7 @@ function activeAnswer<C extends RunActiveScreen>({ recorded, at }: { recorded: R
  *
  * @param options.now - Clock seam. @default Date.now
  * @returns The store. `read` is O(live runs); entries are removed by `forget`, so size is bounded by
- *   the number of concurrently live runs.
+ *   the number of concurrently live runs. An authenticated run read is O(1).
  */
 export function createRunActiveContextStore<C extends RunActiveScreen = RunActiveScreen>(options: { readonly now?: () => number } = {}): RunActiveContextStore<C> {
   const now = options.now ?? Date.now;
@@ -113,8 +115,12 @@ export function createRunActiveContextStore<C extends RunActiveScreen = RunActiv
     forget({ runId }, _optional = {}) {
       byRunId.delete(runId);
     },
-    read() {
+    read(required, _optional = {}) {
       const at = now();
+      if (required !== undefined) {
+        const recorded = byRunId.get(required.runId);
+        return recorded && at - recorded.ts <= ACTIVE_CONTEXT_TTL_MS ? activeAnswer({ recorded, at }) : { active: false };
+      }
       const newest = agreedRecording({ recordings: byRunId.values(), at });
       return newest ? activeAnswer({ recorded: newest, at }) : { active: false };
     },

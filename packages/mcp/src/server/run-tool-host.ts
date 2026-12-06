@@ -5,11 +5,11 @@ import type { ToolDescriptor } from '@jini-ai/core';
 import type { McpToolServerRequiredArgs, McpToolServerOptions } from './tool-server.js';
 import type { McpToolDef, ToolPublication } from './tool-protocol.js';
 import { waitTool } from './tools/wait.js';
-import { RUN_TOOLS } from './tools/run-tools.js';
+import { cancelRunTool, getActiveContextTool, getRunTool, listAgentsTool, startRunTool } from './tools/run-tools.js';
 import { describeToolTool, TOOL_CATALOG_TOOLS } from './tools/tool-catalog-tools.js';
 import { COMPONENT_CATALOG_TOOLS } from './tools/component-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from './tools/delegated-tool.js';
-import { KERNEL_RESOURCES } from './resources/active-resource.js';
+import { activeContextResource } from './resources/active-resource.js';
 import { createSiteGuideResource } from './resources/site-guide-resource.js';
 
 const SERVER_NAME = 'jini-mcp';
@@ -36,11 +36,19 @@ export interface RunToolHostInput {
 }
 export interface RunToolHostOptions {
   /** Omit search_components/describe_component when the host has no component catalog.
-   * Omission preserves existing hosts' discovery surface. */
+   * Omission preserves existing hosts' discovery surface. That was the legacy default.
+   * Now route availability is opt-in, so an unconfigured host never advertises those calls. */
   readonly componentCatalog?: boolean;
+  /** This host serves GET /api/active scoped to the authenticated callback run. */
+  readonly activeContext?: boolean;
+  /** This host serves the start, status and cancel routes for this caller. */
+  readonly runManagement?: boolean;
+  /** This host serves the agent list route for this caller. */
+  readonly agentList?: boolean;
   readonly credential?: string;
   readonly startupToolIds?: readonly string[];
   readonly diagnosticToolIds?: readonly string[];
+  /** A nonce is supplied only when the host has mounted the claim route for this run. */
   readonly messageRelayNonce?: string;
   readonly delegatedToolTimeoutMs?: number;
   readonly delegatedResultMarkers?: boolean;
@@ -73,11 +81,11 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
     delegatedToolTimeoutMs: options.delegatedToolTimeoutMs, delegatedResultMarkers: options.delegatedResultMarkers } });
   const messageRelay = relayForRun({ runId, nonce: options.messageRelayNonce });
   const required: McpToolServerRequiredArgs = { name: SERVER_NAME, version: SERVER_VERSION, resolveBaseUrl,
-    tools: [...buildTools({ runId, delegatedGatewayOptions, componentCatalog: options.componentCatalog !== false }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
+    tools: [...buildTools({ runId, delegatedGatewayOptions, options }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
   // Absent credential => no authHeaders, preserving unauthenticated loopback hosts.
   const fetchImpl = options.trackFetch?.(options.fetchImpl ?? fetch) ?? options.fetchImpl;
   const serverOptions: McpToolServerOptions = {
-    resources: [...KERNEL_RESOURCES, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
+    resources: [...(options.activeContext ? [activeContextResource] : []), createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
     ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
       fetchImpl, diagnosticToolIds: options.diagnosticToolIds } }),
@@ -96,9 +104,14 @@ function relayForRun({ runId, nonce }: { runId: string; nonce: string | undefine
 
 type DelegatedGatewayOptions = Pick<RunToolHostOptions, 'generateToolUseId' | 'delegatedToolTimeoutMs' | 'delegatedResultMarkers'>;
 
-function buildTools({ runId, delegatedGatewayOptions, componentCatalog }: { runId: string; delegatedGatewayOptions: DelegatedGatewayOptions; componentCatalog: boolean }): readonly McpToolDef[] {
+function buildTools({ runId, delegatedGatewayOptions, options }: {
+  runId: string; delegatedGatewayOptions: DelegatedGatewayOptions; options: RunToolHostOptions;
+}): readonly McpToolDef[] {
+  const { activeContext, agentList, runManagement, componentCatalog } = options;
   return [
-    ...RUN_TOOLS,
+    ...(runManagement ? [startRunTool, getRunTool, cancelRunTool] : []),
+    ...(activeContext ? [getActiveContextTool] : []),
+    ...(agentList ? [listAgentsTool] : []),
     ...TOOL_CATALOG_TOOLS,
     ...(componentCatalog ? COMPONENT_CATALOG_TOOLS : []),
     createExecuteDelegatedToolTool({ runId }, delegatedGatewayOptions),

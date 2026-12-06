@@ -1,8 +1,10 @@
 import { createServer, type Server } from 'node:http';
 import { createLocalSameOriginPolicy } from '@jini-ai/core/contracts/server';
 import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import type { AgentExecutor } from '../../agent-executor/index.js';
 import { fakeDaemonRouteHost } from '../../http/__tests__/fakes/route-host.js';
+import { createRunActiveContextStore } from '../../http/run-active-context.js';
 import type { AssistantBridgeAppPort } from '../ports.js';
 import { validateBridgeUrl } from '../bridge.js';
 import { boot, credential, finish, fixture, gate, stubExecutor } from './fixture.js';
@@ -59,6 +61,84 @@ function nodeApp(): AssistantBridgeAppPort {
 // The existing search route requires a non-empty `q`; the fixture catalog ignores it.
 const search = '/api/tools/search?q=scope';
 const delegated = '/API/Delegated-Tool-Calls/';
+
+function claim({ base, bearer, runId, via = 'check_messages' }: {
+  base: string; bearer: string; runId: string; via?: 'check_messages' | 'tool-result';
+}): Promise<Response> {
+  return fetch(`${base}/api/runs/${runId}/messages/claim`, { method: 'POST',
+    headers: { authorization: bearer, 'content-type': 'application/json' }, body: JSON.stringify({ via }),
+  });
+}
+
+it('serves message claims only for the authenticated live run', async () => {
+  const f = fixture();
+  const held = gate();
+  const claimUserMessages = vi.fn<AgentExecutor['claimUserMessages']>(({ runId }) => [{ id: runId, seq: 1, text: 'next' }]);
+  const make = stubExecutor(async ({ runId }, _, lifecycle) => { await held.promise; await finish(lifecycle, runId); });
+  const createExecutor = make.getMockImplementation()!;
+  make.mockImplementation((required, options) => ({ ...createExecutor(required, options), claimUserMessages }));
+  const host = await boot({ ...f.required, app: nodeApp() }, { makeAgentExecutor: make });
+  try {
+    const { runId: a } = await host.startTurn({ agentId: 'agent-a', prompt: 'one' }, { conversationId: 'alpha' });
+    const { runId: b } = await host.startTurn({ agentId: 'agent-a', prompt: 'two' }, { conversationId: 'beta' });
+    const auth = { base: host.daemonUrl, bearer: `Bearer ${await credential(make)({ runId: a })}` };
+    expect((await claim({ ...auth, runId: b })).status).toBe(404);
+    expect(claimUserMessages).not.toHaveBeenCalled();
+    const own = await claim({ ...auth, runId: a });
+    expect(own.status).toBe(200);
+    expect(await own.json()).toEqual({ messages: [{ id: a, seq: 1, text: 'next' }] });
+    const piggyback = await claim({ ...auth, runId: a, via: 'tool-result' });
+    expect(piggyback.status).toBe(200);
+    expect(claimUserMessages.mock.calls).toEqual([[{ runId: a, via: 'check_messages' }], [{ runId: a, via: 'tool-result' }]]);
+    held.release();
+    await host.lifecycle.waitForTerminal({ runId: a });
+    expect((await claim({ ...auth, runId: a })).status).toBe(401);
+    expect(claimUserMessages).toHaveBeenCalledTimes(2);
+  } finally {
+    held.release();
+    await host.close({});
+  }
+});
+
+it('serves only the active context for the bearer run and its conversation', async () => {
+  const f = fixture();
+  const screens = createRunActiveContextStore({ now: () => 1 });
+  const readActiveContext = vi.fn(({ runId }: { runId: string; conversationId?: string }) => screens.read({ runId }));
+  const held = gate();
+  const make = stubExecutor(async ({ runId }, _, lifecycle) => { await held.promise; await finish(lifecycle, runId); });
+  const host = await boot({ ...f.required, app: { ...nodeApp(), readActiveContext } }, { makeAgentExecutor: make });
+  try {
+    const { runId: a } = await host.startTurn({ agentId: 'agent-a', prompt: 'one' }, { conversationId: 'alpha' });
+    const { runId: b } = await host.startTurn({ agentId: 'agent-a', prompt: 'two' }, { conversationId: 'beta' });
+    screens.record({ runId: a, pageContext: { path: '/alpha' } });
+    screens.record({ runId: b, pageContext: { path: '/beta' } });
+    const headers = { authorization: `Bearer ${await credential(make)({ runId: a })}` };
+    const own = await fetch(`${host.daemonUrl}/api/active?runId=${b}&conversationId=beta`, { headers });
+    expect(own.status).toBe(200);
+    expect(await own.json()).toMatchObject({ active: true, resourceRef: '/alpha' });
+    expect(readActiveContext.mock.calls).toEqual([[{ runId: a, conversationId: 'alpha' }]]);
+    held.release();
+    await host.lifecycle.waitForTerminal({ runId: a });
+    expect((await fetch(`${host.daemonUrl}/api/active`, { headers })).status).toBe(401);
+    expect(readActiveContext).toHaveBeenCalledOnce();
+  } finally {
+    held.release();
+    await host.close({});
+  }
+});
+
+it('does not mount optional helper routes when their ports are unavailable', async () => {
+  const f = fixture();
+  const make = stubExecutor();
+  const host = await boot({ ...f.required, app: { ...f.app.app, agentExecutor: false } }, { makeAgentExecutor: make });
+  try {
+    expect(f.app.routes.map(route => route.path)).not.toContain('/api/active');
+    expect(f.app.routes.map(route => route.path)).not.toContain('/api/runs/:runId/messages/claim');
+    expect(make.mock.calls[0]?.[1]?.mcpJsonInjection).toMatchObject({ activeContext: false, messageRelay: false });
+  } finally {
+    await host.close({});
+  }
+});
 
 it.each([1, 65_535])('normalizes a loopback origin with boundary port %i and one trailing slash', port => {
   expect(validateBridgeUrl({ url: `http://127.0.0.1:${port}/` })).toBe(`http://127.0.0.1:${port}`);

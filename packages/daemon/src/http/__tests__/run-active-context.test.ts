@@ -23,6 +23,22 @@ test("STORE: nothing recorded reads as inactive", () => {
   assert.deepEqual(createRunActiveContextStore().read(), { active: false });
 });
 
+test("STORE: a scoped read never falls back to another live run's screen", () => {
+  const time = clock();
+  const store = createRunActiveContextStore({ now: time.now });
+  store.record({ runId: "run-1", pageContext: PAGE_EDITOR });
+  store.record({ runId: "run-2", pageContext: MEDIA_INDEX });
+  assert.deepEqual(store.read(), { active: false });
+  assert.deepEqual(store.read({ runId: "run-1" }), {
+    active: true, resourceRef: "7b42dba9", resourceName: "Landing sample", detail: PAGE_EDITOR.path,
+    ts: 1_000_000, ageMs: 0, pageContext: PAGE_EDITOR,
+  });
+  store.forget({ runId: "run-1" });
+  assert.deepEqual(store.read({ runId: "run-1" }), { active: false });
+  time.advance(ACTIVE_CONTEXT_TTL_MS + 1);
+  assert.deepEqual(store.read({ runId: "run-2" }), { active: false });
+});
+
 test("STORE: a live run's screen is the active resource, its entry id the resourceRef", () => {
   const time = clock();
   const store = createRunActiveContextStore({ now: time.now });
