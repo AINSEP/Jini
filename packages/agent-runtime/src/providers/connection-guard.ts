@@ -204,17 +204,28 @@ const PINNED_FETCH_IDLE_TIMEOUT_MS = 300_000;
  * to re-resolve, and loopback literals are the documented carve-out, outside this threat model.
  */
 export async function pinnedFetch({ url, init, pinnedAddress }: { url: string; init: PinnedFetchInit; pinnedAddress: DnsLookupAddress | undefined },
-  { idleTimeoutMs = PINNED_FETCH_IDLE_TIMEOUT_MS }: { idleTimeoutMs?: number } = {},
-): Promise<PinnedFetchResponse> {
+  { idleTimeoutMs = PINNED_FETCH_IDLE_TIMEOUT_MS, isolatedConnection = false }: { idleTimeoutMs?: number; isolatedConnection?: boolean } = {},
+): Promise<PinnedFetchResponse & { readonly contentType: string | undefined }> {
   const parsed = new URL(url);
   const isHttps = parsed.protocol === 'https:';
   const { request: httpsRequest } = await import('node:https');
   const { request: httpRequest } = await import('node:http');
   const transportRequest = isHttps ? httpsRequest : httpRequest;
+  const options = buildPinnedRequestOptions({ parsed, isHttps, init, pinnedAddress });
+  // A shared Agent may reuse a socket established outside the broker's DNS policy.
+  if (isolatedConnection) {
+    options.agent = false;
+    // Public IP literals do not need SNI. Node expects an unbracketed IPv6 dial address.
+    if (isIpLiteralHostname({ hostname: parsed.hostname })) {
+      options.hostname = parsed.hostname.replace(/^\[|\]$/g, '');
+      delete options.servername;
+    }
+    init.signal?.throwIfAborted();
+  }
 
-  return new Promise<PinnedFetchResponse>((resolve, reject) => {
+  return new Promise<PinnedFetchResponse & { readonly contentType: string | undefined }>((resolve, reject) => {
     const req = transportRequest(
-      buildPinnedRequestOptions({ parsed, isHttps, init, pinnedAddress }),
+      options,
       (res) => handlePinnedResponse({ res, resolve, reject }),
     );
 
@@ -294,7 +305,7 @@ function bindAbortSignal({ req, signal }: { req: ClientRequest; signal: AbortSig
 
 /** Response handling for {@link pinnedFetch}: refuse compressed bodies and redirects, else resolve. */
 function handlePinnedResponse(
-  { res, resolve, reject }: { res: IncomingMessage; resolve: (value: PinnedFetchResponse) => void; reject: (reason: Error) => void },
+  { res, resolve, reject }: { res: IncomingMessage; resolve: (value: PinnedFetchResponse & { readonly contentType: string | undefined }) => void; reject: (reason: Error) => void },
 ): void {
   // `IncomingMessage.statusCode` is typed optional only because the same class also models
   // server-side requests; a response handed to a `http(s).request` callback always carries
@@ -340,6 +351,7 @@ function handlePinnedResponse(
     ok: status >= 200 && status < 300,
     status,
     body: res,
+    contentType: res.headers['content-type'],
     text: () => readProviderResponseText({ body: res }, {
       maxBytes: status >= 200 && status < 300 ? 8 * 1024 * 1024 : MAX_PROVIDER_ERROR_BYTES,
     }),
