@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Simplify recovery-journal schema column mapping and fix test hooks to return void.
+
 ## 0.7.5
 
 ### Changes

@@ -1,5 +1,11 @@
 # @jini-ai/desktop-host
 
+## 0.7.6
+
+### Changes
+
+- Use safe error reporting across renderer, Electron IPC, capture, and update boundaries.
+
 ## 0.7.5
 
 ### Changes

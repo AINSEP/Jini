@@ -18,9 +18,25 @@ export function loadThemeTokens(required: { root: string }, _optional: Record<st
 /** Comments may mention var(--x) in prose; only live declarations count. */
 const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '');
 
+const DOCK_CSS = 'packages/admin/src/shell/components/AssistantDock/dock.css';
+const DESIGN_LENGTH = /^(?:margin|padding|gap|row-gap|column-gap|font-size|border(?:-[\w-]+)?-radius)(?:-[\w-]+)?$/;
+
+/** Keep the dock's design values token-driven without linting geometry or existing theme literals. */
+function dockDesignFindings({ css, file }: { css: string; file: string }): Finding[] {
+  if (file !== DOCK_CSS) return [];
+  const findings: Finding[] = [];
+  for (const [, property, value] of css.matchAll(/(?:^|[;{}])\s*([\w-]+)\s*:\s*([^;{}]+)/g)) {
+    const hex = value!.match(/#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])/i);
+    const length = DESIGN_LENGTH.test(property!) && value!.match(/-?(?:\d*\.)?\d+px\b/i);
+    if (hex) findings.push({ rule: RULE, file, spec: hex[0], kind: 'css-hex', reason: 'use a shared theme color token' });
+    if (length) findings.push({ rule: RULE, file, spec: length[0], kind: 'css-px', reason: `use a shared design token for ${property}` });
+  }
+  return findings;
+}
+
 function cssFindings(required: { css: string; file: string; owner: string; tokens: ReadonlySet<string> }): Finding[] {
-  const found: Finding[] = [];
   const css = stripComments(required.css);
+  const found = dockDesignFindings({ css, file: required.file });
   const own = `--jini-${required.owner}-`;
   const base = { rule: RULE, file: required.file };
   for (const match of css.matchAll(/var\(\s*(--[\w-]+)/g)) {

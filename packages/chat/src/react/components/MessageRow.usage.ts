@@ -50,6 +50,7 @@ export function usageLayout(
  * non-empty usage line and no notice between them. Rows get a modifier class from this so a host can
  * lay the two out on one line with a plain class selector — a `:has(> usage + actions)` selector made
  * every keystroke restyle the whole page in long chats (2026-10-11). O(1).
+ * This describes the old layout only. The export is retained, but actions now render above usage without a row modifier.
  * @example usageLineMeetsActions({ footer: { kind: 'usage', costUsd: 0.1 }, terminalNotice: null, pending: false, runInProgress: false }) // true */
 export function usageLineMeetsActions(
   { footer, terminalNotice, pending, runInProgress }: { footer: ChatUsageSummary | undefined; terminalNotice: string | null; pending: boolean; runInProgress: boolean },

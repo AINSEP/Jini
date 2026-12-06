@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Use safe diagnostics for automatic plugin and plugin-memory failures.
+
 ## 0.7.5
 
 ### Changes

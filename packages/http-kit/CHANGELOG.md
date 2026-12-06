@@ -1,5 +1,11 @@
 # @jini-ai/http-kit
 
+## 0.7.6
+
+### Changes
+
+- Route unexpected HTTP and streaming failures through safe, structured error responses.
+
 ## 0.7.5
 
 ### Changes

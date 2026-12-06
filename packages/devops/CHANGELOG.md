@@ -1,5 +1,11 @@
 # @jini-ai/devops
 
+## 0.7.6
+
+### Changes
+
+- Harden site backup and export failure handling and trace import attempts.
+
 ## 0.7.5
 
 ### Changes

@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Add tool variant metadata and projections for page tools, with typed refusals for browser dispatch.
+
 ## 0.7.5
 
 ### Changes

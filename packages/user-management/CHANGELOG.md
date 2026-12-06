@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.6
+
+### Changes
+
+- Harden member sign-in and admin authentication error handling with safe responses.
+
 ## 0.7.5
 
 ### Changes

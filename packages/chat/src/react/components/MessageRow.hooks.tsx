@@ -8,7 +8,7 @@ import type { AnsweredCards } from '../hooks/useAnsweredCards.js';
 import type { ExtEventRendererRegistry } from '../ext-event-renderer-registry.js';
 import type { MessageBlock } from '../message-blocks.js';
 import { retriedToolRowIds, type ToolCallDisplay } from '../tool-call-display.js';
-import { usageLineMeetsActions, type usageLayout } from './MessageRow.usage.js';
+import type { usageLayout } from './MessageRow.usage.js';
 import type { MessageRowProps, UsageSummary as UsageSummaryComponent, ThinkingBlock as ThinkingBlockComponent, AssistantMessageFooter as AssistantMessageFooterComponent } from './MessageRow.js';
 import { MidRunUserMessage, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
 import { ExtEventErrorBoundary, useChatExtensionReporter } from './ExtEventErrorBoundary.js';
@@ -140,9 +140,7 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
   }) => (
     <div
       key={footer ? message.id : key}
-      className={usageLineMeetsActions({ footer: footerUsage, terminalNotice, pending, runInProgress }, { showTotal: showUsageTotal })
-        ? 'jini-message jini-message-assistant jini-message-assistant--usage-actions'
-        : 'jini-message jini-message-assistant'}
+      className="jini-message jini-message-assistant"
       data-message-id={message.id}
       data-run-status={message.runStatus}
       data-agent-element={`chat-message-${message.id}`}

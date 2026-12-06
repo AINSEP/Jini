@@ -1,5 +1,11 @@
 # @jini-ai/capability-providers
 
+## 0.7.6
+
+### Changes
+
+- Report WebSocket realtime failures through the provider boundary without exposing raw errors.
+
 ## 0.7.5
 
 ### Changes

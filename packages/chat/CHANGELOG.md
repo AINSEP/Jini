@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Place Copy and the other assistant reply actions directly below the reply, above the usage summary and the Done notice.
+
 ## 0.7.5
 
 ### Changes

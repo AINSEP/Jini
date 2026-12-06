@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Add shared typed refusals and incident receipts, and isolate diagnostic reporter failures.
+
 ## 0.7.5
 
 ### Changes

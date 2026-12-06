@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Refactor built-in route assembly and isolate feature and route-host failures.
+
 ## 0.7.5
 
 ### Changes
