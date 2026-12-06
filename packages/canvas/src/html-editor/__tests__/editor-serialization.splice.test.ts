@@ -3,8 +3,8 @@ import grapesjs, { type Component, type Editor } from 'grapesjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { prepareEditorSource } from '../../adapters/grapesjs/source-tools.js';
 import { serializeEditorSource } from '../../adapters/grapesjs/source-tools.js';
-import { EditorSourceError, registerProtectedElementType } from 'fixtures/protected-elements.js';
-import type { ElementPath } from 'fixtures/source-splice.js';
+import { EditorSourceError, registerProtectedElementType } from './fixtures/protected-elements.js';
+import type { ElementPath } from './fixtures/source-splice.js';
 
 const editors: Editor[] = [];
 afterEach(async () => {

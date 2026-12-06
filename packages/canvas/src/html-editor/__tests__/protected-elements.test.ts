@@ -2,7 +2,7 @@ import type { RequestEditHtml } from '../editor-blocks.js';
 import grapesjs, { type Editor } from 'grapesjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { prepareEditorSource } from '../../adapters/grapesjs/source-tools.js';
-import { assertPreparedSourceModel, EditorSourceError, protectTextAncestors, registerProtectedElementType } from 'fixtures/protected-elements.js';
+import { assertPreparedSourceModel, EditorSourceError, protectTextAncestors, registerProtectedElementType } from './fixtures/protected-elements.js';
 import { serializeEditorSource } from '../../adapters/grapesjs/source-tools.js';
 
 // Headless model/parser tests exercise real GrapesJS serialization without waiting on iframe load.

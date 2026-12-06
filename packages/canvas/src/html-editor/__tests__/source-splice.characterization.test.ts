@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
-import { indexElementSourceRanges, indexSourceElements } from 'fixtures/source-splice.js';
+import { indexElementSourceRanges, indexSourceElements } from './fixtures/source-splice.js';
 
 it('indexes void, implicit, raw and nested nodes with the original element slots', () => {
   const html = 'text<!--c--><style>x{}</style><div><img><script>x()</script><br><p>x</p></div>';

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { indexSourceElements } from 'fixtures/source-splice.js';
+import { indexSourceElements } from './fixtures/source-splice.js';
 
 describe('verified outer source ranges', () => {
   it.each(['<img data-kui title="a > b">', "<span title='a > b' data-kui>é &amp; 😀\r\né</span>", '<script>if (1 > 0) x("&amp;");</script>', '<style>p > b { color : red; }</style>'])('slices exact authored code units: %s', html => {

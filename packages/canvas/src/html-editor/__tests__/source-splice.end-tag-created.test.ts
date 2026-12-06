@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { indexElementSourceRanges, pathKey, spliceElementInner } from 'fixtures/source-splice.js';
+import { indexElementSourceRanges, pathKey, spliceElementInner } from './fixtures/source-splice.js';
 
 it('never addresses an element the parser created from a stray end tag, so it is never spliced', () => {
   for (const [html, tagName] of [['<div>a</p>b</div>', 'p'], ['<div></br></div>', 'br']] as const) {

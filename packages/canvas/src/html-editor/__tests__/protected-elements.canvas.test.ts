@@ -1,7 +1,7 @@
 import grapesjs, { type Component, type Editor } from 'grapesjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { prepareEditorSource } from '../../adapters/grapesjs/source-tools.js';
-import { EditorSourceError, isEditorSourceError, PROTECTED_ELEMENT_TYPE, protectedCanvasDescriber, registerProtectedElementType } from 'fixtures/protected-elements.js';
+import { EditorSourceError, isEditorSourceError, PROTECTED_ELEMENT_TYPE, protectedCanvasDescriber, registerProtectedElementType } from './fixtures/protected-elements.js';
 
 const editors: Editor[] = [];
 afterEach(async () => { await Promise.all(editors.splice(0).map(editor => editor.destroy())); });

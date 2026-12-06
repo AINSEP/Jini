@@ -15,7 +15,7 @@
 // GrapesJS or DOM involved — the hook wiring (Slice C2) is out of scope here.
 import { describe, expect, it } from 'vitest';
 
-import { indexElementSourceRanges, pathKey, spliceElementInner } from 'fixtures/source-splice.js';
+import { indexElementSourceRanges, pathKey, spliceElementInner } from './fixtures/source-splice.js';
 
 describe('indexElementSourceRanges', () => {
   it('indexes nested elements by element-only child path', () => {
