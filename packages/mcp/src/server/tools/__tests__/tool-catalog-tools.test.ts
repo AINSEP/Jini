@@ -4,10 +4,60 @@ const hoisted = vi.hoisted(() => ({ getDaemonJson: vi.fn() }));
 const { getDaemonJson } = hoisted;
 vi.mock('../../daemon-client.js', () => hoisted);
 
-import { TOOL_CATALOG_TOOLS, describeToolTool, searchToolsTool } from '../tool-catalog-tools.js';
+import { TOOL_CATALOG_TOOLS, createToolCatalogTools, describeToolTool, searchToolsTool } from '../tool-catalog-tools.js';
 import { buildToolIndex, handleToolCall, type McpToolContext } from '../../tool-protocol.js';
 
 const ctx: McpToolContext = { baseUrl: 'http://d.example', fetchImpl: fetch };
+
+describe('createToolCatalogTools', () => {
+  it('keeps the stock declarations and daemon search and describe behavior', async () => {
+    const [search, describe] = createToolCatalogTools();
+    expect(TOOL_CATALOG_TOOLS).toEqual([searchToolsTool, describeToolTool]);
+    expect({ ...search, handler: null }).toEqual({ ...searchToolsTool, handler: null });
+    expect({ ...describe, handler: null }).toEqual({ ...describeToolTool, handler: null });
+    getDaemonJson.mockResolvedValue({ hits: [] });
+    await expect(search.handler({ args: { query: 'lookup' }, ctx })).resolves.toEqual([]);
+    getDaemonJson.mockResolvedValue({ id: 'lookup', inputSchema: { type: 'object' } });
+    const call = { args: { id: 'lookup' }, ctx };
+    expect(await describe.handler(call)).toEqual(await describeToolTool.handler(call));
+    getDaemonJson.mockReset();
+  });
+
+  it('keeps discovery staged, uses caller-scoped results and never publishes a host schema', async () => {
+    const hit = { id: 'draft.list', description: 'List drafts', source: 'workspace', score: 1 };
+    const descriptor = { ...hit, inputSchema: { type: 'object' } };
+    const search = vi.fn(async () => [descriptor]);
+    const describe = vi.fn(async ({ id }: { id: string }) => id === hit.id ? descriptor : undefined);
+    const publishTool = vi.fn(async () => ({ wireName: 'wrong' }));
+    const definitions = createToolCatalogTools({ search, describe }, {
+      executeInstruction: ({ descriptor }) => `Use host_execute with ${descriptor.id}`,
+      unavailableReason: 'This workspace cannot disclose that tool.',
+      hints: { sources: ['workspace'], keywords: ['draft'] },
+    });
+    expect(definitions.map(tool => tool.name)).toEqual(['search_tools', 'describe_tool']);
+    expect(definitions[0].description).toContain('workspace');
+    expect(definitions[0].description).toContain('draft');
+    expect(definitions[0].description).not.toContain('execute_delegated_tool');
+    const binding = { tools: buildToolIndex({ tools: definitions }), ctx: { ...ctx, publishTool } };
+    const searched = await handleToolCall({ name: 'search_tools', ...binding }, { rawArgs: { query: 'drafts', max_results: 3 } });
+    expect(searched).toMatchObject({ content: [{ type: 'text', text: expect.stringContaining('draft.list') }] });
+    expect(JSON.stringify(searched)).not.toContain('inputSchema');
+    expect(search).toHaveBeenCalledExactlyOnceWith({ query: 'drafts' }, { limit: 3 });
+    expect(describe).not.toHaveBeenCalled();
+    await expect(definitions[1].handler({ args: { id: 'draft.list' }, ctx: binding.ctx }))
+      .resolves.toEqual({ ...descriptor, callAs: 'gateway', call: 'Use host_execute with draft.list' });
+    await expect(definitions[1].handler({ args: { id: 'hidden' }, ctx: binding.ctx }))
+      .rejects.toThrow('This workspace cannot disclose that tool.');
+    expect(publishTool).not.toHaveBeenCalled();
+  });
+
+  it('returns the host safe reason when scoped search is unavailable', async () => {
+    const [search] = createToolCatalogTools({ search: () => undefined, describe: () => undefined }, {
+      executeInstruction: () => 'Use host_execute', unavailableReason: 'Catalog is not connected for this workspace.',
+    });
+    await expect(search.handler({ args: { query: 'drafts' }, ctx })).rejects.toThrow('Catalog is not connected for this workspace.');
+  });
+});
 
 describe('TOOL_CATALOG_TOOLS', () => {
   it('publishes discovery guidance without hard-coded accuracy percentages, including nested parameter descriptions', () => {

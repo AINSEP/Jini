@@ -15,6 +15,7 @@ function fixture(options: Partial<NavigationPorts> = {}) {
     listPages: vi.fn(options.listPages ?? (() => pages)),
     openPage: vi.fn(options.openPage ?? (() => ({ ok: true } as const))),
     readContext: vi.fn(options.readContext ?? (() => context)),
+    ...(options.acknowledgeSelection ? { acknowledgeSelection: options.acknowledgeSelection } : {}),
   };
   return { ports, ...createNavigationTools({ ports }) };
 }
@@ -52,8 +53,35 @@ describe('createNavigationTools', () => {
     const signal = new AbortController().signal;
     const input = { page: 'records', item: 'r1', tab: 'active' };
     await expect(execute({ capabilityId: 'navigation.open', input }, { signal }))
-      .resolves.toEqual({ ok: true, ...input });
+      .resolves.toEqual({ ok: true, ...input, selection: 'unsupported' });
     expect(ports.openPage).toHaveBeenCalledExactlyOnceWith(input, { signal });
+  });
+
+  it.each(['confirmed', 'unconfirmed', 'unsupported'] as const)('returns %s for the rendered entity without opening twice', async selection => {
+    let rendered = false;
+    const input = { page: 'records', item: 'alias' };
+    const acknowledgeSelection = vi.fn(() => {
+      expect(rendered).toBe(true);
+      return selection;
+    });
+    const { execute, ports } = fixture({
+      openPage: async () => { await Promise.resolve(); rendered = true; return { ok: true, entityId: 'r1' }; },
+      acknowledgeSelection,
+    });
+    await expect(execute({ capabilityId: 'navigation.open', input }))
+      .resolves.toEqual({ ok: true, ...input, selection });
+    expect(ports.openPage).toHaveBeenCalledExactlyOnceWith(input, {});
+    expect(acknowledgeSelection).toHaveBeenCalledExactlyOnceWith({ page: 'records', entityId: 'r1' });
+  });
+
+  it('reuses an acknowledgement from the page driver without observing twice', async () => {
+    const acknowledgeSelection = vi.fn(() => 'confirmed' as const);
+    const { execute } = fixture({
+      openPage: () => ({ ok: true, selection: 'unconfirmed' }), acknowledgeSelection,
+    });
+    await expect(execute({ capabilityId: 'navigation.open', input: { page: 'records', item: 'r1' } }))
+      .resolves.toEqual({ ok: true, page: 'records', item: 'r1', selection: 'unconfirmed' });
+    expect(acknowledgeSelection).not.toHaveBeenCalled();
   });
 
   it('opens a listed page without inventing an item or tab', async () => {

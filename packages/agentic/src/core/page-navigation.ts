@@ -1,4 +1,4 @@
-import type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
+import type { AcknowledgePageSelection, PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
 
 import type { AgentNavigationScreen, PageEntityLookup } from '@jini-ai/core/contracts/site/agentic';
 
@@ -31,7 +31,7 @@ function expandRoute({ template, params }: { template: string; params: Readonly<
  * @complexity O(t + q + s), t declared targets, q query entries, s route/identifier length. */
 export async function resolvePageNavigation(
   { screen, input }: { screen: AgentNavigationScreen; input: PageNavigationInput },
-  { lookupEntity }: { lookupEntity?: PageEntityLookup } = {},
+  { lookupEntity, acknowledgeSelection }: { lookupEntity?: PageEntityLookup; acknowledgeSelection?: AcknowledgePageSelection } = {},
 ): Promise<PageNavigationResult> {
   if (!input.entity) return { path: `${screen.path.split('?')[0]}${validatedQuery({ screen, query: input.query ?? {} })}` };
   const target = screen.entityTargets.find(candidate => candidate.type === input.entity!.type);
@@ -41,7 +41,21 @@ export async function resolvePageNavigation(
   if (!entity) throw new Error(`Entity "${input.entity.id}" was not found`);
   const path = expandRoute({ template: target.routeTemplate, params: entity.params });
   const query = validatedQuery({ screen, query: { ...input.query, ...entity.query } });
-  return { path: `${path}${query}`, ...(entity.control ? { nextAction: entity.control } : {}) };
+  return {
+    path: `${path}${query}`,
+    ...(entity.control ? { nextAction: entity.control } : {}),
+    ...bindSelectionObservation({ page: screen.id, entityId: entity.entityId ?? input.entity.id }, { acknowledgeSelection }),
+  };
+}
+
+/** Capture the resolved target now, but let the driving layer observe it only after render. */
+function bindSelectionObservation(
+  { page, entityId }: { page: string; entityId: string },
+  { acknowledgeSelection }: { acknowledgeSelection?: AcknowledgePageSelection | undefined } = {},
+): Pick<PageNavigationResult, 'acknowledgeSelection' | 'selection'> {
+  return acknowledgeSelection
+    ? { acknowledgeSelection: () => acknowledgeSelection({ page, entityId }) }
+    : { selection: 'unsupported' };
 }
 
 /** Verify an explicit link against the very same screen map. No origin, traversal, or free query.

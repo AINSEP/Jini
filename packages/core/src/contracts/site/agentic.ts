@@ -20,6 +20,8 @@ export interface AgentNavigationScreen {
 }
 export interface ResolvedPageEntity {
   readonly params: Readonly<Record<string, string>>;
+  /** Canonical selection identity when the published request ID was an alias. */
+  readonly entityId?: string;
   readonly query?: Readonly<Record<string, string>>;
   /** Search the destination's published controls, then click the discovered handle separately. */
   readonly control?: { readonly query: string; readonly role: 'button'; readonly intent: string };

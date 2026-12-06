@@ -197,6 +197,8 @@ export type SurfaceEmitter = ((emission: SurfaceEmission) => Promise<void>) & {
 export interface ToolExecutionContext {
   /** The id `ToolExecutor` assigned this call — for the handler's own logging/correlation; carries no authority (the gate already ran before the handler is invoked). */
   readonly executionId: string;
+  /** Optional host operation identity. Correlation only, never an authorization grant. */
+  readonly operationId?: string;
   readonly principal: Principal;
   readonly run: RunRef;
   readonly input: unknown;

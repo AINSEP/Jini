@@ -11,6 +11,7 @@
  * either with its legacy wrapper or a concrete definition published after a successful describe.
  * Both reach the same `ToolExecutor`.
  * Finding a tool id here grants nothing (`PROP` §6.3).
+ * A host-bound catalog instead supplies caller-scoped reads and never publishes a concrete tool.
  */
 import { getDaemonJson } from '../daemon-client.js';
 import { isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
@@ -49,11 +50,30 @@ interface ToolCatalogSearchResponse {
   }>;
 }
 
+type ToolCatalogHit = ToolCatalogSearchResponse['hits'][number];
+type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
+
+export interface ToolCatalogBinding {
+  readonly search: (required: { query: string }, options?: { limit?: number }) => CatalogRead<readonly ToolCatalogHit[]>;
+  readonly describe: (required: { id: string }) => CatalogRead<Pick<ToolDescriptor, 'id' | 'description' | 'readOnly' | 'inputSchema'>>;
+}
+
+export interface ToolCatalogOptions {
+  readonly executeInstruction: (required: { descriptor: ToolDescriptor }) => string;
+  /** Safe to show the caller. Missing and hidden entries get the same reason. */
+  readonly unavailableReason?: string;
+  /** Optional vocabulary for finding tools, not extra tool arguments. */
+  readonly hints?: { readonly sources?: readonly string[]; readonly keywords?: readonly string[] };
+}
+
+function searchDescription(instruction: string): string {
+  return `Search the durable tool catalog. Returns ranked {id, description, source, score, readOnly, sideEffects, signature} candidates — no full input schemas, so this stays cheap to call broadly. signature lists the arguments (required first, then name?: optional): supply EVERY required one on the first call; never send {} when signature names a required argument. Call describe_tool when signature is missing, says describe_tool, or a nested shape is unclear, ${instruction}. If nothing in the results fits, re-search with a higher limit or different phrasing rather than assuming the tool does not exist.`;
+}
+
 /** `search_tools` -> `GET /api/tools/search` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogSearchRoute`). */
-export const searchToolsTool: McpToolDef = {
+const daemonSearchTool: McpToolDef = {
   name: 'search_tools',
-  description:
-    'Search the durable tool catalog. Returns ranked {id, description, source, score, readOnly, sideEffects, signature} candidates — no full input schemas, so this stays cheap to call broadly. signature lists the arguments (required first, then name?: optional): supply EVERY required one on the first call; never send {} when signature names a required argument. Call describe_tool when signature is missing, says describe_tool, or a nested shape is unclear, before calling execute_delegated_tool. If nothing in the results fits, re-search with a higher limit or different phrasing rather than assuming the tool does not exist.',
+  description: searchDescription('before calling execute_delegated_tool'),
   inputSchema: {
     type: 'object',
     properties: {
@@ -143,11 +163,14 @@ async function callInstructions({ descriptor, ctx }: { descriptor: ToolDescripto
   return { callAs: 'gateway', call: toolCallText({ toolId: descriptor.id }, { readOnly }) };
 }
 
+function describeDescription(fallback = ''): string {
+  return `Get the full descriptor for one tool id found via search_tools — description, input schema, readOnly and sideEffects. Schema-less descriptors are information only. The result's callAs and call fields say exactly how to call it.${fallback} Supply id (aliases: toolId or name). Paid for only on the candidates that survive search, per the tool catalog's staged-discovery design.`;
+}
+
 /** `describe_tool` -> `GET /api/tools/:id` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogDescribeRoute`). */
-export const describeToolTool: McpToolDef = {
+const daemonDescribeTool: McpToolDef = {
   name: 'describe_tool',
-  description:
-    'Get the full descriptor for one tool id found via search_tools — description, input schema, readOnly and sideEffects. Schema-less descriptors are information only. The result\'s callAs and call fields say exactly how to call it. Legacy fallback: use execute_readonly_delegated_tool only when readOnly is true. Supply id (aliases: toolId or name). Paid for only on the candidates that survive search, per the tool catalog\'s staged-discovery design.',
+  description: describeDescription(' Legacy fallback: use execute_readonly_delegated_tool only when readOnly is true.'),
   inputSchema: {
     type: 'object',
     properties: {
@@ -175,6 +198,58 @@ export const describeToolTool: McpToolDef = {
     return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx })) };
   },
 };
+
+function createBoundSearch({ binding, options }: { binding: ToolCatalogBinding; options: ToolCatalogOptions }): McpToolDef {
+  const { hints } = options;
+  const guidance = [
+    hints?.sources?.length ? `Sources include ${hints.sources.join(', ')}.` : '',
+    hints?.keywords?.length ? `Search terms include ${hints.keywords.join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
+  return {
+    ...daemonSearchTool,
+    description: [searchDescription('before following its execution instruction'), guidance].filter(Boolean).join(' '),
+    async handler({ args }) {
+      const query = requireString({ value: args.query, name: 'query' });
+      const hits = await binding.search({ query }, typeof args.limit === 'number' ? { limit: args.limit } : {});
+      if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'The caller has no available tool catalog.' });
+      return hits.map(projectCatalogHit);
+    },
+  };
+}
+
+/** Search previews stay schema-free even if a host store retains schemas on each hit. */
+function projectCatalogHit({ id, description, source, score, readOnly, sideEffects, signature }: ToolCatalogHit): ToolCatalogHit {
+  return {
+    id, description, source, score,
+    ...(readOnly === undefined ? {} : { readOnly }),
+    ...(sideEffects === undefined ? {} : { sideEffects }),
+    ...(signature === undefined ? {} : { signature }),
+  };
+}
+
+function createBoundDescribe({ binding, options }: { binding: ToolCatalogBinding; options: ToolCatalogOptions }): McpToolDef {
+  return {
+    ...daemonDescribeTool,
+    description: describeDescription(),
+    async handler({ args }) {
+      const id = requireString({ value: args.id, name: 'id' });
+      const data = await binding.describe({ id });
+      if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' is unavailable for this caller` });
+      if (data.inputSchema == null) return { ...data, callAs: 'none' };
+      return { ...data, callAs: 'gateway', call: options.executeInstruction({ descriptor: data }) };
+    },
+  };
+}
+
+/** Build the daemon defaults or bind a host's already caller-scoped catalog. */
+export function createToolCatalogTools(): readonly [McpToolDef, McpToolDef];
+export function createToolCatalogTools(binding: ToolCatalogBinding, options: ToolCatalogOptions): readonly [McpToolDef, McpToolDef];
+export function createToolCatalogTools(binding?: ToolCatalogBinding, options?: ToolCatalogOptions): readonly [McpToolDef, McpToolDef] {
+  if (!binding || !options) return [{ ...daemonSearchTool }, { ...daemonDescribeTool }];
+  return [createBoundSearch({ binding, options }), createBoundDescribe({ binding, options })];
+}
+
+export const [searchToolsTool, describeToolTool] = createToolCatalogTools();
 
 /** Both tool-catalog discovery tools, ready to pass as `createMcpToolServer`'s `tools` option. */
 export const TOOL_CATALOG_TOOLS: readonly McpToolDef[] = [searchToolsTool, describeToolTool];

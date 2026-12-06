@@ -33,7 +33,7 @@
  * tool that could still reach writes would launder a write past its caller's own safety gate. See
  * {@link createExecuteReadonlyDelegatedToolTool} for the failure that motivated it.
  */
-import { delegatedResultMarker } from '@jini-ai/protocol';
+import { delegatedResultMarker, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
 import { batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, type ExposedToolDescriptor } from '@jini-ai/core';
 import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { randomUUID } from 'node:crypto';
@@ -44,6 +44,7 @@ import { resolveMcpToolName } from '../tool-arguments.js';
 /** Response shape `POST /api/delegated-tool-calls` (`packages/daemon/src/http/delegated-tools.ts`) returns. */
 interface DelegatedToolExecuteResponse {
   readonly result: unknown;
+  readonly operation?: DelegatedOperationReceipt;
 }
 
 /** Shared by legacy gateways and concrete definitions for every MCP-capable agent CLI. */
@@ -121,6 +122,8 @@ export interface CreateExecuteDelegatedToolToolRequiredArgs {
 export interface CreateExecuteDelegatedToolToolOptions {
   /** Generates each call's `toolUseId`. @default node:crypto randomUUID */
   readonly generateToolUseId?: (required: Record<string, never>) => string;
+  /** Return the host's stable operation ID for this call, or undefined to use the legacy path. */
+  readonly getOperationId?: (required: { runId: string; toolId: string; input: unknown }) => string | undefined;
   /**
    * Optional finite request deadline in milliseconds. Omit for a run-lifetime human wait.
    *
@@ -169,12 +172,16 @@ function createDelegatedGateway(
 ): McpToolDef {
   return {
     name: variant.name,
-    description: `${variant.description} MCP-local tool names advertised here are also accepted through their existing handlers. ${APPROVAL_GUIDANCE} Put the tool's own arguments inside input; non-conflicting top-level tool arguments are moved there automatically.`,
+    description: `${variant.description} MCP-local tool names advertised here are also accepted through their existing handlers. ${APPROVAL_GUIDANCE} Put the tool's own arguments inside input; non-conflicting top-level tool arguments are moved there automatically.${operationGuidance(options)}`,
     argumentNormalization: { foldIntoInput: true },
     inputSchema: delegatedGatewayInputSchema(),
     annotations: delegatedAnnotations({ title: variant.title, readOnly: variant.readOnly }),
     handler: delegatedGatewayHandler({ runId, readOnly: variant.readOnly }, options),
   };
+}
+
+function operationGuidance({ getOperationId }: CreateExecuteDelegatedToolToolOptions): string {
+  return getOperationId ? ' A host-bound call returns a receipt with its operationId. A pending receipt means the operation did not start; a denied receipt means it was refused.' : '';
 }
 
 function delegatedGatewayInputSchema(): McpToolDef['inputSchema'] {
@@ -216,20 +223,27 @@ function delegatedGatewayHandler(
     ? requested : DEFAULT_DELEGATED_TOOL_TIMEOUT_MS;
   return async ({ args, ctx }) => {
     const toolId = requireString({ value: args.toolId, name: 'toolId' });
-    // Local tools are advertised by this MCP host, not registered in the daemon catalog.
-    // Use their existing handler/validator instead of inventing a second implementation there.
-    const local = await ctx.callLocalTool?.({ name: toolId, input: (args.input ?? {}) as Record<string, unknown>,
-      requireReadOnly: readOnly }, {});
-    if (local !== undefined) return local;
+    const input = args.input ?? {};
+    const target = resolveMcpToolName({ name: toolId }, { isRegistered: candidate => ctx.diagnosticToolIds?.includes(candidate) ?? false });
+    const operationId = options.getOperationId?.({ runId, toolId: target, input });
+    if (operationId === undefined) {
+      // Local tools are advertised by this MCP host, not registered in the daemon catalog.
+      // Use their existing handler/validator instead of inventing a second implementation there.
+      const local = await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>,
+        requireReadOnly: readOnly }, {});
+      if (local !== undefined) return local;
+    }
+    // A host operation must cross the authenticated daemon boundary, never an MCP-local shortcut.
     const toolUseId = generateToolUseId({});
     const body: Record<string, unknown> = {
       runId,
       toolUseId,
-      toolId: resolveMcpToolName({ name: toolId }, { isRegistered: candidate => ctx.diagnosticToolIds?.includes(candidate) ?? false }),
+      toolId: target,
+      ...(operationId === undefined ? {} : { operationId }),
       // The schema tells the model to omit `input` for a tool that takes none, but most tool
       // handlers refuse an absent input ("input must be an object"). Sending `{}` makes the
       // schema's promise true instead of costing a red failed call and a retry.
-      input: args.input ?? {},
+      input,
       // Sent as `requireReadOnly: true`, which is what makes `readOnlyHint: true` a fact rather
       // than a claim. Omitted entirely by the unconstrained gateway.
       ...(readOnly ? { requireReadOnly: true } : {}),
@@ -238,12 +252,24 @@ function delegatedGatewayHandler(
       ...daemonCallOptions({ ctx }),
       timeoutMs,
     });
-    const output = unwrapMcpContentEnvelope(data.result);
-    // Only an unwrapped MCP envelope can correlate against the bridge's saved content digest.
-    const checked = { value: output };
-    if (!options.delegatedResultMarkers || !isNonArrayRecord(checked) || !Array.isArray(checked.value.content)) return output;
-    return { ...checked.value, content: [delegatedResultMarker({ toolUseId }), ...checked.value.content] };
+    return delegatedGatewayResult({ data, toolUseId, operationId }, options);
   };
+}
+
+function delegatedGatewayResult(
+  { data, toolUseId, operationId }: { data: DelegatedToolExecuteResponse; toolUseId: string; operationId: string | undefined },
+  { delegatedResultMarkers }: CreateExecuteDelegatedToolToolOptions = {},
+): unknown {
+  if (operationId !== undefined) {
+    const receipt = readDelegatedOperationReceipt({ value: data.operation, operationId });
+    if (receipt === undefined) throw new Error('The daemon did not return a receipt for this operation. Verify its state before repeating the call.');
+    return receipt;
+  }
+  const output = unwrapMcpContentEnvelope(data.result);
+  // Only an unwrapped MCP envelope can correlate against the bridge's saved content digest.
+  const checked = { value: output };
+  if (!delegatedResultMarkers || !isNonArrayRecord(checked) || !Array.isArray(checked.value.content)) return output;
+  return { ...checked.value, content: [delegatedResultMarker({ toolUseId }), ...checked.value.content] };
 }
 
 /**
@@ -328,7 +354,7 @@ export function createTypedDelegatedToolTool(
   const handle = delegatedGatewayHandler({ runId, readOnly }, options);
   return {
     name: wireName,
-    description: `${descriptor.description ?? descriptor.id} ${APPROVAL_GUIDANCE}`,
+    description: `${descriptor.description ?? descriptor.id} ${APPROVAL_GUIDANCE}${operationGuidance(options)}`,
     // Parse to check the MCP boundary, but publish the original schema, including extensions.
     inputSchema: descriptor.inputSchema as typeof inputSchema,
     argumentNormalization: { schemaInput: true },

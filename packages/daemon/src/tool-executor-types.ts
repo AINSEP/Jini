@@ -96,7 +96,7 @@ export interface ToolExecutor {
    * @param requireConfirmation - Strengthens this call only; cannot bypass a descriptor confirmation.
    * @throws {ToolInputError} If `toolId` isn't registered, with up to eight registered prefix matches.
    */
-  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true }
+  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true }
   ): Promise<ToolExecutionResult>;
   /** @throws If `executionId` has no confirmation currently pending (already resumed, never required one, or unknown). */
   resumeConfirmation(args: { readonly executionId: string; readonly decision: ConfirmationDecision }): void;
@@ -144,6 +144,7 @@ export type AllowedInvocation = Extract<ToolInvocationAuthorization, { decision:
 /** Everything `runHandler` needs about one authorized (and, if required, confirmed) call. */
 export interface AdmittedCall {
   readonly executionId: string;
+  readonly operationId?: string | undefined;
   readonly controller: AbortController;
   readonly principal: Principal;
   readonly run: RunRef;

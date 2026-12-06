@@ -1,14 +1,14 @@
-import type { ToolRegistry, Principal, RunRef, SurfaceEmitter } from '@jini-ai/core';
+import type { ToolRegistry, SurfaceEmitter } from '@jini-ai/core';
 import type { createExecutionOpenAudit } from './tool-executor-audit.js';
 import type { createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { type createExecutionAuthorize, type createExecutionAuthorizationFailure, type createExecutionAdmitAuthorized, assertKnownTool } from './tool-executor-authorization.js';
 import type { createExecutionRunHandler } from './tool-executor-handler.js';
-import type { ExecutorExecute, ToolExecutionResult } from './tool-executor-types.js';
+import type { ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
 
 
 export function createExecutionExecute({ registry, openAudit, terminal, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler }: { registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler> }): ExecutorExecute {
-  async function execute({ principal, run, toolId, input }: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown }, { signal, emitSurface, invocationRegistry = registry, requireConfirmation }: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly invocationRegistry?: ToolRegistry; readonly requireConfirmation?: true } = {}
+  async function execute({ principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation }: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly invocationRegistry?: ToolRegistry; readonly requireConfirmation?: true } = {}
   ): Promise<ToolExecutionResult> {
     // Existence is checked separately from — and before — authorization so the audit record can
     // be opened before the (possibly slow, possibly throwing) authorization gate runs, matching
@@ -77,7 +77,7 @@ export function createExecutionExecute({ registry, openAudit, terminal, activeCo
         return declined;
       }
     }
-    const result = await runHandler({ executionId, controller, principal, run, toolId, input: admitted.input, descriptor, handler: admitted.handler, normalizationNotes: admitted.normalizationNotes, invocationRegistry }, { emitSurface });
+    const result = await runHandler({ executionId, controller, principal, run, toolId, input: admitted.input, descriptor, handler: admitted.handler, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId }, { emitSurface });
     cleanupCancellation();
     return result;
   }

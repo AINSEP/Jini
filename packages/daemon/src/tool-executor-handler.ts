@@ -140,7 +140,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
    * observes the same tick count as before this was extracted.
    */
   async function runHandler(call: AdmittedCall, { emitSurface }: { emitSurface?: SurfaceEmitter | undefined }): Promise<ToolExecutionResult> {
-    const { executionId, controller, principal, run, input, descriptor, handler, normalizationNotes } = call;
+    const { executionId, controller, principal, run, input, descriptor, handler, normalizationNotes, operationId } = call;
     const guidance = wantsGuidance(descriptor)
       ? await prepareGuidanceSafely({ principal, run, tool: descriptor, signal: controller.signal }, { emitSurface })
       : '';
@@ -170,7 +170,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       // `options.emitSurface` and get a truthful answer about whether a surface it emits would actually
       // reach anybody. An always-present no-op would read as "yes" and let a handler park forever.
       const rawOutput = await handler({
-        executionId,
+        executionId, ...(operationId === undefined ? {} : { operationId }),
         principal,
         run,
         input,

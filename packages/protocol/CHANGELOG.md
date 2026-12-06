@@ -1,3 +1,7 @@
+## Unreleased
+
+- Define delegated operation receipts that distinguish pending and denied operations from completed effects.
+
 ## 0.7.6
 
 ### Changes

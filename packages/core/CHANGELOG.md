@@ -1,3 +1,7 @@
+## Unreleased
+
+- Add optional post-render selection acknowledgement and host operation identity to shared page and tool contracts.
+
 ## 0.7.6
 
 ### Changes

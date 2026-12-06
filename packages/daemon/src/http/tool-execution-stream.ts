@@ -97,7 +97,7 @@ export async function writeToolExecution(
   let settled = false;
   const emitSurface: SurfaceEmitter = async (emission) => { if (!settled) stream.write({ line: { type: 'surface', emission } }); };
   const run = (): Promise<ToolExecutionResult> => executor.execute(
-    { principal: call.principal, run: call.run, toolId: call.toolId, input: call.input },
+    { principal: call.principal, run: call.run, toolId: call.toolId, input: call.input, ...(call.operationId === undefined ? {} : { operationId: call.operationId }) },
     { signal: stream.signal, emitSurface },
   );
   try {

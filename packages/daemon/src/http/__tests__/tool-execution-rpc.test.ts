@@ -20,6 +20,7 @@ import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
 import type { ReportRouteInternalError } from '@jini-ai/core/contracts/server';
 import { createRouteTestErrors, fakeDaemonRouteHost, injectedRecordingReporter } from './fakes/route-host.js';
 import { createDelegatedToolBridge } from '../../delegated-tool-bridge.js';
+import { createDelegatedOperationHandler } from '../../delegated-operation.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { hasUnknownToolCall } from '@jini-ai/chat/server/durable-runs';
@@ -96,6 +97,18 @@ async function serve(
 function client(baseUrl: string, optional: Parameters<typeof createRemoteToolExecutor>[1] = {}): ToolExecutor {
   return createRemoteToolExecutor({ baseUrl, token: TOKEN }, optional);
 }
+
+it('keeps the host operation ID across the existing tool RPC without weakening its principal binding', async () => {
+  const handler = createDelegatedOperationHandler({
+    toolId: 'publish',
+    dispatch: ({ principal }) => ({ status: 'completed', output: principal.id }),
+  });
+  const { baseUrl } = await serve({ executor: executorWith(tool('publish', handler)) }, {
+    authorizeRun: async () => ({ allowed: true, principal: { id: 'scoped-owner' } }),
+  });
+  await expect(client(baseUrl).execute({ principal, run, toolId: 'publish', input: {}, operationId: 'stable-op' }))
+    .resolves.toMatchObject({ status: 'completed', output: { status: 'completed', operationId: 'stable-op', output: 'scoped-owner' } });
+});
 
 async function rpcCode(promise: Promise<unknown>): Promise<string> {
   const error = await promise.then(() => null, (e: unknown) => e);

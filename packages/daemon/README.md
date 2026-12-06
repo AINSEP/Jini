@@ -70,6 +70,22 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
 - **Legacy data migration** — a one-shot, idempotent data-root migrator
   (`legacy-data-migration.ts`) for moving a daemon's data directory at startup.
 
+### Host-bound delegated operations
+
+Use `createDelegatedOperationHandler({ toolId, dispatch })` as the registered target's handler.
+Leave the registration's authorization policy and required confirmation in place. The executor
+only reaches the dispatcher after those gates, with the resolved principal, run, normalized input,
+operation ID and cancellation signal. The host dispatcher still makes its own target-tool decision
+and owns the exact approval, operation storage and replay. It must bind the ID to the authenticated
+scope, target and arguments. The ID alone proves no permission or prior approval.
+
+The dispatcher returns `completed`, `pending` or `denied`. A pending result can carry the exact
+existing card as an `approval` surface emission if the host does not already publish it. The
+bridge sends that card unchanged through the human surface stream and omits it from the MCP receipt.
+On the opt-in HTTP path, the `operation` field is the host outcome and `result` is the executor's
+callback settlement. Calls without an operation ID keep the legacy response contract. The built-in
+executor and tool RPC carry the operation ID. Custom executors must forward it to the registration.
+
 ## Usage
 
 ```ts

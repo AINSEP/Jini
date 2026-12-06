@@ -39,7 +39,7 @@ describe('createDriverPagePort', () => {
     const port = createDriverPagePort({ driver: {} as PageDriver }, { navigation });
     expect(port.capabilityIds).toEqual([...legacyCapabilities.map(({ id }) => id), ...navigation.capabilityIds]);
     await expect(port.execute({ capabilityId: 'navigation.open', input: { page: 'notes', item: 'n1' } }))
-      .resolves.toEqual({ ok: true, page: 'notes', item: 'n1' });
+      .resolves.toEqual({ ok: true, page: 'notes', item: 'n1', selection: 'unsupported' });
     expect(openPage).toHaveBeenCalledTimes(1);
     await expect(port.execute({ capabilityId: 'page.context', input: {} })).resolves.toMatchObject({ route: '/notes' });
   });

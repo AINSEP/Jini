@@ -25,3 +25,4 @@ export {
 
 /** Page-control port over a driver; hosts hand it to chat's frontend session bridge (`page`). */
 export { createDriverPagePort, createRendererPagePort, type DriverPagePort } from './page-port.js';
+export { createPageEffects, type PageEffects, type PageEffectsRequired } from './page-effects.js';

@@ -11,9 +11,18 @@ export interface PageNavigationInput {
   readonly query?: Readonly<Record<string, string>>;
 }
 
+export type PageSelectionAcknowledgement = 'confirmed' | 'unconfirmed' | 'unsupported';
+
+/** Observe the exact entity after the host has rendered the destination, without changing the view. */
+export type AcknowledgePageSelection = (required: { page: string; entityId: string }) =>
+  PageSelectionAcknowledgement | Promise<PageSelectionAcknowledgement>;
+
 export interface PageNavigationResult {
   readonly path: string;
   readonly nextAction?: ResolvedPageEntity['control'];
+  readonly selection?: PageSelectionAcknowledgement;
+  /** Deferred observation of the resolved target. A route resolution alone proves no selection. */
+  readonly acknowledgeSelection?: () => ReturnType<AcknowledgePageSelection>;
 }
 
 /** One page a host allows navigation to: its human label, and how to actually get there. */

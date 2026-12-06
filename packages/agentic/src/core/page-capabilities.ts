@@ -250,7 +250,7 @@ export const NAVIGATION_CAPABILITIES = [
   },
   {
     id: 'navigation.open',
-    description: 'Open a listed page, optionally choosing its tab and selecting or scrolling to an item. Changes the view only, not any record. Use published IDs, never URLs or selectors. If ok is false, use the error code and validIds to correct the target.',
+    description: 'Open a listed page, optionally choosing its tab and selecting or scrolling to an item. Changes the view only, not any record. Use published IDs, never URLs or selectors. Only selection: confirmed means the exact item was selected. If ok is false, use the error code and validIds to correct the target.',
     inputSchema: {
       type: 'object',
       properties: {

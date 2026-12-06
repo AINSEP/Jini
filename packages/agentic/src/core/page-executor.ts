@@ -31,7 +31,7 @@ import {
 } from './guards.js';
 import { PAGE_CAPABILITIES } from './page-capabilities.js';
 import { executePageInteraction, requireHandle } from './page-interactions.js';
-import type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
+import type { PageNavigationInput, PageNavigationResult, PageSelectionAcknowledgement } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { PageDriver, PageSummary } from './page-driver.js';
 
 /** Default marker lifetime, long enough to notice and short enough not to linger. */
@@ -280,11 +280,12 @@ export async function executePageCapability({ driver, capabilityId, input }: { d
     return executePageInteraction({ driver, capabilityId, method: capability.driverMethod, input }, options);
   }
   if (options.signal) driver = cancellablePageDriver({ driver, signal: options.signal });
-  return executeOriginalPageCapability({ driver, capabilityId, input });
+  return executeOriginalPageCapability({ driver, capabilityId, input }, options);
 }
 
 async function executeOriginalPageCapability(
   { driver, capabilityId, input }: Parameters<typeof executePageCapability>[0],
+  options: { signal?: AbortSignal } = {},
 ): Promise<unknown> {
   switch (capabilityId) {
     case 'page.find_elements':
@@ -317,7 +318,7 @@ async function executeOriginalPageCapability(
       return selectPageOption({ driver, input });
 
     case 'page.navigate':
-      return navigatePage({ driver, input });
+      return navigatePage({ driver, input }, options);
 
     /* c8 ignore next 2 -- unreachable: the id was matched against PAGE_CAPABILITIES above. */
     default:
@@ -444,7 +445,7 @@ async function fillPageField(
 
 async function navigatePage(
   { driver, input }: { driver: PageDriver; input: Record<string, unknown> },
-  _optional: Record<string, never> = {},
+  { signal }: { signal?: AbortSignal } = {},
 ): Promise<unknown> {
   // Required and string-typed by the manifest, already enforced above. See page.fill.
   const page = input['page'] as string;
@@ -477,7 +478,24 @@ async function navigatePage(
   const after = await summarizePage(driver);
   const target = navigation.entity && destination && destination.nextAction
     ? await revealNavigationTarget({ driver, control: destination.nextAction }) : undefined;
-  return { navigatedTo: page, ...destination, before, after, ...(target ? { target } : {}) };
+  const { acknowledgeSelection, selection, ...resolved } = { ...destination };
+  const observed = await observeNavigationSelection({ entity: navigation.entity, acknowledgeSelection, selection, signal });
+  return { navigatedTo: page, ...resolved, before, after, ...(target ? { target } : {}), ...(observed ? { selection: observed } : {}) };
+}
+
+async function observeNavigationSelection(
+  { entity, acknowledgeSelection, selection, signal }: {
+    entity: PageNavigationInput['entity'];
+    acknowledgeSelection: PageNavigationResult['acknowledgeSelection'];
+    selection: PageNavigationResult['selection'];
+    signal: AbortSignal | undefined;
+  },
+): Promise<PageSelectionAcknowledgement | undefined> {
+  if (!entity) return undefined;
+  signal?.throwIfAborted();
+  const observed = selection ?? await acknowledgeSelection?.() ?? 'unsupported';
+  signal?.throwIfAborted();
+  return observed;
 }
 
 /** Reveal the surviving target after rendering; a click may remove itself or replace its node.

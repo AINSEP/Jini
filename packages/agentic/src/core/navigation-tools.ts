@@ -1,6 +1,7 @@
 import { ToolInputError } from '@jini-ai/core';
 import { findCapabilityInputError } from '@jini-ai/core/contracts/capabilities';
 import type { JsonValue } from '@jini-ai/core/primitives';
+import type { AcknowledgePageSelection, PageSelectionAcknowledgement } from '@jini-ai/core/contracts/site/agentic-dom';
 import { normalizeAgentLabel } from './guards.js';
 import { NAVIGATION_CAPABILITIES } from './page-capabilities.js';
 
@@ -28,11 +29,11 @@ export interface PageContext {
 export type NavigationErrorCode = 'unknown_page' | 'unknown_item' | 'invalid_tab';
 
 export type NavigationOpenResult =
-  | ({ readonly ok: true } & NavigationTarget)
+  | ({ readonly ok: true; readonly selection?: PageSelectionAcknowledgement } & NavigationTarget)
   | { readonly ok: false; readonly error: { readonly code: NavigationErrorCode; readonly reason: string; readonly validIds: readonly string[] } };
 
 type HostOpenResult =
-  | { readonly ok: true }
+  | { readonly ok: true; readonly entityId?: string; readonly selection?: PageSelectionAcknowledgement }
   | { readonly ok: false; readonly code: NavigationErrorCode; readonly validIds: readonly string[] };
 
 type MaybePromise<T> = T | Promise<T>;
@@ -43,6 +44,8 @@ export interface NavigationPorts {
   listPages(): MaybePromise<readonly NavigationPage[]>;
   /** Validate item and tab IDs before moving. Resolve only after the page and requested target are in view. */
   openPage(target: NavigationTarget, options?: NavigationExecutionOptions): MaybePromise<HostOpenResult>;
+  /** Being in view is not proof of selection. Observe only when the driver did not already do so. */
+  readonly acknowledgeSelection?: AcknowledgePageSelection;
   /** Publish only context that may be shared with the assistant, not raw component state. */
   readContext(): MaybePromise<PageContext>;
 }
@@ -84,7 +87,18 @@ async function openListedPage(
   if (!validIds.includes(target.page)) return refuse({ code: 'unknown_page', validIds });
   const opened = await ports.openPage(target, options);
   // Expected refusals are structured output because a relay may flatten thrown errors to text.
-  return opened.ok ? { ok: true, ...target } : refuse(opened);
+  if (!opened.ok) return refuse(opened);
+  options.signal?.throwIfAborted();
+  if (target.item === undefined) return { ok: true, ...target };
+  const selection = opened.selection ?? await acknowledgeOpenedItem({ ports, page: target.page, entityId: opened.entityId ?? target.item });
+  options.signal?.throwIfAborted();
+  return { ok: true, ...target, selection };
+}
+
+function acknowledgeOpenedItem(
+  { ports, page, entityId }: { ports: NavigationPorts; page: string; entityId: string },
+): MaybePromise<PageSelectionAcknowledgement> {
+  return ports.acknowledgeSelection?.({ page, entityId }) ?? 'unsupported';
 }
 
 function resolveNavigationCapability(

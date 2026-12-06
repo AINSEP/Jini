@@ -33,7 +33,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  * `runCancelRoute`).
  */
 import { randomUUID } from 'node:crypto';
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
 import { batchOutcomeFor, ToolInputError, type Principal, type ToolRegistry } from '@jini-ai/core';
 import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult, type ToolExecutor } from '../index.js';
 import type { DaemonRouteHost } from './route-host.js';
@@ -60,6 +60,7 @@ import { TOOL_ERROR_ID_PATTERN } from '../core/tool-error-id.js';
 export interface DelegatedToolExecuteRequest {
   readonly runId: string;
   readonly toolUseId: string;
+  readonly operationId?: string;
   readonly toolId: string;
   readonly input?: unknown;
   /**
@@ -79,6 +80,8 @@ export interface DelegatedToolExecuteRequest {
 }
 
 export interface DelegatedToolExecuteResponse {
+  /** Present for a host operation; this is its outcome, not the callback's settlement status. */
+  readonly operation?: DelegatedOperationReceipt;
   readonly result: Omit<ToolExecutionResult, 'status'> & {
     readonly status: ToolExecutionResult['status'] | 'partial_failure' | 'error';
     readonly outcome?: 'completed' | 'partial_failure' | 'error';
@@ -300,6 +303,11 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   if (toolId === null) {
     return err({ error: validationError({ message: 'toolId must be a non-empty string' }, { issues: [{ path: 'toolId', message: 'required non-empty string' }] }) });
   }
+  const rawOperationId = bodyRecord.value.operationId;
+  const operationId = nonEmptyString({ value: rawOperationId });
+  if (rawOperationId !== undefined && operationId === null) {
+    return err({ error: validationError({ message: 'operationId must be a non-empty string when supplied' }) });
+  }
   // Spread-in rather than always-present so an unconstrained body parses to exactly the object it
   // parsed to before this field existed — the existing gateway's request shape is byte-identical,
   // which is what the "additive only" constraint means at the wire.
@@ -308,7 +316,7 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   // "unconstrained", never a parse error: this field can only ever TIGHTEN a call, so a malformed
   // value that fell through to the normal gateway is the same outcome as not sending it at all.
   const requireReadOnly = bodyRecord.value['requireReadOnly'] === true ? { requireReadOnly: true } : {};
-  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...requireReadOnly } });
+  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...requireReadOnly, ...(operationId === null ? {} : { operationId }) } });
 }
 
 /**
@@ -375,9 +383,13 @@ function failedResultToApiError(
  * @complexity One optional bounded read; no extra work on successful executions.
  */
 async function toolExecutionResultWithRecovery(deps: DelegatedToolsHttpDeps, required: {
-  principal: Principal; runId: string; toolId: string; result: ToolExecutionResult;
+  principal: Principal; runId: string; toolId: string; result: ToolExecutionResult; operationId?: string | undefined;
 }): Promise<Result<DelegatedToolExecuteResponse>> {
-  const { principal, runId, toolId, result } = required;
+  const { principal, runId, toolId, result, operationId } = required;
+  if (operationId !== undefined) {
+    const bound = operationResult(deps, { runId, toolId, operationId, result });
+    if (bound) return bound;
+  }
   let recoveryMessage: string | undefined;
   if (result.status === 'timed-out' || result.status === 'cancelled') {
     recoveryMessage = await orFallback({
@@ -389,6 +401,43 @@ async function toolExecutionResultWithRecovery(deps: DelegatedToolsHttpDeps, req
     } });
   }
   return toolExecutionResultToApiResult(deps, { runId, toolId, result, ...(recoveryMessage ? { recoveryMessage } : {}) });
+}
+
+function operationResult(
+  deps: DelegatedToolsHttpDeps,
+  { runId, toolId, operationId, result }: { runId: string; toolId: string; operationId: string; result: ToolExecutionResult },
+): Result<DelegatedToolExecuteResponse> | undefined {
+  const { status, executionId } = result;
+  if (status === 'denied' || status === 'confirmation-denied') {
+    return ok({ value: { result: { status, executionId }, operation: { status: 'denied', operationId } } });
+  }
+  // Operational failures still use the route's redaction and recovery.
+  if (status !== 'completed') return undefined;
+  const operation = readDelegatedOperationReceipt({ value: result.output, operationId });
+  if (!operation) {
+    // Callback settlement proves nothing about a missing or mismatched host operation.
+    return err({ error: reportInternalError({ deps, report: {
+      source: 'delegated-tool-execute', runId, toolId, error: new Error('The target did not return a receipt for the requested host operation.'),
+    } }) });
+  }
+  return ok({ value: { result: { status, executionId }, operation } });
+}
+
+function executeDelegatedCall(
+  { deps, input, principal, toolExecutor }: { deps: DelegatedToolsHttpDeps; input: DelegatedToolExecuteRequest; principal: Principal; toolExecutor: ToolExecutor },
+  { signal }: { signal?: AbortSignal | undefined } = {},
+): Promise<ToolExecutionResult> {
+  const bridge = createDelegatedToolBridge({ lifecycle: deps.lifecycle, toolExecutor }, deps);
+  const { runId, toolUseId, toolId, operationId } = input;
+  const identity = operationId === undefined ? {} : { operationId };
+  // `signal` carries the caller's HTTP connection dropping — see core's
+  // `jsonRoute`. The bridge already combines it with the run's own cancellation
+  // (`DelegatedToolInvocation.signal`'s doc); this is the wire that was missing, not new
+  // behaviour in the bridge or `ToolExecutor`.
+  return bridge.execute({
+    runId, toolUseId, toolId, principal, input: input.input, ...identity,
+    ...(signal !== undefined ? { signal } : {}),
+  });
 }
 
 /**
@@ -449,21 +498,11 @@ export const delegatedToolExecuteRoute = defineJsonRoute<
         ? readOnlyTools.withReadOnlyToolConstraint({ inner: deps.toolExecutor, registry: deps.toolRegistry, messages: readOnlyTools.defaultDaemonMessages.readOnly, idGenerator: { newId: randomUUID } })
         : deps.toolExecutor;
 
-    const bridge = createDelegatedToolBridge({ lifecycle: deps.lifecycle, toolExecutor }, deps);
     try {
-      // `signal` carries the caller's HTTP connection dropping — see core's
-      // `jsonRoute`. The bridge already combines it with the run's own cancellation
-      // (`DelegatedToolInvocation.signal`'s doc); this is the wire that was missing, not new
-      // behaviour in the bridge or `ToolExecutor`.
-      const result = await bridge.execute({
-        runId: input.runId,
-        toolUseId: input.toolUseId,
-        toolId: input.toolId,
-        principal,
-        input: input.input,
-        ...(signal !== undefined ? { signal } : {}),
-      });
-      return toolExecutionResultWithRecovery(deps, { principal, runId: input.runId, toolId: input.toolId, result: withValidationGuidance({ result, toolId: input.toolId, input: input.input, registry: deps.toolRegistry }) });
+      const result = await executeDelegatedCall({ deps, input, principal, toolExecutor }, { signal });
+      const { runId, toolId, operationId } = input;
+      const guided = withValidationGuidance({ result, toolId, input: input.input, registry: deps.toolRegistry });
+      return toolExecutionResultWithRecovery(deps, { principal, runId, toolId, operationId, result: guided });
     } catch (error) {
       if (error instanceof ToolInputError) {
         return err({ error: createApiError({ code: 'BAD_REQUEST', message: error.message }) });

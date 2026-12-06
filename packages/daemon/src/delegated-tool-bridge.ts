@@ -9,7 +9,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
  */
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
-import type { RunAgentPayload } from '@jini-ai/protocol';
+import { readDelegatedOperationReceipt, type RunAgentPayload } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
 import { projectToolResultEvent } from './tool-result-media.js';
 import { splitToolResultSurfaces } from './tool-result-surfaces.js';
@@ -35,6 +35,8 @@ export interface DelegatedToolInvocation {
   readonly runId: string;
   /** Stable agent-side correlation id, mirrored in run `tool_use`/`tool_result` events. */
   readonly toolUseId: string;
+  /** Host identity is kept separate from the attempt's event correlation id. */
+  readonly operationId?: string;
   /** Jini registry id — never an agent-vendor-specific tool name. */
   readonly toolId: string;
   readonly principal: Principal;
@@ -50,7 +52,7 @@ export interface DelegatedToolBridge {
    * from `ToolExecutor` and are rethrown after their error
    * result is recorded.
    */
-  execute(requiredArgs: Pick<DelegatedToolInvocation, "runId" | "toolUseId" | "toolId" | "principal" | "input">, optionalArgs?: Pick<DelegatedToolInvocation, "signal">): Promise<ToolExecutionResult>;
+  execute(requiredArgs: Pick<DelegatedToolInvocation, "runId" | "toolUseId" | "toolId" | "principal" | "input" | "operationId">, optionalArgs?: Pick<DelegatedToolInvocation, "signal">): Promise<ToolExecutionResult>;
 }
 
 export interface CreateDelegatedToolBridgeOptions {
@@ -88,6 +90,7 @@ interface DelegatedCall {
   readonly lifecycle: RunLifecycle;
   readonly runId: string;
   readonly toolUseId: string;
+  readonly operationId?: string;
 }
 
 /**
@@ -190,8 +193,18 @@ function createSurfaceSeam({ lifecycle, runId, toolUseId }: DelegatedCall): { em
   return { emitSurface, settle, release };
 }
 
+function splitDelegatedOutput({ output, operationId }: { output: unknown; operationId?: string | undefined }): ReturnType<typeof splitToolResultSurfaces> {
+  const outer = splitToolResultSurfaces({ output });
+  const receipt = operationId === undefined ? undefined : readDelegatedOperationReceipt({ value: outer.modelOutput, operationId });
+  if (receipt?.status !== 'completed') return outer;
+  // The receipt wraps the handler output, but the same human-only blocks must still be withheld.
+  const { modelOutput, surfaces } = splitToolResultSurfaces({ output: receipt.output });
+  if (surfaces.length === 0) return outer;
+  return { modelOutput: { ...receipt, output: modelOutput }, surfaces: [...outer.surfaces, ...surfaces] };
+}
+
 /** Splits human-only surfaces out of an executed result, emits them, then the matching `tool_result`. */
-async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResultCorrelation }: DelegatedCall, { executed }: { readonly executed: ToolExecutionResult }): Promise<ToolExecutionResult> {
+async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResultCorrelation, operationId }: DelegatedCall, { executed }: { readonly executed: ToolExecutionResult }): Promise<ToolExecutionResult> {
     // THE MODEL/HUMAN FORK. A tool call's return value is definitionally what the model
     // receives, so a UI resource left inside it is model-visible context no matter what any
     // downstream layer does — `@jini-ai/mcp`'s `okResult()` JSON.stringifies the whole result
@@ -201,7 +214,7 @@ async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResult
     // Whitelist, not blacklist: only block types known to be model-safe survive into `output`;
     // everything else is withheld and emitted for the human. See `tool-result-surfaces.ts` for
     // why that direction is load-bearing.
-  const { modelOutput, surfaces } = splitToolResultSurfaces({ output: executed.output });
+  const { modelOutput, surfaces } = splitDelegatedOutput({ output: executed.output, operationId });
   const result: ToolExecutionResult = surfaces.length === 0 ? executed : { ...executed, output: modelOutput };
 
     // Emitted BEFORE `tool_result` so the surface is on screen by the time the transcript shows
@@ -245,12 +258,13 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
   const { lifecycle, toolExecutor } = requiredArgs;
   const { delegatedResultCorrelation } = { ...requiredArgs, ...optionalArgs };
 
-  async function execute(requiredArgs: Pick<DelegatedToolInvocation, "runId" | "toolUseId" | "toolId" | "principal" | "input">, optionalArgs: Pick<DelegatedToolInvocation, "signal"> = {}): Promise<ToolExecutionResult> {
+  async function execute(requiredArgs: Parameters<DelegatedToolBridge['execute']>[0], optionalArgs: Pick<DelegatedToolInvocation, "signal"> = {}): Promise<ToolExecutionResult> {
     // Merged rather than read from `optionalArgs` alone: a caller may hand `signal` in the first
     // object (the delegated-tools HTTP route does), and it must still be honoured.
     const invocation: DelegatedToolInvocation = { ...requiredArgs, ...optionalArgs };
-    const { runId, toolUseId, toolId, principal, input } = invocation;
-    const call: DelegatedCall = { lifecycle, runId, toolUseId, ...(delegatedResultCorrelation ? { delegatedResultCorrelation } : {}) };
+    const { runId, toolUseId, toolId, principal, input, operationId } = invocation;
+    const identity = operationId === undefined ? {} : { operationId };
+    const call: DelegatedCall = { lifecycle, runId, toolUseId, ...identity, ...(delegatedResultCorrelation ? { delegatedResultCorrelation } : {}) };
     await lifecycle.emit({ runId: runId, input: {
       event: 'agent',
       data: { type: 'tool_use', id: toolUseId, name: toolId, input, ...{ toolOrigin: 'bridge' as const } },
@@ -262,7 +276,7 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
 
     try {
       try {
-        const executed = await toolExecutor.execute({ principal: principal, run: run, toolId: toolId, input: input }, { signal: cancellation.controller.signal, emitSurface: seam.emitSurface }
+        const executed = await toolExecutor.execute({ principal: principal, run: run, toolId: toolId, input: input, ...identity }, { signal: cancellation.controller.signal, emitSurface: seam.emitSurface }
         );
         seam.settle();
         return await emitExecutedResult(call, { executed });

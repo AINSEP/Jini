@@ -24,6 +24,7 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  */
 import { createApiError, createApiErrorResponse } from '@jini-ai/protocol';
 import type { Principal, ToolDescriptor } from '@jini-ai/core';
+import { nonEmptyString as nonBlankString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { compressedBodyError, jsonResponse, readJsonBody, readQuery, type ServerMiddleware } from '@jini-ai/core/contracts/server';
 import type { ToolExecutor } from "../tool-executor-types.js";
 import { TOOL_EXECUTIONS_ROUTE_PATH, type ToolExecutionWireRequest } from '../remote-tool-executor.js';
@@ -109,11 +110,15 @@ function parseExecutionRequest(body: unknown): Omit<ToolExecutionWireRequest, 'e
   if (!isNonArrayRecord(bodyRecord) || !nonEmptyString(bodyRecord.value.executionId) || !nonEmptyString(bodyRecord.value.toolId)) return null;
   if (!hasStringId(bodyRecord.value.principal) || !hasStringId(bodyRecord.value.run)) return null;
   const run = bodyRecord.value.run as { id: string };
+  const rawOperationId = bodyRecord.value.operationId;
+  const operationId = nonBlankString({ value: rawOperationId });
+  if (rawOperationId !== undefined && operationId === null) return null;
   return {
     principal: bodyRecord.value.principal as unknown as Principal,
     run: { id: run.id },
     toolId: bodyRecord.value.toolId,
     input: bodyRecord.value.input,
+    ...(operationId === null ? {} : { operationId }),
     ...(bodyRecord.value.context === undefined ? {} : { context: bodyRecord.value.context }),
   };
 }

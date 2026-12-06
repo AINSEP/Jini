@@ -39,6 +39,33 @@ tool-execution path. Daemon HTTP access for those definitions goes through `getD
 `postDaemonJson`, which bound response bytes and translate an internal `DaemonResponseTooLargeError`
 into a redacted public error rather than buffering an unbounded body.
 
+### Host-bound tool catalog
+
+Pass `createToolCatalogTools({ search, describe }, { executeInstruction, unavailableReason, hints })`
+to your tool server as its two discovery definitions. Scope both reads to the authenticated caller
+before binding them. The bindings accept the registry builder's `search({ query }, { limit })`
+and `describe({ id })` shape. Return no descriptor for tools the caller cannot see. Missing
+and hidden entries use the same safe reason. Optional `hints.sources` and `hints.keywords` give
+the model vocabulary to search with.
+
+Search returns schema-free hits. Describe returns one descriptor and uses
+`executeInstruction({ descriptor })` for the host's existing execution gateway. It never
+publishes a dynamically named tool. `createToolCatalogTools()` and the existing constants keep
+the stock daemon behavior, including any publication the daemon host has already enabled.
+
+### Host operation receipts
+
+Bind `getOperationId({ runId, toolId, input })` on either delegated gateway factory to supply an
+operation identity from trusted caller state. It is separate from the gateway's per-attempt
+`toolUseId` and never comes from a model argument. Return `undefined` for calls that should
+continue through the legacy path.
+
+For a bound call the gateway uses the same authenticated daemon route and returns a
+`DelegatedOperationReceipt` whose `operationId` must match. `pending` includes `started: false`.
+`denied` may include a caller-safe reason. Only `completed` reports the operation's outcome.
+Register the [daemon host dispatcher](../daemon/README.md#host-bound-delegated-operations) as the
+target's handler to retain its existing authorization, exact approval card and replay policy.
+
 **The `jini-mcp` binary** — `package.json` declares `"bin": { "jini-mcp": "./dist/bin/serve.js" }`.
 One process serves exactly one run for its lifetime: the spawning daemon injects the run id into the
 child's environment, which is what lets `execute_delegated_tool` close over a fixed `runId` instead of

@@ -19,6 +19,32 @@ beforeEach(() => {
   postDaemonJson.mockReset();
 });
 
+describe('host operation binding', () => {
+  it.each([
+    { status: 'denied', operationId: 'host-op', reason: 'No permission to publish.' },
+    { status: 'pending', operationId: 'host-op', started: false },
+    { status: 'completed', operationId: 'host-op', output: { content: [{ type: 'text', text: 'Published' }] } },
+  ] as const)('preserves the stable identity on a $status receipt without calling an MCP-local handler', async receipt => {
+    const callLocalTool = vi.fn(async () => ({ content: [{ type: 'text' as const, text: 'wrong path' }] }));
+    const getOperationId = vi.fn(() => 'host-op');
+    postDaemonJson.mockResolvedValue({ operation: receipt });
+    const tool = createExecuteDelegatedToolTool({ runId: 'trusted' }, { generateToolUseId: () => 'attempt-1', getOperationId });
+    const input = { id: 'draft-1' };
+    const result = await tool.handler({ args: { toolId: 'draft.publish', input, operationId: 'forged' }, ctx: { ...ctx, callLocalTool } });
+    expect(result).toEqual(receipt);
+    expect(getOperationId).toHaveBeenCalledExactlyOnceWith({ runId: 'trusted', toolId: 'draft.publish', input });
+    expect(callLocalTool).not.toHaveBeenCalled();
+    expect(postDaemonJson.mock.calls[0]![0].body).toEqual({ runId: 'trusted', toolId: 'draft.publish', input, toolUseId: 'attempt-1', operationId: 'host-op' });
+  });
+
+  it('does not report a completed receipt belonging to a different operation', async () => {
+    postDaemonJson.mockResolvedValue({ operation: { status: 'completed', operationId: 'other' } });
+    const tool = createExecuteDelegatedToolTool({ runId: 'trusted' }, { getOperationId: () => 'host-op' });
+    await expect(tool.handler({ args: { toolId: 'draft.publish' }, ctx }))
+      .rejects.toThrow('The daemon did not return a receipt for this operation.');
+  });
+});
+
 describe('opt-in delegated result metadata', () => {
   const image = { type: 'image', mimeType: 'image/png', data: 'ORIGINAL_PIXELS' };
   for (const factory of [createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool]) {

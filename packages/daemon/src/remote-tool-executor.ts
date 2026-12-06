@@ -13,6 +13,7 @@ import { isToolIncidentId, ReportedToolError, stampToolIncident, toolIncidentMes
  * Wire protocol (one POST per call, `application/x-ndjson` response):
  * - request body `{ executionId, principal, run: { id }, toolId, input, context? }`, where `context`
  *   is opaque host JSON from `contextFor`;
+ *   host-bound calls additionally carry the caller's `operationId`, not a second execution id;
  * - a 200 status line is flushed BEFORE the far executor is called, then zero or more
  *   `{"type":"surface","emission":…}` lines, then exactly one `{"type":"result","result":…}` or
  *   `{"type":"throw","error":{"name","message","code?"}}` line;
@@ -58,6 +59,7 @@ export class ToolRpcError extends Error {
 /** The POST body `registerToolExecutionRoutes` accepts. */
 export interface ToolExecutionWireRequest {
   readonly executionId: string;
+  readonly operationId?: string;
   readonly principal: Principal;
   readonly run: RunRef;
   readonly toolId: string;
@@ -313,8 +315,8 @@ function startCall(
   return () => finish(() => settlers.resolve({ executionId, status: 'cancelled' }), true);
 }
 
-function wireBody({ executionId, principal, run, toolId, input, context }: ToolExecutionWireRequest): string {
-  return JSON.stringify({ executionId, principal, run: { id: run.id }, toolId, input, ...(context === undefined ? {} : { context }) });
+function wireBody({ executionId, principal, run, toolId, input, operationId, context }: ToolExecutionWireRequest): string {
+  return JSON.stringify({ executionId, principal, run: { id: run.id }, toolId, input, operationId, ...(context === undefined ? {} : { context }) });
 }
 
 /**
@@ -337,12 +339,12 @@ export function createRemoteToolExecutor(
   const inFlight = new Map<string, () => void>();
 
   async function execute(
-    { principal, run, toolId, input }: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown },
+    { principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0],
     { signal, emitSurface }: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter } = {},
   ): Promise<ToolExecutionResult> {
     const executionId = randomUUID();
     if (signal?.aborted) return { executionId, status: 'cancelled' };
-    const body = wireBody({ executionId, principal, run, toolId, input, context: contextFor?.({ principal, run, toolId }) });
+    const body = wireBody({ executionId, principal, run, toolId, input, ...(operationId === undefined ? {} : { operationId }), context: contextFor?.({ principal, run, toolId }) });
     let settlers!: CallSettlers;
     const promise = new Promise<ToolExecutionResult>((resolve, reject) => { settlers = { resolve, reject }; });
     const cancel = startCall({ url, token, body, executionId, settlers }, { request, emitSurface });

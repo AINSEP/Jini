@@ -11,7 +11,7 @@ export type { McpHttpToolServerHandle } from './server/http-tool-server.adapter.
 export { buildToolIndex, handleToolCall, daemonCallOptions, errorResult, okResult, requireString, toolsToList, projectMcpRegistration } from './server/tool-protocol.js';
 export type { McpToolDef } from './server/tool-protocol.js';
 export { startRunTool, getRunTool, cancelRunTool, getActiveContextTool, listAgentsTool, RUN_TOOLS } from './server/tools/run-tools.js';
-export { searchToolsTool, describeToolTool, TOOL_CATALOG_TOOLS } from './server/tools/tool-catalog-tools.js';
+export { createToolCatalogTools, searchToolsTool, describeToolTool, TOOL_CATALOG_TOOLS, type ToolCatalogBinding, type ToolCatalogOptions } from './server/tools/tool-catalog-tools.js';
 export { searchComponentsTool, describeComponentTool, COMPONENT_CATALOG_TOOLS } from './server/tools/component-catalog-tools.js';
 export { installOwnedJsonAgent } from './agent-install/owned-json-install.js';
 export { AGENT_SLUGS, isAgentSlug, planAgentInstall, applyJsonInstall, removeJsonInstall, verifyJsonAgentInstall } from './agent-install/install.js';
@@ -49,4 +49,5 @@ export type { DaemonRequestOptions } from './server/daemon-client.js';
 export type { McpResourceDef, McpResourceReadResult } from './server/resource-protocol.js';
 export { DEFAULT_DELEGATED_TOOL_TIMEOUT_MS } from './server/tools/delegated-tool.js';
 export type { CreateExecuteDelegatedToolToolRequiredArgs, CreateExecuteDelegatedToolToolOptions } from './server/tools/delegated-tool.js';
+export type { DelegatedOperationReceipt } from '@jini-ai/protocol';
 export type { RunToolHostInput, RunToolHostOptions, RunToolHost } from './server/run-tool-host.js';

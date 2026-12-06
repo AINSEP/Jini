@@ -1,3 +1,7 @@
+## Unreleased
+
+- Support host operation dispatch and exact approval surfaces behind the existing delegated tool authorization and confirmation gates.
+
 ## 0.7.7
 
 ### Changes

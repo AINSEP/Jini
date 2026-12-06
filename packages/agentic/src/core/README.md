@@ -28,8 +28,10 @@ agent-runtime with no browser) breaks silently.
 | [`page-driver`](page-driver.ts) and [`dom`](dom/dom-page-driver.ts) | `PageDriver` is the framework-free seam. `createDomPageDriver` drives published handles under a host-supplied root. |
 | [`page-executor`](page-executor.ts) and [`page-capabilities`](page-capabilities.ts) | `executePageCapability` applies schema, handle, credential-field and navigation guards. `PAGE_CAPABILITIES` declares `page.find_elements`, `page.highlight`, `page.scroll_to`, `page.click`, `page.fill`, `page.select_option`, `page.navigate`, `page.scroll`, `page.press_key`, `page.go_back`, `page.wait_for` and `page.upload_file`. |
 | [`webmcp`](webmcp.ts) and [`dom/admin-page-tools`](dom/admin-page-tools.ts) | Reuse the WebMCP projection and existing admin page-tool registration path. The admin adapter stays on `PAGE_CAPABILITIES` and routes protected actions through host approval. |
-| [`search_tools` and `describe_tool`](../../../mcp/src/server/tools/tool-catalog-tools.ts) | Discover matching operations and request a single schema on demand. Build the underlying catalog with the [registry tool-catalog builder](../../../registry/src/tool-catalog-builder/index.ts). |
+| [`search_tools` and `describe_tool`](../../../mcp/README.md#host-bound-tool-catalog) | Discover matching operations and request a single schema on demand. Bind the caller's catalog and the host's execution instruction without publishing new MCP tools. Build the underlying catalog with the [registry tool-catalog builder](../../../registry/src/tool-catalog-builder/index.ts). |
+| [Delegated operations](../../../mcp/README.md#host-operation-receipts) | Keep a host-issued operation ID across calls and distinguish completed, pending and denied outcomes without bypassing the host or daemon gates. |
 | [`navigation.list`, `navigation.open`, `page.context`](navigation-tools.ts) | List published pages, open a page and select or scroll to an item, and read the current view without driving DOM controls. |
+| [`createPageEffects`](dom/page-effects.ts) | Scroll to a known element and show a disposable, motion-aware highlight in a browser host. |
 | [Turn guidance](navigation-guidance.ts) and [eval helpers](navigation-eval.ts) | Append `NAVIGATION_TURN_GUIDANCE` with `appendNavigationTurnGuidance({ prompt })` when navigation is available. Record committed moves with `createRouteLogRecorder({})` and check them with `endsOn` and `noNavigation`. Call `assertNavParity` with the host's nav entries and listed pages to get missing entries. |
 
 ### Opting in from a host
@@ -42,6 +44,21 @@ an unavailable page, item or tab. `navigation.open` returns those refusals as
 `{ ok: false, error: { code, reason, validIds } }` so callers can recover without parsing text.
 `readContext()` supplies the route, tab, open record, selection and visible items with ID and
 position. Use `null` for absent context fields and expose only information the assistant may read.
+
+For item requests, bind `acknowledgeSelection({ page, entityId })` on the navigation ports. It
+observes the exact entity after `openPage` settles and never selects or clicks anything. Return
+`confirmed` only when the entity is selected, `unconfirmed` when the page opened but selection
+was not verified, or `unsupported` when there is no observer or selection behavior. Return
+`entityId` from `openPage` if the canonical ID differs from the published item alias. If the
+driver already observed selection, forward its `selection` from `openPage` and it will not be
+observed twice.
+
+For `page.navigate`, pass the same port to `resolvePageNavigation({ screen, input }, options)`
+and return the resolver's result from your host's `navigate` callback after committing the route.
+The lookup can return the canonical `entityId` when the requested ID is an alias.
+The resolver defers observation and the executor calls it after DOM settling and any scroll to a
+published control. An entity result always reports a selection outcome. Neither a route match nor
+a scroll confirms selection on its own.
 
 With the admin `useAgentPageBridge` pattern, pass
 `createDriverPagePort({ driver }, { navigation })` as the frontend bridge's `page` port and add
@@ -69,3 +86,10 @@ For a trusted desktop renderer, `createRendererPagePort({ root, pages }, { navig
 `@jini-ai/agentic/dom` composes the same DOM driver and guarded page port. See the
 [renderer notes](../../../desktop-host/README.md#driving-pages-from-a-trusted-renderer).
 Pass `{ driver: { resolveUpload } }` in the renderer port's options to enable uploads there.
+
+Import `createPageEffects` from `@jini-ai/agentic/dom` and supply `timers`, `scroll`,
+`reducedMotion`, `highlightClass`, `fadeAnimationName` and `cleanupFallbackMs`.
+The host owns target lookup and CSS. Call `scrollToElement({ element })` or
+`applyHighlight({ element })` on a vetted target. Reduced motion uses instant scrolling and
+skips the animated class. `clearHighlight()` clears it for reuse. `dispose()` removes it
+immediately and makes old callbacks and all future effect calls inert.

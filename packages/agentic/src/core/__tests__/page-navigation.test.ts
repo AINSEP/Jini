@@ -13,12 +13,12 @@ describe('published navigation targets', () => {
   it('resolves plugin tab and returns discovery instructions without clicking or fabricating a handle', async () => {
     const lookupEntity = vi.fn(async () => ({ params: {}, query: { tab: 'installed' }, control: { query: 'ui-ux-design', role: 'button' as const, intent: 'details' } }));
     expect(await resolvePageNavigation({ screen: plugins, input: { entity: { type: 'agent-plugin', id: 'ui-ux-design' } } }, { lookupEntity }))
-      .toEqual({ path: '/addons/agent-plugins?tab=installed', nextAction: { query: 'ui-ux-design', role: 'button', intent: 'details' } });
+      .toEqual({ path: '/addons/agent-plugins?tab=installed', nextAction: { query: 'ui-ux-design', role: 'button', intent: 'details' }, selection: 'unsupported' });
     expect(lookupEntity).toHaveBeenCalledWith({ page: 'plugins', type: 'agent-plugin', id: 'ui-ux-design' });
   });
   it('encodes a resolved page slug as a single route segment', async () => {
     expect(await resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'id' } } }, { lookupEntity: async () => ({ params: { slug: 'hello / 世界?#' } }) }))
-      .toEqual({ path: '/pages/hello%20%2F%20%E4%B8%96%E7%95%8C%3F%23' });
+      .toEqual({ path: '/pages/hello%20%2F%20%E4%B8%96%E7%95%8C%3F%23', selection: 'unsupported' });
   });
   it('refuses missing entities, foreign entity types and unpublished templates', async () => {
     const lookupEntity = vi.fn(async () => null);

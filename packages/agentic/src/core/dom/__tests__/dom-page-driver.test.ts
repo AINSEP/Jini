@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { findFieldFillRefusal } from '../../guards.js';
 import { executePageCapability, type FindElementsResult } from '../../page-executor.js';
+import { resolvePageNavigation } from '../../page-navigation.js';
 
 import { createDomPageDriver, currentAgentPage } from '../dom-page-driver.js';
 
@@ -68,6 +69,32 @@ afterEach(() => {
 });
 
 describe('findElements', () => {
+  it('acknowledges the resolved entity after rendering without clicking or navigating again', async () => {
+    const navigation = { id: 'plugins', label: 'Plugins', description: 'Plugins', path: '/plugins',
+      routeTemplates: ['/plugins'], allowedQueryParams: {}, entityTargets: [{ type: 'plugin', routeTemplate: '/plugins' }] };
+    const click = vi.fn();
+    const acknowledgeSelection = vi.fn(() => {
+      expect(root.querySelector('[aria-selected=true]')?.textContent).toBe('Design');
+      return 'confirmed' as const;
+    });
+    const navigate = vi.fn(async (input: Parameters<typeof resolvePageNavigation>[0]['input']) => {
+      const result = await resolvePageNavigation({ screen: navigation, input }, {
+        lookupEntity: async () => ({ params: {}, entityId: 'design' }), acknowledgeSelection,
+      });
+      expect(acknowledgeSelection).not.toHaveBeenCalled();
+      root.innerHTML = '<section data-agent-page="plugins"><button aria-selected="true">Design</button></section>';
+      root.querySelector('button')!.addEventListener('click', click);
+      return result;
+    });
+    const driver = createDomPageDriver({ root, pages: { plugins: { label: 'Plugins', navigation, navigate } } });
+    const result = await executePageCapability({ driver, capabilityId: 'page.navigate', input: { page: 'plugins', entity: { type: 'plugin', id: 'design-alias' } } });
+    expect(result).toMatchObject({ path: '/plugins', selection: 'confirmed', after: { page: 'plugins' } });
+    expect(result).not.toHaveProperty('acknowledgeSelection');
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(acknowledgeSelection).toHaveBeenCalledExactlyOnceWith({ page: 'plugins', entityId: 'design' });
+    expect(click).not.toHaveBeenCalled();
+  });
+
   it('smoothly centers the resolved entity after navigation without opening its details', async () => {
     const scroll = vi.fn();
     const navigation = { id: 'plugins', label: 'Plugins', description: 'Plugins', path: '/plugins',

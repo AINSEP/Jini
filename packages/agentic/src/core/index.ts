@@ -80,7 +80,7 @@ export type { GuidePointer, GuideWorkflow, GuideTopic, PublishedPageAction, Publ
 
 export { resolvePageNavigation, validatePageLink } from './page-navigation.js';
 export type { AgentNavigationScreen, AgentEntityTarget, ResolvedPageEntity, PageEntityLookup } from '@jini-ai/core/contracts/site/agentic';
-export type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
+export type { AcknowledgePageSelection, PageNavigationInput, PageNavigationResult, PageSelectionAcknowledgement } from '@jini-ai/core/contracts/site/agentic-dom';
 export * from './page-publication.js';
 export * from './published-page-input.js';
 
