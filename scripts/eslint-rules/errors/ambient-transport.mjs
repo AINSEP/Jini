@@ -1,3 +1,5 @@
+import { resolveBinding } from './scope-binding.mjs';
+
 /** Only owners of the native adapter get ambient network I/O. Keep named exceptions reviewable. */
 const OWNERS = new Set([
   'packages/platform/src/http/guarded/transport.fetch.ts',
@@ -11,14 +13,6 @@ const NATIVE_TRANSPORT = /^(?:(?:node:)?(?:https?|http2|net|tls|dgram)|undici)$/
 const NATIVE_ENTRY = new Set(['fetch', 'request', 'get', 'connect', 'createConnection', 'createSocket', 'WebSocket', 'Client']);
 const AMBIENT_RECEIVER = new Set(['global', 'globalThis', 'window', 'self']);
 
-function binding({ sourceCode, node, name }) {
-  for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
-    const variable = scope.set.get(name);
-    if (variable) return variable.defs[0];
-  }
-  return undefined;
-}
-
 function importedTransport({ definition, property }) {
   if (definition?.type !== 'ImportBinding' || !NATIVE_TRANSPORT.test(definition.parent.source.value)) return false;
   if (property) return NATIVE_ENTRY.has(property);
@@ -27,13 +21,13 @@ function importedTransport({ definition, property }) {
 
 function isAmbient({ callee, sourceCode }) {
   if (callee.type === 'Identifier') {
-    const definition = binding({ sourceCode, node: callee, name: callee.name });
+    const definition = resolveBinding({ sourceCode, node: callee, name: callee.name })?.defs[0];
     return definition ? importedTransport({ definition }) : WEB_TRANSPORT.has(callee.name);
   }
   if (callee.type !== 'MemberExpression' || callee.object.type !== 'Identifier') return false;
   const property = callee.computed ? callee.property.value : callee.property.name;
   const name = callee.object.name;
-  const definition = binding({ sourceCode, node: callee, name });
+  const definition = resolveBinding({ sourceCode, node: callee, name })?.defs[0];
   if (definition) return importedTransport({ definition, property });
   return AMBIENT_RECEIVER.has(name) && WEB_TRANSPORT.has(property);
 }

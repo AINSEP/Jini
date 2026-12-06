@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Linter } from 'eslint';
 import { expect, test } from 'vitest';
-import { compareErrorGateDebt, errorGateConfig, findErrorGateViolations, reviewErrorGateDebt, sanctionedModules, updateErrorGateDebt } from '../check-error-gate.mjs';
+import { compareErrorGateDebt, errorGateConfig, findErrorGateViolations, sanctionedModules, updateErrorGateDebt } from '../check-error-gate.mjs';
 
 interface CopiedSite { site: string; kind: string; expect: 'passes' | 'flagged'; catchLine: number; findings: string[]; imports: string[]; code: string }
 const copiedSites = JSON.parse(readFileSync(new URL('./fixtures/error-gate/sites.json', import.meta.url), 'utf8')) as CopiedSite[];
@@ -236,7 +236,8 @@ test('a full shrink writes only the surviving debt rows', ({ onTestFinished }) =
   ]));
   const current = [{ file: 'a.ts', rule: 'catch-reads-error', value: 1 }];
   expect(updateErrorGateDebt({ debtPath, current, scoped: false }), 'A full scan may lower the recorded debt').toBe(0);
-  expect(readFileSync(debtPath, 'utf8'), 'The ledger must contain only surviving rows with their reduced counts').toBe(`${JSON.stringify(current, null, 2)}\n`);
+  expect(JSON.parse(readFileSync(debtPath, 'utf8')), 'Only surviving rows are written and the scan is marked typed')
+    .toEqual({ scan: 'typed', rows: current });
 });
 
 test('the first full update creates an absent ledger', ({ onTestFinished }) => {
@@ -245,38 +246,70 @@ test('the first full update creates an absent ledger', ({ onTestFinished }) => {
   const debtPath = join(dir, 'debt.json');
   const current = [{ file: 'a.ts', rule: 'catch-reads-error', value: 1 }];
   expect(updateErrorGateDebt({ debtPath, current, scoped: false }), 'The first full update must create the baseline').toBe(0);
-  expect(readFileSync(debtPath, 'utf8'), 'The initial ledger must store the full scan with the existing serialization').toBe(`${JSON.stringify(current, null, 2)}\n`);
+  expect(readFileSync(debtPath, 'utf8'), 'The initial ledger must store the full scan with its typed marker')
+    .toBe(`${JSON.stringify({ scan: 'typed', rows: current }, null, 2)}\n`);
 });
 
-test('the PR ratchet rejects hidden growth and honors a proposed shrink', () => {
-  const row = (file: string, value: number) => ({ file, value, rule: 'catch-reads-error' });
-  const counted = row('counted.ts', 2);
-  const legacy = row('legacy.ts', 3);
-  const result = reviewErrorGateDebt({
-    baseDebt: [counted], baseFindings: [counted, legacy],
-    proposedDebt: [row('counted.ts', 1), row('brand-new.ts', 1)],
-    current: [counted, row('legacy.ts', 4), row('brand-new.ts', 1)],
+const ledgerFile = 'scripts/error-gate-debt.json';
+const debtRow = (file: string, rule: string, value: number) => ({ file, rule, value });
+const total = (rule: string, value: number) => debtRow(ledgerFile, rule, value);
+
+test('ledger growth counts by rule, including registered rules with no base rows, and admits new rules whole', () => {
+  const debt = [debtRow('counted.ts', 'catch-reads-error', 2), debtRow('removed.ts', 'failure-text-from-catalog', 3)];
+  const current = [debtRow('counted.ts', 'catch-reads-error', 1), debtRow('new.ts', 'catch-reads-error', 2),
+    debtRow('new.ts', 'no-generic-failure-text', 1), debtRow('new.ts', 'ambient-transport', 5)];
+  const ledger = { baseRules: ['catch-reads-error', 'no-generic-failure-text'], baseScan: 'typed', currentScan: 'typed' } as const;
+  expect(compareErrorGateDebt({ debt, current }, { ledger })).toEqual({
+    added: [total('no-generic-failure-text', 1)],
+    worsened: [{ prior: total('catch-reads-error', 2), violation: total('catch-reads-error', 3) }],
+    improved: [], stale: [total('failure-text-from-catalog', 3)],
   });
-  expect(result.ledgerGrowth.added).toEqual([row('brand-new.ts', 1)]);
-  expect(result.regressions.added).toEqual([row('brand-new.ts', 1)]);
-  expect(result.regressions.worsened).toEqual([
-    { prior: row('counted.ts', 1), violation: counted },
-    { prior: legacy, violation: row('legacy.ts', 4) },
-  ]);
 });
 
-test('the PR ratchet grandfathers only live debt at the measured base revision', () => {
-  const row = (file: string, value: number) => ({ file, value, rule: 'catch-reads-error' });
-  const baseDebt = [row('resolved.ts', 2)];
-  const baseFindings = [row('legacy.ts', 2)];
-  const { regressions, ledgerGrowth } = reviewErrorGateDebt({
-    baseDebt, baseFindings, proposedDebt: baseDebt,
-    current: [row('legacy.ts', 1), row('resolved.ts', 1)],
+test('the ledger may shrink or move rows without growth, but a strict live scan honors the proposed shrink', () => {
+  const debt = [debtRow('resolved.ts', 'catch-reads-error', 2), debtRow('legacy.ts', 'catch-reads-error', 2)];
+  const proposed = [debtRow('legacy.ts', 'catch-reads-error', 1), debtRow('relocated.ts', 'catch-reads-error', 1)];
+  const ledger = { baseRules: ['catch-reads-error'], baseScan: 'typed', currentScan: 'typed' } as const;
+  expect(compareErrorGateDebt({ debt, current: proposed }, { ledger })).toEqual({
+    added: [], worsened: [], stale: [], improved: [{ prior: total('catch-reads-error', 4), violation: total('catch-reads-error', 2) }],
   });
-  expect(ledgerGrowth.added).toEqual([]);
-  expect(ledgerGrowth.worsened).toEqual([]);
-  expect(regressions.added).toEqual([row('resolved.ts', 1)]);
-  expect(regressions.improved).toEqual([{ prior: row('legacy.ts', 2), violation: row('legacy.ts', 1) }]);
+  const resolved = debtRow('resolved.ts', 'catch-reads-error', 1);
+  expect(compareErrorGateDebt({ debt: proposed, current: [...debt.slice(1), proposed[1], resolved] })).toEqual({
+    added: [resolved], worsened: [{ prior: proposed[0], violation: debt[1] }], improved: [], stale: [],
+  });
+});
+
+test('the first typed ledger admits existing typed-only findings but not growth from rules already scanned untyped', () => {
+  const debt = [debtRow('old.ts', 'no-floating-promises', 1)];
+  const current = [debtRow('old.ts', 'no-floating-promises', 2), debtRow('new.ts', 'no-misused-promises', 1),
+    debtRow('new.ts', 'catch-reads-error', 1)];
+  const baseRules = ['no-floating-promises', 'no-misused-promises', 'catch-reads-error'];
+  const ledger = { baseRules, baseScan: undefined, currentScan: 'typed' } as const;
+  expect(compareErrorGateDebt({ debt, current }, { ledger })).toEqual({
+    added: [total('catch-reads-error', 1)], worsened: [], improved: [], stale: [],
+  });
+  const ratcheted = {
+    added: [total('no-misused-promises', 1), total('catch-reads-error', 1)],
+    worsened: [{ prior: total('no-floating-promises', 1), violation: total('no-floating-promises', 2) }], improved: [], stale: [],
+  };
+  expect(compareErrorGateDebt({ debt, current }, { ledger: { ...ledger, baseScan: 'typed' } })).toEqual(ratcheted);
+  expect(compareErrorGateDebt({ debt, current }, { ledger: { ...ledger, currentScan: undefined } })).toEqual(ratcheted);
+});
+
+test('a base-aware update writes the admitted findings and still refuses growth after migration', ({ onTestFinished }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'jini-error-gate-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const debtPath = join(dir, 'debt.json');
+  const base = { rows: [], scan: undefined, rules: ['no-floating-promises'] };
+  const current = [debtRow('new.ts', 'no-floating-promises', 1), debtRow('new.ts', 'ambient-transport', 1)];
+  writeFileSync(debtPath, '[]\n');
+  expect(updateErrorGateDebt({ debtPath, current, scoped: false }, { base })).toBe(0);
+  const before = readFileSync(debtPath, 'utf8');
+  expect(JSON.parse(before)).toEqual({ scan: 'typed', rows: current });
+  const growth = [...current, debtRow('later.ts', 'no-floating-promises', 1)];
+  const typedBase = { ...base, scan: 'typed' as const, rows: current };
+  expect(updateErrorGateDebt({ debtPath, current: growth, scoped: false }, { base: typedBase })).toBe(1);
+  expect(readFileSync(debtPath, 'utf8')).toBe(before);
 });
 
 test('reported, propagated and classified causes pass, while a cosmetic read does not', () => {

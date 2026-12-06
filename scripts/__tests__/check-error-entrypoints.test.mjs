@@ -27,8 +27,9 @@ it('rejects floating, callback-returned and synchronously thrown work without ba
     '  await queue.enqueue(() => refresh());',
     '}',
   ].join('\n'));
-  const entries = await findErrorGateViolations({}, { root, typed: true });
+  const entries = await findErrorGateViolations({}, { root });
   expect(entries).toContainEqual({ file, rule: 'no-floating-promises', value: 1, lines: [6] });
   expect(entries).toContainEqual({ file, rule: 'no-misused-promises', value: 1, lines: [9] });
   expect(entries).toContainEqual({ file, rule: 'detached-entrypoint', value: 4, lines: [7, 8, 9, 11] });
+  await expect(findErrorGateViolations({}, { root, files: [file] })).resolves.toEqual([]);
 });

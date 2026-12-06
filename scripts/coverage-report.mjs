@@ -258,7 +258,7 @@ function writeRequiredProfiles({ root, output, base }, { summaryFile } = {}) {
   const warnings = [];
   const inputs = [];
   for (const packageDir of new Set(profiles.map(profile => profile.packageDir))) {
-    const file = join(root, packageDir, 'coverage/batch8/coverage-final.json');
+    const file = join(root, packageDir, 'coverage/profiles/coverage-final.json');
     if (!existsSync(file)) {
       warnings.push(`Missing coverage artifact for ${packageDir}`);
       continue;

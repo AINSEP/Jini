@@ -12,7 +12,7 @@ export default defineConfig({
       include: ['src/react/**', 'src/server/**'],
       reporter: ['json'],
       reportOnFailure: true,
-      reportsDirectory: 'coverage/batch8',
+      reportsDirectory: 'coverage/profiles',
     },
   },
 });

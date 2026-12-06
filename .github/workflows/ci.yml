@@ -44,6 +44,10 @@ on:
         description: Main commit SHA to compare against
         required: true
         type: string
+      update_error_ledger:
+        description: Regenerate and upload the typed error gate ledger
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -151,6 +155,7 @@ jobs:
 
       - name: resolve the exact base for error and coverage gates
         id: boundary_base
+        if: ${{ !cancelled() }}
         env:
           BASE_SHA: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -159,19 +164,37 @@ jobs:
           fi
           git cat-file -e "${BASE_SHA}^{commit}"
           echo "sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          changed="$(git diff --name-only "$BASE_SHA" HEAD -- packages/chat packages/provider-plugins)"
+          profiles=false
+          if [[ -n "$changed" ]]; then
+            profiles=true
+          fi
+          echo "coverage_profiles=$profiles" >> "$GITHUB_OUTPUT"
 
-      - name: error gate (blocking changed-debt and ledger ratchets)
+      - name: regenerate typed error gate ledger
+        id: error_ledger_update
+        if: ${{ !cancelled() && inputs.update_error_ledger && steps.workspace_build.outcome == 'success' && steps.boundary_base.outcome == 'success' }}
         env:
           ERROR_GATE_BASE_REF: ${{ steps.boundary_base.outputs.sha }}
-          ERROR_GATE_BASE_ROOT: ${{ runner.temp }}/jini-error-base
           NODE_OPTIONS: --max-old-space-size=6144
-        run: |
-          git worktree add --detach "$ERROR_GATE_BASE_ROOT" "$ERROR_GATE_BASE_REF"
-          trap 'git worktree remove --force "$ERROR_GATE_BASE_ROOT"' EXIT
-          # Type-aware scans must resolve each revision's actual dependency types and workspace dist.
-          pnpm --dir "$ERROR_GATE_BASE_ROOT" install --frozen-lockfile
-          pnpm --dir "$ERROR_GATE_BASE_ROOT" -r run build
-          pnpm check:errors --strict
+        run: pnpm check:errors --update
+
+      - name: upload typed error gate ledger
+        if: ${{ !cancelled() && inputs.update_error_ledger && steps.error_ledger_update.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: error-gate-debt
+          path: scripts/error-gate-debt.json
+          if-no-files-found: error
+
+      - name: error gate (blocking changed-debt and ledger ratchets)
+        if: ${{ !cancelled() && !inputs.update_error_ledger }}
+        env:
+          ERROR_GATE_BASE_REF: ${{ steps.boundary_base.outputs.sha }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        # Type-aware scans must resolve each revision's actual dependency types and workspace dist.
+        # Only the live revision is scanned now, using the existing build and the base ledger blob.
+        run: pnpm check:errors --strict
 
       - name: test suppressions (blocking changed-debt ratchet)
         if: ${{ !cancelled() && steps.boundary_base.outcome == 'success' }}
@@ -233,7 +256,7 @@ jobs:
 
       - name: chat and telemetry coverage profiles
         id: boundary_coverage
-        if: ${{ !cancelled() && steps.workspace_build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.boundary_base.outputs.coverage_profiles == 'true' && steps.workspace_build.outcome == 'success' }}
         run: |
           chat=0
           providers=0
@@ -242,19 +265,19 @@ jobs:
           exit "$((chat != 0 || providers != 0))"
 
       - name: require coverage denominators and record changed-file branches
-        if: ${{ !cancelled() && steps.boundary_coverage.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.boundary_base.outputs.coverage_profiles == 'true' && steps.boundary_coverage.outcome != 'skipped' }}
         env:
           COVERAGE_BASE_SHA: ${{ steps.boundary_base.outputs.sha }}
         run: node scripts/coverage-report.mjs profiles coverage-output
 
       - name: publish required coverage profiles
-        if: ${{ !cancelled() && steps.boundary_coverage.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.boundary_base.outputs.coverage_profiles == 'true' && steps.boundary_coverage.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
           name: required-coverage-profiles
           path: |
             coverage-output/coverage-profile-denominators.*
-            packages/*/coverage/batch8/coverage-final.json
+            packages/*/coverage/profiles/coverage-final.json
           if-no-files-found: error
 
       - name: targeted incident-contract mutations

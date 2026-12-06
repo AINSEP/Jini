@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
-import { coverageProfile, mergeCoverage, requireCoverageMap, summarizeCoverageProfiles } from '../coverage-report.mjs';
+import { coverageProfile, main, mergeCoverage, requireCoverageMap, summarizeCoverageProfiles } from '../coverage-report.mjs';
 
 function fixture({ shards }) {
   const locations = [35, 39].map(column => ({ start: { line: 1, column }, end: { line: 1, column: column + 1 } }));
@@ -58,4 +58,26 @@ it('uses merged branch hit counts and requires a nonempty coverage artifact', ({
   expect(() => requireCoverageMap({ file: artifact })).toThrow('Missing coverage artifact');
   writeFileSync(artifact, '{}');
   expect(() => requireCoverageMap({ file: artifact })).toThrow('Empty coverage artifact');
+});
+
+it('reads both packages from the coverage profiles directory and reports all denominators', ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'jini-profile-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const ids = ['chat-react', 'chat-server', 'observability-opentelemetry', 'observability-sentry', 'ai-trace-langfuse', 'analytics-posthog'];
+  const maps = new Map();
+  for (const id of ids) {
+    const { packageDir, scope } = coverageProfile({ id });
+    const path = `${packageDir}/${scope}/entry.ts`;
+    write({ root, file: path, source: 'export const answer = Date.now() ? 1 : 0;' });
+    const coverage = fixture({ shards: [{ path, hits: [1, 0] }] }).toJSON();
+    maps.set(packageDir, { ...maps.get(packageDir), ...coverage });
+  }
+  for (const [packageDir, coverage] of maps) {
+    write({ root, file: `${packageDir}/coverage/profiles/coverage-final.json`, source: JSON.stringify(coverage) });
+  }
+  const output = join(root, 'out');
+  expect(main({ argv: ['profiles', output], root })).toBe(0);
+  const reports = JSON.parse(readFileSync(join(output, 'coverage-profile-denominators.json'), 'utf8'));
+  expect(reports.map(({ id, branches, missing }) => ({ id, branches, missing })))
+    .toEqual(ids.map(id => ({ id, branches: { covered: 1, total: 2 }, missing: [] })));
 });

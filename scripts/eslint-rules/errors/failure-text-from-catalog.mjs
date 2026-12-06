@@ -16,6 +16,7 @@
  * types (`store`, `reporter` and `logger` are recognised by name).
  */
 import { createPureParseCheck, pureHelpersSchema } from './catch-reads-error.mjs';
+import { resolveBinding } from './scope-binding.mjs';
 
 const CODE_TOKEN = /^[A-Z][A-Z0-9_]{0,63}$/;
 const IDIOMS = new Set(['observed', 'afterSettled', 'orFallback', 'orFallbackSync', 'bestEffort', 'absentWhen']);
@@ -65,14 +66,6 @@ function isExplicitServerFailure(node) {
   return status >= 500 && status <= 599;
 }
 
-function resolveBinding({ node, sourceCode }) {
-  for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
-    const binding = scope.set.get(node.name);
-    if (binding) return binding;
-  }
-  return undefined;
-}
-
 function convertedValues(node) {
   if (node.type !== 'CallExpression') return [];
   const name = memberName(node.callee);
@@ -87,7 +80,7 @@ function isRawCause({ node, sourceCode, handler }, seen = new Set()) {
   seen.add(node);
   const check = node => isRawCause({ node, sourceCode, handler }, seen);
   if (node.type === 'Identifier') {
-    const binding = resolveBinding({ node, sourceCode });
+    const binding = resolveBinding({ node, sourceCode, name: node.name });
     const definition = binding?.defs[0];
     if (definition?.node === handler || sourceCode.getDeclaredVariables(handler).includes(binding)) return true;
     if (definition?.type === 'Variable' && definition.parent.kind === 'const') return check(definition.node.init);

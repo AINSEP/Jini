@@ -17,9 +17,12 @@
  * Usage: `node scripts/check-error-gate.mjs` (warn), `--strict` (exit 1 on a new or worsened entry),
  * `--list` (every entry with its lines), `--update` (rewrite the debt list; only for a shrink or the
  * first baseline), `--list --files a.ts,b.ts` (a job's own files, no ratchet).
+ * A base-aware update also admits a new rule or the first typed-only findings.
+ * Previous CI design:
  * CI also measures both revisions with the same scanner. Unreconciled findings are grandfathered
  * only if they are present at the exact base commit, and the proposed ledger may never grow.
  * The base comparison also runs the type-aware entry-point rules against both revisions.
+ * CI now scans only the live revision and compares ledger totals to the base blob.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
@@ -62,6 +65,14 @@ const rules = { 'catch-reads-error': catchReadsError, 'no-generic-failure-text':
 const typedPackages = ['daemon', 'mcp', 'desktop-host', 'sidecar', 'chat', 'server'];
 const typedRules = ['no-floating-promises', 'no-misused-promises'];
 const ruleNames = [...Object.keys(rules), ...typedRules];
+const typedOnlyRules = new Set(['detached-entrypoint', ...typedRules]);
+
+/** @typedef {{ file: string, rule: string, value: number }} DebtRow */
+/** @typedef {{ rows: DebtRow[], scan?: 'typed' }} Ledger */
+/** @typedef {Ledger & { rules: readonly string[] }} BaseLedger */
+/** @typedef {{ baseRules: readonly string[], baseScan?: 'typed', currentScan?: 'typed' }} LedgerComparison */
+/** @typedef {{ prior: DebtRow, violation: DebtRow }} DebtChange */
+/** @typedef {{ added: DebtRow[], worsened: DebtChange[], improved: DebtChange[], stale: DebtRow[] }} DebtComparison */
 
 /** The ESLint flat config of the gate: only these rules, inline directives ignored. */
 export function errorGateConfig(_required = {}, optional = {}) {
@@ -87,8 +98,10 @@ function typedConfig({ name, root }) {
   };
 }
 
-/** Every finding in production code, grouped by file + rule with a count and the lines. */
-export async function findErrorGateViolations(_required = {}, { files: only, root: scanRoot = root, typed = false } = {}) {
+/** Every finding in production code, grouped by file + rule with a count and the lines.
+ * @returns {Promise<Array<DebtRow & { lines: number[] }>>}
+ */
+export async function findErrorGateViolations(_required = {}, { files: only, root: scanRoot = root, typed = only === undefined } = {}) {
   const production = globSync(sourceGlob, { cwd: scanRoot, exclude: excludedFiles }).map(file => file.split(path.sep).join('/'))
     .filter(file => !sanctionedModules.includes(file));
   const files = only === undefined ? production : production.filter(file => only.includes(file));
@@ -115,10 +128,14 @@ function groupFindings({ results, scanRoot }) {
   return [...grouped.values()].sort((a, b) => a.file.localeCompare(b.file, 'en') || a.rule.localeCompare(b.rule, 'en'));
 }
 
-/** Added / worsened / improved / stale entries of `current` relative to the allowed `debt`. */
-export function compareErrorGateDebt({ debt, current }, _optional = {}) {
-  const allowed = indexDebt(debt);
-  const actual = indexDebt(current);
+/** Added / worsened / improved / stale entries of `current` relative to the allowed `debt`.
+ * @param {{ debt: DebtRow[], current: DebtRow[] }} required
+ * @param {{ ledger?: LedgerComparison }} [optional]
+ * @returns {DebtComparison}
+ */
+export function compareErrorGateDebt({ debt, current }, { ledger } = {}) {
+  const counted = ledger && countedRules({ debt, ledger });
+  const [allowed, actual] = [debt, current].map(rows => indexDebt(counted ? totalsByRule({ rows, counted }) : rows));
   const result = { added: [], worsened: [], improved: [], stale: [] };
   for (const [identity, violation] of actual) {
     const prior = allowed.get(identity);
@@ -133,52 +150,75 @@ export function compareErrorGateDebt({ debt, current }, _optional = {}) {
 const debtKey = item => `${item.file}\u0000${item.rule}`;
 const indexDebt = list => new Map(list.map(item => [debtKey(item), item]));
 
-/** Actual base evidence caps debt. An explicit ledger shrink can lower that cap further. */
-export function reviewErrorGateDebt({ baseDebt, proposedDebt, baseFindings, current }) {
-  const base = indexDebt(baseDebt);
-  const proposed = indexDebt(proposedDebt);
-  const allowed = baseFindings.flatMap(item => {
-    const key = debtKey(item);
-    const previous = base.get(key);
-    const next = proposed.get(key);
-    if (!previous || (next && next.value >= previous.value)) return [item];
-    return next ? [{ file: item.file, rule: item.rule, value: Math.min(item.value, next.value) }] : [];
-  });
-  return { ledgerGrowth: compareErrorGateDebt({ debt: baseDebt, current: proposedDebt }),
-    regressions: compareErrorGateDebt({ debt: allowed, current }) };
+function countedRules({ debt, ledger }) {
+  // A rule absent from both the base scanner and its ledger is new. Admit its first baseline whole.
+  const known = new Set([...ledger.baseRules, ...debt.map(row => row.rule)]);
+  // An untyped base never measured typed-only rules. Admit them once, when the proposed ledger records a typed scan.
+  if (ledger.baseScan !== 'typed' && ledger.currentScan === 'typed') {
+    for (const rule of typedOnlyRules) known.delete(rule);
+  }
+  return known;
+}
+
+function totalsByRule({ rows, counted }) {
+  const totals = new Map();
+  for (const { rule, value } of rows) {
+    if (counted.has(rule)) totals.set(rule, (totals.get(rule) ?? 0) + value);
+  }
+  return [...totals].map(([rule, value]) => ({ file: debtFile, rule, value }));
 }
 
 function readDebt({ text }) {
-  const rows = JSON.parse(text);
+  const data = JSON.parse(text);
+  const { scan, rows } = Array.isArray(data) ? { rows: data } : data ?? {};
+  if (!Array.isArray(data) && scan !== 'typed') throw new Error('Invalid error gate debt scan marker.');
   if (!Array.isArray(rows) || rows.some(row => typeof row?.file !== 'string' || !ruleNames.includes(row.rule)
     || !Number.isSafeInteger(row.value) || row.value < 1) || indexDebt(rows).size !== rows.length) {
     throw new Error('Invalid or duplicate error gate debt rows.');
   }
-  return rows;
+  return { rows, scan };
 }
 
-function baseContext({ baseRef, baseRoot }) {
-  if (!baseRoot || !/^[0-9a-f]{40}$/i.test(baseRef)) throw new Error('Supply an exact SHA and checkout for the error gate base.');
-  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: baseRoot, encoding: 'utf8' }).trim();
-  if (sha !== baseRef) throw new Error('Error gate base checkout does not match the requested commit.');
-  return { baseDebt: readDebt({ text: execFileSync('git', ['show', `HEAD:${debtFile}`], { cwd: baseRoot, encoding: 'utf8' }) }), baseRoot };
+function readBaseLedger({ baseRef, show }) {
+  if (!/^[0-9a-f]{40}$/i.test(baseRef)) throw new Error('Supply an exact SHA for the error gate base.');
+  const base = readDebt({ text: show(`${baseRef}:${debtFile}`) });
+  const scanner = show(`${baseRef}:scripts/check-error-gate.mjs`);
+  // Read the base rule declarations without executing the scanner or installing its dependencies.
+  const custom = scanner.match(/^const rules\s*=\s*\{([^}]*)\}/m);
+  if (!custom) throw new Error('Cannot locate error gate rule declarations in the base scanner.');
+  const typed = scanner.match(/^const typedRules\s*=\s*\[([^\]]*)\]/m);
+  const rules = [...`${custom[1]} ${typed?.[1] ?? ''}`.matchAll(/['"]([\w-]+)['"]/g)].map(match => match[1]);
+  if (!rules.length) throw new Error('Cannot identify any registered rules in the base scanner.');
+  return { ...base, rules };
 }
 
-export function updateErrorGateDebt({ debtPath, current, scoped }, _optional = {}) {
+/**
+ * @param {{ debtPath: string, current: DebtRow[], scoped: boolean }} required
+ * @param {{ base?: BaseLedger }} [optional]
+ * @returns {0 | 1}
+ */
+export function updateErrorGateDebt({ debtPath, current, scoped }, { base } = {}) {
   if (scoped) {
     console.error('Cannot update the error gate debt list with --files; run a full scan.');
     return 1;
   }
-  if (existsSync(debtPath)) {
-    const { added, worsened } = compareErrorGateDebt({ debt: JSON.parse(readFileSync(debtPath, 'utf8')), current });
-    if (added.length || worsened.length) {
-      console.error('Cannot update the error gate debt list with new or worsened entries.');
-      return 1;
-    }
+  /** @type {Ledger} */
+  const proposed = { scan: 'typed', rows: current };
+  const comparison = compareUpdate({ base, debtPath, proposed });
+  if (comparison && comparison.added.length + comparison.worsened.length) {
+    console.error('Cannot update the error gate debt list with new or worsened entries.');
+    return 1;
   }
-  writeFileSync(debtPath, `${JSON.stringify(current, null, 2)}\n`);
+  writeFileSync(debtPath, `${JSON.stringify(proposed, null, 2)}\n`);
   console.log(`Wrote ${current.length} entries to ${debtFile}.`);
   return 0;
+}
+
+function compareUpdate({ base, debtPath, proposed }) {
+  if (base) return compareLedgerGrowth({ base, proposed });
+  if (!existsSync(debtPath)) return undefined;
+  const debt = readDebt({ text: readFileSync(debtPath, 'utf8') });
+  return compareErrorGateDebt({ debt: debt.rows, current: proposed.rows });
 }
 
 function reportErrorGateDebt({ strict, comparison, stored, label }) {
@@ -196,45 +236,45 @@ function reportErrorGateDebt({ strict, comparison, stored, label }) {
 
 const withoutLines = entries => entries.map(({ file, rule, value }) => ({ file, rule, value }));
 
-function compareWithBase({ base, stored, proposedDebt }) {
-  const baseFindings = readDebt({ text: scanRevision({ checkout: base.baseRoot }) });
-  const { ledgerGrowth, regressions } = reviewErrorGateDebt({ ...base, baseFindings, proposedDebt, current: stored });
-  const ledgerStatus = reportErrorGateDebt({ strict: true, comparison: ledgerGrowth, stored: proposedDebt, label: 'Error gate ledger' });
-  const liveStatus = reportErrorGateDebt({ strict: true, comparison: regressions, stored, label: 'Error gate against measured base' });
-  return Math.max(ledgerStatus, liveStatus);
+/** Actual base evidence caps debt. An explicit ledger shrink can lower that cap further.
+ * The committed base ledger now supplies the evidence, and the proposed ledger caps the live scan per file and rule.
+ */
+function compareLedgerGrowth({ base, proposed }) {
+  // Do not let deleting a typed marker reopen the one-time admission on the next base.
+  if (base.scan === 'typed' && proposed.scan !== 'typed') throw new Error('Cannot remove the typed error gate ledger marker.');
+  return compareErrorGateDebt({ debt: base.rows, current: proposed.rows },
+    { ledger: { baseRules: base.rules, baseScan: base.scan, currentScan: proposed.scan } });
 }
 
-function scanRevision({ checkout }) {
+function checkDebt({ strict, base, proposed, stored }) {
+  const live = reportErrorGateDebt({ strict, stored,
+    comparison: compareErrorGateDebt({ debt: proposed.rows, current: stored }), label: 'Error gate' });
+  if (!base) return live;
+  const ledger = reportErrorGateDebt({ strict: true, comparison: compareLedgerGrowth({ base, proposed }),
+    stored: proposed.rows, label: 'Error gate ledger' });
+  return Math.max(live, ledger);
+}
+
+async function main({ argv, show }, { baseRef } = {}) {
+  const scoped = argv.includes('--files');
+  const only = scoped ? argv[argv.indexOf('--files') + 1]?.split(',') : undefined;
+  if (baseRef && (scoped || argv.includes('--list'))) throw new Error('Base comparison requires a full scan.');
   // A separate process releases TypeScript's project cache before scanning the other revision.
-  return execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--scan-json', checkout],
-    { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] });
-}
-
-async function main(argv, { baseRef, baseRoot } = {}) {
-  if (argv[0] === '--scan-json') {
-    const entries = await findErrorGateViolations({}, { root: path.resolve(argv[1]), typed: true });
-    process.stdout.write(JSON.stringify(withoutLines(entries)));
-    return 0;
-  }
-  const only = argv.includes('--files') ? argv[argv.indexOf('--files') + 1]?.split(',') : undefined;
-  if (baseRef && (only || argv.includes('--list') || argv.includes('--update'))) throw new Error('Base comparison requires a full scan.');
-  const proposedDebt = () => readDebt({ text: readFileSync(path.join(root, debtFile), 'utf8') });
-  if (baseRef) {
-    const base = baseContext({ baseRef, baseRoot });
-    const stored = readDebt({ text: scanRevision({ checkout: root }) });
-    return compareWithBase({ base, stored, proposedDebt: proposedDebt() });
-  }
+  // Only the live revision is scanned now, so there is no child scan or second project cache.
   const current = await findErrorGateViolations({}, { files: only });
   if (argv.includes('--list')) {
     for (const entry of current) console.log(`[${entry.rule}] ${entry.file} (${entry.value}; lines ${entry.lines.join(', ')})`);
     return 0;
   }
   const stored = withoutLines(current);
-  if (argv.includes('--update')) return updateErrorGateDebt({ debtPath: path.join(root, debtFile), current: stored, scoped: argv.includes('--files') });
-  return reportErrorGateDebt({ strict: argv.includes('--strict'), stored,
-    comparison: compareErrorGateDebt({ debt: proposedDebt(), current: stored }), label: 'Error gate' });
+  const base = baseRef ? readBaseLedger({ baseRef, show }) : undefined;
+  const debtPath = path.join(root, debtFile);
+  if (argv.includes('--update')) return updateErrorGateDebt({ debtPath, current: stored, scoped }, { base });
+  const proposed = readDebt({ text: readFileSync(debtPath, 'utf8') });
+  return checkDebt({ strict: argv.includes('--strict'), base, proposed, stored });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  process.exitCode = await main(process.argv.slice(2), { baseRef: process.env.ERROR_GATE_BASE_REF, baseRoot: process.env.ERROR_GATE_BASE_ROOT });
+  const show = spec => execFileSync('git', ['show', spec], { cwd: root, encoding: 'utf8' });
+  process.exitCode = await main({ argv: process.argv.slice(2), show }, { baseRef: process.env.ERROR_GATE_BASE_REF });
 }

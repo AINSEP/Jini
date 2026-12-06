@@ -12,7 +12,7 @@ export default defineConfig({
       include: ['src/observability-opentelemetry/**', 'src/observability-sentry/**', 'src/ai-trace-langfuse/**', 'src/analytics-posthog/**'],
       reporter: ['json'],
       reportOnFailure: true,
-      reportsDirectory: 'coverage/batch8',
+      reportsDirectory: 'coverage/profiles',
     },
   },
 });
