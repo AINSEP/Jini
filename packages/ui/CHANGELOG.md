@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Improve recovery from renderer and chart failures and add watched-draft recovery.
+
 ## 0.7.5
 
 ### Changes

@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Isolate run, tool, and scheduler failures and move SQL implementations behind repository ports.
+
 ## 0.7.5
 
 ### Changes

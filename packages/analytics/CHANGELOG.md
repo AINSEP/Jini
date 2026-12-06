@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.6
+
+### Changes
+
+- Restore mocks after analytics log-safety tests to keep cases isolated.
+
 ## 0.7.5
 
 ### Changes

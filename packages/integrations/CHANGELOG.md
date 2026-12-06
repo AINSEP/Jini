@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.6
+
+### Changes
+
+- Simplify credential-vault reads and screenshot handling, and isolate hosted sign-in test mocks.
+
 ## 0.7.5
 
 ### Changes

@@ -1,5 +1,11 @@
 # @jini-ai/sandbox
 
+## 0.7.6
+
+### Changes
+
+- Version aligned with the 0.7.6 release.
+
 ## 0.7.5
 
 ### Changes

@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Use safe diagnostics for provider probes and simplify runtime launch configuration and response parsing.
+
 ## 0.7.5
 
 ### Changes

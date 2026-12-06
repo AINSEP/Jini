@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.6
+
+### Changes
+
+- Fix the parser characterization test hook to return void.
+
 ## 0.7.5
 
 ### Changes

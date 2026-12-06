@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Update the daemon SQLite declaration path used by registry typechecking.
+
 ## 0.7.5
 
 ### Changes

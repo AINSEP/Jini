@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.6
+
+### Changes
+
+- Restore real timers after outbox scheduler tests.
+
 ## 0.7.5
 
 ### Changes

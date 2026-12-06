@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Add safer tool and transport failure handling across the server, CLI, and federated connections.
+
 ## 0.7.5
 
 ### Changes

@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Place Copy and the other assistant reply actions directly below the reply, above the usage summary and the Done notice.
+
 ## 0.7.5
 
 ### Changes
@@ -386,7 +392,6 @@
 
 ## Unreleased
 
-- Show assistant reply actions directly below the reply, above the usage summary and terminal notice, and keep Copy left-aligned on its own row in the admin dock.
 - Add neutral owner-scoped ChatStore, structured errors and bounded keyset pages.
 - Add SQLite, embedded/socket PGlite and Postgres adapters over the same borrowed kernel SQL body.
 - Preserve the eight-method ChatHistoryStore contract and existing stored schema/projection.

@@ -1,5 +1,11 @@
 # @jini-ai/artifacts
 
+## 0.7.6
+
+### Changes
+
+- Simplify manifest status validation while retaining the existing default.
+
 ## 0.7.5
 
 ### Changes

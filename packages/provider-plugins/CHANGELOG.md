@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Improve telemetry exporter failure isolation and safe reporting across provider adapters.
+
 ## 0.7.5
 
 ### Changes

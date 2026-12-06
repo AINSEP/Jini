@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Ship a prebuilt UI kit binding for host reuse.
+
 ## 0.7.5
 
 ### Changes
