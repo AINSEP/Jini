@@ -411,6 +411,20 @@ describe('page.navigate', () => {
   const navigation = { id: 'notes', label: 'Notes', description: 'Notes', path: '/notes',
     routeTemplates: ['/notes'], allowedQueryParams: {}, entityTargets: [{ type: 'note', routeTemplate: '/notes' }] };
 
+  it('reports unsupported selection when an entity-capable driver returns no navigation result', async () => {
+    const legacy = createFakeDriver({
+      listPages: vi.fn(async () => [{ id: 'notes', label: 'Notes', navigation }]),
+    });
+    const input = { page: 'notes', entity: { type: 'note', id: 'one' } };
+    await expect(executePageCapability({ driver: legacy, capabilityId: 'page.navigate', input })).resolves.toEqual({
+      navigatedTo: 'notes',
+      before: { page: 'sunday-list', elementCount: 4 },
+      after: { page: 'sunday-list', elementCount: 4 },
+      selection: 'unsupported',
+    });
+    expect(legacy.navigate).toHaveBeenCalledExactlyOnceWith(input);
+  });
+
   it('reveals an entity control and returns its state without activating it', async () => {
     const order: string[] = [];
     const entity = createFakeDriver({

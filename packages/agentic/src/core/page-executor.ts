@@ -478,7 +478,8 @@ async function navigatePage(
   const after = await summarizePage(driver);
   const target = navigation.entity && destination && destination.nextAction
     ? await revealNavigationTarget({ driver, control: destination.nextAction }) : undefined;
-  const { acknowledgeSelection, selection, ...resolved } = { ...destination };
+  // Drivers may return void, so the response fields are optional on this snapshot.
+  const { acknowledgeSelection, selection, ...resolved }: Partial<PageNavigationResult> = { ...destination };
   const observed = await observeNavigationSelection({ entity: navigation.entity, acknowledgeSelection, selection, signal });
   return { navigatedTo: page, ...resolved, before, after, ...(target ? { target } : {}), ...(observed ? { selection: observed } : {}) };
 }
