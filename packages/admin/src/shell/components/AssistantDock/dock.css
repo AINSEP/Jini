@@ -190,22 +190,15 @@
 }
 
 /* Copy shares the usage line only when the row marks them as adjacent. Using the row modifier
-   avoids a transcript-wide :has() invalidation on each keystroke in long chats. */
-.admin-chat-dock .jini-message-assistant--usage-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: var(--jini-space-2);
-  align-items: center;
-}
-
-.admin-chat-dock .jini-message-assistant--usage-actions > * { grid-column: 1 / -1; }
-.admin-chat-dock .jini-message-assistant--usage-actions > .jini-message-usage { grid-column: 1; }
-.admin-chat-dock .jini-message-assistant--usage-actions > .jini-message-actions--assistant { grid-column: 2; }
-
+   avoids a transcript-wide :has() invalidation on each keystroke in long chats.
+   With actions now above usage, the pane's normal row flow replaces the shared grid. */
 /* The package's attachment rail makes no sense for the copy action aligned to the usage line.
-   Cancel its physical left edge (including in RTL) rather than removing any inherited rail. */
-.admin-chat-dock .jini-chat-pane .jini-message-actions--assistant { padding-left: 0; border-left: 0; }
-.admin-chat-dock .jini-message-usage + .jini-message-error { margin-block-start: var(--jini-space-2); }
+   Cancel its physical left edge (including in RTL) rather than removing any inherited rail.
+   The dock now keeps the pane's rail and spaces terminal notices even when usage is absent. */
+.admin-chat-dock .jini-message-assistant > .jini-message-error,
+.admin-chat-dock .jini-message-assistant > .jini-chat-pane__notice {
+  margin-block-start: var(--jini-space-2);
+}
 
 /* The tool head's error icon is the only failure signal the result markup carries. */
 .admin-chat-dock .op-card:has(> .op-card-head .op-status-error) .op-output {

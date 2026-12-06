@@ -118,6 +118,25 @@ describe("chat dock composer stays at the bottom", () => {
   });
 });
 
+describe("chat dock assistant footer", () => {
+  it("lets assistant actions use the pane's start-aligned row after the footer reorder", () => {
+    const css = stylesheet.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toContain(".jini-message-assistant--usage-actions");
+    expect(ruleFor(".admin-chat-dock .jini-chat-pane .jini-message-actions--assistant")).toBe("");
+    const actions = ruleFor(".jini-chat-pane .jini-message-actions", { css: paneStyles });
+    expect(lastDeclaration(actions, "display")).toBe("flex");
+    expect(lastDeclaration(actions, "justify-content")).toBeUndefined();
+  });
+
+  it("gives terminal notices a gap whether or not a usage summary renders", () => {
+    expect(ruleFor(".admin-chat-dock .jini-message-usage + .jini-message-error")).toBe("");
+    for (const notice of [".jini-message-error", ".jini-chat-pane__notice"]) {
+      const rule = ruleFor(`.admin-chat-dock .jini-message-assistant > ${notice}`);
+      expect(lastDeclaration(rule, "margin-block-start")).toBe("var(--jini-space-2)");
+    }
+  });
+});
+
 describe("chat pane horizontal-overflow fix", () => {
   it("stops .jini-message-list from becoming a horizontal scroll container for the whole transcript", () => {
     const rule = ruleFor(".admin-chat-dock .jini-chat-pane .jini-message-list");
