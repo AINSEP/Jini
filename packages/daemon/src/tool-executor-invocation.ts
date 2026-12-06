@@ -4,8 +4,31 @@ import type { createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { type createExecutionAuthorize, type createExecutionAuthorizationFailure, type createExecutionAdmitAuthorized, assertKnownTool } from './tool-executor-authorization.js';
 import type { createExecutionRunHandler } from './tool-executor-handler.js';
-import type { ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
+import type { AdmittedCall, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
 
+
+async function confirmAndRun(
+  { call, confirmGate, runHandler, cleanupCancellation }: {
+    call: AdmittedCall;
+    confirmGate: ReturnType<typeof createExecutionConfirmGate>;
+    runHandler: ReturnType<typeof createExecutionRunHandler>;
+    cleanupCancellation: () => void;
+  },
+  { requireConfirmation, emitSurface }: { requireConfirmation?: true | undefined; emitSurface?: SurfaceEmitter | undefined } = {},
+): Promise<ToolExecutionResult> {
+  const { executionId, principal, run, descriptor, input } = call;
+  // Do not await a confirmation step on the ungated path; the handler must start on the same tick.
+  if (descriptor.requiresConfirmation || requireConfirmation) {
+    const declined = await confirmGate({ executionId, principal, run, tool: descriptor, input });
+    if (declined) {
+      cleanupCancellation();
+      return declined;
+    }
+  }
+  const result = await runHandler(call, { emitSurface });
+  cleanupCancellation();
+  return result;
+}
 
 export function createExecutionExecute({ registry, openAudit, terminal, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler }: { registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler> }): ExecutorExecute {
   async function execute({ principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation }: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly invocationRegistry?: ToolRegistry; readonly requireConfirmation?: true } = {}
@@ -69,17 +92,10 @@ export function createExecutionExecute({ registry, openAudit, terminal, activeCo
       return gate.refusal;
     }
     const admitted = gate.allowed;
-    const { descriptor } = admitted;
-    if (descriptor.requiresConfirmation || requireConfirmation) {
-      const declined = await confirmGate({ executionId, principal, run, tool: descriptor, input: admitted.input });
-      if (declined) {
-        cleanupCancellation();
-        return declined;
-      }
-    }
-    const result = await runHandler({ executionId, controller, principal, run, toolId, input: admitted.input, descriptor, handler: admitted.handler, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId }, { emitSurface });
-    cleanupCancellation();
-    return result;
+    return confirmAndRun({
+      call: { executionId, controller, principal, run, toolId, input: admitted.input, descriptor: admitted.descriptor, handler: admitted.handler, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId },
+      confirmGate, runHandler, cleanupCancellation,
+    }, { requireConfirmation, emitSurface });
   }
   return execute;
 }

@@ -34,8 +34,7 @@ export async function resolvePageNavigation(
   { lookupEntity, acknowledgeSelection }: { lookupEntity?: PageEntityLookup; acknowledgeSelection?: AcknowledgePageSelection } = {},
 ): Promise<PageNavigationResult> {
   if (!input.entity) return { path: `${screen.path.split('?')[0]}${validatedQuery({ screen, query: input.query ?? {} })}` };
-  const target = screen.entityTargets.find(candidate => candidate.type === input.entity!.type);
-  if (!target || !screen.routeTemplates.includes(target.routeTemplate)) throw new Error('This entity is not a published destination');
+  const target = requireNavigationTarget({ screen, type: input.entity.type });
   if (!lookupEntity) throw new Error('Entity lookup is unavailable');
   const entity = await lookupEntity({ page: screen.id, ...input.entity });
   if (!entity) throw new Error(`Entity "${input.entity.id}" was not found`);
@@ -46,6 +45,14 @@ export async function resolvePageNavigation(
     ...(entity.control ? { nextAction: entity.control } : {}),
     ...bindSelectionObservation({ page: screen.id, entityId: entity.entityId ?? input.entity.id }, { acknowledgeSelection }),
   };
+}
+
+function requireNavigationTarget(
+  { screen, type }: { screen: AgentNavigationScreen; type: string },
+): AgentNavigationScreen['entityTargets'][number] {
+  const target = screen.entityTargets.find(candidate => candidate.type === type);
+  if (!target || !screen.routeTemplates.includes(target.routeTemplate)) throw new Error('This entity is not a published destination');
+  return target;
 }
 
 /** Capture the resolved target now, but let the driving layer observe it only after render. */

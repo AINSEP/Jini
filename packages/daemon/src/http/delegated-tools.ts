@@ -308,6 +308,13 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   if (rawOperationId !== undefined && operationId === null) {
     return err({ error: validationError({ message: 'operationId must be a non-empty string when supplied' }) });
   }
+  const flags = delegatedExecuteFlags({ body: bodyRecord.value, operationId });
+  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...flags } });
+}
+
+function delegatedExecuteFlags(
+  { body, operationId }: { body: Record<string, unknown>; operationId: string | null },
+): Pick<DelegatedToolExecuteRequest, 'requireReadOnly' | 'operationId'> {
   // Spread-in rather than always-present so an unconstrained body parses to exactly the object it
   // parsed to before this field existed — the existing gateway's request shape is byte-identical,
   // which is what the "additive only" constraint means at the wire.
@@ -315,8 +322,8 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   // Only a literal `true` arms the constraint. Anything else (absent, `false`, a truthy string) is
   // "unconstrained", never a parse error: this field can only ever TIGHTEN a call, so a malformed
   // value that fell through to the normal gateway is the same outcome as not sending it at all.
-  const requireReadOnly = bodyRecord.value['requireReadOnly'] === true ? { requireReadOnly: true } : {};
-  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...requireReadOnly, ...(operationId === null ? {} : { operationId }) } });
+  const requireReadOnly = body['requireReadOnly'] === true ? { requireReadOnly: true as const } : {};
+  return { ...requireReadOnly, ...(operationId === null ? {} : { operationId }) };
 }
 
 /**

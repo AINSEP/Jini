@@ -90,7 +90,14 @@ async function openListedPage(
   if (!opened.ok) return refuse(opened);
   options.signal?.throwIfAborted();
   if (target.item === undefined) return { ok: true, ...target };
-  const selection = opened.selection ?? await acknowledgeOpenedItem({ ports, page: target.page, entityId: opened.entityId ?? target.item });
+  return openedItemResult({ ports, target, opened, item: target.item }, options);
+}
+
+async function openedItemResult(
+  { ports, target, opened, item }: { ports: NavigationPorts; target: NavigationTarget; opened: Extract<HostOpenResult, { ok: true }>; item: string },
+  options: NavigationExecutionOptions = {},
+): Promise<NavigationOpenResult> {
+  const selection = opened.selection ?? await acknowledgeOpenedItem({ ports, page: target.page, entityId: opened.entityId ?? item });
   options.signal?.throwIfAborted();
   return { ok: true, ...target, selection };
 }

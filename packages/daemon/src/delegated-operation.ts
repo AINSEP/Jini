@@ -1,4 +1,4 @@
-import { ToolInputError, type Principal, type RunRef, type SurfaceEmission, type ToolHandler } from '@jini-ai/core';
+import { ToolInputError, type Principal, type RunRef, type SurfaceEmission, type SurfaceEmitter, type ToolHandler } from '@jini-ai/core';
 import type { DelegatedOperationReceipt } from '@jini-ai/protocol';
 
 export type DelegatedOperationOutcome =
@@ -25,17 +25,23 @@ export function createDelegatedOperationHandler(
     signal.throwIfAborted();
     const outcome = await dispatch({ operationId, toolId, principal, run, input, signal });
     signal.throwIfAborted();
-    switch (outcome.status) {
-      case 'completed': return { status: 'completed', operationId, ...(outcome.output === undefined ? {} : { output: outcome.output }) };
-      case 'denied': return { status: 'denied', operationId, ...(outcome.reason === undefined ? {} : { reason: outcome.reason }) };
-      case 'pending':
-        if (outcome.approval) {
-          if (!emitSurface) throw new ToolInputError({ message: 'Open the owner approval surface to review this pending operation.' });
-          // A sealed approval card belongs to the owner stream, not the MCP receipt.
-          await emitSurface(outcome.approval);
-        }
-        return { status: 'pending', operationId, started: false };
-      default: throw new Error('The host did not return a delegated operation decision.');
-    }
+    return receiptFor({ outcome, operationId, emitSurface });
   };
+}
+
+async function receiptFor(
+  { outcome, operationId, emitSurface }: { outcome: DelegatedOperationOutcome; operationId: string; emitSurface: SurfaceEmitter | undefined },
+): Promise<DelegatedOperationReceipt> {
+  switch (outcome.status) {
+    case 'completed': return { status: 'completed', operationId, ...(outcome.output === undefined ? {} : { output: outcome.output }) };
+    case 'denied': return { status: 'denied', operationId, ...(outcome.reason === undefined ? {} : { reason: outcome.reason }) };
+    case 'pending': break;
+    default: throw new Error('The host did not return a delegated operation decision.');
+  }
+  if (outcome.approval) {
+    if (!emitSurface) throw new ToolInputError({ message: 'Open the owner approval surface to review this pending operation.' });
+    // A sealed approval card belongs to the owner stream, not the MCP receipt.
+    await emitSurface(outcome.approval);
+  }
+  return { status: 'pending', operationId, started: false };
 }

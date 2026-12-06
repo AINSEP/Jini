@@ -104,12 +104,18 @@ function nonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
+function hasExecutionIdentity(
+  record: { value: Record<string, unknown> },
+): record is { value: Record<string, unknown> & { toolId: string; run: { id: string } } } {
+  const { value: body } = record;
+  return nonEmptyString(body.executionId) && nonEmptyString(body.toolId) && hasStringId(body.principal) && hasStringId(body.run);
+}
+
 /** Validates the wire body; `null` → 400. The principal object is kept whole for the host's gate. */
 function parseExecutionRequest(body: unknown): Omit<ToolExecutionWireRequest, 'executionId'> | null {
   const bodyRecord = { value: body };
-  if (!isNonArrayRecord(bodyRecord) || !nonEmptyString(bodyRecord.value.executionId) || !nonEmptyString(bodyRecord.value.toolId)) return null;
-  if (!hasStringId(bodyRecord.value.principal) || !hasStringId(bodyRecord.value.run)) return null;
-  const run = bodyRecord.value.run as { id: string };
+  if (!isNonArrayRecord(bodyRecord) || !hasExecutionIdentity(bodyRecord)) return null;
+  const run = bodyRecord.value.run;
   const rawOperationId = bodyRecord.value.operationId;
   const operationId = nonBlankString({ value: rawOperationId });
   if (rawOperationId !== undefined && operationId === null) return null;

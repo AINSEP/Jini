@@ -12,10 +12,16 @@ export function readDelegatedOperationReceipt(
 ): DelegatedOperationReceipt | undefined {
   const record = { value };
   if (!isRecord(record) || record.value.operationId !== operationId) return undefined;
-  switch (record.value.status) {
-    case 'completed': return { status: 'completed', operationId, ...(record.value.output === undefined ? {} : { output: record.value.output }) };
-    case 'pending': return record.value.started === false ? { status: 'pending', operationId, started: false } : undefined;
-    case 'denied': return { status: 'denied', operationId, ...(typeof record.value.reason === 'string' ? { reason: record.value.reason } : {}) };
+  return readMatchingReceipt({ receipt: record.value, operationId });
+}
+
+function readMatchingReceipt(
+  { receipt, operationId }: { receipt: Record<string, unknown>; operationId: string },
+): DelegatedOperationReceipt | undefined {
+  switch (receipt.status) {
+    case 'completed': return { status: 'completed', operationId, ...(receipt.output === undefined ? {} : { output: receipt.output }) };
+    case 'pending': return receipt.started === false ? { status: 'pending', operationId, started: false } : undefined;
+    case 'denied': return { status: 'denied', operationId, ...(typeof receipt.reason === 'string' ? { reason: receipt.reason } : {}) };
     default: return undefined;
   }
 }

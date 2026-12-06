@@ -280,12 +280,12 @@ export async function executePageCapability({ driver, capabilityId, input }: { d
     return executePageInteraction({ driver, capabilityId, method: capability.driverMethod, input }, options);
   }
   if (options.signal) driver = cancellablePageDriver({ driver, signal: options.signal });
-  return executeOriginalPageCapability({ driver, capabilityId, input }, options);
+  if (capabilityId === 'page.navigate') return navigatePage({ driver, input }, options);
+  return executeOriginalPageCapability({ driver, capabilityId, input });
 }
 
 async function executeOriginalPageCapability(
   { driver, capabilityId, input }: Parameters<typeof executePageCapability>[0],
-  options: { signal?: AbortSignal } = {},
 ): Promise<unknown> {
   switch (capabilityId) {
     case 'page.find_elements':
@@ -316,9 +316,6 @@ async function executeOriginalPageCapability(
 
     case 'page.select_option':
       return selectPageOption({ driver, input });
-
-    case 'page.navigate':
-      return navigatePage({ driver, input }, options);
 
     /* c8 ignore next 2 -- unreachable: the id was matched against PAGE_CAPABILITIES above. */
     default:
@@ -450,6 +447,23 @@ async function navigatePage(
   // Required and string-typed by the manifest, already enforced above. See page.fill.
   const page = input['page'] as string;
   const pages = await driver.listPages({});
+  const published = requirePublishedPage({ page, pages });
+  const navigation = supportedNavigationInput({ input, published });
+  const before = await summarizePage(driver);
+  const destination = await driver.navigate({ page, ...navigation });
+  if (driver.settle !== undefined) await driver.settle({});
+  const after = await summarizePage(driver);
+  const target = navigation.entity && destination && destination.nextAction
+    ? await revealNavigationTarget({ driver, control: destination.nextAction }) : undefined;
+  // Drivers may return void, so the response fields are optional on this snapshot.
+  const { acknowledgeSelection, selection, ...resolved }: Partial<PageNavigationResult> = { ...destination };
+  const observed = await observeNavigationSelection({ entity: navigation.entity, acknowledgeSelection, selection, signal });
+  return { navigatedTo: page, ...resolved, before, after, ...(target ? { target } : {}), ...(observed ? { selection: observed } : {}) };
+}
+
+function requirePublishedPage(
+  { page, pages }: { page: string; pages: readonly PageSummary[] },
+): PageSummary {
   const published = pages.find((candidate) => candidate.id === page);
   if (!published) {
     // Every other piece of page-authored (or, here, caller-authored-but-page-shaped) text
@@ -471,17 +485,7 @@ async function navigatePage(
     const available = safePages.length > 0 ? safePages.join(', ') : '(none)';
     throw new ToolInputError({ message: `"${safePage}" is not a published page. Available: ${available}` });
   }
-  const navigation = supportedNavigationInput({ input, published });
-  const before = await summarizePage(driver);
-  const destination = await driver.navigate({ page, ...navigation });
-  if (driver.settle !== undefined) await driver.settle({});
-  const after = await summarizePage(driver);
-  const target = navigation.entity && destination && destination.nextAction
-    ? await revealNavigationTarget({ driver, control: destination.nextAction }) : undefined;
-  // Drivers may return void, so the response fields are optional on this snapshot.
-  const { acknowledgeSelection, selection, ...resolved }: Partial<PageNavigationResult> = { ...destination };
-  const observed = await observeNavigationSelection({ entity: navigation.entity, acknowledgeSelection, selection, signal });
-  return { navigatedTo: page, ...resolved, before, after, ...(target ? { target } : {}), ...(observed ? { selection: observed } : {}) };
+  return published;
 }
 
 async function observeNavigationSelection(
