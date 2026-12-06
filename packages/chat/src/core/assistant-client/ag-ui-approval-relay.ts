@@ -63,19 +63,24 @@ function findConfirmation(entries: readonly Interrupt[], requireExchange: boolea
   return undefined;
 }
 
+function parseRunFinishedEvent(event: unknown) {
+  if ((event as { type?: unknown } | null)?.type !== EventType.RUN_FINISHED) return undefined;
+  const parsed = EventSchemas.safeParse(event);
+  return parsed.success && parsed.data.type === EventType.RUN_FINISHED ? parsed.data : undefined;
+}
+
 /** Read a validated confirmation from an AG-UI terminal, optionally requiring exchange metadata. */
 export function readAgUiConfirmationInterrupt(
   { event }: { event: unknown }, { requireExchange = false }: { requireExchange?: boolean } = {},
 ): AgUiConfirmationInterrupt | undefined {
-  if ((event as { type?: unknown } | null)?.type !== EventType.RUN_FINISHED) return undefined;
-  const parsed = EventSchemas.safeParse(event);
-  if (!parsed.success || parsed.data.type !== EventType.RUN_FINISHED || parsed.data.outcome?.type !== "interrupt") return undefined;
+  const finished = parseRunFinishedEvent(event);
+  if (finished?.outcome?.type !== "interrupt") return undefined;
   // The validator's type includes explicit undefined on optionals, unlike the generated wire type.
-  const entries = parsed.data.outcome.interrupts as Interrupt[];
+  const entries = finished.outcome.interrupts as Interrupt[];
   // A card is one answer right, never an ordinary exchange or a legacy boolean confirmation.
   if (entries.some(interrupt => hasApprovalCardMarker({ interrupt }))) return undefined;
   const approval = findConfirmation(entries, requireExchange);
-  return approval ? { ...approval, threadId: parsed.data.threadId, parentRunId: parsed.data.runId } : undefined;
+  return approval ? { ...approval, threadId: finished.threadId, parentRunId: finished.runId } : undefined;
 }
 
 type ResumeDecision = "allow" | "deny" | "cancelled" | ApprovalCardAnswer;
