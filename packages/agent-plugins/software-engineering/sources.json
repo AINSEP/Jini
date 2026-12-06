@@ -828,6 +828,15 @@
       "source_path": "skills/interface-design/SKILL.md",
       "stripped_blocks": 1
     },
+    "jini-observability-boundaries": {
+      "files": {
+        "SKILL.md": "b58a0213942944a8f3aff8a6b3bc007f5890da1c04f6113f5b7d90db34bb7d75"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/jini-observability-boundaries/SKILL.md",
+      "stripped_blocks": 0
+    },
     "llm-operations": {
       "files": {
         "SKILL.md": "bb1e164f1f1e1dbefe2581b857302e44cc8dbf1e1f844c8d92739d76d0501ef2",
@@ -1174,7 +1183,7 @@
     },
     "software-engineering": {
       "files": {
-        "SKILL.md": "640bf671200ec6013ed6047f81e4ae23413b28f8a1c61eb923bd30ed7f5fcfdf"
+        "SKILL.md": "9c6cb8588cec63ce3f6c759a94fb1147e26f88954dde01043d63d59242a2d7be"
       },
       "origin": "router",
       "rewrites": 0,

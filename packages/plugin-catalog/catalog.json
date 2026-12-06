@@ -1442,6 +1442,7 @@
       "skills/interface-design/references/examples/system-precision.md": "sha256-23400c66847997c0c250c3dc814eca8173221cfe9c638973dabb6807dcc5a2e1",
       "skills/interface-design/references/examples/system-warmth.md": "sha256-9b3b192a77a49bdd07af7380039f0ac1220ca1a33ea0e948ac93b3945f1d5bf2",
       "skills/interface-design/references/system-template.md": "sha256-cfac7d15afee4ebe00b7b5cd8892a59964874c730774a475e6f0ae52c2d21067",
+      "skills/jini-observability-boundaries/SKILL.md": "sha256-b58a0213942944a8f3aff8a6b3bc007f5890da1c04f6113f5b7d90db34bb7d75",
       "skills/llm-operations/SKILL.md": "sha256-bb1e164f1f1e1dbefe2581b857302e44cc8dbf1e1f844c8d92739d76d0501ef2",
       "skills/llm-operations/references/ai-finops-and-guardrails.md": "sha256-8cedb9895486360e784adc1098e4c77b668d744a50cbc61af41ed31985c2d874",
       "skills/llm-operations/references/claude-code-cli-audits.md": "sha256-5334be8386d599de2208308b55a89cc73cb387deba112c03129c013f72fc5730",
@@ -1524,7 +1525,7 @@
       "skills/shadcn-ui/resources/customization-guide.md": "sha256-c626feb69599bc0ec16ec67b06a0fae8a55c953138e6dd815e7e4986802fc650",
       "skills/shadcn-ui/resources/setup-guide.md": "sha256-02ab4cc9e9c2f11e004ab0c79486fa46e7e05127d97ab2c8e48c6c587648a364",
       "skills/shadcn-ui/scripts/verify-setup.sh": "sha256-e50d9bb6be7c73ec3b6244073bd3cececbd6e5e84d1d8d8078f209a301a0d503",
-      "skills/software-engineering/SKILL.md": "sha256-640bf671200ec6013ed6047f81e4ae23413b28f8a1c61eb923bd30ed7f5fcfdf",
+      "skills/software-engineering/SKILL.md": "sha256-9c6cb8588cec63ce3f6c759a94fb1147e26f88954dde01043d63d59242a2d7be",
       "skills/spec-writing/SKILL.md": "sha256-6ae88d1ad1d15ab55e1b8db3c9f4a88101f1f150c80a480bc204dad12b416c83",
       "skills/spec-writing/references/gated-workflow.md": "sha256-449f584e16e8e4b39f036398c10d53e950a85f6459ece21cc5d88cbdb1f4baaf",
       "skills/sql-data-modeling/SKILL.md": "sha256-0d64ae5e93957b15463e67e7d230f4f1d805fbab9370f9a73d71aac29883bc1e",
@@ -1793,7 +1794,7 @@
       "skills/vibe-coding/references/product-validation.md": "sha256-896fb9173b1d0d631946a7712709bc7e03dac1acf4f31b70a14c4547a337d5bc",
       "skills/web-compliance/SKILL.md": "sha256-bb92b40eac3aa76a9c47ee8164c4ddab963ccf9cf454e1dc0ad5e689afd2111f",
       "skills/web-compliance/references/audit-evidence.md": "sha256-a0c9b016444d52425ece736e2b495b789a829415488bb0ce6ed03f2d39dba235",
-      "sources.json": "sha256-229e5b2477961dae87fa2630f5363bad13794d8044785e9bb8a5f3676a2a069b"
+      "sources.json": "sha256-3c355d290344de4853ae92f0fe7c7572ba5d9db3888f25d5091bf57c3396229c"
     }
   },
   {

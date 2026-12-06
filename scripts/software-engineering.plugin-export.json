@@ -166,6 +166,9 @@
       "source": "observability-implementation"
     },
     {
+      "source": "jini-observability-boundaries"
+    },
+    {
       "source": "package-extensibility"
     },
     {
@@ -443,6 +446,7 @@
       "skills": [
         "devops-delivery",
         "observability-implementation",
+        "jini-observability-boundaries",
         "infrastructure-as-code",
         "incident-response",
         "backup-strategy",
