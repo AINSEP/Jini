@@ -174,6 +174,7 @@ export type {
 export {
   toolCatalogRoutes,
   toolCatalogDescribeRoute,
+  toolCatalogDescribeBatchRoute,
   toolCatalogSearchRoute,
 } from './tool-catalog.js';
 export type {

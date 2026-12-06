@@ -1,5 +1,24 @@
 import { JINI_MCP_SERVER_KEY, type CodexBridgeEntry, type CodexHttpEndpoint, type CodexToolApprovalOwner } from './contracts.js';
 import { CodexMcpIsolationError } from './isolation.js';
+import { parse, stringify } from 'smol-toml';
+
+export interface StagedCodexProfile {
+  readonly sqliteHome: string;
+  readonly fileAuth: boolean;
+}
+
+export function applyCodexProfileConfig({ content, profile }: { content: string; profile: StagedCodexProfile },
+  { inheritRoot = false }: { inheritRoot?: boolean } = {},
+): string {
+  const values = { sqlite_home: profile.sqliteHome, ...(profile.fileAuth ? { cli_auth_credentials_store: 'file' } : {}) };
+  // Keep the original layout unless a real root key must be replaced. Parsing sees quoted and
+  // dotted spellings that cannot be safely edited by a line matcher.
+  if (inheritRoot) {
+    const config = parse(content);
+    if (Object.keys(values).some(key => Object.hasOwn(config, key))) return stringify({ ...config, ...values });
+  }
+  return stringify(values) + '\n' + content;
+}
 
 /**
  * TOML basic-string escaping for the narrow value shapes {@link buildCodexMcpServerToml} emits (a

@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
-import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { parse } from 'smol-toml';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, onTestFinished } from 'vitest';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { getAgentDef } from '../registry.js';
 import { createAgentRuntimeBindings } from '../runtime-port-bindings.js';
@@ -44,13 +45,15 @@ function bindings({ sourceHome, store }: { sourceHome: string; store: string }):
 
 async function stageRun({ fixture, runId, nativeToolAccess }: {
   fixture: { sourceHome: string; store: string }; runId: string; nativeToolAccess: boolean;
-}): Promise<{ path: string; cleanup: () => Promise<void>; argv: string[] }> {
-  const bound = bindings(fixture);
+}, { bound = bindings(fixture), resume = runId === 'follow-up', daemonUrl }: {
+  bound?: ReturnType<typeof bindings>; resume?: boolean; daemonUrl?: string;
+} = {}): Promise<{ path: string; cleanup: () => Promise<void>; argv: string[] }> {
   const def = bound.defs.get({ id: 'codex' })!;
   const slot = bound.strategies.for({ def }).mcpHome!;
   // Daemon staging forwards an explicit undefined when no capability overrides were supplied.
   const staged = await slot.stage({ runId, nativeToolAccess, nativeCapabilities: undefined, hostEnv: {},
-    entry: { command: 'bridge', args: ['serve'], env: { JINI_RUN_ID: runId } },
+    entry: { command: 'bridge', args: ['serve'], env: { JINI_RUN_ID: runId,
+      ...(daemonUrl ? { JINI_DAEMON_URL: daemonUrl, JINI_DAEMON_TOKEN: `fixture-token-${runId}` } : {}) } },
     io: {
       readFile: ({ path }) => path === join(fixture.sourceHome, 'config.toml') ? readFile(path, 'utf8') : Promise.reject(new Error('Unexpected Codex config path')),
       writeFile: ({ path, content }) => writeFile(path, content),
@@ -59,23 +62,39 @@ async function stageRun({ fixture, runId, nativeToolAccess }: {
     },
   });
   if (staged.kind !== 'staged') throw new Error('Expected a staged Codex home');
-  const runtimeContext = runId === 'follow-up' ? { resumeSessionId: threadId } : {};
+  const runtimeContext = resume ? { resumeSessionId: threadId } : {};
   return { ...staged.home, argv: def.buildArgs({ prompt: 'turn', imagePaths: [] }, { runtimeContext }) };
 }
 
 // A fresh fixture process per turn uses real SQLite and resolves only the recorded alias, with no scan fallback.
 const fixtureCli = `
 const { DatabaseSync } = require('node:sqlite');
-const { readFileSync, writeFileSync } = require('node:fs');
+const { readFileSync, readdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const [id, ...argv] = process.argv.slice(1);
+const home = process.env.CODEX_HOME;
+if (readdirSync(join(home, 'archived_sessions')).some(name => name.startsWith('owner-'))) {
+  throw new Error('Native launcher saw the operator archive');
+}
 const sqliteOverride = argv.find((arg, i) => argv[i - 1] === '-c' && arg.startsWith('sqlite_home='));
 const sqlite = JSON.parse(sqliteOverride.slice('sqlite_home='.length));
 const db = new DatabaseSync(join(sqlite, 'fixture.sqlite'));
 if (argv[1] === 'resume') {
   if (argv.at(-1) !== id) throw new Error('Unexpected native resume ID');
   const row = db.prepare('SELECT path FROM rollouts WHERE id = ?').get(id);
-  process.stdout.write(readFileSync(row.path, 'utf8'));
+  const thread = readFileSync(row.path, 'utf8');
+  if (process.env.JINI_FIXTURE_TOML_PARSER) {
+    const config = readFileSync(join(home, 'config.toml'), 'utf8');
+    import(process.env.JINI_FIXTURE_TOML_PARSER).then(async ({ parse }) => {
+      const env = parse(config).mcp_servers.jini.env;
+      const answer = await fetch(env.JINI_DAEMON_URL + '/api/delegated-tool-calls', {
+        method: 'POST', headers: { authorization: 'Bearer ' + env.JINI_DAEMON_TOKEN, 'content-type': 'application/json' },
+        body: JSON.stringify({ runId: env.JINI_RUN_ID, toolId: 'fixture.scope_probe', input: {} }),
+      });
+      if ((await answer.json()).scope !== env.JINI_RUN_ID || !answer.ok) throw new Error('Run bridge rejected resume');
+      process.stdout.write(thread);
+    });
+  } else process.stdout.write(thread);
 } else {
   db.exec('CREATE TABLE rollouts (id TEXT PRIMARY KEY, path TEXT NOT NULL)');
   const path = join(process.env.CODEX_HOME, 'sessions', id + '.jsonl');
@@ -86,11 +105,37 @@ if (argv[1] === 'resume') {
 db.close();
 `;
 
-async function fixtureTurn({ path, argv }: { path: string; argv: string[] }): Promise<string> {
+async function fixtureTurn({ path, argv }: { path: string; argv: string[] }, { callback = false }: { callback?: boolean } = {}): Promise<string> {
   const { stdout } = await execute(process.execPath, ['-e', fixtureCli, '--', threadId, ...argv], {
-    env: { ...process.env, CODEX_HOME: path },
+    env: { ...process.env, CODEX_HOME: path, JINI_FIXTURE_TOML_PARSER: callback ? import.meta.resolve('smol-toml') : undefined },
   });
   return stdout;
+}
+
+async function fixtureRunBridge() {
+  const calls: Array<{ authorization: string | undefined; body: unknown }> = [];
+  const server = createServer((request, response) => {
+    let raw = '';
+    request.setEncoding('utf8');
+    request.on('data', (chunk: string) => { raw += chunk; });
+    request.on('end', () => {
+      const body = JSON.parse(raw) as { runId: string; toolId: string };
+      calls.push({ authorization: request.headers.authorization, body });
+      const authorized = ['second', 'third'].includes(body.runId)
+        && request.headers.authorization === `Bearer fixture-token-${body.runId}`;
+      const matched = request.url === '/api/delegated-tool-calls' && request.method === 'POST' && body.toolId === 'fixture.scope_probe';
+      response.writeHead(authorized && matched ? 200 : 403, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ scope: authorized && matched ? body.runId : null }));
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  onTestFinished(() => new Promise<void>(resolve => server.close(() => resolve())));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected loopback bridge address');
+  return { daemonUrl: `http://127.0.0.1:${address.port}`, calls };
 }
 
 it('shares private rollouts and SQLite across scratch cleanup and a fresh process', async () => {
@@ -118,6 +163,49 @@ it('shares private rollouts and SQLite across scratch cleanup and a fresh proces
   await next.cleanup();
   expect((await readdir(next.path)).sort()).toEqual(['archived_sessions', 'sessions']);
   expect(await readdir(sqlite)).toEqual(['fixture.sqlite']);
+});
+
+it('stages an isolated profile with independent native login and supports two overlapping locked resumes after restart', async () => {
+  const seeded = await fixture();
+  const { daemonUrl, calls } = await fixtureRunBridge();
+  const authHome = join(dirname(seeded.sourceHome), 'separate-login');
+  await mkdir(authHome);
+  await writeFile(join(authHome, 'auth.json'), 'separate native login');
+  const archive = join(seeded.sourceHome, 'archived_sessions');
+  await Promise.all(Array.from({ length: 256 }, (_, i) => writeFile(join(archive, `owner-${i}.jsonl`), 'unrelated archive')));
+  const bindProfile = () => createAgentRuntimeBindings({ runtime: createNativeAgentRuntime({ env: { CODEX_HOME: seeded.sourceHome } }, {
+    codex: { profileState: { directory: seeded.store, authHome } },
+  }) });
+  const first = await stageRun({ fixture: seeded, runId: 'first', nativeToolAccess: false }, { bound: bindProfile(), daemonUrl });
+  await expect(fixtureTurn(first)).resolves.toBe(threadId);
+  const rotated = join(authHome, 'auth.next');
+  await writeFile(rotated, 'CLI rotated login');
+  await rename(rotated, await realpath(join(first.path, 'auth.json')));
+  await first.cleanup();
+  const restarted = bindProfile();
+  const resumes = await Promise.all(['second', 'third'].map(runId => stageRun(
+    { fixture: seeded, runId, nativeToolAccess: false }, { bound: restarted, resume: true, daemonUrl },
+  )));
+  expect(new Set([first.path, ...resumes.map(turn => turn.path)]).size).toBe(3);
+  await expect(Promise.all(resumes.map(turn => fixtureTurn(turn, { callback: true })))).resolves.toEqual([threadId, threadId]);
+  expect(calls).toHaveLength(2);
+  expect(calls).toEqual(expect.arrayContaining(['second', 'third'].map(runId => ({
+    authorization: `Bearer fixture-token-${runId}`, body: { runId, toolId: 'fixture.scope_probe', input: {} },
+  }))));
+  for (const [index, turn] of resumes.entries()) {
+    const config = parse(await readFile(join(turn.path, 'config.toml'), 'utf8'));
+    expect(config).toMatchObject({ sqlite_home: join(seeded.store, 'sqlite'), cli_auth_credentials_store: 'file',
+      mcp_servers: { jini: { env: { JINI_RUN_ID: ['second', 'third'][index] } } } });
+    expect(Object.keys(config.mcp_servers as object)).toEqual(['jini']);
+    expect(await readlink(join(turn.path, 'archived_sessions'))).toBe(join(seeded.store, 'archived_sessions'));
+    expect(await readdir(join(turn.path, 'archived_sessions'))).toEqual([]);
+    expect(await readFile(join(turn.path, 'auth.json'), 'utf8')).toBe('CLI rotated login');
+    expect(await readlink(join(turn.path, 'auth.lock'))).toBe(join(authHome, 'auth.lock'));
+    await turn.cleanup();
+    expect((await readdir(turn.path)).sort()).toEqual(['archived_sessions', 'sessions']);
+  }
+  expect(await readFile(join(seeded.sourceHome, 'auth.json'), 'utf8')).toBe('native login');
+  expect(await readdir(archive)).toHaveLength(257);
 });
 
 it.each([false, true])('links native auth from the host CODEX_HOME and only permitted settings (native tools: %s)', async nativeToolAccess => {

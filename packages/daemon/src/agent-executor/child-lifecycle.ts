@@ -10,6 +10,7 @@ import { createChildStreamHandler } from './child-stream-events.js';
 import type { ChildProcess } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { debuglog } from 'node:util';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { RuntimeAgentDef, ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 import type { StdoutJournalBlobPort } from '../tool-result-diagnostics.js';
@@ -21,6 +22,7 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
+  readonly startupTrace?: StartupTrace | undefined;
   readonly streams: AgentRuntimePort['streams'];
   readonly strategies: AgentRuntimePort['strategies'];
   readonly identityKind: AgentRuntimePort['models']['identityKind'];
@@ -100,9 +102,9 @@ function timeFirstCodexEvent({ child, runId }: Pick<WireChildLifecycleContext, '
 function withCodexTiming({ ctx }: { ctx: WireChildLifecycleContext }): WireChildLifecycleContext {
   if (ctx.def.eventParser !== 'codex' || ctx.streamFormat !== 'json-event-stream' || !codexTiming.enabled) return ctx;
   const observe = timeFirstCodexEvent(ctx);
-  return { ...ctx, streams: { ...ctx.streams, jsonEvents: ({ kind, onEvent }) => ctx.streams.jsonEvents({
+  return { ...ctx, streams: { ...ctx.streams, jsonEvents: ({ kind, onEvent }, optional) => ctx.streams.jsonEvents({
     kind, onEvent: event => { observe(event); onEvent(event); },
-  }) } };
+  }, optional) } };
 }
 
 /**
@@ -186,7 +188,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   if (ctx.startingModel) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.startingModel! } } }));
   const input = createChildInput({ ctx, enqueueEmit, parserFeed: chunk => streamHandler!.feed({ chunk }) });
   const streamHandler = createChildStreamHandler({ ctx: withCodexTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
-  child.stdout?.on('data', stdout.onData);
+  attachChildStdout({ ctx, onData: stdout.onData });
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, enqueueEmit });
   child.on('close', (code, signal) => {
     input.markClosed();
@@ -194,6 +196,15 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
       stdoutDiagnostics, unsubscribeCancel, output, code, signal });
   });
   return input.handle;
+}
+
+function attachChildStdout({ ctx, onData }: { ctx: WireChildLifecycleContext; onData: ReturnType<typeof createChildStdout>['onData'] },
+  _optional: Record<string, never> = {},
+): void {
+  const { startupTrace, child } = ctx;
+  // Observe raw arrival before line buffering, scrubbing or parser work.
+  if (startupTrace) child.stdout?.once('data', () => startupTrace({ name: 'stream.first-stdout', phase: 'point' }));
+  child.stdout?.on('data', onData);
 }
 
 function observeUnresolvedToolCalls({ ctx }: { ctx: WireChildLifecycleContext }, _options = {}) {
@@ -281,6 +292,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   await cleanupStagedFilesSafely(ctx);
   const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
+  ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(signals.capturedSessionId !== undefined ? { sessionRef: signals.capturedSessionId } : {}) });
 }
 

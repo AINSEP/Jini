@@ -73,6 +73,7 @@ const ROUTE_TABLE: Readonly<Record<string, readonly string[]>> = {
   'tool-catalog': [
     'GET /api/tools/search [same-origin]',
     'GET /api/tools/:id [same-origin]',
+    'POST /api/tools/describe-batch [same-origin]',
   ],
   'delegated-tools': [
     'POST /api/delegated-tool-calls [same-origin]',

@@ -60,6 +60,7 @@ const RESPONSE_MATRIX: readonly (readonly [route: string, sameOrigin: string, fo
   // tool-catalog
   ['GET /api/tools/search', '400 BAD_REQUEST', '403 FORBIDDEN'],
   ['GET /api/tools/:id', '500 INTERNAL_ERROR', '403 FORBIDDEN'],
+  ['POST /api/tools/describe-batch', '400 BAD_REQUEST', '403 FORBIDDEN'],
   // delegated-tools
   ['POST /api/delegated-tool-calls', '400 BAD_REQUEST', '403 FORBIDDEN'],
   // connectors

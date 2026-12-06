@@ -1,4 +1,5 @@
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { projectDiagnosticFrame } from '../tool-result-diagnostics.js';
 import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects } from './event-translation.js';
 import { MCP_BRIDGE_UNAVAILABLE, unavailableJiniBridgeStatus, bridgeUnavailableMessage } from './mcp-bridge.js';
@@ -38,7 +39,7 @@ function statusWithChildIdentity(
  * @overallScore 100/100
  */
 function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: { def: RuntimeAgentDef; streamFormat: JsonStreamFormat; streams: AgentRuntimePort['streams']; strategies: AgentRuntimePort['strategies'] },
-  { onEvent }: { onEvent: (event: Record<string, unknown>) => void }): StreamHandler {
+  { onEvent, startupTrace }: { onEvent: (event: Record<string, unknown>) => void; startupTrace?: StartupTrace | undefined }): StreamHandler {
   switch (streamFormat) {
     case 'claude-stream-json':
       return streams.claude({ onEvent: onEvent }, { costBasis: def.usageCostBasis ?? 'run' });
@@ -46,7 +47,8 @@ function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: {
       return streams.qoder({ onEvent: onEvent });
     case 'json-event-stream': {
       const adapt = strategies.for({ def }).toolCallReceipt;
-      return streams.jsonEvents({ kind: def.eventParser ?? '', onEvent: adapt ? event => onEvent(adapt({ event })) : onEvent });
+      const required = { kind: def.eventParser ?? '', onEvent: adapt ? (event: Record<string, unknown>) => onEvent(adapt({ event })) : onEvent };
+      return startupTrace ? streams.jsonEvents(required, { startupTrace }) : streams.jsonEvents(required);
     }
     // Every format is handled; adding one must add its parser above.
     default: return streamFormat satisfies never;
@@ -60,7 +62,7 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
 }, _options = {}): StreamHandler | null {
   const { runId, def, streamFormat, lifecycle } = ctx;
   if (streamFormat === 'plain') return null;
-  const parser = createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { onEvent: rawEvent => {
+  const parser = createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { startupTrace: ctx.startupTrace, onEvent: rawEvent => {
     if (bridge.bridgeUnavailable) return;
     const translation = translateAgentRuntimeEvent({ rawEvent: rawEvent });
     if (translation.kind === 'agent') {

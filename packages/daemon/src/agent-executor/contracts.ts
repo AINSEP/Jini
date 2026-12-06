@@ -25,7 +25,7 @@ import type {
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { AcpMcpServerInput, AcpPermissionHandler } from '../ports/agent-runtime-sessions.js';
 import type { PromptAugmenter } from '@jini-ai/core/contracts/agents';
-import type { ProcessSnapshot, StopProcessesResult } from '@jini-ai/core/contracts/runtime';
+import type { ProcessSnapshot, StartupSpanSink, StopProcessesResult } from '@jini-ai/core/contracts/runtime';
 import type {
    RunByteJournal,
 } from '../continuation/journal.js';
@@ -422,6 +422,10 @@ interface McpRunHelperOptions {
 }
 
 export interface McpJsonInjectionOptions extends RunHomeSeams, McpRunHelperOptions {
+  /** The callback listener serves the authenticated descriptor batch endpoint. */
+  readonly batchToolDescriptors?: boolean;
+  /** Allow the stdio child to emit payload-free timing on its diagnostic stderr. */
+  readonly mcpStartupTiming?: boolean;
   /** Legacy contract: Whether component discovery routes are mounted. Omission preserves legacy advertisement.
    * Run MCP hosts now omit discovery unless the host opts in. */
   readonly componentCatalog?: boolean;
@@ -636,6 +640,10 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * `command`/`daemonUrl` this package could assume on a caller's behalf.
    */
   readonly mcpJsonInjection?: McpJsonInjectionOptions;
+  /** Receives payload-free launch and child-driven stream marks. Do not do blocking I/O here. */
+  readonly startupSpanSink?: StartupSpanSink;
+  /** Monotonic milliseconds for startup measurement. Defaults to the process monotonic clock. */
+  readonly startupNowMs?: () => number;
   /**
    * Ceiling on how many bytes of a `'until-close'` def's stdout this driver will hold in memory
    * before it stops accumulating and reports the shortfall — see

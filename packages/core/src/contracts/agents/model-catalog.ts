@@ -4,6 +4,8 @@
  * plus one data-only error class a launcher checks with `instanceof`. Values (selection rules, probes, the
  * HTTP lister) belong to the runtime the host binds, usually `@jini-ai/agent-runtime`.
  */
+import type { StartupTrace } from '../runtime/startup-timing.js';
+
 export type ModelIdentityKind = 'concrete' | 'alias' | 'routing-mode';
 
 /** Assignable both ways with Node's `ProcessEnv`, without naming the `NodeJS` namespace in a universal contract. */
@@ -148,7 +150,7 @@ export interface ModelDiscoveryContext {
   settings?: string;
 }
 export interface AgentModelDiscoveryPort {
-  discoverModels(requiredArgs: { context: ModelDiscoveryContext }, optionalArgs?: { signal?: AbortSignal; force?: boolean; staleWhileRevalidate?: boolean; deps?: ModelDiscoveryDeps }): Promise<ModelCatalogSnapshot>;
+  discoverModels(requiredArgs: { context: ModelDiscoveryContext }, optionalArgs?: { signal?: AbortSignal; force?: boolean; staleWhileRevalidate?: boolean; deps?: ModelDiscoveryDeps; startupTrace?: StartupTrace | undefined }): Promise<ModelCatalogSnapshot>;
   resolveDefaultModel(requiredArgs: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot }, optionalArgs?: { signal?: AbortSignal; deps?: ModelDiscoveryDeps }): Promise<DefaultModelResolution>;
 }
 export interface ModelProbeResult {

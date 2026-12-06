@@ -77,6 +77,7 @@ export { getRuntimeModelDiscoveryDeps, defaultModelDiscoveryDeps, parseClaudeIni
 export * from './runtime-state.js';
 
 export * from './native-runtime.js';
+export type { CodexDefOptions, CodexProfileState } from './defs/codex/options.js';
 
 export * from './opencode-log.js';
 

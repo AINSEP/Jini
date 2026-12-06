@@ -4,6 +4,9 @@ import type { ToolDescriptor, ToolRegistry } from './tool-registry.js';
 const SAFE_NAME = /^[A-Za-z_]\w{0,63}$/;
 const MAX_NAME_LENGTH = 64;
 
+/** Bound the descriptor lookup separately from the smaller published tool list. */
+export const MAX_STARTUP_TOOL_DESCRIPTOR_BATCH = 128;
+
 export interface ToolNameMap {
   wireNameFor(required: { toolId: string }, optional?: Record<string, never>): string | undefined;
   toolIdFor(required: { wireName: string }, optional?: Record<string, never>): string | undefined;

@@ -8,7 +8,7 @@ import type {
   NativeToolPolicyInput, PreparedAgentLogFile, PreparedPromptFile, RunPlan, RunPlanHost, RuntimeAgentDef, RuntimeBuildOptions,
   RuntimeCapabilityMap, RuntimeEnv, RuntimePromptBudgetError, NativeCapabilities, McpBridgeMechanism,
 } from '@jini-ai/core/contracts/agents';
-import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
+import type { AtomicFileWriterPort, FileLockPort, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { AcpAttachOptional, AcpAttachRequired, AcpSessionController, PiRpcAttachOptional, PiRpcAttachRequired, PiRpcSession } from './agent-runtime-sessions.js';
 
@@ -153,6 +153,7 @@ interface RunHomeStageInput {
   hostEnv: NodeJS.ProcessEnv;
   io: RunHomeSeams & { readFile(required: { path: string }): Promise<string>; writeFile(required: { path: string; content: string }): Promise<void> };
   toolApprovalOwner?: 'host' | undefined;
+  startupTrace?: StartupTrace | undefined;
 }
 
 type RunHomeStageResult = { readonly kind: 'staged'; readonly home: PreparedRunHome } | { readonly kind: 'refused'; readonly message: string };
@@ -200,7 +201,7 @@ export interface AgentRuntimePort {
     for(required: { def: RuntimeAgentDef }): AgentRuntimeStrategies;
   };
   readonly models: {
-    resolveForLaunch(required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional?: { signal?: AbortSignal }):
+    resolveForLaunch(required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional?: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined }):
       Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution }>;
     identityKind(required: { id: string }): ModelIdentityKind;
   };
@@ -212,7 +213,7 @@ export interface AgentRuntimePort {
   readonly streams: {
     claude(required: { onEvent: AgentStreamSink }, optional?: { costBasis?: 'session' | 'run'; nowMs?: () => number }): AgentStreamHandler;
     qoder(required: { onEvent: AgentStreamSink }): AgentStreamHandler;
-    jsonEvents(required: { kind: string; onEvent: AgentStreamSink }): AgentStreamHandler;
+    jsonEvents(required: { kind: string; onEvent: AgentStreamSink }, optional?: { startupTrace?: StartupTrace | undefined }): AgentStreamHandler;
   };
   readonly failures: {
     startupMessage(required: { stage: string; error: unknown }, optional?: { exactSecrets?: readonly string[]; notice?: string }): string;

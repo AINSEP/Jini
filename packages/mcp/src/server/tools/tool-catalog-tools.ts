@@ -13,7 +13,7 @@
  * Finding a tool id here grants nothing (`PROP` §6.3).
  * A host-bound catalog instead supplies caller-scoped reads and never publishes a concrete tool.
  */
-import { getDaemonJson } from '../daemon-client.js';
+import { getDaemonJson, postDaemonJson } from '../daemon-client.js';
 import { isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
@@ -37,6 +37,27 @@ function assertMcpDescriptionVisible({ id, data }: { id: string; data: Record<st
   if (isNonArrayRecord(metadata) && metadata.value.callerScope === 'authenticated-frontend') {
     throw new ToolInputError({ message: `Tool '${id}' is unavailable for this caller` });
   }
+}
+
+function matchingDescription({ id, data }: { id: string; data: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> | undefined {
+  const checked = { value: data };
+  return isNonArrayRecord(checked) && checked.value.id === id ? checked.value : undefined;
+}
+
+/** Check every position and MCP caller restriction before exposing any descriptor. */
+export async function fetchStartupToolDescriptors({ ids, ctx }: { ids: readonly string[]; ctx: McpToolContext },
+  _optional: Record<string, never> = {},
+): Promise<readonly ToolDescriptor[]> {
+  const data = await postDaemonJson({ baseUrl: ctx.baseUrl, route: '/api/tools/describe-batch', body: { ids } }, daemonCallOptions({ ctx }));
+  const response = { value: data };
+  const descriptors: unknown = isNonArrayRecord(response) ? response.value.descriptors : undefined;
+  if (!Array.isArray(descriptors) || descriptors.length !== ids.length) throw new Error('The daemon returned an incomplete startup tool catalog.');
+  return ids.map((id, index) => {
+    const entry = matchingDescription({ id, data: descriptors[index] });
+    if (!entry) throw new Error('The daemon returned a mismatched startup tool descriptor.');
+    assertMcpDescriptionVisible({ id, data: entry });
+    return describedDescriptor({ id, data: entry });
+  });
 }
 
 interface ToolCatalogSearchResponse {
@@ -213,13 +234,13 @@ const daemonDescribeTool: McpToolDef = {
     const data = await getDaemonJson({ baseUrl: ctx.baseUrl, route: `/api/tools/${encodeURIComponent(id)}` }, daemonCallOptions({ ctx }));
     // A host that publishes validates the daemon's answer (a mismatch is an error, as before); one that does not
     // passes an answer that is not this tool's descriptor through unchanged, with nothing to say about calling it.
-    const checked = { value: data };
-    if (!isNonArrayRecord(checked) || checked.value.id !== id) {
+    const checked = matchingDescription({ id, data });
+    if (!checked) {
       if (ctx.publishTool === undefined) return data;
       throw new Error('daemon returned a mismatched tool descriptor');
     }
-    assertMcpDescriptionVisible({ id, data: checked.value });
-    const descriptor = describedDescriptor({ id, data: checked.value });
+    assertMcpDescriptionVisible({ id, data: checked });
+    const descriptor = describedDescriptor({ id, data: checked });
     return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx })) };
   },
 };

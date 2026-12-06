@@ -37,10 +37,12 @@
  * stderr message + non-zero exit rather than an unhandled rejection.
  */
 import { randomBytes } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { existsSync, realpathSync, writeSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createStartupTrace, type StartupSpanSink, type StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { isLoopbackHostname } from '@jini-ai/core/net';
@@ -89,6 +91,9 @@ export const COMPONENT_CATALOG_ENV_VAR = 'JINI_COMPONENT_CATALOG';
 
 const SERVER_NAME = 'jini-mcp';
 export interface ServeDeps {
+  /** Payload-free child-process measurements, separate from MCP stdout. */
+  readonly startupSpanSink?: StartupSpanSink;
+  readonly startupNowMs?: () => number;
   /** @default process.env */
   readonly env?: NodeJS.ProcessEnv;
   /** @default process.stderr.write */
@@ -184,24 +189,37 @@ export async function serve(_requiredArgs: Record<string, never>, deps: ServeDep
     return;
   }
 
+  const startupTrace = stdioStartupTrace({ env, runId, writeErr }, deps);
   const resolveBaseUrl = () => resolveDaemonUrlFn({}, { env, warn: ({ message }) => writeErr({ text: message }) });
 
   const delegatedGatewayOptions = buildDelegatedGatewayOptions({ env }, deps);
   const messageRelay = resolveMessageRelay({ env, runId, writeErr, exit });
   try {
     await startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer: createMcpToolServerFn,
-      delegatedGatewayOptions, messageRelay }, deps);
+      delegatedGatewayOptions, messageRelay, startupTrace }, deps);
   } catch (error) {
     reportStartFailure({ error, writeErr }, deps);
     exit({ code: 1 });
   }
 }
 
+function stdioStartupTrace({ env, runId, writeErr }: { env: NodeJS.ProcessEnv; runId: string; writeErr: typeof defaultWriteErr },
+  { startupSpanSink, startupNowMs = () => performance.now() }: ServeDeps = {},
+): StartupTrace | undefined {
+  const sink: StartupSpanSink | undefined = startupSpanSink ?? (env.JINI_MCP_STARTUP_TIMING === '1'
+    ? span => writeErr({ text: `jini-mcp startup ${JSON.stringify(span)}\n` }) : undefined);
+  if (!sink) return undefined;
+  const trace = createStartupTrace({ runId, nowMs: startupNowMs, sink });
+  trace({ name: 'mcp.stdio', phase: 'point' });
+  return trace;
+}
+
 /** Keep transport assembly separate so process defaults and the exit boundary stay readable. */
-async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer, delegatedGatewayOptions, messageRelay }: {
+async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer, delegatedGatewayOptions, messageRelay, startupTrace }: {
   env: NodeJS.ProcessEnv; runId: string; resolveBaseUrl: () => Promise<string>;
   createMcpToolServer: typeof createMcpToolServerDefault; delegatedGatewayOptions: DelegatedGatewayOptions;
   messageRelay: McpMessageRelay | undefined;
+  startupTrace: StartupTrace | undefined;
 }, deps: ServeDeps = {}): Promise<void> {
   const diagnosticToolIds = parseLaunchToolIds({ env, key: 'JINI_DIAGNOSTIC_TOOL_IDS' });
   // The daemon call has no header wait of its own (global fetch gives up after 300 s); the caller's signal and each route's deadline still end it.
@@ -211,7 +229,7 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
     ...delegatedGatewayOptions,
     ...helperRouteOptions({ env }),
     ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
-      messageRelayNonce: messageRelay?.nonce } }),
+      messageRelayNonce: messageRelay?.nonce, startupTrace } }),
     startupToolIds: parseLaunchToolIds({ env, key: STARTUP_TOOL_IDS_ENV_VAR }),
     ...(diagnosticToolIds.length ? { diagnosticToolIds } : {}),
   });
@@ -220,12 +238,13 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   }).run({});
 }
 
-function helperRouteOptions({ env }: { env: NodeJS.ProcessEnv }, _optional = {}): Pick<RunToolHostOptions, 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList'> {
+function helperRouteOptions({ env }: { env: NodeJS.ProcessEnv }, _optional = {}): Pick<RunToolHostOptions, 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList' | 'batchToolDescriptors'> {
   return {
     componentCatalog: routeEnabled({ env, key: COMPONENT_CATALOG_ENV_VAR }),
     activeContext: routeEnabled({ env, key: 'JINI_ACTIVE_CONTEXT' }),
     runManagement: routeEnabled({ env, key: 'JINI_RUN_MANAGEMENT' }),
     agentList: routeEnabled({ env, key: 'JINI_AGENT_LIST' }),
+    batchToolDescriptors: routeEnabled({ env, key: 'JINI_BATCH_TOOL_DESCRIPTORS' }),
   };
 }
 

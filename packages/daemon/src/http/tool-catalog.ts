@@ -20,8 +20,8 @@
  */
 import type { AgentToolSideEffect, ToolMetadata } from '@jini-ai/core';
 import { createApiError } from '@jini-ai/protocol';
-import { defineJsonRoute, err, ok, type JsonRoutePorts } from '@jini-ai/core/contracts/server';
-import { parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
+import { defineJsonRoute, err, ok, type JsonRoutePorts, type Result } from '@jini-ai/core/contracts/server';
+import { parseCatalogBatchInput, parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
@@ -98,7 +98,7 @@ function resolveCatalogView({ request, deps }: { readonly request: Request; read
   throw new Error('tool catalog: the host supplied no per-principal catalogFor and did not declare itself unscoped');
 }
 
-/** Both routes resolve the view the same way, before parsing. */
+/** Both routes resolve the view the same way, before parsing. The batch uses that same view. */
 const scopedCatalogPorts: JsonRoutePorts<ToolCatalogHttpDeps, ToolCatalogQuery> = {
   authenticate: ({ request, deps }) => resolveCatalogView({ request, deps }),
 };
@@ -140,15 +140,43 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
   handle: ({ input, context }) => {
     if (!context) return missingCatalogView();
     const entry = context.describe({ id: input.id });
-    if (!entry) return err({ error: createApiError({ code: 'NOT_FOUND', message: `no catalog entry for tool id "${input.id}"` }) });
+    if (!entry) return missingEntry({ id: input.id });
     return ok({ value: entry });
   },
 }, { requireSameOrigin: true, ports: scopedCatalogPorts });
 
+function missingEntry({ id }: { id: string }, _optional: Record<string, never> = {}): Result<never> {
+  return err({ error: createApiError({ code: 'NOT_FOUND', message: `no catalog entry for tool id "${id}"` }) });
+}
+
+function describeBatch({ input, context }: { input: { ids: readonly string[] }; context?: ToolCatalogQuery | undefined },
+  _optional: Record<string, never> = {},
+): Result<{ descriptors: readonly ToolCatalogEntry[] }> {
+  if (!context) return missingCatalogView();
+  const descriptors: ToolCatalogEntry[] = [];
+  for (const id of input.ids) {
+    const entry = context.describe({ id });
+    if (!entry) return missingEntry({ id });
+    descriptors.push(entry);
+  }
+  return ok({ value: { descriptors } });
+}
+
+/** Resolve the full ordered batch under one caller view. Unknown IDs fail the whole request. */
+export const toolCatalogDescribeBatchRoute = defineJsonRoute<{ ids: readonly string[] }, { descriptors: readonly ToolCatalogEntry[] }, ToolCatalogHttpDeps, ToolCatalogQuery>({
+  method: 'post',
+  path: '/api/tools/describe-batch',
+  parse: (input) => parseCatalogBatchInput({ input }),
+  handle: (required) => describeBatch(required),
+}, { requireSameOrigin: true, ports: scopedCatalogPorts });
+
 /**
  * Both tool-catalog routes as data, each behind the same-origin gate its spec declares. A host
- * mounts the list; the routes never see the host's app.
+ * mounts the list; the routes never see the host's app. Batch uses the same gate and scoped catalog.
  */
 export function toolCatalogRoutes({ deps, host }: { readonly deps: ToolCatalogHttpDeps; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {
-  return [gatedJsonRoute({ spec: toolCatalogSearchRoute, deps, host }), gatedJsonRoute({ spec: toolCatalogDescribeRoute, deps, host })];
+  return [
+    gatedJsonRoute({ spec: toolCatalogSearchRoute, deps, host }), gatedJsonRoute({ spec: toolCatalogDescribeRoute, deps, host }),
+    gatedJsonRoute({ spec: toolCatalogDescribeBatchRoute, deps, host }),
+  ];
 }

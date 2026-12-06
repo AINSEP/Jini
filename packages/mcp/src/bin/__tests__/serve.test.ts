@@ -639,7 +639,7 @@ describe('serve() — characterization pins (before refactor)', () => {
 });
 
 /** Real stdio framing through serve's production assembly; no sockets or CLI subprocesses. */
-async function bootPublishedBridge(options: { env?: NodeJS.ProcessEnv; fetchImpl: typeof fetch }) {
+async function bootPublishedBridge(options: Pick<ServeDeps, 'startupSpanSink' | 'startupNowMs'> & { env?: NodeJS.ProcessEnv; fetchImpl: typeof fetch }) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const responses = new Map<number, { result: unknown; error?: unknown }>();
@@ -659,6 +659,7 @@ async function bootPublishedBridge(options: { env?: NodeJS.ProcessEnv; fetchImpl
   let connected!: () => void;
   const ready = new Promise<void>(resolve => { connected = resolve; });
   const running = serve({}, makeDeps({
+    ...options,
     env: { [RUN_ID_ENV_VAR]: 'published-run', [DAEMON_URL_ENV_VAR]: 'http://127.0.0.1:4111', ...options.env },
     stdin, stdout, fetchImpl: options.fetchImpl, generateToolUseId: () => 'published-use',
     createMcpToolServer: (required, serverOptions) => {
@@ -689,6 +690,41 @@ const startupDescriptor = {
 };
 
 describe('serve() — startup descriptors and live publication', () => {
+  it('batches authenticated startup descriptors in order, keeps the exposure cap and measures the MCP handshake once', async () => {
+    const ids = Array.from({ length: 65 }, (_, i) => `content.read_${64 - i}`);
+    const calls: { url: string; body: unknown; bearer: string | null }[] = [];
+    const spans: unknown[] = [];
+    let now = 10;
+    const fetchImpl: typeof fetch = async (url, init = {}) => {
+      const body: unknown = JSON.parse(init.body as string);
+      calls.push({ url: String(url), body, bearer: new Headers(init.headers).get('authorization') });
+      return Response.json(String(url).endsWith('/describe-batch')
+        ? { descriptors: ids.map(id => ({ ...startupDescriptor, id })) }
+        : { result: { executionId: 'read', status: 'completed', output: 'read' } });
+    };
+    const bridge = await bootPublishedBridge({ fetchImpl, startupNowMs: () => now++,
+      startupSpanSink: span => spans.push(span), env: {
+        JINI_BATCH_TOOL_DESCRIPTORS: '1', [STARTUP_TOOL_IDS_ENV_VAR]: JSON.stringify([...ids, ids[0]]),
+        [DAEMON_TOKEN_ENV_VAR]: 'run-token',
+      } });
+    const listed = await bridge.request<ListToolsResult>('tools/list');
+    await bridge.request<ListToolsResult>('tools/list');
+    const concrete = listed.tools.filter(tool => tool.annotations?.title?.startsWith('content.read_'));
+    expect(concrete.map(tool => tool.annotations?.title)).toEqual(ids.slice(0, 64));
+    expect(calls).toEqual([{ url: 'http://127.0.0.1:4111/api/tools/describe-batch', body: { ids }, bearer: 'Bearer run-token' }]);
+    const result = await bridge.request<CallToolResult>('tools/call', { name: concrete[0]!.name, arguments: { id: 'page' } });
+    expect(result.isError).toBeUndefined();
+    expect(calls[1]).toEqual({ url: 'http://127.0.0.1:4111/api/delegated-tool-calls', bearer: 'Bearer run-token',
+      body: { runId: 'published-run', toolUseId: 'published-use', toolId: ids[0], input: { id: 'page' }, requireReadOnly: true } });
+    expect(spans).toEqual([
+      { runId: 'published-run', name: 'mcp.stdio', phase: 'point', elapsedMs: 1 },
+      { runId: 'published-run', name: 'mcp.descriptors', phase: 'start', elapsedMs: 2 },
+      { runId: 'published-run', name: 'mcp.descriptors', phase: 'end', elapsedMs: 3, count: 65 },
+      { runId: 'published-run', name: 'mcp.initialize', phase: 'point', elapsedMs: 4 },
+      { runId: 'published-run', name: 'mcp.first-list', phase: 'point', elapsedMs: 5 },
+    ]);
+  });
+
   it('authenticates and deduplicates startup lookups before the first list, then invokes the concrete read tool', async () => {
     const calls: { url: string; init: RequestInit }[] = [];
     const fetchImpl: typeof fetch = async (url, init = {}) => {
@@ -760,6 +796,19 @@ describe('serve() — startup descriptors and live publication', () => {
     expect(deps.errWritten).toEqual(['jini-mcp: The MCP server could not start. Check the daemon connection and restart the MCP server.\n']);
   });
 
+  it('fails an out-of-order batch before constructing stdio and does not retry the individual routes', async () => {
+    const createMcpToolServer = vi.fn(() => ({ run: async () => {} }));
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({
+      descriptors: [{ ...startupDescriptor, id: 'second' }, { ...startupDescriptor, id: 'first' }],
+    }));
+    const deps = makeDeps({ createMcpToolServer, fetchImpl, env: { [RUN_ID_ENV_VAR]: 'run', [DAEMON_TOKEN_ENV_VAR]: 'run-token',
+      [DAEMON_URL_ENV_VAR]: 'http://127.0.0.1', [STARTUP_TOOL_IDS_ENV_VAR]: '["first","second"]', JINI_BATCH_TOOL_DESCRIPTORS: '1',
+    } });
+    await expect(serve({}, deps)).rejects.toMatchObject({ code: 1 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(createMcpToolServer).not.toHaveBeenCalled();
+  });
+
   it('isolates startup definitions and credentials across concurrent runs', async () => {
     const requests: { token: string | null; body: unknown }[] = [];
     const fetchImpl: typeof fetch = async (_url, init = {}) => {
@@ -782,7 +831,7 @@ describe('serve() — startup descriptors and live publication', () => {
       .toEqual([{ token: 'Bearer first', runId: 'first' }, { token: 'Bearer second', runId: 'second' }]);
   });
 
-  it.each([true, false])('preserves delegated approval outcomes through typed and legacy write ingress (allowed=%s)', async allowed => {
+  it.each([[true, false], [false, false], [true, true], [false, true]] as const)('preserves delegated approval outcomes through typed and legacy write ingress (allowed=%s, batch=%s)', async (allowed, batch) => {
     const posts: Record<string, unknown>[] = [];
     const registry = createToolRegistry({});
     const handler = vi.fn(async () => 'done');
@@ -792,8 +841,9 @@ describe('serve() — startup descriptors and live publication', () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const { run } = await lifecycle.start({ contextRef: 'm2-approval' });
     const toolExecutor = createToolExecutor({ registry }, { delegate: { onConfirm: confirm } });
-    const fetchImpl: typeof fetch = async (_url, init = {}) => {
+    const fetchImpl: typeof fetch = async (url, init = {}) => {
       if (init.method === 'GET') return Response.json(descriptor);
+      if (String(url).endsWith('/describe-batch')) return Response.json({ descriptors: [descriptor] });
       posts.push(JSON.parse(String(init.body)) as Record<string, unknown>);
       const parsed = delegatedToolExecuteRoute.parse({ body: JSON.parse(String(init.body)), query: {}, params: {} });
       if (!parsed.ok) throw new Error('invalid delegated request');
@@ -803,7 +853,9 @@ describe('serve() — startup descriptors and live publication', () => {
       } }, init.signal ? { signal: init.signal } : {});
       return result.ok ? Response.json(result.value) : Response.json({ error: result.error }, { status: 403 });
     };
-    const bridge = await bootPublishedBridge({ fetchImpl, env: { [RUN_ID_ENV_VAR]: run.id, [STARTUP_TOOL_IDS_ENV_VAR]: '["content.read"]' } });
+    const bridge = await bootPublishedBridge({ fetchImpl, env: { [RUN_ID_ENV_VAR]: run.id, [STARTUP_TOOL_IDS_ENV_VAR]: '["content.read"]',
+      ...(batch ? { JINI_BATCH_TOOL_DESCRIPTORS: '1', [DAEMON_TOKEN_ENV_VAR]: 'run-token' } : {}),
+    } });
     const concrete = (await bridge.request<ListToolsResult>('tools/list')).tools.find(tool => tool.annotations?.title === 'content.read')!;
     expect(concrete.annotations?.readOnlyHint).toBe(false);
     const typed = await bridge.request<CallToolResult>('tools/call', { name: concrete.name, arguments: { id: 'page' } });

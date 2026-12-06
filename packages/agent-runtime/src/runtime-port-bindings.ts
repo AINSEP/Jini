@@ -4,6 +4,7 @@
 import type {
   AgentLaunchResolution, ModelDiscoveryContext, NativeToolPolicyInput, RunPlanHost, RuntimeAgentDef, RuntimeBuildOptions, RuntimeEnv,
 } from '@jini-ai/core/contracts/agents';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { attachAcpSession } from './agent-protocol/acp/session.js';
 import { type AttachAcpSessionOptions } from './agent-protocol/acp/session-types.js';
 import { attachPiRpcSession, type PiRpcSessionOptions } from './agent-protocol/pi-rpc/session.js';
@@ -94,7 +95,7 @@ function bindSessionsAndStreams({ runtime }: { runtime: NativeAgentRuntime }, _o
     streams: {
       claude: (required: { onEvent: StreamSink }, optional: { costBasis?: 'session' | 'run'; nowMs?: () => number } = {}) => createClaudeStreamHandler(required, optional),
       qoder: (required: { onEvent: StreamSink }) => createQoderStreamHandler(required),
-      jsonEvents: (required: { kind: string; onEvent: StreamSink }) => createJsonEventStreamHandler(required),
+      jsonEvents: (required: { kind: string; onEvent: StreamSink }, optional: { startupTrace?: StartupTrace | undefined } = {}) => createJsonEventStreamHandler(required, optional),
     },
   };
 }
@@ -119,7 +120,7 @@ function assembleAgentRuntimeBindings({ runtime, store }: { runtime: NativeAgent
     filesystem: bindFilesystem({}),
     strategies: bindStrategies({ store }),
     models: {
-      resolveForLaunch: (required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional: { signal?: AbortSignal } = {}) =>
+      resolveForLaunch: (required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined } = {}) =>
         resolveModelForLaunch(required, { ...optional, deps: getRuntimeModelDiscoveryDeps({ state }) }),
       identityKind: ({ id }: { id: string }) => modelIdentityKind({ id }),
     },
@@ -136,6 +137,10 @@ export function createAgentRuntimeBindings({ runtime }: { runtime: NativeAgentRu
   /** App-private root for Codex rollouts, SQLite and run-home aliases. Omit to keep using native state. */
   codexSessionStoreDir?: string;
 } = {}): ReturnType<typeof assembleAgentRuntimeBindings> {
-  const store = codexSessionStoreDir === undefined ? undefined : createCodexSessionStore({ dir: codexSessionStoreDir, hostEnv: runtime.hostEnv });
+  const profile = runtime.codex.profileState;
+  const dir = codexSessionStoreDir ?? profile?.directory;
+  const store = dir === undefined ? undefined : createCodexSessionStore({ dir, hostEnv: runtime.hostEnv }, {
+    profileConfig: profile !== undefined, authHome: profile?.authHome,
+  });
   return assembleAgentRuntimeBindings({ runtime, store });
 }

@@ -13,6 +13,7 @@ import type { Readable, Writable } from 'node:stream';
 import { createToolExposure, type ToolDescriptor, type ToolExposurePromotion } from '@jini-ai/core';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { McpTransportLike } from './ports.js';
+import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 export type { McpTransportLike } from './ports.js';
 import { defaultCreateServer, defaultCreateTransport, bindSdkToolHandlers, bindSdkResourceHandlers, type McpServerLike, type SdkServerInfo, type SdkServerOptions } from './adapters/sdk-server.js';
 import { parseMcpToolInputSchema } from './adapters/sdk-wire.js';
@@ -42,6 +43,8 @@ export interface McpToolServerRequiredArgs {
 
 /** Opt-in stdio guards; omitting all three keeps SDK limits, concurrency and immediate EOF closure. */
 export interface McpToolServerOptions extends StdioHostingOptions {
+  /** Observe the SDK stdio initialize and first list requests without sending anything on stdout. */
+  readonly startupTrace?: StartupTrace;
   readonly reporter?: Pick<ErrorReporter, 'record'>;
   /** Set only by relay-enabled spawns; native input engines incur no extra request or tool. */
   readonly messageRelay?: McpMessageRelay;
@@ -397,7 +400,8 @@ export function createMcpToolServer(requiredArgs: McpToolServerRequiredArgs, opt
   const cfg: HostConfig = {
     requiredArgs, options, resources, resourceIndex: buildResourceIndex({ resources }),
     createServer: options.createServer ?? defaultCreateServer,
-    createTransport: options.createTransport ?? defaultCreateTransport,
+    createTransport: options.createTransport ?? ((required, optional) =>
+      defaultCreateTransport(required, { ...optional, startupTrace: options.startupTrace })),
   };
 
   return {

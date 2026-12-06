@@ -46,7 +46,7 @@ import {
   runStartRoute,
   runStatusRoute,
 } from './runs.js';
-import { toolCatalogDescribeRoute, toolCatalogSearchRoute } from './tool-catalog.js';
+import { toolCatalogDescribeBatchRoute, toolCatalogDescribeRoute, toolCatalogSearchRoute } from './tool-catalog.js';
 
 /** One route this manifest names: the upper-case HTTP verb and the literal path it is mounted on. */
 export interface RouteRegistration {
@@ -93,7 +93,7 @@ export const JINI_ROUTE_MANIFEST: Readonly<Record<string, readonly RouteRegistra
     { method: 'GET', path: RUN_EVENTS_ROUTE_PATH },
   ],
   agents: fromSpecs({ specs: [agentListRoute, agentRescanRoute] }),
-  toolCatalog: fromSpecs({ specs: [toolCatalogSearchRoute, toolCatalogDescribeRoute] }),
+  toolCatalog: fromSpecs({ specs: [toolCatalogSearchRoute, toolCatalogDescribeRoute, toolCatalogDescribeBatchRoute] }),
   delegatedToolCalls: fromSpecs({ specs: [delegatedToolExecuteRoute] }),
 };
 

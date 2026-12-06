@@ -44,15 +44,38 @@ function serve(deps: ToolCatalogHttpDeps, { denyOrigins = false }: { denyOrigins
   return { fetch, host };
 }
 
-it('lists the two catalog routes in order, each behind the same-origin gate, and forwards search options to the port', async () => {
+it('lists the catalog routes in order, each behind the same-origin gate, and forwards search options to the port', async () => {
   const search = vi.fn(() => HITS);
   expect(describeRoutes({ routes: toolCatalogRoutes({ deps: makeDeps({ search }), host: fakeDaemonRouteHost() }) })).toEqual([
     { method: 'GET', path: '/api/tools/search', gates: ['same-origin'] },
     { method: 'GET', path: '/api/tools/:id', gates: ['same-origin'] },
+    { method: 'POST', path: '/api/tools/describe-batch', gates: ['same-origin'] },
   ]);
   const response = await serve(makeDeps({ search })).fetch(new Request('http://local/api/tools/search?q=navigate&limit=3'));
   expect(search).toHaveBeenCalledWith({ query: 'navigate' }, { limit: 3 });
   expect([response.status, await response.json()]).toEqual([200, { hits: HITS }]);
+});
+
+it('describes an ordered batch through one authenticated view and returns no partial catalog', async () => {
+  const describe = vi.fn(({ id }: { id: string }) => id === 'missing' ? null : { ...ENTRY, id });
+  const catalogFor = vi.fn(({ request }: { request: Request }) => {
+    expect(request.headers.get('authorization')).toBe('Bearer run-token');
+    return makeCatalog({ describe });
+  });
+  const { fetch } = serve({ catalogFor });
+  const request = (ids: readonly string[]) => fetch(new Request('http://local/api/tools/describe-batch', {
+    method: 'POST', headers: { authorization: 'Bearer run-token', 'content-type': 'application/json' }, body: JSON.stringify({ ids }),
+  }));
+  const response = await request(['z', 'a', 'z']);
+  expect([response.status, await response.json()]).toEqual([200, { descriptors: [{ ...ENTRY, id: 'z' }, { ...ENTRY, id: 'a' }] }]);
+  expect(catalogFor).toHaveBeenCalledTimes(1);
+  expect(describe.mock.calls).toEqual([[{ id: 'z' }], [{ id: 'a' }]]);
+  const missing = await request(['z', 'missing']);
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).not.toHaveProperty('descriptors');
+  const before = describe.mock.calls.length;
+  expect((await request(Array.from({ length: 129 }, (_, i) => `tool-${i}`))).status).toBe(400);
+  expect(describe).toHaveBeenCalledTimes(before);
 });
 
 describe('toolCatalogSearchRoute', () => {
