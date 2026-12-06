@@ -17,10 +17,10 @@
 
 /* ---- Approval cards (react/components/ApprovalCard.tsx) ---- */
 .jini-approval-card {
-  background: var(--jini-approval-card-background, #fff);
-  color: var(--jini-approval-card-color, #000);
-  border-inline-start: 2px solid var(--jini-approval-card-accent, #eab308);
-  padding: var(--jini-approval-card-padding, 0.75rem);
+  background: var(--jini-chat-approval-card-background, #fff);
+  color: var(--jini-chat-approval-card-color, #000);
+  border-inline-start: 2px solid var(--jini-chat-approval-card-accent, #eab308);
+  padding: var(--jini-chat-approval-card-padding, 0.75rem);
   min-width: 0;
 }
 
@@ -34,7 +34,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--jini-approval-card-gap, 0.5rem);
+  gap: var(--jini-chat-approval-card-gap, 0.5rem);
 }
 
 .jini-approval-item button[aria-pressed='true'] { font-weight: 700; }

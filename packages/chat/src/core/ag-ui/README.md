@@ -102,7 +102,7 @@ confirmation session). Feed the received card to `ApprovalCard`, `MessageRow.app
 clears, revoke its answer callback. A host can retain a submitted card component under the same
 key for its one-line receipt. Import `@jini-ai/chat/react/styles/reference.css` for the white
 background, thin yellow bar and black text, or style the `jini-approval-*` classes and override the
-`--jini-approval-card-*` variables in host CSS.
+`--jini-chat-approval-card-*` variables in host CSS.
 
 One fresh resume segment carries one payload for the entire card. For a batch that payload is
 `{ kind: 'batch', decisions: [{ id, decision: 'allow' | 'deny' }, ...] }`. For a choice it is
