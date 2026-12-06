@@ -4,6 +4,8 @@ import type { FailBeforeSpawn, McpBridgeDelivery, McpHttpEndpoint, McpJsonInject
 import { defaultReadMcpJsonFile, defaultWriteMcpJsonFile } from './mcp-json-file.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 
+type RunHomeOptions = { readonly cliParityEnv?: NodeJS.ProcessEnv };
+
 /**
  * Phase 10b: stages this run's scratch home directory through the runtime's bound `mcpHome` slot, returning the prepared
  * handle `cleanupStagedFiles` should later release (`null` when the def has no such slot, or the host is unconfigured —
@@ -24,17 +26,17 @@ export async function prepareRunHomeIfNeeded({ input, deps }: { readonly input: 
     readonly hostEnv: NodeJS.ProcessEnv;
     readonly releaseStagedResources: () => Promise<void>;
     readonly failBeforeSpawn: FailBeforeSpawn;
-  } }
+  } }, optional: RunHomeOptions = {},
 ): Promise<PreparedRunHome | null> {
   const { mcpHome, mcpJsonInjection } = deps;
   if (mcpHome === undefined) return null;
   const entry = input.httpEndpoint ?? (input.mcpBridge?.kind === mcpHome.deliveryKind ? input.mcpBridge.serverEntry : undefined);
   if (entry !== undefined && mcpJsonInjection !== undefined) {
-    return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: required => mcpHome.stage({ ...required, entry }) });
+    return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: required => mcpHome.stage({ ...required, entry }) }, optional);
   }
   const stageWithoutBridge = mcpHome.stageWithoutBridge?.bind(mcpHome);
   if (stageWithoutBridge === undefined) return refuseUnstageableOrSkip({ input, mcpHome, deps });
-  return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: stageWithoutBridge });
+  return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: stageWithoutBridge }, optional);
 }
 
 type HomeDeps = { readonly hostEnv: NodeJS.ProcessEnv; readonly releaseStagedResources: () => Promise<void>; readonly failBeforeSpawn: FailBeforeSpawn };
@@ -49,13 +51,20 @@ async function refuseUnstageableOrSkip({ input, mcpHome, deps }: { input: { read
     message: `AgentExecutor: disabling personal configuration requires run-scoped ${mcpHome.envVar} staging.` });
 }
 
+function resolveStagingHostEnv({ hostEnv }: Pick<HomeDeps, 'hostEnv'>, { cliParityEnv }: RunHomeOptions = {}): NodeJS.ProcessEnv {
+  // Full CLI prefers a nonblank login-shell override before falling back to the host env.
+  const cliParityHome = cliParityEnv?.CODEX_HOME;
+  return cliParityHome?.trim() ? { ...hostEnv, CODEX_HOME: cliParityHome } : hostEnv;
+}
+
 /** Stages through the slot; a rejection or a refusal releases every earlier staged resource before the run fails. */
-async function stageRunHome({ input, stage, mcpHome, mcpJsonInjection, deps }: { input: { readonly runId: string; readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly def: RuntimeAgentDef }; stage: Stage; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions | undefined; deps: HomeDeps }, _optional: Record<string, never> = {}): Promise<PreparedRunHome | null> {
+async function stageRunHome({ input, stage, mcpHome, mcpJsonInjection, deps }: { input: { readonly runId: string; readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities>; readonly def: RuntimeAgentDef }; stage: Stage; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions | undefined; deps: HomeDeps }, optional: RunHomeOptions = {}): Promise<PreparedRunHome | null> {
+  const hostEnv = resolveStagingHostEnv({ hostEnv: deps.hostEnv }, optional);
   let staged: Awaited<ReturnType<HomeSlot['stage']>>;
   try {
     staged = await stage({
       runId: input.runId, nativeToolAccess: input.nativeToolAccess, nativeCapabilities: input.nativeCapabilities,
-      hostEnv: deps.hostEnv, toolApprovalOwner: mcpJsonInjection?.toolApprovalOwner,
+      hostEnv, toolApprovalOwner: mcpJsonInjection?.toolApprovalOwner,
       io: { ...mcpJsonInjection, readFile: mcpJsonInjection?.readFile ?? defaultReadMcpJsonFile, writeFile: mcpJsonInjection?.writeFile ?? defaultWriteMcpJsonFile },
     });
   } catch (err) {

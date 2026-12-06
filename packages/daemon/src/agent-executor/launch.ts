@@ -931,11 +931,9 @@ async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorSc
   // constraint of its own; it is placed here only to keep the two staging steps adjacent.
   // App-owned state also needs a home without a bridge. Staging reads the host env even in CLI
   // parity, since the filtered spawn env can omit the native login location.
-  // Full CLI prefers a nonblank login-shell override before falling back to the host env.
   const { mcpHome } = scope.agentRuntime.strategies.for({ def });
-  const hostEnv = input.cliParity && spawnEnv.CODEX_HOME?.trim() ? { ...scope.hostEnv, CODEX_HOME: spawnEnv.CODEX_HOME } : scope.hostEnv;
-  resources.preparedRunHome = await prepareRunHomeIfNeeded({ input: { runId: input.runId, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge, ...homeHttpMcpInput({ mcpHome, preparedHttpMcp: resources.preparedHttpMcp }) }, deps: { mcpHome, mcpJsonInjection: scope.options.mcpJsonInjection, hostEnv, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } }
-  );
+  resources.preparedRunHome = await prepareRunHomeIfNeeded({ input: { runId: input.runId, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge, ...homeHttpMcpInput({ mcpHome, preparedHttpMcp: resources.preparedHttpMcp }) }, deps: { mcpHome, mcpJsonInjection: scope.options.mcpJsonInjection, hostEnv: scope.hostEnv, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } },
+    input.cliParity ? { cliParityEnv: spawnEnv } : undefined);
   await stageIsolatedLaunchConfiguration({ scope, prepared });
   // Computed only now, not right after `mcpBridge` resolution: mechanism 5's directory path is
   // not known until the staging step directly above actually runs `mkdtemp` (see
