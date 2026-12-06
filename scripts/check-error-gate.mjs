@@ -14,10 +14,12 @@
  * reporter and no core import (owner decision D9).
  *
  * Debt identity is file + rule; the value is a count, so moving lines never churns the list.
+ * Previous usage, before regeneration was separated from enforcement:
  * Usage: `node scripts/check-error-gate.mjs` (warn), `--strict` (exit 1 on a new or worsened entry),
  * `--list` (every entry with its lines), `--update` (rewrite the debt list; only for a shrink or the
  * first baseline), `--list --files a.ts,b.ts` (a job's own files, no ratchet).
  * A base-aware update also admits a new rule or the first typed-only findings.
+ * `--update` now writes the full typed scan as a candidate for review without enforcing the ratchet.
  * Previous CI design:
  * CI also measures both revisions with the same scanner. Unreconciled findings are grandfathered
  * only if they are present at the exact base commit, and the proposed ledger may never grow.
@@ -25,7 +27,7 @@
  * CI now scans only the live revision and compares ledger totals to the base blob.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
+import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ESLint } from 'eslint';
@@ -179,6 +181,7 @@ function readDebt({ text }) {
   return { rows, scan };
 }
 
+/** @returns {BaseLedger} */
 function readBaseLedger({ baseRef, show }) {
   if (!/^[0-9a-f]{40}$/i.test(baseRef)) throw new Error('Supply an exact SHA for the error gate base.');
   const base = readDebt({ text: show(`${baseRef}:${debtFile}`) });
@@ -194,31 +197,18 @@ function readBaseLedger({ baseRef, show }) {
 
 /**
  * @param {{ debtPath: string, current: DebtRow[], scoped: boolean }} required
- * @param {{ base?: BaseLedger }} [optional]
  * @returns {0 | 1}
  */
-export function updateErrorGateDebt({ debtPath, current, scoped }, { base } = {}) {
+export function updateErrorGateDebt({ debtPath, current, scoped }) {
   if (scoped) {
     console.error('Cannot update the error gate debt list with --files; run a full scan.');
     return 1;
   }
   /** @type {Ledger} */
   const proposed = { scan: 'typed', rows: current };
-  const comparison = compareUpdate({ base, debtPath, proposed });
-  if (comparison && comparison.added.length + comparison.worsened.length) {
-    console.error('Cannot update the error gate debt list with new or worsened entries.');
-    return 1;
-  }
   writeFileSync(debtPath, `${JSON.stringify(proposed, null, 2)}\n`);
   console.log(`Wrote ${current.length} entries to ${debtFile}.`);
   return 0;
-}
-
-function compareUpdate({ base, debtPath, proposed }) {
-  if (base) return compareLedgerGrowth({ base, proposed });
-  if (!existsSync(debtPath)) return undefined;
-  const debt = readDebt({ text: readFileSync(debtPath, 'utf8') });
-  return compareErrorGateDebt({ debt: debt.rows, current: proposed.rows });
 }
 
 function reportErrorGateDebt({ strict, comparison, stored, label }) {
@@ -267,9 +257,9 @@ async function main({ argv, show }, { baseRef } = {}) {
     return 0;
   }
   const stored = withoutLines(current);
-  const base = baseRef ? readBaseLedger({ baseRef, show }) : undefined;
   const debtPath = path.join(root, debtFile);
-  if (argv.includes('--update')) return updateErrorGateDebt({ debtPath, current: stored, scoped }, { base });
+  if (argv.includes('--update')) return updateErrorGateDebt({ debtPath, current: stored, scoped });
+  const base = baseRef ? readBaseLedger({ baseRef, show }) : undefined;
   const proposed = readDebt({ text: readFileSync(debtPath, 'utf8') });
   return checkDebt({ strict: argv.includes('--strict'), base, proposed, stored });
 }

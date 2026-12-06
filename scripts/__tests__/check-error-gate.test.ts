@@ -198,18 +198,27 @@ test('the debt comparison reports new, worse, improved and gone entries by file 
   expect(result.stale).toEqual([entry('d.ts', 1)]);
 });
 
-test('a full update refuses new and worsened debt without changing ledger bytes', ({ onTestFinished }) => {
+test('a full update returns exit code 0 and writes new and worsened debt', ({ onTestFinished }) => {
   const dir = mkdtempSync(join(tmpdir(), 'jini-error-gate-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const debtPath = join(dir, 'debt.json');
   writeFileSync(debtPath, JSON.stringify([{ file: 'a.ts', rule: 'catch-reads-error', value: 1 }]));
-  const before = readFileSync(debtPath);
   const current = [
     { file: 'a.ts', rule: 'catch-reads-error', value: 2 },
     { file: 'b.ts', rule: 'catch-reads-error', value: 1 },
   ];
-  expect(updateErrorGateDebt({ debtPath, current, scoped: false }), 'A full update must refuse new and worsened debt').toBe(1);
-  expect(readFileSync(debtPath), 'Refusing growth must preserve every ledger byte').toEqual(before);
+  expect(updateErrorGateDebt({ debtPath, current, scoped: false })).toBe(0);
+  expect(readFileSync(debtPath, 'utf8')).toBe(`${JSON.stringify({ scan: 'typed', rows: current }, null, 2)}\n`);
+});
+
+test('a full update returns exit code 0 and replaces invalid ledger JSON', ({ onTestFinished }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'jini-error-gate-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const debtPath = join(dir, 'debt.json');
+  writeFileSync(debtPath, '{');
+  const current = [{ file: 'a.ts', rule: 'catch-reads-error', value: 1 }];
+  expect(updateErrorGateDebt({ debtPath, current, scoped: false })).toBe(0);
+  expect(JSON.parse(readFileSync(debtPath, 'utf8'))).toEqual({ scan: 'typed', rows: current });
 });
 
 test('a scoped update refuses an apparent shrink without changing ledger bytes', ({ onTestFinished }) => {
@@ -296,20 +305,19 @@ test('the first typed ledger admits existing typed-only findings but not growth 
   expect(compareErrorGateDebt({ debt, current }, { ledger: { ...ledger, currentScan: undefined } })).toEqual(ratcheted);
 });
 
-test('a base-aware update writes the admitted findings and still refuses growth after migration', ({ onTestFinished }) => {
+test('a full update writes a candidate even when the typed base ratchet reports growth', ({ onTestFinished }) => {
   const dir = mkdtempSync(join(tmpdir(), 'jini-error-gate-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const debtPath = join(dir, 'debt.json');
-  const base = { rows: [], scan: undefined, rules: ['no-floating-promises'] };
   const current = [debtRow('new.ts', 'no-floating-promises', 1), debtRow('new.ts', 'ambient-transport', 1)];
-  writeFileSync(debtPath, '[]\n');
-  expect(updateErrorGateDebt({ debtPath, current, scoped: false }, { base })).toBe(0);
-  const before = readFileSync(debtPath, 'utf8');
-  expect(JSON.parse(before)).toEqual({ scan: 'typed', rows: current });
+  writeFileSync(debtPath, JSON.stringify({ scan: 'typed', rows: current }));
   const growth = [...current, debtRow('later.ts', 'no-floating-promises', 1)];
-  const typedBase = { ...base, scan: 'typed' as const, rows: current };
-  expect(updateErrorGateDebt({ debtPath, current: growth, scoped: false }, { base: typedBase })).toBe(1);
-  expect(readFileSync(debtPath, 'utf8')).toBe(before);
+  const ledger = { baseRules: ['no-floating-promises'], baseScan: 'typed', currentScan: 'typed' } as const;
+  expect(compareErrorGateDebt({ debt: current, current: growth }, { ledger }).worsened).toEqual([
+    { prior: total('no-floating-promises', 1), violation: total('no-floating-promises', 2) },
+  ]);
+  expect(updateErrorGateDebt({ debtPath, current: growth, scoped: false })).toBe(0);
+  expect(JSON.parse(readFileSync(debtPath, 'utf8'))).toEqual({ scan: 'typed', rows: growth });
 });
 
 test('reported, propagated and classified causes pass, while a cosmetic read does not', () => {

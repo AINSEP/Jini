@@ -172,15 +172,14 @@ jobs:
           echo "coverage_profiles=$profiles" >> "$GITHUB_OUTPUT"
 
       - name: regenerate typed error gate ledger
-        id: error_ledger_update
-        if: ${{ !cancelled() && inputs.update_error_ledger && steps.workspace_build.outcome == 'success' && steps.boundary_base.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.update_error_ledger && steps.workspace_build.outcome == 'success' }}
         env:
-          ERROR_GATE_BASE_REF: ${{ steps.boundary_base.outputs.sha }}
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm check:errors --update
 
       - name: upload typed error gate ledger
-        if: ${{ !cancelled() && inputs.update_error_ledger && steps.error_ledger_update.outcome == 'success' }}
+        # A failing step must not suppress the artifact from a regeneration run.
+        if: ${{ always() && inputs.update_error_ledger }}
         uses: actions/upload-artifact@v4
         with:
           name: error-gate-debt
