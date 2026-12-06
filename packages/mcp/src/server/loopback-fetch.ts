@@ -35,10 +35,15 @@ function sendOverHttp({ url, init }: { url: URL; init: RequestInit }): Promise<R
 }
 
 /** @returns A fetch that reaches an `http:` loopback URL without a header wait and hands every other URL to `fallback`. */
-export function createLoopbackFetch(_required: Record<string, never> = {}, { fallback }: { fallback?: typeof fetch } = {}): typeof fetch {
-  return (input, init = {}) => {
+export function createLoopbackFetch(
+  _required: Record<string, never> = {},
+  { fallback, trackFetch }: { fallback?: typeof fetch; trackFetch?: (send: typeof globalThis.fetch) => typeof globalThis.fetch } = {},
+): typeof fetch {
+  const send: typeof fetch = (input, init = {}) => {
     const url = toUrl({ input });
     if (url.protocol !== 'http:' || !isLoopbackHostname({ hostname: url.hostname })) return (fallback ?? fetch)(input, init);
     return sendOverHttp({ url, init });
   };
+  // Wrap the selected transport, not the native and fallback arms independently.
+  return trackFetch?.(send) ?? send;
 }

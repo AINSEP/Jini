@@ -1,9 +1,34 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { trackFetch } from '@jini-ai/diagnostics/observability';
 import { createFrontendSessionBridge, openFetchFrontendStream } from '../frontend-session-bridge.js';
 import type { PageDriver } from '@jini-ai/agentic';
 import { createDriverPagePort } from '@jini-ai/agentic/dom';
 
 afterEach(() => { vi.unstubAllGlobals(); });
+
+it('observes one relay refusal and does not acknowledge the invocation', async () => {
+  const events = new EventTarget();
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 403 }));
+  const end = vi.fn();
+  const observability = { ...createNoopObservabilityPort({}),
+    trackOutboundCall: vi.fn(() => ({ run: <T>(work: () => T): T => work(), end })) };
+  const after = vi.fn();
+  const bridge = createFrontendSessionBridge({ baseUrl: '', fetch,
+    openStream: () => ({ addEventListener: events.addEventListener.bind(events) as EventSource['addEventListener'], close() {} }),
+  }, { executors: { 'fixture.': async () => 'answer' }, onAfterResponse: after,
+    trackFetch: send => trackFetch({ fetch: send, observability }) });
+  const frame = (data: unknown) => events.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(data) }));
+  try {
+    frame({ type: 'attached', sessionId: 's', bindToken: 'private-token' });
+    await bridge.ready;
+    frame({ type: 'invocation', invocationId: 'i', capabilityId: 'fixture.read', input: {} });
+    await vi.waitFor(() => expect(end).toHaveBeenCalledExactlyOnceWith({ statusCode: 403 }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(observability.trackOutboundCall).toHaveBeenCalledTimes(1);
+    expect(after).not.toHaveBeenCalled();
+  } finally { bridge.close(); }
+});
 
 function bridgeHarness() {
   const sources: Array<EventTarget & { close: ReturnType<typeof vi.fn> }> = [];

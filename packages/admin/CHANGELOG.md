@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.6
+
+### Changes
+
+- Ship opt-in `dock.css` for the assistant dock and chat pane, with a stacked footer that keeps actions above usage and spaces terminal notices even when usage is absent.
+
 ## 0.7.5
 
 ### Changes

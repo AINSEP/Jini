@@ -16,7 +16,7 @@ import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
 import { attachmentLookupRoutes } from '../attachment-lookup-routes.js';
 import { fakeDaemonRouteHost } from './fakes/route-host.js';
-import { createRemoteAttachmentLookup } from '../../remote-attachment-lookup.js';
+import { createRemoteAttachmentLookup, type RemoteAttachmentLookupOptional } from '../../remote-attachment-lookup.js';
 
 const TOKEN = 'daemon-token';
 const cleanups: Array<() => Promise<void>> = [];
@@ -51,6 +51,22 @@ async function stage(store: AttachmentStore, batchId: string, name: string, owne
 }
 
 describe('remote attachment lookup', () => {
+  it('observes the native bearer refusal exactly once before unwrapping it', async () => {
+    const { baseUrl } = await setup();
+    const transport = { request: http.request };
+    const requests = vi.spyOn(transport, 'request');
+    const status = vi.fn();
+    const trackFetch = vi.fn<NonNullable<RemoteAttachmentLookupOptional['trackFetch']>>(send => async (url, init) => {
+      const response = await send(url, init);
+      status(response.status);
+      return response;
+    });
+    const lookup = createRemoteAttachmentLookup({ baseUrl, token: 'wrong-token' }, { request: transport.request, trackFetch });
+    await expect(lookup.listPendingForOwner({ ownerId: 'private-owner' })).rejects.toThrow(/HTTP 401/);
+    expect(trackFetch).toHaveBeenCalledTimes(1);
+    expect(requests).toHaveBeenCalledTimes(1);
+    expect(status).toHaveBeenCalledExactlyOnceWith(401);
+  });
   it('proxies resolveForRun and listPendingForOwner to the store and returns its own results', async () => {
     const { baseUrl, store } = await setup();
     const lookup = createRemoteAttachmentLookup({ baseUrl, token: TOKEN });

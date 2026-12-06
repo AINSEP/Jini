@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/admin",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "Composable admin surface for Jini-hosted products: framework-free contracts, panel registry, and route model in `/core`; React shell and panels in `/react`. Import only the layers you need.",
   "license": "Apache-2.0",
   "repository": {
@@ -505,6 +505,7 @@
       "./pages/pages-i18n": "universal",
       "./shell/components/ServerRestartingBanner/ServerRestartingBanner": "browser",
       "./shell/components/AdminFailureNotice/admin-failure-notice.css": "browser",
+      "./shell/components/AssistantDock/dock.css": "browser",
       "./shell/components/ServerRestartingBanner/server-restarting-banner.css": "browser",
       "./shell/components/ServerRestartingBanner/hooks/use-server-connection-status.hooks": "browser",
       "./screens/observability/Observability": "browser",
@@ -1203,7 +1204,8 @@
   "sideEffects": [
     "./src/themes/**/*.css",
     "./src/screens/**/*.css",
-    "./src/posts/*.css"
+    "./src/posts/*.css",
+    "./src/shell/components/AssistantDock/dock.css"
   ],
   "main": "./dist/core/index.js",
   "types": "./dist/core/index.d.ts",
@@ -3628,6 +3630,7 @@
       "default": "./dist/shell/components/ServerRestartingBanner/ServerRestartingBanner.js"
     },
     "./shell/components/AdminFailureNotice/admin-failure-notice.css": "./src/shell/components/AdminFailureNotice/admin-failure-notice.css",
+    "./shell/components/AssistantDock/dock.css": "./src/shell/components/AssistantDock/dock.css",
     "./shell/components/ServerRestartingBanner/server-restarting-banner.css": "./src/shell/components/ServerRestartingBanner/server-restarting-banner.css",
     "./shell/components/ServerRestartingBanner/hooks/use-server-connection-status.hooks": {
       "types": "./dist/shell/components/ServerRestartingBanner/hooks/use-server-connection-status.hooks.d.ts",
@@ -5247,7 +5250,7 @@
   "peerDependencies": {
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
-    "@jini-ai/core": "^0.7.5"
+    "@jini-ai/core": "^0.7.6"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",

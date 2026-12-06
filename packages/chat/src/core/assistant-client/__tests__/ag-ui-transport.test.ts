@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { trackFetch } from "@jini-ai/diagnostics/observability";
 import { EventType, type RunAgentInput } from "@ag-ui/core";
 import { guardTerminalOutcome, createAgUiApprovalRunClient, createAgUiRunClient, type AgUiClient, type AgUiDurableLocalCliBinding, type LocalRunLaunch } from "../ag-ui-transport.js";
 import { createAssistantTransportClient } from "../transport.js";
@@ -48,6 +50,24 @@ const history: ChatMessage[] = [
 ];
 
 describe("createAgUiRunClient", () => {
+  it("observes one HTTP refusal without changing the AG-UI failure", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response("private refusal", { status: 403 }));
+    const end = vi.fn();
+    const observability = { ...createNoopObservabilityPort({}),
+      trackOutboundCall: vi.fn(() => ({ run: <T>(work: () => T): T => work(), end })) };
+    const client = createAgUiRunClient({ ports: {
+      endpoint: "/api/ag-ui", runIdPrefix: "agui-", customEventNames: NAMES,
+      mintId: () => "fixture-id", fetch, trackFetch: send => trackFetch({ fetch: send, observability }),
+    } });
+
+    // Tracking must not change the default fetch agent's own failure: same status, no upstream body.
+    const rejection = await client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers: setup().handlers }).catch((error: unknown) => error);
+    expect(rejection).toHaveProperty("status", 403);
+    expect(String((rejection as Error).message)).not.toContain("private refusal");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(observability.trackOutboundCall).toHaveBeenCalledExactlyOnceWith({ method: "POST", url: "/api/ag-ui" });
+    expect(end).toHaveBeenCalledExactlyOnceWith({ statusCode: 403 });
+  });
   it("starts a run on the first event, streams translated events, and settles once on RUN_FINISHED", async () => {
     const { client, agents, created, handlers } = setup();
     const started = client.startAgUiRun({ input: { history, agentId: "agent-7", conversationId: "conv-1", signal: new AbortController().signal }, handlers });

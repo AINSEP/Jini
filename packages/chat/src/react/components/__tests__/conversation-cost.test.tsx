@@ -67,7 +67,7 @@ it('keeps each finished turn\'s Done line under its own reply while the next tur
   expect(line('a3')?.textContent).toBe('●Done · $0.10 · total $4.05');
 });
 
-it('renders tokens-only turns with elapsed time and the known total, keeping the actions class in sync', () => {
+it('renders tokens-only turns with elapsed time and the known total below the actions row', () => {
   const messages: ChatMessage[] = [
     { id: 'paid', role: 'assistant', content: 'First', events: [{ kind: 'usage', costUsd: 0.93 }] },
     { id: 'timed', role: 'assistant', content: 'Finished', runStatus: 'succeeded', startedAt: 1_000, endedAt: 32_525,
@@ -76,10 +76,11 @@ it('renders tokens-only turns with elapsed time and the known total, keeping the
       events: [{ kind: 'usage', outputTokens: 93 }] },
   ];
   const view = render(<MessageList messages={messages} />);
-  const timed = view.container.querySelector('[data-message-id="timed"]')!;
-  const untimed = view.container.querySelector('[data-message-id="untimed"]')!;
-  expect(timed.querySelector('.jini-message-usage')?.textContent).toBe('●Done · 32s · total $0.93');
-  expect(untimed.querySelector('.jini-message-usage')?.textContent).toBe('●Done · total $0.93');
-  expect(untimed).toHaveClass('jini-message-assistant--usage-actions');
-
+  for (const [id, text] of [['timed', '●Done · 32s · total $0.93'], ['untimed', '●Done · total $0.93']]) {
+    const row = view.container.querySelector(`[data-message-id="${id}"]`)!;
+    const usage = row.querySelector('.jini-message-usage');
+    expect(usage?.textContent).toBe(text);
+    expect(usage?.previousElementSibling).toHaveClass('jini-message-actions--assistant');
+    expect(row).not.toHaveClass('jini-message-assistant--usage-actions');
+  }
 });

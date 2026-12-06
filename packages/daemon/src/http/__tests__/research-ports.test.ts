@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createRouteTestErrors, fakeDaemonRouteHost, injectedRecordingReporter } from './fakes/route-host.js';
 import { createResearchSearchRoute, researchSearchRoute, type ResearchProvider } from '../research.js';
 import { createTavilyResearchProvider } from '../research-tavily.adapter.js';
@@ -6,6 +6,25 @@ import { validateBaseUrl } from '@jini-ai/agent-runtime';
 
 /** The real base-URL guard, bound the way the host binds it (tests assert the SSRF refusals it carries). */
 const baseUrlGuard = { validate: (required: { baseUrl: string }) => validateBaseUrl(required) };
+
+it('observes one refused research transport response without changing route error ownership', async () => {
+  const send = vi.fn<typeof fetch>(async () => new Response('private response', { status: 429 }));
+  const status = vi.fn();
+  const trackFetch = vi.fn((raw: typeof fetch): typeof fetch => async (input, init) => {
+    const response = await raw(input, init);
+    status(response.status);
+    return response;
+  });
+  const { reportInternalError } = createRouteTestErrors();
+  const result = await researchSearchRoute.handle({ input: { query: 'private question' }, deps: {
+    baseUrlGuard, reportInternalError, fetch: send, trackFetch, resolveCredentials: async () => ({ apiKey: 'private key' }),
+  } });
+  expect(result).toMatchObject({ ok: false, error: { code: 'INTERNAL_ERROR' } });
+  expect(JSON.stringify(result)).not.toContain('private');
+  expect(trackFetch).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(status).toHaveBeenCalledExactlyOnceWith(429);
+});
 
 // hwb #6: a provider supplied by the host owns its identity and transport. Tavily credentials never reach it by default.
 it('routes an injected provider through its own validation, credential resolver and search port', async () => {

@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Simplify wire error metadata decoding and MCP UI resource validation.
+
 ## 0.7.5
 
 ### Changes

@@ -1,5 +1,11 @@
 # @jini-ai/sidecar
 
+## 0.7.6
+
+### Changes
+
+- Handle IPC send and supervisor failures without leaking raw errors.
+
 ## 0.7.5
 
 ### Changes

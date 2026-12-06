@@ -1046,6 +1046,9 @@ importers:
       '@jini-ai/db':
         specifier: workspace:*
         version: link:../db
+      '@jini-ai/diagnostics':
+        specifier: workspace:^
+        version: link:../diagnostics
       '@jini-ai/integrations':
         specifier: workspace:*
         version: link:../integrations
@@ -1417,7 +1420,7 @@ importers:
         specifier: workspace:^
         version: link:../cookie-consent
       '@jini-ai/core':
-        specifier: ^0.7.5
+        specifier: ^0.7.6
         version: link:../core
       '@jini-ai/diagnostics':
         specifier: workspace:^
@@ -1429,7 +1432,7 @@ importers:
         specifier: workspace:^
         version: link:../plugins
       '@jini-ai/protocol':
-        specifier: ^0.7.5
+        specifier: ^0.7.6
         version: link:../protocol
       '@jini-ai/ui':
         specifier: workspace:^

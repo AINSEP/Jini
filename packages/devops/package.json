@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/devops",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "DevOps capabilities for deployment, source control, and CI/CD, exposed through independent subpaths.",
   "license": "Apache-2.0",
   "repository": {
@@ -1085,6 +1085,7 @@
   },
   "devDependencies": {
     "@jini-ai/core": "workspace:^",
+    "@jini-ai/diagnostics": "workspace:^",
     "@types/better-sqlite3": "7.6.13",
     "better-sqlite3": "13.0.3",
     "kysely": "0.29.6",

@@ -1,5 +1,11 @@
 # @jini-ai/plugins
 
+## 0.7.6
+
+### Changes
+
+- Isolate plugin host startup and provider revision-watch failures.
+
 ## 0.7.5
 
 ### Changes

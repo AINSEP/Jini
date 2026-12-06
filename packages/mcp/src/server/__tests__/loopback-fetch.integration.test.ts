@@ -45,8 +45,16 @@ describe('createLoopbackFetch', () => {
     const baseUrl = await listen({ onRequest: (_request, response) => { setTimeout(() => json(response, 200, { ok: true }), 1_500).unref(); } });
     const wall = fetchWithHeaderWall();
     await expect(postDaemonJson({ baseUrl, route: '/slow', body: {} }, { timeoutMs: null, fetchImpl: wall })).rejects.toEqual(new Error('fetch failed'));
-    const body = await postDaemonJson({ baseUrl, route: '/slow', body: {} }, { timeoutMs: null, fetchImpl: createLoopbackFetch({}, { fallback: wall }) });
+    const status = vi.fn();
+    const trackFetch = vi.fn((transport: typeof fetch): typeof fetch => async (input, init) => {
+      const response = await transport(input, init);
+      status(response.status);
+      return response;
+    });
+    const body = await postDaemonJson({ baseUrl, route: '/slow', body: {} }, { timeoutMs: 4_000, fetchImpl: createLoopbackFetch({}, { fallback: wall, trackFetch }) });
     expect(body).toEqual({ ok: true });
+    expect(trackFetch).toHaveBeenCalledTimes(1);
+    expect(status).toHaveBeenCalledExactlyOnceWith(200);
   });
 
   it('sends the method, headers and JSON body verbatim and returns status and JSON', async () => {

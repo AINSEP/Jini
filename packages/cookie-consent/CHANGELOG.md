@@ -1,5 +1,11 @@
 # @jini-ai/cookie-consent
 
+## 0.7.6
+
+### Changes
+
+- Simplify how consent-readiness checks bound the declarations they inspect.
+
 ## 0.7.5
 
 ### Changes

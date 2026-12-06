@@ -1,5 +1,11 @@
 # @jini-ai/oauth
 
+## 0.7.6
+
+### Changes
+
+- Consolidate dynamic client-registration refusal handling without exposing unknown provider error codes.
+
 ## 0.7.5
 
 ### Changes

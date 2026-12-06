@@ -23,9 +23,9 @@
   {
     "file": "packages/chat/src/react/components/MessageRow.hooks.tsx",
     "function": "useAssistantMessageRenderers",
-    "line": 30,
+    "line": 31,
     "rule": "max-lines-per-function",
-    "value": 123
+    "value": 121
   },
   {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneRuntimeInventory.hooks.ts",

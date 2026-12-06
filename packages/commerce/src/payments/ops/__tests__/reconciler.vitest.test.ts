@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { createPaymentsOperator } from "../service.js";
 
 import type { NewPayment } from "../../ledger/row-records.js";
 import { newPayment } from "../../accounting/__tests__/harness.js";
@@ -34,6 +35,31 @@ async function unknownRefund(w: World, refunds: "payment" | "payment+refunds") {
 }
 
 describe("reconcileUnknown: payments", () => {
+  test("reports one thrown lookup and still settles the next row in one pass", async () => {
+    const w = await world({ scripted: { capture: "auto" } });
+    const cause = new Error("private provider context");
+    const end = vi.fn();
+    const trackOperation = vi.fn(() => ({ run: <T>(work: () => T): T => work(), end }));
+    const record = vi.fn(() => ({ errorId: "ERR-reconcile" as const }));
+    const operator = createPaymentsOperator({
+      ...w.deps, providers: { ...w.providers, get: ({ id }) => {
+        if (id === "broken") throw cause;
+        return w.providers.get({ id });
+      } },
+    }, { reconciliation: { observability: { trackOperation }, reporter: { record } } });
+    await insertPayment(w, { id: "p_bad", providerId: "broken", providerRef: "private-bad", idempotencyKey: "a" });
+    await insertPayment(w, { id: "p_good", providerId: "scripted", providerRef: "good", idempotencyKey: "b" });
+    w.scripted.queue("retrieve", { kind: "ok", value: { providerRef: "good", status: "succeeded", refunds: [], disputes: [] } });
+
+    const report = await operator.reconcileUnknown({ olderThanMs: AGE, limit: 10 });
+    expect(report.payments).toEqual({ ...zero, scanned: 2, errors: 1, settled: 1 });
+    expect((await w.read("p_good")).payment?.intentStatus).toBe("succeeded");
+    expect(record).toHaveBeenCalledExactlyOnceWith({
+      error: cause, operation: "payments.reconcile", step: "Reconcile payment row", tracker: expect.objectContaining({ end }),
+    }, { attributes: { "payment.id": "p_bad" } });
+    expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: "payments.reconcile" });
+    expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "row_errors", failed: true });
+  });
   test("an unknown intent with a provider ref is settled from retrieve (source retrieve)", async () => {
     const w = await world({ scripted: { capture: "auto" } });
     const p = await insertPayment(w, { id: "pay_r", providerId: "scripted", providerRef: "sp_pay_r", idempotencyKey: "k1" });

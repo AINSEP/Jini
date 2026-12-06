@@ -6,7 +6,7 @@ import { readUrlCaptureRequest, URL_CAPTURE_MAX_BYTES, URL_CAPTURE_TIMEOUT_MS } 
 
 const request = { url: 'http://127.0.0.1:4312/', viewport: { width: 375, height: 812, deviceScaleFactor: 2, isMobile: true }, fullPage: true, maxPageHeightPx: 8000, settleMs: 0 };
 
-function fixture({ hang = false, png = Buffer.from('png'), finalUrl = request.url, clearStorage = async () => {}, captureDelayMs = 0, supportsAuthCleanup = true } = {}, { capturePool = createElectronUrlCapturePool({}) } = {}) {
+function fixture({ hang = false, png = Buffer.from('png'), finalUrl = request.url, clearStorage = async () => {}, captureDelayMs = 0, supportsAuthCleanup = true } = {}, { capturePool = createElectronUrlCapturePool({}), ...observability }: NonNullable<Parameters<typeof createElectronRenderService>[1]> & { capturePool?: ReturnType<typeof createElectronUrlCapturePool> } = {}) {
   let policy: any;
   let options: any;
   let destroyed = false;
@@ -48,12 +48,22 @@ function fixture({ hang = false, png = Buffer.from('png'), finalUrl = request.ur
     },
       isDestroyed: () => destroyed, destroy: () => { destroyed = true; } };
   }) as unknown as ElectronBrowserWindowFactory;
-  const service = createElectronRenderService({ createBrowserWindow: factory, capturePool });
+  const service = createElectronRenderService({ createBrowserWindow: factory, capturePool }, observability);
   return { service, calls, commands, sessions, get options() { return options; }, get destroyed() { return destroyed; },
     refused(url: string, method = 'GET') { let result: unknown; policy({ details: { url, method }, callback: (value: unknown) => { result = value; } }); return result; } };
 }
 
 describe('native URL capture without a downloaded browser', () => {
+  it('ends one native capture operation without exporting the refused URL', async () => {
+    const end = vi.fn();
+    const trackOperation = vi.fn(() => ({ run: <T>(work: () => T): T => work(), end }));
+    const f = fixture({}, { observability: { trackOperation } });
+    await expect(f.service.captureUrl({ ...request, url: 'https://other.example/private?token=private' },
+      { allowedOrigins: ['http://127.0.0.1:4312'] })).rejects.toMatchObject({ code: 'navigation-blocked' });
+    expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: 'desktop.capture' });
+    expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: 'navigation-blocked', failed: false });
+    expect(f.calls).toEqual([]);
+  });
   it('loads a blank document before attaching/emulating, then navigates under the strict policy', async () => {
     const f = fixture();
     await f.service.captureUrl(request, { allowedOrigins: ['http://127.0.0.1:4312'] });

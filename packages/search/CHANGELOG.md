@@ -1,5 +1,11 @@
 # @jini-ai/search
 
+## 0.7.6
+
+### Changes
+
+- Simplify selection of the building or active index during backfill.
+
 ## 0.7.5
 
 ### Changes

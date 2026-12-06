@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Standardize safe error responses across admin routes, including provider, plugin, and database operations.
+
 ## 0.7.5
 
 ### Changes

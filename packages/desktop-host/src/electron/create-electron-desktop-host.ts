@@ -21,14 +21,17 @@ export interface ElectronDesktopHostSurfaces {
 
 export function createElectronDesktopHost(
   surfaces: ElectronDesktopHostSurfaces,
-  overrides: Partial<DesktopHostPorts> = {},
+  overrides: Partial<DesktopHostPorts> & {
+    proxyTransport?: Parameters<typeof createElectronProtocolHandlerPort>[1];
+    captureObservation?: Parameters<typeof createElectronRenderService>[1];
+  } = {},
 ): DesktopHost {
   const ports: DesktopHostPorts = {
     singleInstance: overrides.singleInstance ?? createElectronSingleInstanceLockPort({ app: surfaces.app }),
     windowLifecycle: overrides.windowLifecycle ?? createElectronWindowLifecyclePort({ createBrowserWindow: surfaces.createBrowserWindow }),
-    protocolHandler: overrides.protocolHandler ?? createElectronProtocolHandlerPort({ electronProtocol: surfaces.protocol }),
+    protocolHandler: overrides.protocolHandler ?? createElectronProtocolHandlerPort({ electronProtocol: surfaces.protocol }, overrides.proxyTransport),
     sidecarLauncher: overrides.sidecarLauncher ?? createNodeSidecarLauncher({}),
-    renderService: overrides.renderService ?? createElectronRenderService({ createBrowserWindow: surfaces.createBrowserWindow, capturePool: surfaces.capturePool }),
+    renderService: overrides.renderService ?? createElectronRenderService({ createBrowserWindow: surfaces.createBrowserWindow, capturePool: surfaces.capturePool }, overrides.captureObservation),
     shell: overrides.shell ?? createElectronShellPort({ shell: surfaces.shell, app: surfaces.app, dialog: surfaces.dialog }),
   };
   return { backend: 'electron', ports };

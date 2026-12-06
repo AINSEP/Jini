@@ -1,3 +1,9 @@
+## 0.7.6
+
+### Changes
+
+- Improve subprocess failure reporting and simplify guarded filesystem operations.
+
 ## 0.7.5
 
 ### Changes

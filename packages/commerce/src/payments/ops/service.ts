@@ -50,10 +50,13 @@ export interface PaymentsOperatorPort {
 }
 
 /** Builds the reconciler + operator resolution over the same dependencies as {@link createPaymentsService}. */
-export function createPaymentsOperator(required: PaymentsServiceRequired, optional: PaymentsServiceOptional = {}): PaymentsOperatorPort {
+export function createPaymentsOperator(
+  required: PaymentsServiceRequired,
+  optional: PaymentsServiceOptional & { reconciliation?: NonNullable<Parameters<typeof createCursorReconciler>[1]> } = {},
+): PaymentsOperatorPort {
   const deps = resolveOpsDeps(required, optional);
   return {
-    reconcileUnknown: createCursorReconciler({ deps }),
+    reconcileUnknown: createCursorReconciler({ deps }, optional.reconciliation),
     resolveUnknown: (r) => resolveUnknown({ ...r, deps }),
   };
 }

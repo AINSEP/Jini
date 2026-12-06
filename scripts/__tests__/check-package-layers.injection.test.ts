@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkPackageLayers } from '../check-package-layers.js';
+import { loadThemeTokens } from '../lib/css-tokens.js';
 import { loadDebt, loadExceptions, specMatches } from '../lib/injection-debt.js';
 import { injectedEdgeFindings, type Edge } from '../lib/injection-edges.js';
 import { importSites } from '../lib/import-sites.js';
@@ -323,6 +324,16 @@ describe('L7-css-tokens', () => {
     put('packages/ui/src/c.css', '@import "@jini-ai/admin/themes/default.css";');
     expect(gate()).toEqual(['L7-css-tokens packages/ui/src/b.css', 'L7-css-tokens packages/ui/src/c.css']);
   });
+
+  it('rejects raw dock paint and spacing while allowing breakpoint and hit-target geometry', () => {
+    manifest('admin');
+    put('scripts/injection-css-tokens.json', { tokens: ['--jini-space-2'] });
+    const dock = 'packages/admin/src/shell/components/AssistantDock/dock.css';
+    put(dock, '#abc { padding: var(--jini-space-2); } @media (max-width: 640px) { .a { min-width: 44px; } }');
+    expect(gate()).toEqual([]);
+    put(dock, '.a { color: #fdfcfa; padding-inline: 8px; }');
+    expect(gate()).toEqual([`L7-css-tokens ${dock}`, `L7-css-tokens ${dock}`]);
+  });
 });
 
 describe('helpers', () => {
@@ -358,6 +369,12 @@ describe('helpers', () => {
 });
 
 describe('the real workspace baseline', () => {
+  it('does not retain CSS token debt for registered shared inputs', () => {
+    const scope = { root: REPO_ROOT };
+    const tokens = loadThemeTokens(scope);
+    expect(loadDebt(scope).filter(entry => entry.rule === 'L7-css-tokens' && tokens.has(entry.spec))).toEqual([]);
+  });
+
   it('ships a parsable debt file, no exceptions (pinned in injection-exceptions.q2.test.ts), and passes the gate', () => {
     const entries = loadDebt({ root: REPO_ROOT });
     expect(entries.length).toBeGreaterThan(0);

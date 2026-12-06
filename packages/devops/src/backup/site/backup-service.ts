@@ -5,6 +5,8 @@ import { requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPer
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
+import { runInTracker } from "@jini-ai/core/errors/idioms";
 import type { CredentialSetConnectionInput as CustomProviderConnectionInput } from "@jini-ai/core/contracts/credentials";
 
 import type { SourceControlProvider } from "../../source-control/site/provider-module.js";
@@ -172,6 +174,21 @@ const UNAVAILABLE: PushFailure = { ok: false, code: "UNAVAILABLE", message: "sit
  * @complexity O(site files) for the walk, O(database size) for the snapshot, four GETs.
  */
 export async function planSiteBackup<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(required: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; call: SiteBackupCall }, _optional: Record<string, never> = {}): Promise<unknown> {
+  // Planning has its own I/O and can fail without creating a push job.
+  const tracker = startOperation({ observability: required.deps.request.observability, name: "site.backup.plan" });
+  try {
+    const result = await runInTracker({ tracker, work: () => prepareBackupPlan(required) });
+    endOnce({ tracker, verdict: { outcome: result.planned ? "completed" : "not_planned", failed: !result.planned } });
+    return result;
+  } catch (error) {
+    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
+    throw error;
+  }
+}
+
+async function prepareBackupPlan<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(
+  required: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; call: SiteBackupCall },
+): Promise<ReturnType<typeof planResult> | { planned: false; code: string; message: string }> {
   const { deps, call: ctx } = required;
   const input = parsePlanInput({ deps: deps.deps, rawInput: ctx.input, SITE_BACKUP_SCOPES: deps.siteBackupScopes });
   await requireBackupPermissions(deps, ctx);

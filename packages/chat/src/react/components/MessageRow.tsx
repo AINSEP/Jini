@@ -237,9 +237,6 @@ export function AssistantMessageFooter(
 ) {
   const t = useTHook();
   return <>
-      {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
-        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
-      {terminalNotice ? <div className={message.runStatus === 'canceled' ? 'jini-chat-pane__notice' : 'jini-message-error'} role="status">{t(terminalNotice)}</div> : null}
       {!pending && !runInProgress ? (
         <div className="jini-message-actions jini-message-actions--assistant">
           <CopyMessageButton text={visibleContent} label={t('Copy message')} />
@@ -249,6 +246,9 @@ export function AssistantMessageFooter(
               above until their backends (conversation branching, feedback storage) exist. */}
         </div>
       ) : null}
+      {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
+        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
+      {terminalNotice ? <div className={message.runStatus === 'canceled' ? 'jini-chat-pane__notice' : 'jini-message-error'} role="status">{t(terminalNotice)}</div> : null}
       {runInProgress ? <RunActivityLine events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
         sending={runSending} sendingLabel={sendingLabel} /> : null}
   </>;

@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { exportHostSite, selectDeclaredThemeScripts, type ExportSiteRouteDeps } from "../site-exporter.js";
 import type { ExportSiteArgs } from "../../contracts.js";
+import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 const runner = vi.hoisted(() => ({ run: vi.fn(async (_args: ExportSiteArgs, _options: unknown) => ({
   routes: { succeeded: [], failed: [] }, assets: { succeeded: [], failed: [] },
@@ -41,6 +42,19 @@ function fixture() {
   } as unknown as ExportSiteRouteDeps;
   return { routeDeps, buildPreviewExportManifest };
 }
+
+test("a packaging fault ends one export operation and preserves the original rejection", async () => {
+  const { routeDeps } = fixture();
+  const cause = new Error("private packaging detail");
+  const end = vi.fn();
+  const trackOperation = vi.fn(() => ({ run: <T>(work: () => T): T => work(), end }));
+  runner.run.mockRejectedValueOnce(cause);
+  const observability = { ...createNoopObservabilityPort({}), trackOperation };
+
+  await expect(exportHostSite({ routeDeps: { ...routeDeps, observability }, outputDir: "/unused-export" })).rejects.toBe(cause);
+  expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: "site.export" });
+  expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "failed", failed: true });
+});
 
 test("consent assets join declared scripts, the destination URL owns the prefix, and export uses host fetch", async () => {
   const { routeDeps } = fixture();
@@ -139,7 +153,8 @@ test("404 policy accepts only 4xx statuses and describes rejected probes and thr
   expect(args.errorPage.outputFile).toBe("404.html");
   expect([399, 400, 404, 499, 500].map(status => args.errorPage.acceptStatus({ status }))).toEqual([false, true, true, true, false]);
   expect(args.errorPage.rejectionReason!({ status: 503 })).toBe("expected a 4xx response for the 404 probe, got 503");
-  expect(args.describeError({ error: new Error("renderer offline") })).toBe("renderer offline");
-  expect(args.describeError({ error: "connection reset" })).toBe("connection reset");
-  expect(args.describeError({ error: null })).toBe("null");
+  const message = "Could not read or write an export resource. Check the site and the output directory, then try the export again.";
+  expect(args.describeError({ error: new Error("private renderer detail") })).toBe(message);
+  expect(args.describeError({ error: "private network detail" })).toBe(message);
+  expect(args.describeError({ error: null })).toBe(message);
 });

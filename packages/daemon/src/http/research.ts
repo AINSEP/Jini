@@ -155,6 +155,8 @@ export interface ResearchHttpDeps {
   /** The host-bound base-URL SSRF guard the built-in Tavily transport runs before every call out (the host binds `validateBaseUrl`). */
   readonly baseUrlGuard: BaseUrlGuardPort;
   readonly fetch?: typeof globalThis.fetch;
+  /** Host-bound outbound decorator for the built-in raw transport only. */
+  readonly trackFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Resolves per-provider credentials. Defaults to `TAVILY_API_KEY` for the built-in Tavily transport. */
   readonly resolveCredentials?: ({ providerId }: { providerId: string }) => Promise<ResearchProviderCredentials>;
@@ -207,7 +209,11 @@ function synthesizeFallbackSummary(sources: readonly ResearchSource[]): string {
 
 /** The route-bound provider, else the host's `deps.provider`, else the built-in Tavily transport over `deps.fetch`. */
 function selectProvider(bound: ResearchProvider | undefined, deps: ResearchHttpDeps): ResearchProvider {
-  return bound ?? deps.provider ?? createTavilyResearchProvider({ baseUrlGuard: deps.baseUrlGuard }, deps.fetch ? { fetch: deps.fetch } : {});
+  const provider = bound ?? deps.provider;
+  if (provider) return provider;
+  // A host-owned provider already owns its transport; the built-in guard still runs before send.
+  const fetch = deps.trackFetch?.(deps.fetch ?? globalThis.fetch) ?? deps.fetch;
+  return createTavilyResearchProvider({ baseUrlGuard: deps.baseUrlGuard }, fetch ? { fetch } : {});
 }
 
 /** Uses the injected resolver, or the environment key for Tavily when there is no override. */
