@@ -87,6 +87,19 @@ async function openListedPage(
   return opened.ok ? { ok: true, ...target } : refuse(opened);
 }
 
+function resolveNavigationCapability(
+  { capabilityId, input }: { capabilityId: string; input: Record<string, unknown> },
+): (typeof NAVIGATION_CAPABILITIES)[number] {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    throw new ToolInputError({ message: 'Pass an object containing the navigation tool arguments.' });
+  }
+  const capability = NAVIGATION_CAPABILITIES.find(({ id }) => id === capabilityId);
+  if (!capability) throw new ToolInputError({ message: 'That tool is not a navigation capability.' });
+  const issue = findCapabilityInputError({ capability, input });
+  if (issue) throw new ToolInputError({ message: `${capabilityId}: ${normalizeAgentLabel({ raw: issue }).text}` });
+  return capability;
+}
+
 /** Bind the shared navigation manifest to one host surface. No app routes are inferred from IDs. */
 export function createNavigationTools(
   { ports }: { ports: NavigationPorts },
@@ -97,13 +110,7 @@ export function createNavigationTools(
     capabilityIds: NAVIGATION_CAPABILITIES.map(({ id }) => id),
     async execute({ capabilityId, input }, options = {}) {
       options.signal?.throwIfAborted();
-      if (input === null || typeof input !== 'object' || Array.isArray(input)) {
-        throw new ToolInputError({ message: 'Pass an object containing the navigation tool arguments.' });
-      }
-      const capability = NAVIGATION_CAPABILITIES.find(({ id }) => id === capabilityId);
-      if (!capability) throw new ToolInputError({ message: 'That tool is not a navigation capability.' });
-      const issue = findCapabilityInputError({ capability, input });
-      if (issue) throw new ToolInputError({ message: `${capabilityId}: ${normalizeAgentLabel({ raw: issue }).text}` });
+      const capability = resolveNavigationCapability({ capabilityId, input });
 
       switch (capability.id) {
         case 'navigation.list': return (await ports.listPages()).map(projectPage);
