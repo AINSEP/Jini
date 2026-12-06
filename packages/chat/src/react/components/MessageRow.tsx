@@ -229,6 +229,10 @@ function messageAwaitingAnswer(
   return runStreaming === true && runInProgress && isAwaitingAnswer({ events }, { isAnsweredCard });
 }
 
+function terminalNoticeClassName(runStatus: ChatMessage['runStatus']): string {
+  return runStatus === 'canceled' ? 'jini-chat-pane__notice' : 'jini-message-error';
+}
+
 export function AssistantMessageFooter(
   { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, renderMessageActions, useTHook = useT }: {
     message: ChatMessage; usageEvent: ChatUsageSummary | undefined; showUsageTotal: boolean; terminalNotice: string | null;
@@ -250,7 +254,7 @@ export function AssistantMessageFooter(
       ) : null}
       {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
         awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
-      {terminalNotice ? <div className={message.runStatus === 'canceled' ? 'jini-chat-pane__notice' : 'jini-message-error'} role="status">{t(terminalNotice)}</div> : null}
+      {terminalNotice ? <div className={terminalNoticeClassName(message.runStatus)} role="status">{t(terminalNotice)}</div> : null}
       {runInProgress ? <RunActivityLine events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
         sending={runSending} sendingLabel={sendingLabel} /> : null}
   </>;
