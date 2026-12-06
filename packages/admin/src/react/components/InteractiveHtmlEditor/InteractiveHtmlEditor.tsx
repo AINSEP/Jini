@@ -6,7 +6,7 @@ import {
 import { hasAttributeOnAnyNodeShape } from '@jini-ai/core/primitives';
 
 /**
- * @file Consuming-product-specific composition of `@jini-ai/ui/html-editor`'s generic
+ * @file Consuming-product-specific composition of `@jini-ai/canvas/html-editor`'s generic
  * `InteractiveHtmlEditor`: a page editor's `body_html`
  * can carry `<div data-embed-type="…" data-embed-id="…"></div>` placeholders (and the legacy
  * `data-widget-embed`/`data-form-embed` attributes on migration-era rows) that a separate scanner
@@ -121,7 +121,7 @@ function identityLabel({ config }: { config: Readonly<Record<string, unknown>> }
 
 /**
  * Recognizes a `data-embed-config` marker (the consuming product's own `packages/cms/src/widgets/markers/marker.ts`'s single scanner
- * convention) on a live canvas element and describes it for `@jini-ai/ui/html-editor`'s
+ * convention) on a live canvas element and describes it for `@jini-ai/canvas/html-editor`'s
  * `applyCanvasEmbedPlaceholders` — see that function's own file header for what it does with the
  * result. Exported for direct unit-testability without mounting the editor, same convention
  * `isProtectedEmbedElement` above already documents.

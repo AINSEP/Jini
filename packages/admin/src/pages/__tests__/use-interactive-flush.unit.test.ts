@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { isEditorSourceError } from "@jini-ai/ui/html-editor";
+import { EditorSourceError, isEditorSourceError } from "@jini-ai/canvas/html-editor";
 import { normalizeEmbedMarkerQuoting } from "@jini-ai/cms/widgets/markers";
 import {
   INTERACTIVE_FLUSH_TIMEOUT_MS,
@@ -145,7 +145,6 @@ describe("useInteractiveEditorFlush — canvas output keeps embed markers readab
 
 describe("scriptblocks source integrity flush", () => {
   it("propagates a source error without writing a shell or treating it as an RTE timeout", async () => {
-    const { EditorSourceError } = await import("@jini-ai/ui/html-editor");
     const setHtml = vi.fn();
     const error = new EditorSourceError();
     const { result } = renderHook(() => useInteractiveEditorFlush({ setHtml }));

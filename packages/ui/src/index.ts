@@ -37,8 +37,8 @@
  *   back to DOMParser; the StringOnly aliases preserve html-utils' prepend/append
  *   fallback. Choosing one fallback for both would change public behavior.
  *
- * Heavy editors use dedicated @jini-ai/ui/sketch-editor and
- * @jini-ai/ui/html-editor entries so ordinary root imports do not
+ * Heavy editors use dedicated @jini-ai/canvas editor and adapter
+ * entries so ordinary root imports do not
  * load their editor dependencies. See packages/ui/README.md for package scope.
  */
 export * from './features/i18n/index.js';

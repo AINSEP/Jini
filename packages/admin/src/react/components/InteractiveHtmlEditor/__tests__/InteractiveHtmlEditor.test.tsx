@@ -13,7 +13,7 @@ it.each(['data-embed-type', 'data-widget-embed', 'data-form-embed'])('protects t
  * @file `describeEmbedPlaceholder` is the consuming product's half of the Interactive tab's "explicit
  * placeholder card" feature (owner ask, 2026-08-24): it recognizes that product's `data-embed-config`
  * embed marker convention (its own `src/core/embeds/marker.ts`) on a live canvas element and turns it into the
- * label `@jini-ai/ui/html-editor`'s generic `applyCanvasEmbedPlaceholders` renders — that generic
+ * label `@jini-ai/canvas/html-editor`'s generic `applyCanvasEmbedPlaceholders` renders — that generic
  * primitive has zero knowledge of what an embed marker is, by design (see its own file header), so
  * this function is where the actual convention (attribute name, JSON shape, per-type friendly names)
  * lives, and is exported specifically for direct unit-testability without mounting GrapesJS at all —

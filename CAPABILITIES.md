@@ -327,6 +327,16 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/admin/agent-plugins/adapters/memory` | In-memory plugin administration adapter. | `createMemoryAgentPluginsApi` | universal | none yet |
 | `@jini-ai/admin/agent-plugins/conformance` | Agent-plugin API conformance scenarios; explicit validation helper. | `runAgentPluginsApiConformance` | universal | none yet |
 
+## canvas · `@jini-ai/canvas`
+
+| Entry | Capability | Start with | Runtime | Consumers |
+|---|---|---|---|---|
+| `@jini-ai/canvas/sketch-editor` | Sketch scene rendering and save/export, with an injected engine. | `SketchEditor`, `SketchEditorEnginePort` | browser | DIFM migration |
+| `@jini-ai/canvas/annotation-canvas` | Mark and annotate host content; inject capture and submission. | `AnnotationCanvas`, `AnnotationCanvasPort` | browser | DIFM migration |
+| `@jini-ai/canvas/html-editor` | Interactive HTML editing with injected engine and source-range parser. | `InteractiveHtmlEditor`, `HtmlEditorDependencies` | browser | Admin tests |
+| `@jini-ai/canvas/adapters/excalidraw` | Bind the stock sketch engine and its CSS. | `realSketchEditorEngine`, `SketchEditor` | browser | DIFM migration |
+| `@jini-ai/canvas/adapters/grapesjs` | Bind the stock HTML editor, source parser and editor CSS. | `InteractiveHtmlEditor`, `findEditorBlockOpening` | browser | Jini: admin tests; Tovu migration |
+
 ## ui · `@jini-ai/ui`
 
 react-library · [README](packages/ui/README.md)
@@ -335,7 +345,6 @@ react-library · [README](packages/ui/README.md)
 |---|---|---|---|---|
 | `@jini-ai/ui` | Reusable React features: boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `TabbedDialog`, `CommandPalette` | browser | Tovu: admin; Jini: admin, chat |
 | `@jini-ai/ui/core` | Framework-free feature rules/ports for settings, agents, connectors, media and memory. | `ExecutionPort`, `DetectedAgent`, `resolveInitialActiveTabId` | universal | Tovu: admin |
-| `@jini-ai/ui/html-editor` | Interactive HTML canvas/editor integration and injected editor tools. | `InteractiveHtmlEditor`, `findEditorBlockOpening` | browser | Tovu: admin; Jini: admin |
 | `@jini-ai/ui/mcp-ui` | Host official MCP-UI iframes with lifecycle, messaging and tool-call coordination. | `McpUiHost`, `useMcpUiHost` | browser | Jini: chat |
 | `@jini-ai/ui/mcp-ui/surfaces` | Build forms and approval cards without React. | `buildFormSurface`, `buildConfirmationSurface`, `buildOutcomeSurface` | universal | Tovu: admin, website |
 | `@jini-ai/ui/mcp-ui/secret-card` | One shared prepare/form/save/report lifecycle for human-only secret cards. | `defineSecretCardTool` | universal | none yet |

@@ -1,0 +1,112 @@
+{
+ ".": {
+  "types": "./dist/index.d.ts",
+  "symbols": {}
+ },
+ "./adapters/excalidraw": {
+  "types": "./dist/adapters/excalidraw/index.d.ts",
+  "symbols": {}
+ },
+ "./adapters/grapesjs": {
+  "types": "./dist/adapters/grapesjs/index.d.ts",
+  "symbols": {
+   "CanvasContentWrapperNode": "interface:e567a43b71",
+   "CanvasEmbedPlaceholderDescriptor": "interface:809686ece8",
+   "CanvasStyling": "interface:94a0bcb8ea",
+   "DirtyTextEdit": "interface:99dfee0c2d",
+   "EditorHtmlTarget": "interface:e0219ea87e",
+   "EditorSourceError": "class:38ad847c1e",
+   "EditorSourcePlan": "type:82270e25f7",
+   "InteractiveHtmlEditorHandle": "interface:d48df7f338",
+   "InteractiveHtmlEditorProps": "interface:9055e5facd",
+   "PreparedEditorSource": "interface:5bba664d1e",
+   "RequestEditHtml": "type:9e0055f3d5",
+   "isEditorSourceError": "function:729be94f67",
+   "prettifyCss": "function:6859643c24",
+   "protectTextAncestors": "function:753fa1bc65"
+  }
+ },
+ "./annotation-canvas": {
+  "types": "./dist/annotation-canvas/index.d.ts",
+  "symbols": {
+   "AnnotationAction": "type:2c9cfde363",
+   "AnnotationCanvas": "function:e68cf0b6f2",
+   "AnnotationCanvasController": "interface:eb7bbbf73b",
+   "AnnotationCanvasIconName": "type:3b1ec59d27",
+   "AnnotationCanvasPort": "interface:62dbec0720",
+   "AnnotationCanvasProps": "interface:15411eb450",
+   "AnnotationSubmitDetail": "interface:4d97df6e9e",
+   "AnnotationSubmitResult": "interface:6051fc8e03",
+   "CaptureFrameRect": "type:ebbd7b34bc",
+   "CaptureTarget": "interface:778c5a2f8d",
+   "DEFAULT_ANNOTATION_CANVAS_ICONS": "variable:5dae295cce",
+   "DRAW_DOCK_GAP": "variable:2772b8a831",
+   "DRAW_DOCK_MARGIN": "variable:4508d375bb",
+   "DRAW_DOCK_MIN_HEIGHT": "variable:9ed1bca14f",
+   "DRAW_DOCK_MIN_WIDTH": "variable:54f2adec7c",
+   "DockPlacement": "interface:29b1ef86c6",
+   "DockPlacementInput": "interface:2e3b4ec592",
+   "DrawDockLayout": "type:ba388d49a1",
+   "DrawDockSide": "type:c5e24a23bd",
+   "DrawToolbarElement": "type:fa301a8f69",
+   "MARK_TOOL_OPTION_RULES": "variable:3112380528",
+   "MarkTool": "type:c909b60f0b",
+   "MarkToolOptionController": "interface:86bd9fa179",
+   "MarkToolOptionRule": "interface:ef0f6b84d7",
+   "NormalizedRect": "interface:a3492d2d82",
+   "Point": "interface:c59c31b14d",
+   "PreviewSnapshot": "interface:3d3ebca68c",
+   "Rect": "interface:fbff4194e2",
+   "STROKE_COLOR": "variable:fcab456092",
+   "STROKE_WIDTH": "variable:ac9c196006",
+   "Stroke": "interface:6993be9539",
+   "SubmitOptionController": "interface:e03ab67ffb",
+   "SubmitOptionRule": "interface:389f512c6c",
+   "TARGET_COLOR": "variable:4294e11181",
+   "TextMark": "interface:f21839e343",
+   "TextMarkController": "interface:af27c18d58",
+   "UseAnnotationCanvasOptions": "interface:667e4d22f7",
+   "buildSubmitOptionRules": "function:ffdd1dcdc6",
+   "clamp": "function:774296231e",
+   "clamp01": "function:444957cfd6",
+   "compositeMarksOntoCanvas": "function:b9ba0f7f81",
+   "computeDockPlacement": "function:3a67ed078f",
+   "createFakeAnnotationCanvasPort": "function:2e39f30343",
+   "deriveMarkKind": "function:010ba19977",
+   "dockPlacementEquals": "function:0e287e8134",
+   "drawCaptureTarget": "function:ca599d9fb6",
+   "drawNormalizedBox": "function:d47fb6e3cb",
+   "drawTextMarks": "function:f39ce1fcb5",
+   "mergeBounds": "function:cdf5095208",
+   "mergeRects": "function:c82b3fd135",
+   "normalizedRectFromPoints": "function:98753d8255",
+   "rectsOverlap": "function:f3f56e923b",
+   "redrawStrokesAndBoxes": "function:986e6c3046",
+   "textFontSizePx": "function:eac9c010a2",
+   "useAnnotationCanvas": "function:92443982e0"
+  }
+ },
+ "./html-editor": {
+  "types": "./dist/html-editor/index.d.ts",
+  "symbols": {
+   "CanvasContentWrapperNode": "interface:e567a43b71",
+   "CanvasEmbedPlaceholderDescriptor": "interface:809686ece8",
+   "CanvasStyling": "interface:94a0bcb8ea",
+   "DirtyTextEdit": "interface:99dfee0c2d",
+   "EditorHtmlTarget": "interface:e0219ea87e",
+   "EditorSourceError": "class:38ad847c1e",
+   "EditorSourcePlan": "type:82270e25f7",
+   "InteractiveHtmlEditorHandle": "interface:d48df7f338",
+   "InteractiveHtmlEditorProps": "interface:9055e5facd",
+   "PreparedEditorSource": "interface:5bba664d1e",
+   "RequestEditHtml": "type:9e0055f3d5",
+   "isEditorSourceError": "function:729be94f67",
+   "prettifyCss": "function:6859643c24",
+   "protectTextAncestors": "function:753fa1bc65"
+  }
+ },
+ "./sketch-editor": {
+  "types": "./dist/sketch-editor/index.d.ts",
+  "symbols": {}
+ }
+}

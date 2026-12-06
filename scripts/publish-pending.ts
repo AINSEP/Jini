@@ -23,7 +23,7 @@ import { appendFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertJiniPackagePublicationAllowed, computeClosure, discoverJiniPackages, type JiniPackageEntry } from './lib/pack-jini-packages.js';
+import { assertJiniPackagePublicationAllowed, discoverJiniPackages, publishOrder, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
@@ -53,29 +53,6 @@ function parseOnly(argv: readonly string[], known: ReadonlySet<string>): Set<str
   const unknown = names.filter((n) => !known.has(n));
   if (unknown.length > 0) throw new Error(`--only: not a public @jini-ai package: ${unknown.join(', ')}`);
   return new Set(names);
-}
-
-/**
- * Dependency-first over `dependencies` AND `peerDependencies`. `computeClosure` follows only
- * `dependencies` (all a build needs), which put admin ahead of the ui/cms versions it peers on and
- * chat ahead of protocol/ui: between those uploads, or for good if the run stops part-way, npm
- * would serve a package whose peer range nothing satisfies.
- */
-function publishOrder(registry: ReadonlyMap<string, JiniPackageEntry>, names: readonly string[]): string[] {
-  const order: string[] = [];
-  const visited = new Set<string>();
-  const visit = (name: string, chain: readonly string[]): void => {
-    if (visited.has(name)) return;
-    if (chain.includes(name)) throw new Error(`publish order: cyclic @jini-ai/* dependency/peer: ${[...chain, name].join(' -> ')}`);
-    const { pkg } = registry.get(name)!;
-    const peers = pkg.peerDependencies as Record<string, string> | undefined;
-    const siblings = Object.keys({ ...pkg.dependencies, ...peers }).filter((dep) => registry.has(dep));
-    for (const dep of siblings) visit(dep, [...chain, name]);
-    visited.add(name);
-    order.push(name);
-  };
-  for (const name of names) visit(name, []);
-  return order;
 }
 
 function packAndCheck(name: string, entry: JiniPackageEntry): string {
@@ -164,7 +141,7 @@ export async function main(): Promise<void> {
   const registry = discoverJiniPackages({ workspaceRoot: repoRoot });
   // Check the full public release set, including already-published and optional peer declarations.
   assertCompatiblePeerRanges({ packages: [...registry.values()].map(entry => entry.pkg) });
-  const publicNames = publishOrder(registry, computeClosure({ registry, rootNames: [...registry.keys()] })).filter(
+  const publicNames = publishOrder({ registry, names: [...registry.keys()] }).filter(
     (name) => registry.get(name)!.pkg.private !== true,
   );
   const only = parseOnly(argv, new Set(publicNames));

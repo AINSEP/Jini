@@ -492,3 +492,5 @@ The controlled `ThemeGalleryPicker` from `@jini-ai/ui/theme` displays a host
 catalog of named themes. Import `@jini-ai/ui/styles/theme-gallery.css` for the
 gallery layout and selection treatment. Supply decorative, noninteractive
 previews and apply the selected theme from `onSelect`.
+
+Sketch, annotation and interactive HTML editing live in [Canvas](../canvas/README.md). To add an overlay to an artifact, pass a `wrapContent` callback in `ArtifactView`'s slots. UI's sandboxed document renderer still uses its optional HTML parser.

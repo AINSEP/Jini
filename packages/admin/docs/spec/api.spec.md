@@ -20,7 +20,7 @@ This contract describes the current source surface. Source and test files were r
 | `@jini-ai/admin/react` | Browser, React | Primitives, hooks, all `/react/shell` exports |
 | `@jini-ai/admin/react/shell` | Browser, React | Shell, model, session and appearance hooks/types |
 
-React/ReactDOM peer ranges are `^18.3.0 || ^19.0.0`; the universal and browser entries do not require them. The package declares `sideEffects: false`. There is no exported `/server`, CSS subpath, or shipped `createIdentityRoutes`/other domain route-group factory. The editor brings vendor CSS through `@jini-ai/ui/html-editor`.
+React/ReactDOM peer ranges are `^18.3.0 || ^19.0.0`; the universal and browser entries do not require them. The package declares `sideEffects: false`. There is no exported `/server`, CSS subpath, or shipped `createIdentityRoutes`/other domain route-group factory. The host binds the stock editor and its vendor CSS through `@jini-ai/canvas/adapters/grapesjs`.
 
 ## Core functions
 

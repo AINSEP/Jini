@@ -221,7 +221,7 @@ export interface PageEditorController {
   /**
    * Bug A (2026-09-23 interactive-bugs plan, Slice A3) — the Interactive tab's placeholder-card
    * describer, built once here (see this hook's own `embedPlaceholderDescriber` local for why) and
-   * handed to `@jini-ai/ui/html-editor`'s `InteractiveHtmlEditor` as `describeEmbedPlaceholder` by
+   * handed to `@jini-ai/canvas/html-editor`'s `InteractiveHtmlEditor` as `describeEmbedPlaceholder` by
    * `PageEditorPane`. Recognizes a `data-embed-config` marker and labels it from the shared
    * `the marker reader` target rule, instead of the id-only label Jini's own adapter produced.
    */

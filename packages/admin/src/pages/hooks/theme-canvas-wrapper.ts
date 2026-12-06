@@ -22,7 +22,7 @@ import type { CanvasContentWrapperNode } from "../../react/kit.js";
  *
  * PURE — parses a string, returns a plain data structure. No fetch, no DOM mutation. The caller
  * (`use-theme-canvas-styling.hooks.ts`) owns fetching the template's markup and feeding it in; the
- * canvas package (`@jini-ai/ui/html-editor`'s `applyCanvasContentWrapper`) owns applying the result to
+ * canvas package (`@jini-ai/canvas/html-editor`'s `applyCanvasContentWrapper`) owns applying the result to
  * a live canvas. This module only answers "what does this template's own markup say the wrapper is".
  */
 
@@ -63,7 +63,7 @@ function attributesOf(el: Element, options: { dropEmbedConfig: boolean }): Recor
 /**
  * Finds the template's `{"type":"content"}` marker and walks UP from it (inclusive of the marker
  * itself) to, but not including, `<body>`, returning each level outermost-first — the exact shape
- * `@jini-ai/ui/html-editor`'s `applyCanvasContentWrapper` expects for `CanvasStyling.contentWrapper`.
+ * `@jini-ai/canvas/html-editor`'s `applyCanvasContentWrapper` expects for `CanvasStyling.contentWrapper`.
  *
  * @param required.templateHtml - A theme template's raw HTML source, exactly as served from
  *   `/theme-assets/{themeId}/{pagesDir}/{templateChoice}` (see `templateMarkupUrl` in
