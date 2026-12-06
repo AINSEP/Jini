@@ -17,7 +17,7 @@ Route by task area, then load the named sub-skill as needed.
 - Data: schema, SQL and durable storage — `data-engineering`, `postgresql`, `sql-data-modeling`, `supabase`, `supabase-upstream`, `supabase-postgres-best-practices`
 - Testing: design, scope and verification — `test-design`, `adversarial-test-design`, `e2e-test-architecture`, `focused-test`
 - Security: trust boundaries and input safety — `security-review`, `secure-input-handling`, `web-compliance`
-- Ops / delivery: deploy, observe and recover — `devops-delivery`, `observability-implementation`, `infrastructure-as-code`, `incident-response`, `backup-strategy`, `disaster-recovery-planning`, `performance-engineering`
+- Ops / delivery: deploy, observe and recover — `devops-delivery`, `observability-implementation`, `jini-observability-boundaries`, `infrastructure-as-code`, `incident-response`, `backup-strategy`, `disaster-recovery-planning`, `performance-engineering`
 - Architecture: design and refactoring decisions — `architecture-decisions`, `design-patterns`, `testable-design-patterns`, `hexagonal-architecture`, `system-design`, `system-blueprint`, `architecture-migration`, `package-extensibility`, `improve-codebase-architecture`
 - Debugging: root cause and regression — `systematic-debugging`, `refactor-patterns`, `code-inspection`, `function-quality-assessment`, `browser-live-analysis`
 - UI / design: interface, themes and polish — `ui-ux-design`, `interface-design`, `theming`, `seo-geo`, `impeccable`, `shadcn-ui`, `design-taste-frontend`
