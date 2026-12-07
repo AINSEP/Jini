@@ -14,7 +14,14 @@ import type { AdminNavGroup, AdminNavItem } from '../../core/manifest/rules.js';
 import { DEFAULT_ADMIN_BASE, adminHref } from '../../core/routing/rules.js';
 import { useNavSections } from '../hooks/use-nav-sections.js';
 import { useSidebarRail } from '../hooks/use-sidebar-rail.js';
-import { Icon } from './SidebarIcon.js';
+import { NavGroupHeading, NavItemRow } from './SidebarNavRows.js';
+import { SidebarLinks } from './SidebarLinks.js';
+import { SidebarSortableNav } from './SidebarSortableNav.js';
+import { sidebarDefaults, type SidebarCustomizationOptions } from './sidebar-preferences.js';
+import { useSidebarCustomization } from './use-sidebar-customization.js';
+
+export type { SidebarAgentOptions, SidebarCustomizationKit } from './sidebar-customization-kit.js';
+export type { SidebarCustomizationOptions, SidebarPreferences, SidebarPreferencesPort } from './sidebar-preferences.js';
 
 /**
  * @file Admin sidebar, as a compound component.
@@ -71,6 +78,7 @@ import { Icon } from './SidebarIcon.js';
  * `.cms-tooltip-portal`, …) are emitted for the host stylesheet to define; only runtime-measured
  * portal coordinates are set inline. Every user-visible string is overridable — see each part's
  * label props — so this component does not impose one host's English on another.
+ * The opt-in customization footer supplies its own compact row layout and fixed failure notices.
  */
 
 /** One rail tooltip's target: the label to show and the viewport point to anchor it at (already
@@ -367,74 +375,6 @@ function SidebarNav({ useSidebarHook = useSidebar, useNavSectionsHook = useNavSe
   );
 }
 
-function NavGroupHeading({ label, collapsible, open, panelId, onToggle }: {
-  readonly label: string | undefined; readonly collapsible: boolean; readonly open: boolean; readonly panelId: string; readonly onToggle: () => void;
-}) {
-  if (!label) return null;
-  if (!collapsible) return <div className="cms-group">{label}</div>;
-  return (
-    // A real `<button>`, not a click-handled `<div>`: keyboard focus, Enter/Space
-    // activation, and the button role all come free, and `aria-expanded` only carries its
-    // meaning on an element that is actually a control.
-    <button
-      type="button"
-      className={`cms-group cms-group-toggle${open ? '' : ' is-closed'}`}
-      aria-expanded={open}
-      aria-controls={panelId}
-      onClick={onToggle}
-    >
-      <span>{label}</span>
-      <svg className="cms-group-chevron" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <path d="M5 7l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </button>
-  );
-}
-
-function DisabledSoonItem({ item, soonLabel }: { readonly item: AdminNavItem; readonly soonLabel: ReactNode }) {
-  return (
-    <div className="cms-item is-soon" aria-disabled="true">
-      <Icon markup={item.icon ?? ''} />
-      <span>{item.label}</span>
-      {/* Expected to be hidden outright in rail mode rather than shrunk — there is
-          nowhere for a badge to sit beside a centered icon, and `is-soon`'s own faint
-          color is what keeps the item reading as disabled once the badge is gone. */}
-      <span className="soon">{soonLabel}</span>
-    </div>
-  );
-}
-
-function NavItemRow({ item, nav, active, href, collapsed, railTooltipProps }: {
-  readonly item: AdminNavItem; readonly nav: SidebarNavProps; readonly active: boolean; readonly href: string;
-  readonly collapsed: boolean; readonly railTooltipProps: (label: string) => RailTooltipHandlers;
-}) {
-  if (nav.renderItem) return <>{nav.renderItem(item, { active, href, collapsed })}</>;
-  const soonLabel = nav.soonLabel ?? 'Soon';
-  if (item.soon && !item.soonPreviewable) return <DisabledSoonItem item={item} soonLabel={soonLabel} />;
-  // `soonPreviewable`: same real `<a>` as a shipped row (active state, aria-current,
-  // rail tooltip, cmd-click/copy-link all work identically) with the `soon` badge kept
-  // alongside the label — the announcement stays honest, but the row is no longer inert.
-  return (
-    <a
-      className={`cms-item${item.soon ? ' is-soon' : ''}${active ? ' active' : ''}`}
-      // `AdminNavItem.href` is a route path; the base is applied here so the panel
-      // manifest never has to know it. A real URL, so cmd-click and "copy link address"
-      // behave normally.
-      href={href}
-      aria-current={active ? 'page' : undefined}
-      {...railTooltipProps(item.label)}
-    >
-      <Icon markup={item.icon ?? ''} />
-      {/* The real accessible name — kept in the DOM and merely clipped visually in rail
-          mode, not removed, so the rail stays a set of named links rather than a column
-          of unlabelled icons. The portaled tooltip is a *sighted-only* supplement to
-          this, never a replacement — a screen reader sees this label, not the portal. */}
-      <span>{item.label}</span>
-      {item.soon ? <span className="soon">{soonLabel}</span> : null}
-    </a>
-  );
-}
-
 export interface SidebarFooterProps {
   children?: ReactNode;
   className?: string;
@@ -482,6 +422,40 @@ function SidebarRailToggle({ useSidebarHook = useSidebar, ...props }: SidebarRai
   );
 }
 
+export interface SidebarCustomizableNavProps extends SidebarNavProps {
+  customization: SidebarCustomizationOptions;
+  expandLabel?: string | undefined;
+  collapseLabel?: string | undefined;
+  footer?: ReactNode;
+  useSidebarCustomizationHook?: typeof useSidebarCustomization;
+}
+
+function SidebarCustomizableNav({
+  customization, expandLabel, collapseLabel, footer, useSidebarHook = useSidebar,
+  useNavSectionsHook = useNavSections, useSidebarCustomizationHook = useSidebarCustomization, ...nav
+}: SidebarCustomizableNavProps): ReactNode {
+  const sidebar = useSidebarHook();
+  const sections = useNavSectionsHook({ storage: sidebarStorage, events: window });
+  const { getGroupId, sortable, translate } = customization;
+  const defaults = useMemo(() => sidebarDefaults({ groups: nav.groups }, { ...(getGroupId && { getGroupId }) }), [nav.groups, getGroupId]);
+  const state = useSidebarCustomizationHook({ ...customization, defaults });
+
+  return (
+    <>
+      <SidebarSortableNav nav={nav} sidebar={sidebar} sections={sections} defaults={defaults} sortable={sortable} state={state} translate={translate} />
+      {state.notice && <p className="jini-admin-sidebar-notice" role="alert">{state.notice}</p>}
+      <SidebarFooter>
+        <div className="jini-admin-sidebar-controls" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: sidebar.collapsed ? 'center' : 'space-between' }}>
+          {!sidebar.collapsed && <SidebarLinks groups={nav.groups} state={state} translate={translate} />}
+          <SidebarRailToggle {...(expandLabel === undefined ? {} : { expandLabel })}
+            {...(collapseLabel === undefined ? {} : { collapseLabel })} useSidebarHook={useSidebarHook} />
+        </div>
+        {footer}
+      </SidebarFooter>
+    </>
+  );
+}
+
 /**
  * Grouped admin sidebar. See the file header for why this is a compound component and what the
  * context costs.
@@ -489,6 +463,7 @@ function SidebarRailToggle({ useSidebarHook = useSidebar, ...props }: SidebarRai
 export const Sidebar = Object.assign(SidebarRoot, {
   MobileHeader: SidebarMobileHeader,
   Nav: SidebarNav,
+  CustomizableNav: SidebarCustomizableNav,
   Footer: SidebarFooter,
   RailToggle: SidebarRailToggle,
 });
