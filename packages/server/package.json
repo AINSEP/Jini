@@ -111,6 +111,7 @@
     "@jini-ai/db": "workspace:*",
     "@jini-ai/chat": "workspace:*",
     "@jini-ai/registry": "workspace:*",
+    "@jini-ai/protocol": "workspace:*",
     "kysely": "^0.29.6"
   },
   "dependencies": {
