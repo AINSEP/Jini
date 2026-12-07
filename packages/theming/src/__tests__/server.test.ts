@@ -1,0 +1,121 @@
+import { expect, it, vi } from 'vitest';
+import { createAppearance, createAppearanceToolRegistrations } from '../server/index.js';
+import { css, fontBytes, maxFont, memoryStore, themeOptions, uploadWithFont } from './server-fixtures.js';
+
+it.each(themeOptions.themes)('exports and reimports bundled $id', async (theme) => {
+  const service = createAppearance(memoryStore(), themeOptions);
+  await service.set({ theme: theme.id });
+  const exported = await service.exportActive();
+  const result = await service.importTheme({ package: exported });
+  expect(result.imported.at(-1)?.name).toBe(theme.manifest.name);
+  expect(result.imported.at(-1)?.preview?.light.text).toMatch(/^#[\da-f]{6}$/);
+});
+
+it('exports font bytes with owner picks and reimports the result into another store', async () => {
+  const upload = uploadWithFont();
+  const appearance = createAppearance(memoryStore(), themeOptions);
+  await appearance.importTheme({ package: upload });
+  await appearance.set({ accent: '#ABCDEF', mode: 'dark' });
+  const exported = await appearance.exportActive();
+  expect(exported.css).toContain('--highlight: #abcdef;');
+  expect(exported.fonts[exported.manifest.fonts[0]!.file]).toBe(Object.values(upload.fonts)[0]);
+  const copy = createAppearance(memoryStore(), themeOptions);
+  const imported = await copy.importTheme({ package: exported });
+  expect(imported.imported[0]?.preview?.light.accent).toBe('#abcdef');
+  await expect(copy.fonts({ id: imported.theme })).resolves.toEqual(await appearance.fonts({ id: (await appearance.get()).theme }));
+});
+
+it('rejects a 300 KB + 1 font with fixed copy and accepts padding at the exact limit', async () => {
+  const appearance = createAppearance(memoryStore(), themeOptions);
+  await expect(appearance.importTheme({ package: uploadWithFont('Too large', fontBytes(maxFont + 1)) }))
+    .rejects.toThrow('Each font file can be up to 300 KB.');
+  await expect(appearance.importTheme({ package: uploadWithFont('At limit', fontBytes(maxFont)) })).resolves.toMatchObject({ imported: [{ name: 'At limit' }] });
+  const small = await appearance.importTheme({ package: uploadWithFont('Padded', fontBytes(49)) });
+  expect((await appearance.fonts({ id: small.theme })).fonts[0]?.data.endsWith('==')).toBe(true);
+});
+
+it('rejects damaged stored font headers for both fonts and export', async () => {
+  const store = memoryStore();
+  const appearance = createAppearance(store, themeOptions);
+  const state = await appearance.importTheme({ package: uploadWithFont() });
+  const key = [...store.data.keys()].find(key => key.endsWith('.woff2'))!;
+  const damaged = fontBytes();
+  damaged[15] = 1;
+  await store.write(key, damaged);
+  await expect(appearance.fonts({ id: state.theme })).rejects.toThrow('A stored font is not a valid WOFF2 file.');
+  await expect(appearance.exportActive()).rejects.toThrow('A stored font is not a valid WOFF2 file.');
+});
+
+it('deletes fonts before committing the removed theme', async () => {
+  const store = memoryStore();
+  const appearance = createAppearance(store, themeOptions);
+  const state = await appearance.importTheme({ package: uploadWithFont() });
+  store.operations.length = 0;
+  const result = await appearance.remove({ id: state.theme });
+  expect(store.operations).toEqual([expect.stringMatching(/^remove .*\.woff2$/), 'write appearance.json']);
+  expect(result.theme).toBe('glide');
+  expect(result.imported).toEqual([]);
+});
+
+it('caps the incoming manifest before projecting its preview to known fields', async () => {
+  const appearance = createAppearance(memoryStore(), themeOptions);
+  await expect(appearance.importTheme({ package: { manifest: { name: 'Oversize', extra: 'é'.repeat(8_200) }, css } }))
+    .rejects.toThrow('manifest.json can be up to 16 KB.');
+  const swatch = { bg: '#112233', surface: '#112233', text: '#112233', accent: '#112233', border: '#112233', extra: 'drop' };
+  const manifest = { name: 'Preview', preview: { light: swatch, dark: swatch, extra: 'drop' } };
+  const state = await appearance.importTheme({ package: { manifest, css } });
+  const { extra: _extra, ...known } = swatch;
+  expect(state.imported[0]?.preview).toEqual({ light: known, dark: known });
+});
+
+it('keeps both imports with the same name when their generated ids collide', async () => {
+  const uuid = '01020304-0506-4000-8000-000000000000';
+  const appearance = createAppearance(memoryStore(), { ...themeOptions, randomId: () => uuid });
+  const first = await appearance.importTheme({ name: 'Same', css });
+  const second = await appearance.importTheme({ name: 'Same', css });
+  expect(second.imported.map(record => record.name)).toEqual(['Same', 'Same']);
+  expect(second.imported.map(record => record.id)).toEqual([first.theme, first.theme + '-2']);
+});
+
+it('registers and executes the four appearance tools through their core handler contract', async () => {
+  const appearance = createAppearance(memoryStore(), themeOptions);
+  const policy = { authorize: vi.fn(() => 'allow' as const) };
+  const registrations = createAppearanceToolRegistrations({ appearance, policy });
+  expect(registrations.map(tool => tool.descriptor.id)).toEqual(['appearance.get', 'appearance.set', 'appearance.export', 'appearance.import']);
+  const invoke = (id: string, input: unknown = {}) => {
+    const tool = registrations.find(tool => tool.descriptor.id === id)!;
+    expect(tool.policy).toBe(policy);
+    const context = { input, signal: AbortSignal.timeout(1000) } as Parameters<typeof tool.handler>[0];
+    return tool.handler(context, {});
+  };
+  await expect(invoke('appearance.get')).resolves.toMatchObject({ theme: 'glide' });
+  await expect(invoke('appearance.set', { mode: 'dark' })).resolves.toMatchObject({ mode: 'dark' });
+  await invoke('appearance.import', { package: uploadWithFont() });
+  await expect(invoke('appearance.export')).resolves.toMatchObject({ fonts: { 'fonts/0.woff2': expect.any(String) } });
+});
+
+it('does not leave candidate font files behind when the settings write fails', async () => {
+  const store = memoryStore();
+  const write = store.write;
+  const failure = new Error('Storage is read only for settings.');
+  store.write = async (key, bytes) => {
+    if (key === 'appearance.json') throw failure;
+    return write(key, bytes);
+  };
+  const appearance = createAppearance(store, themeOptions);
+  await expect(appearance.importTheme({ package: uploadWithFont() })).rejects.toBe(failure);
+  expect([...store.data.keys()]).toEqual([]);
+  expect((await appearance.get()).imported).toEqual([]);
+});
+
+it('classifies agent import and set as the same local durable write, with no remove tool', () => {
+  const policy = { authorize: () => 'allow' as const };
+  const appearance = createAppearance(memoryStore(), themeOptions);
+  const tools = new Map(createAppearanceToolRegistrations({ appearance, policy }).map(tool => [tool.descriptor.id, tool]));
+  for (const id of ['appearance.set', 'appearance.import']) {
+    expect(tools.get(id)?.descriptor).toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
+    expect(tools.get(id)?.descriptor.requiresConfirmation).not.toBe(true);
+    expect(tools.get(id)?.policy).toBe(policy);
+  }
+  expect(tools.has('appearance.remove')).toBe(false);
+});

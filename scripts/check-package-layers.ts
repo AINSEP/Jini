@@ -17,6 +17,7 @@ const layers: Readonly<Record<string, number>> = {
   platform: 2, oauth: 2, db: 2, diagnostics: 2, sandbox: 2, memory: 2,
   // Consent is a vendor-free, framework-free policy capability, shared by browser and server adapters.
   artifacts: 2, 'desktop-host': 2, vibecoding: 2, 'cookie-consent': 2,
+  theming: 2, 'theme-glide': 2, 'theme-mono': 2, 'theme-classic': 2,
   'http-kit': 3, sidecar: 3, 'agent-runtime': 3, cli: 3, agentic: 3,
   'capability-providers': 3, registry: 3,
   daemon: 4, 'user-management': 4, cms: 4, 'cms-forms': 4, mcp: 4,

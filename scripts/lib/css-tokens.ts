@@ -1,6 +1,7 @@
 /** L7: a package's CSS reads only the shared theme tokens or its own `--jini-<pkg>-*` namespace, and
- * never `@import`s another Jini package's CSS. The shared token list is names only (no values); until
- * core exports `JINI_THEME_TOKENS`, `scripts/injection-css-tokens.json` is its single source. */
+ * never `@import`s another Jini package's CSS. Jini-native names live in the JSON allowlist; the
+ * public design-system names come from the same contract used to validate theme packages. */
+import { themeTokens } from '../../packages/theming/src/contract.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { packageSourceFiles, type SourcePackage } from './package-sources.js';
@@ -12,7 +13,7 @@ export function loadThemeTokens(required: { root: string }, _optional: Record<st
   const path = join(required.root, 'scripts', 'injection-css-tokens.json');
   if (!existsSync(path)) return new Set();
   const parsed = JSON.parse(readFileSync(path, 'utf8')) as { tokens?: string[] };
-  return new Set(parsed.tokens ?? []);
+  return new Set([...(parsed.tokens ?? []), ...themeTokens.map(token => token.name)]);
 }
 
 /** Comments may mention var(--x) in prose; only live declarations count. */
