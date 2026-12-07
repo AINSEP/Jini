@@ -39,6 +39,11 @@ jobs:
           scripts/__tests__/manifest-export-keys.unit.test.ts
           scripts/__tests__/public-tarball-surface.integration.test.ts
 
+      - name: Canvas browser regression
+        env:
+          CANVAS_CHROMIUM_BIN: google-chrome
+        run: node --test scripts/browser-tests/canvas.test.mjs
+
       - name: Canvas publish dry run (includes packages not yet on npm)
         run: pnpm exec tsx scripts/publish-pending.ts --dry-run --only canvas
 
