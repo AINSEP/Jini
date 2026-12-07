@@ -65,6 +65,9 @@ jobs:
       # refuses any tarball that still has one).
       - run: find packages/*/dist -name '*.map' -delete
 
+      - name: Canvas publish dry run (includes packages not yet on npm)
+        run: pnpm exec tsx scripts/publish-pending.ts --dry-run --only canvas
+
       # Run even for filtered releases: a core package must never publish plugin payloads.
       # Catalog generation validates completed manifests and integrity without loading vendor code.
       - run: pnpm guard:plugins
