@@ -142,7 +142,8 @@ it('resumes bounded scans across SQLite writes and keeps aliases added behind th
     clock.mockReturnValue(now + step * 60_000);
     await (await stage()).cleanup();
   }
-  expect(readRows.mock.calls).toEqual([[128], [128n, 128], [256n, 128]]);
+  const pass = [[128], [128n, 128], [256n, 128]];
+  expect(readRows.mock.calls).toEqual([...pass, ...pass]);
   await expect(readdir(stale)).rejects.toMatchObject({ code: 'ENOENT' });
   expect(await readdir(indexed)).toHaveLength(2);
   expect(await readdir(updated)).toHaveLength(2);
@@ -158,4 +159,26 @@ it('keeps aliases when the state index schema cannot prove that they are unused'
 
   await (await stage()).cleanup();
   expect((await readdir(alias)).sort()).toEqual(['archived_sessions', 'sessions']);
+});
+
+it('scans each stable state database once for a batch of aliases', async () => {
+  const { store, homes, sqlite, stage } = await fixture();
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  const prepare = vi.spyOn(DatabaseSync.prototype, 'prepare');
+  onTestFinished(() => { clock.mockRestore(); prepare.mockRestore(); });
+  const aliases = Array.from({ length: 18 }, (_, i) => `jini-codex-home-batch-${String(i).padStart(6, '0')}`);
+  for (const name of aliases) await makeAlias({ path: join(homes, name), store });
+  const [retained] = aliases;
+  index({ path: join(sqlite, 'state_5.sqlite'), rollout: '/other/rollout.jsonl' });
+  index({ path: join(sqlite, 'state_6.sqlite'), rollout: join(homes, retained!, 'sessions', 'rollout.jsonl') });
+
+  await (await stage()).cleanup();
+  clock.mockReturnValue(now + 60_000);
+  await (await stage()).cleanup();
+
+  const selects = prepare.mock.calls.map(([sql]) => sql).filter(sql => /\bFROM threads\b/.test(sql));
+  expect(selects).toHaveLength(2);
+  expect(selects.every(sql => sql.includes('ORDER BY rowid LIMIT ?'))).toBe(true);
+  expect((await readdir(homes)).filter(name => aliases.includes(name))).toEqual([retained]);
 });

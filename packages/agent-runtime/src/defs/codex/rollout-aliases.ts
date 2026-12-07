@@ -2,7 +2,7 @@ import type { Dir, Dirent } from 'node:fs';
 import { lstat, opendir, readlink, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { absentWhen, orFallback } from '@jini-ai/core/errors/idioms';
-import { openRolloutAliasIndex, rolloutAliasIsReferenced } from './rollout-alias-index.js';
+import { openRolloutAliasIndex } from './rollout-alias-index.js';
 
 export const CODEX_ROLLOUT_DIRS = ['sessions', 'archived_sessions'] as const;
 
@@ -90,10 +90,12 @@ export function createRolloutAliasPruner({ store, runHomes, sqliteHome }: StoreP
   };
 }
 
+type IndexProof = { key: string; scan: ReturnType<typeof openRolloutAliasIndex> };
+
 type SweepState = {
   dir: Dir | undefined;
   names: string[];
-  proof: { key: string; scan: ReturnType<typeof openRolloutAliasIndex> } | undefined;
+  proof: IndexProof | undefined;
 };
 
 function closeProof(state: SweepState): void {
@@ -112,17 +114,20 @@ async function nextAliasBatch({ state, runHomes }: { state: SweepState; runHomes
   return entries;
 }
 
-async function checkAliasBatch({ state, sqliteHome }: { state: SweepState; sqliteHome: string }): Promise<string[]> {
-  if (state.names.length === 0) return [];
+async function checkAliasBatch({ state, sqliteHome }: { state: SweepState; sqliteHome: string }): Promise<{
+  proof: IndexProof; unused: string[];
+} | undefined> {
+  if (state.names.length === 0) return;
   const indexes = await nativeIndexes({ sqliteHome });
   if (!indexes || indexes.key !== state.proof?.key) closeProof(state);
-  if (!indexes) { state.names = []; return []; }
+  if (!indexes) { state.names = []; return; }
   state.proof ??= { key: indexes.key, scan: openRolloutAliasIndex({ paths: indexes.paths, names: state.names }) };
-  const result = state.proof.scan.step();
-  if (result.kind === 'pending') return [];
-  closeProof(state);
+  const proof = state.proof;
+  const result = proof.scan.step();
+  if (result.kind === 'pending') return;
+  state.proof = undefined;
   state.names = [];
-  return result.unused;
+  return { proof, unused: result.unused };
 }
 
 function createAliasSweep({ store, runHomes, sqliteHome }: StorePaths) {
@@ -141,19 +146,25 @@ function createAliasSweep({ store, runHomes, sqliteHome }: StorePaths) {
       const batch = await nextAliasBatch({ state, runHomes });
       state.names = await findInactiveAliases({ batch, store, runHomes, cutoff });
     }
-    const unused = await checkAliasBatch({ state, sqliteHome });
-    for (const name of unused) await removeUnusedAlias({ name, store, runHomes, sqliteHome, cutoff });
+    const batch = await checkAliasBatch({ state, sqliteHome });
+    if (!batch) return;
+    try { await removeUnusedAliases({ ...batch, store, runHomes, sqliteHome, cutoff }); }
+    finally { batch.proof.scan.close(); }
   } };
 }
 
-async function removeUnusedAlias({ name, store, runHomes, sqliteHome, cutoff }: StorePaths & {
-  name: string; cutoff: number;
+async function removeUnusedAliases({ proof, unused, store, runHomes, sqliteHome, cutoff }: StorePaths & {
+  proof: IndexProof; unused: readonly string[]; cutoff: number;
 }): Promise<void> {
-  const path = join(runHomes, name);
-  if (!(await isInactiveAlias({ path, store, cutoff }))) return;
+  const inactive = await Promise.all(unused.map(async name =>
+    await isInactiveAlias({ path: join(runHomes, name), store, cutoff }) ? [name] : []));
+  const names = inactive.flat();
+  if (names.length === 0) return;
+  const safe = await proof.scan.recheck({ names });
   const indexes = await nativeIndexes({ sqliteHome });
-  if (!indexes || rolloutAliasIsReferenced({ paths: indexes.paths, name })) return;
-  await removeAlias({ path });
+  // Check both file identity and the SQLite generation before scheduling any unlinks.
+  if (indexes?.key !== proof.key || !proof.scan.isCurrent()) return;
+  await Promise.all(safe.map(name => removeAlias({ path: join(runHomes, name) })));
 }
 
 async function findInactiveAliases({ batch, store, runHomes, cutoff }: {
