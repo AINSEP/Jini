@@ -15,7 +15,7 @@ import { resolveAcpTimeoutMs, asObject } from './json.js';
 import { sendRpc, rpcErrorMessage } from './rpc.js';
 import { buildAcpSessionNewParams } from './session-params.js';
 
-/** A single model entry exposed to the daemon's model-selection UI and to `session/set_model` calls. */
+/** A single model entry exposed to the daemon's model-selection UI. */
 export interface ModelOption {
   id: string;
   label: string;
@@ -222,7 +222,7 @@ function legacyModelOptions({
 }
 /**
  * Reads the currently active model id from a `session/new` (or
- * `session/set_model`) result object, checking `configOptions` first and
+ * `session/set_config_option`) result object, checking `configOptions` first and
  * falling back to `models.currentModelId`. Returns `null` when neither is set.
  *
  * @param result - The parsed `result` object from a session handshake response.

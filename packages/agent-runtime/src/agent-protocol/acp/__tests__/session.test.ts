@@ -249,17 +249,18 @@ describe('attachAcpSession', () => {
   });
 
   describe('resume flow (resumeSessionId)', () => {
-    it('fails resume when the agent does not offer session/load', () => {
+    it('requires a new session ID when the agent does not advertise restoration', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      attachWith(baseOptions(child, { send, resumeSessionId: 'prior-session' }));
+      const controller = attachWith(baseOptions(child, { send, resumeSessionId: 'prior-session' }));
       emitResult(child, 1, {});
-      expect(writesOf(child)).toHaveLength(1);
+      expect(writesOf(child).map(request => request.method)).toEqual(['initialize', 'session/new']);
+      emitResult(child, 2, {});
       expect(send.mock.calls.filter(([event]) => event.event === 'error')).toEqual([
-        [expect.objectContaining({ payload: expect.objectContaining({ error: expect.objectContaining({
-          details: { kind: 'resume_failed', sessionId: 'prior-session', cause: { reason: 'load_session_unsupported' } },
-        }) }) })],
+        [{ event: 'error', payload: { message: expect.stringContaining('invalid session/new response') } }],
       ]);
+      expect(controller.getDurableSessionId()).toBeNull();
+      expect(writesOf(child)).toHaveLength(2);
       expect(child.killed).toBe(true);
     });
 
@@ -422,20 +423,6 @@ describe('attachAcpSession', () => {
       expect(writesOf(child)[4]).toMatchObject({ id: 5, method: 'session/prompt' });
     });
 
-    it('sends session/set_model when a non-default model is requested and no configId is known', () => {
-      const child = new FakeAcpChild();
-      const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { model: 'gpt-4', send }));
-      emitResult(child, 1, {});
-      emitResult(child, 2, { sessionId: 'sess-1' });
-      expect(writesOf(child)[2]).toEqual({
-        jsonrpc: '2.0',
-        id: 3,
-        method: 'session/set_model',
-        params: { sessionId: 'sess-1', modelId: 'gpt-4' },
-      });
-    });
-
     it('uses session/set_config_option when a modelConfigId was discovered', () => {
       const child = new FakeAcpChild();
       (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { model: 'gpt-4' }));
@@ -455,7 +442,7 @@ describe('attachAcpSession', () => {
       const send = vi.fn();
       (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { model: 'gpt-4', send }));
       emitResult(child, 1, {});
-      emitResult(child, 2, { sessionId: 'sess-1' });
+      emitResult(child, 2, { sessionId: 'sess-1', configOptions: [{ id: 'model', category: 'model', options: [] }] });
       emitResult(child, 3, {});
       expect(writesOf(child)[3]).toMatchObject({ id: 4, method: 'session/prompt' });
       expect(send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model', model: 'gpt-4' } });
@@ -470,14 +457,13 @@ describe('attachAcpSession', () => {
       expect(send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model', model: 'default-model' } });
     });
 
-    it('skips session/set_model and prompts directly when session/new already reports the pinned model', () => {
+    it('prompts directly when session/new already reports the pinned model', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
       (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { model: 'gpt-4', send }));
       emitResult(child, 1, {});
       emitResult(child, 2, { sessionId: 'sess-1', models: { currentModelId: 'gpt-4' } });
-      // No redundant round-trip a CLI without set_model support could reject as fatal.
-      expect(writesOf(child).some((request) => request.method === 'session/set_model' || request.method === 'session/set_config_option')).toBe(false);
+      expect(writesOf(child).map(request => request.method)).toEqual(['initialize', 'session/new', 'session/prompt']);
       expect(writesOf(child)[2]).toMatchObject({ id: 3, method: 'session/prompt' });
       expect(send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model', model: 'gpt-4' } });
     });
@@ -497,8 +483,8 @@ describe('attachAcpSession', () => {
       const send = vi.fn();
       (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { model: 'gpt-4', send }));
       emitResult(child, 1, {});
-      emitResult(child, 2, { sessionId: 'sess-1' });
-      // id 3 = set_model request; respond with a recoverable error.
+      emitResult(child, 2, { sessionId: 'sess-1', configOptions: [{ id: 'model', category: 'model', options: [] }] });
+      // ID 3 is the advertised model option request. The agent rejects the value, not the method.
       emitRpcError(child, 3, { code: -32602, message: 'unknown model' });
       expect(send).toHaveBeenCalledWith({ event: 'error', payload: {
         message: 'This agent did not accept the model "gpt-4". Pick a model from its list and retry. (json-rpc id 3: unknown model)',
@@ -506,19 +492,6 @@ describe('attachAcpSession', () => {
           message: 'This agent did not accept the model "gpt-4". Pick a model from its list and retry. (json-rpc id 3: unknown model)',
           retryable: false, details: { kind: 'model_unsupported', model: 'gpt-4' } },
       } });
-      expect(writesOf(child).some((request) => request.method === 'session/prompt')).toBe(false);
-    });
-
-    it('fails a rejected explicit model even when no native current model was established', () => {
-      const child = new FakeAcpChild();
-      const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { model: 'gpt-4', send }));
-      emitResult(child, 1, {});
-      // session/new result carries no models/configOptions at all, so
-      // activeModel stays null going into the set_model attempt.
-      emitResult(child, 2, { sessionId: 'sess-1' });
-      emitRpcError(child, 3, { code: -32601 });
-      expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.anything() });
       expect(writesOf(child).some((request) => request.method === 'session/prompt')).toBe(false);
     });
   });

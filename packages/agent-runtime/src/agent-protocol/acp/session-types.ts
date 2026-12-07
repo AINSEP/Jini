@@ -85,11 +85,10 @@ export interface AttachAcpSessionOptions {
   // default `noopAccountFailureClassifier` never matches, which reproduces
   // not having this feature at all. See acp/account-failure.ts.
   accountFailureClassifier?: AccountFailureClassifier;
-  // When set, resume an existing upstream session instead of creating a new
-  // one: the handshake sends advertised `session/resume` or `session/load`
-  // with the sessionId (the durable handle
-  // captured from a prior run via `getDurableSessionId()`) rather than
-  // `session/new`. The agent verifies the session and, if it is gone, returns a
+  // The durable handle from a prior run (`getDurableSessionId()`). The handshake
+  // uses advertised `session/resume` or `session/load`, or logs a notice and
+  // starts a new session if neither is supported. If the agent attempts
+  // restoration but the saved session is gone, it returns a
   // structured `resume_failed` error the caller maps to its reseed path.
   // Every failure before session/load acknowledgement has
   // `error.details.kind: 'resume_failed'`, including transport/timeouts.
@@ -130,6 +129,8 @@ export interface AcpSessionState {
   promptRequestId: JsonRpcId | null;
   setModelRequestId: JsonRpcId | null;
   effortRequestId: JsonRpcId | null;
+  agentCapabilities: UnknownRecord | null;
+  resumeSessionId: string | null;
   configOptions: unknown;
   sessionId: string | null;
   // The durable upstream session handle reported by the agent on session/new
@@ -185,7 +186,6 @@ export interface AcpSessionEffects {
   model?: string | null | undefined;
   effort?: string | undefined;
   onSessionInit?: (() => void) | undefined;
-  resumeSessionId?: string | null | undefined;
   effectiveCwd: string;
   mcpServers?: AcpMcpServerInput[] | undefined;
   envFormat: 'array' | 'map';

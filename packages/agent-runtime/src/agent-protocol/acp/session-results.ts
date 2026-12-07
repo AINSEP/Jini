@@ -6,6 +6,9 @@ import { rpcErrorData, rpcErrorRetryable, promotedOpenCodeSessionErrorPayload, f
 import { findEffortConfigOption, findModelConfigOption, currentModelFromSessionResult } from './models.js';
 import { buildAcpSessionNewParams } from './session-params.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
+
+const MODEL_CONFIG_UNSUPPORTED_NOTICE = 'This agent does not support changing models. Using its default model.';
+
 /** `typeof value === 'string' ? value : null` as a named predicate — too trivial to export on its own. */
 function asOptionalString(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
@@ -14,9 +17,8 @@ function asOptionalString(value: unknown): string | null {
 /**
  * Handles a JSON-RPC error frame from the agent.
  *
- * -32603 unexpected-id errors are cleanup noise. A model selection request
- * is only sent for an explicit non-default model, so a rejected selection
- * cannot fall back to the default.
+ * -32603 unexpected-id errors are cleanup noise. A missing model control
+ * is non-fatal, but a refusal of a specific model is still reported as an error.
  */
 export function handleRpcError({
   state,
@@ -36,6 +38,13 @@ export function handleRpcError({
   }
   if (isAuthRequiredError({ error, rpcErr })) { failAuthRequired({ effects, rpcErr }); return; }
   if (isRejectedModelReply({ state, obj, effects })) {
+    if (error?.code === -32601) {
+      state.setModelRequestId = null;
+      effects.send({ event: 'agent', payload: { type: 'status', label: 'warning', detail: MODEL_CONFIG_UNSUPPORTED_NOTICE } });
+      if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
+      sendEffortOrPrompt({ state, effects });
+      return;
+    }
     effects.fail(`This agent did not accept the model "${effects.model}". Pick a model from its list and retry. (${rpcErr})`, {
       details: { kind: 'model_unsupported', model: effects.model }, retryable: false,
     });
@@ -97,8 +106,7 @@ function failWithRpcError({
 }
 
 /** Prefer no-replay resume when advertised; older peers still use load. */
-function sessionRestoreMethod({ result }: { result: UnknownRecord }): 'session/resume' | 'session/load' | null {
-  const capabilities = asObject({ value: result.agentCapabilities });
+function sessionRestoreMethod({ capabilities }: { capabilities: UnknownRecord | null }): 'session/resume' | 'session/load' | null {
   const sessions = asObject({ value: capabilities?.sessionCapabilities });
   if (asObject({ value: sessions?.resume })) return 'session/resume';
   return capabilities?.loadSession === true ? 'session/load' : null;
@@ -111,13 +119,15 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
     effects.fail(message);
     return;
   }
-  const restoreMethod = sessionRestoreMethod({ result });
-  if (effects.resumeSessionId && !restoreMethod) {
-    effects.fail('This agent cannot reopen a saved conversation (it does not offer session/load); a new conversation is needed.', { details: { reason: 'load_session_unsupported' } });
-    return;
+  state.agentCapabilities = asObject({ value: result.agentCapabilities });
+  const restoreMethod = sessionRestoreMethod({ capabilities: state.agentCapabilities });
+  if (state.resumeSessionId && !restoreMethod) {
+    state.resumeSessionId = null;
+    effects.send({ event: 'agent', payload: { type: 'status', label: 'warning',
+      detail: 'This agent cannot reopen the saved session. Starting a new session.' } });
   }
   state.expectedId = state.nextId;
-  if (effects.resumeSessionId && restoreMethod) {
+  if (state.resumeSessionId && restoreMethod) {
     // Resume the prior upstream session instead of creating a fresh one.
     effects.writeRpc(
       state.nextId,
@@ -126,7 +136,7 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
         ...buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, effects.mcpServers
           ? { mcpServers: effects.mcpServers, envFormat: effects.envFormat }
           : { envFormat: effects.envFormat }),
-        sessionId: effects.resumeSessionId,
+        sessionId: state.resumeSessionId,
       },
       restoreMethod,
     );
@@ -142,7 +152,7 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
   state.nextId += 1;
 }
 
-/** Sends `session/set_model` (or `session/set_config_option`) when a non-default model was requested. Returns `true` when it did (caller should not send the prompt yet). */
+/** Sends an advertised model config request if needed. Returns true while the model reply is pending. */
 export function triggerSetModelIfNeeded({
   state,
   effects,
@@ -151,17 +161,16 @@ export function triggerSetModelIfNeeded({
   effects: AcpSessionEffects;
 }, _optional: Record<string, never> = {}): boolean {
   if (!state.sessionId || !effects.model || effects.model === 'default') return false;
-  // Hosts now pin the concrete starting model on every run. When session/new already reports that
-  // model, a set_model round-trip is redundant, and a CLI without set_model support would turn it
-  // into a fatal explicit-model rejection.
   if (state.activeModel === effects.model) return false;
+  if (!state.modelConfigId) {
+    effects.send({ event: 'agent', payload: { type: 'status', label: 'warning', detail: MODEL_CONFIG_UNSUPPORTED_NOTICE } });
+    return false;
+  }
   state.setModelRequestId = state.nextId;
   state.expectedId = state.nextId;
-  const setModelMethod = state.modelConfigId ? 'session/set_config_option' : 'session/set_model';
-  const setModelParams = state.modelConfigId
-    ? { sessionId: state.sessionId, configId: state.modelConfigId, value: effects.model }
-    : { sessionId: state.sessionId, modelId: effects.model };
-  effects.writeRpc(state.nextId, setModelMethod, setModelParams, setModelMethod);
+  effects.writeRpc(state.nextId, 'session/set_config_option', {
+    sessionId: state.sessionId, configId: state.modelConfigId, value: effects.model,
+  }, 'session/set_config_option');
   state.nextId += 1;
   return true;
 }
@@ -173,9 +182,9 @@ export function triggerSetModelIfNeeded({
 function recordSessionIdentity({ state, result }: {
   state: AcpSessionState;
   result: UnknownRecord;
-}, { resumeSessionId = null }: { resumeSessionId?: string | null | undefined } = {}): void {
+}): void {
   // ACP load responses need not repeat the handle supplied in the request.
-  state.sessionId = asOptionalString(result.sessionId) ?? resumeSessionId;
+  state.sessionId = asOptionalString(result.sessionId) ?? state.resumeSessionId;
   // The durable handle for resuming this session on the next turn.
   state.durableSessionId = asOptionalString(result.openCodeSessionId) ?? state.sessionId;
 }
@@ -211,7 +220,7 @@ export function handleSessionNewAck({
   result: UnknownRecord;
   rawLine: string;
 }, _optional: Record<string, never> = {}): void {
-  recordSessionIdentity({ state, result }, { resumeSessionId: effects.resumeSessionId });
+  recordSessionIdentity({ state, result });
   // session/new acknowledged with a session id = handshake done.
   // Invoke the optional callback here instead of relocating its complexity score to a one-line wrapper.
   if (state.sessionId) effects.onSessionInit?.();
@@ -220,14 +229,12 @@ export function handleSessionNewAck({
   state.modelConfigId = modelConfigIdOrNull({ modelConfig });
   state.activeModel = currentModelFromSessionResult({ result });
   state.configOptions = result.configOptions;
-  if (state.sessionId && state.activeModel && (!effects.model || effects.model === state.activeModel)) {
-    effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
-  }
-  if (triggerSetModelIfNeeded({ state, effects })) return;
   if (!state.sessionId) {
     effects.fail(`invalid session/new response: ${rawLine}`);
     return;
   }
+  if (triggerSetModelIfNeeded({ state, effects })) return;
+  if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
   sendEffortOrPrompt({ state, effects });
 }
 
@@ -271,20 +278,7 @@ export function handlePromptResult({
   effects.finishCleanPrompt(result.usage);
 }
 
-/** Whether an incoming result frame is the ack for an in-flight `session/set_model` (or `set_config_option`) request. */
-export function isModelSetAckExpected({
-  state,
-  effects,
-  obj,
-}: {
-  state: AcpSessionState;
-  effects: AcpSessionEffects;
-  obj: UnknownRecord;
-}, _optional: Record<string, never> = {}): boolean {
-  return Boolean(state.sessionId && effects.model && effects.model !== 'default' && obj.id === state.expectedId);
-}
-
-/** Handles the `session/set_model` (or `set_config_option`) ack: records the confirmed model and sends the prompt. */
+/** Handles the model `session/set_config_option` ack and continues the handshake. */
 export function handleModelSetAck({
   state,
   effects,
@@ -294,10 +288,8 @@ export function handleModelSetAck({
   effects: AcpSessionEffects;
   result: UnknownRecord;
 }, _optional: Record<string, never> = {}): void {
-  // `isModelSetAckExpected` already confirmed `effects.model` is a truthy
-  // string before this runs; the assertion is only to carry that narrowing
-  // across the function boundary for the type checker (it doesn't survive
-  // the call), not a behavior change.
+  // A model request is only sent for an explicit model string.
+  state.setModelRequestId = null;
   state.activeModel = currentModelFromSessionResult({ result }) ?? (effects.model as string);
   effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
   if (result.configOptions !== undefined) state.configOptions = result.configOptions;
@@ -332,7 +324,7 @@ export function routeResultById({
     return;
   }
   if (obj.id === state.effortRequestId) { effects.sendPrompt(); return; }
-  if (isModelSetAckExpected({ state, effects, obj })) {
+  if (awaitingModelSelectionReply({ state, obj })) {
     handleModelSetAck({ state, effects, result });
   }
 }
