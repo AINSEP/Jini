@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import * as contracts from "../credential-sets/contracts.js";
 import { suggestCredentialWorksFor } from "../credential-sets/provider-matches.js";
 import { VaultError } from "@jini-ai/core/contracts/vault";
-test("retains published subpaths and declares adapter dependencies as optional peers", () => {
+test("retains published subpaths, installs HTML libraries, and keeps SQL opt-in", () => {
     const root = new URL("../../../", import.meta.url);
     const manifest = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
     expect(Object.keys(manifest.exports)).toEqual(["./mail/email-template-tool-registrations", "./secrets/root-key/reconcile", ".", "./fetch-with-timeout", "./asset-cache", "./secrets", "./secrets/credential-sets", "./secrets/root-key", "./secrets/credential-sets/contracts", "./secrets/testing", "./http/multipart", "./http/guarded", "./mail", "./system", "./mail/senders", "./mail/email-template", "./mail/email-template-operations", "./mail/email-template-agent-tools", "./mail/smtp", "./mail/test-send", "./mail/feedback-setup", "./mail/use-readiness", "./mail/sql", "./fs/guarded-reader", "./fs/durable-json", "./fs", "./object-store", "./net", "./fs/file-lock", "./image/png-encode", "./secrets/credential-token", "./secrets/legacy-owner", "./secrets/legacy-codecs", "./web", "./command", "./process", "./toolchain", "./proxy-env", "./shell", "./child-environment", "./retention", "./object-store/site/setting", "./object-store/site/registry", "./retention/routes", "./web/tool-registrations", "./object-store/site/artifact-provider", "./secrets/root-key/decide", "./secrets/root-key/files", "./secrets/root-key/material", "./secrets/root-key/ordered-keyring", "./secrets/root-key/sources", "./secrets/root-key/ensure", "./secrets/root-key/site-keyring-copy"]);
@@ -14,17 +14,25 @@ test("retains published subpaths and declares adapter dependencies as optional p
         expect(manifest.jini.entries[subpath!]).toBe(subpath === "./secrets/credential-token" || subpath === "./system" || subpath === "./mail/senders" || subpath === "./mail/email-template-agent-tools" || subpath === "./web/tool-registrations" || subpath === "./object-store/site/artifact-provider" ? "universal" : "node");
     }
     // 5e48b4f: undici is a production dependency — the default asset-cache dispatcher constructs it
-    // with no optional-peer branch (README, docs/spec/api.spec.md); only the ./web HTML set stays opt-in.
-    // kysely is likewise an opt-in peer: only the ./mail/sql repositories need it.
-    // Assert the shape (which packages, which major), not an exact patch range that every dependency bump invalidates.
-    expect(Object.keys(manifest.dependencies).sort()).toEqual(["@jini-ai/core", "undici"]);
+    // with no optional-peer branch (README, docs/spec/api.spec.md).
+    // The web and email-template adapters now install their HTML parsing libraries as runtime dependencies.
+    const htmlLibraries = {
+        parse5: "^7.3.0",
+        "hast-util-from-parse5": "^8.0.3",
+        "hast-util-to-mdast": "^10.1.2",
+        "mdast-util-to-markdown": "2.1.2",
+        "mdast-util-gfm-table": "2.0.0",
+    };
+    expect(Object.keys(manifest.dependencies).sort()).toEqual(["@jini-ai/core", "undici", ...Object.keys(htmlLibraries)].sort());
+    expect(manifest.dependencies).toMatchObject(htmlLibraries);
     expect(manifest.dependencies["@jini-ai/core"]).toBe("workspace:^");
+    // For undici, assert the shape (which packages, which major), not an exact patch range that every dependency bump invalidates.
     expect(manifest.dependencies.undici).toMatch(/^\^7\./);
     expect(manifest.devDependencies.undici).toBe(manifest.dependencies.undici);
-    const adapterPeers = { parse5: "7.3.0", "hast-util-from-parse5": "8.0.3", "hast-util-to-mdast": "10.1.2", "mdast-util-to-markdown": "2.1.2", "mdast-util-gfm-table": "2.0.0", kysely: "^0.29.6" };
-    expect(manifest.peerDependencies).toEqual(adapterPeers);
-    expect(manifest.peerDependenciesMeta).toEqual(Object.fromEntries(Object.keys(adapterPeers).map(name => [name, { optional: true }])));
-    for (const [name, version] of Object.entries(adapterPeers)) expect(manifest.devDependencies[name]).toBe(version);
+    // As before, kysely is an opt-in peer: only the ./mail/sql repositories need it.
+    expect(manifest.peerDependencies).toEqual({ kysely: "^0.29.6" });
+    expect(manifest.peerDependenciesMeta).toEqual({ kysely: { optional: true } });
+    expect(manifest.devDependencies.kysely).toBe("^0.29.6");
 });
 
 test("vault contracts leaf is universal and leaves the moved runtime bindings to core", () => {

@@ -29,10 +29,13 @@ test('host entries publish independent runtime surfaces with optional host peers
     assert.equal(manifest.jini.entries[entry!], runtime);
   }
   // Host activation and quarantine call core's shared clock; adapter peers remain host choices.
-  assert.deepEqual(manifest.dependencies, { '@jini-ai/core': 'workspace:^' });
+  // Semver is a library dependency because host compatibility checks import it directly.
+  assert.deepEqual(manifest.dependencies, { '@jini-ai/core': 'workspace:^', semver: '^7.6.2' });
   assert.equal(Object.hasOwn(manifest.peerDependencies, '@jini-ai/core'), false);
   assert.equal(Object.hasOwn(manifest.peerDependenciesMeta, '@jini-ai/core'), false);
-  for (const peer of ['semver', 'kysely']) assert.equal(manifest.peerDependenciesMeta[peer].optional, true);
+  assert.equal(Object.hasOwn(manifest.peerDependencies, 'semver'), false);
+  assert.equal(Object.hasOwn(manifest.peerDependenciesMeta, 'semver'), false);
+  assert.equal(manifest.peerDependenciesMeta.kysely.optional, true);
   // No plugins production file imports @jini-ai/db (only an integration test does), so it is a devDependency, never a peer.
   assert.equal(Object.hasOwn(manifest.peerDependencies, '@jini-ai/db'), false);
   assert.equal(Object.hasOwn(manifest.peerDependenciesMeta, '@jini-ai/db'), false);

@@ -24,7 +24,6 @@ it('publishes every isolated extraction entry with its browser or universal clas
     '@radix-ui/react-radio-group': '^1.4.7',
     '@radix-ui/react-select': '^2.3.7',
     '@radix-ui/react-slot': '^1.3.3',
-    '@jini-ai/agent-runtime': '^0.7.8',
     '@jini-ai/ui': '^0.7.8',
   };
   expect(manifest.peerDependencies).toEqual(expectedPeers);
@@ -32,11 +31,13 @@ it('publishes every isolated extraction entry with its browser or universal clas
     Object.fromEntries(Object.keys(expectedPeers).map(name => [name, { optional: true }])),
   );
   expect(manifest.devDependencies['@ag-ui/core']).toBe('1.0.4');
-  expect(manifest.devDependencies['@jini-ai/agent-runtime']).toBe('workspace:*');
+  expect(manifest.devDependencies['@jini-ai/agent-runtime']).toBeUndefined();
   // Default widget/bridge features need these at runtime; the dependency contract makes
   // them regular dependencies. Only opt-in subpaths and host UI peers remain optional.
   expect(manifest.dependencies).toEqual({
     '@ag-ui/core': '1.0.4',
+    // Durable run recovery uses Agent Runtime outside the optional React entries.
+    '@jini-ai/agent-runtime': 'workspace:^',
     '@jini-ai/core': 'workspace:^',
     '@jini-ai/db': 'workspace:^',
     '@jini-ai/diagnostics': 'workspace:^',
