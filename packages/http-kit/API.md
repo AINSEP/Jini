@@ -57,7 +57,9 @@ using Node's timing-safe equality.
 - `./node-bridge` provides `createNodeDispatcher({}, { metadataPolicy: {} })`. The
   policy opts into a 4,096-character URL ceiling, an origin-form target, unique
   query and header names, and the route table's HTTP methods. Without that
-  option, existing dispatcher matching is unchanged.
+  option, existing dispatcher matching is unchanged. Use `allowMethod` with a
+  list or a function of `{ path }` returning a list to restrict methods. The
+  list is sent as the `Allow` header on a policy 405.
 - Register bounded routes with `dispatcher.server.route({ method, path, handler,
   maxBodyBytes })`. The dispatcher refuses an oversized body before calling the
   handler. Use `readBoundedBody({ incoming }, { maxBytes, contentTypes })` for a
@@ -68,14 +70,17 @@ using Node's timing-safe equality.
   to forward already-framed events without reframing them.
 - `./node-listener` provides `createNodeListener({ port, dispatcher })`. Its
   default bind is `127.0.0.1`, and port `0` requests an ephemeral port. After
-  `start()`, `origin()` reports the bound origin. The listener rejects overload
+  `start()`, `origin()` reports the bound origin. Requests above the header
+  count or byte limit receive `431`. The listener rejects overload
   with `503` and `Retry-After`, and `stop()` drains active responses up to its
   shutdown deadline.
 - `./health` provides `livenessRoute({ deps })`, `readinessRoute({ deps })`, and
   `versionRoute({ deps })` as plain route data. Inject `getVersion` and, if needed,
   an async `checkReadiness` returning `{ ok, checks }`.
 - `isTrustedOrigin(request, policy)` compares the direct Host and optional
-  Origin. A public authority must also pass an explicit method and path check.
+  Origin. Configure listener and public origins in canonical form, such as
+  `https://example.com` with no trailing slash or explicit default port. A
+  public authority must also pass an explicit method and path check.
   `./request-id` provides `resolveTraceIds(headers, { mint })`; use Node's
   lowercase header map or Web `Headers`.
 - `./observability` provides `trackNodeRequest({ incoming, out, observability })`.

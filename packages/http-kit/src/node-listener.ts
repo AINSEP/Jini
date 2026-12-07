@@ -112,6 +112,36 @@ function refuseOverload({ incoming, out }: { incoming: IncomingMessage; out: Ser
   return sendWebResponse({ response, res: out }, { defaultHeaders: true, closeOnError: true, headOnly: incoming.method === 'HEAD' });
 }
 
+function refuseExcessHeaders({ incoming, out }: { incoming: IncomingMessage; out: ServerResponse }): Promise<void> {
+  const body = createCompatApiErrorResponse({
+    code: 'REQUEST_HEADER_FIELDS_TOO_LARGE', message: 'The request contains too many header fields.',
+  });
+  const response = jsonResponse({ status: 431, body });
+  return sendWebResponse({ response, res: out }, { defaultHeaders: true, closeOnError: true, headOnly: incoming.method === 'HEAD' });
+}
+
+type ListenerDispatcher = NodeListenerOptions['dispatcher'];
+
+async function runAdmittedRequest(
+  { incoming, out, dispatcher, release, responseSettled }: {
+    incoming: IncomingMessage; out: ServerResponse; dispatcher: ListenerDispatcher;
+    release: () => void; responseSettled: () => void;
+  },
+): Promise<void> {
+  // The handler can outlive its socket, or return before a handed-off stream ends.
+  let pending = 2;
+  const settle = (): void => { if (--pending === 0) release(); };
+  const { signal } = bindNodeResponseLifetime({ out }, { onDone: () => {
+    settle();
+    responseSettled();
+  } });
+  try {
+    await dispatcher.handle({ incoming, out }, { signal });
+  } finally {
+    settle();
+  }
+}
+
 function resolvedListenerLimits({
   maxHeaderSize = 16 * 1024, requestTimeout = 15_000, headersTimeout = 5_000,
   maxConnections = 128, maxHeadersCount = 100, maxInFlight = 64, shutdownTimeoutMs = 5_000,
@@ -134,20 +164,21 @@ export function createNodeListener(
     connectionsCheckingInterval: 1_000,
   });
   server.maxConnections = maxConnections;
-  server.maxHeadersCount = maxHeadersCount;
+  // Keep Node's byte limit, but don't let its count limit hide fields from admission or duplicate checks.
+  server.maxHeadersCount = 0;
   const lifecycle = listenerLifecycle({ server, host: bindHost(host), port, shutdownTimeoutMs });
   let inFlight = 0;
-  const release = (): void => {
-    inFlight -= 1;
+  const release = (): void => { inFlight -= 1; };
+  const responseSettled = (): void => {
     // A keep-alive socket can become idle after the first shutdown sweep.
     if (lifecycle.isStopping()) server.closeIdleConnections();
   };
   const admit = async (incoming: IncomingMessage, out: ServerResponse): Promise<void> => {
+    if (incoming.rawHeaders.length / 2 > maxHeadersCount) return refuseExcessHeaders({ incoming, out });
     if (lifecycle.isStopping() || inFlight >= maxInFlight) return refuseOverload({ incoming, out });
     inFlight += 1;
     // Count until the response settles, not until the dispatcher returns (it may hand off a stream).
-    const { signal } = bindNodeResponseLifetime({ out }, { onDone: release });
-    await dispatcher.handle({ incoming, out }, { signal });
+    return runAdmittedRequest({ incoming, out, dispatcher, release, responseSettled });
   };
   server.on('request', (incoming, out) => {
     void orFallback(

@@ -962,6 +962,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      '@jini-ai/http-kit':
+        specifier: workspace:^
+        version: link:../http-kit
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
@@ -984,9 +987,6 @@ importers:
       '@jini-ai/db':
         specifier: workspace:*
         version: link:../db
-      '@jini-ai/http-kit':
-        specifier: workspace:*
-        version: link:../http-kit
       '@jini-ai/node-adapters':
         specifier: workspace:^
         version: link:../node-adapters

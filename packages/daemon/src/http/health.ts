@@ -52,11 +52,14 @@
  * only ever supplies a plain version string), and inventing that plumbing is a host-level decision
  * out of this file's scope, not something to paper over with an unused type change here.
  */
-import { defineLivenessRoute, defineReadinessRoute, defineVersionRoute, type HealthHttpDeps } from '@jini-ai/core/contracts/server';
+import {
+  defineLivenessRoute, defineReadinessRoute, defineVersionRoute,
+  type HealthHttpDeps, type HealthReadinessResult, type LivenessResponse, type ReadinessResponse, type VersionResponse,
+} from '@jini-ai/http-kit/health';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
-export type { HealthHttpDeps, HealthReadinessResult, LivenessResponse, ReadinessResponse, VersionResponse } from '@jini-ai/core/contracts/server';
+export type { HealthHttpDeps, HealthReadinessResult, LivenessResponse, ReadinessResponse, VersionResponse };
 
 /**
  * Compatibility notes from the original probe type declarations.

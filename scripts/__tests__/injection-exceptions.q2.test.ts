@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkPackageLayers } from '../check-package-layers.js';
 import { loadDebt, loadExceptions } from '../lib/injection-debt.js';
+import { injectedEdgeFindings, type Edge } from '../lib/injection-edges.js';
 import { collectInjectionFindings } from '../lib/injection-gate.js';
 import { sourcePackages } from '../lib/package-sources.js';
 import { REPO_ROOT } from '../lib/walk-imports.js';
@@ -32,9 +33,25 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
     expect(loadExceptions({ root: REPO_ROOT }).map(({ owner, target, specGlob, kind }) => ({ owner, target, specGlob, kind }))).toEqual([
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-peer' },
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui/canvas-support', kind: undefined },
+      { owner: 'daemon', target: 'http-kit', specGlob: '@jini-ai/http-kit', kind: 'manifest-dependencies' },
+      { owner: 'daemon', target: 'http-kit', specGlob: '@jini-ai/http-kit/health', kind: 'import' },
     ]);
     const text = readFileSync(join(REPO_ROOT, 'scripts', 'injection-exceptions.json'), 'utf8');
     expect(text).toContain('never add one to silence the gate');
+  });
+
+  it('allows only the health runtime entry for the daemon HTTP Kit dependency', () => {
+    const leaf: Edge = { owner: 'daemon', target: 'http-kit', spec: '@jini-ai/http-kit/health', kind: 'import', file: 'packages/daemon/src/http/health.ts' };
+    const findings = injectedEdgeFindings({
+      edges: [
+        leaf,
+        { ...leaf, spec: '@jini-ai/http-kit', kind: 'manifest-dependencies', file: 'packages/daemon/package.json' },
+        { ...leaf, spec: '@jini-ai/http-kit' },
+        { ...leaf, spec: '@jini-ai/http-kit/node-listener' },
+      ],
+      exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
+    });
+    expect(findings.map(({ spec }) => spec)).toEqual(['@jini-ai/http-kit', '@jini-ai/http-kit/node-listener']);
   });
 
   it('keeps no sqlite or infra allowance in the debt baseline', () => {

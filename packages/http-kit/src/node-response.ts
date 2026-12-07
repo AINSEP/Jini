@@ -145,11 +145,10 @@ export async function sendWebResponse(
     if (closeOnError && response.status >= 400) out.setHeader('connection', 'close');
     await writeResponseBody({ out, body: response.body, headOnly });
   } catch (error) {
-    if (closeOnError) {
-      out.destroy();
-      // Header failure can cut the socket before the stream writer takes ownership.
-      void cancelBody(response.body);
-    }
+    if (closeOnError) out.destroy();
+    // Header failure can cut the socket before the stream writer takes ownership.
+    // Cancel even if the caller keeps the socket to send its own error response.
+    void cancelBody(response.body);
     throw error;
   }
 }

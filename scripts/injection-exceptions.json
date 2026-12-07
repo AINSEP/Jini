@@ -17,6 +17,24 @@
       "ownerQuestion": "Approved Canvas Lane 1: Canvas → UI only, preserve public theme and translation helpers",
       "approved": "2026-12-06",
       "note": "Reuse the exact public theme, translation and UI helpers; UI never imports Canvas."
+    },
+    {
+      "owner": "daemon",
+      "target": "http-kit",
+      "specGlob": "@jini-ai/http-kit",
+      "ownerQuestion": "HTTP Kit cloud review: move the shared probes into HTTP Kit and preserve the daemon's existing probe exports",
+      "approved": "2026-12-06",
+      "note": "Install the shared probe leaf for the existing daemon API; source imports still require the exact health entry.",
+      "kind": "manifest-dependencies"
+    },
+    {
+      "owner": "daemon",
+      "target": "http-kit",
+      "specGlob": "@jini-ai/http-kit/health",
+      "ownerQuestion": "HTTP Kit cloud review: move the shared probes into HTTP Kit and preserve the daemon's existing probe exports",
+      "approved": "2026-12-06",
+      "note": "The pure probe definitions build responses with injected dependencies. No listener, dispatcher or other HTTP Kit imports are allowed.",
+      "kind": "import"
     }
   ]
 }

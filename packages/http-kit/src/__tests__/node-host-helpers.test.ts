@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest';
-import * as requestIds from '../request-id.js';
-import * as trust from '../trust-proxy.js';
-import { createMemoryCounterStore, createRateLimiter } from '../rate-limit.js';
+import { resolveTraceIds } from '@jini-ai/http-kit/request-id';
+import { isTrustedOrigin } from '@jini-ai/http-kit';
+import * as health from '@jini-ai/http-kit/health';
+import * as coreServer from '@jini-ai/core/contracts/server';
+import { createMemoryCounterStore, createRateLimiter } from '@jini-ai/http-kit/rate-limit';
 
 it('trusts only the configured Host and matching optional Origin, limiting the public host to approved routes', () => {
   const policy = {
@@ -11,29 +13,36 @@ it('trusts only the configured Host and matching optional Origin, limiting the p
   };
   const own = { host: '127.0.0.1:4321', method: 'POST', path: '/owner' };
   const publicGet = { host: 'public.example', method: 'GET', path: '/public' };
-  expect(trust.isTrustedOrigin(own, policy)).toBe(true);
-  expect(trust.isTrustedOrigin({ ...own, origin: 'http://127.0.0.1:4321' }, policy)).toBe(true);
-  expect(trust.isTrustedOrigin({ ...own, origin: 'https://public.example' }, policy)).toBe(false);
-  expect(trust.isTrustedOrigin({ ...own, host: '127.0.0.1:4321/owner' }, policy)).toBe(false);
-  expect(trust.isTrustedOrigin({ ...own, origin: 'http://127.0.0.1:4321?' }, policy)).toBe(false);
-  expect(trust.isTrustedOrigin(publicGet, policy)).toBe(true);
-  expect(trust.isTrustedOrigin({ ...publicGet, origin: 'https://public.example' }, policy)).toBe(true);
-  expect(trust.isTrustedOrigin({ ...publicGet, path: '/owner' }, policy)).toBe(false);
-  expect(trust.isTrustedOrigin({ ...publicGet, method: 'POST' }, policy)).toBe(false);
-  expect(trust.isTrustedOrigin({ ...publicGet, origin: 'null' }, policy)).toBe(false);
-  expect(trust.isTrustedOrigin(publicGet, { listenerOrigin: policy.listenerOrigin, publicOrigin: policy.publicOrigin })).toBe(false);
+  expect(isTrustedOrigin(own, policy)).toBe(true);
+  expect(isTrustedOrigin({ ...own, origin: 'http://127.0.0.1:4321' }, policy)).toBe(true);
+  expect(isTrustedOrigin({ ...own, origin: 'https://public.example' }, policy)).toBe(false);
+  expect(isTrustedOrigin({ ...own, host: '127.0.0.1:4321/owner' }, policy)).toBe(false);
+  expect(isTrustedOrigin({ ...own, origin: 'http://127.0.0.1:4321?' }, policy)).toBe(false);
+  expect(isTrustedOrigin(publicGet, policy)).toBe(true);
+  expect(isTrustedOrigin({ ...publicGet, origin: 'https://public.example' }, policy)).toBe(true);
+  expect(isTrustedOrigin({ ...publicGet, path: '/owner' }, policy)).toBe(false);
+  expect(isTrustedOrigin({ ...publicGet, method: 'POST' }, policy)).toBe(false);
+  expect(isTrustedOrigin({ ...publicGet, origin: 'null' }, policy)).toBe(false);
+  expect(isTrustedOrigin(publicGet, { listenerOrigin: policy.listenerOrigin, publicOrigin: policy.publicOrigin })).toBe(false);
+});
+
+it('rejects parser-normalized origin configuration and still compares the wire Host exactly', () => {
+  const own = { host: '127.0.0.1:4321', method: 'GET', path: '/' };
+  expect(isTrustedOrigin(own, { listenerOrigin: 'http://127.1:4321' })).toBe(false);
+  expect(isTrustedOrigin({ ...own, host: '127.1:4321' }, { listenerOrigin: 'http://127.0.0.1:4321' })).toBe(false);
+  expect(isTrustedOrigin({ ...own, host: 'example.test' }, { listenerOrigin: 'http://example.test:80' })).toBe(false);
 });
 
 it('keeps bounded safe trace ids and mints invalid or repeated ids independently', () => {
   const mint = vi.fn().mockReturnValueOnce('first').mockReturnValueOnce('second');
   const traceId = 'a'.repeat(256);
-  expect(requestIds.resolveTraceIds({
+  expect(resolveTraceIds({
     'x-request-id': ['one', 'two'],
     'x-correlation-id': 'bad value',
     'x-trace-id': traceId,
   }, { mint })).toEqual({ requestId: 'first', correlationId: 'second', traceId });
   expect(mint).toHaveBeenCalledTimes(2);
-  expect(requestIds.resolveTraceIds(new Headers({
+  expect(resolveTraceIds(new Headers({
     'x-request-id': 'client-1', 'x-correlation-id': 'correlation:2', 'x-trace-id': 'trace.3',
   }), { mint })).toEqual({ requestId: 'client-1', correlationId: 'correlation:2', traceId: 'trace.3' });
   expect(mint).toHaveBeenCalledTimes(2);
@@ -63,7 +72,7 @@ it('retains the budget for active clients when the limiter runs out of key slots
 });
 
 it('serves plain health probes as route data and keeps readiness failure details', async () => {
-  const { livenessRoute, readinessRoute, versionRoute } = await import('../health.js');
+  const { livenessRoute, readinessRoute, versionRoute } = health;
   const args = { request: new Request('http://localhost/'), locals: {}, params: {} };
   const getVersion = async () => '1.2.3';
   const checkReadiness = vi.fn().mockResolvedValueOnce({ ok: true, checks: { db: true } })
@@ -80,4 +89,12 @@ it('serves plain health probes as route data and keeps readiness failure details
   expect(failure.status).toBe(503);
   expect(await failure.json()).toEqual({ error: { code: 'SERVICE_UNAVAILABLE', message: 'service not ready', details: { checks: { db: false } } } });
   expect(await (await version.handler(args)).json()).toEqual({ version: '1.2.3' });
+});
+
+
+it('owns the shared probe factories in HTTP Kit, not in the Core server contract', () => {
+  for (const factory of ['defineLivenessRoute', 'defineReadinessRoute', 'defineVersionRoute']) {
+    expect(coreServer).not.toHaveProperty(factory);
+    expect(health).toHaveProperty(factory, expect.any(Function));
+  }
 });
