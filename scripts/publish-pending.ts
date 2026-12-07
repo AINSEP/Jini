@@ -37,39 +37,30 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 type NpmState = 'on-npm' | 'pending' | 'never-published';
 
-type RegistryRelease = { readonly version: string; readonly exports?: unknown };
-type PublishedPackage = RegistryRelease & {
+type PublishedPackage = {
+  readonly version: string;
+  readonly exports?: unknown;
   readonly versions: string | string[];
-  readonly time: Readonly<Record<string, string>>;
 };
 
 function npmView<T>({ specifier, fields }: { specifier: string; fields: readonly string[] }): T | undefined {
   const result = spawnSync('npm', ['view', specifier, ...fields, '--json'], { encoding: 'utf8' });
-  if (result.status === 0) return JSON.parse(result.stdout) as T;
+  if (result.status === 0) return result.stdout.trim() ? JSON.parse(result.stdout) as T : undefined;
   const code = /^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]+)\s*$/m.exec(result.stderr ?? '')?.[1];
   if (code === 'E404') return undefined;
   console.error(`npm view ${specifier}: ${code ?? describeErrorForLog({ err: result.error })}`);
   throw new Error('Could not read npm publication metadata');
 }
 
-function lastPublishedVersion({ version, time }: PublishedPackage, versions: readonly string[]): string {
-  // npm's latest tag is not necessarily the most recently published version (for example, next).
-  return versions.reduce((last, candidate) => (time[candidate] ?? '') > (time[last] ?? '') ? candidate : last, version);
-}
-
 /** Where `name@version` stands on npm; a 404 on the name means never published, any other failure throws. */
 function npmState({ name, pkg, changesets }: { name: string; pkg: JiniPackageEntry['pkg']; changesets: readonly string[] }): NpmState {
-  const published = npmView<PublishedPackage>({ specifier: name, fields: ['version', 'versions', 'time', 'exports'] });
-  if (!published) return 'never-published';
-  const versions = [published.versions].flat();
-  const last = lastPublishedVersion(published, versions);
-  const previous = last === published.version ? published : npmView<RegistryRelease>({ specifier: `${name}@${last}`, fields: ['version', 'exports'] });
-  if (!previous) {
-    console.error(`npm view ${name}@${last}: previously published version could not be read`);
-    throw new Error('Could not read the last published export map');
-  }
-  assertDocumentedExportRemovals({ name, published: previous.exports, candidate: pkg.exports, changesets });
-  return pkg.version !== undefined && versions.includes(pkg.version) ? 'on-npm' : 'pending';
+  // npm's latest tag is not necessarily the most recently published version (for example, next).
+  // A newer `next` prerelease does not define the API stable consumers install.
+  const published = npmView<PublishedPackage>({ specifier: `${name}@latest`, fields: ['version', 'versions', 'exports'] });
+  const versions = published?.versions ?? npmView<string | string[]>({ specifier: `${name}@next`, fields: ['versions'] });
+  if (!versions) return 'never-published';
+  if (published) assertDocumentedExportRemovals({ name, published: published.exports, candidate: pkg.exports, changesets });
+  return pkg.version !== undefined && [versions].flat().includes(pkg.version) ? 'on-npm' : 'pending';
 }
 
 function readReleaseChangesets({ repoRoot }: { repoRoot: string }): string[] {

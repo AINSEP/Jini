@@ -50,18 +50,47 @@ it('writes a stopped result when release consistency fails before any upload', a
 });
 
 
-it.each(['publish', 'plan'])('refuses undocumented export removals before %s', async mode => {
+it('ignores prerelease-only exports even when the prerelease was published more recently', async () => {
+  process.argv.push('--plan');
+  const name = '@jini-ai/fixture';
+  const stableExports = { './stable': './stable.js' };
+  release.registry.mockReturnValue(new Map([[name, { dir: scratch, pkg: { name, version: '0.7.10', exports: stableExports } }]]));
+  release.registryView.mockReturnValueOnce({ status: 0, stdout: JSON.stringify({
+    version: '0.7.8', versions: ['0.7.8', '0.7.9-next.1'], exports: stableExports,
+    time: { '0.7.8': '2026-12-06T01:00:00Z', '0.7.9-next.1': '2026-12-07T01:00:00Z' },
+  }) }).mockReturnValueOnce({ status: 0, stdout: JSON.stringify({
+    version: '0.7.9-next.1', exports: { ...stableExports, './preview': './preview.js' },
+  }) });
+
+  await expect(main()).resolves.toBeUndefined();
+  expect(release.registryView).toHaveBeenCalledTimes(1);
+  expect(release.registryView).toHaveBeenCalledWith('npm', ['view', `${name}@latest`, 'version', 'versions', 'exports', '--json'], { encoding: 'utf8' });
+  expect(readFileSync(summary, 'utf8')).toContain('planned: pending publication');
+});
+
+it('plans a first stable release when the package has only published under next', async () => {
+  process.argv.push('--plan');
+  const name = '@jini-ai/fixture';
+  release.registry.mockReturnValue(new Map([[name, { dir: scratch, pkg: { name, version: '0.7.9' } }]]));
+  release.registryView.mockReturnValueOnce({ status: 1, stderr: 'npm error code E404' })
+    .mockReturnValueOnce({ status: 0, stdout: JSON.stringify(['0.7.9-next.1']) });
+
+  await main();
+  expect(readFileSync(summary, 'utf8')).toContain('planned: pending publication');
+});
+
+it.each(['publish', 'plan'])('refuses undocumented removals from stable latest before %s', async mode => {
   if (mode === 'plan') process.argv.push('--plan');
   const name = '@jini-ai/fixture';
   release.registry.mockReturnValue(new Map([[name, { dir: scratch, pkg: { name, version: '0.7.10' } }]]));
   release.registryView.mockReturnValueOnce({ status: 0, stdout: JSON.stringify({
-    version: '0.7.8', versions: ['0.7.8', '0.7.9-next.1'],
+    version: '0.7.8', versions: ['0.7.8', '0.7.9-next.1'], exports: { './moved': './moved.js' },
     time: { '0.7.8': '2026-12-06T01:00:00Z', '0.7.9-next.1': '2026-12-07T01:00:00Z' },
   }) }).mockReturnValueOnce({ status: 0, stdout: JSON.stringify({
-    version: '0.7.9-next.1', exports: { './moved': './moved.js' },
+    version: '0.7.9-next.1',
   }) });
 
   await expect(main()).rejects.toThrow('@jini-ai/fixture/moved');
-  expect(release.registryView).toHaveBeenNthCalledWith(2, 'npm', ['view', `${name}@0.7.9-next.1`, 'version', 'exports', '--json'], { encoding: 'utf8' });
+  expect(release.registryView).toHaveBeenCalledTimes(1);
   expect(release.check).not.toHaveBeenCalled();
 });
