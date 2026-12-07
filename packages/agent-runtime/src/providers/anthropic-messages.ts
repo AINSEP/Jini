@@ -241,12 +241,16 @@ export function anthropicRequestUrl({ baseUrl }: { baseUrl: string | undefined }
 /** The `AnthropicTurnOptions` keys every caller must pass. */
 type AnthropicRequiredOption = "apiKey" | "model" | "messages" | "maxTokens" | "onEvent";
 
+/** Shared native auth, without the tool adapter's caller-supplied header overrides. */
+export function anthropicCredentialHeaders({ apiKey }: { apiKey: string }, { apiVersion = DEFAULT_ANTHROPIC_VERSION }: { apiVersion?: string } = {}): Record<string, string> {
+  return { 'x-api-key': apiKey, 'anthropic-version': apiVersion };
+}
+
 export function anthropicHeaders(requiredArgs: Pick<AnthropicTurnOptions, AnthropicRequiredOption>, optionalArgs: Omit<AnthropicTurnOptions, AnthropicRequiredOption> = {}): Record<string, string> {
   const options: AnthropicTurnOptions = { ...optionalArgs, ...requiredArgs };
   return {
     'content-type': 'application/json',
-    'x-api-key': options.apiKey,
-    'anthropic-version': options.apiVersion ?? DEFAULT_ANTHROPIC_VERSION,
+    ...anthropicCredentialHeaders({ apiKey: options.apiKey }, { apiVersion: options.apiVersion ?? DEFAULT_ANTHROPIC_VERSION }),
     ...(options.extraHeaders ?? {}),
   };
 }
