@@ -71,6 +71,10 @@ the reference desktop Electron install, or a binary supplied in `CANVAS_ELECTRON
 
 ## Browser editors
 
+Install `@jini-ai/ui` before importing `@jini-ai/canvas/sketch-editor` or
+`@jini-ai/canvas/html-editor`. The editors use shared theme and UI helpers.
+The Canvas root and `@jini-ai/canvas/views/core` do not load UI.
+
 The stock adapters import their peers' CSS. Let the browser bundler resolve vendor assets and keep
 any host asset-path configuration. The editor entries do not load the vendor runtimes. The legacy
 engine model type names are still available for adapters typed against those peers.

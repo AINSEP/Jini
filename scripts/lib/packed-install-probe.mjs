@@ -1,13 +1,18 @@
-import { accessSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+function checkAssetFile({ url }, _optional = {}) {
+  const path = fileURLToPath(url);
+  if (!statSync(path).isFile()) throw Object.assign(new Error('The asset export is not a file'), { code: 'EISDIR' });
+}
 
 // A bundler loads styles imported by JavaScript. Keep Node's normal resolver, check that
 // the packed stylesheet exists, and supply an inert module in place of CSS evaluation.
 registerHooks({ load(url, context, nextLoad) {
   if (!url.startsWith('file:') || extname(new URL(url).pathname) !== '.css') return nextLoad(url, context);
-  accessSync(fileURLToPath(url));
+  checkAssetFile({ url });
   return { format: 'module', source: 'export default undefined;', shortCircuit: true };
 } });
 
@@ -25,8 +30,7 @@ function missingModule({ code, message }, _optional = {}) {
 }
 
 function checkAsset({ specifier }, _optional = {}) {
-  const path = fileURLToPath(import.meta.resolve(specifier));
-  if (!statSync(path).isFile()) throw Object.assign(new Error('The asset export is not a file'), { code: 'EISDIR' });
+  checkAssetFile({ url: import.meta.resolve(specifier) });
 }
 
 async function importEntry({ specifier }, _optional = {}) {
@@ -34,7 +38,7 @@ async function importEntry({ specifier }, _optional = {}) {
   const extension = extname(new URL(url).pathname);
   if (extension === '.json') await import(specifier, { with: { type: 'json' } });
   else if (/^\.[cm]?js$/u.test(extension)) await import(specifier);
-  else accessSync(fileURLToPath(url));
+  else checkAssetFile({ url });
 }
 
 const requireExport = createRequire(import.meta.url);

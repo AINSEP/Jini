@@ -1201,6 +1201,7 @@
   "sideEffects": [
     "./src/themes/**/*.css",
     "./src/screens/**/*.css",
+    "./dist/screens/email/email.css",
     "./src/posts/*.css",
     "./src/shell/components/AssistantDock/dock.css"
   ],
@@ -5218,7 +5219,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && cp src/screens/email/email.css dist/screens/email/email.css",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

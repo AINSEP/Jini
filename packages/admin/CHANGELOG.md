@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Ship the email template editor stylesheet beside its JavaScript entry.
+
 ## 0.7.6
 
 ### Changes

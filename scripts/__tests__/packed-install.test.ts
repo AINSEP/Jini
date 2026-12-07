@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import { expect, it } from 'vitest';
+import { fixture, run } from '../testing/packed-fixture.js';
 import { assertLocalPackedSiblings, packedHostDependencies, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
 import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
@@ -69,6 +71,8 @@ it('resolves plugin payload files without executing their host scripts, but impo
 
 it.each([
   ['canvas', './annotation-canvas', 'react-dom'],
+  ['canvas', './sketch-editor', '@jini-ai/ui'],
+  ['canvas', './html-editor', '@jini-ai/ui'],
   ['file-processor', './read/pdf', 'unpdf'],
   ['file-processor', './read/docx', 'mammoth'],
   ['file-processor', './read/xlsx', 'exceljs'],
@@ -84,6 +88,34 @@ it.each([
   // The README must identify the same opt-in entry independently of the manifest wording.
   const metadataWithoutSubpath = { ...manifest, jini: { optionalPeers: { [peer]: `opt-in: host adapter — Install ${peer}.` } } };
   expect(allowsMissingPackedPeer({ manifest: metadataWithoutSubpath, subpath, peer, readme })).toBe(true);
+});
+
+it('ships the email editor stylesheet beside the built entry and marks it as a side effect', () => {
+  const admin = new URL('../../packages/admin/', import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL('package.json', admin), 'utf8'));
+  const target = manifest.exports['./screens/email/EmailTemplateEditor'].import as string;
+  const stylesheet = `./${posix.join(posix.dirname(target), 'email.css')}`;
+  expect(existsSync(new URL(stylesheet, admin)), stylesheet).toBe(true);
+  expect(manifest.sideEffects).toContain(stylesheet);
+});
+
+it('resolves CSS side effects without evaluating the stylesheet and reports missing assets', () => {
+  const directory = fixture('packed-css-probe-');
+  const name = '@jini-ai/css-probe';
+  try {
+    writeFileSync(join(directory, 'package.json'), JSON.stringify({ name, type: 'module', exports: './index.mjs' }));
+    writeFileSync(join(directory, 'index.mjs'), "import './sheet.css';");
+    writeFileSync(join(directory, 'sheet.css'), 'body { display: block; }');
+    writeFileSync(join(directory, 'probe-input.json'), JSON.stringify({ name, entries: [{ subpath: '.' }] }));
+    cpSync(new URL('../lib/packed-install-probe.mjs', import.meta.url), join(directory, 'probe.mjs'));
+    expect(run(directory, "import './probe.mjs';").status).toBe(0);
+    expect(JSON.parse(readFileSync(join(directory, 'probe-result.json'), 'utf8'))).toEqual([]);
+    rmSync(join(directory, 'sheet.css'));
+    expect(run(directory, "import './probe.mjs';").status).toBe(0);
+    expect(JSON.parse(readFileSync(join(directory, 'probe-result.json'), 'utf8'))).toEqual([
+      expect.objectContaining({ subpath: '.', code: 'ERR_MODULE_NOT_FOUND', mode: 'import' }),
+    ]);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 it('isolates npm user and global config with distinct scratch files', () => {

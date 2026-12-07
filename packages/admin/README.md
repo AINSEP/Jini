@@ -458,6 +458,11 @@ inputs; Jini never names one.
   protocol) and the server codes a passive read answers while the assistant is not running.
   `isClipboardRefusal` is a plain export. The host calls the factory once in its composition module.
 
+## Email template editor styles
+
+The email template editor entry loads its bundled stylesheet. Hosts do not need a
+separate style import when using that entry.
+
 ## Opt-in assistant dock styles
 
 Load the styles once in the browser renderer, before host overrides:

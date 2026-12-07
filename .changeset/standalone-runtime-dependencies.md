@@ -1,4 +1,5 @@
 ---
+"@jini-ai/admin": patch
 "@jini-ai/agent-plugins": patch
 "@jini-ai/agentic": patch
 "@jini-ai/canvas": patch
@@ -27,3 +28,5 @@ Document the Canvas annotation and file-format adapter installs without adding t
 
 Ship Express for the default HTTP Kit route helper and JSON Schema validation for saved requests.
 Document the optional Kysely adapters and the consent browser assets.
+
+Ship the email editor stylesheet with its JavaScript and document the UI peer for the Canvas editors.
