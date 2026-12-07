@@ -1,5 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import {
   buildFormsRateLimitKey,
@@ -13,7 +12,7 @@ import {
   validateSubmissionPayload,
 } from "../index.js";
 
-test("forms keeps its own published root entry and CMS exposes no forms alias", () => {
+test("forms keeps its published root independent of the CMS forms entry", () => {
   const own = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
   const cms = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
   const changelog = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
@@ -33,6 +32,12 @@ test("forms keeps its own published root entry and CMS exposes no forms alias", 
     types: "./dist/index.d.ts",
     import: "./dist/index.js",
     default: "./dist/index.js",
+  });
+  expect(cms.name).toBe("@jini-ai/cms");
+  expect(cms.exports["./forms"]).toEqual({
+    types: "./dist/forms/index.d.ts",
+    import: "./dist/forms/index.js",
+    default: "./dist/forms/index.js",
   });
   expect(own.sideEffects).toBe(false);
 });
