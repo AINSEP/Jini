@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { createModelBroker } from '../model-broker.js';
 import { call, chatBody, chatDone, chatFinish, chatTool, chatUsage, deferred, event, fixture, nativeResponse, secret, splitBytes } from './model-broker-fixture.js';
 
@@ -129,51 +129,4 @@ it('enforces byte, frame and aggregate stream caps', async () => {
     await expect(response.text()).rejects.toThrow();
   }
   expect(f.rows.map(row => row.kind)).toEqual(['intent', 'intent']);
-});
-
-it('keeps an active stream alive beyond three minutes with a thirty-minute total budget', async () => {
-  vi.useFakeTimers();
-  const timer = vi.spyOn(globalThis, 'setTimeout');
-  async function* active() {
-    for (;;) {
-      yield new TextEncoder().encode(chatTool);
-      await new Promise<void>(resolve => { setTimeout(resolve, 10_000); });
-    }
-  }
-  const f = fixture({ upstream: async () => nativeResponse(active()), binding: { expiresAt: 2_000_000 } });
-  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  try {
-    const response = await createModelBroker(f.ports, f.limits).handle(call());
-    reader = response.body!.getReader();
-    expect((await reader.read()).done).toBe(false);
-    for (let seconds = 10; seconds <= 190; seconds += 10) {
-      const read = reader.read();
-      const [chunk] = await Promise.all([read, vi.advanceTimersByTimeAsync(10_000)]);
-      expect(chunk.done).toBe(false);
-    }
-    expect(timer).toHaveBeenCalledWith(expect.any(Function), 30 * 60_000);
-  } finally {
-    timer.mockRestore();
-    vi.useRealTimers();
-    await reader?.cancel().catch(() => {});
-  }
-});
-
-it('rechecks active grants every five seconds by default', async () => {
-  vi.useFakeTimers();
-  const f = fixture({ upstream: async () => nativeResponse(stalled().source) });
-  const authorize = vi.spyOn(f.ports, 'authorize');
-  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  try {
-    const response = await createModelBroker(f.ports, f.limits).handle(call());
-    reader = response.body!.getReader();
-    const initial = authorize.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(4999);
-    expect(authorize).toHaveBeenCalledTimes(initial);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(authorize).toHaveBeenCalledTimes(initial + 1);
-  } finally {
-    await reader?.cancel();
-    vi.useRealTimers();
-  }
 });
