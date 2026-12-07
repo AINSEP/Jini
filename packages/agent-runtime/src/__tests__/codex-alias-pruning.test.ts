@@ -182,3 +182,24 @@ it('scans each stable state database once for a batch of aliases', async () => {
   expect(selects.every(sql => sql.includes('ORDER BY rowid LIMIT ?'))).toBe(true);
   expect((await readdir(homes)).filter(name => aliases.includes(name))).toEqual([retained]);
 });
+
+it('prunes the rest of the batch when an alias vanishes before the final inspection', async () => {
+  const { store, homes, sqlite, stage } = await fixture();
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  onTestFinished(() => clock.mockRestore());
+  const vanished = join(homes, 'jini-codex-home-vanished-AbCd12');
+  const stale = join(homes, 'jini-codex-home-stale-AbCd12');
+  for (const path of [vanished, stale]) await makeAlias({ path, store });
+  for (const version of [5, 6]) {
+    index({ path: join(sqlite, `state_${version}.sqlite`), rollout: '/other/rollout.jsonl' });
+  }
+
+  await (await stage()).cleanup();
+  expect(await readdir(stale)).toHaveLength(2);
+  await rm(vanished, { recursive: true });
+  clock.mockReturnValue(now + 60_000);
+  await (await stage()).cleanup();
+
+  await expect(readdir(stale)).rejects.toMatchObject({ code: 'ENOENT' });
+});

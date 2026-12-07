@@ -30,7 +30,7 @@ async function readSmallDirectory({ path, limit }: { path: string; limit: number
   finally { await dir.close(); }
 }
 
-async function isInactiveAlias({ path, store, cutoff }: { path: string; store: string; cutoff: number }): Promise<boolean> {
+async function readInactiveAlias({ path, store, cutoff }: { path: string; store: string; cutoff: number }): Promise<boolean> {
   const stat = await lstat(path);
   if (!stat.isDirectory() || stat.mtimeMs >= cutoff) return false;
   const { entries } = await readSmallDirectory({ path, limit: CODEX_ROLLOUT_DIRS.length + 1 });
@@ -39,6 +39,10 @@ async function isInactiveAlias({ path, store, cutoff }: { path: string; store: s
   const matches = await Promise.all(CODEX_ROLLOUT_DIRS.map(async name =>
     await readlink(join(path, name)) === join(store, name)));
   return matches.every(Boolean);
+}
+
+function isInactiveAlias(input: Parameters<typeof readInactiveAlias>[0]): Promise<boolean> {
+  return orFallback({ work: () => readInactiveAlias(input), fallback: false, step: 'inspect a Codex rollout alias' });
 }
 
 async function nativeIndexes({ sqliteHome }: Pick<StorePaths, 'sqliteHome'>): Promise<{ paths: string[]; key: string } | undefined> {
@@ -163,6 +167,7 @@ async function removeUnusedAliases({ proof, unused, store, runHomes, sqliteHome,
   const safe = await proof.scan.recheck({ names });
   const indexes = await nativeIndexes({ sqliteHome });
   // Check both file identity and the SQLite generation before scheduling any unlinks.
+  // While data_version keeps changing, defer pruning rather than trusting a stale index.
   if (indexes?.key !== proof.key || !proof.scan.isCurrent()) return;
   await Promise.all(safe.map(name => removeAlias({ path: join(runHomes, name) })));
 }
@@ -174,7 +179,7 @@ async function findInactiveAliases({ batch, store, runHomes, cutoff }: {
   for (const entry of batch) {
     if (!entry.isDirectory() || !aliasName.test(entry.name)) continue;
     const path = join(runHomes, entry.name);
-    const alias = await orFallback({ work: () => isInactiveAlias({ path, store, cutoff }), fallback: false, step: 'inspect a Codex rollout alias' });
+    const alias = await isInactiveAlias({ path, store, cutoff });
     if (alias) inactive.push(entry.name);
   }
   return inactive;
