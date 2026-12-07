@@ -12,7 +12,7 @@ const PUBLISHED_ACTION_CLASSES: Readonly<Record<string, readonly PublishedPageAc
   'page.fill': ['fill'], 'page.clear': ['fill'], 'page.select_option': ['select'], 'page.click': ['menu', 'tab', 'accordion', 'carousel', 'media', 'submit'],
 };
 
-const TRUSTED_PAGE_ACTIONS = new Set([
+const TRUSTED_PAGE_ACTIONS = Object.freeze([
   'page.press_key', 'page.upload_file', 'page.go_back', 'page.hover', 'page.drag', 'page.set_checked', 'page.screenshot',
 ]);
 
@@ -22,7 +22,7 @@ const TRUSTED_PAGE_ACTIONS = new Set([
 export function pageActionPublishedForTarget({ capabilityId, element }: { capabilityId: string; element?: PublishedPageElement | undefined }, _options = {}): boolean {
   if (capabilityId === 'page.navigate' || capabilityId === 'page.find_elements') return true;
   // These effects are not authorized by any visitor publication class.
-  if (TRUSTED_PAGE_ACTIONS.has(capabilityId)) return false;
+  if (TRUSTED_PAGE_ACTIONS.includes(capabilityId)) return false;
   if (!element) return false;
   const allowed = PUBLISHED_ACTION_CLASSES[capabilityId];
   return !allowed || allowed.includes(element.action);

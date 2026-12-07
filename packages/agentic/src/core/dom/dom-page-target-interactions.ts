@@ -3,7 +3,7 @@ import type { FieldDescriptor } from '@jini-ai/core/agent-handles';
 import type { ReorderPageList } from '@jini-ai/core/contracts/site/agentic-dom';
 import { assertPageFieldWritable, findFieldReadRefusal } from '../guards.js';
 import type { PageDriver } from '../page-driver.js';
-import { dragPageTarget } from './dom-page-drag.js';
+import { bindDomPointerInteractions } from './dom-page-visual-operations.js';
 import { publicElement, publishedText } from './publication-filter.js';
 
 export interface DomTargetScope {
@@ -22,22 +22,6 @@ function checkedControl({ scope, handle, action }: ControlTarget): Element {
   const element = scope.findControl({ handle, action });
   scope.assertActive({ element, handle, action });
   return element;
-}
-
-function hoverEvents({ scope, element, signal }: { scope: DomTargetScope; element: Element; signal?: AbortSignal | undefined }): void {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  const pointer = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
-  const coordinates = { clientX: x + width / 2, clientY: y + height / 2, pointerType: 'mouse', pointerId: 1, isPrimary: true };
-  // Compatibility mouse events also reach app handlers such as onMouseEnter.
-  const canHover = (): boolean => scope.root.contains(element) && publicElement({ element });
-  for (const phase of ['over', 'enter', 'move']) {
-    if (!canHover()) return;
-    const init = { ...coordinates, bubbles: phase !== 'enter', composed: phase !== 'enter', cancelable: phase !== 'enter' };
-    signal?.throwIfAborted();
-    element.dispatchEvent(new pointer(`pointer${phase}`, init));
-    signal?.throwIfAborted();
-    if (canHover()) element.dispatchEvent(new MouseEvent(`mouse${phase}`, init));
-  }
 }
 
 function checkedState({ element }: { element: Element }): boolean {
@@ -97,13 +81,13 @@ function protectedField({ scope, element }: { scope: DomTargetScope; element: El
 
 const BLOCK_TEXT = 'address,article,aside,blockquote,br,dd,div,dl,dt,fieldset,figcaption,figure,footer,form,h1,h2,h3,h4,h5,h6,header,hr,li,main,nav,ol,p,pre,section,table,td,th,tr,ul';
 
-const VISIBLE_VALUE_TYPES = new Set(['text', 'search', 'email', 'tel', 'url', 'number', 'date', 'datetime-local', 'month', 'time', 'week']);
+const VISIBLE_VALUE_TYPES = Object.freeze(['text', 'search', 'email', 'tel', 'url', 'number', 'date', 'datetime-local', 'month', 'time', 'week']);
 
 function visibleFieldText({ scope, element }: { scope: DomTargetScope; element: Element }): string {
   if (protectedField({ scope, element })) return '';
   if (element instanceof HTMLSelectElement) return Array.from(element.selectedOptions, option => option.label).join(' ');
   if (element instanceof HTMLTextAreaElement) return element.value;
-  if (element instanceof HTMLInputElement && VISIBLE_VALUE_TYPES.has(element.type)) return element.value;
+  if (element instanceof HTMLInputElement && VISIBLE_VALUE_TYPES.includes(element.type)) return element.value;
   return '';
 }
 
@@ -138,14 +122,7 @@ function bindTrustedTargetInteractions(
   { reorder }: { reorder?: ReorderPageList | undefined } = {},
 ): Pick<PageDriver, 'hover' | 'drag' | 'setChecked'> {
   return {
-    async hover({ handle }, { signal } = {}): Promise<void> {
-      const element = scope.region(handle);
-      scope.assertActive({ element, handle, action: 'hover' });
-      signal?.throwIfAborted();
-      scope.reveal({ element });
-      hoverEvents({ scope, element, signal });
-    },
-    drag: (input, options = {}) => dragPageTarget({ scope, input, reorder }, options),
+    ...bindDomPointerInteractions({ scope }, { reorder }),
     setChecked: ({ handle, checked }, options = {}) => setChecked({ target: { scope, handle, action: 'setChecked' }, checked }, options),
   };
 }
