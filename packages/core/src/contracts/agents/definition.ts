@@ -605,7 +605,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // option and the associated free-text input. Use this for agents whose
   // CLI does not actually accept a free-form model id (e.g. a CLI whose
   // model is chosen server-side, or one that routes model selection
-  // through an ACP `session/set_model` call and rejects free-form ids).
+  // through advertised ACP model choices and rejects free-form ids).
   // Defaults to allowing custom input (undefined === true) so most
   // adapters keep today's UX.
   supportsCustomModel?: boolean;
@@ -626,11 +626,11 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // THAT as the resume handle — `newSessionId` is not passed to the CLI.
   capturesSessionIdFromStream?: boolean;
   // ACP-runtime analogue of capture-style resume: the agent talks an
-  // ACP-shaped JSON-RPC protocol and supports resuming via `session/load`.
-  // The caller captures the durable upstream session handle from the ACP
-  // session and persists THAT, drives `session/load` on a resume turn, and
-  // maps the agent's structured `resume_failed` error onto the reseed
-  // path. Kept distinct from `resumesSessionViaCli` /
+  // ACP-shaped JSON-RPC protocol and can restore sessions when its handshake
+  // advertises `session/resume` or `session/load`. The caller persists the
+  // durable upstream handle and supplies the full fallback prompt alongside a
+  // resume attempt. A structured `resume_failed` error lets the caller reseed
+  // when a saved session could not be restored. Kept distinct from `resumesSessionViaCli` /
   // `capturesSessionIdFromStream` because the capture + resume transport
   // is the ACP result, not a `--session-id` flag or a stream `status`
   // event.

@@ -303,7 +303,7 @@ describe('attachAcpSession', () => {
       }
     });
 
-    it('sends session/load instead of session/new when resumeSessionId is set', () => {
+    it('sends session/load for a saved session when the agent advertises load support', () => {
       const child = new FakeAcpChild();
       (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { resumeSessionId: 'prior-session', cwd: '/work' }));
       emitResult(child, 1, { agentCapabilities: { loadSession: true } });

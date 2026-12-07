@@ -33,11 +33,6 @@ function handle(frame) {
     send({ jsonrpc: '2.0', id: frame.id, result: {} });
     return;
   }
-  // The executor pins a concrete starting model on every run; a conforming ACP agent answers.
-  if (frame.method === 'session/set_model') {
-    send({ jsonrpc: '2.0', id: frame.id, result: {} });
-    return;
-  }
   if (frame.method === 'session/prompt') {
     promptRequestId = frame.id;
     promptText = frame.params.prompt[0].text;
@@ -72,7 +67,6 @@ function handle(frame) {
         params: { update: { sessionUpdate: 'agent_message_chunk', text: ' MCP:' + JSON.stringify(receivedMcpServers) } }
       });
     }
-    // Answer the prompt by its own id: a pinned model adds a set_model request before it.
     send({ jsonrpc: '2.0', id: promptRequestId, result: {} });
   }
 }
