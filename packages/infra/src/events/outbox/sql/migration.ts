@@ -30,14 +30,25 @@ export function assertFencedTable(table: string): void {
 
 /** Initial migration for one host-owned table. Inject `executeDdl` and `sourceChecksum` from the host migration runner. */
 export function createSqlFencedOutboxMigration<Kernel extends FencedSqlKernel>(
-  { table, executeDdl, sourceChecksum }: {
-    table: string; executeDdl(input: { kernel: Kernel; ddl: string }): Promise<void>;
-    sourceChecksum(input: { text: string }): string;
-  }, { id = '0000_fenced_outbox' }: { id?: string } = {},
+  { table, executeDdl, sourceChecksum }: MigrationDeps<Kernel>, { id = '0000_fenced_outbox' }: { id?: string } = {},
 ): MigrationStep<Kernel> {
   assertFencedTable(table);
   const names = { __table__: table, __ready__: `${table}_ready`, __expired__: `${table}_expired` };
   // Expand once so a host table named like a placeholder is not interpolated a second time.
   const ddl = DDL.replace(/__(?:table|ready|expired)__/g, key => `"${names[key as keyof typeof names]}"`);
+  return { id, checksum: sourceChecksum({ text: ddl }), up: kernel => executeDdl({ kernel, ddl }) };
+}
+
+type MigrationDeps<Kernel> = {
+  table: string; executeDdl(input: { kernel: Kernel; ddl: string }): Promise<void>;
+  sourceChecksum(input: { text: string }): string;
+};
+
+/** Append this step after the initial table migration without changing the first step's checksum. */
+export function createSqlFencedOutboxUncertaintyMigration<Kernel extends FencedSqlKernel>(
+  { table, executeDdl, sourceChecksum }: MigrationDeps<Kernel>, { id = '0001_fenced_outbox_uncertainty' }: { id?: string } = {},
+): MigrationStep<Kernel> {
+  assertFencedTable(table);
+  const ddl = `ALTER TABLE "${table}" ADD COLUMN unresolved_attempt INTEGER;`;
   return { id, checksum: sourceChecksum({ text: ddl }), up: kernel => executeDdl({ kernel, ddl }) };
 }

@@ -128,10 +128,14 @@ export type Fence = { id: string; scope: string; claimToken: string; nowIso: str
 /** Detached lease receipt; attempts is one-based and incremented atomically by claimReady. */
 export type FencedClaim<E> = Intent<E> & {
   id: string; claimToken: string; leaseExpiresAt: string; attempts: number;
+  /** First send still lacking evidence, even when this claim is a later retry. */
+  unresolvedAttempt?: number;
 };
 export type Completion =
   | { status: 'delivered' | 'denied' | 'failed' | 'uncertain' | 'cancelled' }
-  | { status: 'pending'; nextAttemptAt: string };
+  | { status: 'pending'; nextAttemptAt: string; retainUncertainty?: true };
+/** Existing boolean authority decisions still authorize or deny; a halt can defer instead. */
+export type FencedAuthorizationDecision = boolean | { kind: 'defer'; nextAttemptAt: string };
 /**
  * Only confirmed-no-effect permits a retry; throws and unrecognized results are uncertain.
  * This is the default. An explicitly idempotent destination can also retry an uncertain result.
@@ -143,7 +147,9 @@ export type DispatchResult = {
 
 export type FencedOutboxStatus = Completion['status'] | 'leased' | 'dispatching';
 export type FencedOutboxItem<E> = Intent<E> & { id: string; attempts: number };
-export type UncertainRow<E> = FencedOutboxItem<E> & { evidenceId?: string; resolvedAt?: string };
+export type UncertainRow<E> = FencedOutboxItem<E> & { evidenceId?: string; resolvedAt?: string; unresolvedAttempt?: number };
+/** An exclusive cursor in the adapter's ascending ID order. Omit it to start a new traversal. */
+export type ListUncertainInput = { scope: string; limit: number; afterId?: string | undefined };
 export type ResolveUncertainInput = {
   id: string; scope: string; resolution: 'delivered' | 'failed' | 'denied' | 'pending';
   evidenceId: string; nowIso: string;
@@ -157,7 +163,7 @@ export type CancelWhereInput<E> = {
 };
 interface FencedOutboxControls<E> {
   /** Bounded, scoped read-back input. It deliberately does not expose a live claim token. */
-  listUncertain(input: { scope: string; limit: number }, options?: Empty): Promise<readonly UncertainRow<E>[]>;
+  listUncertain(input: ListUncertainInput, options?: Empty): Promise<readonly UncertainRow<E>[]>;
   /** Record evidence atomically on an uncertain row. Pending means due now, or cancelled if suppressed. */
   resolveUncertain(input: ResolveUncertainInput, options?: Empty): Promise<boolean>;
   /** Cancel pending work. In-flight work becomes uncertain and cannot be requeued by read-back. */
@@ -194,6 +200,8 @@ export interface FencedOutboxPort<E> extends Partial<FencedOutboxControls<E>> {
    * no-effect outcome by default after dispatch (or an explicitly idempotent destination). Before
    * dispatch it may defer a lease that never sent. A failure here must never be interpreted as a
    * transport failure/retry. Cancellation is done by the separate control port.
+   * Leased-to-pending refunds the unsent attempt. Dispatching-to-pending with `retainUncertainty`
+   * persists the earliest unresolved send until delivery or an evidence-backed resolution.
    */
   complete(input: Fence & { completion: Completion }, options?: Empty): Promise<boolean>;
 }

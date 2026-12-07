@@ -1,5 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,18 +5,19 @@ import Database from 'better-sqlite3';
 import { PGlite } from '@electric-sql/pglite';
 import { type KyselyKernel } from '@jini-ai/db/kernel';
 import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
-import { openMemorySqliteKernel, openSqliteFileKernel } from '@jini-ai/db/kernel/sqlite';
-import { executeDdl, migrate, sourceChecksum } from '@jini-ai/db/migrate';
+import { openMemorySqliteKernel, openSqliteFileKernel, sqliteKernel } from '@jini-ai/db/kernel/sqlite';
+import { migrate } from '@jini-ai/db/migrate';
 import { sql } from 'kysely';
-import { afterEach, describe, expect, it } from 'vitest';
-import { fencedOutboxConformance, type EnqueueIntent, type FencedConformanceSubject } from '../index.js';
-import { createSqlFencedOutbox, createSqlFencedOutboxMigration, type SqlFencedOutboxTransaction, withSqlFencedOutboxTransaction } from '../sql/index.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fencedOutboxConformance, processFencedOutbox, type EnqueueIntent, type FencedConformanceSubject } from '../index.js';
+import { type SqlFencedOutboxTransaction, withSqlFencedOutboxTransaction } from '../sql/index.js';
 import { deferredValue } from './fenced-fixtures.js';
-import { NOW } from './fixtures.js';
+import { NOW, row, type TestEvent } from './fixtures.js';
+import { sqlMigrations, sqlStore } from './fenced-sql-fixtures.js';
 
 const table = 'test_fenced_outbox';
 const migrationOptions = { ledgerTable: 'test_fenced_migrations' };
-const migrations = [createSqlFencedOutboxMigration({ table, executeDdl, sourceChecksum })];
+const migrations = sqlMigrations(table);
 const event = { operation: 'activate', payload: { enabled: true } };
 const intent: EnqueueIntent<typeof event> = { scope: 'scope', event, idempotencyKey: 'key', requestDigest: 'digest' };
 const claimInput = { scope: intent.scope, nowIso: NOW, claimLeaseMs: 1_000, batchSize: 3 };
@@ -38,8 +37,8 @@ function beginOn(kernel: KyselyKernel<unknown>): ReturnType<FencedConformanceSub
   const finish = deferredValue<boolean>();
   const rollback = new Error('test requested rollback');
   const open = withSqlFencedOutboxTransaction({ kernel, work: async (transaction) => {
-    const run = AsyncLocalStorage.snapshot();
-    ready.resolve({ transaction, recordIntent: ({ key }) => run(() => kernel.execute(sql`INSERT INTO host_intent (intent_key) VALUES (${key})`)) });
+    const db = await kernel.run(handle => handle);
+    ready.resolve({ transaction, recordIntent: async ({ key }) => { await sql`INSERT INTO host_intent (intent_key) VALUES (${key})`.execute(db); } });
     if (!await finish.promise) throw rollback;
   } });
   const closed = open.catch((error: unknown) => {
@@ -55,7 +54,7 @@ function beginOn(kernel: KyselyKernel<unknown>): ReturnType<FencedConformanceSub
 }
 
 async function makeSubject(kernel: KyselyKernel<unknown>): Promise<FencedConformanceSubject<typeof event, SqlFencedOutboxTransaction>> {
-  const outbox = createSqlFencedOutbox<typeof event>({ kernel, table, createId: randomUUID });
+  const outbox = sqlStore<typeof event>(kernel, table);
   return {
     outbox, event, conflictingEvent: { ...event, payload: { enabled: false } }, claimWhileTransactionOpen: false,
     begin: () => beginOn(kernel),
@@ -68,12 +67,12 @@ describe.each(['sqlite', 'postgres'] as const)('fenced SQL outbox [%s]', (dialec
     it(check.name, { timeout: 15_000 }, check.run);
   }
 
-  it('uses migration history and never gives concurrent claimers the same row', { timeout: 15_000 }, async () => {
+  it('uses migration history and gives disjoint batches on one kernel', { timeout: 15_000 }, async () => {
     const kernel = await openDb(dialect);
     const report = await migrate({ kernel, steps: migrations, ...migrationOptions });
     expect(report.applied).toEqual([]);
-    expect(report.alreadyApplied).toEqual(['0000_fenced_outbox']);
-    const outbox = createSqlFencedOutbox<typeof event>({ kernel, table, createId: randomUUID });
+    expect(report.alreadyApplied).toEqual(['0000_fenced_outbox', '0001_fenced_outbox_uncertainty']);
+    const outbox = sqlStore<typeof event>(kernel, table);
     await Promise.all(Array.from({ length: 8 }, (_, i) => outbox.enqueueWithReceipt({ intent: { ...intent, idempotencyKey: `key-${i}` } })));
     const claims = (await Promise.all([outbox.claimReady(claimInput), outbox.claimReady(claimInput), outbox.claimReady(claimInput)])).flat();
     expect(claims).toHaveLength(8);
@@ -83,7 +82,7 @@ describe.each(['sqlite', 'postgres'] as const)('fenced SQL outbox [%s]', (dialec
 
   it('refuses a settled transaction and an implicit ambient enlistment', { timeout: 15_000 }, async () => {
     const kernel = await openDb(dialect);
-    const outbox = createSqlFencedOutbox<typeof event>({ kernel, table, createId: randomUUID });
+    const outbox = sqlStore<typeof event>(kernel, table);
     const transaction = await withSqlFencedOutboxTransaction({ kernel, work: async session => session });
     await expect(outbox.enqueueWithReceipt({ intent }, { transaction })).rejects.toThrow(/live transaction/);
     await kernel.transaction(async () => {
@@ -101,7 +100,7 @@ it('SQLite does not expose a joined enqueue to another connection until commit, 
     const kernel = open();
     try {
       await migrate({ kernel, steps: migrations, ...migrationOptions });
-      const outbox = createSqlFencedOutbox({ kernel, table, createId: randomUUID });
+      const outbox = sqlStore(kernel, table);
       await withSqlFencedOutboxTransaction({ kernel, work: async (transaction) => {
         await outbox.enqueueWithReceipt({ intent }, { transaction });
         const reader = new Database(filePath, { readonly: true });
@@ -110,8 +109,42 @@ it('SQLite does not expose a joined enqueue to another connection until commit, 
     } finally { await kernel.close(); }
     const reopened = open();
     try {
-      const outbox = createSqlFencedOutbox({ kernel: reopened, table, createId: randomUUID });
+      const outbox = sqlStore(reopened, table);
       expect((await outbox.claimReady(claimInput)).map(row => row.event)).toEqual([event]);
     } finally { await reopened.close(); }
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+
+it('refuses to dispatch under a host SQLite transaction whose rollback would undo the fence', async () => {
+  const client = new Database(':memory:');
+  try {
+    const kernel = sqliteKernel<unknown>({ source: client });
+    await migrate({ kernel, steps: migrations, ...migrationOptions });
+    const outbox = sqlStore<TestEvent>(kernel, table);
+    await outbox.enqueueWithReceipt({ intent: { ...intent, event: row().event } });
+    const dispatch = vi.fn(async () => ({ kind: 'delivered' as const }));
+    const args = { outbox, scope: intent.scope, clock: { nowMs: () => Date.parse(NOW) }, dispatch,
+      authorize: async () => true, scheduler: { schedule: () => ({ cancel() {} }) }, random: () => 0, logger: { error: vi.fn() } };
+    client.exec('BEGIN IMMEDIATE');
+    try {
+      expect(kernel.inTransaction()).toBe(false);
+      await expect(processFencedOutbox(args)).rejects.toThrow(/owned transaction/);
+    } finally { client.exec('ROLLBACK'); }
+    expect(await processFencedOutbox(args)).toBe(1);
+    expect(await processFencedOutbox(args)).toBe(0);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  } finally { client.close(); }
+});
+
+it('uses the captured enqueue handle without re-entering the kernel per write', async () => {
+  const kernel = await openDb('sqlite');
+  const outbox = sqlStore(kernel, table);
+  const run = vi.spyOn(kernel, 'run');
+  const host = await beginOn(kernel);
+  try {
+    const calls = run.mock.calls.length;
+    expect(await outbox.enqueueWithReceipt({ intent }, { transaction: host.transaction })).toEqual({ status: 'inserted' });
+    expect(run.mock.calls).toHaveLength(calls);
+  } finally { await host.rollback(); }
 });

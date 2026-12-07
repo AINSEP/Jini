@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { FencedOutboxControlPort, FencedClaim, Intent } from './ports.js';
-import { reconcileFencedOutbox } from './reconcile-fenced.js';
+import { reconcileFencedOutbox, reconcileFencedOutboxPage } from './reconcile-fenced.js';
 
 type Subject = {
   outbox: FencedOutboxControlPort<unknown>;
@@ -31,7 +31,7 @@ export const fencedControlCases: Record<string, (subject: Subject) => Promise<vo
     assert.equal((await claim(1_499)).length, 0);
     const [again] = await claim(1_500);
     assert.equal(again?.id, row.id);
-    assert.equal(again?.attempts, 2);
+    assert.equal(again?.attempts, 1, 'an unsent deferral does not spend an attempt');
     assert.notEqual(again?.claimToken, row.claimToken);
   },
   'uncertain rows are bounded and scoped, and only resolve once with evidence': async (subject) => {
@@ -70,6 +70,51 @@ export const fencedControlCases: Record<string, (subject: Subject) => Promise<vo
     assert.equal(await outbox.resolveUncertain({ id: row.id, scope, resolution: 'failed', evidenceId: 'stale', nowIso: at(22), expectedAttempt: row.attempts }), false);
     assert.equal(await reconcileFencedOutbox({ scope, outbox, clock, readBack: async () => ({ kind: 'delivered', evidenceId: 'proof-3' }) }), 1);
     assert.equal((await claim(30)).length, 0);
+  },
+  'read-back advances past an unknown first page with limit one': async ({ enqueue, outbox, scope, at, claim }) => {
+    await enqueue({ idempotencyKey: 'one' });
+    await enqueue({ idempotencyKey: 'two' });
+    const rows = await claim();
+    assert.equal(rows.length, 2);
+    for (const row of rows) {
+      const fence = { id: row.id, scope, claimToken: row.claimToken, nowIso: at(0) };
+      assert.equal(await outbox.beginDispatch(fence), true);
+      assert.equal(await outbox.complete({ ...fence, completion: { status: 'uncertain' } }), true);
+    }
+    const ordered = [...rows].sort((a, b) => a.id < b.id ? -1 : 1);
+    const [first, second] = ordered;
+    assert.ok(first && second);
+    const readBack = async ({ claim: { id } }: { claim: { id: string } }) => id === second.id
+      ? { kind: 'delivered' as const, evidenceId: 'observed-second' } : { kind: 'unknown' as const };
+    const input = { scope, outbox, clock: { nowMs: () => Date.parse(at(10)) }, readBack };
+    const page = await reconcileFencedOutboxPage(input, { limit: 1 });
+    assert.deepEqual(page, { resolved: 0, nextAfterId: first.id });
+    assert.deepEqual(await reconcileFencedOutboxPage(input, { limit: 1, afterId: page.nextAfterId }),
+      { resolved: 1, nextAfterId: second.id });
+    assert.deepEqual(await reconcileFencedOutboxPage(input, { limit: 1, afterId: second.id }), { resolved: 0 });
+    assert.deepEqual((await outbox.listUncertain({ scope, limit: 10 })).map(row => row.id), [first.id]);
+  },
+  'an unresolved send survives retry claims until evidence clears it': async ({ enqueue, outbox, scope, at, claim }) => {
+    await enqueue();
+    const [first] = await claim();
+    assert.ok(first);
+    const firstFence = { id: first.id, scope, claimToken: first.claimToken, nowIso: at(0) };
+    assert.equal(await outbox.beginDispatch(firstFence), true);
+    assert.equal(await outbox.complete({ ...firstFence,
+      completion: { status: 'pending', nextAttemptAt: at(10), retainUncertainty: true } }), true);
+    const [retry] = await claim(10);
+    assert.ok(retry);
+    assert.equal(retry.unresolvedAttempt, first.attempts);
+    const retryFence = { ...firstFence, claimToken: retry.claimToken, nowIso: at(10) };
+    assert.equal(await outbox.beginDispatch(retryFence), true);
+    assert.equal(await outbox.complete({ ...retryFence, completion: { status: 'uncertain' } }), true);
+    const [unresolved] = await outbox.listUncertain({ scope, limit: 1 });
+    assert.equal(unresolved?.unresolvedAttempt, first.attempts);
+    assert.equal(await outbox.resolveUncertain({ id: retry.id, scope, expectedAttempt: retry.attempts,
+      resolution: 'pending', evidenceId: 'original-send-ruled-out', nowIso: at(20) }), true);
+    const [cleared] = await claim(20);
+    assert.ok(cleared);
+    assert.equal(cleared.unresolvedAttempt, undefined);
   },
   'cancelWhere silences pending matches in scope without affecting other subjects': async ({ outbox, enqueue, claim, scope, at }) => {
     await enqueue({ idempotencyKey: 'cancel-me' });
