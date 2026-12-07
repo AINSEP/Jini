@@ -53,6 +53,23 @@ Search returns schema-free hits. Describe returns one descriptor and uses
 publishes a dynamically named tool. `createToolCatalogTools()` and the existing constants keep
 the stock daemon behavior, including any publication the daemon host has already enabled.
 
+### Run-scoped browser bridge tools
+
+Call `bindBrowserBridgeTools` with an already-connected `McpSessionPort`, the trusted run and
+principal ids, and the normal federation configuration and permissions. Pass existing native
+ids for collision checks and supply `bindCatalog({ registrations })` to build the run's existing
+caller-scoped `ToolCatalogBinding` from those admitted registrations and any visible native
+tools. Install the returned registrations in that run's normal delegated executor and use the
+returned search/describe definitions in place of the stock discovery definitions. Descriptions
+point to the existing delegated execution gateways, so there is no new execution route.
+
+Only host-reviewed reads qualify for read-only execution. Other calls require an explicit
+write grant and one exact human confirmation through the existing federation channel.
+Unauthenticated discovery must not receive the run's binding. The host owns connection setup,
+timeouts, handoff behavior, and teardown. Discovery is a snapshot of one session. Close an
+obsolete session and compose a fresh authenticated run binding when switching browsers rather
+than redirecting previously admitted tools to a different session.
+
 ### Host operation receipts
 
 Bind `getOperationId({ runId, toolId, input })` on either delegated gateway factory to supply an
