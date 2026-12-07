@@ -168,6 +168,20 @@ it("keeps the host folder action when traversal exceeds the depth limit before i
   expect(h.proposeFiles).not.toHaveBeenCalled();
 });
 
+it("replays a named browser folder when enumeration fails before identifying a skill", async () => {
+  const entry = { ...folder("Site assets"), createReader: () => ({
+    readEntries: (_resolve: (entries: Entry[]) => void, reject: (error: Error) => void) => reject(new Error("Directory access denied")),
+  }) };
+  const h = drop({ entries: [entry] });
+  expect(h.dispatch()).toBe(false);
+  await waitFor(() => expect(h.fallback).toHaveBeenCalledTimes(1));
+  const transfer = h.fallback.mock.calls[0]![0].dataTransfer;
+  expect(transfer.items[0]?.webkitGetAsEntry()?.name).toBe("Site assets");
+  expect(h.onError).not.toHaveBeenCalled();
+  expect(h.proposeFiles).not.toHaveBeenCalled();
+  expect(h.bubble).not.toHaveBeenCalled();
+});
+
 it("refuses to propose an identified skill when it contains a 257th file", async () => {
   const doc = new File([], "SKILL.md");
   const asset = new File([], "asset.txt");
@@ -183,7 +197,9 @@ it.each([
   { item: { name: "SKILL.md", fullPath: "/draft/SKILL.md", isFile: true, isDirectory: false }, message: "skill file SKILL.md cannot be read" },
   { item: { name: "data", fullPath: "/draft/data", isFile: false, isDirectory: true }, message: "skill folder data cannot be read" },
 ])("reports an unreadable entry: $message", async ({ item, message }) => {
-  const h = drop({ entries: [folder("draft", [item])] });
+  const skill = leaf(new File([], "SKILL.md"), "/draft/SKILL.md");
+  const entries = item.name === "SKILL.md" ? [item] : [skill, item];
+  const h = drop({ entries: [folder("draft", entries)] });
   expect(h.dispatch()).toBe(false);
   await waitFor(() => expect(h.onError.mock.calls).toEqual([[message]]));
   expect(h.proposeFiles).not.toHaveBeenCalled();

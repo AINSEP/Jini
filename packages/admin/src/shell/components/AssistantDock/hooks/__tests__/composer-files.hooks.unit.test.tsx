@@ -84,6 +84,32 @@ it("publishes the live folder capture handler and leaves ordinary drops with the
   }));
 });
 
+it("stages the browser folder in the dock when the skill walk cannot enumerate it", async () => {
+  const folder = { name: "Site assets", fullPath: "/Site assets", isDirectory: true, isFile: false };
+  const addFolders = vi.fn();
+  const input = { composerHandle: { current: { addFolders } } };
+  const getCustomRoot = vi.fn(async () => ({ path: null }));
+  const setCustomRoot = vi.fn(async () => {});
+  const folderDropDeps = { mode: "reference-only" as const, getPort: () => null, getCustomRoot, setCustomRoot,
+    folderPathsFromDataTransfer: () => [], readFailure: () => null };
+  const proposeSkillFiles = vi.fn(async () => {});
+  const onSkillDropError = vi.fn();
+  function Dock() {
+    const drop = useFolderDropBridge({ input, onReady: undefined, folderDropDeps }, { proposeSkillFiles, onSkillDropError });
+    return <div role="region" aria-label="Assistant" onDropCapture={drop.handleDropCapture} />;
+  }
+  render(<AdminKitProvider kit={fakeAdminKit()}><Dock /></AdminKitProvider>);
+
+  expect(fireEvent.drop(screen.getByRole("region", { name: "Assistant" }), {
+    dataTransfer: { files: [], items: [{ kind: "file", getAsFile: () => null, webkitGetAsEntry: () => folder }] },
+  })).toBe(false);
+  await waitFor(() => expect(addFolders).toHaveBeenCalledExactlyOnceWith({ folders: ["Site assets"] }));
+  expect(proposeSkillFiles).not.toHaveBeenCalled();
+  expect(onSkillDropError).not.toHaveBeenCalled();
+  expect(getCustomRoot).not.toHaveBeenCalled();
+  expect(setCustomRoot).not.toHaveBeenCalled();
+});
+
 it("captures a skill folder before ordinary drop handling and reports a refused install proposal", async () => {
   const skill = new File(["skill data"], "SKILL.md");
   const leaf = {

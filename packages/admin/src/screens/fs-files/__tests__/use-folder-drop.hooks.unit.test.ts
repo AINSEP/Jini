@@ -175,6 +175,23 @@ describe("useFolderDrop", () => {
     expect(result.current.notice).toEqual({ kind: "confirmation", mode: "reference-only", path: "Assets", paths: names, replacedPreviousPath: null });
   });
 
+  it("falls back to each unresolved folder's name in drop order even when another native path resolves", async () => {
+    const composerHandle = fakeComposerHandle();
+    const files = ["Photos", "notes.txt", "Site", "Assets"].map(name => new File([], name));
+    const items = [{ kind: "string" }, ...files.map(file => ({
+      kind: "file", webkitGetAsEntry: () => ({ isDirectory: file.name !== "notes.txt", name: file.name }),
+    }))];
+    const port = { getPathForFile: (file: File) => file.name === "Site" ? "/work/Site" : "" };
+    const event = fakeDropEvent({ items, files } as unknown as DataTransfer);
+    const { result } = renderHook(() => useFolderDropWith({ composerHandle }, { mode: "reference-only", getPort: () => port }));
+
+    await act(async () => result.current.handleDropCapture(event));
+
+    const paths = ["Photos", "/work/Site", "Assets"];
+    expect(composerHandle.current?.addFolders).toHaveBeenCalledExactlyOnceWith({ folders: paths });
+    expect(result.current.notice).toEqual({ kind: "confirmation", mode: "reference-only", path: "Assets", paths, replacedPreviousPath: null });
+  });
+
   it.each(["drop", "picker"])("stages a native folder reference from a %s without touching the custom root", async (source) => {
     const composerHandle = fakeComposerHandle();
     const path = "/work/Site Files";
@@ -724,6 +741,48 @@ describe("useFolderDrop", () => {
 describe("useFolderDrop — last drop wins across overlapping drops", () => {
   // Real timers throughout: `waitFor` polls on real timers, and these tests pin ordering with
   // manually-resolved deferreds, never `vi.advanceTimersByTime`.
+  it.each(["reference-only", "filesystem-root"] as const)("cancels a deferred root write when authority is revoked, ending in %s", async (finalMode) => {
+    const composerHandle = fakeComposerHandle();
+    const read = deferred<{ path: string | null }>();
+    const getCustomRoot = vi.fn(() => read.promise);
+    const setCustomRoot = vi.fn();
+    type Mode = NonNullable<UseFolderDropDeps["mode"]>;
+    const { result, rerender } = renderHook(({ mode }: { mode: Mode }) =>
+      useFolderDropWith({ composerHandle }, { mode, getCustomRoot, setCustomRoot }),
+    { initialProps: { mode: "filesystem-root" as Mode } });
+
+    act(() => result.current.insertFolderPath("/work/old"));
+    await waitFor(() => expect(getCustomRoot).toHaveBeenCalledTimes(1));
+    rerender({ mode: "reference-only" });
+    act(() => result.current.insertFolderPath("New reference"));
+    rerender({ mode: finalMode });
+    read.resolve({ path: "/work/original" });
+    await flushMicrotasks();
+
+    expect(setCustomRoot).not.toHaveBeenCalled();
+    expect(result.current.notice).toMatchObject({ kind: "confirmation", mode: "reference-only", path: "New reference" });
+  });
+
+  it("blocks a retained retry callback from reading or writing after a prior root failure", async () => {
+    const composerHandle = fakeComposerHandle();
+    const getCustomRoot = vi.fn().mockResolvedValue({ path: null });
+    const setCustomRoot = vi.fn().mockRejectedValueOnce(new Error("Offline")).mockResolvedValue({ path: "/work/old" });
+    type Mode = NonNullable<UseFolderDropDeps["mode"]>;
+    const { result, rerender } = renderHook(({ mode }: { mode: Mode }) =>
+      useFolderDropWith({ composerHandle }, { mode, getCustomRoot, setCustomRoot }),
+    { initialProps: { mode: "filesystem-root" as Mode } });
+
+    act(() => result.current.insertFolderPath("/work/old"));
+    await waitFor(() => expect(result.current.notice).toMatchObject({ kind: "error", path: "/work/old" }));
+    const retryFromRootMode = result.current.retry;
+    rerender({ mode: "reference-only" });
+    act(() => retryFromRootMode());
+    await flushMicrotasks();
+
+    expect(getCustomRoot).toHaveBeenCalledTimes(1);
+    expect(setCustomRoot).toHaveBeenCalledExactlyOnceWith("/work/old");
+  });
+
   it("a slow read for an older drop never overwrites the newer drop's root", async () => {
     const composerHandle = fakeComposerHandle();
     const { a, b, port } = twoFolderDrops();
