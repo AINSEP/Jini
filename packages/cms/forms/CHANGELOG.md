@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.8
+
+### Changes
+
+- Version aligned with the 0.7.8 release.
+
+## 0.7.7
+
+### Changes
+
+- Version aligned with the 0.7.7 release.
+
 ## 0.7.6
 
 ### Changes
