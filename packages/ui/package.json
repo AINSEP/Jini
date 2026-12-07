@@ -71,6 +71,7 @@
         "./sortable": ["react", "react-dom", "@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]
       },
       "shared": [
+        "src/features/a2ui/catalog-from-registry.ts",
         "src/react/kit.tsx",
         "src/features/charts",
         "src/features/find/find-query-scheduler.ts",

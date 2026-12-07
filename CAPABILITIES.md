@@ -342,7 +342,7 @@ state · [README](packages/admin/README.md)
 
 ## canvas · `@jini-ai/canvas`
 
-| Entry | Capability | Start with | Runtime | Consumers |
+| Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `stepFlow`, `createCanvasHtmlPort` | universal | host app |
 | `@jini-ai/canvas/board` | Project editable screens, layout, free drawing, selection and offline document cards. | `BoardCanvas`, `ScreenFrame`, `BoardStorePort` | browser | host app |
@@ -350,6 +350,8 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/canvas/adapters/browser-capture` | Capture authorized offline pages with bounded CSS-pixel geometry. | `createBrowserCapture`, `createBrowserCaptureScreenshot` | browser | host app |
 | `@jini-ai/canvas/sketch-editor` | Sketch scene rendering and save/export, with an injected engine. | `SketchEditor`, `SketchEditorEnginePort` | browser | host app |
 | `@jini-ai/canvas/annotation-canvas` | Mark and annotate host content; inject capture and submission. | `AnnotationCanvas`, `AnnotationCanvasPort` | browser | host app |
+| `@jini-ai/canvas/views/core` | Versioned A2UI pages, validation, ordered edits, merge and discovery wiring. | `compileCanvas`, `editCanvas`, `rebaseCanvas`, `createCanvasCatalog` | universal | host supplies a catalog builder |
+| `@jini-ai/canvas/views` | Live page, inert preview, palette/settings and revisioned page editing. | `ViewCanvas`, `CanvasEditor`, `CanvasPageStorePort` | browser | host supplies renderer and storage ports |
 | `@jini-ai/canvas/html-editor` | Interactive HTML editing with injected engine and source-range parser. | `InteractiveHtmlEditor`, `HtmlEditorDependencies` | browser | Admin tests |
 | `@jini-ai/canvas/adapters/excalidraw` | Bind the stock sketch and board engines and their CSS. | `realSketchEditorEngine`, `excalidrawBoardScene`, `SketchEditor` | browser | host app |
 | `@jini-ai/canvas/adapters/grapesjs` | Bind the stock HTML editor, source parser and editor CSS. | `InteractiveHtmlEditor`, `findEditorBlockOpening` | browser | Jini: admin tests; host app |

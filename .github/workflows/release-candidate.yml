@@ -36,6 +36,7 @@ jobs:
           pnpm exec vitest run
           scripts/__tests__/api-surface.test.ts
           scripts/__tests__/canvas.packed.test.ts
+          scripts/__tests__/canvas-discovery.test.ts
           scripts/__tests__/manifest-export-keys.unit.test.ts
           scripts/__tests__/public-tarball-surface.integration.test.ts
 

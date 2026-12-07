@@ -70,4 +70,4 @@ Apache-2.0. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 Agent plugins are independently importable subpaths of `@jini-ai/agent-plugins`; provider runtimes
 ship from `@jini-ai/provider-plugins`. See [plugin subpaths](docs/plugin-packages-migration.md).
 
-[Canvas](packages/canvas/README.md) provides headless design commands, revisioned boards and checkpoints, and opt-in sketch, annotation, HTML and browser-capture surfaces.
+[Canvas](packages/canvas/README.md) provides headless design commands, revisioned boards and checkpoints, and opt-in sketch, annotation, HTML, browser capture and A2UI custom pages. Page validation and merge also run headlessly.

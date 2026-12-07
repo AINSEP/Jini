@@ -40,5 +40,6 @@ export function useA2uiSurfaceRoot({ interpreter, surfaceId }: { interpreter: A2
       return snapshot;
     };
   }, [interpreter, surfaceId]);
-  return useSyncExternalStore(subscribe, getSnapshot)?.components.get('root');
+  // A seeded interpreter can render on the server before any subscription exists.
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)?.components.get('root');
 }

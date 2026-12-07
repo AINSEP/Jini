@@ -27,7 +27,7 @@ interface ComponentCatalogSearchResponse {
 export const searchComponentsTool: McpToolDef = {
   name: 'search_components',
   description:
-    'Search the registered interactive-UI component catalog. Returns ranked {id, provider, capabilities, description, score} candidates only — no propsSchema, so this stays cheap to call broadly. Call describe_component on the 1-3 candidates that look right before composing an A2UI or MCP-UI message that names one. Describe what interaction or data shape you need, not a component class name — e.g. "tabular list of records the user can click into" rather than "table".',
+    'Search the registered interactive-UI component catalog. Returns ranked {id, provider, capabilities, description, score} candidates only — no propsSchema, so this stays cheap to call broadly. Call describe_component on the 1-3 candidates that look right before composing an A2UI page, an A2UI surface, or an MCP-UI message that names one. Describe what interaction or data shape you need, not a component class name — e.g. "tabular list of records the user can click into" rather than "table".',
   inputSchema: {
     type: 'object',
     properties: {
@@ -62,7 +62,7 @@ export const searchComponentsTool: McpToolDef = {
 export const describeComponentTool: McpToolDef = {
   name: 'describe_component',
   description:
-    'Get the full descriptor for one component id found via search_components — provider, capabilities, and propsSchema. Paid for only on the candidates that survive search.',
+    'Get the full descriptor for one component id found via search_components — provider, capabilities, and the wire propsSchema. A Canvas page uses that same schema for its named catalog. Discovery does not authorize editing, mounting, or running actions.',
   inputSchema: {
     type: 'object',
     properties: {

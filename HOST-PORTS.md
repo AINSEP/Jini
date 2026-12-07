@@ -177,6 +177,12 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `ArtifactSidecarOpenPort` | port | type | `packages/artifacts/src/node/stub-guard.ts:38` |
 | `ArtifactContentCodecPort` | port | interface | `packages/artifacts/src/store.ts:101` |
 
+## @jini-ai/canvas
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `CanvasPageStorePort` | port | interface | `packages/canvas/src/views/ports.ts:14` |
+
 ## @jini-ai/capability-providers
 
 | Name | Category | Kind | Where |

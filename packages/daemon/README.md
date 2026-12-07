@@ -188,7 +188,7 @@ The same host accepts optional `componentCatalog: ComponentCatalogQuery` (also e
 `propsSchema` already converted to JSON Schema. The bridge mounts the existing
 `/api/components/search` and `/api/components/:id` routes behind its live-run bearer and
 same-origin guards. Search returns manifest summaries; describe preserves the injected full
-schema. Catalog errors use the route reporter without falling back to another catalog.
+schema. Catalog errors use the route reporter without falling back to another catalog. For Canvas pages, pass the query from `createCanvasCatalog` to share the runtime A2UI schemas with both routes and the MCP tools.
 
 Without `componentCatalog`, neither component route is mounted and the host sets
 `mcpJsonInjection.componentCatalog` to `false`. The existing launch-entry builder carries this

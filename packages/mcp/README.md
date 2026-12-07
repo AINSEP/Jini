@@ -12,7 +12,7 @@ coding agents. Callers inject the daemon URL, tool list, and fetch implementatio
 catalog. Omission of this option preserves the existing tool list. The stdio binary accepts the
 equivalent trusted launch flag `JINI_COMPONENT_CATALOG=0` (disabled) or `1` (enabled); an unset
 flag preserves existing hosts, and any other value rejects startup. The simplified daemon host
-sets this flag from its injected `componentCatalog` port. It never probes routes to infer availability.
+sets this flag from its injected `componentCatalog` port. It never probes routes to infer availability. When the host binds a Canvas page catalog, these tools describe its A2UI wire props. They do not authorize page edits, mounting, or actions.
 
 ## Install
 

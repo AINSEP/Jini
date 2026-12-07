@@ -39,10 +39,11 @@ interface PrimitiveProps {
   resolveText: (value: unknown) => string; renderChildList: (value: unknown) => ReactNode;
   renderChild: (id: string) => ReactNode; onAction: (id: string) => void;
   onDataModelChange?: (message: UpdateDataModelMessage) => void;
+  interactive?: boolean;
 }
 
 /** Numeric fields write only to existing bound values; scripts and tool execution are excluded. */
-function renderNumericField({ component, interpreter, surfaceId, resolveText, onDataModelChange }: PrimitiveProps, _options = {}): ReactNode {
+function renderNumericField({ component, interpreter, surfaceId, resolveText, onDataModelChange, interactive }: PrimitiveProps, _options = {}): ReactNode {
   if (component.props.variant !== 'number') return undefined;
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     const result = writeNumericBinding({ interpreter, surfaceId, binding: component.props.value, value: event.currentTarget.value },
@@ -51,7 +52,7 @@ function renderNumericField({ component, interpreter, surfaceId, resolveText, on
     if (!result.ok) event.currentTarget.reportValidity();
   };
   return createElement('label', {}, resolveText(component.props.label), createElement('input', {
-    type: 'number', step: 'any', value: component.props.value === undefined ? '' : resolveText(component.props.value), onChange,
+    type: 'number', step: 'any', value: component.props.value === undefined ? '' : resolveText(component.props.value), readOnly: interactive === false, ...(interactive === false ? {} : { onChange }),
   }));
 }
 
