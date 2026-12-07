@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { verifyPackageLock, type PackageLockVerification } from '../checks/package-lock.js';
 
 const usage = 'Usage: jini-check-package-lock <package-lock.json> --registry <URL> [--registry <URL>] [--required-package <name>]';
@@ -12,16 +13,18 @@ const reasons: Record<Extract<PackageLockVerification, { ok: false }>['reason'],
 };
 
 function cliInputs(args: string[]): { path: string; registries: string[]; requiredPackages: string[] } | null {
-  try {
-    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
+  const parsed = orFallbackSync({
+    work: () => parseArgs({ args, allowPositionals: true, options: {
       registry: { type: 'string', multiple: true },
       'required-package': { type: 'string', multiple: true },
-    } });
-    if (positionals.length !== 1 || !positionals[0] || !values.registry?.length) return null;
-    return { path: positionals[0], registries: values.registry, requiredPackages: values['required-package'] ?? [] };
-  } catch {
-    return null;
-  }
+    } }),
+    fallback: null,
+    step: 'parse package lock check arguments',
+  });
+  if (!parsed) return null;
+  const { positionals, values } = parsed;
+  if (positionals.length !== 1 || !positionals[0] || !values.registry?.length) return null;
+  return { path: positionals[0], registries: values.registry, requiredPackages: values['required-package'] ?? [] };
 }
 
 function run({ args, readText, writeError }: {
@@ -29,9 +32,8 @@ function run({ args, readText, writeError }: {
 }): number {
   const inputs = cliInputs(args);
   if (!inputs) { writeError(usage); return 2; }
-  let lockfileText: string;
-  try { lockfileText = readText(inputs.path); }
-  catch { writeError('Could not read the package lockfile. Check its path and permissions.'); return 2; }
+  const lockfileText = orFallbackSync({ work: () => readText(inputs.path), fallback: undefined, step: 'read package lockfile' });
+  if (lockfileText === undefined) { writeError('Could not read the package lockfile. Check its path and permissions.'); return 2; }
   const result = verifyPackageLock({ lockfileText, allowedRegistries: inputs.registries }, { requiredPackages: inputs.requiredPackages });
   // Lockfile URLs and command arguments can contain credentials. Only report fixed diagnostics.
   if (!result.ok) { writeError(reasons[result.reason]); return 1; }
