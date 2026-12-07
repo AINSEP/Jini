@@ -24,7 +24,7 @@
       "./react.css": "browser"
     },
     "optionalPeers": {
-      "react": "opt-in: appearance settings \u2014 The appearance component could not load React. Install React to enable it."
+      "react": "opt-in: appearance settings; import @jini-ai/theming/react \u2014 Appearance settings could not load react. Install react to enable it."
     }
   },
   "exports": {
