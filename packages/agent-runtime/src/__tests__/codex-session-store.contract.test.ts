@@ -200,6 +200,7 @@ it('stages an isolated profile with independent native login and supports two ov
     const config = parse(await readFile(join(turn.path, 'config.toml'), 'utf8'));
     expect(config).toMatchObject({ sqlite_home: join(seeded.store, 'sqlite'), cli_auth_credentials_store: 'file',
       mcp_servers: { jini: { env: { JINI_RUN_ID: ['second', 'third'][index] } } } });
+    expect(turn.argv.some(arg => arg.startsWith('cli_auth_credentials_store='))).toBe(false);
     expect(Object.keys(config.mcp_servers as object)).toEqual(['jini']);
     expect(await readlink(join(turn.path, 'archived_sessions'))).toBe(join(seeded.store, 'archived_sessions'));
     expect(await readdir(join(turn.path, 'archived_sessions'))).toEqual([]);

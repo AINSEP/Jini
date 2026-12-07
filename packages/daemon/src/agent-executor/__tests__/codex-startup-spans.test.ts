@@ -1,8 +1,11 @@
 import { EventEmitter } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
-import { getAgentDef } from '@jini-ai/agent-runtime';
-import { expect, it } from 'vitest';
+import { createAgentRuntimeBindings, createNativeAgentRuntime, getAgentDef } from '@jini-ai/agent-runtime';
+import { expect, it, onTestFinished } from 'vitest';
 import { createAgentExecutor } from '../index.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
@@ -12,13 +15,41 @@ import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
 function launchFixture() {
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough() });
   const def = { ...getAgentDef({ id: 'codex' })!, ...fixtureModelDiscovery };
-  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const eventLog = createInMemoryEventLog({});
+  const lifecycle = createRunLifecycle({ eventLog });
   const launch = { selectedPath: '/private/bin', pathResolvedPath: '/private/bin', configuredOverridePath: null,
     launchPath: '/private/bin', launchKind: 'selected' as const, childPathPrepend: [], diagnostic: null };
   const runtime = runtimeFixture({ spawn: () => { queueMicrotask(() => child.emit('spawn')); return child as unknown as ChildProcess; } });
   const agentRuntime = agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {} });
-  return { child, def, lifecycle, runtime, agentRuntime };
+  return { child, def, eventLog, lifecycle, runtime, agentRuntime };
 }
+
+it('leaves malformed personal Codex TOML out of the spawn-failure event', async () => {
+  const { def, eventLog, lifecycle, agentRuntime } = launchFixture();
+  const root = await mkdtemp(join(tmpdir(), 'jini-invalid-codex-config-'));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const hostEnv = { CODEX_HOME: join(root, 'home') };
+  const native = createNativeAgentRuntime({ env: hostEnv }, { codex: { profileState: { directory: join(root, 'profile') } } });
+  const { strategies } = createAgentRuntimeBindings({ runtime: native });
+  const canary = 'fixture-only-secret-canary';
+  const executor = createAgentExecutor({ lifecycle, hostEnv, runtime: runtimeFixture(), agentRuntime: { ...agentRuntime, strategies } }, {
+    mcpJsonInjection: { command: 'bridge', daemonUrl: 'http://127.0.0.1:4000', credential: () => 'fixture-bearer',
+      readFile: async () => `model = = ${canary}`, writeFile: async () => { throw new Error('Unexpected config write'); },
+    },
+  });
+  const { run } = await lifecycle.start({ contextRef: 'invalid-config' });
+  await expect(executor.run({ runId: run.id, agentId: def.id, cwd: '/private/workspace', prompt: 'hello' }, {
+    nativeToolAccess: true, nativeCapabilities: { userMcp: true, userSettings: true },
+  })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+  const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+  if (replay.kind !== 'ok') throw new Error('Expected the spawn-failure event');
+  const failure = replay.entries.find(entry => entry.event === 'error');
+  expect(JSON.stringify(failure)).not.toContain(canary);
+  expect(failure?.data).toMatchObject({ error: {
+    code: 'AGENT_SPAWN_FAILED',
+    message: 'AgentExecutor: could not stage a CODEX_HOME for agent "codex": Fix the invalid TOML in your Codex config.toml before launching this profile.',
+  } });
+});
 
 it('emits ordered monotonic startup spans without model, path, bearer or output content', async () => {
   const { child, def, lifecycle, runtime, agentRuntime } = launchFixture();
