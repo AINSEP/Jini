@@ -75,7 +75,7 @@ Install `@jini-ai/ui` before importing `@jini-ai/canvas/sketch-editor` or
 `@jini-ai/canvas/html-editor`. The editors use shared theme and UI helpers.
 The Canvas root and `@jini-ai/canvas/views/core` do not load UI.
 
-For `@jini-ai/canvas/adapters/excalidraw`, install the adapter's engine and React 18 peers:
+For `@jini-ai/canvas/adapters/excalidraw`, install `@jini-ai/ui`, the Excalidraw engine, and the React 18 peers:
 
 ```sh
 npm install @jini-ai/canvas @jini-ai/ui @excalidraw/excalidraw@0.18.1 react@^18.3.1 react-dom@^18.3.1

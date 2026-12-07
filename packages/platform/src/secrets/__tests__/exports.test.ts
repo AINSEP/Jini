@@ -13,8 +13,6 @@ test("retains published subpaths, installs HTML libraries, and keeps SQL opt-in"
         expect(existsSync(fileURLToPath(new URL(`src/${source}.ts`, root)))).toBe(true);
         expect(manifest.jini.entries[subpath!]).toBe(subpath === "./secrets/credential-token" || subpath === "./system" || subpath === "./mail/senders" || subpath === "./mail/email-template-agent-tools" || subpath === "./web/tool-registrations" || subpath === "./object-store/site/artifact-provider" ? "universal" : "node");
     }
-    // 5e48b4f: undici is a production dependency — the default asset-cache dispatcher constructs it
-    // with no optional-peer branch (README, docs/spec/api.spec.md).
     // The web and email-template adapters now install their HTML parsing libraries as runtime dependencies.
     const htmlLibraries = {
         parse5: "^7.3.0",
@@ -23,13 +21,16 @@ test("retains published subpaths, installs HTML libraries, and keeps SQL opt-in"
         "mdast-util-to-markdown": "2.1.2",
         "mdast-util-gfm-table": "2.0.0",
     };
+    // The earlier dependency split still explains the Undici and Kysely assertions below:
+    // 5e48b4f: undici is a production dependency — the default asset-cache dispatcher constructs it
+    // with no optional-peer branch (README, docs/spec/api.spec.md); only the ./web HTML set stays opt-in.
+    // kysely is likewise an opt-in peer: only the ./mail/sql repositories need it.
+    // Assert the shape (which packages, which major), not an exact patch range that every dependency bump invalidates.
     expect(Object.keys(manifest.dependencies).sort()).toEqual(["@jini-ai/core", "undici", ...Object.keys(htmlLibraries)].sort());
     expect(manifest.dependencies).toMatchObject(htmlLibraries);
     expect(manifest.dependencies["@jini-ai/core"]).toBe("workspace:^");
-    // For undici, assert the shape (which packages, which major), not an exact patch range that every dependency bump invalidates.
     expect(manifest.dependencies.undici).toMatch(/^\^7\./);
     expect(manifest.devDependencies.undici).toBe(manifest.dependencies.undici);
-    // As before, kysely is an opt-in peer: only the ./mail/sql repositories need it.
     expect(manifest.peerDependencies).toEqual({ kysely: "^0.29.6" });
     expect(manifest.peerDependenciesMeta).toEqual({ kysely: { optional: true } });
     expect(manifest.devDependencies.kysely).toBe("^0.29.6");
