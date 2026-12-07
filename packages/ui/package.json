@@ -84,6 +84,14 @@
         "src/renderers/react/i18n.tsx"
       ]
     },
+    "optionalPeerEntries": {
+      "@tanstack/react-query": ["./fetch-query/tanstack"],
+      "@mcp-ui/client": ["./mcp-ui"],
+      "shiki": ["./renderers"],
+      "@dnd-kit/core": ["./sortable/react"],
+      "@dnd-kit/sortable": ["./sortable/react"],
+      "@dnd-kit/utilities": ["./sortable/react"]
+    },
     "optionalPeers": {
       "@tanstack/react-query": "opt-in: cached react queries; import @jini-ai/ui/fetch-query/tanstack — Cached React queries could not load @tanstack/react-query. Install @tanstack/react-query to enable this feature, or check its installed version and native binaries.",
       "@mcp-ui/client": "opt-in: mcp ui renderer; import @jini-ai/ui/mcp-ui — MCP UI renderer could not load @mcp-ui/client. Install @mcp-ui/client to enable this feature, or check its installed version and native binaries.",

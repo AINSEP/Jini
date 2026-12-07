@@ -44,6 +44,9 @@
       "./redaction/repo-secret-scan.node": "node"
     },
     "runtime": "node",
+    "optionalPeerEntries": {
+      "kysely": ["./tool-audit/repo"]
+    },
     "optionalPeers": {
       "kysely": "opt-in: sql storage adapters; import @jini-ai/diagnostics/tool-audit/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries."
     }

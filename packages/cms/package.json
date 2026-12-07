@@ -1438,6 +1438,50 @@
         "./public-http/routes/site/media-serving-binding": "media"
       }
     },
+    "optionalPeerEntries": {
+      "jsdom": ["./media"],
+      "react": [
+        "./publish/content/ui/PublishContentReportRow",
+        "./react/collections/CollectionEntryEditor",
+        "./react/media/ExternalProvidersPanel",
+        "./react/media/MediaEditDialog/MediaEditDialog",
+        "./react/media/MediaLoadMore",
+        "./react/media/MediaPickerDialog/*",
+        "./react/media/chrome-playback-note",
+        "./react/media/media-icons",
+        "./react/pages/PageExternalChangeBanner",
+        "./react/posts/PostCoverImage",
+        "./react/posts/editor/*",
+        "./react/posts/hooks/use-post-featured-image.hooks",
+        "./react/posts/hooks/use-post-url-dialog.hooks",
+        "./react/publish-content/PublishContentDialog",
+        "./react/publish-content/PublishSectionButton",
+        "./react/publish-content/hooks/use-publish-content-confirm.hooks",
+        "./react/widgets/EmbedInsertControl/*",
+        "./react/widgets/WidgetConfigFields/HtmlAttributeRows",
+        "./react/widgets/WidgetConfigFields/MediaContentEditor",
+        "./react/widgets/WidgetConfigFields/WidgetConfigFields",
+        "./react/widgets/WidgetPickerDialog/WidgetPickerDialog",
+        "./react/media"
+      ],
+      "react-dom": ["./react/media"],
+      "sharp": ["./media/node"],
+      "kysely": [
+        "./entries/sql",
+        "./posts/sql",
+        "./posts/sql/repo",
+        "./publish/content/sql/raw-row-sqlite",
+        "./publish/transfer/sql/backstop-audit-repo",
+        "./taxonomy/sql",
+        "./trash/site/adapters/marker-sql",
+        "./trash/site/adapters/media",
+        "./trash/site/adapters/post",
+        "./trash/site/adapters/redirect",
+        "./trash/sql",
+        "./forms/sql"
+      ],
+      "express": ["./forms/express"]
+    },
     "optionalPeers": {
       "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media — Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
       "react": "opt-in: react cms ui; import @jini-ai/cms/publish/content/ui/PublishContentReportRow, import @jini-ai/cms/react/collections/CollectionEntryEditor, import @jini-ai/cms/react/media/ExternalProvidersPanel, import @jini-ai/cms/react/media/MediaEditDialog/MediaEditDialog, import @jini-ai/cms/react/media/MediaLoadMore, import @jini-ai/cms/react/media/MediaPickerDialog/*, import @jini-ai/cms/react/media/chrome-playback-note, import @jini-ai/cms/react/media/media-icons, import @jini-ai/cms/react/pages/PageExternalChangeBanner, import @jini-ai/cms/react/posts/PostCoverImage, import @jini-ai/cms/react/posts/editor/*, import @jini-ai/cms/react/posts/hooks/use-post-featured-image.hooks, import @jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks, import @jini-ai/cms/react/publish-content/PublishContentDialog, import @jini-ai/cms/react/publish-content/PublishSectionButton, import @jini-ai/cms/react/publish-content/hooks/use-publish-content-confirm.hooks, import @jini-ai/cms/react/widgets/EmbedInsertControl/*, import @jini-ai/cms/react/widgets/WidgetConfigFields/HtmlAttributeRows, import @jini-ai/cms/react/widgets/WidgetConfigFields/MediaContentEditor, import @jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields, import @jini-ai/cms/react/widgets/WidgetPickerDialog/WidgetPickerDialog, import @jini-ai/cms/react/media — React CMS UI could not load react. Install react to enable this feature, or check its installed version.",

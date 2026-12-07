@@ -18,6 +18,9 @@
       "./node-worker/per-call-runner": "node"
     },
     "runtime": "node",
+    "optionalPeerEntries": {
+      "@e2b/code-interpreter": ["./e2b"]
+    },
     "optionalPeers": {
       "@e2b/code-interpreter": "opt-in: e2b sandboxes; import @jini-ai/sandbox/e2b — E2B sandboxes could not load @e2b/code-interpreter. Install @e2b/code-interpreter to enable this feature, or check its installed version and native binaries."
     },

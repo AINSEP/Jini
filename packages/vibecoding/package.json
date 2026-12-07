@@ -21,6 +21,9 @@
       "./session": "universal",
       "./node": "node"
     },
+    "optionalPeerEntries": {
+      "react": ["./react"]
+    },
     "optionalPeers": {
       "react": "opt-in: react vibecoding ui; import @jini-ai/vibecoding/react — React vibecoding UI could not load react. Install react to enable this feature, or check its installed version."
     }

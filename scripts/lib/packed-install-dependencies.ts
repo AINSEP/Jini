@@ -108,7 +108,7 @@ export function packedSiblingClosure(
   }
   for (const name of selected) {
     visit({ name });
-    for (const peer of Object.keys(manifests.get(name)?.jini?.optionalPeers ?? {})) visit({ name: peer });
+    for (const peer of Object.keys(manifests.get(name)?.jini?.optionalPeerEntries ?? {})) visit({ name: peer });
   }
   return [...seen];
 }

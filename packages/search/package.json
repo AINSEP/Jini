@@ -25,6 +25,9 @@
       "./public-http/routes/site/search": "universal",
       "./site/media-search-source": "universal"
     },
+    "optionalPeerEntries": {
+      "kysely": ["./site/index-state-store"]
+    },
     "optionalPeers": {
       "kysely": "opt-in: sql search-index store; import @jini-ai/search/site/index-state-store — The SQL search-index store could not load kysely. Install kysely to enable this feature, or check its installed version."
     },

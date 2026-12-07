@@ -36,6 +36,11 @@
         "src/money"
       ]
     },
+    "optionalPeerEntries": {
+      "kysely": ["./repo", "./payments/ledger/sql", "./catalog/sql"],
+      "express": ["./http"],
+      "react": ["./react"]
+    },
     "optionalPeers": {
       "kysely": "opt-in: SQL storage adapters; import @jini-ai/commerce/repo, import @jini-ai/commerce/payments/ledger/sql, import @jini-ai/commerce/catalog/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
       "express": "opt-in: express commerce routes; import @jini-ai/commerce/http — Express commerce routes could not load express. Install express to enable this feature, or check its installed version.",

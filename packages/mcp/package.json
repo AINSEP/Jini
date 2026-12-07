@@ -37,6 +37,10 @@
       "./external/tool-registrations": "node",
       "./react/external-mcp/hooks/use-external-mcp.hooks": "browser"
     },
+    "optionalPeerEntries": {
+      "kysely": ["./federation/hosted/external-mcp-repo"],
+      "react": ["./react/external-mcp/*", "./react/external-mcp/ExternalMcpSettingsPanel"]
+    },
     "optionalPeers": {
       "kysely": "opt-in: hosted MCP SQL; import @jini-ai/mcp/federation/hosted/external-mcp-repo — Install kysely to use the hosted MCP SQL repository.",
       "react": "opt-in: react browser bindings; import @jini-ai/mcp/react/external-mcp/*, import @jini-ai/mcp/react/external-mcp/ExternalMcpSettingsPanel — React browser bindings could not load react. Install react to enable this feature, or check its installed version."

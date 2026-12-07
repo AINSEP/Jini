@@ -1,8 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildSync, type Message } from 'esbuild';
-import { safeProbeSpecifier } from './packed-install-diagnostics.js';
-import type { ProbeFailure } from './packed-install-retry.js';
+import { safeProbeSpecifier, type ProbeFailure } from './packed-install-diagnostics.js';
 
 function unresolvedBrowserImport(
   { issue, consumer, subpath, entry }: { issue: Message; consumer: string; subpath: string; entry: string },

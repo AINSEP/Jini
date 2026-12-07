@@ -189,6 +189,9 @@
         "src/lifecycle/exports.ts"
       ]
     },
+    "optionalPeerEntries": {
+      "react": ["./react/*", "./react/use-agent-plugins.hooks"]
+    },
     "optionalPeers": {
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }

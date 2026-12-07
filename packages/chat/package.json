@@ -79,6 +79,39 @@
         "./react/admin-execution/hooks/use-ai-agent-presentation.hooks": "react"
       }
     },
+    "optionalPeerEntries": {
+      "@jini-ai/ui": [
+        "./react/chat-pane",
+        "./react/conversation-chat-pane",
+        "./react/components/RoutedA2uiSurfaceCard",
+        "./react/embed",
+        "./react"
+      ],
+      "@mcp-ui/client": ["./react"],
+      "@radix-ui/react-checkbox": ["./react"],
+      "@radix-ui/react-label": ["./react"],
+      "@radix-ui/react-radio-group": ["./react"],
+      "@radix-ui/react-select": ["./react"],
+      "react": [
+        "./react/admin-execution/hooks/use-ai-agent-presentation.hooks",
+        "./react/bridged-chat",
+        "./react/chat-cleanup/ChatCleanupPanel",
+        "./react/chat-cleanup/chat-cleanup.hooks",
+        "./react/chat-pane",
+        "./react/components/RoutedA2uiSurfaceCard",
+        "./react/conversation-chat-pane",
+        "./react/conversations",
+        "./react/embed",
+        "./react"
+      ],
+      "react-dom": [
+        "./react/chat-pane",
+        "./react/components/RoutedA2uiSurfaceCard",
+        "./react/conversation-chat-pane",
+        "./react/embed",
+        "./react"
+      ]
+    },
     "optionalPeers": {
       "@jini-ai/ui": "opt-in: ui integrations; import @jini-ai/chat/react/chat-pane, import @jini-ai/chat/react/conversation-chat-pane, import @jini-ai/chat/react/components/RoutedA2uiSurfaceCard, import @jini-ai/chat/react/embed, import @jini-ai/chat/react — UI integrations could not load @jini-ai/ui. Install @jini-ai/ui to enable this feature, or check its installed version and native binaries.",
       "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",

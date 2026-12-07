@@ -69,6 +69,8 @@ export function safeProbeSpecifier({ value }: { value: unknown }, _optional = {}
   return typeof value === 'string' && value.length <= 200 && allowed.test(value) ? value : undefined;
 }
 
+export type ProbeFailure = { subpath: string; code: string; peer?: string; specifier?: string; present?: boolean; mode: string };
+
 export function probeFailureDescription(
   { code, mode, specifier, subpath }: { code: unknown; mode: unknown; specifier?: unknown; subpath: unknown }, _optional = {},
 ): string {

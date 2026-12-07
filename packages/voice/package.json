@@ -35,6 +35,10 @@
         "./desktop": ["react", "electron"]
       }
     },
+    "optionalPeerEntries": {
+      "react": ["./react"],
+      "electron": ["./desktop/preload"]
+    },
     "optionalPeers": {
       "react": "opt-in: push-to-talk UI; import @jini-ai/voice/react — Install react to use the Voice controls.",
       "electron": "opt-in: native speech preload; import @jini-ai/voice/desktop/preload — Run the host preload in Electron to expose the speech bridge."

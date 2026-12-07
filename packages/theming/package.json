@@ -23,6 +23,9 @@
       "./react": "browser",
       "./react.css": "browser"
     },
+    "optionalPeerEntries": {
+      "react": ["./react"]
+    },
     "optionalPeers": {
       "react": "opt-in: appearance settings; import @jini-ai/theming/react — Appearance settings could not load react. Install react to enable it."
     }

@@ -17,6 +17,10 @@
         "./store/projects/sqlite": "storage"
       }
     },
+    "optionalPeerEntries": {
+      "@jini-ai/chat": ["./storage/legacy/sqlite"],
+      "node-pty": ["./adapters/node-pty"]
+    },
     "optionalPeers": {
       "@jini-ai/chat": "opt-in: import @jini-ai/server/storage/legacy/sqlite — Install @jini-ai/chat to read legacy SQLite storage.",
       "node-pty": "opt-in: import @jini-ai/server/adapters/node-pty — Interactive terminals could not load node-pty. Install node-pty to enable this feature, or check its installed version and native binaries.",

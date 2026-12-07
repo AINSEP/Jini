@@ -25,6 +25,29 @@
       "./views": "browser",
       "./views/core": "universal"
     },
+    "optionalPeerEntries": {
+      "@excalidraw/excalidraw": ["./adapters/excalidraw"],
+      "@jini-ai/ui": [
+        "./adapters/excalidraw",
+        "./adapters/grapesjs",
+        "./sketch-editor",
+        "./html-editor",
+        "./annotation-canvas"
+      ],
+      "grapesjs": ["./adapters/grapesjs"],
+      "react": [
+        "./adapters/excalidraw",
+        "./adapters/grapesjs",
+        "./annotation-canvas",
+        "./board",
+        "./html-editor",
+        "./views",
+        "./sketch-editor"
+      ],
+      "react-dom": ["./adapters/excalidraw", "./annotation-canvas"],
+      "html2canvas-pro": ["./adapters/browser-capture"],
+      "kysely": ["./sql"]
+    },
     "optionalPeers": {
       "@excalidraw/excalidraw": "opt-in: sketch engine; import @jini-ai/canvas/adapters/excalidraw — Sketch engine could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this entry.",
       "@jini-ai/ui": "opt-in: canvas theme and translation helpers; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/grapesjs, import @jini-ai/canvas/sketch-editor, import @jini-ai/canvas/html-editor, import @jini-ai/canvas/annotation-canvas — Canvas theme and translation helpers could not load @jini-ai/ui. Install @jini-ai/ui to enable this entry.",

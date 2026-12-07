@@ -25,6 +25,8 @@
 Install the libraries used by packaged adapters as runtime dependencies. Host-selected
 frameworks, native drivers, and heavyweight adapters remain opt-in. A standalone
 packed-install check verifies the static import graph in CI and before release, without workspace links.
+Manifest `jini.optionalPeerEntries` lists the opt-in export paths for each peer. The separate
+`jini.optionalPeers` text explains what hosts should install.
 Call-time dynamic imports are outside its scope.
 
 Document the Canvas annotation and file-format adapter installs without adding those peers to the default entries.

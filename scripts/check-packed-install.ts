@@ -5,20 +5,20 @@ import { dirname, join, parse, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { discoverJiniPackages, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
-import { assertPackedSiblingImports } from './lib/packed-import-contract.js';
+import ts from 'typescript';
+import { runtimeImportReferences } from '../packages/devops/src/packaging/electron/typescript.js';
 import { assertPackedExports, PackedExportsError } from './lib/packed-exports.js';
 import {
-  blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+  allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from './lib/packed-install-policy.js';
 import {
   assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies, type WorkspaceManifest,
 } from './lib/packed-install-dependencies.js';
 import {
-  isolatedNpmArgs, npmFailure, PackedInstallFailure, probeFailureDescription, safeExport,
+  isolatedNpmArgs, npmFailure, PackedInstallFailure, probeFailureDescription, safeExport, type ProbeFailure,
 } from './lib/packed-install-diagnostics.js';
 
 import { probePackedBrowserImport } from './lib/packed-browser-import.js';
-import { verifyPackedProbe, type ProbeFailure, type PackedProbeRetry } from './lib/packed-install-retry.js';
 import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
 
 type Published = { entry: JiniPackageEntry; name: string; version: string; archive: string };
@@ -60,6 +60,39 @@ function publishedPackages({ root, archiveDir }: { root: string; archiveDir: str
     if (!version) throw new PackedInstallFailure({ code: 'PUBLISHED_VERSION_MISSING', detail: name });
     return [[name, { entry, name, version, archive: join(archiveDir, tarballFileName({ name, version })) }] as const];
   }));
+}
+
+function declaredImports({ manifest }: { manifest: WorkspaceManifest }, _optional = {}): ReadonlySet<string> {
+  return new Set([manifest.name, ...Object.keys(manifest.dependencies ?? {}),
+    ...Object.keys(manifest.optionalDependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {})]);
+}
+
+function undeclaredSibling(
+  { file, source, declared }: { file: string; source: string; declared: ReadonlySet<string> }, _optional = {},
+): string | undefined {
+  if (!source.includes('@jini-ai/')) return undefined;
+  for (const ref of runtimeImportReferences({ compiler: ts, file, source })) {
+    if (ref.typeOnly) continue;
+    const name = /^(@jini-ai\/[\w.-]+)(?:\/|$)/u.exec(ref.specifier)?.[1];
+    if (name && !declared.has(name)) return name;
+  }
+  return undefined;
+}
+
+/** Check the importing archive's declarations before npm hoisting can hide a missing dependency. */
+export function assertPackedSiblingImports(
+  { manifest, packedPaths, readSource }: {
+    manifest: WorkspaceManifest; packedPaths: readonly string[]; readSource: (file: string) => string;
+  }, _optional = {},
+): void {
+  const declared = declaredImports({ manifest });
+  for (const file of packedPaths) {
+    if (!file.startsWith('package/') || !/\.[cm]?js$/u.test(file)) continue;
+    const missing = undeclaredSibling({ file, source: readSource(file), declared });
+    if (!missing) continue;
+    const detail = `${safeExport({ value: './' + file.slice('package/'.length) })} imports ${missing} without a direct dependency or peer`;
+    throw new PackedInstallFailure({ code: 'UNDECLARED_SIBLING_IMPORT', detail });
+  }
 }
 
 function repack(
@@ -197,6 +230,48 @@ function probeConsumer(
     reportFailure({ name: packed.name, phase, entry, err });
     return undefined;
   } finally { rmSync(consumer, { recursive: true, force: true }); }
+}
+
+type PackedProbeRetry = { peers: string[]; subpaths: string[] };
+
+function retryPeers(
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+): string[] {
+  // ESM only reports the first absent import, so install the other peers declared for this same entry too.
+  return Object.keys(manifest.jini?.optionalPeerEntries ?? {}).filter(peer => allowsMissingPackedPeer({ manifest, subpath, peer })).sort();
+}
+
+export function planPackedProbeRetries(
+  { manifest, failures }: { manifest: PackedInstallManifest; failures: readonly ProbeFailure[] }, _optional = {},
+): { failed: ProbeFailure[]; retries: PackedProbeRetry[] } {
+  const failed: ProbeFailure[] = [];
+  const groups = new Map<string, PackedProbeRetry>();
+  for (const failure of failures) {
+    const { subpath, peer, present } = failure;
+    if (!peer || !allowsMissingPackedPeer({ manifest, subpath, peer, present: present === true })) {
+      failed.push(failure);
+      continue;
+    }
+    const peers = retryPeers({ manifest, subpath });
+    const ranges = manifest.jini?.optionalPeerRanges?.[subpath];
+    const key = JSON.stringify(peers.map(name => [name, ranges?.[name] ?? manifest.peerDependencies?.[name]]));
+    // Reuse a consumer only for identical peer sets, not across unrelated opt-ins.
+    // Different declared ranges also require separate consumers, even when the peer names match.
+    const group = groups.get(key) ?? { peers, subpaths: [] };
+    if (!group.subpaths.includes(subpath)) group.subpaths.push(subpath);
+    groups.set(key, group);
+  }
+  return { failed, retries: [...groups.values()] };
+}
+
+export function verifyPackedProbe(
+  { manifest, failures, retry }: {
+    manifest: PackedInstallManifest; failures: readonly ProbeFailure[]; retry: (group: PackedProbeRetry) => ProbeFailure[];
+  }, _optional = {},
+): ProbeFailure[] {
+  const { failed, retries } = planPackedProbeRetries({ manifest, failures });
+  // The second probe must pass outright. Another missing peer is not a reason to waive it.
+  return [...failed, ...retries.flatMap(retry)];
 }
 
 function audit(candidate: AuditCandidate, _optional = {}): boolean {

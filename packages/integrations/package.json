@@ -79,6 +79,23 @@
       "./web-screenshot/capture-root-file-lock": "node",
       "./saved-requests": "node"
     },
+    "optionalPeerEntries": {
+      "better-sqlite3": ["./media-providers"],
+      "kysely": ["./webhooks/sql"],
+      "typescript": ["./webhooks/site/seal-aad-invariant"],
+      "react": [
+        "./react/admin-credentials/AdminByokKeyPanel",
+        "./react/credentials/OtherCredentialsSection",
+        "./react/site-key/SiteKeyRecoveryCard",
+        "./react/site-key/hooks/use-site-key-recovery.hooks",
+        "./react/site-key/hooks/use-site-key.hooks",
+        "./react/webhooks/IntegrationDeliveries",
+        "./react/webhooks/Integrations",
+        "./react/webhooks/hooks/use-integrations.hooks",
+        "./react/site-key/SiteKeyTab"
+      ],
+      "react-dom": ["./react/credentials/credential-copy"]
+    },
     "optionalPeers": {
       "better-sqlite3": "opt-in: sqlite storage; import @jini-ai/integrations/media-providers — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
       "kysely": "opt-in: sql storage adapters; import @jini-ai/integrations/webhooks/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",

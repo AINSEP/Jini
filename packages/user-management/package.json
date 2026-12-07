@@ -170,6 +170,26 @@
       "./admin/adapters/memory": "universal",
       "./admin/conformance": "universal"
     },
+    "optionalPeerEntries": {
+      "@jini-ai/ui-kit": ["./admin/react"],
+      "kysely": [
+        "./identity/repo.authentication",
+        "./identity/repo.authorization",
+        "./project-keys/sql/attachments",
+        "./identity/repo"
+      ],
+      "argon2": ["./server"],
+      "react": [
+        "./admin/react",
+        "./react/auth/RecoveryCodesCard",
+        "./react/kit",
+        "./react/mail/Email",
+        "./react/mail/EmailProviderTab",
+        "./react/mail/EmailTemplateEditor",
+        "./react"
+      ],
+      "react-dom": ["./admin/react"]
+    },
     "optionalPeers": {
       "@jini-ai/ui-kit": "opt-in: ui kit integrations; import @jini-ai/user-management/admin/react — UI kit integrations could not load @jini-ai/ui-kit. Install @jini-ai/ui-kit to enable this feature, or check its installed version and native binaries.",
       "kysely": "opt-in: sql storage adapters; import @jini-ai/user-management/identity/repo.authentication, import @jini-ai/user-management/identity/repo.authorization, import @jini-ai/user-management/project-keys/sql/attachments, import @jini-ai/user-management/identity/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",

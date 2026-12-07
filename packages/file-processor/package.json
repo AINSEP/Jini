@@ -20,6 +20,14 @@
         "src/base"
       ]
     },
+    "optionalPeerEntries": {
+      "docx": ["./write/docx"],
+      "exceljs": ["./read/xlsx"],
+      "mammoth": ["./read/docx"],
+      "pdf-lib": ["./write/pdf"],
+      "pptxgenjs": ["./write/pptx"],
+      "unpdf": ["./read/pdf"]
+    },
     "optionalPeers": {
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
       "exceljs": "opt-in: Excel reading; import @jini-ai/file-processor/read/xlsx — Install exceljs in your app for this format adapter.",

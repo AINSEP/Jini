@@ -1,4 +1,4 @@
-import { optionalPeerClassification, type OptionalPeerManifest } from '../../packages/devops/src/packaging/electron/optional-peers.js';
+import type { OptionalPeerManifest } from '../../packages/devops/src/packaging/electron/optional-peers.js';
 
 export type PackedInstallManifest = OptionalPeerManifest & {
   readonly name: string;
@@ -8,6 +8,7 @@ export type PackedInstallManifest = OptionalPeerManifest & {
     readonly kind?: string;
     readonly entries?: Readonly<Record<string, string>>;
     readonly packedBrowserAssets?: readonly string[];
+    readonly optionalPeerEntries?: Readonly<Record<string, readonly string[]>>;
     readonly optionalPeerRanges?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   };
 };
@@ -136,18 +137,16 @@ export function isPackedBrowserModule(
     && hasSingleHostTarget({ manifest, subpath, condition: 'browser' });
 }
 
-function namesOptInEntry(
-  { classification, specifier }: { classification: string; specifier: string }, _optional = {},
-): boolean {
-  const [description = ''] = classification.split(/ [—–] /u, 1);
+function matchesOptInEntry({ pattern, subpath }: { pattern: string; subpath: string }): boolean {
   // A different entry in the same feature is not an exemption. Documentation must name this one.
   // For the probe, that means a manifest declaration for the entry or its explicit family.
-  const declarations = description.matchAll(/(?:^|\s)import ([\w@./*-]+)(?=,|\s|$)/gu);
-  return Array.from(declarations, ([, pattern]) => pattern!).some(pattern => {
-    if (!pattern.endsWith('/*')) return pattern === specifier;
-    const prefix = pattern.slice(0, -1);
-    return specifier.startsWith(prefix) && specifier.length > prefix.length;
-  });
+  if (!pattern.endsWith('/*')) return pattern === subpath;
+  const prefix = pattern.slice(0, -1);
+  return subpath.startsWith(prefix) && subpath.length > prefix.length;
+}
+
+function declaresOptionalPeer({ manifest, peer }: { manifest: PackedInstallManifest; peer: string }): boolean {
+  return Boolean(manifest.peerDependencies?.[peer]) && manifest.peerDependenciesMeta?.[peer]?.optional === true;
 }
 
 /** A missing optional dependency is exempt only for the exact, documented public opt-in entry.
@@ -159,9 +158,9 @@ export function allowsMissingPackedPeer(
   }, _optional = {},
 ): boolean {
   if (subpath === '.' || present || manifest.dependencies?.[peer]) return false;
-  const classification = optionalPeerClassification({ manifest, name: peer });
-  if (!classification) return false;
-  return namesOptInEntry({ classification, specifier: manifest.name + subpath.slice(1) });
+  if (!declaresOptionalPeer({ manifest, peer })) return false;
+  const patterns = manifest.jini?.optionalPeerEntries?.[peer] ?? [];
+  return patterns.some(pattern => matchesOptInEntry({ pattern, subpath }));
 }
 
 

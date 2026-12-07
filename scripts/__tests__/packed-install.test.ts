@@ -3,9 +3,8 @@ import { join, posix } from 'node:path';
 import { expect, it } from 'vitest';
 import { fixture, run } from '../testing/packed-fixture.js';
 import { assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
-import { assertPackedSiblingImports } from '../lib/packed-import-contract.js';
+import { assertPackedSiblingImports, verifyPackedProbe, planPackedProbeRetries } from '../check-packed-install.js';
 import { probePackedBrowserImport } from '../lib/packed-browser-import.js';
-import { verifyPackedProbe, planPackedProbeRetries } from '../lib/packed-install-retry.js';
 import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
   allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
@@ -23,7 +22,8 @@ const manifest = {
   },
   peerDependencies: { driver: '*', second: '*' },
   peerDependenciesMeta: { driver: { optional: true }, second: { optional: true } },
-  jini: { optionalPeers: { driver: 'opt-in: import @jini-ai/sample/adapter — Install driver for this adapter.' } },
+  jini: { optionalPeerEntries: { driver: ['./adapter'] },
+    optionalPeers: { driver: 'opt-in: import @jini-ai/sample/adapter — Install driver for this adapter.' } },
 };
 
 it('covers public module, JSON and asset specifiers from a packed wildcard without importing blocked or type-only targets', () => {
@@ -43,6 +43,18 @@ it('allows only the named absent optional peer on its documented opt-in subpath'
   expect(allowsMissingPackedPeer({ manifest, subpath: '.', peer: 'driver' })).toBe(false);
   expect(allowsMissingPackedPeer({ manifest, subpath: './adapter', peer: 'second' })).toBe(false);
   expect(allowsMissingPackedPeer({ manifest, subpath: './adapter/other', peer: 'driver' })).toBe(false);
+});
+
+it('uses structured opt-in entries rather than treating human-facing prose as permission', () => {
+  const proseOnly = { ...manifest, jini: { optionalPeers: manifest.jini.optionalPeers } };
+  expect(allowsMissingPackedPeer({ manifest: proseOnly, subpath: './adapter', peer: 'driver' })).toBe(false);
+  const structured = { ...manifest, jini: {
+    optionalPeers: { driver: 'opt-in: a host chooses this adapter — Install driver before using it.' },
+    optionalPeerEntries: { driver: ['./adapter', './features/*'] },
+  } };
+  expect(allowsMissingPackedPeer({ manifest: structured, subpath: './adapter', peer: 'driver' })).toBe(true);
+  expect(allowsMissingPackedPeer({ manifest: structured, subpath: './features/ready', peer: 'driver' })).toBe(true);
+  expect(allowsMissingPackedPeer({ manifest: structured, subpath: './features-extra/ready', peer: 'driver' })).toBe(false);
 });
 
 it('does not treat an undeclared or installed driver as an exempt missing peer', () => {
@@ -191,7 +203,7 @@ it('packs required and documented retry siblings without adding unrelated root p
     manifests: new Map([
       ['consumer', { name: 'consumer', dependencies: { required: '*' }, peerDependencies: { optional: '*', ignored: '*' },
         peerDependenciesMeta: { optional: { optional: true }, ignored: { optional: true } },
-        jini: { optionalPeers: { optional: 'opt-in: sample adapter — Install optional.' } } }],
+        jini: { optionalPeerEntries: { optional: ['./adapter'] }, optionalPeers: { optional: 'opt-in: sample adapter — Install optional.' } } }],
       ['required', { name: 'required', peerDependencies: { shared: '*' } }],
       ['shared', { name: 'shared' }],
       ['optional', { name: 'optional' }],
@@ -214,7 +226,7 @@ it('verifies npm actually resolved installed workspace siblings from the candida
 it('only prepares a React retry for explicitly declared React subpaths', () => {
   const react = { ...manifest, peerDependencies: { react: '^19', 'react-dom': '^19' },
     peerDependenciesMeta: { react: { optional: true }, 'react-dom': { optional: true } },
-    jini: { optionalPeers: {
+    jini: { optionalPeerEntries: { react: ['./screens/*'], 'react-dom': ['./screens/*'] }, optionalPeers: {
       react: 'opt-in: import @jini-ai/sample/screens/* — Install react for screens.',
       'react-dom': 'opt-in: import @jini-ai/sample/screens/* — Install react-dom for screens.',
     } },
@@ -371,7 +383,8 @@ it('keeps the Excalidraw retry on React 18 without narrowing the other Canvas ed
 
 it('does not pool opt-in entries with different peer ranges or extend the published peer range', () => {
   const entries = { ...manifest, peerDependencies: { react: '^18 || ^19' }, peerDependenciesMeta: { react: { optional: true } },
-    jini: { optionalPeers: { react: 'opt-in: import @jini-ai/sample/editor/* — Install react for editors.' },
+    jini: { optionalPeerEntries: { react: ['./editor/*'] },
+      optionalPeers: { react: 'opt-in: import @jini-ai/sample/editor/* — Install react for editors.' },
       optionalPeerRanges: { './editor/old': { react: '^18' }, './editor/invalid': { react: '^20' } } },
   };
   const failures = ['./editor/old', './editor/new'].map(subpath => ({
