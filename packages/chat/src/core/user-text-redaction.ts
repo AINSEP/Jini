@@ -8,7 +8,12 @@ export interface UserTextRedaction {
   readonly secretRedacted: boolean;
   readonly count: number;
 }
-export type RedactUserText = (required: { readonly text: string }, optional?: { readonly secretField?: boolean }) => UserTextRedaction;
+interface RedactUserTextInputOptions {
+  readonly secretField?: boolean;
+  /** Opt in to opaque-token detection with exact IDs or whole-token patterns to exempt. */
+  readonly safeIds?: readonly (string | RegExp)[];
+}
+export type RedactUserText = (required: { readonly text: string }, optional?: RedactUserTextInputOptions) => UserTextRedaction;
 export interface UserTextRedactionOptions {
   /** Default on; hosts may supply a stricter credential policy without changing chat storage. */
   readonly redactUserText?: RedactUserText;
@@ -30,8 +35,50 @@ const CHAT_RULES: readonly RedactionRule[] = [
   { kind: 'chat_bearer', pattern: /\bBearer[ \t]+(?!\[REDACTED)(?!(?:token|tokens|authentication|authorization|auth|scheme|credentials?)\b)[\w.~+\/=-]+/gi, replacement: () => 'Bearer ' + INTERNAL_REMOVED },
 ];
 
-/** Masks recognisable secrets only (shared rules plus the chat rules above); paths, file names, ids and prose stay as typed. */
-export function redactUserText({ text }: { readonly text: string }, { secretField = false }: { readonly secretField?: boolean } = {}): UserTextRedaction {
+const WRAPPED_WORD = /(["'\x60(\[<{])([A-Za-z0-9_+\-]{32,}={0,2})(["'\x60)\]>}])/g;
+const SINGLE_WORD_LINE = /^([ \t]*)([A-Za-z0-9_+\-]{32,}={0,2})([ \t]*)$/gm;
+const WRAPPER_END: Readonly<Record<string, string>> = { '"': '"', "'": "'", '`': '`', '(': ')', '[': ']', '<': '>', '{': '}' };
+
+function looksOpaque({ word }: { readonly word: string }): boolean {
+  if (/^[a-f0-9]+$/i.test(word) || !/[a-z]/i.test(word) || !/\d/.test(word)) return false;
+  const frequencies = new Map<string, number>();
+  for (const character of word) frequencies.set(character, (frequencies.get(character) ?? 0) + 1);
+  let entropy = 0;
+  for (const frequency of frequencies.values()) {
+    const probability = frequency / word.length;
+    entropy -= probability * Math.log2(probability);
+  }
+  return entropy >= 4;
+}
+
+function wholeIdPattern({ pattern }: { readonly pattern: RegExp }): RegExp {
+  // Use a private, non-stateful matcher so repeated IDs don't depend on the host's lastIndex.
+  return new RegExp(`^(?:${pattern.source})$`, pattern.flags.replace(/[gmy]/g, ''));
+}
+
+function redactOpaqueWords({ text, safeIds }: { readonly text: string; readonly safeIds: NonNullable<RedactUserTextInputOptions['safeIds']> }): { text: string; redactions: number } {
+  const exactIds = new Set<string>();
+  const patterns: RegExp[] = [];
+  for (const id of safeIds) {
+    if (typeof id === 'string') exactIds.add(id);
+    else patterns.push(wholeIdPattern({ pattern: id }));
+  }
+  let redactions = 0;
+  const mask = (word: string): string => {
+    if (!looksOpaque({ word }) || exactIds.has(word) || patterns.some(pattern => pattern.test(word))) return word;
+    redactions += 1;
+    return INTERNAL_REMOVED;
+  };
+  // Limit guessing to isolated words instead of scanning opaque fragments inside ordinary prose.
+  const cleaned = text.replace(WRAPPED_WORD, (match, open: string, word: string, close: string) =>
+    WRAPPER_END[open] === close ? `${open}${mask(word)}${close}` : match,
+  ).replace(SINGLE_WORD_LINE, (_match, leading: string, word: string, trailing: string) => `${leading}${mask(word)}${trailing}`);
+  return { text: cleaned, redactions };
+}
+
+/** Masks recognisable secrets only (shared rules plus the chat rules above); paths, file names, ids and prose stay as typed.
+ * With `safeIds`, also checks opaque words in wrappers or on their own lines. */
+export function redactUserText({ text }: { readonly text: string }, { secretField = false, safeIds }: RedactUserTextInputOptions = {}): UserTextRedaction {
   // Existing removal markers must survive a second pass through assignment rules (api_key=…).
   const literalMarkers = new Map<string, string>();
   let unsafeMarkers = 0;
@@ -49,8 +96,10 @@ export function redactUserText({ text }: { readonly text: string }, { secretFiel
     return key;
   }).replaceAll(REMOVED, INTERNAL_REMOVED);
   const base = redactSecretShapes({ text: protectedText, policy: { additionalRules: CHAT_RULES } });
-  let count = base.redactions + unsafeMarkers;
-  let cleaned = base.text;
+  // The allowlist only applies to guesses, never to a recognizable key or labeled credential.
+  const opaque = safeIds === undefined ? { text: base.text, redactions: 0 } : redactOpaqueWords({ text: base.text, safeIds });
+  let count = base.redactions + opaque.redactions + unsafeMarkers;
+  let cleaned = opaque.text;
   // A labelled credential answer can be a short password with no recognisable shape at all.
   if (secretField && cleaned.trim() !== '' && cleaned !== INTERNAL_REMOVED) {
     cleaned = INTERNAL_REMOVED;

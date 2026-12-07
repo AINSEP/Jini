@@ -83,8 +83,8 @@ export const DAEMON_TOKEN_ENV_VAR = 'JINI_DAEMON_TOKEN';
 export const DELEGATED_TOOL_TIMEOUT_ENV_VAR = 'JINI_DELEGATED_TOOL_TIMEOUT_MS';
 /** JSON array of host-selected visible registry IDs; never sourced from diagnostic IDs. */
 export const STARTUP_TOOL_IDS_ENV_VAR = 'JINI_STARTUP_TOOL_IDS';
-/** Trusted host capability: 0 omits component discovery, 1 enables it; unset preserves legacy hosts. */
-// Unset now omits discovery too, because a run cannot assume the host mounted it.
+/** Trusted host capability: 0 omits component discovery, 1 enables it; unset omits discovery. */
+// Unset omits discovery too, because a run cannot assume the host mounted it.
 export const COMPONENT_CATALOG_ENV_VAR = 'JINI_COMPONENT_CATALOG';
 
 const SERVER_NAME = 'jini-mcp';

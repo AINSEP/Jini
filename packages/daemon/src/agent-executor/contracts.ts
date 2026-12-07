@@ -422,8 +422,7 @@ interface McpRunHelperOptions {
 }
 
 export interface McpJsonInjectionOptions extends RunHomeSeams, McpRunHelperOptions {
-  /** Legacy contract: Whether component discovery routes are mounted. Omission preserves legacy advertisement.
-   * Run MCP hosts now omit discovery unless the host opts in. */
+  /** Component discovery is advertised only when the host opts in. */
   readonly componentCatalog?: boolean;
   /** Whether the host serves its claim route. Engine support alone does not make it reachable. */
   readonly messageRelay?: boolean;

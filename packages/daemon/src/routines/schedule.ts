@@ -79,9 +79,10 @@ export function partsInTimezone({ timezone, atUtc }: { readonly timezone: string
  * happens to land on. Returns `[]` if `timezone` is invalid.
  *
  * Exported (unlike this module's other low-level helpers) so its own `catch` branch is directly
- * unit-testable: {@link nextWallTimeMatching}, this function's only real caller, already calls
+ * unit-testable: {@link nextWallTimeMatching} already calls
  * the unguarded `partsInTimezone` earlier in its own loop body, so an invalid timezone throws
  * there first — this function's defensive catch is otherwise unreachable through that call path.
+ * The local-day helper also reuses these candidates to find the earliest midnight.
  */
 export function tzWallToUtcCandidates({ timezone, year, month, day, hour, minute }: { readonly timezone: string; readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number }
 ): Date[] {
@@ -149,6 +150,14 @@ function tzOffsetMinutes(timezone: string, at: Date): number {
   const p = partsInTimezone({ timezone: timezone, atUtc: at });
   const asIfUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
   return Math.round((asIfUtc - at.getTime()) / 60_000);
+}
+
+/** The UTC instant of the local day's start. Invalid timezones or input dates throw as in {@link partsInTimezone}. */
+export function localDayStart({ timezone, atUtc }: { readonly timezone: string; readonly atUtc: Date }): Date | null {
+  const { year, month, day } = partsInTimezone({ timezone, atUtc });
+  const midnight = { timezone, year, month, day, hour: 0, minute: 0 };
+  // Use the first occurrence of an ambiguous midnight, or the post-gap instant if it was skipped.
+  return tzWallToUtcCandidates(midnight)[0] ?? tzWallToUtcGapFallback(midnight);
 }
 
 // ---------- next-fire calculation ----------
