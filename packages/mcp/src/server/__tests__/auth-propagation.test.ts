@@ -29,7 +29,7 @@ function makeSpyFetch() {
       status: 200,
       headers: { get: () => null },
       body: null,
-      text: async () => '{}',
+      text: async () => new URL(url).pathname === '/api/tools/search' ? '{"hits":[]}' : '{}',
     } as unknown as Response;
   }) as unknown as typeof fetch;
   return { calls, fetchImpl };
