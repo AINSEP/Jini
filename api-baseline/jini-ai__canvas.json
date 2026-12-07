@@ -401,5 +401,52 @@
    "createSqlBoardStore": "function:18611ddc77",
    "createSqlCanvasStore": "function:eade76b299"
   }
+ },
+ "./views": {
+  "types": "./dist/views/index.d.ts",
+  "symbols": {
+   "CanvasActionRequest": "interface:798e882e2c",
+   "CanvasEditor": "function:c6cb3ec015",
+   "CanvasEditorPorts": "interface:63f8b059cf",
+   "CanvasEditorProps": "interface:2ad8d3a382",
+   "CanvasPageRevision": "interface:308f97164f",
+   "CanvasPageStorePort": "interface:f9fc080f2d",
+   "CanvasPaletteItem": "interface:82097fe269",
+   "CanvasRenderProps": "interface:6c79e1c022",
+   "CanvasSaveResult": "type:c1c0932c0e",
+   "CanvasSettingsProps": "interface:0e61666b7f",
+   "CanvasViewPorts": "interface:e7d17e2a25",
+   "ViewCanvas": "function:6756d7fe8c",
+   "ViewCanvasProps": "interface:66aa0b80fb"
+  }
+ },
+ "./views/core": {
+  "types": "./dist/views/core/index.d.ts",
+  "symbols": {
+   "CANVAS_ROOT": "variable:4a22008c6d",
+   "CanvasCatalog": "interface:8065e23b26",
+   "CanvasCatalogBuilder": "type:6bb242ddad",
+   "CanvasCatalogDescription": "interface:bba342af7f",
+   "CanvasCatalogQuery": "interface:c3f193fb68",
+   "CanvasCatalogSearchHit": "interface:8db0d9694b",
+   "CanvasChildSlot": "interface:94c180af68",
+   "CanvasCompilation": "type:094a4f5659",
+   "CanvasComponentManifest": "interface:ba05aa2b58",
+   "CanvasDocument": "interface:08503a380d",
+   "CanvasEdit": "type:547ea1a203",
+   "CanvasFailure": "interface:3fd84ff29d",
+   "CanvasIssue": "interface:d47a3375d5",
+   "CanvasIssueCode": "type:a796a88d23",
+   "CanvasJsonObject": "type:42d36ce15d",
+   "CanvasNode": "interface:e867963338",
+   "CanvasResult": "type:c00fec7419",
+   "canvasParent": "function:4fd72b2ccd",
+   "compileCanvas": "function:56a90c11f8",
+   "createCanvasCatalog": "function:5eaecfd658",
+   "editCanvas": "function:33b40e85f8",
+   "normalizeCanvasRoot": "function:6d2d3892c4",
+   "rebaseCanvas": "function:3977683a2f",
+   "validateCanvas": "function:4317e57e9e"
+  }
  }
 }

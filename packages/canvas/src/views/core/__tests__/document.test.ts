@@ -2,6 +2,8 @@ import { createLabCatalog } from '@jini-ai/protocol/a2ui';
 import { describe, expect, it } from 'vitest';
 import { compileCanvas, editCanvas, normalizeCanvasRoot, rebaseCanvas, type CanvasDocument } from '../index.js';
 
+import { legacyPage, mapLegacyPage } from './fixtures/legacy-page.js';
+
 const catalog = { runtime: createLabCatalog({}) };
 const page: CanvasDocument = {
   version: 1, catalogId: catalog.runtime.catalogId, title: 'Notes', dataModel: { title: 'Today' },
@@ -115,5 +117,69 @@ describe('Canvas edits', () => {
     expect(editCanvas({ document: page, catalog, edit: {
       kind: 'move', id: 'root', parentId: 'text', index: 0,
     } })).toMatchObject({ ok: false, issue: { code: 'invalid-edit' } });
+  });
+});
+
+describe('concurrent append constraints', () => {
+  const appendAll = (...ids: string[]): CanvasDocument => ({
+    ...page, nodes: [{ ...page.nodes[0]!, children: ['text', ...ids] }, page.nodes[1]!, ...ids.map(text)],
+  });
+
+  it('rejects contradictory orders for the same appended children', () => {
+    expect(rebaseCanvas({ base: page, local: appendAll('alpha', 'beta'), remote: appendAll('beta', 'alpha'), catalog }))
+      .toMatchObject({ ok: false, issue: { code: 'conflict' } });
+  });
+
+  it('preserves both sides of a shared anchor', () => {
+    const local = appendAll('local', 'shared', 'last');
+    const remote = appendAll('remote', 'shared', 'after');
+    const result = rebaseCanvas({ base: page, local, remote, catalog });
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.document.nodes[0]?.children).toEqual(['text', 'remote', 'local', 'shared', 'after', 'last']);
+  });
+
+  it('distinguishes an absent data model from an explicit null field in canonical comparison', () => {
+    const { dataModel: _model, ...base } = page;
+    expect(rebaseCanvas({ base, local: { ...base, dataModel: { title: null } }, remote: { ...base, title: 'Changed' }, catalog }))
+      .toMatchObject({ ok: true, document: { title: 'Changed', dataModel: { title: null } } });
+  });
+});
+
+describe('host-owned legacy mapping', () => {
+  it('round trips a migrated legacy snapshot without losing IDs, child order or bindings', () => {
+    const snapshot = mapLegacyPage({ source: legacyPage, catalogId: catalog.runtime.catalogId });
+    const result = compileCanvas({ value: JSON.parse(JSON.stringify(snapshot)), catalog, surfaceId: 'migrated' });
+    expect(result).toMatchObject({
+      ok: true,
+      document: {
+        version: 1, title: legacyPage.spec.title, dataModel: { heading: 'Today' },
+        nodes: [
+          { id: 'root', children: ['body-id', 'heading-id'] },
+          { id: 'heading-id', component: 'Text', props: { text: { path: '/heading' } } },
+          { id: 'body-id', component: 'Text', props: { text: 'Legacy body' } },
+        ],
+      },
+      messages: [
+        { createSurface: { surfaceId: 'migrated' } },
+        { updateComponents: { components: [
+          { id: 'root', component: 'Column', children: ['body-id', 'heading-id'] },
+          { id: 'heading-id', text: { path: '/heading' } },
+          { id: 'body-id', text: 'Legacy body' },
+        ] } },
+        { updateDataModel: { value: { heading: 'Today' } } },
+      ],
+    });
+    expect(snapshot).not.toHaveProperty('bindings');
+    expect(snapshot).not.toHaveProperty('params');
+    expect(legacyPage.spec.root).toBe('legacy-layout-id');
+  });
+
+  it('reports unsupported widgets by original ID instead of dropping them', () => {
+    const source = { ...legacyPage, spec: { ...legacyPage.spec, nodes: legacyPage.spec.nodes.map(node =>
+      node.id === 'body-id' ? { ...node, type: 'Meter' } : node) } };
+    const value = mapLegacyPage({ source, catalogId: catalog.runtime.catalogId });
+    expect(compileCanvas({ value, catalog, surfaceId: 'migrated' })).toEqual({
+      ok: false, issue: { code: 'unknown-component', nodeId: 'body-id' },
+    });
   });
 });

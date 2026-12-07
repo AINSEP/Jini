@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { createRequire } from 'node:module';
-import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { discoverJiniPackages, publishOrder } from '../lib/pack-jini-packages.js';
+import { installCanvasHost, packCanvasHost, runCanvasHost } from '../testing/canvas-browser-fixture.js';
 import { copyRuntimeTree, fixture, pack, packages, run } from '../testing/packed-fixture.js';
 
 interface PackedManifest {
@@ -128,7 +128,7 @@ describe('packed Canvas consumers', () => {
     }
   }, 120_000);
 
-  it('runs packed core without optional peers, then renders a packed browser consumer', () => {
+  it('runs packed core and discovery without optional peers', () => {
     const dir = fixture('canvas-views-');
     try {
       copyRuntimeTree(dir, '@jini-ai/canvas', join(packages, 'canvas'));
@@ -157,28 +157,36 @@ describe('packed Canvas consumers', () => {
       `);
       expect(discovery.status, discovery.stderr || discovery.stdout).toBe(0);
 
-      const require = createRequire(join(packages, 'canvas', 'package.json'));
-      for (const name of ['react', 'react-dom']) {
-        copyRuntimeTree(dir, name, dirname(require.resolve(`${name}/package.json`)));
-      }
-      const browser = run(dir, `
-        import assert from 'node:assert/strict';
-        import { createElement } from 'react';
-        import { renderToStaticMarkup } from 'react-dom/server';
-        import { A2uiSurfaceRenderer, buildA2uiCatalogFromRegistry } from '@jini-ai/ui/a2ui';
-        import { createCanvasCatalog } from '@jini-ai/canvas/views/core';
-        import { CanvasEditor, ViewCanvas } from '@jini-ai/canvas/views';
-        const { catalog } = createCanvasCatalog({ catalogId: 'demo', manifests: [], buildCatalog: buildA2uiCatalogFromRegistry });
-        const document = { version: 1, catalogId: 'demo', title: 'Packed',
-          nodes: [{ id: 'root', component: 'Text', props: { text: 'Rendered from a tarball' } }] };
-        const ports = { catalog, clock: { nowMs: () => 0 }, ids: { next: () => 'action' },
-          render: props => createElement(A2uiSurfaceRenderer, { ...props, registry: { resolveById: () => null } }) };
-        assert.equal(typeof CanvasEditor, 'function');
-        assert.match(renderToStaticMarkup(createElement(ViewCanvas, { pageId: 'page', document, ports })), /Rendered from a tarball/);
-      `);
-      expect(browser.status, browser.stderr || browser.stdout).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
+});
+
+describe('installed Canvas browser fixture', () => {
+  let packed: string;
+  let tarballs: readonly string[];
+  beforeAll(async () => {
+    packed = fixture('canvas-tarballs-');
+    tarballs = await packCanvasHost({ destination: packed });
+    expect(tarballs).toHaveLength(4);
+  }, 120_000);
+  afterAll(() => { if (packed) rmSync(packed, { recursive: true, force: true }); });
+
+  it.each(['18.3.1', '19.2.7'])('renders an inert preview before hydration with React %s', async react => {
+    const directory = fixture('canvas-ssr-');
+    try {
+      await installCanvasHost({ directory, tarballs, react });
+      const result = await runCanvasHost({ directory, entry: 'preview-ssr.mjs', args: [react.split('.')[0]!] });
+      expect(result.stderr).toBe('');
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  }, 120_000);
+
+  it('edits and saves using only installed tarballs and renders real Row and Column layouts', async () => {
+    const directory = fixture('canvas-browser-');
+    try {
+      await installCanvasHost({ directory, tarballs, react: '19.2.7' }, { browser: true });
+      await runCanvasHost({ directory, entry: 'browser.mjs' });
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  }, 150_000);
 });

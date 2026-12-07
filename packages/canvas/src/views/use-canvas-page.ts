@@ -1,5 +1,5 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { editCanvas, rebaseCanvas, validateCanvas, type CanvasCatalog, type CanvasDocument, type CanvasEdit } from './core/index.js';
 import type { CanvasPageRevision, CanvasPageStorePort, CanvasSaveResult } from './ports.js';
 
@@ -41,45 +41,72 @@ function saveResult({ result, state, catalog }: { result: CanvasSaveResult; stat
   return { ...ready(current), draft: rebased.document, rebased: true };
 }
 
-function subscribeLoad({ pageId, store, catalog, setPage }: PageInput & { setPage: (state: PageState) => void }): () => void {
-  const controller = new AbortController();
-  const { signal } = controller;
-  setPage({ status: 'loading' });
+function subscribeLoad({ pageId, store, catalog, signal, setPage }: PageInput & {
+  signal: AbortSignal; setPage: (state: PageState) => void;
+}): void {
   const unavailable: PageState = { status: 'unavailable' };
   void orFallback<PageState>({
     step: 'canvas-page-load',
     fallback: unavailable,
     work: async () => {
       const page = await store.load({ pageId, signal });
+      if (signal.aborted) return unavailable;
       const result = validateCanvas({ value: page.document, catalog });
       return result.ok ? ready({ ...page, document: result.document }) : unavailable;
     },
   }).then(next => {
     if (!signal.aborted) setPage(next);
   });
-  return () => controller.abort();
 }
 
-function persistPage({ pageId, store, catalog, state }: PageInput & { state: Ready }): Promise<Ready | null> {
+function persistPage({ pageId, store, catalog, state, signal }: PageInput & { state: Ready; signal: AbortSignal }): Promise<Ready | null> {
   return orFallback<Ready | null>({
     step: 'canvas-page-save',
     fallback: null,
     work: async () => {
       const result = await store.save({ pageId, expectedRevision: state.base.revision, document: state.draft });
-      return saveResult({ result, state, catalog });
+      return signal.aborted ? null : saveResult({ result, state, catalog });
     },
   });
 }
 
-export function useCanvasPage({ pageId, store, catalog }: PageInput): PageEditor {
-  const [state, setPage] = useState<PageState>({ status: 'loading' });
+interface PageSession {
+  readonly generation: PageInput;
+  readonly signal: AbortSignal;
+  saving: boolean;
+}
+
+function usePageGeneration({ pageId, store, catalog }: PageInput) {
+  const generation = useMemo(() => ({ pageId, store, catalog }), [pageId, store, catalog]);
+  const [loaded, setLoaded] = useState<{ generation: PageInput; state: PageState }>();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const inFlight = useRef(false);
-  useEffect(() => subscribeLoad({ pageId, store, catalog, setPage }), [pageId, store, catalog]);
+  const active = useRef<PageSession | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = { generation, signal, saving: false };
+    setSaving(false);
+    setError('');
+    subscribeLoad({ ...generation, signal, setPage: state => setLoaded({ generation, state }) });
+    return () => controller.abort();
+  }, [generation]);
+  // Never present the outgoing generation's draft as input for the incoming store or catalog.
+  const state: PageState = loaded?.generation === generation ? loaded.state : { status: 'loading' };
+  const setPage = (state: PageState): void => setLoaded({ generation, state });
+  const session = (): PageSession | null => {
+    const current = active.current;
+    return current?.generation === generation && !current.signal.aborted ? current : null;
+  };
+  return { state, setPage, error, setError, saving, setSaving, session };
+}
+
+export function useCanvasPage({ pageId, store, catalog }: PageInput): PageEditor {
+  const { state, setPage, error, setError, saving, setSaving, session } = usePageGeneration({ pageId, store, catalog });
 
   function apply(edit: CanvasEdit): boolean {
-    if (state.status !== 'ready' || inFlight.current) return false;
+    const current = session();
+    if (state.status !== 'ready' || !current || current.saving) return false;
     const result = editCanvas({ document: state.draft, catalog, edit });
     if (!result.ok) {
       setError(`Page edit rejected (${result.issue.code}).`);
@@ -91,22 +118,26 @@ export function useCanvasPage({ pageId, store, catalog }: PageInput): PageEditor
   }
 
   async function save(): Promise<void> {
-    if (state.status !== 'ready' || state.conflict || inFlight.current) return;
-    inFlight.current = true;
+    const attempt = session();
+    if (state.status !== 'ready' || state.conflict || !attempt || attempt.saving) return;
+    attempt.saving = true;
     setSaving(true);
     setError('');
     try {
-      const next = await persistPage({ pageId, store, catalog, state });
+      const next = await persistPage({ pageId, store, catalog, state, signal: attempt.signal });
+      if (attempt.signal.aborted) return;
       if (next) setPage(next);
       else setError('Could not save this page. Your draft is still open.');
     } finally {
-      inFlight.current = false;
-      setSaving(false);
+      if (!attempt.signal.aborted) {
+        attempt.saving = false;
+        setSaving(false);
+      }
     }
   }
 
   function discardDraft(): void {
-    if (state.status !== 'ready' || !state.conflict) return;
+    if (state.status !== 'ready' || !state.conflict || !session()) return;
     const result = validateCanvas({ value: state.conflict.document, catalog });
     if (!result.ok) {
       setError('The newer revision does not match the active component catalog.');
@@ -116,5 +147,5 @@ export function useCanvasPage({ pageId, store, catalog }: PageInput): PageEditor
     setError('');
   }
 
-  return { state, saving, error, apply, save, discardDraft };
+  return { state, saving: state.status === 'ready' && saving, error, apply, save, discardDraft };
 }

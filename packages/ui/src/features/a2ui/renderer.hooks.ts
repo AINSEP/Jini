@@ -1,6 +1,6 @@
 import { writeNumericBinding, type ComponentInstance, type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
 import type { ChangeEvent } from 'react';
-import { createElement, type ComponentType, type ReactNode } from 'react';
+import { createElement, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import type { A2uiInterpreter } from '@jini-ai/protocol/a2ui';
 import type { NodeProps } from './renderer.js';
 
@@ -56,15 +56,40 @@ function renderNumericField({ component, interpreter, surfaceId, resolveText, on
   }));
 }
 
+function flexAlignment(value: unknown): CSSProperties['justifyContent'] {
+  switch (value) {
+    case 'start': return 'flex-start';
+    case 'end': return 'flex-end';
+    case 'center': return 'center';
+    case 'stretch': return 'stretch';
+    case 'spaceBetween': return 'space-between';
+    case 'spaceAround': return 'space-around';
+    case 'spaceEvenly': return 'space-evenly';
+    default: return undefined;
+  }
+}
+
+function renderLayout({ component, componentId, renderChildList }: PrimitiveProps): ReactNode {
+  const isRow = component.component === 'Row';
+  // Layout ships with the renderer. Hosts can bundle or server-render it without importing example CSS.
+  const style: CSSProperties = {
+    display: 'flex', flexDirection: isRow ? 'row' : 'column',
+    alignItems: flexAlignment(component.props.align), justifyContent: flexAlignment(component.props.justify),
+  };
+  return createElement('div', {
+    'data-a2ui-component-id': componentId, className: isRow ? 'a2ui-row' : 'a2ui-column', style,
+  }, renderChildList(component.props.children));
+}
+
 /** Shared basic-node rendering decisions stay below the host's registry fallback. */
 export function renderA2uiPrimitive(props: PrimitiveProps, _options = {}): ReactNode {
-  const { component, componentId, resolveText, renderChildList, renderChild, onAction } = props;
+  const { component, componentId, resolveText, renderChild, onAction } = props;
   const attributes = { 'data-a2ui-component-id': componentId };
   switch (component.component) {
     case 'TextField': return renderNumericField(props);
     case 'Text': return createElement('span', { ...attributes, className: `a2ui-text a2ui-text-${String(component.props.variant)}` }, resolveText(component.props.text));
-    case 'Column': return createElement('div', { ...attributes, className: 'a2ui-column' }, renderChildList(component.props.children));
-    case 'Row': return createElement('div', { ...attributes, className: 'a2ui-row' }, renderChildList(component.props.children));
+    case 'Column':
+    case 'Row': return renderLayout(props);
     case 'Card': return createElement('div', { ...attributes, className: 'a2ui-card' }, renderChild(String(component.props.child)));
     case 'Button': return createElement('button', { ...attributes, type: 'button', className: `a2ui-button a2ui-button-${String(component.props.variant)}`,
       onClick: () => onAction(componentId) }, renderChild(String(component.props.child)));
