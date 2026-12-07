@@ -43,6 +43,16 @@ describe('acceptsPublishedPageInput', () => {
     expect(acceptsPublishedPageInput({ capability: capability('page.go_back'), input: {}, publication })).toBe(false);
   });
 
+  test('keeps trusted-only verbs outside visitor publication and gates clear like fill', () => {
+    for (const id of ['page.hover', 'page.drag', 'page.set_checked', 'page.screenshot']) {
+      expect(pageActionPublishedForTarget({ capabilityId: id, element: publication.elements[1] })).toBe(false);
+    }
+    const clear = capability('page.clear');
+    expect(acceptsPublishedPageInput({ capability: clear, input: { handle: 'menu' }, publication })).toBe(false);
+    expect(acceptsPublishedPageInput({ capability: clear, input: { handle: 'field' }, publication })).toBe(true);
+    expect(publishedPageActionNeedsConfirmation({ capabilityId: clear.id, input: { handle: 'field' }, publication })).toBe(true);
+  });
+
   test('rejects non-objects, schema failures and unpublished handles', () => {
     const click = capability('page.click');
     expect(acceptsPublishedPageInput({ capability: click, input: null, publication })).toBe(false);

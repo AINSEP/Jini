@@ -1,19 +1,13 @@
 import { ToolInputError } from '@jini-ai/core';
-import type { FieldDescriptor } from '@jini-ai/core/agent-handles';
 import { describeFieldRefusal, findFieldFillRefusal } from '../guards.js';
 import { assertPageKeyField } from '../page-interactions.js';
 import type { PageDriver, PageKeyInput, PageScrollInput } from '../page-driver.js';
 import type { DomPageDriverOptions, DomPageDriverRequired } from './dom-page-driver.js';
+import { bindDomTargetInteractions, type DomTargetScope } from './dom-page-target-interactions.js';
 import { publicElement } from './publication-filter.js';
 
 type Root = DomPageDriverRequired['root'];
-type TargetScope = {
-  readonly root: Root;
-  readonly findControl: (required: { handle: string; action: string }) => Element;
-  readonly assertActive: (required: { element: Element; handle: string; action: string }) => void;
-  readonly describeField: (control: Element) => FieldDescriptor | null;
-  readonly reveal: (required: { element: Element }) => void;
-};
+type TargetScope = Omit<DomTargetScope, 'region'> & { readonly root: Root };
 
 function scrollTarget(
   { root, handle, restricted, region }: {
@@ -211,10 +205,11 @@ async function uploadIntoInput(
 }
 
 export function bindDomPageInteractions(
-  { scope, region }: { scope: TargetScope; region: (handle: string) => Element },
-  { resolveUpload, publication }: Pick<DomPageDriverOptions, 'resolveUpload' | 'publication'> = {},
-): Pick<PageDriver, 'scroll' | 'pressKey' | 'goBack' | 'uploadFile'> {
+  { scope, region, clearControl }: { scope: TargetScope; region: (handle: string) => Element; clearControl: (required: { element: Element; handle: string }) => void },
+  { resolveUpload, publication, reorder }: Pick<DomPageDriverOptions, 'resolveUpload' | 'publication' | 'reorder'> = {},
+): Pick<PageDriver, 'scroll' | 'pressKey' | 'goBack' | 'uploadFile' | 'hover' | 'drag' | 'setChecked' | 'readText' | 'clear'> {
   return {
+    ...bindDomTargetInteractions({ scope: { ...scope, region }, clearControl }, { reorder, visitor: Boolean(publication) }),
     async scroll(input, { signal } = {}) {
       signal?.throwIfAborted();
       const element = scrollTarget({ root: scope.root, handle: input.handle, restricted: Boolean(publication), region });

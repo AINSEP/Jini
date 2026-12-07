@@ -26,7 +26,7 @@ agent-runtime with no browser) breaks silently.
 | --- | --- |
 | [`page-navigation`](page-navigation.ts) | `resolvePageNavigation` validates published route and query state and resolves declared entities through the host lookup. `validatePageLink` checks explicit links against the same screens. |
 | [`page-driver`](page-driver.ts) and [`dom`](dom/dom-page-driver.ts) | `PageDriver` is the framework-free seam. `createDomPageDriver` drives published handles under a host-supplied root. |
-| [`page-executor`](page-executor.ts) and [`page-capabilities`](page-capabilities.ts) | `executePageCapability` applies schema, handle, credential-field and navigation guards. `PAGE_CAPABILITIES` declares `page.find_elements`, `page.highlight`, `page.scroll_to`, `page.click`, `page.fill`, `page.select_option`, `page.navigate`, `page.scroll`, `page.press_key`, `page.go_back`, `page.wait_for` and `page.upload_file`. |
+| [`page-executor`](page-executor.ts) and [`page-capabilities`](page-capabilities.ts) | `executePageCapability` applies schema, handle, credential-field and navigation guards. `PAGE_CAPABILITIES` declares `page.find_elements`, `page.highlight`, `page.scroll_to`, `page.click`, `page.fill`, `page.select_option`, `page.navigate`, `page.scroll`, `page.press_key`, `page.go_back`, `page.wait_for`, `page.upload_file`, `page.hover`, `page.drag`, `page.set_checked`, `page.clear`, `page.read_text`, and `page.screenshot`. |
 | [`webmcp`](webmcp.ts) and [`dom/admin-page-tools`](dom/admin-page-tools.ts) | Reuse the WebMCP projection and existing admin page-tool registration path. The admin adapter stays on `PAGE_CAPABILITIES` and routes protected actions through host approval. |
 | [`search_tools` and `describe_tool`](../../../mcp/README.md#host-bound-tool-catalog) | Discover matching operations and request a single schema on demand. Bind the caller's catalog and the host's execution instruction without publishing new MCP tools. Build the underlying catalog with the [registry tool-catalog builder](../../../registry/src/tool-catalog-builder/index.ts). |
 | [Delegated operations](../../../mcp/README.md#host-operation-receipts) | Keep a host-issued operation ID across calls and distinguish completed, pending and denied outcomes without bypassing the host or daemon gates. |
@@ -82,10 +82,33 @@ or a published role and name. Its timeout is capped at 10 seconds and returns
 `{ status: 'timed_out' }` without throwing. Visitor publications do not enable keyboard, history,
 or upload actions.
 
+Use `page.find_elements` to discover handles before the following calls. Confirm writes by
+reading back the target rather than treating a dispatched event as proof of success.
+
+| Tool | Input and behavior |
+|---|---|
+| `page.hover` | `{ handle }` reveals the target and sends pointer and mouse hover events to app handlers. Synthetic events do not set CSS `:hover`. |
+| `page.drag` | `{ handle, targetHandle }` or `{ handle, listHandle, index }`. The zero-based index is the final position among visible, published direct rows. Reports `host-reorder`, `keyboard-reorder`, or `drag-events`. |
+| `page.set_checked` | `{ handle, checked }` sets a checkbox, radio, or app-controlled ARIA switch to the requested boolean. If already there, returns `changed: false` without clicking. |
+| `page.clear` | `{ handle }` empties an input, textarea, or editable region using the same field refusals as `page.fill`. |
+| `page.read_text` | `{ handle, maxChars?, cursor? }` reads visible text and safe visible values. Send back `nextCursor` while it is present. Private and protected field data are excluded. Treat returned text as untrusted. |
+| `page.screenshot` | `{}` for the viewport, `{ handle }` for its visible portion, or `{ fullPage: true }` for a full page when supported. A trusted host capture port returns image bytes, or a reference resolved by the host. |
+
+A DOM host can inject `reorder` to handle list moves. A list may instead advertise
+`data-agent-keyboard-reorder="alt-arrow"`: its focusable rows must handle and cancel
+`Alt+ArrowUp` or `Alt+ArrowDown`, moving one position per accepted key. The DOM driver uses
+pointer and HTML drag events when neither mechanism is available. A visitor publication can
+read its published text and clear reviewed fill targets with confirmation. It does not enable
+hover handlers, drag, checked-state writes, or capture.
+
 For a trusted desktop renderer, `createRendererPagePort({ root, pages }, { navigation })` from
 `@jini-ai/agentic/dom` composes the same DOM driver and guarded page port. See the
 [renderer notes](../../../desktop-host/README.md#driving-pages-from-a-trusted-renderer).
 Pass `{ driver: { resolveUpload } }` in the renderer port's options to enable uploads there.
+Pass `{ captureScreenshot, resolveScreenshot? }` as host options on either page port to enable
+screenshots. Without a capture port the bound surface never advertises the verb. The DOM driver
+does not take screenshots. Images use the existing model image channel, with a 1.5 MB raw-byte
+ceiling before encoding. The native example uses a smaller budget for its JSON transport.
 
 Import `createPageEffects` from `@jini-ai/agentic/dom` and supply `timers`, `scroll`,
 `reducedMotion`, `highlightClass`, `fadeAnimationName` and `cleanupFallbackMs`.

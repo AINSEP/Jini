@@ -18,7 +18,7 @@ import type {
   FieldDescriptor,
 } from '@jini-ai/core/agent-handles';
 import { normalizeAgentLabel } from '../guards.js';
-import type { DomPageDriverPage, PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
+import type { DomPageDriverPage, PageNavigationInput, PageNavigationResult, ReorderPageList } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
 import type { FindElementsFilter, PageDriver } from '../page-driver.js';
 
@@ -442,6 +442,7 @@ export interface DomPageDriverOptions {
   readonly deferSubmit?: (args: { execute: () => Promise<void> }) => void;
   /** Resolve only a host-issued opaque reference in the current renderer's authorized file scope. */
   readonly resolveUpload?: (fileRef: string) => File | Promise<File>;
+  readonly reorder?: ReorderPageList;
 }
 
 /**
@@ -808,7 +809,7 @@ export function createDomPageDriver({ root, pages }: DomPageDriverRequired, opti
     ...createDomWriteOperations({ find, controlOf }, options),
 
     ...bindDomPageInteractions({
-      region: handle => find(handle, 'scroll'),
+      region: handle => find(handle, 'scroll'), clearControl: ({ element, handle }) => fillControl(element, { handle, text: '' }),
       scope: {
         root, assertActive: assertActiveControl, reveal: revealDomElement,
         findControl: ({ handle, action }) => controlOf(find(handle, action), action),

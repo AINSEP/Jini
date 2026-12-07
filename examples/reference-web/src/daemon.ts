@@ -407,6 +407,7 @@ async function main(): Promise<void> {
   const frontendControl = createFrontendControl({
     setTimer: nodeSessionTimer,
     // The lab binds a DOM driver without a host file resolver.
+    // Only the native renderer's session claims page.screenshot. The daemon catalog is unscoped.
     capabilities: [...PAGE_CAPABILITIES.filter(({ id }) => id !== 'page.upload_file'), ...CHAT_CAPABILITIES, ...WEBMCP_LAB_CAPABILITIES],
     resolveBindToken: ({ request }) => {
       try {

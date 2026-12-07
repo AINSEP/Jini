@@ -25,8 +25,10 @@ point additionally needs a real DOM (browser or jsdom) at runtime — see Entry 
   (`'read' | 'write'`)/`CapabilitySurface` (`'session' | 'server'`),
   `findCapabilityInputError` (validates caller input against a capability's declared schema).
 - **The generic page-capability manifest** — `PAGE_CAPABILITIES` (`page.find_elements`,
-  `page.click`, and friends — every verb addresses a published `data-agent-element` handle, never
-  a caller-supplied selector or script), `PageDriver`/`FindElementsFilter`, and
+  `page.click`, `page.hover`, `page.drag`, `page.set_checked`, `page.clear`, `page.read_text`,
+  `page.screenshot`, and [the other page tools](src/core/README.md) — every verb
+  addresses a published `data-agent-element` handle, never a caller-supplied selector or script.
+  Viewport operations may omit the handle. Screenshots require an opt-in native capture port), `PageDriver`/`FindElementsFilter`, and
   `executePageCapability({ driver, capabilityId, input })` to run one.
 - **The `data-agent-*` markup convention** — `agentHandle({ handle: 'save' }, { role, label, page })` returns
   spreadable attribute props (pure data, works with React/Vue/Svelte/anything); plus the

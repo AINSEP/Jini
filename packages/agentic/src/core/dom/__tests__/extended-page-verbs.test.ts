@@ -12,6 +12,8 @@ beforeEach(() => {
     <div data-agent-element="region" style="overflow-y:auto"><p>Ready to sync</p></div>
     <button data-agent-element="save" data-agent-role="button">Save</button>
     <input data-agent-element="entry">
+    <input data-agent-element="check" type="checkbox">
+    <div data-agent-element="drag-source" draggable="true">Item</div>
     <input data-agent-element="credential" type="password">
     <input data-agent-element="payment" autocomplete="cc-number">
     <input data-agent-element="otp" autocomplete="one-time-code">
@@ -263,6 +265,12 @@ const extendedInputs = [
   { capabilityId: 'page.go_back', input: {} },
   { capabilityId: 'page.wait_for', input: { text: 'missing', state: 'visible', timeoutMs: 10 } },
   { capabilityId: 'page.upload_file', input: { handle: 'attachment', fileRef: 'upload_1' } },
+  { capabilityId: 'page.hover', input: { handle: 'save' } },
+  { capabilityId: 'page.drag', input: { handle: 'drag-source', targetHandle: 'region' } },
+  { capabilityId: 'page.set_checked', input: { handle: 'check', checked: true } },
+  { capabilityId: 'page.clear', input: { handle: 'entry' } },
+  { capabilityId: 'page.read_text', input: { handle: 'region' } },
+  { capabilityId: 'page.screenshot', input: {} },
 ];
 
 it.each(extendedInputs)('rejects pre-aborted $capabilityId before any page effect', async args => {
@@ -289,6 +297,9 @@ const sampleInputs: Record<string, Record<string, unknown>> = {
   'page.press_key': { key: 'Escape', handle: 'save' }, 'page.go_back': {},
   'page.wait_for': { handle: 'save', state: 'visible', timeoutMs: 100 },
   'page.upload_file': { handle: 'attachment', fileRef: 'upload_1' },
+  'page.hover': { handle: 'save' }, 'page.drag': { handle: 'drag-source', targetHandle: 'region' },
+  'page.set_checked': { handle: 'check', checked: true }, 'page.clear': { handle: 'entry' },
+  'page.read_text': { handle: 'region' }, 'page.screenshot': {},
 };
 
 it.each(['web', 'desktop'])('executes every PAGE_CAPABILITIES id through the real %s port', async host => {
@@ -297,11 +308,13 @@ it.each(['web', 'desktop'])('executes every PAGE_CAPABILITIES id through the rea
   scrollBox(find('[data-agent-element=region]'));
   const navigate = vi.fn(async () => {});
   const required = { root, pages: { records: { label: 'Records', navigate } } };
+  const captureScreenshot = async () => ({ mime: 'image/png' as const, bytes: Uint8Array.of(1), width: 1, height: 1 });
+  find('[data-agent-element=region]').addEventListener('dragover', event => event.preventDefault());
   const port = host === 'web'
     ? createDriverPagePort({ driver: createDomPageDriver(required, { resolveUpload }) })
-    : createRendererPagePort(required, { driver: { resolveUpload } });
-  expect(port.capabilityIds).toEqual(PAGE_CAPABILITIES.map(({ id }) => id));
-  expect(Object.keys(sampleInputs).sort()).toEqual([...port.capabilityIds].sort());
+    : createRendererPagePort(required, { driver: { resolveUpload }, captureScreenshot });
+  expect(port.capabilityIds).toEqual(PAGE_CAPABILITIES.filter(({ id }) => host === 'desktop' || id !== 'page.screenshot').map(({ id }) => id));
+  expect(Object.keys(sampleInputs).filter(id => host === 'desktop' || id !== 'page.screenshot').sort()).toEqual([...port.capabilityIds].sort());
   for (const capabilityId of port.capabilityIds) {
     await expect(port.execute({ capabilityId, input: sampleInputs[capabilityId]! })).resolves.not.toBeUndefined();
   }
