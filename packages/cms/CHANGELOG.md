@@ -1,7 +1,7 @@
 ## Unreleased
 
 - Document the Kysely install required by the opt-in SQL adapters.
-- CMS installs `dompurify`, `jsdom`, and `@cfworker/json-schema`. Server DOM work stays under the Node media entries.
+- CMS installs `dompurify` and `@cfworker/json-schema`. Server-side media operations that need a DOM use the opt-in `jsdom` peer.
 
 ## 0.7.6
 

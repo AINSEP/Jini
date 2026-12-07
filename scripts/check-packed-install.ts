@@ -7,20 +7,23 @@ import { discoverJiniPackages, tarballFileName, type JiniPackageEntry } from './
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
 import { assertPackedExports, PackedExportsError } from './lib/packed-exports.js';
 import {
-  allowsMissingPackedPeer, hasRequireExport, isPackedBrowserAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+  hasRequireExport, isPackedBrowserAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from './lib/packed-install-policy.js';
 import {
-  assertLocalPackedSiblings, packedHostDependencies, packedSiblingClosure, rewritePackedDependencies, type WorkspaceManifest,
+  assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies, type WorkspaceManifest,
 } from './lib/packed-install-dependencies.js';
 import {
-  isolatedNpmArgs, npmFailure, PackedInstallFailure, packedFailureDescription, probeFailureDescription, safeExport,
+  isolatedNpmArgs, npmFailure, PackedInstallFailure, probeFailureDescription, safeExport,
 } from './lib/packed-install-diagnostics.js';
 
+import { verifyPackedProbe, type ProbeFailure, type PackedProbeRetry } from './lib/packed-install-retry.js';
+import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
+
 type Published = { entry: JiniPackageEntry; name: string; version: string; archive: string };
-type Packed = Published & { manifest: PackedInstallManifest; paths: string[]; readme: string };
-type ProbeFailure = { subpath: string; code: string; peer?: string; specifier?: string; present?: boolean; mode: string };
+type Packed = Published & { manifest: PackedInstallManifest; paths: string[] };
 type Phase = 'pack' | 'install' | 'probe';
 type Npm = { args: string[]; scratch: string };
+type AuditCandidate = { packed: Packed; npm: Npm; packages: ReadonlyMap<string, Published> };
 const probe = fileURLToPath(new URL('./lib/packed-install-probe.mjs', import.meta.url));
 
 function command({ executable, args, cwd }: { executable: string; args: string[]; cwd: string }, _optional = {}): string {
@@ -59,11 +62,9 @@ function repack(
     const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as WorkspaceManifest;
     const paths = command({ executable: 'tar', args: ['-tzf', raw], cwd: scratch }).trim().split('\n');
     assertPackedExports({ manifest, packedPaths: paths });
-    const readmePath = join(staging, 'package/README.md');
-    const readme = existsSync(readmePath) ? readFileSync(readmePath, 'utf8') : '';
     writeFileSync(manifestFile, JSON.stringify(rewritePackedDependencies({ manifest, siblings: packages })));
     command({ executable: 'tar', args: ['-czf', published.archive, '-C', staging, 'package'], cwd: scratch });
-    return { ...published, manifest, paths, readme };
+    return { ...published, manifest, paths };
   } finally { rmSync(staging, { recursive: true, force: true }); }
 }
 
@@ -93,15 +94,14 @@ function assertNoAncestorModules({ consumer }: { consumer: string }, _optional =
 }
 
 function install(
-  { packed, consumer, packages, npm }: { packed: Packed; consumer: string; packages: ReadonlyMap<string, Published>; npm: Npm }, _optional = {},
+  { packed, consumer, packages, npm, peers }: AuditCandidate & { consumer: string; peers: readonly string[] }, _optional = {},
 ): void {
   assertNoAncestorModules({ consumer });
-  const dependencies = packedHostDependencies({ manifest: packed.manifest });
+  const dependencies = packedRetryDependencies({ manifest: packed.manifest, peers, siblings: packages });
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies }));
-  // For packages without React peers:
-  // Only this archive is a root request. npm resolves required peers and dependencies on their merits,
+  // On the first pass: only this archive is a root request. npm resolves required peers and dependencies on their merits,
   // with no optional peers requested and no test/dev dependencies or package lifecycle hooks.
-  // A declared React host is the only possible additional root request.
+  // A declared React host is no longer the only possible additional root request. Retries supply the entry's documented peers.
   const args = ['install', '--omit=dev', '--no-audit', '--no-fund', '--ignore-scripts', '--legacy-peer-deps=false', '--package-lock=true',
     ...npm.args, packed.archive];
   command({ executable: 'npm', args, cwd: consumer });
@@ -110,20 +110,23 @@ function install(
   assertLocalPackedSiblings({ consumer, installed: lock.packages, archives: packages });
 }
 
-function probeExports({ consumer, packed }: { consumer: string; packed: Packed }, _optional = {}): ProbeFailure[] {
+function probeExports(
+  { consumer, packed, peers, subpaths }: { consumer: string; packed: Packed; peers: readonly string[]; subpaths: readonly string[] },
+  _optional = {},
+): ProbeFailure[] {
   cpSync(probe, join(consumer, 'probe.mjs'));
   const { manifest } = packed;
-  const entries = packedImportPaths({ manifest, packedPaths: packed.paths }).map(subpath => ({
+  const entries = subpaths.map(subpath => ({
     subpath, require: hasRequireExport({ manifest, subpath }),
     asset: isPackedBrowserAsset({ manifest, subpath }) || isPackedPayloadAsset({ manifest, subpath }),
   }));
-  writeFileSync(join(consumer, 'probe-input.json'), JSON.stringify({ name: packed.name, entries }));
+  const blocked = ['react', 'react-dom'].filter(peer =>
+    manifest.peerDependenciesMeta?.[peer]?.optional === true && !peers.includes(peer));
+  writeFileSync(join(consumer, 'probe-input.json'), JSON.stringify({ name: packed.name, entries, blocked }));
   command({ executable: process.execPath, args: ['--no-global-search-paths', 'probe.mjs'], cwd: consumer });
   const report = join(consumer, 'probe-result.json');
   if (!existsSync(report)) throw new PackedInstallFailure({ code: 'INCOMPLETE_IMPORT_PROBE' });
-  const failures = JSON.parse(readFileSync(report, 'utf8')) as ProbeFailure[];
-  return failures.filter(({ subpath, peer, present }) => !peer || !allowsMissingPackedPeer(
-    { manifest: packed.manifest, subpath, peer, present: present === true, readme: packed.readme }));
+  return JSON.parse(readFileSync(report, 'utf8')) as ProbeFailure[];
 }
 
 function probeLocation({ consumer }: { consumer: string }, _optional = {}): string {
@@ -140,23 +143,42 @@ function reportFailure(
     console.error(`${name} [${phase}] ${err.problem}: ${targets}`);
     return;
   }
-  console.error(`${name} [${phase}] ${entry}: ${packedFailureDescription({ err })}`);
+  const label = describeErrorForLog({ err });
+  const details = err instanceof PackedInstallFailure ? [`[${err.code}]`, err.detail].filter(Boolean).join(' ') : '';
+  console.error([`${name} [${phase}] ${entry}: ${label}`, details].filter(Boolean).join(' '));
 }
 
-function audit({ packed, npm, packages }: { packed: Packed; npm: Npm; packages: ReadonlyMap<string, Published> }, _optional = {}): boolean {
+function probeConsumer(
+  { candidate, group }: { candidate: AuditCandidate; group: PackedProbeRetry }, _optional = {},
+): ProbeFailure[] | undefined {
+  const { packed, npm } = candidate;
+  const { peers, subpaths } = group;
   const consumer = mkdtempSync(join(npm.scratch, 'consumer-'));
   let phase: Phase = 'install';
   try {
-    install({ packed, consumer, npm, packages });
+    install({ ...candidate, consumer, peers });
     phase = 'probe';
-    const failures = probeExports({ consumer, packed });
-    for (const failure of failures) console.error(`${packed.name} [probe] ${probeFailureDescription(failure)}`);
-    return failures.length === 0;
+    return probeExports({ consumer, packed, peers, subpaths });
   } catch (err) {
-    const entry = phase === 'probe' ? probeLocation({ consumer }) : '(consumer setup)';
+    const entry = phase === 'probe' ? probeLocation({ consumer }) : safeExport({ value: peers.length ? subpaths[0] : '.' });
     reportFailure({ name: packed.name, phase, entry, err });
-    return false;
+    return undefined;
   } finally { rmSync(consumer, { recursive: true, force: true }); }
+}
+
+function audit(candidate: AuditCandidate, _optional = {}): boolean {
+  const { packed: { name, manifest, paths } } = candidate;
+  const subpaths = packedImportPaths({ manifest, packedPaths: paths });
+  const initial = probeConsumer({ candidate, group: { peers: [], subpaths } });
+  if (!initial) return false;
+  let retryCompleted = true;
+  const failures = verifyPackedProbe({ manifest, failures: initial, retry: group => {
+    const result = probeConsumer({ candidate, group });
+    if (!result) retryCompleted = false;
+    return result ?? [];
+  } });
+  for (const failure of failures) console.error(`${name} [probe] ${probeFailureDescription(failure)}`);
+  return retryCompleted && failures.length === 0;
 }
 
 function npmConfig({ scratch }: { scratch: string }, _optional = {}): Npm {
@@ -192,7 +214,7 @@ function checkPackedInstall({ root, names }: { root: string; names: readonly str
       throw new PackedInstallFailure({ code: 'UNKNOWN_PACKAGE_SELECTION', detail: 'Use a publishable workspace package name' });
     }
     const npm = npmConfig({ scratch });
-    const closure = packedSiblingClosure({ selected, manifests });
+    const closure = packedSiblingClosure({ selected, manifests }, { includeRetryPeers: true });
     const packed = packCandidates({ names: closure, packages, npm });
     const results = selected.map(name => {
       const packageInfo = packed.get(name);

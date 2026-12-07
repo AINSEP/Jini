@@ -22,11 +22,14 @@
 
 Install the libraries used by packaged adapters as runtime dependencies. Host-selected
 frameworks, native drivers, and heavyweight adapters remain opt-in. A standalone
-packed-install CI check now verifies published runtime imports without workspace links.
+packed-install check verifies the static import graph in CI and before release, without workspace links.
+Call-time dynamic imports are outside its scope.
 
 Document the Canvas annotation and file-format adapter installs without adding those peers to the default entries.
 
-Ship Express for the default HTTP Kit route helper and JSON Schema validation for saved requests.
+Use the host's Express 4 or 5 for the default HTTP Kit route helper and ship JSON Schema validation for saved requests.
 Document the optional Kysely adapters and the consent browser assets.
 
 Ship the email editor stylesheet with its JavaScript and document the UI peer for the Canvas editors.
+
+Keep Chat UI, User Management UI kit and CMS server-side DOM processing opt-in. Retry manifest-declared optional entries with their peers installed and fail if anything else is missing.

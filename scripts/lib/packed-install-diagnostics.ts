@@ -1,5 +1,3 @@
-import { describeErrorForLog } from '../../packages/core/src/model-facing-tool-errors.js';
-
 type NpmConfig = { readonly user: string; readonly global: string };
 type NpmFailure = { readonly code?: string; readonly specifier?: string };
 
@@ -53,11 +51,4 @@ export function probeFailureDescription(
   const allowed = /^(?:\.{1,2}\/|@[\w.-]+\/)?[\w@-][\w.@-]*(?:\/[\w.@-]+)*$/u;
   const missing = typeof specifier === 'string' && specifier.length <= 200 && allowed.test(specifier) ? ` missing ${specifier}` : '';
   return `${entry} (${kind}): ${reason}${missing}`;
-}
-
-export function packedFailureDescription({ err }: { err: unknown }, _optional = {}): string {
-  const label = describeErrorForLog({ err });
-  if (!(err instanceof PackedInstallFailure)) return label;
-  const detail = err.detail ? ` ${err.detail}` : '';
-  return `${label} [${err.code}]${detail}`;
 }

@@ -158,3 +158,13 @@ it.each([
     rule: 'P2-provider-path-version', file, reason: expect.stringContaining('0.6.17'),
   }));
 });
+
+it.each([
+  ['packages/provider-plugins/catalog.json', []],
+  ['packages/plugin-catalog/catalog.json', [{ kind: 'agent' }]],
+] as const)('rejects a provider catalog with no providers in %s', (file, rows) => {
+  manifest({ name: 'provider-plugins', fields: { exports: { './sample': './plugins/sample/0.6.17/index.js' } } });
+  write({ file, content: JSON.stringify(rows) });
+  expect(checkPluginPackages({ repoRoot: root }))
+    .toContainEqual(expect.objectContaining({ rule: 'P2-provider-path-version', file, reason: 'empty provider catalog' }));
+});

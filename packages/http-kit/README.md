@@ -10,11 +10,12 @@ lives in `@jini-ai/daemon/read-only-tools`. CMS settings live in `@jini-ai/cms/h
 ## Install
 
 ```sh
-npm install @jini-ai/http-kit
+npm install @jini-ai/http-kit express
 ```
 
-HTTP Kit installs Core, Protocol, and `express`. The default raw-route helper uses
-Express for deferred body parsing. Raw Node adapters do not import Express.
+HTTP Kit installs Core and Protocol. Its default route helper uses the host's Express
+parser for deferred body parsing. Express 4 or 5 is a required peer. Raw Node adapters
+do not import Express.
 There is no daemon, agent-runtime or CMS dependency.
 
 ## Surface

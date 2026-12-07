@@ -63,7 +63,8 @@ Configuration writes only through the injected guarded settings writer; no deliv
 | `./widgets/html` | node | HTML scanning/substitution, fragment validation, plugin-export template resolution, page-body sanitizing and media Raw HTML resolution (diagnostics through an injected `report`). |
 | `./html/style-values` | universal | CSS-value allowlists for author strings a renderer writes into a `style` attribute (`safeTextAlign`, `safeAspectRatio`). |
 
-CMS installs `dompurify`, `jsdom`, and `@cfworker/json-schema`. Server DOM work stays under the Node media entries.
+CMS installs `dompurify` and `@cfworker/json-schema`. If you use `@jini-ai/cms/media`
+for server-side Office XML validation or SVG sanitization, run `npm install jsdom`.
 
 The supported `jsdom` range is `^25.0.1 || ^26.0.0 || ^27.0.0`. Media uses its window,
 DOMParser, XMLSerializer, basic DOM queries and close APIs.

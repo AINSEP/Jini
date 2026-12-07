@@ -1,8 +1,9 @@
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { expect, it } from 'vitest';
 import { fixture, run } from '../testing/packed-fixture.js';
-import { assertLocalPackedSiblings, packedHostDependencies, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
+import { assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
+import { verifyPackedProbe, planPackedProbeRetries } from '../lib/packed-install-retry.js';
 import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
   allowsMissingPackedPeer, hasRequireExport, isPackedBrowserAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
@@ -84,10 +85,12 @@ it.each([
   const manifest = JSON.parse(readFileSync(new URL('package.json', files), 'utf8')) as PackedInstallManifest;
   const readme = readFileSync(new URL('README.md', files), 'utf8');
   expect(allowsMissingPackedPeer({ manifest, subpath, peer })).toBe(true);
-  expect(allowsMissingPackedPeer({ manifest, subpath: '.', peer, readme })).toBe(false);
+  expect(allowsMissingPackedPeer({ manifest, subpath: '.', peer })).toBe(false);
   // The README must identify the same opt-in entry independently of the manifest wording.
+  expect(readme.split('\n\n').some(section => section.includes(subpath.slice(1)) && section.includes(peer))).toBe(true);
+  // Documentation does not authorize a failed probe without the explicit manifest entry.
   const metadataWithoutSubpath = { ...manifest, jini: { optionalPeers: { [peer]: `opt-in: host adapter — Install ${peer}.` } } };
-  expect(allowsMissingPackedPeer({ manifest: metadataWithoutSubpath, subpath, peer, readme })).toBe(true);
+  expect(allowsMissingPackedPeer({ manifest: metadataWithoutSubpath, subpath, peer })).toBe(false);
 });
 
 it('ships the email editor stylesheet beside the built entry and marks it as a side effect', () => {
@@ -179,12 +182,29 @@ it('verifies npm actually resolved installed workspace siblings from the candida
 });
 
 
-it('supplies only the declared React host peers at their published ranges', () => {
-  const standard = { ...manifest, peerDependencies: { react: '^18.3.0 || ^19.0.0', 'react-dom': '^19.0.0', driver: '*' } };
-  expect(packedHostDependencies({ manifest: standard })).toEqual({ react: '^18.3.0 || ^19.0.0', 'react-dom': '^19.0.0' });
-  expect(packedHostDependencies({ manifest: { ...standard, peerDependencies: { react: '^18.3.0', driver: '*' } } }))
-    .toEqual({ react: '^18.3.0' });
-  expect(packedHostDependencies({ manifest })).toEqual({});
+it('only prepares a React retry for explicitly declared React subpaths', () => {
+  const react = { ...manifest, peerDependencies: { react: '^19', 'react-dom': '^19' },
+    peerDependenciesMeta: { react: { optional: true }, 'react-dom': { optional: true } },
+    jini: { optionalPeers: {
+      react: 'opt-in: import @jini-ai/sample/screens/* — Install react for screens.',
+      'react-dom': 'opt-in: import @jini-ai/sample/screens/* — Install react-dom for screens.',
+    } },
+  };
+  const failures = ['.', './screens/a', './screens/nested/b', './screens-extra/a'].map(subpath => ({
+    subpath, peer: 'react', code: 'ERR_MODULE_NOT_FOUND', mode: 'import',
+  }));
+  expect(planPackedProbeRetries({ manifest: react, failures })).toEqual({
+    failed: [failures[0], failures[3]],
+    retries: [{ peers: ['react', 'react-dom'], subpaths: ['./screens/a', './screens/nested/b'] }],
+  });
+});
+
+it('uses declared retry peer ranges and resolves Jini peers from their compatible candidate archive', () => {
+  const optional = { ...manifest, peerDependencies: { driver: '^2.1', '@jini-ai/adapter': '^0.7.8' } };
+  const siblings = new Map([['@jini-ai/adapter', { version: '0.7.9', archive: '/tmp/adapter.tgz' }]]);
+  expect(packedRetryDependencies({ manifest: optional, peers: [], siblings })).toEqual({});
+  expect(packedRetryDependencies({ manifest: optional, peers: ['driver', '@jini-ai/adapter'], siblings }))
+    .toEqual({ driver: '^2.1', '@jini-ai/adapter': 'file:/tmp/adapter.tgz' });
 });
 
 it('resolves only the declared browser bundles as assets, not ordinary browser module exports', () => {
@@ -205,9 +225,38 @@ it.each([
 ] as const)('documents the exact Kysely opt-in exports for %s', (directory, exports) => {
   const files = new URL(`../../packages/${directory}/`, import.meta.url);
   const manifest = JSON.parse(readFileSync(new URL('package.json', files), 'utf8')) as PackedInstallManifest;
-  const readme = readFileSync(new URL('README.md', files), 'utf8');
   for (const entry of exports) {
-    expect(allowsMissingPackedPeer({ manifest, subpath: `./${entry}`, peer: 'kysely', readme }), entry).toBe(true);
+    expect(allowsMissingPackedPeer({ manifest, subpath: `./${entry}`, peer: 'kysely' }), entry).toBe(true);
   }
-  expect(allowsMissingPackedPeer({ manifest, subpath: '.', peer: 'kysely', readme })).toBe(false);
+  expect(allowsMissingPackedPeer({ manifest, subpath: '.', peer: 'kysely' })).toBe(false);
+});
+
+it('reports a second missing module after installing a declared peer for the failed export', () => {
+  const first = { subpath: './adapter', peer: 'driver', code: 'ERR_MODULE_NOT_FOUND', mode: 'import' };
+  const hidden = { ...first, peer: 'undeclared' };
+  const observed: unknown[] = [];
+  const failed = verifyPackedProbe({ manifest, failures: [first],
+    retry: group => { observed.push(group); return [hidden]; },
+  });
+  expect(observed).toEqual([{ peers: ['driver'], subpaths: ['./adapter'] }]);
+  expect(failed).toEqual([hidden]);
+});
+
+it('does not let a transitively installed React peer mask a default entry import', () => {
+  const directory = fixture('packed-react-probe-');
+  const name = '@jini-ai/react-probe';
+  const entry = { subpath: '.' };
+  try {
+    for (const dependency of [name, 'react']) {
+      const location = join(directory, 'node_modules', dependency);
+      mkdirSync(location, { recursive: true });
+      writeFileSync(join(location, 'package.json'), JSON.stringify({ name: dependency, type: 'module', exports: './index.mjs' }));
+      writeFileSync(join(location, 'index.mjs'), dependency === name ? "import 'react';" : 'export {};');
+    }
+    cpSync(new URL('../lib/packed-install-probe.mjs', import.meta.url), join(directory, 'probe.mjs'));
+    writeFileSync(join(directory, 'probe-input.json'), JSON.stringify({ name, entries: [entry], blocked: ['react'] }));
+    expect(run(directory, "import './probe.mjs';").status).toBe(0);
+    const failures = JSON.parse(readFileSync(join(directory, 'probe-result.json'), 'utf8'));
+    expect(failures).toEqual([expect.objectContaining({ ...entry, code: 'ERR_MODULE_NOT_FOUND', peer: 'react', present: false })]);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });

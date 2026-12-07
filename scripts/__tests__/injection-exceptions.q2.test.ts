@@ -39,9 +39,10 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
       { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic/core', kind: 'import' },
       { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic/dom', kind: 'type-import' },
       { owner: 'chat', target: 'agent-runtime', specGlob: '@jini-ai/agent-runtime', kind: 'manifest-dependencies' },
-      { owner: 'chat', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-dependencies' },
+      { owner: 'chat', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-peer' },
       { owner: 'integrations', target: 'platform', specGlob: '@jini-ai/platform', kind: 'manifest-dependencies' },
-      { owner: 'user-management', target: 'ui-kit', specGlob: '@jini-ai/ui-kit', kind: 'manifest-dependencies' },
+      { owner: 'user-management', target: 'ui-kit', specGlob: '@jini-ai/ui-kit', kind: 'manifest-peer' },
+      { owner: 'server', target: 'chat', specGlob: '@jini-ai/chat', kind: 'manifest-dependencies' },
     ]);
     const text = readFileSync(join(REPO_ROOT, 'scripts', 'injection-exceptions.json'), 'utf8');
     expect(text).toContain('never add one to silence the gate');
@@ -62,10 +63,12 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
   });
 
   it.each([
-    ['chat', 'agent-runtime'], ['chat', 'ui'], ['integrations', 'platform'], ['user-management', 'ui-kit'],
-  ])('allows only the approved manifest edge for %s → %s', (owner, target) => {
+    ['chat', 'agent-runtime', 'manifest-dependencies'], ['chat', 'ui', 'manifest-peer'],
+    ['integrations', 'platform', 'manifest-dependencies'], ['user-management', 'ui-kit', 'manifest-peer'],
+    ['server', 'chat', 'manifest-dependencies'],
+  ] as const)('allows only the approved manifest edge for %s → %s', (owner, target, kind) => {
     const spec = `@jini-ai/${target}`;
-    const manifest: Edge = { owner, target, spec, kind: 'manifest-dependencies', file: `packages/${owner}/package.json` };
+    const manifest: Edge = { owner, target, spec, kind, file: `packages/${owner}/package.json` };
     const source: Edge = { ...manifest, kind: 'import', file: `packages/${owner}/src/new.ts` };
     const findings = injectedEdgeFindings({
       edges: [manifest, source],

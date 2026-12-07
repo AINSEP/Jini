@@ -149,6 +149,18 @@ absent. Guarded deferred loaders retain their feature-specific messages and orig
 Type-only peers have no runtime load to guard. A classification or deferred-module annotation
 never exempts an optional load reachable from the default entry.
 
+`pnpm check:packed-install` installs the tarballs in standalone consumers. Only
+`jini.optionalPeers` can authorize a retry. Use `import @scope/package/subpath`
+before the classification's dash. Repeat `import` for additional entries or use
+`/family/*` for a family that opts in. The guard never retries the default entry.
+In a React-only retry, a React host supplies its declared framework peers. Nothing
+else optional is added to the consumer. Other opt-in entries name their own peers
+and must also pass the second probe. This checks static imports, not call-time
+`import()`.
+
+Keep the package README useful to the host even though it cannot authorize a retry.
+A table of host install requirements can use short subpaths under an explicit package heading.
+
 The existing subpath guard rejects unclassified optional peers and default-entry reachability
 into their loads, including lazy CommonJS loads. Classification is required even when a package's
 composition cannot be inferred. Neutral driver and adapter-layer boundaries remain

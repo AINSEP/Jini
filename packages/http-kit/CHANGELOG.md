@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Install Express for the default raw-route helper and keep all existing entry points.
+- Require the host's Express 4 or 5 for the default route helper. Do not install a separate copy.
 
 ## 0.7.6
 

@@ -1439,10 +1439,11 @@
       }
     },
     "optionalPeers": {
-      "react": "opt-in: react cms ui; import @jini-ai/cms/react/media \u2014 React CMS UI could not load react. Install react to enable this feature, or check its installed version.",
+      "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media — Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: react cms ui; import @jini-ai/cms/publish/content/ui/PublishContentReportRow, import @jini-ai/cms/react/collections/CollectionEntryEditor, import @jini-ai/cms/react/media/ExternalProvidersPanel, import @jini-ai/cms/react/media/MediaEditDialog/MediaEditDialog, import @jini-ai/cms/react/media/MediaLoadMore, import @jini-ai/cms/react/media/MediaPickerDialog/*, import @jini-ai/cms/react/media/chrome-playback-note, import @jini-ai/cms/react/media/media-icons, import @jini-ai/cms/react/pages/PageExternalChangeBanner, import @jini-ai/cms/react/posts/PostCoverImage, import @jini-ai/cms/react/posts/editor/*, import @jini-ai/cms/react/posts/hooks/use-post-featured-image.hooks, import @jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks, import @jini-ai/cms/react/publish-content/PublishContentDialog, import @jini-ai/cms/react/publish-content/PublishSectionButton, import @jini-ai/cms/react/publish-content/hooks/use-publish-content-confirm.hooks, import @jini-ai/cms/react/widgets/EmbedInsertControl/*, import @jini-ai/cms/react/widgets/WidgetConfigFields/HtmlAttributeRows, import @jini-ai/cms/react/widgets/WidgetConfigFields/MediaContentEditor, import @jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields, import @jini-ai/cms/react/widgets/WidgetPickerDialog/WidgetPickerDialog, import @jini-ai/cms/react/media — React CMS UI could not load react. Install react to enable this feature, or check its installed version.",
       "react-dom": "opt-in: react cms ui; import @jini-ai/cms/react/media \u2014 React CMS UI could not load react-dom. Install react-dom to enable this feature, or check its installed version.",
       "sharp": "opt-in: image transformations; import @jini-ai/cms/media/node \u2014 Image transformations could not load sharp. Install sharp to enable this feature, or check its installed version and native binaries.",
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/cms/forms/sql \u2014 SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/cms/entries/sql, import @jini-ai/cms/posts/sql, import @jini-ai/cms/posts/sql/repo, import @jini-ai/cms/publish/content/sql/raw-row-sqlite, import @jini-ai/cms/publish/transfer/sql/backstop-audit-repo, import @jini-ai/cms/taxonomy/sql, import @jini-ai/cms/trash/site/adapters/marker-sql, import @jini-ai/cms/trash/site/adapters/media, import @jini-ai/cms/trash/site/adapters/post, import @jini-ai/cms/trash/site/adapters/redirect, import @jini-ai/cms/trash/sql, import @jini-ai/cms/forms/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
       "express": "opt-in: express route adapters; import @jini-ai/cms/forms/express \u2014 Express route adapters could not load express. Install express to enable this feature, or check its installed version."
     }
   },
@@ -5852,7 +5853,8 @@
     "parse5": "^7.3.0",
     "sharp": "^0.35.5",
     "typescript": "^5.6.0",
-    "unpdf": "^1.9.1"
+    "unpdf": "^1.9.1",
+    "jsdom": "^26.1.0"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
@@ -5861,7 +5863,6 @@
     "unpdf": "^1.8.1",
     "mammoth": "^1.12.3",
     "dompurify": "^3.4.12",
-    "jsdom": "^25.0.1 || ^26.0.0 || ^27.0.0",
     "@cfworker/json-schema": "^4.1.1"
   },
   "peerDependencies": {
@@ -5869,9 +5870,13 @@
     "react-dom": "^18.3.0 || ^19.0.0",
     "express": "^4.21.0 || ^5.0.0",
     "kysely": "^0.29.6",
-    "sharp": "^0.35.3"
+    "sharp": "^0.35.3",
+    "jsdom": "^25.0.1 || ^26.0.0 || ^27.0.0"
   },
   "peerDependenciesMeta": {
+    "jsdom": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },

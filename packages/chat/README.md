@@ -1,7 +1,9 @@
 # @jini-ai/chat/core
 
-Chat installs `@jini-ai/agent-runtime` for durable-run recovery and `@jini-ai/ui` for its React components.
-React and database drivers remain host choices.
+Chat installs `@jini-ai/agent-runtime` for durable-run recovery. For the opt-in `@jini-ai/chat/react`,
+`/react/chat-pane`, `/react/conversation-chat-pane`, `/react/components/RoutedA2uiSurfaceCard`, or
+`/react/embed` entries, run `npm install @jini-ai/ui react react-dom`. Core and storage adapters
+do not install React or UI.
 
 > This README currently documents only the `./core` subpath — chat-core's own content, moved here
 > verbatim. `./react` (formerly `@jini-ai/ui`'s `./chat` export) is landing in the same 2026-08-03

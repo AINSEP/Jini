@@ -103,40 +103,30 @@ export function isPackedBrowserAsset(
   return key === subpath && typeof target === 'string' && /\.[cm]?js$/u.test(target);
 }
 
-function namesToken({ text, token }: { text: string; token: string }, _optional = {}): boolean {
-  const value = escapeRegex({ text: token });
-  return new RegExp(`(^|[^\\w@/.-])${value}(?=$|[^\\w@/.-]|\\.(?:\\s|$))`, 'u').test(text);
-}
-
-function namesReadmeRow(
-  { section, name, subpath, peer }: { section: string; name: string; subpath: string; peer: string }, _optional = {},
+function namesOptInEntry(
+  { classification, specifier }: { classification: string; specifier: string }, _optional = {},
 ): boolean {
-  const [header = '', ...rows] = section.split('\n');
-  // A table of host install requirements can use short subpaths under an explicit package heading.
-  if (!header.startsWith('|') || !namesToken({ text: header, token: name }) || !/\b(?:install|add to your app|host peers)\b/iu.test(header)) return false;
-  return rows.some(row => row.startsWith('|') && namesToken({ text: row, token: subpath.slice(1) }) && namesToken({ text: row, token: peer }));
+  const [description = ''] = classification.split(/ [—–] /u, 1);
+  // A different entry in the same feature is not an exemption. Documentation must name this one.
+  // For the probe, that means a manifest declaration for the entry or its explicit family.
+  const declarations = description.matchAll(/(?:^|\s)import ([\w@./*-]+)(?=,|\s|$)/gu);
+  return Array.from(declarations, ([, pattern]) => pattern!).some(pattern => {
+    if (!pattern.endsWith('/*')) return pattern === specifier;
+    const prefix = pattern.slice(0, -1);
+    return specifier.startsWith(prefix) && specifier.length > prefix.length;
+  });
 }
 
-function namesReadmeOptIn(
-  { readme, peer, name, subpath }: { readme: string; peer: string; name: string; subpath: string }, _optional = {},
-): boolean {
-  const specifier = name + subpath.slice(1);
-  return readme.split(/\n\s*\n/u).some(section => namesReadmeRow({ section, peer, name, subpath })
-    || (/\b(?:opt-in|optional peers?|install)\b/iu.test(section)
-      && namesToken({ text: section, token: specifier }) && namesToken({ text: section, token: peer })));
-}
-
-/** A missing optional dependency is exempt only for the exact, documented public opt-in entry. */
+/** A missing optional dependency is exempt only for the exact, documented public opt-in entry.
+ * The exemption is from the first probe only. The entry must import successfully with its declared peers.
+ */
 export function allowsMissingPackedPeer(
-  { manifest, subpath, peer, present = false, readme = '' }: {
-    manifest: PackedInstallManifest; subpath: string; peer: string; present?: boolean; readme?: string;
+  { manifest, subpath, peer, present = false }: {
+    manifest: PackedInstallManifest; subpath: string; peer: string; present?: boolean;
   }, _optional = {},
 ): boolean {
   if (subpath === '.' || present || manifest.dependencies?.[peer]) return false;
   const classification = optionalPeerClassification({ manifest, name: peer });
   if (!classification) return false;
-  const specifier = manifest.name + subpath.slice(1);
-  // A different entry in the same feature is not an exemption. Documentation must name this one.
-  const [description] = classification.split(/ [—–] /u, 1);
-  return namesToken({ text: description ?? '', token: specifier }) || namesReadmeOptIn({ readme, peer, name: manifest.name, subpath });
+  return namesOptInEntry({ classification, specifier: manifest.name + subpath.slice(1) });
 }

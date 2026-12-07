@@ -32,7 +32,7 @@
       "./react/skills/use-skills.hooks": "browser"
     },
     "optionalPeers": {
-      "react": "opt-in: react browser bindings; import @jini-ai/agentic/react/skills/use-skills.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
+      "react": "opt-in: react browser bindings; import @jini-ai/agentic/react/skills/*, import @jini-ai/agentic/react/skills/use-skills.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",

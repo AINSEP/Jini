@@ -183,15 +183,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The provider build writes its catalog, so compare committed paths before building.
-      - name: Check provider plugin path versions
-        run: |
-          node --import tsx --input-type=module -e '
-            import { checkProviderPluginVersions } from "./scripts/check-plugin-isolation.ts";
-            const issues = checkProviderPluginVersions({ repoRoot: process.cwd() });
-            for (const { file, reason } of issues) console.error(`${file}: ${reason}`);
-            if (issues.length) process.exitCode = 1;
-          '
       - run: pnpm -r run build
       - name: Packed-install and manifest policy tests
         run: >-
@@ -200,7 +191,7 @@ jobs:
           scripts/__tests__/plugin-package-gates.test.ts
           scripts/__tests__/injection-exceptions.q2.test.ts
       - name: Install and import each standalone npm tarball
-        run: node --import tsx scripts/check-packed-install.ts
+        run: pnpm check:packed-install
 
   secrets-report:
     if: github.event_name != 'workflow_dispatch'

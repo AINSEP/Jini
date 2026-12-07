@@ -13,6 +13,7 @@
     "api:check": "node --import tsx ./scripts/check-api-surface.ts",
     "api:update": "node --import tsx ./scripts/check-api-surface.ts --update",
     "guard:drift": "tsx ./scripts/check-guard-drift.ts",
+    "check:packed-install": "node --import tsx ./scripts/check-packed-install.ts",
     "guard:plugins": "node --import tsx ./scripts/check-plugin-packages.ts && node --import tsx ./scripts/check-agent-plugin-content.ts",
     "guard:plugins:packed": "node --import tsx ./scripts/check-plugin-packages.ts --packed",
     "guard:plugins:catalog": "pnpm --filter @jini-ai/plugin-catalog run generate && pnpm --filter @jini-ai/plugin-catalog run test",

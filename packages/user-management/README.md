@@ -1,6 +1,7 @@
 # Integrated user management API
 
-The optional admin React entry gets `@jini-ai/ui-kit` from User Management dependencies.
+If you import the optional `@jini-ai/user-management/admin/react` entry, run
+`npm install @jini-ai/ui-kit react react-dom`. The backend does not install UI Kit.
 Hosts still choose whether to install the native password hasher.
 
 `@jini-ai/user-management` owns users, members, roles, permissions, grants, authentication and optional admin screens.

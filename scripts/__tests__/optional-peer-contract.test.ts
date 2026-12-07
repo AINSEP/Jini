@@ -79,6 +79,7 @@ it.each([
   // Host frameworks used only by opt-in subpaths or types must not be auto-installed by npm/pnpm.
   ['cms', 'express'], ['commerce', 'express'], ['commerce', 'react'],
   ['admin', 'react'], ['chat', 'react'], ['user-management', 'react'], ['vibecoding', 'react'],
+  ['chat', '@jini-ai/ui'], ['user-management', '@jini-ai/ui-kit'], ['cms', 'jsdom'],
 ])('keeps %s → %s an explicitly classified opt-in peer', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
@@ -100,15 +101,15 @@ it.each([['chat', '@ag-ui/core'], ['agent-runtime', 'smol-toml'], ['cms', 'mammo
 it.each([
   ['agent-plugins', 'yauzl'], ['agent-plugins', 'semver'], ['agent-plugins', '@cfworker/json-schema'],
   ['agentic', '@jini-ai/protocol'], ['canvas', 'parse5'], ['capability-providers', 'ws'],
-  ['http-kit', 'express'], ['integrations', '@cfworker/json-schema'],
-  ['chat', '@jini-ai/agent-runtime'], ['chat', '@jini-ai/ui'],
-  ['cms', 'dompurify'], ['cms', 'jsdom'], ['cms', '@cfworker/json-schema'],
+  ['integrations', '@cfworker/json-schema'],
+  ['chat', '@jini-ai/agent-runtime'],
+  ['cms', 'dompurify'], ['cms', '@cfworker/json-schema'],
   ['devops', 'parse5'], ['diagnostics', 'parse5'], ['file-processor', 'yauzl'],
   ['integrations', '@jini-ai/platform'], ['platform', 'parse5'], ['platform', 'hast-util-from-parse5'],
   ['platform', 'hast-util-to-mdast'], ['platform', 'mdast-util-to-markdown'], ['platform', 'mdast-util-gfm-table'],
   ['plugins', 'semver'], ['server', '@jini-ai/chat'], ['ui', 'class-variance-authority'],
   ['ui', 'clsx'], ['ui', 'parse5'], ['ui', 'tailwind-merge'], ['ui', 'zod'],
-  ['user-management', '@jini-ai/ui-kit'], ['vibecoding', 'parse5'],
+  ['vibecoding', 'parse5'],
 ])('installs %s → %s without optional peer admission', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
@@ -224,7 +225,7 @@ it('cms forms entries reach only required libraries or optional peers that name 
 
 // Cross-package defaults count too: UI loads UI kit's React bindings; server loads daemon HTTP.
 it.each([['ui', 'react'], ['ui', 'react-dom'], ['server', 'express'],
-  ['ui-kit', 'react'], ['ui-kit', 'react-dom']])
+  ['ui-kit', 'react'], ['ui-kit', 'react-dom'], ['http-kit', 'express']])
 ('keeps default-entry host framework %s → %s required', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
@@ -252,4 +253,10 @@ it.each([['core', 'express'], ['ui-kit', 'vue'], ['vibecoding', 'react-dom']])
   expect(manifest.peerDependencies?.[dependency]).toBeUndefined();
   expect(manifest.peerDependenciesMeta?.[dependency]).toBeUndefined();
   expect(manifest.jini.optionalPeers?.[dependency]).toBeUndefined();
+});
+
+it('uses the host Express 4 or 5 parser without installing a nested Express 4', async () => {
+  const { readFileSync } = await import('node:fs');
+  const manifest = JSON.parse(readFileSync(new URL('../../packages/http-kit/package.json', import.meta.url), 'utf8'));
+  expect(manifest.peerDependencies?.express).toBe('^4 || ^5');
 });

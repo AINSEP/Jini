@@ -8,16 +8,6 @@ const installFields: readonly InstallField[] = ['dependencies', 'optionalDepende
 type Sibling = { readonly archive: string; readonly version: string };
 export type WorkspaceManifest = PackedInstallManifest & { optionalDependencies?: Record<string, string> };
 
-/** A React host supplies its declared framework peers. Nothing else optional is added to the consumer. */
-export function packedHostDependencies(
-  { manifest }: { manifest: PackedInstallManifest }, _optional = {},
-): Record<string, string> {
-  return Object.fromEntries(['react', 'react-dom'].flatMap(name => {
-    const range = manifest.peerDependencies?.[name];
-    return range ? [[name, range]] : [];
-  }));
-}
-
 function isOptionalPeer(
   { field, manifest, name }: { field: InstallField; manifest: WorkspaceManifest; name: string }, _optional = {},
 ): boolean {
@@ -64,6 +54,19 @@ export function rewritePackedDependencies(
   return rewritten;
 }
 
+/** The retry uses published ranges or their verified local sibling archives. */
+export function packedRetryDependencies(
+  { manifest, peers, siblings }: {
+    manifest: PackedInstallManifest; peers: readonly string[]; siblings: ReadonlyMap<string, Sibling>;
+  }, _optional = {},
+): Record<string, string> {
+  return Object.fromEntries(peers.map(name => {
+    const range = manifest.peerDependencies?.[name];
+    if (!range) throw new PackedInstallFailure({ code: 'PEER_RANGE_MISSING', detail: name });
+    return [name, localSpecifier({ field: 'dependencies', name, range, manifest, siblings })];
+  }));
+}
+
 function declaredSiblings({ manifest }: { manifest: WorkspaceManifest }, _optional = {}): string[] {
   return installFields.flatMap(field => Object.keys(manifest[field] ?? {})
     .filter(name => !isOptionalPeer({ field, manifest, name })));
@@ -71,7 +74,8 @@ function declaredSiblings({ manifest }: { manifest: WorkspaceManifest }, _option
 
 /** A focused install must still have real archives for all of its required local dependencies. */
 export function packedSiblingClosure(
-  { selected, manifests }: { selected: readonly string[]; manifests: ReadonlyMap<string, WorkspaceManifest> }, _optional = {},
+  { selected, manifests }: { selected: readonly string[]; manifests: ReadonlyMap<string, WorkspaceManifest> },
+  { includeRetryPeers = false }: { includeRetryPeers?: boolean } = {},
 ): string[] {
   const seen = new Set<string>();
   function visit({ name }: { name: string }): void {
@@ -80,7 +84,11 @@ export function packedSiblingClosure(
     seen.add(name);
     for (const sibling of declaredSiblings({ manifest })) visit({ name: sibling });
   }
-  for (const name of selected) visit({ name });
+  for (const name of selected) {
+    visit({ name });
+    if (!includeRetryPeers) continue;
+    for (const peer of Object.keys(manifests.get(name)?.jini?.optionalPeers ?? {})) visit({ name: peer });
+  }
   return [...seen];
 }
 

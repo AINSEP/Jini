@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
 import { extname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 function checkAssetFile({ url }, _optional = {}) {
   const path = fileURLToPath(url);
@@ -16,17 +16,37 @@ registerHooks({ load(url, context, nextLoad) {
   return { format: 'module', source: 'export default undefined;', shortCircuit: true };
 } });
 
+const publicName = /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?:\/[\w.@-]+)*$/u;
+
+function packageName({ specifier }, _optional = {}) {
+  if (!publicName.test(specifier)) return undefined;
+  return /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?=\/|$)/u.exec(specifier)?.[0];
+}
+
+function publicMissingSpecifier({ raw }, _optional = {}) {
+  const prefix = process.cwd() + '/node_modules/';
+  const local = raw.startsWith(prefix) ? './' + raw.slice(prefix.length) : raw;
+  const relative = /^\.{1,2}(?:\/[\w.@-]+)+$/u;
+  return local.length <= 200 && (publicName.test(local) || relative.test(local)) ? local : undefined;
+}
+
 function missingModule({ code, message }, _optional = {}) {
   if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') return {};
   const raw = /^Cannot find (?:package|module) '([^']+)'/u.exec(message)?.[1] ?? '';
-  const prefix = process.cwd() + '/node_modules/';
-  const local = raw.startsWith(prefix) ? './' + raw.slice(prefix.length) : raw;
-  const publicName = /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?:\/[\w.@-]+)*$/u;
-  const relative = /^\.{1,2}(?:\/[\w.@-]+)+$/u;
-  const specifier = local.length <= 200 && (publicName.test(local) || relative.test(local)) ? local : undefined;
+  const specifier = publicMissingSpecifier({ raw });
   // Absolute paths, package-internal missing files and blocked subpaths aren't absent peers.
-  const peer = specifier && publicName.test(raw) ? /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?=\/|$)/u.exec(raw)?.[0] : undefined;
-  return { specifier, peer };
+  return { specifier, peer: specifier ? packageName({ specifier: raw }) : undefined };
+}
+
+function blockUnadmittedPeers({ name, blocked }, _optional = {}) {
+  const peers = new Set(blocked);
+  const owner = pathToFileURL(join(process.cwd(), 'node_modules', name) + '/').href;
+  // A sibling can install a framework as its own required peer. That must not hide an undeclared use by this package.
+  registerHooks({ resolve(specifier, context, nextResolve) {
+    const peer = packageName({ specifier });
+    if (!peers.has(peer) || !context.parentURL?.startsWith(owner)) return nextResolve(specifier, context);
+    throw Object.assign(new Error(`Cannot find package '${specifier}'`), { code: 'ERR_MODULE_NOT_FOUND', blockedPeer: peer });
+  } });
 }
 
 function checkAsset({ specifier }, _optional = {}) {
@@ -49,7 +69,7 @@ function importFailure({ error, subpath, requireMode, asset }, _optional = {}) {
   const code = /^\w{1,80}$/u.test(error?.code ?? '') ? error.code : fallback;
   const { peer, specifier } = missingModule({ code, message: error?.message ?? '' });
   return { subpath, code, specifier, mode, peer,
-    present: peer !== undefined && existsSync(join('node_modules', peer, 'package.json')) };
+    present: peer !== undefined && error?.blockedPeer !== peer && existsSync(join('node_modules', peer, 'package.json')) };
 }
 
 async function checkImport({ specifier, subpath, requireMode, asset }, _optional = {}) {
@@ -63,7 +83,8 @@ async function checkImport({ specifier, subpath, requireMode, asset }, _optional
   }
 }
 
-const { name, entries } = JSON.parse(readFileSync('probe-input.json', 'utf8'));
+const { name, entries, blocked = [] } = JSON.parse(readFileSync('probe-input.json', 'utf8'));
+blockUnadmittedPeers({ name, blocked });
 const failures = [];
 for (const { subpath, require, asset } of entries) {
   // Leave the active export available if a module exits or the probe times out before writing its report.

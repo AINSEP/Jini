@@ -55,6 +55,7 @@ jobs:
       - run: pnpm exec tsx scripts/publish-pending.ts --plan
       - run: pnpm guard:plugins
       - run: pnpm guard:plugins:catalog
+      - run: pnpm check:packed-install
       - run: pnpm guard:plugins:packed
 
       - name: Pack candidate

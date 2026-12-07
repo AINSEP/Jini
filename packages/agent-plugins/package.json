@@ -190,7 +190,7 @@
       ]
     },
     "optionalPeers": {
-      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/use-agent-plugins.hooks \u2014 React browser bindings could not load react. Install react to enable this feature, or check its installed version."
+      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",

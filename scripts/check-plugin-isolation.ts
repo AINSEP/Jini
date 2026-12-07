@@ -202,7 +202,9 @@ function providerCatalogVersions(
   const rows: unknown = JSON.parse(readFileSync(path, 'utf8'));
   if (!Array.isArray(rows)) return [versionFinding({ file, reason: 'expected a catalog array' })];
   const combined = file === combinedCatalogFile;
-  return (rows as CatalogPath[]).filter(row => !combined || row.kind === 'provider').flatMap(row => {
+  const providers = (rows as CatalogPath[]).filter(row => !combined || row.kind === 'provider');
+  if (!providers.length) return [versionFinding({ file, reason: 'empty provider catalog' })];
+  return providers.flatMap(row => {
     const expected = `plugins/${row.id}/${version}`;
     if (row.path === expected && row.version === version && (!combined || row.pluginVersion === version)) return [];
     return [versionFinding({ file, reason: `provider catalog path and version must match ${expected}` })];

@@ -171,9 +171,10 @@
       "./admin/conformance": "universal"
     },
     "optionalPeers": {
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/user-management/identity/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "@jini-ai/ui-kit": "opt-in: ui kit integrations; import @jini-ai/user-management/admin/react — UI kit integrations could not load @jini-ai/ui-kit. Install @jini-ai/ui-kit to enable this feature, or check its installed version and native binaries.",
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/user-management/identity/repo.authentication, import @jini-ai/user-management/identity/repo.authorization, import @jini-ai/user-management/project-keys/sql/attachments, import @jini-ai/user-management/identity/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
       "argon2": "opt-in: argon2 password hashing; import @jini-ai/user-management/server — Argon2 password hashing could not load argon2. Install argon2 to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react user-management ui; import @jini-ai/user-management/react — React user-management UI could not load react. Install react to enable this feature, or check its installed version.",
+      "react": "opt-in: react user-management ui; import @jini-ai/user-management/admin/react, import @jini-ai/user-management/react/auth/RecoveryCodesCard, import @jini-ai/user-management/react/kit, import @jini-ai/user-management/react/mail/Email, import @jini-ai/user-management/react/mail/EmailProviderTab, import @jini-ai/user-management/react/mail/EmailTemplateEditor, import @jini-ai/user-management/react — React user-management UI could not load react. Install react to enable this feature, or check its installed version.",
       "react-dom": "opt-in: react user-management ui; import @jini-ai/user-management/admin/react — React user-management UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     },
     "isolation": {
@@ -1020,14 +1021,14 @@
     "@jini-ai/core": "workspace:^",
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.0.3",
-    "otplib": "13.6.0",
-    "@jini-ai/ui-kit": "workspace:^"
+    "otplib": "13.6.0"
   },
   "peerDependencies": {
     "argon2": "^0.44.0",
     "kysely": "^0.29.6",
     "react": "^18.3.0 || ^19.0.0",
-    "react-dom": "^18.3.0 || ^19.0.0"
+    "react-dom": "^18.3.0 || ^19.0.0",
+    "@jini-ai/ui-kit": "^0.7.8"
   },
   "devDependencies": {
     "@jini-ai/admin": "workspace:*",
@@ -1050,9 +1051,13 @@
     "typescript": "^5.6.0",
     "vitest": "^3.2.6",
     "@jini-ai/platform": "workspace:*",
-    "@jini-ai/db": "workspace:*"
+    "@jini-ai/db": "workspace:*",
+    "@jini-ai/ui-kit": "workspace:^"
   },
   "peerDependenciesMeta": {
+    "@jini-ai/ui-kit": {
+      "optional": true
+    },
     "argon2": {
       "optional": true
     },
