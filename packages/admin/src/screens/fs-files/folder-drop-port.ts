@@ -8,7 +8,12 @@
  * A `null` port means "recover no folder path" — the host's folder-drop hook then leaves a folder drop
  * alone entirely, so it falls through to `ChatPane`'s own attachment-upload handling, exactly as any
  * other drop already does in a plain browser (this feature does not, and cannot, fix browser-only admin).
+ * The admin hook now intercepts detected folder drops first. Reference-only mode can stage the
+ * browser's directory name even when this bridge cannot recover a native path.
  */
+
+/** The host's choice of whether staging also updates the server's custom filesystem root. */
+export type FolderDropMode = "filesystem-root" | "reference-only";
 
 /**
  * The bridge the host's preload exposes via `contextBridge.exposeInMainWorld(<bridgeKey>, ...)`:

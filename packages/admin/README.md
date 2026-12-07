@@ -183,6 +183,11 @@ passes; none of these modules imports a host module or ships a default hook.
 - `FolderDropConfirmation`, `FolderDropError`, `FolderDropPathHint`, `FolderPathButton`: kit icons
   (mount under `AdminKitProvider`) and a required `useTHook` (the host chat library's `useT`); they
   render `jini-folder-drop-notice*` / `jini-composer-folder-path`, styled by the host.
+- `useFolderDrop(input, deps)` defaults to `deps.mode: "filesystem-root"`. A host can set
+  `mode: "reference-only"` in the existing `folderDropDeps` passed to `useFolderDropBridge` to stage
+  dropped or picked folders as composer references without reading or setting the server's custom
+  filesystem root. When no native path is available, a browser drop can stage the directory name as
+  a label. The stock confirmation says the folder was referenced and no filesystem access was granted.
 - `shell/components/MediaPickerDialog/JiniMediaPicker.hooks`: `useJiniMediaPicker(args)` takes the
   host's mounted `picker` (or `null`), its media `port`, its `errorRedaction` policy and an
   `errorIdOf(cause)` reader; it uses the kit's `useCachedLoader`.
