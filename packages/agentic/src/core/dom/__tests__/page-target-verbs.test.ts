@@ -165,6 +165,19 @@ describe('page.set_checked', () => {
     expect(checkbox.scrollIntoView).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['name', true], ['id', true], ['aria-label', true], ['aria-label', false],
+  ] as const)('refuses an ARIA switch with a protected %s when asked to set it to %s', async (attribute, checked) => {
+    const toggle = node('switch');
+    toggle.setAttribute(attribute, 'api_token');
+    const click = vi.fn(() => toggle.setAttribute('aria-checked', 'true'));
+    toggle.addEventListener('click', click);
+    await expect(page().execute({ capabilityId: 'page.set_checked', input: { handle: 'switch', checked } }))
+      .rejects.toMatchObject(protectedFieldError);
+    expect(click).not.toHaveBeenCalled();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+  });
+
   it('refuses to change a checkbox that becomes protected during reveal', async () => {
     const checkbox = node<HTMLInputElement>('check');
     // Revealing can change the field descriptor without replacing the DOM node.
