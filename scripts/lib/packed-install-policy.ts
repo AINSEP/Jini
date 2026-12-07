@@ -1,4 +1,5 @@
 import type { OptionalPeerManifest } from '../../packages/devops/src/packaging/electron/optional-peers.js';
+import { PackedInstallFailure } from './packed-install-diagnostics.js';
 
 export type PackedInstallManifest = OptionalPeerManifest & {
   readonly name: string;
@@ -73,6 +74,9 @@ export function packedImportPaths(
       const subpath = key.replace('*', suffix);
       if (!exact.has(subpath) && matchingPattern({ entries, specifier: subpath })?.[0] === key) result.add(subpath);
     }
+  }
+  if (manifest.exports !== undefined && result.size === 0) {
+    throw new PackedInstallFailure({ code: 'NO_PACKED_EXPORT_ENTRIES', detail: 'The exports map produced no runtime or asset probes' });
   }
   return [...result];
 }

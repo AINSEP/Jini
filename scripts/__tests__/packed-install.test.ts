@@ -38,6 +38,13 @@ it('probes the root of a package with a main entry but no exports map', () => {
   expect(packedImportPaths({ manifest: { name: manifest.name, main: './index.js' }, packedPaths: ['package/index.js'] })).toEqual(['.']);
 });
 
+it.each([{}, { './types': { types: './index.d.ts' } }, { './no-runtime/*': null }])(
+  'rejects an explicit exports map that would probe no entries: %j', exports => {
+    expect(() => packedImportPaths({ manifest: { name: manifest.name, exports }, packedPaths: ['package/index.d.ts'] }))
+      .toThrow('NO_PACKED_EXPORT_ENTRIES');
+  },
+);
+
 it('allows only the named absent optional peer on its documented opt-in subpath', () => {
   expect(allowsMissingPackedPeer({ manifest, subpath: './adapter', peer: 'driver' })).toBe(true);
   expect(allowsMissingPackedPeer({ manifest, subpath: '.', peer: 'driver' })).toBe(false);

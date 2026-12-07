@@ -277,7 +277,9 @@ export function verifyPackedProbe(
 
 function audit(candidate: AuditCandidate, _optional = {}): boolean {
   const { packed: { name, manifest, paths } } = candidate;
-  const subpaths = packedImportPaths({ manifest, packedPaths: paths });
+  let subpaths: string[];
+  try { subpaths = packedImportPaths({ manifest, packedPaths: paths }); }
+  catch (err) { reportFailure({ name, phase: 'probe', entry: '(exports)', err }); return false; }
   const initial = probeConsumer({ candidate, group: { peers: [], subpaths } });
   if (!initial) return false;
   let retryCompleted = true;
