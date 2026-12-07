@@ -1,0 +1,79 @@
+import type { CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import type { CanvasElement, CanvasHtmlPort } from '../ports.js';
+import { invalid, record } from './input.js';
+
+export function screenById({ board, screenId }: { board: CanvasSnapshot; screenId: string }): CanvasScreen {
+  const screen = board.screens.find(row => row.id === screenId);
+  if (!screen) invalid('The screen is not on the current board.');
+  return screen;
+}
+
+export function replaceScreen({ board, replacement }: { board: CanvasSnapshot; replacement: CanvasScreen }): CanvasSnapshot {
+  return { ...board, screens: board.screens.map(row => row.id === replacement.id ? replacement : row) };
+}
+
+export function elementsFor({ screen, html }: { screen: CanvasScreen; html: CanvasHtmlPort }): readonly CanvasElement[] {
+  const elements = html.elements({ html: screen.html });
+  if (new Set(elements.map(row => row.handle)).size !== elements.length) invalid('The screen contains duplicate element handles.');
+  return elements;
+}
+
+export function elementByHandle({ screen, html, handle }: {
+  screen: CanvasScreen; html: CanvasHtmlPort; handle: string;
+}): CanvasElement {
+  const element = elementsFor({ screen, html }).find(row => row.handle === handle);
+  if (!element) invalid('The element handle is not on the selected screen.');
+  return element;
+}
+
+// Restrict values as well as keys: custom functions, URL loads and declaration breaks are never edits.
+const length = /^(?:0|-?\d{1,4}(?:\.\d{1,3})?(?:px|rem|em|%))$/u;
+const layout: ReadonlyMap<string, RegExp> = new Map([
+  ...['width', 'min-width', 'max-width', 'height', 'min-height', 'max-height', 'gap', 'row-gap', 'column-gap',
+    'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+    'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left'].map((key): [string, RegExp] => [key, length]),
+  ['display', /^(block|inline|inline-block|flex|inline-flex|grid|none)$/u],
+  ['flex-direction', /^(row|row-reverse|column|column-reverse)$/u],
+  ['flex-wrap', /^(wrap|nowrap|wrap-reverse)$/u],
+  ['align-items', /^(start|center|end|stretch|flex-start|flex-end|baseline)$/u],
+  ['justify-content', /^(start|center|end|space-between|space-around|space-evenly|flex-start|flex-end)$/u],
+]);
+
+export function escapeText(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+function styleAppend(value: unknown): string {
+  const styles = Object.entries(record(value));
+  if (styles.length === 0) invalid('Supply at least one supported layout declaration.');
+  return styles.map(([key, item]) => {
+    if (typeof item !== 'string' || !layout.get(key)?.test(item)) invalid('Unsupported layout property or value.');
+    return `${key}:${item}`;
+  }).join(';');
+}
+
+function withStyle({ source, element, value }: { source: string; element: CanvasElement; value: unknown }): string {
+  const update = styleAppend(value);
+  const range = element.style;
+  if (!range) {
+    // A self-closing slash must stay last in the opening tag.
+    const close = element.openEnd - (source[element.openEnd - 2] === '/' ? 2 : 1);
+    return source.slice(0, close) + ` style="${update}"` + source.slice(close);
+  }
+  const previous = range.value.replaceAll('"', '&quot;');
+  return source.slice(0, range.start) + `style="${previous};${update}"` + source.slice(range.end);
+}
+
+export function patchElement({ screen, element, text, style }: {
+  screen: CanvasScreen; element: CanvasElement; text?: string | undefined; style?: unknown;
+}): CanvasScreen {
+  let source = screen.html;
+  if (element.start < 0 || element.openEnd <= element.start) invalid('This element does not have a safe opening source range.');
+  if (text !== undefined) {
+    if (!element.text) invalid('Only a safely bounded text leaf can be edited.');
+    source = source.slice(0, element.text.start) + escapeText(text) + source.slice(element.text.end);
+  }
+  // Text comes after the opening tag, so the original attribute offsets remain valid.
+  if (style !== undefined) source = withStyle({ source, element, value: style });
+  return { ...screen, html: source };
+}

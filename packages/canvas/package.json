@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/canvas",
   "version": "0.7.7",
-  "description": "Opt-in sketch, annotation and HTML editing surfaces with host-injected browser engines.",
+  "description": "Headless design commands and opt-in board, editor, capture and storage entries.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -18,7 +18,10 @@
       "./annotation-canvas": "browser",
       "./html-editor": "browser",
       "./adapters/excalidraw": "browser",
-      "./adapters/grapesjs": "browser"
+      "./adapters/grapesjs": "browser",
+      "./board": "browser",
+      "./adapters/browser-capture": "browser",
+      "./sql": "node"
     },
     "optionalPeers": {
       "@excalidraw/excalidraw": "opt-in: sketch engine; import @jini-ai/canvas/adapters/excalidraw — Sketch engine could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this entry.",
@@ -26,7 +29,9 @@
       "grapesjs": "opt-in: html editor engine; import @jini-ai/canvas/adapters/grapesjs — HTML editor engine could not load grapesjs. Install grapesjs to enable this entry.",
       "parse5": "opt-in: html source ranges; import @jini-ai/canvas/adapters/grapesjs — HTML source ranges could not load parse5. Install parse5 to enable this entry.",
       "react": "opt-in: react canvas editor; import @jini-ai/canvas/sketch-editor — React Canvas editor could not load react. Install react to enable this entry.",
-      "react-dom": "opt-in: react canvas browser hooks; import @jini-ai/canvas/sketch-editor — React Canvas browser hooks could not load react-dom. Install react-dom to enable this entry."
+      "react-dom": "opt-in: react canvas browser hooks; import @jini-ai/canvas/sketch-editor — React Canvas browser hooks could not load react-dom. Install react-dom to enable this entry.",
+      "html2canvas-pro": "opt-in: browser screenshot rasterizer; import @jini-ai/canvas/adapters/browser-capture — Browser screenshot rasterizer could not load html2canvas-pro. Install html2canvas-pro to enable this entry.",
+      "kysely": "opt-in: SQL canvas storage; import @jini-ai/canvas/sql — SQL canvas storage could not load kysely. Install kysely to enable this entry."
     },
     "isolation": {
       "entries": {
@@ -40,22 +45,34 @@
           "@jini-ai/ui",
           "@excalidraw/excalidraw",
           "grapesjs",
-          "parse5"
+          "parse5",
+          "html2canvas-pro",
+          "@jini-ai/db",
+          "kysely"
         ],
         "./sketch-editor": [
           "@excalidraw/excalidraw",
           "grapesjs",
-          "parse5"
+          "parse5",
+          "html2canvas-pro"
         ],
         "./annotation-canvas": [
           "@excalidraw/excalidraw",
           "grapesjs",
-          "parse5"
+          "parse5",
+          "html2canvas-pro"
         ],
         "./html-editor": [
           "@excalidraw/excalidraw",
           "grapesjs",
-          "parse5"
+          "parse5",
+          "html2canvas-pro"
+        ],
+        "./board": [
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "parse5",
+          "html2canvas-pro"
         ]
       }
     }
@@ -98,6 +115,21 @@
       "types": "./dist/adapters/grapesjs/index.d.ts",
       "import": "./dist/adapters/grapesjs/index.js",
       "default": "./dist/adapters/grapesjs/index.js"
+    },
+    "./board": {
+      "types": "./dist/board/index.d.ts",
+      "import": "./dist/board/index.js",
+      "default": "./dist/board/index.js"
+    },
+    "./adapters/browser-capture": {
+      "types": "./dist/adapters/browser-capture/index.d.ts",
+      "import": "./dist/adapters/browser-capture/index.js",
+      "default": "./dist/adapters/browser-capture/index.js"
+    },
+    "./sql": {
+      "types": "./dist/sql/index.d.ts",
+      "import": "./dist/sql/index.js",
+      "default": "./dist/sql/index.js"
     }
   },
   "files": [
@@ -111,7 +143,10 @@
     "!dist/**/*.test.d.ts.map",
     "!dist/**/__tests__/**",
     "!dist/**/test-support/**",
-    "!dist/**/*.map"
+    "!dist/**/*.map",
+    "examples/*.json",
+    "docs/spec/api.spec.md",
+    "docs/skills/design-board/SKILL.md"
   ],
   "publishConfig": {
     "access": "public",
@@ -139,7 +174,15 @@
     "jsdom": "^26.1.0",
     "parse5": "^8.0.1",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "@jini-ai/db": "workspace:^",
+    "html2canvas-pro": "^1.6.1",
+    "@electric-sql/pglite": "0.5.8",
+    "better-sqlite3": "13.0.3",
+    "@types/better-sqlite3": "7.6.13",
+    "@jini-ai/daemon": "workspace:^",
+    "@jini-ai/vibecoding": "workspace:^",
+    "kysely": "^0.29.6"
   },
   "peerDependencies": {
     "@excalidraw/excalidraw": "0.18.1",
@@ -147,7 +190,9 @@
     "grapesjs": "0.23.4",
     "parse5": "^7.3.0 || ^8.0.1",
     "react": "^18.3.0 || ^19.0.0",
-    "react-dom": "^18.3.0 || ^19.0.0"
+    "react-dom": "^18.3.0 || ^19.0.0",
+    "html2canvas-pro": "^1.6.1",
+    "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
     "@excalidraw/excalidraw": {
@@ -166,6 +211,12 @@
       "optional": true
     },
     "react-dom": {
+      "optional": true
+    },
+    "html2canvas-pro": {
+      "optional": true
+    },
+    "kysely": {
       "optional": true
     }
   }

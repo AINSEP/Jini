@@ -102,6 +102,8 @@ Default-entry runtime libraries require regular dependencies.
 | `@jini-ai/capability-providers` | `better-sqlite3` | `./adapters/sqlite` (`SqliteDbProvider`) |
 | `@jini-ai/canvas` | `@excalidraw/excalidraw` | `./adapters/excalidraw` |
 | `@jini-ai/canvas` | `grapesjs`, `parse5` | `./adapters/grapesjs` |
+| `@jini-ai/canvas` | `html2canvas-pro` | `./adapters/browser-capture` |
+| `@jini-ai/canvas` | `kysely` | `./sql` |
 | `@jini-ai/ui` | `parse5` | `./renderers` (sandboxed document construction) |
 | `@jini-ai/ui` | `@radix-ui/react-checkbox`, `@radix-ui/react-label`, `@radix-ui/react-radio-group`, `@radix-ui/react-select`, `@radix-ui/react-slot` | `./interactive-ui` (shadcn provider components) |
 | `@jini-ai/ui` | `recharts` | `./interactive-ui` (chart provider components) |
@@ -230,4 +232,4 @@ authorization and its opt-in React entry composes UI translation. Its canonical 
 `domain: capability`, `kind: commerce`, with a universal root and explicit node/browser entries.
 Subpath isolation still enforces each entry's source and installation boundaries.
 
-[Canvas](canvas/README.md) owns sketch, annotation and interactive HTML editing. Its browser entries are opt-in, and the root loads no browser dependencies.
+[Canvas](canvas/README.md) owns headless design commands and checkpoints, plus opt-in board, sketch, annotation, interactive HTML editing and capture. The root loads no browser or SQL dependencies.

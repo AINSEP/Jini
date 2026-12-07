@@ -1,0 +1,49 @@
+{
+  "id": "event-schedule",
+  "revision": 0,
+  "startScreenId": "event-list",
+  "screens": [
+    {
+      "id": "event-list",
+      "title": "Event schedule",
+      "html": "<main><h1>Event schedule</h1><button data-agent-element=\"open-session\">Session details</button><button data-agent-element=\"open-filters\">Filter sessions</button></main>",
+      "css": "body{margin:0;font:16px system-ui;color:#202124}main{padding:24px}button{display:block;margin:12px 0;color:var(--accent,#155f50)}",
+      "viewportWidth": 390,
+      "width": 390,
+      "height": 720,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "session-detail",
+      "title": "Session details",
+      "html": "<main><button data-agent-element=\"back-to-schedule\">Back</button><h1>Session details</h1><p>Community room, 10:00–11:00.</p></main>",
+      "viewportWidth": 390,
+      "width": 390,
+      "height": 720,
+      "x": 438,
+      "y": 0
+    },
+    {
+      "id": "session-filters",
+      "title": "Filter sessions",
+      "html": "<section aria-label=\"Filter sessions\"><h2>Filter sessions</h2><label><input type=\"checkbox\"> Accessible rooms only</label><button data-agent-element=\"close-filters\">Done</button></section>",
+      "viewportWidth": 390,
+      "width": 390,
+      "height": 320,
+      "x": 876,
+      "y": 0
+    }
+  ],
+  "hotspots": [
+    { "id": "session", "screenId": "event-list", "handle": "open-session", "action": "navigate", "targetId": "session-detail" },
+    { "id": "filters", "screenId": "event-list", "handle": "open-filters", "action": "overlay", "targetId": "session-filters" },
+    { "id": "schedule-back", "screenId": "session-detail", "handle": "back-to-schedule", "action": "back" },
+    { "id": "hide-filters", "screenId": "session-filters", "handle": "close-filters", "action": "back" }
+  ],
+  "components": [],
+  "instances": [],
+  "tokens": [{ "name": "--accent", "type": "color", "value": "#155f50" }],
+  "items": [{ "id": "filter-note", "kind": "note", "x": 876, "y": 370, "width": 210, "height": 75, "text": "Filters open without leaving the schedule." }],
+  "drawing": []
+}
