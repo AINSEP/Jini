@@ -266,12 +266,17 @@ it('uses the host Express 4 or 5 parser without installing a nested Express 4', 
 });
 
 
-it('shares Zod with host-defined UI manifests rather than installing a private schema implementation', async () => {
+it('opts into the host Zod instance only for UI schema and chart entries', async () => {
   const { readFileSync } = await import('node:fs');
   const ui = JSON.parse(readFileSync(new URL('../../packages/ui/package.json', import.meta.url), 'utf8'));
+  const schemas = ['./a2ui', './charts', './charts/browser', './charts/react', './interactive-ui', './interactive-ui/manifests'];
   expect(ui.peerDependencies.zod).toBe('^4.6.6');
-  expect(ui.peerDependenciesMeta?.zod?.optional).not.toBe(true);
+  expect(ui.peerDependenciesMeta.zod).toEqual({ optional: true });
   expect(ui.dependencies?.zod).toBeUndefined();
+  expect(ui.jini.optionalPeerEntries.zod).toEqual(schemas);
+  for (const subpath of Object.keys(ui.exports)) {
+    expect(allowsMissingPackedPeer({ manifest: ui, peer: 'zod', subpath }), subpath).toBe(schemas.includes(subpath));
+  }
 });
 
 it('opts into Chat only at the server legacy SQLite adapter', async () => {
