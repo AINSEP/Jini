@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/canvas",
   "version": "0.7.7",
-  "description": "Headless design commands and opt-in board, editor, capture and storage entries.",
+  "description": "Headless design commands and A2UI page documents, with opt-in boards, editors, capture, page rendering and SQL storage.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -21,7 +21,9 @@
       "./adapters/grapesjs": "browser",
       "./board": "browser",
       "./adapters/browser-capture": "browser",
-      "./sql": "node"
+      "./sql": "node",
+      "./views": "browser",
+      "./views/core": "universal"
     },
     "optionalPeers": {
       "@excalidraw/excalidraw": "opt-in: sketch engine; import @jini-ai/canvas/adapters/excalidraw — Sketch engine could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this entry.",
@@ -73,6 +75,25 @@
           "grapesjs",
           "parse5",
           "html2canvas-pro"
+        ],
+        "./views/core": [
+          "react",
+          "react-dom",
+          "@jini-ai/ui",
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "parse5",
+          "html2canvas-pro",
+          "kysely",
+          "@jini-ai/db"
+        ],
+        "./views": [
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "parse5",
+          "html2canvas-pro",
+          "kysely",
+          "@jini-ai/db"
         ]
       }
     }
@@ -130,6 +151,16 @@
       "types": "./dist/sql/index.d.ts",
       "import": "./dist/sql/index.js",
       "default": "./dist/sql/index.js"
+    },
+    "./views": {
+      "types": "./dist/views/index.d.ts",
+      "import": "./dist/views/index.js",
+      "default": "./dist/views/index.js"
+    },
+    "./views/core": {
+      "types": "./dist/views/core/index.d.ts",
+      "import": "./dist/views/core/index.js",
+      "default": "./dist/views/core/index.js"
     }
   },
   "files": [
@@ -159,7 +190,10 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/protocol": "workspace:^",
+    "zod": "^4.6.7",
+    "zod-to-json-schema": "^3.25.2"
   },
   "devDependencies": {
     "@excalidraw/excalidraw": "0.18.1",

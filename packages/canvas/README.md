@@ -1,7 +1,6 @@
 # @jini-ai/canvas
 
-Headless design commands and opt-in browser editing surfaces. The root loads without React,
-DOM types, a storage driver or any editor vendor. Custom page views are not part of this release.
+Headless design commands and A2UI page documents with opt-in browser editing, capture and SQL storage. The root and `/views/core` load without React, DOM types, a storage driver or any editor vendor.
 
 | Import suffix | When to use it | Host peers |
 |---|---|---|
@@ -12,6 +11,8 @@ DOM types, a storage driver or any editor vendor. Custom page views are not part
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
+| `/views/core` | Validate, edit, compile and rebase persisted A2UI pages and build discovery | None |
+| `/views` | Render or edit a page using host ports and the shared A2UI renderer | React, host-supplied Jini UI renderer |
 | `/adapters/excalidraw` | Use the stock sketch editor and board scene | React, React DOM, Jini UI, Excalidraw |
 | `/adapters/grapesjs` | Use the stock HTML editor and bound source helpers | React, Jini UI, GrapesJS, parse5 |
 
@@ -88,6 +89,31 @@ import { ArtifactView } from '@jini-ai/ui/renderers';
   wrapContent: content => <AnnotationCanvas active port={capturePort}>{content}</AnnotationCanvas>,
 }} />;
 ```
+
+## A2UI pages
+
+Save a versioned JSON document and a separate host revision. The document stores stable component
+IDs, ordered child references, a catalog ID, a title and an optional data model. It does not store
+rendering callbacks, connector queries or A2UI message history.
+
+```tsx
+import { CanvasEditor, ViewCanvas, type CanvasEditorPorts } from '@jini-ai/canvas/views';
+import { createCanvasCatalog } from '@jini-ai/canvas/views/core';
+import { A2uiSurfaceRenderer, buildA2uiCatalogFromRegistry } from '@jini-ai/ui/a2ui';
+
+const { catalog, query } = createCanvasCatalog({
+  catalogId: 'host.pages', manifests: registry.list(), buildCatalog: buildA2uiCatalogFromRegistry,
+});
+const ports: CanvasEditorPorts = {
+  catalog, clock, ids, palette, newNodeId, store, dispatchAction,
+  render: props => <A2uiSurfaceRenderer {...props} registry={registry} />,
+};
+
+<CanvasEditor pageId={pageId} ports={ports} />;
+<ViewCanvas pageId={pageId} document={document} ports={ports} />;
+```
+
+The identifiers in the example other than the imported APIs, `catalog`, `query` and `ports` are supplied by the host. Inject `query` into the daemon's component-catalog port to make existing HTTP/MCP discovery use the same runtime schemas. A headless daemon can import the builder from `@jini-ai/ui/interactive-ui/manifests` without loading the renderer. Inject a renderer adapter and an explicit child slot codec for any custom container. The host resolves live data, authorizes opaque action IDs and atomically compares the expected storage revision. Preview uses fixture data with interactions disabled.
 
 [API and composition details](docs/spec/api.spec.md)
 

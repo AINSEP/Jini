@@ -11,6 +11,8 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
+| `/views/core` | `CanvasDocument`, `createCanvasCatalog`, `validateCanvas`, `compileCanvas`, `editCanvas`, `rebaseCanvas`, `normalizeCanvasRoot` |
+| `/views` | `ViewCanvas`, `CanvasEditor`, and renderer, editor, palette, settings, action and revision ports |
 | `/adapters/excalidraw` | Stock engine, `SketchEditor` with its default engine and an optional override, and `useWiredSketchSaveWorkflow` |
 | `/adapters/grapesjs` | Stock engine and range parser, bound editor and source utilities and an object-form stock editor hook |
 
@@ -47,6 +49,41 @@ embed descriptions and styling. The editor reads defining inputs once per mount.
 `HtmlEditorEnginePort.mount` receives prepared inert source and `HtmlEditorSourceRangePort` indexes the exact supplied source.
 Use the stock adapter when migrating the old editor, or the plain editor and source helpers when binding ports yourself.
 The stock `findEditorBlockOpening` supplies exact offsets and the untouched opening-tag text for Admin's host kit.
+
+## Page documents
+
+Version 1 is `{ version: 1, catalogId, title, nodes, dataModel? }`. Each node is
+`{ id, component, props, children?, label? }`. Node IDs are unique and stable, the root is
+`root`, and child order is meaningful. Disconnected nodes, repeated parents, missing references
+and cycles are refused. Props and the data model are JSON values. `normalizeCanvasRoot` translates
+structural references without reassigning other IDs and refuses a collision with `root`.
+
+`compileCanvas` validates the tree against the active catalog and emits `createSurface`,
+`updateComponents` and, if a model is supplied, `updateDataModel`. `Row` and `Column` put ordered
+IDs in `children`. `Card` and `Button` use one `child`. `Text` has no children. Other component names
+must be admitted by host manifests. Custom containers supply a `CanvasChildSlot` that encodes
+every structural child into the component's actual wire fields and a renderer adapter that
+renders those IDs through the shared recursion. Raw wire child fields cannot override the tree.
+
+`createCanvasCatalog` takes a named manifest snapshot and UI's `buildA2uiCatalogFromRegistry`
+at composition. It returns the runtime catalog plus a query compatible with the daemon's
+component catalog port. Search returns ranked metadata only. Describe serializes the actual
+runtime Zod v3 props schema to JSON Schema. Discovery is not an authorization or mounting API.
+
+`editCanvas` validates atomic insert, configure, move, remove and title edits. `rebaseCanvas`
+compares object fields structurally and node identity by ID. If both sides append, remote
+additions precede local additions. Overlapping reorders and delete-versus-edit are conflicts.
+Merged documents are validated again.
+
+`CanvasPageStorePort.save` must compare and save in one atomic operation. A stale attempt returns
+the current revision without writing. The editor keeps the draft, rebases compatible edits, and
+requires another explicit save. For conflicts it offers copying the draft (when configured) or
+discarding it to load the newer version. The host implements the same revision check for non-UI edits.
+
+`ViewCanvas` binds a fresh interpreter to the injected renderer. The host supplies resolved data and
+authorizes actions by opaque ID. Preview skips live data resolution and action dispatch and disables
+standard renderer inputs. Admitted host adapters must also honor the renderer's `interactive` flag
+and avoid side effects in preview.
 
 ## Moved API inventory
 

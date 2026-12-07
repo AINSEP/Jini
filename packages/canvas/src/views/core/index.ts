@@ -1,0 +1,12 @@
+export {
+  CANVAS_ROOT, normalizeCanvasRoot,
+  type CanvasCatalog, type CanvasChildSlot, type CanvasDocument, type CanvasFailure,
+  type CanvasIssue, type CanvasIssueCode, type CanvasJsonObject, type CanvasNode, type CanvasResult,
+} from './document.js';
+export { compileCanvas, validateCanvas, type CanvasCompilation } from './validate.js';
+export { rebaseCanvas } from './rebase-canvas.js';
+export { canvasParent, editCanvas, type CanvasEdit } from './canvas-draft.js';
+export {
+  createCanvasCatalog, type CanvasCatalogBuilder, type CanvasCatalogDescription,
+  type CanvasCatalogQuery, type CanvasCatalogSearchHit, type CanvasComponentManifest,
+} from './catalog.js';
