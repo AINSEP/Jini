@@ -39,6 +39,9 @@ jobs:
           scripts/__tests__/manifest-export-keys.unit.test.ts
           scripts/__tests__/public-tarball-surface.integration.test.ts
 
+      - name: Canvas publish dry run (includes packages not yet on npm)
+        run: pnpm exec tsx scripts/publish-pending.ts --dry-run --only canvas
+
       - run: pnpm exec tsx scripts/publish-pending.ts --plan
       - run: pnpm guard:plugins
       - run: pnpm guard:plugins:catalog

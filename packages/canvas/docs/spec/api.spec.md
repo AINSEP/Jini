@@ -23,7 +23,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
-| `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates and scale. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
+| `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
 | `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
 
 The host injects audit and confirmation through the existing executor. The host owns board isolation,
@@ -33,8 +33,11 @@ if another writer advances the board before it commits. An expired confirmation 
 
 `BoardStorePort.saveLayout` receives the current revision and must return success only after its
 authorized commit. `subscribe` publishes complete snapshots, including remote edits. Thumbnail
-writes must also compare the revision. In read-only and AI-driven modes the editor does not emit
-layout saves. Reconciliation applies authoritative updates outside local undo. The host binds image
+writes must also compare the revision. Stored thumbnails remain valid while the screen's HTML, CSS,
+title, viewport width and board tokens are unchanged. In read-only and AI-driven modes the editor does not emit
+layout saves. Pass a `layoutRef` and await `flushLayout()` before closing the transport. A false
+result means the revision conflicted and the host should keep the editor open or ask the owner to
+reload. A normal unmount also starts a flush. Reconciliation applies authoritative updates outside local undo. The host binds image
 placement and decides whether it is allowed in its current mode.
 
 ## HTML composition

@@ -17,6 +17,7 @@
  *   tsx scripts/publish-pending.ts                        # publish (CI only)
  *   tsx scripts/publish-pending.ts --only ui,chat         # just these (short or full names)
  *   tsx scripts/publish-pending.ts --plan [--only ...]    # read-only: print what would happen
+ *   tsx scripts/publish-pending.ts --dry-run --only canvas # pack and run npm preflight, no upload
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
@@ -130,9 +131,19 @@ function publicationStates({ registry, order }: { registry: ReadonlyMap<string, 
  * @throws Registry, package validation or publication failures after recording a stopped result.
  * @complexity O(p + e) package planning plus one pack/publication per pending package. */
 /** A prerelease (e.g. `0.7.3-next.1`) goes to the `next` dist-tag; npm 11 refuses one without a tag, and it must never become `latest`. */
-export function npmPublishArgs(required: { tarball: string; version: string }): string[] {
-  const args = ['publish', required.tarball, '--access', 'public', '--provenance'];
+export function npmPublishArgs(required: { tarball: string; version: string }, { dryRun = false }: { dryRun?: boolean } = {}): string[] {
+  const mode = dryRun ? ['--dry-run', '--ignore-scripts'] : ['--provenance'];
+  const args = ['publish', required.tarball, '--access', 'public', ...mode];
   return required.version.includes('-') ? [...args, '--tag', 'next'] : args;
+}
+
+function preflight({ registry, order }: { registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[] }): void {
+  for (const name of order) {
+    const entry = registry.get(name)!;
+    const tarball = packAndCheck(name, entry);
+    // Unlike a publish plan, preflight must exercise packages that have never been on the registry.
+    execFileSync('npm', npmPublishArgs({ tarball, version: entry.pkg.version! }, { dryRun: true }), { stdio: 'inherit' });
+  }
 }
 
 export async function main(): Promise<void> {
@@ -146,6 +157,11 @@ export async function main(): Promise<void> {
   );
   const only = parseOnly(argv, new Set(publicNames));
   const order = only ? publicNames.filter((name) => only.has(name)) : publicNames;
+
+  if (argv.includes('--dry-run')) {
+    preflight({ registry, order });
+    return;
+  }
 
   const { rows, pending } = publicationStates({ registry, order });
   console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);

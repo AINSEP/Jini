@@ -58,6 +58,13 @@ To enable the existing agentic page tool, pass
 `{ captureScreenshot: createBrowserCaptureScreenshot({ document, resolveDocument }) }`
 when composing its page port. The adapter rejects stale or cancelled captures and blocks network resources.
 
+## Browser regressions
+
+From a Jini checkout after building Canvas, run
+`CANVAS_CHROMIUM_BIN=chromium node --test scripts/browser-tests/canvas.test.mjs`.
+Set `CANVAS_TEST_ELECTRON=1` to include the native PDF and renderer capture checks. The harness uses
+the reference desktop Electron install, or a binary supplied in `CANVAS_ELECTRON_BIN`.
+
 ## Browser editors
 
 The stock adapters import their peers' CSS. Let the browser bundler resolve vendor assets and keep

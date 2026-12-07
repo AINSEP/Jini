@@ -4,19 +4,24 @@ import { id, invalid, number, only, record, type Input } from './input.js';
 
 export interface BoardArrangement extends CanvasPosition {
   readonly id: string;
+  readonly width?: number;
+  readonly height?: number;
 }
 
 const position = { min: -100_000, max: 100_000 };
 const scaleLimits = { min: 0.2, max: 4 };
+const sizeLimits = { min: 1, max: 100_000 };
 const MAX_DRAWING_ELEMENTS = 2_000;
 const MAX_DRAWING_BYTES = 450_000;
 const drawingTypes: ReadonlySet<string> = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'line', 'freedraw', 'text', 'frame', 'image']);
 
 function arrangement(value: unknown): BoardArrangement {
   const input = record(value);
-  only(input, ['id', 'x', 'y', 'scale']);
+  only(input, ['id', 'x', 'y', 'scale', 'width', 'height']);
   const scale = input.scale === undefined ? {} : { scale: number(input, 'scale', scaleLimits) };
-  return { id: id(input, 'id'), x: number(input, 'x', position), y: number(input, 'y', position), ...scale };
+  const width = input.width === undefined ? {} : { width: number(input, 'width', sizeLimits) };
+  const height = input.height === undefined ? {} : { height: number(input, 'height', sizeLimits) };
+  return { id: id(input, 'id'), x: number(input, 'x', position), y: number(input, 'y', position), ...scale, ...width, ...height };
 }
 
 function validArrangement(value: unknown, limit: number): readonly BoardArrangement[] {
@@ -26,13 +31,14 @@ function validArrangement(value: unknown, limit: number): readonly BoardArrangem
   return items;
 }
 
-function moved<T extends CanvasPosition & { id: string }>({ row, arrangements }: {
+function moved<T extends CanvasPosition & { id: string; width: number; height: number }>({ row, arrangements }: {
   row: T; arrangements: ReadonlyMap<string, BoardArrangement>;
 }): T {
   const next = arrangements.get(row.id);
   if (!next) return row;
-  if (next.x === row.x && next.y === row.y && (next.scale ?? row.scale) === row.scale) return row;
-  return { ...row, ...next };
+  const updated = { ...row, ...next };
+  if (updated.x === row.x && updated.y === row.y && updated.scale === row.scale && updated.width === row.width && updated.height === row.height) return row;
+  return updated;
 }
 
 function arrangementMap({ board, items }: { board: CanvasSnapshot; items: readonly BoardArrangement[] }): ReadonlyMap<string, BoardArrangement> {

@@ -1,5 +1,6 @@
 import type { CanvasScreen, CanvasSnapshot } from '../contracts.js';
 import type { CanvasElement, CanvasHtmlPort } from '../ports.js';
+import { patchInlineStyle } from './inline-style.js';
 import { invalid, record } from './input.js';
 
 export function screenById({ board, screenId }: { board: CanvasSnapshot; screenId: string }): CanvasScreen {
@@ -43,25 +44,24 @@ export function escapeText(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-function styleAppend(value: unknown): string {
+function styleUpdates(value: unknown): ReadonlyMap<string, string> {
   const styles = Object.entries(record(value));
   if (styles.length === 0) invalid('Supply at least one supported layout declaration.');
-  return styles.map(([key, item]) => {
+  return new Map(styles.map(([key, item]) => {
     if (typeof item !== 'string' || !layout.get(key)?.test(item)) invalid('Unsupported layout property or value.');
-    return `${key}:${item}`;
-  }).join(';');
+    return [key, item] as const;
+  }));
 }
 
 function withStyle({ source, element, value }: { source: string; element: CanvasElement; value: unknown }): string {
-  const update = styleAppend(value);
   const range = element.style;
+  const update = patchInlineStyle({ source: range?.value ?? '', updates: styleUpdates(value) }).replaceAll('"', '&quot;');
   if (!range) {
     // A self-closing slash must stay last in the opening tag.
     const close = element.openEnd - (source[element.openEnd - 2] === '/' ? 2 : 1);
     return source.slice(0, close) + ` style="${update}"` + source.slice(close);
   }
-  const previous = range.value.replaceAll('"', '&quot;');
-  return source.slice(0, range.start) + `style="${previous};${update}"` + source.slice(range.end);
+  return source.slice(0, range.start) + `style="${update}"` + source.slice(range.end);
 }
 
 export function patchElement({ screen, element, text, style }: {

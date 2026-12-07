@@ -122,5 +122,10 @@ it('adapts SQL board reads and fenced thumbnails without bypassing authorized la
     expectedRevision: 0, next: { ...seed, revision: 1 },
   });
   expect(await board.saveThumbnail(thumbnail)).toBe(false);
+  expect(await board.readThumbnail({ boardId: seed.id, screenId: 'start' })).toBe('thumb-0');
+  await store.commit({
+    boardId: seed.id, principal: dependencies.principal, run: { id: 'render-change' },
+    expectedRevision: 1, next: { ...seed, revision: 2, screens: [{ ...seed.screens[0]!, viewportWidth: 420 }, seed.screens[1]!] },
+  });
   expect(await board.readThumbnail({ boardId: seed.id, screenId: 'start' })).toBeUndefined();
 });

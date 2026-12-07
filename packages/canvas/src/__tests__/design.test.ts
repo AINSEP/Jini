@@ -45,6 +45,28 @@ describe('design commands', () => {
     expect(board?.screens[0]?.html).toContain('>Custom</h1>');
   });
 
+  it('updates an unoverridden instance without changing the overridden sibling', async () => {
+    const { seed, call, store, dependencies } = designFixture();
+    const detail = { ...seed.screens[1]!, html: seed.screens[0]!.html };
+    await store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0,
+      next: { ...seed, revision: 1, screens: [seed.screens[0]!, detail] } });
+    await call('design.component.create', { componentId: 'heading', screenId: 'start', handle: 'title', text: 'Reusable', override: 'Custom', expectedRevision: 1 });
+    await call('design.component.bind', { componentId: 'heading', screenId: 'detail', handle: 'title', expectedRevision: 2 });
+    await call('design.component.update', { componentId: 'heading', text: 'Updated', expectedRevision: 3 });
+    const saved = await store.read({ boardId: seed.id });
+    expect(saved?.screens[0]?.html).toContain('>Custom</h1>');
+    expect(saved?.screens[1]?.html).toContain('>Updated</h1>');
+  });
+
+  it('keeps the current flow state for an existing hotspot with a deleted target', () => {
+    const { seed } = designFixture();
+    const board: CanvasSnapshot = { ...seed, hotspots: [{
+      id: 'dangling', screenId: 'start', handle: 'title', action: 'navigate', targetId: 'no-longer-present',
+    }] };
+    const state = { screenId: 'start', history: ['detail'] };
+    expect(stepFlow({ board, state, hotspotId: 'dangling' })).toBe(state);
+  });
+
   it('rejects stale renders before publishing artifact bytes', async () => {
     const { call, dependencies } = designFixture();
     const render = async () => {

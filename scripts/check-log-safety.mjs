@@ -8,7 +8,9 @@
  * the web-clone `lib/diagnostic-labels.mjs`). This gate finds every remaining raw path
  * mechanically; the debt list may only shrink.
  *
- * Rules (ESLint core rules only, so the gate needs no custom plugin). A "caught value" is an
+ * The gate originally used ESLint core rules only, so it needed no custom plugin. Stream
+ * forwarding now uses a scope-aware rule to distinguish a verified controller from a logger.
+ * A "caught value" is an
  * error-named identifier (`err`, `error`, `cause`, `reason`, `loadError`) or a member with such a
  * name (`ctx.error`). A "text sink" is a log call (console, `*.log/info/warn/error/debug/trace`, a
  * bare `log/info/warn/debug/trace`), a bare `report(...)` and `process.stdout/stderr.write(...)`.
@@ -49,6 +51,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
+import { forwardsStreamFailure } from './eslint-rules/log-safety-stream.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const debtFile = 'scripts/log-safety-debt.json';
@@ -80,9 +83,7 @@ const ARGUMENT_POSITION = ':nth-child(1), :nth-child(2), :nth-child(3), :nth-chi
 const STORED_FIELD = '/^(error|errorMessage|errorText|detail|reason|cause)$/';
 /** Keys of a Logger call's second argument the default sinks describe (see core `describeLogMeta`). */
 const ERROR_BAG_KEY = '/^(error|err|reason|cause)$/';
-// A stream controller's error() fails the stream for its reader without writing a log.
-const STREAM_CONTROLLER_ERROR = "[callee.property.name='error'][callee.object.name=/^(controller|.*Controller)$/]";
-const LOG_CALL = `CallExpression:matches([callee.object.name='console'], [callee.property.name=${LOG_METHOD}], [callee.name=${BARE_LOG_FUNCTION}]):not(${STREAM_CONTROLLER_ERROR})`;
+const LOG_CALL = `CallExpression:matches([callee.object.name='console'], [callee.property.name=${LOG_METHOD}], [callee.name=${BARE_LOG_FUNCTION}])`;
 /** Log calls plus the other places text goes out as-is: a bare `report(...)` sink and process stdio. */
 const TEXT_SINK = `CallExpression:matches([callee.object.name='console'], [callee.property.name=${LOG_METHOD}], [callee.name=/^(log|info|warn|debug|trace|report)$/], [callee.property.name='write'][callee.object.property.name=/^(stdout|stderr)$/])`;
 /** A core Logger port call: object-first, on a receiver named `logger` / `*Logger` / `required` /
@@ -122,17 +123,30 @@ const restrictedSyntax = [
   // Logger by construction: one typed as Console, or defaulting to `console`, is reported.
   { category: 'console-logger', selector: `:matches(TSPropertySignature[key.name=${LOGGER_RECEIVER}], PropertyDefinition[key.name=${LOGGER_RECEIVER}], Identifier[name=${LOGGER_RECEIVER}] > TSTypeAnnotation) TSTypeReference[typeName.name='Console']` },
   { category: 'console-logger', selector: `AssignmentPattern[left.name=${LOGGER_RECEIVER}][right.name='console']` },
-].map(({ category, selector }) => ({ selector, message: `log-safety/${category}: route the failure through describeErrorForLog, the Logger error bag or a host sink.` }));
+].map(({ category, selector }) => ({ category, selector, message: `log-safety/${category}: route the failure through describeErrorForLog, the Logger error bag or a host sink.` }));
 
 const categories = ['console', 'error-text', 'error-format', 'raw-error', 'error-helper', 'stored-error-text', 'console-logger'];
 
+const failurePaths = {
+  create(context) {
+    return Object.fromEntries(restrictedSyntax.map(({ selector, category, message }) => [
+      selector,
+      node => {
+        if (category === 'raw-error' && forwardsStreamFailure(context.sourceCode, node)) return;
+        context.report({ node, message });
+      },
+    ]));
+  },
+};
+
 /** The ESLint flat config of the gate: only these rules, inline directives ignored. */
 export function logSafetyConfig() {
-  const rules = { 'no-restricted-syntax': ['error', ...restrictedSyntax] };
+  const rules = { 'log-safety/failure-paths': 'error' };
   return [
     {
       files: ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
       languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
+      plugins: { 'log-safety': { rules: { 'failure-paths': failurePaths } } },
       rules: { ...rules, 'no-console': 'error' },
     },
     { files: sanctionedConsoleModules, rules: { 'no-console': 'off' } },
@@ -141,7 +155,7 @@ export function logSafetyConfig() {
 
 function categoryOf({ file, message }, _optional = {}) {
   if (message.ruleId === 'no-console') return 'console';
-  const match = message.ruleId === 'no-restricted-syntax' ? /^log-safety\/([a-z-]+):/.exec(message.message) : null;
+  const match = message.ruleId === 'log-safety/failure-paths' ? /^log-safety\/([a-z-]+):/.exec(message.message) : null;
   if (!match) throw new Error(`ESLint failed on ${file}:${message.line ?? '?'}: ${message.message}`);
   return match[1];
 }

@@ -86,7 +86,9 @@ describe('packed Canvas consumers', () => {
         import { createSqlCanvasStore, canvasMigrations } from '@jini-ai/canvas/sql';
         import { createBrowserCaptureScreenshot } from '@jini-ai/canvas/adapters/browser-capture';
         assert.equal(typeof createSqlCanvasStore, 'function');
-        assert.equal(canvasMigrations.length, 1);
+        assert.deepEqual(canvasMigrations.map(step => step.id), [
+          '0001_canvas_boards_and_checkpoints', '0002_canvas_thumbnail_render_signature',
+        ]);
         assert.equal(typeof createBrowserCaptureScreenshot, 'function');
       `);
       expect(optional.status, optional.stderr || optional.stdout).toBe(0);

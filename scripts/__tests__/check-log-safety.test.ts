@@ -38,10 +38,12 @@ describe('log-safety selectors', () => {
   });
 
   test('allows stream controller errors but still flags raw errors sent to loggers', () => {
-    expect(categories('controller.error(reason);')).toEqual([]);
-    // The broker forwards the abort signal's reason to its ReadableStream controller.
-    expect(categories('controller.error(lifetime.signal.reason);')).toEqual([]);
-    expect(categories('streamController.error(reason);')).toEqual([]);
+    expect(categories('controller.error(reason);')).toEqual(['raw-error']);
+    expect(categories('auditController.error(lifetime.signal.reason);')).toEqual(['raw-error']);
+    expect(categories('new ReadableStream({ start(streamController) { streamController.error(reason); } });')).toEqual([]);
+    expect(categories('new ReadableStream({ start(controller) { const auditController = sink; auditController.error(reason); } });')).toEqual(['raw-error']);
+    expect(categories('function boot(ReadableStream) { new ReadableStream({ start(controller) { controller.error(reason); } }); }')).toEqual(['raw-error']);
+    expect(categories('new ReadableStream({ start(controller) { controller = sink; controller.error(reason); } });')).toEqual(['raw-error']);
     expect(categories('streamController.warn(err);')).toEqual(['raw-error']);
     expect(categories('console.error(err);')).toEqual(['console', 'raw-error']);
     expect(categories('logger.error(err);')).toEqual(['raw-error']);

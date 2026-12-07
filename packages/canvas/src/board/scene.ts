@@ -1,8 +1,6 @@
 import type { CanvasDrawingElement, CanvasScreen, CanvasSnapshot } from '../contracts.js';
 import type { BoardPlacement, BoardSceneElement, BoardViewport } from './ports.js';
 
-export { sceneId, sceneLink } from '../board-visual-links.js';
-
 function screenElement(screen: CanvasScreen): BoardSceneElement {
   const scale = screen.scale ?? 1;
   return { id: screen.id, kind: 'screen', x: screen.x, y: screen.y, width: screen.width * scale, height: screen.height * scale };

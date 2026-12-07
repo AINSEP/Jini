@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType, ReactNode, Ref } from 'react';
 import type { CanvasBoardItem, CanvasDrawingElement, CanvasScreen, CanvasSnapshot } from '../contracts.js';
 import type { BoardStorePort } from '../ports.js';
 
@@ -72,7 +72,13 @@ export interface BoardDocumentPort {
   marks?(required: { readonly screenId: string; readonly board: CanvasSnapshot }): readonly BoardMark[];
 }
 
+export interface BoardLayoutHandle {
+  /** Settle pending edits before tearing down the host's board transport. False means a conflict. */
+  flushLayout(): Promise<boolean>;
+}
+
 export interface BoardCanvasProps {
+  readonly layoutRef?: Ref<BoardLayoutHandle>;
   readonly board: CanvasSnapshot;
   readonly mode: BoardMode;
   readonly store: BoardStorePort;
