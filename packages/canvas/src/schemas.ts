@@ -9,7 +9,7 @@ const component = { componentId: identifier, text };
 const binding = { componentId: identifier, ...element, override: text };
 const move = {
   type: 'object', additionalProperties: false, required: ['id', 'x', 'y'],
-  properties: { id: identifier, x: { type: 'number' }, y: { type: 'number' }, scale: { type: 'number' } },
+  properties: { id: identifier, x: { type: 'number' }, y: { type: 'number' }, scale: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } },
 } as const;
 const items = { type: 'array', maxItems: 100, items: move } as const;
 

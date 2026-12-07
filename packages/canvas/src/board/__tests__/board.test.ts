@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createBoardSync, projectBoard, reconcileBoard, screenPlacement } from '../index.js';
+import { createBoardSync } from '../board-sync.js';
+import { projectBoard, reconcileBoard, screenPlacement } from '../index.js';
 import { designFixture } from '../../__tests__/design-fixture.js';
 
 describe('board synchronization', () => {
@@ -40,4 +41,60 @@ describe('board synchronization', () => {
     expect(saveThumbnail).not.toHaveBeenCalled();
     expect(await sync.save({ scene: [{ ...scene[0]!, x: 30 }] })).toBe(false);
   });
+});
+
+it('keeps the latest drag while an earlier one is pending and saves it against the acknowledgement', async () => {
+  const { seed } = designFixture();
+  let acknowledge!: (saved: boolean) => void;
+  const saveLayout = vi.fn<import('../../ports.js').BoardStorePort['saveLayout']>()
+    .mockImplementationOnce(() => new Promise(resolve => { acknowledge = resolve; }))
+    .mockResolvedValue(true);
+  const sync = createBoardSync({
+    board: seed, mode: 'editable', store: { saveLayout, read: async () => seed, subscribe: () => () => undefined },
+  });
+  const scene = projectBoard({ board: seed });
+  const drag = (x: number) => [{ ...scene[0]!, x }, scene[1]!];
+  const first = sync.save({ scene: drag(20) });
+  const second = sync.save({ scene: drag(40) });
+  const latest = sync.save({ scene: drag(60) });
+  expect(saveLayout).toHaveBeenCalledTimes(1);
+  acknowledge(true);
+  await Promise.all([first, second, latest]);
+  expect(saveLayout.mock.calls.map(([request]) => [request.expectedRevision, request.items[0]?.x])).toEqual([[0, 20], [1, 60]]);
+});
+
+it('does not quietly drop an edit when the store rejects the revision', async () => {
+  const { seed } = designFixture();
+  const onConflict = vi.fn();
+  const saveLayout = vi.fn(async () => false);
+  const sync = createBoardSync({
+    board: seed, mode: 'editable', onConflict, store: { saveLayout, read: async () => seed, subscribe: () => () => undefined },
+  });
+  const scene = projectBoard({ board: seed });
+  expect(await sync.save({ scene: [{ ...scene[0]!, x: 20 }, scene[1]!] })).toBe(false);
+  expect(onConflict).toHaveBeenCalledOnce();
+  expect(await sync.flush()).toBe(false);
+  expect(saveLayout).toHaveBeenCalledOnce();
+});
+
+it('writes an effective height-only resize without changing the width or the viewport', async () => {
+  const { seed, call, store } = designFixture();
+  const saveLayout: import('../../ports.js').BoardStorePort['saveLayout'] = async input => {
+    await call('design.board.saveLayout', { ...input });
+    return true;
+  };
+  const sync = createBoardSync({
+    board: seed, mode: 'editable', store: { saveLayout, read: store.read, subscribe: () => () => undefined },
+  });
+  const scene = projectBoard({ board: seed });
+  await sync.save({ scene: [{ ...scene[0]!, height: 760 }, scene[1]!] });
+  const saved = await store.read({ boardId: seed.id });
+  expect(saved?.screens[0]).toMatchObject({ width: 800, height: 760, viewportWidth: 800 });
+});
+
+it('does not export internal board synchronization or synthetic scene URLs', async () => {
+  const board = await import('../index.js');
+  for (const name of ['createBoardSync', 'fitOnGrowth', 'createScreenStore', 'sceneId', 'sceneLink']) {
+    expect(board).not.toHaveProperty(name);
+  }
 });

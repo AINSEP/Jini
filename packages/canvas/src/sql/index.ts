@@ -9,7 +9,7 @@ export { canvasMigrations } from './migrations.js';
 
 export type CanvasSqlSchema = {
   canvas_boards: { id: string; revision: number; snapshot_json: string };
-  canvas_thumbnails: { board_id: string; screen_id: string; revision: number; ref: string };
+  canvas_thumbnails: { board_id: string; screen_id: string; revision: number; ref: string; render_signature: string | null };
   canvas_checkpoints: {
     board_id: string; checkpoint_id: string; after_revision: number; status: CanvasCheckpointStatus; record_json: string;
   };

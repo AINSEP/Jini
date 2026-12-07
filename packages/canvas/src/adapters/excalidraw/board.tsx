@@ -1,7 +1,7 @@
 import { Excalidraw, MainMenu } from '@excalidraw/excalidraw';
 import { useCallback, useRef, useState, type ComponentProps, type ReactElement } from 'react';
 import type { BoardSceneController, BoardSceneElement, BoardScenePort } from '../../board/ports.js';
-import { sceneId } from '../../board-visual-links.js';
+import { sceneId } from './board-visual-links.js';
 import { boardElements, boardViewport, fromBoardElements, replaceBoardElements } from './board-scene.js';
 import type { BinaryFiles, ExcalidrawImperativeAPI, OrderedExcalidrawElement } from './types.js';
 

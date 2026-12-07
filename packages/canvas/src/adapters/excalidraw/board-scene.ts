@@ -1,6 +1,6 @@
 import { CaptureUpdateAction, convertToExcalidrawElements, restoreElements } from '@excalidraw/excalidraw';
 import type { BoardSceneElement, BoardViewport } from '../../board/ports.js';
-import { sceneLink } from '../../board-visual-links.js';
+import { sceneLink } from './board-visual-links.js';
 import type { AppState, ExcalidrawImperativeAPI, OrderedExcalidrawElement } from './types.js';
 
 type Element = OrderedExcalidrawElement;

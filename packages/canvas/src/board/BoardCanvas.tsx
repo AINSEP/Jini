@@ -1,4 +1,4 @@
-import { useRef, type ReactElement, type ReactNode } from 'react';
+import { useImperativeHandle, useRef, type ReactElement, type ReactNode } from 'react';
 import { useBoardRuntime, useBoardSnapshot } from './board-hooks.js';
 import { useCanvasGuards } from './canvas-guards.js';
 import { ScreenFrame } from './ScreenFrame.js';
@@ -28,11 +28,13 @@ function MountedBoard({
   const liveProps = { ...props, board };
   const root = useRef<HTMLDivElement>(null);
   const runtime = useBoardRuntimeHook({ props: liveProps });
+  useImperativeHandle(props.layoutRef, () => ({ flushLayout: runtime.flushLayout }), [runtime.flushLayout]);
   useCanvasGuardsHook({ root, viewport: runtime.viewport, props: liveProps });
   const { Surface } = props.scene;
   return <div ref={root} className={props.className} style={{ position: 'relative', width: '100%', height: '100%' }}>
     <Surface boardId={board.id} mode={props.mode} initialScene={runtime.initialScene} onConnect={runtime.onConnect} onChange={runtime.onChange}
       renderItem={element => <div style={{ width: '100%', height: '100%', pointerEvents: 'none' }}>{content({ element, props: liveProps })}</div>} />
+    {runtime.layoutConflict && !props.onSaveFailure ? <div role="alert">Board changes were not saved. Reload the current board before editing again.</div> : null}
     {props.renderCopy?.({ board, selectedIds: runtime.selectedIds })}
   </div>;
 }

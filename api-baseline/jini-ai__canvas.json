@@ -2,7 +2,7 @@
  ".": {
   "types": "./dist/index.d.ts",
   "symbols": {
-   "BoardArrangement": "interface:14184db53d",
+   "BoardArrangement": "interface:d66c867ca2",
    "BoardStorePort": "interface:e7d9a6f2d7",
    "CanvasArtifact": "interface:0cea803b4d",
    "CanvasBoardItem": "interface:3ab97c0a77",
@@ -36,7 +36,7 @@
    "DesignCommandInput": "type:07b5de0a0e",
    "createCanvasHtmlPort": "function:f3a3286ae1",
    "createDesignCanvas": "function:d80e056629",
-   "designCommandSchemas": "variable:975b0da4d2",
+   "designCommandSchemas": "variable:f49b9ca0eb",
    "diffCheckpoint": "function:288d34ad5d",
    "stepFlow": "function:75e89d5419"
   }
@@ -249,8 +249,9 @@
   "types": "./dist/board/index.d.ts",
   "symbols": {
    "BoardCanvas": "function:2f444a51fe",
-   "BoardCanvasProps": "interface:f2e0a512c8",
+   "BoardCanvasProps": "interface:6ebc78bbb8",
    "BoardDocumentPort": "interface:ad35f44659",
+   "BoardLayoutHandle": "interface:e713bb5fa9",
    "BoardMark": "interface:68637a1b39",
    "BoardMode": "type:966c8832fa",
    "BoardPlacement": "interface:d3e455efd1",
@@ -258,20 +259,13 @@
    "BoardSceneController": "interface:153763f37c",
    "BoardSceneElement": "interface:5b5ec8e30f",
    "BoardScenePort": "interface:3dad4fcce7",
-   "BoardSnapshotSource": "interface:2c928ed193",
    "BoardStorePort": "interface:e7d9a6f2d7",
-   "BoardSync": "interface:e20a7e0a72",
    "BoardViewport": "interface:aa6da360a4",
    "ScreenFrame": "function:1c0ee191e2",
    "ScreenMarks": "function:a883dab179",
-   "createBoardSync": "function:23e6c3e9c0",
-   "createScreenStore": "function:12785baffd",
-   "fitOnGrowth": "function:412e8a107f",
    "offlineScreenDocument": "function:5848506182",
    "projectBoard": "function:6befe4c07f",
    "reconcileBoard": "function:6c0c4e0ffc",
-   "sceneId": "function:fdb27eaf67",
-   "sceneLink": "function:29e14d8414",
    "screenPlacement": "function:10d965ed7b"
   }
  },
@@ -399,7 +393,7 @@
  "./sql": {
   "types": "./dist/sql/index.d.ts",
   "symbols": {
-   "CanvasSqlSchema": "type:2d2d32d159",
+   "CanvasSqlSchema": "type:7f6882759b",
    "SqlBoardStore": "interface:b0167a092b",
    "SqlBoardStoreDependencies": "interface:6deeda0238",
    "SqlCanvasStore": "interface:b923cbca97",

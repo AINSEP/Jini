@@ -24,3 +24,16 @@ describe('HTML composition', () => {
       .toEqual([expect.not.objectContaining({ text: expect.anything() }), expect.not.objectContaining({ text: expect.anything() })]);
   });
 });
+
+
+it('replaces a targeted important declaration without moving or damaging neighboring CSS', async () => {
+  const { seed, store, dependencies, call } = designFixture();
+  const screen = seed.screens[0]!;
+  const html = `<h1 data-agent-element="title" style='color: red; /* keep */ PADDING: 4px !important; content: "a;b"; padding:2px'>Title</h1>`;
+  await store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0,
+    next: { ...seed, revision: 1, screens: [{ ...screen, html }] } });
+  const canvas = createDesignCanvas({ ...dependencies, html: createCanvasHtmlPort({ scan: scanHtmlRegions }) });
+  await call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { padding: '12px' }, expectedRevision: 1 }, canvas);
+  const saved = (await store.read({ boardId: seed.id }))?.screens[0]?.html;
+  expect(saved).toBe('<h1 data-agent-element="title" style="color: red; /* keep */ PADDING: 12px !important; content: &quot;a;b&quot;; padding:12px">Title</h1>');
+});
