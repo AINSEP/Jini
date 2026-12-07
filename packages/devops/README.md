@@ -62,6 +62,15 @@ is `SleepPort`. Deploy provider option bags use `UnknownRecord`, whose values
 remain `unknown` rather than being restricted to JSON values. Public subpath
 keys stay stable when source directories move.
 
+## Site backup planning telemetry
+
+The `site.backup.plan` operation marks a returned `planned: false` result as
+failed unless its code is `REPOSITORY_NOT_PRIVATE`, which is an expected policy
+refusal. Codes such as `PROVIDER_ERROR`, `UNAVAILABLE`, `PLAN_STALE`, and
+`UNSAFE_FILE` count as failures. Thrown input validation, permission denial,
+and host credential validation errors remain non-failure refusals. These
+verdicts do not change the plan response or which errors are thrown.
+
 ## Deployment outbound policy
 
 Reachability now requires `{ url, fetch, guard }` (polling also requires clock/sleep).
