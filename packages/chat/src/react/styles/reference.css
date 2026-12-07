@@ -12,7 +12,35 @@
  * flat single classes with no `.jini-chat-pane` nesting, so they apply whether these components
  * are composed directly (this package's own README usage example) or through the
  * batteries-included `<ChatPane>`.
+ * Approval cards specify overridable colors to distinguish user decisions from chat bubbles.
  */
+
+/* ---- Approval cards (react/components/ApprovalCard.tsx) ---- */
+.jini-approval-card {
+  background: var(--jini-chat-approval-card-background, #fff);
+  color: var(--jini-chat-approval-card-color, #000);
+  border-inline-start: 2px solid var(--jini-chat-approval-card-accent, #eab308);
+  padding: var(--jini-chat-approval-card-padding, 0.75rem);
+  min-width: 0;
+}
+
+.jini-approval-items {
+  list-style: none;
+  padding: 0;
+}
+
+.jini-approval-item,
+.jini-approval-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--jini-chat-approval-card-gap, 0.5rem);
+}
+
+.jini-approval-item button[aria-pressed='true'] { font-weight: 700; }
+.jini-approval-receipt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jini-question-recommended { font-weight: 600; }
+.jini-question-custom-toggle { display: block; }
 
 /* ---- Composer (react/components/Composer.tsx) ---- */
 

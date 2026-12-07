@@ -335,6 +335,7 @@ export { ExtEventErrorBoundary } from './components/ExtEventErrorBoundary.js';
 export type { ExtEventErrorBoundaryProps } from './components/ExtEventErrorBoundary.js';
 export { QuestionForm } from './components/QuestionForm.js';
 export type { QuestionFormProps, QuestionFormHandle, QuestionFormFileSubmission } from './components/QuestionForm.js';
+export { ApprovalCard, type ApprovalCardProps } from './components/ApprovalCard.js';
 export { QuestionsPanel } from './components/QuestionsPanel.js';
 export type { QuestionsPanelProps } from './components/QuestionsPanel.js';
 export { NextStepActions } from './components/NextStepActions.js';

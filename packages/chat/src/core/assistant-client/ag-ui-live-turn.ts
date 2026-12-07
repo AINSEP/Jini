@@ -7,6 +7,7 @@ import { createAgUiBrowserDelivery, type AgUiBrowserDelivery, type AgUiBrowserDe
   type AgUiBrowserDeliverySegment } from './ag-ui-browser-delivery.js';
 import { createAgUiConfirmationSession, type AgUiConfirmationSession, type AgUiConfirmationSessionPorts,
   type AgUiConfirmationSegment } from './ag-ui-confirmation-session.js';
+import type { AgUiApprovalCardAnswerer } from '../ag-ui/approval-cards.js';
 
 type Empty = Record<string, never>;
 type ConfirmationPorts = Omit<AgUiConfirmationSessionPorts, 'resume' | 'onResumeError'>;
@@ -86,7 +87,7 @@ interface State {
   threadId?: string;
   active?: Segment;
   browser?: AgUiBrowserDelivery;
-  confirmation?: AgUiConfirmationSession;
+  confirmation?: AgUiConfirmationSession & AgUiApprovalCardAnswerer;
   idle?: ReturnType<typeof setTimeout> | undefined;
   approval?: ReturnType<typeof setTimeout> | undefined;
 }
@@ -331,6 +332,7 @@ function bindLivePorts({ state, confirmation, browser }: {
 }, _optional: Empty = {}): void {
   if (browser) state.browser = createAgUiBrowserDelivery({ ...browser, signal: state.controller.signal });
   if (!confirmation) return;
+  const receiveCard = confirmation.onApprovalCard;
   state.confirmation = createAgUiConfirmationSession({ signal: state.controller.signal, ports: {
     ...confirmation,
     resume: ({ input }) => startSegment({ state, input }).accepted,
@@ -339,6 +341,10 @@ function bindLivePorts({ state, confirmation, browser }: {
       if (required.interrupt) park({ state });
       confirmation.onConfirmation(required, optional);
     },
+    ...(receiveCard ? { onApprovalCard: (...[required, optional]: Parameters<typeof receiveCard>): void => {
+      if (required.card) park({ state });
+      receiveCard(required, optional);
+    } } : {}),
   } });
 }
 
@@ -359,7 +365,7 @@ function validateTimeouts({ idleTimeoutMs, approvalTimeoutMs }: {
 export function createAgUiLiveTurn({ signal, ports, idleTimeoutMs, approvalTimeoutMs, confirmation, browser }: {
   signal: AbortSignal; ports: AgUiLiveTurnPorts; idleTimeoutMs: number; approvalTimeoutMs: number;
   confirmation?: ConfirmationPorts; browser?: BrowserPorts;
-}, _optional: Empty = {}): AgUiLiveTurn {
+}, _optional: Empty = {}): AgUiLiveTurn & AgUiApprovalCardAnswerer {
   validateTimeouts({ idleTimeoutMs, approvalTimeoutMs });
   const state: State = { ports, attachment: signal, controller: new AbortController(), idleTimeoutMs,
     approvalTimeoutMs, events: [], runs: new Set(), settled: false, stopping: false, replied: false, onAbort: () => {} };
@@ -371,6 +377,7 @@ export function createAgUiLiveTurn({ signal, ports, idleTimeoutMs, approvalTimeo
     signal: state.controller.signal,
     startSegment: (required, _optional = {}) => startSegment({ state, ...required }),
     answer: (required, _optional = {}) => state.confirmation?.answer(required) ?? Promise.resolve(false),
+    answerCard: (required, _optional = {}) => state.confirmation?.answerCard(required) ?? Promise.resolve(false),
     stop: (_required, _optional = {}) => stop({ state }),
   };
 }
