@@ -2,19 +2,87 @@ import { promises as fsPromises } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PreparedAgentLogFile, PreparedPromptFile, RuntimeAgentDef, RuntimeContext } from '@jini-ai/core/contracts/agents';
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { AgentRuntimeStrategies, PreparedRunHome } from '../ports/agent-runtime.js';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import type { AgentExecutorRunInput, FailBeforeSpawn, McpBridgeDelivery, PreparedSystemPromptOverlayFile, SystemPromptOverlayDelivery } from './contracts.js';
 import type { PreparedHttpMcp } from './http-mcp.js';
-import type { ExecutorScope, NoOptions, PreparedLaunch, StagedLaunch } from './launch.js';
+import type { ExecutorScope, MutableRunInput, NoOptions, PreparedLaunch, StagedLaunch } from './launch.js';
 import { addSubagentStartSettings, buildAgentBuildArgsOptions, guardWindowsCommandLineBudget, prepareRunCommand, type AgentBuildInput } from './launch-arguments.js';
 import { confirmArgvPromptSelection, fitArgvPromptVariant } from './argv-prompt-variants.js';
+import { reportUnknownFilesystemCapability } from './event-cleanup.js';
+import type { ConfirmedAgentLaunchResolution } from './launch-admission.js';
 import { mcpDeliveryDep } from './launch-mcp.js';
 import { writeMcpJsonIfNeeded } from './mcp-bridge.js';
 import { JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import { prepareRunHomeIfNeeded } from './run-home.js';
 import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
+
+/** The filesystem slot's members with an absent one as a no-op, so the launch path branches only on the policy decision. */
+function filesystemHooks({ slot }: { slot: AgentRuntimeStrategies['filesystem'] }) {
+  const none = () => undefined;
+  return { prepare: slot?.prepare?.bind(slot) ?? none, unsupported: slot?.unsupported?.bind(slot) ?? none, supported: slot?.supported.bind(slot) ?? none };
+}
+
+async function stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnEnv, fs }: {
+  scope: Pick<ExecutorScope, 'agentRuntime' | 'filesystemTemps'>;
+  input: MutableRunInput; filesystemRoot: string; spawnEnv: NodeJS.ProcessEnv;
+  fs: Pick<typeof fsPromises, 'mkdir' | 'mkdtemp' | 'realpath'>;
+}): Promise<string[]> {
+  const runtimeDir = join(filesystemRoot, '.agent-runtime');
+  await fs.mkdir(runtimeDir, { recursive: true, mode: 0o700 });
+  // Refuse a runtime-folder symlink escaping the site before creating anything beneath it.
+  scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot, cwd: input.cwd, extraAllowedDirs: [runtimeDir] });
+  const tempDir = await fs.realpath(await fs.mkdtemp(join(runtimeDir, 'tmp-')));
+  input.filesystemTempDir = tempDir;
+  const runtimeTemps = [tempDir];
+  scope.filesystemTemps.set(input.runId, runtimeTemps);
+  // Recheck after creation too: swapping the runtime symlink must never grant outside temp access.
+  scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot, cwd: input.cwd, extraAllowedDirs: [tempDir] });
+  input.filesystemSharedTempRoots = [spawnEnv.TMPDIR, spawnEnv.TMP, spawnEnv.TEMP].filter((path): path is string => Boolean(path));
+  spawnEnv.TMPDIR = tempDir;
+  spawnEnv.TMP = tempDir;
+  spawnEnv.TEMP = tempDir;
+  return runtimeTemps;
+}
+
+/** Apply supported confinement without removing providers; unknown versions keep the settings.
+ * Runtime and git config reads are explicit infrastructure exceptions; network is unchanged.
+ * O(1) metadata/staging I/O plus the cached, bounded version probe.
+ */
+export async function enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv }: { scope: ExecutorScope;
+  input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
+}): Promise<void> {
+  const { filesystemRoot } = input;
+  if (filesystemRoot === undefined) return;
+  // Any staging error fails closed with a fixed message because host errors can include private paths.
+  const prepared = await orFallback({
+    step: 'Prepare folder-limited runtime', fallback: false,
+    work: async () => {
+      const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
+      const runtimeTemps = await stageFilesystemRuntimeTemp({ scope, input, filesystemRoot, spawnEnv, fs: fsPromises });
+      const filesystemAdapter = filesystemHooks({ slot: scope.agentRuntime.strategies.for({ def }).filesystem });
+      const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
+      if (preparation) await preparation;
+      if (supported === false) {
+        input.filesystemNotice = 'files and shell are not folder-limited for this agent';
+        scope.logger.warn({ message: input.filesystemNotice });
+        filesystemAdapter.unsupported({ input });
+        delete input.filesystemRoot;
+        return true;
+      }
+      if (supported === undefined) reportUnknownFilesystemCapability({ logger: scope.logger, reporter: scope.options.reporter });
+      // A host-supplied probe may report support for another id; preserve the existing policy in that case.
+      // (The runtime now binds that shared policy for every definition.)
+      filesystemAdapter.supported({ input, launchPath: launch.launchPath, spawnEnv }, { filesystem: scope.agentRuntime.filesystem });
+      return true;
+    },
+  });
+  if (!prepared) {
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
+  }
+}
 
 /** An env-content delivery or a staged instructions file is only resolved for a def whose runtime binds the matching slot, so a missing one is a binding bug: fail before spawn rather than start the CLI without its bridge or overlay. */
 function requireSlot<T>({ slot, name }: { slot: T | undefined; name: string }, _options = {}): T {

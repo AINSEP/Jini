@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { parse } from 'smol-toml';
 import { afterEach, expect, it, onTestFinished } from 'vitest';
@@ -11,6 +13,8 @@ import { getAgentDef } from '../registry.js';
 import { createAgentRuntimeBindings } from '../runtime-port-bindings.js';
 
 const execute = promisify(execFile);
+// Vitest's transformed import.meta lacks resolve; the child needs a native module URL.
+const fixtureTomlParser = pathToFileURL(createRequire(import.meta.url).resolve('smol-toml')).href;
 const roots: string[] = [];
 const ownerDirs = ['sessions', 'archived_sessions', 'thread-writer-locks', 'skills', 'log'];
 const ownerFiles = [
@@ -107,7 +111,7 @@ db.close();
 
 async function fixtureTurn({ path, argv }: { path: string; argv: string[] }, { callback = false }: { callback?: boolean } = {}): Promise<string> {
   const { stdout } = await execute(process.execPath, ['-e', fixtureCli, '--', threadId, ...argv], {
-    env: { ...process.env, CODEX_HOME: path, JINI_FIXTURE_TOML_PARSER: callback ? import.meta.resolve('smol-toml') : undefined },
+    env: { ...process.env, CODEX_HOME: path, JINI_FIXTURE_TOML_PARSER: callback ? fixtureTomlParser : undefined },
   });
   return stdout;
 }
