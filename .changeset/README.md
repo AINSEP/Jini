@@ -6,3 +6,7 @@ find the full documentation for it [in our repository](https://github.com/change
 
 We have a quick list of common questions to get you started engaging with this project in
 [our documentation](https://github.com/changesets/changesets/blob/main/docs/common-questions.md).
+
+The release plan and publish step compare each package with its last npm publication.
+When removing an export, name the exact old import (for example, `@jini-ai/ui/sketch-editor`)
+in backticks in a changeset for the package that owned it, and give the replacement if there is one.

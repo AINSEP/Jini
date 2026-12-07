@@ -29,21 +29,52 @@ import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
 import { isMainModule } from './lib/is-main-module.js';
+import { assertDocumentedExportRemovals, ReleaseExportRemovalError } from './lib/release-export-removals.js';
+import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
 import type { CatalogEntry } from '../packages/plugin-catalog/scripts/generate.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 type NpmState = 'on-npm' | 'pending' | 'never-published';
 
+type RegistryRelease = { readonly version: string; readonly exports?: unknown };
+type PublishedPackage = RegistryRelease & {
+  readonly versions: string | string[];
+  readonly time: Readonly<Record<string, string>>;
+};
+
+function npmView<T>({ specifier, fields }: { specifier: string; fields: readonly string[] }): T | undefined {
+  const result = spawnSync('npm', ['view', specifier, ...fields, '--json'], { encoding: 'utf8' });
+  if (result.status === 0) return JSON.parse(result.stdout) as T;
+  const code = /^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]+)\s*$/m.exec(result.stderr ?? '')?.[1];
+  if (code === 'E404') return undefined;
+  console.error(`npm view ${specifier}: ${code ?? describeErrorForLog({ err: result.error })}`);
+  throw new Error('Could not read npm publication metadata');
+}
+
+function lastPublishedVersion({ version, time }: PublishedPackage, versions: readonly string[]): string {
+  // npm's latest tag is not necessarily the most recently published version (for example, next).
+  return versions.reduce((last, candidate) => (time[candidate] ?? '') > (time[last] ?? '') ? candidate : last, version);
+}
+
 /** Where `name@version` stands on npm; a 404 on the name means never published, any other failure throws. */
-function npmState(name: string, version: string): NpmState {
-  const result = spawnSync('npm', ['view', name, 'versions', '--json'], { encoding: 'utf8' });
-  if (result.status !== 0) {
-    if (/E404/.test(result.stderr)) return 'never-published';
-    throw new Error(`npm view ${name} failed:\n${result.stderr}`);
+function npmState({ name, pkg, changesets }: { name: string; pkg: JiniPackageEntry['pkg']; changesets: readonly string[] }): NpmState {
+  const published = npmView<PublishedPackage>({ specifier: name, fields: ['version', 'versions', 'time', 'exports'] });
+  if (!published) return 'never-published';
+  const versions = [published.versions].flat();
+  const last = lastPublishedVersion(published, versions);
+  const previous = last === published.version ? published : npmView<RegistryRelease>({ specifier: `${name}@${last}`, fields: ['version', 'exports'] });
+  if (!previous) {
+    console.error(`npm view ${name}@${last}: previously published version could not be read`);
+    throw new Error('Could not read the last published export map');
   }
-  const versions = [JSON.parse(result.stdout) as string | string[]].flat();
-  return versions.includes(version) ? 'on-npm' : 'pending';
+  assertDocumentedExportRemovals({ name, published: previous.exports, candidate: pkg.exports, changesets });
+  return pkg.version !== undefined && versions.includes(pkg.version) ? 'on-npm' : 'pending';
+}
+
+function readReleaseChangesets({ repoRoot }: { repoRoot: string }): string[] {
+  const directory = join(repoRoot, '.changeset');
+  return readdirSync(directory).filter(file => file.endsWith('.md')).map(file => readFileSync(join(directory, file), 'utf8'));
 }
 
 /** `--only a,b` (short or full names) narrows the run; an unknown name fails before anything is published. */
@@ -110,12 +141,15 @@ export async function preparePluginRelease(required: {
 /** Read one registry state per selected package and retain its plan/skip outcome.
  * @returns Pending package names and rows for the final step summary.
  * @complexity O(p) registry commands and O(p) retained names/rows for p selected packages. */
-function publicationStates({ registry, order }: { registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[] }): { rows: Array<[string, string]>; pending: string[] } {
+function publicationStates({ registry, order, changesets }: {
+  registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[]; changesets: readonly string[];
+}): { rows: Array<[string, string]>; pending: string[] } {
   const rows: Array<[string, string]> = [];
   const pending: string[] = [];
   for (const name of order) {
-    const version = registry.get(name)!.pkg.version!;
-    const state = npmState(name, version);
+    const { pkg } = registry.get(name)!;
+    const { version } = pkg;
+    const state = npmState({ name, pkg, changesets });
     console.log(`${state.padEnd(15)}  ${name}@${version}`);
     if (state === 'pending') pending.push(name);
     if (state === 'on-npm') rows.push([`${name}@${version}`, 'skipped: already on npm']);
@@ -163,7 +197,7 @@ export async function main(): Promise<void> {
     return;
   }
 
-  const { rows, pending } = publicationStates({ registry, order });
+  const { rows, pending } = publicationStates({ registry, order, changesets: readReleaseChangesets({ repoRoot }) });
   console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
   try {
     if (planOnly) {
@@ -185,5 +219,8 @@ export async function main(): Promise<void> {
 }
 
 if (isMainModule({ moduleUrl: import.meta.url, entryPath: process.argv[1] })) {
-  main().catch(error => { console.error(error); process.exitCode = 1; });
+  main().catch(err => {
+    console.error(err instanceof ReleaseExportRemovalError ? err.report : describeErrorForLog({ err }));
+    process.exitCode = 1;
+  });
 }
