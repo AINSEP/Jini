@@ -310,20 +310,30 @@ inside `<Sidebar>`. This replaces the usual nav and footer, including the rail
 toggle. Pass any extra footer content as its `footer` prop.
 
 ```tsx
-import { createSidebarCustomization } from '@jini-ai/admin/react/sidebar-customization';
-import { emptySortableOrder } from '@jini-ai/ui/sortable';
+import { createSidebarCustomization, type SidebarCustomizationKit } from '@jini-ai/admin/react/sidebar-customization';
+import { useSerialWrites } from '@jini-ai/ui/panel-kit';
+import { applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder } from '@jini-ai/ui/sortable';
+import { SortableGroup, SortableGroups, SortableItem } from '@jini-ai/ui/sortable/react';
 import '@jini-ai/ui/sortable/style.css';
+
+const kit = {
+  applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder,
+  SortableGroup, SortableGroups, SortableItem, useSerialWrites,
+} satisfies SidebarCustomizationKit;
 
 const sidebarCustomization = createSidebarCustomization({
   port: {
     load: async () => (await readPreferences()) ?? { order: emptySortableOrder(), hiddenItemIds: [] },
     save: writePreferences,
   },
-});
+}, { kit });
 ```
 
-Install the opt-in adapter's `@jini-ai/ui` and `@jini-ai/agentic` peers and the
-sortable React adapter's peers listed in the UI package README. Create the binding
+Alternatively, provide `AdminKit.sidebarCustomization` at the shell's existing
+`AdminKitProvider` and call `createSidebarCustomization({ port })`. Admin only
+depends on the injected kit's shape. If the host uses the UI implementations
+shown here, install them and the sortable React adapter's peers in the host.
+The opt-in entry still needs its `@jini-ai/agentic` peer. Create the binding
 once per operator and scope. The port stores one snapshot containing the versioned
 `order` and `hiddenItemIds`. A failed load shows default links, displays a fixed
 notice, and disables editing until a new load succeeds. Jini does not store link

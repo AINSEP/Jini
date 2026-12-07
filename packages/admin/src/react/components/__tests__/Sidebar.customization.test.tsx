@@ -1,10 +1,20 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AgentModelContextToolRegistration } from '@jini-ai/agentic/dom';
+import { useSerialWrites } from '@jini-ai/ui/panel-kit';
+import { applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder } from '@jini-ai/ui/sortable';
+import { SortableGroup, SortableGroups, SortableItem } from '@jini-ai/ui/sortable/react';
 import { expect, it, vi } from 'vitest';
 import { Sidebar, type SidebarPreferences } from '../Sidebar.js';
-import { createSidebarCustomization } from '../sidebar-customization.js';
+import { createSidebarCustomization, type SidebarCustomizationKit } from '../sidebar-customization.js';
+import { AdminKitProvider } from '../../kit.js';
 import { AdminShell } from '../../shell/AdminShell.js';
 import { authenticated, baseFields, ports, renderWithKit } from '../../shell/__tests__/shell-fixture.js';
+import { fakeAdminKit } from '../../testing-kit.js';
+
+const sidebarKit = {
+  applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder,
+  SortableGroup, SortableGroups, SortableItem, useSerialWrites,
+} satisfies SidebarCustomizationKit;
 
 const groups = [
   { label: 'Work', items: [
@@ -24,7 +34,7 @@ function fixture(initial = defaults) {
     modelContext: { registerTool: async ({ tool }: { tool: AgentModelContextToolRegistration }) => { tools.set(tool.name, tool); } },
     isEnabled: () => true,
   };
-  const customization = createSidebarCustomization({ port: { load, save }, agent });
+  const customization = createSidebarCustomization({ port: { load, save }, agent }, { kit: sidebarKit });
   const mount = () => render(<Sidebar activeId="inbox" railOverride={false}>
     <Sidebar.CustomizableNav groups={groups} customization={customization} />
   </Sidebar>);
@@ -136,19 +146,24 @@ it('places a native Sidebar links disclosure and the existing rail toggle on one
 it('uses the opt-in in the built-in shell and leaves custom footer content below the row', async () => {
   const { load, save } = fixture();
   const props = baseFields(ports('/'));
-  renderWithKit(<AdminShell {...props} useHostSession={authenticated()}
-    sidebarCustomization={createSidebarCustomization({ port: { load, save } })}
-    slots={{ ...props.slots, sidebarFooter: () => <p>Host footer</p> }} />);
+  const useHostSerialWrites = vi.fn(useSerialWrites);
+  const kit = { ...fakeAdminKit(), sidebarCustomization: { ...sidebarKit, useSerialWrites: useHostSerialWrites } };
+  render(<AdminKitProvider kit={kit}>
+    <AdminShell {...props} useHostSession={authenticated()}
+      sidebarCustomization={createSidebarCustomization({ port: { load, save } })}
+      slots={{ ...props.slots, sidebarFooter: () => <p>Host footer</p> }} />
+  </AdminKitProvider>);
   const nav = within(screen.getByRole('navigation'));
   const summary = await openLinks();
   expect(nav.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
   expect(nav.getByText('Host footer').previousElementSibling).toContainElement(summary);
+  expect(useHostSerialWrites).toHaveBeenCalled();
 });
 
 it('keeps distinct groups and their saved moves when translated headings collide', async () => {
   const { load, save } = fixture();
   const props = baseFields(ports('/'));
-  const customization = createSidebarCustomization({ port: { load, save } });
+  const customization = createSidebarCustomization({ port: { load, save } }, { kit: sidebarKit });
   const panel = { id: 'files', description: 'Browse files.', render: () => null, nav: { label: 'Files', group: 'Library' } };
   const app = { ...props, panels: [...props.panels, panel], useHostSession: authenticated(), sidebarCustomization: customization };
   const view = renderWithKit(<AdminShell {...app} />);
@@ -169,15 +184,15 @@ it('keeps distinct groups and their saved moves when translated headings collide
 it('rejects duplicate custom group IDs before rendering the sortable model', () => {
   const { load, save } = fixture();
   expect(() => render(<Sidebar activeId="inbox" railOverride={false}>
-    <Sidebar.CustomizableNav groups={groups} customization={createSidebarCustomization({ port: { load, save }, getGroupId: () => 'duplicate' })} />
+    <Sidebar.CustomizableNav groups={groups} customization={createSidebarCustomization({ port: { load, save }, getGroupId: () => 'duplicate' }, { kit: sidebarKit })} />
   </Sidebar>)).toThrow('Sidebar group IDs must be non-empty and unique.');
   expect(load).not.toHaveBeenCalled();
 });
 
-it('offers a static adapter that enables sorting and agent commands without a host sortable kit', async () => {
+it('uses a standalone host kit for sorting and agent commands without the shell provider', async () => {
   const { load, save } = fixture();
   const registerTool = vi.fn(async () => {});
-  const customization = createSidebarCustomization({ port: { load, save }, agent: { modelContext: { registerTool }, isEnabled: () => true } });
+  const customization = createSidebarCustomization({ port: { load, save }, agent: { modelContext: { registerTool }, isEnabled: () => true } }, { kit: sidebarKit });
   render(<Sidebar activeId="inbox" railOverride={false}><Sidebar.CustomizableNav groups={groups} customization={customization} /></Sidebar>);
   await waitFor(() => expect(registerTool).toHaveBeenCalledTimes(2));
   expect(screen.getByRole('group', { name: 'Sidebar order' })).toBeInTheDocument();
@@ -199,13 +214,19 @@ function measureSidebarRows(): () => void {
 }
 
 async function mouseDrag(row: HTMLElement, fromY: number, toY: number, over: string): Promise<void> {
-  fireEvent.mouseDown(row, { button: 0, buttons: 1, clientX: 20, clientY: fromY });
-  fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: fromY + 8 });
-  await waitFor(() => expect(row.closest('[data-part="root"]')).toHaveAttribute('data-dragging'));
-  fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: toY });
-  expect(await screen.findByText(over)).toBeInTheDocument();
-  fireEvent.mouseUp(document, { button: 0, clientX: 20, clientY: toY });
-  await waitFor(() => expect(screen.getByRole('group', { name: 'Sidebar order' })).not.toHaveAttribute('data-dragging'));
+  const removeListener = vi.spyOn(document, 'removeEventListener');
+  try {
+    fireEvent.mouseDown(row, { button: 0, buttons: 1, clientX: 20, clientY: fromY });
+    fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: fromY + 8 });
+    await waitFor(() => expect(row.closest('[data-part="root"]')).toHaveAttribute('data-dragging'));
+    fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: toY });
+    expect(await screen.findByText(over)).toBeInTheDocument();
+    fireEvent.mouseUp(document, { button: 0, clientX: 20, clientY: toY });
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Sidebar order' })).not.toHaveAttribute('data-dragging'));
+    // The mouse sensor suppresses the trailing click after a drop. Wait for it to restore clicks
+    // before opening the disclosure and using its checkbox.
+    await waitFor(() => expect(removeListener).toHaveBeenCalledWith('click', expect.any(Function), { capture: true }));
+  } finally { removeListener.mockRestore(); }
 }
 
 it('persists a mouse-dragged item, a mouse-dragged group, and a hidden link across remount', async () => {

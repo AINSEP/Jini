@@ -874,7 +874,7 @@
         ]
       },
       "entries": {
-        "./react/sidebar-customization": "browser",
+        "./react/sidebar-customization": "react",
         "./screens/plugins/agent-plugins-binding": "browser",
         "./screens/plugins/plugins-binding": "browser",
         "./shell/components/AssistantDock/agent-failure-scanners": "browser",
@@ -1193,7 +1193,6 @@
     },
     "optionalPeers": {
       "@jini-ai/agentic": "opt-in: customizable sidebar commands; import @jini-ai/admin/react/sidebar-customization — Install @jini-ai/agentic to load the sidebar adapter.",
-      "@jini-ai/ui": "opt-in: customizable sidebar ordering; import @jini-ai/admin/react/sidebar-customization — Install @jini-ai/ui to load the sidebar adapter.",
       "react": "opt-in: react admin bindings; import @jini-ai/admin/react \u2014 React admin bindings could not load react. Install react to enable this feature, or check its installed version.",
       "react-dom": "opt-in: react admin bindings; import @jini-ai/admin/react \u2014 React admin bindings could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     }
@@ -5226,7 +5225,6 @@
   },
   "peerDependencies": {
     "@jini-ai/agentic": "workspace:^",
-    "@jini-ai/ui": "workspace:^",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
     "@jini-ai/core": "^0.7.7"
@@ -5846,9 +5844,6 @@
   },
   "peerDependenciesMeta": {
     "@jini-ai/agentic": {
-      "optional": true
-    },
-    "@jini-ai/ui": {
       "optional": true
     },
     "react": {

@@ -1,8 +1,5 @@
 import { ToolInputError } from '@jini-ai/core';
-import {
-  applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder,
-  type SortableCommand, type SortableLayout, type SortableOrder,
-} from '@jini-ai/ui/sortable';
+import type { SidebarOrderModel, SortableCommand, SortableLayout, SortableOrder } from './sidebar-customization-kit.js';
 
 export interface SidebarPreferences {
   readonly order: SortableOrder;
@@ -28,14 +25,16 @@ export type SidebarAction =
 
 export const SIDEBAR_LOAD_NOTICE = 'Could not load sidebar preferences. Default links are shown.';
 export const SIDEBAR_SAVE_NOTICE = 'Could not save sidebar preferences.';
-export const defaultSidebarPreferences = (): SidebarPreferences => ({ order: emptySortableOrder(), hiddenItemIds: [] });
-
-export function normalizeSidebarPreferences({ prefs }: { prefs: SidebarPreferences }): SidebarPreferences {
-  return { order: parseSortableOrder({ stored: prefs.order }), hiddenItemIds: [...new Set(prefs.hiddenItemIds)] };
+export function defaultSidebarPreferences({ model }: { model: SidebarOrderModel }): SidebarPreferences {
+  return { order: model.emptySortableOrder(), hiddenItemIds: [] };
 }
 
-function itemMove({ prefs, defaults }: ChangeInput, { itemId, groupId, index }: SidebarLinkMove): SortableCommand {
-  const groups = mergeSortableOrder({ saved: prefs.order, defaults });
+export function normalizeSidebarPreferences({ prefs, model }: { prefs: SidebarPreferences; model: SidebarOrderModel }): SidebarPreferences {
+  return { order: model.parseSortableOrder({ stored: prefs.order }), hiddenItemIds: [...new Set(prefs.hiddenItemIds)] };
+}
+
+function itemMove({ prefs, defaults, model }: ChangeInput, { itemId, groupId, index }: SidebarLinkMove): SortableCommand {
+  const groups = model.mergeSortableOrder({ saved: prefs.order, defaults });
   const home = groups.find(({ items }) => items.includes(itemId));
   const target = groupId === undefined ? home : groups.find(({ id }) => id === groupId);
   if (!home || !target) throw new ToolInputError({ message: 'That sidebar link or group is not available.' });
@@ -59,14 +58,15 @@ function visibility(prefs: SidebarPreferences, defaults: SortableLayout, { itemI
 interface ChangeInput {
   prefs: SidebarPreferences;
   defaults: SortableLayout;
+  model: SidebarOrderModel;
 }
 
-export function changeSidebarPreferences({ prefs, defaults, action }: ChangeInput & { action: SidebarAction }): SidebarPreferences {
-  if (action.type === 'reset') return defaultSidebarPreferences();
+export function changeSidebarPreferences({ prefs, defaults, action, model }: ChangeInput & { action: SidebarAction }): SidebarPreferences {
+  if (action.type === 'reset') return defaultSidebarPreferences({ model });
   if (action.type === 'visibility') return visibility(prefs, defaults, action);
-  const command = action.type === 'sort' ? action.command : itemMove({ prefs, defaults }, action.move);
-  if (command.type === 'reset') return defaultSidebarPreferences();
+  const command = action.type === 'sort' ? action.command : itemMove({ prefs, defaults, model }, action.move);
+  if (command.type === 'reset') return defaultSidebarPreferences({ model });
   // Use the full layout for every move. The drag adapter sees only visible items, but hiding a
   // link must not erase a saved cross-group move or shift its position by itself.
-  return { ...prefs, order: applySortableCommand({ order: prefs.order, defaults, command }) };
+  return { ...prefs, order: model.applySortableCommand({ order: prefs.order, defaults, command }) };
 }

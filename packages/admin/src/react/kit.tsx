@@ -21,6 +21,7 @@ import type { MediaProviderCatalogPolicy, MediaProviderOption } from '@jini-ai/c
 import type { UserFacingError } from '@jini-ai/core';
 import type { AdminMediaProvidersKit } from './kit-media-providers.js';
 import type { AdminSurfaceProtocolKit } from './kit-admin-surfaces.js';
+import type { SidebarCustomizationKit } from './components/sidebar-customization-kit.js';
 import type { AdminPluginProviderSettingField } from '../screens/plugins/api/plugins-api.types.js';
 import type { ByokConfig, ExecutionConfig } from '@jini-ai/core/contracts/execution';
 import type { CreateExecutionPortOptions, CursorPages, ExecutionCredentialController, ExecutionCredentialEffects, ExecutionCredentialPort, ExecutionCredentialView,
@@ -429,6 +430,8 @@ export interface AdminKit {
   readonly theme: AdminThemeKit;
   readonly values: AdminKitValues;
   readonly chat: AdminKitChat;
+  /** Only used by hosts that opt into customizable sidebar ordering. */
+  readonly sidebarCustomization?: SidebarCustomizationKit;
 }
 
 /* ---------- provider ---------- */

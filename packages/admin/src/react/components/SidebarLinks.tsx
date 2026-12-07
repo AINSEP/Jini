@@ -1,7 +1,7 @@
 import { observed } from '@jini-ai/core/errors/idioms';
 import type { ReactNode } from 'react';
 import type { AdminNavGroup } from '../../core/manifest/rules.js';
-import type { SortableTranslate } from '@jini-ai/ui/sortable/react';
+import type { SortableTranslate } from './sidebar-customization-kit.js';
 import type { SidebarCustomizationState } from './use-sidebar-customization.js';
 
 export function SidebarLinks({ groups, state, translate }: {
