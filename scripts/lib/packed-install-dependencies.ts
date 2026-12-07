@@ -62,6 +62,12 @@ function subpathPeerRange(
   if (!range) throw new PackedInstallFailure({ code: 'PEER_RANGE_MISSING', detail: name });
   const narrowed = subpath === undefined ? undefined : manifest.jini?.optionalPeerRanges?.[subpath]?.[name];
   if (narrowed === undefined) return range;
+  return checkedSubpathRange({ name, range, narrowed });
+}
+
+function checkedSubpathRange(
+  { name, range, narrowed }: { name: string; range: string; narrowed: string }, _optional = {},
+): string {
   // Subpaths can document a more restrictive host requirement, never install outside the published peer range.
   if (!semver.validRange(narrowed) || !semver.validRange(range) || !semver.subset(narrowed, range)) {
     throw new PackedInstallFailure({ code: 'INVALID_SUBPATH_PEER_RANGE', detail: name });
@@ -91,7 +97,7 @@ function declaredSiblings({ manifest }: { manifest: WorkspaceManifest }, _option
 /** A focused install must still have real archives for all of its required local dependencies. */
 export function packedSiblingClosure(
   { selected, manifests }: { selected: readonly string[]; manifests: ReadonlyMap<string, WorkspaceManifest> },
-  { includeRetryPeers = false }: { includeRetryPeers?: boolean } = {},
+  _optional = {},
 ): string[] {
   const seen = new Set<string>();
   function visit({ name }: { name: string }): void {
@@ -102,7 +108,6 @@ export function packedSiblingClosure(
   }
   for (const name of selected) {
     visit({ name });
-    if (!includeRetryPeers) continue;
     for (const peer of Object.keys(manifests.get(name)?.jini?.optionalPeers ?? {})) visit({ name: peer });
   }
   return [...seen];

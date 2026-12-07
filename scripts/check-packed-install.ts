@@ -1,13 +1,14 @@
 /** CI-only consumer probe. The checkout supplies archives, never links or installs into a consumer. */
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, parse, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { discoverJiniPackages, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
+import { assertPackedSiblingImports } from './lib/packed-import-contract.js';
 import { assertPackedExports, PackedExportsError } from './lib/packed-exports.js';
 import {
-  hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+  blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from './lib/packed-install-policy.js';
 import {
   assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies, type WorkspaceManifest,
@@ -27,19 +28,29 @@ type Npm = { args: string[]; scratch: string };
 type AuditCandidate = { packed: Packed; npm: Npm; packages: ReadonlyMap<string, Published> };
 const probe = fileURLToPath(new URL('./lib/packed-install-probe.mjs', import.meta.url));
 
-function command({ executable, args, cwd }: { executable: string; args: string[]; cwd: string }, _optional = {}): string {
-  const env = { ...process.env };
-  for (const key of ['NODE_PATH', 'NODE_OPTIONS', 'NPM_CONFIG_PREFIX', 'npm_config_prefix']) delete env[key];
-  const result = spawnSync(executable, args, { cwd, env, encoding: 'utf8', timeout: 180_000, maxBuffer: 16 * 1024 * 1024 });
-  if (result.status === 0) return result.stdout;
+function commandAction({ executable, args }: { executable: string; args: string[] }, _optional = {}): string {
+  if (executable === 'npm') return `npm ${args[0]}`;
+  return executable === 'tar' ? 'tar archive operation' : 'node probe';
+}
+
+function commandFailure(
+  { executable, args, result }: { executable: string; args: string[]; result: SpawnSyncReturns<string> }, _optional = {},
+): PackedInstallFailure {
   const spawnCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
   // Lifecycle and dependency output can contain environment details. Print only the phase and exit status.
   // This is the fallback when no structured npm code or public package specifier can be extracted.
   const npm = npmFailure({ output: executable === 'npm' ? result.stderr ?? '' : '' });
   const code = npm.code ?? spawnCode ?? result.signal ?? `EXIT_${result.status ?? 'UNKNOWN'}`;
-  const action = executable === 'npm' ? `npm ${args[0]}` : executable === 'tar' ? 'tar archive operation' : 'node probe';
-  const detail = [action, npm.conflict ?? npm.specifier].filter(Boolean).join(' ');
-  throw new PackedInstallFailure({ code, detail }, { cause: result.error });
+  const detail = [commandAction({ executable, args }), npm.conflict ?? npm.specifier].filter(Boolean).join(' ');
+  return new PackedInstallFailure({ code, detail }, { cause: result.error });
+}
+
+function command({ executable, args, cwd }: { executable: string; args: string[]; cwd: string }, _optional = {}): string {
+  const env = { ...process.env };
+  for (const key of ['NODE_PATH', 'NODE_OPTIONS', 'NPM_CONFIG_PREFIX', 'npm_config_prefix']) delete env[key];
+  const result = spawnSync(executable, args, { cwd, env, encoding: 'utf8', timeout: 180_000, maxBuffer: 16 * 1024 * 1024 });
+  if (result.status === 0) return result.stdout;
+  throw commandFailure({ executable, args, result });
 }
 
 function publishedPackages({ root, archiveDir }: { root: string; archiveDir: string }, _optional = {}): Map<string, Published> {
@@ -63,6 +74,7 @@ function repack(
     const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as WorkspaceManifest;
     const paths = command({ executable: 'tar', args: ['-tzf', raw], cwd: scratch }).trim().split('\n');
     assertPackedExports({ manifest, packedPaths: paths });
+    assertPackedSiblingImports({ manifest, packedPaths: paths, readSource: file => readFileSync(join(staging, file), 'utf8') });
     writeFileSync(manifestFile, JSON.stringify(rewritePackedDependencies({ manifest, siblings: packages })));
     command({ executable: 'tar', args: ['-czf', published.archive, '-C', staging, 'package'], cwd: scratch });
     return { ...published, manifest, paths };
@@ -124,8 +136,7 @@ function probeNodeExports(
     return { subpath, require: hasRequireExport({ manifest, subpath }), electron,
       asset: electron || isPackedBrowserAsset({ manifest, subpath }) || isPackedPayloadAsset({ manifest, subpath }) };
   });
-  const blocked = ['react', 'react-dom'].filter(peer =>
-    manifest.peerDependenciesMeta?.[peer]?.optional === true && !peers.includes(peer));
+  const blocked = blockedPackedPeers({ manifest, peers });
   writeFileSync(join(consumer, 'probe-input.json'), JSON.stringify({ name: packed.name, entries, blocked }));
   command({ executable: process.execPath, args: ['--no-global-search-paths', 'probe.mjs'], cwd: consumer });
   const report = join(consumer, 'probe-result.json');
@@ -236,7 +247,7 @@ function checkPackedInstall({ root, names }: { root: string; names: readonly str
       throw new PackedInstallFailure({ code: 'UNKNOWN_PACKAGE_SELECTION', detail: 'Use a publishable workspace package name' });
     }
     const npm = npmConfig({ scratch });
-    const closure = packedSiblingClosure({ selected, manifests }, { includeRetryPeers: true });
+    const closure = packedSiblingClosure({ selected, manifests });
     const packed = packCandidates({ names: closure, packages, npm });
     const results = selected.map(name => {
       const packageInfo = packed.get(name);

@@ -108,7 +108,7 @@ it.each([
   ['integrations', '@jini-ai/platform'], ['platform', 'parse5'], ['platform', 'hast-util-from-parse5'],
   ['platform', 'hast-util-to-mdast'], ['platform', 'mdast-util-to-markdown'], ['platform', 'mdast-util-gfm-table'],
   ['plugins', 'semver'], ['server', '@jini-ai/chat'], ['ui', 'class-variance-authority'],
-  ['ui', 'clsx'], ['ui', 'parse5'], ['ui', 'tailwind-merge'], ['ui', 'zod'],
+  ['ui', 'clsx'], ['ui', 'parse5'], ['ui', 'tailwind-merge'],
   // UI owns its Radix primitives so hosts can install adapters that use different Radix versions.
   ['ui', '@radix-ui/react-checkbox'], ['ui', '@radix-ui/react-label'], ['ui', '@radix-ui/react-radio-group'],
   ['ui', '@radix-ui/react-select'], ['ui', '@radix-ui/react-slot'],
@@ -262,4 +262,19 @@ it('uses the host Express 4 or 5 parser without installing a nested Express 4', 
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL('../../packages/http-kit/package.json', import.meta.url), 'utf8'));
   expect(manifest.peerDependencies?.express).toBe('^4 || ^5');
+});
+
+
+it('shares Zod with host-defined UI manifests rather than installing a private schema implementation', async () => {
+  const { readFileSync } = await import('node:fs');
+  const ui = JSON.parse(readFileSync(new URL('../../packages/ui/package.json', import.meta.url), 'utf8'));
+  expect(ui.peerDependencies.zod).toBe('^4.6.6');
+  expect(ui.peerDependenciesMeta?.zod?.optional).not.toBe(true);
+  expect(ui.dependencies?.zod).toBeUndefined();
+});
+
+it('declares Chat directly for the server legacy SQLite adapter', async () => {
+  const { readFileSync } = await import('node:fs');
+  const server = JSON.parse(readFileSync(new URL('../../packages/server/package.json', import.meta.url), 'utf8'));
+  expect(server.dependencies['@jini-ai/chat']).toBe('workspace:^');
 });

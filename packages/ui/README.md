@@ -1,9 +1,10 @@
 # `@jini-ai/ui` — generic, product-neutral UI primitives
 
-UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, `zod`, and `parse5`.
+UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, and `parse5`.
 Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
 UI also installs its own Radix primitives so adapters using other Radix versions can coexist.
-React and React DOM remain host peers.
+React and React DOM remain host peers. Custom interactive component manifests use the host's
+Zod 4 installation through the `zod/v3` compatibility entry.
 
 `@jini-ai/ui/browser` exports browser interaction hooks, including IME-safe outside/Escape dismissal with opt-in capture and menu keyboard navigation with injectable document focus.
 

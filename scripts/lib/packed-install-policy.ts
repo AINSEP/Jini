@@ -52,12 +52,16 @@ function matchingPattern(
   });
 }
 
+function runtimeExportEntries({ manifest }: { manifest: PackedInstallManifest }, _optional = {}): [string, unknown][] {
+  return exportEntries({ value: manifest.exports === undefined ? manifest.main ?? './index.js' : manifest.exports });
+}
+
 /** Expand public patterns from the archive, not from the checkout's source or build tree. */
 export function packedImportPaths(
   { manifest, packedPaths }: { manifest: PackedInstallManifest; packedPaths: readonly string[] }, _optional = {},
 ): string[] {
   const paths = packedPaths.filter(path => !path.endsWith('/')).map(path => path.replace(/^package\//u, './'));
-  const entries = exportEntries({ value: manifest.exports === undefined ? manifest.main ?? './index.js' : manifest.exports });
+  const entries = runtimeExportEntries({ manifest });
   const exact = new Map(entries.filter(([key]) => !key.includes('*')));
   const result = new Set<string>();
   for (const [key, value] of entries) {
@@ -158,4 +162,12 @@ export function allowsMissingPackedPeer(
   const classification = optionalPeerClassification({ manifest, name: peer });
   if (!classification) return false;
   return namesOptInEntry({ classification, specifier: manifest.name + subpath.slice(1) });
+}
+
+
+/** A transitive dependency can supply an optional peer, but only a retry may admit it. */
+export function blockedPackedPeers(
+  { manifest, peers }: { manifest: PackedInstallManifest; peers: readonly string[] }, _optional = {},
+): string[] {
+  return Object.keys(manifest.peerDependencies ?? {}).filter(peer => manifest.peerDependenciesMeta?.[peer]?.optional === true && !peers.includes(peer));
 }

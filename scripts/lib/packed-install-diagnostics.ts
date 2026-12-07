@@ -34,10 +34,13 @@ function npmPeerConflict({ output }: { output: string }, _optional = {}): string
   const detail = output.slice(header.index + header[0].length);
   const wanted = /^\r?\nnpm[ \t]+(?:error|ERR!)[ \t]+peer(?:Optional)?[ \t]+((?:@[\w.-]+\/)?[\w.-]+)@"([^"\r\n]{1,100})" from ((?:@[\w.-]+\/)?[\w.-]+)@([\w.+-]{1,60})(?=\s|$)/u.exec(detail);
   if (!wanted?.[2] || !semver.validRange(wanted[2]) || !semver.valid(wanted[4] ?? '')) return undefined;
+  return `${wanted[3]}@${wanted[4]} wants ${wanted[1]}@"${wanted[2]}"${foundPeerVersion({ output })}`;
+}
+
+function foundPeerVersion({ output }: { output: string }, _optional = {}): string {
   const found = /^npm[ \t]+(?:error|ERR!)[ \t]+Found:[ \t]+((?:@[\w.-]+\/)?[\w.-]+)@([\w.+-]{1,60})(?=\s|$)/mu.exec(output);
   const version = found?.[2];
-  const current = version && semver.valid(version) ? `; found ${found?.[1]}@${version}` : '';
-  return `${wanted[3]}@${wanted[4]} wants ${wanted[1]}@"${wanted[2]}"${current}`;
+  return version && semver.valid(version) ? `; found ${found?.[1]}@${version}` : '';
 }
 
 /** Parse the diagnostic token and relevant package only. npm's other lines can quote secrets and paths. */

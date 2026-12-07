@@ -214,16 +214,17 @@ function providerCatalogVersions(
 /** Compare source exports and both catalog indexes before build can regenerate a stale catalog. */
 export function checkProviderPluginVersions({ repoRoot }: { repoRoot: string }, _optional = {}): PathFinding[] {
   const path = join(repoRoot, providerPackageFile);
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) return [versionFinding({ file: providerPackageFile, reason: 'missing provider package manifest' })];
   const manifest = JSON.parse(readFileSync(path, 'utf8')) as { version?: string; exports?: unknown };
   const values = exportTargets({ target: manifest.exports });
-  if (!values.some(target => target.startsWith('./plugins/'))) return [];
+  if (!values.some(target => target.startsWith('./plugins/'))) {
+    return [versionFinding({ file: providerPackageFile, reason: 'missing provider plugin exports' })];
+  }
   if (!manifest.version) return [versionFinding({ file: providerPackageFile, reason: 'missing provider package version' })];
   const { version } = manifest;
   return [...providerExportVersions({ values, version }),
     ...[providerCatalogFile, combinedCatalogFile].flatMap(file => providerCatalogVersions({ repoRoot, file, version }))];
 }
-
 
 /** Every packed path of the agent-plugins package. */
 function assertAgentPluginsPackage(

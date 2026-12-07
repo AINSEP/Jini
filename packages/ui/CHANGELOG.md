@@ -1,8 +1,9 @@
 ## Unreleased
 
 - Install Radix primitives with UI so hosts can use adapters with different Radix versions. React and React DOM remain peers.
+- Keep Zod 4 a required peer for host-defined interactive component schemas built with `zod/v3`.
 
-- UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, `zod`, and `parse5`. Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
+- UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, and `parse5`. Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
 
 ## 0.7.6
 

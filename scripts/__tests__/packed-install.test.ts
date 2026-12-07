@@ -3,11 +3,12 @@ import { join, posix } from 'node:path';
 import { expect, it } from 'vitest';
 import { fixture, run } from '../testing/packed-fixture.js';
 import { assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
+import { assertPackedSiblingImports } from '../lib/packed-import-contract.js';
 import { probePackedBrowserImport } from '../lib/packed-browser-import.js';
 import { verifyPackedProbe, planPackedProbeRetries } from '../lib/packed-install-retry.js';
 import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
-  allowsMissingPackedPeer, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+  allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from '../lib/packed-install-policy.js';
 
 const manifest = {
@@ -184,19 +185,21 @@ it('uses candidate archives for workspace and semver siblings without installing
   expect(() => rewritePackedDependencies({ manifest: incompatible, siblings })).toThrow();
 });
 
-it('packs required sibling dependencies and peers without adding unrelated root packages', () => {
+it('packs required and documented retry siblings without adding unrelated root packages', () => {
   const names = packedSiblingClosure({
     selected: ['consumer'],
     manifests: new Map([
-      ['consumer', { name: 'consumer', dependencies: { required: '*' }, peerDependencies: { optional: '*' },
-        peerDependenciesMeta: { optional: { optional: true } } }],
+      ['consumer', { name: 'consumer', dependencies: { required: '*' }, peerDependencies: { optional: '*', ignored: '*' },
+        peerDependenciesMeta: { optional: { optional: true }, ignored: { optional: true } },
+        jini: { optionalPeers: { optional: 'opt-in: sample adapter — Install optional.' } } }],
       ['required', { name: 'required', peerDependencies: { shared: '*' } }],
       ['shared', { name: 'shared' }],
       ['optional', { name: 'optional' }],
+      ['ignored', { name: 'ignored' }],
       ['unrelated', { name: 'unrelated' }],
     ]),
   });
-  expect(names).toEqual(['consumer', 'required', 'shared']);
+  expect(names).toEqual(['consumer', 'required', 'shared', 'optional']);
 });
 
 it('verifies npm actually resolved installed workspace siblings from the candidate archives', () => {
@@ -378,4 +381,35 @@ it('does not pool opt-in entries with different peer ranges or extend the publis
     .toEqual([['./editor/old'], ['./editor/new']]);
   expect(() => packedRetryDependencies({ manifest: entries, peers: ['react'], siblings: new Map() }, { subpath: './editor/invalid' }))
     .toThrow('INVALID_SUBPATH_PEER_RANGE');
+});
+
+it('rejects an undeclared sibling import that Node can resolve through another dependency', () => {
+  const consumer = fixture('packed-direct-dependency-');
+  const name = '@jini-ai/sample';
+  const sibling = '@jini-ai/leaf';
+  const bridge = '@jini-ai/bridge';
+  const source = `export { value } from '${sibling}/leaf';`;
+  const owner = { name, type: 'module', exports: './index.mjs', dependencies: { [bridge]: '*' },
+    devDependencies: { [sibling]: '*' } };
+  try {
+    writeFileSync(join(consumer, 'package.json'), JSON.stringify(owner));
+    writeFileSync(join(consumer, 'index.mjs'), source);
+    const leaf = join(consumer, 'node_modules', sibling);
+    mkdirSync(leaf, { recursive: true });
+    writeFileSync(join(leaf, 'package.json'), JSON.stringify({ name: sibling, type: 'module', exports: { './leaf': './leaf.js' } }));
+    writeFileSync(join(leaf, 'leaf.js'), 'export const value = 1;');
+    const bridgeRoot = join(consumer, 'node_modules', bridge);
+    mkdirSync(bridgeRoot, { recursive: true });
+    writeFileSync(join(bridgeRoot, 'package.json'), JSON.stringify({ name: bridge, dependencies: { [sibling]: '*' } }));
+    expect(run(consumer, "import './index.mjs';").status).toBe(0);
+    const archive = { packedPaths: ['package/index.mjs'], readSource: () => source };
+    expect(() => assertPackedSiblingImports({ ...archive, manifest: owner })).toThrow('UNDECLARED_SIBLING_IMPORT');
+    expect(() => assertPackedSiblingImports({ ...archive, manifest: { ...owner, peerDependencies: { [sibling]: '*' } } })).not.toThrow();
+  } finally { rmSync(consumer, { recursive: true, force: true }); }
+});
+
+it('blocks every unadmitted optional peer, even if it is not a framework', () => {
+  const host = { ...manifest, peerDependencies: { ...manifest.peerDependencies, react: '^19', required: '*' },
+    peerDependenciesMeta: { ...manifest.peerDependenciesMeta, react: { optional: true }, required: { optional: false } } };
+  expect(blockedPackedPeers({ manifest: host, peers: ['driver'] })).toEqual(['second', 'react']);
 });
