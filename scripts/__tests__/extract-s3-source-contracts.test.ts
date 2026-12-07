@@ -7,6 +7,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file: string) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
 const originalUi = execFileSync('git', ['show', '35c4961af718f0f30591c46d2ea2756c4484a731:packages/ui/package.json'], { cwd: root, encoding: 'utf8' });
 const optionalPeers = (source: string) => source.match(/"optionalPeers": \{[\s\S]*?\n    \}/)?.[0];
+const withoutPeers = (source: string, omitted: readonly string[]) =>
+  optionalPeers(source)!.split('\n').filter(line => !omitted.some(name => line.trimStart().startsWith(`"${name}":`))).join('\n');
 
 // The A2 changeset was consumed by the 0.7.0 release (de6f836534), so its evidence now lives as the
 // c393010 entry under each package's 0.7.0 "Minor Changes" heading.
@@ -60,7 +62,13 @@ it('F5 UI optional-peer strings preserve the original em-dash formatting exactly
   expect(Object.keys(JSON.parse(originalUi).jini.optionalPeers)).toHaveLength(18);
   // The lexical-rich-text-editor subpath and its three optional peers were deleted on purpose (0bf610e759);
   // Every surviving entry must still match the original bytes, em-dashes included.
-  const deleted = ['"@lexical/react"', '"@lexical/utils"', '"lexical"'];
-  const surviving = optionalPeers(originalUi)!.split('\n').filter(line => !deleted.some(name => line.trimStart().startsWith(name + ':'))).join('\n');
-  expect(optionalPeers(read('packages/ui/package.json'))).toBe(surviving);
+  const deleted = ['@lexical/react', '@lexical/utils', 'lexical'];
+  const relocated = ['@excalidraw/excalidraw', 'grapesjs']; // Canvas owns the stock editor adapters.
+  // UI installs its rendering libraries instead of imposing their versions on the host.
+  const bundled = ['class-variance-authority', 'clsx', 'parse5', 'tailwind-merge', 'zod',
+    '@radix-ui/react-checkbox', '@radix-ui/react-label', '@radix-ui/react-radio-group', '@radix-ui/react-select', '@radix-ui/react-slot'];
+  const sortable = ['@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities'];
+  const current = read('packages/ui/package.json');
+  expect(withoutPeers(current, sortable)).toBe(withoutPeers(originalUi, [...deleted, ...relocated, ...bundled]));
+  for (const name of sortable) expect(JSON.parse(current).jini.optionalPeers).toHaveProperty(name);
 });

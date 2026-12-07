@@ -39,3 +39,5 @@ Keep Chat UI, User Management UI kit and CMS server-side DOM processing opt-in. 
 Verify Excalidraw in a browser bundle and check Electron preloads without executing them in Node. Document the Canvas adapters and Commerce SQL peer requirements.
 
 Document and probe the stock Canvas Excalidraw adapter with React 18, keeping React 19 support for the other Canvas entries.
+
+Install UI’s Radix primitives as runtime dependencies so they can coexist with adapters using other Radix versions. React and React DOM remain host peers.

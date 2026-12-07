@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Install Radix primitives with UI so hosts can use adapters with different Radix versions. React and React DOM remain peers.
+
 - UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, `zod`, and `parse5`. Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
 
 ## 0.7.6

@@ -94,7 +94,8 @@ Beyond the native addons above, several packages declare a heavy but *pure-JS* d
 optional peer rather than a hard `dependencies` entry. A runtime optional peer belongs behind an
 explicitly classified opt-in subpath that the default `.` entry cannot reach. Importing that subpath
 opts into installing its peers; static imports there are allowed without changing synchronous APIs.
-Default-entry runtime libraries require regular dependencies.
+Default-entry runtime libraries require regular dependencies. UI also installs its Radix
+primitives as dependencies of its interactive controls so hosts need not share a Radix version.
 
 | Package | Optional peer | Needed only for |
 |---|---|---|
@@ -106,7 +107,6 @@ Default-entry runtime libraries require regular dependencies.
 | `@jini-ai/canvas` | `kysely` | `./sql` |
 | `@jini-ai/canvas` | React | `./views` (host binds the shared A2UI renderer from UI) |
 | `@jini-ai/ui` | `parse5` | `./renderers` (sandboxed document construction) |
-| `@jini-ai/ui` | `@radix-ui/react-checkbox`, `@radix-ui/react-label`, `@radix-ui/react-radio-group`, `@radix-ui/react-select`, `@radix-ui/react-slot` | `./interactive-ui` (shadcn provider components) |
 | `@jini-ai/ui` | `recharts` | `./interactive-ui` (chart provider components) |
 | `@jini-ai/ui` | `@mcp-ui/client` | `./mcp-ui` (`McpUiHost`) |
 | `@jini-ai/chat` | `@radix-ui/react-checkbox`, `@radix-ui/react-label`, `@radix-ui/react-radio-group`, `@radix-ui/react-select`, `@radix-ui/react-slot`, `recharts`, `@mcp-ui/client` | `./react*` surface cards (reachable through `./react`; `./react/chat-pane` and `./react/embed` do not import these cards) |

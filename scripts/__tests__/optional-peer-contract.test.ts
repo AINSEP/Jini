@@ -109,6 +109,9 @@ it.each([
   ['platform', 'hast-util-to-mdast'], ['platform', 'mdast-util-to-markdown'], ['platform', 'mdast-util-gfm-table'],
   ['plugins', 'semver'], ['server', '@jini-ai/chat'], ['ui', 'class-variance-authority'],
   ['ui', 'clsx'], ['ui', 'parse5'], ['ui', 'tailwind-merge'], ['ui', 'zod'],
+  // UI owns its Radix primitives so hosts can install adapters that use different Radix versions.
+  ['ui', '@radix-ui/react-checkbox'], ['ui', '@radix-ui/react-label'], ['ui', '@radix-ui/react-radio-group'],
+  ['ui', '@radix-ui/react-select'], ['ui', '@radix-ui/react-slot'],
   ['vibecoding', 'parse5'],
 ])('installs %s → %s without optional peer admission', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
