@@ -436,7 +436,7 @@ const METADATA_FAILURE_TEXT = {
 
 function metadataAnswer(failure: Exclude<RequestMetadataResult, { ok: true }>): Response {
   const headers: Record<string, string> = { connection: 'close' };
-  if (failure.status === 405 && failure.allow) headers.allow = failure.allow.join(', ');
+  if (failure.status === 405) headers.allow = failure.allow.join(', ');
   return plainText({ status: failure.status, text: METADATA_FAILURE_TEXT[failure.reason] }, { headers });
 }
 

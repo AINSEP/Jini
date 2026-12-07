@@ -7,14 +7,14 @@ export interface RequestMetadataPolicy {
   readonly maxUrlChars?: number;
   readonly rejectDuplicateQuery?: boolean;
   readonly rejectDuplicateHeaders?: boolean;
-  /** An allow-list or an injected method decision for the raw path. Defaults to the route table's methods. */
-  readonly allowMethod?: readonly string[] | ((required: { method: string; path: string }) => boolean);
+  /** An allow-list or an injected list of permitted methods for the raw path, without its query. */
+  readonly allowMethod?: readonly string[] | ((required: { path: string }) => readonly string[]);
 }
 
 export type RequestMetadataResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly status: 400 | 414; readonly reason: 'invalid-target' | 'duplicate-query' | 'duplicate-header' | 'url-too-long' }
-  | { readonly ok: false; readonly status: 405; readonly reason: 'method-not-allowed'; readonly allow?: readonly string[] };
+  | { readonly ok: false; readonly status: 405; readonly reason: 'method-not-allowed'; readonly allow: readonly string[] };
 
 function repeatedQuery(query: string): boolean {
   const seen = new Set<string>();
@@ -39,12 +39,9 @@ function repeatedHeader(rawHeaders: readonly string[]): boolean {
 function checkMethod(
   { method, path, allowMethod }: { method: string; path: string; allowMethod: NonNullable<RequestMetadataPolicy['allowMethod']> },
 ): RequestMetadataResult {
-  if (typeof allowMethod === 'function') {
-    if (allowMethod({ method, path })) return { ok: true };
-    return { ok: false, status: 405, reason: 'method-not-allowed' };
-  }
-  if (allowMethod.includes(method)) return { ok: true };
-  return { ok: false, status: 405, reason: 'method-not-allowed', allow: allowMethod };
+  const allow = typeof allowMethod === 'function' ? allowMethod({ path }) : allowMethod;
+  if (allow.includes(method)) return { ok: true };
+  return { ok: false, status: 405, reason: 'method-not-allowed', allow };
 }
 
 function invalidTarget({ path, target }: { path: string; target: string }): boolean {

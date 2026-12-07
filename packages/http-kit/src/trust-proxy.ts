@@ -10,6 +10,8 @@
  * one the outermost trusted proxy appended — so whatever the client wrote to the left is ignored.
  */
 
+import { parseExactOrigin } from '@jini-ai/core/origin-validation';
+
 /** `false`, a hop count, or an address/subnet list (e.g. `"loopback, 10.0.0.0/8"`). */
 export type TrustProxySetting = false | number | string;
 
@@ -70,11 +72,6 @@ export interface TrustedOriginRequest {
   readonly path: string;
 }
 
-function configuredOrigin(value: string | undefined): URL | null {
-  if (!value || !/^https?:\/\/[^\s/@?#\\,]+\/?$/i.test(value)) return null;
-  return URL.parse(value);
-}
-
 function matchesOrigin({ host, origin }: TrustedOriginRequest, expected: URL): boolean {
   if (typeof host !== 'string' || host.toLowerCase() !== expected.host) return false;
   return origin === undefined || (typeof origin === 'string' && origin.toLowerCase() === expected.origin);
@@ -87,9 +84,9 @@ export function isTrustedOrigin(
 ): boolean {
   // Compare the wire authority instead of parsing it: URL parsing accepts alternative loopback
   // spellings and silently discards delimiters that should not grant the listener's authority.
-  const listener = configuredOrigin(listenerOrigin);
+  const listener = parseExactOrigin({ value: listenerOrigin });
   if (listener && matchesOrigin(request, listener)) return true;
-  const published = configuredOrigin(publicOrigin);
+  const published = publicOrigin === undefined ? undefined : parseExactOrigin({ value: publicOrigin });
   if (!published || !matchesOrigin(request, published)) return false;
   return publicRoute?.({ method: request.method, path: request.path }) === true;
 }

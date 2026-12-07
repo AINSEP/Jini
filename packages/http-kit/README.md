@@ -2,18 +2,19 @@
 
 Framework-level HTTP transport, guards and route-pack registration, with no domain.
 Request parsing, response serialization, same-origin validation and Express mounting
-are reusable primitives. The host mounts them onto its own app; the package opens no listener.
+are reusable primitives. Express hosts mount them on an existing app. Raw Node hosts
+can opt into a loopback listener with `createNodeListener`, which binds only when started.
 Daemon routes and their manifest now live in `@jini-ai/daemon/http`, and tool attenuation
 lives in `@jini-ai/daemon/read-only-tools`. CMS settings live in `@jini-ai/cms/http/settings`.
 
 ## Install
 
 ```sh
-npm install @jini-ai/http-kit express
+npm install @jini-ai/http-kit
 ```
 
-Regular dependencies are core, platform and protocol. Express is supplied by the host and
-referenced only through erased types, so this package declares no Express runtime peer.
+Regular dependencies are Core and Protocol. Add `express` if your host uses the
+Express mounting APIs. A raw Node host does not need it.
 There is no daemon, agent-runtime or CMS dependency.
 
 ## Surface
@@ -34,6 +35,29 @@ There is no daemon, agent-runtime or CMS dependency.
   Mount it after JSON parsing. The response factory receives `{ maxBytes, bodyBytes }`
   and returns the host's error envelope; oversized bodies receive status 413.
   The host parser still owns the limit on memory allocated while parsing.
+
+## Raw Node listener
+
+```ts
+import { livenessRoute } from '@jini-ai/http-kit/health';
+import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
+import { createNodeListener } from '@jini-ai/http-kit/node-listener';
+
+const dispatcher = createNodeDispatcher({}, { metadataPolicy: {} });
+dispatcher.server.route(livenessRoute({ deps: { getVersion: () => '1.0.0' } }));
+
+const listener = createNodeListener({ port: 0, dispatcher });
+await listener.start();
+console.log(listener.origin());
+// Call await listener.stop() during host shutdown.
+```
+
+Port `0` selects a free loopback port. The listener caps header bytes, header
+count and concurrent work. Its `stop()` waits for active responses and closes
+remaining connections at the shutdown deadline. Set `maxBodyBytes` on routes
+that accept a body. For path-specific method restrictions, set
+`metadataPolicy.allowMethod` to a function of `{ path }` returning the permitted
+methods. A rejection includes those names in the `Allow` header.
 
 ## Replaceable seams
 

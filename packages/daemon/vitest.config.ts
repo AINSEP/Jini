@@ -8,6 +8,8 @@ const jini = fileURLToPath(new URL('../', import.meta.url));
 
 export default defineConfig({
   resolve: { alias: [
+    // Probe compatibility tests use the current HTTP Kit implementation without a workspace build.
+    { find: /^@jini-ai\/http-kit\/health$/, replacement: `${jini}http-kit/src/health.ts` },
     // Use the current registry and parsers when a source-only change retires a transport.
     { find: /^@jini-ai\/agent-runtime$/, replacement: `${jini}agent-runtime/src/index.ts` },
     { find: /^@jini-ai\/db\/(.*)$/, replacement: `${jini}db/dist/$1/index.js` },
