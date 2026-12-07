@@ -127,6 +127,8 @@ export interface AdminShellBaseProps extends AdminShellContext {
   /** The mobile drawer state hook, defaulted to the shell's own `useShellDrawer`. */
   readonly useDrawerHook?: typeof useShellDrawer;
   readonly theme?: AdminTheme;
+  /** Default inline. Stylesheet mode applies theme defaults to the document root, below host selectors. */
+  readonly themeMode?: 'inline' | 'stylesheet';
   /** Controlled when supplied; otherwise the injected store restores the user's choice. */
   readonly colorScheme?: ColorSchemePreference;
   readonly themeEnvironment?: AdminThemeEnvironment;

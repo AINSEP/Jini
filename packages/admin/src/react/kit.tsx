@@ -169,7 +169,9 @@ export type MatchMediaPort = (query: string) => {
 export type AdminThemeTarget = Pick<HTMLElement, 'style' | 'getAttribute' | 'setAttribute' | 'removeAttribute'>;
 export type AdminThemeDocument = Pick<Document, 'head' | 'createElement' | 'baseURI'>;
 export interface AdminThemeKit {
-  applyAdminTheme(required: { readonly theme: AdminTheme }, optional: { readonly target: AdminThemeTarget; readonly document: AdminThemeDocument }): () => void;
+  applyAdminTheme(required: { readonly theme: AdminTheme }, optional: {
+    readonly target: AdminThemeTarget; readonly document: AdminThemeDocument; readonly themeMode?: 'inline' | 'stylesheet';
+  }): () => void;
   resolveColorScheme(required: { readonly preference: ColorSchemePreference }, optional?: { readonly matchMedia?: MatchMediaPort }): ColorScheme;
   readonly defaultAdminTheme: AdminTheme;
 }

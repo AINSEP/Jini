@@ -1,87 +1,89 @@
 @import "./variables.css";
 
 /* Legacy admin spellings derive from the single contract. */
+/* Keep literal fallbacks for scopes with no Jini value. A design-system bridge supplies the
+   reverse mappings through its fallback sheet so the root alias and its input don't cycle. */
 :root, [data-admin-theme], [data-color-scheme] {
   
-  --bg: var(--jini-bg);
-  --surface: var(--jini-bg-panel);
-  --surface-2: var(--jini-bg-subtle);
-  --surface-3: var(--jini-bg-elevated);
+  --bg: var(--jini-bg, #ffffff);
+  --surface: var(--jini-bg-panel, #f5f5f5);
+  --surface-2: var(--jini-bg-subtle, #f8f8f8);
+  --surface-3: var(--jini-bg-elevated, #f5f5f5);
 
   
-  --fg-1: var(--jini-text-strong);
-  --fg: var(--jini-text);
-  --fg-2: var(--jini-text-secondary);
-  --fg-3: var(--jini-text-muted);
-  --muted: var(--jini-text-muted);
-  --faint: var(--jini-text-faint);
+  --fg-1: var(--jini-text-strong, #202020);
+  --fg: var(--jini-text, #202020);
+  --fg-2: var(--jini-text-secondary, #4d4d4d);
+  --fg-3: var(--jini-text-muted, #666666);
+  --muted: var(--jini-text-muted, #666666);
+  --faint: var(--jini-text-faint, #8c8c8c);
 
   
-  --border: var(--jini-border);
-  --border-strong: var(--jini-border-strong);
+  --border: var(--jini-border, #d9d9d9);
+  --border-strong: var(--jini-border-strong, #ababab);
 
   
-  --accent: var(--jini-neutral-accent);
-  --accent-ink: var(--jini-neutral-accent-ink);
-  --accent-text: var(--jini-neutral-accent-text);
-  --accent-dim: var(--jini-neutral-accent-soft);
-  --accent-ring: var(--jini-neutral-accent-ring);
+  --accent: var(--jini-neutral-accent, #202020);
+  --accent-ink: var(--jini-neutral-accent-ink, #ffffff);
+  --accent-text: var(--jini-neutral-accent-text, #202020);
+  --accent-dim: var(--jini-neutral-accent-soft, rgb(32 32 32 / 7%));
+  --accent-ring: var(--jini-neutral-accent-ring, rgb(32 32 32 / 16%));
 
   
-  --primary: var(--jini-accent);
-  --primary-strong: var(--jini-accent-strong);
-  --primary-ink: var(--jini-accent-ink);
-  --primary-dim: var(--jini-accent-soft);
-  --primary-ring: var(--jini-accent-ring);
+  --primary: var(--jini-accent, #363636);
+  --primary-strong: var(--jini-accent-strong, #545454);
+  --primary-ink: var(--jini-accent-ink, #ffffff);
+  --primary-dim: var(--jini-accent-soft, rgb(54 54 54 / 10%));
+  --primary-ring: var(--jini-accent-ring, rgb(54 54 54 / 22%));
 
   
-  --link: var(--jini-link);
-  --link-ink: var(--jini-link-ink);
+  --link: var(--jini-link, #363636);
+  --link-ink: var(--jini-link-ink, #ffffff);
 
   
-  --ok: var(--jini-success);
-  --ok-bg: var(--jini-success-bg);
-  --ok-solid: var(--jini-success-solid);
-  --ok-solid-ink: var(--jini-success-solid-ink);
-  --danger: var(--jini-danger);
-  --danger-bg: var(--jini-danger-bg);
-  --warning: var(--jini-warning);
-  --warning-bg: var(--jini-warning-bg);
+  --ok: var(--jini-success, #18763b);
+  --ok-bg: var(--jini-success-bg, #e3efe7);
+  --ok-solid: var(--jini-success-solid, #18763b);
+  --ok-solid-ink: var(--jini-success-solid-ink, #ffffff);
+  --danger: var(--jini-danger, #b42318);
+  --danger-bg: var(--jini-danger-bg, #f6e5e3);
+  --warning: var(--jini-warning, #845800);
+  --warning-bg: var(--jini-warning-bg, #f0ebe0);
 
   
-  --font-display: var(--jini-font-display);
-  --font-ui: var(--jini-font-ui);
-  --font-mono: var(--jini-font-mono);
+  --font-display: var(--jini-font-display, system-ui, sans-serif);
+  --font-ui: var(--jini-font-ui, system-ui, sans-serif);
+  --font-mono: var(--jini-font-mono, ui-monospace, monospace);
 
-  --text-2xs: var(--jini-font-size-2xs);
-  --text-xs: var(--jini-font-size-xs);
-  --text-sm: var(--jini-font-size-sm);
-  --text-base: var(--jini-font-size-base);
-  --text-md: var(--jini-font-size-md);
-  --text-lg: var(--jini-font-size-lg);
-  --text-xl: var(--jini-font-size-xl);
-
-  
-  --r-sm: var(--jini-radius-sm);
-  --r-md: var(--jini-radius-md);
-  --r-lg: var(--jini-radius-lg);
-  --r-pill: var(--jini-radius-pill);
-  
-  --radius-md: var(--jini-radius-md);
+  --text-2xs: var(--jini-font-size-2xs, 0.6875rem);
+  --text-xs: var(--jini-font-size-xs, 0.75rem);
+  --text-sm: var(--jini-font-size-sm, 0.8125rem);
+  --text-base: var(--jini-font-size-base, 0.875rem);
+  --text-md: var(--jini-font-size-md, 0.95rem);
+  --text-lg: var(--jini-font-size-lg, 1.05rem);
+  --text-xl: var(--jini-font-size-xl, 1.65rem);
 
   
-  --space-1: var(--jini-space-1);
-  --space-2: var(--jini-space-2);
-  --space-3: var(--jini-space-3);
-  --space-4: var(--jini-space-4);
-  --space-5: var(--jini-space-5);
-  --space-6: var(--jini-space-6);
-  --space-7: var(--jini-space-7);
-  --space-8: var(--jini-space-8);
+  --r-sm: var(--jini-radius-sm, 6px);
+  --r-md: var(--jini-radius-md, 10px);
+  --r-lg: var(--jini-radius-lg, 12px);
+  --r-pill: var(--jini-radius-pill, 999px);
+  
+  --radius-md: var(--jini-radius-md, 10px);
 
   
-  --shadow-sm: var(--jini-shadow-sm);
-  --shadow-md: var(--jini-shadow-md);
+  --space-1: var(--jini-space-1, 0.25rem);
+  --space-2: var(--jini-space-2, 0.5rem);
+  --space-3: var(--jini-space-3, 0.75rem);
+  --space-4: var(--jini-space-4, 1rem);
+  --space-5: var(--jini-space-5, 1.25rem);
+  --space-6: var(--jini-space-6, 1.5rem);
+  --space-7: var(--jini-space-7, 1.75rem);
+  --space-8: var(--jini-space-8, 2rem);
+
+  
+  --shadow-sm: var(--jini-shadow-sm, 0 1px 3px rgb(32 32 32 / 10%));
+  --shadow-md: var(--jini-shadow-md, 0 6px 24px rgb(32 32 32 / 15%));
 }
 
 
