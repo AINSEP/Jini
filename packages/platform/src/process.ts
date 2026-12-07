@@ -12,7 +12,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { windowsPowerShell } from "./windows-system-tools.js";
 
-import type { CommandInvocationRequest, ProcessSnapshot, StopProcessesResult } from "@jini-ai/core/contracts/runtime";
+import type { CommandInvocationRequest } from "@jini-ai/core/contracts/runtime/command";
+import type { ProcessSnapshot, StopProcessesResult } from "@jini-ai/core/contracts/runtime/process";
 import type { ProcessPrivateMemory, ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
 import { createCommandInvocation } from "./command.js";
 import { execFileBuffered } from "./shell.js";

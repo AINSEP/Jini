@@ -71,6 +71,7 @@
       "./contracts/run-attempt": "universal",
       "./contracts/runtime": "universal",
       "./contracts/runtime/command": "universal",
+      "./contracts/runtime/process": "universal",
       "./contracts/runtime/startup-timing": "universal",
       "./contracts/runtime/testing": "universal",
       "./contracts/admin-module": "universal",
@@ -684,6 +685,11 @@
       "types": "./dist/contracts/runtime/command.d.ts",
       "import": "./dist/contracts/runtime/command.js",
       "default": "./dist/contracts/runtime/command.js"
+    },
+    "./contracts/runtime/process": {
+      "types": "./dist/contracts/runtime/process.d.ts",
+      "import": "./dist/contracts/runtime/process.js",
+      "default": "./dist/contracts/runtime/process.js"
     },
     "./contracts/runtime/startup-timing": {
       "types": "./dist/contracts/runtime/startup-timing.d.ts",

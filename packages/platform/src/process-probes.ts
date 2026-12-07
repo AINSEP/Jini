@@ -1,6 +1,6 @@
 import { posix, win32 } from "node:path";
 import { captureLineTail } from "@jini-ai/core/text";
-import type { ProcessSnapshot } from "@jini-ai/core/contracts/runtime";
+import type { ProcessSnapshot } from "@jini-ai/core/contracts/runtime/process";
 import { windowsPowerShell } from "./windows-system-tools.js";
 import { execFileBuffered } from "./shell.js";
 import type { ProcessUsagePorts, ProcessUsageOptions } from "./process.js";
