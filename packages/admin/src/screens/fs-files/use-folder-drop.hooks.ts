@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DragEvent, MutableRefObject, RefObject } from "react";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 
@@ -7,7 +7,6 @@ import type { FolderDropMode, FolderDropPort } from "./folder-drop-port.js";
 import {
   confirmationNotice,
   dropHasFolder,
-  folderNamesFromDataTransfer,
   reasonForCustomRootFailure,
   type CustomRootFailure,
   type FolderDropNotice,
@@ -103,7 +102,7 @@ export interface UseFolderDropDeps {
   readonly setCustomRoot: (path: string) => Promise<unknown>;
   /** The host's custom-root read (its admin API GET). */
   readonly getCustomRoot: () => Promise<{ readonly path: string | null }>;
-  /** `@jini-ai/ui`'s `folderPathsFromDataTransfer`: the absolute folder paths a drop carries. */
+  /** `@jini-ai/ui`'s `folderPathsFromDataTransfer`: the absolute folder paths a filesystem-root drop carries. */
   readonly folderPathsFromDataTransfer: (required: { dataTransfer: DataTransfer; port: FolderDropPort }) => readonly string[];
   /** Reads the host's API error off a failed write (`null` when it is not one). */
   readonly readFailure: (error: unknown) => CustomRootFailure;
@@ -159,6 +158,23 @@ function useFolderDropNotice({ autoDismissMs }: { autoDismissMs: number }): Noti
 }
 
 type ApplyDeps = Pick<UseFolderDropDeps, "setCustomRoot" | "getCustomRoot" | "readFailure" | "mode">;
+type RootAttempt = { path: string; paths: readonly string[] | undefined };
+
+function useCommittedRootMode({ mode, lastAttempt, invalidate }: {
+  mode: FolderDropMode;
+  lastAttempt: MutableRefObject<RootAttempt | null>;
+  invalidate: () => number;
+}): RefObject<FolderDropMode> {
+  const committedMode = useRef(mode);
+  useLayoutEffect(() => {
+    committedMode.current = mode;
+    if (mode !== "reference-only") return;
+    // Revocation invalidates queued work and retries even if the host later restores root mode.
+    lastAttempt.current = null;
+    invalidate();
+  }, [mode, lastAttempt, invalidate]);
+  return committedMode;
+}
 
 /**
  * The generation-guarded, serialized read-then-write of the custom root, plus `retry` of the last one.
@@ -166,15 +182,17 @@ type ApplyDeps = Pick<UseFolderDropDeps, "setCustomRoot" | "getCustomRoot" | "re
  * @complexity O(1) per call plus one read and one write request, queued behind earlier drops.
  */
 function useApplyCustomRoot({ deps, state }: { deps: ApplyDeps; state: NoticeState }) {
-  const { setCustomRoot, getCustomRoot, readFailure, mode } = deps;
+  const { setCustomRoot, getCustomRoot, readFailure, mode = "filesystem-root" } = deps;
   const { mountedRef, showConfirmation, showError } = state;
-  const lastAttempt = useRef<{ path: string; paths: readonly string[] | undefined } | null>(null);
+  const lastAttempt = useRef<RootAttempt | null>(null);
   // See this file's "Last folder wins now holds across OVERLAPPING drops" doc above. `settlement`
   // tells a superseded drop's read/write/notice apart from the newest one; `writes` keeps every
   // drop's read-then-write in strict drop order so a newer drop's PUT never races an older one's.
   const settlement = useSettlementGeneration();
   const writes = useSerialWrites();
+  const modeRef = useCommittedRootMode({ mode, lastAttempt, invalidate: settlement.next });
   const applyCustomRoot = useCallback((path: string, paths?: readonly string[]): Promise<void> => {
+    if (modeRef.current === "reference-only") return Promise.resolve();
     lastAttempt.current = { path, paths };
     // Minted HERE, synchronously, before this drop even joins the write chain — not inside the
     // queued task below. Two drops handled in the same tick must each see the other's claim before
@@ -184,7 +202,9 @@ function useApplyCustomRoot({ deps, state }: { deps: ApplyDeps; state: NoticeSta
     return writes.run({ task: async () => {
       // A newer drop was minted behind this one before this task got its turn on the chain — skip
       // the read, the write and the notice entirely; this drop has nothing left to contribute.
-      if (!settlement.isCurrent({ generation })) return;
+      // Read the committed mode at each boundary because the host can revoke root authority mid-read.
+      const settlesHere = () => modeRef.current === "filesystem-root" && mountedRef.current && settlement.isCurrent({ generation });
+      if (!settlesHere()) return;
       // The prior path only affects confirmation wording; a failed read must not block the write.
       const previousPath = await orFallback({
         work: async () => (await getCustomRoot()).path,
@@ -192,8 +212,7 @@ function useApplyCustomRoot({ deps, state }: { deps: ApplyDeps; state: NoticeSta
         step: "Read previous custom root",
       });
       // A newer drop arrived while this one was reading — never issue this drop's write over it.
-      if (!settlement.isCurrent({ generation })) return;
-      const settlesHere = () => mountedRef.current && settlement.isCurrent({ generation });
+      if (!settlesHere()) return;
       try {
         await setCustomRoot(path);
         if (settlesHere()) showConfirmation(confirmationNotice({ path, previousPath }, { paths }));
@@ -204,29 +223,46 @@ function useApplyCustomRoot({ deps, state }: { deps: ApplyDeps; state: NoticeSta
         showError({ kind: "error", path, reason: reasonForCustomRootFailure({ failure: readFailure(err) }) });
       }
     } });
-  }, [getCustomRoot, setCustomRoot, readFailure, mountedRef, showConfirmation, showError, settlement, writes]);
+  }, [getCustomRoot, setCustomRoot, readFailure, modeRef, mountedRef, showConfirmation, showError, settlement, writes]);
   const retry = useCallback(() => {
     const last = lastAttempt.current;
-    if (mode !== "reference-only" && last !== null) void applyCustomRoot(last.path, last.paths);
-  }, [applyCustomRoot, mode]);
-  return { applyCustomRoot, retry };
+    if (last !== null) void applyCustomRoot(last.path, last.paths);
+  }, [applyCustomRoot]);
+  return { applyCustomRoot, retry, modeRef };
 }
 
-function useStageFolders({ composerHandle, mode, showConfirmation, applyCustomRoot }: UseFolderDropInput & {
-  mode: FolderDropMode;
+function useStageFolders({ composerHandle, modeRef, showConfirmation, applyCustomRoot }: UseFolderDropInput & {
+  modeRef: RefObject<FolderDropMode>;
   showConfirmation: NoticeState["showConfirmation"];
   applyCustomRoot: ReturnType<typeof useApplyCustomRoot>["applyCustomRoot"];
 }): (path: string, paths?: readonly string[]) => void {
   return useCallback((path, paths) => {
     const composer = composerHandle.current;
     composer?.addFolders({ folders: paths ?? [path] });
+    const mode = modeRef.current;
     if (mode === "reference-only") {
       // This confirmation reports staging, so only show it when a composer accepted the reference.
       if (composer !== null) showConfirmation(confirmationNotice({ path, previousPath: null }, { paths, mode }));
       return;
     }
     void applyCustomRoot(path, paths);
-  }, [composerHandle, mode, showConfirmation, applyCustomRoot]);
+  }, [composerHandle, modeRef, showConfirmation, applyCustomRoot]);
+}
+
+/** Browser-visible names are reference labels, not absolute paths or file handles. */
+function folderReferencesFromDrop({ dataTransfer, port }: { dataTransfer: DataTransfer; port: FolderDropPort | null }): string[] {
+  const references: string[] = [];
+  let fileIndex = 0;
+  for (const item of Array.from(dataTransfer.items ?? [])) {
+    // Finder can include string items. Only file-kind items have positions in the raw files list.
+    if (item.kind !== "file") continue;
+    const file = dataTransfer.files?.[fileIndex++];
+    const entry = item.webkitGetAsEntry?.();
+    if (!entry?.isDirectory) continue;
+    const reference = (file && port?.getPathForFile(file)) || entry.name;
+    if (reference) references.push(reference);
+  }
+  return references;
 }
 
 /**
@@ -236,11 +272,11 @@ function useStageFolders({ composerHandle, mode, showConfirmation, applyCustomRo
  *   `folderPathsFromDataTransfer`); space: O(n) in recovered paths.
  */
 export function useFolderDrop(input: UseFolderDropInput, deps: UseFolderDropDeps): UseFolderDrop {
-  const { getPort, folderPathsFromDataTransfer, mode = "filesystem-root" } = deps;
+  const { getPort, folderPathsFromDataTransfer } = deps;
   const state = useFolderDropNotice({ autoDismissMs: deps.autoDismissMs ?? DEFAULT_AUTO_DISMISS_MS });
-  const { applyCustomRoot, retry } = useApplyCustomRoot({ deps, state });
+  const { applyCustomRoot, retry, modeRef } = useApplyCustomRoot({ deps, state });
   const { showPathHint, showConfirmation } = state;
-  const stageFolders = useStageFolders({ ...input, mode, showConfirmation, applyCustomRoot });
+  const stageFolders = useStageFolders({ ...input, modeRef, showConfirmation, applyCustomRoot });
   // Read at render and dereference on drop so the capture handler stays stable across rerenders.
   const portRef = useRef<FolderDropPort | null>(null);
   portRef.current = getPort();
@@ -248,21 +284,21 @@ export function useFolderDrop(input: UseFolderDropInput, deps: UseFolderDropDeps
   pathsRef.current = folderPathsFromDataTransfer;
 
   const handleDropCapture = useCallback((event: DragEvent<HTMLElement>) => {
-    if (!dropHasFolder({ dataTransfer: event.dataTransfer })) return;
+    const { dataTransfer } = event;
+    if (!dropHasFolder({ dataTransfer })) return;
     // A folder must never fall through to the uploader, which expands it into per-file attachments
     // (owner 2026-10-27: "You can attach at most 10 files to one message"), even with no path to stage.
     event.preventDefault();
     event.stopPropagation();
     const port = portRef.current;
-    const nativePaths = port ? pathsRef.current({ dataTransfer: event.dataTransfer, port }) : [];
     // Names carry no native path, so they must never be passed to the custom-root endpoint.
-    const paths = nativePaths.length === 0 && mode === "reference-only"
-      ? folderNamesFromDataTransfer({ dataTransfer: event.dataTransfer }) : nativePaths;
+    const paths = modeRef.current === "reference-only"
+      ? folderReferencesFromDrop({ dataTransfer, port }) : port ? pathsRef.current({ dataTransfer, port }) : [];
     // See this module's own doc ("Multiple folders in one drop event") for why the LAST path wins.
     const path = paths[paths.length - 1];
     if (path === undefined) { showPathHint(); return; }
     stageFolders(path, paths);
-  }, [mode, stageFolders, showPathHint]);
+  }, [modeRef, stageFolders, showPathHint]);
 
   return { notice: state.notice, dismiss: state.dismiss, retry, handleDropCapture, insertFolderPath: stageFolders, showPathHint };
 }

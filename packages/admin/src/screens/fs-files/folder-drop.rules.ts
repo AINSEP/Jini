@@ -54,16 +54,6 @@ export function dropHasFolder({ dataTransfer }: { dataTransfer: DataTransfer }, 
   return Array.from(dataTransfer.items ?? []).some((item) => directoryEntry(item) !== undefined);
 }
 
-/** Browser-visible names are reference labels, not absolute paths or file handles. */
-export function folderNamesFromDataTransfer({ dataTransfer }: { dataTransfer: DataTransfer }): string[] {
-  const names: string[] = [];
-  for (const item of Array.from(dataTransfer.items ?? [])) {
-    const name = directoryEntry(item)?.name;
-    if (name) names.push(name);
-  }
-  return names;
-}
-
 /**
  * The notice a successful custom-root write shows.
  *
