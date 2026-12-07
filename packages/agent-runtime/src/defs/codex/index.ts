@@ -315,15 +315,6 @@ function codexSqliteArgs({ sqliteHome }: CodexDefOptions): string[] {
   return ['-c', `sqlite_home=${literal}`];
 }
 
-function codexStateArgs({ codex }: { codex: CodexDefOptions }, _optional: Record<string, never> = {}): string[] {
-  const args = codexSqliteArgs(codex);
-  // Only the profile staging binding supplies both the index and the alternate native login link.
-  if (codex.sqliteHome !== undefined && codex.profileState?.authHome !== undefined) {
-    args.push('-c', 'cli_auth_credentials_store="file"');
-  }
-  return args;
-}
-
 /** Non-empty string entries only; a nullish list (loosely-typed caller) yields none. */
 function nonEmptyStrings(values: readonly string[] | null | undefined): string[] {
   return (values || []).filter((value) => typeof value === 'string' && value.length > 0);
@@ -356,7 +347,7 @@ export function buildCodexArgs(
     // `--attachment` above does not filter either — a same-shaped
     // repeated-flag mechanism, see `imageDelivery`'s doc below.
     ...nonEmptyStrings(imagePaths).flatMap((p) => ['-i', p]),
-    ...codexStateArgs({ codex }),
+    ...codexSqliteArgs(codex),
     // The resume thread id is the positional SESSION_ID argument of
     // `codex exec resume`; it must come after the flags. The prompt is
     // delivered via stdin (promptViaStdin), so the thread id is the final
@@ -392,7 +383,6 @@ export const codexAgentDef = {
     fallbackModels: [
       DEFAULT_MODEL_OPTION,
       { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
-      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
       { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
       { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
       { id: 'gpt-6-sol', label: 'GPT-6 Sol' },
@@ -418,8 +408,7 @@ export const codexAgentDef = {
     ],
     // Asserted against the dispatch's live Codex catalog evidence (2026-10-29). See
     // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
-    // Rechecked with the Cloud guard on 2026-12-06, which reported GPT-6.2 Astra.
-    fallbackModelsAssertedAt: '2026-12-06',
+    fallbackModelsAssertedAt: '2026-10-29',
     // The OLD-CLI path only. A Codex build new enough to answer `debug models` gets its effort list
     // derived from that catalog instead (see `deriveReasoningOptions` below), which is what makes
     // `max` and `ultra` reachable. This list is deliberately NOT widened to match: it is what a build

@@ -37,7 +37,7 @@ import {
 } from './launch-admission.js';
 import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { handoffLaunch } from './launch-child.js';
-import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration, type prepareSystemPromptOverlayFileIfNeeded } from './launch-configuration.js';
+import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
 import { createArgvPromptComposer } from './argv-prompt-variants.js';
@@ -55,7 +55,7 @@ type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
 type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>>;
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
 type RunRuntimeContext = ReturnType<typeof withPrivateMcpJsonPath>;
-type PreparedOverlayFile = Awaited<ReturnType<typeof prepareSystemPromptOverlayFileIfNeeded>>;
+type PreparedOverlayFile = Awaited<ReturnType<typeof import('./launch-configuration.js').prepareSystemPromptOverlayFileIfNeeded>>;
 
 interface AdmittedLaunch {
   readonly input: MutableRunInput;

@@ -9,11 +9,10 @@ import {
 import { cliOutputDiscoveryDeps, discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
 describe('codexAgentDef shape', () => {
-  it('includes GPT-6.2 Astra and both Sol generations in the offline fallback list', () => {
+  it('includes both Sol generations in the offline fallback list', () => {
     expect(codexAgentDef.fallbackModels).toEqual(expect.arrayContaining([
       { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
       { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
-      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
     ]));
   });
 
