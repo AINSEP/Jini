@@ -81,6 +81,15 @@ are pixels. Supply image bytes directly as PNG or JPEG. This package does not re
 ## CMS compatibility
 
 `fs_read_file` retains its root and permission rules, raw text response, and its existing
-injected reader contract. A CMS host can also pass `guardedText` with its existing deny rules
-and limits plus its `openGuardedRoot` binding to let the shared reader open the file. It does not enable the general tool or
-change the legacy listing and write tools.
+injected reader contract. A CMS host can bind the shared reader at composition time:
+
+```ts
+import { readGuardedText } from '@jini-ai/file-processor';
+
+const guardedText = (request: { rootPath: string; relativePath: string }) =>
+  readGuardedText(request, { guard: { denyRules, limits, openGuardedRoot } });
+```
+
+Pass that function as `guardedText` in the CMS tool dependencies. Without it, CMS calls
+the existing `readFsFile` directly. This does not enable the general tool or change the
+legacy listing and write tools.

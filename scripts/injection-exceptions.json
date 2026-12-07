@@ -17,19 +17,6 @@
       "ownerQuestion": "Approved Canvas Lane 1: Canvas → UI only, preserve public theme and translation helpers",
       "approved": "2026-12-06",
       "note": "Reuse the exact public theme, translation and UI helpers; UI never imports Canvas."
-    },
-    {
-      "owner": "cms",
-      "target": "file-processor",
-      "specGlob": "@jini-ai/file-processor",
-      "exact": true,
-      "files": [
-        "packages/cms/package.json",
-        "packages/cms/src/fs-files/tool-registrations.ts"
-      ],
-      "ownerQuestion": "File processor dispatch: CMS depends on @jini-ai/file-processor, not the other way",
-      "approved": "2026-12-06",
-      "note": "Use the shared raw-text adapter in fs_read_file. Only the base entry is allowed, and the host still supplies the guarded filesystem or legacy reader."
     }
   ]
 }

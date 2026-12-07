@@ -6,7 +6,7 @@ import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { AttachmentReader, FileOperationOptions, FileReader, FileReadRequest } from './contracts.js';
 
 const idProperty = { type: 'string', minLength: 1 } as const;
-const propertyNames = new Set(['root', 'path', 'attachmentId', 'cursor', 'sheet']);
+const propertyNames: ReadonlySet<string> = new Set(['root', 'path', 'attachmentId', 'cursor', 'sheet']);
 
 export const fileReadToolDescriptor: ToolDescriptor = {
   id: 'read_file',

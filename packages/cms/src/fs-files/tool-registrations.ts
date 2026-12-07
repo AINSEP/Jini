@@ -1,5 +1,4 @@
 import { basename } from "node:path";
-import { readGuardedText, type GuardedTextHost } from "@jini-ai/file-processor";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/fs-files';
 import { ToolInputError, buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalNumber, optionalString, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
@@ -43,7 +42,7 @@ export interface FsFilesToolDeps {
   resolveFsFilePath(input: { rootPath: string; relativePath: string }): string;
   listFsFiles(input: { rootPath: string; relativePath: string; depth: number; limit: number; cursor?: string }): { files: string[]; truncated: boolean; nextCursor?: string; remaining?: number; message?: string };
   /** Prefer the shared guarded reader for new bindings. Old injected readers remain supported. */
-  guardedText?: GuardedTextHost;
+  guardedText?: FsFilesToolDeps["readFsFile"];
   readFsFile(input: { rootPath: string; relativePath: string }): { content: string; bytes: number };
   isShapeRejection(input: { error: unknown }): boolean;
   rootIds: readonly string[]; readPermission: string; catalog: readonly import('@jini-ai/core').AgentToolDefinition[];
@@ -175,7 +174,7 @@ async function readFileTool(required: { routeDeps: FsFilesToolDeps; ctx: ToolExe
 
   return withSchemaOnRejection({ toolId: FS_READ_FILE_TOOL_ID, catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
     const fileRequest = resolveSiteFileRequest({ routeDeps, root, relativePath }, {});
-    const { content, bytes } = readGuardedText(fileRequest, { guard: routeDeps.guardedText ?? { readFsFile } });
+    const { content, bytes } = (routeDeps.guardedText ?? readFsFile)(fileRequest);
     return { root, path: relativePath, content, bytes };
   } });
 }

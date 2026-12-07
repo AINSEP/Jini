@@ -88,13 +88,6 @@ function adapterReason(required: { edge: Edge; presets: ReadonlySet<string>; ada
   return edge.target === 'platform' || TYPE_ONLY_KINDS.has(edge.kind) ? undefined : null;
 }
 
-function exceptionApplies({ edge, item }: { edge: Edge; item: InjectionException }): boolean {
-  if (item.owner !== edge.owner || item.target !== edge.target) return false;
-  if (item.kind !== undefined && item.kind !== edge.kind) return false;
-  if (item.files !== undefined && !item.files.includes(edge.file)) return false;
-  return item.exact === true ? item.specGlob === edge.spec : specMatches({ glob: item.specGlob, spec: edge.spec });
-}
-
 function l5Reason(required: { edge: Edge; exceptions: readonly InjectionException[]; presets: ReadonlySet<string>; adapters: ReadonlySet<string> }): string | undefined {
   const { edge, exceptions, presets, adapters } = required;
   if (BASE_PACKAGES.has(edge.target)) return undefined;
@@ -102,7 +95,9 @@ function l5Reason(required: { edge: Edge; exceptions: readonly InjectionExceptio
   if (presets.has(edge.owner)) return undefined;
   const adapter = adapterReason({ edge, presets, adapters });
   if (adapter !== null) return adapter;
-  const excused = exceptions.some(item => exceptionApplies({ edge, item }));
+  const excused = exceptions.some(item => item.owner === edge.owner && item.target === edge.target
+    && (item.kind === undefined || item.kind === edge.kind)
+    && specMatches({ glob: item.specGlob, spec: edge.spec }));
   return excused ? undefined : 'only @jini-ai/core and @jini-ai/protocol may be imported; inject the rest from the host';
 }
 

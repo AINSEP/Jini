@@ -5862,7 +5862,6 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "@jini-ai/file-processor": "workspace:^",
     "@sindresorhus/slugify": "^3.0.1",
     "parse5": "^7.3.0",
     "unpdf": "^1.8.1",

@@ -176,11 +176,13 @@ test('fs_read_file can use a shared reader without changing its raw text contrac
     const text = 'Name,Value\nAda,2';
     writeFileSync(join(root, 'raw.csv'), text);
     symlinkSync('raw.csv', join(root, 'inside.csv'));
-    const deps = { ...toolDeps(root), readFsFile: () => assert.fail('shared reader should own this read'),
-      guardedText: { openGuardedRoot: (request: Omit<Parameters<typeof createGuardedFileReader>[0], 'filesystem'>) =>
-        createGuardedFileReader({ ...request, filesystem: createNodeGuardedReaderFilesystem({}) }),
+    const guardedText = ({ rootPath, relativePath }: Parameters<FsFilesToolDeps['readFsFile']>[0]) =>
+      createGuardedFileReader({
+        rootPath, filesystem: createNodeGuardedReaderFilesystem({}),
         denyRules: { segments: new Set(['secrets']), filenamePatterns: [/^\.env$/] },
-        limits: { maxFileBytes: 1024, binarySniffBytes: 64, maxListedFiles: 10, maxWalkDepth: 4, maxWalkEntries: 100 } } };
+        limits: { maxFileBytes: 1024, binarySniffBytes: 64, maxListedFiles: 10, maxWalkDepth: 4, maxWalkEntries: 100 },
+      }).read({ relativePath });
+    const deps = { ...toolDeps(root), guardedText, readFsFile: () => assert.fail('shared reader should own this read') };
     const tool = buildFsFilesRegistrations(deps).find(item => item.descriptor.id === 'fs_read_file')!;
     assert.deepEqual(await tool.handler(ctx({ root: 'site', path: 'raw.csv' })), {
       root: 'site', path: 'raw.csv', content: text, bytes: Buffer.byteLength(text),

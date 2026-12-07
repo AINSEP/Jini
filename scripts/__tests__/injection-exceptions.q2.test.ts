@@ -1,15 +1,13 @@
 /** Q2 (owner answer 2026-11-15) froze the `sqlite` and `infra` compatibility forwarders and excused their five
  * package edges. The owner's retire order (2026-11-22) deleted both forwarders (RT-1, RT-2), so the gate excuses
  * nothing. An exception for a deleted forwarder must not come back to excuse a re-added one, and the shims' own
- * edges must surface again if anyone restores them. The Canvas exception covers only its public UI helpers.
- * The 2026-12-06 CMS file-processor edge is unrelated to these retired forwarders. */
+ * edges must surface again if anyone restores them. The Canvas exception covers only its public UI helpers. */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkPackageLayers } from '../check-package-layers.js';
 import { loadDebt, loadExceptions } from '../lib/injection-debt.js';
-import { injectedEdgeFindings, type Edge } from '../lib/injection-edges.js';
 import { collectInjectionFindings } from '../lib/injection-gate.js';
 import { sourcePackages } from '../lib/package-sources.js';
 import { REPO_ROOT } from '../lib/walk-imports.js';
@@ -30,30 +28,13 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
-  it('lists only the pinned Canvas and CMS edges, none for the retired forwarders', () => {
-    expect(loadExceptions({ root: REPO_ROOT }).filter(entry => entry.target !== 'file-processor').map(({ owner, target, specGlob, kind }) => ({ owner, target, specGlob, kind }))).toEqual([
+  it('does not revive either retired forwarder exception or permit unreviewed exceptions', () => {
+    expect(loadExceptions({ root: REPO_ROOT }).map(({ owner, target, specGlob, kind }) => ({ owner, target, specGlob, kind }))).toEqual([
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-peer' },
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui/canvas-support', kind: undefined },
     ]);
-    expect(loadExceptions({ root: REPO_ROOT }).filter(entry => entry.target === 'file-processor')).toEqual([expect.objectContaining({
-      owner: 'cms', target: 'file-processor', specGlob: '@jini-ai/file-processor', exact: true,
-      files: ['packages/cms/package.json', 'packages/cms/src/fs-files/tool-registrations.ts'],
-    })]);
     const text = readFileSync(join(REPO_ROOT, 'scripts', 'injection-exceptions.json'), 'utf8');
     expect(text).toContain('never add one to silence the gate');
-  });
-
-  it('rejects CMS format subpaths, other CMS sites and imports from other packages', () => {
-    const allowed: Edge = { owner: 'cms', target: 'file-processor', spec: '@jini-ai/file-processor', kind: 'import',
-      file: 'packages/cms/src/fs-files/tool-registrations.ts' };
-    const denied = [
-      { ...allowed, spec: '@jini-ai/file-processor/read/pdf' },
-      { ...allowed, file: 'packages/cms/src/other.ts' },
-      { ...allowed, owner: 'daemon', file: 'packages/daemon/src/other.ts' },
-    ];
-    const findings = injectedEdgeFindings({ edges: [allowed, ...denied], exceptions: loadExceptions({ root: REPO_ROOT }),
-      presets: new Set(), adapters: new Set() });
-    expect(findings.map(({ file, spec }) => [file, spec])).toEqual(denied.map(({ file, spec }) => [file, spec]));
   });
 
   it('keeps no sqlite or infra allowance in the debt baseline', () => {
