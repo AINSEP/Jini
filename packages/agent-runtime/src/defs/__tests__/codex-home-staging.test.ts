@@ -12,6 +12,17 @@ const jini = { command: 'host-bridge', args: ['serve'], env: { JINI_RUN_ID: 'blu
 const read = ({ path }: { path: string }) => readFile(path, 'utf8');
 const write = ({ path, content }: { path: string; content: string }) => writeFile(path, content, 'utf8');
 
+it('drops a quoted operator SQLite path from scratch staging without dropping personal config', async () => {
+  const io = ioFixture();
+  io.readFile.mockResolvedValue(`"sqlite_home" = "/operator/index"\n${original}`);
+  io.writeFile.mockResolvedValue(undefined);
+  const staged = await stageCodexHome({ runId: 'scratch', entry, hostEnv: { CODEX_HOME: '/operator' }, io });
+  expect(staged.kind).toBe('staged');
+  const config = parse(io.writeFile.mock.calls[0]![0].content);
+  expect(config).not.toHaveProperty('sqlite_home');
+  expect(config).toMatchObject({ model: 'operator-model', mcp_servers: { jini, calendar: { command: 'calendar-cli' } } });
+});
+
 it.each([true, false])('keeps native login but never links operator sessions without an app store (inherit user settings: %s)', async userSettings => {
   const source = await mkdtemp(join(tmpdir(), 'codex-home-source-'));
   try {

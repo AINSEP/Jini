@@ -1,10 +1,20 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import * as fs from 'node:fs/promises';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { createAgentRuntimeBindings } from '../runtime-port-bindings.js';
+
+vi.mock('node:fs/promises', async (original) => {
+  const api = await original<typeof fs>();
+  return { ...api, readdir: vi.fn(api.readdir), opendir: vi.fn(async (...args: Parameters<typeof fs.opendir>) => {
+    const dir = await api.opendir(...args);
+    vi.spyOn(dir, 'read');
+    return dir;
+  }) };
+});
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'jini-alias-prune-'));
@@ -80,6 +90,12 @@ it('limits each sweep and makes progress on later batches', async () => {
 
   const first = await stage();
   await first.cleanup();
+  expect(vi.mocked(fs.readdir).mock.calls.some(([path]) => path === homes)).toBe(false);
+  const scan = vi.mocked(fs.opendir).mock.calls.findIndex(([path]) => path === homes);
+  expect(scan).toBeGreaterThanOrEqual(0);
+  const dir = await vi.mocked(fs.opendir).mock.results[scan]!.value;
+  expect(vi.mocked(dir.read).mock.calls.length).toBeGreaterThan(0);
+  expect(vi.mocked(dir.read).mock.calls.length).toBeLessThanOrEqual(32);
   const left = () => readdir(homes).then(names => names.filter(name => name.includes('-stale-')).length);
   expect(await left()).toBeGreaterThanOrEqual(16);
   expect(await left()).toBeLessThan(48);
@@ -88,6 +104,43 @@ it('limits each sweep and makes progress on later batches', async () => {
     await (await stage()).cleanup();
   }
   expect(await left()).toBe(0);
+});
+
+it('defers unchecked aliases when the per-sweep SQLite row budget runs out', async () => {
+  const { store, homes, sqlite, stage } = await fixture();
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  onTestFinished(() => clock.mockRestore());
+  const stale = join(homes, 'jini-codex-home-stale-AbCd12');
+  const indexed = join(homes, 'jini-codex-home-indexed-AbCd12');
+  const updated = join(homes, 'jini-codex-home-updated-AbCd12');
+  await makeAlias({ path: stale, store });
+  await makeAlias({ path: indexed, store });
+  await makeAlias({ path: updated, store });
+  const dbPath = join(sqlite, 'state_5.sqlite');
+  const db = new DatabaseSync(dbPath);
+  db.exec(`CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL);
+    WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM rows WHERE n < 300)
+    INSERT INTO threads SELECT n, '/another/rollout.jsonl' FROM rows;`);
+  db.prepare('INSERT INTO threads VALUES (?, ?)').run('indexed', join(indexed, 'sessions', 'rollout.jsonl'));
+  db.close();
+
+  const readRows = vi.spyOn(StatementSync.prototype, 'all');
+  onTestFinished(() => readRows.mockRestore());
+  await (await stage()).cleanup();
+  expect(readRows.mock.calls).toEqual([[128]]);
+  expect(readRows.mock.results[0]?.value).toHaveLength(128);
+  expect(await readdir(stale)).toHaveLength(2);
+  const writer = new DatabaseSync(dbPath);
+  writer.prepare("UPDATE threads SET rollout_path = ? WHERE id = '1'").run(join(updated, 'sessions', 'rollout.jsonl'));
+  writer.close();
+  for (const step of [1, 2, 3, 4, 5]) {
+    clock.mockReturnValue(now + step * 60_000);
+    await (await stage()).cleanup();
+  }
+  await expect(readdir(stale)).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await readdir(indexed)).toHaveLength(2);
+  expect(await readdir(updated)).toHaveLength(2);
 });
 
 it('keeps aliases when the state index schema cannot prove that they are unused', async () => {

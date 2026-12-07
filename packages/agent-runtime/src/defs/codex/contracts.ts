@@ -2,6 +2,8 @@
 export type PreparedCodexHome = {
   /** Absolute path to hand to the spawned child as its `CODEX_HOME` env var. */
   readonly path: string;
+  /** Scratch rollouts are removed at cleanup and cannot produce a durable locator. */
+  readonly sessionPersistence?: 'scratch';
   /** Recursively removes the staged directory — the live `auth.json` copy it may hold makes this a confidentiality cleanup, not just tidiness. Safe to call more than once.
    * With the app-owned store, cleanup retains only the rollout links so indexed paths remain readable. */
   readonly cleanup: () => Promise<void>;

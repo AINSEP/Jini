@@ -371,8 +371,8 @@ async function main(): Promise<void> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
   };
-  const runtime = createNativeAgentRuntime({ env });
-  const agentRuntime = createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir: resolve(dataDir, 'codex-state') }) satisfies AgentRuntimePort;
+  const runtime = createNativeAgentRuntime({ env }, { appDataDir: dataDir });
+  const agentRuntime = createAgentRuntimeBindings({ runtime }) satisfies AgentRuntimePort;
   const runtimeExecutorOptions = { runtimeState: runtime.state, hostEnv: runtime.hostEnv,
     codexDisablePlugins: runtime.codex.disablePlugins === true, piGracefulShutdownMs: runtime.pi.gracefulShutdownMs ?? 5000 };
   const mediaTaskStore = await createSqliteMediaTaskStore({ dbPath: resolve(dataDir, 'media-tasks.db') });

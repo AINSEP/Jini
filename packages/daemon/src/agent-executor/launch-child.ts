@@ -115,7 +115,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // all emits no `'exit'`, and is covered instead by `releaseStagedResources` on the reject path.
   child.once('exit', releaseRuntimeLock);
 
-  const stdinHandle = wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }), mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID, resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}) }, {});
+  const stdinHandle = wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }), mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID, resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}), scratchSession: resources.preparedRunHome?.sessionPersistence === 'scratch' }, {});
   const runId = input.runId;
 
   try {

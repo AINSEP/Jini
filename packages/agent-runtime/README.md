@@ -65,18 +65,19 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
 ## Wiring
 
 - **App-owned Codex sessions**. The persistent local server preset uses `codex-state` under
-  the host's data directory by default. When binding the runtime directly, create it with
-  the host environment using `createNativeAgentRuntime({ env: process.env })`, then call
-  `createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir })` with the app's private
-  Codex state directory. The option is the store root itself. It holds `sessions`,
+  the host's data directory by default. Direct hosts can pass their data directory via
+  `createNativeAgentRuntime({ env: process.env }, { appDataDir })`, then use
+  `createAgentRuntimeBindings({ runtime })`. Set `codexSessionStoreDir` at either seam to
+  override the entire store path. That store holds `sessions`,
   `archived_sessions`, `sqlite`, and `run-homes`. Every run stages a fresh home and uses the
   same SQLite directory on create and resume. The native login still comes from the host's
   `CODEX_HOME`. If unset, staging uses the Full CLI login-shell home when available, then
   `~/.codex`. Operator rollouts and indexes are not linked or imported by staging.
   After each run, cleanup removes credentials and config from its home but leaves the
-  rollout links. A bounded sweep removes old alias-only homes when no readable Codex state
-  index references them. Indexed aliases and rollout files are retained for resume. Without a
-  private root, staged rollouts are temporary and cannot be resumed after cleanup.
+  rollout links. The cleanup sweep reads up to 32 directory entries and 128 SQLite rows at a
+  time. Unchecked aliases stay in place, and index changes invalidate unfinished checks.
+  Indexed aliases and rollout files are retained for resume. Without a private root, staged
+  rollouts and SQLite are temporary, and staged runs do not publish or accept resume references.
 
 - **Provider tool turns / BYOK** (`@jini-ai/agent-runtime/providers/tool-turn`): the host calls
   `runProviderToolTurn({ protocol, adapters: providerTurnAdapters, apiKey, model, system, messages, tools, executeTool, onEvent }, { baseUrl, maxTokens, maxToolTurns, signal, getToolSnapshot, onSchemaFallback, onUnexposedToolCall })`

@@ -63,6 +63,8 @@ export interface RunHomeSeams {
 export type PreparedRunHome = {
   /** Absolute path to hand to the spawned child through the slot's `envVar`. */
   readonly path: string;
+  /** A scratch home cannot publish a durable session locator. Omitted for existing persistent slots. */
+  readonly sessionPersistence?: 'scratch';
   /** Recursively removes the staged directory — the live login link it may hold makes this a confidentiality cleanup, not just tidiness. Safe to call more than once.
    * An app-owned home can retain state links if its native index still references them. */
   readonly cleanup: () => Promise<void>;
@@ -157,6 +159,7 @@ interface RunHomeStageInput {
   io: RunHomeSeams & { readFile(required: { path: string }): Promise<string>; writeFile(required: { path: string; content: string }): Promise<void> };
   toolApprovalOwner?: 'host' | undefined;
   startupTrace?: StartupTrace | undefined;
+  resumeSessionId?: string | null | undefined;
 }
 
 type RunHomeStageResult = { readonly kind: 'staged'; readonly home: PreparedRunHome } | { readonly kind: 'refused'; readonly message: string };
