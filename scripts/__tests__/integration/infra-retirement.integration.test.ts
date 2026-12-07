@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -15,8 +15,11 @@ const jiniRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const tovuRoot = resolve(jiniRoot, '../Tovu');
 const infraName = '@jini-ai/infra';
 const infraRoot = join(jiniRoot, 'packages/infra');
-const eventEntries = ['./events/outbox', './events/memory-bus', './events/domain-outbox', './events/outbox-trace-parent'];
-const eventImports = new Set(eventEntries.map(entry => `${infraName}${entry.slice(1)}`));
+const retainedEntries = [
+  './events/outbox', './events/outbox/sql', './events/memory-bus', './events/domain-outbox',
+  './events/outbox-trace-parent', './subject-erasure',
+];
+const retainedImports = new Set(retainedEntries.map(entry => `${infraName}${entry.slice(1)}`));
 const sourceExtensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts']);
 
 // Derive the inventory from disk, rather than a hand-kept consumer list. Never follow symlinks
@@ -90,16 +93,16 @@ test('the import observation sees static, type-only, re-export, dynamic and Comm
   ].join('\n') }), ['@jini-ai/db/core']);
 });
 
-test('retired database entries are rejected while the retained event entries are allowed', () => {
+test('retired database entries are rejected while the retained public entries are allowed', () => {
   const imports = importsOf({ source: [
-    ...eventEntries.map(entry => `import '${infraName}${entry.slice(1)}';`),
+    ...retainedEntries.map(entry => `import '${infraName}${entry.slice(1)}';`),
     `export * from '${infraName}/db/core';`, `import '${infraName}/db/sqlite';`,
   ].join('\n') });
   assert.deepEqual(imports.filter(specifier => isRetiredImport({ specifier })), [`${infraName}/db/core`, `${infraName}/db/sqlite`]);
 });
 
 function isRetiredImport({ specifier }: { specifier: string }): boolean {
-  return (specifier === infraName || specifier.startsWith(`${infraName}/`)) && !eventImports.has(specifier);
+  return (specifier === infraName || specifier.startsWith(`${infraName}/`)) && !retainedImports.has(specifier);
 }
 
 for (const { repo, files } of consumers) {
@@ -112,7 +115,7 @@ for (const { repo, files } of consumers) {
     assert.deepEqual(reaches, [], 'Retirement requires every consumer import to move first');
   });
 
-  test(`${repo} consumer manifests declare infra only for retained event consumers`, () => {
+  test(`${repo} consumer manifests declare infra only for retained public entry consumers`, () => {
     const manifests = files.filter(path => path.endsWith('/package.json'));
     if (repo === 'Tovu') manifests.push(join(tovuRoot, 'package.json'));
     assert.ok(manifests.length > 0, `${repo} manifest inventory must not be empty`);
@@ -120,10 +123,10 @@ for (const { repo, files } of consumers) {
       const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, Record<string, unknown>>;
       // A dependency is still valid for the event owner, but a leftover shim-only dependency is not.
       const directory = path.slice(0, -'package.json'.length);
-      const usesEvents = files.filter(file => file.startsWith(directory) && sourceExtensions.has(extname(file)))
-        .some(file => importsOf({ source: readFileSync(file, 'utf8'), path: file }).some(specifier => eventImports.has(specifier)));
+      const usesRetainedEntry = files.filter(file => file.startsWith(directory) && sourceExtensions.has(extname(file)))
+        .some(file => importsOf({ source: readFileSync(file, 'utf8'), path: file }).some(specifier => retainedImports.has(specifier)));
       return ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
-        .filter(section => Object.hasOwn(manifest[section] ?? {}, infraName) && !usesEvents)
+        .filter(section => Object.hasOwn(manifest[section] ?? {}, infraName) && !usesRetainedEntry)
         .map(section => ({ path, section }));
     });
     assert.deepEqual(dependencies, [], 'Retirement requires every consumer dependency to move first');
@@ -136,15 +139,26 @@ test('RT-2 removes database shim source and generated leftovers', () => {
   }
 });
 
-test('infra publishes only retained event entries and has no database dependency', () => {
+test('infra publishes only retained public entries and has no runtime database-package dependency', () => {
   const manifest = JSON.parse(readFileSync(join(infraRoot, 'package.json'), 'utf8')) as {
     exports: Record<string, unknown>; typesVersions: Record<string, Record<string, unknown>>;
     dependencies?: Record<string, unknown>; peerDependencies?: Record<string, unknown>;
-    optionalDependencies?: Record<string, unknown>; devDependencies?: Record<string, unknown>;
+    optionalDependencies?: Record<string, unknown>;
   };
-  assert.deepEqual(Object.keys(manifest.exports).sort(), [...eventEntries].sort());
-  assert.deepEqual(Object.keys(manifest.typesVersions['*'] ?? {}).sort(), eventEntries.map(entry => entry.slice(2)).sort());
-  for (const section of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const) {
-    assert.equal(Object.hasOwn(manifest[section] ?? {}, '@jini-ai/db'), false, 'The event owner must not depend on database shims');
+  assert.deepEqual(Object.keys(manifest.exports).sort(), [...retainedEntries].sort());
+  assert.deepEqual(Object.keys(manifest.typesVersions['*'] ?? {}).sort(), retainedEntries.map(entry => entry.slice(2)).sort());
+  for (const section of ['dependencies', 'peerDependencies', 'optionalDependencies'] as const) {
+    assert.equal(Object.hasOwn(manifest[section] ?? {}, '@jini-ai/db'), false, 'The host must supply the database kernel');
   }
+});
+
+test('only Infra test fixtures may import the database package', () => {
+  // The SQL conformance fixtures compose real kernels; the published adapter uses the host port.
+  const runtime = filesUnder({ directory: join(infraRoot, 'src') })
+    .filter(path => sourceExtensions.has(extname(path)) && !path.split(sep).includes('__tests__'));
+  assert.ok(runtime.length > 0, 'The Infra runtime inventory must not be empty');
+  const reaches = runtime.flatMap(path => importsOf({ source: readFileSync(path, 'utf8'), path })
+    .filter(specifier => specifier === '@jini-ai/db' || specifier.startsWith('@jini-ai/db/'))
+    .map(specifier => ({ path, specifier })));
+  assert.deepEqual(reaches, []);
 });
