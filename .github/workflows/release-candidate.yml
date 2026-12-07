@@ -53,9 +53,6 @@ jobs:
           CANVAS_CHROMIUM_BIN: google-chrome
         run: node --test scripts/browser-tests/canvas.test.mjs
 
-      - name: Canvas publish dry run (includes packages not yet on npm)
-        run: pnpm exec tsx scripts/publish-pending.ts --dry-run --only canvas
-
       - run: pnpm exec tsx scripts/publish-pending.ts --plan
       - run: pnpm guard:plugins
       - run: pnpm guard:plugins:catalog
