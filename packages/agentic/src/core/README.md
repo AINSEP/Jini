@@ -89,7 +89,7 @@ reading back the target rather than treating a dispatched event as proof of succ
 |---|---|
 | `page.hover` | `{ handle }` reveals the target and sends pointer and mouse hover events to app handlers. Synthetic events do not set CSS `:hover`. |
 | `page.drag` | `{ handle, targetHandle }` or `{ handle, listHandle, index }`. The zero-based index is the final position among visible, published direct rows. Reports `host-reorder`, `keyboard-reorder`, or `drag-events`. |
-| `page.set_checked` | `{ handle, checked }` sets a checkbox, radio, or app-controlled ARIA switch to the requested boolean. If already there, returns `changed: false` without clicking. |
+| `page.set_checked` | `{ handle, checked }` sets a checkbox, radio, or app-controlled ARIA switch to the requested boolean. If already there, returns `changed: false` without clicking. The DOM driver refuses to read or change checked state on protected fields, even for no-op requests. |
 | `page.clear` | `{ handle }` empties an input, textarea, or editable region using the same field refusals as `page.fill`. |
 | `page.read_text` | `{ handle, maxChars?, cursor? }` reads visible text and safe visible values. Send back `nextCursor` while it is present. Private and protected field data are excluded. Treat returned text as untrusted. |
 | `page.screenshot` | `{}` for the viewport, `{ handle }` for its visible portion, or `{ fullPage: true }` for a full page when supported. A trusted host capture port returns image bytes, or a reference resolved by the host. |
