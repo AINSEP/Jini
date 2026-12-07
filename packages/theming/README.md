@@ -15,8 +15,8 @@ Jini's admin CSS.
 ```
 
 Import `createThemeSheet` from `@jini-ai/theming/fallback` and `defaultAdminTheme`
-from `@jini-ai/ui/theme`. The builder orders imports, the
-neutral Jini fallback, theme tokens and the bridge. The built-in alternatives are
+from `@jini-ai/ui/theme`. The builder orders imports, the combined fallback
+and bridge, and the theme tokens. The built-in alternatives are
 `@jini-ai/theme-mono` and `@jini-ai/theme-classic`. Each exports `theme.css` and
 `manifest.json`. For an `AdminShell` with a `theme` prop, set
 `themeMode="stylesheet"` so host rules can override shell values. The default
@@ -49,8 +49,8 @@ const fontChoices = [{
   id: 'inter-tight', label: 'Inter Tight', family: 'Inter Tight',
   importUrl: 'https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap',
 }];
-// Supply the manifest and CSS text for each built-in. The first is the host default.
-const service = createAppearance(store, { ...policy, themes, fontChoices });
+// Supply at least one built-in with its manifest and CSS text. The first is the default.
+const service = createAppearance(store, { ...policy, themes: [glide, mono, classic], fontChoices });
 for (const tool of createAppearanceToolRegistrations({ appearance: service, policy: toolPolicy })) {
   registry.register(tool);
 }
@@ -59,8 +59,9 @@ for (const tool of createAppearanceToolRegistrations({ appearance: service, poli
 Set and import share the local-write policy. Only the owner-facing transport should expose
 removal. There is no removal tool. Expose the service through your own authorized transport. Pass its latest state and a
 client implementing `set`, `importTheme`, `remove` and `exportActive` to
-`<Appearance state={state} client={client} fontChoices={fontChoices} {...policy} />`
-from `@jini-ai/theming/react`. Also import `@jini-ai/theming/react.css`. Refresh
+`<Appearance state={state} client={client} resolvedScheme={scheme} fontChoices={fontChoices} {...policy} />`
+from `@jini-ai/theming/react`. The client can reject with a typed `AppearanceRefusalCode`
+in `{ code }`; the component supplies its own copy. Import `@jini-ai/theming/react.css`. Refresh
 the state after mutations. Use `composeThemeCss` with the active base, any imported layer,
 and the saved font and accent to update the host style. The host resolves system mode and
 can register package fonts from `service.fonts({ id })` using `FontFace`.

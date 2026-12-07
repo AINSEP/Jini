@@ -5,7 +5,7 @@ type Palette = {
   primary: string; primaryInk: string; success: string; danger: string; warning: string;
 };
 export type FallbackTheme = {
-  light: Palette; dark: Palette; fonts: { body: string; heading: string; mono: string }; radius: string;
+  light: Palette; dark: Palette; fonts: { body: string; heading: string; mono?: string }; radius?: string;
 };
 
 /* Every design-system token, valued from Jini's own default theme, so a token a theme leaves out lands on
@@ -33,9 +33,9 @@ const palette = (c: Palette) => `
   --danger: ${c.danger}; --danger-bg: color-mix(in srgb, ${c.danger} 12%, ${c.bg}); --warning: ${c.warning};
   --chat-user-bubble: ${c.surface}; --chat-user-bubble-ink: ${c.text};`;
 
-export function createJiniFallbackCss({ fonts, radius, light, dark }: FallbackTheme): string {
+export function createJiniFallbackCss({ fonts, radius = '8px', light, dark }: FallbackTheme): string {
   return `:root {
-  --font-ui: ${fonts.body}; --font-display: ${fonts.heading}; --font-mono: ${fonts.mono};
+  --font-ui: ${fonts.body}; --font-display: ${fonts.heading}; --font-mono: ${fonts.mono ?? 'ui-monospace, monospace'};
   --weight-display: var(--jini-font-weight-semibold); --weight-strong: var(--jini-font-weight-semibold);
   --weight-heading: var(--jini-font-weight-bold); --weight-body: var(--jini-font-weight-medium); --tracking-display: normal;
   --text-2xs: var(--jini-font-size-2xs); --text-xs: var(--jini-font-size-xs); --text-sm: var(--jini-font-size-sm);
@@ -52,7 +52,7 @@ export function createJiniFallbackCss({ fonts, radius, light, dark }: FallbackTh
 `;
 }
 
-export const themeBridgeCss = `/* The one mapping from design-system tokens to Jini's theme inputs.
+const bridgeRules = `/* The one mapping from design-system tokens to Jini's theme inputs.
    Jini declares its defaults on :root; the doubled :root:root here outranks them whatever order
    the stylesheets load in, including Jini CSS a lazy route adds later.
    Design-system tokens already change with data-color-scheme, so both Jini schemes read the same names.
@@ -132,10 +132,15 @@ export const themeBridgeCss = `/* The one mapping from design-system tokens to J
 :root { color-scheme: light; }
 :root[data-color-scheme="dark"] { color-scheme: dark; }`;
 
+/** Supply concrete fallbacks with the bridge so the admin aliases cannot feed back into it. */
+export function themeBridgeCss(theme: FallbackTheme): string {
+  return createJiniFallbackCss(theme) + bridgeRules;
+}
+
 /** Place this sheet after Jini's admin CSS. Font imports must precede the fallback and bridge. */
 export function createThemeSheet({ css, theme }: { css: string; theme: FallbackTheme }, options: ThemeCssOptions = {}): string {
   const checked = validateThemeCss(css, options);
   if (!checked.ok) throw new TypeError(checked.error);
   const { imports, rules } = splitThemeCss(css, options);
-  return [...imports, createJiniFallbackCss(theme), rules, themeBridgeCss].join('\n');
+  return [...imports, themeBridgeCss(theme), rules].join('\n');
 }

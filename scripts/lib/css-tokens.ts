@@ -1,20 +1,26 @@
 /** L7: a package's CSS reads only the shared theme tokens or its own `--jini-<pkg>-*` namespace, and
  * never `@import`s another Jini package's CSS. The shared token list is names only (no values); until
  * core exports `JINI_THEME_TOKENS`, `scripts/injection-css-tokens.json` is its single source.
- * That list still owns Jini-native names. Design-system names now come from the validation contract. */
-import { themeTokens } from '../../packages/theming/src/contract.js';
+ * That list still owns Jini-native names. Portable tokens are scoped to the stylesheets that consume them. */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { packageSourceFiles, type SourcePackage } from './package-sources.js';
 import type { Finding } from './injection-debt.js';
 
 const RULE = 'L7-css-tokens';
+const dialogWeights = ['--weight-body', '--weight-heading', '--weight-strong'];
+const designSystemTokens: Readonly<Record<string, readonly string[]>> = {
+  'packages/ui/src/features/settings/dialog/styles/settings-dialog.css': dialogWeights,
+  'packages/ui/src/features/tabbed-dialog/styles/tabbed-dialog.css': dialogWeights,
+  'packages/admin/src/screens/settings/user-interface-settings.css': ['--weight-strong'],
+  'packages/theming/src/react/appearance.css': ['--space-2', '--space-3', '--space-4', '--r-sm'],
+};
 
 export function loadThemeTokens(required: { root: string }, _optional: Record<string, never> = {}): Set<string> {
   const path = join(required.root, 'scripts', 'injection-css-tokens.json');
   if (!existsSync(path)) return new Set();
   const parsed = JSON.parse(readFileSync(path, 'utf8')) as { tokens?: string[] };
-  return new Set([...(parsed.tokens ?? []), ...themeTokens.map(token => token.name)]);
+  return new Set(parsed.tokens ?? []);
 }
 
 /** Comments may mention var(--x) in prose; only live declarations count. */
@@ -41,9 +47,10 @@ function cssFindings(required: { css: string; file: string; owner: string; token
   const found = dockDesignFindings({ css, file: required.file });
   const own = `--jini-${required.owner}-`;
   const base = { rule: RULE, file: required.file };
+  const portable = designSystemTokens[required.file] ?? [];
   for (const match of css.matchAll(/var\(\s*(--[\w-]+)/g)) {
     const name = match[1]!;
-    if (required.tokens.has(name) || name.startsWith(own)) continue;
+    if (required.tokens.has(name) || name.startsWith(own) || portable.includes(name)) continue;
     found.push({ ...base, spec: name, kind: 'css-var', reason: `${required.owner} CSS reads ${name}: use a shared theme token or ${own}*` });
   }
   for (const match of css.matchAll(/@import\s+(?:url\(\s*)?["']?(@jini-ai\/[^"')\s]+)/g)) {

@@ -1,7 +1,7 @@
 {
   "id": "classic",
   "name": "Classic",
-  "description": "Jenzi's original look: DM Sans, white panels and a terracotta accent.",
+  "description": "A classic look with DM Sans, white panels and a terracotta accent.",
   "schemes": [
     "light",
     "dark"

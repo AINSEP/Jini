@@ -1,9 +1,8 @@
-import { orFallback } from '@jini-ai/core/errors/idioms';
 import { useId, useRef, useState, type ChangeEvent, type ReactElement, type RefObject } from 'react';
-import { isAccent, modes, type AppearanceSettings, type AppearanceState, type FontChoice, type ThemeCard } from '../appearance.js';
+import { appearanceRefusalText, isAccent, modes, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type FontChoice, type ThemeCard } from '../appearance.js';
 import { themeTokens } from '../contract.js';
 import type { ThemeCssOptions } from '../css.js';
-import { swatchKeys } from '../manifest.js';
+import { asRecord, swatchKeys, type Scheme } from '../manifest.js';
 import type { ExportedTheme, ThemePackageUpload } from '../package.js';
 import { downloadTheme, readThemeUpload } from './files.js';
 
@@ -16,6 +15,7 @@ export type AppearanceClient = {
 
 export type AppearanceProps = ThemeCssOptions & {
   state: AppearanceState;
+  resolvedScheme: Scheme;
   client: AppearanceClient;
   fontChoices?: readonly FontChoice[];
 };
@@ -67,16 +67,15 @@ function ContractDialog({ dialog }: { dialog: RefObject<HTMLDialogElement | null
   </dialog>;
 }
 
-function initialAccent(state: AppearanceState): string {
+function initialAccent(state: AppearanceState, scheme: Scheme): string {
   const theme = state.themes.find(item => item.id === state.theme);
-  const scheme = state.mode === 'dark' ? 'dark' : 'light';
   const fromTheme = theme?.preview?.[scheme].accent;
   if (state.accent) return state.accent;
   return isAccent(fromTheme) ? fromTheme : '';
 }
 
-function Controls({ state, fontChoices, busy, set }: {
-  state: AppearanceState; fontChoices: readonly FontChoice[]; busy: boolean; set: (patch: Partial<AppearanceSettings>) => void;
+function Controls({ state, resolvedScheme, fontChoices, busy, set }: {
+  state: AppearanceState; resolvedScheme: Scheme; fontChoices: readonly FontChoice[]; busy: boolean; set: (patch: Partial<AppearanceSettings>) => void;
 }): ReactElement {
   return <fieldset className="jini-appearance-controls" disabled={busy}>
     <legend>Theme options</legend>
@@ -87,7 +86,7 @@ function Controls({ state, fontChoices, busy, set }: {
       <option value="theme">Theme default</option>
       {fontChoices.filter(font => font.id !== 'theme').map(font => <option key={font.id} value={font.id}>{font.label}</option>)}
     </select></label>
-    <label>Accent colour <input type="color" value={initialAccent(state)} onChange={event => set({ accent: event.currentTarget.value })} /></label>
+    <label>Accent colour <input type="color" value={initialAccent(state, resolvedScheme)} onChange={event => set({ accent: event.currentTarget.value })} /></label>
     <button type="button" disabled={state.accent === null} onClick={() => set({ accent: null })}>Reset to default</button>
   </fieldset>;
 }
@@ -100,18 +99,28 @@ function applyUpload(files: File[], { client, allowedFontImports }: AppearancePr
   };
 }
 
+function refusalText(error: unknown, fallback: string): string {
+  const code = asRecord(error)?.code;
+  if (typeof code !== 'string' || !Object.hasOwn(appearanceRefusalText, code)) return fallback;
+  return appearanceRefusalText[code as AppearanceRefusalCode];
+}
+
 /** Controlled settings, with storage and networking supplied by the host. */
 export function Appearance(props: AppearanceProps): ReactElement {
-  const { state, client, fontChoices = [] } = props;
+  const { state, resolvedScheme, client, fontChoices = [] } = props;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const run: Run = async (work, refusal) => {
     setBusy(true);
     setError('');
-    const saved = await orFallback({ work: async () => { await work(); return true; }, fallback: false, step: 'update appearance' });
-    if (!saved) setError(refusal);
-    setBusy(false);
+    try {
+      await work();
+    } catch (error) {
+      setError(refusalText(error, refusal));
+    } finally {
+      setBusy(false);
+    }
   };
   const set = (patch: Partial<AppearanceSettings>) => void run(() => client.set(patch), 'Appearance settings were not saved.');
   return <section className="jini-appearance" aria-label="Appearance">
@@ -121,7 +130,7 @@ export function Appearance(props: AppearanceProps): ReactElement {
         onRemove={() => void run(() => client.remove({ id: theme.id }), 'The design system was not removed.')} />)}
       <AddCard busy={busy} onFiles={files => void run(applyUpload(files, props, setError), 'The design system was not imported.')} />
     </div>
-    <Controls state={state} fontChoices={fontChoices} busy={busy} set={set} />
+    <Controls state={state} resolvedScheme={resolvedScheme} fontChoices={fontChoices} busy={busy} set={set} />
     <div className="jini-appearance-actions">
       <button type="button" disabled={busy} onClick={() => void run(async () => downloadTheme(await client.exportActive()), 'The design system was not exported.')}>Export design system</button>
       <button type="button" onClick={() => dialog.current?.showModal()}>What a design system needs</button>

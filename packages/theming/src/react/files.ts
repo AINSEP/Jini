@@ -9,7 +9,7 @@ const fontPath = /^fonts\/[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.woff2$/;
 
 function entryName(path: string): string | undefined {
   // A zip may wrap its package in one directory, as a folder picker does.
-  const name = path.replace(/^(?:[\w -]+)\/(?=(?:manifest\.json|theme\.css|fonts\/))/, '');
+  const name = path.replace(/^[^/]+\/(?=(?:manifest\.json|theme\.css|fonts\/))/, '');
   return name === 'manifest.json' || name === 'theme.css' || fontPath.test(name) ? name : undefined;
 }
 

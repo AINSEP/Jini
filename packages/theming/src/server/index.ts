@@ -13,7 +13,7 @@ export type { AppearanceStore } from './storage.js';
 
 export type AppearanceOptions = LookOptions & {
   /** Built-ins supplied by the host, in display order. The first is the default. */
-  themes?: readonly BuiltInTheme[];
+  themes: readonly [BuiltInTheme, ...BuiltInTheme[]];
   /** The default is a UUID. Injected sources are still checked for collisions. */
   randomId?: () => string;
 };
@@ -31,15 +31,15 @@ export interface AppearanceService {
 }
 
 function patchSettings(stored: Stored, { theme, mode, font, accent }: Input, context: StoreContext): void {
-  if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown design system. Use appearance.get to list them.');
-  if (mode !== undefined) stored.mode = isMode(mode) ? mode : refuse('Color mode must be light, dark or system.');
-  if (font !== undefined) stored.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.');
+  if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown design system. Use appearance.get to list them.', 'theme-not-found');
+  if (mode !== undefined) stored.mode = isMode(mode) ? mode : refuse('Color mode must be light, dark or system.', 'mode-invalid');
+  if (font !== undefined) stored.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
   if (accent !== undefined) stored.accent = readAccent(accent);
 }
 
 function readAccent(accent: unknown): string | null {
   if (accent === null || accent === '') return null;
-  return isAccent(accent) ? accent.toLowerCase() : refuse('Accent colour must be a hex colour such as #c6de4a.');
+  return isAccent(accent) ? accent.toLowerCase() : refuse('Accent colour must be a hex colour such as #c6de4a.', 'accent-invalid');
 }
 
 function nextThemeId(stored: Stored, context: StoreContext, makeId: () => string): string {
@@ -72,7 +72,7 @@ function activeCustom(stored: Stored): ImportedTheme | undefined {
 function pastedRecord(input: Input, stored: Stored, id: string, context: StoreContext): ImportedTheme {
   const css = typeof input.css === 'string' ? input.css : '';
   const checked = validateThemeCss(css, context.options);
-  if (!checked.ok) return refuse(checked.error);
+  if (!checked.ok) return refuse(checked.error, 'css-invalid');
   const name = typeof input.name === 'string' ? input.name.trim().slice(0, 60) : '';
   // Pasted CSS is a layer on the active built-in. A whole package uses the host default.
   return { id, base: activeCustom(stored)?.base ?? stored.theme, name: name || 'Imported theme', css };
@@ -82,8 +82,22 @@ async function persistPackageFonts(store: AppearanceStore, id: string, fonts: Ch
   for (const [index, font] of fonts.entries()) await store.write(fontKey(id, `fonts/${index}.woff2`), font.data);
 }
 
-async function deleteFonts(store: AppearanceStore, theme: ImportedTheme): Promise<void> {
-  for (const font of theme.fonts ?? []) await store.remove(fontKey(theme.id, font.file));
+async function deleteFonts(store: AppearanceStore, theme: ImportedTheme): Promise<Rollback> {
+  const backups = await Promise.all((theme.fonts ?? []).map(async font => {
+    const key = fontKey(theme.id, font.file);
+    return { key, bytes: (await store.read(key))?.slice() };
+  }));
+  const restore = async (): Promise<void> => {
+    // Keep the original removal or settings error if restoration also encounters a storage fault.
+    await Promise.allSettled(backups.flatMap(({ key, bytes }) => bytes ? [store.write(key, bytes)] : []));
+  };
+  try {
+    for (const { key } of backups) await store.remove(key);
+  } catch (error) {
+    await restore();
+    throw error;
+  }
+  return restore;
 }
 
 function registerTheme(stored: Stored, theme: ImportedTheme): void {
@@ -97,20 +111,27 @@ function exportLook(stored: Stored, context: StoreContext, custom: ImportedTheme
     const sheets = base ? [base.css, custom.css] : [custom.css];
     return { ...custom, sheets, look: stored };
   }
-  if (!base) return refuse('Provide a built-in design system before exporting the default look.');
+  if (!base) return refuse('Provide a built-in design system before exporting the default look.', 'theme-not-found');
   return { ...base.manifest, sheets: [base.css], look: stored, fonts: [] };
 }
 
 async function exportActive(context: StoreContext): Promise<ExportedTheme> {
   const stored = await readSettings(context);
   const custom = activeCustom(stored);
-  const result = exportPackage(exportLook(stored, context, custom), context.options);
+  const look = exportLook(stored, context, custom);
+  let result: ReturnType<typeof exportPackage>;
+  try {
+    result = exportPackage(look, context.options);
+  } catch (error) {
+    if (error instanceof RangeError) return refuse('Theme CSS can be up to 32 KB.', 'export-too-large');
+    throw error;
+  }
   return { ...result, fonts: custom ? await readFonts(context.store, custom) : {} };
 }
 
 async function listFonts(context: StoreContext, input: Input): Promise<{ fonts: StoredFont[] }> {
   const theme = (await readSettings(context)).imported.find(item => item.id === input.id);
-  if (!theme) return refuse('That theme was removed.');
+  if (!theme) return refuse('That theme was removed.', 'theme-not-found');
   const encoded = await readFonts(context.store, theme);
   return { fonts: (theme.fonts ?? []).map(({ file, family, style, weight }) => ({ family, style, weight, data: encoded[file]! })) };
 }
@@ -153,7 +174,7 @@ function createMutator(context: StoreContext) {
 
 function importAction(context: StoreContext, input: Input, makeId: () => string): Change {
   return async (stored): Promise<void | Rollback> => {
-    if (stored.imported.length >= maxImportedThemes) return refuse('Remove an imported theme before adding another.');
+    if (stored.imported.length >= maxImportedThemes) return refuse('Remove an imported theme before adding another.', 'theme-limit');
     const id = nextThemeId(stored, context, makeId);
     if (input.package === undefined) return registerTheme(stored, pastedRecord(input, stored, id, context));
     const checked = uploadedPackage(input.package, context.options);
@@ -170,22 +191,24 @@ function importAction(context: StoreContext, input: Input, makeId: () => string)
   };
 }
 
-function removeAction(context: StoreContext, input: Input) {
-  return async (stored: Stored): Promise<void> => {
+function removeAction(context: StoreContext, input: Input): Change {
+  return async (stored): Promise<Rollback> => {
     const index = stored.imported.findIndex(item => item.id === input.id);
-    if (index < 0) return refuse('That theme was already removed.');
+    if (index < 0) return refuse('That theme was already removed.', 'theme-not-found');
     const removed = stored.imported[index]!;
     // Delete owned files before publishing settings that forget their keys.
-    await deleteFonts(context.store, removed);
+    const restore = await deleteFonts(context.store, removed);
     stored.imported.splice(index, 1);
     if (stored.theme === removed.id) stored.theme = context.defaults.theme;
+    return restore;
   };
 }
 
 /** Per-install appearance state. Use one instance per store to serialize mutations. */
-export function createAppearance(store: AppearanceStore, options: AppearanceOptions = {}): AppearanceService {
-  const { themes = [], randomId = randomUUID } = options;
-  const defaults = { ...defaultAppearance, theme: themes[0]?.id ?? defaultAppearance.theme };
+export function createAppearance(store: AppearanceStore, options: AppearanceOptions): AppearanceService {
+  if (!options?.themes?.[0]) throw new TypeError('Provide at least one built-in design system.');
+  const { themes, randomId = randomUUID } = options;
+  const defaults = { ...defaultAppearance, theme: themes[0].id };
   const context = { store, options, themes, defaults };
   const mutate = createMutator(context);
   return {

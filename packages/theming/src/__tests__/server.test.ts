@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createAppearance, createAppearanceToolRegistrations } from '../server/index.js';
-import { css, fontBytes, maxFont, memoryStore, themeOptions, uploadWithFont } from './server-fixtures.js';
+import { maxPackageFontBytes as maxFont } from '../index.js';
+import { css, fontBytes, memoryStore, themeOptions, uploadWithFont } from './fixtures.js';
 
 it.each(themeOptions.themes)('exports and reimports bundled $id', async (theme) => {
   const service = createAppearance(memoryStore(), themeOptions);
@@ -118,4 +119,41 @@ it('classifies agent import and set as the same local durable write, with no rem
     expect(tools.get(id)?.policy).toBe(policy);
   }
   expect(tools.has('appearance.remove')).toBe(false);
+});
+
+it('restores the selected theme’s font bytes when saving its removal fails', async () => {
+  const store = memoryStore();
+  const service = createAppearance(store, themeOptions);
+  const state = await service.importTheme({ package: uploadWithFont() });
+  const original = await service.fonts({ id: state.theme });
+  const write = store.write;
+  const failure = new Error('Could not save the removal.');
+  store.write = async (key, bytes) => {
+    if (key === 'appearance.json') throw failure;
+    return write(key, bytes);
+  };
+
+  await expect(service.remove({ id: state.theme })).rejects.toBe(failure);
+  expect((await service.get()).theme).toBe(state.theme);
+  await expect(service.fonts({ id: state.theme })).resolves.toEqual(original);
+});
+
+it('refuses a missing or empty preset list at construction', () => {
+  expect(() => Reflect.apply(createAppearance, undefined, [memoryStore()])).toThrow('Provide at least one built-in design system.');
+  expect(() => Reflect.apply(createAppearance, undefined, [memoryStore(), { themes: [] }])).toThrow('Provide at least one built-in design system.');
+});
+
+it('returns a safe typed refusal an appearance client can display', async () => {
+  const service = createAppearance(memoryStore(), themeOptions);
+  await expect(service.set({ theme: 'not-an-installed-theme' })).rejects.toMatchObject({
+    code: 'theme-not-found',
+    message: 'Unknown design system. Use appearance.get to list them.',
+  });
+});
+
+it('refuses empty font base64 before checking the font header', async () => {
+  const service = createAppearance(memoryStore(), themeOptions);
+  const upload = uploadWithFont();
+  const fonts = Object.fromEntries(Object.keys(upload.fonts).map(key => [key, '']));
+  await expect(service.importTheme({ package: { ...upload, fonts } })).rejects.toThrow('A font is not readable base64.');
 });

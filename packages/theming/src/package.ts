@@ -38,10 +38,13 @@ function readDeclarations(body: string, block: Map<string, string>): void {
   }
 }
 
-/** Scheme selectors outrank root selectors even when a later sheet supplies the root token. */
+/** Scheme selectors outrank root selectors within a sheet; a later sheet overrides the resolved base. */
 export function effectiveTokens(sheets: readonly string[], scheme: Scheme, options: ThemeCssOptions = {}): Map<string, string> {
-  const blocks = sheets.map(sheet => readThemeTokens(sheet, options));
-  return new Map([...blocks.flatMap(block => [...block.root]), ...blocks.flatMap(block => [...block[scheme]])]);
+  return mergeBlocks(sheets.map(sheet => readThemeTokens(sheet, options)), scheme);
+}
+
+function mergeBlocks(sheets: readonly Blocks[], block: keyof Blocks): Map<string, string> {
+  return new Map(sheets.flatMap(sheet => block === 'root' ? [...sheet.root] : [...sheet.root, ...sheet[block]]));
 }
 
 /** Expand var() references up to eight substitutions. Cycles remain unresolved. */
@@ -116,10 +119,8 @@ export function composeThemeCss(sheets: readonly string[], look: Look, options: 
   const { imports, overrides } = lookOverrides(look, options);
   const allImports = new Set([...sheets.flatMap(sheet => splitThemeCss(sheet, options).imports), ...imports]);
   const blocks = sheets.map(sheet => readThemeTokens(sheet, options));
-  const merged = (block: keyof Blocks) => new Map(blocks.flatMap(item => [...item[block]]));
-  const root = merged('root');
   const rules = Object.entries(blockNames).map(([selector, block]) => {
-    const effective = new Map([...root, ...(block === 'root' ? [] : merged(block)), ...overrides]);
+    const effective = new Map([...mergeBlocks(blocks, block), ...overrides]);
     return selector + ' {\n' + Array.from(effective, ([name, value]) => '  ' + name + ': ' + value + ';').join('\n') + '\n}';
   });
   return [...allImports, ...rules].join('\n\n') + '\n';

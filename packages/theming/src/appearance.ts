@@ -13,6 +13,22 @@ export type AppearanceSettings = { theme: string; mode: ColorMode; font: string;
 export type ThemeCard = { id: string; name: string; builtIn: boolean; description?: string; preview?: Preview };
 export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[] };
 
+export const appearanceRefusalText = {
+  'theme-not-found': 'That design system is no longer available. Choose another one.',
+  'mode-invalid': 'Choose light, dark, or system color mode.',
+  'font-not-available': 'That font is no longer available. Choose another font.',
+  'accent-invalid': 'Choose a six-digit hex accent colour.',
+  'package-invalid': 'Check manifest.json, theme.css, and the listed fonts before importing.',
+  'css-invalid': 'Check that theme.css uses supported tokens and approved font imports.',
+  'font-invalid': 'Replace the unreadable font with a valid WOFF2 file.',
+  'font-too-large': 'Reduce each font file to 300 KB or less.',
+  'stored-font-invalid': 'A saved font is damaged or missing. Reimport the design system with a valid font.',
+  'theme-limit': 'Remove an imported design system before adding another.',
+  'export-too-large': 'Reduce the active theme CSS to 32 KB or less before exporting.',
+} as const;
+
+export type AppearanceRefusalCode = keyof typeof appearanceRefusalText;
+
 export const maxImportedThemes = 20;
 export const defaultTheme = 'glide';
 export const defaultAppearance: AppearanceSettings = { theme: defaultTheme, mode: 'system', font: 'theme', accent: null };

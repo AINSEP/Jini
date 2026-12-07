@@ -1,5 +1,5 @@
 import { ToolInputError } from '@jini-ai/core';
-import { isAccent, isMode, maxImportedThemes, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard } from '../appearance.js';
+import { isAccent, isMode, maxImportedThemes, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
 import { asRecord, isThemeFont, readPreview, maxPackageFonts, type ThemeFont } from '../manifest.js';
 import { previewFromCss } from '../package.js';
@@ -22,7 +22,9 @@ export const settingsKey = 'appearance.json';
 export const fontKey = (id: string, file: string): string => `appearance-fonts/${id}/${file.slice('fonts/'.length)}`;
 const customId = /^custom-[a-z0-9-]{1,40}$/;
 
-export function refuse(message: string): never { throw new ToolInputError({ message }); }
+export function refuse(message: string, code: AppearanceRefusalCode = 'package-invalid'): never {
+  throw Object.assign(new ToolInputError({ message }), { code });
+}
 
 export function parseRecord(text: string | undefined): Record<string, unknown> | undefined {
   if (text === undefined) return undefined;

@@ -180,7 +180,7 @@
    win over fallbacks, including when inherited. Keep complete shadows and SVG images intact:
    custom properties cannot interpolate into a data-URL SVG's stroke attribute. */
 :root, [data-admin-theme], [data-color-scheme] {
-  --jini-control-chevron-image: var(--jini-theme-control-chevron-image, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M3.5 5.5 7 9l3.5-3.5' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"));
+  --jini-control-chevron-image: var(--jini-theme-control-chevron-image, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M3.5 5.5 7 9l3.5-3.5' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"));
   --jini-overlay-tooltip-bg: var(--jini-theme-overlay-tooltip-bg, #fff);
   --jini-overlay-tooltip-text: var(--jini-theme-overlay-tooltip-text, #111);
   --jini-overlay-tooltip-border: var(--jini-theme-overlay-tooltip-border, rgba(0, 0, 0, 0.1));

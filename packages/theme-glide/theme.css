@@ -1,7 +1,7 @@
-/* Glide — Jenzi's default design system.
+/* Glide — a high-contrast design system.
    Black canvas, rounded dark cards, large thin light-grey type, one lime accent.
-   Edit a value here to change Glide everywhere: Jenzi's pages and Jini's components read these tokens
-   through src/themes/bridge.css. Only custom properties are allowed in a theme file. */
+   Edit a value here to change Glide everywhere: host pages and Jini components read these tokens
+   through the theme bridge. Only custom properties are allowed in a theme file. */
 @import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
 :root {

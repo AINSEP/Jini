@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkThemePackage, exportPackage, maxPackageFontBytes, maxThemeCssBytes, resolveToken, splitThemeCss, validateThemeCss } from '../index.js';
+import { checkThemePackage, composeThemeCss, effectiveTokens, exportPackage, maxPackageFontBytes, maxThemeCssBytes, resolveToken, splitThemeCss, validateThemeCss } from '../index.js';
 import { css, fontBytes, fontPath, themeOptions } from './fixtures.js';
 
 describe('theme CSS', () => {
@@ -116,4 +116,15 @@ it('requires each identity token in root or both scheme blocks', () => {
   expect(check(missingInDark)).toMatchObject({ ok: false, error: expect.stringContaining('--font-ui') });
   expect(check(missingInDark + darkFont)).toMatchObject({ ok: true });
   expect(check(css)).toMatchObject({ ok: true });
+});
+
+it('layers an imported root token above the base dark block, but honors its own scheme override', () => {
+  const glide = themeOptions.themes[0]!.css;
+  const imported = ':root { --surface: #ffffff; } :root[data-color-scheme="light"] { --surface: #abcdef; }';
+  const sheets = [glide, imported];
+  const options = { allowedFontImports: themeOptions.allowedFontImports };
+  expect(effectiveTokens(sheets, 'dark', options).get('--surface')).toBe('#ffffff');
+  const composed = composeThemeCss(sheets, { font: 'theme', accent: null }, options);
+  expect(effectiveTokens([composed], 'dark', options).get('--surface')).toBe('#ffffff');
+  expect(effectiveTokens([composed], 'light', options).get('--surface')).toBe('#abcdef');
 });

@@ -5,7 +5,6 @@ import { expect, it } from 'vitest';
 const readCss = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const settings = readCss('../styles/settings-dialog.css');
 const tabbed = readCss('../../../tabbed-dialog/styles/tabbed-dialog.css');
-const theme = readCss('../../../../styles/variables.css');
 
 it('lets the host set settings-dialog and tab-header weights', () => {
   for (const css of [settings, tabbed]) {
@@ -20,5 +19,4 @@ it('paints the native select chevron with the control text color', () => {
   expect(rule).toMatch(/background-image:[^;]*currentColor/);
   // Embedded SVG images do not inherit their element's color, even with stroke="currentColor".
   expect(rule).not.toMatch(/data:image/);
-  expect(theme.match(/--jini-control-chevron-image:[^;\n]+/)?.[0]).toContain('currentColor');
 });

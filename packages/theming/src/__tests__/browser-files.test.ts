@@ -33,7 +33,7 @@ it('reads only bounded zip entries and rejects oversized manifest or ambiguous d
   }
 });
 
-it('puts font imports first, then unlayered fallbacks, theme rules and the stronger bridge', () => {
+it('puts font imports first, then the unlayered fallback and bridge, then theme rules', () => {
   const light = { bg: '#eee', surface: '#fff', text: '#111', muted: '#555', border: '#777',
     primary: '#111', primaryInk: '#fff', success: '#123', danger: '#456', warning: '#789' };
   const theme = { light, dark: { ...light, bg: '#111' }, radius: '8px',
@@ -44,6 +44,29 @@ it('puts font imports first, then unlayered fallbacks, theme rules and the stron
   expect(sheet.startsWith('@import')).toBe(true);
   expect(fallbacks).toContain(':where(:root)[data-color-scheme="dark"]');
   expect(sheet.indexOf(fallbacks)).toBeLessThan(sheet.indexOf('--font-ui: \'Inter Tight\''));
-  expect(sheet.endsWith(themeBridgeCss)).toBe(true);
-  expect(themeBridgeCss).toContain(':root:root');
+  expect(sheet).toContain(themeBridgeCss(theme));
+  expect(themeBridgeCss(theme)).toContain(':root:root');
+  expect(themeBridgeCss(theme)).toContain(fallbacks);
+});
+
+it('imports a folder or zip inside a versioned design-system directory', async () => {
+  const root = 'Design System 1.2';
+  const files = [
+    folderFile(`${root}/manifest.json`, manifest), folderFile(`${root}/theme.css`, css),
+    folderFile(`${root}/${fontPath}`, fontBytes()),
+  ];
+  const zip = zipSync({ [`${root}/manifest.json`]: encode(manifest), [`${root}/theme.css`]: encode(css), [`${root}/${fontPath}`]: fontBytes() });
+  const expected = { ok: true, value: uploadWithFont() };
+  await expect(readThemeUpload(files)).resolves.toEqual(expected);
+  await expect(readThemeUpload([new File([Uint8Array.from(zip)], 'design.zip')])).resolves.toEqual(expected);
+});
+
+it('fills missing optional admin font and radius tokens', () => {
+  const sample = { bg: '#eee', surface: '#fff', text: '#111', muted: '#555', border: '#777',
+    primary: '#111', primaryInk: '#fff', success: '#123', danger: '#456', warning: '#789' };
+  const theme = { light: sample, dark: sample, fonts: { body: 'sans-serif', heading: 'serif' } };
+  const result = createJiniFallbackCss(theme);
+  expect(result).toContain('--font-mono: ui-monospace, monospace;');
+  expect(result).toContain('--r-sm: 8px;');
+  expect(result).not.toContain('undefined');
 });

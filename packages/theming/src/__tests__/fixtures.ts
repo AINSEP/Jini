@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { BuiltInTheme } from '../appearance.js';
 
 export const allowedFontImports = ['https://fonts.googleapis.com/css2'];
-export const themeOptions = { allowedFontImports, themes: ['glide', 'mono', 'classic'].map(readTheme) };
+export const themeOptions = { allowedFontImports, themes: [readTheme('glide'), readTheme('mono'), readTheme('classic')] as const };
 export const fontPath = 'fonts/brand.woff2';
 export const css = `:root {
   --font-ui: system-ui; --bg: #ffffff; --surface: #ffffff; --fg: #000000;
