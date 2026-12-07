@@ -34,11 +34,16 @@ try {
         return [style.display, style.flexDirection, style.alignItems, style.justifyContent];
       });
     }
-    assert.deepEqual(await layout('root'), ['flex', 'column', 'flex-end', 'center']);
+    const [display, direction, , justify] = await layout('root');
+    assert.deepEqual([display, direction, justify], ['flex', 'column', 'center']);
     assert.deepEqual(await layout('row'), ['flex', 'row', 'center', 'space-between']);
     const box = id => page.locator(`[data-a2ui-component-id="${id}"]`).boundingBox();
-    assert.ok((await box('left')).x < (await box('right')).x);
-    assert.ok((await box('row')).y < (await box('bottom')).y);
+    const [root, row, left, right, bottom] = await Promise.all(['root', 'row', 'left', 'right', 'bottom'].map(box));
+    // Chromium can serialize flex-end as flow-end. Verify the child sits at the right edge, not the CSSOM spelling.
+    assert.ok(bottom.x > root.x, 'the Column child neither starts at the left edge nor stretches');
+    assert.ok(Math.abs(bottom.x + bottom.width - (root.x + root.width)) < 1, 'the Column child is aligned to the right edge');
+    assert.ok(left.x < right.x);
+    assert.ok(row.y < bottom.y);
   } finally {
     await browser.close();
   }
