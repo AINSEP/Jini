@@ -188,9 +188,10 @@ function probeExports(
     group.push(subpath);
   }
   const failures = node.length ? probeNodeExports({ consumer, packed, peers, subpaths: node }) : [];
+  const blocked = blockedPackedPeers({ manifest: packed.manifest, peers });
   for (const subpath of browser) {
     writeFileSync(join(consumer, 'probe-active.txt'), subpath);
-    failures.push(...probePackedBrowserImport({ consumer, name: packed.name, subpath }));
+    failures.push(...probePackedBrowserImport({ consumer, name: packed.name, subpath }, { blocked }));
   }
   return failures;
 }

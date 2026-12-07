@@ -370,6 +370,24 @@ it('bundles the explicit browser module without evaluating its window access or 
   } finally { rmSync(consumer, { recursive: true, force: true }); }
 });
 
+it('does not admit a hoisted optional peer in a browser bundle until its retry', () => {
+  const consumer = fixture('packed-browser-peer-');
+  const name = '@jini-ai/browser-probe';
+  const subpath = './adapter';
+  const driver = join(consumer, 'node_modules', 'optional-driver');
+  try {
+    mkdirSync(driver, { recursive: true });
+    writeFileSync(join(driver, 'package.json'), JSON.stringify({ name: 'optional-driver', exports: { './leaf': './leaf.mjs' } }));
+    writeFileSync(join(driver, 'leaf.mjs'), 'export const enabled = true;');
+    writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name, exports: { [subpath]: { browser: './index.mjs' } } }));
+    writeFileSync(join(consumer, 'index.mjs'), "export { enabled } from 'optional-driver/leaf';");
+    expect(probePackedBrowserImport({ consumer, name, subpath }, { blocked: ['optional-driver'] })).toEqual([
+      { subpath, code: 'ERR_MODULE_NOT_FOUND', specifier: 'optional-driver/leaf', peer: 'optional-driver', present: false, mode: 'browser' },
+    ]);
+    expect(probePackedBrowserImport({ consumer, name, subpath })).toEqual([]);
+  } finally { rmSync(consumer, { recursive: true, force: true }); }
+});
+
 it('keeps the Excalidraw retry on React 18 without narrowing the other Canvas editors', () => {
   const canvas = JSON.parse(readFileSync(new URL('../../packages/canvas/package.json', import.meta.url), 'utf8')) as PackedInstallManifest;
   const siblings = new Map();
