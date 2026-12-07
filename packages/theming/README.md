@@ -4,21 +4,19 @@ Portable design systems for Jini hosts. The browser and Node entry point exports
 [complete token table](src/contract.ts) as `themeTokens` and the required subset as
 `requiredTokens`. The validator and the settings dialog both use that list.
 
-## Get the default look
+## Apply a theme
 
-With Glide's CSS loaded as text (for example, Vite's
-`@jini-ai/theme-glide/theme.css?raw`), put this one expression in a style element after
+With the theme's CSS loaded as text, put this one expression in a style element after
 Jini's admin CSS.
 
 ```tsx
-<style>{createThemeSheet({ css: glideCss, theme: defaultAdminTheme }, { allowedFontImports: ['https://fonts.googleapis.com/css2'] })}</style>
+<style>{createThemeSheet({ css: themeCss, theme: defaultAdminTheme }, { allowedFontImports: ['https://fonts.googleapis.com/css2'] })}</style>
 ```
 
 Import `createThemeSheet` from `@jini-ai/theming/fallback` and `defaultAdminTheme`
 from `@jini-ai/ui/theme`. The builder orders imports, the combined fallback
-and bridge, and the theme tokens. The built-in alternatives are
-`@jini-ai/theme-mono` and `@jini-ai/theme-classic`. Each exports `theme.css` and
-`manifest.json`. For an `AdminShell` with a `theme` prop, set
+and bridge, and the theme tokens. Themes are not npm packages: the host ships each
+theme's `theme.css` and `manifest.json` (see Package format). For an `AdminShell` with a `theme` prop, set
 `themeMode="stylesheet"` so host rules can override shell values. The default
 `themeMode="inline"` keeps existing hosts unchanged. Set `data-color-scheme` on
 the document root to the resolved light or dark scheme.
