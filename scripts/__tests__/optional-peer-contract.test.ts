@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { auditSubpathIsolation, checkSubpathIsolation } from '../check-subpath-isolation.js';
-import { allowsMissingPackedPeer } from '../lib/packed-install-policy.js';
+import { allowsMissingPackedPeer, type PackedInstallManifest } from '../lib/packed-install-policy.js';
 let root: string;
 function write(file: string, value: unknown) {
   const target = join(root, file); mkdirSync(dirname(target), { recursive: true });
@@ -56,6 +56,18 @@ it('current published package manifests all satisfy the opt-in classification co
   const failures = sourcePackages({ packagesDir }).filter(pkg => !pkg.manifest.private)
     .flatMap(pkg => optionalPeerContractProblems({ manifest: pkg.manifest }).map(reason => `${pkg.manifest.name}: ${reason}`));
   expect(failures).toEqual([]);
+});
+
+it('backs every structured optional peer with prose and optional peer metadata', async () => {
+  const { discoverJiniPackages } = await import('../lib/pack-jini-packages.js');
+  const workspaceRoot = new URL('../../', import.meta.url).pathname;
+  for (const [name, { pkg }] of discoverJiniPackages({ workspaceRoot })) {
+    const { jini, peerDependenciesMeta } = pkg as PackedInstallManifest;
+    for (const peer of Object.keys(jini?.optionalPeerEntries ?? {})) {
+      expect(Object.hasOwn(jini?.optionalPeers ?? {}, peer), `${name} prose for ${peer}`).toBe(true);
+      expect(peerDependenciesMeta?.[peer]?.optional, `${name} optional flag for ${peer}`).toBe(true);
+    }
+  }
 });
 it('making a backend peer required must not disable neutral-driver isolation', async () => {
   const { checkDriverIsolation } = await import('../check-driver-isolation.js');

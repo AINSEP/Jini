@@ -28,13 +28,13 @@ type Npm = { args: string[]; scratch: string };
 type AuditCandidate = { packed: Packed; npm: Npm; packages: ReadonlyMap<string, Published> };
 const probe = fileURLToPath(new URL('./lib/packed-install-probe.mjs', import.meta.url));
 
-function commandAction({ executable, args }: { executable: string; args: string[] }, _optional = {}): string {
+function commandAction({ executable, args }: { executable: string; args: string[] }): string {
   if (executable === 'npm') return `npm ${args[0]}`;
   return executable === 'tar' ? 'tar archive operation' : 'node probe';
 }
 
 function commandFailure(
-  { executable, args, result }: { executable: string; args: string[]; result: SpawnSyncReturns<string> }, _optional = {},
+  { executable, args, result }: { executable: string; args: string[]; result: SpawnSyncReturns<string> },
 ): PackedInstallFailure {
   const spawnCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
   // Lifecycle and dependency output can contain environment details. Print only the phase and exit status.
@@ -45,7 +45,7 @@ function commandFailure(
   return new PackedInstallFailure({ code, detail }, { cause: result.error });
 }
 
-function command({ executable, args, cwd }: { executable: string; args: string[]; cwd: string }, _optional = {}): string {
+function command({ executable, args, cwd }: { executable: string; args: string[]; cwd: string }): string {
   const env = { ...process.env };
   for (const key of ['NODE_PATH', 'NODE_OPTIONS', 'NPM_CONFIG_PREFIX', 'npm_config_prefix']) delete env[key];
   const result = spawnSync(executable, args, { cwd, env, encoding: 'utf8', timeout: 180_000, maxBuffer: 16 * 1024 * 1024 });
@@ -53,7 +53,7 @@ function command({ executable, args, cwd }: { executable: string; args: string[]
   throw commandFailure({ executable, args, result });
 }
 
-function publishedPackages({ root, archiveDir }: { root: string; archiveDir: string }, _optional = {}): Map<string, Published> {
+function publishedPackages({ root, archiveDir }: { root: string; archiveDir: string }): Map<string, Published> {
   return new Map([...discoverJiniPackages({ workspaceRoot: root })].flatMap(([name, entry]) => {
     if (entry.pkg.private === true) return [];
     const { version } = entry.pkg;
@@ -62,13 +62,13 @@ function publishedPackages({ root, archiveDir }: { root: string; archiveDir: str
   }));
 }
 
-function declaredImports({ manifest }: { manifest: WorkspaceManifest }, _optional = {}): ReadonlySet<string> {
+function declaredImports({ manifest }: { manifest: WorkspaceManifest }): ReadonlySet<string> {
   return new Set([manifest.name, ...Object.keys(manifest.dependencies ?? {}),
     ...Object.keys(manifest.optionalDependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {})]);
 }
 
 function undeclaredSibling(
-  { file, source, declared }: { file: string; source: string; declared: ReadonlySet<string> }, _optional = {},
+  { file, source, declared }: { file: string; source: string; declared: ReadonlySet<string> },
 ): string | undefined {
   if (!source.includes('@jini-ai/')) return undefined;
   for (const ref of runtimeImportReferences({ compiler: ts, file, source })) {
@@ -83,7 +83,7 @@ function undeclaredSibling(
 export function assertPackedSiblingImports(
   { manifest, packedPaths, readSource }: {
     manifest: WorkspaceManifest; packedPaths: readonly string[]; readSource: (file: string) => string;
-  }, _optional = {},
+  },
 ): void {
   const declared = declaredImports({ manifest });
   for (const file of packedPaths) {
@@ -98,7 +98,7 @@ export function assertPackedSiblingImports(
 function repack(
   { published, packages, scratch, raw }: {
     published: Published; packages: ReadonlyMap<string, Published>; scratch: string; raw: string;
-  }, _optional = {},
+  },
 ): Packed {
   const staging = mkdtempSync(join(scratch, 'archive-'));
   try {
@@ -117,7 +117,7 @@ function repack(
 function pack(
   { published, packages, npm }: {
     published: Published; packages: ReadonlyMap<string, Published>; npm: Npm;
-  }, _optional = {},
+  },
 ): Packed {
   const { scratch } = npm;
   const args = ['pack', '--offline', '--ignore-scripts', '--json', ...npm.args, '--pack-destination', scratch];
@@ -128,7 +128,7 @@ function pack(
   finally { rmSync(raw, { force: true }); }
 }
 
-function assertNoAncestorModules({ consumer }: { consumer: string }, _optional = {}): void {
+function assertNoAncestorModules({ consumer }: { consumer: string }): void {
   let parent = dirname(realpathSync(consumer));
   for (;;) {
     if (existsSync(join(parent, 'node_modules'))) {
@@ -142,7 +142,7 @@ function assertNoAncestorModules({ consumer }: { consumer: string }, _optional =
 function install(
   { packed, consumer, packages, npm, peers, subpath }: AuditCandidate & {
     consumer: string; peers: readonly string[]; subpath: string | undefined;
-  }, _optional = {},
+  },
 ): void {
   assertNoAncestorModules({ consumer });
   const dependencies = packedRetryDependencies({ manifest: packed.manifest, peers, siblings: packages }, subpath === undefined ? {} : { subpath });
@@ -160,7 +160,6 @@ function install(
 
 function probeNodeExports(
   { consumer, packed, peers, subpaths }: { consumer: string; packed: Packed; peers: readonly string[]; subpaths: readonly string[] },
-  _optional = {},
 ): ProbeFailure[] {
   cpSync(probe, join(consumer, 'probe.mjs'));
   const { manifest } = packed;
@@ -179,7 +178,6 @@ function probeNodeExports(
 
 function probeExports(
   { consumer, packed, peers, subpaths }: { consumer: string; packed: Packed; peers: readonly string[]; subpaths: readonly string[] },
-  _optional = {},
 ): ProbeFailure[] {
   const browser: string[] = [];
   const node: string[] = [];
@@ -196,14 +194,14 @@ function probeExports(
   return failures;
 }
 
-function probeLocation({ consumer }: { consumer: string }, _optional = {}): string {
+function probeLocation({ consumer }: { consumer: string }): string {
   const path = join(consumer, 'probe-active.txt');
   if (!existsSync(path)) return '(bootstrap)';
   return safeExport({ value: readFileSync(path, 'utf8').trim() });
 }
 
 function reportFailure(
-  { name, phase, entry, err }: { name: string; phase: Phase; entry: string; err: unknown }, _optional = {},
+  { name, phase, entry, err }: { name: string; phase: Phase; entry: string; err: unknown },
 ): void {
   if (err instanceof PackedExportsError) {
     const targets = err.targets.slice(0, 5).map(value => safeExport({ value })).join(', ');
@@ -216,7 +214,7 @@ function reportFailure(
 }
 
 function probeConsumer(
-  { candidate, group }: { candidate: AuditCandidate; group: PackedProbeRetry }, _optional = {},
+  { candidate, group }: { candidate: AuditCandidate; group: PackedProbeRetry },
 ): ProbeFailure[] | undefined {
   const { packed, npm } = candidate;
   const { peers, subpaths } = group;
@@ -236,14 +234,14 @@ function probeConsumer(
 type PackedProbeRetry = { peers: string[]; subpaths: string[] };
 
 function retryPeers(
-  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string },
 ): string[] {
   // ESM only reports the first absent import, so install the other peers declared for this same entry too.
   return Object.keys(manifest.jini?.optionalPeerEntries ?? {}).filter(peer => allowsMissingPackedPeer({ manifest, subpath, peer })).sort();
 }
 
 export function planPackedProbeRetries(
-  { manifest, failures }: { manifest: PackedInstallManifest; failures: readonly ProbeFailure[] }, _optional = {},
+  { manifest, failures }: { manifest: PackedInstallManifest; failures: readonly ProbeFailure[] },
 ): { failed: ProbeFailure[]; retries: PackedProbeRetry[] } {
   const failed: ProbeFailure[] = [];
   const groups = new Map<string, PackedProbeRetry>();
@@ -268,14 +266,14 @@ export function planPackedProbeRetries(
 export function verifyPackedProbe(
   { manifest, failures, retry }: {
     manifest: PackedInstallManifest; failures: readonly ProbeFailure[]; retry: (group: PackedProbeRetry) => ProbeFailure[];
-  }, _optional = {},
+  },
 ): ProbeFailure[] {
   const { failed, retries } = planPackedProbeRetries({ manifest, failures });
   // The second probe must pass outright. Another missing peer is not a reason to waive it.
   return [...failed, ...retries.flatMap(retry)];
 }
 
-function audit(candidate: AuditCandidate, _optional = {}): boolean {
+function audit(candidate: AuditCandidate): boolean {
   const { packed: { name, manifest, paths } } = candidate;
   let subpaths: string[];
   try { subpaths = packedImportPaths({ manifest, packedPaths: paths }); }
@@ -292,7 +290,7 @@ function audit(candidate: AuditCandidate, _optional = {}): boolean {
   return retryCompleted && failures.length === 0;
 }
 
-function npmConfig({ scratch }: { scratch: string }, _optional = {}): Npm {
+function npmConfig({ scratch }: { scratch: string }): Npm {
   const user = join(scratch, 'user.npmrc');
   const global = join(scratch, 'global.npmrc');
   for (const path of [user, global]) writeFileSync(path, '');
@@ -300,7 +298,7 @@ function npmConfig({ scratch }: { scratch: string }, _optional = {}): Npm {
 }
 
 function packCandidates(
-  { names, packages, npm }: { names: readonly string[]; packages: ReadonlyMap<string, Published>; npm: Npm }, _optional = {},
+  { names, packages, npm }: { names: readonly string[]; packages: ReadonlyMap<string, Published>; npm: Npm },
 ): Map<string, Packed> {
   const packed = new Map<string, Packed>();
   for (const name of names) {
@@ -311,7 +309,7 @@ function packCandidates(
 }
 
 /** Pass package names to probe just those consumers while still staging their required local closure. */
-function checkPackedInstall({ root, names }: { root: string; names: readonly string[] }, _optional = {}): boolean {
+function checkPackedInstall({ root, names }: { root: string; names: readonly string[] }): boolean {
   // Do not trust TMPDIR here: it may point at a workspace with hoisted dependencies.
   const scratch = mkdtempSync('/tmp/jini-packed-install-');
   try {

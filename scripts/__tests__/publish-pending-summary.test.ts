@@ -58,8 +58,6 @@ it('ignores prerelease-only exports even when the prerelease was published more 
   release.registryView.mockReturnValueOnce({ status: 0, stdout: JSON.stringify({
     version: '0.7.8', versions: ['0.7.8', '0.7.9-next.1'], exports: stableExports,
     time: { '0.7.8': '2026-12-06T01:00:00Z', '0.7.9-next.1': '2026-12-07T01:00:00Z' },
-  }) }).mockReturnValueOnce({ status: 0, stdout: JSON.stringify({
-    version: '0.7.9-next.1', exports: { ...stableExports, './preview': './preview.js' },
   }) });
 
   await expect(main()).resolves.toBeUndefined();
@@ -86,8 +84,6 @@ it.each(['publish', 'plan'])('refuses undocumented removals from stable latest b
   release.registryView.mockReturnValueOnce({ status: 0, stdout: JSON.stringify({
     version: '0.7.8', versions: ['0.7.8', '0.7.9-next.1'], exports: { './moved': './moved.js' },
     time: { '0.7.8': '2026-12-06T01:00:00Z', '0.7.9-next.1': '2026-12-07T01:00:00Z' },
-  }) }).mockReturnValueOnce({ status: 0, stdout: JSON.stringify({
-    version: '0.7.9-next.1',
   }) });
 
   await expect(main()).rejects.toThrow('@jini-ai/fixture/moved');

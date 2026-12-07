@@ -5,7 +5,7 @@ export class PackedExportsError extends Error {
 
   constructor({ problem, targets, packageName }: {
     problem: PackedExportsError['problem']; targets: readonly string[]; packageName: string | undefined;
-  }, _optional = {}) {
+  }) {
     const detail = problem === 'INVALID_EXPORT_TARGET' ? 'invalid export target' : 'exported paths missing from tarball';
     super(`${packageName}: ${detail}: ${targets.join(', ')}`);
     this.problem = problem;

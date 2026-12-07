@@ -104,7 +104,7 @@
       "target": "chat",
       "specGlob": "@jini-ai/chat",
       "kind": "manifest-peer",
-      "ownerQuestion": "Packed-install review: keep the legacy migration dependency without bringing in React",
+      "ownerQuestion": "Packed-install review: allow Chat as an opt-in peer for the Server legacy SQLite adapter",
       "approved": "2026-12-07",
       "note": "Only the opt-in legacy SQLite adapter needs the host to install Chat. Manifest only."
     }

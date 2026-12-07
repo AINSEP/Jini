@@ -15,19 +15,19 @@ export class PackedInstallFailure extends Error {
 }
 
 /** npm refuses to load one file as both user and global config, even if it is empty. */
-export function isolatedNpmArgs({ user, global }: NpmConfig, _optional = {}): string[] {
+export function isolatedNpmArgs({ user, global }: NpmConfig): string[] {
   if (user === global) throw new PackedInstallFailure({ code: 'NPM_CONFIG_DUPLICATE' });
   return [`--userconfig=${user}`, `--globalconfig=${global}`];
 }
 
-function npmSpecifier({ output }: { output: string }, _optional = {}): string | undefined {
+function npmSpecifier({ output }: { output: string }): string | undefined {
   const hit = /(?:No matching version found for |(?:404|peer)[ \t]+['"]?)((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+@[^\s'"<>]+)/imu.exec(output)?.[1];
   const token = hit?.replace(/\.$/u, '');
   if (!token || token.length > 120) return undefined;
   return /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+@[\w.+~^*<>=|:-]+$/iu.test(token) ? token : undefined;
 }
 
-function npmPeerConflict({ output }: { output: string }, _optional = {}): string | undefined {
+function npmPeerConflict({ output }: { output: string }): string | undefined {
   const header = /^npm[ \t]+(?:error|ERR!)[ \t]+Could not resolve dependency:[ \t]*\r?$/mu.exec(output);
   if (!header) return undefined;
   // npm also describes the installed tree above this header. Only the peer immediately below it is the rejected request.
@@ -37,14 +37,14 @@ function npmPeerConflict({ output }: { output: string }, _optional = {}): string
   return `${wanted[3]}@${wanted[4]} wants ${wanted[1]}@"${wanted[2]}"${foundPeerVersion({ output })}`;
 }
 
-function foundPeerVersion({ output }: { output: string }, _optional = {}): string {
+function foundPeerVersion({ output }: { output: string }): string {
   const found = /^npm[ \t]+(?:error|ERR!)[ \t]+Found:[ \t]+((?:@[\w.-]+\/)?[\w.-]+)@([\w.+-]{1,60})(?=\s|$)/mu.exec(output);
   const version = found?.[2];
   return version && semver.valid(version) ? `; found ${found?.[1]}@${version}` : '';
 }
 
 /** Parse the diagnostic token and relevant package only. npm's other lines can quote secrets and paths. */
-export function npmFailure({ output }: { output: string }, _optional = {}): NpmFailure {
+export function npmFailure({ output }: { output: string }): NpmFailure {
   const bounded = output.slice(0, 8192) + '\n' + output.slice(-8192);
   const code = /^npm\s+(?:error|ERR!)\s+code\s+(E[A-Z0-9_]{1,39})\s*$/mu.exec(bounded)?.[1];
   if (!code && /(?:^|\n)double-loading config .* as "global", previously loaded as "user"/u.test(bounded)) {
@@ -59,12 +59,12 @@ export function npmFailure({ output }: { output: string }, _optional = {}): NpmF
 }
 
 /** Keep only public relative paths, never local absolute paths or arbitrary stderr text. */
-export function safeExport({ value }: { value: unknown }, _optional = {}): string {
+export function safeExport({ value }: { value: unknown }): string {
   return typeof value === 'string' && /^\.(?:\/[\w@./*+~-]{1,240})?$/u.test(value) ? value : '(export unavailable)';
 }
 
 /** Probe diagnostics may name only a bare package or an archive-relative path. */
-export function safeProbeSpecifier({ value }: { value: unknown }, _optional = {}): string | undefined {
+export function safeProbeSpecifier({ value }: { value: unknown }): string | undefined {
   const allowed = /^(?:\.{1,2}\/|@[\w.-]+\/)?[\w@-][\w.@-]*(?:\/[\w.@-]+)*$/u;
   return typeof value === 'string' && value.length <= 200 && allowed.test(value) ? value : undefined;
 }
@@ -72,7 +72,7 @@ export function safeProbeSpecifier({ value }: { value: unknown }, _optional = {}
 export type ProbeFailure = { subpath: string; code: string; peer?: string; specifier?: string; present?: boolean; mode: string };
 
 export function probeFailureDescription(
-  { code, mode, specifier, subpath }: { code: unknown; mode: unknown; specifier?: unknown; subpath: unknown }, _optional = {},
+  { code, mode, specifier, subpath }: { code: unknown; mode: unknown; specifier?: unknown; subpath: unknown },
 ): string {
   const entry = safeExport({ value: subpath });
   const kind = mode === 'asset' || mode === 'require' || mode === 'browser' ? mode : 'import';

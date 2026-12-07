@@ -7,13 +7,13 @@ const { name, entries, blocked = [] } = JSON.parse(readFileSync('probe-input.jso
 const electronAssets = new Set(entries.filter(entry => entry.electron).map(entry => name + entry.subpath.slice(1)));
 const failingResolutions = new WeakMap();
 
-function resolveConditions({ specifier }, _optional = {}) {
+function resolveConditions({ specifier }) {
   if (electronAssets.has(specifier)) return ['electron'];
   // Browser bundlers resolve styles under production conditions. Leave JavaScript resolution unchanged.
   return specifier.endsWith('.css') ? ['browser', 'production'] : [];
 }
 
-function resolvePackedImport({ specifier, context, nextResolve }, _optional = {}) {
+function resolvePackedImport({ specifier, context, nextResolve }) {
   const extra = resolveConditions({ specifier });
   const options = extra.length ? { ...context, conditions: [...context.conditions, ...extra] } : context;
   try { return nextResolve(specifier, options); }
@@ -23,7 +23,7 @@ function resolvePackedImport({ specifier, context, nextResolve }, _optional = {}
   }
 }
 
-function checkAssetFile({ url }, _optional = {}) {
+function checkAssetFile({ url }) {
   const path = fileURLToPath(url);
   if (!statSync(path).isFile()) throw Object.assign(new Error('The asset export is not a file'), { code: 'EISDIR' });
 }
@@ -43,19 +43,19 @@ registerHooks({
 
 const publicName = /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?:\/[\w.@-]+)*$/u;
 
-function packageName({ specifier }, _optional = {}) {
+function packageName({ specifier }) {
   if (!publicName.test(specifier)) return undefined;
   return /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?=\/|$)/u.exec(specifier)?.[0];
 }
 
-function publicMissingSpecifier({ raw }, _optional = {}) {
+function publicMissingSpecifier({ raw }) {
   const prefix = process.cwd() + '/node_modules/';
   const local = raw.startsWith(prefix) ? './' + raw.slice(prefix.length) : raw;
   const relative = /^\.{1,2}(?:\/[\w.@-]+)+$/u;
   return local.length <= 200 && (publicName.test(local) || relative.test(local)) ? local : undefined;
 }
 
-function missingModule({ code, message }, _optional = {}) {
+function missingModule({ code, message }) {
   if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') return {};
   const raw = /^Cannot find (?:package|module) '([^']+)'/u.exec(message)?.[1] ?? '';
   const specifier = publicMissingSpecifier({ raw });
@@ -63,7 +63,7 @@ function missingModule({ code, message }, _optional = {}) {
   return { specifier, peer: specifier ? packageName({ specifier: raw }) : undefined };
 }
 
-function blockUnadmittedPeers({ name, blocked }, _optional = {}) {
+function blockUnadmittedPeers({ name, blocked }) {
   const peers = new Set(blocked);
   const owner = pathToFileURL(join(process.cwd(), 'node_modules', name) + '/').href;
   // A sibling can install a framework as its own required peer. That must not hide an undeclared use by this package.
@@ -74,11 +74,11 @@ function blockUnadmittedPeers({ name, blocked }, _optional = {}) {
   } });
 }
 
-function checkAsset({ specifier }, _optional = {}) {
+function checkAsset({ specifier }) {
   checkAssetFile({ url: import.meta.resolve(specifier) });
 }
 
-async function importEntry({ specifier }, _optional = {}) {
+async function importEntry({ specifier }) {
   const url = import.meta.resolve(specifier);
   const extension = extname(new URL(url).pathname);
   if (extension === '.json') await import(specifier, { with: { type: 'json' } });
@@ -88,7 +88,7 @@ async function importEntry({ specifier }, _optional = {}) {
 
 const requireExport = createRequire(import.meta.url);
 
-function importCode({ error, asset }, _optional = {}) {
+function importCode({ error, asset }) {
   if (typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{1,79}$/u.test(error.code)) return error.code;
   if (error instanceof SyntaxError) return 'SYNTAX_ERROR';
   if (error instanceof TypeError) return 'TYPE_ERROR';
@@ -96,14 +96,14 @@ function importCode({ error, asset }, _optional = {}) {
   return asset ? 'ASSET_CHECK_FAILED' : 'IMPORT_FAILED';
 }
 
-function failedSpecifier({ error, message, entry }, _optional = {}) {
+function failedSpecifier({ error, message, entry }) {
   // Link-time errors can cite the module even though its resolution succeeded.
   const referenced = /^The requested module '([^']+)' does not provide an export named /u.exec(message)?.[1];
   const attempted = failingResolutions.get(error) ?? referenced ?? '';
   return publicMissingSpecifier({ raw: attempted }) ?? entry;
 }
 
-function importFailure({ error, subpath, specifier: entry, requireMode, asset }, _optional = {}) {
+function importFailure({ error, subpath, specifier: entry, requireMode, asset }) {
   const mode = asset ? 'asset' : requireMode ? 'require' : 'import';
   const code = importCode({ error, asset });
   const message = typeof error?.message === 'string' ? error.message : '';
@@ -112,7 +112,7 @@ function importFailure({ error, subpath, specifier: entry, requireMode, asset },
     present: peer !== undefined && error?.blockedPeer !== peer && existsSync(join('node_modules', peer, 'package.json')) };
 }
 
-async function checkImport({ specifier, subpath, requireMode, asset }, _optional = {}) {
+async function checkImport({ specifier, subpath, requireMode, asset }) {
   try {
     if (asset) checkAsset({ specifier });
     else if (requireMode) requireExport(specifier);

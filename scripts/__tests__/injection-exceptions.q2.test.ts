@@ -65,7 +65,6 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
   it.each([
     ['chat', 'agent-runtime', 'manifest-dependencies'], ['chat', 'ui', 'manifest-peer'],
     ['integrations', 'platform', 'manifest-dependencies'], ['user-management', 'ui-kit', 'manifest-peer'],
-    ['server', 'chat', 'manifest-peer'],
   ] as const)('allows only the approved manifest edge for %s → %s', (owner, target, kind) => {
     const spec = `@jini-ai/${target}`;
     const manifest: Edge = { owner, target, spec, kind, file: `packages/${owner}/package.json` };
@@ -75,6 +74,15 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
       exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
     });
     expect(findings.map(({ file }) => file)).toEqual([source.file]);
+  });
+
+  it('allows Chat as an opt-in peer for the Server legacy SQLite adapter only', () => {
+    const peer: Edge = { owner: 'server', target: 'chat', spec: '@jini-ai/chat', kind: 'manifest-peer', file: 'packages/server/package.json' };
+    const findings = injectedEdgeFindings({
+      edges: [peer, { ...peer, kind: 'manifest-dependencies' }, { ...peer, kind: 'import', file: 'packages/server/src/new.ts' }],
+      exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
+    });
+    expect(findings.map(({ kind }) => kind)).toEqual(['manifest-dependencies', 'import']);
   });
 
   it('keeps no sqlite or infra allowance in the debt baseline', () => {

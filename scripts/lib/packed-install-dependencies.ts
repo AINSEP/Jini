@@ -9,12 +9,12 @@ type Sibling = { readonly archive: string; readonly version: string };
 export type WorkspaceManifest = PackedInstallManifest & { optionalDependencies?: Record<string, string> };
 
 function isOptionalPeer(
-  { field, manifest, name }: { field: InstallField; manifest: WorkspaceManifest; name: string }, _optional = {},
+  { field, manifest, name }: { field: InstallField; manifest: WorkspaceManifest; name: string },
 ): boolean {
   return field === 'peerDependencies' && manifest.peerDependenciesMeta?.[name]?.optional === true;
 }
 
-function versionRange({ range, version }: { range: string; version: string }, _optional = {}): string {
+function versionRange({ range, version }: { range: string; version: string }): string {
   const spec = range.replace(/^workspace:/u, '');
   if (spec === '*') return version;
   if (spec === '^' || spec === '~') return spec + version;
@@ -24,7 +24,7 @@ function versionRange({ range, version }: { range: string; version: string }, _o
 function localSpecifier(
   { field, name, range, manifest, siblings }: {
     field: InstallField; name: string; range: string; manifest: WorkspaceManifest; siblings: ReadonlyMap<string, Sibling>;
-  }, _optional = {},
+  },
 ): string {
   const sibling = siblings.get(name);
   if (!sibling) {
@@ -42,7 +42,7 @@ function localSpecifier(
 
 /** Rewrite locators, never promote a peer or add an undeclared install edge. */
 export function rewritePackedDependencies(
-  { manifest, siblings }: { manifest: WorkspaceManifest; siblings: ReadonlyMap<string, Sibling> }, _optional = {},
+  { manifest, siblings }: { manifest: WorkspaceManifest; siblings: ReadonlyMap<string, Sibling> },
 ): WorkspaceManifest {
   const rewritten = { ...manifest };
   for (const field of installFields) {
@@ -56,7 +56,6 @@ export function rewritePackedDependencies(
 
 function subpathPeerRange(
   { manifest, name, subpath }: { manifest: PackedInstallManifest; name: string; subpath: string | undefined },
-  _optional = {},
 ): string {
   const range = manifest.peerDependencies?.[name];
   if (!range) throw new PackedInstallFailure({ code: 'PEER_RANGE_MISSING', detail: name });
@@ -66,7 +65,7 @@ function subpathPeerRange(
 }
 
 function checkedSubpathRange(
-  { name, range, narrowed }: { name: string; range: string; narrowed: string }, _optional = {},
+  { name, range, narrowed }: { name: string; range: string; narrowed: string },
 ): string {
   // Subpaths can document a more restrictive host requirement, never install outside the published peer range.
   if (!semver.validRange(narrowed) || !semver.validRange(range) || !semver.subset(narrowed, range)) {
@@ -89,7 +88,7 @@ export function packedRetryDependencies(
   }));
 }
 
-function declaredSiblings({ manifest }: { manifest: WorkspaceManifest }, _optional = {}): string[] {
+function declaredSiblings({ manifest }: { manifest: WorkspaceManifest }): string[] {
   return installFields.flatMap(field => Object.keys(manifest[field] ?? {})
     .filter(name => !isOptionalPeer({ field, manifest, name })));
 }
@@ -97,7 +96,6 @@ function declaredSiblings({ manifest }: { manifest: WorkspaceManifest }, _option
 /** A focused install must still have real archives for all of its required local dependencies. */
 export function packedSiblingClosure(
   { selected, manifests }: { selected: readonly string[]; manifests: ReadonlyMap<string, WorkspaceManifest> },
-  _optional = {},
 ): string[] {
   const seen = new Set<string>();
   function visit({ name }: { name: string }): void {
@@ -118,7 +116,7 @@ export function assertLocalPackedSiblings(
   { consumer, installed, archives }: {
     consumer: string; installed: Readonly<Record<string, { resolved?: string }>>;
     archives: ReadonlyMap<string, Pick<Sibling, 'archive'>>;
-  }, _optional = {},
+  },
 ): void {
   for (const [path, entry] of Object.entries(installed)) {
     const name = /(?:^|\/)node_modules\/(@jini-ai\/[\w.-]+)$/u.exec(path)?.[1] ?? '';

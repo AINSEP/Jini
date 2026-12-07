@@ -2052,6 +2052,10 @@
     {
       "id": "d4b185484ee2",
       "reason": "The selector-based broker-only exemption was replaced by the scope-aware log-safety/failure-paths rule. Its why (a stream controller error() fails the stream without logging) now lives on forwardsStreamFailure in scripts/eslint-rules/log-safety-stream.mjs."
+    },
+    {
+      "id": "a63616387a70",
+      "reason": "The old Space-hold comment treated pre-existing whitespace as an empty draft. Only an empty draft now arms the hold, which tolerates the space inserted by its own keydown."
     }
   ]
 }

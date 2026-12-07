@@ -14,24 +14,24 @@ export type PackedInstallManifest = OptionalPeerManifest & {
   };
 };
 
-function runtimeTargets({ value }: { value: unknown }, _optional = {}): string[] {
+function runtimeTargets({ value }: { value: unknown }): string[] {
   if (typeof value === 'string') return /\.d\.[cm]?ts$/u.test(value) ? [] : [value];
   if (!value || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([key, target]) => key === 'types' ? [] : runtimeTargets({ value: target }));
 }
 
-function exportEntries({ value }: { value: unknown }, _optional = {}): [string, unknown][] {
+function exportEntries({ value }: { value: unknown }): [string, unknown][] {
   if (value && typeof value === 'object' && Object.keys(value).some(key => key.startsWith('.'))) {
     return Object.entries(value);
   }
   return [['.', value]];
 }
 
-function escapeRegex({ text }: { text: string }, _optional = {}): string {
+function escapeRegex({ text }: { text: string }): string {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
 
-function wildcardSuffixes({ targets, paths }: { targets: readonly string[]; paths: readonly string[] }, _optional = {}): string[] {
+function wildcardSuffixes({ targets, paths }: { targets: readonly string[]; paths: readonly string[] }): string[] {
   return targets.flatMap(target => {
     if (!target.includes('*')) return [];
     const [first, ...rest] = target.split('*').map(text => escapeRegex({ text }));
@@ -44,7 +44,7 @@ function wildcardSuffixes({ targets, paths }: { targets: readonly string[]; path
 }
 
 function matchingPattern(
-  { entries, specifier }: { entries: [string, unknown][]; specifier: string }, _optional = {},
+  { entries, specifier }: { entries: [string, unknown][]; specifier: string },
 ): [string, unknown] | undefined {
   const ranked = entries.filter(([key]) => key.includes('*')).sort(([a], [b]) =>
     b.indexOf('*') - a.indexOf('*') || b.length - a.length);
@@ -54,13 +54,13 @@ function matchingPattern(
   });
 }
 
-function runtimeExportEntries({ manifest }: { manifest: PackedInstallManifest }, _optional = {}): [string, unknown][] {
+function runtimeExportEntries({ manifest }: { manifest: PackedInstallManifest }): [string, unknown][] {
   return exportEntries({ value: manifest.exports === undefined ? manifest.main ?? './index.js' : manifest.exports });
 }
 
 /** Expand public patterns from the archive, not from the checkout's source or build tree. */
 export function packedImportPaths(
-  { manifest, packedPaths }: { manifest: PackedInstallManifest; packedPaths: readonly string[] }, _optional = {},
+  { manifest, packedPaths }: { manifest: PackedInstallManifest; packedPaths: readonly string[] },
 ): string[] {
   const paths = packedPaths.filter(path => !path.endsWith('/')).map(path => path.replace(/^package\//u, './'));
   const entries = runtimeExportEntries({ manifest });
@@ -82,7 +82,7 @@ export function packedImportPaths(
 }
 
 function entryForSubpath(
-  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string },
 ): [string, unknown] | undefined {
   const entries = exportEntries({ value: manifest.exports });
   return entries.find(([key]) => key === subpath) ?? matchingPattern({ entries, specifier: subpath });
@@ -90,7 +90,7 @@ function entryForSubpath(
 
 /** Probe the CommonJS condition as well when a package explicitly publishes it. */
 export function hasRequireExport(
-  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string },
 ): boolean {
   const value = entryForSubpath({ manifest, subpath })?.[1];
   return value !== null && typeof value === 'object' && Object.hasOwn(value, 'require');
@@ -98,7 +98,7 @@ export function hasRequireExport(
 
 /** Payload folder mappings expose portable files to a host, not callable library entry points. */
 export function isPackedPayloadAsset(
-  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string },
 ): boolean {
   if (manifest.jini?.kind !== 'plugin-packaging') return false;
   const [key, value] = entryForSubpath({ manifest, subpath }) ?? [];
@@ -107,7 +107,7 @@ export function isPackedPayloadAsset(
 
 /** Served browser scripts are checked as files. Browser-facing library modules still get imported. */
 export function isPackedBrowserAsset(
-  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string },
 ): boolean {
   if (subpath === '.' || !manifest.jini?.packedBrowserAssets?.includes(subpath)) return false;
   const [key, target] = entryForSubpath({ manifest, subpath }) ?? [];
@@ -116,7 +116,6 @@ export function isPackedBrowserAsset(
 
 function hasSingleHostTarget(
   { manifest, subpath, condition }: { manifest: PackedInstallManifest; subpath: string; condition: 'browser' | 'electron' },
-  _optional = {},
 ): boolean {
   const value = entryForSubpath({ manifest, subpath })?.[1];
   if (!value || typeof value !== 'object' || !(condition in value)) return false;
@@ -127,7 +126,7 @@ function hasSingleHostTarget(
 
 /** An explicit Electron-only implementation is resolved and checked without running a host preload in Node. */
 export function isPackedElectronAsset(
-  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string },
 ): boolean {
   return allowsMissingPackedPeer({ manifest, subpath, peer: 'electron' })
     && hasSingleHostTarget({ manifest, subpath, condition: 'electron' });
@@ -135,7 +134,7 @@ export function isPackedElectronAsset(
 
 /** A browser-only implementation must link and bundle against the consumer's own installed dependencies. */
 export function isPackedBrowserModule(
-  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string },
 ): boolean {
   return subpath !== '.' && manifest.jini?.entries?.[subpath] === 'browser'
     && hasSingleHostTarget({ manifest, subpath, condition: 'browser' });
@@ -159,7 +158,7 @@ function declaresOptionalPeer({ manifest, peer }: { manifest: PackedInstallManif
 export function allowsMissingPackedPeer(
   { manifest, subpath, peer, present = false }: {
     manifest: PackedInstallManifest; subpath: string; peer: string; present?: boolean;
-  }, _optional = {},
+  },
 ): boolean {
   if (subpath === '.' || present || manifest.dependencies?.[peer]) return false;
   if (!declaresOptionalPeer({ manifest, peer })) return false;
@@ -170,7 +169,7 @@ export function allowsMissingPackedPeer(
 
 /** A transitive dependency can supply an optional peer, but only a retry may admit it. */
 export function blockedPackedPeers(
-  { manifest, peers }: { manifest: PackedInstallManifest; peers: readonly string[] }, _optional = {},
+  { manifest, peers }: { manifest: PackedInstallManifest; peers: readonly string[] },
 ): string[] {
   return Object.keys(manifest.peerDependencies ?? {}).filter(peer => manifest.peerDependenciesMeta?.[peer]?.optional === true && !peers.includes(peer));
 }

@@ -34,8 +34,8 @@ export interface SpaceHoldKeyDownInput {
   /** True mid-IME-composition, where the key commits a candidate and is never a gesture. */
   isComposing: boolean;
   phase: SpaceHoldPhase;
-  /** The composer's live text. Whitespace-only counts as empty — there is nothing to corrupt.
-   * That tolerance is only for the hold's own space. The first keydown reads before inserting it.
+  /** The composer's live text. Only an empty draft can arm a hold, leaving no text to corrupt.
+   * An armed hold tolerates only its own typed space. The first keydown reads before inserting it.
    */
   draft: string;
 }

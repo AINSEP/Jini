@@ -9,7 +9,6 @@ function peerName({ specifier }: { specifier: string }): string | undefined {
 
 function unresolvedBrowserImport(
   { issue, consumer, subpath, entry }: { issue: Message; consumer: string; subpath: string; entry: string },
-  _optional = {},
 ): ProbeFailure {
   // The bundler's text can include source and absolute paths. Only a validated import specifier crosses the diagnostic boundary.
   const raw = /^Could not resolve "([^"]+)"/u.exec(issue.text)?.[1];
