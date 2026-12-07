@@ -38,6 +38,11 @@ export function googleStreamGenerateContentUrl({ baseUrl, model }: { baseUrl: st
   return `${googleGenerativeLanguageBaseUrl({ baseUrl: baseUrl })}/v1beta/models/${googleModelPathSegment({ model: model })}:streamGenerateContent?alt=sse`;
 }
 
+/** Keep the secret out of URLs, which proxies commonly log even on successful requests. */
+export function googleCredentialHeaders({ apiKey }: { apiKey: string }, _options = {}): Record<string, string> {
+  return { 'x-goog-api-key': apiKey };
+}
+
 /** Builds the model-catalog listing endpoint URL, with the API key attached as a query param. */
 export function googleProviderModelsUrl({ baseUrl, apiKey }: { baseUrl: string; apiKey: string }, _optional: Record<string, never> = {}): string {
   const url = new URL(`${googleGenerativeLanguageBaseUrl({ baseUrl: baseUrl })}/v1beta/models`);

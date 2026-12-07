@@ -98,7 +98,7 @@ import { createRoleMarkerGuard, emitGuardedTextDelta } from '../role-marker-guar
 import { extractProviderErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
-import { googleStreamGenerateContentUrl } from './google.js';
+import { googleCredentialHeaders, googleStreamGenerateContentUrl } from './google.js';
 import { parseSseJsonRecord } from './sse-decode.js';
 import { decodeSseStream } from '@jini-ai/core/primitives';
 import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
@@ -266,7 +266,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function googleHeaders(options: GoogleTurnOptions): Record<string, string> {
   return {
     'content-type': 'application/json',
-    'x-goog-api-key': options.apiKey,
+    ...googleCredentialHeaders({ apiKey: options.apiKey }),
     ...(options.extraHeaders ?? {}),
   };
 }
