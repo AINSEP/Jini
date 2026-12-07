@@ -36,7 +36,12 @@ function run({ args, readText, writeError }: {
   if (lockfileText === undefined) { writeError('Could not read the package lockfile. Check its path and permissions.'); return 2; }
   const result = verifyPackageLock({ lockfileText, allowedRegistries: inputs.registries }, { requiredPackages: inputs.requiredPackages });
   // Lockfile URLs and command arguments can contain credentials. Only report fixed diagnostics.
-  if (!result.ok) { writeError(reasons[result.reason]); return 1; }
+  // The verifier adds only a sanitized locator for entry-specific rejections.
+  if (!result.ok) {
+    const location = result.entry ? ` at ${result.entry}` : '';
+    writeError(`${result.reason}${location}. ${reasons[result.reason]}`);
+    return 1;
+  }
   return 0;
 }
 

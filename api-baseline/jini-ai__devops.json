@@ -747,7 +747,7 @@
  "./checks/package-lock": {
   "types": "./dist/checks/package-lock.d.ts",
   "symbols": {
-   "PackageLockVerification": "type:f0218dfa5b",
+   "PackageLockVerification": "type:50cb460810",
    "verifyPackageLock": "function:8ba66593dd"
   }
  },

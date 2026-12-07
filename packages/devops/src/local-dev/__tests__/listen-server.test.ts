@@ -65,6 +65,18 @@ function fakeServer(outcome: (call: ListenCall, index: number) => { emit: 'liste
 }
 const inUse = () => Object.assign(new Error('in use'), { code: 'EADDRINUSE' });
 
+it('classifies every collision in an exhausted range and rethrows the last one unchanged', async () => {
+  const classified: number[] = [];
+  const errors = [4000, 4001].map(port => Object.defineProperty(new Error('in use'), 'code', {
+    get() { classified.push(port); return 'EADDRINUSE'; },
+  }));
+  const { server, calls } = fakeServer((_call, index) => ({ emit: 'error', error: errors[index] }));
+
+  await expect(listenServer({ server, port: 4000 }, { attempts: 2 })).rejects.toBe(errors[1]);
+  expect(classified).toEqual([4000, 4001]);
+  expect(calls.map(call => call.port)).toEqual([4000, 4001]);
+});
+
 it.each([
   ['zero attempts', 3000, 0], ['fractional attempts', 3000, 1.5], ['negative port', -1, 1], ['fractional port', 1.5, 1],
   ['a range past 65535', 65535, 2], ['a port past 65535', 65536, 1],

@@ -17,6 +17,8 @@ export default defineConfig({
       'scripts/__tests__/sync-software-engineering.test.mjs',
       'scripts/__tests__/check-hook-injection.test.mjs',
       'scripts/__tests__/check-why-comments.test.mjs',
+      // The devops package runs its compiled CLI with node:test after build.
+      'packages/devops/test/package-lock-cli.test.mjs',
       // Agent plugin content suites are node:test files; test:agent-plugins:content runs them.
       'packages/agent-plugins/**/__tests__/**/*.mjs',
     ],
