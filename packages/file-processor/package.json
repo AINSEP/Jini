@@ -1,0 +1,143 @@
+{
+  "name": "@jini-ai/file-processor",
+  "version": "0.1.0",
+  "description": "Guarded file and conversation attachment reading with opt-in document extractors and exporters.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/file-processor"
+  },
+  "jini": {
+    "domain": "capability",
+    "kind": "library",
+    "runtime": "node",
+    "neutralEntries": [
+      "src/base"
+    ],
+    "isolation": {
+      "shared": [
+        "src/base"
+      ]
+    },
+    "optionalPeers": {
+      "docx": "opt-in: Word export \u2014 Add docx to your app before importing this format adapter.",
+      "exceljs": "opt-in: Excel reading \u2014 Add exceljs to your app before importing this format adapter.",
+      "mammoth": "opt-in: Word reading \u2014 Add mammoth to your app before importing this format adapter.",
+      "pdf-lib": "opt-in: PDF export and merging \u2014 Add pdf-lib to your app before importing this format adapter.",
+      "pptxgenjs": "opt-in: PowerPoint export \u2014 Add pptxgenjs to your app before importing this format adapter.",
+      "unpdf": "opt-in: PDF reading \u2014 Add unpdf to your app before importing this format adapter.",
+      "yauzl": "opt-in: Office archive checks \u2014 Add yauzl to your app before importing the Word or Excel reader."
+    }
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/base/index.js",
+  "types": "./dist/base/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/base/index.d.ts",
+      "import": "./dist/base/index.js",
+      "default": "./dist/base/index.js"
+    },
+    "./read/pdf": {
+      "types": "./dist/read/pdf.d.ts",
+      "import": "./dist/read/pdf.js",
+      "default": "./dist/read/pdf.js"
+    },
+    "./read/docx": {
+      "types": "./dist/read/docx.d.ts",
+      "import": "./dist/read/docx.js",
+      "default": "./dist/read/docx.js"
+    },
+    "./read/xlsx": {
+      "types": "./dist/read/xlsx.d.ts",
+      "import": "./dist/read/xlsx.js",
+      "default": "./dist/read/xlsx.js"
+    },
+    "./write/pdf": {
+      "types": "./dist/write/pdf.d.ts",
+      "import": "./dist/write/pdf.js",
+      "default": "./dist/write/pdf.js"
+    },
+    "./write/pptx": {
+      "types": "./dist/write/pptx.d.ts",
+      "import": "./dist/write/pptx.js",
+      "default": "./dist/write/pptx.js"
+    },
+    "./write/docx": {
+      "types": "./dist/write/docx.d.ts",
+      "import": "./dist/write/docx.js",
+      "default": "./dist/write/docx.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^",
+    "file-type": "22.3.0",
+    "image-size": "2.3.0",
+    "papaparse": "5.7.1"
+  },
+  "devDependencies": {
+    "@jini-ai/platform": "workspace:^",
+    "@types/papaparse": "5.5.2",
+    "docx": "9.5.1",
+    "exceljs": "4.4.0",
+    "mammoth": "1.13.0",
+    "pdf-lib": "1.17.1",
+    "pptxgenjs": "4.0.1",
+    "unpdf": "1.9.1",
+    "vitest": "^3.2.6",
+    "yauzl": "3.4.0"
+  },
+  "peerDependencies": {
+    "docx": "^9.5.1",
+    "exceljs": "^4.4.0",
+    "mammoth": "^1.13.0",
+    "pdf-lib": "^1.17.1",
+    "pptxgenjs": "^4.0.1",
+    "unpdf": "^1.9.1",
+    "yauzl": "^3.4.0"
+  },
+  "peerDependenciesMeta": {
+    "docx": {
+      "optional": true
+    },
+    "exceljs": {
+      "optional": true
+    },
+    "mammoth": {
+      "optional": true
+    },
+    "pdf-lib": {
+      "optional": true
+    },
+    "pptxgenjs": {
+      "optional": true
+    },
+    "unpdf": {
+      "optional": true
+    },
+    "yauzl": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,101 @@
+# @jini-ai/file-processor
+
+Give an agent the same file-reading tool across runtimes. The Node entry reads UTF-8 text,
+CSV and image metadata. It does not require CMS or any document parser peer. It does not return
+image bytes to the model. Keep image delivery on the host's existing image prompt path.
+
+```ts
+import { buildFileReadTool, createFileReader } from '@jini-ai/file-processor';
+import { createGuardedFileReader, createNodeGuardedReaderFilesystem } from '@jini-ai/platform/fs';
+
+const filesystem = createNodeGuardedReaderFilesystem({});
+const reader = createFileReader({ roots: { project: projectDirectory } }, {
+  openGuardedRoot: (request, options) => createGuardedFileReader({ ...request, filesystem }, options),
+});
+registry.register(buildFileReadTool({
+  reader,
+  policy: readPolicy,
+  attachmentsForRun: async ({ run, principal }) => {
+    const conversation = await findAuthorizedConversation({ runId: run.id, principal });
+    if (!conversation) return undefined;
+    return {
+      resolveAttachment: ({ id, maxBytes }, options) =>
+        conversation.readAttachment({ id, maxBytes }, options),
+    };
+  },
+}));
+```
+
+The host must check the authenticated principal and exact run when binding the conversation.
+`readAttachment` returns `{ bytes, name, mime? }` or `undefined` for an absent or foreign ID
+and should enforce the supplied byte cap before loading the attachment. The tool never
+accepts a conversation selector. Non-tool callers can pass the bound port directly to
+`reader.read({ attachmentId }, { attachments })`.
+
+For paths, pass `{ root, path }` with a named root and relative path. The reader uses the
+host-supplied platform guard for containment, sensitive names, descriptor reads and size checks.
+An attachment-only host does not need a filesystem adapter.
+Only grant roots intended for agent reads. Host deny rules can add to the defaults.
+Refusals use `outside_root`, `unknown_attachment`, `too_large`, `unsupported_type` or `denied`
+and never include parser errors or host paths.
+
+Text, CSV and PDF responses can carry a `nextCursor`. Pass it back as `cursor` with the same
+source. Excel includes the sheet count and a header with bounded rows per returned sheet. To continue a sheet, pass its
+zero-based `sheet` index and that sheet's `nextCursor`. Start from the beginning if the file
+changed. Binary type comes from byte sniffing. For UTF-8, matching comma records can
+identify a CSV without a hint. A CSV name or MIME hint covers ambiguous one-column files. Text and table values are secret-redacted
+before tool output.
+
+## Opt-in document formats
+
+To enable a format, **add its parser to your app's own `package.json` and import the matching
+subpath**. Installing only the base package does not install any of these optional peers.
+
+| Import from `@jini-ai/file-processor` | Add to your app | What it does |
+| --- | --- | --- |
+| `/read/pdf` | `unpdf` | `pdfExtractor` reads bounded pages of embedded text, with no OCR |
+| `/read/docx` | `mammoth`, `yauzl` | `docxExtractor` reads paged Word text |
+| `/read/xlsx` | `exceljs`, `yauzl` | `xlsxExtractor` reads named sheets, headers and rows |
+| `/write/pdf` | `pdf-lib` | `pdfExporter` writes blank or image pages, and `mergePdfs` combines inputs in order |
+| `/write/pptx` | `pptxgenjs` | `pptxExporter` writes slides with titles, positioned text and images, and speaker notes |
+| `/write/docx` | `docx` | `docxExporter` writes headings, paragraphs, bullet lists, tables and images |
+
+```ts
+import { createFileReader } from '@jini-ai/file-processor';
+import { pdfExtractor } from '@jini-ai/file-processor/read/pdf';
+
+const reader = createFileReader({ roots: {} }, { extractors: [pdfExtractor] });
+```
+
+Add an app-owned `FileExtractor` the same way, for example one that performs OCR on PDFs.
+Without an extractor, a recognized PDF, DOCX or XLSX returns `unsupported_type` with copy
+explaining that the format is not enabled. Built-in Office extractors verify ZIP expansion
+with a small shared ZIP library before opening the documents.
+
+The exporters are host APIs. There is no agent write tool. Each subpath exports its own
+document type. Pass `{ document, limits: {} }` for the default budgets or override the relevant
+input bytes, output bytes and item caps. Output is `{ mime, bytes }` and is never written to disk
+by the exporter. PDF sizes are points, PowerPoint positions are inches, and Word image sizes
+are pixels. Supply image bytes directly as PNG or JPEG. This package does not resize images.
+
+<!--
+npm pack cannot rewrite workspace: ranges. Stage the built package with pnpm's publish
+manifest first, then repack the actual publish layout with npm for the consumer smoke test.
+The standalone packed smoke script was removed. This still applies to manual checks.
+-->
+
+## CMS compatibility
+
+`fs_read_file` retains its root and permission rules, raw text response, and its existing
+injected reader contract. A CMS host can bind the shared reader at composition time:
+
+```ts
+import { readGuardedText } from '@jini-ai/file-processor';
+
+const guardedText = (request: { rootPath: string; relativePath: string }) =>
+  readGuardedText(request, { guard: { denyRules, limits, openGuardedRoot } });
+```
+
+Pass that function as `guardedText` in the CMS tool dependencies. Without it, CMS calls
+the existing `readFsFile` directly. This does not enable the general tool or change the
+legacy listing and write tools.

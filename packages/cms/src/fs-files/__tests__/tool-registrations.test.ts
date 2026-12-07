@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test, vi } from 'vitest';
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
+import { createGuardedFileReader, createNodeGuardedReaderFilesystem } from '@jini-ai/platform/fs';
 import { createApprovalHandler, ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
 import { buildFsFilesRegistrations, contributeFsFilesTools, describeWriteBatch, preparePickedFolderBatch, resolvePickedFolder, type FsFilesToolDeps } from '../tool-registrations.js';
 import { writePreparedFiles } from '../write-files.js';
@@ -167,4 +168,27 @@ test('list and read failures are offered to the shape-rejection check, which dec
       && error.message.startsWith('path is outside the root') && error.message.includes(`Schema for '${id}'`));
   }
   assert.deepEqual(isShapeRejection.mock.calls, [[{ error: refusal }], [{ error: refusal }]]);
+});
+
+test('fs_read_file can use a shared reader without changing its raw text contract', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'fs-files-shared-reader-'));
+  try {
+    const text = 'Name,Value\nAda,2';
+    writeFileSync(join(root, 'raw.csv'), text);
+    symlinkSync('raw.csv', join(root, 'inside.csv'));
+    const guardedText = ({ rootPath, relativePath }: Parameters<FsFilesToolDeps['readFsFile']>[0]) =>
+      createGuardedFileReader({
+        rootPath, filesystem: createNodeGuardedReaderFilesystem({}),
+        denyRules: { segments: new Set(['secrets']), filenamePatterns: [/^\.env$/] },
+        limits: { maxFileBytes: 1024, binarySniffBytes: 64, maxListedFiles: 10, maxWalkDepth: 4, maxWalkEntries: 100 },
+      }).read({ relativePath });
+    const deps = { ...toolDeps(root), guardedText, readFsFile: () => assert.fail('shared reader should own this read') };
+    const tool = buildFsFilesRegistrations(deps).find(item => item.descriptor.id === 'fs_read_file')!;
+    assert.deepEqual(await tool.handler(ctx({ root: 'site', path: 'raw.csv' })), {
+      root: 'site', path: 'raw.csv', content: text, bytes: Buffer.byteLength(text),
+    });
+    assert.deepEqual(await tool.handler(ctx({ root: 'site', path: 'inside.csv' })), {
+      root: 'site', path: 'inside.csv', content: text, bytes: Buffer.byteLength(text),
+    });
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -389,6 +389,7 @@ describe('the real workspace baseline', () => {
     expect(entries.length).toBeGreaterThan(0);
     expect(entries.every(entry => entry.count > 0 && entry.lane.length > 0)).toBe(true);
     expect(loadExceptions({ root: REPO_ROOT }).every(entry => entry.ownerQuestion && entry.approved)).toBe(true);
+    expect(loadExceptions({ root: REPO_ROOT }).filter(entry => entry.target === 'file-processor')).toEqual([]);
     expect(checkPackageLayers({ repoRoot: REPO_ROOT }, { warn: () => undefined })).toEqual([]);
   }, 180_000);
 });
