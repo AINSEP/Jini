@@ -12,7 +12,8 @@ export const css = `:root {
 :root[data-color-scheme="dark"] { --bg: #ffffff; }`;
 
 function readTheme(id: string): BuiltInTheme {
-  const url = new URL(`../../../theme-${id}/`, import.meta.url);
+  // Keep these host-supplied samples local so the tests do not need sibling packages.
+  const url = new URL(`./fixtures/themes/${id}/`, import.meta.url);
   return {
     id,
     manifest: JSON.parse(readFileSync(new URL('manifest.json', url), 'utf8')),
