@@ -1,14 +1,41 @@
 # Canvas API
 
-The root currently exports no commands. It compiles and loads without DOM types, React, or drivers.
+The root exposes design commands and compiles without DOM types. It loads without React, drivers or editor vendors.
 
 | Entry | Public contract |
 |---|---|
+| Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
+| `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
+| `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
+| `/adapters/browser-capture` | `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
 | `/adapters/excalidraw` | Stock engine, `SketchEditor` with its default engine and an optional override, and `useWiredSketchSaveWorkflow` |
-| `/adapters/grapesjs` | Stock engine and range parser, bound editor and source utilities with their original calling conventions |
+| `/adapters/grapesjs` | Stock engine and range parser, bound editor and source utilities and an object-form stock editor hook |
+
+## Design commands
+
+| IDs under `design.` | Rules |
+|---|---|
+| `checkpoint.list/diff/restore` | Report status/revisions and stable-ID additions, removals, and changes. Restore is a new compare-and-swap write after the executor's scoped, time-limited human confirmation. |
+| `flow.link/unlink/setStart/read` | An identified hotspot points to a handled source element. Navigate, back and one overlay are state transitions, not script execution. |
+| `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
+| `component.create/update/bind/detach/list` | Board-local linked text definitions. Attached elements may override their text, and detach materializes the current value. |
+| `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
+| `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates and scale. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
+| `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
+
+The host injects audit and confirmation through the existing executor. The host owns board isolation,
+storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.
+Restore approval is bound to the executor's principal and normalized command object, and still fails
+if another writer advances the board before it commits. An expired confirmation is not reusable.
+
+`BoardStorePort.saveLayout` receives the current revision and must return success only after its
+authorized commit. `subscribe` publishes complete snapshots, including remote edits. Thumbnail
+writes must also compare the revision. In read-only and AI-driven modes the editor does not emit
+layout saves. Reconciliation applies authoritative updates outside local undo. The host binds image
+placement and decides whether it is allowed in its current mode.
 
 ## HTML composition
 

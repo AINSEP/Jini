@@ -1,9 +1,52 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { discoverJiniPackages, publishOrder } from '../lib/pack-jini-packages.js';
-import { fixture, pack, packages, run } from '../testing/packed-fixture.js';
+import { copyRuntimeTree, fixture, pack, packages, run } from '../testing/packed-fixture.js';
+
+interface PackedManifest {
+  exports: Record<string, { types: string; import: string }>;
+  sideEffects: readonly string[];
+}
+
+function readManifest(directory: string): PackedManifest {
+  return JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as PackedManifest;
+}
+
+function expectEditorStyles(installed: string, manifest: PackedManifest): void {
+  for (const [entry, css] of [
+    ['./adapters/excalidraw', '@excalidraw/excalidraw/index.css'],
+    ['./adapters/grapesjs', 'grapesjs/dist/css/grapes.min.css'],
+  ] as const) {
+    const adapter = manifest.exports[entry]!.import;
+    expect(readFileSync(join(installed, adapter), 'utf8')).toContain(css);
+    expect(manifest.sideEffects).toContain(adapter);
+    // The peer tarball owns the vendor asset, so the browser build must be able to resolve it.
+    const resolution = spawnSync(process.execPath, ['--conditions=production', '--input-type=module', '-e',
+      `console.log(import.meta.resolve(${JSON.stringify(css)}))`], { cwd: join(packages, 'canvas'), encoding: 'utf8' });
+    expect(resolution.status, resolution.stderr).toBe(0);
+    expect(existsSync(fileURLToPath(resolution.stdout.trim()))).toBe(true);
+  }
+}
+
+function expectDomFreeTypes(dir: string): void {
+  const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
+  copyRuntimeTree(dir, '@types/node', join(workspaceRoot, 'node_modules', '@types', 'node'));
+  writeFileSync(join(dir, 'consumer.ts'), `
+    import { createDesignCanvas, type CanvasStore } from '@jini-ai/canvas';
+    const store: CanvasStore = {
+      read: async () => undefined, checkpoints: async () => [], commit: async () => false, finishTurn: async () => {},
+    };
+    void createDesignCanvas({ store, html: { elements: () => [] }, policy: { authorize: () => 'deny' } });
+  `);
+  const tsc = run(workspaceRoot, "process.stdout.write(import.meta.resolve('typescript/bin/tsc'));");
+  expect(tsc.status, tsc.stderr).toBe(0);
+  const result = spawnSync(process.execPath, [fileURLToPath(tsc.stdout), '--noEmit', '--strict',
+    '--lib', 'ES2023', '--types', 'node', '--module', 'NodeNext', 'consumer.ts'], { cwd: dir, encoding: 'utf8' });
+  expect(result.status, result.stderr || result.stdout).toBe(0);
+}
 
 describe('packed Canvas consumers', () => {
   it('discovers Canvas and orders its workspace peers before it for publishing', () => {
@@ -17,41 +60,66 @@ describe('packed Canvas consumers', () => {
     expect(order.indexOf('@jini-ai/core')).toBeLessThan(canvasIndex);
   });
 
-  it('loads a peer-free root and ships only the completed editor entries and adapter styles', () => {
+  it('loads a headless root before any optional peer and keeps SQL and capture opt-in', () => {
+    const dir = fixture('canvas-headless-');
+    try {
+      pack(dir, 'canvas');
+      pack(dir, 'core');
+      const root = run(dir, `
+        import assert from 'node:assert/strict';
+        import * as canvas from '@jini-ai/canvas';
+        assert.equal(typeof document, 'undefined');
+        assert.equal(typeof canvas.createDesignCanvas, 'function');
+        assert.equal(typeof canvas.stepFlow, 'function');
+        assert.equal(canvas.createSqlCanvasStore, undefined);
+        assert.equal(canvas.createBrowserCapture, undefined);
+      `);
+      expect(root.status, root.stderr || root.stdout).toBe(0);
+      expectDomFreeTypes(dir);
+      const missing = run(dir, "import '@jini-ai/canvas/adapters/browser-capture';");
+      expect(missing.status).not.toBe(0);
+      expect(missing.stderr).toContain("Cannot find package 'html2canvas-pro'");
+
+      for (const peer of ['kysely', 'html2canvas-pro']) copyRuntimeTree(dir, peer, join(packages, 'canvas', 'node_modules', peer));
+      const optional = run(dir, `
+        import assert from 'node:assert/strict';
+        import { createSqlCanvasStore, canvasMigrations } from '@jini-ai/canvas/sql';
+        import { createBrowserCaptureScreenshot } from '@jini-ai/canvas/adapters/browser-capture';
+        assert.equal(typeof createSqlCanvasStore, 'function');
+        assert.equal(canvasMigrations.length, 1);
+        assert.equal(typeof createBrowserCaptureScreenshot, 'function');
+      `);
+      expect(optional.status, optional.stderr || optional.stdout).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('ships only the completed entries, sample boards and adapter styles', () => {
     const dir = fixture('canvas-');
     try {
       pack(dir, 'canvas');
-      const result = run(dir, "import '@jini-ai/canvas';");
-      expect(result.status, result.stderr || result.stdout).toBe(0);
-      expect(result.stdout).toBe('');
       const installed = join(dir, 'node_modules', '@jini-ai', 'canvas');
-      const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'));
+      const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
-        '.', './adapters/excalidraw', './adapters/grapesjs', './annotation-canvas', './html-editor', './sketch-editor',
+        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './annotation-canvas',
+        './board', './html-editor', './sketch-editor', './sql',
       ]);
-      for (const { types, import: runtime } of Object.values(manifest.exports) as { types: string; import: string }[]) {
+      for (const { types, import: runtime } of Object.values(manifest.exports)) {
         expect(existsSync(join(installed, types)), types).toBe(true);
         expect(existsSync(join(installed, runtime)), runtime).toBe(true);
       }
-      for (const [entry, css] of [
-        ['./adapters/excalidraw', '@excalidraw/excalidraw/index.css'],
-        ['./adapters/grapesjs', 'grapesjs/dist/css/grapes.min.css'],
-      ] as const) {
-        const adapter = manifest.exports[entry].import;
-        expect(readFileSync(join(installed, adapter), 'utf8')).toContain(css);
-        expect(manifest.sideEffects).toContain(adapter);
-        // The peer tarball owns the vendor asset, so the browser build must be able to resolve it.
-        const resolution = run(join(packages, 'canvas'), `console.log(import.meta.resolve(${JSON.stringify(css)}))`);
-        expect(resolution.status, resolution.stderr).toBe(0);
-        expect(existsSync(fileURLToPath(resolution.stdout.trim()))).toBe(true);
+      for (const name of ['event-schedule.json', 'resource-checkout.json']) {
+        expect(existsSync(join(installed, 'examples', name)), name).toBe(true);
       }
+      expectEditorStyles(installed, manifest);
       pack(dir, 'ui');
       const uiDir = join(dir, 'node_modules', '@jini-ai', 'ui');
-      const ui = JSON.parse(readFileSync(join(uiDir, 'package.json'), 'utf8'));
+      const ui = readManifest(uiDir);
       for (const key of ['./sketch-editor', './html-editor', './annotation-canvas']) {
         expect(Object.keys(ui.exports)).not.toContain(key);
       }
-      expect(readFileSync(join(uiDir, ui.exports['./renderers'].types), 'utf8')).not.toContain('annotation-canvas');
+      expect(readFileSync(join(uiDir, ui.exports['./renderers']!.types), 'utf8')).not.toContain('annotation-canvas');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

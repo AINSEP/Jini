@@ -1,0 +1,126 @@
+// @vitest-environment node
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
+import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
+import type { KyselyKernel } from '@jini-ai/db/kernel';
+import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
+import { runMigrations } from '@jini-ai/db/migrate';
+import { PGlite } from '@electric-sql/pglite';
+import { type CanvasStore } from '../index.js';
+import { createMemoryCanvasStore } from '../test-support/memory-store.js';
+import { designFixture } from '../__tests__/design-fixture.js';
+import { canvasMigrations, createSqlBoardStore, createSqlCanvasStore, type CanvasSqlSchema } from './index.js';
+
+const closers: (() => Promise<void>)[] = [];
+afterEach(async () => { await Promise.all(closers.splice(0).map(close => close())); });
+
+async function sqlStore(db: KyselyKernel<CanvasSqlSchema>) {
+  const { seed } = designFixture();
+  closers.push(() => db.close());
+  await runMigrations(db, canvasMigrations, { ledgerTable: 'canvas_migration_test' });
+  const store = createSqlCanvasStore({ db });
+  await store.insertBoard({ board: seed });
+  return { store, reopen: () => createSqlCanvasStore({ db }) };
+}
+
+const factories = {
+  memory: async () => {
+    const { seed } = designFixture();
+    const store = createMemoryCanvasStore({ boards: [seed] });
+    return { store, reopen: () => store };
+  },
+  sqlite: () => sqlStore(sqliteKernel<CanvasSqlSchema>({ source: new Database(':memory:') })),
+  postgres: () => sqlStore(openPgliteKernel<CanvasSqlSchema>({ PGlite })),
+} satisfies Record<string, () => Promise<{ store: CanvasStore; reopen: () => CanvasStore }>>;
+
+// PGlite starts a real PostgreSQL WASM instance for each conformance case.
+const databaseTestTimeout = 15_000;
+
+describe.each(Object.entries(factories))('%s canvas store', (_name, create) => {
+  it('atomically writes one competing revision and retains before/after on failed turn restart', async () => {
+    const { seed, dependencies } = designFixture();
+    const { store, reopen } = await create();
+    const turn = { boardId: seed.id, principal: dependencies.principal, run: { id: 'durable' } };
+    const results = await Promise.all([
+      store.commit({ ...turn, expectedRevision: 0, next: { ...seed, revision: 1, screens: [] } }),
+      store.commit({ ...turn, expectedRevision: 0, next: { ...seed, revision: 1 } }),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    await store.finishTurn({ ...turn, status: 'failed' });
+    const reopened = reopen();
+    const current = await reopened.read({ boardId: seed.id });
+    expect(current?.revision).toBe(1);
+    expect(await reopened.checkpoints({ boardId: seed.id })).toEqual([
+      expect.objectContaining({ status: 'failed', before: seed, after: current }),
+    ]);
+  }, databaseTestTimeout);
+
+  it('does not save an aborted write or advance the revision', async () => {
+    const { seed, dependencies } = designFixture();
+    const { store } = await create();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(store.commit({
+      boardId: seed.id, principal: dependencies.principal, run: { id: 'aborted' }, expectedRevision: 0, next: { ...seed, revision: 1 },
+    }, { signal: controller.signal })).rejects.toThrow();
+    expect(await store.read({ boardId: seed.id })).toEqual(seed);
+    expect(await store.checkpoints({ boardId: seed.id })).toEqual([]);
+  }, databaseTestTimeout);
+});
+
+it('reads the cancelled checkpoint after physically closing and reopening a SQLite database', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'canvas-store-'));
+  const path = join(directory, 'board.sqlite');
+  const opened: KyselyKernel<CanvasSqlSchema>[] = [];
+  const open = () => {
+    const db = sqliteKernel<CanvasSqlSchema>({ source: new Database(path) });
+    opened.push(db);
+    return db;
+  };
+  try {
+    const { seed, dependencies } = designFixture();
+    const db = open();
+    await runMigrations(db, canvasMigrations, { ledgerTable: 'canvas_migration_test' });
+    const store = createSqlCanvasStore({ db });
+    await store.insertBoard({ board: seed });
+    const turn = { boardId: seed.id, principal: dependencies.principal, run: { id: 'interrupted' } };
+    await store.commit({ ...turn, expectedRevision: 0, next: { ...seed, revision: 1, screens: [] } });
+    await store.finishTurn({ ...turn, status: 'cancelled' });
+    await db.close();
+    opened.pop();
+    const afterRestart = createSqlCanvasStore({ db: open() });
+    expect(await afterRestart.checkpoints({ boardId: seed.id })).toMatchObject([
+      { status: 'cancelled', before: { revision: 0, screens: seed.screens }, after: { revision: 1, screens: [] } },
+    ]);
+  } finally {
+    await Promise.all(opened.map(db => db.close()));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('adapts SQL board reads and fenced thumbnails without bypassing authorized layout execution', async () => {
+  const { seed, dependencies } = designFixture();
+  const db = sqliteKernel<CanvasSqlSchema>({ source: new Database(':memory:') });
+  closers.push(() => db.close());
+  await runMigrations(db, canvasMigrations, { ledgerTable: 'canvas_migration_test' });
+  const store = createSqlCanvasStore({ db });
+  await store.insertBoard({ board: seed });
+  const execute = vi.fn(async () => ({ status: 'denied' }));
+  const board = createSqlBoardStore({ db, executeLayout: execute, subscribe: () => () => undefined });
+  const layout = { boardId: seed.id, expectedRevision: 0, items: [{ id: 'start', x: 20, y: 0 }], drawing: [] };
+  expect(await board.saveLayout(layout)).toBe(false);
+  expect(execute).toHaveBeenCalledWith({ toolId: 'design.board.saveLayout', input: layout }, {});
+  expect(await board.read({ boardId: seed.id })).toEqual(seed);
+  const thumbnail = { boardId: seed.id, screenId: 'start', expectedRevision: 0, ref: 'thumb-0' };
+  expect(await board.saveThumbnail(thumbnail)).toBe(true);
+  expect(await board.readThumbnail({ boardId: seed.id, screenId: 'start' })).toBe('thumb-0');
+  await store.commit({
+    boardId: seed.id, principal: dependencies.principal, run: { id: 'next' },
+    expectedRevision: 0, next: { ...seed, revision: 1 },
+  });
+  expect(await board.saveThumbnail(thumbnail)).toBe(false);
+  expect(await board.readThumbnail({ boardId: seed.id, screenId: 'start' })).toBeUndefined();
+});

@@ -1,0 +1,42 @@
+{
+  "id": "resource-checkout",
+  "revision": 0,
+  "startScreenId": "item-review",
+  "screens": [
+    {
+      "id": "item-review",
+      "title": "Review a resource checkout",
+      "html": "<main><h1 data-agent-element=\"heading\">Checkout summary</h1><p>Portable display kit · One week</p><button data-agent-element=\"confirm-checkout\">Confirm checkout</button></main>",
+      "css": "body{margin:0;font:16px system-ui;color:#272a31}main{margin:auto;max-width:44rem;padding:var(--page-gutter,32px)}",
+      "viewportWidth": 1024,
+      "width": 1024,
+      "height": 620,
+      "x": 0,
+      "y": 0,
+      "scale": 0.75
+    },
+    {
+      "id": "item-confirmation",
+      "title": "Confirm a resource checkout",
+      "html": "<main><h1 data-agent-element=\"heading\">Checkout confirmed</h1><p>Collection instructions are ready.</p><button data-agent-element=\"review-checkout\">Review details</button></main>",
+      "viewportWidth": 1024,
+      "width": 1024,
+      "height": 620,
+      "x": 816,
+      "y": 0,
+      "scale": 0.75
+    }
+  ],
+  "hotspots": [
+    { "id": "confirm", "screenId": "item-review", "handle": "confirm-checkout", "action": "navigate", "targetId": "item-confirmation" },
+    { "id": "review", "screenId": "item-confirmation", "handle": "review-checkout", "action": "back" }
+  ],
+  "components": [{ "id": "checkout-heading", "text": "Checkout summary" }],
+  "instances": [
+    { "screenId": "item-review", "handle": "heading", "componentId": "checkout-heading" },
+    { "screenId": "item-confirmation", "handle": "heading", "componentId": "checkout-heading", "override": "Checkout confirmed" }
+  ],
+  "tokens": [{ "name": "--page-gutter", "type": "length", "value": "32px" }],
+  "items": [{ "id": "pickup-note", "kind": "note", "x": 816, "y": 490, "width": 180, "height": 72, "text": "Keep collection instructions visible on confirmation." }],
+  "drawing": []
+}
