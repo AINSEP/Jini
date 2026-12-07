@@ -127,6 +127,7 @@ async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, clean
     }, deps: {
       ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
       attachAcpSession: (required, optional) => scope.agentRuntime.sessions.attachAcp(required, optional),
+      shouldWarnUnsupportedModel: sessionId => scope.shouldWarnAcpModelControl(def.id, sessionId),
       ...(canRegisterRunMessageRelay({ scope, def, mcpBridge, httpMcp: false }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
       onPermissionRequest: scope.options.acpPermissionHandler,
       releaseStagedResources,

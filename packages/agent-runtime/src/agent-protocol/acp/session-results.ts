@@ -7,7 +7,10 @@ import { findEffortConfigOption, findModelConfigOption, currentModelFromSessionR
 import { buildAcpSessionNewParams } from './session-params.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
 
-const MODEL_CONFIG_UNSUPPORTED_NOTICE = 'This agent does not support changing models. Using its default model.';
+function warnUnsupportedModel({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }): void {
+  if (state.durableSessionId && effects.shouldWarnUnsupportedModel?.(state.durableSessionId) === false) return;
+  effects.send({ event: 'agent', payload: { type: 'status', label: 'warning', detail: 'This agent does not support changing models. Using its default model.' } });
+}
 
 /** `typeof value === 'string' ? value : null` as a named predicate — too trivial to export on its own. */
 function asOptionalString(value: unknown): string | null {
@@ -40,7 +43,7 @@ export function handleRpcError({
   if (isRejectedModelReply({ state, obj, effects })) {
     if (error?.code === -32601) {
       state.setModelRequestId = null;
-      effects.send({ event: 'agent', payload: { type: 'status', label: 'warning', detail: MODEL_CONFIG_UNSUPPORTED_NOTICE } });
+      warnUnsupportedModel({ state, effects });
       if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
       sendEffortOrPrompt({ state, effects });
       return;
@@ -170,7 +173,7 @@ export function triggerSetModelIfNeeded({
   if (!state.sessionId || !effects.model || effects.model === 'default') return false;
   if (state.activeModel === effects.model) return false;
   if (!state.modelConfigId && !legacyModelsAdvertised) {
-    effects.send({ event: 'agent', payload: { type: 'status', label: 'warning', detail: MODEL_CONFIG_UNSUPPORTED_NOTICE } });
+    warnUnsupportedModel({ state, effects });
     return false;
   }
   state.setModelRequestId = state.nextId;

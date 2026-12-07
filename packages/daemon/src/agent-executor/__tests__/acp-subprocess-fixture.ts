@@ -15,15 +15,22 @@ let buffered = '';
 let receivedMcpServers = null;
 let promptRequestId = null;
 let promptText;
+const supportsLoad = process.argv.includes('load-session');
+let sessionId = 'fixture-session';
 function send(frame) { process.stdout.write(JSON.stringify(frame) + '\n'); }
 function handle(frame) {
   if (frame.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: frame.id, result: {} });
+    send({ jsonrpc: '2.0', id: frame.id, result: supportsLoad ? { agentCapabilities: { loadSession: true } } : {} });
     return;
   }
   if (frame.method === 'session/new') {
     receivedMcpServers = frame.params && frame.params.mcpServers;
-    send({ jsonrpc: '2.0', id: frame.id, result: { sessionId: 'fixture-session' } });
+    send({ jsonrpc: '2.0', id: frame.id, result: { sessionId } });
+    return;
+  }
+  if (frame.method === 'session/load' && supportsLoad) {
+    sessionId = frame.params.sessionId;
+    send({ jsonrpc: '2.0', id: frame.id, result: {} });
     return;
   }
   // The executor pins a concrete starting model on every run; a conforming ACP agent answers.
@@ -39,7 +46,7 @@ function handle(frame) {
       id: 91,
       method: 'session/request_permission',
       params: {
-        sessionId: 'fixture-session',
+        sessionId,
         toolCall: { toolCallId: 'fixture-call', title: 'write fixture output' },
         options: [
           { optionId: 'reject', kind: 'reject_once' },
@@ -83,7 +90,7 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}, { echoPrompt = false } = {}): RuntimeAgentDef {
+export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}, { echoPrompt = false, supportsLoad = false } = {}): RuntimeAgentDef {
   return {
     ...fixtureModelDiscovery,
     id: 'acp-fixture',
@@ -91,7 +98,7 @@ export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}, { echoPromp
     bin: process.execPath,
     versionArgs: ['--version'],
     fallbackModels: [],
-    buildArgs: () => ['-e', ACP_FIXTURE, ...(echoPrompt ? ['echo-prompt'] : [])],
+    buildArgs: () => ['-e', ACP_FIXTURE, ...(echoPrompt ? ['echo-prompt'] : []), ...(supportsLoad ? ['load-session'] : [])],
     streamFormat: 'acp-json-rpc',
     ...overrides,
   };

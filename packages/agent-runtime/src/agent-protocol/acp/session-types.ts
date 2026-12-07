@@ -96,6 +96,8 @@ export interface AttachAcpSessionOptions {
   resumeSessionId?: string | null;
   /** Full transcript prompt, including the current turn, for an unsupported restore. */
   coldStartContext?: string;
+  /** Optional host deduplication across subprocesses for the same durable session. */
+  shouldWarnUnsupportedModel?: (sessionId: string) => boolean;
   /** Awaited before stdin is closed or the child is signalled, so the caller can record the child's descendants while it is alive. A rejection is ignored. */
   beforeRelease?: () => Promise<void>;
   // Subsegment timing markers for spawn->first-token attribution.
@@ -189,6 +191,7 @@ export interface AcpSessionEffects {
   effort?: string | undefined;
   onSessionInit?: (() => void) | undefined;
   coldStartContext?: string | undefined;
+  shouldWarnUnsupportedModel?: ((sessionId: string) => boolean) | undefined;
   effectiveCwd: string;
   mcpServers?: AcpMcpServerInput[] | undefined;
   envFormat: 'array' | 'map';

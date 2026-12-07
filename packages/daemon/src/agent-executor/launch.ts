@@ -140,6 +140,7 @@ export interface ExecutorScope {
   readonly filesystemTemps: Map<string, string[]>;
   readonly liveRunInputs: Map<string, StdinCloseHandle['sendUserMessage']>;
   readonly liveRunRelays: Map<string, RunMessageRelay>;
+  readonly shouldWarnAcpModelControl: (agentId: string, sessionId: string) => boolean;
   readonly processTree: ReturnType<typeof createProcessTreeDeps>;
   readonly createCommandInvocation: ReturnType<typeof createCommandPlanner>;
   readonly onCleanupFailure: ReturnType<typeof resolveMiscExecutorDeps>['onCleanupFailure'];
@@ -471,7 +472,7 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<Executor
   };
 }
 
-/** Assembly holds only injected host services and bounded per-live-run state. */
+/** Assembly holds injected host services and bounded run/session state. */
 function createExecutorScope({ options }: { options: CreateAgentExecutorOptions }, _optional = {}): ExecutorScope {
   const { lifecycle, agentRuntime, runtime } = options;
   // The host supplies env and the runtime names the host-configured variables it reads.
@@ -493,9 +494,18 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
    */
   const liveRunInputs = new Map<string, StdinCloseHandle['sendUserMessage']>();
   const liveRunRelays = new Map<string, RunMessageRelay>();
+  // One warning per agent/session across spawned turns. Bound retention in long-lived daemons.
+  const warnedAcpSessions = new Set<string>();
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
     filesystemTemps, liveRunInputs, liveRunRelays,
+    shouldWarnAcpModelControl: (agentId, sessionId) => {
+      const key = JSON.stringify([agentId, sessionId]);
+      if (warnedAcpSessions.has(key)) return false;
+      if (warnedAcpSessions.size >= 2048) warnedAcpSessions.delete(warnedAcpSessions.values().next().value!);
+      warnedAcpSessions.add(key);
+      return true;
+    },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
     claudeConfigDirIsolationEnabled,

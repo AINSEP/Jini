@@ -15,6 +15,34 @@ function echoedMcpServers(text: string): unknown[] {
 }
 
 describe('AgentExecutor — ACP subprocess integration', () => {
+  it('warns once per durable ACP session, not on every turn', async () => {
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const def = fixtureDef({ resumesSessionViaAcpLoad: true }, { supportsLoad: true });
+    const executor = createAgentExecutor({ lifecycle, hostEnv: process.env, runtime: nodeRuntime(),
+      agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: fixtureLaunch, applyAgentLaunchEnv: ({ env }) => env }, { env: process.env }),
+    }, { acpPermissionHandler: async () => ({ outcome: 'selected', optionId: 'allow' }) });
+
+    const runTurn = async (resumeSessionId?: string) => {
+      const { run } = await lifecycle.start({ contextRef: 'acp-fixture' });
+      await executor.run({ runId: run.id, agentId: def.id, prompt: 'say hello', cwd: process.cwd() }, {
+        ...(resumeSessionId ? { resumeSessionId } : {}), model: 'fixture-model',
+      });
+      expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
+      const notices: string[] = [];
+      await lifecycle.stream({ runId: run.id, onEvent: event => {
+        if (event.kind !== 'agent') return;
+        const payload = event.payload as RunAgentPayload;
+        if (payload.type === 'status' && payload.label === 'warning' && payload.detail) notices.push(payload.detail);
+      } });
+      return notices;
+    };
+    const warning = 'This agent does not support changing models. Using its default model.';
+    expect(await runTurn()).toEqual([warning]);
+    expect(await runTurn('fixture-session')).toEqual([]);
+    expect(await runTurn('other-session')).toEqual([warning]);
+    expect(await runTurn('other-session')).toEqual([]);
+  });
+
   it('delivers full history when an ACP agent withdraws restore support', async () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const def = fixtureDef({ resumesSessionViaAcpLoad: true }, { echoPrompt: true });
