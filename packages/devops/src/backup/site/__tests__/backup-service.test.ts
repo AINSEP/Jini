@@ -84,6 +84,18 @@ it("ends an expected backup plan refusal without counting it as a failed operati
   expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "not_planned", failed: false });
 });
 
+it.each(["PROVIDER_ERROR", "UNAVAILABLE"])("marks a backup plan returning %s as failed", async code => {
+  const f = fixture();
+  const end = vi.fn();
+  const observability = { ...createNoopObservabilityPort({}), trackOperation: () => ({ run: <T>(work: () => T): T => work(), end }) };
+  const request = { ...f.deps.request, observability };
+  if (code === "UNAVAILABLE") request.siteBackupSources = undefined;
+  else f.provider.inspectBackupRepository.mockResolvedValueOnce({ ok: false, code: "provider-error", message: "Repository provider failed" } as never);
+
+  await expect(planSiteBackup({ deps: { ...f.deps, request }, call: planCall() })).resolves.toMatchObject({ planned: false, code });
+  expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "not_planned", failed: true });
+});
+
 it("a reserved backup folder is refused before repository inspection, snapshot, collection or plan writes", async () => {
   const f = fixture();
   const end = vi.fn();

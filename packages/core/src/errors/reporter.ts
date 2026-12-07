@@ -104,8 +104,7 @@ export interface ErrorReporter {
   operationAttributes?(required: { attributes: OperationAttributes | undefined }, optional?: Pick<DescribeFailureOptions, 'exactSecrets'>): OperationAttributes | undefined;
 }
 
-/** Former contract: "A UI host may provide its active operation tracker along with either reporter capability."
- * The tracker option has been removed because no UI host supplied it. */
+/** UI hosts record action failures and can optionally describe them for display. */
 export type ActionFailureReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>>;
 
 /** Stands in when the host's ID port itself fails, so the record and the caller still agree on one value. */

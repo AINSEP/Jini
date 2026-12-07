@@ -11,7 +11,7 @@ import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
-import { createErrorReporter, describeActionFailureCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, runOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
+import { createErrorReporter, describeActionFailureCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, runOperation, runTracedOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
@@ -616,6 +616,51 @@ test('distinct occurrences get distinct IDs for a cached error and a receipt sur
   expect(wrapped.error.requestId).toBe(second.errorId);
   expect(JSON.stringify(wrapped)).not.toContain('receipt');
   expect(built.reports.map(report => report.context.incidentId)).toEqual([first.errorId, second.errorId]);
+});
+
+describe('runTracedOperation', () => {
+  function tracing() {
+    const end = vi.fn();
+    const run = vi.fn();
+    const operationTracker = { run: <T>(work: () => T): T => { run(work); return work(); }, end };
+    const trackOperation = vi.fn(() => operationTracker);
+    return { observability: { trackOperation }, operationTracker, trackOperation, run, end };
+  }
+
+  test('runs work in its tracker and ends once on success', async () => {
+    const { observability, operationTracker, trackOperation, run, end } = tracing();
+    const value = { exported: true };
+    const work = vi.fn(async () => value);
+
+    await expect(runTracedOperation({ observability, name: OPERATION, work })).resolves.toBe(value);
+    expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: OPERATION });
+    expect(run).toHaveBeenCalledOnce();
+    expect(work).toHaveBeenCalledExactlyOnceWith(operationTracker);
+    expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: 'completed', failed: false });
+  });
+
+  test('ends with the failure verdict and rethrows the original cause', async () => {
+    const { observability, end } = tracing();
+    const cause = new Error('work failed');
+    const verdict = { outcome: 'refused', failed: false };
+    const failed = vi.fn(() => verdict);
+
+    await expect(runTracedOperation({ observability, name: OPERATION,
+      work: async () => { throw cause; } }, { failed })).rejects.toBe(cause);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(cause);
+    expect(end).toHaveBeenCalledExactlyOnceWith(verdict);
+  });
+
+  test('a throwing failure callback still ends the tracker and preserves the original cause', async () => {
+    const { observability, end } = tracing();
+    const cause = new Error('work failed');
+    const failed = vi.fn(() => { throw new Error('verdict callback failed'); });
+
+    await expect(runTracedOperation({ observability, name: OPERATION,
+      work: async () => { throw cause; } }, { failed })).rejects.toBe(cause);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(cause);
+    expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: 'failed', failed: true });
+  });
 });
 
 test('drops a short exact secret used as an attribute key before tracking the operation or reporting', async () => {
