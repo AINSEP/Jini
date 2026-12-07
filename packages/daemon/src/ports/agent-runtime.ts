@@ -50,9 +50,12 @@ export interface RunHomeSeams {
    * @default `fs.rm(path, { recursive: true, force: true })` — already-gone is success, not an error.
    */
   readonly removeDir?: ({ path }: { readonly path: string }) => Promise<void>;
-  /** Staged-home delivery only. Links the run home's sessions/archived_sessions to the operator's
+  /* Previous behavior:
+   * Staged-home delivery only. Links the run home's sessions/archived_sessions to the operator's
    * persistent rollout store and authentication. Parity also links user home entries; config alone stays isolated.
    * @default Native mkdir (0700) and directory symlinks; errors fail staging before spawn. */
+  /** App-owned bindings keep rollouts in private state and use `sourceHome` for native login and settings only.
+   * Without a private store the default linker creates local scratch rollout directories. */
   readonly linkSessionStore?: (required: { runHome: string; sourceHome: string }, optional?: { inheritUserConfig?: boolean }) => Promise<void>;
 }
 

@@ -31,5 +31,6 @@ export interface CodexHomeIo {
   readonly writeFile: ({ path, content }: { readonly path: string; readonly content: string }) => Promise<void>;
   readonly mkdtemp?: ({ prefix }: { readonly prefix: string }) => Promise<string>;
   readonly removeDir?: ({ path }: { readonly path: string }) => Promise<void>;
+  /** `sourceHome` locates native login/settings; any persistent rollouts belong to the host's app-private store. */
   readonly linkSessionStore?: (required: { runHome: string; sourceHome: string }, optional?: { inheritUserConfig?: boolean }) => Promise<void>;
 }

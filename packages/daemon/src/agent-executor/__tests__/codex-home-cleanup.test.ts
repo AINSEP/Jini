@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getAgentDef } from '@jini-ai/agent-runtime';
+import { createAgentRuntimeBindings, createNativeAgentRuntime, getAgentDef } from '@jini-ai/agent-runtime';
 import { type McpJsonInjectionOptions } from '../index.js';
+import { prepareRunHomeIfNeeded } from '../run-home.js';
 import { prepareBoundRunHome } from './runtime-fixture.js';
 import { mkdtemp, readFile, writeFile, mkdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -71,27 +72,34 @@ describe('prepareBoundRunHome — scratch CODEX_HOME credential cleanup', () => 
   it('keeps a rollout readable in the next isolated home while deleting scratch config and auth', async () => {
     const root = await mkdtemp(join(tmpdir(), 'mri-codex-'));
     const sourceHome = join(root, 'operator');
+    const store = join(root, 'app-private');
+    const hostEnv = { CODEX_HOME: sourceHome };
+    const runtime = createNativeAgentRuntime({ env: hostEnv });
+    const bound = createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir: store });
+    const { mcpHome } = bound.strategies.for({ def });
     const entry = { command: 'x', args: [], env: { JINI_RUN_ID: 'run', JINI_DAEMON_URL: 'http://x' } };
     try {
       await mkdir(sourceHome);
       await writeFile(join(sourceHome, 'config.toml'), 'model = "test-model"\n');
       await writeFile(join(sourceHome, 'auth.json'), '{"fixture":"not-a-credential"}');
-      const stage = (runId: string) => prepareBoundRunHome({ input: { runId, def, mcpBridge: { kind: 'codex-toml', serverEntry: entry } }, deps: {
-        mcpJsonInjection: { command: 'x', daemonUrl: 'http://x', mkdtemp: ({ prefix }) => mkdtemp(join(root, prefix)) },
-        hostEnv: { CODEX_HOME: sourceHome }, releaseStagedResources: async () => {}, failBeforeSpawn: async () => { throw new Error('staging failed'); },
+      const stage = (runId: string) => prepareRunHomeIfNeeded({ input: { runId, def, mcpBridge: { kind: 'codex-toml', serverEntry: entry } }, deps: {
+        mcpHome, mcpJsonInjection: { command: 'x', daemonUrl: 'http://x' },
+        hostEnv, releaseStagedResources: async () => {}, failBeforeSpawn: async () => { throw new Error('staging failed'); },
       } });
       const first = (await stage('first'))!;
       const rollout = 'rollout-thread-1.jsonl';
       await writeFile(join(first.path, 'sessions', rollout), '{"thread_id":"thread-1"}\n');
       await first.cleanup();
-      await expect(stat(first.path)).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(stat(join(first.path, 'config.toml'))).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(stat(join(first.path, 'auth.json'))).rejects.toMatchObject({ code: 'ENOENT' });
       const second = (await stage('resend'))!;
       expect(await readFile(join(second.path, 'sessions', rollout), 'utf8')).toBe('{"thread_id":"thread-1"}\n');
       expect(await readFile(join(second.path, 'config.toml'), 'utf8')).toContain('model = "test-model"');
       await second.cleanup();
       expect(await readFile(join(sourceHome, 'config.toml'), 'utf8')).toBe('model = "test-model"\n');
       expect(await readFile(join(sourceHome, 'auth.json'), 'utf8')).toBe('{"fixture":"not-a-credential"}');
-      expect(await readFile(join(sourceHome, 'sessions', rollout), 'utf8')).toBe('{"thread_id":"thread-1"}\n');
+      expect(await readFile(join(store, 'sessions', rollout), 'utf8')).toBe('{"thread_id":"thread-1"}\n');
+      await expect(stat(join(sourceHome, 'sessions'))).rejects.toMatchObject({ code: 'ENOENT' });
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 
