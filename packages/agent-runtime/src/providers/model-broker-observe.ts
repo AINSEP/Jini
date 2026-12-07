@@ -103,7 +103,7 @@ function singleChoice(raw: unknown): WireRecord | undefined {
   return choice;
 }
 
-const OPENAI_STOP_REASONS = new Set(['stop', 'length', 'tool_calls', 'content_filter', 'function_call']);
+const OPENAI_STOP_REASONS: ReadonlySet<string> = new Set(['stop', 'length', 'tool_calls', 'content_filter', 'function_call']);
 
 function openAiFinished({ packet, finishing }: { packet: WireRecord; finishing: boolean }): boolean {
   const choice = singleChoice(packet.choices);
