@@ -37,6 +37,16 @@ describe('log-safety selectors', () => {
     for (const filename of sanctionedConsoleModules) expect(categories('console.warn("plain words");', filename)).toEqual([]);
   });
 
+  test('allows stream controller errors but still flags raw errors sent to loggers', () => {
+    expect(categories('controller.error(reason);')).toEqual([]);
+    // The broker forwards the abort signal's reason to its ReadableStream controller.
+    expect(categories('controller.error(lifetime.signal.reason);')).toEqual([]);
+    expect(categories('streamController.error(reason);')).toEqual([]);
+    expect(categories('streamController.warn(err);')).toEqual(['raw-error']);
+    expect(categories('console.error(err);')).toEqual(['console', 'raw-error']);
+    expect(categories('logger.error(err);')).toEqual(['raw-error']);
+  });
+
   test('flags error text stored under error/detail/reason/cause fields', () => {
     expect(categories('const row = { error: e instanceof Error ? e.message : String(e) };')).toEqual(['stored-error-text', 'stored-error-text']);
     expect(categories('function row() { return { detail: loadError.stack }; }')).toEqual(['stored-error-text']);
