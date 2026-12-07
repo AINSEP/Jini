@@ -14,6 +14,7 @@
     "runtime": "node",
     "entries": {
       "./events/outbox": "node",
+      "./events/outbox/sql": "node",
       "./events/memory-bus": "node",
       "./events/domain-outbox": "node",
       "./events/outbox-trace-parent": "node",
@@ -27,6 +28,11 @@
       "types": "./dist/events/outbox/index.d.ts",
       "import": "./dist/events/outbox/index.js",
       "default": "./dist/events/outbox/index.js"
+    },
+    "./events/outbox/sql": {
+      "types": "./dist/events/outbox/sql/index.d.ts",
+      "import": "./dist/events/outbox/sql/index.js",
+      "default": "./dist/events/outbox/sql/index.js"
     },
     "./events/memory-bus": {
       "types": "./dist/events/memory-bus.d.ts",
@@ -53,6 +59,9 @@
     "*": {
       "events/outbox": [
         "./dist/events/outbox/index.d.ts"
+      ],
+      "events/outbox/sql": [
+        "./dist/events/outbox/sql/index.d.ts"
       ],
       "events/memory-bus": [
         "./dist/events/memory-bus.d.ts"
@@ -91,10 +100,15 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.8",
+    "@jini-ai/db": "workspace:*",
+    "@types/better-sqlite3": "7.6.13",
+    "better-sqlite3": "13.0.3",
     "@vitest/coverage-v8": "^3.2.6",
     "@jini-ai/core": "workspace:*"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "kysely": "^0.29.6"
   }
 }

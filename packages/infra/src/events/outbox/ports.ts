@@ -115,7 +115,9 @@ export interface OutboxWorkerOptions {
 export type Empty = Record<string, never>;
 /** The event a fenced row carries, unique per (scope, idempotencyKey). */
 export type Intent<E> = { event: E; scope: string; idempotencyKey: string };
-/** An intent plus the digest of the request that produced it (see `outboxRequestDigest`). */
+/** An intent plus the digest of the request that produced it (see `outboxRequestDigest`).
+ * The digest must cover the whole event (including operation and payload) and any other request
+ * fields that define the effect. Adapters compare only the digest, not the event independently. */
 export type EnqueueIntent<E> = Intent<E> & { requestDigest: string };
 /** Replays under (scope, idempotencyKey) match the original digest; a different one conflicts. */
 export type EnqueueReceipt =
@@ -128,11 +130,46 @@ export type FencedClaim<E> = Intent<E> & {
   id: string; claimToken: string; leaseExpiresAt: string; attempts: number;
 };
 export type Completion =
-  | { status: 'delivered' | 'denied' | 'failed' | 'uncertain' }
+  | { status: 'delivered' | 'denied' | 'failed' | 'uncertain' | 'cancelled' }
   | { status: 'pending'; nextAttemptAt: string };
-/** Only confirmed-no-effect permits a retry; throws and unrecognized results are uncertain. */
+/**
+ * Only confirmed-no-effect permits a retry; throws and unrecognized results are uncertain.
+ * This is the default. An explicitly idempotent destination can also retry an uncertain result.
+ */
 export type DispatchResult = {
   kind: 'delivered' | 'permanent-failure' | 'confirmed-no-effect' | 'uncertain';
+  evidenceId?: string;
+};
+
+export type FencedOutboxStatus = Completion['status'] | 'leased' | 'dispatching';
+export type FencedOutboxItem<E> = Intent<E> & { id: string; attempts: number };
+export type UncertainRow<E> = FencedOutboxItem<E> & { evidenceId?: string; resolvedAt?: string };
+export type ResolveUncertainInput = {
+  id: string; scope: string; resolution: 'delivered' | 'failed' | 'denied' | 'pending';
+  evidenceId: string; nowIso: string;
+  /** Compare against the observed attempt so stale read-back cannot resolve a newer uncertainty. */
+  expectedAttempt?: number;
+};
+export type CancelWhereInput<E> = {
+  scope: string;
+  /** Pure synchronous predicate over detached items. It runs before any of the matching rows change. */
+  match: (item: FencedOutboxItem<E>) => boolean;
+};
+interface FencedOutboxControls<E> {
+  /** Bounded, scoped read-back input. It deliberately does not expose a live claim token. */
+  listUncertain(input: { scope: string; limit: number }, options?: Empty): Promise<readonly UncertainRow<E>[]>;
+  /** Record evidence atomically on an uncertain row. Pending means due now, or cancelled if suppressed. */
+  resolveUncertain(input: ResolveUncertainInput, options?: Empty): Promise<boolean>;
+  /** Cancel pending work. In-flight work becomes uncertain and cannot be requeued by read-back. */
+  cancel(input: { id: string; scope: string }, options?: Empty): Promise<boolean>;
+  /** Apply the same cancellation to each matching item in scope and return the number changed. */
+  cancelWhere(input: CancelWhereInput<E>, options?: Empty): Promise<number>;
+}
+/** Full contract implemented by stores supporting manual cancellation and read-back. */
+export type FencedOutboxControlPort<E> = FencedOutboxPort<E> & FencedOutboxControls<E>;
+export type FencedOutboxTransition = {
+  id: string; scope: string; from: FencedOutboxStatus; to: FencedOutboxStatus;
+  attempt: number; evidenceId: string | undefined; atIso: string;
 };
 
 /**
@@ -140,7 +177,7 @@ export type DispatchResult = {
  * Adapters own atomic transitions; uncertain rows require host reconciliation, never auto-reclaim.
  * Enqueueing is the separate, opt-in `FencedEnqueuePort`.
  */
-export interface FencedOutboxPort<E> {
+export interface FencedOutboxPort<E> extends Partial<FencedOutboxControls<E>> {
   /**
    * Recover at most limit expired rows in scope. A leased row never passed the beginDispatch fence,
    * so it was provably never sent: return it to pending. Only dispatching rows become uncertain.
@@ -151,10 +188,12 @@ export interface FencedOutboxPort<E> {
   /** Atomically persist leased → dispatching under the complete fence; false denies dispatch. */
   beginDispatch(input: Fence, options?: Empty): Promise<boolean>;
   /**
-   * Atomically complete under the fence. Leased rows permit denied, failed or uncertain;
+   * Atomically complete under the fence. Leased rows permit denied, failed, uncertain or pending;
    * dispatching rows permit delivered, failed, uncertain or pending. Other transitions return
    * false, including attempts to release uncertain/terminal rows. Pending requires a confirmed
-   * no-effect outcome. A failure here must never be interpreted as a transport failure/retry.
+   * no-effect outcome by default after dispatch (or an explicitly idempotent destination). Before
+   * dispatch it may defer a lease that never sent. A failure here must never be interpreted as a
+   * transport failure/retry. Cancellation is done by the separate control port.
    */
   complete(input: Fence & { completion: Completion }, options?: Empty): Promise<boolean>;
 }
