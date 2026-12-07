@@ -2024,6 +2024,10 @@
     {
       "id": "d89a527f7a97",
       "reason": "The setImmediate rethrow into Node's default crash path and Electron's native error dialog was removed. The fatal boundary now detaches both handlers before reporting and calls the host exit hook."
+    },
+    {
+      "id": "2c3b4ee634ac",
+      "reason": "Covers only the Codex fallback assertion comment shortened in the startup rollback. The in-source comment and date are restored, backed by the Cloud guard and a direct codex debug models check that reported gpt-6.2-astra."
     }
   ]
 }
