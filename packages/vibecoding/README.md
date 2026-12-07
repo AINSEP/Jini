@@ -6,7 +6,7 @@ storage, version checks, authorization, slug policy, and decisions about write d
 | Entry | Runtime | Contents |
 | --- | --- | --- |
 | `.` or `./html` | universal | Six pure edit and lookup helpers |
-| `./html/node` | node | `scanHtmlRegions`, backed by the optional parse5 peer |
+| `./html/node` | node | `scanHtmlRegions`, backed by the included `parse5` parser |
 
 ```ts
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';

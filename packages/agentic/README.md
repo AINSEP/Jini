@@ -16,7 +16,7 @@ stdio server) imports the same manifests, so client and server can never drift a
 npm install @jini-ai/agentic
 ```
 
-No peer dependencies. `@jini-ai/protocol` and `zod` are regular dependencies. The `./dom` entry
+`@jini-ai/protocol` and `zod` are regular dependencies. React is an optional peer for the React subpaths. The `./dom` entry
 point additionally needs a real DOM (browser or jsdom) at runtime — see Entry points below.
 
 ## What you get

@@ -29,7 +29,6 @@
       "@excalidraw/excalidraw": "opt-in: sketch engine; import @jini-ai/canvas/adapters/excalidraw — Sketch engine could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this entry.",
       "@jini-ai/ui": "opt-in: canvas theme and translation helpers; import @jini-ai/canvas/annotation-canvas — Canvas theme and translation helpers could not load @jini-ai/ui. Install @jini-ai/ui to enable this entry.",
       "grapesjs": "opt-in: html editor engine; import @jini-ai/canvas/adapters/grapesjs — HTML editor engine could not load grapesjs. Install grapesjs to enable this entry.",
-      "parse5": "opt-in: html source ranges; import @jini-ai/canvas/adapters/grapesjs — HTML source ranges could not load parse5. Install parse5 to enable this entry.",
       "react": "opt-in: react canvas editor; import @jini-ai/canvas/sketch-editor — React Canvas editor could not load react. Install react to enable this entry.",
       "react-dom": "opt-in: react canvas browser hooks; import @jini-ai/canvas/sketch-editor — React Canvas browser hooks could not load react-dom. Install react-dom to enable this entry.",
       "html2canvas-pro": "opt-in: browser screenshot rasterizer; import @jini-ai/canvas/adapters/browser-capture — Browser screenshot rasterizer could not load html2canvas-pro. Install html2canvas-pro to enable this entry.",
@@ -193,7 +192,8 @@
     "@jini-ai/core": "workspace:^",
     "@jini-ai/protocol": "workspace:^",
     "zod": "^4.6.7",
-    "zod-to-json-schema": "^3.25.2"
+    "zod-to-json-schema": "^3.25.2",
+    "parse5": "^7.3.0 || ^8.0.1"
   },
   "devDependencies": {
     "@excalidraw/excalidraw": "0.18.1",
@@ -206,7 +206,6 @@
     "@vitest/coverage-v8": "^3.2.6",
     "grapesjs": "0.23.4",
     "jsdom": "^26.1.0",
-    "parse5": "^8.0.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@jini-ai/db": "workspace:^",
@@ -222,7 +221,6 @@
     "@excalidraw/excalidraw": "0.18.1",
     "@jini-ai/ui": "workspace:^",
     "grapesjs": "0.23.4",
-    "parse5": "^7.3.0 || ^8.0.1",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
     "html2canvas-pro": "^1.6.1",
@@ -236,9 +234,6 @@
       "optional": true
     },
     "grapesjs": {
-      "optional": true
-    },
-    "parse5": {
       "optional": true
     },
     "react": {

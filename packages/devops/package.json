@@ -187,7 +187,6 @@
       ]
     },
     "optionalPeers": {
-      "parse5": "opt-in: html parsing; import @jini-ai/devops/static-export \u2014 HTML parsing could not load parse5. Install parse5 to enable this feature, or check its installed version and native binaries.",
       "typescript": "opt-in: typescript source analysis \u2014 TypeScript source analysis could not load typescript. Install typescript to enable this feature, or check its installed version and native binaries.",
       "undici": "opt-in: custom http dispatchers; import @jini-ai/devops/deploy/node \u2014 Custom HTTP dispatchers could not load undici. Install undici to enable this feature, or check its installed version and native binaries.",
       "electron": "opt-in: desktop runtime selection; import @jini-ai/devops/local-dev \u2014 Desktop runtime selection could not load electron. Install electron to run the dev server on Electron-as-node, or use stock Node.",
@@ -1106,7 +1105,6 @@
     "@types/react-dom": "^19.2.0",
     "@vitest/coverage-v8": "^3.2.6",
     "jsdom": "^26.1.0",
-    "parse5": "7.3.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "undici": "^7.30.1",
@@ -1114,19 +1112,16 @@
     "@jini-ai/db": "workspace:*"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "parse5": "7.3.0"
   },
   "peerDependencies": {
     "typescript": "^5.6.0",
     "undici": "^7.25.0",
-    "parse5": "7.3.0",
     "electron": ">=30.0.0",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
-    "parse5": {
-      "optional": true
-    },
     "typescript": {
       "optional": true
     },

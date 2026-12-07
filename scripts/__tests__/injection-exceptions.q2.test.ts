@@ -38,6 +38,10 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
       { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic', kind: 'manifest-peer' },
       { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic/core', kind: 'import' },
       { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic/dom', kind: 'type-import' },
+      { owner: 'chat', target: 'agent-runtime', specGlob: '@jini-ai/agent-runtime', kind: 'manifest-dependencies' },
+      { owner: 'chat', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-dependencies' },
+      { owner: 'integrations', target: 'platform', specGlob: '@jini-ai/platform', kind: 'manifest-dependencies' },
+      { owner: 'user-management', target: 'ui-kit', specGlob: '@jini-ai/ui-kit', kind: 'manifest-dependencies' },
     ]);
     const text = readFileSync(join(REPO_ROOT, 'scripts', 'injection-exceptions.json'), 'utf8');
     expect(text).toContain('never add one to silence the gate');
@@ -55,6 +59,19 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
       exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
     });
     expect(findings.map(({ spec }) => spec)).toEqual(['@jini-ai/http-kit', '@jini-ai/http-kit/node-listener']);
+  });
+
+  it.each([
+    ['chat', 'agent-runtime'], ['chat', 'ui'], ['integrations', 'platform'], ['user-management', 'ui-kit'],
+  ])('allows only the approved manifest edge for %s → %s', (owner, target) => {
+    const spec = `@jini-ai/${target}`;
+    const manifest: Edge = { owner, target, spec, kind: 'manifest-dependencies', file: `packages/${owner}/package.json` };
+    const source: Edge = { ...manifest, kind: 'import', file: `packages/${owner}/src/new.ts` };
+    const findings = injectedEdgeFindings({
+      edges: [manifest, source],
+      exceptions: loadExceptions({ root: REPO_ROOT }), presets: new Set(), adapters: new Set(),
+    });
+    expect(findings.map(({ file }) => file)).toEqual([source.file]);
   });
 
   it('keeps no sqlite or infra allowance in the debt baseline', () => {

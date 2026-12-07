@@ -63,9 +63,10 @@ Configuration writes only through the injected guarded settings writer; no deliv
 | `./widgets/html` | node | HTML scanning/substitution, fragment validation, plugin-export template resolution, page-body sanitizing and media Raw HTML resolution (diagnostics through an injected `report`). |
 | `./html/style-values` | universal | CSS-value allowlists for author strings a renderer writes into a `style` attribute (`safeTextAlign`, `safeAspectRatio`). |
 
-Hosts that sanitize SVG uploads or ingest documents through `./media` must install the optional peers
-`dompurify` and `jsdom`. They load lazily: without them, other media still works, but SVG and Office uploads fail.
-The optional `jsdom` peer accepts `^25.0.1 || ^26.0.0 || ^27.0.0`; media uses the shared JSDOM window, DOMParser, XMLSerializer, basic DOM queries and close APIs.
+CMS installs `dompurify`, `jsdom`, and `@cfworker/json-schema`. Server DOM work stays under the Node media entries.
+
+The supported `jsdom` range is `^25.0.1 || ^26.0.0 || ^27.0.0`. Media uses its window,
+DOMParser, XMLSerializer, basic DOM queries and close APIs.
 
 Node-bound domain adapters depend on `/core`. The reverse is a boundary violation — if a core module wants
 something from a Node adapter, the dependency is backwards and the fix is a port (interface) in core,

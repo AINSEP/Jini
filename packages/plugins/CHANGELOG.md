@@ -1,3 +1,7 @@
+## Unreleased
+
+- The package installs `semver` for plugin version checks. SQL hosts still install their database adapter.
+
 # @jini-ai/plugins
 
 ## 0.7.6

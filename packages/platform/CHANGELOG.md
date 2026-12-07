@@ -1,3 +1,7 @@
+## Unreleased
+
+- The package installs `parse5` and its HTML-to-Markdown libraries. Only the parsing entries load them.
+
 ## 0.7.6
 
 ### Changes

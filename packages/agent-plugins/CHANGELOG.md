@@ -1,3 +1,7 @@
+## Unreleased
+
+- The package installs `semver`, `@cfworker/json-schema`, and `yauzl` itself. The ZIP adapter still accepts the host-provided reader implementation.
+
 ## 0.7.7
 
 ### Changes

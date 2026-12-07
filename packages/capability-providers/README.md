@@ -34,14 +34,9 @@ scope note.
 ```sh
 npm install @jini-ai/capability-providers
 
-# only if you import ./adapters/ws
-npm install ws
-
 ```
 
-`ws` and `better-sqlite3` are **optional peer dependencies**. Nothing on the root barrel references
-either one, in code or in the emitted `.d.ts`, so installing this package for its ports costs you
-nothing extra. `@jini-ai/core` is a regular dependency. Dependency declarations are unchanged by this retirement.
+The package installs `ws` for the Node-only `./adapters/ws` entry. The root does not import the WebSocket adapter.
 
 ## What you get
 

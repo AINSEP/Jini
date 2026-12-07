@@ -1,5 +1,8 @@
 # @jini-ai/chat/core
 
+Chat installs `@jini-ai/agent-runtime` for durable-run recovery and `@jini-ai/ui` for its React components.
+React and database drivers remain host choices.
+
 > This README currently documents only the `./core` subpath — chat-core's own content, moved here
 > verbatim. `./react` (formerly `@jini-ai/ui`'s `./chat` export) is landing in the same 2026-08-03
 > consolidation; this file will be extended to cover it once that move is complete rather than

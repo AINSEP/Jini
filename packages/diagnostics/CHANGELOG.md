@@ -1,3 +1,7 @@
+## Unreleased
+
+- The Node `./web-evidence/page-body` entry gets `parse5` from Diagnostics dependencies.
+
 # @jini-ai/diagnostics
 
 ## 0.7.6

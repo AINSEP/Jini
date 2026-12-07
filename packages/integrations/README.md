@@ -1,5 +1,8 @@
 # `@jini-ai/integrations`
 
+The package installs `@jini-ai/platform` for the Node media-provider adapter.
+Host-selected database drivers remain optional.
+
 Third-party vendor integrations and outbound integration services with independent subpath
 exports. Import the capability you need; each entry owns its dependencies and runtime boundary.
 

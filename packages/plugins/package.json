@@ -55,7 +55,6 @@
       }
     },
     "optionalPeers": {
-      "semver": "opt-in: plugin version compatibility; import @jini-ai/plugins/host — Plugin version compatibility could not load semver. Install semver to enable this feature, or check its installed version and native binaries.",
       "kysely": "opt-in: sql storage adapters; import @jini-ai/plugins/host/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
       "react": "opt-in: react browser bindings; import @jini-ai/plugins/react/PluginProviderSettingsDialog — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
@@ -236,17 +235,16 @@
     "registry": "https://registry.npmjs.org"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "semver": "^7.6.2"
   },
   "peerDependencies": {
-    "semver": "^7.6.2",
     "kysely": "^0.29.6",
     "react": "^18.3.0 || ^19.0.0"
   },
   "devDependencies": {
     "@jini-ai/core": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "semver": "^7.6.2",
     "@types/semver": "^7.5.8",
     "kysely": "^0.29.6",
     "@jini-ai/db": "workspace:*",
@@ -256,9 +254,6 @@
     "@types/react-dom": "^19.2.0"
   },
   "peerDependenciesMeta": {
-    "semver": {
-      "optional": true
-    },
     "kysely": {
       "optional": true
     },

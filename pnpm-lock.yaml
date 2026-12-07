@@ -400,16 +400,19 @@ importers:
 
   packages/agent-plugins:
     dependencies:
+      '@cfworker/json-schema':
+        specifier: ^4.1.1
+        version: 4.1.1
       js-yaml:
         specifier: ^5.3.0
         version: 5.5.0
+      semver:
+        specifier: ^7.6.2
+        version: 7.8.5
       yauzl:
         specifier: ^3.4.0
         version: 3.4.0
     devDependencies:
-      '@cfworker/json-schema':
-        specifier: ^4.1.1
-        version: 4.1.1
       '@jini-ai/cms':
         specifier: workspace:^
         version: link:../cms
@@ -458,9 +461,6 @@ importers:
       react-dom:
         specifier: ^19.2.0
         version: 19.2.7(react@19.2.7)
-      semver:
-        specifier: ^7.6.2
-        version: 7.8.5
       yazl:
         specifier: ^3.3.1
         version: 3.3.1
@@ -492,6 +492,9 @@ importers:
 
   packages/agentic:
     dependencies:
+      '@jini-ai/protocol':
+        specifier: workspace:^
+        version: link:../protocol
       zod:
         specifier: ^4.6.6
         version: 4.6.7
@@ -499,9 +502,6 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
-      '@jini-ai/protocol':
-        specifier: workspace:^
-        version: link:../protocol
       '@types/react':
         specifier: ^19.2.0
         version: 19.2.17
@@ -549,6 +549,9 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
+      parse5:
+        specifier: ^7.3.0 || ^8.0.1
+        version: 8.0.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -610,9 +613,6 @@ importers:
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
-      parse5:
-        specifier: ^8.0.1
-        version: 8.0.1
       react:
         specifier: ^19.2.0
         version: 19.2.7
@@ -625,6 +625,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      ws:
+        specifier: ^8.18.0
+        version: 8.21.1
     devDependencies:
       '@types/better-sqlite3':
         specifier: ^7.6.11
@@ -638,15 +641,15 @@ importers:
       better-sqlite3:
         specifier: ^13.0.0
         version: 13.0.3
-      ws:
-        specifier: ^8.18.0
-        version: 8.21.1
 
   packages/chat:
     dependencies:
       '@ag-ui/core':
         specifier: 1.0.4
         version: 1.0.4(zod@4.6.7)
+      '@jini-ai/agent-runtime':
+        specifier: workspace:^
+        version: link:../agent-runtime
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
@@ -659,6 +662,9 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
+      '@jini-ai/ui':
+        specifier: workspace:^
+        version: link:../ui
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
@@ -669,15 +675,9 @@ importers:
       '@electric-sql/pglite':
         specifier: 0.5.8
         version: 0.5.8
-      '@jini-ai/agent-runtime':
-        specifier: workspace:*
-        version: link:../agent-runtime
       '@jini-ai/agentic':
         specifier: workspace:^
         version: link:../agentic
-      '@jini-ai/ui':
-        specifier: workspace:^
-        version: link:../ui
       '@jini-ai/ui-kit':
         specifier: workspace:^
         version: link:../ui-kit
@@ -757,12 +757,21 @@ importers:
 
   packages/cms:
     dependencies:
+      '@cfworker/json-schema':
+        specifier: ^4.1.1
+        version: 4.1.1
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
       '@sindresorhus/slugify':
         specifier: ^3.0.1
         version: 3.0.1
+      dompurify:
+        specifier: ^3.4.12
+        version: 3.4.18
+      jsdom:
+        specifier: ^25.0.1 || ^26.0.0 || ^27.0.0
+        version: 26.1.0
       mammoth:
         specifier: ^1.12.3
         version: 1.13.0
@@ -773,9 +782,6 @@ importers:
         specifier: ^1.8.1
         version: 1.9.1
     devDependencies:
-      '@cfworker/json-schema':
-        specifier: ^4.1.1
-        version: 4.1.1
       '@electric-sql/pglite':
         specifier: 0.5.8
         version: 0.5.8
@@ -821,18 +827,12 @@ importers:
       better-sqlite3:
         specifier: ^13.0.0
         version: 13.0.3
-      dompurify:
-        specifier: ^3.4.17
-        version: 3.4.18
       express:
         specifier: ^4.21.0
         version: 4.22.2
       fast-check:
         specifier: 4.3.0
         version: 4.3.0
-      jsdom:
-        specifier: ^26.1.0
-        version: 26.1.0
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
@@ -1118,6 +1118,9 @@ importers:
       electron:
         specifier: '>=30.0.0'
         version: 43.2.0
+      parse5:
+        specifier: 7.3.0
+        version: 7.3.0
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
@@ -1161,9 +1164,6 @@ importers:
       kysely:
         specifier: 0.29.6
         version: 0.29.6
-      parse5:
-        specifier: 7.3.0
-        version: 7.3.0
       react:
         specifier: ^19.2.0
         version: 19.2.7
@@ -1185,6 +1185,9 @@ importers:
       jszip:
         specifier: ^3.10.1
         version: 3.10.1
+      parse5:
+        specifier: 7.3.0
+        version: 7.3.0
     devDependencies:
       '@jini-ai/analytics':
         specifier: workspace:^
@@ -1195,9 +1198,6 @@ importers:
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
-      parse5:
-        specifier: 7.3.0
-        version: 7.3.0
 
   packages/file-processor:
     dependencies:
@@ -1213,6 +1213,9 @@ importers:
       papaparse:
         specifier: 5.7.1
         version: 5.7.1
+      yauzl:
+        specifier: ^3.4.0
+        version: 3.4.0
     devDependencies:
       '@jini-ai/platform':
         specifier: workspace:^
@@ -1241,9 +1244,6 @@ importers:
       vitest:
         specifier: ^3.2.6
         version: 3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.0)
-      yauzl:
-        specifier: 3.4.0
-        version: 3.4.0
 
   packages/http-kit:
     dependencies:
@@ -1309,6 +1309,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      '@jini-ai/platform':
+        specifier: workspace:^
+        version: link:../platform
     devDependencies:
       '@cfworker/json-schema':
         specifier: ^4.1.1
@@ -1322,9 +1325,6 @@ importers:
       '@jini-ai/oauth':
         specifier: workspace:*
         version: link:../oauth
-      '@jini-ai/platform':
-        specifier: workspace:*
-        version: link:../platform
       '@testing-library/react':
         specifier: ^16.3.0
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -1457,6 +1457,21 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      hast-util-from-parse5:
+        specifier: 8.0.3
+        version: 8.0.3
+      hast-util-to-mdast:
+        specifier: 10.1.2
+        version: 10.1.2
+      mdast-util-gfm-table:
+        specifier: 2.0.0
+        version: 2.0.0
+      mdast-util-to-markdown:
+        specifier: 2.1.2
+        version: 2.1.2
+      parse5:
+        specifier: 7.3.0
+        version: 7.3.0
       undici:
         specifier: ^7.30.1
         version: 7.30.2
@@ -1467,24 +1482,9 @@ importers:
       fast-check:
         specifier: 4.3.0
         version: 4.3.0
-      hast-util-from-parse5:
-        specifier: 8.0.3
-        version: 8.0.3
-      hast-util-to-mdast:
-        specifier: 10.1.2
-        version: 10.1.2
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
-      mdast-util-gfm-table:
-        specifier: 2.0.0
-        version: 2.0.0
-      mdast-util-to-markdown:
-        specifier: 2.1.2
-        version: 2.1.2
-      parse5:
-        specifier: 7.3.0
-        version: 7.3.0
 
   packages/plugin-catalog: {}
 
@@ -1509,6 +1509,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      semver:
+        specifier: ^7.6.2
+        version: 7.8.5
     devDependencies:
       '@jini-ai/db':
         specifier: workspace:*
@@ -1534,9 +1537,6 @@ importers:
       react-dom:
         specifier: ^19.2.0
         version: 19.2.7(react@19.2.7)
-      semver:
-        specifier: ^7.6.2
-        version: 7.8.5
 
   packages/protocol:
     dependencies:
@@ -1735,6 +1735,9 @@ importers:
       '@jini-ai/agent-runtime':
         specifier: workspace:^
         version: link:../agent-runtime
+      '@jini-ai/chat':
+        specifier: workspace:^
+        version: link:../chat
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
@@ -1760,9 +1763,6 @@ importers:
         specifier: workspace:^
         version: link:../sidecar
     devDependencies:
-      '@jini-ai/chat':
-        specifier: workspace:*
-        version: link:../chat
       '@jini-ai/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -1852,12 +1852,27 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
+      class-variance-authority:
+        specifier: ^0.7.1
+        version: 0.7.1
+      clsx:
+        specifier: ^2.1.1
+        version: 2.1.1
       micromark:
         specifier: ^4.0.0
         version: 4.0.2
       micromark-extension-gfm:
         specifier: ^3.0.0
         version: 3.0.0
+      parse5:
+        specifier: ^7.3.0 || ^8.0.1
+        version: 8.0.1
+      tailwind-merge:
+        specifier: ^2.6.0
+        version: 2.6.1
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.7
     devDependencies:
       '@dnd-kit/core':
         specifier: 6.3.1
@@ -1922,18 +1937,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^3.2.6
         version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.0))
-      class-variance-authority:
-        specifier: ^0.7.1
-        version: 0.7.1
-      clsx:
-        specifier: ^2.1.1
-        version: 2.1.1
       jsdom:
         specifier: ^26.1.0
         version: 26.1.0
-      parse5:
-        specifier: ^8.0.1
-        version: 8.0.1
       react:
         specifier: ^19.2.0
         version: 19.2.7
@@ -1943,15 +1949,9 @@ importers:
       shiki:
         specifier: ^1.24.4
         version: 1.29.2
-      tailwind-merge:
-        specifier: ^2.6.0
-        version: 2.6.1
       tailwindcss:
         specifier: ^4.1.16
         version: 4.3.3
-      zod:
-        specifier: ^4.6.6
-        version: 4.6.7
 
   packages/ui-kit:
     dependencies:
@@ -1995,6 +1995,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      '@jini-ai/ui-kit':
+        specifier: workspace:^
+        version: link:../ui-kit
       '@simplewebauthn/browser':
         specifier: 14.0.0
         version: 14.0.0
@@ -2020,9 +2023,6 @@ importers:
       '@jini-ai/ui':
         specifier: workspace:*
         version: link:../ui
-      '@jini-ai/ui-kit':
-        specifier: workspace:^
-        version: link:../ui-kit
       '@testing-library/jest-dom':
         specifier: ^6.6.3
         version: 6.9.1(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@25.0.1)(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.0))
@@ -2074,6 +2074,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      parse5:
+        specifier: ^7.3.0 || ^8.0.1
+        version: 8.0.1
     devDependencies:
       '@jini-ai/platform':
         specifier: workspace:^
@@ -2096,9 +2099,6 @@ importers:
       jsdom:
         specifier: ^25.0.1
         version: 25.0.1
-      parse5:
-        specifier: ^8.0.1
-        version: 8.0.1
       react:
         specifier: ^19.2.7
         version: 19.2.7

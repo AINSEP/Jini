@@ -1,5 +1,7 @@
 # `@jini-ai/diagnostics`
 
+The Node `./web-evidence/page-body` entry gets `parse5` from Diagnostics dependencies.
+
 Local text redaction, process-memory diagnostics, observability, browser diagnostics, and bounded web evidence over injected host ports.
 
 The root exports `redactText`, `maskLocalPaths`, `RedactionOptions`, `aggregateProcessMemory`, `createMemoryGrowthDetector`, and their memory reading, summary and warning types. See [API.md](API.md) for the current entry points.

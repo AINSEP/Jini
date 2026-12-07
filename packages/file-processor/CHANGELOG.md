@@ -1,3 +1,7 @@
+## Unreleased
+
+- The package installs `yauzl` for ZIP inspection. Hosts still install Mammoth or ExcelJS when opting into their document adapters.
+
 # Changelog
 
 ## Unreleased

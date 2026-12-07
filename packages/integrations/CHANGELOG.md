@@ -1,3 +1,7 @@
+## Unreleased
+
+- The package installs `@jini-ai/platform` for the Node media-provider adapter. Host-selected database drivers remain optional.
+
 # Changelog
 
 ## 0.7.6

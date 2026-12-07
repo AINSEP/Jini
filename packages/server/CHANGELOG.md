@@ -1,3 +1,7 @@
+## Unreleased
+
+- Server installs `@jini-ai/chat` for legacy SQLite import. Hosts opt into the legacy path and supply the database driver as before.
+
 ## 0.7.6
 
 ### Changes

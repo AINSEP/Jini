@@ -91,19 +91,13 @@ mode and resolved material checks; source selection, reads and writes belong to 
 
 Email sender preparation and registry entry points have been retired; active form notifications use the host-bound mail path.
 
-`@jini-ai/platform/web` loads these optional peers at import time: `parse5@7.3.0`,
-`hast-util-from-parse5@8.0.3`, `hast-util-to-mdast@10.1.2`,
-`mdast-util-to-markdown@2.1.2`, and `mdast-util-gfm-table@2.0.0`. Install all five
-when using that subpath; the other entries do not load them. Existing web consumers that
-relied on transitive installation must add them before upgrading.
+`@jini-ai/platform/web` loads the included `parse5`, `hast-util-from-parse5`,
+`hast-util-to-mdast`, `mdast-util-to-markdown`, and `mdast-util-gfm-table`
+libraries. Hosts do not install these parsers separately.
 
 `@jini-ai/platform/mail/email-template` (pure email-template renders: `{{field}}` fill-ins, preview and send) loads only `parse5@7.3.0`.
 
 `@jini-ai/platform/mail/email-template-operations` (create/edit/rename/list/get/preview/send-render over a host `EmailTemplateStore` port) loads `parse5@7.3.0` through `./mail/email-template`.
-
-```sh
-npm install parse5@7.3.0 hast-util-from-parse5@8.0.3 hast-util-to-mdast@10.1.2 mdast-util-to-markdown@2.1.2 mdast-util-gfm-table@2.0.0
-```
 
 The isolation metadata shares only the address classifiers (including their literal
 endpoint policy), timeout wrapper and egress refusal class across domains. These

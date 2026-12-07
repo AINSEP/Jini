@@ -1,3 +1,7 @@
+## Unreleased
+
+- The optional admin React entry gets `@jini-ai/ui-kit` from User Management dependencies. Hosts still choose whether to install the native password hasher.
+
 # Changelog
 
 ## 0.7.6

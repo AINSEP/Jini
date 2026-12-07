@@ -22,9 +22,7 @@
       "./adapters/blob-storage": "node",
       "./adapters/jwt-auth": "node"
     },
-    "optionalPeers": {
-      "ws": "opt-in: websocket realtime adapter; import @jini-ai/capability-providers/adapters/ws \u2014 WebSocket realtime adapter could not load ws. Install ws to enable this feature, or check its installed version and native binaries."
-    }
+    "optionalPeers": {}
   },
   "type": "module",
   "sideEffects": false,
@@ -93,22 +91,16 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^"
-  },
-  "peerDependencies": {
+    "@jini-ai/core": "workspace:^",
     "ws": "^8.18.0"
   },
+  "peerDependencies": {},
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.11",
     "@types/ws": "^8.18.0",
     "@vitest/coverage-v8": "^3.2.6",
     "better-sqlite3": "^13.0.0",
-    "ws": "^8.18.0",
     "@jini-ai/core": "workspace:*"
   },
-  "peerDependenciesMeta": {
-    "ws": {
-      "optional": true
-    }
-  }
+  "peerDependenciesMeta": {}
 }

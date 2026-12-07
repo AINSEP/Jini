@@ -1,3 +1,7 @@
+## Unreleased
+
+- UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, `zod`, and `parse5`. Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
+
 ## 0.7.6
 
 ### Changes

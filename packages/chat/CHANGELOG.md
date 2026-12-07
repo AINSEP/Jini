@@ -1,3 +1,7 @@
+## Unreleased
+
+- Chat installs `@jini-ai/agent-runtime` for durable-run recovery and `@jini-ai/ui` for its React components. React and database drivers remain host choices.
+
 ## 0.7.7
 
 ### Changes

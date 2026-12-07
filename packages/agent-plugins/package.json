@@ -190,9 +190,6 @@
       ]
     },
     "optionalPeers": {
-      "yauzl": "opt-in: plugin zip import \u2014 Plugin ZIP import could not load yauzl. Install yauzl to enable this feature, or check its installed version and native binaries.",
-      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/agent-plugins/lifecycle/tools, import @jini-ai/agent-plugins/connect/executable \u2014 JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries.",
-      "semver": "opt-in: plugin version compatibility; import @jini-ai/agent-plugins/lifecycle, import @jini-ai/agent-plugins/lifecycle/host-tools \u2014 Plugin version compatibility could not load semver. Install semver to enable this feature, or check its installed version and native binaries.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/use-agent-plugins.hooks \u2014 React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
   },
@@ -645,18 +642,19 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "js-yaml": "^5.3.0"
+    "js-yaml": "^5.3.0",
+    "yauzl": "^3.4.0",
+    "semver": "^7.6.2",
+    "@cfworker/json-schema": "^4.1.1"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.6",
     "yazl": "^3.3.1",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/cms": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
     "@types/semver": "^7.5.8",
-    "semver": "^7.6.2",
     "@jini-ai/oauth": "workspace:^",
     "fast-check": "4.3.0",
     "jsdom": "^26.1.0",
@@ -669,22 +667,10 @@
     "@jini-ai/ui": "workspace:^"
   },
   "peerDependencies": {
-    "yauzl": "^3.4.0",
     "@jini-ai/core": "^0.7.8",
-    "@cfworker/json-schema": "^4.1.1",
-    "semver": "^7.6.2",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
-    "yauzl": {
-      "optional": true
-    },
-    "@cfworker/json-schema": {
-      "optional": true
-    },
-    "semver": {
-      "optional": true
-    },
     "react": {
       "optional": true
     }

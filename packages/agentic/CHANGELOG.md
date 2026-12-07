@@ -1,5 +1,9 @@
 ## Unreleased
 
+- The package installs `@jini-ai/protocol` for its public render adapter types. Host React remains optional.
+
+## Unreleased
+
 - Add shared hover, drag/reorder, checked-state, clear, and paginated visible-text page tools. Trusted desktop hosts can opt into size-capped screenshots delivered as model image blocks.
 
 - Report confirmed, unconfirmed or unsupported entity selection via a host's post-render acknowledgement.

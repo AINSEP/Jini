@@ -48,9 +48,8 @@ const result = validateManifest({
 }, {});
 ```
 
-Host-only packages are optional peers so installing the dependency-free `./glue` domain does not
-install them. Hosts using `./host` must install `semver` and `@jini-ai/core`; SQL hosts also install
-`kysely` and `@jini-ai/db`.
+The package installs `semver` for `./host` version checking. The `./glue` entry does not load it.
+SQL hosts still install `kysely` and supply the database adapter.
 
 Historical note — 2026-08-18: [DR-005 portable package boundaries](../../docs/decisions/DR-005-portable-package-boundaries.md)
 kept the host format reserved until a real consumer justified its implementation. The 2026-10-07

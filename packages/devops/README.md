@@ -1,5 +1,8 @@
 # `@jini-ai/devops`
 
+The Node static-export adapter gets `parse5` from DevOps dependencies.
+Hosts do not install the parser separately.
+
 DevOps capabilities are intentionally separate from application capability
 providers such as auth, storage, and payments. Each capability has its own
 public subpath and permission boundary.

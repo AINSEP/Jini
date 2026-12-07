@@ -74,9 +74,8 @@ it('required integration peers keep their approved adapter boundary, never the n
 
 it.each([
   ['db', 'better-sqlite3'], ['db', 'pg'], ['db', '@electric-sql/pglite'], ['server', 'node-pty'],
-  ['capability-providers', 'ws'], ['user-management', 'argon2'], ['cms', 'sharp'],
-  ['cms', 'jsdom'], ['canvas', 'grapesjs'], ['canvas', 'parse5'],
-  ['canvas', '@excalidraw/excalidraw'], ['ui', 'parse5'], ['ui', 'shiki'], ['sandbox', '@e2b/code-interpreter'],
+  ['user-management', 'argon2'], ['cms', 'sharp'], ['canvas', 'grapesjs'],
+  ['canvas', '@excalidraw/excalidraw'], ['ui', 'shiki'], ['sandbox', '@e2b/code-interpreter'],
   // Host frameworks used only by opt-in subpaths or types must not be auto-installed by npm/pnpm.
   ['cms', 'express'], ['commerce', 'express'], ['commerce', 'react'],
   ['admin', 'react'], ['chat', 'react'], ['user-management', 'react'], ['vibecoding', 'react'],
@@ -98,6 +97,26 @@ it.each([['chat', '@ag-ui/core'], ['agent-runtime', 'smol-toml'], ['cms', 'mammo
   expect(manifest.dependencies[dependency]).toBeTruthy();
   expect(manifest.peerDependencies?.[dependency]).toBeUndefined();
 });
+it.each([
+  ['agent-plugins', 'yauzl'], ['agent-plugins', 'semver'], ['agent-plugins', '@cfworker/json-schema'],
+  ['agentic', '@jini-ai/protocol'], ['canvas', 'parse5'], ['capability-providers', 'ws'],
+  ['chat', '@jini-ai/agent-runtime'], ['chat', '@jini-ai/ui'],
+  ['cms', 'dompurify'], ['cms', 'jsdom'], ['cms', '@cfworker/json-schema'],
+  ['devops', 'parse5'], ['diagnostics', 'parse5'], ['file-processor', 'yauzl'],
+  ['integrations', '@jini-ai/platform'], ['platform', 'parse5'], ['platform', 'hast-util-from-parse5'],
+  ['platform', 'hast-util-to-mdast'], ['platform', 'mdast-util-to-markdown'], ['platform', 'mdast-util-gfm-table'],
+  ['plugins', 'semver'], ['server', '@jini-ai/chat'], ['ui', 'class-variance-authority'],
+  ['ui', 'clsx'], ['ui', 'parse5'], ['ui', 'tailwind-merge'], ['ui', 'zod'],
+  ['user-management', '@jini-ai/ui-kit'], ['vibecoding', 'parse5'],
+])('installs %s → %s without optional peer admission', async (directory, dependency) => {
+  const { readFileSync } = await import('node:fs');
+  const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
+  expect(manifest.dependencies?.[dependency]).toBeTruthy();
+  expect(manifest.peerDependencies?.[dependency]).toBeUndefined();
+  expect(manifest.peerDependenciesMeta?.[dependency]).toBeUndefined();
+  expect(manifest.jini.optionalPeers?.[dependency]).toBeUndefined();
+});
+
 it.each(['smol-toml', 'mammoth'])('rejects demoting default library %s even with a valid classification', dependency => {
   fixture({ peerDependencies: { [dependency]: '*' }, peerDependenciesMeta: { [dependency]: { optional: true } },
     jini: { optionalPeers: { [dependency]: `opt-in: parser — Parser could not load ${dependency}. Check its installation.` } } });

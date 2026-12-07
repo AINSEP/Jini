@@ -1,5 +1,8 @@
 # @jini-ai/canvas
 
+The GrapesJS adapter gets `parse5` from Canvas dependencies.
+Hosts still install GrapesJS explicitly.
+
 Headless design commands and A2UI page documents with opt-in browser editing, capture and SQL storage. The root and `/views/core` load without React, DOM types, a storage driver or any editor vendor.
 
 | Import suffix | When to use it | Host peers |
@@ -14,7 +17,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/views/core` | Validate, edit, compile and rebase persisted A2UI pages and build discovery | None |
 | `/views` | Render or edit a page using host ports and the shared A2UI renderer | React, host-supplied Jini UI renderer |
 | `/adapters/excalidraw` | Use the stock sketch editor and board scene | React, React DOM, Jini UI, Excalidraw |
-| `/adapters/grapesjs` | Use the stock HTML editor and bound source helpers | React, Jini UI, GrapesJS, parse5 |
+| `/adapters/grapesjs` | Use the stock HTML editor and bound source helpers | React, Jini UI, GrapesJS |
 
 ## Compose the design tools
 

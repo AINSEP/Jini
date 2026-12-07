@@ -26,8 +26,7 @@
       "mammoth": "opt-in: Word reading \u2014 Add mammoth to your app before importing this format adapter.",
       "pdf-lib": "opt-in: PDF export and merging \u2014 Add pdf-lib to your app before importing this format adapter.",
       "pptxgenjs": "opt-in: PowerPoint export \u2014 Add pptxgenjs to your app before importing this format adapter.",
-      "unpdf": "opt-in: PDF reading \u2014 Add unpdf to your app before importing this format adapter.",
-      "yauzl": "opt-in: Office archive checks \u2014 Add yauzl to your app before importing the Word or Excel reader."
+      "unpdf": "opt-in: PDF reading \u2014 Add unpdf to your app before importing this format adapter."
     }
   },
   "type": "module",
@@ -94,7 +93,8 @@
     "@jini-ai/core": "workspace:^",
     "file-type": "22.3.0",
     "image-size": "2.3.0",
-    "papaparse": "5.7.1"
+    "papaparse": "5.7.1",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@jini-ai/platform": "workspace:^",
@@ -105,8 +105,7 @@
     "pdf-lib": "1.17.1",
     "pptxgenjs": "4.0.1",
     "unpdf": "1.9.1",
-    "vitest": "^3.2.6",
-    "yauzl": "3.4.0"
+    "vitest": "^3.2.6"
   },
   "peerDependencies": {
     "docx": "^9.5.1",
@@ -114,8 +113,7 @@
     "mammoth": "^1.13.0",
     "pdf-lib": "^1.17.1",
     "pptxgenjs": "^4.0.1",
-    "unpdf": "^1.9.1",
-    "yauzl": "^3.4.0"
+    "unpdf": "^1.9.1"
   },
   "peerDependenciesMeta": {
     "docx": {
@@ -134,9 +132,6 @@
       "optional": true
     },
     "unpdf": {
-      "optional": true
-    },
-    "yauzl": {
       "optional": true
     }
   }

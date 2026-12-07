@@ -1,3 +1,7 @@
+## Unreleased
+
+- The Node static-export adapter gets `parse5` from DevOps dependencies. Hosts do not install the parser separately.
+
 # @jini-ai/devops
 
 ## Unreleased

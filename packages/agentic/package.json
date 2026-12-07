@@ -32,7 +32,6 @@
       "./react/skills/use-skills.hooks": "browser"
     },
     "optionalPeers": {
-      "@jini-ai/protocol": "opt-in: agent protocol adapters; import @jini-ai/agentic/render-surface — Agent protocol adapters could not load @jini-ai/protocol. Install @jini-ai/protocol to enable this feature, or check its installed version and native binaries.",
       "react": "opt-in: react browser bindings; import @jini-ai/agentic/react/skills/use-skills.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
   },
@@ -152,7 +151,6 @@
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.6",
     "jsdom": "^26.1.0",
-    "@jini-ai/protocol": "workspace:^",
     "zod": "^4.6.6",
     "@jini-ai/core": "workspace:^",
     "react": "^19.2.0",
@@ -161,19 +159,16 @@
     "@types/react-dom": "^19.2.0"
   },
   "peerDependencies": {
-    "@jini-ai/protocol": "^0.7.8",
     "@jini-ai/core": "^0.7.8",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
-    "@jini-ai/protocol": {
-      "optional": true
-    },
     "react": {
       "optional": true
     }
   },
   "dependencies": {
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "@jini-ai/protocol": "workspace:^"
   }
 }

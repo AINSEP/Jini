@@ -4,8 +4,8 @@
  * export reaches only its own folder and each folder publishes no tests and no sibling's payload;
  * `check-agent-plugin-content.ts` proves no folder's code imports a sibling folder.
  */
-import { existsSync } from 'node:fs';
-import { posix, relative, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AGENT_PLUGINS_PACKAGE, agentPluginExports, agentPluginPackages, isPublishedAgentPluginFile,
@@ -171,6 +171,57 @@ function exportTargets({ target }: { target: unknown }, _optional: Record<string
   if (!target || typeof target !== 'object') return [];
   return Object.values(target).flatMap(value => exportTargets({ target: value }));
 }
+
+const providerPackageFile = 'packages/provider-plugins/package.json';
+const providerCatalogFile = 'packages/provider-plugins/catalog.json';
+const combinedCatalogFile = 'packages/plugin-catalog/catalog.json';
+type PathFinding = { rule: 'P2-provider-path-version'; file: string; reason: string };
+type CatalogPath = { kind?: string; id?: string; version?: string; pluginVersion?: string; path?: string };
+
+function versionFinding({ file, reason }: { file: string; reason: string }, _optional = {}): PathFinding {
+  return { rule: 'P2-provider-path-version', file, reason };
+}
+
+function providerExportVersions(
+  { values, version }: { values: readonly string[]; version: string }, _optional = {},
+): PathFinding[] {
+  return values.flatMap(target => {
+    // The wildcard namespaces do not pin an artifact version. Concrete payload paths do.
+    const artifact = /^\.\/plugins\/([\w-]+)\/([^*/]+)(?:\/|$)/u.exec(target);
+    if (!artifact || artifact[2] === version) return [];
+    const reason = `provider export for ${artifact[1]} must use plugins/${artifact[1]}/${version}`;
+    return [versionFinding({ file: providerPackageFile, reason })];
+  });
+}
+
+function providerCatalogVersions(
+  { repoRoot, file, version }: { repoRoot: string; file: string; version: string }, _optional = {},
+): PathFinding[] {
+  const path = join(repoRoot, file);
+  if (!existsSync(path)) return [versionFinding({ file, reason: 'missing provider version catalog' })];
+  const rows: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  if (!Array.isArray(rows)) return [versionFinding({ file, reason: 'expected a catalog array' })];
+  const combined = file === combinedCatalogFile;
+  return (rows as CatalogPath[]).filter(row => !combined || row.kind === 'provider').flatMap(row => {
+    const expected = `plugins/${row.id}/${version}`;
+    if (row.path === expected && row.version === version && (!combined || row.pluginVersion === version)) return [];
+    return [versionFinding({ file, reason: `provider catalog path and version must match ${expected}` })];
+  });
+}
+
+/** Compare source exports and both catalog indexes before build can regenerate a stale catalog. */
+export function checkProviderPluginVersions({ repoRoot }: { repoRoot: string }, _optional = {}): PathFinding[] {
+  const path = join(repoRoot, providerPackageFile);
+  if (!existsSync(path)) return [];
+  const manifest = JSON.parse(readFileSync(path, 'utf8')) as { version?: string; exports?: unknown };
+  const values = exportTargets({ target: manifest.exports });
+  if (!values.some(target => target.startsWith('./plugins/'))) return [];
+  if (!manifest.version) return [versionFinding({ file: providerPackageFile, reason: 'missing provider package version' })];
+  const { version } = manifest;
+  return [...providerExportVersions({ values, version }),
+    ...[providerCatalogFile, combinedCatalogFile].flatMap(file => providerCatalogVersions({ repoRoot, file, version }))];
+}
+
 
 /** Every packed path of the agent-plugins package. */
 function assertAgentPluginsPackage(

@@ -1,5 +1,8 @@
 # Integrated user management API
 
+The optional admin React entry gets `@jini-ai/ui-kit` from User Management dependencies.
+Hosts still choose whether to install the native password hasher.
+
 `@jini-ai/user-management` owns users, members, roles, permissions, grants, authentication and optional admin screens.
 All current entries are included in the unchanged 0.1.0 package version:
 

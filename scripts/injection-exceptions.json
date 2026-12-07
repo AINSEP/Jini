@@ -62,6 +62,42 @@
       "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
       "approved": "2026-12-06",
       "note": "Uses the canonical browser registrar type without loading the DOM adapter."
+    },
+    {
+      "owner": "chat",
+      "target": "agent-runtime",
+      "specGlob": "@jini-ai/agent-runtime",
+      "kind": "manifest-dependencies",
+      "ownerQuestion": "Owner GO 12-06, optional-dependency audit: install named acyclic Jini dependencies directly",
+      "approved": "2026-12-06",
+      "note": "Install the existing durable-run recovery and React agent-picker dependency with Chat. Manifest only. This does not authorize any source imports."
+    },
+    {
+      "owner": "chat",
+      "target": "ui",
+      "specGlob": "@jini-ai/ui",
+      "kind": "manifest-dependencies",
+      "ownerQuestion": "Owner GO 12-06, optional-dependency audit: install named acyclic Jini dependencies directly",
+      "approved": "2026-12-06",
+      "note": "Install the existing Chat React and embed adapter dependency with Chat. Manifest only. This does not authorize any source imports."
+    },
+    {
+      "owner": "integrations",
+      "target": "platform",
+      "specGlob": "@jini-ai/platform",
+      "kind": "manifest-dependencies",
+      "ownerQuestion": "Owner GO 12-06, optional-dependency audit: install named acyclic Jini dependencies directly",
+      "approved": "2026-12-06",
+      "note": "Install the existing Node media-provider dependency with Integrations. Manifest only. This does not authorize any source imports."
+    },
+    {
+      "owner": "user-management",
+      "target": "ui-kit",
+      "specGlob": "@jini-ai/ui-kit",
+      "kind": "manifest-dependencies",
+      "ownerQuestion": "Owner GO 12-06, optional-dependency audit: install named acyclic Jini dependencies directly",
+      "approved": "2026-12-06",
+      "note": "Install the existing admin React dependency with User Management. Manifest only. This does not authorize any source imports."
     }
   ]
 }

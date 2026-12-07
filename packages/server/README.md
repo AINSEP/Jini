@@ -1,4 +1,7 @@
 
+
+Server installs `@jini-ai/chat` for legacy SQLite import.
+Hosts opt into the legacy path and supply the database driver as before.
 # @jini-ai/server
 
 Host composition requires the external host's SQLite opener for durable storage:

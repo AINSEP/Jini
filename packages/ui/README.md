@@ -1,5 +1,8 @@
 # `@jini-ai/ui` — generic, product-neutral UI primitives
 
+UI installs `class-variance-authority`, `clsx`, `tailwind-merge`, `zod`, and `parse5`.
+Hosts no longer install these libraries separately for the styled controls, schema, or artifact renderer.
+
 `@jini-ai/ui/browser` exports browser interaction hooks, including IME-safe outside/Escape dismissal with opt-in capture and menu keyboard navigation with injectable document focus.
 
 ## Sortable navigation

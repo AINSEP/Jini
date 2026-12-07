@@ -1,3 +1,7 @@
+## Unreleased
+
+- The Node HTML entry gets `parse5` from Vibe Coding dependencies. React remains a host choice.
+
 # Changelog
 
 ## Unreleased
