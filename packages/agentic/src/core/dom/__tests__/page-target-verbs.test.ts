@@ -150,6 +150,40 @@ describe('page.drag', () => {
 });
 
 describe('page.set_checked', () => {
+  const protectedFieldError = {
+    name: 'ToolInputError',
+    message: 'Refusing to read or change the checked state of a protected field.',
+  };
+
+  it.each([true, false])('refuses a token checkbox when asked to set it to %s', async checked => {
+    const checkbox = node<HTMLInputElement>('check');
+    checkbox.name = 'api_token';
+    checkbox.scrollIntoView = vi.fn();
+    await expect(page().execute({ capabilityId: 'page.set_checked', input: { handle: 'check', checked } }))
+      .rejects.toMatchObject(protectedFieldError);
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('refuses to change a checkbox that becomes protected during reveal', async () => {
+    const checkbox = node<HTMLInputElement>('check');
+    // Revealing can change the field descriptor without replacing the DOM node.
+    checkbox.scrollIntoView = () => { checkbox.name = 'api_token'; };
+    await expect(page().execute({ capabilityId: 'page.set_checked', input: { handle: 'check', checked: true } }))
+      .rejects.toMatchObject(protectedFieldError);
+    expect(checkbox.checked).toBe(false);
+  });
+
+  it('withholds checked state when activation replaces the checkbox with a protected field', async () => {
+    const checkbox = node<HTMLInputElement>('check');
+    const replacement = checkbox.cloneNode() as HTMLInputElement;
+    replacement.name = 'api_token';
+    checkbox.addEventListener('click', () => queueMicrotask(() => checkbox.replaceWith(replacement)));
+    await expect(page().execute({ capabilityId: 'page.set_checked', input: { handle: 'check', checked: true } }))
+      .rejects.toMatchObject(protectedFieldError);
+    expect(replacement.checked).toBe(false);
+  });
+
   it.each(['check', 'radio', 'switch'])('sets %s explicitly and does not click again on a no-op', async handle => {
     const element = node(handle);
     const click = vi.fn(() => {

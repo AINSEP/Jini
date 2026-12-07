@@ -24,7 +24,15 @@ function checkedControl({ scope, handle, action }: ControlTarget): Element {
   return element;
 }
 
-function checkedState({ element }: { element: Element }): boolean {
+function assertCheckedStateAllowed({ scope, element }: { scope: DomTargetScope; element: Element }): void {
+  // A checked bit is a field value, even when the requested change would be a no-op.
+  if (protectedField({ scope, element })) {
+    throw new ToolInputError({ message: 'Refusing to read or change the checked state of a protected field.' });
+  }
+}
+
+function checkedState({ scope, element }: { scope: DomTargetScope; element: Element }): boolean {
+  assertCheckedStateAllowed({ scope, element });
   if (nativeCheckable(element)) return element.checked;
   const aria = element.getAttribute('aria-checked');
   if (element.getAttribute('role') === 'switch' && (aria === 'true' || aria === 'false')) return aria === 'true';
@@ -60,17 +68,20 @@ async function setChecked(
   { target, checked }: { target: ControlTarget; checked: boolean },
   { signal }: SignalOptions = {},
 ): Promise<{ checked: boolean; changed: boolean }> {
+  const { scope } = target;
   const element = checkedControl(target);
-  const before = checkedState({ element });
+  const before = checkedState({ scope, element });
   if (before === checked) return { checked, changed: false };
-  target.scope.reveal({ element });
+  scope.reveal({ element });
   signal?.throwIfAborted();
   if (checkedControl(target) !== element) throw new ToolInputError({ message: 'The checked control changed. Inspect the page before trying again.' });
+  // The same element can acquire protected field attributes while being revealed.
+  assertCheckedStateAllowed({ scope, element });
   applyChecked({ element, checked });
   // Give handlers a microtask to replace a controlled switch before observing the live state.
   await Promise.resolve();
   signal?.throwIfAborted();
-  const after = checkedState({ element: checkedControl(target) });
+  const after = checkedState({ scope, element: checkedControl(target) });
   return { checked: after, changed: after !== before };
 }
 
