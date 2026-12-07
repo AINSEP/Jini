@@ -1,0 +1,5 @@
+---
+"@jini-ai/admin": minor
+---
+
+Add an opt-in customizable sidebar with keyboard and drag reordering, link visibility, reset, host-owned preferences, and browser-agent commands.

@@ -48,6 +48,24 @@ function renderRoutedPanel({ model, slots, slotArgs }: {
 
 interface ShellView { readonly model: AdminShellModel; readonly slotArgs: AdminShellSlotArgs; readonly nav: readonly AdminNavGroup[] }
 
+function ShellSidebarContent({ props, view }: { props: AdminShellBaseProps; view: ShellView }): ReactNode {
+  const nav = { groups: view.nav, soonLabel: props.labels.soon, collapsibleGroups: props.collapsibleGroups ?? [] };
+  const toggle = { expandLabel: props.labels.expandSidebar, collapseLabel: props.labels.collapseSidebar };
+  const footer = props.slots.sidebarFooter?.(view.slotArgs);
+  if (props.sidebarCustomization) {
+    return <Sidebar.CustomizableNav {...nav} {...toggle} customization={props.sidebarCustomization} footer={footer} />;
+  }
+  return (
+    <>
+      <Sidebar.Nav {...nav} />
+      <Sidebar.Footer>
+        <Sidebar.RailToggle {...toggle} />
+        {footer}
+      </Sidebar.Footer>
+    </>
+  );
+}
+
 /** The manifest-driven sidebar: header slot, nav groups, rail toggle and footer slot. */
 function ShellSidebar({ props, view, sidebarProps }: {
   readonly props: AdminShellBaseProps; readonly view: ShellView; readonly sidebarProps: AdminShellSidebarProps;
@@ -55,11 +73,7 @@ function ShellSidebar({ props, view, sidebarProps }: {
   return (
     <Sidebar {...sidebarProps}>
       {props.slots.sidebarHeader}
-      <Sidebar.Nav groups={view.nav} soonLabel={props.labels.soon} collapsibleGroups={props.collapsibleGroups ?? []} />
-      <Sidebar.Footer>
-        <Sidebar.RailToggle expandLabel={props.labels.expandSidebar} collapseLabel={props.labels.collapseSidebar} />
-        {props.slots.sidebarFooter?.(view.slotArgs)}
-      </Sidebar.Footer>
+      <ShellSidebarContent props={props} view={view} />
     </Sidebar>
   );
 }

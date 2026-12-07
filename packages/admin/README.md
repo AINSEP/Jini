@@ -296,6 +296,55 @@ Runtime tests and packing remain deferred under the owner's execution directive.
 must still update Sidebar/RowMenu callers and the entity/menu port APIs before the
 package can be released. The integration handoff records the remaining changes.
 
+## Customizable sidebar
+
+The built-in sidebar is unchanged unless a host passes `sidebarCustomization` to
+`AdminShell`. In a custom sidebar composition, use the same options with
+`<Sidebar.CustomizableNav groups={groups} customization={sidebarCustomization} />`
+inside `<Sidebar>`. This replaces the usual nav and footer, including the rail
+toggle. Pass any extra footer content as its `footer` prop.
+
+```tsx
+import type { SidebarCustomizationOptions, SidebarPreferencesPort } from '@jini-ai/admin/react';
+import { useSerialWrites } from '@jini-ai/ui/panel-kit';
+import { applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder } from '@jini-ai/ui/sortable';
+import { SortableGroup, SortableGroups, SortableItem } from '@jini-ai/ui/sortable/react';
+import '@jini-ai/ui/sortable/style.css';
+
+const sortable = {
+  applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder,
+  SortableGroup, SortableGroups, SortableItem, useSerialWrites,
+};
+
+function customizeSidebar(port: SidebarPreferencesPort): SidebarCustomizationOptions {
+  return { port, sortable };
+}
+```
+
+Install the existing sortable React adapter's peer dependencies listed in the UI
+package README. Keep the options' port and sortable kit stable while mounted.
+The port stores one snapshot per operator and scope, containing the versioned
+`order` and `hiddenItemIds`. For a fresh operator, return
+`{ order: emptySortableOrder(), hiddenItemIds: [] }` from `load()`. A failed load
+shows default links, displays a fixed notice, and disables editing until a new
+load succeeds. Jini does not store link preferences itself.
+
+Drag links or group headings, or focus them and press Alt+Up/Down. The **Sidebar
+links** disclosure has a checkbox for every link and a reset button that restores
+both the default order and visibility. Hiding a link does not change its route
+or permissions. Group IDs default to the label (or `@ungrouped:<index>` for an
+unlabeled group). Provide `getGroupId` when labels may change or are translated.
+
+To expose the same mutations to a browser agent, supply
+`agent: { modelContext, isEnabled, toWebMcpTools }` using the host's existing
+admin WebMCP registry and access predicate. Import `toWebMcpTools` from
+`@jini-ai/agentic/core`. The tools are scoped to the mounted sidebar:
+
+- `sidebar.reorder({ itemId, groupId?, index? })` takes a zero-based final index
+  in the current or named group, counting hidden links. Supply `groupId` without
+  an index to append to that group.
+- `sidebar.set_visibility({ itemId, visible })` shows or hides a link.
+
 ## Kernel contracts
 
 Admin editor and menu contracts document host integration without repository-specific paths.
