@@ -31,8 +31,33 @@ order and duplicates; `handlesMadeAmbiguous` identifies newly worsened duplicate
 `untaggedTopLevelSections` proposes heading-based handles using the host's injected slugifier.
 Import shared scan and edit types from `@jini-ai/core/contracts/site/html-region-ports`.
 
-The standalone file editor, edit loop, undo history, session tools and React workbench were
-retired because neither reference app used them. See `development/cut-log/w2-170.md` in the
-repository for the removed surfaces and restoration commands. Existing project files and
-private revision state on disk are untouched. Historical specifications and decisions under
-`docs/` describe those retired interfaces as well as the scanner's original safety rationale.
+## Per-turn change receipts
+
+Use `createTurnChangeReceipt` and `undoTurnChangeReceipt` from `@jini-ai/vibecoding/core`
+for text edits owned by an AI turn. Feed committed changes in commit order with the trusted turn
+id and a stable part or file id. Use `null` for absence and `''` for empty content. The receipt
+keeps the first before-state and final after-state for each id. Mark path-only or uncertain
+evidence `unverified`, changes that overlap another writer `interleaved`, and possibly affected
+but unknown ids with `{ untrackedChanges: true }`. A whole-workspace diff alone does not prove
+which writer made a change. Persist receipts and consumption state in host storage if they must
+survive a restart. Receipts contain original text, so do not expose them as logs.
+
+For Undo, inject a `TurnChangeUndoPort`. Its `read` returns explicit absence for missing content
+and its `apply` must compare every expected value and apply the entire batch in the same atomic
+operation, or return conflicts without writing. Enforce the workspace's normal path scope and
+authorization in those adapters. Undo returns `verified` after a clean apply or `unverified`
+with conflicting ids and no writes. It does not fall back to overwriting mismatched content.
+
+For a default `createVibecodingSession`, supply `guardedReplay` in the history options and use
+`session.withTurn({ turnId, work })` at the trusted boundary of a model turn. Bind the stock edit
+tools to the session supplied to `work` and await all calls there. Multiple committed batches
+produce one receipt when the turn ends, including partial changes when it fails. Hosts using
+`createEditHistory` directly can wrap all turn writes in one `transaction({ work }, { turnId })`.
+For identified turns the same port applies forward writes conditionally. Stack Undo/Redo preserve their return types and throw
+`TurnChangeConflictError` on a conflict, leaving the entry in place. Calls without a turn id keep
+legacy history behavior. If a host supplies its own `applyTurn`, it owns receipt recording.
+
+See `development/cut-log/w2-170.md` for the history of the standalone editor, session tools and
+React workbench. The receipt helpers own no on-disk format and do not migrate existing project
+files or private revision state. Historical specifications and decisions under `docs/` cover earlier interfaces
+and the scanner's original safety rationale.

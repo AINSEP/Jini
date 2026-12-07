@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Bind run-scoped browser bridge tools to the existing catalog, federation admission and delegated execution gateways.
 - Bind staged catalog search and describe to a caller-scoped catalog and the host's execution instruction without publishing discovered tools.
 - Preserve host operation IDs and completed, pending or denied receipts through the delegated gateway.
 

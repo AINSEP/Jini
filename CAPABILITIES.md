@@ -578,7 +578,7 @@ authoring · [README](packages/vibecoding/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/vibecoding` | Validated conversational edits, whole-artifact checks and undo snapshots; same owner as core. | `EditTarget`, `applyEdits`, `createEditHistory` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/vibecoding/core` | EditTarget port, edit application, correction feedback and bounded edit history. | `EditTarget`, `applyEdits`, `createEditHistory` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
+| `@jini-ai/vibecoding/core` | EditTarget port, edit application, bounded edit history and per-turn text receipts with conditional Undo. | `EditTarget`, `applyEdits`, `createEditHistory`, `createTurnChangeReceipt`, `undoTurnChangeReceipt` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/vibecoding/html` | Address tagged regions of one HTML document with an injected parser/store. | `createHtmlRegionTarget`, `isValidRegionHandle` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/vibecoding/html/node` | parse5-backed region parser and whole-document validation for Node hosts. | `createParse5RegionParser`, `isValidRegionHandle` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/vibecoding/react` | Subscribable edit sessions, tool registrations and parts/preview/workbench components. | `createVibecodingSession`, `createVibecodingToolRegistrations`, `PartsViewer`, `VibecodingWorkbench` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
@@ -602,7 +602,7 @@ protocol-adapter · [README](packages/mcp/README.md)
 |---|---|---|---|---|
 | `@jini-ai/mcp/react/external-mcp/ExternalMcpAdmissionsBanner` | Injected external MCP admissions/form behavior. | `ExternalMcpAdmissionsBannerProps`, `ExternalMcpAdmissionsBanner` | browser | none yet |
 | `@jini-ai/mcp/react/external-mcp/ExternalMcpSettingsPanel.hooks` | Injected external MCP admissions/form behavior. | `resolveExternalMcpCardHandles`, `useSavedAllowedToolNamesById`, `useExternalMcpDriftCopy`, `buildAllowWritePatch`, `ExternalMcpAddFormController`, `useExternalMcpAddForm` | browser | none yet |
-| `@jini-ai/mcp` | Serve MCP tools/resources; config/token storage and external-agent install planning. | `createMcpToolServer`, `RUN_TOOLS`, `readMcpConfig`, `planAgentInstall` | node | Tovu: desktop, website |
+| `@jini-ai/mcp` | Serve MCP tools/resources; bind run-scoped browser discovery and delegated execution; config/token storage and external-agent install planning. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` | node | Tovu: desktop, website |
 | `@jini-ai/mcp/tools/ask-choice` | Ask human choices with schema, select/question builders and bound answer tickets. | `createAskChoiceTool`, `createAskChoiceAnswerTicketStore` | universal | Tovu: website |
 | `@jini-ai/mcp/federation` | Admit federated servers; sessions, trust, fingerprints, reload and call orchestration. | `connectMcpHttpSession`, `buildFederatedMcpRegistrations` | node | Tovu: website |
 | `@jini-ai/mcp/federation/approvals` | Human confirmation, remembered approvals and safe destructive-call rules. | `buildFederatedCallConfirmSpec`, `createFederatedCallConfirmer` | node | Tovu: website |

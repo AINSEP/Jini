@@ -53,6 +53,24 @@ Search returns schema-free hits. Describe returns one descriptor and uses
 publishes a dynamically named tool. `createToolCatalogTools()` and the existing constants keep
 the stock daemon behavior, including any publication the daemon host has already enabled.
 
+### Run-scoped browser bridge tools
+
+Call `bindBrowserBridgeTools` with an already-connected `McpSessionPort`, the host's
+`createToolExecutor`, and the normal federation configuration and permissions. Pass existing
+native ids for collision checks. Return `binding.prepareRun({}, { signal })` from the owning
+run's `createRunToolViews` preparation hook. Its existing catalog and delegated routes expose
+the result through the stock MCP run host. No separate catalog definitions or tool policies
+are needed to bind the bridge to the authenticated run. Browser descriptors use the existing
+delegated gateways so the MCP server cannot pin stale schemas when the run view is replaced.
+
+Only host-reviewed reads qualify for read-only execution. Other calls require an explicit
+write grant and one exact human confirmation through the existing federation channel.
+Unauthenticated discovery must not receive the run's binding. The host owns connection setup,
+timeouts, handoff behavior, and teardown. To switch browsers within the same session, call
+`binding.switchBrowser({ views, run, switchBrowser })` from the trusted host. It releases the
+old run view before the switch and re-lists and re-admits tools afterwards. Failed switches do
+not restore the old view.
+
 ### Host operation receipts
 
 Bind `getOperationId({ runId, toolId, input })` on either delegated gateway factory to supply an

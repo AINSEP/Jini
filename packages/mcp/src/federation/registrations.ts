@@ -208,12 +208,13 @@ function federatedResultForModel({ result, config, tool }: {
  * The one `ToolHandler` for an admitted federated tool: gate, ask, forward `tools/call`, and wrap
  * the result. This handler is the tool's single authorization evaluator.
  */
-function federatedToolHandler({ session, config, deps, tool, call }: {
+function federatedToolHandler({ session, config, deps, tool, call, confirmWrite }: {
   session: McpSessionPort;
   config: FederatedMcpConnectionConfig;
   deps: FederationDeps;
   tool: AdmittedFederatedTool;
   call: FederatedCallTarget;
+  confirmWrite: boolean;
 }): ToolHandler {
   return async (ctx, options = {}) => {
     await assertCallAllowed({ ctx, deps, config, call });
@@ -221,7 +222,7 @@ function federatedToolHandler({ session, config, deps, tool, call }: {
     // Fixed ONCE, before any card is drawn: the frozen copy the human sees is the same object that
     // is sent, so nothing that happens to `ctx.input` while the card waits can change what runs.
     const args: Readonly<Record<string, unknown>> = deepFreeze(structuredClone(normalizeArguments(ctx.input)));
-    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call });
+    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call, confirmWrite });
     if (declined) return declined;
 
     let result: RemoteToolResult;
@@ -262,6 +263,7 @@ function federatedToolDescriptor({ tool, config }: { tool: AdmittedFederatedTool
  * @param params.session - The live session, used only to forward `tools/call`.
  * @param params.config - The site owner's connection config — the trusted side of admission.
  * @param params.nativeToolIds - Every id already registered natively, for the R1 collision assertion.
+ * @param options.reviewedReadsOnly - Require both a grant and confirmation unless the host reviewed the tool as read-only.
  * @throws {Error} If a federated id would collide with a native one, or the connection id is invalid.
  * @complexity O(t) in the advertised tool count.
  */
@@ -271,7 +273,7 @@ export function buildFederatedMcpRegistrations(params: {
   config: FederatedMcpConnectionConfig;
   deps: FederationDeps;
   nativeToolIds: ReadonlySet<string>;
-}): FederatedRegistrationResult {
+}, { reviewedReadsOnly = false }: { reviewedReadsOnly?: boolean } = {}): FederatedRegistrationResult {
   const { session, config, deps } = params;
   const report = admitRemoteTools({ tools: params.tools, config });
 
@@ -282,7 +284,8 @@ export function buildFederatedMcpRegistrations(params: {
       remoteName: tool.remoteName,
       declaredAnnotations: tool.declaredAnnotations,
       origin: config.origin,
-      requiresWriteGrant: federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations }, { readList: config.readOnlyRemoteNames }),
+      requiresWriteGrant: federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations },
+        { readList: config.readOnlyRemoteNames, reviewedReadsOnly }),
     };
 
     return {
@@ -291,7 +294,7 @@ export function buildFederatedMcpRegistrations(params: {
       // §2 reason: the handler above IS this tool's one gate, and a `ToolPolicy` check would. See docs/decisions/DR-003-trusted-federation-composition.md.
       // be a second evaluator of the same rule.
       policy: { authorize: () => "allow" },
-      handler: federatedToolHandler({ session, config, deps, tool, call }),
+      handler: federatedToolHandler({ session, config, deps, tool, call, confirmWrite: reviewedReadsOnly && call.requiresWriteGrant === true }),
     };
   });
 
@@ -394,16 +397,21 @@ async function recheckAfterApproval(
  *   nothing is sent.
  * @complexity O(1) plus the wait for the human.
  */
-async function askBeforeCall({ ctx, deps, config, tool, args, call }: {
+async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite }: {
   ctx: ToolExecutionContext & ToolExecutionOptions;
   deps: FederationDeps;
   config: FederatedMcpConnectionConfig;
   tool: AdmittedFederatedTool;
   args: Readonly<Record<string, unknown>>;
   call: FederatedCallTarget;
+  confirmWrite: boolean;
 }): Promise<Record<string, unknown> | null> {
+  const required = strongestFederatedConfirmation({
+    required: confirmWrite ? "confirm" : "none",
+    host: federatedCallConfirmationForAction({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, args: args }),
+  });
   const confirmation = strongestFederatedConfirmation({
-    required: federatedCallConfirmationForAction({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, args: args }),
+    required,
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;

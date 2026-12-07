@@ -32,11 +32,19 @@ function describedDescriptor({ id, data }: { id: string; data: Record<string, un
   };
 }
 
-function assertMcpDescriptionVisible({ id, data }: { id: string; data: Record<string, unknown> }): void {
+/** MCP publication metadata travels with the run view, not with the remote tool's annotations. */
+export function gatewayOnlyDescriptor({ descriptor }: { descriptor: ToolDescriptor }): ToolDescriptor {
+  const metadata = { ...descriptor.metadata, mcpGatewayOnly: true };
+  return { ...descriptor, metadata };
+}
+
+function allowsMcpPublication({ id, data }: { id: string; data: Record<string, unknown> }): boolean {
   const metadata = { value: data.metadata };
-  if (isNonArrayRecord(metadata) && metadata.value.callerScope === 'authenticated-frontend') {
+  if (!isNonArrayRecord(metadata)) return true;
+  if (metadata.value.callerScope === 'authenticated-frontend') {
     throw new ToolInputError({ message: `Tool '${id}' is unavailable for this caller` });
   }
+  return metadata.value.mcpGatewayOnly !== true;
 }
 
 function matchingDescription({ id, data }: { id: string; data: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> | undefined {
@@ -52,11 +60,11 @@ export async function fetchStartupToolDescriptors({ ids, ctx }: { ids: readonly 
   const response = { value: data };
   const descriptors: unknown = isNonArrayRecord(response) ? response.value.descriptors : undefined;
   if (!Array.isArray(descriptors) || descriptors.length !== ids.length) throw new Error('The daemon returned an incomplete startup tool catalog.');
-  return ids.map((id, index) => {
+  // Gateway-only descriptors stay unpublished here too, matching the one-by-one describe path.
+  return ids.flatMap((id, index) => {
     const entry = matchingDescription({ id, data: descriptors[index] });
     if (!entry) throw new Error('The daemon returned a mismatched startup tool descriptor.');
-    assertMcpDescriptionVisible({ id, data: entry });
-    return describedDescriptor({ id, data: entry });
+    return allowsMcpPublication({ id, data: entry }) ? [describedDescriptor({ id, data: entry })] : [];
   });
 }
 
@@ -198,11 +206,11 @@ const daemonSearchTool: McpToolDef = {
  * @throws Whatever `publishTool` throws (a malformed schema), before any call text is built.
  * @complexity O(1) plus one `publishTool` call; no daemon I/O.
  */
-async function callInstructions({ descriptor, ctx }: { descriptor: ToolDescriptor; ctx: McpToolContext }): Promise<{ callAs: 'direct' | 'gateway' | 'none'; call?: string }> {
+async function callInstructions({ descriptor, ctx, publish }: { descriptor: ToolDescriptor; ctx: McpToolContext; publish: boolean }): Promise<{ callAs: 'direct' | 'gateway' | 'none'; call?: string }> {
   // A family can describe its members without owning an executable input contract.
   if (descriptor.inputSchema == null) return { callAs: 'none' };
   const readOnly = descriptor.readOnly === true;
-  const publication = ctx.publishTool === undefined ? undefined : await ctx.publishTool({ descriptor });
+  const publication = publish ? await ctx.publishTool?.({ descriptor }) : undefined;
   if (publication !== undefined && 'wireName' in publication) {
     return { callAs: 'direct', call: toolCallText({ toolId: descriptor.id }, { wireName: publication.wireName }) };
   }
@@ -239,9 +247,9 @@ const daemonDescribeTool: McpToolDef = {
       if (ctx.publishTool === undefined) return data;
       throw new Error('daemon returned a mismatched tool descriptor');
     }
-    assertMcpDescriptionVisible({ id, data: checked });
+    const publish = allowsMcpPublication({ id, data: checked });
     const descriptor = describedDescriptor({ id, data: checked });
-    return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx })) };
+    return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx, publish })) };
   },
 };
 
