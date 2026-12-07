@@ -57,6 +57,12 @@ and disposal). Kernel composition forwards these hooks through the current core 
 the kernel supplies its lifecycle, journal and retry classifier. Event-log cleanup passes `{}` to
 the daemon's close port in both failed boot and normal shutdown.
 
+For Codex, the SQLite-backed server defaults to `codex-state` inside the host's `dataDir`.
+Set `agentExecutor.codexSessionStoreDir` to override the entire store path or to supply a
+store to a memory-backed kernel. The default binding passed to `bindAgentRuntime` already
+uses that store. Without either a persistent data directory or an override, staged Codex
+runs are scratch-only and cannot publish or accept resume references.
+
 The package TypeScript configuration includes source tests and fixtures. Published files continue
 to exclude test output. The packed memory-boot fixture is local to this package so compiling server
 does not pull another package's test sources outside server's source root.

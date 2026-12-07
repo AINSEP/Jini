@@ -139,7 +139,7 @@ export function createAgentRuntimeBindings({ runtime }: { runtime: NativeAgentRu
   codexSessionStoreDir?: string;
 } = {}): ReturnType<typeof assembleAgentRuntimeBindings> {
   const profile = runtime.codex.profileState;
-  const dir = codexSessionStoreDir ?? profile?.directory;
+  const dir = codexSessionStoreDir ?? runtime.codex.sessionStoreDirectory ?? profile?.directory;
   const store = dir === undefined ? undefined : createCodexSessionStore({ dir, hostEnv: runtime.hostEnv }, {
     profileConfig: profile !== undefined, authHome: profile?.authHome,
   });

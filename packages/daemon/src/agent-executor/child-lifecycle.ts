@@ -22,6 +22,7 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
+  readonly scratchSession?: boolean | undefined;
   readonly startupTrace?: StartupTrace | undefined;
   readonly streams: AgentRuntimePort['streams'];
   readonly strategies: AgentRuntimePort['strategies'];
@@ -303,6 +304,7 @@ async function resolveChildResumable(
   }, _options = {},
 ): Promise<boolean> {
   const { classifyFailure, runId, def } = ctx;
+  if (ctx.scratchSession) return false;
   // A bridge failure is not resumable: resuming would start the same CLI with the same bridge.
   return status === 'failed' && !bridge.bridgeUnavailable && classifyFailure !== undefined
     ? await classifyFailureSafely({ ctx, classifyFailure, context: {

@@ -10,7 +10,7 @@ import {
 import type { NativeCapabilities } from '@jini-ai/core/contracts/agents';
 import { absentWhen, orFallback } from '@jini-ai/core/errors/idioms';
 import type { CodexBridgeEntry, CodexHomeIo, CodexHttpEndpoint, CodexToolApprovalOwner, PreparedCodexHome } from './contracts.js';
-import { applyCodexProfileConfig, buildCodexHomeConfigToml, type StagedCodexProfile } from './home-config.js';
+import { applyCodexProfileConfig, buildCodexHomeConfigToml, stripInheritedCodexSqliteHome, type StagedCodexProfile } from './home-config.js';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { assertCodexHomeConfigParses, assertStagedHomeIsolated, CodexMcpIsolationError, codexIsolationFailureCopy } from './isolation.js';
 
@@ -110,7 +110,8 @@ function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inherit
   if (!inheritUserMcp) assertCodexHomeConfigParses({ raw: existingRaw, path });
   const homeConfig = buildCodexHomeConfigToml({ existingRaw, entry, inheritUserMcp, inheritUserSettings: inheritUserConfig, toolApprovalOwner });
   if (!inheritUserMcp) assertStagedHomeIsolated({ homeConfig, path });
-  return profile ? applyCodexProfileConfig({ content: homeConfig, profile }, { inheritRoot: inheritUserConfig }) : homeConfig;
+  if (profile) return applyCodexProfileConfig({ content: homeConfig, profile }, { inheritRoot: inheritUserConfig });
+  return inheritUserConfig ? stripInheritedCodexSqliteHome({ content: homeConfig }) : homeConfig;
 }
 
 async function readStagedCodexConfig({ sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp }: {
@@ -186,6 +187,7 @@ async function prepareCodexHomeForRun(
   }
   return {
     path: dir,
+    ...(profile === undefined ? { sessionPersistence: 'scratch' as const } : {}),
     cleanup: async () => {
       await seams.removeDir({ path: dir });
     },
@@ -223,8 +225,12 @@ export async function stageCodexHome(input: {
   readonly nativeCapabilities?: Partial<NativeCapabilities> | undefined; readonly hostEnv: NodeJS.ProcessEnv; readonly io: CodexHomeIo;
   readonly toolApprovalOwner?: CodexToolApprovalOwner;
   readonly startupTrace?: StartupTrace | undefined;
+  readonly resumeSessionId?: string | null | undefined;
   readonly profile?: StagedCodexProfile | undefined;
 }, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}): Promise<CodexHomeStageResult> {
+  if (input.resumeSessionId && !input.profile) {
+    return { kind: 'refused', message: 'Configure an app-private Codex session store before resuming a staged session.' };
+  }
   const inherit = codexInheritance(input);
   try {
     const home = await prepareCodexHomeForRun({

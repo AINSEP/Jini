@@ -91,7 +91,7 @@ export interface KernelAgentRuntimeOptions {
   /** Host-owned Codex state root. Defaults to a subdirectory of the host's persistent kernel data directory. */
   readonly codexSessionStoreDir?: string;
   /** Binds the preset's native runtime to the executor's port; default `createAgentRuntimeBindings`. A host decorating the port (or a test scripting one member) wraps the default binding it is handed. */
-  readonly bindAgentRuntime?: (required: { runtime: NativeAgentRuntime }, optional?: Parameters<typeof createAgentRuntimeBindings>[1]) => AgentRuntimePort;
+  readonly bindAgentRuntime?: (required: { runtime: NativeAgentRuntime; binding?: AgentRuntimePort }, optional?: Parameters<typeof createAgentRuntimeBindings>[1]) => AgentRuntimePort;
 }
 
 /**
@@ -156,6 +156,9 @@ function createKernelAgentRuntime(
   _optional: Record<string, never> = {},
 ): NativeAgentRuntime {
   return createNativeAgentRuntime({ env: options.agentExecutor?.hostEnv ?? process.env }, {
+    // Memory-only composition has no persistent directory to delegate unless the host supplies one.
+    appDataDir: options.storage.kind === 'sqlite' ? options.storage.dataDir : undefined,
+    codexSessionStoreDir: options.agentExecutor?.codexSessionStoreDir,
     ...(options.agentExecutor?.runtimeState ? { state: options.agentExecutor.runtimeState } : {}),
     ...(options.agentExecutor?.codexDisablePlugins !== undefined ? { codex: { disablePlugins: options.agentExecutor.codexDisablePlugins } } : {}),
     ...(options.agentExecutor?.piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: options.agentExecutor.piGracefulShutdownMs } } : {}),
@@ -273,19 +276,15 @@ function bindKernelExecutor(
   // The preset binds the host's injected OS ports unless the caller supplies a whole runtime.
   const {
     runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts: options.osPorts }),
-    runtimeState: _state, codexDisablePlugins: _codex, piGracefulShutdownMs: _pi, codexSessionStoreDir,
-    bindAgentRuntime = createAgentRuntimeBindings satisfies NonNullable<KernelAgentRuntimeOptions['bindAgentRuntime']>, ...executorOptions
+    runtimeState: _state, codexDisablePlugins: _codex, piGracefulShutdownMs: _pi, codexSessionStoreDir: _store,
+    bindAgentRuntime, ...executorOptions
   } = options.agentExecutor ?? {};
-  const store = codexSessionStoreDir ?? defaultCodexSessionStoreDir(options.storage);
-  const binding = bindAgentRuntime({ runtime: agentRuntime }, store === undefined ? undefined : { codexSessionStoreDir: store });
-  return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: binding }, {
+  const binding: AgentRuntimePort = createAgentRuntimeBindings({ runtime: agentRuntime });
+  const store = agentRuntime.codex.sessionStoreDirectory;
+  const decorated = bindAgentRuntime?.({ runtime: agentRuntime, binding }, store === undefined ? undefined : { codexSessionStoreDir: store });
+  return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: decorated ?? binding }, {
     ...executorOptions, journal, classifyFailure: classifyRunFailureForRetry,
   });
-}
-
-/** Memory-only composition has no persistent directory to delegate unless the host supplies one. */
-function defaultCodexSessionStoreDir(storage: JiniKernelStorage): string | undefined {
-  return storage.kind === 'sqlite' ? join(storage.dataDir, 'codex-state') : undefined;
 }
 
 function watchAgentOutcome(

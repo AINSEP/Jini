@@ -57,11 +57,12 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
   };
 }
 
-export function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId }: { scope: ExecutorScope;
+export function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession }: { scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
   writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
   newMessageId: () => string;
+  scratchSession?: boolean | undefined;
   resolveBridgeProbeEntry: () => Parameters<typeof wireChildLifecycle>[0]['bridgeProbeEntry'];
 }, _options = {}): StdinCloseHandle | null {
   const formatForStdin = { streamFormat };
@@ -71,6 +72,7 @@ export function wireRunInput({ scope, input, def, streamFormat, child, modelCata
         continuation: scope.options.continuation,
         ...runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }),
         runId: input.runId,
+        scratchSession,
         startupTrace: scope.startupTrace,
         def,
         streamFormat: formatForStdin.streamFormat,

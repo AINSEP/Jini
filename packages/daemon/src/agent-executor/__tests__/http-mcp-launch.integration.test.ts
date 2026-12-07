@@ -1,10 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
-import { readFile, access } from 'node:fs/promises';
+import { readFile, access, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { getAgentDef } from '@jini-ai/agent-runtime';
 import { type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { createAgentExecutor } from '../index.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createInMemoryEventLog } from '../../event-log.js';
@@ -15,6 +17,10 @@ import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 /** Runs the real executor and vendor argv/config writers with only process launch replaced.
  * Packaged CLI consumption remains a cloud gate; this fixture makes no version claim. */
 async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false, failure?: 'sync-spawn' | 'async-spawn' | 'invocation', locked?: { resume: boolean }) {
+  const root = locked ? await mkdtemp(join(tmpdir(), 'jini-codex-http-test-')) : undefined;
+  if (root) onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const hostEnv = root ? { CODEX_HOME: join(root, 'native') } : {};
+  const codexSessionStoreDir = root ? join(root, 'private') : undefined;
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
     exitCode: null, signalCode: null, pid: 56789, killed: false, kill: vi.fn(() => true) });
@@ -35,8 +41,8 @@ async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false,
     queueMicrotask(() => failure === 'async-spawn' ? child.emit('error', new Error('spawn failed')) : child.emit('spawn'));
     return child as unknown as ChildProcess;
   });
-  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ ...(failure === 'invocation' ? { platform: 'win32' as const } : {}), spawn: spawn as unknown as typeof nodeSpawn, listProcessSnapshots: async () => [], stopProcesses: async () => ({ alreadyStopped: false, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }) }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => definition, resolveAgentLaunch: () => ({ selectedPath: '/fixture', pathResolvedPath: '/fixture', configuredOverridePath: null,
-      launchPath: failure === 'invocation' ? 'C:\\fixture\\agent.cmd' : '/fixture', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, resolveModelForLaunch: fixtureLaunchModel }) }, { probeMcpBridge: probe, mcpJsonInjection: { command: 'node', args: ['serve.js'], daemonUrl: 'http://daemon.invalid', credential: mint, prepareHttp,
+  const executor = createAgentExecutor({ lifecycle, hostEnv, runtime: runtimeFixture({ ...(failure === 'invocation' ? { platform: 'win32' as const } : {}), spawn: spawn as unknown as typeof nodeSpawn, listProcessSnapshots: async () => [], stopProcesses: async () => ({ alreadyStopped: false, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }) }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => definition, resolveAgentLaunch: () => ({ selectedPath: '/fixture', pathResolvedPath: '/fixture', configuredOverridePath: null,
+      launchPath: failure === 'invocation' ? 'C:\\fixture\\agent.cmd' : '/fixture', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, resolveModelForLaunch: fixtureLaunchModel }, { env: hostEnv, codexSessionStoreDir }) }, { probeMcpBridge: probe, mcpJsonInjection: { command: 'node', args: ['serve.js'], daemonUrl: 'http://daemon.invalid', credential: mint, prepareHttp,
       ...(locked ? { toolApprovalOwner: 'host' as const } : {}),
       readFile: async () => '', writeFile: async ({ content }) => { config = content; },
       mkdtemp: async () => '/fixture-codex-home', removeDir: async () => {}, linkSessionStore: async () => {},
@@ -53,7 +59,7 @@ async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false,
     } : {}),
   }).then(() => undefined, error => error);
   if (!failure) expect(runError).toBeUndefined();
-  return { runError, child, lifecycle, runId: run.id, prepareHttp, mint, spawn, probe, endpointClose, argv, environment, config,
+  return { runError, child, lifecycle, runId: run.id, prepareHttp, mint, spawn, probe, endpointClose, argv, environment, config, codexSessionStoreDir,
     finish: async () => { child.emit('close', 1, null); await lifecycle.waitForTerminal({ runId: run.id }); } };
 }
 
@@ -72,7 +78,8 @@ it.each([
     expect(f.argv).toContain('features.shell_tool=false');
     expect(f.argv).toContain('features.apply_patch_freeform=false');
     expect(f.argv).toContain('web_search="disabled"');
-    expect(f.environment.CODEX_HOME).toBe('/fixture-codex-home');
+    expect(f.environment.CODEX_HOME).toContain(join(f.codexSessionStoreDir!, 'run-homes'));
+    expect(f.argv).toContain(`sqlite_home=${JSON.stringify(join(f.codexSessionStoreDir!, 'sqlite'))}`);
     expect(f.spawn).toHaveBeenCalledTimes(1);
   } finally { await f.finish(); }
 });

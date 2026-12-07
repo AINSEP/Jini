@@ -259,3 +259,18 @@ it('adds the quoted SQLite override to both definition paths without changing no
   expect(port.strategies.for({ def: claude })).toEqual(baseline.strategies.for({ def: claude }));
   expect(baseline.defs.get({ id: 'codex' })!.buildArgs(input).join(' ')).not.toContain('sqlite_home');
 });
+
+it('derives the store from the host data root and prefers an explicit store override', async () => {
+  const { store, sourceHome } = await fixture();
+  const appDataDir = dirname(store);
+  const runtime = createNativeAgentRuntime({ env: { CODEX_HOME: sourceHome } }, { appDataDir });
+  const custom = join(appDataDir, 'custom-state');
+  for (const [bindings, expected] of [
+    [createAgentRuntimeBindings({ runtime }), store],
+    [createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir: custom }), custom],
+  ] as const) {
+    const def = bindings.defs.get({ id: 'codex' })!;
+    expect(def.buildArgs({ prompt: 'turn', imagePaths: [] })).toContain(`sqlite_home=${JSON.stringify(join(expected, 'sqlite'))}`);
+    expect(bindings.strategies.for({ def }).mcpHome?.stageWithoutBridge).toBeTypeOf('function');
+  }
+});

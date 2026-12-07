@@ -64,7 +64,7 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
   if (streamFormat === 'plain') return null;
   const parser = createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { startupTrace: ctx.startupTrace, onEvent: rawEvent => {
     if (bridge.bridgeUnavailable) return;
-    const translation = translateAgentRuntimeEvent({ rawEvent: rawEvent });
+    const translation = translateAgentRuntimeEvent({ rawEvent: durableSessionEvent({ ctx, rawEvent }) });
     if (translation.kind === 'agent') {
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
@@ -92,6 +92,13 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
     }
   } });
   return containParserErrors({ parser, ctx, enqueueEmit });
+}
+
+/** The status frame is a resume checkpoint, so scratch IDs must not appear there or at end. */
+function durableSessionEvent({ ctx, rawEvent }: {
+  ctx: Pick<WireChildLifecycleContext, 'scratchSession'>; rawEvent: Record<string, unknown>;
+}): Record<string, unknown> {
+  return ctx.scratchSession && rawEvent.sessionId !== undefined ? { ...rawEvent, sessionId: undefined } : rawEvent;
 }
 
 /** Guard both feed and flush: buffered/line stdout and child-close tails use the same parser.

@@ -7,7 +7,7 @@ import { getAgentDef } from './registry.js';
 import { createAcpDiscoveryAdapter } from './model-discovery-adapters.js';
 import { createAgentRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 import { bindRuntimeAgentDef } from './runtime-def-binding.js';
-import { codexDefOptionsFromEnv, type CodexDefOptions } from './defs/codex/options.js';
+import { codexDefOptionsFromEnv, codexOptionsWithAppStore, type CodexDefOptions } from './defs/codex/options.js';
 import { piDefOptionsFromEnv, type PiDefOptions } from './defs/pi/options.js';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
 
@@ -29,6 +29,7 @@ export interface NativeAgentRuntime {
 /** Bind existing runtime owners to a host; copies env without performing I/O.
  * @param required - The host's selected environment, used instead of ambient process configuration.
  * @param optional - An existing state, ACP transport, or explicit policies overriding env defaults.
+ * `appDataDir` supplies the host's data root; `codexSessionStoreDir` overrides the Codex store itself.
  * @returns Bound runtime operations and an idempotent cache disposer. Stop runs before disposing.
  * Discovery after disposal rejects with `InvalidStateError`; native probe failures retain their existing outcomes.
  * @example const runtime = createNativeAgentRuntime({ env: process.env });
@@ -36,10 +37,12 @@ export interface NativeAgentRuntime {
 export function createNativeAgentRuntime(
   { env }: { env: RuntimeEnv },
   { state = createAgentRuntimeState({}), acpModelProbe = state.acpModelProbe ?? nativeAcpModelProbe,
-    codex = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }),
-  }: { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions } = {},
+    codex: codexOptions = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }), appDataDir, codexSessionStoreDir,
+  }: { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions;
+    appDataDir?: string | undefined; codexSessionStoreDir?: string | undefined } = {},
 ): NativeAgentRuntime {
   const hostEnv = { ...env };
+  const codex = codexOptionsWithAppStore({ codex: codexOptions }, { appDataDir, codexSessionStoreDir });
   if (state.discoveryDeps && state.acpModelProbe !== acpModelProbe) {
     state.discoveryDeps = { ...state.discoveryDeps, acp: createAcpDiscoveryAdapter({ probe: acpModelProbe }) };
   }

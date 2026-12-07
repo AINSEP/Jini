@@ -113,7 +113,7 @@ export function createCodexSessionStore({ dir, hostEnv }: { dir: string; hostEnv
   const paths = { store, sqliteHome, runHomes: join(store, 'run-homes') };
   const pruneAliases = createRolloutAliasPruner(paths);
   const sourceHome = hostEnv[CODEX_HOME_ENV];
-  const profile = profileConfig ? { sqliteHome, fileAuth: authHome !== undefined } : undefined;
+  const profile = { sqliteHome, fileAuth: profileConfig && authHome !== undefined };
   return {
     sqliteHome,
     wrapStage: ({ stage }) => async (input, optional = {}) => {

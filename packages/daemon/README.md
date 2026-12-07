@@ -52,6 +52,12 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
 - **Agent executor** — `createAgentExecutor`, `AgentExecutorError` — wires
   `@jini-ai/agent-runtime`'s registry/launch/stream-parsers into a real `node:child_process` spawn
   that drives `RunLifecycle.emit()`/`finish()`.
+
+  The server preset supplies an app data directory for Codex by default. Direct daemon hosts
+  can pass `appDataDir` to `createNativeAgentRuntime` or override the store with
+  `codexSessionStoreDir` at runtime composition or binding. Without a root, a staged Codex home
+  uses scratch rollouts and SQLite and cannot publish or accept a resume reference. This does
+  not change unstaged native launches.
 - **Delegated tool bridge** — `createDelegatedToolBridge` lets an agent's protocol ask Jini to run
   a registered tool on its behalf, through `ToolExecutor`.
 - **Frontend capability routing** — `createFrontendSessionRegistry` (addresses a run's attached

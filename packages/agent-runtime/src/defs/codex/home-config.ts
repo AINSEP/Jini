@@ -16,6 +16,21 @@ class CodexProfileConfigError extends Error {
   }
 }
 
+class CodexScratchConfigError extends Error {
+  constructor() {
+    super('Fix the invalid TOML in your Codex config.toml before launching a scratch session.');
+  }
+}
+
+/** A scratch home must let Codex use its own default database, not an inherited native index. */
+export function stripInheritedCodexSqliteHome({ content }: { content: string }): string {
+  const config = orFallbackSync({ work: () => parse(content), fallback: null, step: 'parse inherited Codex scratch config' });
+  if (config === null) throw new CodexScratchConfigError();
+  if (!Object.hasOwn(config, 'sqlite_home')) return content;
+  delete config.sqlite_home;
+  return stringify(config);
+}
+
 export function applyCodexProfileConfig({ content, profile }: { content: string; profile: StagedCodexProfile },
   { inheritRoot = false }: { inheritRoot?: boolean } = {},
 ): string {

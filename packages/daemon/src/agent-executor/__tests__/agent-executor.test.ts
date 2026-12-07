@@ -4081,6 +4081,27 @@ describe('AgentExecutor — gap 1 byte-journal (CreateAgentExecutorOptions.journ
 });
 
 describe('AgentExecutor — gap 5 session resume (RunEndPayload.sessionRef)', () => {
+  it('never advertises a scratch Codex session and rejects a scratch resume before spawning', async () => {
+    const mcpJsonInjection: McpJsonInjectionOptions = { command: 'fixture-bridge', daemonUrl: 'http://fixture',
+      mkdtemp: async () => '/fixture/scratch', readFile: async () => '', writeFile: async () => {},
+      linkSessionStore: async () => {}, removeDir: async () => {} };
+    const def = createFakeDef({ id: 'codex', externalMcpInjection: 'codex-toml' });
+    const { lifecycle, executor, child, spawnCalls } = createHarness({ def, mcpJsonInjection });
+    const first = await lifecycle.start({ contextRef: 'scratch' });
+    await executor.run({ runId: first.run.id, agentId: 'codex', prompt: 'hello', cwd: '/work' });
+    child.stdout.emit('data', '{"type":"thread.started","thread_id":"scratch-thread"}\n');
+    child.emit('close', 0, null);
+    await lifecycle.waitForTerminal({ runId: first.run.id });
+    const events = await collectEvents(lifecycle, first.run.id);
+    expect(events.find(event => event.kind === 'agent' && event.payload.type === 'status')?.payload).toMatchObject({ label: 'initializing' });
+    expect(events.find(event => event.kind === 'agent' && event.payload.type === 'status')?.payload).not.toHaveProperty('sessionId');
+    expect(events.find(event => event.kind === 'end')?.payload).not.toHaveProperty('sessionRef');
+
+    const next = await lifecycle.start({ contextRef: 'scratch' });
+    await expect(executor.run({ runId: next.run.id, agentId: 'codex', prompt: 'resume', cwd: '/work' }, { resumeSessionId: 'scratch-thread' }))
+      .rejects.toMatchObject({ message: expect.stringContaining('app-private') });
+    expect(spawnCalls).toHaveLength(1);
+  });
   it('forwards resume and returns the durable ACP session id for an eligible def', async () => {
     const { lifecycle, executor, child, attachCalls } = createAcpHarness({
       def: { resumesSessionViaAcpLoad: true }, durableSessionId: 'dur-1',
