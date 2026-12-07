@@ -1,0 +1,38 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { expect, it, vi } from 'vitest';
+import { adaptSdkTransport } from '../adapters/sdk-transport.js';
+import { assembleRunToolHost } from '../run-tool-host.js';
+import { createMcpToolServer } from '../tool-server.js';
+
+it('starts a real MCP session with only the schema-backed tool from batch discovery', async () => {
+  const ids = ['a', 'g'];
+  const inputSchema = { type: 'object' };
+  const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+    const request = new Request(input, init);
+    expect(request.url).toBe('http://daemon.invalid/api/tools/describe-batch');
+    expect(request.method).toBe('POST');
+    expect(request.headers.get('authorization')).toBe('Bearer callback');
+    expect(await request.json()).toEqual({ ids });
+    return Response.json({ descriptors: [{ id: 'a', inputSchema }, { id: 'g' }] });
+  });
+  const host = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => 'http://daemon.invalid' }, {
+    batchToolDescriptors: true, credential: 'callback', fetchImpl, startupToolIds: ids,
+  });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'startup-batch-test', version: '1.0.0' });
+  const server = createMcpToolServer(host.required, { ...host.options, resultPaging: false });
+  try {
+    await server.run({ transport: adaptSdkTransport({ transport: serverTransport }) });
+    await client.connect(clientTransport);
+    const listed = (await client.listTools()).tools;
+    const builtIns = new Set(host.required.tools.map(tool => tool.name));
+    const published = listed.filter(tool => !builtIns.has(tool.name));
+    expect(published.map(tool => tool.name)).toEqual(['a']);
+    expect(published[0]?.inputSchema).toEqual(inputSchema);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  } finally {
+    await client.close();
+    await serverTransport.close();
+  }
+});
