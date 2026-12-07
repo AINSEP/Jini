@@ -110,3 +110,44 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
   masterSaveFields? })`, injecting `defaults` (its product permission defaults) and
   `masterSaveFields` (fields stamped on a master-level save, e.g. a migration marker), then writes
   the result back through its settings `set`.
+
+## Server-held model credentials
+
+Import `createModelBroker` and `providerWire` from
+`@jini-ai/agent-runtime/providers/model-broker` in a Node host. The broker does not mount routes
+or change the BYOK tool-turn path. It sends a single native streaming request and relays the SSE
+without turning tool calls into Jini events.
+
+| Protocol | Native suffix after the provider ID | Required request fields |
+| --- | --- | --- |
+| Anthropic Messages | `/v1/messages` | Bound `model`, `stream: true`, `max_tokens`, `messages` |
+| OpenAI Chat Completions | `/chat/completions` or `/v1/chat/completions` | Bound `model`, `stream: true`, one of `max_completion_tokens` or `max_tokens`, `stream_options.include_usage: true`, `messages` |
+| Gemini streamGenerateContent | `/v1beta/models/{model}:streamGenerateContent` | Bound model in the path, `generationConfig.maxOutputTokens`, `contents`. Query may be empty or `?alt=sse`. |
+
+Pass `handle({ request, route: { providerId, suffix } })` an unconsumed Web `Request` and the
+matched native suffix without its query or the host mount prefix. Reject duplicate credential
+headers at the raw HTTP boundary before constructing the request. Connect the request signal to
+the client disconnect and cancel the response reader if forwarding stops. The broker does not
+forward caller headers or query parameters as upstream configuration. Admission is limited to
+single-candidate streaming with supported native fields and client-defined function tools.
+Inline images are allowed. Provider-hosted files, external image URLs, hosted tools, and provider
+cache references are not delegated by these grants.
+
+`authorize` returns a live, request-bound grant with a canonical public HTTPS origin, a stable
+grant identity and opaque scope, model/protocol/output limit, expiry in Unix milliseconds, and
+a rate snapshot. It may be called repeatedly, including while no stream data arrives. Do not read
+the request body in this port. `resolveKey` receives only the binding and an abort signal.
+Use the default DNS-pinned TLS transport in production.
+
+`ledger.append` must durably and atomically admit an intent before egress and enforce uniqueness
+on `(scope, requestId, kind)`. Return `'duplicate'` for a uniqueness conflict. Enforce any host
+quota at intent admission. On a clean native terminal sequence the broker records at most one
+completion before releasing the finish frame and its tail. No completion means the outcome is
+unknown. Never retry automatically. A completion can still have a null estimate when its evidence
+or rates are incomplete. Estimates are exact decimal strings of integer micro-USD, not invoices
+or hard spending caps. Gemini thinking tokens are counted in the estimate, but the upstream
+`maxOutputTokens` field is not a cap on billed thinking.
+
+After installing the candidate tarball in a host fixture, run the
+[separate host smoke](../../examples/minimal-host/smoke/model-broker.mjs) with Node. It resolves the
+published subpath and verifies independent session auth and ledger wiring without vendor calls.

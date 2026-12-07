@@ -15,6 +15,7 @@
     "entries": {
       ".": "node",
       "./providers/tool-turn": "node",
+      "./providers/model-broker": "node",
       "./model-catalog/cache": "universal",
       "./model-catalog/live-discovery": "node",
       "./providers/credentials": "universal",
@@ -69,6 +70,10 @@
       "import": "./dist/providers/tool-turn.js",
       "default": "./dist/providers/tool-turn.js"
     },
+    "./providers/model-broker": {
+      "types": "./dist/providers/model-broker.d.ts",
+      "node": "./dist/providers/model-broker.js"
+    },
     "./model-catalog/cache": {
       "types": "./dist/model-catalog-cache.d.ts",
       "import": "./dist/model-catalog-cache.js",
@@ -122,6 +127,9 @@
       ],
       "providers/tool-turn": [
         "./dist/providers/tool-turn.d.ts"
+      ],
+      "providers/model-broker": [
+        "./dist/providers/model-broker.d.ts"
       ],
       "model-catalog/cache": [
         "./dist/model-catalog-cache.d.ts"
