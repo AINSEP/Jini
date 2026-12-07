@@ -32,3 +32,13 @@ export function uncertaintyLimit(limit: number): number {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('uncertain outbox limit must be a nonnegative integer');
   return limit;
 }
+
+/** A later attempt's no-effect result says nothing about the earliest ambiguous send. */
+export function completionUncertainty({ from, attempts, unresolvedAttempt, completion }: {
+  from: FencedOutboxStatus; attempts: number; unresolvedAttempt: number | undefined; completion: Completion;
+}): number | undefined {
+  if (completion.status === 'delivered') return undefined;
+  if (unresolvedAttempt !== undefined || from !== 'dispatching') return unresolvedAttempt;
+  if (completion.status === 'uncertain') return attempts;
+  return completion.status === 'pending' && completion.retainUncertainty === true ? attempts : undefined;
+}

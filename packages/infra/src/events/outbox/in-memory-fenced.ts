@@ -1,8 +1,8 @@
 import type {
   CancelWhereInput, Completion, Empty, EnqueueIntent, EnqueueReceipt, Fence, FencedClaim, FencedEnqueuePort,
-  FencedOutboxControlPort, FencedOutboxStatus, ResolveUncertainInput, UncertainRow,
+  FencedOutboxControlPort, FencedOutboxStatus, ListUncertainInput, ResolveUncertainInput, UncertainRow,
 } from './ports.js';
-import { canComplete, cancelStatus, resolvedStatus, uncertaintyLimit } from './fenced-state.js';
+import { canComplete, cancelStatus, completionUncertainty, resolvedStatus, uncertaintyLimit } from './fenced-state.js';
 
 const EPOCH = new Date(0).toISOString();
 const settleError = (errors: unknown[]): unknown =>
@@ -15,9 +15,21 @@ export type InMemoryFencedRow<E> = FencedClaim<E> & {
   suppressed?: boolean; evidenceId?: string; resolvedAt?: string;
 };
 
-function asItem<E>({ event, id, scope, attempts, idempotencyKey, evidenceId, resolvedAt }: InMemoryFencedRow<E>): UncertainRow<E> {
+function asItem<E>({ event, id, scope, attempts, idempotencyKey, evidenceId, resolvedAt, unresolvedAttempt }: InMemoryFencedRow<E>): UncertainRow<E> {
   return structuredClone({ event, id, scope, attempts, idempotencyKey,
-    ...(evidenceId === undefined ? {} : { evidenceId }), ...(resolvedAt === undefined ? {} : { resolvedAt }) });
+    ...(evidenceId === undefined ? {} : { evidenceId }), ...(resolvedAt === undefined ? {} : { resolvedAt }),
+    ...(unresolvedAttempt === undefined ? {} : { unresolvedAttempt }) });
+}
+
+function applyCompletion<E>(row: InMemoryFencedRow<E>, completion: Completion): void {
+  const from = row.status;
+  const unresolved = completionUncertainty({ from, attempts: row.attempts, unresolvedAttempt: row.unresolvedAttempt, completion });
+  if (unresolved === undefined) delete row.unresolvedAttempt;
+  else row.unresolvedAttempt = unresolved;
+  row.status = completion.status;
+  if (completion.status !== 'pending') return;
+  row.nextAttemptAt = completion.nextAttemptAt;
+  if (from === 'leased') row.attempts -= 1;
 }
 
 function cancellation<E>(row: InMemoryFencedRow<E>): 'cancelled' | 'uncertain' | undefined {
@@ -110,7 +122,10 @@ export class InMemoryFencedOutbox<E> implements FencedOutboxControlPort<E>, Fenc
   async recoverExpired(input: { scope: string; nowIso: string; limit: number }, _options: Empty = {}): Promise<number> {
     const expired = [...this.rows.values()].filter(candidate => candidate.scope === input.scope
       && ['leased', 'dispatching'].includes(candidate.status) && candidate.leaseExpiresAt <= input.nowIso).slice(0, input.limit);
-    for (const candidate of expired) candidate.status = candidate.status === 'leased' ? 'pending' : 'uncertain';
+    for (const candidate of expired) {
+      if (candidate.status === 'leased') candidate.status = 'pending';
+      else applyCompletion(candidate, { status: 'uncertain' });
+    }
     return expired.length;
   }
   async claimReady(input: { scope: string; batchSize: number; nowIso: string; claimLeaseMs: number }, _options: Empty = {}): Promise<readonly FencedClaim<E>[]> {
@@ -135,13 +150,14 @@ export class InMemoryFencedOutbox<E> implements FencedOutboxControlPort<E>, Fenc
   async complete(input: Fence & { completion: Completion }, _options: Empty = {}): Promise<boolean> {
     const candidate = this.#fenced(input);
     if (!candidate || !canComplete({ from: candidate.status, to: input.completion.status })) return false;
-    candidate.status = input.completion.status;
-    if (input.completion.status === 'pending') candidate.nextAttemptAt = input.completion.nextAttemptAt;
+    applyCompletion(candidate, input.completion);
     return true;
   }
-  async listUncertain(input: { scope: string; limit: number }, _options: Empty = {}): Promise<readonly UncertainRow<E>[]> {
+  async listUncertain(input: ListUncertainInput, _options: Empty = {}): Promise<readonly UncertainRow<E>[]> {
     const limit = uncertaintyLimit(input.limit);
     return [...this.rows.values()].filter(row => row.scope === input.scope && row.status === 'uncertain')
+      .filter(row => input.afterId === undefined || row.id > input.afterId)
+      .sort((a, b) => a.id === b.id ? 0 : a.id < b.id ? -1 : 1)
       .slice(0, limit).map(asItem);
   }
   async resolveUncertain(input: ResolveUncertainInput, _options: Empty = {}): Promise<boolean> {
@@ -152,6 +168,7 @@ export class InMemoryFencedOutbox<E> implements FencedOutboxControlPort<E>, Fenc
     if (row.status === 'pending') row.nextAttemptAt = input.nowIso;
     row.evidenceId = input.evidenceId;
     row.resolvedAt = input.nowIso;
+    delete row.unresolvedAttempt;
     return true;
   }
   async cancel(input: { id: string; scope: string }, _options: Empty = {}): Promise<boolean> {

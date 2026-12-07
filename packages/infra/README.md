@@ -36,16 +36,21 @@ subscribes its real handlers. Importing the entry or creating a scheduler starts
 
 Use `@jini-ai/infra/events/outbox/sql` with an existing SQLite or Postgres kernel. Compose
 `createSqlFencedOutboxMigration({ table, executeDdl, sourceChecksum })` into the host's migration
-history, passing the two helpers from `@jini-ai/db/migrate`. Run it before creating the store.
-For an existing history choose the step ID at integration time with the migration's second argument.
-Keep the ID, table name and ledger stable across boots.
+history, passing the two helpers from `@jini-ai/db/migrate`. Append
+`createSqlFencedOutboxUncertaintyMigration({ table, executeDdl, sourceChecksum })` after it and
+apply both before creating the store. For an existing history choose the step IDs at integration
+time with each migration's second argument. Keep the IDs, table name and ledger stable across boots.
 
 ```ts
 import { randomUUID } from 'node:crypto';
+import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
 import { outboxRequestDigest } from '@jini-ai/infra/events/outbox';
 import { createSqlFencedOutbox, withSqlFencedOutboxTransaction } from '@jini-ai/infra/events/outbox/sql';
 
-const outbox = createSqlFencedOutbox<typeof event>({ kernel, table, createId: randomUUID });
+const outbox = createSqlFencedOutbox<typeof event>({
+  kernel, table, createId: randomUUID,
+  runOwnedTransaction: work => withOwnedKernelTransaction({ kernel, work }),
+});
 await withSqlFencedOutboxTransaction({ kernel, work: async (transaction) => {
   await saveHostIntent({ kernel, event });
   const receipt = await outbox.enqueueWithReceipt({ intent: {
@@ -62,13 +67,19 @@ It still checks authority before each attempt, and the dispatcher gets the stabl
 - `reconcileFencedOutbox` reads back uncertain rows without sending. Return a `kind` of `delivered` or
   `confirmed-no-effect` with an `evidenceId`, or return `unknown` to leave the row untouched.
   A missing receipt alone is not proof of no effect if the original attempt could still apply.
+  For periodic scans call `reconcileFencedOutboxPage` and pass its `nextAfterId` as `afterId` on
+  the next pass for that scope, even if the page resolved nothing. Omit it after the scan ends.
 - A pre-dispatch lease can be completed as `pending` with a future `nextAttemptAt`. Use `cancel` or
   `cancelWhere` to stop pending work and move in-flight work to uncertainty. Read-back cannot
   requeue cancelled work.
+  The worker's authority decision can return `{ kind: 'defer', nextAttemptAt }` for a halt without
+  spending a send attempt. Boolean decisions still authorize or deny.
 - Only set `idempotent: true` when the dispatcher sends the stable key to a destination that
   deduplicates it. Unknown outcomes then use existing retry policy until the cap and remain
   uncertain if they cannot be retried. The worker's `onTransition` observes accepted claims,
   dispatch markers and completions. It is best effort, not a transactional ledger.
+  A retry's no-effect result does not clear the earliest unresolved send. Read-back sees its
+  `unresolvedAttempt` and must establish an outcome for the original send before releasing it.
 
 ## Domain-event adapters
 

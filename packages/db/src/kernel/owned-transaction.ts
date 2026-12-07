@@ -35,3 +35,10 @@ export function ownedTransactionOf({ kernel }: { kernel: KyselyKernel<unknown> }
   if (control === undefined) throw new Error("an owned transaction requires a kernel built by buildKernel");
   return control;
 }
+
+/** Start and commit an independent unit of work. Refuse instead of joining ambient or raw host transactions. */
+export function withOwnedKernelTransaction<T, DB>({ kernel, work }: {
+  kernel: KyselyKernel<DB>; work: () => Promise<T>;
+}): Promise<T> {
+  return ownedTransactionOf({ kernel: kernel as unknown as KyselyKernel<unknown> }).transaction(work);
+}

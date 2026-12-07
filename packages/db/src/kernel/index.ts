@@ -37,3 +37,4 @@ export {
 export { postgresLockKey } from "./postgres-lock.js";
 
 export { withKernelSessionLock, kernelSessionPoolMax } from "./session-lock.js";
+export { withOwnedKernelTransaction } from "./owned-transaction.js";

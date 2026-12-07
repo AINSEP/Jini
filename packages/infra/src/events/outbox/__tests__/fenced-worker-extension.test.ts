@@ -46,3 +46,37 @@ it('observes accepted attempt transitions without making a ledger failure a retr
   expect(f.stored().status).toBe('delivered');
   expect(f.args.dispatch).toHaveBeenCalledTimes(1);
 });
+
+it('keeps the first send uncertain when the final retry confirms only its own no-effect', async () => {
+  const f = await fencedFixture();
+  f.args.dispatch.mockResolvedValueOnce({ kind: 'uncertain' }).mockResolvedValueOnce({ kind: 'confirmed-no-effect' });
+  const args = { ...f.args, idempotent: true };
+  const options = { ...bounds, retryPolicyForEvent: () => ({ maxAttempts: 2, backoffMs: () => 10 }) };
+  await processFencedOutbox(args, options);
+  f.advance(10);
+  await processFencedOutbox(args, options);
+  expect(f.args.dispatch).toHaveBeenCalledTimes(2);
+  expect(f.stored().status).toBe('uncertain');
+  expect(await f.store.listUncertain({ scope: args.scope, limit: 1 })).toMatchObject([{ unresolvedAttempt: 1, attempts: 2 }]);
+});
+
+it('defers repeated halts with the same send budget and rechecks authority before sending', async () => {
+  const f = await fencedFixture();
+  const decision = vi.fn(async () => ({ kind: 'defer' as const, nextAttemptAt: new Date(f.args.clock.nowMs() + 20).toISOString() }));
+  const options = { ...bounds, retryPolicyForEvent: () => ({ maxAttempts: 1, backoffMs: () => 0 }) };
+  const args = { ...f.args, authorize: decision };
+  await processFencedOutbox(args, options);
+  expect(f.stored()).toMatchObject({ status: 'pending', attempts: 0 });
+  expect(await processFencedOutbox(args, options)).toBe(0);
+  f.advance(20);
+  expect(await processFencedOutbox(args, options)).toBe(1);
+  expect(f.stored()).toMatchObject({ status: 'pending', attempts: 0 });
+  expect(f.outbox.beginDispatch).not.toHaveBeenCalled();
+  expect(f.args.dispatch).not.toHaveBeenCalled();
+  f.advance(20);
+  await processFencedOutbox({ ...args, authorize: f.args.authorize }, options);
+  expect(decision).toHaveBeenCalledTimes(2);
+  expect(f.args.authorize).toHaveBeenCalledTimes(1);
+  expect(f.args.dispatch).toHaveBeenCalledTimes(1);
+  expect(f.stored()).toMatchObject({ status: 'delivered', attempts: 1 });
+});

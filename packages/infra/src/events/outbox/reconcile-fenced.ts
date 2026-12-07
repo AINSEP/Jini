@@ -28,8 +28,15 @@ function confirmationFor(result: FencedReadBackResult): Confirmation | undefined
  * observations leave rows untouched, and the attempt comparison fences a late observation.
  */
 export async function reconcileFencedOutbox<E>(input: ReconcileArgs<E>, { limit = 20 }: { limit?: number } = {}): Promise<number> {
+  return (await reconcileFencedOutboxPage(input, { limit })).resolved;
+}
+
+/** Keep the returned cursor per scope, even if no rows resolved. An exhausted page restarts the next scan. */
+export async function reconcileFencedOutboxPage<E>(input: ReconcileArgs<E>, { limit = 20, afterId }: {
+  limit?: number; afterId?: string | undefined;
+} = {}): Promise<{ resolved: number; nextAfterId?: string }> {
   const { scope, outbox, readBack, clock } = input;
-  const rows = await outbox.listUncertain({ scope, limit });
+  const rows = await outbox.listUncertain({ scope, limit, ...(afterId === undefined ? {} : { afterId }) });
   let resolved = 0;
   for (const claim of rows) {
     if (claim.scope !== scope) continue;
@@ -39,5 +46,6 @@ export async function reconcileFencedOutbox<E>(input: ReconcileArgs<E>, { limit 
       expectedAttempt: claim.attempts, nowIso: nowIso({ clock }) });
     if (accepted) resolved += 1;
   }
-  return resolved;
+  const last = rows.at(-1);
+  return last && rows.length === limit ? { resolved, nextAfterId: last.id } : { resolved };
 }
