@@ -9,6 +9,7 @@ import {
   resolve,
 } from 'node:path';
 import type { NativeCapabilities } from '@jini-ai/core/contracts/agents';
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { CodexBridgeEntry, CodexHomeIo, CodexHttpEndpoint, CodexToolApprovalOwner, PreparedCodexHome } from './contracts.js';
 import { applyCodexProfileConfig, buildCodexHomeConfigToml, type StagedCodexProfile } from './home-config.js';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime';
@@ -111,13 +112,13 @@ function buildStagedCodexConfig({ existingRaw, entry, inheritUserConfig, inherit
 async function readStagedCodexConfig({ sourceCodexHomeDir, seams, inheritUserConfig, inheritUserMcp }: {
   sourceCodexHomeDir: string; seams: CodexHomeSeams; inheritUserConfig: boolean; inheritUserMcp: boolean;
 }, _optional: Record<string, never> = {}): Promise<string | undefined> {
-  try {
-    return inheritUserConfig || inheritUserMcp ? await seams.readFile({ path: join(sourceCodexHomeDir, 'config.toml') }) : undefined;
-  } catch {
-    // No config yet (fresh Codex install) or unreadable — start from just this run's block,
-    // matching writeMcpJsonForRun's identical "missing file" handling.
-    return undefined;
-  }
+  if (!inheritUserConfig && !inheritUserMcp) return undefined;
+  // No config yet (fresh Codex install) or unreadable — start from just this run's block,
+  // matching writeMcpJsonForRun's identical "missing file" handling.
+  return orFallback({
+    work: () => seams.readFile({ path: join(sourceCodexHomeDir, 'config.toml') }),
+    fallback: undefined, step: 'read source Codex config',
+  });
 }
 
 /**
@@ -174,9 +175,9 @@ async function prepareCodexHomeForRun(
     await timeStartupWork({ name: 'home.config-write', trace, work: () => seams.writeFile({ path: join(dir, 'config.toml'), content }) });
     await timeStartupWork({ name: 'home.state-links', trace, work: () => seams.linkSessionStore({ runHome: dir, sourceHome: sourceCodexHomeDir }, { inheritUserConfig }) });
   } catch (err) {
-    await seams.removeDir({ path: dir }).catch(() => {
-      // Best-effort only — the original error below is what the caller must see either way.
-    });
+    const cleanup = seams.removeDir({ path: dir });
+    // Best-effort only — the original error below is what the caller must see either way.
+    await orFallback({ work: () => cleanup, fallback: undefined, step: 'remove partially staged Codex home' });
     throw err;
   }
   return {

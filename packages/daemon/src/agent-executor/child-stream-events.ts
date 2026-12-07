@@ -1,5 +1,6 @@
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import { projectDiagnosticFrame } from '../tool-result-diagnostics.js';
 import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects } from './event-translation.js';
 import { MCP_BRIDGE_UNAVAILABLE, unavailableJiniBridgeStatus, bridgeUnavailableMessage } from './mcp-bridge.js';
@@ -7,7 +8,6 @@ import { terminateChildTreeBestEffort } from './event-cleanup.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { StreamHandler, JsonStreamFormat } from './contracts.js';
-import type { McpBridgeProbeResult } from './mcp-bridge-probe.js';
 import type { WireChildLifecycleContext, ChildRunSignals, ChildBridgeState } from './child-lifecycle.js';
 import type { createRunEventQueue } from './event-io.js';
 import type { createChildInput } from './child-input.js';
@@ -154,14 +154,11 @@ function stopForUnavailableBridge({ ctx, bridge, enqueueEmit, initStatus, bridge
   bridge.bridgeUnavailable = true;
   enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'agent', data: initStatus } }));
   enqueueEmit(async () => {
-    let probe: McpBridgeProbeResult | undefined;
-    if (ctx.bridgeProbeEntry) {
-      try {
-        probe = await ctx.probeMcpBridge({ entry: ctx.bridgeProbeEntry });
-      } catch {
-        // A diagnostic failure must not suppress the original bridge error or the terminal event.
-      }
-    }
+    const entry = ctx.bridgeProbeEntry;
+    // A diagnostic failure must not suppress the original bridge error or the terminal event.
+    const probe = entry ? await orFallback({
+      work: () => ctx.probeMcpBridge({ entry }), fallback: undefined, step: 'probe unavailable MCP bridge',
+    }) : undefined;
     const message = bridgeUnavailableMessage({ status: bridgeStatus }, { probe });
     const details = probe ? {
       exitCode: probe.exitCode, signal: probe.signal, stderrTail: probe.stderrTail, elapsedMs: probe.elapsedMs,

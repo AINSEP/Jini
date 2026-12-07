@@ -19,6 +19,7 @@ export const JINI_ENTRY_ENV_NAMES: Readonly<Record<string, readonly string[]>> =
   // `serve()` reads the run, daemon and credential names; the launch tool lists through
   // `parseLaunchToolIds`; the delegated-gateway options through `buildDelegatedGatewayOptions`;
   // the relay pair through `resolveMessageRelay`; the daemon URL again through `resolveDaemonUrlDefault`.
+  // Startup timing and descriptor batching are opt-in flags supplied by the daemon.
   'packages/mcp/src/bin/serve.ts': Object.freeze([
     'JINI_RUN_ID',
     'JINI_DAEMON_URL',
@@ -29,6 +30,8 @@ export const JINI_ENTRY_ENV_NAMES: Readonly<Record<string, readonly string[]>> =
     'JINI_DELEGATED_RESULT_MARKERS',
     'JINI_MESSAGE_RELAY',
     'JINI_MESSAGE_RELAY_NONCE',
+    'JINI_MCP_STARTUP_TIMING',
+    'JINI_BATCH_TOOL_DESCRIPTORS',
   ]),
 });
 

@@ -14,7 +14,7 @@ import {
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../../index.js';
-import { prepareSystemPromptOverlayFileIfNeeded } from '../launch.js';
+import { prepareSystemPromptOverlayFileIfNeeded } from '../launch-configuration.js';
 import { fixtureLaunchModel, fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 

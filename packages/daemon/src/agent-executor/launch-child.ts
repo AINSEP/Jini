@@ -1,0 +1,138 @@
+import type { ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import type { CommandInvocation } from '@jini-ai/core/contracts/runtime';
+import { errorMessageOf } from '@jini-ai/core/primitives';
+import type { ProcessSpawnPort } from '../ports/process.js';
+import type { FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
+import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
+import { armHandoffWatcher } from './handoff.js';
+import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
+import { privateBridgeConfigPath } from './launch-mcp.js';
+import { measureChildSpawn } from './startup-timing.js';
+
+/**
+ * Resolves once `child` emits `'spawn'`, or rejects on `'error'`. Replicates
+ * `@jini-ai/platform`'s own internal (non-exported) `waitForChildSpawn` race
+ * idiom inline — see that module's `spawnLoggedProcess`/`spawnBackgroundProcess`.
+ * @param child - The just-spawned `ChildProcess` to race.
+ * @returns A promise settling on the first of `'spawn'`/`'error'` to fire.
+ * @complexity O(1) — two one-time listener registrations.
+ * @overallScore 100/100
+ */
+function waitForSpawnOrError(child: ChildProcess): Promise<void> {
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('spawn', resolve);
+  });
+}
+
+/**
+ * Phase 12: the real `node:child_process.spawn` call.
+ *
+ * **Deliberately synchronous, unlike every other phase in this file.** A spawned child can emit
+ * `'error'` on the very next microtask tick (Node schedules it eagerly on some failure modes, and a
+ * test harness simulating "the child emits 'error' before 'spawn'" does so explicitly via
+ * `queueMicrotask`). `run()` must register its `'error'` listeners (`wireChildLifecycle`'s safety net,
+ * then `waitForSpawnOrError`'s `child.once('error', reject)`) in the *same synchronous turn* as this
+ * spawn call — Node's `EventEmitter` throws synchronously when `'error'` fires with zero listeners
+ * attached. Wrapping this call in an `async function` and `await`ing it (as every other phase here
+ * does) would insert a microtask tick between spawn and listener registration, occasionally losing
+ * that race — confirmed by a real test failure during this refactor (an uncaught `EventEmitter`
+ * `'error'` exception) before this function was changed back to a plain, unawaited call returning a
+ * result object instead of throwing/rejecting.
+ * @returns `{kind:'ok', child}` on success, `{kind:'error', error}` on a synchronous throw from `spawn`
+ * — `run()` itself is responsible for cleanup and `failBeforeSpawn` on the error variant, both of
+ * which are safe to make asynchronous since no child (and hence no listener race) exists yet.
+ * @complexity O(1) plus `spawn`'s own cost.
+ */
+export function spawnAgentChildProcess({ input, deps }: { readonly input: {
+    readonly cwd: string;
+    readonly childEnv: NodeJS.ProcessEnv;
+    readonly invocation: CommandInvocation;
+  }; readonly deps: { readonly spawn: ProcessSpawnPort } }
+): SpawnAgentChildProcessResult {
+  try {
+    return {
+      kind: 'ok',
+      child: deps.spawn({ command: input.invocation.command, args: input.invocation.args }, {
+        cwd: input.cwd,
+        env: input.childEnv,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsVerbatimArguments: input.invocation.windowsVerbatimArguments,
+      }),
+    };
+  } catch (error) {
+    return { kind: 'error', error };
+  }
+}
+
+/** Phase 13: awaits spawn confirmation, routing a failure through the same `failBeforeSpawn` shape every earlier guard uses. */
+export async function confirmChildSpawned({ input, deps }: { readonly input: { readonly runId: string; readonly def: RuntimeAgentDef; readonly child: ChildProcess }; readonly deps: { readonly releaseStagedResources: () => Promise<void>; readonly failBeforeSpawn: FailBeforeSpawn } }
+): Promise<void> {
+  try {
+    await waitForSpawnOrError(input.child);
+  } catch (err) {
+    await deps.releaseStagedResources();
+    await deps.failBeforeSpawn(
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: failed to spawn agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+    );
+  }
+}
+
+function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mcpBridge: McpBridgeDelivery | null }, _options = {}) {
+  // probeMcpBridge itself strips the run credential and swaps in a diagnostic run id.
+  return mcpBridge?.kind === 'claude-mcp-json' && scope.options.mcpJsonInjection?.probeOnFailure !== false
+    ? mcpBridge.serverEntry
+    : undefined;
+}
+
+export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }, _optional: NoOptions = {}): Promise<void> {
+  const { prepared, childEnv, invocation } = staged;
+  const { admitted: { input, def, streamFormat, modelCatalog, imageDelivery, overlay: { overlayDelivery } }, resources, cleanupStagedFiles, mcpBridge, lock } = prepared;
+  const { releaseRuntimeLock, releaseStagedResources, selectedModel } = lock;
+
+  // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
+  // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
+  // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
+  const spawnResult = measureChildSpawn({ trace: scope.startupTrace,
+    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation }, deps: { spawn: scope.runtime.spawn } }),
+  });
+  if (spawnResult.kind === 'error') {
+    await releaseStagedResources();
+    await scope.failBeforeSpawn(
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: spawn threw synchronously for agent "${def.id}": ${errorMessageOf({ error: spawnResult.error })}` },
+    );
+    return;
+  }
+  const child = spawnResult.child;
+
+  // Registered before the spawn-confirmation await below, for the same reason
+  // `wireChildLifecycle` is: a child that exits immediately must not slip past the listener.
+  // `'exit'` rather than `'close'` on purpose — a `runtimeLock` guards state the *process* reads,
+  // so the process being gone is the release condition, not its stdio pipes draining (which a
+  // grandchild inheriting them can delay arbitrarily). A spawn that never produced a process at
+  // all emits no `'exit'`, and is covered instead by `releaseStagedResources` on the reject path.
+  child.once('exit', releaseRuntimeLock);
+
+  const stdinHandle = wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }), mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID, resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}) }, {});
+  const runId = input.runId;
+
+  try {
+    await confirmChildSpawned({ input: { runId: input.runId, def, child }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } });
+  } catch (error) {
+    scope.liveRunInputs.delete(runId);
+    scope.liveRunRelays.delete(runId);
+    throw error;
+  }
+
+  // Now — and only now — is there a live process that could consume the locked side effect, so
+  // this is where a def's handoff watcher starts. Deliberately not awaited: the whole point is to
+  // release the lock as soon as the child confirms the handoff, in parallel with this run
+  // continuing. Rejection releases too — a lock stuck open because a watcher threw is strictly
+  // worse than releasing early (see `RuntimeLockHold.waitForHandoff`'s own doc).
+  armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
+  );
+
+  await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
+}

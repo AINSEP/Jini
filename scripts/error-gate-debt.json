@@ -1035,11 +1035,6 @@
     "value": 1
   },
   {
-    "file": "packages/daemon/src/agent-executor/codex/home-staging.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/daemon/src/agent-executor/codex/isolation.ts",
     "rule": "catch-reads-error",
     "value": 2
@@ -1067,7 +1062,7 @@
   {
     "file": "packages/daemon/src/agent-executor/launch.ts",
     "rule": "catch-reads-error",
-    "value": 6
+    "value": 3
   },
   {
     "file": "packages/daemon/src/agent-executor/mcp-bridge-probe.ts",
