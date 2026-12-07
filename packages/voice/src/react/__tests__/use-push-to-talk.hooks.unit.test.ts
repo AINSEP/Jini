@@ -81,6 +81,21 @@ describe("usePushToTalk availability", () => {
 });
 
 describe("usePushToTalk recording lifecycle", () => {
+  it("shows fixed size-limit copy for an oversized recording", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockRejectedValue({
+      code: "recording-too-large", message: "private details from the host",
+    }) });
+    const { result, onTranscript } = await ready(capture);
+    act(result.current.startHold);
+    await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
+    act(result.current.endHold);
+    await waitFor(() => expect(result.current.indicator.label).toBe(
+      "The microphone recording is too large. Try a shorter recording.",
+    ));
+    expect(onTranscript).not.toHaveBeenCalled();
+  });
+
   it("ignores double starts both before React renders and while recording", async () => {
     const start = deferred<void>();
     const capture = fakeCapture({ start: vi.fn(() => start.promise), stopAndTranscribe: vi.fn().mockResolvedValue(transcript("one recording")) });

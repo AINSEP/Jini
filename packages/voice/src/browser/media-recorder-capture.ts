@@ -1,9 +1,8 @@
 import type { PushToTalkCapture, VoiceInputSource } from "../contracts/capture.js";
 import type { EncodedAudioTranscriber, TranscriptionResult } from "../contracts/speech-transcription.js";
-import { stopTracks, supportsMicrophone, VoiceCaptureError } from "./capture-support.js";
+import { DEFAULT_DURATION_MS, stopTracks, supportsMicrophone, VoiceCaptureError } from "./capture-support.js";
 import { startRecorderSession, type RecorderLimits } from "./media-recorder-session.js";
 
-const DEFAULT_DURATION_MS = 60_000;
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
 const MAX_BROWSER_TIMER_MS = 2 ** 31 - 1;
 
@@ -43,7 +42,7 @@ export function createMediaRecorderCapture(
   let stopping = false;
   let cancelled = false;
 
-  async function start(): Promise<void> {
+  async function start({ onDurationLimit }: { onDurationLimit?: () => void } = {}): Promise<void> {
     if (started || cancelled) throw new VoiceCaptureError("capture-already-started");
     if (!supportsEncodedCapture()) throw new VoiceCaptureError("capture-unavailable");
     started = true;
@@ -52,7 +51,7 @@ export function createMediaRecorderCapture(
       stopTracks(stream);
       return;
     }
-    session = startRecorderSession({ stream, recorder: createRecorder(stream), limits });
+    session = startRecorderSession({ stream, recorder: createRecorder(stream), limits, onDurationLimit });
   }
 
   async function cancel(): Promise<void> {
@@ -62,11 +61,11 @@ export function createMediaRecorderCapture(
   }
 
   async function stopAndTranscribe(): Promise<TranscriptionResult> {
+    if (stopping) throw new VoiceCaptureError("capture-already-stopped");
     if (!session) {
       await cancel();
       throw new VoiceCaptureError("capture-cancelled");
     }
-    if (stopping) throw new VoiceCaptureError("capture-already-started");
     stopping = true;
     const result = await session.stop();
     session = undefined;

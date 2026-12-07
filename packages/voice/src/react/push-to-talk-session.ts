@@ -8,6 +8,7 @@ import {
   type PushToTalkEvent,
   type PushToTalkState,
 } from "../core/push-to-talk-state.js";
+import { voiceCaptureFailureCopy } from "../core/voice-capture-failures.js";
 import { NO_VOICE_SOURCE_REASON } from "./voice-unavailability.js";
 
 export interface PushToTalkSnapshot {
@@ -81,9 +82,9 @@ async function discard(attempt: Attempt): Promise<void> {
 
 type StartOutcome = Extract<PushToTalkEvent, { type: "mic-granted" | "mic-denied" }>;
 
-async function startCapture(capture: PushToTalkCapture): Promise<StartOutcome> {
+async function startCapture({ capture, onDurationLimit }: { capture: PushToTalkCapture; onDurationLimit: () => void }): Promise<StartOutcome> {
   try {
-    await capture.start();
+    await capture.start({ onDurationLimit });
     return { type: "mic-granted" };
   } catch (error) {
     return { type: "mic-denied", reason: microphoneFailure(error) };
@@ -99,7 +100,7 @@ async function finishCapture(capture: PushToTalkCapture): Promise<FinishOutcome>
     return { event: { type: "transcript-ready" }, text: (await capture.stopAndTranscribe()).text };
   } catch (error) {
     logVoiceFailure({ message: "Could not transcribe voice recording", error });
-    return { event: { type: "transcribe-failed", reason: TRANSCRIPTION_FAILED } };
+    return { event: { type: "transcribe-failed", reason: voiceCaptureFailureCopy(error) ?? TRANSCRIPTION_FAILED } };
   }
 }
 
@@ -148,11 +149,21 @@ function createSessionMemory({ source, publish }: Pick<SessionInput, "source" | 
   };
 }
 
-function createStarter({ memory, source }: { memory: SessionMemory; source: VoiceInputSource | null }): () => void {
+interface SessionInputForStart {
+  memory: SessionMemory;
+  source: VoiceInputSource | null;
+  endHold: HoldActions["endHold"];
+}
+
+function createStarter({ memory, source, endHold }: SessionInputForStart): () => void {
   const { getSnapshot, transition, getAttempt, setAttempt } = memory;
 
   async function settleStart(attempt: Attempt): Promise<void> {
-    const outcome = await startCapture(attempt.capture);
+    // A timer from a cancelled or replaced capture must never release the new one.
+    const onDurationLimit = (): void => {
+      if (getAttempt() === attempt && getSnapshot().state.status === "recording") endHold();
+    };
+    const outcome = await startCapture({ capture: attempt.capture, onDurationLimit });
     if (getAttempt() !== attempt) return;
     transition(outcome);
     // A hold released while permission was open landed in cancelling, not recording. The
@@ -222,8 +233,8 @@ function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: S
 /** One session per committed source. Its probe, start and release can settle independently. */
 export function createPushToTalkSession({ source, publish, deliver }: SessionInput): Session {
   const memory = createSessionMemory({ source, publish });
-  const startHold = createStarter({ memory, source });
   const releaser = createReleaser({ memory, deliver });
+  const startHold = createStarter({ memory, source, endHold: releaser.endHold });
   let disposed = false;
 
   async function probe(): Promise<void> {

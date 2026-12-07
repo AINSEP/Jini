@@ -1,17 +1,10 @@
-const failures = {
-  "capture-already-started": "This microphone session has already started. Start a new recording.",
-  "capture-cancelled": "The microphone recording was cancelled and discarded.",
-  "capture-unavailable": "This browser does not support microphone recording.",
-  "empty-recording": "No audio was captured. Hold the microphone button while speaking.",
-  "invalid-recording-limits": "Use positive whole-number recording limits within the browser timer range.",
-  "recording-failed": "The browser could not record from this microphone. Check microphone access and try again.",
-  "recording-too-large": "The microphone recording exceeded the size limit. Try a shorter recording.",
-  "recording-type-unknown": "The browser did not identify the recording format. Try a different browser.",
-} as const;
+import { VOICE_CAPTURE_FAILURES } from "../core/voice-capture-failures.js";
+
+export const DEFAULT_DURATION_MS = 60_000;
 
 export class VoiceCaptureError extends Error {
-  constructor(readonly code: keyof typeof failures, options: ErrorOptions = {}) {
-    super(failures[code], options);
+  constructor(readonly code: keyof typeof VOICE_CAPTURE_FAILURES, options: ErrorOptions = {}) {
+    super(VOICE_CAPTURE_FAILURES[code], options);
     this.name = "VoiceCaptureError";
   }
 }

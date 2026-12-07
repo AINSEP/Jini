@@ -48,6 +48,7 @@ export function describeAvailability(
 // passive effect cleanup, which would otherwise be too late to prevent a stale insertion.
 const useSessionCommitEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 
+/** Memoize the source (for example, a source built from a bridge) so rerenders retain the active hold. */
 export function usePushToTalk(
   { source, onTranscript }: UsePushToTalkOptions,
   options: VoiceUnavailabilityOptions = {},

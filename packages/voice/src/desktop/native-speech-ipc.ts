@@ -1,7 +1,7 @@
 /**
- * Electron-native binding of `../../speech`'s IPC handlers: adapts Electron's positional
+ * Electron-native binding of `./speech-ipc` handlers: adapts Electron's positional
  * `ipcMain.handle(channel, (event, samples, sampleRate) => …)` to the package's object-argument
- * port and lazily builds the default transcription port (macOS on-device, else unavailable).
+ * port and uses the transcription port supplied by the host (such as macOS on-device).
  * This is the one module that knows both "there is an Electron IPC channel" and "there is a
  * transcription port"; it has no recognition logic of its own.
  *
@@ -13,7 +13,7 @@
  * `Float32Array.from(samples)` then allocated 8 GB in the main process.
  *
  * Wiring: the host injects its IPC `channelNamespace` (shared with its preload bridge), all error
- * wording, and the macOS recognizer config; register once before any window opens.
+ * wording, and the transcription port; register once before any window opens.
  */
 // Voice now keeps the default macOS port factory separate: the host must select and pass a port.
 import {

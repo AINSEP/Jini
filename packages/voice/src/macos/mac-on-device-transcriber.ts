@@ -25,7 +25,7 @@ interface SpawnResult {
 interface TranscriberFs {
   existsSync(args: { path: string }): boolean;
   mkdirSync(args: { path: string }, options?: { recursive?: boolean }): unknown;
-  writeFileSync(args: { path: string; data: Buffer }): void;
+  writeFileSync(args: { path: string; data: Uint8Array }): void;
   rmSync(args: { path: string }, options?: { force?: boolean }): void;
 }
 
@@ -159,7 +159,7 @@ function readSuccessfulTranscription({ result, messages }: { result: HelperPaylo
 }
 
 /** Transcribe scratch WAV input and remove the recording on every completion path. */
-async function transcribeWav({ wavBuffer, ...deps }: MacTranscriberDeps & { wavBuffer: Buffer }): Promise<TranscriptionResult> {
+async function transcribeWav({ wavBuffer, ...deps }: MacTranscriberDeps & { wavBuffer: Uint8Array }): Promise<TranscriptionResult> {
   const compiled = await ensureHelperCompiled(deps);
   if (!compiled.ok) throw new Error(deps.messages.cannotTranscribe({ reason: compiled.error }));
 

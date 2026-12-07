@@ -102,6 +102,27 @@ describe("useSpaceHoldToTalk", () => {
     expect(onRelease).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a live Space hold when an inline textarea resolver changes identity", () => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const anchorRef = { current: anchor };
+    const onEngage = vi.fn();
+    const onRelease = vi.fn();
+    const onCancel = vi.fn();
+    const { rerender } = renderHook(() => useSpaceHoldToTalk(
+      { anchorRef, enabled: true, onEngage, onRelease, onCancel },
+      { resolveTextarea: () => textarea },
+    ));
+
+    pressSpace(textarea);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).toHaveBeenCalledTimes(1);
+    rerender();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onRelease).not.toHaveBeenCalled();
+    releaseSpace(textarea);
+    expect(onRelease).toHaveBeenCalledTimes(1);
+  });
+
   it("binds nothing when voice input is unavailable — space stays an ordinary character", () => {
     const { anchor, textarea } = mountComposerLikeDom();
     const onEngage = vi.fn();

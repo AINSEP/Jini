@@ -119,13 +119,15 @@ export function useSpaceHoldToTalk(
   { resolveTextarea = findComposerTextarea }: SpaceHoldBindings = {},
 ): void {
   // Read callbacks at fire time; a rerender doesn't replace the listeners or reset a pending timer.
-  const callbacks = useRef({ onEngage, onRelease, onCancel });
-  useEffect(() => { callbacks.current = { onEngage, onRelease, onCancel }; }, [onEngage, onRelease, onCancel]);
+  const callbacks = useRef({ onEngage, onRelease, onCancel, resolveTextarea });
+  useEffect(() => {
+    callbacks.current = { onEngage, onRelease, onCancel, resolveTextarea };
+  }, [onEngage, onRelease, onCancel, resolveTextarea]);
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const textarea = resolveTextarea({ anchor: anchorRef.current });
+    const textarea = callbacks.current.resolveTextarea({ anchor: anchorRef.current });
     if (!textarea) return undefined;
     return bindHoldListeners(textarea, () => callbacks.current);
-  }, [anchorRef, enabled, resolveTextarea]);
+  }, [anchorRef, enabled]);
 }

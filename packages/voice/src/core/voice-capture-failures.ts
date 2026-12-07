@@ -1,0 +1,21 @@
+export const VOICE_CAPTURE_FAILURES = {
+  "capture-already-started": "This microphone session has already started. Start a new recording.",
+  "capture-already-stopped": "This microphone recording has already stopped. Start a new recording.",
+  "capture-cancelled": "The microphone recording was cancelled and discarded.",
+  "capture-unavailable": "This browser does not support microphone recording.",
+  "empty-recording": "No audio was captured. Hold the microphone button while speaking.",
+  "invalid-recording-limits": "Use positive whole-number recording limits within the browser timer range.",
+  "recording-failed": "The browser could not record from this microphone. Check microphone access and try again.",
+  "recording-too-large": "The microphone recording is too large. Try a shorter recording.",
+  "recording-type-unknown": "The browser did not identify the recording format. Try a different browser.",
+} as const;
+
+type VoiceCaptureFailureCode = keyof typeof VOICE_CAPTURE_FAILURES;
+
+/** Trust only known codes and fixed copy, even when errors cross a realm or an adapter. */
+export function voiceCaptureFailureCopy(error: unknown): string | undefined {
+  if (error === null || typeof error !== "object" || !("code" in error)) return undefined;
+  const { code } = error;
+  if (typeof code !== "string" || !Object.hasOwn(VOICE_CAPTURE_FAILURES, code)) return undefined;
+  return VOICE_CAPTURE_FAILURES[code as VoiceCaptureFailureCode];
+}

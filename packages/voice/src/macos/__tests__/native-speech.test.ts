@@ -62,7 +62,7 @@ if (command === 'check') {
     // The injected binaryPath is honoured; fs, execFile, temp naming and locale stay on production paths.
     const port = buildDefaultTranscriptionPort({ platform: "darwin", host: { ...HOST, mac: { ...HOST.mac, binaryPath } } });
     assert.deepEqual(await port.isAvailable(), { available: true, reason: undefined });
-    const wavBuffer = Buffer.from([82, 73, 70, 70, 0, 255]);
+    const wavBuffer = new Uint8Array([82, 73, 70, 70, 0, 255]);
     assert.deepEqual(await port.transcribe({ wavBuffer }), { text: "adapter fixture", elapsedMs: 7 });
     const trace = JSON.parse(fs.readFileSync(tracePath, "utf8")) as { args: string[]; bytes: number[] };
     assert.deepEqual(trace.bytes, [...wavBuffer]);

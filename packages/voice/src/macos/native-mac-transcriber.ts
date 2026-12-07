@@ -8,7 +8,7 @@
  * was rejected for its ~75MB model download — this path adds none.
  *
  * **No silent network fallback.** Every request the helper builds sets
- * `requiresOnDeviceRecognition = true` (`speech/macos/speech-helper.swift`). If on-device assets are
+ * `requiresOnDeviceRecognition = true` (`./speech-helper.swift`). If on-device assets are
  * not installed for the recognizer's locale, `SFSpeechRecognizer` does not silently use the network
  * instead — it fails the request, and this module surfaces that failure as `available: false` / a
  * rejected `transcribe()` rather than papering over it. Silently transcribing over the network would
@@ -51,7 +51,7 @@ export interface NativeMacTranscriberConfig {
 
 /**
  * Resolve the published Swift asset only when macOS speech is constructed: the same file the
- * `./speech/macos/speech-helper.swift` export names (the build copies it beside `speech/macos`).
+ * `./macos/speech-helper.swift` export names (the build copies it beside this module).
  * @complexity O(1).
  * The current package exports `./macos/speech-helper.swift` and copies it beside this module.
  */

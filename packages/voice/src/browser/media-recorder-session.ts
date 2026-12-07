@@ -16,6 +16,7 @@ interface StartRecorderArgs {
   recorder: MediaRecorder;
   stream: MediaStream;
   limits: RecorderLimits;
+  onDurationLimit: (() => void) | undefined;
 }
 
 // Request periodic chunks so size is checked while recording, not after holding the entire clip.
@@ -38,8 +39,21 @@ function beginRecording(recorder: MediaRecorder, reject: (failure: VoiceCaptureE
   }
 }
 
+function scheduleDurationStop({ stop, maxDurationMs, onDurationLimit }: {
+  stop: RecorderSession["stop"];
+  maxDurationMs: number;
+  onDurationLimit: (() => void) | undefined;
+}): ReturnType<typeof setTimeout> {
+  // Reaching the cap ends capture, but only the caller's explicit release may transcribe.
+  // The hold controller now uses this notification to run the same release path at the limit.
+  return setTimeout(() => {
+    void stop();
+    onDurationLimit?.();
+  }, maxDurationMs);
+}
+
 /** Owns the stream as soon as the recorder is constructed, including failure before start returns. */
-export function startRecorderSession({ recorder, stream, limits }: StartRecorderArgs): RecorderSession {
+export function startRecorderSession({ recorder, stream, limits, onDurationLimit }: StartRecorderArgs): RecorderSession {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let released = false;
   let resolve!: (outcome: RecordingOutcome) => void;
@@ -93,7 +107,6 @@ export function startRecorderSession({ recorder, stream, limits }: StartRecorder
   recorder.onstop = () => finish(collectClip(recorder, chunks, mimeType));
 
   beginRecording(recorder, reject);
-  // Reaching the cap ends capture, but only the caller's explicit release may transcribe.
-  timer = setTimeout(() => { void stop(); }, limits.maxDurationMs);
+  timer = scheduleDurationStop({ stop, maxDurationMs: limits.maxDurationMs, onDurationLimit });
   return { stop, cancel: () => reject(new VoiceCaptureError("capture-cancelled")) };
 }

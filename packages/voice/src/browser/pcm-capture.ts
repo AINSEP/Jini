@@ -14,9 +14,10 @@
  * This is now a reusable browser adapter, and the Voice hook accepts a capture source.
  */
 
+import { observed } from "@jini-ai/core/errors/idioms";
 import type { PushToTalkCapture, VoiceInputSource } from "../contracts/capture.js";
 import type { SpeechBridge, TranscriptionResult } from "../contracts/speech-transcription.js";
-import { stopTracks, supportsMicrophone, VoiceCaptureError } from "./capture-support.js";
+import { DEFAULT_DURATION_MS, stopTracks, supportsMicrophone, VoiceCaptureError } from "./capture-support.js";
 
 const CAPTURE_BUFFER_SIZE = 4096;
 const CAPTURE_CHANNEL_COUNT = 1;
@@ -45,6 +46,8 @@ interface PcmGraph {
   stream: MediaStream;
   context?: AudioContext;
   processor?: ScriptProcessorNode;
+  timer?: ReturnType<typeof setTimeout>;
+  closing?: Promise<void>;
 }
 
 function connectGraph(graph: PcmGraph, onChunk: (chunk: Float32Array) => void): void {
@@ -63,12 +66,26 @@ function connectGraph(graph: PcmGraph, onChunk: (chunk: Float32Array) => void): 
 
 async function disposeGraph(graph: PcmGraph): Promise<void> {
   const { context, processor, stream } = graph;
+  clearTimeout(graph.timer);
   stopTracks(stream);
   if (processor) {
     processor.onaudioprocess = null;
     processor.disconnect();
   }
   if (context && context.state !== "closed") await context.close();
+}
+
+function closeGraph(graph: PcmGraph): Promise<void> {
+  graph.closing ??= disposeGraph(graph);
+  return graph.closing;
+}
+
+function boundPcmDuration(graph: PcmGraph, onDurationLimit?: () => void): void {
+  graph.timer = setTimeout(() => {
+    // Retain the cleanup result for release or cancellation without an unhandled timer rejection.
+    observed({ promise: closeGraph(graph) });
+    onDurationLimit?.();
+  }, DEFAULT_DURATION_MS);
 }
 
 /**
@@ -90,10 +107,10 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
     const owned = graph;
     graph = undefined;
     chunks = [];
-    if (owned) await disposeGraph(owned);
+    if (owned) await closeGraph(owned);
   }
 
-  async function start(): Promise<void> {
+  async function start({ onDurationLimit }: { onDurationLimit?: () => void } = {}): Promise<void> {
     if (phase !== "idle") throw new VoiceCaptureError("capture-already-started");
     if (!supportsPcmCapture()) throw new VoiceCaptureError("capture-unavailable");
     phase = "starting";
@@ -105,6 +122,7 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
       }
       graph = { stream };
       connectGraph(graph, chunk => chunks.push(chunk));
+      boundPcmDuration(graph, onDurationLimit);
       phase = "recording";
     } catch (error) {
       phase = "closed";
