@@ -3,12 +3,11 @@ import { errorMessageOf } from "@jini-ai/core/primitives";
 import nodeFs from "node:fs";
 import type { Stats } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { trimCharsEnd } from "@jini-ai/core/primitives";
-import { FsFilePathError, type DenyRules, type GuardedFileReader, type GuardedReaderLimits } from '@jini-ai/core/filesystem';
+import { FsFilePathError, isGuardedFileNameDenied, isGuardedPathSegmentDenied, type DenyRules, type GuardedFileReader, type GuardedReaderLimits } from '@jini-ai/core/filesystem';
 
 /** Path segments that never add a component: empty (doubled separator), ".", and "..". */
 const NON_DESCENDING_SEGMENTS: ReadonlySet<string> = new Set(["", ".", ".."]);
-export { FsFilePathError, type DenyRules, type GuardedFileReader, type GuardedReaderLimits } from '@jini-ai/core/filesystem';
+export { FsFilePathError, isGuardedFileNameDenied, type DenyRules, type GuardedFileReader, type GuardedReaderLimits } from '@jini-ai/core/filesystem';
 /** Optional capabilities needed only when descriptor reads are requested. */
 export type DescriptorCapabilities = Partial<Pick<typeof nodeFs, "fstatSync" | "constants">>;
 export type DescriptorReadPolicy = {
@@ -90,7 +89,7 @@ export function createGuardedFileReader({ rootPath, denyRules, limits, filesyste
                     const buffer = Buffer.alloc(Math.min(64 * 1024, length - count + 1));
                     const read = fs.readSync(fd, buffer, 0, buffer.length, null);
                     count += read;
-                    if (count > length || count > maxBytes) throw new FsFilePathError({ message: `file '${relativePath}' grew beyond its ${length}-byte descriptor length` });
+                    if (count > length || count > maxBytes) throw new FsFilePathError({ code: "too_large", message: `file '${relativePath}' grew beyond its ${length}-byte descriptor length` });
                     if (read === 0) {
                         if (count !== length) throw new FsFilePathError({ message: `file '${relativePath}' ended before its ${length}-byte descriptor length` });
                         return;
@@ -107,26 +106,12 @@ export function createGuardedFileReader({ rootPath, denyRules, limits, filesyste
     };
 }
 
-function isDeniedFsFileName(fileName: string, context: GuardedReaderContext): boolean {
-    const { denyRules } = context;
-    const folded = foldFsNameForDenylist(fileName);
-    return denyRules.filenamePatterns.some((pattern) => new RegExp(pattern).test(fileName) || new RegExp(pattern).test(folded));
+function isDeniedFsFileName(fileName: string, { denyRules }: { denyRules: DenyRules }): boolean {
+    return isGuardedFileNameDenied({ fileName, denyRules });
 }
 
-function isDeniedFsPathSegment(segmentName: string, context: GuardedReaderContext): boolean {
-    const { denyRules } = context;
-    return denyRules.segments.has(segmentName.toLowerCase()) || denyRules.segments.has(foldFsNameForDenylist(segmentName));
-}
-
-// Default case-insensitive APFS can open LONG S/KELVIN SIGN aliases of denied names that plain
-// toLowerCase or non-Unicode /i misses. Windows also ignores trailing dots/spaces and opens
-// name::$DATA as name. Compare raw AND folded names: folding may add denials, never remove them,
-// and must not change the path actually opened.
-function foldFsNameForDenylist(name: string): string {
-    const streamAt = name.indexOf(":");
-    const withoutStream = streamAt === -1 ? name : name.slice(0, streamAt);
-    const withoutTrailing = trimCharsEnd({ text: withoutStream, chars: ". " });
-    return withoutTrailing.toLowerCase().toUpperCase().toLowerCase();
+function isDeniedFsPathSegment(segmentName: string, { denyRules }: { denyRules: DenyRules }): boolean {
+    return isGuardedPathSegmentDenied({ segmentName, denyRules });
 }
 
 // Split both separator spellings even on a host whose native separator is '/', so deny checks
@@ -169,7 +154,7 @@ function assertNoSymlinkEscape({ base, path, relativePathForError }: { base: str
         throw new FsFilePathError({ message: `path '${relativePathForError}' containment could not be established within the ancestor traversal limit` });
     const realProbe = realpathSync(probe);
     if (!isWithin(base, realProbe)) {
-        throw new FsFilePathError({ message: `path '${relativePathForError}' resolves outside the allowed root through a symbolic link` });
+        throw new FsFilePathError({ code: "outside_root", message: `path '${relativePathForError}' resolves outside the allowed root through a symbolic link` });
     }
 }
 
@@ -186,7 +171,7 @@ function resolveFsFilePath(required: {
     const base = existsSync(rootPath) ? realpathSync(rootPath) : resolve(rootPath);
     const target = resolve(base, relativePath);
     if (!isWithin(base, target)) {
-        throw new FsFilePathError({ message: `path '${relativePath}' resolves outside the allowed root` });
+        throw new FsFilePathError({ code: "outside_root", message: `path '${relativePath}' resolves outside the allowed root` });
     }
     assertNoSymlinkEscape({ base, path: target, relativePathForError: relativePath }, context);
     assertEffectiveTargetNotDenied({ base, target, relativePath }, context);
@@ -203,7 +188,7 @@ function assertWellFormedRelativePath(relativePath: string): void {
         throw new FsFilePathError({ message: "path must not contain a NUL byte" });
     }
     if (isAbsolute(relativePath)) {
-        throw new FsFilePathError({ message: `path '${relativePath}' must be relative to the root, not absolute` });
+        throw new FsFilePathError({ code: "outside_root", message: `path '${relativePath}' must be relative to the root, not absolute` });
     }
 }
 
@@ -382,7 +367,7 @@ function readFsFile(required: {
     const target = resolveFsFilePath(required, context);
     const stat = statRegularFile(target, required.relativePath, context);
     if (stat.size > MAX_FS_FILE_BYTES) {
-        throw new FsFilePathError({ message: `file '${required.relativePath}' exceeds the ${MAX_FS_FILE_BYTES}-byte readable limit` });
+        throw new FsFilePathError({ code: "too_large", message: `file '${required.relativePath}' exceeds the ${MAX_FS_FILE_BYTES}-byte readable limit` });
     }
     const buffer = readBoundedSync(target, required.relativePath, context);
     if (looksBinary(buffer, context)) {
@@ -407,7 +392,7 @@ function readBoundedSync(target: string, relativePath: string, context: GuardedR
             count += read;
         }
         if (count > maxBytes)
-            throw new FsFilePathError({ message: `file '${relativePath}' exceeds the ${maxBytes}-byte readable limit` });
+            throw new FsFilePathError({ code: "too_large", message: `file '${relativePath}' exceeds the ${maxBytes}-byte readable limit` });
         return bounded.subarray(0, count);
     }
     finally {
@@ -445,7 +430,7 @@ async function openFsFileForRead(required: {
     const target = resolveFsFilePath(required, context);
     const stat = statRegularFile(target, relativePath, context);
     if (stat.size > maxBytes) {
-        throw new FsFilePathError({ message: `file '${relativePath}' is ${stat.size} bytes and exceeds the ${maxBytes}-byte import limit` });
+        throw new FsFilePathError({ code: "too_large", message: `file '${relativePath}' is ${stat.size} bytes and exceeds the ${maxBytes}-byte import limit` });
     }
     return readBoundedStream(target, { relativePath, maxBytes }, context);
 }
@@ -550,7 +535,7 @@ function assertDescriptorStat({ stat, relativePath, maxBytes }: {
     if (!stat.isFile())
         throw new FsFilePathError({ message: `path '${relativePath}' is not a regular file` });
     if (!isByteCountWithin(stat.size, maxBytes))
-        throw new FsFilePathError({ message: `file '${relativePath}' exceeds the ${maxBytes}-byte descriptor limit` });
+        throw new FsFilePathError({ code: "too_large", message: `file '${relativePath}' exceeds the ${maxBytes}-byte descriptor limit` });
     // Include setuid/setgid/sticky: "exact" 0o600 must refuse a 0o4600 file.
     if (exactMode !== undefined && (stat.mode & 0o7777) !== exactMode)
         throw new FsFilePathError({ message: `file '${relativePath}' does not have exact mode ${exactMode.toString(8)}` });
@@ -562,7 +547,7 @@ async function collectBoundedChunks(stream: AsyncIterable<unknown>, { relativePa
         const bytes = chunk as Buffer;
         totalBytes += bytes.byteLength;
         if (totalBytes > maxBytes) {
-            throw new FsFilePathError({ message: `file '${relativePath}' is at least ${totalBytes} bytes and exceeds the ${maxBytes}-byte import limit` });
+            throw new FsFilePathError({ code: "too_large", message: `file '${relativePath}' is at least ${totalBytes} bytes and exceeds the ${maxBytes}-byte import limit` });
         }
         chunks.push(bytes);
     }

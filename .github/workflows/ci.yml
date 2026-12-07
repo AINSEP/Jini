@@ -80,6 +80,13 @@ jobs:
       # which ones can skip it.
       - run: pnpm -r run build
 
+      - name: file processor format and pack tests
+        run: |
+          pnpm --filter @jini-ai/file-processor test
+          pnpm --filter @jini-ai/cms exec vitest run src/fs-files/__tests__/tool-registrations.test.ts
+          pnpm exec vitest run scripts/__tests__/injection-exceptions.q2.test.ts
+          bash packages/file-processor/tests/packed-install.sh
+
       # Public-API surface vs api-baseline/ (see scripts/check-api-surface.ts): fails only when a package
       # removed/renamed an export or exports subpath with no pending major/minor changeset for it.
       # After an intentional change run `pnpm api:update` and commit api-baseline/.

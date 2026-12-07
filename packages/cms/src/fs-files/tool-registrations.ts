@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { readGuardedText, type GuardedTextHost } from "@jini-ai/file-processor";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/fs-files';
 import { ToolInputError, buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalNumber, optionalString, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
@@ -41,6 +42,8 @@ export interface FsFilesToolDeps {
   resolveSiteFileRequest(input: { routeDeps: FsFilesToolDeps; root: string; relativePath?: string }, optional: Record<string, never>): { rootPath: string; relativePath: string };
   resolveFsFilePath(input: { rootPath: string; relativePath: string }): string;
   listFsFiles(input: { rootPath: string; relativePath: string; depth: number; limit: number; cursor?: string }): { files: string[]; truncated: boolean; nextCursor?: string; remaining?: number; message?: string };
+  /** Prefer the shared guarded reader for new bindings. Old injected readers remain supported. */
+  guardedText?: GuardedTextHost;
   readFsFile(input: { rootPath: string; relativePath: string }): { content: string; bytes: number };
   isShapeRejection(input: { error: unknown }): boolean;
   rootIds: readonly string[]; readPermission: string; catalog: readonly import('@jini-ai/core').AgentToolDefinition[];
@@ -67,6 +70,7 @@ export const fsFilesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new 
   // -> listFsFiles(): a bounded readdir walk under one allowed root, no writes.
   [FS_LIST_FILES_TOOL_ID, "none"],
   // -> readFsFile(): one readFileSync under one allowed root, no writes.
+  // Shared bindings now open the same read through the guarded descriptor adapter.
   [FS_READ_FILE_TOOL_ID, "none"],
   // -> writePreparedFiles(): creates or replaces files in the picked folder after one approval.
   [FS_WRITE_FILES_TOOL_ID, "mutates-durable-state"],
@@ -171,7 +175,7 @@ async function readFileTool(required: { routeDeps: FsFilesToolDeps; ctx: ToolExe
 
   return withSchemaOnRejection({ toolId: FS_READ_FILE_TOOL_ID, catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
     const fileRequest = resolveSiteFileRequest({ routeDeps, root, relativePath }, {});
-    const { content, bytes } = readFsFile(fileRequest);
+    const { content, bytes } = readGuardedText(fileRequest, { guard: routeDeps.guardedText ?? { readFsFile } });
     return { root, path: relativePath, content, bytes };
   } });
 }

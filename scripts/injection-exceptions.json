@@ -1,4 +1,18 @@
 {
-  "_comment": "Owner-approved L5 exceptions. Entries come only from owner answers (ownerQuestion + approved date); never add one to silence the gate. specGlob without * also covers subpaths. The list is empty: the Q2 answer of 2026-11-15 froze the sqlite and infra compatibility forwarders, and the owner's retire order of 2026-11-22 deleted both (RT-1, RT-2), so their five edges are gone with them.",
-  "exceptions": []
+  "_comment": "Owner-approved L5 exceptions. Entries come only from owner answers (ownerQuestion + approved date); never add one to silence the gate. specGlob without * also covers subpaths. The former forwarder exceptions are gone: the Q2 answer of 2026-11-15 froze the sqlite and infra compatibility forwarders, and the owner's retire order of 2026-11-22 deleted both (RT-1, RT-2), so their five edges are gone with them.",
+  "exceptions": [
+    {
+      "owner": "cms",
+      "target": "file-processor",
+      "specGlob": "@jini-ai/file-processor",
+      "exact": true,
+      "files": [
+        "packages/cms/package.json",
+        "packages/cms/src/fs-files/tool-registrations.ts"
+      ],
+      "ownerQuestion": "File processor dispatch: CMS depends on @jini-ai/file-processor, not the other way",
+      "approved": "2026-12-06",
+      "note": "Use the shared raw-text adapter in fs_read_file. Only the base entry is allowed, and the host still supplies the guarded filesystem or legacy reader."
+    }
+  ]
 }

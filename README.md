@@ -24,6 +24,12 @@ then read
 [`ADS-memory/reports/jini-port/extraction-plan.md`](ADS-memory/reports/jini-port/extraction-plan.md)
 for the locked architecture and dependency-ordered work.
 
+## What Jini already provides
+
+- Model-independent reads of approved paths and conversation attachments, with optional
+  document extractors and exporters. See [the file processor](packages/file-processor/README.md)
+  and the [full capability list](CAPABILITIES.md).
+
 ## Development
 
 Requirements: Node.js 24 and pnpm 10.

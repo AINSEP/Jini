@@ -375,11 +375,13 @@ describe('the real workspace baseline', () => {
     expect(loadDebt(scope).filter(entry => entry.rule === 'L7-css-tokens' && tokens.has(entry.spec))).toEqual([]);
   });
 
-  it('ships a parsable debt file, no exceptions (pinned in injection-exceptions.q2.test.ts), and passes the gate', () => {
+  it('ships a parsable debt file, only the pinned CMS exception, and passes the gate', () => {
     const entries = loadDebt({ root: REPO_ROOT });
     expect(entries.length).toBeGreaterThan(0);
     expect(entries.every(entry => entry.count > 0 && entry.lane.length > 0)).toBe(true);
-    expect(loadExceptions({ root: REPO_ROOT })).toEqual([]);
+    expect(loadExceptions({ root: REPO_ROOT })).toEqual([expect.objectContaining({
+      owner: 'cms', target: 'file-processor', specGlob: '@jini-ai/file-processor', exact: true,
+    })]);
     expect(checkPackageLayers({ repoRoot: REPO_ROOT }, { warn: () => undefined })).toEqual([]);
   }, 180_000);
 });

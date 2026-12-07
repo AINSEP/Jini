@@ -106,6 +106,8 @@ Default-entry runtime libraries require regular dependencies.
 | `@jini-ai/ui` | `@mcp-ui/client` | `./mcp-ui` (`McpUiHost`) |
 | `@jini-ai/chat` | `@radix-ui/react-checkbox`, `@radix-ui/react-label`, `@radix-ui/react-radio-group`, `@radix-ui/react-select`, `@radix-ui/react-slot`, `recharts`, `@mcp-ui/client` | `./react*` surface cards (reachable through `./react`; `./react/chat-pane` and `./react/embed` do not import these cards) |
 | `@jini-ai/registry` | `better-sqlite3` | SQLite catalog storage |
+| `@jini-ai/file-processor` | `unpdf`, `mammoth`, `exceljs` | `./read/pdf`, `./read/docx`, `./read/xlsx`, respectively |
+| `@jini-ai/file-processor` | `pdf-lib`, `pptxgenjs`, `docx` | `./write/pdf`, `./write/pptx`, `./write/docx`, respectively |
 
 Host frameworks are peers, never `dependencies`: a second React copy under a library breaks
 hooks. Runtime reachability from each package's exports governs installation. `@jini-ai/ui` keeps
