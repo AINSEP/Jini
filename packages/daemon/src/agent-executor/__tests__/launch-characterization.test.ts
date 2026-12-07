@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAgentRuntimeState } from '@jini-ai/agent-runtime';
 import { buildAgentBuildArgsOptions, resolveSystemPromptOverlayDelivery } from '../launch-arguments.js';
-import { computeRuntimeContext } from '../launch.js';
+import { computeRuntimeContext } from '../launch-configuration.js';
 
 describe('launch characterization before W5 extraction', () => {
   it.each([undefined, null, '', 'resume'])('combines staged paths with session identity %s', resumeSessionId => {

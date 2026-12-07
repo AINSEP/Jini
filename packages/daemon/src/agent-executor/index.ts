@@ -136,14 +136,18 @@ export {
 export {
   stagePromptFile,
   stageLogFile,
+  createAgentExecutor,
+} from './launch.js';
+export {
   computeChildEnv,
   computeRuntimeContext,
   buildRunArgs,
   prepareSystemPromptOverlayFileIfNeeded,
+} from './launch-configuration.js';
+export {
   spawnAgentChildProcess,
   confirmChildSpawned,
-  createAgentExecutor,
-} from './launch.js';
+} from './launch-child.js';
 export {
   extractUsageTokens,
   translateStatusEvent,

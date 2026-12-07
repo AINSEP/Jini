@@ -56,13 +56,6 @@
     "value": 90
   },
   {
-    "file": "packages/daemon/src/agent-executor/launch.ts",
-    "function": "<file>",
-    "line": 770,
-    "rule": "max-lines",
-    "value": 670
-  },
-  {
     "file": "packages/diagnostics/src/web-evidence/page-structure-script.ts",
     "function": "collectPageStructure",
     "line": 56,

@@ -1,3 +1,5 @@
+import { orFallbackSync } from '../../errors/idioms.js';
+
 export type StartupPhase = 'start' | 'end' | 'point';
 
 export type StartupStage =
@@ -26,17 +28,18 @@ export type StartupSpanSink = (span: StartupSpan) => void;
 export function createStartupTrace({ runId, nowMs, sink }: { runId: string; nowMs: () => number; sink: StartupSpanSink },
   _optional: Record<string, never> = {},
 ): StartupTrace {
-  let origin: number | undefined;
-  try { origin = nowMs(); } catch { /* Diagnostics cannot block the run. */ }
+  // Diagnostics cannot block the run.
+  const origin = orFallbackSync({ work: () => nowMs(), fallback: undefined, step: 'startup trace clock' });
   let previous = 0;
   return ({ name, phase, count }) => {
     if (origin === undefined) return;
-    try {
+    // An unavailable diagnostics sink must not fail startup.
+    orFallbackSync({ step: 'startup span sink', fallback: undefined, work: () => {
       const elapsed = nowMs() - origin;
       if (!Number.isFinite(elapsed)) return;
       previous = Math.max(previous, elapsed);
       sink({ runId, name, phase, elapsedMs: previous, ...(count === undefined ? {} : { count }) });
-    } catch { /* An unavailable diagnostics sink must not fail startup. */ }
+    } });
   };
 }
 

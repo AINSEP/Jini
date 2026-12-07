@@ -16,7 +16,7 @@ import { createSurfaceExchangeStore, resolveConfirmationDecision } from '../../s
 import { scheduler } from '../../__tests__/surface-fixture.js';
 import { createToolExecutor } from '../../tool-executor.js';
 import { withSurfaceExchangeLifetime } from '../../tool-recovery/surface-lifetime.js';
-import { computeChildEnv } from '../launch.js';
+import { computeChildEnv } from '../launch-configuration.js';
 import { agentRuntimeFixture, boundEnvContent, boundMcpDelivery, boundMcpConfigFile, boundMcpHome, prepareBoundRunHome } from './runtime-fixture.js';
 import { resolveMcpBridgeForRun, writeMcpJsonIfNeeded } from '../mcp-bridge.js';
 
