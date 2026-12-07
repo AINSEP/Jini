@@ -141,3 +141,20 @@ it('adds from the palette, reparents by stable ID, and saves settings with the l
     ] },
   }));
 });
+
+it('keeps edits available after the save port rejects', async () => {
+  const save = vi.fn<CanvasEditorPorts['store']['save']>().mockRejectedValue(new Error('private storage detail'));
+  const ports: CanvasEditorPorts = {
+    ...view, palette: [], newNodeId: () => 'new',
+    store: { load: async () => ({ revision: 'r1', document }), save },
+  };
+  render(<CanvasEditor pageId="tasks" ports={ports} />);
+  const title = await screen.findByRole('textbox', { name: 'Page title' });
+  fireEvent.change(title, { target: { value: 'Unsaved title' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save page' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your draft is still open');
+  expect(screen.queryByText(/private storage detail/)).not.toBeInTheDocument();
+  expect(title).toHaveValue('Unsaved title');
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Save page' })).toBeEnabled();
+});
