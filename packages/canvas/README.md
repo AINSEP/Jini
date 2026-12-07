@@ -75,8 +75,17 @@ Install `@jini-ai/ui` before importing `@jini-ai/canvas/sketch-editor` or
 `@jini-ai/canvas/html-editor`. The editors use shared theme and UI helpers.
 The Canvas root and `@jini-ai/canvas/views/core` do not load UI.
 
-For `@jini-ai/canvas/adapters/excalidraw`, install `@excalidraw/excalidraw`, `@jini-ai/ui`,
-`react`, and `react-dom`. The adapter imports Excalidraw's public stylesheet
+For `@jini-ai/canvas/adapters/excalidraw`, install the adapter's engine and React 18 peers:
+
+```sh
+npm install @jini-ai/canvas @jini-ai/ui @excalidraw/excalidraw@0.18.1 react@^18.3.1 react-dom@^18.3.1
+```
+
+Excalidraw 0.18.1 declares React 19 support, but pins Radix Tabs 1.0.2, which has a React 18
+peer ceiling. This limit applies to the stock adapter only. React 19 hosts can use
+`@jini-ai/canvas/sketch-editor` with an injected compatible engine.
+
+The adapter imports Excalidraw's public stylesheet
 `@excalidraw/excalidraw/index.css`. Your browser bundler resolves it using Excalidraw's
 `production` or `development` export condition. Excalidraw uses browser globals during
 initialization, so the packed-install guard bundles this entry rather than running it in Node.

@@ -1,5 +1,7 @@
+import semver from 'semver';
+
 type NpmConfig = { readonly user: string; readonly global: string };
-type NpmFailure = { readonly code?: string; readonly specifier?: string };
+type NpmFailure = { readonly code?: string; readonly specifier?: string; readonly conflict?: string };
 
 export class PackedInstallFailure extends Error {
   readonly code: string;
@@ -25,12 +27,29 @@ function npmSpecifier({ output }: { output: string }, _optional = {}): string | 
   return /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+@[\w.+~^*<>=|:-]+$/iu.test(token) ? token : undefined;
 }
 
+function npmPeerConflict({ output }: { output: string }, _optional = {}): string | undefined {
+  const header = /^npm[ \t]+(?:error|ERR!)[ \t]+Could not resolve dependency:[ \t]*\r?$/mu.exec(output);
+  if (!header) return undefined;
+  // npm also describes the installed tree above this header. Only the peer immediately below it is the rejected request.
+  const detail = output.slice(header.index + header[0].length);
+  const wanted = /^\r?\nnpm[ \t]+(?:error|ERR!)[ \t]+peer(?:Optional)?[ \t]+((?:@[\w.-]+\/)?[\w.-]+)@"([^"\r\n]{1,100})" from ((?:@[\w.-]+\/)?[\w.-]+)@([\w.+-]{1,60})(?=\s|$)/u.exec(detail);
+  if (!wanted?.[2] || !semver.validRange(wanted[2]) || !semver.valid(wanted[4] ?? '')) return undefined;
+  const found = /^npm[ \t]+(?:error|ERR!)[ \t]+Found:[ \t]+((?:@[\w.-]+\/)?[\w.-]+)@([\w.+-]{1,60})(?=\s|$)/mu.exec(output);
+  const version = found?.[2];
+  const current = version && semver.valid(version) ? `; found ${found?.[1]}@${version}` : '';
+  return `${wanted[3]}@${wanted[4]} wants ${wanted[1]}@"${wanted[2]}"${current}`;
+}
+
 /** Parse the diagnostic token and relevant package only. npm's other lines can quote secrets and paths. */
 export function npmFailure({ output }: { output: string }, _optional = {}): NpmFailure {
   const bounded = output.slice(0, 8192) + '\n' + output.slice(-8192);
   const code = /^npm\s+(?:error|ERR!)\s+code\s+(E[A-Z0-9_]{1,39})\s*$/mu.exec(bounded)?.[1];
   if (!code && /(?:^|\n)double-loading config .* as "global", previously loaded as "user"/u.test(bounded)) {
     return { code: 'NPM_CONFIG_DUPLICATE' };
+  }
+  if (code === 'ERESOLVE') {
+    const conflict = npmPeerConflict({ output: bounded });
+    return conflict ? { code, conflict } : { code };
   }
   const specifier = npmSpecifier({ output: bounded });
   return { ...(code ? { code } : {}), ...(specifier ? { specifier } : {}) };

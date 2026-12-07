@@ -22,8 +22,10 @@ export function planPackedProbeRetries(
       continue;
     }
     const peers = retryPeers({ manifest, subpath });
-    const key = peers.join(' ');
+    const ranges = manifest.jini?.optionalPeerRanges?.[subpath];
+    const key = JSON.stringify(peers.map(name => [name, ranges?.[name] ?? manifest.peerDependencies?.[name]]));
     // Reuse a consumer only for identical peer sets, not across unrelated opt-ins.
+    // Different declared ranges also require separate consumers, even when the peer names match.
     const group = groups.get(key) ?? { peers, subpaths: [] };
     if (!group.subpaths.includes(subpath)) group.subpaths.push(subpath);
     groups.set(key, group);

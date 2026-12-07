@@ -54,15 +54,31 @@ export function rewritePackedDependencies(
   return rewritten;
 }
 
-/** The retry uses published ranges or their verified local sibling archives. */
+function subpathPeerRange(
+  { manifest, name, subpath }: { manifest: PackedInstallManifest; name: string; subpath: string | undefined },
+  _optional = {},
+): string {
+  const range = manifest.peerDependencies?.[name];
+  if (!range) throw new PackedInstallFailure({ code: 'PEER_RANGE_MISSING', detail: name });
+  const narrowed = subpath === undefined ? undefined : manifest.jini?.optionalPeerRanges?.[subpath]?.[name];
+  if (narrowed === undefined) return range;
+  // Subpaths can document a more restrictive host requirement, never install outside the published peer range.
+  if (!semver.validRange(narrowed) || !semver.validRange(range) || !semver.subset(narrowed, range)) {
+    throw new PackedInstallFailure({ code: 'INVALID_SUBPATH_PEER_RANGE', detail: name });
+  }
+  return narrowed;
+}
+
+/** The retry uses published ranges or their verified local sibling archives.
+ * A declared subpath may narrow a range inside the package-wide peer contract.
+ */
 export function packedRetryDependencies(
   { manifest, peers, siblings }: {
     manifest: PackedInstallManifest; peers: readonly string[]; siblings: ReadonlyMap<string, Sibling>;
-  }, _optional = {},
+  }, { subpath }: { subpath?: string } = {},
 ): Record<string, string> {
   return Object.fromEntries(peers.map(name => {
-    const range = manifest.peerDependencies?.[name];
-    if (!range) throw new PackedInstallFailure({ code: 'PEER_RANGE_MISSING', detail: name });
+    const range = subpathPeerRange({ manifest, name, subpath });
     return [name, localSpecifier({ field: 'dependencies', name, range, manifest, siblings })];
   }));
 }

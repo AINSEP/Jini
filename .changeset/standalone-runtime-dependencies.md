@@ -37,3 +37,5 @@ Ship the email editor stylesheet with its JavaScript and document the UI peer fo
 Keep Chat UI, User Management UI kit and CMS server-side DOM processing opt-in. Retry manifest-declared optional entries with their peers installed and fail if anything else is missing.
 
 Verify Excalidraw in a browser bundle and check Electron preloads without executing them in Node. Document the Canvas adapters and Commerce SQL peer requirements.
+
+Document and probe the stock Canvas Excalidraw adapter with React 18, keeping React 19 support for the other Canvas entries.

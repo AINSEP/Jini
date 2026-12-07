@@ -38,7 +38,7 @@ function command({ executable, args, cwd }: { executable: string; args: string[]
   const npm = npmFailure({ output: executable === 'npm' ? result.stderr ?? '' : '' });
   const code = npm.code ?? spawnCode ?? result.signal ?? `EXIT_${result.status ?? 'UNKNOWN'}`;
   const action = executable === 'npm' ? `npm ${args[0]}` : executable === 'tar' ? 'tar archive operation' : 'node probe';
-  const detail = [action, npm.specifier].filter(Boolean).join(' ');
+  const detail = [action, npm.conflict ?? npm.specifier].filter(Boolean).join(' ');
   throw new PackedInstallFailure({ code, detail }, { cause: result.error });
 }
 
@@ -95,10 +95,12 @@ function assertNoAncestorModules({ consumer }: { consumer: string }, _optional =
 }
 
 function install(
-  { packed, consumer, packages, npm, peers }: AuditCandidate & { consumer: string; peers: readonly string[] }, _optional = {},
+  { packed, consumer, packages, npm, peers, subpath }: AuditCandidate & {
+    consumer: string; peers: readonly string[]; subpath: string | undefined;
+  }, _optional = {},
 ): void {
   assertNoAncestorModules({ consumer });
-  const dependencies = packedRetryDependencies({ manifest: packed.manifest, peers, siblings: packages });
+  const dependencies = packedRetryDependencies({ manifest: packed.manifest, peers, siblings: packages }, subpath === undefined ? {} : { subpath });
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies }));
   // On the first pass: only this archive is a root request. npm resolves required peers and dependencies on their merits,
   // with no optional peers requested and no test/dev dependencies or package lifecycle hooks.
@@ -176,7 +178,7 @@ function probeConsumer(
   const consumer = mkdtempSync(join(npm.scratch, 'consumer-'));
   let phase: Phase = 'install';
   try {
-    install({ ...candidate, consumer, peers });
+    install({ ...candidate, consumer, peers, subpath: subpaths[0] });
     phase = 'probe';
     return probeExports({ consumer, packed, peers, subpaths });
   } catch (err) {

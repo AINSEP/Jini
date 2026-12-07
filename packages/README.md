@@ -152,7 +152,9 @@ never exempts an optional load reachable from the default entry.
 `pnpm check:packed-install` installs the tarballs in standalone consumers. Only
 `jini.optionalPeers` can authorize a retry. Use `import @scope/package/subpath`
 before the classification's dash. Repeat `import` for additional entries or use
-`/family/*` for a family that opts in. The guard never retries the default entry.
+`/family/*` for a family that opts in. The guard never retries the default entry. A subpath that needs a narrower host
+version can record a subset of the published range under `jini.optionalPeerRanges`
+for its exact opt-in subpath.
 In a React-only retry, a React host supplies its declared framework peers. Nothing
 else optional is added to the consumer. Other opt-in entries name their own peers
 and must also pass the second probe. This checks static imports, not call-time

@@ -142,6 +142,25 @@ it('reports only the npm code and relevant package specifier from a long failure
     .toEqual({ code: 'NPM_CONFIG_DUPLICATE' });
 });
 
+it('reports the requesting package, wanted peer range and found version from ERESOLVE', () => {
+  const output = [
+    'npm error code ERESOLVE',
+    'npm error ERESOLVE could not resolve',
+    'npm error Found: react@19.3.1 peer',
+    'npm error node_modules/react',
+    'npm error   peer react@"^19.3.1" from react-dom@19.3.1',
+    'npm error Could not resolve dependency:',
+    'npm error peer react@"^16.8 || ^17.0 || ^18.0" from @radix-ui/react-tabs@1.0.2',
+    'npm error Conflicting peer dependency: react@18.3.1',
+    'npm error For a full report see /private/path',
+  ].join('\n');
+  expect(npmFailure({ output })).toEqual({
+    code: 'ERESOLVE', conflict: '@radix-ui/react-tabs@1.0.2 wants react@"^16.8 || ^17.0 || ^18.0"; found react@19.3.1',
+  });
+  expect(npmFailure({ output: output.replace('^16.8 || ^17.0 || ^18.0', 'file:/private/path') }))
+    .toEqual({ code: 'ERESOLVE' });
+});
+
 it('prints the failing export and missing module without absolute paths or arbitrary report text', () => {
   expect(probeFailureDescription({ subpath: './tools', mode: 'import', code: 'ERR_MODULE_NOT_FOUND', specifier: '@jini-ai/example/tools' }))
     .toBe('./tools (import): ERR_MODULE_NOT_FOUND missing @jini-ai/example/tools');
@@ -334,4 +353,29 @@ it('bundles the explicit browser module without evaluating its window access or 
       expect.objectContaining({ subpath, code: 'ERR_MODULE_NOT_FOUND', specifier: 'undeclared-dependency', peer: 'undeclared-dependency' }),
     ]);
   } finally { rmSync(consumer, { recursive: true, force: true }); }
+});
+
+it('keeps the Excalidraw retry on React 18 without narrowing the other Canvas editors', () => {
+  const canvas = JSON.parse(readFileSync(new URL('../../packages/canvas/package.json', import.meta.url), 'utf8')) as PackedInstallManifest;
+  const siblings = new Map();
+  const peers = ['react', 'react-dom'];
+  expect(packedRetryDependencies({ manifest: canvas, peers, siblings }, { subpath: './adapters/excalidraw' }))
+    .toEqual({ react: '^18.3.1', 'react-dom': '^18.3.1' });
+  expect(packedRetryDependencies({ manifest: canvas, peers, siblings }, { subpath: './annotation-canvas' }))
+    .toEqual({ react: '^18.3.0 || ^19.0.0', 'react-dom': '^18.3.0 || ^19.0.0' });
+  expect(allowsMissingPackedPeer({ manifest: canvas, peer: 'react-dom', subpath: './adapters/excalidraw' })).toBe(true);
+});
+
+it('does not pool opt-in entries with different peer ranges or extend the published peer range', () => {
+  const entries = { ...manifest, peerDependencies: { react: '^18 || ^19' }, peerDependenciesMeta: { react: { optional: true } },
+    jini: { optionalPeers: { react: 'opt-in: import @jini-ai/sample/editor/* — Install react for editors.' },
+      optionalPeerRanges: { './editor/old': { react: '^18' }, './editor/invalid': { react: '^20' } } },
+  };
+  const failures = ['./editor/old', './editor/new'].map(subpath => ({
+    subpath, peer: 'react', code: 'ERR_MODULE_NOT_FOUND', mode: 'import',
+  }));
+  expect(planPackedProbeRetries({ manifest: entries, failures }).retries.map(group => group.subpaths))
+    .toEqual([['./editor/old'], ['./editor/new']]);
+  expect(() => packedRetryDependencies({ manifest: entries, peers: ['react'], siblings: new Map() }, { subpath: './editor/invalid' }))
+    .toThrow('INVALID_SUBPATH_PEER_RANGE');
 });

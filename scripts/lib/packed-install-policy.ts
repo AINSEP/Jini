@@ -8,6 +8,7 @@ export type PackedInstallManifest = OptionalPeerManifest & {
     readonly kind?: string;
     readonly entries?: Readonly<Record<string, string>>;
     readonly packedBrowserAssets?: readonly string[];
+    readonly optionalPeerRanges?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   };
 };
 
