@@ -10,6 +10,7 @@
  * the host had written it.
  */
 
+import { ToolInputError } from '@jini-ai/core';
 import type { FieldDescriptor } from '@jini-ai/core/agent-handles';
 
 /** Input types no automated caller may ever write to. */
@@ -173,6 +174,17 @@ export function findFieldFillRefusal({ field }: { field: FieldDescriptor }, _opt
   if (field.readOnly === true) return 'read-only';
   if (field.disabled === true) return 'disabled';
   return null;
+}
+
+/** Reuse the same field refusal and error class for every text-replacement capability. */
+export function assertPageFieldWritable(
+  { field, handle, verb }: { field: FieldDescriptor | null; handle: string; verb: 'fill' | 'clear' },
+): void {
+  if (field === null) throw new ToolInputError({ message: `"${handle}" is not a fillable field` });
+  const refusal = findFieldFillRefusal({ field });
+  if (refusal !== null) {
+    throw new ToolInputError({ message: `refusing to ${verb} "${handle}": ${describeFieldRefusal({ refusal })}` });
+  }
 }
 
 const FIELD_REFUSAL_MESSAGES: Record<FieldRefusal, string> = {

@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Add shared hover, drag/reorder, checked-state, clear, and paginated visible-text page tools. Trusted desktop hosts can opt into size-capped screenshots delivered as model image blocks.
+
 - Report confirmed, unconfirmed or unsupported entity selection via a host's post-render acknowledgement.
 - Export motion-aware browser scroll and highlight effects with injected timers and immediate disposal.
 - Add opt-in navigation and page context tools, turn guidance, route eval and parity helpers, and a guarded desktop-renderer page port.

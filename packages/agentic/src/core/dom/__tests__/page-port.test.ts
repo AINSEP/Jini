@@ -6,7 +6,8 @@ import { createDriverPagePort } from '../page-port.js';
 
 // These fixtures use the original required driver methods, with no optional host verbs.
 const legacyCapabilities = PAGE_CAPABILITIES.filter(({ id }) =>
-  !['page.scroll', 'page.press_key', 'page.go_back', 'page.wait_for', 'page.upload_file'].includes(id));
+  !['page.scroll', 'page.press_key', 'page.go_back', 'page.wait_for', 'page.upload_file',
+    'page.hover', 'page.drag', 'page.set_checked', 'page.clear', 'page.read_text', 'page.screenshot'].includes(id));
 
 describe('createDriverPagePort', () => {
   it('advertises only the required page verbs on a legacy driver, in order', () => {

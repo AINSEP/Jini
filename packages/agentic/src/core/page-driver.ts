@@ -23,7 +23,7 @@ import type {
   AgentElementRole,
   FieldDescriptor,
 } from '@jini-ai/core/agent-handles';
-import type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
+import type { PageDragInput, PageDragMethod, PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
 
 /** Filter for {@link PageDriver.findElements}. Both fields are optional; absent means "no filter". */
@@ -67,7 +67,9 @@ export type PageWaitInput = {
 };
 
 export type PageWaitStatus = 'found' | 'timed_out';
-export type PageInteractionMethod = 'scroll' | 'pressKey' | 'goBack' | 'waitFor' | 'uploadFile';
+export type PageInteractionMethod = 'scroll' | 'pressKey' | 'goBack' | 'waitFor' | 'uploadFile'
+  | 'hover' | 'drag' | 'setChecked' | 'clear' | 'readText';
+export type OriginalPageInteraction = Extract<PageInteractionMethod, 'scroll' | 'pressKey' | 'goBack' | 'waitFor' | 'uploadFile'>;
 
 /**
  * What a host must provide for the `page.*` capabilities to work.
@@ -140,6 +142,13 @@ export interface PageDriver {
   waitFor?(required: PageWaitInput, options?: { signal?: AbortSignal }): Promise<PageWaitStatus>;
   /** Only host-resolved references are accepted. The driver never takes paths or file bytes. */
   uploadFile?(required: { handle: string; fileRef: string }, options?: { signal?: AbortSignal }): Promise<void>;
+
+  hover?(required: { handle: string }, options?: { signal?: AbortSignal }): Promise<void>;
+  drag?(required: PageDragInput, options?: { signal?: AbortSignal }): Promise<PageDragMethod>;
+  setChecked?(required: { handle: string; checked: boolean }, options?: { signal?: AbortSignal }): Promise<{ checked: boolean; changed: boolean }>;
+  clear?(required: { handle: string }, options?: { signal?: AbortSignal }): Promise<void>;
+  /** Public visible text only, excluding sensitive values and private subtrees. */
+  readText?(required: { handle: string }, options?: { signal?: AbortSignal }): Promise<string>;
 
   /**
    * What the element currently is: its live text, a field's contents, checked/disabled/visible.
