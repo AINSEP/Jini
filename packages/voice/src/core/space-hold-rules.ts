@@ -34,7 +34,9 @@ export interface SpaceHoldKeyDownInput {
   /** True mid-IME-composition, where the key commits a candidate and is never a gesture. */
   isComposing: boolean;
   phase: SpaceHoldPhase;
-  /** The composer's live text. Whitespace-only counts as empty — there is nothing to corrupt. */
+  /** The composer's live text. Whitespace-only counts as empty — there is nothing to corrupt.
+   * That tolerance is only for the hold's own space. The first keydown reads before inserting it.
+   */
   draft: string;
 }
 
@@ -46,14 +48,15 @@ export interface SpaceHoldKeyDownInput {
  * drift from it.
  *
  * @returns See {@link SpaceHoldKeyDownAction}.
- * @complexity Time/space: O(n) in draft length (one `trim`), O(1) otherwise.
+ * @complexity Time/space: O(1).
  */
 export function resolveSpaceHoldKeyDown(input: SpaceHoldKeyDownInput, _optional = {}): SpaceHoldKeyDownAction {
   if (input.key !== input.holdKey || input.isComposing) return "ignore";
   // Already armed or recording: every further keydown is OS key repeat. Swallow the character so
   // the caret does not march across the box while the user holds.
   if (input.phase !== "released") return "suppress";
-  return input.draft.trim() === "" ? "arm" : "ignore";
+  // A space present before the first keydown's native insertion belongs to the draft, not the hold.
+  return input.draft === "" ? "arm" : "ignore";
 }
 
 /**

@@ -78,7 +78,8 @@ function onHoldKeyDown({ event, timer, textarea }: { event: KeyboardEvent; timer
     draft: textarea.value,
   });
   if (action === "suppress") event.preventDefault();
-  if (action === "arm") timer.arm();
+  // A repeat from a disarmed gesture is not a new press, even when the draft is empty.
+  if (action === "arm" && !event.repeat) timer.arm();
 }
 
 /** Keep timer behavior independent from binding and cleanup of the DOM listeners. */
@@ -99,15 +100,21 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
   function blur(): void {
     if (timer.disarm()) getCallbacks().onRelease();
   }
+  function compositionStart(): void {
+    // An IME can claim the key before the hold threshold, without another composing keydown.
+    if (timer.phase() === "armed") timer.disarm();
+  }
 
   textarea.addEventListener("keydown", keyDown);
   textarea.addEventListener("keyup", keyUp);
   textarea.addEventListener("blur", blur);
+  textarea.addEventListener("compositionstart", compositionStart);
   view?.addEventListener("blur", blur);
   return () => {
     textarea.removeEventListener("keydown", keyDown);
     textarea.removeEventListener("keyup", keyUp);
     textarea.removeEventListener("blur", blur);
+    textarea.removeEventListener("compositionstart", compositionStart);
     view?.removeEventListener("blur", blur);
     if (timer.disarm()) getCallbacks().onCancel();
   };

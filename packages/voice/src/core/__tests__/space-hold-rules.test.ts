@@ -23,8 +23,12 @@ describe("resolveSpaceHoldKeyDown", () => {
     expect(resolveSpaceHoldKeyDown(keyDown())).toBe("arm");
   });
 
-  it("treats a whitespace-only draft as empty — there is nothing there to corrupt", () => {
-    expect(resolveSpaceHoldKeyDown(keyDown({ draft: "  \n " }))).toBe("arm");
+  it.each([" ", "  \n ", "\t"])("does not arm on pre-existing whitespace %j", (draft) => {
+    expect(resolveSpaceHoldKeyDown(keyDown({ draft }))).toBe("ignore");
+  });
+
+  it("tolerates the space typed by a keydown that already armed the hold", () => {
+    expect(resolveSpaceHoldKeyDown(keyDown({ phase: "armed", draft: " " }))).toBe("suppress");
   });
 
   it("ignores the keystroke entirely once the draft has real text", () => {

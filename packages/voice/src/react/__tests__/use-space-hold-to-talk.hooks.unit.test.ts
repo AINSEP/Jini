@@ -83,6 +83,49 @@ describe("findComposerTextarea", () => {
 });
 
 describe("useSpaceHoldToTalk", () => {
+  it("leaves an existing space alone but tolerates the space typed by its own keydown", () => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    const onRelease = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease });
+
+    textarea.value = " ";
+    expect(pressSpace(textarea)).toBe(true);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).not.toHaveBeenCalled();
+    releaseSpace(textarea);
+
+    textarea.value = "";
+    expect(pressSpace(textarea)).toBe(true);
+    // jsdom does not perform keydown's native text insertion.
+    textarea.value = " ";
+    expect(textarea.dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat: true, cancelable: true }))).toBe(false);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).toHaveBeenCalledTimes(1);
+    releaseSpace(textarea);
+    expect(onRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it("disarms an in-flight hold when IME composition starts", () => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    const onRelease = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease });
+
+    pressSpace(textarea);
+    textarea.dispatchEvent(new CompositionEvent("compositionstart"));
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).not.toHaveBeenCalled();
+
+    textarea.dispatchEvent(new CompositionEvent("compositionend"));
+    textarea.dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat: true }));
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    releaseSpace(textarea);
+
+    expect(onEngage).not.toHaveBeenCalled();
+    expect(onRelease).not.toHaveBeenCalled();
+  });
+
   it("binds only to the textarea chosen by the host resolver", () => {
     const { anchor, textarea } = mountComposerLikeDom();
     const target = document.createElement("textarea");
