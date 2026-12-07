@@ -82,6 +82,8 @@ function createChartPresentation(state: ChartMountState) {
       work: () => options.onProviderError?.({ provider: entry.id, error }),
       step: 'Notify chart error observer', fallback: undefined,
     });
+    // Record cleanup even after recovery, without replacing a render incident on the data table.
+    if (cleanup) tryRecordFailureReference({ error, step: 'Close chart provider', operation: 'chart.render' }, { reporter: options.reporter });
   }
 
   function dispose(): void {
