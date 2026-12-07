@@ -36,12 +36,11 @@ export interface GuardedTextHost {
 
 type ResolvedPath = { rootPath: string; relativePath: string };
 type RawText = { content: string; bytes: number };
-type LegacyGuard = { readonly readFsFile: (request: ResolvedPath) => RawText };
 
 /** Compatibility path for existing raw-text tools. This intentionally does not parse CSV,
- * redact inline content or paginate. The host retains the old guard and refusal contract. */
-export function readGuardedText(request: ResolvedPath, { guard }: { guard: GuardedTextHost | LegacyGuard }): RawText {
-  if ('readFsFile' in guard) return guard.readFsFile(request);
+ * redact inline content or paginate. The host retains the old guard and refusal contract.
+ * Host composition binds the reader through openGuardedRoot. */
+export function readGuardedText(request: ResolvedPath, { guard }: { guard: GuardedTextHost }): RawText {
   const { openGuardedRoot, denyRules, limits } = guard;
   return openGuardedRoot({ rootPath: request.rootPath, denyRules, limits }).read({ relativePath: request.relativePath });
 }

@@ -135,8 +135,9 @@ async function readOne(
     return await completeRead({ ...state, file }, options);
   } catch (error) {
     signal?.throwIfAborted();
+    if (error instanceof FileProcessingError) return { ok: false, code: error.code, message: error.message };
     // Parser, resolver and filesystem exceptions may contain host paths or document text.
-    return refused(error instanceof FileProcessingError ? error.code : 'denied');
+    return refused('denied');
   }
 }
 

@@ -1,7 +1,7 @@
 import { Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow } from 'docx';
 import type { FileExporter, FileOperationOptions, WrittenFile } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
-import { checkInputs, writeBounded, writeBudget, type EmbeddedImage } from './limits.js';
+import { checkInputs, writeBounded, writeBudget, type EmbeddedImage, type InputBlock } from './limits.js';
 
 export type DocxBlock =
   | { readonly kind: 'heading'; readonly text: string; readonly level?: 1 | 2 | 3 }
@@ -13,16 +13,14 @@ export type DocxBlock =
 const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const headings = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 };
 
-function* blockInputs(block: DocxBlock): Iterable<string | Uint8Array> {
+function* blockInputs(block: DocxBlock): Iterable<InputBlock> {
   switch (block.kind) {
     case 'heading':
     case 'paragraph': yield block.text; break;
     case 'list': yield* block.items; break;
     case 'table':
-      for (const row of block.rows) {
-        yield ''; // The row consumes work even when it has no cells.
-        yield* row;
-      }
+      // The row consumes work even when it has no cells.
+      yield* block.rows;
       break;
     case 'image': yield block.bytes; break;
   }
@@ -45,7 +43,7 @@ function components(block: DocxBlock): (Paragraph | Table)[] {
   }
 }
 
-function* docInputs(document: readonly DocxBlock[]): Iterable<string | Uint8Array> {
+function* docInputs(document: readonly DocxBlock[]): Iterable<InputBlock> {
   for (const block of document) yield* blockInputs(block);
 }
 

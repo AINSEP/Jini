@@ -5,7 +5,7 @@ import { nextPage, requireWithin } from '../base/limits.js';
 
 type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
 
-async function pageText({ pdf, index }: { pdf: Pdf; index: number }): Promise<string> {
+async function extractPdfPageText({ pdf, index }: { pdf: Pdf; index: number }): Promise<string> {
   const page = await pdf.getPage(index + 1);
   try {
     const { items } = await page.getTextContent();
@@ -24,7 +24,7 @@ async function readPages(
   // Request only the visible range. Extract-all would decode every page before applying the cap.
   for (let index = cursor; index < end; index++) {
     signal?.throwIfAborted();
-    const text = await pageText({ pdf, index });
+    const text = await extractPdfPageText({ pdf, index });
     bytes += Buffer.byteLength(text);
     if (bytes > limits.maxOutputBytes && pages.length) break;
     requireWithin({ count: bytes, max: limits.maxOutputBytes, message: 'A PDF page exceeds the text output limit.' });

@@ -54,8 +54,8 @@ subpath**. Installing only the base package does not install any of these option
 | Import from `@jini-ai/file-processor` | Add to your app | What it does |
 | --- | --- | --- |
 | `/read/pdf` | `unpdf` | `pdfExtractor` reads bounded pages of embedded text, with no OCR |
-| `/read/docx` | `mammoth` | `docxExtractor` reads paged Word text |
-| `/read/xlsx` | `exceljs` | `xlsxExtractor` reads named sheets, headers and rows |
+| `/read/docx` | `mammoth`, `yauzl` | `docxExtractor` reads paged Word text |
+| `/read/xlsx` | `exceljs`, `yauzl` | `xlsxExtractor` reads named sheets, headers and rows |
 | `/write/pdf` | `pdf-lib` | `pdfExporter` writes blank or image pages, and `mergePdfs` combines inputs in order |
 | `/write/pptx` | `pptxgenjs` | `pptxExporter` writes slides with titles, positioned text and images, and speaker notes |
 | `/write/docx` | `docx` | `docxExporter` writes headings, paragraphs, bullet lists, tables and images |
@@ -77,6 +77,12 @@ document type. Pass `{ document, limits: {} }` for the default budgets or overri
 input bytes, output bytes and item caps. Output is `{ mime, bytes }` and is never written to disk
 by the exporter. PDF sizes are points, PowerPoint positions are inches, and Word image sizes
 are pixels. Supply image bytes directly as PNG or JPEG. This package does not resize images.
+
+<!--
+npm pack cannot rewrite workspace: ranges. Stage the built package with pnpm's publish
+manifest first, then repack the actual publish layout with npm for the consumer smoke test.
+The standalone packed smoke script was removed. This still applies to manual checks.
+-->
 
 ## CMS compatibility
 

@@ -11,6 +11,11 @@ export interface PdfPage {
 
 const mime = 'application/pdf';
 
+function savePdf({ pdf, emptyMessage }: { pdf: PDFDocument; emptyMessage: string }): Promise<Uint8Array> {
+  if (pdf.getPageCount() === 0) throw new FileProcessingError({ code: 'denied', message: emptyMessage });
+  return pdf.save({ addDefaultPage: false });
+}
+
 async function addPage({ pdf, model }: { pdf: PDFDocument; model: PdfPage }): Promise<void> {
   const { width, height, image } = model;
   if (![width, height].every(value => Number.isFinite(value) && value > 0 && value <= 14400)) {
@@ -29,7 +34,7 @@ async function encodePdf({ document }: { document: readonly PdfPage[] }, { signa
     signal?.throwIfAborted();
     await addPage({ pdf, model });
   }
-  return pdf.save({ addDefaultPage: false });
+  return savePdf({ pdf, emptyMessage: 'The PDF must contain at least one page.' });
 }
 
 export const pdfExporter: FileExporter<readonly PdfPage[]> = {
@@ -54,7 +59,7 @@ async function encodeMerge(
     const pages = await merged.copyPages(source, source.getPageIndices());
     for (const page of pages) merged.addPage(page);
   }
-  return merged.save({ addDefaultPage: false });
+  return savePdf({ pdf: merged, emptyMessage: 'The merged PDF must contain at least one page.' });
 }
 
 export async function mergePdfs(

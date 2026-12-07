@@ -7,7 +7,7 @@ import { FsFilePathError, isGuardedFileNameDenied, isGuardedPathSegmentDenied, t
 
 /** Path segments that never add a component: empty (doubled separator), ".", and "..". */
 const NON_DESCENDING_SEGMENTS: ReadonlySet<string> = new Set(["", ".", ".."]);
-export { FsFilePathError, isGuardedFileNameDenied, type DenyRules, type GuardedFileReader, type GuardedReaderLimits } from '@jini-ai/core/filesystem';
+export { FsFilePathError, type DenyRules, type GuardedFileReader, type GuardedReaderLimits } from '@jini-ai/core/filesystem';
 /** Optional capabilities needed only when descriptor reads are requested. */
 export type DescriptorCapabilities = Partial<Pick<typeof nodeFs, "fstatSync" | "constants">>;
 export type DescriptorReadPolicy = {
@@ -101,17 +101,9 @@ export function createGuardedFileReader({ rootPath, denyRules, limits, filesyste
             finally { await chunks.return(undefined); fs.closeSync(fd); }
         },
         list: (_required, optional = {}) => listFsFiles({ rootPath, ...optional }, context),
-        isDeniedFileName: ({ fileName }) => isDeniedFsFileName(fileName, context),
-        isDeniedPathSegment: ({ segmentName }) => isDeniedFsPathSegment(segmentName, context),
+        isDeniedFileName: ({ fileName }) => isGuardedFileNameDenied({ fileName, denyRules }),
+        isDeniedPathSegment: ({ segmentName }) => isGuardedPathSegmentDenied({ segmentName, denyRules }),
     };
-}
-
-function isDeniedFsFileName(fileName: string, { denyRules }: { denyRules: DenyRules }): boolean {
-    return isGuardedFileNameDenied({ fileName, denyRules });
-}
-
-function isDeniedFsPathSegment(segmentName: string, { denyRules }: { denyRules: DenyRules }): boolean {
-    return isGuardedPathSegmentDenied({ segmentName, denyRules });
 }
 
 // Split both separator spellings even on a host whose native separator is '/', so deny checks
@@ -198,12 +190,12 @@ function assertRequestedPathNotDenied(relativePath: string, context: GuardedRead
     const normalized = normalizeFsRelativePath(relativePath);
     const segments = normalized.length === 0 ? [] : normalized.split("/");
     for (const segment of segments) {
-        if (isDeniedFsPathSegment(segment, context)) {
+        if (isGuardedPathSegmentDenied({ segmentName: segment, denyRules: context.denyRules })) {
             throw new FsFilePathError({ message: `path '${relativePath}' contains a denied path segment ('${segment}') and cannot be accessed` });
         }
     }
     const leafName = segments.at(-1) ?? "";
-    if (leafName.length > 0 && isDeniedFsFileName(leafName, context)) {
+    if (leafName.length > 0 && isGuardedFileNameDenied({ fileName: leafName, denyRules: context.denyRules })) {
         throw new FsFilePathError({ message: `path '${relativePath}' matches a denied filename pattern and cannot be accessed` });
     }
 }
@@ -217,14 +209,14 @@ function assertEffectiveTargetNotDenied({ base, target, relativePath }: { base: 
         return;
     const effectiveSegments = relative(base, realpathSync(target)).split(sep);
     for (const segment of effectiveSegments) {
-        if (isDeniedFsPathSegment(segment, context)) {
+        if (isGuardedPathSegmentDenied({ segmentName: segment, denyRules: context.denyRules })) {
             throw new FsFilePathError({ message: `path '${relativePath}' resolves to a denied path segment ('${segment}') and cannot be accessed` });
         }
     }
     // A target equal to base yields [""] after split, so check leaf length, not array length.
     // split always yields at least one element, so the leaf is always defined.
     const effectiveLeaf = effectiveSegments[effectiveSegments.length - 1]!;
-    if (effectiveLeaf.length > 0 && isDeniedFsFileName(effectiveLeaf, context)) {
+    if (effectiveLeaf.length > 0 && isGuardedFileNameDenied({ fileName: effectiveLeaf, denyRules: context.denyRules })) {
         throw new FsFilePathError({ message: `path '${relativePath}' resolves to a denied filename pattern and cannot be accessed` });
     }
 }
@@ -246,7 +238,7 @@ function visitFsDirEntry({ dir, name, depth, base, found, state }: { dir: string
     }
     if (!stat.isFile())
         return;
-    if (isDeniedFsFileName(name, context))
+    if (isGuardedFileNameDenied({ fileName: name, denyRules: context.denyRules }))
         return;
     found.push(relative(base, full).split(sep).join("/"));
 }
@@ -255,7 +247,7 @@ function visitFsDirectory({ full, name, depth, base, found, state }: {
     full: string; name: string; depth: number; base: string; found: string[]; state: FsWalkState;
 }, context: GuardedReaderContext): void {
     const { EXCLUDED_LISTING_DIR_NAMES } = context;
-    if (isDeniedFsPathSegment(name, context) || EXCLUDED_LISTING_DIR_NAMES.has(name))
+    if (isGuardedPathSegmentDenied({ segmentName: name, denyRules: context.denyRules }) || EXCLUDED_LISTING_DIR_NAMES.has(name))
         return;
     if (state.paged && depth === state.maxDepth) {
         found.push(relative(base, full).split(sep).join("/") + "/");

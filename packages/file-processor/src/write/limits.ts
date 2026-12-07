@@ -2,6 +2,7 @@ import { FileProcessingError, type FileOperationOptions, type FileWriteLimits, t
 import { requireWithin } from '../base/limits.js';
 
 type Budget = Required<FileWriteLimits>;
+export type InputBlock = string | Uint8Array | readonly string[];
 
 const defaults: Budget = {
   maxInputBytes: 16 * 1024 * 1024,
@@ -21,14 +22,18 @@ export function writeBudget(limits: FileWriteLimits): Budget {
   return budget;
 }
 
-export function checkInputs({ inputs, budget }: { inputs: Iterable<string | Uint8Array>; budget: Budget }): void {
+export function checkInputs({ inputs, budget }: { inputs: Iterable<InputBlock>; budget: Budget }): void {
   let count = 0;
   let bytes = 0;
   for (const input of inputs) {
     count++;
-    bytes += typeof input === 'string' ? Buffer.byteLength(input) : input.byteLength;
     requireWithin({ count, max: budget.maxBlocks, message: 'The document contains too many text or image blocks.' });
-    requireWithin({ count: bytes, max: budget.maxInputBytes, message: 'The source content exceeds the input byte limit.' });
+    // A table row consumes one block, but every cell still contributes to its byte cost.
+    const parts = typeof input === 'string' || 'byteLength' in input ? [input] : input;
+    for (const part of parts) {
+      bytes += Buffer.byteLength(part);
+      requireWithin({ count: bytes, max: budget.maxInputBytes, message: 'The source content exceeds the input byte limit.' });
+    }
   }
 }
 

@@ -1,9 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGuardedFileReader, createNodeGuardedReaderFilesystem } from '@jini-ai/platform/fs';
-import { buildFileReadTool, createFileReader, type AttachmentReader, type OpenGuardedRoot } from '../src/base/index.js';
+import { createGuardedFileReader, createNodeGuardedReaderFilesystem, FsFilePathError } from '@jini-ai/platform/fs';
+import { buildFileReadTool, createFileReader, readGuardedText, type AttachmentReader, type OpenGuardedRoot } from '../src/base/index.js';
+import { combineDenyRules } from '../src/base/guards.js';
 
 const openGuardedRoot: OpenGuardedRoot = (request, options) =>
   createGuardedFileReader({ ...request, filesystem: createNodeGuardedReaderFilesystem({}) }, options);
@@ -16,7 +18,9 @@ function folder(): string {
 afterEach(() => folders.splice(0).forEach(dir => rmSync(dir, { recursive: true, force: true })));
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
-const pdf = Buffer.from(readFileSync(new URL('./packed-text.b64', import.meta.url), 'utf8'), 'base64');
+const blankPdf = await PDFDocument.create();
+blankPdf.addPage();
+const pdf = await blankPdf.save();
 function attachment(bytes: Uint8Array, name: string): AttachmentReader {
   return { resolveAttachment: ({ id }) => id === 'visible' ? { bytes, name, mime: 'text/plain' } : undefined };
 }
@@ -47,6 +51,14 @@ describe('general file reader', () => {
     });
     expect(await reader.read({ ...source, cursor: '1' }, options)).toMatchObject({
       ok: true, content: { kind: 'csv', header: ['Name', 'Notes'], rows: [['Lin', 'yes']] },
+    });
+  });
+
+  it('reports malformed CSV rather than suggesting password protection', async () => {
+    const reader = createFileReader({ roots: {} });
+    const options = { attachments: attachment(Buffer.from('Name,Notes\nAda,"unclosed'), 'data.csv') };
+    expect(await reader.read({ attachmentId: 'visible' }, options)).toEqual({
+      ok: false, code: 'denied', message: 'The CSV contains malformed quoted fields.',
     });
   });
 
@@ -112,6 +124,19 @@ describe('general file reader', () => {
     await expect(tool.handler({ ...context, run: { id: 'run-b' }, input: { attachmentId: 'visible', conversationId: 'conversation-a' } }))
       .rejects.toThrow(/conversationId/);
   });
+});
+
+it('reads raw text only for allowed paths inside the guarded root', () => {
+  const rootPath = folder();
+  const raw = 'name,value\nfirst,1\n';
+  writeFileSync(join(rootPath, 'notes.csv'), raw);
+  writeFileSync(join(rootPath, '.env'), 'blocked');
+  const guard = { openGuardedRoot, denyRules: combineDenyRules(),
+    limits: { maxFileBytes: 1024, binarySniffBytes: 128, maxListedFiles: 10, maxWalkDepth: 2, maxWalkEntries: 10 } };
+  const read = (relativePath: string) => readGuardedText({ rootPath, relativePath }, { guard });
+  expect(read('notes.csv')).toEqual({ content: raw, bytes: Buffer.byteLength(raw) });
+  expect(() => read('.env')).toThrow(FsFilePathError);
+  expect(() => read('../notes.csv')).toThrow(expect.objectContaining({ code: 'outside_root' }));
 });
 
 it('returns metadata for SVG bytes without returning XML or trusting the filename', async () => {

@@ -2,7 +2,7 @@ import ExcelJS from 'exceljs';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import yauzl from 'yauzl';
 import { describe, expect, it } from 'vitest';
-import { createFileReader } from '../src/base/index.js';
+import { createFileReader, FileProcessingError } from '../src/base/index.js';
 import { docxExtractor } from '../src/read/docx.js';
 import { pdfExtractor } from '../src/read/pdf.js';
 import { xlsxExtractor } from '../src/read/xlsx.js';
@@ -70,6 +70,24 @@ describe('opt-in format adapters', () => {
     }
   });
 
+  it('writes a 100-by-11 DOCX table without counting its cells as blocks', async () => {
+    const rows = Array.from({ length: 100 }, (_, row) =>
+      Array.from({ length: 11 }, (_, column) => `cell-${row}-${column}`));
+    const { bytes } = await docxExporter.write({ document: [{ kind: 'table', rows }], limits: {} });
+    const xml = await archivePart(bytes, 'word/document.xml');
+    expect(xml.match(/<w:tr>/g)).toHaveLength(100);
+    expect(xml).toContain('cell-99-10');
+  });
+
+  it('counts DOCX rows and paragraphs while still checking cell text bytes', async () => {
+    const document = [{ kind: 'paragraph', text: 'Intro' }, { kind: 'table', rows: [['one', 'two'], ['three']] }] as const;
+    await expect(docxExporter.write({ document, limits: { maxBlocks: 3 } })).resolves.toMatchObject({
+      mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    await expect(docxExporter.write({ document, limits: { maxBlocks: 2 } })).rejects.toMatchObject({ code: 'too_large' });
+    await expect(docxExporter.write({ document, limits: { maxInputBytes: 15 } })).rejects.toMatchObject({ code: 'too_large' });
+  });
+
   it('reads named Excel sheets with headers, row limits and computed display text', async () => {
     const book = new ExcelJS.Workbook();
     const sheet = book.addWorksheet('Orders');
@@ -96,6 +114,18 @@ describe('opt-in format adapters', () => {
     expect((await PDFDocument.load(merged.bytes)).getPageCount()).toBe(3);
     expect(await read(merged.bytes)).toMatchObject({ content: { pages: ['First page'] } });
     await expect(mergePdfs({ inputs: [text, imagePdf.bytes] }, { limits: { maxPages: 2 } })).rejects.toMatchObject({ code: 'too_large' });
+  });
+
+  it('refuses to write a PDF with no pages', async () => {
+    const result = pdfExporter.write({ document: [], limits: {} });
+    await expect(result).rejects.toBeInstanceOf(FileProcessingError);
+    await expect(result).rejects.toMatchObject({ code: 'denied', message: 'The PDF must contain at least one page.' });
+  });
+
+  it('refuses to merge a PDF with no inputs', async () => {
+    const result = mergePdfs({ inputs: [] });
+    await expect(result).rejects.toBeInstanceOf(FileProcessingError);
+    await expect(result).rejects.toMatchObject({ code: 'denied', message: 'The merged PDF must contain at least one page.' });
   });
 
   it('writes slides with title, text blocks, images and speaker notes', async () => {
