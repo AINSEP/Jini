@@ -9,7 +9,7 @@ const messages = {
 type NativeFs = {
   existsSync(path: string): boolean;
   mkdirSync(path: string, options?: { recursive?: boolean }): unknown;
-  writeFileSync(path: string, data: Buffer): void;
+  writeFileSync(path: string, data: Uint8Array): void;
   rmSync(path: string, options?: { force?: boolean }): void;
 };
 type MacTranscriberDeps = Omit<import("../mac-on-device-transcriber.js").MacTranscriberDeps, "messages" | "compilerPath" | "locale" | "fs" | "spawnSync" | "execFileAsync"> & {
@@ -23,7 +23,7 @@ function bindCompile(args: Pick<MacTranscriberDeps, "fs" | "compileProcess">) {
     fs: {
       existsSync: ({ path }: { path: string }) => args.fs.existsSync(path),
       mkdirSync: ({ path }: { path: string }, options?: { recursive?: boolean }) => args.fs.mkdirSync(path, options),
-      writeFileSync: ({ path, data }: { path: string; data: Buffer }) => args.fs.writeFileSync(path, data),
+      writeFileSync: ({ path, data }: { path: string; data: Uint8Array }) => args.fs.writeFileSync(path, data),
       rmSync: ({ path }: { path: string }, options?: { force?: boolean }) => args.fs.rmSync(path, options),
     },
     // Immediate fake process outcomes still enter the production asynchronous process port.

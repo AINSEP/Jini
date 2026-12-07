@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMicPushToTalkCapture, createPcmVoiceSource } from "../pcm-capture.js";
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 function setup(failSetup = false, rejectTranscription = false) {
   const tracks = [{ stop: vi.fn() }, { stop: vi.fn() }];
@@ -74,6 +74,24 @@ describe("real microphone capture with Web Audio boundary fakes", () => {
     else await expect(f.capture.stopAndTranscribe()).resolves.toEqual({ text: "hello", elapsedMs: 1 });
     expect(f.processor.disconnect).toHaveBeenCalledTimes(1);
     expect(f.transcribe).toHaveBeenCalledExactlyOnceWith({ samples: new Float32Array([1, 2, 3]), sampleRate: 48000 });
+  });
+
+  it("stops PCM capture at the shared one-minute cap and preserves the buffered samples", async () => {
+    vi.useFakeTimers();
+    const f = setup();
+    await f.capture.start();
+    f.processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array([1, 2]) } });
+
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(f.processor.disconnect).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.processor.onaudioprocess).toBeNull();
+    expect(f.processor.disconnect).toHaveBeenCalledTimes(1);
+    for (const track of f.tracks) expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(f.transcribe).not.toHaveBeenCalled();
+
+    await expect(f.capture.stopAndTranscribe()).resolves.toEqual({ text: "hello", elapsedMs: 1 });
+    expect(f.transcribe).toHaveBeenCalledExactlyOnceWith({ samples: new Float32Array([1, 2]), sampleRate: 48000 });
   });
 
   it("releases the granted stream and context when audio setup fails during start", async () => {

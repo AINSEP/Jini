@@ -20,7 +20,8 @@ React and Electron are optional peers. Only the React entry needs React, and onl
 binding needs Electron. The host owns its public bridge name, namespace, sender policy, strings,
 and rollout flags. Pair a desktop `SpeechBridge` with `createPcmVoiceSource`; pair an explicit
 browser transcription port with `createMediaRecorderVoiceSource`. The browser adapter sends the
-actual recorded MIME type with the clip bytes. With no configured source, the mic reports
+actual recorded MIME type with the clip bytes. Memoize the source (for example, with `useMemo`
+keyed by the bridge) so rendering does not cancel a hold. With no configured source, the mic reports
 unavailability. Import the stylesheet explicitly where the mic is used, and provide the shared
 Jini control theme tokens for its hover and recording states.
 
@@ -36,13 +37,15 @@ a nonempty draft or during IME composition.
 
 ## Host migration
 
-| Host | Old → new |
-| --- | --- |
-| Tovu | In `apps/admin/src/components/AssistantDock/AssistantDock.tsx`, use the `/react` mic and composer hook. The dock kit binds `window.tovuVoice` to the `/browser` PCM source. Import `/react/styles.css` instead of the Admin mic CSS, and import the old Core speech contract from the Voice root. In main, replace `desktop-host/shell/speech/speech-ipc` with `/desktop` plus the `/macos` port factory. In both preloads, replace the `desktop-host/speech` bridge with `/desktop/preload`. Replace `desktop-host/speech/macos` and its Swift asset with `/macos` and `/macos/speech-helper.swift`. Keep the placeholder, flag, global lookup, wording, host policy, and file/import capabilities in Tovu. |
-| Open Marketing | In `apps/studio/src/widgets/om-chat/assistant-dock.tsx`, replace `unavailableVoiceInput` with a bound `/react` button. Use the shared composer hook in `dock-composer.hooks.ts` or keep its compatible insertion callback. Bind a desktop bridge when one is registered, or an explicit browser transcription port. Neither is currently bound. Until then, pass `null` and show the disabled reason. |
-| DIFM | In `apps/desktop/src/renderer/audio/record-audio.ts`, adopt the `/browser` MediaRecorder adapter with a thin conversion to DIFM's `AudioData` and `AudioBridge.transcribe`. There is no existing Jini voice import. Keep `ChatAudio`, shortcuts, Escape cancellation, provider/vault policy, the browser-local recognizer, and spoken-reply controls. |
-| Jenzi | In `apps/admin/src/components/AssistantDock/AssistantDock.tsx`, switch the local mic and composer hook to `/react`, then use Voice capture, rules and styles when enabling the path. Adapt positional `transcribe(samples, sampleRate)` at the host edge if a real bridge becomes available. Keep the flag off while the desktop lacks a speech preload and leave the separate `apps/shell` no-op binding alone. |
+- Use `/react` for the mic and composer hook, and import `/react/styles.css`. Keep composer
+  insertion, shortcuts, feature flags, and user-facing strings in the host.
+- Import the speech bridge contract from the Voice root. Bind `/browser` capture to an existing
+  desktop bridge or an explicit browser transcription port. Pass `null` and show the disabled
+  reason when neither is configured.
+- In desktop main, use `/desktop` for speech IPC and `/macos` for the on-device port and helper
+  asset. Use `/desktop/preload` for the bridge in each preload. Keep the sender policy, bridge name,
+  and other preload capabilities in the host.
 
 These moves have no compatibility shims. Publish and verify the matching Jini release set before
-migrating host pins. Upgrade Tovu's pins and change its imports together. OpenAI speech synthesis
-and ElevenLabs TTS/SFX remain in Integrations' guarded media dispatch.
+updating host pins and imports together. OpenAI speech synthesis and ElevenLabs TTS/SFX remain
+in Integrations' guarded media dispatch.

@@ -19,7 +19,7 @@ function float32ToInt16Pcm({ samples: float32Samples }: { samples: Float32Array 
 }
 
 /** Build the canonical mono PCM RIFF header. */
-function buildWavHeader({ sampleCount, sampleRate }: { sampleCount: number; sampleRate: number }): Buffer {
+function buildWavHeader({ sampleCount, sampleRate }: { sampleCount: number; sampleRate: number }): Uint8Array {
   const dataBytes = sampleCount * BYTES_PER_SAMPLE;
   const byteRate = sampleRate * CHANNEL_COUNT * BYTES_PER_SAMPLE;
   const blockAlign = CHANNEL_COUNT * BYTES_PER_SAMPLE;
@@ -44,7 +44,7 @@ function buildWavHeader({ sampleCount, sampleRate }: { sampleCount: number; samp
 
 /** Encode a complete mono WAV with the caller-provided capture rate. */
 // The recognizer accepts any rate; 16000 Hz keeps the renderer-to-main IPC payload small.
-function encodeMonoWav({ samples, sampleRate }: { samples: Float32Array | number[]; sampleRate: number }): Buffer {
+function encodeMonoWav({ samples, sampleRate }: { samples: Float32Array | number[]; sampleRate: number }): Uint8Array {
   const float32Samples = samples instanceof Float32Array ? samples : Float32Array.from(samples);
   const pcm = float32ToInt16Pcm({ samples: float32Samples });
   const header = buildWavHeader({ sampleCount: pcm.length, sampleRate });

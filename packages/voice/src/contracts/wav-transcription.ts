@@ -5,5 +5,5 @@ export interface TranscriptionPort {
   /** Probe capability without capturing audio or prompting for authorization. */
   isAvailable(): Promise<TranscriptionAvailability>;
   /** Transcribe one complete WAV; implementations must not silently fall back to the network. */
-  transcribe(args: { wavBuffer: Buffer }): Promise<TranscriptionResult>;
+  transcribe(args: { wavBuffer: Uint8Array }): Promise<TranscriptionResult>;
 }

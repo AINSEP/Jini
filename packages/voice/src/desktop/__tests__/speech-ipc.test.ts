@@ -9,7 +9,7 @@ const messages = {
   tooManySamples: ({ maxSamples }: { maxSamples: number }) => `sample:speech:transcribe: at most ${maxSamples} samples per recording.`,
   missingSenderGuard: "isTrustedSender is required",
 };
-type OldArgs = { ipcMain: Parameters<typeof register>[0]["ipcMain"]; port: { isAvailable(): Promise<import("../../contracts/speech-transcription.js").TranscriptionAvailability>; transcribe(wavBuffer: Buffer): Promise<import("../../contracts/speech-transcription.js").TranscriptionResult> }; isTrustedSender: (url: string) => boolean; maxSamples?: number };
+type OldArgs = { ipcMain: Parameters<typeof register>[0]["ipcMain"]; port: { isAvailable(): Promise<import("../../contracts/speech-transcription.js").TranscriptionAvailability>; transcribe(wavBuffer: Uint8Array): Promise<import("../../contracts/speech-transcription.js").TranscriptionResult> }; isTrustedSender: (url: string) => boolean; maxSamples?: number };
 const registerSpeechIpc = ({ maxSamples, port, isTrustedSender, ...args }: OldArgs) => register({ ...args, isTrustedSender: typeof isTrustedSender === "function" ? ({ senderUrl }) => isTrustedSender(senderUrl) : isTrustedSender, channelNamespace, messages, port: { isAvailable: () => port.isAvailable(), transcribe: ({ wavBuffer }) => port.transcribe(wavBuffer) } }, maxSamples === undefined ? {} : { maxSamples });
 /**
  * @file Direct tests for `speech-ipc.ts`. No real Electron `ipcMain` — a tiny fake that records
@@ -57,8 +57,8 @@ test("the transcribe handler encodes the incoming samples to WAV before handing 
   let receivedWav: Buffer | undefined;
   const port = {
     isAvailable: async () => assert.fail(),
-    transcribe: async (wavBuffer: Buffer) => {
-      receivedWav = wavBuffer;
+    transcribe: async (wavBuffer: Uint8Array) => {
+      receivedWav = Buffer.from(wavBuffer);
       return { text: "ok", elapsedMs: 10 };
     },
   };
@@ -95,7 +95,7 @@ function registerRecording(options: { maxSamples?: number } = {}) {
       calls.push("isAvailable");
       return { available: true };
     },
-    transcribe: async (wavBuffer: Buffer) => {
+    transcribe: async (wavBuffer: Uint8Array) => {
       calls.push(`transcribe:${wavBuffer.length}`);
       return { text: "ok", elapsedMs: 1 };
     },

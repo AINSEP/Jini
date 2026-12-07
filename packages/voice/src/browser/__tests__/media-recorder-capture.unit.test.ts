@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EncodedAudioTranscriptionRequest } from "../../contracts/speech-transcription.js";
+import { describePushToTalkIndicator } from "../../core/push-to-talk-state.js";
+import { createPushToTalkSession } from "../../react/push-to-talk-session.js";
 import { createMediaRecorderCapture, createMediaRecorderVoiceSource } from "../media-recorder-capture.js";
 
 class FakeRecorder {
@@ -73,6 +75,23 @@ describe("encoded microphone capture", () => {
     expect(recorder.ondataavailable).toBeNull();
   });
 
+  it("reports a second stop as already stopped both during and after transcription", async () => {
+    const f = setup();
+    const capture = createMediaRecorderCapture(f.transcriber);
+    await capture.start();
+    FakeRecorder.instance.finalChunk = new Blob(["clip"]);
+    const first = capture.stopAndTranscribe();
+    const failure = {
+      code: "capture-already-stopped",
+      message: "This microphone recording has already stopped. Start a new recording.",
+    };
+
+    await expect(capture.stopAndTranscribe()).rejects.toMatchObject(failure);
+    await expect(first).resolves.toEqual({ text: "clip", elapsedMs: 12 });
+    await expect(capture.stopAndTranscribe()).rejects.toMatchObject(failure);
+    expect(f.transcriber.transcribe).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses an empty clip without calling the host transcriber", async () => {
     const f = setup();
     const capture = createMediaRecorderCapture(f.transcriber);
@@ -122,6 +141,31 @@ describe("encoded microphone capture", () => {
     expect(f.transcriber.transcribe).not.toHaveBeenCalled();
     await expect(capture.stopAndTranscribe()).resolves.toEqual({ text: "clip", elapsedMs: 12 });
     expect(f.transcriber.transcribe).toHaveBeenCalledExactlyOnceWith({ bytes: new Uint8Array([111, 107]), mimeType: "audio/mp4" });
+  });
+
+  it("replaces the recording indicator with transcribing at the limit without a release gesture", async () => {
+    vi.useFakeTimers();
+    const f = setup();
+    const indicators: string[] = [];
+    const deliver = vi.fn();
+    const session = createPushToTalkSession({
+      source: createMediaRecorderVoiceSource(f.transcriber, { maxDurationMs: 50 }),
+      publish: ({ state }) => { indicators.push(describePushToTalkIndicator(state).label); },
+      deliver,
+    });
+    await session.probe();
+    session.startHold();
+    await vi.advanceTimersByTimeAsync(49);
+    expect(indicators.at(-1)).toBe("Recording — release to send");
+    FakeRecorder.instance.finalChunk = new Blob(["clip"]);
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(indicators.slice(-3)).toEqual(["Recording — release to send", "Transcribing…", "Hold to talk"]);
+    expect(FakeRecorder.instance.stop).toHaveBeenCalledTimes(1);
+    expect(deliver).toHaveBeenCalledExactlyOnceWith("clip");
+    session.endHold();
+    expect(f.transcriber.transcribe).toHaveBeenCalledTimes(1);
   });
 
   it("releases tracks after a recorder error even if the user has not released", async () => {
