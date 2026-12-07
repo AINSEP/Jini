@@ -4,8 +4,7 @@ import { pathExists, readAtMost } from "./open-flags.js";
 import { PluginInstallError } from '../plugin-tool-errors.js';
 import { readPluginIdentity, assertPluginIdentityAvailable } from "@jini-ai/core/plugin-directory";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { runInTracker } from "@jini-ai/core/errors/idioms";
-import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
+import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 /** Local-install environment consent is host-owned; archiveReader owns zip-slip/decompression
  * checks and tierPolicy.checkInstall owns publisher admission. */
 /** Site plugin folder installer governed by plugin-install-plan.md, M1a.
@@ -418,16 +417,7 @@ type InstallRequest = PluginInstallInput & { expectedDigest: string; deps: Plugi
 
 /** Observe the installer independently of any later activation. */
 export async function installSitePlugin(required: InstallRequest, _optional: Record<string, never> = {}): Promise<PluginInstallPreview> {
-  const tracker = startOperation({ observability: required.deps.observability, name: "plugin.install" });
-  let installed: PluginInstallPreview;
-  try {
-    installed = await runInTracker({ tracker, work: () => commitSitePlugin(required) });
-  } catch (error) {
-    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
-    throw error;
-  }
-  endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
-  return installed;
+  return runTracedOperation({ observability: required.deps.observability, name: "plugin.install", work: () => commitSitePlugin(required) });
 }
 
 /** Publication and retention use the same installer-owned cross-process lock. */

@@ -4,8 +4,8 @@ import { rm } from "node:fs/promises";
 import { resolveConfiguredOrigin, type OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import type { SiteCookieConsentDeps } from "@jini-ai/core/contracts/headless/site-cookie-consent";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
-import { runInTracker } from "@jini-ai/core/errors/idioms";
+import { formatIncidentCopy, runTracedOperation, tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { observeTrackerReturn, readTrackerValue } from "@jini-ai/core/errors/idioms";
 import type { SecurityHeaderSet } from "@jini-ai/core/contracts/server/security-headers";
 import { exportSite as runExport } from "../entry.js";
 import type { ExportReport as BaseExportReport, ExportSiteArgs, RouteManifest } from "../contracts.js";
@@ -27,6 +27,7 @@ export interface ExportSiteRouteDeps {
   readonly cookieConsent?: SiteCookieConsentDeps;
   readonly createSiteApp: (optional?: { themeId?: string }) => RequestListener;
   readonly observability: ObservabilityPort;
+  readonly reporter?: Pick<ErrorReporter, "record">;
   readonly fetch: typeof globalThis.fetch;
   readonly trackFetch: (required: { fetch: typeof globalThis.fetch; observability: ObservabilityPort }) => typeof globalThis.fetch;
   readonly preflightCopy: ExportPreflightCopy;
@@ -106,15 +107,7 @@ async function resolveExportIdentity({ routeDeps, publicUrl }: Pick<ExportSiteOp
 /** Compose the real CMS manifest/theme/security policy with Jini's export engine. */
 export async function exportHostSite(required: ExportSiteOptions, _options = {}): Promise<ReturnType<typeof finishExportReport>> {
   // Packaging and manifest failures may happen without any outbound requests to observe.
-  const tracker = startOperation({ observability: required.routeDeps.observability, name: "site.export" });
-  try {
-    const report = await runInTracker({ tracker, work: () => packageHostSite(required) });
-    endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
-    return report;
-  } catch (error) {
-    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
-    throw error;
-  }
+  return runTracedOperation({ observability: required.routeDeps.observability, name: "site.export", work: () => packageHostSite(required) });
 }
 
 async function packageHostSite({ routeDeps, outputDir, clean, basePath, includeThemePreviews, themeId, publicUrl }: ExportSiteOptions): Promise<ReturnType<typeof finishExportReport>> {
@@ -157,7 +150,12 @@ async function packageHostSite({ routeDeps, outputDir, clean, basePath, includeT
     errorPage: { outputFile: "404.html", acceptStatus: ({ status }) => status >= 400 && status < 500,
       rejectionReason: ({ status }) => `expected a 4xx response for the 404 probe, got ${status}` },
     assetPathFailureReason: "asset URL resolved outside the output directory — refused",
-    describeError: () => "Could not read or write an export resource. Check the site and the output directory, then try the export again.",
+    // Export reports can leave the host. Keep the cause in the incident record, not in the report.
+    describeError: ({ error }) => {
+      if (!routeDeps.reporter) observeTrackerReturn({ value: readTrackerValue({ read: () => routeDeps.observability?.reportError({ error, context: { operation: "site.export" } }) }) });
+      const reference = tryRecordFailureReference({ error, step: "Read or write export resource", operation: "site.export" }, { reporter: routeDeps.reporter });
+      return formatIncidentCopy({ message: "Could not read or write an export resource. Check the site and the output directory, then try the export again.", reference });
+    },
     discoverRoutes: ({ path, html }) => discoverExportRoutes({ routeDeps, path, html }),
   }, { ...(clean !== undefined ? { clean } : {}), ...(outputBasePath !== undefined ? { basePath: outputBasePath } : {}) });
   return finishExportReport({ report, outputDir, publicOrigin, publicUrl, basePath, themeCount, consentWarning: preflight.joinWarnings({ existing: consentWarning }), themePreviewExportSize: routeDeps.themePreviewExportSize, reportInfo: routeDeps.reportInfo });

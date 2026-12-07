@@ -73,12 +73,27 @@ it("a private-target refusal precedes snapshot, collection and plan writes", asy
   expect(f.captureDatabaseSnapshot).not.toHaveBeenCalled(); expect(f.collectSiteBackupFiles).not.toHaveBeenCalled(); expect(f.save).not.toHaveBeenCalled();
 });
 
+it("ends an expected backup plan refusal without counting it as a failed operation", async () => {
+  const f = fixture();
+  const end = vi.fn();
+  const observability = { ...createNoopObservabilityPort({}), trackOperation: vi.fn(() => ({ run: <T>(work: () => T): T => work(), end })) };
+  const deps = { ...f.deps, request: { ...f.deps.request, observability } };
+  f.provider.inspectBackupRepository.mockResolvedValueOnce({ ok: false, code: "repo-not-private", message: "Private repository required" } as never);
+
+  await expect(planSiteBackup({ deps, call: planCall() })).resolves.toEqual({ planned: false, code: "REPOSITORY_NOT_PRIVATE", message: "Private repository required" });
+  expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "not_planned", failed: false });
+});
+
 it("a reserved backup folder is refused before repository inspection, snapshot, collection or plan writes", async () => {
   const f = fixture();
+  const end = vi.fn();
+  const observability = { ...createNoopObservabilityPort({}), trackOperation: () => ({ run: <T>(work: () => T): T => work(), end }) };
+  const deps = { ...f.deps, request: { ...f.deps.request, observability } };
   Object.assign(f.provider, { reservedPaths: [".fixture"] });
-  const result = planSiteBackup({ deps: f.deps, call: { input: { owner: "owner", repo: "repo", folder: ".fixture/backup" }, principal: { id: "owner" }, signal: new AbortController().signal } });
+  const result = planSiteBackup({ deps, call: { input: { owner: "owner", repo: "repo", folder: ".fixture/backup" }, principal: { id: "owner" }, signal: new AbortController().signal } });
   await expect(result).rejects.toBeInstanceOf(CustomCredentialValidationError);
   await expect(result).rejects.toMatchObject({ message: "the backup folder must not be inside '.fixture': '.fixture/backup'" });
+  expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "not_planned", failed: false });
   expect(f.provider.inspectBackupRepository).not.toHaveBeenCalled();
   expect(f.captureDatabaseSnapshot).not.toHaveBeenCalled();
   expect(f.collectSiteBackupFiles).not.toHaveBeenCalled();
@@ -389,11 +404,15 @@ it("uses the folder name if config cannot be read and preserves explicit scope s
 
 it("refuses a failed snapshot before collection and keeps diagnostics on the server", async () => {
   const f = fixture();
+  const end = vi.fn();
+  const observability = { ...createNoopObservabilityPort({}), trackOperation: () => ({ run: <T>(work: () => T): T => work(), end }) };
+  const deps = { ...f.deps, request: { ...f.deps.request, observability } };
   f.captureDatabaseSnapshot.mockResolvedValue({ ok: false, message: "Unable to capture database", logDetail: "SQLite busy" });
 
-  expect(await planSiteBackup({ deps: f.deps, call: planCall() })).toEqual({
+  expect(await planSiteBackup({ deps, call: planCall() })).toEqual({
     planned: false, code: "DATABASE_SNAPSHOT_FAILED", message: "Unable to capture database",
   });
+  expect(end).toHaveBeenCalledExactlyOnceWith({ outcome: "not_planned", failed: true });
   expect(f.captureDatabaseSnapshot).toHaveBeenCalledExactlyOnceWith({ dbOps: f.deps.request.dbOps, scopeId: "site-backup" });
   expect(f.deps.siteBackupFailureLog).toHaveBeenCalledExactlyOnceWith("[site-backup] site_backup_plan: failed code=database-snapshot detail=SQLite busy");
   expect(f.collectSiteBackupFiles).not.toHaveBeenCalled();

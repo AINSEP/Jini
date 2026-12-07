@@ -98,7 +98,11 @@ export type MemberChallengeRequest = {
  * @throws MemberSignInUnavailableError for site-wide setup; validation/adapter errors propagate.
  * @complexity O(1) reads/writes and one bounded password hash for sign-in codes.
  */
-export async function prepareMemberChallenge(required: MemberChallengeRequest, _options: Record<string, never> = {}): Promise<{ challengeId: string; deliver: () => Promise<{ delivered: boolean; challengeId: string }> }> {
+export async function prepareMemberChallenge(required: MemberChallengeRequest, { deliveryMailer = required.deps.mailer }: {
+  // The host may use mailer identity for readiness and sender selection.
+  // Only the actual send uses the override; setup receives the original mailer above it.
+  deliveryMailer?: Pick<MembersWriteServiceDeps["mailer"], "send">;
+} = {}): Promise<{ challengeId: string; deliver: () => Promise<{ delivered: boolean; challengeId: string }> }> {
   const { deps, input, purpose } = required;
   const email = assertValidEmail({ email: input.email });
   const nowIso = clockNowIso({ clock: deps.clock });
@@ -134,7 +138,7 @@ export async function prepareMemberChallenge(required: MemberChallengeRequest, _
       // Interactive auth mail proceeds without a durable outbox (SPEC-022 REQ-09).
       lane: "interactive",
     };
-    const result = await deps.mailer.send(message, sendOptions);
+    const result = await deliveryMailer.send(message, sendOptions);
     return { delivered: result.ok && !result.providerMessageId.startsWith("captured:"), challengeId };
   } };
 }

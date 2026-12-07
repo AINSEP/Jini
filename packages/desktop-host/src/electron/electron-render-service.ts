@@ -17,8 +17,7 @@ import { withRenderWindow } from './render-window.js';
 import { captureElectronUrl, type ElectronUrlCaptureOptions, type ElectronUrlCapturePoolPort } from './electron-url-capture.js';
 import type { UrlCaptureRequest, UrlCaptureResult } from '../url-capture.js';
 import type { ObservabilityPort, OperationTrackingOutcome } from '@jini-ai/core/contracts/observability';
-import { endOnce, startOperation } from '@jini-ai/core/errors/reporter';
-import { runInTracker } from '@jini-ai/core/errors/idioms';
+import { runTracedOperation } from '@jini-ai/core/errors/reporter';
 
 function captureOutcome({ error }: { error: unknown }): OperationTrackingOutcome {
   if (error instanceof RenderServiceError && error.code === 'navigation-blocked') return { outcome: 'navigation-blocked', failed: false };
@@ -30,15 +29,7 @@ function captureOutcome({ error }: { error: unknown }): OperationTrackingOutcome
 async function observeNativeCapture({ work }: { work: () => Promise<UrlCaptureResult> },
   { observability }: { observability?: Pick<ObservabilityPort, 'trackOperation'> | undefined } = {},
 ): Promise<UrlCaptureResult> {
-  const tracker = startOperation({ observability, name: 'desktop.capture' });
-  try {
-    const result = await runInTracker({ tracker, work });
-    endOnce({ tracker, verdict: { outcome: 'completed', failed: false } });
-    return result;
-  } catch (error) {
-    endOnce({ tracker, verdict: captureOutcome({ error }) });
-    throw error;
-  }
+  return runTracedOperation({ observability, name: 'desktop.capture', work }, { failed: error => captureOutcome({ error }) });
 }
 
 /** Bind HTML exports and bounded URL capture to an injected native window factory.

@@ -1,12 +1,11 @@
 import type { SiteImportBackend } from "./import-backend.js";
 import type { PushFailure } from "../upload.node.js";
 import type { findReservedPath } from "../../source-control/registry.js";
-import { requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
+import { requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPermission, ToolInputError, ToolPermissionDeniedError } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
-import { runInTracker } from "@jini-ai/core/errors/idioms";
+import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import type { CredentialSetConnectionInput as CustomProviderConnectionInput } from "@jini-ai/core/contracts/credentials";
 
 import type { SourceControlProvider } from "../../source-control/site/provider-module.js";
@@ -28,6 +27,7 @@ export { PLAN_TOOL_ID, SITE_BACKUP_PUSH_TOOL_ID, PUSH_WAIT_MS } from "./backup-s
 import { backupTarget, resolveBackupCredential } from "./backup-service.credentials.js";
 import { requireUnreservedFolder, parsePlanInput, planResult, savePlan, prepareContent } from "./backup-service.plan.js";
 import { runObservedBackupPush, PLAN_TAKE_MESSAGES, inProgressResult } from "./backup-service.push.js";
+import { SiteShareRefusal } from "./share-refusal.js";
 /**
  * @file The site-backup service behind the agent tools `site_backup_plan` (read-only) and
  * `site_backup_push` (authorized, immediate) AND the admin Git backup route
@@ -175,15 +175,15 @@ const UNAVAILABLE: PushFailure = { ok: false, code: "UNAVAILABLE", message: "sit
  */
 export async function planSiteBackup<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(required: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; call: SiteBackupCall }, _optional: Record<string, never> = {}): Promise<unknown> {
   // Planning has its own I/O and can fail without creating a push job.
-  const tracker = startOperation({ observability: required.deps.request.observability, name: "site.backup.plan" });
-  try {
-    const result = await runInTracker({ tracker, work: () => prepareBackupPlan(required) });
-    endOnce({ tracker, verdict: { outcome: result.planned ? "completed" : "not_planned", failed: !result.planned } });
-    return result;
-  } catch (error) {
-    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
-    throw error;
-  }
+  return runTracedOperation({ observability: required.deps.request.observability, name: "site.backup.plan", work: () => prepareBackupPlan(required) }, {
+    completed: result => ({
+      outcome: result.planned ? "completed" : "not_planned",
+      // These returned codes are I/O failures, not refusals of the caller's plan.
+      failed: result.code === "DATABASE_SNAPSHOT_FAILED" || result.code === "PROVIDER_ERROR" || result.code === "NETWORK_UNREACHABLE",
+    }),
+    failed: error => error instanceof ToolInputError || error instanceof ToolPermissionDeniedError || error instanceof SiteShareRefusal
+      || error instanceof required.deps.deps.CustomCredentialValidationError ? { outcome: "not_planned", failed: false } : undefined,
+  });
 }
 
 async function prepareBackupPlan<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(
