@@ -80,7 +80,9 @@ const ARGUMENT_POSITION = ':nth-child(1), :nth-child(2), :nth-child(3), :nth-chi
 const STORED_FIELD = '/^(error|errorMessage|errorText|detail|reason|cause)$/';
 /** Keys of a Logger call's second argument the default sinks describe (see core `describeLogMeta`). */
 const ERROR_BAG_KEY = '/^(error|err|reason|cause)$/';
-const LOG_CALL = `CallExpression:matches([callee.object.name='console'], [callee.property.name=${LOG_METHOD}], [callee.name=${BARE_LOG_FUNCTION}])`;
+// A stream controller's error() fails the stream for its reader without writing a log.
+const STREAM_CONTROLLER_ERROR = "[callee.property.name='error'][callee.object.name=/^(controller|.*Controller)$/]";
+const LOG_CALL = `CallExpression:matches([callee.object.name='console'], [callee.property.name=${LOG_METHOD}], [callee.name=${BARE_LOG_FUNCTION}]):not(${STREAM_CONTROLLER_ERROR})`;
 /** Log calls plus the other places text goes out as-is: a bare `report(...)` sink and process stdio. */
 const TEXT_SINK = `CallExpression:matches([callee.object.name='console'], [callee.property.name=${LOG_METHOD}], [callee.name=/^(log|info|warn|debug|trace|report)$/], [callee.property.name='write'][callee.object.property.name=/^(stdout|stderr)$/])`;
 /** A core Logger port call: object-first, on a receiver named `logger` / `*Logger` / `required` /
