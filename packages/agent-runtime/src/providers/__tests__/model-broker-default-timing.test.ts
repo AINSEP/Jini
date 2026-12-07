@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createModelBroker } from '../model-broker.js';
-import { call, chatDone, chatFinish, chatUsage, event, fixture, nativeResponse, utf8 } from './model-broker-fixture.js';
+import { call, chatDone, chatFinish, chatUsage, deferred, event, fixture, nativeResponse, utf8 } from './model-broker-fixture.js';
 
 it('finishes an active stream that keeps producing tokens past the old three-minute deadline', async () => {
   vi.useFakeTimers();
