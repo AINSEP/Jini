@@ -75,3 +75,14 @@ export function deferred<T>() {
   const promise = new Promise<T>(done => { resolve = done; });
   return { promise, resolve };
 }
+
+export function stalled(): { source: AsyncIterable<Uint8Array>; cancelled: ReturnType<typeof deferred<void>> } {
+  const cancelled = deferred<void>();
+  const source: AsyncIterable<Uint8Array> = {
+    [Symbol.asyncIterator]: () => ({
+      next: () => new Promise<IteratorResult<Uint8Array>>(() => {}),
+      return: async () => { cancelled.resolve(); return { done: true, value: undefined }; },
+    }),
+  };
+  return { source, cancelled };
+}

@@ -38,7 +38,7 @@ it('keeps the active browser tool executable when the replacement run view canno
     const active = views.get(run);
     expect(active?.registry.has({ toolId })).toBe(true);
     refuseCatalog = true;
-    // The old switch callback's return value was ignored. The new switch treats it as the candidate.
+    // The active bridge must stay callable until a valid replacement's run view can be prepared.
     const switchBrowser = vi.fn().mockResolvedValue(replacement);
     await expect(binding.switchBrowser({ views, run, switchBrowser })).rejects.toThrow(failure);
     expect(views.get(run)).toBe(active);

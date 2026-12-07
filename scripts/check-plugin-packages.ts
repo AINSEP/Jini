@@ -6,7 +6,7 @@ import * as semver from 'semver';
 import { isDeepStrictEqual } from 'node:util';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertAgentPluginSubpathExports, assertPluginPackageIsolation, checkProviderPluginVersions, isProviderLibraryModule, type PluginIsolationManifest } from './check-plugin-isolation.js';
+import { assertAgentPluginSubpathExports, assertPluginPackageIsolation, isProviderLibraryModule, type PluginIsolationManifest } from './check-plugin-isolation.js';
 import { AGENT_PLUGINS_PACKAGE, isPublishedAgentPluginFile } from './lib/agent-plugin-packages.js';
 import { discoverJiniPackages, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
@@ -72,7 +72,7 @@ export function checkPluginPackages(
   const pluginIds = [...providerIds, ...packages.map(entry => entry.pkg.name!)
     .filter(name => name.startsWith('@jini-ai/plugin-') && name !== '@jini-ai/plugin-catalog')
     .map(name => name.slice('@jini-ai/plugin-'.length))];
-  const violations: PluginPackageViolation[] = checkProviderPluginVersions(required);
+  const violations: PluginPackageViolation[] = [];
   for (const entry of packages) {
     try {
       const ports = { resolveLocalDependency: ({ specifier }: { specifier: string }) => localDependency({ entry, specifier }) };

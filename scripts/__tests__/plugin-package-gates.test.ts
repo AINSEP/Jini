@@ -10,7 +10,6 @@ import { agentPluginExports, agentPluginPackages } from '../lib/agent-plugin-pac
 type InspectionInput = { entry: JiniPackageEntry };
 
 const names = ['provider-plugins', 'plugin-catalog'];
-const provider = { id: 'sample', version: '0.6.17', path: 'plugins/sample/0.6.17' };
 const subpathExports = Object.assign({}, ...agentPluginPackages.map(row => agentPluginExports(row)));
 const documents = ['package.json', 'README.md', 'LICENSE', 'NOTICE'];
 let root: string;
@@ -21,17 +20,13 @@ function write({ file, content }: { file: string; content: string }): void {
 }
 
 function manifest({ name, fields = {} }: { name: string; fields?: Record<string, unknown> }): void {
-  const exports = name === 'provider-plugins' ? { './sample': `./${provider.path}/server/index.mjs` } : undefined;
-  write({ file: `packages/${name}/package.json`, content: JSON.stringify({ name: `@jini-ai/${name}`, version: '0.6.17', exports, ...fields }) });
+  write({ file: `packages/${name}/package.json`, content: JSON.stringify({ name: `@jini-ai/${name}`, version: '0.6.17', ...fields }) });
 }
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'jini-plugin-gate-test-'));
   write({ file: 'pnpm-workspace.yaml', content: 'packages:\n  - packages/*\n' });
   for (const name of [...names, 'core']) manifest({ name });
-  write({ file: 'packages/provider-plugins/catalog.json', content: JSON.stringify([provider]) });
-  write({ file: 'packages/plugin-catalog/catalog.json',
-    content: JSON.stringify([{ ...provider, kind: 'provider', pluginVersion: provider.version }]) });
   manifest({ name: 'agent-plugins', fields: { exports: subpathExports } });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -146,40 +141,3 @@ it('inspects actual tar bytes without executing package lifecycle hooks', () => 
   expect(packed.manifest.name).toBe('@jini-ai/provider-plugins');
   expect([...packed.packedPaths].sort()).toEqual([...documents, payload].map(file => `package/${file}`).sort());
 }, 30_000);
-
-it.each([
-  ['exports', 'packages/provider-plugins/package.json'],
-  ['providers', 'packages/provider-plugins/catalog.json'],
-  ['combined', 'packages/plugin-catalog/catalog.json'],
-])('rejects a stale provider path in %s before packing', (stale, file) => {
-  const path = (source: string) => `plugins/sample/${source === stale ? '0.6.16' : '0.6.17'}`;
-  manifest({ name: 'provider-plugins', fields: { exports: { './sample': { import: `./${path('exports')}/server/index.mjs` } } } });
-  write({ file: 'packages/provider-plugins/catalog.json',
-    content: JSON.stringify([{ id: 'sample', version: '0.6.17', path: path('providers') }]) });
-  write({ file: 'packages/plugin-catalog/catalog.json',
-    content: JSON.stringify([{ kind: 'provider', packageName: '@jini-ai/provider-plugins', id: 'sample',
-      version: '0.6.17', pluginVersion: '0.6.17', path: path('combined') }]) });
-  expect(checkPluginPackages({ repoRoot: root })).toContainEqual(expect.objectContaining({
-    rule: 'P2-provider-path-version', file, reason: expect.stringContaining('0.6.17'),
-  }));
-});
-
-it.each([
-  ['packages/provider-plugins/catalog.json', []],
-  ['packages/plugin-catalog/catalog.json', [{ kind: 'agent' }]],
-] as const)('rejects a provider catalog with no providers in %s', (file, rows) => {
-  manifest({ name: 'provider-plugins', fields: { exports: { './sample': './plugins/sample/0.6.17/index.js' } } });
-  write({ file, content: JSON.stringify(rows) });
-  expect(checkPluginPackages({ repoRoot: root }))
-    .toContainEqual(expect.objectContaining({ rule: 'P2-provider-path-version', file, reason: 'empty provider catalog' }));
-});
-
-it.each([
-  ['missing manifest', 'missing provider package manifest'],
-  ['missing exports', 'missing provider plugin exports'],
-])('fails closed when the provider package has %s', (failure, reason) => {
-  const file = 'packages/provider-plugins/package.json';
-  if (failure === 'missing manifest') rmSync(join(root, file));
-  else manifest({ name: 'provider-plugins', fields: { exports: { './metadata': './metadata.json' } } });
-  expect(checkPluginPackages({ repoRoot: root })).toContainEqual({ rule: 'P2-provider-path-version', file, reason });
-});

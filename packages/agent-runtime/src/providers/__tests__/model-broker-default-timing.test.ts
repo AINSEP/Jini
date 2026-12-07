@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createModelBroker } from '../model-broker.js';
-import { call, chatDone, chatFinish, chatUsage, deferred, event, fixture, nativeResponse, utf8 } from './model-broker-fixture.js';
+import { call, chatDone, chatFinish, chatUsage, event, fixture, nativeResponse, stalled, utf8 } from './model-broker-fixture.js';
 
 it('finishes an active stream that keeps producing tokens past the old three-minute deadline', async () => {
   vi.useFakeTimers();
@@ -29,17 +29,6 @@ it('finishes an active stream that keeps producing tokens past the old three-min
     vi.useRealTimers();
   }
 });
-
-function stalled() {
-  const cancelled = deferred<void>();
-  const source: AsyncIterable<Uint8Array> = {
-    [Symbol.asyncIterator]: () => ({
-      next: () => new Promise<IteratorResult<Uint8Array>>(() => {}),
-      return: async () => { cancelled.resolve(); return { done: true, value: undefined }; },
-    }),
-  };
-  return { source, cancelled };
-}
 
 it('rechecks active grants every five seconds by default', async () => {
   vi.useFakeTimers();
