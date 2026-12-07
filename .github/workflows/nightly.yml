@@ -58,7 +58,8 @@ jobs:
 
       # Initial quality-tool rollout: observations only, never included in the gate below.
       - name: knip (report-only)
-        if: ${{ !cancelled() }}
+        # The scheduled/manual Nightly already reports this without spending release runner memory.
+        if: ${{ !cancelled() && github.workflow == 'Nightly' }}
         run: pnpm quality:knip
         continue-on-error: true
 
