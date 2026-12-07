@@ -117,7 +117,11 @@ function describe(v) {
 function checkBaseDebt(base, debt) {
   // Historical baselines include functions that exceeded the former 50-line limit.
   compareDebt(base, [], { ...ruleLimits, 'max-lines-per-function': 50 });
-  const applicableBase = base.filter(item => item.value > ruleLimits[item.rule]);
+  // The approved Canvas extraction moves this exact hook and its file ceiling as a unit.
+  const from = 'packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts';
+  const to = 'packages/canvas/src/annotation-canvas/react/hooks/useAnnotationCanvas.ts';
+  const applicableBase = base.filter(item => item.value > ruleLimits[item.rule])
+    .map(item => item.file === from ? { ...item, file: to } : item);
   const growth = compareDebt(applicableBase, debt, ruleLimits);
   for (const v of growth.added) console.error(`Debt added: ${describe(v)}`);
   for (const { prior, violation } of growth.worsened) console.error(`Debt allowance increased from ${prior.value}: ${describe(violation)}`);

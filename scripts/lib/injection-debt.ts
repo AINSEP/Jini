@@ -13,7 +13,7 @@ const DEBT_FILE = 'scripts/injection-debt.json';
 export interface Finding { rule: string; file: string; spec: string; kind: string; reason: string }
 export interface DebtEntry { rule: string; file: string; spec: string; kind: string; count: number; lane: string }
 export interface InjectionException {
-  owner: string; target: string; specGlob: string; ownerQuestion: string; approved: string; note: string;
+  owner: string; target: string; specGlob: string; kind?: string; ownerQuestion: string; approved: string; note: string;
   /** Keep a new edge limited to the negotiated entry and callers instead of allowing its whole package. */
   exact?: boolean;
   files?: readonly string[];

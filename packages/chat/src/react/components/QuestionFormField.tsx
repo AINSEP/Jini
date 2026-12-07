@@ -1,4 +1,4 @@
-import type { ChangeEvent, CSSProperties, ReactNode } from 'react';
+import { useId, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react';
 import { SecretInput, SecretTextarea } from '@jini-ai/ui';
 import type { DirectionCard, FormOption, QuestionForm as QuestionFormType } from '../../core/index.js';
 import { isSecretQuestion, questionTextInputProps, questionTextareaProps } from '../../core/index.js';
@@ -27,7 +27,7 @@ function fieldAria(formId: string, q: Question) {
   return { 'aria-required': q.required || undefined, 'aria-describedby': q.help ? questionHelpId(formId, q) : undefined };
 }
 
-export function QuestionField(ctx: FieldContext) {
+export function QuestionField(ctx: FieldContext): ReactNode {
   const { q, t } = ctx;
   const renderControl = QUESTION_CONTROLS[q.type];
   return (
@@ -58,7 +58,7 @@ function rangeValue(q: Question, value: AnswerValue): string {
 
 function customChoice({ q, t, locked }: FieldContext, value: string, onChange: (next: string) => void) {
   if (q.allowCustom === false) return null;
-  return <CustomChoiceInput label={q.customLabel ?? t('Something else')} value={value} placeholder={q.customPlaceholder ?? t('Type your own answer')} disabled={locked} onChange={onChange} />;
+  return <CustomChoiceInput label={q.customLabel ?? t('Something else')} value={value} placeholder={q.customPlaceholder ?? t('Type your own answer')} disabled={locked} maxLength={q.customMaxLength} onChange={onChange} />;
 }
 
 function singleCustomChoice(ctx: FieldContext) {
@@ -66,21 +66,55 @@ function singleCustomChoice(ctx: FieldContext) {
 }
 
 function RadioControl(ctx: FieldContext) {
-  const { q, value, formId, locked, update } = ctx;
-  if (!q.options) return null;
+  return ctx.q.options ? <RadioOptions {...ctx} options={ctx.q.options} /> : null;
+}
+
+function RadioOptions(ctx: FieldContext & { options: FormOption[] }): ReactNode {
+  const { q, t, options, value, formId, locked, update } = ctx;
+  const recommendedId = useId();
+  const [custom, setCustom] = useState(false);
+  const customToggle = q.customInput === 'checkbox';
+  const select = (next: string): void => { setCustom(false); update(q.id, next); };
+  const toggleCustom = (checked: boolean): void => { setCustom(checked); update(q.id, ''); };
   return (
     <>
       <div className="qf-options">
-        {q.options.map((opt) => (
-          <label key={opt.value} className={`qf-chip${value === opt.value ? ' qf-chip-on' : ''}`} title={opt.description}>
-            <input type="radio" name={`${formId}-${q.id}`} value={opt.value} checked={value === opt.value} disabled={locked} aria-label={opt.label} onChange={() => update(q.id, opt.value)} />
-            <OptionCopy option={opt} />
-          </label>
-        ))}
+        {options.map((opt, index) => <RadioOption key={opt.value} option={opt} name={`${formId}-${q.id}`} locked={locked}
+          checked={!custom && value === opt.value} onSelect={select}
+          recommendation={index === 0 && q.recommendFirst ? { id: recommendedId, label: t('Recommended') } : undefined} />)}
       </div>
-      {singleCustomChoice(ctx)}
+      {customToggle ? <ToggledCustomChoice ctx={ctx} checked={custom} onToggle={toggleCustom} /> : singleCustomChoice(ctx)}
     </>
   );
+}
+
+function RadioOption({ option, name, checked, locked, recommendation, onSelect }: {
+  option: FormOption; name: string; checked: boolean; locked: boolean;
+  recommendation: { id: string; label: string } | undefined; onSelect: (value: string) => void;
+}): ReactNode {
+  return <label className={`qf-chip${checked ? ' qf-chip-on' : ''}`} title={option.description}>
+    <input type="radio" name={name} value={option.value} checked={checked} disabled={locked}
+      aria-label={option.label} aria-describedby={recommendation?.id} onChange={() => onSelect(option.value)} />
+    <OptionCopy option={option} />
+    {recommendation ? <span id={recommendation.id} className="jini-question-recommended">{recommendation.label}</span> : null}
+  </label>;
+}
+
+/** Keep a blank checked choice distinct from a named radio value until the user enters text. */
+function ToggledCustomChoice({ ctx, checked, onToggle }: {
+  ctx: FieldContext; checked: boolean; onToggle: (value: boolean) => void;
+}): ReactNode {
+  const { q, locked, t, value, update } = ctx;
+  if (q.allowCustom !== true) return null;
+  const inputLabel = q.customPlaceholder ?? t('Type your own answer');
+  return <>
+    <label className="jini-question-custom-toggle">
+      <input type="checkbox" checked={checked} disabled={locked} onChange={event => onToggle(event.target.checked)} />
+      {q.customLabel ?? t('Your own answer')}
+    </label>
+    {checked ? <CustomChoiceInput label={inputLabel} placeholder={inputLabel} value={stringValue(value)} disabled={locked} maxLength={q.customMaxLength}
+      onChange={next => update(q.id, next)} /> : null}
+  </>;
 }
 
 function CheckboxControl(ctx: FieldContext) {
@@ -211,12 +245,12 @@ function OptionCopy({ option }: { option: FormOption }) {
   );
 }
 
-function CustomChoiceInput({ label, value, placeholder, disabled, onChange }: { label: string; value: string; placeholder: string; disabled: boolean; onChange: (value: string) => void }) {
+function CustomChoiceInput({ label, value, placeholder, disabled, maxLength, onChange }: { label: string; value: string; placeholder: string; disabled: boolean; maxLength?: number | undefined; onChange: (value: string) => void }) {
   const chars = customInputCharCount({ value, placeholder });
   return (
     <label className="jini-qf-custom">
       <span>{label}</span>
-      <input type="text" className="qf-input" value={value} placeholder={placeholder} disabled={disabled} style={{ '--qf-custom-chars': String(chars) } as CSSProperties} onChange={(event) => onChange(event.target.value)} />
+      <input type="text" className="qf-input" value={value} placeholder={placeholder} disabled={disabled} maxLength={maxLength} style={{ '--qf-custom-chars': String(chars) } as CSSProperties} onChange={(event) => onChange(event.target.value)} />
     </label>
   );
 }

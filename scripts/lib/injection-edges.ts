@@ -90,6 +90,7 @@ function adapterReason(required: { edge: Edge; presets: ReadonlySet<string>; ada
 
 function exceptionApplies({ edge, item }: { edge: Edge; item: InjectionException }): boolean {
   if (item.owner !== edge.owner || item.target !== edge.target) return false;
+  if (item.kind !== undefined && item.kind !== edge.kind) return false;
   if (item.files !== undefined && !item.files.includes(edge.file)) return false;
   return item.exact === true ? item.specGlob === edge.spec : specMatches({ glob: item.specGlob, spec: edge.spec });
 }

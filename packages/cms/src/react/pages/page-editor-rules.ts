@@ -15,6 +15,7 @@ export type PageEditorView = "preview" | "html" | "interactive";
  * which is the tangle this replaces).
  *
  * `interactive-pending` is a real state, not a loading placeholder that could be skipped:
+ * The host injects the `@jini-ai/canvas` editor.
  * `InteractiveHtmlEditor` reads its canvas styling ONCE at mount and never reacts to a later value,
  * so mounting it before the theme's token files settle produces a permanently unstyled canvas. See
  * `PageEditorController.canvasStyling`'s own doc.

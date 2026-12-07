@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ArtifactView } from '../ArtifactView.js';
@@ -5,7 +6,6 @@ import { createDefaultRendererRegistry } from '../../../renderers/index.js';
 import { RendererRegistry } from '../../../registry.js';
 import { I18nProvider } from '../../i18n.js';
 import type { ArtifactFile, ArtifactManifest } from '../../../types.js';
-import { createFakeAnnotationCanvasPort } from '../../../annotation-canvas/index.js';
 
 const registry = createDefaultRendererRegistry();
 
@@ -86,36 +86,54 @@ describe('ArtifactView', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Aucun moteur de rendu enregistré.');
   });
 
-  it('wraps the resolved rendering in an AnnotationCanvas overlay when `annotation` is supplied — the renderer-registry integration point, not a standalone bolt-on', () => {
+  it('wraps built-in HTML output without replacing the sandbox', () => {
     const file: ArtifactFile = { name: 'index.html', kind: 'html', content: '<p>hi</p>', manifest: htmlManifest };
-    render(
+    const { container } = render(
       <ArtifactView
         file={file}
         registry={registry}
-        annotation={{ active: true, port: createFakeAnnotationCanvasPort() }}
+        slots={{ wrapContent: content => <section aria-label="Host frame">{content}</section> }}
       />,
     );
-    expect(screen.getByRole('toolbar', { name: 'Annotation tools' })).toBeInTheDocument();
-    expect(document.querySelector('iframe')).toBeInTheDocument();
+    const iframe = container.querySelector('iframe');
+    expect(screen.getByRole('region', { name: 'Host frame' })).toContainElement(iframe);
+    expect(iframe?.srcdoc).toContain('<p>hi</p>');
   });
 
-  it('wraps even the fallback message in the annotation overlay', () => {
+  it('wraps a custom renderer slot once', () => {
+    const file: ArtifactFile = { name: 'index.html', kind: 'html', manifest: htmlManifest };
+    const wrapContent = vi.fn((content: ReactNode) => <section aria-label="Host frame">{content}</section>);
+    render(<ArtifactView file={file} registry={registry} slots={{
+      renderers: { html: () => <p>Custom output</p> }, wrapContent,
+    }} />);
+    expect(wrapContent).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('region', { name: 'Host frame' })).toContainElement(screen.getByText('Custom output'));
+  });
+
+  it('wraps the no-match fallback in the host frame', () => {
     const file: ArtifactFile = { name: 'data.bin', kind: 'binary', content: '' };
     render(
       <ArtifactView
         file={file}
         registry={registry}
-        annotation={{ active: true, port: createFakeAnnotationCanvasPort() }}
+        slots={{ wrapContent: content => <section aria-label="Host frame">{content}</section> }}
       />,
     );
-    expect(screen.getByRole('toolbar', { name: 'Annotation tools' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('No renderer is registered for this artifact.');
+    const status = screen.getByRole('status');
+    expect(screen.getByRole('region', { name: 'Host frame' })).toContainElement(status);
+    expect(status).toHaveTextContent('No renderer is registered for this artifact.');
   });
 
-  it('renders without any annotation overlay when `annotation` is omitted', () => {
-    const file: ArtifactFile = { name: 'index.html', kind: 'html', content: '<p>hi</p>' };
-    render(<ArtifactView file={file} registry={registry} />);
-    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+  it('lets the host intentionally render no content', () => {
+    const file: ArtifactFile = { name: 'data.bin', kind: 'binary', content: '' };
+    const { container } = render(<ArtifactView file={file} registry={registry} slots={{ wrapContent: () => null }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('renders without any wrapper when the slot is omitted', () => {
+    const file: ArtifactFile = { name: 'data.bin', kind: 'binary', content: '' };
+    const { container } = render(<ArtifactView file={file} registry={registry} />);
+    expect(container.firstElementChild).toBe(screen.getByRole('status'));
   });
 
   it('renders svg artifacts through the same sandboxed iframe as html, titled by the manifest', () => {

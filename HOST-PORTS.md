@@ -917,7 +917,7 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `createFakeExecutionPort` | port | function | `packages/ui/src/features/execution/dependencies.ts:59` |
 | `ExecutionCredentialPort` | port | interface | `packages/ui/src/features/execution/react/hooks/use-execution-credential.hooks.ts:14` |
 | `FolderPathDropPort` | port | interface | `packages/ui/src/features/folder-path-drop/ports.ts:8` |
-| `registerProtectedElementType` | registry | function | `packages/ui/src/features/html-editor/protected-elements.ts:132` |
+| `registerProtectedElementType` | registry | function | `packages/canvas/src/html-editor/protected-elements.ts:132` |
 | `createBrowserFullscreenPort` | port | function | `packages/ui/src/features/html-viewer/dependencies.ts:5` |
 | `createBrowserNewTabPreviewPort` | port | function | `packages/ui/src/features/html-viewer/dependencies.ts:31` |
 | `FullscreenPort` | port | interface | `packages/ui/src/features/html-viewer/ports.ts:9` |
@@ -944,7 +944,7 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `ResourceBoardPort` | port | interface | `packages/ui/src/features/resource-dashboard/ports.ts:24` |
 | `ResourceViewModeStoragePort` | port | interface | `packages/ui/src/features/resource-dashboard/ports.ts:32` |
 | `ResourceRowListPort` | port | interface | `packages/ui/src/features/resource-dashboard/ports.ts:57` |
-| `SketchEditorEnginePort` | port | interface | `packages/ui/src/features/sketch-editor/ports.ts:57` |
+| `SketchEditorEnginePort` | port | interface | `packages/canvas/src/sketch-editor/ports.ts:57` |
 | `createFakeSkillsPort` | port | function | `packages/ui/src/features/skills/dependencies.ts:45` |
 | `SkillsPort` | port | interface | `packages/ui/src/features/skills/ports.ts:25` |
 | `createFakeSourceConfigPort` | port | function | `packages/ui/src/features/source-config-list/dependencies.ts:126` |
@@ -953,8 +953,8 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `ViewerClipboardPort` | port | interface | `packages/ui/src/features/viewer-shell/ports.ts:17` |
 | `BrandFontManifestPort` | port | interface | `packages/ui/src/react/hooks/useBrandFonts.ts:36` |
 | `DebounceSchedulerPort` | port | interface | `packages/ui/src/react/hooks/useDebouncedValue.ts:7` |
-| `createFakeAnnotationCanvasPort` | port | function | `packages/ui/src/renderers/annotation-canvas/dependencies.ts:13` |
-| `AnnotationCanvasPort` | port | interface | `packages/ui/src/renderers/annotation-canvas/ports.ts:18` |
+| `createFakeAnnotationCanvasPort` | port | function | `packages/canvas/src/annotation-canvas/dependencies.ts:13` |
+| `AnnotationCanvasPort` | port | interface | `packages/canvas/src/annotation-canvas/ports.ts:18` |
 | `ClipboardWritePort` | port | interface | `packages/ui/src/utils/copy-to-clipboard.ts:6` |
 
 ## @jini-ai/ui-kit
@@ -1013,3 +1013,10 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 |---|---|---|---|
 | `ProjectFilesystemPort` | port | interface | `packages/vibecoding/src/core/project-filesystem.ts:7` |
 | `HtmlRegionTargetDeps` | deps | interface | `packages/vibecoding/src/html/regions.ts:132` |
+
+### Canvas editor composition
+
+`SketchEditorEnginePort` binds sketch rendering and image export. `HtmlEditorEnginePort` mounts prepared
+inert source and `HtmlEditorSourceRangePort` supplies authored source offsets. `AnnotationCanvasPort`
+keeps preview capture host-owned. Use the stock editor adapters at the host composition root, or pass
+your own ports. The Canvas root does not load any editor peers.

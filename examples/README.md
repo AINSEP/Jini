@@ -27,3 +27,5 @@ pnpm playground
 
 Everything here consumes Jini. Publishable engine implementation stays under `packages/`;
 internal architecture work, automation, and product adapters stay under `foundry/`.
+
+For an editor integration, see the [Canvas host composition examples](../packages/canvas/README.md). The minimal host does not install editor peers.

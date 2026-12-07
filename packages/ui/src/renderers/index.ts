@@ -63,7 +63,6 @@ export {
   type ArtifactViewSlots,
 } from './react/components/ArtifactView.js';
 
-export * from './annotation-canvas/index.js';
 
 /**
  * `html-utils.ts`/`sandboxed-document.ts` (below) independently ported the
