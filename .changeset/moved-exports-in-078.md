@@ -22,4 +22,5 @@
 - `@jini-ai/desktop-host/speech/macos` → `@jini-ai/voice/macos`.
 - `@jini-ai/desktop-host/speech/macos/speech-helper.swift` → `@jini-ai/voice/macos/speech-helper.swift`.
 - `@jini-ai/ui/html-editor` → `@jini-ai/canvas/html-editor`, with the concrete editor adapter at `@jini-ai/canvas/adapters/grapesjs`.
+- Annotation canvas exports from `@jini-ai/ui/renderers`, including `AnnotationCanvas` and `useAnnotationCanvas`, moved to `@jini-ai/canvas/annotation-canvas`. The other renderer exports remain on `@jini-ai/ui/renderers`.
 - `@jini-ai/ui/sketch-editor` → `@jini-ai/canvas/sketch-editor`. Import `realSketchEditorEngine` from `@jini-ai/canvas/adapters/excalidraw`.
