@@ -294,6 +294,11 @@ function admitRemoteToolName(remoteName: string, seen: Set<string>): ToolRefusal
   return null;
 }
 
+/** An explicit remote contradiction defeats either form of read classification. */
+function remoteVetoesReadOnly({ annotations }: { annotations: RemoteToolDescriptorAnnotations }): boolean {
+  return annotations?.readOnlyHint === false || annotations?.destructiveHint === true;
+}
+
 /**
  * Grants read-only classification ONLY from the operator's reviewed plugin list. Remote hints
  * can veto the grant, never supply it. Pure: changes no descriptor, list, or annotations.
@@ -305,7 +310,7 @@ function admitRemoteToolName(remoteName: string, seen: Set<string>): ToolRefusal
  */
 export function isOperatorDeclaredReadOnly({ remoteName, annotations, readList }: { remoteName: string; annotations: RemoteToolDescriptorAnnotations; readList: ReadonlySet<string> | undefined }
 ): boolean {
-  return readList?.has(remoteName) === true && annotations?.readOnlyHint !== false && annotations?.destructiveHint !== true;
+  return readList?.has(remoteName) === true && !remoteVetoesReadOnly({ annotations });
 }
 
 /**
@@ -483,7 +488,7 @@ export function federatedToolRequiresWriteGrant(
   { readList, reviewedReadsOnly = false }: { readList?: ReadonlySet<string> | undefined; reviewedReadsOnly?: boolean } = {},
 ): boolean {
   if (reviewedReadsOnly) return !isOperatorDeclaredReadOnly({ remoteName, annotations, readList });
-  if (annotations?.readOnlyHint === false || annotations?.destructiveHint === true) return true;
+  if (remoteVetoesReadOnly({ annotations })) return true;
   if (annotations?.readOnlyHint === true || readList?.has(remoteName) === true) return false;
   return !READ_ACTION.test(actionName(remoteName).replace(ASSISTANT_PREFIX, ""));
 }

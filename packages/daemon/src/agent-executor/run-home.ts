@@ -64,6 +64,11 @@ function resolveStagingHostEnv({ hostEnv, envVar }: Pick<HomeDeps, 'hostEnv'> & 
   return cliParityHome?.trim() ? { ...hostEnv, [envVar]: cliParityHome } : hostEnv;
 }
 
+function stagingJsonIo({ injection }: { injection: McpJsonInjectionOptions | undefined }): Parameters<Stage>[0]['io'] {
+  // Home staging still needs file I/O when it runs without a bridge or host overrides.
+  return { ...injection, readFile: injection?.readFile ?? defaultReadMcpJsonFile, writeFile: injection?.writeFile ?? defaultWriteMcpJsonFile };
+}
+
 /** Stages through the slot; a rejection or a refusal releases every earlier staged resource before the run fails. */
 async function stageRunHome({ input, stage, mcpHome, mcpJsonInjection, deps }: { input: HomeRunInput; stage: Stage; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions | undefined; deps: HomeDeps }, optional: RunHomeOptions = {}): Promise<PreparedRunHome | null> {
   const hostEnv = resolveStagingHostEnv({ hostEnv: deps.hostEnv, envVar: mcpHome.envVar }, optional);
@@ -74,7 +79,7 @@ async function stageRunHome({ input, stage, mcpHome, mcpJsonInjection, deps }: {
       hostEnv, toolApprovalOwner: mcpJsonInjection?.toolApprovalOwner,
       ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
       ...(optional.startupTrace ? { startupTrace: optional.startupTrace } : {}),
-      io: { ...mcpJsonInjection, readFile: mcpJsonInjection?.readFile ?? defaultReadMcpJsonFile, writeFile: mcpJsonInjection?.writeFile ?? defaultWriteMcpJsonFile },
+      io: stagingJsonIo({ injection: mcpJsonInjection }),
     });
   } catch (err) {
     await deps.releaseStagedResources();

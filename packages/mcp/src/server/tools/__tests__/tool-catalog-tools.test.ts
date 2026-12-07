@@ -1,13 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const hoisted = vi.hoisted(() => ({ getDaemonJson: vi.fn() }));
-const { getDaemonJson } = hoisted;
+const hoisted = vi.hoisted(() => ({ getDaemonJson: vi.fn(), postDaemonJson: vi.fn() }));
+const { getDaemonJson, postDaemonJson } = hoisted;
 vi.mock('../../daemon-client.js', () => hoisted);
 
-import { TOOL_CATALOG_TOOLS, createToolCatalogTools, describeToolTool, searchToolsTool } from '../tool-catalog-tools.js';
+import { TOOL_CATALOG_TOOLS, createToolCatalogTools, describeToolTool, fetchStartupToolDescriptors, searchToolsTool } from '../tool-catalog-tools.js';
 import { buildToolIndex, handleToolCall, type McpToolContext } from '../../tool-protocol.js';
 
 const ctx: McpToolContext = { baseUrl: 'http://d.example', fetchImpl: fetch };
+
+it('batch startup skips gateway-only descriptors but rejects frontend-only descriptors', async () => {
+  const normal = { id: 'catalog.read', description: 'Read the catalog', readOnly: true, inputSchema: { type: 'object' } };
+  const gateway = { ...normal, id: 'browser.read', metadata: { mcpGatewayOnly: true } };
+  const frontend = { ...normal, id: 'frontend.read', metadata: { callerScope: 'authenticated-frontend', mcpGatewayOnly: true } };
+  postDaemonJson.mockResolvedValueOnce({ descriptors: [normal, gateway] })
+    .mockResolvedValueOnce({ descriptors: [normal, frontend] });
+
+  await expect(fetchStartupToolDescriptors({ ids: [normal.id, gateway.id], ctx })).resolves.toEqual([normal]);
+  await expect(fetchStartupToolDescriptors({ ids: [normal.id, frontend.id], ctx }))
+    .rejects.toThrow("Tool 'frontend.read' is unavailable for this caller");
+});
 
 describe('createToolCatalogTools', () => {
   it('keeps the stock declarations and daemon search and describe behavior', async () => {

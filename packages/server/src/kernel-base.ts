@@ -151,6 +151,18 @@ async function closeFailedAcquisition(
   await Promise.allSettled(opened.map(async (log) => log.close?.({})));
 }
 
+function kernelRuntimeOverrides(
+  { agentExecutor }: Pick<CreateJiniKernelBaseOptions, 'agentExecutor'>,
+): Pick<NonNullable<Parameters<typeof createNativeAgentRuntime>[1]>, 'state' | 'codex' | 'pi'> {
+  const { runtimeState, codexDisablePlugins, piGracefulShutdownMs } = agentExecutor ?? {};
+  // Only absence inherits the native policy. Explicit false and zero are intentional overrides.
+  return {
+    ...(runtimeState ? { state: runtimeState } : {}),
+    ...(codexDisablePlugins !== undefined ? { codex: { disablePlugins: codexDisablePlugins } } : {}),
+    ...(piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: piGracefulShutdownMs } } : {}),
+  };
+}
+
 function createKernelAgentRuntime(
   { options }: { options: CreateJiniKernelBaseOptions },
   _optional: Record<string, never> = {},
@@ -159,9 +171,7 @@ function createKernelAgentRuntime(
     // Memory-only composition has no persistent directory to delegate unless the host supplies one.
     appDataDir: options.storage.kind === 'sqlite' ? options.storage.dataDir : undefined,
     codexSessionStoreDir: options.agentExecutor?.codexSessionStoreDir,
-    ...(options.agentExecutor?.runtimeState ? { state: options.agentExecutor.runtimeState } : {}),
-    ...(options.agentExecutor?.codexDisablePlugins !== undefined ? { codex: { disablePlugins: options.agentExecutor.codexDisablePlugins } } : {}),
-    ...(options.agentExecutor?.piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: options.agentExecutor.piGracefulShutdownMs } } : {}),
+    ...kernelRuntimeOverrides(options),
   });
 }
 

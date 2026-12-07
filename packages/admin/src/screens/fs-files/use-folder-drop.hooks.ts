@@ -249,6 +249,13 @@ function useStageFolders({ composerHandle, modeRef, showConfirmation, applyCusto
   }, [composerHandle, modeRef, showConfirmation, applyCustomRoot]);
 }
 
+function referenceForDirectoryItem({ item, file, port }: { item: DataTransferItem; file: File | undefined; port: FolderDropPort | null }): string | undefined {
+  const entry = item.webkitGetAsEntry?.();
+  if (!entry?.isDirectory) return undefined;
+  // A directory can still be staged as a reference when the browser withholds its native path.
+  return (file && port?.getPathForFile(file)) || entry.name;
+}
+
 /** Browser-visible names are reference labels, not absolute paths or file handles. */
 function folderReferencesFromDrop({ dataTransfer, port }: { dataTransfer: DataTransfer; port: FolderDropPort | null }): string[] {
   const references: string[] = [];
@@ -257,9 +264,7 @@ function folderReferencesFromDrop({ dataTransfer, port }: { dataTransfer: DataTr
     // Finder can include string items. Only file-kind items have positions in the raw files list.
     if (item.kind !== "file") continue;
     const file = dataTransfer.files?.[fileIndex++];
-    const entry = item.webkitGetAsEntry?.();
-    if (!entry?.isDirectory) continue;
-    const reference = (file && port?.getPathForFile(file)) || entry.name;
+    const reference = referenceForDirectoryItem({ item, file, port });
     if (reference) references.push(reference);
   }
   return references;
