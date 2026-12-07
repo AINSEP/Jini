@@ -1,3 +1,4 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import { useEffect, useRef, useState } from 'react';
 import { editCanvas, rebaseCanvas, validateCanvas, type CanvasCatalog, type CanvasDocument, type CanvasEdit } from './core/index.js';
 import type { CanvasPageRevision, CanvasPageStorePort, CanvasSaveResult } from './ports.js';
@@ -44,14 +45,30 @@ function subscribeLoad({ pageId, store, catalog, setPage }: PageInput & { setPag
   const controller = new AbortController();
   const { signal } = controller;
   setPage({ status: 'loading' });
-  void store.load({ pageId, signal }).then(page => {
-    if (signal.aborted) return;
-    const result = validateCanvas({ value: page.document, catalog });
-    setPage(result.ok ? ready({ ...page, document: result.document }) : { status: 'unavailable' });
-  }).catch(() => {
-    if (!signal.aborted) setPage({ status: 'unavailable' });
+  const unavailable: PageState = { status: 'unavailable' };
+  void orFallback<PageState>({
+    step: 'canvas-page-load',
+    fallback: unavailable,
+    work: async () => {
+      const page = await store.load({ pageId, signal });
+      const result = validateCanvas({ value: page.document, catalog });
+      return result.ok ? ready({ ...page, document: result.document }) : unavailable;
+    },
+  }).then(next => {
+    if (!signal.aborted) setPage(next);
   });
   return () => controller.abort();
+}
+
+function persistPage({ pageId, store, catalog, state }: PageInput & { state: Ready }): Promise<Ready | null> {
+  return orFallback<Ready | null>({
+    step: 'canvas-page-save',
+    fallback: null,
+    work: async () => {
+      const result = await store.save({ pageId, expectedRevision: state.base.revision, document: state.draft });
+      return saveResult({ result, state, catalog });
+    },
+  });
 }
 
 export function useCanvasPage({ pageId, store, catalog }: PageInput): PageEditor {
@@ -79,10 +96,9 @@ export function useCanvasPage({ pageId, store, catalog }: PageInput): PageEditor
     setSaving(true);
     setError('');
     try {
-      const result = await store.save({ pageId, expectedRevision: state.base.revision, document: state.draft });
-      setPage(saveResult({ result, state, catalog }));
-    } catch {
-      setError('Could not save this page. Your draft is still open.');
+      const next = await persistPage({ pageId, store, catalog, state });
+      if (next) setPage(next);
+      else setError('Could not save this page. Your draft is still open.');
     } finally {
       inFlight.current = false;
       setSaving(false);
