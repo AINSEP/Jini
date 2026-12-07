@@ -80,6 +80,9 @@ jobs:
       # which ones can skip it.
       - run: pnpm -r run build
 
+      - name: devops CLI tests (compiled entry)
+        run: pnpm --filter @jini-ai/devops run test:node
+
       # Public-API surface vs api-baseline/ (see scripts/check-api-surface.ts): fails only when a package
       # removed/renamed an export or exports subpath with no pending major/minor changeset for it.
       # After an intentional change run `pnpm api:update` and commit api-baseline/.

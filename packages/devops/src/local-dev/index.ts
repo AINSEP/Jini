@@ -95,12 +95,10 @@ async function bindAndReport(required: { server: ServerListenerPort; port: numbe
 export async function listenServer({ server, port }: { server: ServerListenerPort; port: number },
   { host, attempts = 1 }: { host?: string; attempts?: number } = {}): Promise<number> {
   if (!validListenRange({ port, attempts })) throw new RangeError('Invalid listener port or attempt range');
-  const last = port + attempts - 1;
-  const bound = await tryPorts({ ports: ascendingPorts(port, last),
-    // The final attempt's error, whatever it is, propagates unchanged.
-    isPortInUse: (error, candidate) => candidate !== last && addressInUse(error),
+  const bound = await tryPorts({ ports: ascendingPorts(port, port + attempts - 1), isPortInUse: addressInUse,
     start: (candidate) => bindAndReport({ server, port: candidate }, { host }) });
   if (bound.ok) return bound.value;
+  // The final attempt's error, whatever it is, propagates unchanged.
   throw bound.lastError;
 }
 

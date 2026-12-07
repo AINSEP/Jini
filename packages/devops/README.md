@@ -131,6 +131,8 @@ jini-check-package-lock ./package-lock.json --registry https://packages.example.
 
 Repeat `--registry` for additional roots and `--required-package` for other direct packages. The CLI
 exits `0` on success, `1` for a rejected lockfile or registry policy, and `2` for usage or file errors.
+The verifier and CLI report the rejection reason and a safe entry locator when a specific entry is
+at fault. An invalid or overly long key is identified by position. Resolved URLs are never printed.
 
 ## Wiring (dns due-bindings sweeper)
 

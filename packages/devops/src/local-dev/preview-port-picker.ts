@@ -81,8 +81,10 @@ export function createPreviewPortPicker(
       if (!bounded(exactPort)) throw new RangeError('Exact preview port must be in the configured range');
       return [exactPort];
     }
-    if (ports && !ports.every(bounded)) throw new RangeError('Preview candidates must be in the configured range');
-    const ordered = ports ? new Set(ports) : ascendingPorts(firstPort, lastPort);
+    // Array iteration fills holes with undefined, which every() would skip on the original array.
+    const explicit = ports ? Array.from(ports) : undefined;
+    if (explicit && !explicit.every(bounded)) throw new RangeError('Preview candidates must be in the configured range');
+    const ordered = explicit ? new Set(explicit) : ascendingPorts(firstPort, lastPort);
     return unclaimedPorts(ordered, (port) => reserved.has(port) || claims.has(port));
   }
 
