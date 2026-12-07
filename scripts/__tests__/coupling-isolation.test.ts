@@ -68,6 +68,9 @@ describe('model-discovery policy import isolation', () => {
       // 1945f053c moved the agent vocabulary (RuntimeSelectionError, model catalog) to core/contracts/agents.
       'packages/core/src/contracts/agents/index.ts',
       'packages/core/src/contracts/agents/model-catalog.ts',
+      // Model discovery measures queue, probe and cache work, without loading the runtime barrel.
+      'packages/core/src/contracts/runtime/startup-timing.ts',
+      'packages/core/src/errors/idioms.ts',
     ]);
     expect(entry?.dependencies).toEqual(['@jini-ai/core']);
     const runtimeImports = entry!.files.flatMap(file => extractImports({ absFilePath: fileURLToPath(new URL(file, new URL('../../', import.meta.url))) }))

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
 import type {
   RuntimeModelOption,
   RuntimeReasoningOption,
