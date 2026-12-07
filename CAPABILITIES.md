@@ -99,6 +99,7 @@ runtime · [README](packages/agent-runtime/README.md)
 |---|---|---|---|---|
 | `@jini-ai/agent-runtime` | Detect, launch and stream coding CLIs; ACP/pi-rpc protocols and LLM provider adapters. | `RuntimeAgentDef`, `createClaudeStreamHandler`, `probeAcpModels`, `runProviderToolTurn` | node | Tovu: desktop, website; Jini: daemon, server |
 | `@jini-ai/agent-runtime/providers/tool-turn` | Run provider-neutral tool turns and normalize vendor schemas. | `providerTurnAdapters`, `runProviderToolTurn`, `googleParametersOf` | node | Tovu: website |
+| `@jini-ai/agent-runtime/providers/model-broker` | Pass through one native streaming request using a host-held key and record the usage estimate through a host ledger. | `createModelBroker`, `providerWire` | node | Open Marketing adoption pending |
 | `@jini-ai/agent-runtime/model-catalog/cache` | Cache discovered models per instance and merge model lists. | `ModelCatalogCache`, `unionModels` | universal | Tovu: website |
 | `@jini-ai/agent-runtime/providers/sse-decode` | Decode inbound byte/text SSE frames; used internally by provider runners. | `decodeSseStream`, `decodeSseFrames`, `parseSseRecord` | universal | Jini: chat, cli |
 
