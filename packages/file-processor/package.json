@@ -21,12 +21,12 @@
       ]
     },
     "optionalPeers": {
-      "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx \u2014 Install docx in your app for this format adapter.",
-      "exceljs": "opt-in: Excel reading; import @jini-ai/file-processor/read/xlsx \u2014 Install exceljs in your app for this format adapter.",
-      "mammoth": "opt-in: Word reading; import @jini-ai/file-processor/read/docx \u2014 Install mammoth in your app for this format adapter.",
-      "pdf-lib": "opt-in: PDF export and merging; import @jini-ai/file-processor/write/pdf \u2014 Install pdf-lib in your app for this format adapter.",
-      "pptxgenjs": "opt-in: PowerPoint export; import @jini-ai/file-processor/write/pptx \u2014 Install pptxgenjs in your app for this format adapter.",
-      "unpdf": "opt-in: PDF reading; import @jini-ai/file-processor/read/pdf \u2014 Install unpdf in your app for this format adapter."
+      "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
+      "exceljs": "opt-in: Excel reading; import @jini-ai/file-processor/read/xlsx — Install exceljs in your app for this format adapter.",
+      "mammoth": "opt-in: Word reading; import @jini-ai/file-processor/read/docx — Install mammoth in your app for this format adapter.",
+      "pdf-lib": "opt-in: PDF export and merging; import @jini-ai/file-processor/write/pdf — Install pdf-lib in your app for this format adapter.",
+      "pptxgenjs": "opt-in: PowerPoint export; import @jini-ai/file-processor/write/pptx — Install pptxgenjs in your app for this format adapter.",
+      "unpdf": "opt-in: PDF reading; import @jini-ai/file-processor/read/pdf — Install unpdf in your app for this format adapter."
     }
   },
   "type": "module",

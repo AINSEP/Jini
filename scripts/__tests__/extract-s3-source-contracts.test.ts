@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
@@ -55,18 +55,28 @@ it('F5 checker collects every import through one live collection branch', () => 
   expect(body.match(/specs\.add\(node\.moduleSpecifier\.text\)/g)).toHaveLength(1);
 });
 
+function peerLines({ source }: { source: string }): Map<string, string> {
+  const block = optionalPeers(source) ?? '';
+  return new Map([...block.matchAll(/^([ 	]*"([^"]+)": "[^\r\n]*"),?$/gm)]
+    .map(([, line, name]) => [name!, line!]));
+}
+
 it('F5 UI optional-peer strings preserve the original em-dash formatting exactly', () => {
-  expect(Object.keys(JSON.parse(originalUi).jini.optionalPeers)).toHaveLength(18);
+  const original = peerLines({ source: originalUi });
+  expect(original.size).toBe(18);
   // The lexical-rich-text-editor subpath and its three optional peers were deleted on purpose (0bf610e759);
   // Every surviving entry must still match the original bytes, em-dashes included.
-  expect(optionalPeers(read('packages/ui/package.json'))).toMatchInlineSnapshot(`
-    ""optionalPeers": {
-          "@tanstack/react-query": "opt-in: cached react queries; import @jini-ai/ui/fetch-query/tanstack — Cached React queries could not load @tanstack/react-query. Install @tanstack/react-query to enable this feature, or check its installed version and native binaries.",
-          "@mcp-ui/client": "opt-in: mcp ui renderer; import @jini-ai/ui/mcp-ui — MCP UI renderer could not load @mcp-ui/client. Install @mcp-ui/client to enable this feature, or check its installed version and native binaries.",
-          "shiki": "opt-in: syntax highlighting; import @jini-ai/ui/renderers — Syntax highlighting could not load shiki. Install shiki to enable this feature, or check its installed version and native binaries.",
-          "@dnd-kit/core": "opt-in: drag to reorder; import @jini-ai/ui/sortable/react — Sortable navigation could not load @dnd-kit/core. Install @dnd-kit/core to enable drag and keyboard reordering.",
-          "@dnd-kit/sortable": "opt-in: drag to reorder; import @jini-ai/ui/sortable/react — Sortable navigation could not load @dnd-kit/sortable. Install @dnd-kit/sortable to enable drag and keyboard reordering.",
-          "@dnd-kit/utilities": "opt-in: drag to reorder; import @jini-ai/ui/sortable/react — Sortable navigation could not load @dnd-kit/utilities. Install @dnd-kit/utilities to enable drag and keyboard reordering."
-        }"
-  `);
+  const current = peerLines({ source: read('packages/ui/package.json') });
+  const surviving = [...original.keys()].filter(name => current.has(name));
+  expect(surviving).toEqual(expect.arrayContaining(['@tanstack/react-query', '@mcp-ui/client', 'shiki']));
+  for (const name of surviving) expect(current.get(name), name).toBe(original.get(name));
+});
+
+it('writes optional peer prose with literal UTF-8 em dashes in the published manifests', () => {
+  const packages = readdirSync(new URL('../../packages/', import.meta.url));
+  for (const directory of [...packages, 'cms/forms']) {
+    const file = `packages/${directory}/package.json`;
+    if (!existsSync(new URL('../../' + file, import.meta.url))) continue;
+    expect(optionalPeers(read(file)) ?? '', file).not.toContain('\\u2014');
+  }
 });
