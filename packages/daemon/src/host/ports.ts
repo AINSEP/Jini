@@ -110,7 +110,8 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
   turn: {
     snapshotScope(required: { scope: Scope | null }, optional?: Pad): Scope | null;
     readSignals(required: { agentId: string; scope: Scope | null }, optional?: Pad): Awaitable<Signals>;
-    plan(required: { input: TurnInput; scope: Scope | null; signals: Signals; workDir: string }, optional?: Pad): Awaitable<TurnPlan>;
+    /** The reserved run id is available during planning, before the run is durably admitted. */
+    plan(required: { input: TurnInput; scope: Scope | null; signals: Signals; workDir: string; runId: string }, optional?: Pad): Awaitable<TurnPlan>;
   };
   diagnostics: {
     versions: ErrorReporterPorts['versions'];

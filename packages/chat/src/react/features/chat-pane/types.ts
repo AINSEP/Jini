@@ -400,6 +400,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   toolCallDisplay?: ToolCallDisplay;
   showUsageLine?: boolean;
   showThinking?: boolean;
+  /** Render host controls beside Copy in each visible message action row. */
+  renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
   /** Host-owned live approval cards and receipts, keyed by assistant message ID. */
   approvalCardsByMessageId?: MessageListProps['approvalCardsByMessageId'];
   /** Hide prior automatic-usage chips immediately when the host selects Off. Loading policy stays server-owned. */

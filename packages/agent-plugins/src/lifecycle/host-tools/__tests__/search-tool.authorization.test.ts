@@ -35,6 +35,19 @@ const ports: AgentPluginHostToolPorts = {
   readFrontmatterField: unexpected,
 };
 
+test('search uses the host catalog and current enablement without reading the activation store', async () => {
+  const candidate = { pluginId: 'weather', id: 'weather', provides: [], enabled: false, keywords: [], skills: [], mcpServerIds: [] };
+  const list = vi.fn(async () => [candidate]);
+  const isEnabled = vi.fn(async () => true);
+  const [registration] = buildAgentPluginSearchRegistrations({ workspaceId: 'workspace-a', ports: {
+    permissions: { use: 'workspace.plugins.use' }, lifecycle: { rankInstalledAgentPlugins: unexpected },
+  }, requirePermission: async () => {} }, { list, isEnabled });
+  await expect(registration!.handler({ executionId: 'host-search', run: { id: 'run-1' }, principal: { id: 'allowed' },
+    input: {}, signal: new AbortController().signal })).resolves.toMatchObject({ matches: [{ pluginId: 'weather', enabled: true }] });
+  expect(list).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'workspace-a' });
+  expect(isEnabled).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'workspace-a', pluginId: 'weather' });
+});
+
 test("search checks the principal's configured use permission before reading the workspace", async () => {
   const denial = new Error("plugin search denied");
   const checks: unknown[] = [];

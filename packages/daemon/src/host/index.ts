@@ -1,4 +1,5 @@
 import type { AgentExecutor, createAgentExecutor } from '../agent-executor/index.js';
+import { randomUUID } from 'node:crypto';
 import { createRunScopedCredentials, type RunScopedCredentials } from '../run-credentials.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
 import { createDaemonRunServices, type DaemonRunServices } from '../run-services.js';
@@ -155,7 +156,7 @@ export async function createAssistantHost<Scope, Signals, Message>(
       toolIds: (_required, _optional = {}) => services.registry.list({}).map(({ id }) => id),
       capabilities: bindEngineCapabilities({ state, runtime: run.agentRuntime, toolViews,
         ...(required.tools.capabilityToolIds === undefined ? {} : { toolIds: required.tools.capabilityToolIds }) }),
-      startTurn: bindStartTurn({ state, required, executor, reporter }),
+      startTurn: bindStartTurn({ state, required, executor, reporter, newRunId: randomUUID }),
       close: bindHostClose(resources),
     };
   } catch (error) {

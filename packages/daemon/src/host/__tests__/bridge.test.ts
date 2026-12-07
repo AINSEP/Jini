@@ -116,6 +116,7 @@ it('serves only the active context for the bearer run and its conversation', asy
   try {
     const { runId: a } = await host.startTurn({ agentId: 'agent-a', prompt: 'one' }, { conversationId: 'alpha' });
     const { runId: b } = await host.startTurn({ agentId: 'agent-a', prompt: 'two' }, { conversationId: 'beta' });
+    expect(f.plan.mock.calls.map(([input]) => input.runId)).toEqual([a, b]);
     screens.record({ runId: a, pageContext: { path: '/alpha' } });
     screens.record({ runId: b, pageContext: { path: '/beta' } });
     const headers = { authorization: `Bearer ${await credential(make)({ runId: a })}` };
