@@ -1,5 +1,10 @@
 # @jini-ai/devops
 
+## Unreleased
+
+- Extend `./local-dev` with preview port leases for bounded real-bind retries and port release after shutdown.
+- Add `./checks/package-lock` and `jini-check-package-lock` to gate npm lockfile publication against explicit registry origins and paths.
+
 ## 0.7.6
 
 ### Changes

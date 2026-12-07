@@ -29,6 +29,7 @@
       "./deploy/admin-http/site-update-status": "universal",
       "./deploy/react/site-update-notice": "browser",
       "./checks/published-types": "node",
+      "./checks/package-lock": "universal",
       "./checks/coverage": "node",
       "./checks/node": "node",
       "./checks/memory-soak": "universal",
@@ -330,6 +331,11 @@
       "types": "./dist/checks/published-types/index.d.ts",
       "import": "./dist/checks/published-types/index.js",
       "default": "./dist/checks/published-types/index.js"
+    },
+    "./checks/package-lock": {
+      "types": "./dist/checks/package-lock.d.ts",
+      "import": "./dist/checks/package-lock.js",
+      "default": "./dist/checks/package-lock.js"
     },
     "./checks/coverage": {
       "types": "./dist/checks/coverage/index.d.ts",
@@ -1060,6 +1066,9 @@
         "./dist/deploy/react/hooks/use-static-export.hooks.d.ts"
       ]
     }
+  },
+  "bin": {
+    "jini-check-package-lock": "./dist/bin/check-package-lock.js"
   },
   "files": [
     "dist",

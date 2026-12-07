@@ -744,6 +744,13 @@
    "sourceFiles": "function:1872565a70"
   }
  },
+ "./checks/package-lock": {
+  "types": "./dist/checks/package-lock.d.ts",
+  "symbols": {
+   "PackageLockVerification": "type:f0218dfa5b",
+   "verifyPackageLock": "function:8ba66593dd"
+  }
+ },
  "./checks/published-types": {
   "types": "./dist/checks/published-types/index.d.ts",
   "symbols": {
@@ -1476,8 +1483,12 @@
    "EnvironmentFilesystemPort": "interface:b193968ce5",
    "LOOPBACK_HOSTS": "variable:5b8a1b5f9b",
    "PortListener": "interface:40e22c0e10",
+   "PreviewPortExhaustedError": "class:914b02a9a5",
+   "PreviewPortLease": "interface:e9d794f251",
+   "PreviewPortPicker": "interface:3d9525a274",
    "ServerListenerPort": "interface:633ac4e28e",
    "createDevServerRetirement": "function:363a7b3022",
+   "createPreviewPortPicker": "function:d96f314c54",
    "isLoopbackHost": "function:f899e63763",
    "isPortFree": "function:1bbd0d6989",
    "listenServer": "function:9f9da9ca97",

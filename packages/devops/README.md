@@ -21,9 +21,10 @@ public subpath and permission boundary.
 | `./backup/site/credential-warnings` | Archive credential warnings (location + fixed kind label, never the value) over a host-injected secret-shape redactor. |
 | `./backup/site/*` | Site backup/share-archive pieces (saved-keys port, download-copy HTML transforms); see `src/backup/site/README.md` for what the host injects. |
 | `./checks/published-types` | Published type-surface, registry-drift, linked-package and captured-log checks. |
+| `./checks/package-lock` | Pure npm package-lock publication check with a caller-supplied registry allowlist. Also available as `jini-check-package-lock`. |
 | `./checks/coverage` | LCOV, floor, diff, disk-inventory and contamination/baseline policies. |
 | `./checks/node` | Explicit filesystem, process, environment-loader and installer adapters. |
-| `./local-dev` | Environment-file, listener lookup and advisory free-port helpers with host-supplied paths/commands. |
+| `./local-dev` | Environment-file and listener lookup helpers, advisory free-port checks, and real preview binds with managed shutdown. |
 | `./local-dev/dev-proxy-upstream` | Dropped-upstream lifecycle and `EventSource` reconnect handling for a dev reverse proxy, over structural ports; the host supplies the refusal answer. |
 | `./ci-cd` | Reserved for pipeline definitions, run status, logs, cancellation, and deployment orchestration. |
 
@@ -102,6 +103,34 @@ preserving its identity across differing Node and undici dispatcher type version
 bind host (its own env/flag precedence), and sets `autoStartPort` only for its production start.
 `resolveBindHost` (same entry) takes the already-picked raw `--host`/env value and the fallback; the host
 injects `source` (its flag/env label for the message) and `invalidHost` (its validation-error factory).
+
+## Wiring (preview ports)
+
+Create one `createPreviewPortPicker({ firstPort, lastPort }, { reservedPorts, isPortInUse })`
+per host process and preview range. The host supplies the actual loopback bind and shutdown operations.
+`picker.bind({ start, stop }, { ports })` tries the ordered candidate ports (ascending by default)
+and advances only on address-in-use failures. Supply `isPortInUse` if an adapter wraps that error.
+`start(port)` must resolve after the real bind and clean up partial starts it rejects. A returned
+lease exposes `port` and `value`. Await `lease.stop()` to shut the server down and release its claim.
+Concurrent stops share the same promise, and a failed stop leaves the claim in place for a retry.
+`{ exactPort }` attempts only that port and bypasses the picker's reservations for hosts that
+deliberately bind the same port on different addresses. The OS still controls whether it can bind.
+
+## Wiring (dependency publication)
+
+Call `verifyPackageLock({ lockfileText, allowedRegistries }, { requiredPackages })` after staging
+an install and before replacing the live dependency tree. Refuse publication on any `{ ok: false }`
+result and leave the previous install in place. Registry rules match an exact HTTP(S) origin and a
+directory path. The check covers the npm v2/v3 package tree and any legacy dependency tree. Root
+metadata needs no URL, and an unresolved bundle must be backed by a verified parent tarball.
+This is a publication check, not an install-time network restriction or an integrity check.
+
+```sh
+jini-check-package-lock ./package-lock.json --registry https://packages.example.com/npm/ --required-package example
+```
+
+Repeat `--registry` for additional roots and `--required-package` for other direct packages. The CLI
+exits `0` on success, `1` for a rejected lockfile or registry policy, and `2` for usage or file errors.
 
 ## Wiring (dns due-bindings sweeper)
 

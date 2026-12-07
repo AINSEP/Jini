@@ -1,9 +1,12 @@
 import type { ProcessRequest, ProcessRunnerPort } from '../checks/ports.js';
+import { addressInUse, ascendingPorts, tryPorts } from './port-attempts.js';
 export { selectNodeRuntime } from './node-runtime.js';
 export { sourceTreeStamp } from './source-tree-stamp.js';
 export { createDevServerRetirement } from './server-retirement.js';
 export { isPortFree, pickFreePort } from './free-port.js';
 export { resolveBindHost, isLoopbackHost, DEFAULT_LOCAL_BIND_HOST } from './bind-host.js';
+export { createPreviewPortPicker, PreviewPortExhaustedError } from './preview-port-picker.js';
+export type { PreviewPortLease, PreviewPortPicker } from './preview-port-picker.js';
 
 export interface EnvLoaderPort { load(args: { path: string }): void }
 export interface EnvironmentFilesystemPort { exists(args: { path: string }): boolean }
@@ -80,10 +83,6 @@ function bindOnce(required: { server: ServerListenerPort; port: number }, option
   });
 }
 
-function addressInUse(error: unknown): boolean {
-  return (error as { code?: string } | null)?.code === 'EADDRINUSE';
-}
-
 /** Bind once at `port`; the listener's reported port wins over the requested one (port 0, retries). */
 async function bindAndReport(required: { server: ServerListenerPort; port: number }, optional: { host?: string | undefined }): Promise<number> {
   await bindOnce(required, optional);
@@ -96,12 +95,13 @@ async function bindAndReport(required: { server: ServerListenerPort; port: numbe
 export async function listenServer({ server, port }: { server: ServerListenerPort; port: number },
   { host, attempts = 1 }: { host?: string; attempts?: number } = {}): Promise<number> {
   if (!validListenRange({ port, attempts })) throw new RangeError('Invalid listener port or attempt range');
-  for (let offset = 0; offset < attempts - 1; offset++) {
-    try { return await bindAndReport({ server, port: port + offset }, { host }); }
-    catch (error) { if (!addressInUse(error)) throw error; }
-  }
-  // The final attempt's error, whatever it is, propagates unchanged.
-  return bindAndReport({ server, port: port + attempts - 1 }, { host });
+  const last = port + attempts - 1;
+  const bound = await tryPorts({ ports: ascendingPorts(port, last),
+    // The final attempt's error, whatever it is, propagates unchanged.
+    isPortInUse: (error, candidate) => candidate !== last && addressInUse(error),
+    start: (candidate) => bindAndReport({ server, port: candidate }, { host }) });
+  if (bound.ok) return bound.value;
+  throw bound.lastError;
 }
 
 /**
