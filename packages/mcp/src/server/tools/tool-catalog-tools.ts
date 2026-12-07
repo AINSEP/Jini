@@ -16,6 +16,7 @@
 import { getDaemonJson } from '../daemon-client.js';
 import { isNonArrayRecord, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
+import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
 /** Project the daemon descriptor after the handler has checked its shape and identity.
@@ -66,8 +67,31 @@ export interface ToolCatalogOptions {
   readonly hints?: { readonly sources?: readonly string[]; readonly keywords?: readonly string[] };
 }
 
+// FTS5 floors common-term IDF at 1e-6 and caps each term's multiplier at 2.2.
+// Below 1e-5 a few ubiquitous terms can explain the entire score. Memory scores start at
+// 1, and a complete lexical match still counts (the run catalog can give those score 0).
+const MIN_CATALOG_MATCH_SCORE = 1e-5;
+const NO_MATCH_HINT = 'This capability is not available here. Tell the user instead of searching again.';
+
+function explainsSearchHit({ hit, terms }: { hit: ToolCatalogHit; terms: readonly string[] }): boolean {
+  // An older daemon can return unscored hits. Their rank alone does not prove a miss.
+  if (typeof hit.score !== 'number' || hit.score >= MIN_CATALOG_MATCH_SCORE) return true;
+  const text = `${hit.id} ${hit.description}`.toLowerCase();
+  return terms.length > 0 && terms.every(term => text.includes(term));
+}
+
+function searchResult({ query, hits }: { query: string; hits: readonly ToolCatalogHit[] }): readonly ToolCatalogHit[] | CallToolResult {
+  const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (hits.some(hit => explainsSearchHit({ hit, terms }))) return hits;
+  const guidance = { matched: false, nearest: hits.slice(0, 3).map(({ id }) => ({ id })), hint: NO_MATCH_HINT };
+  // Keep the legacy hits array as the first content block. The extra text also reaches clients
+  // that only show the model MCP content, while structuredContent gives hosts a typed signal.
+  return { content: [{ type: 'text', text: JSON.stringify(hits) }, { type: 'text', text: JSON.stringify(guidance) }],
+    structuredContent: guidance };
+}
+
 function searchDescription(instruction: string): string {
-  return `Search the durable tool catalog. Returns ranked {id, description, source, score, readOnly, sideEffects, signature} candidates — no full input schemas, so this stays cheap to call broadly. signature lists the arguments (required first, then name?: optional): supply EVERY required one on the first call; never send {} when signature names a required argument. Call describe_tool when signature is missing, says describe_tool, or a nested shape is unclear, ${instruction}. If nothing in the results fits, re-search with a higher limit or different phrasing rather than assuming the tool does not exist.`;
+  return `Search the durable tool catalog. Returns ranked {id, description, source, score, readOnly, sideEffects, signature} candidates — no full input schemas, so this stays cheap to call broadly. signature lists the arguments (required first, then name?: optional): supply EVERY required one on the first call; never send {} when signature names a required argument. Call describe_tool when signature is missing, says describe_tool, or a nested shape is unclear, ${instruction}. If matched is false, the nearest ids are alternatives, not matches. Follow the stop hint. Otherwise, if nothing fits, re-search with a higher limit or different phrasing.`;
 }
 
 /** `search_tools` -> `GET /api/tools/search` (`packages/daemon/src/http/tool-catalog.ts`'s `toolCatalogSearchRoute`). */
@@ -111,13 +135,14 @@ const daemonSearchTool: McpToolDef = {
       // buys the same ceiling only when it is needed. Same lever as the descriptive-phrasing fix
       // above: a prompt change, not an LLM call. Those numbers stay HERE, never in the description:
       // retrieval varies with each host's catalog and index, so one benchmark promises nothing to a caller.
+      // Only escalate if the result did not explicitly mark the query as a no-match.
       limit: {
         type: 'integer',
         minimum: 1,
         maximum: 25,
         clamp: true,
         description:
-          'Max hits to return (1-25). Optional, defaults to 10. If none of the returned candidates fit what you need, search again with a HIGHER limit (try 25) or different phrasing before concluding no tool exists — a matching tool may rank below the default cutoff.',
+          'Max hits to return (1-25). Optional, defaults to 10. If the result says matched is false, stop and follow the hint. Otherwise, if none of the candidates fit, a HIGHER limit (try 25) or different phrasing may find a tool below the default cutoff.',
       },
       max_results: {
         type: 'integer',
@@ -138,7 +163,7 @@ const daemonSearchTool: McpToolDef = {
     const params = new URLSearchParams({ q: query });
     if (typeof args.limit === 'number') params.set('limit', String(args.limit));
     const data = await getDaemonJson<ToolCatalogSearchResponse>({ baseUrl: ctx.baseUrl, route: `/api/tools/search?${params.toString()}` }, daemonCallOptions({ ctx }));
-    return data.hits;
+    return searchResult({ query, hits: data.hits });
   },
 };
 
@@ -212,7 +237,7 @@ function createBoundSearch({ binding, options }: { binding: ToolCatalogBinding; 
       const query = requireString({ value: args.query, name: 'query' });
       const hits = await binding.search({ query }, typeof args.limit === 'number' ? { limit: args.limit } : {});
       if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'The caller has no available tool catalog.' });
-      return hits.map(projectCatalogHit);
+      return searchResult({ query, hits: hits.map(projectCatalogHit) });
     },
   };
 }

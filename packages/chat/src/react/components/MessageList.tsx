@@ -29,6 +29,7 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
   activeQuestionFormMessageId?: string | null;
   questionFormSubmittedAnswersByMessageId?: Record<string, Record<string, string | string[]>>;
   onQuestionFormSubmit?: (messageId: string, text: string, answers: Record<string, string | string[]>) => void;
+  approvalCardsByMessageId?: Readonly<Record<string, NonNullable<MessageRowProps['approvalCards']>>>;
   /**
    * MOVE: Pending inputs render as the newest transcript entries, never persisted ChatMessages.
    * Their accepted ids identify cancellations; the singular prop remains a host compatibility seam.
@@ -49,15 +50,17 @@ function renderMessageRow(
     isStreaming: boolean;
     usageSummary: ChatUsageSummary | undefined;
   },
-  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, ...rowProps }: TranscriptRowProps = {},
+  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, approvalCardsByMessageId, ...rowProps }: TranscriptRowProps = {},
 ) {
   const runStreaming = isLast && isStreaming && !isTerminalRunStatus({ status: message.runStatus });
+  const approvalCards = approvalCardsByMessageId?.[message.id];
   return (
     <MessageRow
       key={message.id}
       message={message}
       // MessageRow owns the display defaults; forward host overrides without duplicating them here.
       {...rowProps}
+      {...(approvalCards ? { approvalCards } : {})}
       showAccessNotice={showAccessNotice}
       {...(usageSummary === undefined ? {} : { usageSummary })}
       runStreaming={runStreaming}

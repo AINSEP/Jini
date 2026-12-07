@@ -75,10 +75,10 @@ const describeEmbedPlaceholder = useMemo(
 ```
 
 `useInteractiveEditorFlush` takes `InteractiveFlushCollaborators` as required fields beside
-`setHtml`: `isEditorSourceError` (`@jini-ai/ui/html-editor`; the one flush failure that propagates),
+`setHtml`: `isEditorSourceError` (`@jini-ai/canvas/html-editor`; the one flush failure that propagates),
 `normalizeEmbedMarkerQuoting` (`@jini-ai/cms/widgets/markers`) and a core `Logger` (`warn` receives
 the two "continuing without the open edit" messages with the error in its error bag).
-`useEditorHtmlJump` takes `findEditorBlockOpening` (`@jini-ai/ui/html-editor`) as a required field;
+`useEditorHtmlJump` takes the bound `findEditorBlockOpening` (`@jini-ai/canvas/adapters/grapesjs`) as a required field;
 its `onError` receives the caught flush error (or nothing for a missing occurrence).
 
 ```ts

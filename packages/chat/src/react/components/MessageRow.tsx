@@ -72,6 +72,7 @@ import { useAttachmentGallery } from './AttachmentGallery.hooks.js';
 import { CopyMessageButton } from './CopyMessageButton.js';
 import { applyToolCallDisplay, toolRowsForDisplay, type ToolCallDisplay } from '../tool-call-display.js';
 import { useAssistantMessageRenderers } from './MessageRow.hooks.js';
+import { ApprovalCard, type ApprovalCardProps } from './ApprovalCard.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 export interface MessageRowProps {
@@ -106,6 +107,8 @@ export interface MessageRowProps {
   questionFormInteractive?: boolean;
   questionFormSubmittedAnswers?: Record<string, string | string[]>;
   onQuestionFormSubmit?: (text: string, answers: Record<string, string | string[]>) => void;
+  /** Live cards belong to the host, not persisted message text or tool results. */
+  approvalCards?: readonly ApprovalCardProps[];
   projectFileNames?: Set<string>;
   onRequestOpenFile?: (name: string) => void;
   /** Host-supplied renderer for a `ChatAttachment` chip. Falls back to a plain filename chip. */
@@ -282,7 +285,10 @@ export const MessageRow = memo(function MessageRow({
     ...props.message, events: projectAcceptedInputEvents({ events: props.message.events }, answerContexts),
   }, [props.message, answerContexts]);
   if (message.role === 'user') return <UserMessageRow {...props} message={message} />;
-  return <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />;
+  return <>
+    <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />
+    {props.approvalCards?.map(card => <ApprovalCard key={card.card.id} {...card} />)}
+  </>;
 });
 
 /** `MessageRow`'s display props with their defaults applied, ready for `AssistantMessageRow`. */

@@ -4,7 +4,7 @@
  * The owner reported the HTML view had "regressed" from a formatted tree back to a wall of text.
  * Checked first (`git log`/repo-wide grep for `prettier`/`js-beautify`/`html-format`/`CodeMirror`,
  * across both the host and Jini): no HTML formatter has EVER existed anywhere in this codebase — the
- * only precedent is `@jini-ai/ui/html-editor`'s `prettifyCss` (its CSS module),
+ * only precedent is `@jini-ai/canvas/html-editor`'s `prettifyCss` (its CSS module),
  * which formats the CSS half of GrapesJS's export and explicitly argues for a small hand-rolled
  * tokenizer over a real parser or a bundled `prettier` build for exactly this reason: the added
  * weight isn't warranted for a formatting-only pass, and no such dependency exists in either

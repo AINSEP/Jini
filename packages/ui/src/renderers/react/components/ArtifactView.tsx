@@ -16,7 +16,6 @@ import type { BuildSrcDocOptions } from '../../srcdoc/build.js';
 import { renderMarkdownToSafeHtml } from '../../renderers/markdown.js';
 import { useT } from '../i18n.js';
 import { SrcDocSandbox } from './SrcDocSandbox.js';
-import type { AnnotationCanvasProps } from '../../annotation-canvas/index.js';
 import { useArtifactView } from './ArtifactView.hooks.js';
 
 export interface ArtifactViewSlotProps {
@@ -29,6 +28,8 @@ export type ArtifactViewSlot = (props: ArtifactViewSlotProps) => ReactNode;
 export interface ArtifactViewSlots {
   /** Keyed by `ArtifactRenderer.id`. Takes priority over this component's own built-in rendering when present, including for `html`/`svg`/`markdown`. */
   renderers?: Partial<Record<string, ArtifactViewSlot>> | undefined;
+  /** Wraps the resolved output, including built-in, custom and fallback renderers. */
+  wrapContent?: ((content: ReactNode) => ReactNode) | undefined;
 }
 
 export interface ArtifactViewProps {
@@ -40,24 +41,15 @@ export interface ArtifactViewProps {
   srcDocOptions?: BuildSrcDocOptions | undefined;
   slots?: ArtifactViewSlots | undefined;
   className?: string | undefined;
-  /**
-   * Wraps whatever this artifact resolves to render (a built-in renderer, a
-   * host slot, or the fallback message) in an `<AnnotationCanvas>` overlay —
-   * this is the annotation-canvas feature's actual integration point with
-   * the renderer-registry pipeline, rather than a standalone component a
-   * caller bolts on separately. Omit entirely to render without any
-   * annotation overlay.
-   */
-  annotation?: Omit<AnnotationCanvasProps, 'children'> | undefined;
 }
 
 /** Hooks ArtifactView calls; defaults to the real ones, a test hands in fakes. */
 export const defaultArtifactViewHooks = { useT, useArtifactView };
 export type ArtifactViewHooks = typeof defaultArtifactViewHooks;
 
-export function ArtifactView({ file, registry, hints, srcDocOptions, slots, className, annotation, hooks = defaultArtifactViewHooks }: ArtifactViewProps & { hooks?: ArtifactViewHooks | undefined }) {
+export function ArtifactView({ file, registry, hints, srcDocOptions, slots, className, hooks = defaultArtifactViewHooks }: ArtifactViewProps & { hooks?: ArtifactViewHooks | undefined }): ReactNode {
   const t = hooks.useT();
-  const { match, wrap } = hooks.useArtifactView({ file, registry, hints, annotation });
+  const { match, wrap } = hooks.useArtifactView({ file, registry, hints, wrapContent: slots?.wrapContent });
 
   if (!match) {
     return wrap(

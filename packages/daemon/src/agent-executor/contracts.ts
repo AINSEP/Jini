@@ -411,9 +411,22 @@ export interface McpHttpEndpoint {
   close(required: Record<string, never>, optional?: Record<string, never>): Promise<void>;
 }
 
-export interface McpJsonInjectionOptions extends RunHomeSeams {
-  /** Whether component discovery routes are mounted. Omission preserves legacy advertisement. */
+/** Optional routes served to a run callback credential. Ports opt in only for routes they mount. */
+interface McpRunHelperOptions {
+  /** The authenticated live run's context. The host must not answer with another conversation's context. */
+  readonly activeContext?: boolean;
+  /** The start, status and cancel routes, authorized for this callback caller. */
+  readonly runManagement?: boolean;
+  /** The registered agent list route. */
+  readonly agentList?: boolean;
+}
+
+export interface McpJsonInjectionOptions extends RunHomeSeams, McpRunHelperOptions {
+  /** Legacy contract: Whether component discovery routes are mounted. Omission preserves legacy advertisement.
+   * Run MCP hosts now omit discovery unless the host opts in. */
   readonly componentCatalog?: boolean;
+  /** Whether the host serves its claim route. Engine support alone does not make it reachable. */
+  readonly messageRelay?: boolean;
   /** The trusted host owns authorization and human confirmation for bridge calls. Codex may
    * approve the jini MCP transport without its own prompt; this grants no target-tool permission.
    * Omission preserves the CLI's default approval behavior. Applies only to the jini bridge. */
@@ -422,7 +435,7 @@ export interface McpJsonInjectionOptions extends RunHomeSeams {
   readonly httpPolicy?: 'required';
   /** Optional transport port. A required HTTP policy refuses launch when preparation fails.
    * The host keeps callback credentials in memory; only this endpoint capability reaches the CLI. */
-  readonly prepareHttp?: (required: { readonly runId: string }, optional?: { readonly messageRelayNonce?: string; readonly startupToolIds?: readonly string[]; readonly diagnosticToolIds?: readonly string[]; readonly componentCatalog?: boolean }) => Promise<McpHttpEndpoint>;
+  readonly prepareHttp?: (required: { readonly runId: string }, optional?: McpRunHelperOptions & { readonly messageRelayNonce?: string; readonly startupToolIds?: readonly string[]; readonly diagnosticToolIds?: readonly string[]; readonly componentCatalog?: boolean }) => Promise<McpHttpEndpoint>;
   /** Read current host-registered tool IDs at launch, outside model-controlled input. */
   readonly diagnosticToolIds?: () => readonly string[];
   /**

@@ -1,9 +1,11 @@
 import { EventType, type AGUIEvent, type RunAgentInput } from '@ag-ui/core';
 import { createAgUiAnswerOnce, createAgUiResumeInput, readAgUiConfirmationInterrupt,
   type AgUiConfirmationInterrupt } from './ag-ui-approval-relay.js';
+import { readApprovalCardAnswer, readApprovalCardInterrupt, type AgUiApprovalCardAnswerer,
+  type ApprovalCardAnswer, type ApprovalCardRequest } from '../ag-ui/approval-cards.js';
 
 type Empty = Record<string, never>;
-type Decision = 'allow' | 'deny' | 'cancelled';
+type Decision = 'allow' | 'deny' | 'cancelled' | ApprovalCardAnswer;
 type SegmentIds = Pick<RunAgentInput, 'threadId' | 'runId'>;
 
 export interface AgUiConfirmationSessionPorts {
@@ -17,6 +19,9 @@ export interface AgUiConfirmationSessionPorts {
   /** Keep host card field bounds, challenge format and public presentation in the host. */
   readonly acceptConfirmation: (required: { interrupt: AgUiConfirmationInterrupt }, optional: Empty) => boolean;
   readonly onConfirmation: (required: { interrupt: AgUiConfirmationInterrupt | null }, optional: Empty) => void;
+  /** Opt-in card admission and a live-only view. Neither callback decides for the user. */
+  readonly acceptApprovalCard?: (required: { card: ApprovalCardRequest }, optional: Empty) => boolean;
+  readonly onApprovalCard?: (required: { card: ApprovalCardRequest | null }, optional: Empty) => void;
   /** Report/settle a thrown resume failure using host-safe copy. A false acceptance is already
    * reported by the host's HTTP refusal path and does not call this hook a second time. */
   readonly onResumeError: (required: { error: unknown }, optional: Empty) => void;
@@ -44,6 +49,7 @@ export interface AgUiConfirmationSession {
 interface SegmentState extends SegmentIds { started: boolean; closed: boolean }
 interface ParkedConfirmation {
   readonly interrupt: AgUiConfirmationInterrupt;
+  readonly card?: ApprovalCardRequest;
   readonly answer: ReturnType<typeof createAgUiAnswerOnce<Decision, boolean>>;
   claimed: boolean;
 }
@@ -58,9 +64,11 @@ interface SessionState {
 }
 
 function clearPending({ state }: { state: SessionState }, _optional: Empty = {}): void {
-  if (!state.pending) return;
+  const pending = state.pending;
+  if (!pending) return;
   state.pending = undefined;
-  state.ports.onConfirmation({ interrupt: null }, {});
+  if (pending.card) state.ports.onApprovalCard?.({ card: null }, {});
+  else state.ports.onConfirmation({ interrupt: null }, {});
 }
 
 function dispose({ state }: { state: SessionState }, _optional: Empty = {}): void {
@@ -85,8 +93,9 @@ function resumeInput({ state, pending, decision }: {
   state: SessionState; pending: ParkedConfirmation; decision: Decision;
 }, _optional: Empty = {}): RunAgentInput {
   const { threadId, parentRunId, interruptId } = pending.interrupt;
-  return createAgUiResumeInput({ threadId, parentRunId, interruptId, decision,
+  const input = createAgUiResumeInput({ threadId, parentRunId, interruptId, decision,
     runId: state.ports.mintId({}, {}) });
+  return pending.card ? { ...input, forwardedProps: {} } : input;
 }
 
 function reportFailure({ state, pending, decision, error }: {
@@ -120,15 +129,16 @@ async function submit({ state, pending, decision }: {
 
 function park({ state, interrupt }: {
   state: SessionState; interrupt: AgUiConfirmationInterrupt;
-}, _optional: Empty = {}): void {
-  const pending: ParkedConfirmation = { interrupt, claimed: false,
+}, { card }: { card?: ApprovalCardRequest } = {}): void {
+  const pending: ParkedConfirmation = { interrupt, claimed: false, ...(card ? { card } : {}),
     answer: createAgUiAnswerOnce<Decision, boolean>({
       submit: ({ choice }) => submit({ state, pending, decision: choice }),
     }) };
   state.pending = pending;
   state.seen.add(interrupt.interruptId);
   // Install the answer right before rendering: a host can synchronously Stop from this callback.
-  state.ports.onConfirmation({ interrupt }, {});
+  if (card) state.ports.onApprovalCard?.({ card }, {});
+  else state.ports.onConfirmation({ interrupt }, {});
 }
 
 function matches({ event, segment }: {
@@ -156,12 +166,34 @@ function observeFinish({ state, segment, event }: {
 }, _optional: Empty = {}): AgUiConfirmationObservation {
   segment.closed = true;
   if (event.outcome?.type !== 'interrupt') return 'pass';
+  const card = readApprovalCardInterrupt({ interrupts: event.outcome.interrupts });
+  if (card !== undefined) return observeCardFinish({ state, segment, card });
   const interrupt = readAgUiConfirmationInterrupt({ event });
   if (!interrupt || state.seen.has(interrupt.interruptId)) return 'invalid';
   if (!state.ports.acceptConfirmation({ interrupt }, {})) return 'invalid';
   if (state.disposed || state.segment !== segment) return 'closed';
   park({ state, interrupt });
   return 'parked';
+}
+
+function observeCardFinish({ state, segment, card }: {
+  state: SessionState; segment: SegmentState; card: ApprovalCardRequest | null;
+}): AgUiConfirmationObservation {
+  if (!card || state.seen.has(card.id) || !state.ports.onApprovalCard) return 'invalid';
+  if (!state.ports.acceptApprovalCard?.({ card }, {})) return 'invalid';
+  if (state.disposed || state.segment !== segment) return 'closed';
+  const interrupt = { threadId: segment.threadId, parentRunId: segment.runId, interruptId: card.id };
+  park({ state, interrupt }, { card });
+  return 'parked';
+}
+
+function answerCard({ state, cardId, answer }: Parameters<AgUiApprovalCardAnswerer['answerCard']>[0] & {
+  state: SessionState;
+}): Promise<boolean> {
+  const pending = state.pending;
+  if (state.disposed || !pending?.card || pending.card.id !== cardId) return Promise.resolve(false);
+  const choice = readApprovalCardAnswer({ card: pending.card, payload: answer });
+  return choice ? pending.answer.answer({ choice }) : Promise.resolve(false);
 }
 
 function beginSegment({ state, threadId, runId }: {
@@ -185,7 +217,7 @@ function beginSegment({ state, threadId, runId }: {
  */
 export function createAgUiConfirmationSession({ signal, ports }: {
   signal: AbortSignal; ports: AgUiConfirmationSessionPorts;
-}, _optional: Empty = {}): AgUiConfirmationSession {
+}, _optional: Empty = {}): AgUiConfirmationSession & AgUiApprovalCardAnswerer {
   const state: SessionState = { signal, ports, seen: new Set(), disposed: false, onAbort: () => {} };
   state.onAbort = () => stop({ state });
   signal.addEventListener('abort', state.onAbort, { once: true });
@@ -196,9 +228,11 @@ export function createAgUiConfirmationSession({ signal, ports }: {
       return beginSegment({ state, threadId, runId });
     },
     answer({ interruptId, allow }, _optional = {}): Promise<boolean> {
-      if (state.disposed || state.pending?.interrupt.interruptId !== interruptId) return Promise.resolve(false);
-      return state.pending.answer.answer({ choice: allow ? 'allow' : 'deny' });
+      const pending = state.pending;
+      if (state.disposed || pending?.interrupt.interruptId !== interruptId || pending.card) return Promise.resolve(false);
+      return pending.answer.answer({ choice: allow ? 'allow' : 'deny' });
     },
+    answerCard: (required, _optional = {}) => answerCard({ state, ...required }),
     stop(_required, _optional = {}): void { stop({ state }); },
     dispose(_required, _optional = {}): void { dispose({ state }); },
   };

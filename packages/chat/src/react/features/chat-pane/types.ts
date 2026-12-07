@@ -24,6 +24,7 @@ import type { ChatAttachment, ChatMessage } from '@jini-ai/chat';
 
 import type { ComposerSlots } from '../../slots.js';
 import type { ToolCallDisplay } from '../../tool-call-display.js';
+import type { MessageListProps } from '../../components/MessageList.js';
 import type { ComposerHistoryStoragePort } from '../../../core/composer-history.js';
 import type { ChatTransport, RunContext } from '@jini-ai/chat';
 
@@ -401,6 +402,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   showThinking?: boolean;
   /** Render host controls beside Copy in each visible message action row. */
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
+  /** Host-owned live approval cards and receipts, keyed by assistant message ID. */
+  approvalCardsByMessageId?: MessageListProps['approvalCardsByMessageId'];
   /** Hide prior automatic-usage chips immediately when the host selects Off. Loading policy stays server-owned. */
   agentPluginsMode?: 'auto' | 'ask' | 'off';
   uploadAttachments?: (

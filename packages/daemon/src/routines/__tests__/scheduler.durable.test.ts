@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import type { ChildProcess } from 'node:child_process';
+import { createAgentExecutor } from '../../agent-executor/index.js';
+import { fixtureLaunchModel } from '../../agent-executor/__tests__/model-discovery-fixture.js';
+import { createFakeChild, launchAt, type SpawnPort } from '../../agent-executor/__tests__/r8a-rig.js';
+import { agentRuntimeFixture, runtimeFixture } from '../../agent-executor/__tests__/runtime-fixture.js';
+import { createInMemoryEventLog } from '../../event-log.js';
+import { createRunLifecycle } from '../../run-lifecycle.js';
 import { RoutineService } from '../scheduler.js';
 import { RoutineActiveError } from '../routine-errors.js';
 import type { Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart, RoutineRunHandler, RoutineAgentPauseGate } from '../types.js';
@@ -60,6 +67,54 @@ function fixture({ agentPauseGate }: { agentPauseGate?: RoutineAgentPauseGate } 
 }
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+function scheduledAgy() {
+  const daemonUrl = 'http://127.0.0.1:4317';
+  const child = createFakeChild(8401);
+  const spawn = vi.fn<SpawnPort>((_command, _args, _options) => {
+    queueMicrotask(() => child.emit('spawn'));
+    return child as unknown as ChildProcess;
+  });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { slowRunThresholdMs: null });
+  const credential = vi.fn(({ runId }: { runId: string }) => `scheduled:${runId}`);
+  const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin' }, runtime: runtimeFixture({ spawn }),
+    agentRuntime: agentRuntimeFixture({ resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env,
+      ensureAgentCapabilities: async () => {}, resolveModelForLaunch: fixtureLaunchModel,
+      prepareAgentLogFile: async () => null }, { env: {} }),
+  }, { mcpJsonInjection: { command: 'jini-mcp', daemonUrl, credential } });
+  return { child, spawn, lifecycle, credential, executor, daemonUrl };
+}
+
+it('passes the live run id, daemon URL and bearer to the scheduled agy child', async () => {
+  const f = fixture();
+  const agy = scheduledAgy();
+  f.routine.agentId = 'antigravity';
+  f.routine.nextRunAt = boot;
+  const { run } = await agy.lifecycle.start({ contextRef: 'routine-conversation' }, { agentId: f.routine.agentId });
+  // The scheduler supplies the admitted start; the host's start handle runs the shared executor.
+  f.handler.mockImplementation(async ({ routine }) => ({
+    ...f.handle, agentRunId: run.id,
+    start: () => agy.executor.run({ runId: run.id, agentId: routine.agentId!, prompt: routine.prompt, cwd: '/work' },
+      { nativeCapabilities: { userMcp: true } }),
+  }));
+  f.service.start({});
+  try {
+    await f.service.whenReady();
+    expect(f.handler).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ trigger: 'scheduled' }));
+    expect(f.runs[0]?.agentRunId).toBe(run.id);
+    expect(agy.credential).toHaveBeenCalledExactlyOnceWith({ runId: run.id });
+    expect(agy.spawn).toHaveBeenCalledOnce();
+    expect(agy.spawn.mock.calls[0]?.[2]?.env).toMatchObject({
+      JINI_RUN_ID: run.id, JINI_DAEMON_URL: agy.daemonUrl, JINI_DAEMON_TOKEN: `scheduled:${run.id}`,
+    });
+  } finally {
+    f.service.stop({});
+    if (agy.spawn.mock.calls.length > 0) {
+      agy.child.emit('close', 0, null);
+      await agy.lifecycle.waitForTerminal({ runId: run.id });
+    }
+  }
+});
 
 describe('durable routine slots', () => {
   it('rejects a second manual run as active and discards the losing start handle', async () => {

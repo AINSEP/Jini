@@ -59,7 +59,9 @@ it('cannot publish a hidden tool through describe or startup ids while another r
     expect(before).not.toContain('private_tool');
     const search = await a.call('search_tools', { query: 'private' });
     expect(search.isError).toBeUndefined();
-    expect(search.content).toEqual([{ type: 'text', text: '[]' }]);
+    const guidance = { matched: false, nearest: [], hint: 'This capability is not available here. Tell the user instead of searching again.' };
+    expect(search.content).toEqual([{ type: 'text', text: '[]' }, { type: 'text', text: JSON.stringify(guidance) }]);
+    expect(search.structuredContent).toEqual(guidance);
     expect((await a.call('describe_tool', { id: 'private_tool' })).isError).toBe(true);
     expect((await a.list()).tools.map(tool => tool.name)).toEqual(before);
     expect((await b.call('describe_tool', { id: 'private_tool' })).isError).toBeUndefined();

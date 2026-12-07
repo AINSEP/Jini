@@ -63,6 +63,7 @@ describe("AgentExecutor — ACP subprocess integration: 'acp-merge' MCP bridge d
         command: '/usr/bin/jini-mcp',
         args: ['--quiet'],
         daemonUrl: 'http://127.0.0.1:4242',
+        messageRelay: true,
         credential: ({ runId }: { readonly runId: string }) => `token-for-${runId}`,
       } });
   }

@@ -18,7 +18,7 @@ export const activeContextResource: McpResourceDef = {
   uri: 'jini://active',
   name: 'Active context',
   description:
-    'The resource (resourceRef) plus optional detail the caller last recorded as its current focus via POST /api/active — the same generic, product-neutral pointer the get_active_context tool proxies, exposed here as an attachable MCP resource instead of a tool call.',
+    'The resource (resourceRef) and optional detail for this run’s current focus, exposed as attachable context. The host may supply the run’s screen directly or use a focus recorded via POST /api/active.',
   mimeType: 'application/json',
   read: async ({ ctx }) => {
     const data = await getDaemonJson({ baseUrl: ctx.baseUrl, route: '/api/active' }, daemonCallOptions({ ctx }));

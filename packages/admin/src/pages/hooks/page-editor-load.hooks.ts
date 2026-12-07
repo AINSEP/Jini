@@ -63,7 +63,7 @@ export function usePageEditorLoad(input: { routeSlug: string; deps: PageEditorDe
   /**
    * Bug A (2026-09-23 interactive-bugs plan, Slice A3): built once here, not in `PageEditor.tsx`, so
    * the `.tsx` stays markup-only (this feature's own "no logic in `.tsx`" rule — see
-   * `lib/embed-placeholder.ts`'s own file header). `InteractiveHtmlEditor` (`@jini-ai/ui/html-editor`)
+   * `lib/embed-placeholder.ts`'s own file header). `InteractiveHtmlEditor` (`@jini-ai/canvas/html-editor`)
    * reads `describeEmbedPlaceholder` once, at mount, and never reacts to a later prop change (same
    * mount-once contract as `html`/`canvasStyling`), so this identity changing on a locale switch is
    * harmless — the NEXT mount (a fresh Interactive-tab visit) picks up the new translator.

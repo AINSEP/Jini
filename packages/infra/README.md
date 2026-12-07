@@ -1,6 +1,7 @@
 # `@jini-ai/infra`
 
-The event outbox owner, published as `@jini-ai/infra/events/outbox`. It needs only the regular
+Hosts compose the event outbox (`@jini-ai/infra/events/outbox`) and subject erasure
+(`@jini-ai/infra/subject-erasure`) over their own ports. The package needs only the regular
 `@jini-ai/core` dependency.
 
 The `@jini-ai/infra/db/core` and `@jini-ai/infra/db/sqlite` compatibility shims were removed (RT-2,
@@ -48,3 +49,43 @@ every drain (inline and background), and gives a non-delivering process `toEnque
 fields beside `outbox`, `bus` and `clock`; this package builds neither a timer nor a console sink.
 A host can pass `createNodeOutboxScheduler({})` (from `@jini-ai/infra/events/outbox`) and a logger
 whose `error` writes its own lines.
+
+## Subject erasure
+
+`createSubjectErasure({ participants, repo, withSubjectLane, clock })` coordinates an ordered list
+of host-defined steps. The host authorizes `request` and `status`, resolves a canonical opaque
+`SubjectRef` (`{ scope, id }`), and issues an opaque request ID that contains no subject data.
+Treat `resume` and the repository scan as internal worker operations. A different scope or subject
+cannot read or advance the same request. An intake replay keeps the original ordered step IDs and
+versions; the same ID cannot be rebound to a different subject.
+
+- **Intake and ledger.** Implement `ErasureRepo` with a host-owned table and migration
+  (`@jini-ai/db/kernel` and `@jini-ai/db/migrate` are available). Commit the row, the processing
+  block and any needed queued-job cancellation in one transaction. Use a unique request ID, match
+  the full scoped locator for reads and writes, and compare the revision on checkpoint. Advance one
+  revision and store the receipt in the same write when the last step is done. The event outbox is
+  not this ledger.
+- **Workers and replay.** Hold the injected lane for the scoped subject from the worker's read
+  through its checkpoint. The lane must cover all workers, not just one coordinator instance.
+  Do not hold a DB transaction open during participant I/O. Each call runs at most one step. A
+  missing or changed next step reports `blocked`; restore its exact version or drain old requests
+  before deploying a version change. A participant returns `pending` until it can verify completion.
+  Reuse the supplied key or verify by read-back after a lost checkpoint. Port failures reject the
+  call without claiming completion. Hosts should disclose only safe error codes or summaries.
+- **Scheduling.** Scan unfinished requests at startup and use the existing `createSerialPump` from
+  `@jini-ai/infra/events/outbox` for periodic scans. Its first callback waits for the interval,
+  so run the startup scan explicitly. Use bounded pages across authorized scopes and advance
+  the cursor even past pending or blocked requests, then wrap, so they cannot starve later requests.
+- **Receipt and block.** A receipt attests only to the registered steps and contains only the request
+  ID, completion time in epoch milliseconds, and completed step IDs. Keep the block effective
+  through retries and against writes that could recreate data. Restore handling and retention
+  remain host policy; a receipt does not attest to backup erasure.
+
+### Store operations a host can wire
+
+| Store | Existing entry points | Host responsibility |
+|---|---|---|
+| Identity | `KernelUserPurge.purgeUser` in `@jini-ai/user-management/identity/sql/kernel-user-purge` | Purges scoped identity rows and the principal vault, not attributed content. Order it after steps that still need identity or vault entries. The admin delete-user route does not authorize self-service. |
+| Chat | Scoped `ChatStore.list` or `pageConversations` and `delete`, via `@jini-ai/chat/store/sqlite`, `/store/postgres` or `/store/pglite` | Bind the subject's owner scope, stop writes and active work first, and verify the required conversations are absent. |
+| OAuth | `inspectSharedOAuthDisconnect` and `disconnectSharedOAuth` in `@jini-ai/integrations/api-connections/shared-oauth-disconnect`, and `createVaultOAuthTokenStore` in `@jini-ai/integrations/api-connections` | Resolve only subject-owned connections. Supply the issuing provider's revoke hook. Keep required revocation pending and its credential in the owning vault until confirmed. The low-level `revokeOAuthToken` in `packages/oauth/src/revocation.ts` is internal, not a public subject lookup or revocation entry. |
+| Media | `trashMedia` in `@jini-ai/cms/media` and the reference-checked `purgeMedia` in `@jini-ai/cms/media/site/purge-media` | Prove ownership independently of uploader attribution. Respect live references. Purge journals and tombstones, while `runBlobGcUnlinkPass` removes bytes separately. Verify unlink separately if the registered step promises it. |

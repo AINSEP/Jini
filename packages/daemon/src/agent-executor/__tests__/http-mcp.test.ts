@@ -145,22 +145,24 @@ it('snapshots host-selected startup and diagnostic tool ids into the HTTP launch
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: 'http-tool-ids' });
   const prepared = await prepareHttpMcpForRun({ ...boundMcpConfigFile(), runId: run.id, cwd: '/fixture', def, lifecycle,
-    injection: { command: 'stdio-fallback', daemonUrl: 'http://daemon.invalid', prepareHttp, startupToolIds, diagnosticToolIds: () => ['diagnose'] } });
+    injection: { command: 'stdio-fallback', daemonUrl: 'http://daemon.invalid', prepareHttp, startupToolIds, diagnosticToolIds: () => ['diagnose'], messageRelay: true } });
   expect(startupToolIds.mock.calls).toEqual([[{ runId: run.id }]]);
   expect(prepareHttp.mock.calls).toEqual([[{ runId: run.id }, { messageRelayNonce: expect.stringMatching(/^[0-9a-f]{48}$/), startupToolIds: ['site_read'], diagnosticToolIds: ['diagnose'] }]]);
   await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
   await prepared?.cleanup();
 });
 
-it.each([false, true])('passes component availability through the existing HTTP preparation port (%s)', async componentCatalog => {
+it.each([false, true])('passes helper availability through the existing HTTP preparation port (%s)', async available => {
   const prepareHttp = vi.fn(async () => ({ url: 'http://127.0.0.1:1234/mcp', token: 'listener', close: async () => {} }));
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: 'http-components' });
   const prepared = await prepareHttpMcpForRun({ ...boundMcpConfigFile(), runId: run.id, cwd: '/fixture', def, lifecycle,
-    injection: { command: 'bridge', daemonUrl: 'http://daemon.invalid', prepareHttp, componentCatalog } });
+    injection: { command: 'bridge', daemonUrl: 'http://daemon.invalid', prepareHttp, componentCatalog: available,
+      activeContext: available, runManagement: available, agentList: available, messageRelay: available } });
   try {
     expect(prepareHttp.mock.calls).toEqual([[{ runId: run.id }, {
-      messageRelayNonce: expect.stringMatching(/^[0-9a-f]{48}$/), componentCatalog,
+      ...(available ? { messageRelayNonce: expect.stringMatching(/^[0-9a-f]{48}$/) } : {}),
+      componentCatalog: available, activeContext: available, runManagement: available, agentList: available,
     }]]);
   } finally {
     await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });

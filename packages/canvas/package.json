@@ -1,0 +1,172 @@
+{
+  "name": "@jini-ai/canvas",
+  "version": "0.7.7",
+  "description": "Opt-in sketch, annotation and HTML editing surfaces with host-injected browser engines.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/canvas"
+  },
+  "jini": {
+    "domain": "ui",
+    "kind": "react-library",
+    "runtime": "universal",
+    "entries": {
+      ".": "universal",
+      "./sketch-editor": "browser",
+      "./annotation-canvas": "browser",
+      "./html-editor": "browser",
+      "./adapters/excalidraw": "browser",
+      "./adapters/grapesjs": "browser"
+    },
+    "optionalPeers": {
+      "@excalidraw/excalidraw": "opt-in: sketch engine; import @jini-ai/canvas/adapters/excalidraw — Sketch engine could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this entry.",
+      "@jini-ai/ui": "opt-in: canvas theme and translation helpers; import @jini-ai/canvas/annotation-canvas — Canvas theme and translation helpers could not load @jini-ai/ui. Install @jini-ai/ui to enable this entry.",
+      "grapesjs": "opt-in: html editor engine; import @jini-ai/canvas/adapters/grapesjs — HTML editor engine could not load grapesjs. Install grapesjs to enable this entry.",
+      "parse5": "opt-in: html source ranges; import @jini-ai/canvas/adapters/grapesjs — HTML source ranges could not load parse5. Install parse5 to enable this entry.",
+      "react": "opt-in: react canvas editor; import @jini-ai/canvas/sketch-editor — React Canvas editor could not load react. Install react to enable this entry.",
+      "react-dom": "opt-in: react canvas browser hooks; import @jini-ai/canvas/sketch-editor — React Canvas browser hooks could not load react-dom. Install react-dom to enable this entry."
+    },
+    "isolation": {
+      "entries": {
+        "./adapters/excalidraw": "sketch-editor",
+        "./adapters/grapesjs": "html-editor"
+      },
+      "forbidden": {
+        ".": [
+          "react",
+          "react-dom",
+          "@jini-ai/ui",
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "parse5"
+        ],
+        "./sketch-editor": [
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "parse5"
+        ],
+        "./annotation-canvas": [
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "parse5"
+        ],
+        "./html-editor": [
+          "@excalidraw/excalidraw",
+          "grapesjs",
+          "parse5"
+        ]
+      }
+    }
+  },
+  "type": "module",
+  "sideEffects": [
+    "./dist/adapters/excalidraw/index.js",
+    "./dist/adapters/grapesjs/index.js",
+    "./dist/**/*.css"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./sketch-editor": {
+      "types": "./dist/sketch-editor/index.d.ts",
+      "import": "./dist/sketch-editor/index.js",
+      "default": "./dist/sketch-editor/index.js"
+    },
+    "./annotation-canvas": {
+      "types": "./dist/annotation-canvas/index.d.ts",
+      "import": "./dist/annotation-canvas/index.js",
+      "default": "./dist/annotation-canvas/index.js"
+    },
+    "./html-editor": {
+      "types": "./dist/html-editor/index.d.ts",
+      "import": "./dist/html-editor/index.js",
+      "default": "./dist/html-editor/index.js"
+    },
+    "./adapters/excalidraw": {
+      "types": "./dist/adapters/excalidraw/index.d.ts",
+      "import": "./dist/adapters/excalidraw/index.js",
+      "default": "./dist/adapters/excalidraw/index.js"
+    },
+    "./adapters/grapesjs": {
+      "types": "./dist/adapters/grapesjs/index.d.ts",
+      "import": "./dist/adapters/grapesjs/index.js",
+      "default": "./dist/adapters/grapesjs/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "!dist/**/*.test.js",
+    "!dist/**/*.test.d.ts",
+    "!dist/**/*.test.js.map",
+    "!dist/**/*.test.d.ts.map",
+    "!dist/**/__tests__/**",
+    "!dist/**/test-support/**",
+    "!dist/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.headless.json && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.headless.json && tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "@jini-ai/ui": "workspace:^",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.5.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitest/coverage-v8": "^3.2.6",
+    "grapesjs": "0.23.4",
+    "jsdom": "^26.1.0",
+    "parse5": "^8.0.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "peerDependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "@jini-ai/ui": "workspace:^",
+    "grapesjs": "0.23.4",
+    "parse5": "^7.3.0 || ^8.0.1",
+    "react": "^18.3.0 || ^19.0.0",
+    "react-dom": "^18.3.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@excalidraw/excalidraw": {
+      "optional": true
+    },
+    "@jini-ai/ui": {
+      "optional": true
+    },
+    "grapesjs": {
+      "optional": true
+    },
+    "parse5": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  }
+}

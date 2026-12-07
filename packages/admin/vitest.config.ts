@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // The stock Canvas adapter owns the stylesheet. Vite has to transform that import in jump tests.
+    server: { deps: { inline: [/@jini-ai\/canvas/, /packages[\\/]canvas[\\/]/] } },
     // Dates render in the runtime's zone unless a caller injects one (media upload dates, 2026-11-25): pin it so
     // default-zone assertions are reproducible on any machine; zone-specific behavior is tested with explicit zones.
     env: { TZ: 'UTC' },

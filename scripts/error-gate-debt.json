@@ -2120,7 +2120,7 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/html-editor/react/hooks/useInteractiveHtmlEditor.ts",
+    "file": "packages/canvas/src/html-editor/react/hooks/useInteractiveHtmlEditor.ts",
     "rule": "catch-reads-error",
     "value": 5
   },
@@ -2190,7 +2190,7 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/sketch-editor/rules.ts",
+    "file": "packages/canvas/src/sketch-editor/rules.ts",
     "rule": "catch-reads-error",
     "value": 2
   },

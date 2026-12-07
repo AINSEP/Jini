@@ -11,7 +11,7 @@ import type { AdminPagePluginEmbed } from "../api/pages-api.types.js";
 import { type Translate } from '@jini-ai/core/text';
 /**
  * @file Bug A (2026-09-23 interactive-bugs plan, Slice A2): the host-specific adapter
- * `PageEditor.tsx` (Slice A3) hands to `@jini-ai/ui/html-editor`'s generic `InteractiveHtmlEditor` as
+ * `PageEditor.tsx` (Slice A3) hands to `@jini-ai/canvas/html-editor`'s generic `InteractiveHtmlEditor` as
  * `isProtectedElement`/`describeEmbedPlaceholder` — the same two-function shape Jini's own
  * `InteractiveHtmlEditor.tsx` adapter used to supply from inside the Jini package. Moving it here lets
  * this describer read `@jini-ai/cms/widgets/markers`'s `parseEmbedMarkerConfig`/`embedMarkerTarget` (Slice A1)
@@ -41,13 +41,13 @@ export interface EmbedMarkerReaders {
  *  the legacy `data-embed-type`, `data-widget-embed` and `data-form-embed`. A matching element becomes
  *  the editor's protected type: one atomic block whose content can't be edited or dropped into, but
  *  which a click selects (rather than the block around it) and which can still be deliberately moved,
- *  copied or deleted. See `registerProtectedElementType` in `@jini-ai/ui/html-editor`. */
+ *  copied or deleted. See `registerProtectedElementType` in `@jini-ai/canvas/html-editor`. */
 const EMBED_MARKER_ATTRIBUTES = ["data-embed-config", "data-embed-type", "data-widget-embed", "data-form-embed"] as const;
 
 /** True when `el` carries any embed marker attribute this convention recognizes. Uses
  *  `hasAttributeOnAnyNodeShape` because this predicate is invoked from inside GrapesJS's
  *  `isComponent` callback, which is not always called with a real DOM `Element` — see that helper's
- *  own doc in `@jini-ai/ui/html-editor`. */
+ *  own doc in `@jini-ai/canvas/html-editor`. */
 export function isProtectedEmbedElement(el: Element): boolean {
   return EMBED_MARKER_ATTRIBUTES.some((attr) => hasAttributeOnAnyNodeShape({ node: el, attribute: attr }));
 }
@@ -120,7 +120,7 @@ function targetIdentityLabel({ type, config, t, embedMarkerTarget }: { type: str
 }
 
 /**
- * Builds the `describeEmbedPlaceholder` callback `@jini-ai/ui/html-editor`'s `InteractiveHtmlEditor`
+ * Builds the `describeEmbedPlaceholder` callback `@jini-ai/canvas/html-editor`'s `InteractiveHtmlEditor`
  * calls once per canvas marker element (via its `applyCanvasEmbedPlaceholders`) — bound once to `t`
  * by `PageEditor`'s hook (`use-page-editor.hooks.ts`, Slice A3) with `useMemo`, since the editor reads
  * this callback only at mount.

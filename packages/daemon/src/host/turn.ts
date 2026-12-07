@@ -12,6 +12,7 @@ import { createRunAudit, type RunAudit } from './tool-gaps.js';
 export interface HostRun<Scope> {
   id: string;
   agentId: string;
+  conversationId?: string;
   scope: Scope | null;
   visible: boolean;
   dispatched: boolean;
@@ -65,14 +66,15 @@ async function preflight<Scope, Signals, Message>(
 
 function beginRun<Scope>(
   { state, contextRef, agentId, scope, runId }: { state: TurnState<Scope>; contextRef: string; agentId: string; scope: Scope | null; runId: string },
-  _optional: Pad = {},
+  { conversationId }: { conversationId?: string } = {},
 ): Promise<HostRun<Scope>> {
   // Both sides of the durable start are discoverable by close: either the pending append or
   // the registered run. If close already sealed admission, only its pending drain owns the run.
   const start = () => state.lifecycle.start({ contextRef }, { agentId, runId });
   const pending: Promise<HostRun<Scope>> = Promise.resolve().then(start).then(({ run: { id } }) => {
     state.starting.delete(pending);
-    const run = { id, agentId, scope, visible: false, dispatched: false, retired: false };
+    const run = { id, agentId, scope, visible: false, dispatched: false, retired: false,
+      ...(conversationId === undefined ? {} : { conversationId }) };
     if (state.accepting) state.runs.set(id, run);
     return run;
   }, (error: unknown) => {
@@ -182,13 +184,14 @@ export function bindStartTurn<Scope, Signals, Message>(
   return async (input, options = {}) => {
     assertOpen(state);
     const scope = required.turn.snapshotScope({ scope: options.scope ?? null });
+    const conversation = options.conversationId === undefined ? {} : { conversationId: options.conversationId };
     const runId = deps.newRunId(); // Reserve identity without admitting work that preflight or shutdown can still refuse.
     const plan = await preflight({ state, required, input, scope, runId });
     assertOpen(state);
-    const run = await beginRun({ state, contextRef: required.identity.contextRef, agentId: input.agentId, scope, runId });
+    const run = await beginRun({ state, contextRef: required.identity.contextRef, agentId: input.agentId, scope, runId }, conversation);
     assertOpen(state);
     const audit = createRunAudit({
-      location: { runId: run.id, site: plan.auditLocation, chatId: options.conversationId ?? run.id, provider: input.agentId },
+      location: { runId: run.id, site: plan.auditLocation, chatId: run.conversationId ?? run.id, provider: input.agentId },
       identity: required.identity, lifecycle: state.lifecycle, conversations: required.conversations,
       reporter, redact: args => required.diagnostics.redact(args),
       onEnd: () => retireRun({ state, run, reporter }),

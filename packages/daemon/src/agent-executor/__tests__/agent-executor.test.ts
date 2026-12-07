@@ -1291,7 +1291,7 @@ describe('createAgentExecutor — real default collaborators', () => {
             launchKind: 'selected',
             childPathPrepend: [],
             diagnostic: null,
-          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242' } });
+          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242', messageRelay: true } });
 
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: tmpDir });
@@ -5015,6 +5015,7 @@ describe('AgentExecutor — gap 3 part 2 spawn-time .mcp.json injection (CreateA
       command: '/usr/bin/jini-mcp',
       args: ['--quiet'],
       daemonUrl: 'http://127.0.0.1:4242',
+      messageRelay: true,
       readFile: async ({ path }: { readonly path: string }) => {
         readCalls.push(path);
         if (existing === undefined) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
@@ -5875,6 +5876,7 @@ describe("AgentExecutor — 'acp-merge' MCP bridge delivery reaches attachAcpSes
     command: '/usr/bin/jini-mcp',
     args: ['--quiet'],
     daemonUrl: 'http://127.0.0.1:4242',
+    messageRelay: true,
   };
 
   async function runAcp(options: Parameters<typeof createAcpHarness>[0]) {
@@ -5955,6 +5957,7 @@ describe("AgentExecutor — env-content MCP bridge delivery (opencode / mimo)", 
     command: '/usr/bin/jini-mcp',
     args: ['--quiet'],
     daemonUrl: 'http://127.0.0.1:4242',
+    messageRelay: true,
   };
 
   function spawnedEnv(spawnCalls: SpawnCall[]): Record<string, string> {
@@ -6087,6 +6090,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
       command: '/usr/bin/jini-mcp',
       args: ['--quiet'],
       daemonUrl: 'http://127.0.0.1:4242',
+      messageRelay: true,
       linkSessionStore: async () => {},
       mkdtemp: async ({ prefix }: { readonly prefix: string }) => {
         mkdtempCalls.push(prefix);

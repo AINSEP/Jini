@@ -84,6 +84,7 @@ export const DELEGATED_TOOL_TIMEOUT_ENV_VAR = 'JINI_DELEGATED_TOOL_TIMEOUT_MS';
 /** JSON array of host-selected visible registry IDs; never sourced from diagnostic IDs. */
 export const STARTUP_TOOL_IDS_ENV_VAR = 'JINI_STARTUP_TOOL_IDS';
 /** Trusted host capability: 0 omits component discovery, 1 enables it; unset preserves legacy hosts. */
+// Unset now omits discovery too, because a run cannot assume the host mounted it.
 export const COMPONENT_CATALOG_ENV_VAR = 'JINI_COMPONENT_CATALOG';
 
 const SERVER_NAME = 'jini-mcp';
@@ -167,6 +168,7 @@ function reportStartFailure(
  * idle-exit window elapses (`createMcpToolServer`'s own default). Enables describe publication and
  * resolves startup descriptors before connecting stdio. Never bare-throws: every error
  * path reports the failure and requests exit code 1.
+ * The host now opts in to each optional route, including the active-context tool and resource.
  */
 export async function serve(_requiredArgs: Record<string, never>, deps: ServeDeps = {}): Promise<void> {
   const env = deps.env ?? process.env;
@@ -207,7 +209,7 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   // env var existed. See DAEMON_TOKEN_ENV_VAR's doc for why an unset value is not a startup failure.
   const assembled = await assembleRunToolHost({ runId, resolveBaseUrl }, {
     ...delegatedGatewayOptions,
-    componentCatalog: componentCatalogEnabled({ env }),
+    ...helperRouteOptions({ env }),
     ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
       messageRelayNonce: messageRelay?.nonce } }),
     startupToolIds: parseLaunchToolIds({ env, key: STARTUP_TOOL_IDS_ENV_VAR }),
@@ -218,12 +220,21 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   }).run({});
 }
 
+function helperRouteOptions({ env }: { env: NodeJS.ProcessEnv }, _optional = {}): Pick<RunToolHostOptions, 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList'> {
+  return {
+    componentCatalog: routeEnabled({ env, key: COMPONENT_CATALOG_ENV_VAR }),
+    activeContext: routeEnabled({ env, key: 'JINI_ACTIVE_CONTEXT' }),
+    runManagement: routeEnabled({ env, key: 'JINI_RUN_MANAGEMENT' }),
+    agentList: routeEnabled({ env, key: 'JINI_AGENT_LIST' }),
+  };
+}
+
 /** A malformed trusted capability must not silently enable unusable discovery tools. */
-function componentCatalogEnabled({ env }: { env: NodeJS.ProcessEnv }): boolean {
-  const flag = env[COMPONENT_CATALOG_ENV_VAR];
-  if (flag === undefined || flag === '1') return true;
-  if (flag === '0') return false;
-  throw new LaunchConfigurationError(`${COMPONENT_CATALOG_ENV_VAR} must be 0 or 1`);
+function routeEnabled({ env, key }: { env: NodeJS.ProcessEnv; key: string }, _optional = {}): boolean {
+  const flag = env[key];
+  if (flag === '1') return true;
+  if (flag === undefined || flag === '0') return false;
+  throw new LaunchConfigurationError(`${key} must be 0 or 1`);
 }
 
 /** Enable both relay surfaces only for a trusted spawn flag with its per-run nonce.

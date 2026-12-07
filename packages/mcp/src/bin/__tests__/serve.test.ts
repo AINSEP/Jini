@@ -176,7 +176,9 @@ describe('serve() — wiring, with a fully-injected fake createMcpToolServer', (
       seenOptions = options;
       return fakeHandle;
     });
-    const deps = makeDeps({ createMcpToolServer });
+    const deps = makeDeps({ createMcpToolServer, env: { [RUN_ID_ENV_VAR]: 'run-1',
+      JINI_ACTIVE_CONTEXT: '1', JINI_RUN_MANAGEMENT: '1', JINI_AGENT_LIST: '1', JINI_COMPONENT_CATALOG: '1',
+    } });
     await serve({}, deps);
     expect(createMcpToolServer).toHaveBeenCalledTimes(1);
     expect(seenOptions?.name).toBe('jini-mcp');

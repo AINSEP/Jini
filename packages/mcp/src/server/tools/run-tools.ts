@@ -124,7 +124,7 @@ async function fetchActiveContext(ctx: Parameters<McpToolDef['handler']>[0]['ctx
 export const getActiveContextTool: McpToolDef = {
   name: 'get_active_context',
   description:
-    'The resource (resourceRef) plus optional detail the caller last recorded as its current focus via POST /api/active — a generic, product-neutral pointer (this kernel has no "project" or "file" noun; a host maps resourceRef to whatever domain object it manages). Returns {active:false} once the pointer has aged past its TTL (5 minutes, see ACTIVE_CONTEXT_TTL_MS in packages/http/src/active-context.ts) or was never set. On a host that does not support active context at all, the call fails with an explicit "not supported by this host" error instead — that means nothing is tracked here, not that the pointer expired.',
+    'The resource (resourceRef) and optional detail for this run’s current focus. The host may supply the run’s screen directly or use a focus recorded via POST /api/active. Returns {active:false} if nothing was recorded for this run or the recording aged past its five-minute TTL.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   annotations: { ...READ_ONLY_ANNOTATIONS, title: 'What is the caller focused on?' },
   handler: async ({ ctx }) => {

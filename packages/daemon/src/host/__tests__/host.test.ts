@@ -32,6 +32,7 @@ it('boots on fake ports and reuses one executor for two providers with fresh pol
   expect(host.toolIds({})).toEqual(['scope_probe', 'tool_gaps_list']);
   expect(f.app.routes.map(({ method, path }) => [method.toLowerCase(), path])).toEqual([
     ['get', '/api/tools/search'], ['get', '/api/tools/:id'], ['post', '/api/delegated-tool-calls'],
+    ['post', '/api/runs/:runId/messages/claim'],
   ]);
   expect(() => credential(make)({ runId: 'never-created' })).toThrow(/not live/);
 
@@ -58,6 +59,7 @@ it('boots on fake ports and reuses one executor for two providers with fresh pol
   expect(make).toHaveBeenCalledTimes(1);
   expect(make.mock.calls[0]?.[1]?.mcpJsonInjection).toMatchObject({
     daemonUrl: URL, command: 'bridge', args: ['serve'], env: { APP_MODE: 'bridge' }, toolApprovalOwner: 'host',
+    messageRelay: true, activeContext: false,
   });
   await host.close({});
 });

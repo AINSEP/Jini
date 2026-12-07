@@ -6,18 +6,22 @@ import { createMessageRelay } from '../message-relay.js';
 import { getAgentDef } from '@jini-ai/agent-runtime';
 import { resolveMcpBridgeForRun } from '../mcp-bridge.js';
 
-it('spawn_gate_uses_fresh_nonces_only_for_mcp_relay_engines', async () => {
+it('spawn_gate_requires_the_claim_route_and_uses_fresh_nonces_only_for_mcp_relay_engines', async () => {
   const options = { command: 'node', daemonUrl: 'http://daemon', env: { JINI_MESSAGE_RELAY: '1', JINI_MESSAGE_RELAY_NONCE: 'forged' } };
-  const resolve = async (agentId: string, runId: string) => resolveMcpBridgeForRun({
+  const resolve = async (agentId: string, runId: string, messageRelay?: true) => resolveMcpBridgeForRun({
     input: { runId, cwd: '/work', def: getAgentDef({ id: agentId })! },
-    deps: { mechanism: agentId === 'claude' ? 'config-file' : agentId === 'codex' ? 'staged-home' : undefined, ...boundMcpConfigFile(), mcpJsonInjection: options, ...fakeRuntimePorts(), ...boundMcpHome(getAgentDef({ id: agentId })!), cleanupStagedFiles: async () => {}, failBeforeSpawn: async ({ message }) => { throw new Error(message); } },
+    deps: { mechanism: agentId === 'claude' ? 'config-file' : agentId === 'codex' ? 'staged-home' : undefined, ...boundMcpConfigFile(), mcpJsonInjection: { ...options, ...(messageRelay ? { messageRelay } : {}) }, ...fakeRuntimePorts(), ...boundMcpHome(getAgentDef({ id: agentId })!), cleanupStagedFiles: async () => {}, failBeforeSpawn: async ({ message }) => { throw new Error(message); } },
   });
-  const native = await resolve('claude', 'native');
+  const unsupported = await resolve('codex', 'no-claim-route');
+  if (unsupported?.kind !== 'codex-toml') throw new Error('codex bridge missing');
+  expect(unsupported.serverEntry.env).not.toHaveProperty('JINI_MESSAGE_RELAY');
+  expect(unsupported.serverEntry.env).not.toHaveProperty('JINI_MESSAGE_RELAY_NONCE');
+  const native = await resolve('claude', 'native', true);
   expect(native?.kind).toBe('claude-mcp-json');
   if (native?.kind !== 'claude-mcp-json') throw new Error('native bridge missing');
   expect(native.serverEntry.env).not.toHaveProperty('JINI_MESSAGE_RELAY');
-  const first = await resolve('codex', 'first');
-  const second = await resolve('codex', 'second');
+  const first = await resolve('codex', 'first', true);
+  const second = await resolve('codex', 'second', true);
   if (first?.kind !== 'codex-toml' || second?.kind !== 'codex-toml') throw new Error('codex bridge missing');
   expect(first.serverEntry.env.JINI_MESSAGE_RELAY).toBe('1');
   expect(first.serverEntry.env.JINI_MESSAGE_RELAY_NONCE).toMatch(/^[a-f0-9]{48}$/u);

@@ -95,6 +95,7 @@ interface ChatPaneTranscriptProps {
   pane: UseChatPaneResult;
   sendingLabel: ChatPaneProps['sendingLabel'];
   renderMessageActions: ChatPaneProps['renderMessageActions'];
+  approvalCardsByMessageId: ChatPaneProps['approvalCardsByMessageId'];
   emptyState: ReactNode;
   embed: boolean;
   suggestions: readonly string[];
@@ -109,7 +110,7 @@ interface ChatPaneTranscriptProps {
 
 function ChatPaneTranscript({
   pane,
-  sendingLabel, renderMessageActions,
+  sendingLabel, renderMessageActions, approvalCardsByMessageId,
   emptyState,
   embed,
   suggestions,
@@ -132,7 +133,7 @@ function ChatPaneTranscript({
   return (
     <MessageList
       messages={pane.conversation.messages}
-      {...definedProps({ source: { sendingLabel, renderMessageActions } })}
+      {...definedProps({ source: { sendingLabel, renderMessageActions, approvalCardsByMessageId } })}
       isStreaming={pane.conversation.isStreaming}
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
@@ -175,7 +176,8 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
       {p.header ?? defaultHeader(p.title, pane.reset, t)}
       {p.agentPluginsMode !== 'off' && <AgentPluginUsage conversationId={pane.conversation.conversationId} messages={pane.conversation.messages} />}
       <div className="jini-chat-pane__body">
-        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} emptyState={p.emptyState} embed={surface.embed}
+        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId}
+          emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
           showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} t={t} />

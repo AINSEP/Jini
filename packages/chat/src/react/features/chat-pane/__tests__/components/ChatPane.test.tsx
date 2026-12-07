@@ -43,6 +43,25 @@ describe('ChatPane', () => {
     }
   });
 
+  it('keeps message actions alongside an actionable approval card', async () => {
+    const onAnswer = vi.fn(async () => true);
+    renderWithChatSurfaces(<ChatPane transport={createFakeChatTransport()} agents={agents}
+      initialMessages={[welcome]}
+      renderMessageActions={() => <button>Mark welcome successful</button>}
+      approvalCardsByMessageId={{ welcome: [{
+        card: { kind: 'batch', id: 'handoffs', items: [{ id: 'east', target: 'East gate handoff' }] },
+        onAnswer,
+      }] }} />);
+
+    const action = screen.getByRole('button', { name: 'Mark welcome successful' });
+    expect(within(action.parentElement!).getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
+    const card = screen.getByRole('group', { name: 'Review actions' });
+    await userEvent.click(within(card).getByRole('button', { name: 'Approve all' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith({
+      cardId: 'handoffs', answer: { kind: 'batch', decisions: [{ id: 'east', decision: 'allow' }] },
+    });
+  });
+
   it('enables Send with an off-list Claude default and sends the concrete picker model', async () => {
     const transport = createFakeChatTransport();
     const catalog = {

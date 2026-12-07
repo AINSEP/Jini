@@ -20,10 +20,11 @@ import { supportsMessageRelay, type RunMessageRelay } from './message-relay.js';
 import { runPiRpcDispatch } from './pi-rpc-events.js';
 
 /** A relay needs both a delivered bridge and a runtime that understands it. Pure, O(1). */
-function canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }: {
-  def: RuntimeAgentDef; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
+function canRegisterRunMessageRelay({ scope, def, mcpBridge, httpMcp }: {
+  scope: ExecutorScope; def: RuntimeAgentDef; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
 }, _options = {}): boolean {
-  return (mcpBridge !== null || httpMcp === true) && supportsMessageRelay({ def });
+  return (mcpBridge !== null || httpMcp === true)
+    && supportsMessageRelay({ def }, { hostServesClaims: scope.options.mcpJsonInjection?.messageRelay === true });
 }
 
 /** Named predicate replacing an inline `streamFormat === 'acp-json-rpc' || streamFormat === 'pi-rpc'` check — the two formats that own their own prompt/event protocol and skip `wireChildLifecycle`. */
@@ -50,7 +51,7 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
   return {
     ...(scope.options.delegatedResultCorrelation ? { delegatedResultCorrelation: scope.options.delegatedResultCorrelation } : {}),
     ...(scope.options.stdoutJournalBlobs ? { stdoutJournalBlobs: scope.options.stdoutJournalBlobs } : {}),
-    ...(canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
+    ...(canRegisterRunMessageRelay({ scope, def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
     ...(input.model ? { startingModel: input.model } : {}),
     ...(modelCatalog ? { modelCatalog } : {}),
   };
@@ -122,7 +123,7 @@ async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, clean
     }, deps: {
       ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
       attachAcpSession: (required, optional) => scope.agentRuntime.sessions.attachAcp(required, optional),
-      ...(mcpBridge && supportsMessageRelay({ def }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
+      ...(canRegisterRunMessageRelay({ scope, def, mcpBridge, httpMcp: false }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
       onPermissionRequest: scope.options.acpPermissionHandler,
       releaseStagedResources,
       failBeforeSpawn: scope.failBeforeSpawn,

@@ -148,6 +148,29 @@ export function computeClosure({ registry, rootNames }: { registry: Map<string, 
 }
 
 /**
+ * Dependency-first over `dependencies` AND `peerDependencies`. `computeClosure` follows only
+ * `dependencies` (all a build needs), which put admin ahead of the ui/cms versions it peers on and
+ * chat ahead of protocol/ui: between those uploads, or for good if the run stops part-way, npm
+ * would serve a package whose peer range nothing satisfies.
+ */
+export function publishOrder({ registry, names }: { registry: ReadonlyMap<string, JiniPackageEntry>; names: readonly string[] }): string[] {
+  const order: string[] = [];
+  const visited = new Set<string>();
+  const visit = (name: string, chain: readonly string[]): void => {
+    if (visited.has(name)) return;
+    if (chain.includes(name)) throw new Error(`publish order: cyclic @jini-ai/* dependency/peer: ${[...chain, name].join(' -> ')}`);
+    const { pkg } = registry.get(name)!;
+    const peers = pkg.peerDependencies as Record<string, string> | undefined;
+    const siblings = Object.keys({ ...pkg.dependencies, ...peers }).filter((dep) => registry.has(dep));
+    for (const dep of siblings) visit(dep, [...chain, name]);
+    visited.add(name);
+    order.push(name);
+  };
+  for (const name of names) visit(name, []);
+  return order;
+}
+
+/**
  * Reads `pnpm pack --json` stdout for one package. pnpm runs the package's own `prepack`/`prepare`
  * scripts first and prints their `> @jini-ai/x prepack …` banners and output on the same stdout,
  * ahead of the JSON (e.g. `@jini-ai/plugin-catalog` regenerates its catalog on prepack). The JSON
