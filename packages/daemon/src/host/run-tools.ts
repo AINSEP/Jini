@@ -135,7 +135,7 @@ function viewExecutor({ entries }: { entries: Map<string, Entry> }, _optional: P
 
 async function prepareView<Scope>(
   { args, entry, deps, prepareRun }: {
-    args: RunViewInput<Scope>; entry: Entry; deps: Required<Scope>; prepareRun?: PrepareRunTools<Scope>;
+    args: RunViewInput<Scope>; entry: Entry; deps: Required<Scope>; prepareRun?: PrepareRunTools<Scope> | undefined;
   }, _optional: Pad = {},
 ): Promise<void> {
   const local = snapshotToolDescriptors({ descriptors: deps.localRegistry.list({}) });
