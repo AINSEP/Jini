@@ -1,11 +1,16 @@
-import { mkdir, mkdtemp, readdir, rm, symlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { lstat, mkdir, mkdtemp, readdir, realpath, rm, symlink } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { absentWhen } from '@jini-ai/core/errors/idioms';
 import type { CodexHomeIo } from './contracts.js';
-import { CODEX_HOME_ENV, type stageCodexHome } from './home-staging.js';
+import { CODEX_HOME_ENV, resolveSourceCodexHomeDir, type stageCodexHome } from './home-staging.js';
+import { CODEX_ROLLOUT_DIRS, createRolloutAliasPruner } from './rollout-aliases.js';
 
-const rollouts: readonly string[] = ['sessions', 'archived_sessions'];
+const rollouts: readonly string[] = CODEX_ROLLOUT_DIRS;
 
 type Stage = typeof stageCodexHome;
+type StorePaths = Parameters<typeof createRolloutAliasPruner>[0];
+
+class CodexStorePathError extends Error {}
 
 export interface CodexSessionStore {
   readonly sqliteHome: string;
@@ -36,9 +41,7 @@ async function linkSessionStore({ runHome, sourceHome, store, privateEntries }: 
 ): Promise<void> {
   // Keep the native login refreshable, but point both rollout directories at the app, not the login's home.
   for (const name of rollouts) {
-    const target = join(store, name);
-    await mkdir(target, { recursive: true, mode: 0o700 });
-    await symlink(target, join(runHome, name), 'junction');
+    await symlink(join(store, name), join(runHome, name), 'junction');
   }
   await symlink(resolve(authHome, 'auth.json'), join(runHome, 'auth.json'), 'file');
   // Native file refresh coordinates across processes through this lock, not through the rollout index.
@@ -49,8 +52,8 @@ async function linkSessionStore({ runHome, sourceHome, store, privateEntries }: 
 /** Remove run credentials first, but keep the alias paths Codex records in SQLite usable after cleanup. */
 async function retainRolloutLinks({ runHome }: { runHome: string }): Promise<void> {
   await rm(join(runHome, 'config.toml'), { force: true });
-  const names = await readdir(runHome);
-  await Promise.all(names.filter(name => !rollouts.includes(name))
+  const names = await absentWhen({ work: () => readdir(runHome), codes: ['ENOENT'], kinds: [] });
+  await Promise.all((names ?? []).filter(name => !rollouts.includes(name))
     .map(name => rm(join(runHome, name), { recursive: true, force: true })));
 }
 
@@ -60,7 +63,30 @@ function withSourceHome({ hostEnv, sourceHome }: { hostEnv: NodeJS.ProcessEnv; s
   return { ...hostEnv, [CODEX_HOME_ENV]: sourceHome };
 }
 
-function sessionStoreIo({ store, runHomes, sqliteHome }: { store: string; runHomes: string; sqliteHome: string },
+function isInNativeHome({ store, sourceHome }: { store: string; sourceHome: string }): boolean {
+  const path = relative(sourceHome, store);
+  return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
+
+async function createPrivateStore({ store, runHomes, sqliteHome, sourceHome }: StorePaths & { sourceHome: string }): Promise<void> {
+  const homes = await Promise.all([sourceHome, resolveSourceCodexHomeDir({ hostEnv: {} })].map(async path =>
+    (await absentWhen({ work: () => realpath(path), codes: ['ENOENT'], kinds: [] })) ?? resolve(path)));
+  if (homes.some(sourceHome => isInNativeHome({ store, sourceHome }))) {
+    throw new CodexStorePathError('Choose an app-private Codex state directory outside the native login home.');
+  }
+  await mkdir(store, { recursive: true, mode: 0o700 });
+  const realStore = await realpath(store);
+  if (homes.some(sourceHome => isInNativeHome({ store: realStore, sourceHome }))) {
+    throw new CodexStorePathError('Choose an app-private Codex state directory outside the native login home.');
+  }
+  // A redirected state directory could put native history back into the scan or let pruning leave the store.
+  await Promise.all([runHomes, sqliteHome, ...rollouts.map(name => join(store, name))].map(async path => {
+    await mkdir(path, { recursive: true, mode: 0o700 });
+    if (!(await lstat(path)).isDirectory()) throw new CodexStorePathError('Use real directories for the app-private Codex state, not links.');
+  }));
+}
+
+function sessionStoreIo({ store, runHomes, sqliteHome, sourceHome }: StorePaths & { sourceHome: string },
   { authHome, shareAuthLock = false }: { authHome?: string | undefined; shareAuthLock?: boolean } = {},
 ): Pick<CodexHomeIo, 'mkdtemp' | 'removeDir' | 'linkSessionStore'> {
   // Personal settings may link back to the login home, but run state must stay app-owned.
@@ -69,9 +95,7 @@ function sessionStoreIo({ store, runHomes, sqliteHome }: { store: string; runHom
   if (shareAuthLock) privateEntries.add('auth.lock');
   return {
     mkdtemp: async ({ prefix }) => {
-      await mkdir(store, { recursive: true, mode: 0o700 });
-      await mkdir(runHomes, { recursive: true, mode: 0o700 });
-      await mkdir(sqliteHome, { recursive: true, mode: 0o700 });
+      await createPrivateStore({ store, runHomes, sqliteHome, sourceHome });
       return mkdtemp(join(runHomes, prefix));
     },
     // Failed staging never produced an indexed path. Remove its whole home using the same filesystem as mkdtemp.
@@ -86,16 +110,22 @@ export function createCodexSessionStore({ dir, hostEnv }: { dir: string; hostEnv
 ): CodexSessionStore {
   const store = resolve(dir);
   const sqliteHome = join(store, 'sqlite');
-  const io = sessionStoreIo({ store, sqliteHome, runHomes: join(store, 'run-homes') }, { authHome, shareAuthLock: profileConfig });
+  const paths = { store, sqliteHome, runHomes: join(store, 'run-homes') };
+  const pruneAliases = createRolloutAliasPruner(paths);
   const sourceHome = hostEnv[CODEX_HOME_ENV];
   const profile = profileConfig ? { sqliteHome, fileAuth: authHome !== undefined } : undefined;
   return {
     sqliteHome,
     wrapStage: ({ stage }) => async (input, optional = {}) => {
-      const result = await stage({ ...input, hostEnv: withSourceHome({ hostEnv: input.hostEnv, sourceHome }), io: { ...input.io, ...io }, profile }, optional);
+      const hostEnv = withSourceHome({ hostEnv: input.hostEnv, sourceHome });
+      const io = sessionStoreIo({ ...paths, sourceHome: resolveSourceCodexHomeDir({ hostEnv }) }, { authHome, shareAuthLock: profileConfig });
+      const result = await stage({ ...input, hostEnv, io: { ...input.io, ...io }, profile }, optional);
       if (result.kind !== 'staged') return result;
       const { path } = result.home;
-      return { ...result, home: { path, cleanup: () => retainRolloutLinks({ runHome: path }) } };
+      return { ...result, home: { path, cleanup: async () => {
+        await retainRolloutLinks({ runHome: path });
+        await pruneAliases();
+      } } };
     },
   };
 }

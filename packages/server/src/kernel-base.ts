@@ -88,8 +88,10 @@ export interface KernelAgentRuntimeOptions {
   readonly runtimeState?: AgentRuntimeState;
   readonly codexDisablePlugins?: boolean;
   readonly piGracefulShutdownMs?: number;
+  /** Host-owned Codex state root. Defaults to a subdirectory of the host's persistent kernel data directory. */
+  readonly codexSessionStoreDir?: string;
   /** Binds the preset's native runtime to the executor's port; default `createAgentRuntimeBindings`. A host decorating the port (or a test scripting one member) wraps the default binding it is handed. */
-  readonly bindAgentRuntime?: (required: { runtime: NativeAgentRuntime }) => AgentRuntimePort;
+  readonly bindAgentRuntime?: (required: { runtime: NativeAgentRuntime }, optional?: Parameters<typeof createAgentRuntimeBindings>[1]) => AgentRuntimePort;
 }
 
 /**
@@ -271,12 +273,19 @@ function bindKernelExecutor(
   // The preset binds the host's injected OS ports unless the caller supplies a whole runtime.
   const {
     runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts: options.osPorts }),
-    runtimeState: _state, codexDisablePlugins: _codex, piGracefulShutdownMs: _pi,
+    runtimeState: _state, codexDisablePlugins: _codex, piGracefulShutdownMs: _pi, codexSessionStoreDir,
     bindAgentRuntime = createAgentRuntimeBindings satisfies NonNullable<KernelAgentRuntimeOptions['bindAgentRuntime']>, ...executorOptions
   } = options.agentExecutor ?? {};
-  return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: bindAgentRuntime({ runtime: agentRuntime }) }, {
+  const store = codexSessionStoreDir ?? defaultCodexSessionStoreDir(options.storage);
+  const binding = bindAgentRuntime({ runtime: agentRuntime }, store === undefined ? undefined : { codexSessionStoreDir: store });
+  return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: binding }, {
     ...executorOptions, journal, classifyFailure: classifyRunFailureForRetry,
   });
+}
+
+/** Memory-only composition has no persistent directory to delegate unless the host supplies one. */
+function defaultCodexSessionStoreDir(storage: JiniKernelStorage): string | undefined {
+  return storage.kind === 'sqlite' ? join(storage.dataDir, 'codex-state') : undefined;
 }
 
 function watchAgentOutcome(

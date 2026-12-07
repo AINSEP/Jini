@@ -6,10 +6,9 @@ import {
 } from 'node:os';
 import {
   join,
-  resolve,
 } from 'node:path';
 import type { NativeCapabilities } from '@jini-ai/core/contracts/agents';
-import { orFallback } from '@jini-ai/core/errors/idioms';
+import { absentWhen, orFallback } from '@jini-ai/core/errors/idioms';
 import type { CodexBridgeEntry, CodexHomeIo, CodexHttpEndpoint, CodexToolApprovalOwner, PreparedCodexHome } from './contracts.js';
 import { applyCodexProfileConfig, buildCodexHomeConfigToml, type StagedCodexProfile } from './home-config.js';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime';
@@ -62,20 +61,25 @@ interface CodexHomeSeams extends CodexHomeIo {
  * Native links keep Codex as the sole writer of sessions and refreshed authentication.
  * Parity also links skills/rules/plugins and other home entries; config.toml alone stays staged
  * so run-scoped bearer tokens never reach the real config. Cleanup removes links, not targets.
- * O(h) I/O for h top-level home entries; locked runs link only sessions and authentication. */
+ * O(h) I/O for h top-level home entries; locked runs link only sessions and authentication.
+ * Without an app-owned store, rollout directories are scratch-only and only authentication is linked. */
 async function defaultLinkCodexSessionStore({ runHome, sourceHome }: { runHome: string; sourceHome: string }, optional: { inheritUserConfig?: boolean } = {}): Promise<void> {
   for (const name of ['sessions', 'archived_sessions']) {
-    const target = resolve(sourceHome, name);
-    await fsPromises.mkdir(target, { recursive: true, mode: 0o700 });
-    await fsPromises.symlink(target, join(runHome, name), 'junction');
+    await fsPromises.mkdir(join(runHome, name), { mode: 0o700 });
   }
   await fsPromises.symlink(join(sourceHome, 'auth.json'), join(runHome, 'auth.json'), 'file');
   if (optional.inheritUserConfig !== false) {
-    for (const entry of await fsPromises.readdir(sourceHome, { withFileTypes: true })) {
-      if (['config.toml', 'auth.json', 'sessions', 'archived_sessions'].includes(entry.name)) continue;
+    const entries = await absentWhen({ work: () => fsPromises.readdir(sourceHome, { withFileTypes: true }), codes: ['ENOENT'], kinds: [] });
+    for (const entry of entries ?? []) {
+      if (isScratchHomeEntry(entry.name)) continue;
       await fsPromises.symlink(join(sourceHome, entry.name), join(runHome, entry.name), entry.isDirectory() ? 'junction' : 'file');
     }
   }
+}
+
+/** Even without a private store, a staged home must not link the operator's SQLite files. */
+function isScratchHomeEntry(name: string): boolean {
+  return ['config.toml', 'auth.json', 'sessions', 'archived_sessions'].includes(name) || /\.sqlite(?:$|[-.])/i.test(name);
 }
 
 function resolveCodexHomeSeams(options: CodexHomeIo): CodexHomeSeams {
