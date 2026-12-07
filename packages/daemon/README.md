@@ -102,6 +102,19 @@ await lifecycle.emit({ runId: run.id, input: { event: 'stdout', data: { chunk: '
 await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
 ```
 
+### Local calendar days
+
+Use `localDayStart` to get the UTC instant when the calendar date containing `atUtc` began in an
+IANA timezone. If midnight repeats, it picks the earlier midnight. If midnight is skipped, it
+picks the first instant on that local date. An invalid timezone or input date throws `RangeError`.
+
+```ts
+import { localDayStart } from '@jini-ai/daemon';
+
+const start = localDayStart({ timezone: 'Asia/Kathmandu', atUtc: new Date('2026-01-01T04:00:00Z') });
+// 2025-12-31T18:15:00.000Z
+```
+
 ## What's swappable
 
 `EventLog` and `RunLifecycle` are consumed as ports — this package ships the reference in-memory

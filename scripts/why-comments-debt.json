@@ -2036,6 +2036,14 @@
     {
       "id": "2c3b4ee634ac",
       "reason": "Covers only the Codex fallback assertion comment shortened in the startup rollback. The in-source comment and date are restored, backed by the Cloud guard and a direct codex debug models check that reported gpt-6.2-astra."
+    },
+    {
+      "id": "2f18d22f7a98",
+      "reason": "The daemon componentCatalog contract incorrectly claimed omission advertised discovery. The replacement documents the opt-in behavior."
+    },
+    {
+      "id": "2749beab7db0",
+      "reason": "The MCP componentCatalog doc combined a superseded default with the current opt-in rationale. The replacement preserves that rationale and drops the contradicted default."
     }
   ]
 }

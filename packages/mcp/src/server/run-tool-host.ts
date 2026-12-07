@@ -38,8 +38,7 @@ export interface RunToolHostInput {
 }
 export interface RunToolHostOptions {
   /** Omit search_components/describe_component when the host has no component catalog.
-   * Omission preserves existing hosts' discovery surface. That was the legacy default.
-   * Now route availability is opt-in, so an unconfigured host never advertises those calls. */
+   * Route availability is opt-in, so an unconfigured host never advertises those calls. */
   readonly componentCatalog?: boolean;
   /** This host serves GET /api/active scoped to the authenticated callback run. */
   readonly activeContext?: boolean;
