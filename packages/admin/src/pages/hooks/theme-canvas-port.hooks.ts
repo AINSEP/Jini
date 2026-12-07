@@ -29,7 +29,7 @@ export interface ThemeCanvasPort {
   fetchTemplateMarkup(required: { url: string }): Promise<string>;
   /**
    * Best-effort request for `url` (built by `themeStylesheetUrl`) that exists ONLY to populate the
-   * browser's HTTP cache before `@jini-ai/ui`'s `InteractiveHtmlEditor` links the same URL into its
+   * browser's HTTP cache before `@jini-ai/canvas/html-editor`'s `InteractiveHtmlEditor` links the same URL into its
    * GrapesJS canvas (Bug B, Slice B1, this repo's `pages-redo` plan — every Interactive mount re-links
    * that stylesheet fresh, and it is served `cache-control: public, max-age=0`, so each mount
    * revalidates through the dev proxy to the API). Its resolution value is never read and a rejection

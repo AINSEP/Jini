@@ -19,13 +19,12 @@ Signatures below preserve the implemented API. Converted functions use `(require
 |---|---|---|
 | package root | React primitives, browser hooks, feature domains, utilities, widgets and panel kit | `src/index.ts` |
 | `/core` | Framework-free settings/domain types, rules, catalogs and ports | `src/core.ts` |
-| `/html-editor` | GrapesJS inline HTML editor and canvas adapters | `src/features/html-editor/index.ts` |
 | `/mcp-ui` | React MCP Apps host, message source and all surface exports | `src/react/mcp-ui/index.ts` |
 | `/mcp-ui/surfaces` | Framework-free resource builders, confirmation store, protocol and proxy HTML | `src/features/mcp-ui/index.ts` |
 | `/interactive-ui` | React provider components, schemas, manifests and registry | `src/features/interactive-ui/index.ts` |
 | `/interactive-ui/manifests` | Framework-free schemas, manifests and preference-ordered `ALL_MANIFESTS` | `src/features/interactive-ui/manifests.ts` |
 | `/a2ui` | Interpreter re-exports, registry-to-catalog adapter and React rendering | `src/features/a2ui/index.ts` |
-| `/renderers` | Artifact registry, renderers, document builders, previews and annotation UI | `src/renderers/index.ts` |
+| `/renderers` | Artifact registry, renderers, document builders and previews | `src/renderers/index.ts` |
 | `/admin-widgets` | Select, tooltips, text clamp, image dialog and notices | `src/features/admin-widgets/index.ts` |
 | `/panel-kit` | Query exports, focus/dirty/async/write hooks, formatting, permissions, retry and translation | `src/features/panel-kit/index.ts` |
 | `/fetch-query` | Provider and four query/cache hooks plus public query types | `src/features/panel-kit/fetch-query/index.ts` |
@@ -187,15 +186,6 @@ target.setAttribute('data-color-scheme', resolveColorScheme({ preference: 'light
 ```
 
 
-## `/html-editor`
-
-`InteractiveHtmlEditor` is `forwardRef<InteractiveHtmlEditorHandle, InteractiveHtmlEditorProps>`. Required `{html: string, onChange(html): void}`; optional className, protected-element predicate, canvasStyling and embed-placeholder descriptor callback. Handle `flush(): Promise<string|undefined>`. Legacy hook `useInteractiveHtmlEditor(html,onChange,isProtectedElement?,canvasStyling = {},describeEmbedPlaceholder?): {containerRef,flush}`. Also exported `hasAttributeOnAnyNodeShape(...)` and `prettifyCss({ css }, _optional = {}): string`, plus canvas wrapper/styling/placeholder types. Supply GrapesJS and host persistence; protection/styling/initial HTML are mount-time inputs.
-
-```tsx
-import { InteractiveHtmlEditor } from '@jini-ai/ui/html-editor';
-<InteractiveHtmlEditor html="<p>Hello</p>" onChange={saveDraft} />;
-```
-
 ## `/mcp-ui/surfaces`
 
 The entry re-exports protocol vocabulary from `@jini-ai/protocol/mcp-ui`, protocol version, resource MIME/meta constants and the complete bridge/field/token/document surface vocabulary.
@@ -317,7 +307,7 @@ ArtifactView(props: ArtifactViewProps): ReactNode
 SrcDocSandbox(props: SrcDocSandboxProps): JSX.Element
 ```
 
-Default registry contains Html/Markdown/Svg/ReactComponent renderers. Renderer port `{id,supportsStreaming,renderPartial?,canRender({file},{hints?}):boolean}` supplies detection; custom output is an `ArtifactViewSlots.renderers` callback. Public utility families include safe markdown rendering, URL-load/focus/shim decisions, ordered `SrcDocBridge` injection, head/body insertion (including `StringOnly` variants), document/base/storage/focus helpers, `buildSandboxedDocument`, sandbox bridge hooks, sandboxed new-tab preview, annotation canvas and preview-modal shell. Document helpers take a required input object and an optional options object defaulting to `{}`, returning strings or their declared document result; browser launch helpers return their declared popup result. No backend port is required for registry matching; consumers supply file manifests, content and any custom bridge/slots.
+Default registry contains Html/Markdown/Svg/ReactComponent renderers. Renderer port `{id,supportsStreaming,renderPartial?,canRender({file},{hints?}):boolean}` supplies detection; custom output is an `ArtifactViewSlots.renderers` callback. The optional `slots.wrapContent(content)` wraps built-in, custom and fallback output. Public utility families include safe markdown rendering, URL-load/focus/shim decisions, ordered `SrcDocBridge` injection, head/body insertion (including `StringOnly` variants), document/base/storage/focus helpers, `buildSandboxedDocument`, sandbox bridge hooks, sandboxed new-tab preview and preview-modal shell. Document helpers take a required input object and an optional options object defaulting to `{}`, returning strings or their declared document result; browser launch helpers return their declared popup result. No backend port is required for registry matching; consumers supply file manifests, content and any custom bridge/slots.
 
 The renderer subpath has its own `I18nProvider({dictionary?,children})`, `useI18n(): {t}`, `useT(): translator`; it is distinct from the root locale provider.
 
@@ -357,7 +347,6 @@ These names are also reachable through the current export map. Parameter declara
 | `AboutTab({ appVersionInfo, updaterModel, onPerformUpdateAction, onOpenReleaseLink, allowSilentUpdates = false, onSilentUpdatePreferenceChange, labels, }: AboutTabProps)` | [AboutTab.tsx](../../src/features/about/react/components/AboutTab.tsx) |
 | `AgentCliEnvFields({ agentId, fields, config, onChange }: AgentCliEnvFieldsProps)` | [AgentCliEnvFields.tsx](../../src/features/execution/react/components/AgentCliEnvFields.tsx) |
 | `AgentDiagnosticRow({ diagnostic, handlers = {}, className }: AgentDiagnosticRowProps)` | [AgentDiagnosticRow.tsx](../../src/features/execution/react/components/AgentDiagnosticRow.tsx) |
-| `AnnotationCanvas(props: AnnotationCanvasProps)` | [AnnotationCanvas.tsx](../../src/renderers/annotation-canvas/react/components/AnnotationCanvas.tsx) |
 | `AssetTreeBreadcrumbs({ currentDir, rootLabel, onNavigate }: AssetTreeBreadcrumbsProps)` | [AssetTreeBreadcrumbs.tsx](../../src/features/asset-tree-browser/react/components/AssetTreeBreadcrumbs.tsx) |
 | `AssetTreeBrowser({ files, folders, selectors, kindConfig = DEFAULT_KIND_CONFIG_MAP, sectionOrder = DEFAULT_SECTION_ORDER, dependencies, rootLabel, reloading = false, navState, onNavStateChange, onSelectionChange, onOpenFile, onRenameFile, onDeleteFile, onDeleteFiles, onUploadFiles, getFileUrl, downloadFiles, selectInitialPreviewFile, renderPreviewThumbnail, thumbnailIsInteractive = false, toolbarActions = EMPTY_TOOLBAR_ACTIONS, emptyStateActions = EMPTY_TOOLBAR_ACTIONS, footer, useAssetTreeNavigation: useAssetTreeNavigationHook = useAssetTreeNavigation, useAssetTreePreview: useAssetTreePreviewHook = useAssetTreePreview, useAssetTreeRename: useAssetTreeRenameHook = useAssetTreeRename, useAssetTreeSelection: useAssetTreeSelectionHook = useAssetTreeSelection, }: AssetTreeBrowserProps<TFile>)` | [AssetTreeBrowser.tsx](../../src/features/asset-tree-browser/react/components/AssetTreeBrowser.tsx) |
 | `AssetTreeEmptyState({ actions = [] }: AssetTreeEmptyStateProps)` | [AssetTreeEmptyState.tsx](../../src/features/asset-tree-browser/react/components/AssetTreeEmptyState.tsx) |
@@ -503,7 +492,6 @@ These names are also reachable through the current export map. Parameter declara
 | `buildScrollAnchors({ blockOffsets, scrollHeight }: { blockOffsets: number[]; scrollHeight: number }, _optional: Record<string, never> = {})` | [markdown-scroll-sync.ts](../../src/utils/markdown-scroll-sync.ts) |
 | `buildSharedMcpJson({ serverName, info }: { serverName: string; info: McpInstallInfo }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/integrations/rules.ts) |
 | `buildStorageShimScript()` | [sandboxed-document.ts](../../src/renderers/sandboxed-document.ts) |
-| `buildSubmitOptionRules(input: { canSubmit: boolean; sendDisabled: boolean })` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `buildVersionIndex(versions: readonly TVersion[],)` | [rules.ts](../../src/features/version-manager/rules.ts) |
 | `buildVsCodeSnippet({ serverName, info }: { serverName: string; info: McpInstallInfo }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/integrations/rules.ts) |
 | `buildZedSnippet({ serverName, info }: { serverName: string; info: McpInstallInfo }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/integrations/rules.ts) |
@@ -515,7 +503,6 @@ These names are also reachable through the current export map. Parameter declara
 | `canGoPrev({ state }: { state: DeckSlideState \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/html-viewer/rules.ts) |
 | `captureFolderPathDrop({ event, port, composer }: CaptureFolderPathDropInput)` | [rules.ts](../../src/features/folder-path-drop/rules.ts) |
 | `chatActivityToProgressCard({ message, id, active }: { message: ChatActivityLike \| null } & ChatActivityToProgressCardOptions, _optional: Record<string, never> = {})` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
-| `clamp01({ value }: { value: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `clampAnchoredPosition({ anchorRect, viewportWidth }: { anchorRect: TabLauncherAnchorRect; viewportWidth: number }, { menuWidth = MENU_WIDTH, margin = VIEWPORT_MARGIN, offset = ANCHOR_OFFSET }: { menuWidth?: number \| undefined; margin?: number \| undefined; offset?: number \| undefined } = {},)` | [rules.ts](../../src/features/tab-launcher-menu/rules.ts) |
 | `clampMinute({ value }: { value: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
 | `clampProgressPercent({ value }: { value: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/progress-card/rules.ts) |
@@ -527,9 +514,7 @@ These names are also reachable through the current export map. Parameter declara
 | `clearConnectorAuthorizationPending({ pending, connectorId }: { pending: ConnectorAuthorizationPendingState; connectorId: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `cliEnvFieldsForAgent({ fields, agentId }: { fields: readonly AgentCliEnvFieldSpec[]; agentId: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `commandPaletteShortcut({ platform }: { platform: McpInstallPlatform }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/integrations/rules.ts) |
-| `compositeMarksOntoCanvas({ ctx, target, selectionBoxes, strokes, textMarks, outputWidth, outputHeight, scaleX, scaleY }: { ctx: CanvasRenderingContext2D; target: CaptureTarget \| null; selectionBoxes: readonly NormalizedRect[]; strokes: readonly Stroke[]; textMarks: readonly TextMark[]; outputWidth: number; outputHeight: number; scaleX: number; scaleY: number }, _optional: Record<string, never> = {})` | [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
 | `computeCustomSelectMenuPosition(rect: { top: number; bottom: number; left: number; width: number }, viewport: { width: number; height: number },)` | [CustomSelect.tsx](../../src/react/components/CustomSelect.tsx) |
-| `computeDockPlacement(input: DockPlacementInput)` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `computeMenuPosition({ anchor, viewportHeight }: { anchor: MenuAnchorRect; viewportHeight: number }, options: MenuPositionOptions = {},)` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
 | `computeScalerStyle({ stageSize, designWidth, scale }: { stageSize: { w: number; h: number }; designWidth: number; scale: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/renderers/preview-modal-shell/rules.ts) |
 | `computeSplitPaneScrollTarget(params: { sourcePane: MarkdownScrollPane; source: { scrollTop: number; scrollHeight: number; clientHeight: number }; target: { scrollHeight: number; clientHeight: number }; blockLineCount: number; editorOffsets: number[] \| null; previewOffsets: number[] \| null; })` | [rules.ts](../../src/features/viewer-shell/rules.ts) |
@@ -559,7 +544,6 @@ These names are also reachable through the current export map. Parameter declara
 | `createDefaultHtmlViewerDependencies()` | [dependencies.ts](../../src/features/html-viewer/dependencies.ts) |
 | `createDefaultVersionManagerDependencies()` | [dependencies.ts](../../src/features/version-manager/dependencies.ts) |
 | `createDefaultViewerShellDependencies()` | [dependencies.ts](../../src/features/viewer-shell/dependencies.ts) |
-| `createFakeAnnotationCanvasPort(overrides: Partial<AnnotationCanvasPort> = {},)` | [dependencies.ts](../../src/renderers/annotation-canvas/dependencies.ts) |
 | `createFakeAssetTreeDependencies(options: FakeAssetTreeDependenciesOptions = {},)` | [dependencies.ts](../../src/features/asset-tree-browser/dependencies.ts) |
 | `createFakeConnectorsDependencies(options: FakeConnectorsPortOptions = {},)` | [dependencies.ts](../../src/features/connectors/dependencies.ts) |
 | `createFakeConnectorsPort(options: FakeConnectorsPortOptions = {})` | [dependencies.ts](../../src/features/connectors/dependencies.ts) |
@@ -593,7 +577,6 @@ These names are also reachable through the current export map. Parameter declara
 | `deriveAboutUpdateControl({ model, appVersionInfo }: { model: UpdaterModel; appVersionInfo: AppVersionInfo \| null }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/about/rules.ts) |
 | `deriveContentStatus({ view }: { view: PreviewModalContentViewLike \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/renderers/preview-modal-shell/rules.ts) |
 | `deriveFileOpsFromAgentEvents({ events }: { events: AgentEventLike[] \| undefined }, _optional: Record<string, never> = {})` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
-| `deriveMarkKind(input: { hasTarget: boolean; hasVisualMark: boolean; })` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `deriveTreeChildren({ files, folders, currentDir }: { files: readonly TFile[]; folders: readonly AssetTreeFolderItem[]; currentDir: string }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
 | `describeConnectorReadIssue(result: ConnectorMemorySuggestionResponse)` | [formatters.ts](../../src/features/memory/formatters.ts) |
 | `describeExtractionFailure(record: MemoryExtractionRecord)` | [formatters.ts](../../src/features/memory/formatters.ts) |
@@ -607,10 +590,6 @@ These names are also reachable through the current export map. Parameter declara
 | `detectInitialLocale(options: DetectInitialLocaleOptions)` | [locale.ts](../../src/features/i18n/locale.ts) |
 | `detectLocalTimezone()` | [timezone.ts](../../src/utils/timezone.ts) |
 | `diffAddedLines({ baseText, proposedText }: { baseText: string; proposedText: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/revision-review/rules.ts) |
-| `dockPlacementEquals(a: DockPlacement, b: DockPlacement)` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
-| `drawCaptureTarget({ ctx, scaleX, scaleY, target }: { ctx: CanvasRenderingContext2D; scaleX: number; scaleY: number; target: CaptureTarget \| null }, _optional: Record<string, never> = {})` | [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
-| `drawNormalizedBox({ ctx, box, width, height }: { ctx: CanvasRenderingContext2D; box: NormalizedRect; width: number; height: number }, _optional: Record<string, never> = {})` | [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
-| `drawTextMarks({ ctx, marks, width, height }: { ctx: CanvasRenderingContext2D; marks: readonly TextMark[]; width: number; height: number }, _optional: Record<string, never> = {})` | [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
 | `dropEdgeForClientY({ clientY, targetRect }: { clientY: number; targetRect: { top: number; height: number } }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/viewer-shell/rules.ts) |
 | `effectivePreviewScale({ preset, previewScale, canvasSize, canvasPadding }: { preset: ViewportPreset; previewScale: number; canvasSize: PreviewCanvasSize \| undefined; canvasPadding: number }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/version-manager/rules.ts) |
 | `emptySourceDraft({ fieldSpecs }: { fieldSpecs: readonly SourceFieldSpec[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
@@ -767,13 +746,11 @@ These names are also reachable through the current export map. Parameter declara
 | `memorySourceTabs({ t }: { t: Translate }, _optional: Record<string, never> = {})` | [formatters.ts](../../src/features/memory/formatters.ts) |
 | `memoryTypeLabels({ t }: { t: Translate }, _optional: Record<string, never> = {})` | [formatters.ts](../../src/features/memory/formatters.ts) |
 | `mentionSelectionKey({ categoryId, itemId }: { categoryId: string; itemId: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/mention-autocomplete/rules.ts) |
-| `mergeBounds({ rects }: { rects: ReadonlyArray<Rect \| null \| undefined> }, _optional: Record<string, never> = {})` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `mergeConnectorActionResult({ current, next }: { current: Connector; next: Connector }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `mergeConnectorToolPreview({ current, next, append }: { current: Connector; next: Connector; append: boolean }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `mergeConnectors({ current, incoming }: { current: Connector[]; incoming: Connector[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `mergeDaemonProviders({ localProviders, daemonProviders }: { localProviders: MediaProviderMap \| null \| undefined; daemonProviders: MediaProviderMap \| null \| undefined }, options: { preserveLocalProviderIds?: ReadonlySet<string>; dropProviderIds?: ReadonlySet<string> } = {},)` | [rules.ts](../../src/features/media-providers/rules.ts) |
 | `mergeHistoryEntry({ history, url }: { history: BrowserHistoryEntry[]; url: string }, { meta = {}, options = {}, now = Date.now() }: { meta?: MergeHistoryEntryMeta \| undefined; options?: MergeHistoryEntryOptions \| undefined; now?: number \| undefined } = {})` | [rules.ts](../../src/features/browser-chrome/rules.ts) |
-| `mergeRects({ rects }: { rects: ReadonlyArray<Rect> }, _optional: Record<string, never> = {})` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `methodLabelForClient({ clientId }: { clientId: McpClientId }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/integrations/rules.ts) |
 | `missingRequiredFields({ config, preset }: { config: ByokConfig; preset: ProviderPreset \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `mixHex({ hex, other, weight }: { hex: string; other: string; weight: number })` | [color-math.ts](../../src/utils/color-math.ts) |
@@ -798,7 +775,6 @@ These names are also reachable through the current export map. Parameter declara
 | `normalizeDesignMdModuleDraft({ module, draft }: { module: DesignMdModule; draft: string }, _optional: Record<string, never> = {})` | [design-md.ts](../../src/utils/design-md.ts) |
 | `normalizeHex({ value }: { value: string \| undefined })` | [color-math.ts](../../src/utils/color-math.ts) |
 | `normalizePastedFile(file: File)` | [file-transfer.ts](../../src/utils/file-transfer.ts) |
-| `normalizedRectFromPoints(a: Point, b: Point)` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `notificationPermission()` | [notifications.ts](../../src/utils/notifications.ts) |
 | `onboardingEmptyMessageKey(searchable: boolean)` | [OnboardingDropdown.tsx](../../src/react/components/OnboardingDropdown.tsx) |
 | `openExternalUrl({ url }: { url: string }, _optional: Record<string, never> = {})` | [dom-subscriptions.ts](../../src/utils/dom-subscriptions.ts) |
@@ -846,8 +822,6 @@ These names are also reachable through the current export map. Parameter declara
 | `reconcileCustomSelectActiveValue(input: CustomSelectActiveReconcileInput,)` | [CustomSelect.tsx](../../src/react/components/CustomSelect.tsx) |
 | `recordNavigation({ state, url }: { state: BrowserNavigationState; url: string }, { title, options = {} }: { title?: string \| undefined; options?: RecordNavigationOptions \| undefined } = {})` | [rules.ts](../../src/features/browser-chrome/rules.ts) |
 | `rectContains(outer: Rect, inner: Rect)` | [polygon-selection.ts](../../src/utils/polygon-selection.ts) |
-| `rectsOverlap(a: Rect, b: Rect)` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
-| `redrawStrokesAndBoxes({ ctx, strokes, drawingStroke, selectionBoxes, boxDraft, width, height, dpr }: { ctx: CanvasRenderingContext2D; strokes: readonly Stroke[]; drawingStroke: Stroke \| null; selectionBoxes: readonly NormalizedRect[]; boxDraft: NormalizedRect \| null; width: number; height: number; dpr: number }, _optional: Record<string, never> = {})` | [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
 | `relativeCommentTimeTranslation({ timestampMs }: { timestampMs: number }, { nowMs = Date.now() }: { nowMs?: number \| undefined } = {},)` | [rules.ts](../../src/features/viewer-shell/rules.ts) |
 | `relativeTimeResult({ ts }: { ts: number }, { nowMs = Date.now() }: { nowMs?: number \| undefined } = {})` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
 | `removeSourceById({ list, id }: { list: readonly TSource[]; id: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
@@ -924,7 +898,6 @@ These names are also reachable through the current export map. Parameter declara
 | `subscribeVisibleFocusOrVisibilityChange({ onVisible }: { onVisible: () => void }, _optional: Record<string, never> = {})` | [dom-subscriptions.ts](../../src/utils/dom-subscriptions.ts) |
 | `subscribeWindowEvent({ eventName, onEvent }: { eventName: string; onEvent: (event: Event) => void }, _optional: Record<string, never> = {})` | [dom-subscriptions.ts](../../src/utils/dom-subscriptions.ts) |
 | `testStatusLabel({ result, labels }: { result: TestStatus; labels: { testSentLabel: string; testFailedLabel: string } }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/notifications/rules.ts) |
-| `textFontSizePx({ frameHeight }: { frameHeight: number }, _optional: Record<string, never> = {})` | [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
 | `toHexByte({ value }: { value: number })` | [color-math.ts](../../src/utils/color-math.ts) |
 | `toStoredLocations(locations: readonly ProjectLocation[])` | [rules.ts](../../src/features/project-locations/rules.ts) |
 | `toastAriaLive(role: ToastRole)` | [Toast.tsx](../../src/react/components/Toast.tsx) |
@@ -947,7 +920,6 @@ These names are also reachable through the current export map. Parameter declara
 | `upsertMemoryConnector({ current, next }: { current: Connector[]; next: Connector \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/memory/rules.ts) |
 | `upsertSourceById({ list, next }: { list: readonly TSource[]; next: TSource }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
 | `useActiveLocaleLabel(locales: LocaleOption[], locale: string)` | [LanguageMenu.tsx](../../src/react/components/LanguageMenu.tsx) |
-| `useAnnotationCanvas(options: UseAnnotationCanvasOptions)` | [useAnnotationCanvas.ts](../../src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts) |
 | `useAssetTreeBatchActions(params: UseAssetTreeBatchActionsParams)` | [useAssetTreeBatchActions.ts](../../src/features/asset-tree-browser/react/hooks/useAssetTreeBatchActions.ts) |
 | `useAssetTreeClipboardPasteUpload(params: UseAssetTreeClipboardPasteUploadParams)` | [useAssetTreeClipboardPasteUpload.ts](../../src/features/asset-tree-browser/react/hooks/useAssetTreeClipboardPasteUpload.ts) |
 | `useAssetTreeCopyLocalPath(clipboard: AssetTreeClipboardPort, confirmMs: number = COPY_LOCAL_PATH_CONFIRM_MS,)` | [useAssetTreeCopyLocalPath.ts](../../src/features/asset-tree-browser/react/hooks/useAssetTreeCopyLocalPath.ts) |
@@ -1068,11 +1040,6 @@ These names are also reachable through the current export map. Parameter declara
 | `AgentDiagnosticRowHandlers`, `AgentDiagnosticRowProps` | type; [AgentDiagnosticRow.tsx](../../src/features/execution/react/components/AgentDiagnosticRow.tsx) |
 | `AgentEventLike`, `AgentOtherEventLike`, `AgentStatusEventLike`, `AgentToolResultEventLike`, `AgentToolUseEventLike`, `ChatActivityLike`, `ChatActivityToProgressCardOptions`, `DesignSystemGenerationJobLike`, `DesignSystemGenerationJobStatusLike`, `DesignSystemGenerationJobStepLike`, `FileOpEntryLike`, `FileOpKindLike`, `FileOpStatusLike`, `TodoItemLike`, `TodoStatusLike` | type; [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `AgentMetaLabels` | type; [rules.ts](../../src/features/execution/rules.ts) |
-| `AnnotationAction`, `AnnotationSubmitDetail`, `AnnotationSubmitResult`, `CaptureFrameRect`, `CaptureTarget`, `DockPlacement`, `DrawDockLayout`, `DrawDockSide`, `DrawToolbarElement`, `MarkTool`, `NormalizedRect`, `Point`, `PreviewSnapshot`, `Rect`, `Stroke`, `TextMark` | type; [types.ts](../../src/renderers/annotation-canvas/types.ts) |
-| `AnnotationCanvasController`, `MarkToolOptionController`, `SubmitOptionController`, `TextMarkController`, `UseAnnotationCanvasOptions` | type; [useAnnotationCanvas.ts](../../src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts) |
-| `AnnotationCanvasIconName` | type; [icons.tsx](../../src/renderers/annotation-canvas/react/components/icons.tsx) |
-| `AnnotationCanvasPort` | type; [ports.ts](../../src/renderers/annotation-canvas/ports.ts) |
-| `AnnotationCanvasProps` | type; [AnnotationCanvas.tsx](../../src/renderers/annotation-canvas/react/components/AnnotationCanvas.tsx) |
 | `ArtifactExportKind`, `ArtifactKind`, `ArtifactRendererId`, `ArtifactStatus`, `SandboxBridgeHandler`, `SandboxBridgeMessage`, `SandboxedDocumentOptions`, `SandboxedDocumentResult` | type; [types.ts](../../src/renderers/types.ts) |
 | `ArtifactRendererContext` | type; [registry.ts](../../src/renderers/registry.ts) |
 | `ArtifactViewSlot`, `ArtifactViewSlotProps` | type; [ArtifactView.tsx](../../src/renderers/react/components/ArtifactView.tsx) |
@@ -1104,8 +1071,6 @@ These names are also reachable through the current export map. Parameter declara
 | `CONNECTOR_CALLBACK_MESSAGE_TYPE`, `DEFAULT_CONNECTOR_PROVIDER`, `EMPTY_DRAFT`, `MEMORY_CONNECTOR_APP_IDS`, `MEMORY_CONNECTOR_APP_LABELS`, `MEMORY_CONNECTOR_PENDING_AUTH_STORAGE_KEY`, `STARTERS`, `TYPES` | const; [constants.ts](../../src/features/memory/constants.ts) |
 | `COPY_LOCAL_PATH_CONFIRM_MS`, `DEFAULT_KIND_CONFIG_MAP`, `DEFAULT_KIND_GLYPH`, `DEFAULT_SECTION_ORDER`, `DOUBLE_ACTIVATION_WINDOW_MS`, `EMPTY_TOOLBAR_ACTIONS`, `ROW_MENU_ESTIMATED_HEIGHT_PX`, `ROW_MENU_SAFE_PADDING_PX` | const; [constants.ts](../../src/features/asset-tree-browser/constants.ts) |
 | `CUSTOM_SELECT_FLIP_THRESHOLD`, `CUSTOM_SELECT_MAX_MENU_HEIGHT`, `CUSTOM_SELECT_MENU_GAP`, `CUSTOM_SELECT_MIN_MENU_HEIGHT`, `CUSTOM_SELECT_VIEWPORT_PAD` | const; [CustomSelect.tsx](../../src/react/components/CustomSelect.tsx) |
-| `CanvasContentWrapperNode`, `CanvasStyling` | type; [canvas-style.ts](../../src/features/html-editor/canvas-style.ts) |
-| `CanvasEmbedPlaceholderDescriptor` | type; [canvas-embed-placeholders.ts](../../src/features/html-editor/canvas-embed-placeholders.ts) |
 | `CaptureFolderPathDropInput`, `FolderPathDropEvent`, `FolderPathDropInsertTarget`, `FolderPathDropInsertTargetRef` | type; [types.ts](../../src/features/folder-path-drop/types.ts) |
 | `ClientPickerProps` | type; [ClientPicker.tsx](../../src/features/integrations/react/components/ClientPicker.tsx) |
 | `ClipboardWritePort`, `CopyToClipboardOptions` | interface; [copy-to-clipboard.ts](../../src/utils/copy-to-clipboard.ts) |
@@ -1148,7 +1113,6 @@ These names are also reachable through the current export map. Parameter declara
 | `CustomSelectActiveReconcileInput`, `CustomSelectActiveReconcileResult`, `CustomSelectFlatOption`, `CustomSelectGroup`, `CustomSelectMenuPosition`, `CustomSelectOption`, `CustomSelectProps`, `UseCustomSelectParams`, `UseCustomSelectResult` | interface; [CustomSelect.tsx](../../src/react/components/CustomSelect.tsx) |
 | `CustomSelectItem` | type; [CustomSelect.tsx](../../src/react/components/CustomSelect.tsx) |
 | `DECK_NAVIGATE_MESSAGE_TYPE`, `DECK_STATE_MESSAGE_TYPE`, `DEFAULT_ZOOM`, `DEFAULT_ZOOM_LEVELS` | const; [constants.ts](../../src/features/html-viewer/constants.ts) |
-| `DEFAULT_ANNOTATION_CANVAS_ICONS` | const; [icons.tsx](../../src/renderers/annotation-canvas/react/components/icons.tsx) |
 | `DEFAULT_BOARD_VIEW_MODE`, `DEFAULT_STATUS_TONE`, `UNMATCHED_STATUS_BUCKET` | const; [constants.ts](../../src/features/resource-dashboard/constants.ts) |
 | `DEFAULT_CONFIRMATION_TTL_MS` | const; [confirmation-store.ts](../../src/features/mcp-ui/confirmation-store.ts) |
 | `DEFAULT_EXPORT_LABELS`, `STATUS_CLEAR_MS` | const; [ExportDiagnosticsButton.tsx](../../src/react/components/ExportDiagnosticsButton.tsx) |
@@ -1166,7 +1130,6 @@ These names are also reachable through the current export map. Parameter declara
 | `DEFAULT_VISUAL_STABILITY_STORAGE_KEY` | const; [visual-stability.ts](../../src/utils/visual-stability.ts) |
 | `DEFAULT_WORKING_DIR_LABELS` | const; [WorkingDirPicker.tsx](../../src/react/components/WorkingDirPicker.tsx) |
 | `DRAFT_TEST_SCOPE`, `MASKED_VALUE_MIN_MASK_LENGTH`, `MASKED_VALUE_VISIBLE_SUFFIX_LENGTH`, `MASK_CHAR` | const; [constants.ts](../../src/features/source-config-list/constants.ts) |
-| `DRAW_DOCK_GAP`, `DRAW_DOCK_MARGIN`, `DRAW_DOCK_MIN_HEIGHT`, `DRAW_DOCK_MIN_WIDTH`, `MARK_TOOL_OPTION_RULES` | const; [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `DebounceSchedulerPort` | interface; [useDebouncedValue.ts](../../src/react/hooks/useDebouncedValue.ts) |
 | `DeckNavigateAction`, `DeckSlideState` | type; [types.ts](../../src/features/html-viewer/types.ts) |
 | `DeckNavigationController` | type; [useDeckNavigation.ts](../../src/features/html-viewer/react/hooks/useDeckNavigation.ts) |
@@ -1175,7 +1138,6 @@ These names are also reachable through the current export map. Parameter declara
 | `DesktopExportBridge`, `ExportDiagnosticsButtonProps`, `UseAutoClearStatusResult`, `UseExportDiagnosticsResult` | interface; [ExportDiagnosticsButton.tsx](../../src/react/components/ExportDiagnosticsButton.tsx) |
 | `DetectInitialLocaleOptions` | type; [locale.ts](../../src/features/i18n/locale.ts) |
 | `DismissSubscriptionPort`, `UseDismissOnOutsideOrEscapeOptions` | interface; [useDismissOnOutsideOrEscape.ts](../../src/browser/useDismissOnOutsideOrEscape.ts) |
-| `DockPlacementInput`, `MarkToolOptionRule`, `SubmitOptionRule` | type; [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `EdgeAutoScroll` | interface; [useEdgeAutoScroll.ts](../../src/react/hooks/useEdgeAutoScroll.ts) |
 | `ExecutionTabProps` | type; [ExecutionTab.tsx](../../src/features/execution/react/components/ExecutionTab.tsx) |
 | `ExportLabels`, `ExportStatus`, `ResolvedExportLabels` | type; [ExportDiagnosticsButton.tsx](../../src/react/components/ExportDiagnosticsButton.tsx) |
@@ -1318,7 +1280,6 @@ These names are also reachable through the current export map. Parameter declara
 | `SETTINGS_DIALOG_DICTIONARIES` | const; [index.ts](../../src/features/i18n/dictionaries/index.ts) |
 | `SETTINGS_DIALOG_EN` | const; [settings-dialog.en.ts](../../src/features/i18n/dictionaries/settings-dialog.en.ts) |
 | `SETTINGS_DIALOG_ES` | const; [settings-dialog.es.ts](../../src/features/i18n/dictionaries/settings-dialog.es.ts) |
-| `STROKE_COLOR`, `STROKE_WIDTH`, `TARGET_COLOR` | const; [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
 | `SURFACE_BRIDGE_GLOBAL`, `SURFACE_HANDSHAKE_FAILED_ATTRIBUTE` | const; [bridge.ts](../../src/features/mcp-ui/surfaces/bridge.ts) |
 | `SandboxBridge`, `UseSandboxBridgeOptions` | type; [sandbox-bridge.ts](../../src/renderers/sandbox-bridge.ts) |
 | `ScheduleEditorState`, `ScheduleKind`, `ScheduleKindOption`, `ScheduleSummaryParts`, `ScheduleValue`, `Weekday`, `WeekdayOption` | type; [types.ts](../../src/features/schedule-picker/types.ts) |
@@ -1430,4 +1391,4 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./core`, `./html-editor`, `./mcp-ui`, `./mcp-ui/surfaces`, `./interactive-ui`, `./interactive-ui/manifests`, `./a2ui`, `./renderers`, `./interactive-ui.css`, `./settings-dialog.css`, `./tabbed-dialog.css`, `./remixicon.css`, `./admin-widgets`, `./panel-kit`, `./fetch-query`, `./admin-widgets.css`, `./theme`, `./styles/*`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./core`, `./canvas-support`, `./mcp-ui`, `./mcp-ui/surfaces`, `./interactive-ui`, `./interactive-ui/manifests`, `./a2ui`, `./renderers`, `./interactive-ui.css`, `./settings-dialog.css`, `./tabbed-dialog.css`, `./remixicon.css`, `./admin-widgets`, `./panel-kit`, `./fetch-query`, `./admin-widgets.css`, `./theme`, `./styles/*`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

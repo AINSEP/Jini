@@ -5,7 +5,7 @@ import type { Logger } from "@jini-ai/core/primitives";
 import type { InteractiveHtmlEditorHandle } from "../../react/kit.js";
 
 /**
- * @file Interactive flush (2026-09-23 plan) — the admin half of `@jini-ai/ui/html-editor`'s
+ * @file Interactive flush (2026-09-23 plan) — the admin half of `@jini-ai/canvas/html-editor`'s
  * `flush()` fix. GrapesJS only syncs an open RTE session's edited text into its component model when
  * that session CLOSES (`disableEditing`), never on every keystroke — so a save, publish, tab switch,
  * or template change that happens while the operator is still mid-edit on the Interactive tab
@@ -41,7 +41,7 @@ function settleFlush({ flush, timeoutMs }: { flush: Promise<string | undefined>;
 
 /**
  * The host's implementations this hook calls, injected because `@jini-ai/admin` has no runtime
- * dependency on the editor or CMS packages that own them (`@jini-ai/ui/html-editor`'s
+ * dependency on the editor or CMS packages that own them (`@jini-ai/canvas/html-editor`'s
  * `isEditorSourceError`, `@jini-ai/cms/widgets/markers`' `normalizeEmbedMarkerQuoting`), plus the
  * host's `Logger` that receives the two "continuing without the open edit" warnings.
  */

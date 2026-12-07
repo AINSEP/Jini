@@ -4,7 +4,7 @@ import type { HtmlEditorProps, HtmlEditorTarget } from "../../react/kit.js";
 /** The editor's "Edit HTML" request for a block the canvas cannot edit visually. */
 export type RequestEditHtml = NonNullable<HtmlEditorProps["onRequestEditHtml"]>;
 /**
- * The host's `@jini-ai/ui/html-editor` `findEditorBlockOpening`, injected because `@jini-ai/admin`
+ * The host's `@jini-ai/canvas/adapters/grapesjs` `findEditorBlockOpening`, injected because `@jini-ai/admin`
  * has no runtime dependency on the editor package: the exact opening tag `target` stands for, or
  * `undefined` when the source has no such occurrence.
  */

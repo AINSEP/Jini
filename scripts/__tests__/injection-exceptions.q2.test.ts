@@ -1,7 +1,7 @@
 /** Q2 (owner answer 2026-11-15) froze the `sqlite` and `infra` compatibility forwarders and excused their five
  * package edges. The owner's retire order (2026-11-22) deleted both forwarders (RT-1, RT-2), so the gate excuses
  * nothing. An exception for a deleted forwarder must not come back to excuse a re-added one, and the shims' own
- * edges must surface again if anyone restores them. */
+ * edges must surface again if anyone restores them. The Canvas exception covers only its public UI helpers. */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -28,8 +28,11 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
-  it('lists no exception at all, and keeps the rule that one is never added to silence the gate', () => {
-    expect(loadExceptions({ root: REPO_ROOT })).toEqual([]);
+  it('does not revive either retired forwarder exception or permit unreviewed exceptions', () => {
+    expect(loadExceptions({ root: REPO_ROOT }).map(({ owner, target, specGlob, kind }) => ({ owner, target, specGlob, kind }))).toEqual([
+      { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-peer' },
+      { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui/canvas-support', kind: undefined },
+    ]);
     const text = readFileSync(join(REPO_ROOT, 'scripts', 'injection-exceptions.json'), 'utf8');
     expect(text).toContain('never add one to silence the gate');
   });

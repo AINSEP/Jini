@@ -150,12 +150,24 @@ function translateRawEvent(rawEvent: Record<string, unknown>): AgentRuntimeEvent
   return { kind: 'agent', payload: { type: 'raw', line: asString({ value: rawEvent.line }) } };
 }
 
+function noReplyDetails({ code, reason }: { code: string; reason: unknown }): { details?: { reason: string } } {
+  if (code !== 'NO_REPLY') return {};
+  // Only a known reason crosses the subprocess boundary, never arbitrary wire details.
+  switch (reason) {
+    case 'permission_denied':
+    case 'mcp_bridge_unavailable':
+    case 'timeout':
+    case 'unknown': return { details: { reason } };
+    default: return {};
+  }
+}
+
 export function translateErrorEvent({ rawEvent }: { readonly rawEvent: Record<string, unknown> }): AgentRuntimeEventTranslation {
   const code = asOptionalString({ value: rawEvent.code });
   const message = asString({ value: rawEvent.message }, { fallback: 'Unknown agent error' });
   return {
     kind: 'error',
-    payload: { message, ...(code !== undefined ? { error: { code, message } } : {}) },
+    payload: { message, ...(code !== undefined ? { error: { code, message, ...noReplyDetails({ code, reason: rawEvent.reason }) } } : {}) },
   };
 }
 

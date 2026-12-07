@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findEditorBlockOpening } from "@jini-ai/ui/html-editor";
+import { findEditorBlockOpening } from "@jini-ai/canvas/adapters/grapesjs";
 import { measureTextareaCaretTop, useEditorHtmlJump } from "../hooks/use-editor-html-jump.hooks.js";
 
 const textareas: HTMLTextAreaElement[] = [];

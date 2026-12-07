@@ -199,7 +199,7 @@
     },
     {
       "rule": "HW1-env-default",
-      "file": "packages/ui/src/features/html-editor/editor-serialization.ts",
+      "file": "packages/canvas/src/html-editor/editor-serialization.ts",
       "line": 22,
       "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
       "fingerprint": "bad235beef56966ca0b4887eb3a3787b1db890efb2414aa61a405af40daa7f2a"

@@ -115,6 +115,15 @@ describe('L5-injected-edge', () => {
     expect(gate()).toEqual([`${L5} packages/daemon/package.json`]);
   });
 
+  it('permits the Canvas UI peer declaration and its reviewed helper entry only', () => {
+    manifest('canvas', { peerDependencies: { '@jini-ai/ui': '*' } });
+    manifest('ui');
+    put('scripts/injection-exceptions.json', { exceptions: loadExceptions({ root: REPO_ROOT }) });
+    put('packages/canvas/src/helpers.ts', "import { Icon } from '@jini-ai/ui/canvas-support'; export { Icon };");
+    put('packages/canvas/src/bad.ts', "import { Icon } from '@jini-ai/ui'; export { Icon };");
+    expect(gate()).toEqual([`${L5} packages/canvas/src/bad.ts`]);
+  });
+
   it('passes a debt hit, fails a higher count, and fails a stale (too high) allowance', () => {
     manifest('daemon', { dependencies: { '@jini-ai/platform': '*' } });
     put('packages/daemon/src/a.ts', "import { a } from '@jini-ai/platform/fs'; import { b } from '@jini-ai/platform/fs'; export { a, b };");
@@ -375,11 +384,11 @@ describe('the real workspace baseline', () => {
     expect(loadDebt(scope).filter(entry => entry.rule === 'L7-css-tokens' && tokens.has(entry.spec))).toEqual([]);
   });
 
-  it('ships a parsable debt file, no exceptions (pinned in injection-exceptions.q2.test.ts), and passes the gate', () => {
+  it('ships a parsable debt file and passes the gate with only reviewed exceptions', () => {
     const entries = loadDebt({ root: REPO_ROOT });
     expect(entries.length).toBeGreaterThan(0);
     expect(entries.every(entry => entry.count > 0 && entry.lane.length > 0)).toBe(true);
-    expect(loadExceptions({ root: REPO_ROOT })).toEqual([]);
+    expect(loadExceptions({ root: REPO_ROOT }).every(entry => entry.ownerQuestion && entry.approved)).toBe(true);
     expect(checkPackageLayers({ repoRoot: REPO_ROOT }, { warn: () => undefined })).toEqual([]);
   }, 180_000);
 });

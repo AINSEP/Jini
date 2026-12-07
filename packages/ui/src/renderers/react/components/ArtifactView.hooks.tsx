@@ -1,10 +1,12 @@
 import { useMemo, type ReactNode } from 'react';
-import { AnnotationCanvas } from '../../annotation-canvas/index.js';
-import type { ArtifactViewProps } from './ArtifactView.js';
+import type { ArtifactViewProps, ArtifactViewSlots } from './ArtifactView.js';
 
 /** Resolve the artifact once per input change and apply an optional annotation overlay. */
-export function useArtifactView({ file, registry, hints, annotation }: Pick<ArtifactViewProps, 'file' | 'registry' | 'hints' | 'annotation'>, _options = {}) {
+// The host now chooses the overlay through the renderer-agnostic wrapContent slot.
+export function useArtifactView(
+  { file, registry, hints, wrapContent }: Pick<ArtifactViewProps, 'file' | 'registry' | 'hints'> & Pick<ArtifactViewSlots, 'wrapContent'>,
+): { match: ReturnType<ArtifactViewProps['registry']['resolve']>; wrap: (node: ReactNode) => ReactNode } {
   const match = useMemo(() => registry.resolve({ file }, { hints }), [registry, file, hints]);
-  const wrap = (node: ReactNode): ReactNode => (annotation ? <AnnotationCanvas {...annotation}>{node}</AnnotationCanvas> : node);
+  const wrap = (node: ReactNode): ReactNode => wrapContent ? wrapContent(node) : node;
   return { match, wrap };
 }

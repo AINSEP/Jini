@@ -96,6 +96,7 @@ function l5Reason(required: { edge: Edge; exceptions: readonly InjectionExceptio
   const adapter = adapterReason({ edge, presets, adapters });
   if (adapter !== null) return adapter;
   const excused = exceptions.some(item => item.owner === edge.owner && item.target === edge.target
+    && (item.kind === undefined || item.kind === edge.kind)
     && specMatches({ glob: item.specGlob, spec: edge.spec }));
   return excused ? undefined : 'only @jini-ai/core and @jini-ai/protocol may be imported; inject the rest from the host';
 }

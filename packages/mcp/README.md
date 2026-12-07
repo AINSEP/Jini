@@ -295,3 +295,22 @@ environment to its static stdio MCP child. `assembleRunToolHost` and the run-sco
 catalog/ToolExecutor own discovery, publication, and calls for that run. The
 operator's HOME and authentication stay in place; no per-run global registry edits
 or credentials are needed. Hosts retain their own UI and server-framework wiring.
+
+### Opt-in native MCP smoke check
+
+From the repo root, with the MCP package's dependencies available and the installed `agy`
+already signed in under your normal HOME, register the read-only canary once using an unused
+`jini_smoke` server name. The registration supplies no environment variables.
+
+```sh
+agy mcp add jini_smoke -- "$(node -p 'process.execPath')" "$PWD/packages/mcp/src/server/__tests__/antigravity-mcp-live.mjs" --connector
+node packages/mcp/src/server/__tests__/antigravity-mcp-live.mjs --run
+```
+
+The script runs one print-mode prompt with only the canary MCP server selected. It checks
+`initialize`, `tools/list`, and exactly one `tools/call`, then verifies that the reply contains
+the value passed exclusively through the run environment. It neither changes HOME nor edits
+permission settings. The installed CLI's current policy must already permit the canary call in
+headless mode. This check is outside the default suite. Remove the canary with
+`agy mcp remove jini_smoke` after use if you do not need to keep it. See the
+[Antigravity MCP CLI reference](https://antigravity.google/docs/mcp/) for registration details.

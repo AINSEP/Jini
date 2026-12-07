@@ -57,6 +57,17 @@ describe('observeRunOutput settle', () => {
     expect(await errorMessages(lifecycle, runId)).toEqual(['upstream broke', 'Fixture ended with an error.']);
   });
 
+  it('keeps the typed no-reply diagnostic as the only run error even with a stderr denial', async () => {
+    const { lifecycle, runId } = await startRun();
+    const guard = observeRunOutput({ lifecycle, runId, agentName: 'Fixture' });
+    const message = 'The agent returned no reply after denying a tool action.';
+    await emitAll(lifecycle, runId, [stderr('agy: permission denied for mcp in headless mode\n'), {
+      event: 'error', data: { message, error: { code: 'NO_REPLY', message, details: { reason: 'permission_denied' } } },
+    }]);
+    expect(await guard.settle({ status: 'succeeded' })).toBe('failed');
+    expect(await errorMessages(lifecycle, runId)).toEqual([message]);
+  });
+
   it('leaves a cancelled run cancelled even with a failure diagnostic', async () => {
     const { lifecycle, runId } = await startRun();
     const guard = observeRunOutput({ lifecycle, runId, agentName: 'Fixture' });

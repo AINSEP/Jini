@@ -27,7 +27,7 @@ React components use one props object; event callbacks retain their currently de
 | InteractiveHtmlEditor | html, onChange(html) | ref flush handle, protection predicate, canvas CSS/wrapper/style assets, embed placeholders and className |
 | McpUiHost | HTML, sandboxProxyUrl and title | tool/link/size/event callbacks, host context/info, session key, timeout, wrapper class/height controls |
 | Interactive providers | Props accepted by each exported manifest's Zod schema | Table row callback, button/form callbacks and chart/field presentation; caller must validate wire props before direct rendering |
-| ArtifactView | file, renderer registry | hints, srcDocOptions, annotation, className, slots.renderers keyed by renderer id |
+| ArtifactView | file, renderer registry | hints, srcDocOptions, className, slots.wrapContent, slots.renderers keyed by renderer id |
 | SrcDocSandbox | html | document options, title/class, message callback |
 
 The root feature inventory is in `api.spec.md`; family members use their exported `*Props`/controller/port types. Editors and renderers are separate entry points, not root components. Settings-specific shell is a thin generic-shell wrapper with settings label defaults.
@@ -35,7 +35,7 @@ The root feature inventory is in `api.spec.md`; family members use their exporte
 ## Slots and data boundaries
 
 - TabbedDialog renders each tab's panel as supplied and only mounts the active panel. chromeExtra sits beside fullscreen/close controls. Labels customize generic chrome; tab title/subtitle/label remain consumer data.
-- ArtifactView calls a matching renderer slot with `{file,match}` before its built-in renderer switch. Annotation wraps either slot output or built-in output when enabled. File manifest and content are independent inputs; missing match renders the fallback UI.
+- ArtifactView calls a matching renderer slot with `{file,match}` before its built-in renderer switch. The optional content wrapper receives custom, built-in and fallback output. A host can supply a Canvas annotation overlay through that slot. File manifest and content are independent inputs; missing match renders the fallback UI.
 - Source-config optional port methods control the visibility of refresh/trust/edit/test actions. Similar optional execution/install/location capabilities determine their controls; a missing method is not a failed attempt.
 - HTML editor's initial HTML, protection predicate, canvas styling and embed-descriptor callback are mount-time inputs. Remount to switch documents/configuration. onChange reports edited output; await handle.flush before a save that must include an open RTE session. Canvas decorations/styles/wrapper are display aids and excluded from saved content.
 - A2UI fallback is used without a root. Missing/cyclic/unsupported nodes get visible placeholders. Dynamic template lists are unimplemented. Registry components receive props and an onRowClick shim; other provider action callbacks are not universally translated to interpreter actions.

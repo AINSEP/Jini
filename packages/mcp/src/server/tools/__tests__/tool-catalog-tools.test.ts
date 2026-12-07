@@ -15,8 +15,9 @@ describe('createToolCatalogTools', () => {
     expect(TOOL_CATALOG_TOOLS).toEqual([searchToolsTool, describeToolTool]);
     expect({ ...search, handler: null }).toEqual({ ...searchToolsTool, handler: null });
     expect({ ...describe, handler: null }).toEqual({ ...describeToolTool, handler: null });
-    getDaemonJson.mockResolvedValue({ hits: [] });
-    await expect(search.handler({ args: { query: 'lookup' }, ctx })).resolves.toEqual([]);
+    const hits = [{ id: 'lookup', description: 'Look up a record.', source: 'engine', score: 0.9 }];
+    getDaemonJson.mockResolvedValue({ hits });
+    await expect(search.handler({ args: { query: 'lookup' }, ctx })).resolves.toBe(hits);
     getDaemonJson.mockResolvedValue({ id: 'lookup', inputSchema: { type: 'object' } });
     const call = { args: { id: 'lookup' }, ctx };
     expect(await describe.handler(call)).toEqual(await describeToolTool.handler(call));
@@ -56,6 +57,56 @@ describe('createToolCatalogTools', () => {
       executeInstruction: () => 'Use host_execute', unavailableReason: 'Catalog is not connected for this workspace.',
     });
     await expect(search.handler({ args: { query: 'drafts' }, ctx })).rejects.toThrow('Catalog is not connected for this workspace.');
+  });
+});
+
+describe('search_tools no-match guidance', () => {
+  const hint = 'This capability is not available here. Tell the user instead of searching again.';
+  const weak = ['a', 'b', 'c', 'd'].map((id, index) => ({
+    id, description: 'List pages.', source: 'catalog', score: (4 - index) * 0.0000005,
+  }));
+
+  it.each(['daemon', 'host'])('returns three ranked alternatives and a stop hint without replacing %s hits', async mode => {
+    getDaemonJson.mockResolvedValueOnce({ hits: weak });
+    const [boundSearch] = createToolCatalogTools({ search: () => weak, describe: () => undefined }, {
+      executeInstruction: () => 'Use host_execute',
+    });
+    const tool = mode === 'host' ? boundSearch : searchToolsTool;
+    const result = await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }), ctx }, {
+      rawArgs: { query: 'List customer invoices' },
+    });
+    const guidance = { matched: false, nearest: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], hint };
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(weak) },
+      { type: 'text', text: JSON.stringify(guidance) }], structuredContent: guidance });
+    getDaemonJson.mockReset();
+  });
+
+  it('returns the stop hint for an empty catalog response without inventing alternatives', async () => {
+    getDaemonJson.mockResolvedValueOnce({ hits: [] });
+    const result = await handleToolCall({ name: 'search_tools', tools: buildToolIndex({ tools: [searchToolsTool] }), ctx }, {
+      rawArgs: { query: 'list customer invoices' },
+    });
+    const guidance = { matched: false, nearest: [], hint };
+    expect(result).toEqual({ content: [{ type: 'text', text: '[]' },
+      { type: 'text', text: JSON.stringify(guidance) }], structuredContent: guidance });
+  });
+
+  it('keeps the requested limit even if the catalog returned only one weak candidate', async () => {
+    const search = vi.fn(() => weak.slice(0, 1));
+    const [tool] = createToolCatalogTools({ search, describe: () => undefined }, {
+      executeInstruction: () => 'Use host_execute',
+    });
+    const result = await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }), ctx }, {
+      rawArgs: { query: '??', limit: 1 },
+    });
+    expect(search).toHaveBeenCalledExactlyOnceWith({ query: '??' }, { limit: 1 });
+    expect(result.structuredContent).toEqual({ matched: false, nearest: [{ id: 'a' }], hint });
+  });
+
+  it.each([0, 0.000001])('does not dismiss a complete lexical match with score %s', async score => {
+    const hits = [{ id: 'page.list', description: 'List published pages.', source: 'engine', score }];
+    getDaemonJson.mockResolvedValueOnce({ hits });
+    await expect(searchToolsTool.handler({ args: { query: 'list published pages' }, ctx })).resolves.toBe(hits);
   });
 });
 

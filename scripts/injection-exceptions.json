@@ -1,4 +1,22 @@
 {
-  "_comment": "Owner-approved L5 exceptions. Entries come only from owner answers (ownerQuestion + approved date); never add one to silence the gate. specGlob without * also covers subpaths. The list is empty: the Q2 answer of 2026-11-15 froze the sqlite and infra compatibility forwarders, and the owner's retire order of 2026-11-22 deleted both (RT-1, RT-2), so their five edges are gone with them.",
-  "exceptions": []
+  "_comment": "Owner-approved L5 exceptions. Entries come only from owner answers (ownerQuestion + approved date); never add one to silence the gate. specGlob without * also covers subpaths. Before the Canvas Lane 1 decision the list was empty: the Q2 answer of 2026-11-15 froze the sqlite and infra compatibility forwarders, and the owner's retire order of 2026-11-22 deleted both (RT-1, RT-2), so their five edges are gone with them.",
+  "exceptions": [
+    {
+      "owner": "canvas",
+      "target": "ui",
+      "specGlob": "@jini-ai/ui",
+      "ownerQuestion": "Approved Canvas Lane 1: Canvas → UI only, preserve public theme and translation helpers",
+      "approved": "2026-12-06",
+      "note": "Optional UI peer declaration only. Runtime root imports remain forbidden.",
+      "kind": "manifest-peer"
+    },
+    {
+      "owner": "canvas",
+      "target": "ui",
+      "specGlob": "@jini-ai/ui/canvas-support",
+      "ownerQuestion": "Approved Canvas Lane 1: Canvas → UI only, preserve public theme and translation helpers",
+      "approved": "2026-12-06",
+      "note": "Reuse the exact public theme, translation and UI helpers; UI never imports Canvas."
+    }
+  ]
 }

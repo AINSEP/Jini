@@ -75,6 +75,11 @@ export interface FormQuestion {
    * generated options so the user can supply their own value.
    */
   allowCustom?: boolean;
+  /** Mark the first radio option without preselecting it. */
+  recommendFirst?: boolean;
+  /** Opt-in for a radio form that reveals its custom input only after a user checks it. */
+  customInput?: 'checkbox';
+  customMaxLength?: number;
   customLabel?: string;
   customPlaceholder?: string;
   /** Numeric/range inputs only. */

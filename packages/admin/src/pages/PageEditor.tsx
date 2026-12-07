@@ -17,7 +17,7 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
  * **There is no Tiptap here, and there never will be.** A Page is a bespoke HTML document; the
  * editing surfaces are the rendered preview, the raw HTML behind it, and — the "Interactive" tab —
  * a GrapesJS-backed visual surface for clicking into rendered text and editing it in place
- * (`@jini-ai/ui/html-editor`'s generic `InteractiveHtmlEditor`, mounted directly here since
+ * (`@jini-ai/canvas/html-editor`'s generic `InteractiveHtmlEditor`, mounted directly here since
  * 2026-09-23 with this feature's own `isProtectedEmbedElement`/`embedPlaceholderDescriber` supplied
  * below — Bug A / interactive-bugs plan Slice A3 — rather than through `@jini-ai/admin/react`'s
  * host-specific adapter, which could not describe a marker addressed by `slug`/`typeKey`). GrapesJS

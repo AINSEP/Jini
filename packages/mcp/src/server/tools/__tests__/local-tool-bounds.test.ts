@@ -67,7 +67,9 @@ describe('MCP-local tools opt in to clamp: out-of-range page controls are repair
 
   it('search_tools still runs max_results "8" as 8 with no normalization note', async () => {
     const result = await call({ tool: searchToolsTool, args: { query: 'q', max_results: '8' } });
-    expect(result).toEqual({ content: [{ type: 'text', text: '[]' }] });
+    const guidance = { matched: false, nearest: [], hint: 'This capability is not available here. Tell the user instead of searching again.' };
+    expect(result).toEqual({ content: [{ type: 'text', text: '[]' }, { type: 'text', text: JSON.stringify(guidance) }],
+      structuredContent: guidance });
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://daemon.example/api/tools/search?q=q&limit=8');
   });
 });
