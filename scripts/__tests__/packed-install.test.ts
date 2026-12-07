@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { assertLocalPackedSiblings, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
+import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
   allowsMissingPackedPeer, hasRequireExport, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from '../lib/packed-install-policy.js';
@@ -82,4 +84,64 @@ it.each([
   // The README must identify the same opt-in entry independently of the manifest wording.
   const metadataWithoutSubpath = { ...manifest, jini: { optionalPeers: { [peer]: `opt-in: host adapter — Install ${peer}.` } } };
   expect(allowsMissingPackedPeer({ manifest: metadataWithoutSubpath, subpath, peer, readme })).toBe(true);
+});
+
+it('isolates npm user and global config with distinct scratch files', () => {
+  const args = isolatedNpmArgs({ user: '/tmp/fixture/user.npmrc', global: '/tmp/fixture/global.npmrc' });
+  expect(args).toEqual(['--userconfig=/tmp/fixture/user.npmrc', '--globalconfig=/tmp/fixture/global.npmrc']);
+  expect(() => isolatedNpmArgs({ user: '/dev/null', global: '/dev/null' })).toThrow('NPM_CONFIG_DUPLICATE');
+});
+
+it('reports only the npm code and relevant package specifier from a long failure', () => {
+  expect(npmFailure({ output: [
+    'npm error code ETARGET',
+    'npm error notarget No matching version found for @jini-ai/example@^0.7.8.',
+    'npm error Log files under /private/path contain secret=do-not-print',
+  ].join('\n') })).toEqual({ code: 'ETARGET', specifier: '@jini-ai/example@^0.7.8' });
+  expect(npmFailure({ output: 'Exit prior to config file resolving\ncause\ndouble-loading config "/dev/null" as "global", previously loaded as "user"' }))
+    .toEqual({ code: 'NPM_CONFIG_DUPLICATE' });
+});
+
+it('prints the failing export and missing module without absolute paths or arbitrary report text', () => {
+  expect(probeFailureDescription({ subpath: './tools', mode: 'import', code: 'ERR_MODULE_NOT_FOUND', specifier: '@jini-ai/example/tools' }))
+    .toBe('./tools (import): ERR_MODULE_NOT_FOUND missing @jini-ai/example/tools');
+  expect(probeFailureDescription({ subpath: './tools', mode: 'import', code: 'arbitrary message', specifier: '/private/path' }))
+    .toBe('./tools (import): IMPORT_FAILED');
+});
+
+it('uses candidate archives for workspace and semver siblings without installing optional peers', () => {
+  const siblings = new Map([['@jini-ai/example', { archive: '/tmp/example.tgz', version: '0.7.8' }]]);
+  const localManifest = { name: '@jini-ai/sample', dependencies: { '@jini-ai/example': 'workspace:^', external: '^3.0.0' } };
+  expect(rewritePackedDependencies({ manifest: localManifest, siblings }).dependencies)
+    .toEqual({ '@jini-ai/example': 'file:/tmp/example.tgz', external: '^3.0.0' });
+  const semverPeer = { name: localManifest.name, peerDependencies: { '@jini-ai/example': '^0.7.8' } };
+  expect(rewritePackedDependencies({ manifest: semverPeer, siblings }).peerDependencies)
+    .toEqual({ '@jini-ai/example': 'file:/tmp/example.tgz' });
+  const optional = { ...semverPeer, peerDependenciesMeta: { '@jini-ai/example': { optional: true } } };
+  expect(rewritePackedDependencies({ manifest: optional, siblings }).peerDependencies).toEqual(semverPeer.peerDependencies);
+  const incompatible = { ...localManifest, dependencies: { '@jini-ai/example': '^0.6.0' } };
+  expect(() => rewritePackedDependencies({ manifest: incompatible, siblings })).toThrow();
+});
+
+it('packs required sibling dependencies and peers without adding unrelated root packages', () => {
+  const names = packedSiblingClosure({
+    selected: ['consumer'],
+    manifests: new Map([
+      ['consumer', { name: 'consumer', dependencies: { required: '*' }, peerDependencies: { optional: '*' },
+        peerDependenciesMeta: { optional: { optional: true } } }],
+      ['required', { name: 'required', peerDependencies: { shared: '*' } }],
+      ['shared', { name: 'shared' }],
+      ['optional', { name: 'optional' }],
+      ['unrelated', { name: 'unrelated' }],
+    ]),
+  });
+  expect(names).toEqual(['consumer', 'required', 'shared']);
+});
+
+it('verifies npm actually resolved installed workspace siblings from the candidate archives', () => {
+  const archives = new Map([['@jini-ai/example', { archive: '/tmp/archives/example.tgz' }]]);
+  const installed = { 'node_modules/external/node_modules/@jini-ai/example': { resolved: 'file:../archives/example.tgz' } };
+  expect(() => assertLocalPackedSiblings({ consumer: '/tmp/consumer', installed, archives })).not.toThrow();
+  Object.values(installed)[0]!.resolved = 'https://registry.npmjs.org/example/-/example-0.7.8.tgz';
+  expect(() => assertLocalPackedSiblings({ consumer: '/tmp/consumer', installed, archives })).toThrow('NONLOCAL_WORKSPACE_ARCHIVE');
 });

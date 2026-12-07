@@ -11,12 +11,17 @@ registerHooks({ load(url, context, nextLoad) {
   return { format: 'module', source: 'export default undefined;', shortCircuit: true };
 } });
 
-function missingPeer({ code, message }, _optional = {}) {
-  const first = /^Cannot find package '([^']+)'/u.exec(message)?.[1];
-  const second = /^Cannot find module '([^']+)'/u.exec(message)?.[1];
-  const specifier = code === 'ERR_MODULE_NOT_FOUND' ? first : code === 'MODULE_NOT_FOUND' ? second : undefined;
+function missingModule({ code, message }, _optional = {}) {
+  if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') return {};
+  const raw = /^Cannot find (?:package|module) '([^']+)'/u.exec(message)?.[1] ?? '';
+  const prefix = process.cwd() + '/node_modules/';
+  const local = raw.startsWith(prefix) ? './' + raw.slice(prefix.length) : raw;
+  const publicName = /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?:\/[\w.@-]+)*$/u;
+  const relative = /^\.{1,2}(?:\/[\w.@-]+)+$/u;
+  const specifier = local.length <= 200 && (publicName.test(local) || relative.test(local)) ? local : undefined;
   // Absolute paths, package-internal missing files and blocked subpaths aren't absent peers.
-  return /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?=\/|$)/u.exec(specifier ?? '')?.[0];
+  const peer = specifier && publicName.test(raw) ? /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?=\/|$)/u.exec(raw)?.[0] : undefined;
+  return { specifier, peer };
 }
 
 async function importEntry({ specifier, asset }, _optional = {}) {
@@ -37,14 +42,17 @@ async function checkImport({ specifier, subpath, requireMode, asset }, _optional
     return null;
   } catch (error) {
     const code = /^\w{1,80}$/u.test(error?.code ?? '') ? error.code : 'IMPORT_FAILED';
-    const peer = missingPeer({ code, message: error?.message ?? '' });
-    return { subpath, code, peer, present: peer !== undefined && existsSync(join('node_modules', peer, 'package.json')) };
+    const { peer, specifier: missing } = missingModule({ code, message: error?.message ?? '' });
+    return { subpath, code, specifier: missing, mode: requireMode ? 'require' : 'import',
+      peer, present: peer !== undefined && existsSync(join('node_modules', peer, 'package.json')) };
   }
 }
 
 const { name, entries } = JSON.parse(readFileSync('probe-input.json', 'utf8'));
 const failures = [];
 for (const { subpath, require, asset } of entries) {
+  // Leave the active export available if a module exits or the probe times out before writing its report.
+  writeFileSync('probe-active.txt', subpath);
   for (const requireMode of require ? [false, true] : [false]) {
     const result = await checkImport({ subpath, specifier: name + subpath.slice(1), requireMode, asset });
     if (result) failures.push(result);
