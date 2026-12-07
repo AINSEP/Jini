@@ -1,8 +1,8 @@
 # `@jini-ai/infra`
 
 Hosts compose the event outbox (`@jini-ai/infra/events/outbox`) and subject erasure
-(`@jini-ai/infra/subject-erasure`) over their own ports. The package needs only the regular
-`@jini-ai/core` dependency.
+(`@jini-ai/infra/subject-erasure`) over their own ports. Those entries load only the regular
+`@jini-ai/core` dependency. The optional SQL entry uses the database kernel with a host-injected driver.
 
 The `@jini-ai/infra/db/core` and `@jini-ai/infra/db/sqlite` compatibility shims were removed (RT-2,
 owner retire order of 2026-11-22). Import their names from the owner: `@jini-ai/db/core`
@@ -31,6 +31,44 @@ await processOutbox({ outbox, bus, clock, logger, random: Math.random,
 The host's outbox and bus receive `{ event }` objects. Claims receive `{ batchSize, nowIso,
 claimLeaseMs }`; storage remains host-owned. Start the drainer only after the delivering process
 subscribes its real handlers. Importing the entry or creating a scheduler starts no background work.
+
+### Durable fenced outbox
+
+Use `@jini-ai/infra/events/outbox/sql` with an existing SQLite or Postgres kernel. Compose
+`createSqlFencedOutboxMigration({ table, executeDdl, sourceChecksum })` into the host's migration
+history, passing the two helpers from `@jini-ai/db/migrate`. Run it before creating the store.
+For an existing history choose the step ID at integration time with the migration's second argument.
+Keep the ID, table name and ledger stable across boots.
+
+```ts
+import { randomUUID } from 'node:crypto';
+import { outboxRequestDigest } from '@jini-ai/infra/events/outbox';
+import { createSqlFencedOutbox, withSqlFencedOutboxTransaction } from '@jini-ai/infra/events/outbox/sql';
+
+const outbox = createSqlFencedOutbox<typeof event>({ kernel, table, createId: randomUUID });
+await withSqlFencedOutboxTransaction({ kernel, work: async (transaction) => {
+  await saveHostIntent({ kernel, event });
+  const receipt = await outbox.enqueueWithReceipt({ intent: {
+    scope, idempotencyKey, event, requestDigest: outboxRequestDigest({ request: { event } }),
+  } }, { transaction });
+  if (receipt.status === 'conflict') throw new Error('The idempotency key already names another request');
+} });
+```
+
+Pass JSON-serializable events and canonical ISO times. The digest must cover the whole event and
+any other request fields that define its effect. Run the worker outside the enqueue transaction.
+It still checks authority before each attempt, and the dispatcher gets the stable idempotency key.
+
+- `reconcileFencedOutbox` reads back uncertain rows without sending. Return a `kind` of `delivered` or
+  `confirmed-no-effect` with an `evidenceId`, or return `unknown` to leave the row untouched.
+  A missing receipt alone is not proof of no effect if the original attempt could still apply.
+- A pre-dispatch lease can be completed as `pending` with a future `nextAttemptAt`. Use `cancel` or
+  `cancelWhere` to stop pending work and move in-flight work to uncertainty. Read-back cannot
+  requeue cancelled work.
+- Only set `idempotent: true` when the dispatcher sends the stable key to a destination that
+  deduplicates it. Unknown outcomes then use existing retry policy until the cap and remain
+  uncertain if they cannot be retried. The worker's `onTransition` observes accepted claims,
+  dispatch markers and completions. It is best effort, not a transactional ledger.
 
 ## Domain-event adapters
 

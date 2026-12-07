@@ -1,0 +1,189 @@
+import type { Kysely } from 'kysely';
+import { canComplete, cancelStatus, resolvedStatus, uncertaintyLimit } from '../fenced-state.js';
+import type {
+  CancelWhereInput, Completion, EnqueueIntent, EnqueueReceipt, Fence, FencedClaim, FencedEnqueuePort,
+  FencedOutboxControlPort, FencedOutboxStatus, ResolveUncertainInput, UncertainRow,
+} from '../ports.js';
+import { assertFencedTable } from './migration.js';
+import { runEnqueue, type FencedSqlKernel, type SqlFencedOutboxTransaction } from './session.js';
+
+export { createSqlFencedOutboxMigration } from './migration.js';
+export { withSqlFencedOutboxTransaction, type SqlFencedOutboxTransaction } from './session.js';
+
+const EPOCH = new Date(0).toISOString();
+type StoredRow = {
+  id: string; scope: string; idempotency_key: string; request_digest: string; event_json: string;
+  status: FencedOutboxStatus; attempts: number; claim_token: string; lease_expires_at: string;
+  next_attempt_at: string; suppressed: number; evidence_id: string | null; resolved_at: string | null;
+};
+type Db = Kysely<Record<string, StoredRow>>;
+type StoreDeps = { kernel: FencedSqlKernel; table: string; createId: () => string };
+type Store<E> = FencedOutboxControlPort<E> & FencedEnqueuePort<E, SqlFencedOutboxTransaction>;
+type Scope = { scope: string };
+type RowId = Scope & { id: string };
+type ClaimInput = Scope & { nowIso: string; batchSize: number; claimLeaseMs: number };
+type RecoverInput = Scope & { nowIso: string; limit: number };
+
+function toItem<E>(row: StoredRow): UncertainRow<E> {
+  return { id: row.id, scope: row.scope, idempotencyKey: row.idempotency_key, attempts: row.attempts,
+    event: JSON.parse(row.event_json) as E, ...(row.evidence_id === null ? {} : { evidenceId: row.evidence_id }),
+    ...(row.resolved_at === null ? {} : { resolvedAt: row.resolved_at }) };
+}
+
+function toClaim<E>(row: StoredRow): FencedClaim<E> {
+  const { id, scope, idempotencyKey, attempts, event } = toItem<E>(row);
+  return { id, scope, idempotencyKey, attempts, event, claimToken: row.claim_token, leaseExpiresAt: row.lease_expires_at };
+}
+
+function newRow<E>(intent: EnqueueIntent<E>, id: string): StoredRow {
+  const encoded = JSON.stringify(intent.event);
+  if (encoded === undefined) throw new TypeError('fenced outbox event must serialize to JSON');
+  return { id, scope: intent.scope, idempotency_key: intent.idempotencyKey, request_digest: intent.requestDigest,
+    event_json: encoded, status: 'pending', attempts: 0, claim_token: '', lease_expires_at: EPOCH,
+    next_attempt_at: EPOCH, suppressed: 0, evidence_id: null, resolved_at: null };
+}
+
+async function insert<E>(db: Db, table: string, intent: EnqueueIntent<E>, id: string): Promise<EnqueueReceipt> {
+  // The unique index arbitrates across connections; never overwrite the winning row on replay.
+  const inserted = await db.insertInto(table).values(newRow(intent, id))
+    .onConflict(conflict => conflict.columns(['scope', 'idempotency_key']).doNothing()).returning('id').executeTakeFirst();
+  if (inserted) return { status: 'inserted' };
+  const replay = await db.selectFrom(table).select('request_digest').where('scope', '=', intent.scope)
+    .where('idempotency_key', '=', intent.idempotencyKey).executeTakeFirstOrThrow();
+  return replay.request_digest === intent.requestDigest ? { status: 'existing' } : { status: 'conflict', reason: 'request-digest-mismatch' };
+}
+
+/**
+ * Durable fenced outbox over a borrowed kernel. Migrate before use, inject fresh unique IDs/tokens,
+ * and pass JSON-serializable events and canonical ISO timestamps. No connection or driver is opened.
+ */
+export function createSqlFencedOutbox<E>(deps: StoreDeps): Store<E> {
+  assertFencedTable(deps.table);
+  return new SqlFencedOutbox<E>(deps);
+}
+
+class SqlFencedOutbox<E> implements Store<E> {
+  constructor(private readonly deps: StoreDeps) {}
+
+  async enqueueWithReceipt({ intent }: { intent: EnqueueIntent<E> }, { transaction }: { transaction?: SqlFencedOutboxTransaction } = {}): Promise<EnqueueReceipt> {
+    const { kernel, table, createId } = this.deps;
+    return runEnqueue({ kernel, transaction, write: () => this.#run(db => insert(db, table, intent, createId())) });
+  }
+
+  async claimReady(input: ClaimInput): Promise<readonly FencedClaim<E>[]> {
+    return this.#mutate(input, async db => {
+      const rows = await db.selectFrom(this.deps.table).selectAll().where('scope', '=', input.scope)
+        .where('status', '=', 'pending').where('next_attempt_at', '<=', input.nowIso)
+        .orderBy('next_attempt_at').orderBy('id').limit(Math.max(0, input.batchSize)).execute();
+      const lease = new Date(Date.parse(input.nowIso) + input.claimLeaseMs).toISOString();
+      const claimed: FencedClaim<E>[] = [];
+      for (const row of rows) {
+        const update = { status: 'leased' as const, claim_token: this.deps.createId(), lease_expires_at: lease, attempts: row.attempts + 1 };
+        await this.#update(db, row, update);
+        claimed.push(toClaim<E>({ ...row, ...update }));
+      }
+      return claimed;
+    });
+  }
+
+  async recoverExpired(input: RecoverInput): Promise<number> {
+    return this.#mutate(input, async db => {
+      const rows = await db.selectFrom(this.deps.table).selectAll().where('scope', '=', input.scope)
+        .where('status', 'in', ['leased', 'dispatching']).where('lease_expires_at', '<=', input.nowIso)
+        .orderBy('lease_expires_at').orderBy('id').limit(Math.max(0, input.limit)).execute();
+      for (const row of rows) await this.#update(db, row, { status: row.status === 'leased' ? 'pending' : 'uncertain' });
+      return rows.length;
+    });
+  }
+
+  async beginDispatch(input: Fence): Promise<boolean> {
+    return this.#mutate(input, async db => {
+      const row = await this.#fenced(db, input);
+      if (row?.status !== 'leased') return false;
+      await this.#update(db, row, { status: 'dispatching' });
+      return true;
+    });
+  }
+
+  async complete(input: Fence & { completion: Completion }): Promise<boolean> {
+    return this.#mutate(input, async db => {
+      const row = await this.#fenced(db, input);
+      const { completion } = input;
+      if (!row || !canComplete({ from: row.status, to: completion.status })) return false;
+      await this.#update(db, row, { status: completion.status,
+        next_attempt_at: completion.status === 'pending' ? completion.nextAttemptAt : row.next_attempt_at });
+      return true;
+    });
+  }
+
+  async listUncertain({ scope, limit }: Scope & { limit: number }): Promise<readonly UncertainRow<E>[]> {
+    const bounded = uncertaintyLimit(limit);
+    return this.#run(async db => (await db.selectFrom(this.deps.table).selectAll().where('scope', '=', scope)
+      .where('status', '=', 'uncertain').orderBy('id').limit(bounded).execute()).map(toItem<E>));
+  }
+
+  async resolveUncertain(input: ResolveUncertainInput): Promise<boolean> {
+    return this.#mutate(input, async db => {
+      const row = await this.#get(db, input);
+      if (row?.status !== 'uncertain') return false;
+      if (input.expectedAttempt !== undefined && row.attempts !== input.expectedAttempt) return false;
+      const status = resolvedStatus({ ...input, suppressed: row.suppressed === 1 });
+      await this.#update(db, row, { status, evidence_id: input.evidenceId, resolved_at: input.nowIso,
+        next_attempt_at: status === 'pending' ? input.nowIso : row.next_attempt_at });
+      return true;
+    });
+  }
+
+  async cancel(input: RowId): Promise<boolean> {
+    return this.#mutate(input, async db => {
+      const row = await this.#get(db, input);
+      return row === undefined ? false : this.#suppress(db, row);
+    });
+  }
+
+  async cancelWhere({ scope, match }: CancelWhereInput<E>): Promise<number> {
+    return this.#mutate({ scope }, async db => {
+      const rows = await db.selectFrom(this.deps.table).selectAll().where('scope', '=', scope)
+        .where('status', 'in', ['pending', 'leased', 'dispatching', 'uncertain']).where('suppressed', '=', 0).execute();
+      const matches = rows.filter(row => match(toItem<E>(row)));
+      for (const row of matches) await this.#suppress(db, row);
+      return matches.length;
+    });
+  }
+
+  async #suppress(db: Db, row: StoredRow): Promise<boolean> {
+    const status = cancelStatus({ status: row.status, suppressed: row.suppressed === 1 });
+    if (status === undefined) return false;
+    await this.#update(db, row, { status, suppressed: 1 });
+    return true;
+  }
+
+  #run<T>(operation: (db: Db) => Promise<T>): Promise<T> {
+    return this.deps.kernel.run(db => operation(db.withTables<Record<string, StoredRow>>()));
+  }
+
+  async #mutate<T>({ scope }: Scope, operation: (db: Db) => Promise<T>): Promise<T> {
+    const { kernel, table } = this.deps;
+    // A worker must never dispatch from an uncommitted fence in a caller's transaction.
+    if (kernel.inTransaction()) throw new TypeError('fenced outbox transitions require an independent transaction');
+    return kernel.transaction(async () => {
+      // SQLite takes its write lock on BEGIN; Postgres takes a transaction advisory lock per table/scope.
+      await kernel.lockKey(JSON.stringify(['fenced-outbox', table, scope]));
+      return this.#run(operation);
+    });
+  }
+
+  #get(db: Db, input: RowId): Promise<StoredRow | undefined> {
+    return db.selectFrom(this.deps.table).selectAll().where('scope', '=', input.scope)
+      .where('id', '=', input.id).executeTakeFirst();
+  }
+
+  #fenced(db: Db, input: Fence): Promise<StoredRow | undefined> {
+    return db.selectFrom(this.deps.table).selectAll().where('scope', '=', input.scope).where('id', '=', input.id)
+      .where('claim_token', '=', input.claimToken).where('lease_expires_at', '>', input.nowIso).executeTakeFirst();
+  }
+
+  async #update(db: Db, row: RowId, values: Partial<StoredRow>): Promise<void> {
+    await db.updateTable(this.deps.table).set(values).where('scope', '=', row.scope).where('id', '=', row.id).execute();
+  }
+}

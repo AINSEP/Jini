@@ -8,11 +8,18 @@ import { expect, test } from 'vitest';
 // (`events/domain-outbox`) were added on purpose in the w4-runtime extraction; neither touches a database.
 // `events/outbox-trace-parent` (the persisted W3C trace parent an outbox row carries to its worker) was
 // added on purpose in the X4-03 extraction (2e5984c66, minor changeset); it touches no database either.
-test('the package publishes only the event entries, and no database peer', () => {
+// The fenced SQL adapter is an explicit entry, not a reinstated database shim or driver peer.
+test('the package pins its public event and erasure entries without a database peer', () => {
   const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-  expect(Object.keys(manifest.exports)).toEqual(['./events/outbox', './events/memory-bus', './events/domain-outbox', './events/outbox-trace-parent']);
+  expect(Object.keys(manifest.exports)).toEqual([
+    './events/outbox', './events/outbox/sql', './events/memory-bus', './events/domain-outbox',
+    './events/outbox-trace-parent', './subject-erasure',
+  ]);
   expect(manifest.exports['./events/outbox']).toEqual({
     types: './dist/events/outbox/index.d.ts', import: './dist/events/outbox/index.js', default: './dist/events/outbox/index.js',
+  });
+  expect(manifest.exports['./events/outbox/sql']).toEqual({
+    types: './dist/events/outbox/sql/index.d.ts', import: './dist/events/outbox/sql/index.js', default: './dist/events/outbox/sql/index.js',
   });
   expect(manifest.exports['./events/memory-bus']).toEqual({
     types: './dist/events/memory-bus.d.ts', import: './dist/events/memory-bus.js', default: './dist/events/memory-bus.js',
@@ -25,10 +32,14 @@ test('the package publishes only the event entries, and no database peer', () =>
   });
   expect(manifest.typesVersions).toEqual({ '*': {
     'events/outbox': ['./dist/events/outbox/index.d.ts'],
+    'events/outbox/sql': ['./dist/events/outbox/sql/index.d.ts'],
     'events/memory-bus': ['./dist/events/memory-bus.d.ts'],
     'events/domain-outbox': ['./dist/events/domain-outbox.d.ts'],
     'events/outbox-trace-parent': ['./dist/events/outbox-trace-parent.d.ts'],
+    'subject-erasure': ['./dist/subject-erasure/index.d.ts'],
   } });
+  expect(manifest.private).not.toBe(true);
+  expect(manifest.publishConfig.access).toBe('public');
   expect(manifest.peerDependencies?.['@jini-ai/db']).toBeUndefined();
   expect(manifest.jini.optionalPeers?.['@jini-ai/db']).toBeUndefined();
 });
