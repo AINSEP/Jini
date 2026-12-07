@@ -11,7 +11,7 @@ export interface DomTargetScope {
   readonly region: (handle: string) => Element;
   readonly findControl: (required: { handle: string; action: string }) => Element;
   readonly assertActive: (required: { element: Element; handle: string; action: string }) => void;
-  readonly describeField: (control: Element) => FieldDescriptor | null;
+  readonly describeField: (control: Element, options?: { includeSwitch?: boolean }) => FieldDescriptor | null;
   readonly reveal: (required: { element: Element }) => void;
 }
 
@@ -26,7 +26,7 @@ function checkedControl({ scope, handle, action }: ControlTarget): Element {
 
 function assertCheckedStateAllowed({ scope, element }: { scope: DomTargetScope; element: Element }): void {
   // A checked bit is a field value, even when the requested change would be a no-op.
-  if (protectedField({ scope, element })) {
+  if (protectedField({ scope, element }, { includeSwitch: true })) {
     throw new ToolInputError({ message: 'Refusing to read or change the checked state of a protected field.' });
   }
 }
@@ -85,8 +85,11 @@ async function setChecked(
   return { checked: after, changed: after !== before };
 }
 
-function protectedField({ scope, element }: { scope: DomTargetScope; element: Element }): boolean {
-  const field = scope.describeField(element);
+function protectedField(
+  { scope, element }: { scope: DomTargetScope; element: Element },
+  options: { includeSwitch?: boolean } = {},
+): boolean {
+  const field = scope.describeField(element, options);
   return field !== null && findFieldReadRefusal({ field }) !== null;
 }
 

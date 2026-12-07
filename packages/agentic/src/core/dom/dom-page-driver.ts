@@ -716,8 +716,19 @@ export function createDomPageDriver({ root, pages }: DomPageDriverRequired, opti
       scope: {
         root, assertActive: assertActiveControl, reveal: revealDomElement,
         findControl: ({ handle, action }) => controlOf(find(handle, action), action),
-        describeField: control => fieldDescriptorOf(control)
-          ?? dropdownFieldDescriptorOf({ dropdown: control instanceof HTMLSelectElement ? control : undefined }),
+        describeField: (control, { includeSwitch } = {}) => {
+          const field = fieldDescriptorOf(control)
+            ?? dropdownFieldDescriptorOf({ dropdown: control instanceof HTMLSelectElement ? control : undefined });
+          if (field !== null || !includeSwitch || control.getAttribute('role') !== 'switch') return field;
+          // A switch exposes checked state, but it must not be treated as a text field by other verbs.
+          return {
+            type: 'switch',
+            autocomplete: control.getAttribute('autocomplete')?.toLowerCase(),
+            name: control.getAttribute('name') ?? undefined,
+            id: control.id,
+            accessibleLabels: accessibleLabelsOf(control),
+          };
+        },
       },
     }, options),
 
