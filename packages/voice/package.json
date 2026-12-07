@@ -1,0 +1,128 @@
+{
+  "name": "@jini-ai/voice",
+  "version": "0.7.7",
+  "description": "Voice capture contracts, push-to-talk controls, and isolated browser and desktop speech adapters.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/voice"
+  },
+  "jini": {
+    "domain": "capability",
+    "kind": "voice",
+    "runtime": "universal",
+    "entries": {
+      ".": "universal",
+      "./react": "browser",
+      "./react/styles.css": "browser",
+      "./browser": "browser",
+      "./desktop": "desktop",
+      "./desktop/preload": "desktop",
+      "./macos": "node",
+      "./macos/speech-helper.swift": "node",
+      "./providers/elevenlabs": "node"
+    },
+    "isolation": {
+      "entries": {
+        ".": "core",
+        "./desktop/preload": "preload"
+      },
+      "shared": ["src/desktop/preload/channels.ts"],
+      "forbidden": {
+        ".": ["react", "electron", "node:"],
+        "./desktop/preload": ["react", "node:"],
+        "./desktop": ["react", "electron"]
+      }
+    },
+    "optionalPeers": {
+      "react": "opt-in: push-to-talk UI; import @jini-ai/voice/react — Install react to use the Voice controls.",
+      "electron": "opt-in: native speech preload; import @jini-ai/voice/desktop/preload — Run the host preload in Electron to expose the speech bridge."
+    }
+  },
+  "type": "module",
+  "sideEffects": ["./dist/react/styles.css"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js",
+      "default": "./dist/react/index.js"
+    },
+    "./react/styles.css": "./dist/react/styles.css",
+    "./browser": {
+      "types": "./dist/browser/index.d.ts",
+      "import": "./dist/browser/index.js",
+      "default": "./dist/browser/index.js"
+    },
+    "./desktop": {
+      "types": "./dist/desktop/index.d.ts",
+      "import": "./dist/desktop/index.js",
+      "default": "./dist/desktop/index.js"
+    },
+    "./desktop/preload": {
+      "types": "./dist/desktop/preload/index.d.ts",
+      "import": "./dist/desktop/preload/index.js",
+      "default": "./dist/desktop/preload/index.js"
+    },
+    "./macos": {
+      "types": "./dist/macos/index.d.ts",
+      "import": "./dist/macos/index.js",
+      "default": "./dist/macos/index.js"
+    },
+    "./macos/speech-helper.swift": "./dist/macos/speech-helper.swift",
+    "./providers/elevenlabs": {
+      "types": "./dist/providers/elevenlabs.d.ts",
+      "import": "./dist/providers/elevenlabs.js",
+      "default": "./dist/providers/elevenlabs.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE",
+    "!dist/**/__tests__/**",
+    "!dist/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && cp src/react/push-to-talk-mic-button.css dist/react/styles.css && cp src/macos/speech-helper.swift dist/macos/speech-helper.swift",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^"
+  },
+  "peerDependencies": {
+    "electron": ">=30.0.0",
+    "react": "^18.3.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "electron": { "optional": true },
+    "react": { "optional": true }
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/jsdom": "^21.1.7",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "electron": "^43.8.1",
+    "esbuild": "^0.28.1",
+    "jsdom": "^26.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  }
+}

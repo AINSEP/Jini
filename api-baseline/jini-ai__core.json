@@ -2730,15 +2730,6 @@
    "PluginExportsPort": "interface:e596909e85"
   }
  },
- "./contracts/speech-transcription": {
-  "types": "./dist/contracts/speech-transcription.d.ts",
-  "symbols": {
-   "SpeechBridge": "interface:ba1ec3b27a",
-   "SpeechTranscribeRequest": "interface:5b4bb5cffc",
-   "TranscriptionAvailability": "interface:e904e0895e",
-   "TranscriptionResult": "interface:7235673d5c"
-  }
- },
  "./contracts/storage": {
   "types": "./dist/contracts/storage.d.ts",
   "symbols": {

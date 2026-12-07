@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { VoiceInputSource } from "../contracts/capture.js";
+import type { TranscriptionAvailability } from "../contracts/speech-transcription.js";
+import { describePushToTalkIndicator, type PushToTalkIndicator } from "../core/push-to-talk-state.js";
+import { createPushToTalkSession, initialPushToTalkSnapshot, type HoldActions } from "./push-to-talk-session.js";
+import {
+  describeVoiceUnavailability,
+  type VoiceUnavailabilityOptions,
+} from "./voice-unavailability.js";
+
+/**
+ * Orchestrates the push-to-talk gesture: probes the explicit source and drives the same pure
+ * state machine from pointer input or hold-space. It wires the reducer to an injected capture,
+ * rather than opening a microphone itself.
+ */
+export interface UsePushToTalkOptions {
+  /** The host selects the capture and recognizer, or supplies null if none is configured. */
+  source: VoiceInputSource | null;
+  /** Receives the non-empty transcript without sending or replacing the composer's draft. */
+  onTranscript: (text: string) => void;
+}
+
+interface AvailabilityView {
+  /** null during the probe, so the UI doesn't flash a temporary unavailability reason. */
+  available: boolean | null;
+  /** Operator-facing copy only when unavailable. */
+  unavailableReason: string | undefined;
+}
+
+export interface PushToTalkController extends AvailabilityView, HoldActions {
+  indicator: PushToTalkIndicator;
+}
+
+/**
+ * Splits the probe's raw availability record into the two values the UI actually consumes.
+ * The invariant is no reason while probing and no reason once available.
+ */
+export function describeAvailability(
+  { availability }: { availability: TranscriptionAvailability | null },
+  options: VoiceUnavailabilityOptions = {},
+): AvailabilityView {
+  if (availability === null) return { available: null, unavailableReason: undefined };
+  if (availability.available) return { available: true, unavailableReason: undefined };
+  return { available: false, unavailableReason: describeVoiceUnavailability({ reason: availability.reason }, options) };
+}
+
+// In the browser, retire the old session at commit time. A promise can settle before
+// passive effect cleanup, which would otherwise be too late to prevent a stale insertion.
+const useSessionCommitEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
+
+export function usePushToTalk(
+  { source, onTranscript }: UsePushToTalkOptions,
+  options: VoiceUnavailabilityOptions = {},
+): PushToTalkController {
+  // Hold the complete probe record so the unavailable affordance can say WHY it is off.
+  const [snapshot, setSnapshot] = useState(() => initialPushToTalkSnapshot(source));
+  const active = useRef<ReturnType<typeof createPushToTalkSession> | null>(null);
+  const transcript = useRef(onTranscript);
+
+  useSessionCommitEffect(() => { transcript.current = onTranscript; }, [onTranscript]);
+  useSessionCommitEffect(() => {
+    const session = createPushToTalkSession({ source, publish: setSnapshot, deliver: (text) => transcript.current(text) });
+    active.current = session;
+    void session.probe();
+    // Closing or moving the dock runs no pointer handler, so teardown discards any mic capture.
+    return () => {
+      active.current = null;
+      session.dispose();
+    };
+  }, [source]);
+
+  const startHold = useCallback(() => active.current?.startHold(), []);
+  const endHold = useCallback(() => active.current?.endHold(), []);
+  const cancelHold = useCallback(() => active.current?.cancelHold(), []);
+  const visible = snapshot.source === source ? snapshot : initialPushToTalkSnapshot(source);
+  return {
+    ...describeAvailability({ availability: visible.availability }, options),
+    indicator: describePushToTalkIndicator(visible.state),
+    startHold,
+    endHold,
+    cancelHold,
+  };
+}

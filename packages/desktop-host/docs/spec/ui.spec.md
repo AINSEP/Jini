@@ -28,6 +28,6 @@ The package supplies native menu descriptors and IPC adapters, not renderer comp
 
 Keyboard shortcuts are supplied as menu accelerator strings, and disabled items expose native `enabled:false`. The consumer owns OS shortcut parsing, focus management, search field label, result announcements, Escape/close behavior, localization and visible zoom feedback. Native accelerator acceptance was not checked here.
 
-Speech bridge contains no microphone button, recording UI or permission dialog component. The consumer owns capture state, permission communication, accessible controls and transcript insertion. Capability absence is `{available:false,reason?}` and successful silence is empty text; do not display a fabricated transcript.
+The speech bridge in Voice contains no microphone button, recording UI or permission dialog component. The separate Voice React entry provides accessible controls and the host chooses a capture source and owns transcript insertion. Capability absence is `{available:false,reason?}` and successful silence is empty text; do not display a fabricated transcript.
 
-Sources: [Find menu](../../src/electron/usability/find-menu.ts), [zoom](../../src/electron/usability/zoom-menu.ts), [spelling](../../src/electron/usability/spellcheck-menu.ts), [bounds](../../src/electron/usability/window-bounds-store.ts), [speech ports](../../src/speech/transcription-port.ts).
+Sources: [Find menu](../../src/electron/usability/find-menu.ts), [zoom](../../src/electron/usability/zoom-menu.ts), [spelling](../../src/electron/usability/spellcheck-menu.ts), [bounds](../../src/electron/usability/window-bounds-store.ts), [speech ports](../../../voice/src/macos/transcription-port.ts).

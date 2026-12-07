@@ -1,0 +1,147 @@
+{
+ ".": {
+  "types": "./dist/index.d.ts",
+  "symbols": {
+   "EncodedAudioTranscriber": "interface:a438efe855",
+   "EncodedAudioTranscriptionRequest": "interface:a1cb0ff944",
+   "INITIAL_PUSH_TO_TALK_STATE": "variable:4aabdae333",
+   "PushToTalkCapture": "interface:d101f35078",
+   "PushToTalkEvent": "type:715ddea699",
+   "PushToTalkIndicator": "interface:35d72e0fa2",
+   "PushToTalkState": "interface:68fe021e52",
+   "PushToTalkStatus": "type:ff87307e3f",
+   "SPACE_HOLD_TO_TALK_MS": "variable:a45b4bdd55",
+   "SPACE_KEY": "variable:971e499d58",
+   "SpaceHoldKeyDownAction": "type:2245b062bb",
+   "SpaceHoldKeyDownInput": "interface:84a51744c3",
+   "SpaceHoldKeyUpAction": "type:1cd37bd9da",
+   "SpaceHoldPhase": "type:2473e66be9",
+   "SpeechBridge": "interface:ba1ec3b27a",
+   "SpeechTranscribeRequest": "interface:5b4bb5cffc",
+   "TranscriptionAvailability": "interface:e904e0895e",
+   "TranscriptionResult": "interface:7235673d5c",
+   "VoiceInputSource": "interface:2042a98b1f",
+   "describePushToTalkIndicator": "function:d9a19cbbdd",
+   "nextPushToTalkState": "function:1ef4c2d68e",
+   "resolveSpaceHoldKeyDown": "function:a9adfe9a51",
+   "resolveSpaceHoldKeyUp": "function:3149f06264"
+  }
+ },
+ "./browser": {
+  "types": "./dist/browser/index.d.ts",
+  "symbols": {
+   "MediaRecorderCaptureOptions": "type:fdaa869840",
+   "VoiceCaptureError": "class:8a8affd426",
+   "createMediaRecorderCapture": "function:0c583d2a3d",
+   "createMediaRecorderVoiceSource": "function:f767a75108",
+   "createMicPushToTalkCapture": "function:9c4c0378d7",
+   "createPcmVoiceSource": "function:c207b563e1"
+  }
+ },
+ "./desktop": {
+  "types": "./dist/desktop/index.d.ts",
+  "symbols": {
+   "MAX_TRANSCRIBE_SAMPLES": "variable:e1d901fda1",
+   "NativeSpeechHost": "interface:ceab60a293",
+   "NativeSpeechIpcMain": "interface:646e122871",
+   "RegisterSpeechIpcArgs": "interface:d2199f8238",
+   "SpeechIpcErrorOptions": "interface:ad18b6744d",
+   "SpeechIpcEvent": "interface:86705a5691",
+   "SpeechIpcMessages": "interface:5124d02046",
+   "SpeechIpcPort": "interface:3f6801d048",
+   "TranscriptionPort": "interface:43e4ec22f1",
+   "WAV_HEADER_BYTES": "variable:7ece4b5753",
+   "buildWavHeader": "function:bfa4d877a6",
+   "encodeMonoWav": "function:52766a90b9",
+   "float32ToInt16Pcm": "function:562135853f",
+   "registerNativeSpeechIpc": "function:43931d2c54",
+   "registerSpeechIpc": "function:d298af57bc"
+  }
+ },
+ "./desktop/preload": {
+  "types": "./dist/desktop/preload/index.d.ts",
+  "symbols": {
+   "SpeechRendererIpcPort": "interface:94fce1526b",
+   "createSpeechBridge": "function:cfdfddc502",
+   "exposeNativeSpeechBridge": "function:19e7902793",
+   "exposeSpeechBridge": "function:7adb6f9ad6",
+   "speechChannels": "function:f7d01a49f6"
+  }
+ },
+ "./macos": {
+  "types": "./dist/macos/index.d.ts",
+  "symbols": {
+   "AvailabilityDeps": "interface:c32082191c",
+   "CompileDeps": "interface:41f344faa2",
+   "CompileResult": "type:986e5d5d50",
+   "HelperPayload": "interface:0c80ee397d",
+   "MacSpeechHost": "interface:e5d120e5bc",
+   "MacTranscriberDeps": "interface:2052f92d85",
+   "MacTranscriberMessages": "interface:966c4921da",
+   "NativeMacTranscriberConfig": "interface:b2fb7e83f0",
+   "ResolveTranscriptionPortDeps": "interface:cb3fdec10e",
+   "SpawnResult": "interface:516f629cc6",
+   "TranscriberFs": "interface:d5e38cc973",
+   "TranscriptionMessages": "interface:8d7b9b7c39",
+   "buildDefaultTranscriptionPort": "function:1c9c12bb15",
+   "checkAvailability": "function:227aa6395a",
+   "createMacOnDeviceTranscriptionPort": "function:8aaeb6a967",
+   "createNativeMacTranscriptionPort": "function:43a1c9cf1a",
+   "ensureHelperCompiled": "function:3ed291e602",
+   "parseHelperJson": "function:9e4f186afc",
+   "resolveTranscriptionPort": "function:5c2b1c72e3",
+   "speechHelperSourcePath": "function:05d9f58cb4",
+   "transcribeWav": "function:6cc5c6b73e",
+   "unavailablePort": "function:9363434e3a"
+  }
+ },
+ "./macos/speech-helper.swift": {
+  "types": null,
+  "symbols": {}
+ },
+ "./providers/elevenlabs": {
+  "types": "./dist/providers/elevenlabs.d.ts",
+  "symbols": {
+   "ElevenLabsCredentialMissingError": "class:43759389e8",
+   "ElevenLabsCredentialResolver": "type:c15cdbdbca",
+   "ElevenLabsCredentials": "interface:65b18821ad",
+   "ElevenLabsVoiceClient": "interface:de44c1094b",
+   "ElevenLabsVoiceClientOptions": "interface:9a712d3105",
+   "ElevenLabsVoiceListOptions": "interface:64c0105799",
+   "ElevenLabsVoiceListRequired": "interface:d026438eeb",
+   "ElevenLabsVoiceOption": "interface:9e7d939b27",
+   "createElevenLabsVoiceClient": "function:144cfc23b7"
+  }
+ },
+ "./react": {
+  "types": "./dist/react/index.d.ts",
+  "symbols": {
+   "ComposerTextHandle": "interface:7a3c9578a1",
+   "ComposerTextareaResolver": "type:a54f01c646",
+   "ComposerVoiceInput": "interface:d1d93eda12",
+   "MicButtonView": "interface:f2ec2e8f77",
+   "MicButtonViewInput": "interface:7977d09dad",
+   "NO_DESKTOP_SHELL_REASON": "variable:bd67e6c87d",
+   "NO_VOICE_SOURCE_REASON": "variable:33ec905bf9",
+   "PushToTalkController": "interface:586db11b48",
+   "PushToTalkMicButton": "function:9ff077d442",
+   "PushToTalkMicButtonProps": "interface:0680632f20",
+   "SpaceHoldBindings": "interface:8746745df9",
+   "UsePushToTalkOptions": "interface:55e8f707ff",
+   "UseSpaceHoldToTalkOptions": "interface:9b6de61256",
+   "VoiceUnavailabilityOptions": "interface:2edfb7dcd3",
+   "describeAvailability": "function:b425822582",
+   "describeVoiceUnavailability": "function:53edf38534",
+   "findComposerTextarea": "function:28bebc8deb",
+   "resolveMicButtonView": "function:18b7cd892c",
+   "useComposerVoiceInput": "function:7cbc358bcc",
+   "useMicButtonView": "function:d4d4cc67ca",
+   "usePushToTalk": "function:76a2f336d5",
+   "useSpaceHoldToTalk": "function:f8ffffc3d9"
+  }
+ },
+ "./react/styles.css": {
+  "types": null,
+  "symbols": {}
+ }
+}

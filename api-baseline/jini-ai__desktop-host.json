@@ -604,24 +604,6 @@
    "createSitePresence": "function:29fbbce6f0"
   }
  },
- "./shell/speech/mac-on-device-transcriber": {
-  "types": "./dist/shell/speech/mac-on-device-transcriber.d.ts",
-  "symbols": {
-   "NativeMacTranscriberConfig": "interface:b2fb7e83f0",
-   "createNativeMacTranscriptionPort": "function:43a1c9cf1a",
-   "speechHelperSourcePath": "function:2b0afb0c9a"
-  }
- },
- "./shell/speech/speech-ipc": {
-  "types": "./dist/shell/speech/speech-ipc.d.ts",
-  "symbols": {
-   "MAX_TRANSCRIBE_SAMPLES": "variable:e1d901fda1",
-   "NativeSpeechHost": "interface:351b07fa4c",
-   "NativeSpeechIpcMain": "interface:646e122871",
-   "buildDefaultTranscriptionPort": "function:4ce9d95e23",
-   "registerNativeSpeechIpc": "function:4cb2b33200"
-  }
- },
  "./shell/spellcheck-menu": {
   "types": "./dist/shell/spellcheck-menu.d.ts",
   "symbols": {
@@ -662,52 +644,6 @@
    "quitChildCounts": "function:e80e204090",
    "routeQuitSignals": "function:40295cfddf"
   }
- },
- "./speech": {
-  "types": "./dist/speech/index.d.ts",
-  "symbols": {
-   "MAX_TRANSCRIBE_SAMPLES": "variable:e1d901fda1",
-   "RegisterSpeechIpcArgs": "interface:d2199f8238",
-   "ResolveTranscriptionPortDeps": "interface:cb3fdec10e",
-   "SpeechIpcEvent": "interface:86705a5691",
-   "SpeechIpcMessages": "interface:5124d02046",
-   "SpeechIpcPort": "interface:3f6801d048",
-   "SpeechRendererIpcPort": "interface:94fce1526b",
-   "TranscriptionMessages": "interface:8d7b9b7c39",
-   "TranscriptionPort": "interface:43e4ec22f1",
-   "WAV_HEADER_BYTES": "variable:7ece4b5753",
-   "buildWavHeader": "function:bfa4d877a6",
-   "createSpeechBridge": "function:cfdfddc502",
-   "encodeMonoWav": "function:52766a90b9",
-   "exposeSpeechBridge": "function:7adb6f9ad6",
-   "float32ToInt16Pcm": "function:562135853f",
-   "registerSpeechIpc": "function:b3e8ccd053",
-   "resolveTranscriptionPort": "function:5c2b1c72e3",
-   "speechChannels": "function:f7d01a49f6",
-   "unavailablePort": "function:9363434e3a"
-  }
- },
- "./speech/macos": {
-  "types": "./dist/speech/macos/index.d.ts",
-  "symbols": {
-   "AvailabilityDeps": "interface:c32082191c",
-   "CompileDeps": "interface:41f344faa2",
-   "CompileResult": "type:986e5d5d50",
-   "HelperPayload": "interface:0c80ee397d",
-   "MacTranscriberDeps": "interface:2052f92d85",
-   "MacTranscriberMessages": "interface:966c4921da",
-   "SpawnResult": "interface:516f629cc6",
-   "TranscriberFs": "interface:d5e38cc973",
-   "checkAvailability": "function:227aa6395a",
-   "createMacOnDeviceTranscriptionPort": "function:8aaeb6a967",
-   "ensureHelperCompiled": "function:3ed291e602",
-   "parseHelperJson": "function:9e4f186afc",
-   "transcribeWav": "function:6cc5c6b73e"
-  }
- },
- "./speech/macos/speech-helper.swift": {
-  "types": null,
-  "symbols": {}
  },
  "./tauri": {
   "types": "./dist/tauri/index.d.ts",

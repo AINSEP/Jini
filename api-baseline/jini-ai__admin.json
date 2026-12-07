@@ -5027,52 +5027,6 @@
    "createTrashDictionary": "function:991a87e69a"
   }
  },
- "./screens/voice-input/hooks/mic-button-view.hooks": {
-  "types": "./dist/screens/voice-input/hooks/mic-button-view.hooks.d.ts",
-  "symbols": {
-   "MicButtonView": "interface:f2ec2e8f77",
-   "MicButtonViewInput": "interface:7977d09dad",
-   "resolveMicButtonView": "function:18b7cd892c",
-   "useMicButtonView": "function:d4d4cc67ca"
-  }
- },
- "./screens/voice-input/hooks/mic-capture": {
-  "types": "./dist/screens/voice-input/hooks/mic-capture.d.ts",
-  "symbols": {
-   "PushToTalkCapture": "interface:deb1634606",
-   "createMicPushToTalkCapture": "function:9c4c0378d7"
-  }
- },
- "./screens/voice-input/hooks/push-to-talk-state.hooks": {
-  "types": "./dist/screens/voice-input/hooks/push-to-talk-state.hooks.d.ts",
-  "symbols": {
-   "INITIAL_PUSH_TO_TALK_STATE": "variable:4aabdae333",
-   "PushToTalkEvent": "type:f7696ee501",
-   "PushToTalkIndicator": "interface:35d72e0fa2",
-   "PushToTalkState": "interface:68fe021e52",
-   "PushToTalkStatus": "type:ff87307e3f",
-   "describePushToTalkIndicator": "function:d9a19cbbdd",
-   "nextPushToTalkState": "function:1ef4c2d68e"
-  }
- },
- "./screens/voice-input/hooks/space-hold-config": {
-  "types": "./dist/screens/voice-input/hooks/space-hold-config.d.ts",
-  "symbols": {
-   "SPACE_HOLD_TO_TALK_MS": "variable:a45b4bdd55",
-   "SPACE_KEY": "variable:971e499d58"
-  }
- },
- "./screens/voice-input/push-to-talk-mic-button.css": {
-  "types": null,
-  "symbols": {}
- },
- "./screens/voice-input/voice-unavailability": {
-  "types": "./dist/screens/voice-input/voice-unavailability.d.ts",
-  "symbols": {
-   "NO_DESKTOP_SHELL_REASON": "variable:bd67e6c87d",
-   "describeVoiceUnavailability": "function:ee9cd5d91a"
-  }
- },
  "./screens/webmcp/browser-agent-settings.hooks": {
   "types": "./dist/screens/webmcp/browser-agent-settings.hooks.d.ts",
   "symbols": {
