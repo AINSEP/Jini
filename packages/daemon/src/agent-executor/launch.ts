@@ -22,6 +22,7 @@ import {
   type McpBridgeDelivery,
   type CreateAgentExecutorOptions,
   type FailBeforeSpawn,
+  type PreparedSystemPromptOverlayFile,
   type UserMessageDelivery,
   type StdinCloseHandle,
 } from './contracts.js';
@@ -55,7 +56,6 @@ type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
 type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>>;
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
 type RunRuntimeContext = ReturnType<typeof withPrivateMcpJsonPath>;
-type PreparedOverlayFile = Awaited<ReturnType<typeof import('./launch-configuration.js').prepareSystemPromptOverlayFileIfNeeded>>;
 
 interface AdmittedLaunch {
   readonly input: MutableRunInput;
@@ -101,7 +101,7 @@ interface LaunchResources extends LaunchMcpResources {
    * single-removal discipline. Only that one strategy stages a file this way — `null` for every
    * other def/strategy/no-overlay run.
    */
-  preparedSystemPromptOverlayFile: PreparedOverlayFile;
+  preparedSystemPromptOverlayFile: PreparedSystemPromptOverlayFile | null;
 }
 
 interface LaunchLock {
