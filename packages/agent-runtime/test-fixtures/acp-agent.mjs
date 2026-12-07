@@ -19,8 +19,13 @@ function initialize({ frame }) {
 function session({ frame }) {
   let model = {};
   if (scenario === 'unsupported') model = { models: { currentModelId: 'old' } };
+  if (scenario === 'legacy-model' || scenario === 'id-free-error') {
+    model = { models: { currentModelId: 'old', availableModels: [
+      { modelId: 'old', name: 'Default' }, { modelId: 'chosen-model', name: 'Chosen model' },
+    ] } };
+  }
   if (scenario === 'id-free-error' || scenario === 'model-method-missing') {
-    model = { configOptions: [{ id: 'model', category: 'model', type: 'select', currentValue: 'old', options: [
+    model = { ...model, configOptions: [{ id: 'model', category: 'model', type: 'select', currentValue: 'old', options: [
       { value: 'old', name: 'Default' }, { value: 'chosen-model', name: 'Chosen model' },
     ] }] };
   }
@@ -29,7 +34,7 @@ function session({ frame }) {
 
 function prompt({ frame }) {
   promptId = frame.id;
-  if (scenario === 'id-free-error' && !modelReady) {
+  if (['id-free-error', 'legacy-model'].includes(scenario) && !modelReady) {
     write({ id: frame.id, error: { code: -32001, message: 'Prompt arrived before model acknowledgement' } });
     return;
   }
@@ -59,6 +64,10 @@ function receive({ frame }) {
   process.stderr.write(`${JSON.stringify(frame)}\n`);
   if (frame.method === 'initialize') return initialize({ frame });
   if (['session/new', 'session/load', 'session/resume'].includes(frame.method)) return session({ frame });
+  if (frame.method === 'session/set_model' && scenario === 'legacy-model') {
+    modelReady = frame.params.modelId === 'chosen-model';
+    return reply(frame);
+  }
   if (frame.method === 'session/set_model' || (frame.method === 'session/set_config_option' && scenario === 'model-method-missing')) {
     write({ id: frame.id, error: { code: -32601, message: 'Method not found' } });
     return;

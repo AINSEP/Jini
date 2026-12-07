@@ -112,7 +112,18 @@ describe('ACP over real subprocess pipes', () => {
     expect(peer.controller.completedSuccessfully()).toBe(true);
   }, 15_000);
 
-  it('waits for the model acknowledgement after an ID-free protocol error', async () => {
+  it('sets an advertised legacy model before sending the prompt', async () => {
+    const peer = start({ scenario: 'legacy-model' }, { model: 'chosen-model' });
+    const exit = await peer.closed;
+    const frames = peer.frames();
+    expect(frames.map(frame => frame.method)).toEqual(['initialize', 'session/new', 'session/set_model', 'session/prompt']);
+    expect(frames[2]?.params).toEqual({ sessionId: 'session-1', modelId: 'chosen-model' });
+    expect(exit).toEqual({ code: 0, signal: null });
+    expect(peer.controller.completedSuccessfully()).toBe(true);
+    expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model', model: 'chosen-model' } });
+  }, 15_000);
+
+  it('prefers config options over legacy models and waits for the acknowledgement after an ID-free protocol error', async () => {
     const peer = start({ scenario: 'id-free-error' }, { model: 'chosen-model' });
     expect(await peer.closed).toEqual({ code: 0, signal: null });
     expect(peer.frames().map(frame => frame.method ?? frame.id)).toEqual([

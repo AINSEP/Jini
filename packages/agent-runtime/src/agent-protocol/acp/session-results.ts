@@ -152,25 +152,31 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
   state.nextId += 1;
 }
 
-/** Sends an advertised model config request if needed. Returns true while the model reply is pending. */
+/** Sends an advertised model selection request if needed. Returns true while the reply is pending. */
 export function triggerSetModelIfNeeded({
   state,
   effects,
 }: {
   state: AcpSessionState;
   effects: AcpSessionEffects;
-}, _optional: Record<string, never> = {}): boolean {
+}, { legacyModelsAdvertised = false }: { legacyModelsAdvertised?: boolean } = {}): boolean {
   if (!state.sessionId || !effects.model || effects.model === 'default') return false;
   if (state.activeModel === effects.model) return false;
-  if (!state.modelConfigId) {
+  if (!state.modelConfigId && !legacyModelsAdvertised) {
     effects.send({ event: 'agent', payload: { type: 'status', label: 'warning', detail: MODEL_CONFIG_UNSUPPORTED_NOTICE } });
     return false;
   }
   state.setModelRequestId = state.nextId;
   state.expectedId = state.nextId;
-  effects.writeRpc(state.nextId, 'session/set_config_option', {
-    sessionId: state.sessionId, configId: state.modelConfigId, value: effects.model,
-  }, 'session/set_config_option');
+  if (state.modelConfigId) {
+    effects.writeRpc(state.nextId, 'session/set_config_option', {
+      sessionId: state.sessionId, configId: state.modelConfigId, value: effects.model,
+    }, 'session/set_config_option');
+  } else {
+    effects.writeRpc(state.nextId, 'session/set_model', {
+      sessionId: state.sessionId, modelId: effects.model,
+    }, 'session/set_model');
+  }
   state.nextId += 1;
   return true;
 }
@@ -233,7 +239,8 @@ export function handleSessionNewAck({
     effects.fail(`invalid session/new response: ${rawLine}`);
     return;
   }
-  if (triggerSetModelIfNeeded({ state, effects })) return;
+  const availableModels = asObject({ value: result.models })?.availableModels;
+  if (triggerSetModelIfNeeded({ state, effects }, { legacyModelsAdvertised: Array.isArray(availableModels) && availableModels.length > 0 })) return;
   if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
   sendEffortOrPrompt({ state, effects });
 }
@@ -278,7 +285,7 @@ export function handlePromptResult({
   effects.finishCleanPrompt(result.usage);
 }
 
-/** Handles the model `session/set_config_option` ack and continues the handshake. */
+/** Handles a model selection ack and continues the handshake. */
 export function handleModelSetAck({
   state,
   effects,
