@@ -37,10 +37,16 @@ concurrency: publish
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
+  full-suites:
+    uses: ./.github/workflows/nightly.yml
+
   publish:
+    needs: full-suites
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
