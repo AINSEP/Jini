@@ -1,6 +1,7 @@
 import { createA2uiInterpreter, type A2uiInterpreter } from '@jini-ai/protocol/a2ui';
-import { useMemo, type ReactNode } from 'react';
-import { compileCanvas, type CanvasDocument } from './core/index.js';
+import { createElement, useMemo, version as reactVersion, type ReactNode } from 'react';
+import { compileCanvas, type CanvasDocument, type CanvasFailure, type CanvasIssue, type CanvasJsonObject } from './core/index.js';
+import { canvasFailure } from './core/document.js';
 import type { CanvasRenderProps, CanvasViewPorts } from './ports.js';
 
 export interface ViewCanvasProps {
@@ -9,20 +10,25 @@ export interface ViewCanvasProps {
   readonly ports: CanvasViewPorts;
   readonly mode?: 'live' | 'preview';
   readonly fallback?: ReactNode;
+  /** A live model snapshot. Supply a new object when resolved values change. Preview ignores it. */
+  readonly resolvedData?: CanvasJsonObject | undefined;
+  readonly renderFailure?: (issue: CanvasIssue) => ReactNode;
 }
 
-function prepareSurface({ pageId, document, ports, mode }: ViewCanvasProps): A2uiInterpreter | undefined {
-  // Preview only reads its saved fixture. It never invokes live data resolution or action ports.
-  const dataModel = mode === 'preview' ? undefined : ports.resolveData?.({ pageId, document });
+type Surface = CanvasFailure | { readonly ok: true; readonly interpreter: A2uiInterpreter };
+
+function prepareSurface({ pageId, document, ports, mode, dataModel }: Pick<ViewCanvasProps, 'pageId' | 'document' | 'ports' | 'mode'> & {
+  dataModel: CanvasJsonObject | undefined;
+}): Surface {
   const result = compileCanvas({ value: document, catalog: ports.catalog, surfaceId: pageId },
-    dataModel === undefined ? {} : { dataModel });
-  if (!result.ok) return undefined;
+    mode === 'preview' || dataModel === undefined ? {} : { dataModel });
+  if (!result.ok) return result;
   const interpreter = createA2uiInterpreter({ catalog: ports.catalog.runtime, clock: ports.clock, ids: ports.ids });
   for (const raw of result.messages) {
     const applied = interpreter.applyAgentMessage({ raw });
-    if (applied.rendererMessages.length || applied.unattributedViolation) return undefined;
+    if (applied.rendererMessages.length || applied.unattributedViolation) return canvasFailure('invalid-document');
   }
-  return interpreter;
+  return { ok: true, interpreter };
 }
 
 function isHostAction(action: unknown): boolean {
@@ -62,12 +68,43 @@ function renderProps({ interpreter, props, interactive }: {
   };
 }
 
+const ISSUE_MESSAGES: Readonly<Record<CanvasIssue['code'], string>> = {
+  'invalid-document': 'This page is not a valid Canvas document.',
+  'catalog-mismatch': 'This page does not match the active component catalog.',
+  'duplicate-id': 'This page contains a duplicate component ID.',
+  'missing-root': 'This page has no root component.',
+  'missing-child': 'The page refers to a missing child component.',
+  'cycle': 'A component refers back to one of its containers.',
+  'multiple-parents': 'A component belongs to more than one container.',
+  'unreachable-node': 'A component is outside the page tree.',
+  'tree-too-deep': 'The page has too many nested components.',
+  'unknown-component': 'The catalog does not recognize a component on this page.',
+  'invalid-child-slot': 'A component has an invalid child slot.',
+  'invalid-props': 'A component has invalid properties.',
+  'invalid-data-model': 'The resolved data is not a JSON object.',
+  'conflict': 'The page has conflicting revisions.',
+  'invalid-edit': 'The requested page edit is invalid.',
+};
+
+function renderFailure({ props, issue }: { props: ViewCanvasProps; issue: CanvasIssue }): ReactNode {
+  if (props.renderFailure) return props.renderFailure(issue);
+  return props.fallback ?? <p role="alert">{ISSUE_MESSAGES[issue.code]}</p>;
+}
+
+function liveModel({ mode, resolvedData, ports, pageId, document }: ViewCanvasProps): CanvasJsonObject | undefined {
+  // Preview only reads its saved fixture. It never invokes live data resolution or action ports.
+  if (mode === 'preview') return undefined;
+  return resolvedData === undefined ? ports.resolveData?.({ pageId, document }) : resolvedData;
+}
+
 export function ViewCanvas(props: ViewCanvasProps): ReactNode {
-  const { pageId, document, ports, mode, fallback } = props;
-  const interpreter = useMemo(() => prepareSurface({ pageId, document, ports, ...(mode ? { mode } : {}) }), [pageId, document, ports, mode]);
-  if (!interpreter) return fallback ?? <p role="alert">This page does not match the active component catalog.</p>;
+  const { pageId, document, ports, mode = 'live' } = props;
+  const dataModel = liveModel(props);
+  const surface = useMemo(() => prepareSurface({ pageId, document, ports, mode, dataModel }), [pageId, document, ports, mode, dataModel]);
+  if (!surface.ok) return renderFailure({ props, issue: surface.issue });
   const interactive = mode !== 'preview';
-  const content = ports.render(renderProps({ interpreter, props, interactive }));
-  // React 18 does not serialize the boolean inert attribute; set it on the mounted element.
-  return <div ref={element => { element?.toggleAttribute('inert', !interactive); }}>{content}</div>;
+  const content = ports.render(renderProps({ interpreter: surface.interpreter, props, interactive }));
+  // React 18 does not serialize the boolean inert attribute. Setting it on the mounted element
+  // left SSR interactive, so emit a string on 18 and a boolean on 19.
+  return interactive ? <div>{content}</div> : createElement('div', { inert: reactVersion.startsWith('18.') ? '' : true }, content);
 }

@@ -74,7 +74,7 @@ export function compileCanvas({ value, catalog, surfaceId }: ValidationInput & {
   const result = compileComponents({ value, catalog });
   if (!result.ok) return result;
   const { document, components } = result;
-  const model = dataModel ?? document.dataModel;
+  const model = dataModel === undefined ? document.dataModel : dataModel;
   const messages: AgentToRendererMessage[] = [
     { version: 'v1.0', createSurface: { surfaceId, catalogId: document.catalogId } },
     { version: 'v1.0', updateComponents: { surfaceId, components } },

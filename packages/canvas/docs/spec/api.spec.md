@@ -71,8 +71,9 @@ component catalog port. Search returns ranked metadata only. Describe serializes
 runtime Zod v3 props schema to JSON Schema. Discovery is not an authorization or mounting API.
 
 `editCanvas` validates atomic insert, configure, move, remove and title edits. `rebaseCanvas`
-compares object fields structurally and node identity by ID. If both sides append, remote
-additions precede local additions. Overlapping reorders and delete-versus-edit are conflicts.
+compares object fields structurally and node identity by ID. If both sides append, it
+preserves the order on each side. Between shared IDs, remote-only additions precede local-only
+additions. Contradictory append orders, overlapping reorders and delete-versus-edit are conflicts.
 Merged documents are validated again.
 
 `CanvasPageStorePort.save` must compare and save in one atomic operation. A stale attempt returns
@@ -80,9 +81,11 @@ the current revision without writing. The editor keeps the draft, rebases compat
 requires another explicit save. For conflicts it offers copying the draft (when configured) or
 discarding it to load the newer version. The host implements the same revision check for non-UI edits.
 
-`ViewCanvas` binds a fresh interpreter to the injected renderer. The host supplies resolved data and
-authorizes actions by opaque ID. Preview skips live data resolution and action dispatch and disables
-standard renderer inputs. Admitted host adapters must also honor the renderer's `interactive` flag
+`ViewCanvas` binds a fresh interpreter to the injected renderer. Supply a new
+`resolvedData` snapshot when live values change, or provide a synchronous `resolveData` port.
+The host authorizes actions by opaque ID. `renderFailure` can render a typed issue instead of
+the specific default notice. Preview skips resolved data and action dispatch, is inert before
+hydration, and disables standard renderer inputs. Admitted host adapters must also honor the renderer's `interactive` flag
 and avoid side effects in preview.
 
 ## Moved API inventory

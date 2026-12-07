@@ -445,6 +445,18 @@ directly from `@jini-ai/core/primitives`. The obsolete `A2uiClockPort` re-export
 Create the basic catalog with `createLabCatalog({})` and inject it through
 `createA2uiInterpreter({ catalog, clock, ids })`.
 
+For React, import `A2uiSurfaceRenderer` and `buildA2uiCatalogFromRegistry` from
+`@jini-ai/ui/a2ui`. Pass `interactive={false}` to suppress actions and model
+writes, `onAction` to handle component action requests, and `decorate` to wrap
+rendered nodes by ID. An admitted `renderComponent` adapter can render explicit
+children with `renderChild` and resolve bindings with `resolve`. Return
+`undefined` to use the normal renderer. Row and Column apply their own flex
+direction, alignment and justification without example CSS.
+
+Headless discovery can import `buildA2uiCatalogFromRegistry` from
+`@jini-ai/ui/interactive-ui/manifests`. This entry also supplies the wire manifests
+and does not load React.
+
 ## Browser transport ports
 
 `useBrandFonts({ fonts }, { fetch?, manifest?, ... })` and

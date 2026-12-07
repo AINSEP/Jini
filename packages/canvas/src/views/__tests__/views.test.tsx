@@ -1,10 +1,10 @@
 import { A2uiSurfaceRenderer, buildA2uiCatalogFromRegistry } from '@jini-ai/ui/a2ui';
 import { InteractiveUiRegistry } from '@jini-ai/ui/interactive-ui';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v3';
-import { CanvasEditor, ViewCanvas, type CanvasEditorPorts, type CanvasViewPorts } from '../index.js';
-import { createCanvasCatalog, type CanvasDocument } from '../core/index.js';
+import { CanvasEditor, ViewCanvas, type CanvasEditorPorts, type CanvasSaveResult, type CanvasViewPorts } from '../index.js';
+import { createCanvasCatalog, type CanvasDocument, type CanvasJsonObject } from '../core/index.js';
 
 const registry = new InteractiveUiRegistry({ entries: [] });
 const { catalog } = createCanvasCatalog({ catalogId: 'page', manifests: [], buildCatalog: buildA2uiCatalogFromRegistry });
@@ -157,4 +157,77 @@ it('keeps edits available after the save port rejects', async () => {
   expect(title).toHaveValue('Unsaved title');
   expect(save).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('button', { name: 'Save page' })).toBeEnabled();
+});
+
+function deferredSave() {
+  let resolve!: (value: CanvasSaveResult) => void;
+  const promise = new Promise<CanvasSaveResult>(accept => { resolve = accept; });
+  return { promise, resolve };
+}
+
+it.each(['store', 'catalog', 'page'])('ignores a pending save from a superseded %s', async (change) => {
+  const oldSave = deferredSave();
+  const currentSave = deferredSave();
+  const save = vi.fn<CanvasEditorPorts['store']['save']>()
+    .mockImplementationOnce(() => oldSave.promise)
+    .mockImplementationOnce(() => currentSave.promise);
+  const current = { ...document, title: 'Current generation' };
+  const oldStore = { load: vi.fn<CanvasEditorPorts['store']['load']>()
+    .mockResolvedValueOnce({ revision: 'old', document })
+    .mockResolvedValue({ revision: 'current', document: current }), save };
+  const ports: CanvasEditorPorts = { ...view, palette: [], newNodeId: () => 'new', store: oldStore };
+  const next = {
+    ...ports,
+    catalog: change === 'catalog' ? { ...catalog } : catalog,
+    store: change === 'store' ? { load: async () => ({ revision: 'current', document: current }), save } : oldStore,
+  };
+  const { rerender } = render(<CanvasEditor pageId="tasks" ports={ports} />);
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Page title' }), { target: { value: 'Old draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save page' }));
+  rerender(<CanvasEditor pageId={change === 'page' ? 'different' : 'tasks'} ports={next} />);
+  const title = await screen.findByDisplayValue('Current generation');
+  expect(screen.getByRole('button', { name: 'Save page' })).toBeEnabled();
+  fireEvent.change(title, { target: { value: 'Current draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save page' }));
+  await act(async () => oldSave.resolve({ status: 'saved', page: { revision: 'old-saved', document: { ...document, title: 'Old draft' } } }));
+  expect(title).toHaveValue('Current draft');
+  expect(screen.getByRole('button', { name: 'Save page' })).toBeDisabled();
+  expect(save).toHaveBeenNthCalledWith(2, expect.objectContaining({ expectedRevision: 'current' }));
+  await act(async () => currentSave.resolve({ status: 'saved', page: { revision: 'current-saved', document: { ...current, title: 'Current draft' } } }));
+});
+
+it('refreshes live bindings and actions when only resolved data changes', () => {
+  const dispatchAction = vi.fn();
+  const ports = { ...view, dispatchAction };
+  const { rerender } = render(<ViewCanvas pageId="tasks" document={document} ports={ports} resolvedData={{ task: 'First' }} />);
+  expect(screen.getByRole('button', { name: 'First' })).toBeInTheDocument();
+  rerender(<ViewCanvas pageId="tasks" document={document} ports={ports} resolvedData={{ task: 'Second' }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Second' }));
+  expect(dispatchAction).toHaveBeenCalledWith(expect.objectContaining({ context: { task: 'Second' } }));
+  rerender(<ViewCanvas pageId="tasks" document={document} ports={ports} mode="preview" resolvedData={{ task: 'Second' }} />);
+  expect(screen.getByRole('button', { name: 'Demo task' })).toBeInTheDocument();
+});
+
+it('reads updated resolver snapshots on render even with stable ports', () => {
+  let resolved = { task: 'First' };
+  const ports = { ...view, resolveData: () => resolved };
+  const { rerender } = render(<ViewCanvas pageId="tasks" document={document} ports={ports} />);
+  expect(screen.getByRole('button', { name: 'First' })).toBeInTheDocument();
+  resolved = { task: 'Second' };
+  rerender(<ViewCanvas pageId="tasks" document={document} ports={ports} />);
+  expect(screen.getByRole('button', { name: 'Second' })).toBeInTheDocument();
+});
+
+it.each([
+  [{ ...document, nodes: [...document.nodes.slice(0, 2), { ...document.nodes[2]!, props: { text: false } }] },
+    undefined, 'invalid-props', 'label', /invalid properties/i],
+  [{ ...document, nodes: document.nodes.slice(0, 2) }, undefined, 'missing-child', 'label', /missing child/i],
+  [document, { task: () => false } as unknown as CanvasJsonObject, 'invalid-data-model', undefined, /resolved data/i],
+  [document, null as unknown as CanvasJsonObject, 'invalid-data-model', undefined, /resolved data/i],
+] as const)('keeps the typed render failure and shows a specific notice', (value, resolvedData, code, nodeId, message) => {
+  const fallback = vi.fn(({ code }: { code: string }) => <p>{code}</p>);
+  const { rerender } = render(<ViewCanvas pageId="tasks" document={value} ports={view} resolvedData={resolvedData} />);
+  expect(screen.getByRole('alert')).toHaveTextContent(message);
+  rerender(<ViewCanvas pageId="tasks" document={value} ports={view} resolvedData={resolvedData} renderFailure={fallback} />);
+  expect(fallback).toHaveBeenCalledWith(nodeId ? { code, nodeId } : { code });
 });
