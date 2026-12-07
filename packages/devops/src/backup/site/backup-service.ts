@@ -27,7 +27,6 @@ export { PLAN_TOOL_ID, SITE_BACKUP_PUSH_TOOL_ID, PUSH_WAIT_MS } from "./backup-s
 import { backupTarget, resolveBackupCredential } from "./backup-service.credentials.js";
 import { requireUnreservedFolder, parsePlanInput, planResult, savePlan, prepareContent } from "./backup-service.plan.js";
 import { runObservedBackupPush, PLAN_TAKE_MESSAGES, inProgressResult } from "./backup-service.push.js";
-import { SiteShareRefusal } from "./share-refusal.js";
 /**
  * @file The site-backup service behind the agent tools `site_backup_plan` (read-only) and
  * `site_backup_push` (authorized, immediate) AND the admin Git backup route
@@ -166,6 +165,9 @@ async function requireBackupPermissions<TSource extends SiteBackupSources, TCont
 
 const UNAVAILABLE: PushFailure = { ok: false, code: "UNAVAILABLE", message: "site backup is not available in this runtime: it has no site folder on disk" };
 
+// Refusing a public repository means the private-backup policy worked as intended.
+const NON_FAILURE_PLAN_CODES: ReadonlySet<string> = new Set(["REPOSITORY_NOT_PRIVATE"]);
+
 /**
  * The plan (`site_backup_plan` and `POST …/site-backups/plan`): every check that can fail, in the order that wastes the least — validate, permissions,
  * credential, repository (so a public repository is refused before a snapshot is taken), database
@@ -178,10 +180,12 @@ export async function planSiteBackup<TSource extends SiteBackupSources, TContent
   return runTracedOperation({ observability: required.deps.request.observability, name: "site.backup.plan", work: () => prepareBackupPlan(required) }, {
     completed: result => ({
       outcome: result.planned ? "completed" : "not_planned",
+      // For DATABASE_SNAPSHOT_FAILED, PROVIDER_ERROR and NETWORK_UNREACHABLE, the original distinction still holds:
       // These returned codes are I/O failures, not refusals of the caller's plan.
-      failed: result.code === "DATABASE_SNAPSHOT_FAILED" || result.code === "PROVIDER_ERROR" || result.code === "NETWORK_UNREACHABLE",
+      // Other unsuccessful plans now count as failures unless explicitly exempted.
+      failed: !result.planned && (typeof result.code !== "string" || !NON_FAILURE_PLAN_CODES.has(result.code)),
     }),
-    failed: error => error instanceof ToolInputError || error instanceof ToolPermissionDeniedError || error instanceof SiteShareRefusal
+    failed: error => error instanceof ToolInputError || error instanceof ToolPermissionDeniedError
       || error instanceof required.deps.deps.CustomCredentialValidationError ? { outcome: "not_planned", failed: false } : undefined,
   });
 }

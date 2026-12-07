@@ -5,7 +5,7 @@ import { resolveConfiguredOrigin, type OriginRegistryPort } from "@jini-ai/core/
 import type { SiteCookieConsentDeps } from "@jini-ai/core/contracts/headless/site-cookie-consent";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { formatIncidentCopy, runTracedOperation, tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { observeTrackerReturn, readTrackerValue } from "@jini-ai/core/errors/idioms";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { SecurityHeaderSet } from "@jini-ai/core/contracts/server/security-headers";
 import { exportSite as runExport } from "../entry.js";
 import type { ExportReport as BaseExportReport, ExportSiteArgs, RouteManifest } from "../contracts.js";
@@ -150,15 +150,21 @@ async function packageHostSite({ routeDeps, outputDir, clean, basePath, includeT
     errorPage: { outputFile: "404.html", acceptStatus: ({ status }) => status >= 400 && status < 500,
       rejectionReason: ({ status }) => `expected a 4xx response for the 404 probe, got ${status}` },
     assetPathFailureReason: "asset URL resolved outside the output directory — refused",
-    // Export reports can leave the host. Keep the cause in the incident record, not in the report.
-    describeError: ({ error }) => {
-      if (!routeDeps.reporter) observeTrackerReturn({ value: readTrackerValue({ read: () => routeDeps.observability?.reportError({ error, context: { operation: "site.export" } }) }) });
-      const reference = tryRecordFailureReference({ error, step: "Read or write export resource", operation: "site.export" }, { reporter: routeDeps.reporter });
-      return formatIncidentCopy({ message: "Could not read or write an export resource. Check the site and the output directory, then try the export again.", reference });
-    },
+    describeError: ({ error }) => describeExportError({ routeDeps, error }),
     discoverRoutes: ({ path, html }) => discoverExportRoutes({ routeDeps, path, html }),
   }, { ...(clean !== undefined ? { clean } : {}), ...(outputBasePath !== undefined ? { basePath: outputBasePath } : {}) });
   return finishExportReport({ report, outputDir, publicOrigin, publicUrl, basePath, themeCount, consentWarning: preflight.joinWarnings({ existing: consentWarning }), themePreviewExportSize: routeDeps.themePreviewExportSize, reportInfo: routeDeps.reportInfo });
+}
+
+// Export reports can leave the host. Keep the cause in the incident record, not in the report.
+function describeExportError({ routeDeps, error }: { routeDeps: ExportSiteRouteDeps; error: unknown }): string {
+  if (!routeDeps.reporter) {
+    // The host telemetry sink is best-effort and must not change the export response.
+    void orFallback({ work: () => routeDeps.observability.reportError({ error, context: { operation: "site.export" } }),
+      fallback: undefined, step: "Report static export error" });
+  }
+  const reference = tryRecordFailureReference({ error, step: "Read or write export resource", operation: "site.export" }, { reporter: routeDeps.reporter });
+  return formatIncidentCopy({ message: "Could not read or write an export resource. Check the site and the output directory, then try the export again.", reference });
 }
 
 function exportFetch({ routeDeps, tracedFetch, publicBaseUrl, sourceOrigin }: {

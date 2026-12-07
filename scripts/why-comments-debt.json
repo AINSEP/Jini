@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "fd3cc6d419db",
+      "reason": "ActionFailureReporter no longer accepts a tracker. The replacement comment documents the current record and describe capabilities."
+    },
+    {
+      "id": "d919a4191c3b",
+      "reason": "Same obsolete ActionFailureReporter tracker contract as fd3cc6d419db, with the historical note added on the cleanup branch."
+    },
+    {
       "id": "f62abc9055e0",
       "reason": "R12c: the observability provider contract no longer restates the domain port types (they come from @jini-ai/core/contracts/observability), so 'structural copies of the port types, the provider never imports the domain' is obsolete; the new header says what the file holds now and the drift guard (observability-contract-drift.typecheck.ts) proves the copied helper shapes."
     },
