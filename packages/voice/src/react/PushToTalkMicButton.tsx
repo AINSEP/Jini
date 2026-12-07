@@ -1,0 +1,91 @@
+import { useId, useRef, type ReactElement } from "react";
+import { useMicButtonView, type MicButtonView } from "./mic-button-view.hooks.js";
+import { usePushToTalk, type UsePushToTalkOptions } from "./use-push-to-talk.hooks.js";
+import { useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-talk.hooks.js";
+import type { VoiceUnavailabilityOptions } from "./voice-unavailability.js";
+
+/**
+ * A composer leading accessory. A pointer hold or a hold of Space in the empty owning
+ * textarea uses the same controller. Hosts import `@jini-ai/voice/react/styles.css` explicitly.
+ */
+type TranslateVoiceCopy = (text: string) => string;
+const identity: TranslateVoiceCopy = (text) => text;
+
+function useIdentityTranslation(): TranslateVoiceCopy {
+  return identity;
+}
+
+export interface PushToTalkMicButtonProps extends UsePushToTalkOptions, VoiceUnavailabilityOptions, SpaceHoldBindings {
+  /** An optional host notice, independent of actual availability and recording state. */
+  notice?: string;
+  useTHook?: () => TranslateVoiceCopy;
+  usePushToTalkHook?: typeof usePushToTalk;
+  useMicButtonViewHook?: typeof useMicButtonView;
+  useSpaceHoldToTalkHook?: typeof useSpaceHoldToTalk;
+}
+
+function MicIcon(): ReactElement {
+  return (
+    <span className="jini-push-to-talk__icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="9" y="2" width="6" height="12" rx="3" />
+        <path d="M5 10a7 7 0 0 0 14 0" />
+        <line x1="12" y1="19" x2="12" y2="22" />
+      </svg>
+    </span>
+  );
+}
+
+function MicStatus({ view, label }: { view: MicButtonView; label: string }): ReactElement {
+  return (
+    <>
+      {view.isRecording ? <span className="jini-push-to-talk__dot" aria-hidden="true" /> : null}
+      <span className="jini-push-to-talk__sr-status" role="status" aria-live={view.ariaLive}>{label}</span>
+    </>
+  );
+}
+
+export function PushToTalkMicButton({
+  source, onTranscript, notice, appName, describeUnavailable, resolveTextarea,
+  useTHook = useIdentityTranslation,
+  usePushToTalkHook = usePushToTalk,
+  useMicButtonViewHook = useMicButtonView,
+  useSpaceHoldToTalkHook = useSpaceHoldToTalk,
+}: PushToTalkMicButtonProps): ReactElement | null {
+  const t = useTHook();
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const noticeId = useId();
+  const { available, unavailableReason, indicator, startHold, endHold, cancelHold } =
+    usePushToTalkHook({ source, onTranscript }, { appName, describeUnavailable });
+  const view = useMicButtonViewHook({ available, indicator, unavailableReason });
+  useSpaceHoldToTalkHook(
+    { anchorRef: buttonRef, enabled: available === true, onEngage: startHold, onRelease: endHold, onCancel: cancelHold },
+    { resolveTextarea },
+  );
+
+  if (view === null) return null;
+
+  const label = t(view.label);
+  const hostNotice = notice === undefined ? undefined : t(notice);
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      className={view.className}
+      disabled={view.disabled}
+      aria-pressed={view.isRecording}
+      aria-label={label}
+      aria-describedby={hostNotice === undefined ? undefined : noticeId}
+      title={hostNotice ?? label}
+      onPointerDown={startHold}
+      onPointerUp={endHold}
+      onPointerLeave={endHold}
+      onPointerCancel={cancelHold}
+    >
+      <MicIcon />
+      <MicStatus view={view} label={label} />
+      {/* The optional notice is separately announced on focus; it must not replace the actual state. */}
+      {hostNotice === undefined ? null : <span id={noticeId} className="jini-push-to-talk__notice">{hostNotice}</span>}
+    </button>
+  );
+}

@@ -109,9 +109,6 @@ same published handles and guarded executor as a web host.
 | `./electron/preferences` | JSON preference reads/writes through an injected durable-file port, bounded/choice values, save-before-apply native checkbox and radio items with in-place refresh, and a trusted preference IPC pair. | none |
 | `./node-toolchain` | Node/npm/npx shims and caller-named environment variables. | none |
 | `./electron/usability` | Find, zoom, spelling menus and remembered bounds through host ports. | none |
-| `./speech` | Transcription contracts, mono PCM/WAV encoding, validated IPC and preload bridge. | none |
-| `./speech/macos` | On-device helper compilation and transcription through filesystem/process ports. | none; host supplies Swift compiler |
-| `./speech/macos/speech-helper.swift` | Native Swift source asset copied into the published dist tree. | none |
 
 
 ## What's swappable
@@ -133,21 +130,12 @@ configured for ESM to import it.
 See the archived provenance ledger for per-file provenance and scope decisions. Apache-2.0,
 inherited from Open Design — see the repo `NOTICE`.
 
-## Desktop policies and speech
+## Desktop policies and voice
 
-All additional entries keep application channels, labels, paths, locale, messages
-and persistence keys in required objects supplied by the host. No dependency was
-added. [API-USABILITY-SPEECH.md](./API-USABILITY-SPEECH.md) documents each usability
-and speech function, injected port, native binding and asset location. The four
-policy/toolchain subpaths are documented in [API.md](./API.md).
+Channels, labels, paths, messages and persistence keys remain host-owned.
+Find and zoom renderer hooks stay host-owned. Microphone capture and speech IPC,
+preload binding, and macOS helper compilation now live in [`@jini-ai/voice`](../voice/README.md).
 
-Bind native methods to the exported port interfaces, including usability and speech
-callbacks, before injecting SDK objects. Find/zoom renderer hooks remain application-owned pending a separate
-React entry; the current additions cover main-process behavior and the speech bridge.
-
-Verification for this integration is not run by owner directive. The exact per-file
-commands and later consumer rewiring requests are in
-[INTEGRATION-desktop-host.md](./INTEGRATION-desktop-host.md).
 
 ## Native updater and navigation callbacks
 
@@ -300,7 +288,7 @@ app.on('before-quit', () => discovery.abortAll());
 
 Architecture: [extraction-plan.md](../../ADS-memory/reports/jini-port/extraction-plan.md).
 
-### Wiring: native shell bindings (Find menu, node toolchain, speech)
+### Wiring: native shell bindings (Find menu and node toolchain)
 
 These `./shell/*` entries hold no policy of their own; each binds an existing entry to Electron's
 positional shapes or to Node's real `fs`/`execFile`, and every product value is injected.
@@ -312,23 +300,15 @@ positional shapes or to Node's real `fs`/`execFile`, and every product value is 
   host's stdio launch resolver reads. Returns `{ writeNodeToolchain, buildNodeToolchainEnv,
   buildNodeToolchainShims }`, the shape `prepareNodeToolchainEnvBestEffort` takes. Writes under
   `<userDataDir>/node-toolchain/{bin,npm-cache,npm-prefix}`.
-- **`./shell/speech/speech-ipc`** (`registerNativeSpeechIpc`, `buildDefaultTranscriptionPort`) and
-  **`./shell/speech/mac-on-device-transcriber`** (`createNativeMacTranscriptionPort`) over `./speech`
-  and `./speech/macos`. **Needs injected:** a `NativeSpeechHost` — the IPC `channelNamespace` (must
-  match the host's preload bridge), all IPC/transcription/helper error wording, and
-  `mac: { binaryPath, messages, tempFilePrefix }`. The host computes `binaryPath` itself so its helper
-  cache never moves with this package's install location.
 - **Stays with the host:** every channel name, env name, banner, label, message and path.
 - **Never imports:** `electron` (structural ports only).
 
 ```ts
 import { nativeFindMenu } from '@jini-ai/desktop-host/shell/find-menu';
 import { bindNodeToolchain } from '@jini-ai/desktop-host/shell/node-toolchain';
-import { registerNativeSpeechIpc } from '@jini-ai/desktop-host/shell/speech/speech-ipc';
 
 const find = nativeFindMenu({ channel: FIND_TOGGLE_CHANNEL, labels: { menu: 'Find', item: 'Find in Page…' } });
 const { writeNodeToolchain, buildNodeToolchainEnv } = bindNodeToolchain({ generatedComment, toolchainEnvName, npmRootEnvName });
-registerNativeSpeechIpc({ ipcMain, isTrustedSender, host: speechHost });
 ```
 
 ### Wiring: Electron session bootstrap
@@ -384,7 +364,3 @@ applyDockIcon({ dock: app.dock, iconPath: ICON, reportFailure: ({ error }) => lo
 ```
 
 Architecture: [extraction-plan.md](../../ADS-memory/reports/jini-port/extraction-plan.md).
-
-## Native speech runtime asset
-
-`@jini-ai/desktop-host/speech/macos/speech-helper.swift` exports the Swift source used by the macOS speech adapter. The build copies it into `dist/speech/macos`; desktop hosts bundle or compile that source on macOS alongside the adapter. It is a required runtime asset, not a TypeScript entry.

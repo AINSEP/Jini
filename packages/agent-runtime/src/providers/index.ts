@@ -41,8 +41,6 @@ export * from './oauth-tokens.js';
 export * from './oauth-credentials.js';
 export * from './tool-turn.js';
 
-export * from './elevenlabs.js';
-
 export { extractProviderErrorDetail as extractOpenAiErrorDetail } from './response-text.js';
 export { openAiLoopExitReason } from './openai-chat.js';
 export { parseOpenAiSseData, handleOpenAiTextContentDelta } from './openai-chat-stream.js';

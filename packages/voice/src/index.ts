@@ -1,0 +1,27 @@
+export type { PushToTalkCapture, VoiceInputSource } from "./contracts/capture.js";
+export type {
+  EncodedAudioTranscriber,
+  EncodedAudioTranscriptionRequest,
+  SpeechBridge,
+  SpeechTranscribeRequest,
+  TranscriptionAvailability,
+  TranscriptionResult,
+} from "./contracts/speech-transcription.js";
+export {
+  describePushToTalkIndicator,
+  INITIAL_PUSH_TO_TALK_STATE,
+  nextPushToTalkState,
+  type PushToTalkEvent,
+  type PushToTalkIndicator,
+  type PushToTalkState,
+  type PushToTalkStatus,
+} from "./core/push-to-talk-state.js";
+export { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "./core/space-hold-config.js";
+export {
+  resolveSpaceHoldKeyDown,
+  resolveSpaceHoldKeyUp,
+  type SpaceHoldKeyDownAction,
+  type SpaceHoldKeyDownInput,
+  type SpaceHoldKeyUpAction,
+  type SpaceHoldPhase,
+} from "./core/space-hold-rules.js";

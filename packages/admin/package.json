@@ -651,11 +651,6 @@
       "./screens/taxonomy/taxonomy-i18n/taxonomy-hooks-i18n": "universal",
       "./screens/taxonomy/taxonomy-i18n/taxonomy-term-picker-i18n": "universal",
       "./screens/taxonomy/taxonomy-i18n/create-taxonomy-dictionary": "universal",
-      "./screens/voice-input/hooks/push-to-talk-state.hooks": "browser",
-      "./screens/voice-input/hooks/space-hold-config": "universal",
-      "./screens/voice-input/hooks/mic-button-view.hooks": "browser",
-      "./screens/voice-input/push-to-talk-mic-button.css": "browser",
-      "./screens/voice-input/voice-unavailability": "universal",
       "./screens/authentication/authentication.css": "browser",
       "./screens/database/Database": "browser",
       "./screens/email/email.css": "browser",
@@ -678,7 +673,6 @@
       "./screens/providers/hooks/use-always-allow.hooks": "browser",
       "./screens/library/library-i18n/create-library-dictionary": "universal",
       "./screens/library/library-i18n/library-i18n-data": "universal",
-      "./screens/voice-input/hooks/mic-capture": "browser",
       "./screens/settings/rules": "universal",
       "./screens/media/rules": "universal",
       "./shell/components/SecretInput/SecretInput": "browser",
@@ -4336,27 +4330,6 @@
       "import": "./dist/screens/taxonomy/taxonomy-i18n/create-taxonomy-dictionary.js",
       "default": "./dist/screens/taxonomy/taxonomy-i18n/create-taxonomy-dictionary.js"
     },
-    "./screens/voice-input/hooks/push-to-talk-state.hooks": {
-      "types": "./dist/screens/voice-input/hooks/push-to-talk-state.hooks.d.ts",
-      "import": "./dist/screens/voice-input/hooks/push-to-talk-state.hooks.js",
-      "default": "./dist/screens/voice-input/hooks/push-to-talk-state.hooks.js"
-    },
-    "./screens/voice-input/hooks/space-hold-config": {
-      "types": "./dist/screens/voice-input/hooks/space-hold-config.d.ts",
-      "import": "./dist/screens/voice-input/hooks/space-hold-config.js",
-      "default": "./dist/screens/voice-input/hooks/space-hold-config.js"
-    },
-    "./screens/voice-input/hooks/mic-button-view.hooks": {
-      "types": "./dist/screens/voice-input/hooks/mic-button-view.hooks.d.ts",
-      "import": "./dist/screens/voice-input/hooks/mic-button-view.hooks.js",
-      "default": "./dist/screens/voice-input/hooks/mic-button-view.hooks.js"
-    },
-    "./screens/voice-input/push-to-talk-mic-button.css": "./src/screens/voice-input/push-to-talk-mic-button.css",
-    "./screens/voice-input/voice-unavailability": {
-      "types": "./dist/screens/voice-input/voice-unavailability.d.ts",
-      "import": "./dist/screens/voice-input/voice-unavailability.js",
-      "default": "./dist/screens/voice-input/voice-unavailability.js"
-    },
     "./screens/authentication/authentication.css": "./src/screens/authentication/authentication.css",
     "./screens/database/Database": {
       "types": "./dist/screens/database/Database.d.ts",
@@ -4454,11 +4427,6 @@
       "types": "./dist/screens/library/library-i18n/library-i18n-data.d.ts",
       "import": "./dist/screens/library/library-i18n/library-i18n-data.js",
       "default": "./dist/screens/library/library-i18n/library-i18n-data.js"
-    },
-    "./screens/voice-input/hooks/mic-capture": {
-      "types": "./dist/screens/voice-input/hooks/mic-capture.d.ts",
-      "import": "./dist/screens/voice-input/hooks/mic-capture.js",
-      "default": "./dist/screens/voice-input/hooks/mic-capture.js"
     },
     "./screens/settings/rules": {
       "types": "./dist/screens/settings/rules.d.ts",

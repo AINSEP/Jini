@@ -208,9 +208,19 @@ host · [README](packages/desktop-host/README.md)
 | `@jini-ai/desktop-host/electron/updates` | Coordinate updater checks, restart decisions and multi-instance presence. | `createElectronUpdaterAdapter`, `createNodeUpdateTimers` | node (desktop) | Tovu: desktop |
 | `@jini-ai/desktop-host/node-toolchain` | Build/write portable Node/npm/npx shims and host-named environments. | `assertCmdQuotable`, `buildNodeToolchainShims`, `writeNodeToolchain` | node | Tovu: desktop |
 | `@jini-ai/desktop-host/electron/usability` | Find-in-page, zoom, spelling menus and remembered window bounds. | `registerFindInPageIpc`, `relayFindResults`, `sendFindToggle` | node (desktop) | Tovu: desktop |
-| `@jini-ai/desktop-host/speech` | Transcription contracts, PCM/WAV encoding and validated IPC/preload bridging. | `unavailablePort`, `resolveTranscriptionPort`, `encodeMonoWav` | node (desktop) | Tovu: desktop |
-| `@jini-ai/desktop-host/speech/macos` | Compile/run an on-device macOS transcription helper through host ports. | `createMacOnDeviceTranscriptionPort`, `ensureHelperCompiled`, `checkAvailability` | node | Tovu: desktop |
-| `@jini-ai/desktop-host/speech/macos/speech-helper.swift` | Swift runtime source asset for macOS speech; no JavaScript exports. | `speech-helper.swift` | node | Tovu: desktop |
+
+## voice · `@jini-ai/voice`
+
+capability · [README](packages/voice/README.md)
+
+| Import | Capability | Key exports | Runtime | Host callers |
+| --- | --- | --- | --- | --- |
+| `@jini-ai/voice` | Transcription and capture contracts, push-to-talk state, and Space-hold rules. | `SpeechBridge`, `VoiceInputSource`, `nextPushToTalkState` | universal | Voice-enabled hosts |
+| `@jini-ai/voice/react` | Host-bound mic and composer controls, with opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` | browser | Voice-enabled hosts |
+| `@jini-ai/voice/browser` | Web Audio PCM capture or bounded MediaRecorder capture for an injected transcriber. | `createPcmVoiceSource`, `createMediaRecorderVoiceSource` | browser | Voice-enabled hosts |
+| `@jini-ai/voice/desktop`, `/desktop/preload` | Validated main-process IPC, PCM-to-WAV encoding, and narrow renderer bridge. | `registerNativeSpeechIpc`, `encodeMonoWav`, `createSpeechBridge` | desktop | Voice-enabled desktop hosts |
+| `@jini-ai/voice/macos`, `/macos/speech-helper.swift` | On-device recognition and packaged Swift source. | `buildDefaultTranscriptionPort`, `createMacOnDeviceTranscriptionPort` | node | Voice-enabled desktop hosts |
+| `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. | `createElevenLabsVoiceClient` | node | Hosts listing provider voices |
 
 ## platform · `@jini-ai/platform`
 

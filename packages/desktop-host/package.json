@@ -23,9 +23,6 @@
       "./electron/preferences": "desktop",
       "./node-toolchain": "node",
       "./electron/usability": "desktop",
-      "./speech": "desktop",
-      "./speech/macos": "node",
-      "./speech/macos/speech-helper.swift": "node",
       "./shell/find-in-page-verify": "universal",
       "./shell/js-backslide-guard": "universal",
       "./shell/pty-helpers": "node",
@@ -45,8 +42,6 @@
       "./electron/partitions": "desktop",
       "./shell/find-menu": "desktop",
       "./shell/node-toolchain": "node",
-      "./shell/speech/mac-on-device-transcriber": "node",
-      "./shell/speech/speech-ipc": "node",
       "./electron/memory-sampler": "desktop",
       "./tauri": "desktop",
       "./bridge": "universal",
@@ -60,8 +55,6 @@
         "./shell/guest-navigation": "electron",
         "./shell/find-menu": "electron",
         "./shell/node-toolchain": "node-toolchain",
-        "./shell/speech/speech-ipc": "speech",
-        "./shell/speech/mac-on-device-transcriber": "speech",
         "./electron/memory-sampler": "electron",
         "./bridge-testing": "bridge"
       }
@@ -122,17 +115,6 @@
       "import": "./dist/electron/usability/index.js",
       "default": "./dist/electron/usability/index.js"
     },
-    "./speech": {
-      "types": "./dist/speech/index.d.ts",
-      "import": "./dist/speech/index.js",
-      "default": "./dist/speech/index.js"
-    },
-    "./speech/macos": {
-      "types": "./dist/speech/macos/index.d.ts",
-      "import": "./dist/speech/macos/index.js",
-      "default": "./dist/speech/macos/index.js"
-    },
-    "./speech/macos/speech-helper.swift": "./dist/speech/macos/speech-helper.swift",
     "./shell/find-in-page-verify": {
       "types": "./dist/shell/find-in-page-verify.d.ts",
       "import": "./dist/shell/find-in-page-verify.js",
@@ -228,16 +210,6 @@
       "import": "./dist/shell/node-toolchain.js",
       "default": "./dist/shell/node-toolchain.js"
     },
-    "./shell/speech/mac-on-device-transcriber": {
-      "types": "./dist/shell/speech/mac-on-device-transcriber.d.ts",
-      "import": "./dist/shell/speech/mac-on-device-transcriber.js",
-      "default": "./dist/shell/speech/mac-on-device-transcriber.js"
-    },
-    "./shell/speech/speech-ipc": {
-      "types": "./dist/shell/speech/speech-ipc.d.ts",
-      "import": "./dist/shell/speech/speech-ipc.js",
-      "default": "./dist/shell/speech/speech-ipc.js"
-    },
     "./electron/memory-sampler": {
       "types": "./dist/electron/memory-sampler.d.ts",
       "import": "./dist/electron/memory-sampler.js",
@@ -276,7 +248,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp src/speech/macos/speech-helper.swift dist/speech/macos/speech-helper.swift",
+    "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

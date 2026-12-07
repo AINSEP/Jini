@@ -82,8 +82,6 @@ export * from './opencode-log.js';
 
 
 
-export * from './providers/elevenlabs.js';
-
 export * from './amr-model-cache.js';
 export * from './amr-profile-resolver.js';
 export * from './artifact-taxonomy.js';

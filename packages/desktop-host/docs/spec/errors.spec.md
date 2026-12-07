@@ -38,7 +38,7 @@ Node sidecar launch currently leaves an opened log descriptor unclosed on spawn 
 
 Invalid quit phase throws `TypeError`. Guest preload validation and toolchain name/path/comment guards throw message-only `Error`. Toolchain filesystem writes propagate original errors after best-effort temporary cleanup. Presence writes propagate; reads tolerate inaccessible/malformed records; liveness treats `EPERM` as alive. Bounds reads return null on failure; bounds writes propagate.
 
-Speech registration rejects missing guard with host-owned `Error` and invalid sample budget with `RangeError`. Speech calls reject untrusted/missing frame with host-owned `Error`, invalid rate/oversized recording with `RangeError`, malformed/nonfinite samples with `TypeError`; port rejection propagates. Direct encoder helpers can emit native Buffer/allocation errors and are not guarded like IPC.
+Voice now owns speech IPC. Speech registration rejects missing guard with host-owned `Error` and invalid sample budget with `RangeError`. Speech calls reject untrusted/missing frame with host-owned `Error`, invalid rate/oversized recording with `RangeError`, and malformed/nonfinite samples with `TypeError`. Trusted port failures return sanitized copy with an incident reference. Direct encoder helpers can emit native Buffer/allocation errors and are not guarded like IPC.
 
 Compilation returns `{ok:false,error}` for missing compiler/nonzero status. Availability converts that to `{available:false,reason}`; transcription throws host-formatted `Error`. Malformed helper JSON/fields and recognition failure use host messages. Filesystem/process/cleanup errors can propagate, and scratch removal errors in `finally` can replace a recognition error. There is no package transcription code taxonomy; consumers own wording and logs.
 
@@ -46,4 +46,4 @@ Compilation returns `{ok:false,error}` for missing compiler/nonzero status. Avai
 
 Lifecycle-log append failure is swallowed after successful parent creation; parent creation can reject.
 
-Sources: [render](../../src/render-service.ts), [capture](../../src/electron/electron-url-capture.ts), [sidecar](../../src/sidecar.ts), [speech](../../src/speech/speech-ipc.ts).
+Sources: [render](../../src/render-service.ts), [capture](../../src/electron/electron-url-capture.ts), [sidecar](../../src/sidecar.ts), [speech](../../../voice/src/desktop/speech-ipc.ts).

@@ -21,9 +21,6 @@ Shell-neutral desktop ports plus separately imported shell, lifecycle and capabi
 | `/electron/updates` | Update policy, presence and controller |
 | `/node-toolchain` | Bundled-runtime launchers and environment composition |
 | `/electron/usability` | Native menus, search IPC and window geometry |
-| `/speech` | Transcription ports, WAV conversion and trusted IPC bridge |
-| `/speech/macos` | Injected native recognizer/compiler adapter |
-| `/speech/macos/speech-helper.swift` | Source asset; not a JS module |
 
 All are declared ESM exports. Signatures below preserve source NOW. Two-object functions use `(required, optional = {})`; `optional?` indicates declaration optionality. Existing one-object/zero-argument signatures are exceptions, not implicit support for a second object. Names of exported structural types refer to their linked source definitions. No shared-type relocation is assumed.
 
@@ -292,58 +289,10 @@ const zoom = zoomMenuItems({ channel:'app:zoom', labels:{reset:'Actual size',in:
 // Consumer mounts descriptors through its native Menu binding.
 ```
 
-## `/speech`
+## Speech moved to Voice
 
-| Current signature | Return |
-|---|---|
-| `unavailablePort({reason,message:({reason})=>string})` | `TranscriptionPort` |
-| `resolveTranscriptionPort({ platform, createMacPort, messages }: ResolveTranscriptionPortDeps)` | `TranscriptionPort` |
-| `float32ToInt16Pcm({samples:Float32Array})` | `Int16Array` |
-| `buildWavHeader({sampleCount:number,sampleRate:number})` | `Buffer` |
-| `encodeMonoWav({samples:Float32Array|number[],sampleRate:number})` | `Buffer` |
-| `speechChannels({channelNamespace})` | `{isAvailable:string,transcribe:string}` |
-| `registerSpeechIpc(required:RegisterSpeechIpcArgs, optional = {maxSamples?})` | `() => void` |
-| `createSpeechBridge({ipcRenderer:SpeechRendererIpcPort,channelNamespace})` | `SpeechBridge` |
-| `exposeSpeechBridge({contextBridge,ipcRenderer,channelNamespace,globalName})` | `void` |
-
-Constants: `WAV_HEADER_BYTES=44`, `MAX_TRANSCRIBE_SAMPLES=14400000`. Port: `isAvailable():Promise<{available:boolean,reason?:string}>`; `transcribe({wavBuffer:Buffer}):Promise<{text:string,elapsedMs:number}>`. Selection requires `{platform,createMacPort:()=>TranscriptionPort,messages:TranscriptionMessages}`; unsupported platform/message formatters are supplied by the consumer.
-
-Speech IPC requires `{ipcMain:SpeechIpcPort,port,channelNamespace,isTrustedSender:({senderUrl})=>boolean,messages:SpeechIpcMessages}`. Messages supply sender refusal/invalid rate/invalid samples/missing guard and `{maxSamples}` formatter. IPC port registers object-bound handlers with `{event,samples?,sampleRate?}` and optional handler removal. Trust event uses `senderFrame.url`.
-
-Renderer IPC invokes `({channel}, optional?:{args?:unknown[]})=>Promise<unknown>`. Bridge methods `isAvailable()` and `transcribe({samples:Float32Array|readonly number[],sampleRate:number})` return the port result types. Context bridge exposes `{name,bridge}`. Payload `[samples,sampleRate]` retains positional native wire shape behind these object APIs. Bundle the bridge into a sandboxed preload; it is not a microphone-capture component.
-
-```ts
-import { createSpeechBridge } from '@jini-ai/desktop-host/speech';
-const speech = createSpeechBridge({ ipcRenderer, channelNamespace:'app:speech' });
-const availability = await speech.isAvailable();
-```
-
-## `/speech/macos` and native source asset
-
-| Current signature | Return |
-|---|---|
-| `ensureHelperCompiled(required:CompileDeps, optional = {})` | `Promise<CompileResult>` where `CompileResult = {ok:true}|{ok:false,error:string}` |
-| `parseHelperJson({stdout,invalidOutput:MacTranscriberMessages['invalidOutput']})` | `HelperPayload` |
-| `checkAvailability(required:AvailabilityDeps)` | `Promise<TranscriptionAvailability>` |
-| `transcribeWav(required:MacTranscriberDeps & {wavBuffer:Buffer})` | `Promise<TranscriptionResult>` |
-| `createMacOnDeviceTranscriptionPort(required:MacTranscriberDeps)` | `TranscriptionPort` |
-
-Compile dependencies: `{fs,execFileAsync:({file,args:string[]})=>Promise<{stdout:string}>,sourcePath,binaryPath,compilerPath,messages:MacTranscriberMessages}`. The same asynchronous process port compiles and invokes the helper; compilation never blocks the host's main thread. Concurrent requests sharing a filesystem port and binary path await one in-flight compilation, including when the compiler has already created its output file. Failed attempts release the in-flight entry for retry. Process rejections carrying `code: "ENOENT"` report compiler-missing; other rejections use trimmed `stderr` (string or Buffer). FS needs object-bound exists/mkdir, plus write/remove for transcription. Availability adds `{locale}`. Transcription adds `tempFilePath:()=>string`; caller must supply collision-free scratch names. Messages supply compiler-missing, compiler-failed `{stderr}`, invalid-output `{stdout}`, cannot-transcribe `{reason}`, recognition-failed `{reason}`. The optional deprecated `spawnSync` property and `SpawnResult` type remain accepted for host source compatibility but are never used by compilation. Standalone compilation callers must provide `execFileAsync` and await the result.
-
-`HelperPayload` is an object with optional availability/reason/ok/text/elapsed/error fields; parsing alone validates object shape, while availability/transcription validate relevant fields. The Swift asset has no exported TypeScript signature: consumers locate the source, compile it through their process adapter, then invoke `check <locale>` or `transcribe <audio-path> <locale>`. It emits JSON to stdout and exits 0 for successful commands/unavailable checks, 1 for transcription failures, 2 for usage failures.
-
-```ts
-import { createMacOnDeviceTranscriptionPort } from '@jini-ai/desktop-host/speech/macos';
-const port = createMacOnDeviceTranscriptionPort({ fs, execFileAsync, sourcePath, binaryPath,
-  compilerPath, locale:'en-US', messages, tempFilePath });
-const available = await port.isAvailable();
-```
-
-```ts
-import { fileURLToPath } from 'node:url';
-const sourcePath = fileURLToPath(import.meta.resolve('@jini-ai/desktop-host/speech/macos/speech-helper.swift'));
-// Supply sourcePath to the compiler adapter; the asset is not imported as JavaScript.
-```
+For microphone and speech IPC contracts and the macOS runtime asset, see
+[`@jini-ai/voice`](../../../voice/README.md).
 
 ## Evidence and remaining boundary
 
@@ -358,9 +307,8 @@ Additional public type names for the shapes described above:
 | [Navigation](../../src/electron/navigation-policy/window-navigation-policy.ts) / [guest admission](../../src/electron/navigation-policy/webview-guest-policy.ts) | `AppWindowPolicyOptions`, `GuestWindowOpenOptions`, `WindowOpenResponse`, `GuestPolicyOptions`, `GuestSourceOptions` |
 | [Update timers](../../src/electron/updates/auto-update-controller.ts) | `UpdateTimer` |
 | [Find IPC](../../src/electron/usability/find-in-page-ipc.ts) / [Find menu](../../src/electron/usability/find-menu.ts) | `FindInPageQuery`, `FindInPageResult`, `FindWebContentsPort`, `FindResultSource`, `FindMenuItem` |
-| [Speech IPC](../../src/speech/speech-ipc.ts) / [native dependencies](../../src/speech/macos/mac-on-device-transcriber.ts) | `SpeechIpcEvent`, `TranscriberFs` |
 
-Every declared export-map subpath has a source contract above, including deliberately unsupported Tauri capabilities and public fakes. Full exported structural declarations live in the linked source modules, [root barrel](../../src/index.ts), [Electron barrel](../../src/electron/index.ts), [Tauri barrel](../../src/tauri/index.ts), [usability barrel](../../src/electron/usability/index.ts), and [speech barrel](../../src/speech/index.ts). This documents source contracts, not built output or tarball availability.
+Every declared export-map subpath has a source contract above, including deliberately unsupported Tauri capabilities and public fakes. Full exported structural declarations live in the linked source modules, [root barrel](../../src/index.ts), [Electron barrel](../../src/electron/index.ts), [Tauri barrel](../../src/tauri/index.ts), and [usability barrel](../../src/electron/usability/index.ts). This documents source contracts, not built output or tarball availability.
 
 Native navigation registrations use `ElectronNavigableContents`: `setWindowOpenHandler(handler)`, `on('will-navigate', (event, url) => void)` and `on('will-redirect', details => void)`. `NavigableContents` is the union with `LegacyNavigableContents`; the latter retains the old object-bound registration ABI. Both enforce the same origin and scheme decisions. Zero-input getters remain parameterless; scope-aware bridge functions still accept their real optional scope and retain their optional-object defaults.
 
@@ -376,4 +324,4 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./electron`, `./tauri`, `./shutdown`, `./electron/navigation-policy`, `./electron/updates`, `./node-toolchain`, `./electron/usability`, `./speech`, `./speech/macos`, `./speech/macos/speech-helper.swift`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./electron`, `./tauri`, `./shutdown`, `./electron/navigation-policy`, `./electron/updates`, `./node-toolchain`, `./electron/usability`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

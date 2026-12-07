@@ -1,0 +1,131 @@
+/**
+ * DOM wiring for the scoped hold-space gesture. The rules are pure, while this hook owns the
+ * listeners, timer, and microphone cleanup. The default uses Jini's composer classes, since its
+ * slot exposes no direct ref to the textarea. Hosts with different markup can supply a resolver.
+ *
+ * Reading textarea.value rather than a mirrored draft is deliberate: the emptiness gate then
+ * agrees with what the operator is looking at.
+ */
+import { useEffect, useRef, type RefObject } from "react";
+import { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "../core/space-hold-config.js";
+import {
+  resolveSpaceHoldKeyDown,
+  resolveSpaceHoldKeyUp,
+  type SpaceHoldPhase,
+} from "../core/space-hold-rules.js";
+
+const COMPOSER_ROOT_SELECTOR = ".jini-composer";
+const COMPOSER_INPUT_SELECTOR = "textarea.jini-composer-input";
+
+export type ComposerTextareaResolver = (input: { anchor: HTMLElement | null }) => HTMLTextAreaElement | null;
+
+/** Find the owning composer, never some unrelated focused textarea. */
+export function findComposerTextarea({ anchor }: { anchor: HTMLElement | null }): HTMLTextAreaElement | null {
+  return anchor?.closest(COMPOSER_ROOT_SELECTOR)?.querySelector<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR) ?? null;
+}
+
+export interface UseSpaceHoldToTalkOptions {
+  anchorRef: RefObject<HTMLElement | null>;
+  enabled: boolean;
+  onEngage: () => void;
+  onRelease: () => void;
+  /** Teardown must release resources without sending audio for transcription. */
+  onCancel: () => void;
+}
+
+export interface SpaceHoldBindings {
+  resolveTextarea?: ComposerTextareaResolver | undefined;
+}
+
+type HoldCallbacks = Pick<UseSpaceHoldToTalkOptions, "onEngage" | "onRelease" | "onCancel">;
+
+interface HoldTimer {
+  phase(): SpaceHoldPhase;
+  arm(): void;
+  disarm(): boolean;
+}
+
+function createHoldTimer(onEngage: () => void): HoldTimer {
+  let phase: SpaceHoldPhase = "released";
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  return {
+    phase: () => phase,
+    arm: () => {
+      phase = "armed";
+      timeout = setTimeout(() => {
+        timeout = undefined;
+        phase = "engaged";
+        onEngage();
+      }, SPACE_HOLD_TO_TALK_MS);
+    },
+    disarm: () => {
+      const wasEngaged = phase === "engaged";
+      clearTimeout(timeout);
+      timeout = undefined;
+      phase = "released";
+      return wasEngaged;
+    },
+  };
+}
+
+function onHoldKeyDown({ event, timer, textarea }: { event: KeyboardEvent; timer: HoldTimer; textarea: HTMLTextAreaElement }): void {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const action = resolveSpaceHoldKeyDown({
+    key: event.key,
+    holdKey: SPACE_KEY,
+    isComposing: event.isComposing,
+    phase: timer.phase(),
+    draft: textarea.value,
+  });
+  if (action === "suppress") event.preventDefault();
+  if (action === "arm") timer.arm();
+}
+
+/** Keep timer behavior independent from binding and cleanup of the DOM listeners. */
+function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => HoldCallbacks): () => void {
+  const timer = createHoldTimer(() => getCallbacks().onEngage());
+  const view = textarea.ownerDocument.defaultView;
+
+  function keyDown(event: KeyboardEvent): void {
+    onHoldKeyDown({ event, timer, textarea });
+  }
+  function keyUp(event: KeyboardEvent): void {
+    const action = resolveSpaceHoldKeyUp({ key: event.key, holdKey: SPACE_KEY, phase: timer.phase() });
+    if (action === "ignore") return;
+    // A quick tap already typed its space on keydown; nothing is started and nothing is undone.
+    timer.disarm();
+    if (action === "release") getCallbacks().onRelease();
+  }
+  function blur(): void {
+    if (timer.disarm()) getCallbacks().onRelease();
+  }
+
+  textarea.addEventListener("keydown", keyDown);
+  textarea.addEventListener("keyup", keyUp);
+  textarea.addEventListener("blur", blur);
+  view?.addEventListener("blur", blur);
+  return () => {
+    textarea.removeEventListener("keydown", keyDown);
+    textarea.removeEventListener("keyup", keyUp);
+    textarea.removeEventListener("blur", blur);
+    view?.removeEventListener("blur", blur);
+    if (timer.disarm()) getCallbacks().onCancel();
+  };
+}
+
+/** A focus loss releases a hold. Unbinding cancels it so it cannot transcribe into a closing composer. */
+export function useSpaceHoldToTalk(
+  { anchorRef, enabled, onEngage, onRelease, onCancel }: UseSpaceHoldToTalkOptions,
+  { resolveTextarea = findComposerTextarea }: SpaceHoldBindings = {},
+): void {
+  // Read callbacks at fire time; a rerender doesn't replace the listeners or reset a pending timer.
+  const callbacks = useRef({ onEngage, onRelease, onCancel });
+  useEffect(() => { callbacks.current = { onEngage, onRelease, onCancel }; }, [onEngage, onRelease, onCancel]);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const textarea = resolveTextarea({ anchor: anchorRef.current });
+    if (!textarea) return undefined;
+    return bindHoldListeners(textarea, () => callbacks.current);
+  }, [anchorRef, enabled, resolveTextarea]);
+}
