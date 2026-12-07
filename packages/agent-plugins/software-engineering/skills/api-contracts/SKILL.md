@@ -10,7 +10,7 @@ metadata:
 
 An API contract is a promise to consumers. Breaking that promise — changing a field type, removing an endpoint, altering error shapes — has the same downstream impact as a production outage. This skill governs how concrete contracts are validated, rendered into OpenAPI, and checked for compatibility after the API style and lifecycle policy have already been chosen.
 
-Use `skills/api-design/SKILL.md` first when the work involves style selection, versioning strategy, deprecation policy, rate-limit policy, or other design-level contract choices. This skill assumes those decisions already exist and focuses on endpoint-by-endpoint completeness.
+Use the `api-design` skill first when the work involves style selection, versioning strategy, deprecation policy, rate-limit policy, or other design-level contract choices. This skill assumes those decisions already exist and focuses on endpoint-by-endpoint completeness.
 
 ## What a Complete API Contract Requires (per endpoint)
 
@@ -32,7 +32,7 @@ Use `skills/api-design/SKILL.md` first when the work involves style selection, v
 ## Lifecycle Boundary
 
 - Do not choose versioning strategy here. Load `skills/api-design/references/versioning-and-lifecycle.md` for lifecycle policy.
-- Do not design rollout or migration here. Load `skills/change-management/SKILL.md` for expand-contract execution.
+- Do not design rollout or migration here. Load the `change-management` skill for expand-contract execution.
 - If a proposed change removes or renames a field, changes a field type, tightens requiredness, changes auth behavior, or changes error structure, flag it as a compatibility event and route to `api-design` plus `change-management`.
 
 ## Consumer-Driven Contract Testing (Pact)

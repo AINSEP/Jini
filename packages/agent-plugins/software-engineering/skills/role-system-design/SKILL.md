@@ -13,9 +13,9 @@ description: "Design macro system topology with domain boundaries, scale estimat
 - the `design-patterns` skill — secondary reference for macro architecture shape options and tradeoff vocabulary
 - the `architecture-decisions` skill — secondary reference for system drivers and tradeoff framing (do not produce ADR decisions in this stage)
 - the `hexagonal-architecture` skill — load when boundary design around ports, adapters, or multiple entry points is a central concern
-- the `context-engineering` skill — pull relevant project conventions and constraints
+- the `context-engineering` skill in the `ai-engineering` plugin (when that plugin is enabled) — pull relevant project conventions and constraints
 - Conditional tertiary references (load only when relevant):
-  - the `sql-data-modeling` skill — when data ownership/boundaries are the core uncertainty
+  - the `sql-data-modeling` skill in the `database` plugin (when that plugin is enabled) — when data ownership/boundaries are the core uncertainty
   - the `api-contracts` skill — when cross-domain API/event boundaries need early shaping
   - the `change-management` skill — when extending legacy systems with phased migration concerns
   - the `performance-engineering` skill — when strict latency/throughput constraints drive topology choices

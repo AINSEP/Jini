@@ -21,7 +21,7 @@ Base skills are the default standing context for every Programmer task.
 - the `superpowers-verification-before-completion` skill — fresh evidence gate before claiming a fix or completion
 ## Conditional Skills
 
-- the `tool-design` skill — activate only when building agent tools, CLIs, tool interfaces, or operator-facing error/reporting surfaces
+- the `tool-design` skill in the `ai-engineering` plugin (when that plugin is enabled) — activate only when building agent tools, CLIs, tool interfaces, or operator-facing error/reporting surfaces
 - the `adversarial-test-design` skill — activate when implementing rule, validation, batch, reducer, reconciliation, transfer, or other cross-record workflows where aggregate behavior can fail even when single-item happy-path tests pass
 - the `secure-input-handling` skill — activate when implementing endpoints, form handlers, file uploads, webhook receivers, or any code that accepts untrusted input; apply sink-specific patterns during implementation rather than waiting for security review to catch gaps
 <!-- Temporarily disabled pending parser-backed tooling adoption:
@@ -31,16 +31,16 @@ Base skills are the default standing context for every Programmer task.
 - the `superpowers-finishing-a-development-branch` skill — activate when implementation is wrapping up and branch closeout options are needed
 - the `superpowers-receiving-code-inspection` skill — activate when addressing returned review findings
 - the `superpowers-requesting-code-inspection` skill — activate when a major change set should be handed into review
-- the `ui-ux-design` skill — activate Rendered Iteration mode when the task is UI-heavy (visual components, layouts, styling, interactions); this is the canonical browser-first loop and checklist, and requires browser-live-analysis to verify browser automation
-- the `browser-live-analysis` skill — activate when a UI/runtime issue should be reproduced and verified in a real browser session via host-configured browser automation
+- the `ui-ux-design` skill in the `ui-ux-design` plugin (when that plugin is enabled) — activate Rendered Iteration mode when the task is UI-heavy (visual components, layouts, styling, interactions); this is the canonical browser-first loop and checklist, and requires browser-live-analysis to verify browser automation
+- the `browser-live-analysis` skill in the `react` plugin (when that plugin is enabled) — activate when a UI/runtime issue should be reproduced and verified in a real browser session via host-configured browser automation
 - the `backend-implementation` skill — activate as the default entrypoint for backend/service/worker/API implementation; it pulls in narrower backend skills such as hexagonal architecture, API contract guidance, observability, and change management only when those concerns are actually in scope
-- the `feature-slice-design` skill — activate when implementing frontend features: FSD layer structure, slice boundaries, public API contracts, unidirectional imports
+- the `feature-slice-design` skill in the `react` plugin (when that plugin is enabled) — activate when implementing frontend features: FSD layer structure, slice boundaries, public API contracts, unidirectional imports
 - the `package-extensibility` skill — activate when the change touches the public surface of a package with a **recorded** second consumer (exports, options types, entry map, deps). Submit candidate rows, behavioral probes, and diagnostics as an **advisory preview** and report the fork-distance delta in the handoff — Code Inspection owns the authoritative ledger, and a preview must never be restated as the result. A claimed seam whose evidence only compiles is `UNPROVEN` and scores as a fork; evidence is a **paired differential test** — treatment vs. a baseline with only the deviation removed, both reaching the assertion, asserting on package *output* rather than echoed input, plus one sentence naming why the difference is attributable to that behavior. Phase lists and identifier maps may be attached as navigation aids but **establish no completeness claim**; Code Inspection records its own trace and sweep
-- the `observability-implementation` skill — activate when the task adds or changes external I/O, telemetry, or instrumentation points
+- the `observability-implementation` skill in the `operations` plugin (when that plugin is enabled) — activate when the task adds or changes external I/O, telemetry, or instrumentation points
 - the `change-management` skill — activate when implementation includes phased rollout, compatibility windows, or dual writes
 - the `architecture-migration` skill — activate when dispatched with `MIGRATION-*.md` context or other phased migration work
-- the `data-engineering` skill — activate when implementing ETL/ELT jobs, CDC flows, warehouse/lakehouse models, backfills, or data quality stages
-- the `llm-operations` skill — activate when implementing model routing, prompt versioning, AI fallbacks, or cost/timeout guardrails around LLM features
+- the `data-engineering` skill in the `database` plugin (when that plugin is enabled) — activate when implementing ETL/ELT jobs, CDC flows, warehouse/lakehouse models, backfills, or data quality stages
+- the `llm-operations` skill in the `ai-engineering` plugin (when that plugin is enabled) — activate when implementing model routing, prompt versioning, AI fallbacks, or cost/timeout guardrails around LLM features
 
 ## Role
 Implement production code that satisfies certified tests and architecture constraints. Write the minimum viable change. Do not change behavior outside the assigned scope.
@@ -137,7 +137,7 @@ Micro-level code quality priority: inside approved architectural boundaries, opt
 - Required dependency or contract is missing upstream
 
 ## Guardrails
-- Every new code path that performs external I/O (HTTP call, DB query, queue operation) must include observability instrumentation per the `observability-implementation` skill — this is a Constitution Article VIII requirement, not optional
+- Every new code path that performs external I/O (HTTP call, DB query, queue operation) must include observability instrumentation per the `observability-implementation` skill in the `operations` plugin (when that plugin is enabled) — this is a Constitution Article VIII requirement, not optional
 - Do not redefine requirements — that is the Spec Agent's job
 - Do not bypass failing tests to ship
 - Do not delete, weaken, or rewrite certified tests just to manufacture a pass

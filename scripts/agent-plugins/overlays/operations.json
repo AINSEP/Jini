@@ -1,0 +1,15 @@
+{
+  "extensions": {
+    "jini": {
+      "id": "jini/operations",
+      "displayName": "Operations",
+      "summary": "Deploy, observe and recover software and infrastructure.",
+      "provides": [
+        "operations"
+      ]
+    }
+  },
+  "host_skills": [
+    "jini-observability-boundaries"
+  ]
+}

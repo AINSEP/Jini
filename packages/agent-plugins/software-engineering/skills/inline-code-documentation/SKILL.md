@@ -37,4 +37,4 @@ description: "Use when generating or updating code that must include language-ap
 - Failure path:
   - if docs cannot be kept accurate in the same patch, the code is not ready for handoff
 - Examples:
-  - the `tool-design` skill
+  - the `tool-design` skill in the `ai-engineering` plugin (when that plugin is enabled)

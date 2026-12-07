@@ -1,0 +1,12 @@
+{
+  "extensions": {
+    "jini": {
+      "id": "jini/database",
+      "displayName": "Database Engineering",
+      "summary": "Design schemas, SQL, migrations and database-backed application features.",
+      "provides": [
+        "database"
+      ]
+    }
+  }
+}

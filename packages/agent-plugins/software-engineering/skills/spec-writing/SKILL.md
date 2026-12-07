@@ -192,7 +192,7 @@ agents. A normalized provider spec may rewrite requirement text, but it must not
 drop source evidence, confidence labels, preservation decisions, coverage
 status, consumer compatibility notes, or intentional-change approvals.
 
-**Reverse-spec checkpoint**: Do not recommend `/architect` for a reverse-spec-derived
+**Reverse-spec checkpoint**: Do not recommend `/plan` for a reverse-spec-derived
 spec until the human has reviewed `review-digest.md`, approved or revised
 `intentional-changes.md`, and resolved blocking items in `coverage-map.md` or
 the review digest. Record the result in `pipeline-state.md` as

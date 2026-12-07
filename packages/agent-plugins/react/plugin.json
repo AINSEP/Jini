@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "description": "Build and review browser-based React applications, from composition and frontend architecture to theming and search visibility.",
+  "extensions": {
+    "jini": {
+      "displayName": "React",
+      "id": "jini/react",
+      "provides": [
+        "react"
+      ],
+      "summary": "Build, structure, theme and review browser-based React applications."
+    }
+  },
+  "keywords": [
+    "react",
+    "web",
+    "nextjs",
+    "frontend",
+    "browser",
+    "seo"
+  ],
+  "license": "Apache-2.0",
+  "name": "react",
+  "version": "0.1.0"
+}

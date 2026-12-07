@@ -9,7 +9,7 @@ description: "Shape a quick exploratory prototype while naming shortcuts, limits
 ## Skills
 - the `superpowers-brainstorming` skill — structured idea refinement before prototype implementation
 - the `vibe-coding` skill — fast exploratory prototyping with minimal ceremony
-- the `tool-design` skill — quick scaffolding/tooling decisions when needed
+- the `tool-design` skill in the `ai-engineering` plugin (when that plugin is enabled) — quick scaffolding/tooling decisions when needed
 - the `superpowers-using-git-worktrees` skill — isolated scratch workspace setup for prototype work
 - the `superpowers-finishing-a-development-branch` skill — structured prototype branch wrap-up options
 - the `architecture-decisions` skill — lightweight architecture sanity checks for high-impact decisions

@@ -366,3 +366,15 @@ host's create-form hook owns the inputs, the bridge and the copy; the receiving 
 `parsePluginTokenMap` and the host's limits.
 
 MCP trust admission: hosts bind the lifecycle owner's `classifyAgentPluginMcpServerTrust({ server })` into the planners' positional `classifyTrust` callback (`stdio` always `requires-confirmation`) and read installed skills/`mcp.json` through `readInstalledSkillMarkdown`/`readInstalledMcpServers`/`readInstalledMcpServerIds`; metadata warnings arrive on `onEvent` as `agent-plugin-metadata-warning`.
+
+## Recipe-backed engineering plugins
+
+The software-engineering core is platform-neutral. Choose react for browser React,
+expo-rn for native phone apps, database for application data, operations for delivery
+or recovery, and ai-engineering for AI application features. Design-taste is an
+optional aesthetic layer, not the baseline UI/UX guidance.
+
+From the workspace root, run `ADS_TOOLKIT_ROOT=/path/to/toolkit scripts/sync-agentic-plugins.sh`.
+The script reads the toolkit ref and manifest overlays in `scripts/agent-plugins/`.
+Use `--cache DIR` for existing pinned clones and `--check` to detect payload drift.
+Host-owned notices, documentation and package tests are preserved.

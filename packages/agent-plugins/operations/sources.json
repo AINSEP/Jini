@@ -1,0 +1,100 @@
+{
+  "ads": {
+    "commit": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f",
+    "ref": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f"
+  },
+  "schema_version": 1,
+  "skills": {
+    "backup-strategy": {
+      "files": {
+        "SKILL.md": "f8d21641dfd47e013d672b09c9399d262d18eb3182819cda157b8820db5f1264"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/backup-strategy/SKILL.md",
+      "stripped_blocks": 0
+    },
+    "devops-delivery": {
+      "files": {
+        "SKILL.md": "21da0e396cfb79eed821737812c29d7fc50a2abbc2cc0d769e129197285f1398",
+        "references/pre-launch-checklist.md": "e38f06c80671bc3dce3f3348ee7a630ac34f1b7d52c474039aff126deac8bfbf",
+        "references/quality-gate-pipeline.md": "f405360c7c86c9998ea707daf76c848010702f8253920b56f3dbc698e8377c76",
+        "references/rollout-decision-thresholds.md": "91233133b7869b095a7bafab1e8035ffd0a3631bb5d69c2a15c38a3437ea519e"
+      },
+      "origin": "ads-skill",
+      "rewrites": 1,
+      "source_path": "skills/devops-delivery/SKILL.md",
+      "stripped_blocks": 0
+    },
+    "disaster-recovery-planning": {
+      "files": {
+        "SKILL.md": "bdcff666bc8818568888c9c1b665a19893dca4b53a8ba5ce429e8c1754ecf07d"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/disaster-recovery-planning/SKILL.md",
+      "stripped_blocks": 0
+    },
+    "incident-response": {
+      "files": {
+        "SKILL.md": "0455d180d232c4ef2d2432cedb4471d3c6bd36d4a0830e13c3b1e854f13bcb44",
+        "references/postmortem-template.md": "b2c7c34741b0ebb6e809bb40c222b6ac12f26d634c99c296e388c1fc233d2387",
+        "references/slo-sli-framework.md": "3f3f7709eb87017546222810c00b86ae769354f38c775999f9f6cbe381e51783",
+        "references/stakeholder-communication.md": "464a3d3c2d9826d06cb068f681345043cf1514e9fb824f36115448446b24de92"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/incident-response/SKILL.md",
+      "stripped_blocks": 0
+    },
+    "infrastructure-as-code": {
+      "files": {
+        "SKILL.md": "5a0c167d597bfd96dd05f45f609e652270592543cd32cb678fa9626b29b20860"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/infrastructure-as-code/SKILL.md",
+      "stripped_blocks": 0
+    },
+    "jini-observability-boundaries": {
+      "files": {
+        "SKILL.md": "b58a0213942944a8f3aff8a6b3bc007f5890da1c04f6113f5b7d90db34bb7d75"
+      },
+      "origin": "host",
+      "rewrites": 0,
+      "source_path": "operations/jini-observability-boundaries",
+      "stripped_blocks": 0
+    },
+    "observability-implementation": {
+      "files": {
+        "SKILL.md": "c1decc8f08222326690e03a432cd57b1b7f2487b688b7bd4e224e72259e204b5",
+        "references/observability-principles.md": "580bb7ffbc034d75fc0a68feeb7c7c4964f975fae6690387568dcddb919f1ff6",
+        "references/service-runbook-minimums.md": "4c7f15fb274037e20620cd97e1824f7a2781b78c1c3d751c4dca030bb26e5a13",
+        "references/sre-golden-signals.md": "f2120d2c53e4dfc0287aade57167b6fa4b836c3ecb09983c03ac1de9956bd0d1"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/observability-implementation/SKILL.md",
+      "stripped_blocks": 0
+    },
+    "operations": {
+      "files": {
+        "SKILL.md": "5b6f1d16d40f60c2eb408f38a0fd6db9aff18677e93dc9ebf4b2db6da3bbba6e"
+      },
+      "origin": "router",
+      "rewrites": 0,
+      "source_path": "router.md",
+      "stripped_blocks": 0
+    },
+    "role-devops": {
+      "files": {
+        "SKILL.md": "ef5a6a0162c3f61a1e0c8104d3e00100ecf06b5eb7021e784f2a7307c957e1c8"
+      },
+      "origin": "ads-agent",
+      "rewrites": 10,
+      "source_path": "agents/devops/skills.md",
+      "stripped_blocks": 20
+    }
+  },
+  "upstreams": []
+}

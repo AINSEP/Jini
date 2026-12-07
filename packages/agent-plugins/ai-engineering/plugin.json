@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "description": "Build and operate AI-powered application features with retrieval, model runtime controls, evaluation, context, and tools.",
+  "extensions": {
+    "jini": {
+      "displayName": "AI Engineering",
+      "id": "jini/ai-engineering",
+      "provides": [
+        "ai-engineering"
+      ],
+      "summary": "Build AI features with retrieval, model runtime controls and evaluations."
+    }
+  },
+  "keywords": [
+    "ai",
+    "llm",
+    "retrieval",
+    "rag",
+    "evaluation",
+    "context",
+    "tools"
+  ],
+  "license": "Apache-2.0",
+  "name": "ai-engineering",
+  "version": "0.1.0"
+}

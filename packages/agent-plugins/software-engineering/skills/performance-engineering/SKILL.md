@@ -53,4 +53,5 @@ Performance is a spec requirement, not an afterthought. When a spec declares lat
 
 ## References
 
-For web/frontend performance work, load `references/web-performance-targets.md` for Core Web Vitals targets, image optimization patterns, and performance budgets.
+
+For browser-specific performance, use the `web-performance` skill in the `react` plugin (when that plugin is enabled).

@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "description": "Routes implementation, architecture, debugging, testing, code review, security and prototyping to portable engineering guidance.",
+  "description": "Plan, implement, debug, test and review software changes with explicit boundaries and honest verification.",
   "extensions": {
     "jini": {
       "displayName": "Software Engineering",
@@ -17,11 +17,9 @@
     "architecture",
     "debugging",
     "quality",
-    "expo",
-    "react",
-    "react-native"
+    "refactoring"
   ],
   "license": "Apache-2.0",
   "name": "software-engineering",
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

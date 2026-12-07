@@ -1,0 +1,73 @@
+{
+  "ads": {
+    "commit": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f",
+    "ref": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f"
+  },
+  "schema_version": 1,
+  "skills": {
+    "agent-evaluation": {
+      "files": {
+        "SKILL.md": "d6086b54241c6070d6eb505a24f1aa68efa0a615be44b5ccb625e04433100608"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/agent-evaluation/SKILL.md",
+      "stripped_blocks": 2
+    },
+    "ai-engineering": {
+      "files": {
+        "SKILL.md": "6a3d511c5a7ea02b693547639583964c26f32a9e462bfe392007be7f008a6897"
+      },
+      "origin": "router",
+      "rewrites": 0,
+      "source_path": "router.md",
+      "stripped_blocks": 0
+    },
+    "context-engineering": {
+      "files": {
+        "SKILL.md": "3ae6ca6ea3c0ad45ad4d7d6b1b86529f84b761e6ff0532a2103a81f5b7a7b0ba",
+        "references/session-setup-patterns.md": "592aec064a6a98552c6f653a8831c6ed1f177f5461fe914c1558031bf116bd3d"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/context-engineering/SKILL.md",
+      "stripped_blocks": 4
+    },
+    "llm-operations": {
+      "dropped_files": [
+        "references/claude-code-cli-audits.md",
+        "references/codex-dispatch.md",
+        "references/peer-llm-dispatch.md"
+      ],
+      "files": {
+        "SKILL.md": "2aab7bcee6bebba7b6ed9b19a6a2077c649a2fc503d1eef4f88ad7e15027b626",
+        "references/ai-finops-and-guardrails.md": "8cedb9895486360e784adc1098e4c77b668d744a50cbc61af41ed31985c2d874",
+        "references/evaluation-and-prompt-versioning.md": "416c43b096e9695f278fe95067d8b508f78151a6cc7f4306612380df77fbe09e",
+        "references/routing-and-fallbacks.md": "74df8676e2bc2a4725f8c7003632f3dd40f51c714d113f254c80a0359434f1b5"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/llm-operations/SKILL.md",
+      "stripped_blocks": 1
+    },
+    "rag-ai-integration": {
+      "files": {
+        "SKILL.md": "4c98897807a3c3ca221bd8b98f614d4515b65d94d94dc95140aa68d8ae92d8f6"
+      },
+      "origin": "ads-skill",
+      "rewrites": 3,
+      "source_path": "skills/rag-ai-integration/SKILL.md",
+      "stripped_blocks": 1
+    },
+    "tool-design": {
+      "files": {
+        "SKILL.md": "4094f9d39fe97152d04eb140736b71b5ae1a407a390466c93d9ef88b58edf3d5"
+      },
+      "origin": "ads-skill",
+      "rewrites": 0,
+      "source_path": "skills/tool-design/SKILL.md",
+      "stripped_blocks": 0
+    }
+  },
+  "upstreams": []
+}
