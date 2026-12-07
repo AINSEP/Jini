@@ -104,10 +104,9 @@ export interface ErrorReporter {
   operationAttributes?(required: { attributes: OperationAttributes | undefined }, optional?: Pick<DescribeFailureOptions, 'exactSecrets'>): OperationAttributes | undefined;
 }
 
-/** A UI host may provide its active operation tracker along with either reporter capability. */
-export type ActionFailureReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>> & {
-  readonly tracker?: OperationTracker | undefined;
-};
+/** Former contract: "A UI host may provide its active operation tracker along with either reporter capability."
+ * The tracker option has been removed because no UI host supplied it. */
+export type ActionFailureReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>>;
 
 /** Stands in when the host's ID port itself fails, so the record and the caller still agree on one value. */
 export const UNAVAILABLE_ERROR_ID = 'ERR-0000-0000-0000-0000';
@@ -145,8 +144,8 @@ export function tryRecordFailureReference(
 ): string | undefined {
   // An older host may have no reporter, and a host adapter may throw while recording.
   try {
-    const tracker = reporter?.tracker;
-    return reporter?.record({ error, step, operation, ...(tracker === undefined ? {} : { tracker }) }).errorId;
+    const reference = reporter?.record({ error, step, operation }).errorId;
+    return reference === UNAVAILABLE_ERROR_ID ? undefined : reference;
   } catch { /* Keep the fixed answer usable. */ }
   return undefined;
 }
@@ -157,7 +156,7 @@ export function describeActionFailureCopy(
   { reporter }: { reporter?: ActionFailureReporter | undefined } = {},
 ): string {
   const failure = attempt({ read: () => reporter?.describe?.({
-    error, step, operation, scope: operation.split('.', 1)[0]!, tracker: reporter.tracker ?? NOOP_OPERATION_TRACKER,
+    error, step, operation, scope: operation.split('.', 1)[0]!, tracker: NOOP_OPERATION_TRACKER,
     fallback: { message, action: '' },
   }), fallback: undefined });
   if (failure?.kind === 'refusal') {
@@ -509,6 +508,24 @@ export function endOnce(required: { tracker: OperationTracker; verdict: Operatio
   if (endedTrackers.has(tracker)) return;
   endedTrackers.add(tracker);
   settleTracker({ end: () => tracker.end(verdict) });
+}
+
+/** Trace work without classifying it as an incident here: the caller still owns failure reporting. */
+export async function runTracedOperation<T>(
+  { observability, name, work }: { observability?: Pick<ObservabilityPort, 'trackOperation'> | undefined; name: string; work: (tracker: OperationTracker) => Promise<T> },
+  { completed, failed }: { completed?: (value: T) => OperationTrackingOutcome; failed?: (error: unknown) => OperationTrackingOutcome | undefined } = {},
+): Promise<T> {
+  const tracker = startOperation({ observability, name });
+  try {
+    const value = await runInTracker({ tracker, work: () => work(tracker) });
+    endOnce({ tracker, verdict: completed?.(value) ?? COMPLETED });
+    return value;
+  } catch (error) {
+    // A verdict callback cannot replace the work's rejection.
+    const verdict = attempt({ read: () => failed?.(error), fallback: undefined });
+    endOnce({ tracker, verdict: verdict ?? { outcome: 'failed', failed: true } });
+    throw error;
+  }
 }
 
 /** Keep the ID in the words too, so consumers that retain only a message still receive it. */

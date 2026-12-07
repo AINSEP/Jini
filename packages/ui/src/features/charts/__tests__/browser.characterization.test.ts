@@ -92,9 +92,22 @@ describe('chart browser lifecycle characterization', () => {
     expect(destroy).toHaveBeenCalledTimes(phase === 'ready' ? 1 : 0);
     expect(view.renderer.textContent).toBe('Recovered');
     expect(view.fallback.hidden).toBe(true);
-    expect(record).not.toHaveBeenCalled();
+    expect(record.mock.calls).toEqual(phase === 'ready' ? [[{ error: cleanupError, step: 'Close chart provider', operation: 'chart.render' }]] : []);
     expect(loadSecond.mock.calls).toEqual([[{}]]);
     view.chart.destroy({});
+  });
+
+  it('records a destroy failure once without interrupting chart teardown', async () => {
+    const error = new Error('cleanup');
+    const destroy = vi.fn(() => { throw error; });
+    const record = vi.fn(() => ({ errorId: 'ERR-0000-0000-0000-0050' }));
+    const view = host({ providers: [provider({ id: 'first', mount: () => ({ update() {}, destroy }) })] }, { reporter: { record } });
+    await view.chart.ready;
+    view.chart.destroy({});
+    view.chart.destroy({});
+    expect(record).toHaveBeenCalledExactlyOnceWith({ error, step: 'Close chart provider', operation: 'chart.render' });
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(view.element.children).toHaveLength(0);
   });
 
   it('keeps an exhausted table usable and mounts a newly supported provider on a later update', async () => {

@@ -11,7 +11,7 @@ import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
-import { createErrorReporter, describeActionFailureCopy, isIncidentId, recordFailureCopy, runOperation, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
+import { createErrorReporter, describeActionFailureCopy, isIncidentId, NOOP_OPERATION_TRACKER, recordFailureCopy, runOperation, tryRecordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
 import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
@@ -210,6 +210,13 @@ describe('never throws', () => {
     expect(entries[0]!.meta!.errorId).toBe(UNAVAILABLE_ERROR_ID);
   });
 
+  test('a failing ID port still records the failure but gives UI boundaries no reference', () => {
+    const base = ports();
+    const reporter = createErrorReporter({ ...base, ids: { newId: boom } });
+    expect(tryRecordFailureReference({ error: new Error('x'), step: STEP, operation: OPERATION }, { reporter })).toBeUndefined();
+    expect(base.entries.map(entry => entry.meta?.errorId)).toEqual([UNAVAILABLE_ERROR_ID]);
+  });
+
   test('a failing clock leaves the time out', () => {
     const { described, entries } = run({ clock: { nowMs: boom } });
     expect(described.failure?.time).toBeUndefined();
@@ -386,7 +393,7 @@ test('fixed failure copy keeps one incident reference when recording succeeds or
   expect(broken).toHaveBeenCalledOnce();
 });
 
-test('action copy keeps the classified incident ID and the active tracker', () => {
+test('action copy keeps the classified incident ID without an operation tracker', () => {
   const { reporter, reports, entries } = build();
   const describe = vi.fn<typeof reporter.describe>((required) => {
     const { kind, error, status } = reporter.describe(required);
@@ -394,9 +401,10 @@ test('action copy keeps the classified incident ID and the active tracker', () =
   });
   const record = vi.fn(reporter.record);
   const required = { error: new Error(CANARIES[0]), step: STEP, operation: OPERATION, message: fallback.message };
-  expect(describeActionFailureCopy(required, { reporter: { describe, record, tracker } })).toBe(`${fallback.message} (error ${ID})`);
+  expect(describeActionFailureCopy(required, { reporter: { describe, record } })).toBe(`${fallback.message} (error ${ID})`);
+  expect(describe).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tracker: NOOP_OPERATION_TRACKER }));
   expect(entries).toHaveLength(1);
-  expect(reports.map(report => report.context)).toEqual([{ operation: OPERATION, level: 'error', incidentId: ID, label: 'Error', trace }]);
+  expect(reports.map(report => report.context)).toEqual([{ operation: OPERATION, level: 'error', incidentId: ID, label: 'Error' }]);
   expect(record).not.toHaveBeenCalled();
 });
 
