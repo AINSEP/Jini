@@ -15,6 +15,21 @@ function echoedMcpServers(text: string): unknown[] {
 }
 
 describe('AgentExecutor — ACP subprocess integration', () => {
+  it('delivers full history when an ACP agent withdraws restore support', async () => {
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const def = fixtureDef({ resumesSessionViaAcpLoad: true }, { echoPrompt: true });
+    const executor = createAgentExecutor({ lifecycle, hostEnv: process.env, runtime: nodeRuntime(),
+      agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: fixtureLaunch, applyAgentLaunchEnv: ({ env }) => env }, { env: process.env }),
+    }, { acpPermissionHandler: async () => ({ outcome: 'selected', optionId: 'allow' }) });
+    const { run } = await lifecycle.start({ contextRef: 'acp-fixture' });
+    const coldStartContext = 'User: what is my codeword?\nAssistant: Fern.\nUser: say it again';
+    await executor.run({ runId: run.id, agentId: def.id, prompt: 'say it again', cwd: process.cwd() }, {
+      resumeSessionId: 'saved-session', coldStartContext,
+    });
+    expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
+    expect(await streamedText(lifecycle, run.id)).toBe(coldStartContext);
+  });
+
   it('drives a real ACP child through audited permission, prompt streaming, and a successful lifecycle', async () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const onPermissionRequest = vi.fn(async (request) => {

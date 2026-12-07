@@ -86,15 +86,16 @@ export interface AttachAcpSessionOptions {
   // not having this feature at all. See acp/account-failure.ts.
   accountFailureClassifier?: AccountFailureClassifier;
   // The durable handle from a prior run (`getDurableSessionId()`). The handshake
-  // uses advertised `session/resume` or `session/load`, or logs a notice and
-  // starts a new session if neither is supported. If the agent attempts
-  // restoration but the saved session is gone, it returns a
-  // structured `resume_failed` error the caller maps to its reseed path.
+  // uses advertised `session/resume` or `session/load`. Without either it
+  // starts a new session only if the caller supplied the full fallback prompt.
+  // A missing transcript or rejected restore produces `resume_failed` for the caller.
   // Every failure before session/load acknowledgement has
   // `error.details.kind: 'resume_failed'`, including transport/timeouts.
   // The original error code is retained, with prior details under `cause`.
   // Once load succeeds, later model/prompt failures are ordinary run errors.
   resumeSessionId?: string | null;
+  /** Full transcript prompt, including the current turn, for an unsupported restore. */
+  coldStartContext?: string;
   /** Awaited before stdin is closed or the child is signalled, so the caller can record the child's descendants while it is alive. A rejection is ignored. */
   beforeRelease?: () => Promise<void>;
   // Subsegment timing markers for spawn->first-token attribution.
@@ -131,6 +132,7 @@ export interface AcpSessionState {
   effortRequestId: JsonRpcId | null;
   agentCapabilities: UnknownRecord | null;
   resumeSessionId: string | null;
+  fallbackPrompt: string | null;
   configOptions: unknown;
   sessionId: string | null;
   // The durable upstream session handle reported by the agent on session/new
@@ -186,6 +188,7 @@ export interface AcpSessionEffects {
   model?: string | null | undefined;
   effort?: string | undefined;
   onSessionInit?: (() => void) | undefined;
+  coldStartContext?: string | undefined;
   effectiveCwd: string;
   mcpServers?: AcpMcpServerInput[] | undefined;
   envFormat: 'array' | 'map';

@@ -14,6 +14,7 @@ const ACP_FIXTURE = String.raw`
 let buffered = '';
 let receivedMcpServers = null;
 let promptRequestId = null;
+let promptText;
 function send(frame) { process.stdout.write(JSON.stringify(frame) + '\n'); }
 function handle(frame) {
   if (frame.method === 'initialize') {
@@ -32,6 +33,7 @@ function handle(frame) {
   }
   if (frame.method === 'session/prompt') {
     promptRequestId = frame.id;
+    promptText = frame.params.prompt[0].text;
     send({
       jsonrpc: '2.0',
       id: 91,
@@ -51,7 +53,7 @@ function handle(frame) {
     send({
       jsonrpc: '2.0',
       method: 'session/update',
-      params: { update: { sessionUpdate: 'agent_message_chunk', text: 'ACP fixture completed.' } }
+      params: { update: { sessionUpdate: 'agent_message_chunk', text: process.argv[1] === 'echo-prompt' ? promptText : 'ACP fixture completed.' } }
     });
     // Echo back what session/new actually delivered, so a test can assert MCP-server delivery from
     // the real subprocess's own point of view rather than from a stubbed transport. Emitted only
@@ -81,7 +83,7 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
+export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}, { echoPrompt = false } = {}): RuntimeAgentDef {
   return {
     ...fixtureModelDiscovery,
     id: 'acp-fixture',
@@ -89,7 +91,7 @@ export function fixtureDef(overrides: Partial<RuntimeAgentDef> = {}): RuntimeAge
     bin: process.execPath,
     versionArgs: ['--version'],
     fallbackModels: [],
-    buildArgs: () => ['-e', ACP_FIXTURE],
+    buildArgs: () => ['-e', ACP_FIXTURE, ...(echoPrompt ? ['echo-prompt'] : [])],
     streamFormat: 'acp-json-rpc',
     ...overrides,
   };

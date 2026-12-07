@@ -398,7 +398,7 @@ function sendPrompt(run: AcpRun): void {
     method: 'session/prompt',
     params: {
       sessionId: state.sessionId,
-      prompt: buildPromptBlocks({ prompt: run.options.prompt, imagePaths: run.resolved.imagePaths }),
+      prompt: buildPromptBlocks({ prompt: state.fallbackPrompt ?? run.options.prompt, imagePaths: run.resolved.imagePaths }),
     },
     timeoutLabel: 'session/prompt',
   });
@@ -481,6 +481,7 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
     model: options.model,
     effort: options.effort,
     onSessionInit: options.onSessionInit,
+    coldStartContext: options.coldStartContext,
     effectiveCwd: run.effectiveCwd,
     mcpServers: options.mcpServers,
     envFormat: resolved.envFormat,

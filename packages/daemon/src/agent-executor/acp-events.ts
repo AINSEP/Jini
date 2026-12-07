@@ -26,6 +26,7 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly model: string | undefined;
   readonly resumeSessionId?: string | null | undefined;
   readonly resumesViaAcpLoad?: boolean | undefined;
+  readonly coldStartContext?: string | undefined;
   readonly effort?: string | undefined;
   readonly modelCatalog?: ModelCatalogSnapshot;
   readonly imagePaths: readonly string[];
@@ -58,6 +59,7 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
 
 function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }) {
   return { ...(ctx.resumesViaAcpLoad && ctx.resumeSessionId ? { resumeSessionId: ctx.resumeSessionId } : {}),
+    ...(ctx.coldStartContext !== undefined ? { coldStartContext: ctx.coldStartContext } : {}),
     ...(ctx.effort ? { effort: ctx.effort } : {}),
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
@@ -207,7 +209,7 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
 
 type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
   'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'permissionMode' | 'cliParity' | 'model' |
-  'resumeSessionId' | 'resumesViaAcpLoad' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat'
+  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat'
 > & { readonly mcpBridge: McpBridgeDelivery | null };
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,

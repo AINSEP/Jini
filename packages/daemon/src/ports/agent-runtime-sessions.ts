@@ -91,16 +91,10 @@ export interface AttachAcpSessionOptions {
   /** Default policy when no handler is injected: bypass allows once; otherwise reject. */
   permissionMode?: RuntimeBuildOptions['permissionMode'];
   stageTimeoutMs?: number;
-  // When set, resume an existing upstream session instead of creating a new
-  // one: the handshake sends `session/load { sessionId }` (the durable handle
-  // captured from a prior run via `getDurableSessionId()`) rather than
-  // `session/new`. The agent verifies the session and, if it is gone, returns a
-  // structured `resume_failed` error the caller maps to its reseed path.
-  // Every failure before session/load acknowledgement has
-  // `error.details.kind: 'resume_failed'`, including transport/timeouts.
-  // The original error code is retained, with prior details under `cause`.
-  // Once load succeeds, later model/prompt failures are ordinary run errors.
+  /** Saved handle to restore if the agent advertises resume or load. */
   resumeSessionId?: string | null;
+  /** Full transcript prompt, including the current turn, for an unsupported restore. */
+  coldStartContext?: string;
   /** Awaited before stdin is closed or the child is signalled, so the caller can record the child's descendants while it is alive. A rejection is ignored. */
   beforeRelease?: () => Promise<void>;
 }

@@ -49,9 +49,10 @@ describe('ACP over real subprocess pipes', () => {
   }, 15_000);
 
   it('uses advertised session/load when resume is absent', async () => {
-    const peer = start({ scenario: 'load' }, { resumeSessionId: 'prior-session' });
+    const peer = start({ scenario: 'load' }, { resumeSessionId: 'prior-session', coldStartContext: 'Full history\nhello agent' });
     expect(await peer.closed).toEqual({ code: 0, signal: null });
     expect(peer.frames().map(frame => frame.method)).toEqual(['initialize', 'session/load', 'session/prompt']);
+    expect(peer.frames()[2]?.params).toMatchObject({ prompt: [{ type: 'text', text: 'hello agent' }] });
     expect(peer.controller.getDurableSessionId()).toBe('prior-session');
     expect(peer.controller.completedSuccessfully()).toBe(true);
   }, 15_000);
@@ -59,11 +60,12 @@ describe('ACP over real subprocess pipes', () => {
   it.each([{ resumeSessionId: null }, { resumeSessionId: 'prior-session' }])(
     'completes with the default model without unsupported requests (saved session: $resumeSessionId)',
     async ({ resumeSessionId }) => {
-      const peer = start({ scenario: 'unsupported' }, { resumeSessionId, model: 'chosen-model' });
+      const transcript = 'User: what is my codeword?\nAssistant: Fern.\nUser: hello agent';
+      const peer = start({ scenario: 'unsupported' }, { resumeSessionId, model: 'chosen-model', coldStartContext: transcript });
       const exit = await peer.closed;
       const frames = peer.frames();
       expect(frames.map(frame => frame.method)).toEqual(['initialize', 'session/new', 'session/prompt']);
-      expect(frames[2]?.params).toMatchObject({ sessionId: 'session-1' });
+      expect(frames[2]?.params).toEqual({ sessionId: 'session-1', prompt: [{ type: 'text', text: resumeSessionId ? transcript : 'hello agent' }] });
       expect(exit).toEqual({ code: 0, signal: null });
       expect(peer.controller.getDurableSessionId()).toBe('session-1');
       expect(peer.controller.completedSuccessfully()).toBe(true);
@@ -78,6 +80,18 @@ describe('ACP over real subprocess pipes', () => {
       expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model', model: 'old' } });
     }, 15_000,
   );
+
+  it('reports a resume failure without prompting when the saved session cannot be restored and no full history was supplied', async () => {
+    const peer = start({ scenario: 'unsupported' }, { resumeSessionId: 'prior-session' });
+    await peer.closed;
+    expect(peer.frames().map(frame => frame.method)).toEqual(['initialize']);
+    expect(peer.controller.completedSuccessfully()).toBe(false);
+    expect(peer.events).toContainEqual({ event: 'error', payload: expect.objectContaining({
+      error: expect.objectContaining({ details: {
+        kind: 'resume_failed', sessionId: 'prior-session', cause: { reason: 'load_session_unsupported' },
+      } }),
+    }) });
+  }, 15_000);
 
   it('keeps the default model when the advertised model control returns method not found', async () => {
     const peer = start({ scenario: 'model-method-missing' }, { model: 'chosen-model' });

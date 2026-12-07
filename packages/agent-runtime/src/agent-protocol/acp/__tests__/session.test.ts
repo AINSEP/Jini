@@ -252,7 +252,7 @@ describe('attachAcpSession', () => {
     it('requires a new session ID when the agent does not advertise restoration', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      const controller = attachWith(baseOptions(child, { send, resumeSessionId: 'prior-session' }));
+      const controller = attachWith(baseOptions(child, { send, resumeSessionId: 'prior-session', coldStartContext: 'Full history' }));
       emitResult(child, 1, {});
       expect(writesOf(child).map(request => request.method)).toEqual(['initialize', 'session/new']);
       emitResult(child, 2, {});

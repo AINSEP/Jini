@@ -116,6 +116,18 @@ describe('createDefaultRunStartHandler — optional executor passthroughs', () =
     });
   });
 
+  it('forwards both the saved session and the full fallback transcript', async () => {
+    const { executor, calls } = fakeExecutor();
+    const handler = createDefaultRunStartHandler({
+      agentExecutor: executor,
+      resolveRunInput: () => ({ ...base, resumeSessionId: 'saved-session', coldStartContext: 'Earlier turns\nhi' }),
+    });
+
+    await handler({ request: { contextRef: 'ctx-1' }, run: { id: 'run-1' } });
+
+    expect(calls[0]).toMatchObject({ prompt: 'hi', resumeSessionId: 'saved-session', coldStartContext: 'Earlier turns\nhi' });
+  });
+
   // The three file-bearing inputs `AgentExecutorRunInput` grew and this handler never caught up with.
   // A host that adopts the default handler and needs any of them — an attached screenshot, a second
   // readable directory, a pi-rpc upload root — silently got a run without them: the agent simply

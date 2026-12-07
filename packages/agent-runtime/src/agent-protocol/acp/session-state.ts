@@ -15,6 +15,7 @@ export function createAcpSessionState({ resumeSessionId = null }: { resumeSessio
     effortRequestId: null,
     agentCapabilities: null,
     resumeSessionId,
+    fallbackPrompt: null,
     configOptions: null,
     sessionId: null,
     durableSessionId: null,

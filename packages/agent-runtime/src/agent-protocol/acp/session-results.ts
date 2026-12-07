@@ -122,6 +122,13 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
   state.agentCapabilities = asObject({ value: result.agentCapabilities });
   const restoreMethod = sessionRestoreMethod({ capabilities: state.agentCapabilities });
   if (state.resumeSessionId && !restoreMethod) {
+    if (!effects.coldStartContext?.trim()) {
+      effects.fail('This agent cannot reopen the saved session. Earlier conversation history is needed to start a new session.', {
+        details: { reason: 'load_session_unsupported' },
+      });
+      return;
+    }
+    state.fallbackPrompt = effects.coldStartContext;
     state.resumeSessionId = null;
     effects.send({ event: 'agent', payload: { type: 'status', label: 'warning',
       detail: 'This agent cannot reopen the saved session. Starting a new session.' } });

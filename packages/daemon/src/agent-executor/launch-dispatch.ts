@@ -119,6 +119,7 @@ async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, clean
       model: input.model,
       effort: input.reasoning,
       resumeSessionId: input.resumeSessionId, resumesViaAcpLoad: def.resumesSessionViaAcpLoad === true,
+      coldStartContext: input.coldStartContext?.trim() ? `${overlayDelivery.promptPrefix}${input.coldStartContext}` : undefined,
       ...(modelCatalog ? { modelCatalog } : {}),
       imagePaths: input.imagePaths ?? [],
       envFormat: def.acpMcpEnvFormat,
