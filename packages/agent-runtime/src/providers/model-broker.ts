@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { defaultDnsLookup, pinnedFetch } from './connection-guard.js';
+import { defaultDnsLookup, isolatedPinnedFetch } from './connection-guard.js';
 import { admitGrant, pinOrigin, readBoundedRequest, recheckGrant, routeProtocol, type GrantInput } from './model-broker-admission.js';
 import { BrokerRefusal, brokerErrorResponse, publicRefusal } from './model-broker-errors.js';
 import { createLifetime } from './model-broker-lifetime.js';
@@ -24,8 +24,8 @@ type Runtime = Required<BrokerOptions>;
 function compose(options: BrokerOptions): Runtime {
   const limits: Runtime = {
     ...defaultLimits, now: Date.now, newRequestId: randomUUID, lookup: defaultDnsLookup,
-    ...options, transport: options.transport ?? (input => pinnedFetch(input, {
-      idleTimeoutMs: options.idleTimeoutMs ?? defaultLimits.idleTimeoutMs, isolatedConnection: true,
+    ...options, transport: options.transport ?? (input => isolatedPinnedFetch(input, {
+      idleTimeoutMs: options.idleTimeoutMs ?? defaultLimits.idleTimeoutMs,
     })),
   };
   for (const key of Object.keys(defaultLimits) as Array<keyof BrokerLimits>) {

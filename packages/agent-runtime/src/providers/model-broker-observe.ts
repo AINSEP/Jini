@@ -39,26 +39,33 @@ function observeBlock({ state, packet }: { state: AnthropicState; packet: WireRe
   if (packet.type === 'content_block_stop') state.openBlock = null;
 }
 
+function startAnthropicMessage({ state, packet }: { state: AnthropicState; packet: WireRecord }): void {
+  if (state.started || !record(packet.message)) invalidFrame();
+  state.started = true;
+  state.usage = updateAnthropicUsage({ prior: {}, next: record(record(packet.message)?.usage) ?? {} });
+  // The initial output counter is not evidence of the total generated output.
+  delete state.usage.output_tokens;
+}
+
+function updateAnthropicMessage({ state, packet }: { state: AnthropicState; packet: WireRecord }): void {
+  if (state.openBlock !== null) invalidFrame();
+  state.usage = updateAnthropicUsage({ prior: state.usage, next: record(packet.usage) ?? {} });
+  state.finishing ||= nativeReason(record(packet.delta)?.stop_reason);
+}
+
 function observeAnthropicPacket({ state, packet }: { state: AnthropicState; packet: WireRecord }): void {
   switch (packet.type) {
     case 'message_start':
-      if (state.started || !record(packet.message)) invalidFrame();
-      state.started = true;
-      state.usage = updateAnthropicUsage({ prior: {}, next: record(record(packet.message)?.usage) ?? {} });
-      // The initial output counter is not evidence of the total generated output.
-      delete state.usage.output_tokens;
+      startAnthropicMessage({ state, packet });
       return;
     case 'content_block_start':
     case 'content_block_delta':
     case 'content_block_stop':
       observeBlock({ state, packet });
       return;
-    case 'message_delta': {
-      if (state.openBlock !== null) invalidFrame();
-      state.usage = updateAnthropicUsage({ prior: state.usage, next: record(packet.usage) ?? {} });
-      state.finishing ||= nativeReason(record(packet.delta)?.stop_reason);
+    case 'message_delta':
+      updateAnthropicMessage({ state, packet });
       return;
-    }
     case 'message_stop':
       if (!state.finishing) invalidFrame();
       state.ended = true;

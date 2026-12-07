@@ -175,6 +175,8 @@ function skipsApiDnsLookup(hostname: string): boolean { return isLoopbackApiHost
  */
 const PINNED_FETCH_IDLE_TIMEOUT_MS = 300_000;
 
+type PinnedResponseWithContentType = PinnedFetchResponse & { readonly contentType: string | undefined };
+
 /**
  * `fetch()`-shaped POST that dials `pinnedAddress` directly instead of letting the transport
  * re-resolve DNS when it connects — see {@link validateBaseUrlResolved}'s doc for the TOCTOU this
@@ -203,9 +205,22 @@ const PINNED_FETCH_IDLE_TIMEOUT_MS = 300_000;
  * (`lookup` option simply omitted). That is intentional, not a gap: an IP literal has nothing left
  * to re-resolve, and loopback literals are the documented carve-out, outside this threat model.
  */
-export async function pinnedFetch({ url, init, pinnedAddress }: { url: string; init: PinnedFetchInit; pinnedAddress: DnsLookupAddress | undefined },
-  { idleTimeoutMs = PINNED_FETCH_IDLE_TIMEOUT_MS, isolatedConnection = false }: { idleTimeoutMs?: number; isolatedConnection?: boolean } = {},
-): Promise<PinnedFetchResponse & { readonly contentType: string | undefined }> {
+export function pinnedFetch(input: Parameters<PinnedFetch>[0],
+  { idleTimeoutMs = PINNED_FETCH_IDLE_TIMEOUT_MS }: { idleTimeoutMs?: number } = {},
+): Promise<PinnedFetchResponse> {
+  return requestPinned(input, { idleTimeoutMs, isolatedConnection: false });
+}
+
+/** The broker must verify the upstream SSE media type before forwarding any bytes. */
+export function isolatedPinnedFetch(input: Parameters<PinnedFetch>[0],
+  { idleTimeoutMs }: { idleTimeoutMs: number },
+): Promise<PinnedResponseWithContentType> {
+  return requestPinned(input, { idleTimeoutMs, isolatedConnection: true });
+}
+
+async function requestPinned({ url, init, pinnedAddress }: Parameters<PinnedFetch>[0],
+  { idleTimeoutMs, isolatedConnection }: { idleTimeoutMs: number; isolatedConnection: boolean },
+): Promise<PinnedResponseWithContentType> {
   const parsed = new URL(url);
   const isHttps = parsed.protocol === 'https:';
   const { request: httpsRequest } = await import('node:https');
@@ -223,7 +238,7 @@ export async function pinnedFetch({ url, init, pinnedAddress }: { url: string; i
     init.signal?.throwIfAborted();
   }
 
-  return new Promise<PinnedFetchResponse & { readonly contentType: string | undefined }>((resolve, reject) => {
+  return new Promise<PinnedResponseWithContentType>((resolve, reject) => {
     const req = transportRequest(
       options,
       (res) => handlePinnedResponse({ res, resolve, reject }),
@@ -305,7 +320,7 @@ function bindAbortSignal({ req, signal }: { req: ClientRequest; signal: AbortSig
 
 /** Response handling for {@link pinnedFetch}: refuse compressed bodies and redirects, else resolve. */
 function handlePinnedResponse(
-  { res, resolve, reject }: { res: IncomingMessage; resolve: (value: PinnedFetchResponse & { readonly contentType: string | undefined }) => void; reject: (reason: Error) => void },
+  { res, resolve, reject }: { res: IncomingMessage; resolve: (value: PinnedResponseWithContentType) => void; reject: (reason: Error) => void },
 ): void {
   // `IncomingMessage.statusCode` is typed optional only because the same class also models
   // server-side requests; a response handed to a `http(s).request` callback always carries

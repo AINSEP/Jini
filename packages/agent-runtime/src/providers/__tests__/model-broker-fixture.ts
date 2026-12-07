@@ -1,5 +1,5 @@
 import type { ModelBinding, ModelBrokerPorts, ModelLedgerRow } from '../model-broker.js';
-import type { BrokerTransport } from '../model-broker-types.js';
+import type { BrokerRequest, BrokerTransport } from '../model-broker-types.js';
 
 export const secret = 'server-secret-split-key';
 const encoder = new TextEncoder();
@@ -58,7 +58,7 @@ export function fixture(options: {
   return { rows, order, sent, binding, ports, limits };
 }
 
-export function call(body: unknown = chatBody, options: { suffix?: string; providerId?: string; signal?: AbortSignal; query?: string } = {}) {
+export function call(body: unknown = chatBody, options: { suffix?: string; providerId?: string; signal?: AbortSignal; query?: string } = {}): BrokerRequest {
   const suffix = options.suffix ?? '/chat/completions';
   return {
     route: { providerId: options.providerId ?? 'provider-1', suffix },
