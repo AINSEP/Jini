@@ -103,10 +103,10 @@
       "owner": "server",
       "target": "chat",
       "specGlob": "@jini-ai/chat",
-      "kind": "manifest-dependencies",
+      "kind": "manifest-peer",
       "ownerQuestion": "Packed-install review: keep the legacy migration dependency without bringing in React",
       "approved": "2026-12-07",
-      "note": "Server uses the legacy SQLite schema from Chat without installing its optional React peers. Manifest only."
+      "note": "Only the opt-in legacy SQLite adapter needs the host to install Chat. Manifest only."
     }
   ]
 }

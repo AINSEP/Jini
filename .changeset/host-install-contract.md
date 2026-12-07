@@ -3,6 +3,7 @@
 "@jini-ai/ui": patch
 "@jini-ai/cms": patch
 "@jini-ai/chat": patch
+"@jini-ai/server": patch
 ---
 
 ### Install changes

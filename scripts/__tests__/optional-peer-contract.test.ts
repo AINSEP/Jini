@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { auditSubpathIsolation, checkSubpathIsolation } from '../check-subpath-isolation.js';
+import { allowsMissingPackedPeer } from '../lib/packed-install-policy.js';
 let root: string;
 function write(file: string, value: unknown) {
   const target = join(root, file); mkdirSync(dirname(target), { recursive: true });
@@ -107,7 +108,7 @@ it.each([
   ['devops', 'parse5'], ['diagnostics', 'parse5'], ['file-processor', 'yauzl'],
   ['integrations', '@jini-ai/platform'], ['platform', 'parse5'], ['platform', 'hast-util-from-parse5'],
   ['platform', 'hast-util-to-mdast'], ['platform', 'mdast-util-to-markdown'], ['platform', 'mdast-util-gfm-table'],
-  ['plugins', 'semver'], ['server', '@jini-ai/chat'], ['ui', 'class-variance-authority'],
+  ['plugins', 'semver'], ['ui', 'class-variance-authority'],
   ['ui', 'clsx'], ['ui', 'parse5'], ['ui', 'tailwind-merge'],
   // UI owns its Radix primitives so hosts can install adapters that use different Radix versions.
   ['ui', '@radix-ui/react-checkbox'], ['ui', '@radix-ui/react-label'], ['ui', '@radix-ui/react-radio-group'],
@@ -273,8 +274,12 @@ it('shares Zod with host-defined UI manifests rather than installing a private s
   expect(ui.dependencies?.zod).toBeUndefined();
 });
 
-it('declares Chat directly for the server legacy SQLite adapter', async () => {
+it('opts into Chat only at the server legacy SQLite adapter', async () => {
   const { readFileSync } = await import('node:fs');
   const server = JSON.parse(readFileSync(new URL('../../packages/server/package.json', import.meta.url), 'utf8'));
-  expect(server.dependencies['@jini-ai/chat']).toBe('workspace:^');
+  expect(server.dependencies['@jini-ai/chat']).toBeUndefined();
+  expect(server.peerDependencies['@jini-ai/chat']).toBe('workspace:^');
+  expect(server.peerDependenciesMeta['@jini-ai/chat']).toEqual({ optional: true });
+  expect(allowsMissingPackedPeer({ manifest: server, peer: '@jini-ai/chat', subpath: './storage/legacy/sqlite' })).toBe(true);
+  expect(allowsMissingPackedPeer({ manifest: server, peer: '@jini-ai/chat', subpath: '.' })).toBe(false);
 });

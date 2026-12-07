@@ -18,6 +18,7 @@
       }
     },
     "optionalPeers": {
+      "@jini-ai/chat": "opt-in: import @jini-ai/server/storage/legacy/sqlite — Install @jini-ai/chat to read legacy SQLite storage.",
       "node-pty": "opt-in: import @jini-ai/server/adapters/node-pty — Interactive terminals could not load node-pty. Install node-pty to enable this feature, or check its installed version and native binaries.",
       "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries."
     }
@@ -96,6 +97,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@jini-ai/chat": "workspace:^",
     "node-pty": "^1.1.0",
     "@types/better-sqlite3": "^7.6.11",
     "@types/express": "^4.17.21",
@@ -121,16 +123,19 @@
     "@jini-ai/registry": "workspace:^",
     "@jini-ai/sidecar": "workspace:^",
     "@jini-ai/node-adapters": "workspace:^",
-    "@jini-ai/platform": "workspace:^",
-    "@jini-ai/chat": "workspace:^"
+    "@jini-ai/platform": "workspace:^"
   },
   "peerDependencies": {
+    "@jini-ai/chat": "workspace:^",
     "node-pty": "^1.1.0",
     "better-sqlite3": "^13.0.0",
     "express": "^4.21.0 || ^5.0.0"
   },
   "sideEffects": false,
   "peerDependenciesMeta": {
+    "@jini-ai/chat": {
+      "optional": true
+    },
     "node-pty": {
       "optional": true
     },

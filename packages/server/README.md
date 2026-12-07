@@ -35,6 +35,9 @@ names. It never selects or opens a driver.
 `./store/projects/sqlite` retains project CRUD and legacy run/awaiting-input projections over a
 borrowed handle. No content/chat file is moved or host migration ledger applied.
 
+Install `@jini-ai/chat` only to use `@jini-ai/server/storage/legacy/sqlite` for legacy
+SQLite storage. Neither the default server entry nor `./storage` requires Chat.
+
 No permanent package imports the compatibility shim. SQLite is an optional peer supplied by the
 host; the server has no driver hard dependency or autoload behavior.
 
