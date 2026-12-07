@@ -1,4 +1,5 @@
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import * as sortable from '../index.js';
 import { useSortableNav } from '../react/context.js';
@@ -37,6 +38,55 @@ it('adds sortable ARIA without losing the host link attributes on unmount', () =
   expect(link).toHaveAttribute('aria-describedby', 'inbox-help');
   expect(link).toHaveAttribute('aria-keyshortcuts', 'Alt+I');
   expect(description).toMatch(/^inbox-help \S+$/);
+  expect(shortcuts).toBe('Alt+I Shift+F10 Alt+ArrowUp Alt+ArrowDown');
+});
+
+function ReplacingInboxLink() {
+  const [replaced, setReplaced] = useState(false);
+  return <a key={String(replaced)} href="/inbox" aria-describedby="inbox-help" aria-keyshortcuts="Alt+I"
+    onClick={(event) => { event.preventDefault(); setReplaced(true); }}>
+    {replaced ? 'New inbox link' : 'Inbox'}
+  </a>;
+}
+
+it('moves sortable ARIA to the new link when host state replaces the focusable node', async () => {
+  render(<SortableGroups order={sortable.emptySortableOrder()} label="Pages" onOrderChange={vi.fn()}>
+    <SortableGroup id="work" label="Work" header={<h2>Work</h2>}>
+      <SortableItem id="inbox" label="Inbox"><ReplacingInboxLink /></SortableItem>
+    </SortableGroup>
+  </SortableGroups>);
+  const firstLink = screen.getByRole('link', { name: 'Inbox' });
+  const description = firstLink.getAttribute('aria-describedby');
+  expect(description).toMatch(/^inbox-help \S+$/);
+
+  fireEvent.click(firstLink);
+  const newLink = screen.getByRole('link', { name: 'New inbox link' });
+  expect(newLink).not.toBe(firstLink);
+  await waitFor(() => expect(newLink).toHaveAttribute('aria-describedby', description));
+  expect(newLink).toHaveAttribute('aria-keyshortcuts', 'Alt+I Shift+F10 Alt+ArrowUp Alt+ArrowDown');
+  expect(firstLink).toHaveAttribute('aria-describedby', 'inbox-help');
+  expect(firstLink).toHaveAttribute('aria-keyshortcuts', 'Alt+I');
+});
+
+it('removes only sortable ARIA tokens on cleanup after the host appends its own', () => {
+  const view = render(<SortableGroups order={sortable.emptySortableOrder()} label="Pages" onOrderChange={vi.fn()}>
+    <SortableGroup id="work" label="Work" header={<h2>Work</h2>}>
+      <SortableItem id="inbox" label="Inbox">
+        <a href="/inbox" aria-describedby="inbox-help" aria-keyshortcuts="Alt+I Shift+F10">Inbox</a>
+      </SortableItem>
+    </SortableGroup>
+  </SortableGroups>);
+  const link = screen.getByRole('link', { name: 'Inbox' });
+  const description = link.getAttribute('aria-describedby');
+  const shortcuts = link.getAttribute('aria-keyshortcuts');
+  expect(description).toMatch(/^inbox-help \S+$/);
+
+  link.setAttribute('aria-describedby', `${description} host-status`);
+  link.setAttribute('aria-keyshortcuts', `${shortcuts} Alt+H`);
+  view.unmount();
+
+  expect(link).toHaveAttribute('aria-describedby', 'inbox-help host-status');
+  expect(link).toHaveAttribute('aria-keyshortcuts', 'Alt+I Shift+F10 Alt+H');
   expect(shortcuts).toBe('Alt+I Shift+F10 Alt+ArrowUp Alt+ArrowDown');
 });
 

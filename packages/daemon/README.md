@@ -320,6 +320,15 @@ unknown tools rejected by the HTTP route) remain transport diagnostics. Existing
 conversation tool-gap persistence remains independent. Omit the port to preserve
 existing behavior and storage requirements.
 
+### Run ID during turn planning
+
+`createAssistantHost` from `@jini-ai/daemon/host` reserves a `runId` before preflight
+and passes it to `turn.plan({ input, scope, signals, workDir, runId })`. Planning runs
+after signal collection and before MCP preparation and durable run admission. Use the
+ID to correlate planning with the eventual run, but do not treat it as proof the turn
+started. If planning or preflight fails, the run is not admitted. A successful
+`host.startTurn` returns the same ID.
+
 ### Engine capability queries
 
 `@jini-ai/daemon/host` exports `describeEngineCapabilities` and the

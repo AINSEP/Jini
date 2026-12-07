@@ -277,10 +277,28 @@ For a host that needs only activation, use `createAgentPluginActivations` with
 ports. Retain one returned object for the process lifetime. See `API.md` for the
 object-shaped reads, filters and optional legacy metadata reader.
 
+### Host plugin readers
+
+`lifecycle.resolveAgentPluginRefs({ pluginRefIds, workspaceLayout }, options)` uses the
+workspace's activation record by default. To use a host-owned store, pass
+`isEnabled({ workspaceRoot, pluginId })`, which may return a boolean or a promise. A failed
+check returns `{ ok: false, reason }` even in read-only discovery mode. The reader does
+not replace installed-package identity or bundled-digest checks.
+
+An explicit `skill` must match a declared skill and never falls back. With no `skill`,
+the resolver looks for a skill named after the plugin. Set `useFirstDeclaredSkill: true`
+to use the first declared skill if that named skill is absent.
+
+`buildAgentPluginSearchRegistrations` from `@jini-ai/agent-plugins/lifecycle/host-tools`
+accepts optional `list({ workspaceId })` and `isEnabled({ workspaceId, pluginId })` readers
+in its second argument. Search calls them after checking workspace permission. Supply
+`list` when the workspace plugin store is not bound. Without the overrides, search
+uses the workspace catalog and its recorded enablement.
+
 ### Extension namespaces
 
 `extensions` keys in `plugin.json` are **host keys**. A plugin declares one entry per host it
-supports, for example `"example-host": { "id": "publisher/stock" }` beside `"open-marketing": { "id": "publisher/stock" }`.
+supports, for example `"example-host": { "id": "publisher/stock" }` beside `"another-host": { "id": "publisher/stock" }`.
 
 - A host reads only its own key, the `extensionNamespace` it passes to the lifecycle.
 - Without a host namespace, exported parsers and validators read `jini`.

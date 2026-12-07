@@ -46,31 +46,53 @@ function useRowKeys(nav: SortableNavValue, target: SortableTarget, listeners: Li
 }
 
 /** Puts the drag instructions and shortcuts on the host's own focusable element in the row. */
-function useDescribeFocusable({ row, describedBy, enabled, content }: {
-  row: RefObject<HTMLElement | null>; describedBy: string | undefined; enabled: boolean; content: ReactNode;
+function useDescribeFocusable({ row, describedBy, enabled }: {
+  row: RefObject<HTMLElement | null>; describedBy: string | undefined; enabled: boolean;
 }): void {
   useLayoutEffect(() => {
-    const focusable = rowFocusable(row.current);
-    if (!focusable || !enabled) return;
-    const restoreDescription = describedBy
-      ? addFocusableTokens({ focusable, attribute: 'aria-describedby', additions: describedBy }) : undefined;
-    const restoreShortcuts = addFocusableTokens({ focusable, attribute: 'aria-keyshortcuts', additions: KEY_SHORTCUTS });
-    return () => { restoreDescription?.(); restoreShortcuts(); };
+    const container = row.current;
+    if (!container || !enabled) return;
+    let current: HTMLElement | null = null;
+    let cleanup: (() => void) | undefined;
+    const rebind = () => {
+      const focusable = rowFocusable(container);
+      if (focusable === current) return;
+      cleanup?.();
+      current = focusable;
+      cleanup = undefined;
+      if (!focusable) return;
+      const restoreDescription = describedBy
+        ? addFocusableTokens({ focusable, attribute: 'aria-describedby', additions: describedBy }) : undefined;
+      const restoreShortcuts = addFocusableTokens({ focusable, attribute: 'aria-keyshortcuts', additions: KEY_SHORTCUTS });
+      cleanup = () => { restoreDescription?.(); restoreShortcuts?.(); };
+    };
     // Host content can replace the focusable element while the row wrapper stays the same.
-  }, [row, describedBy, enabled, content]);
+    rebind();
+    const observer = new MutationObserver(rebind);
+    observer.observe(container, { subtree: true, childList: true, attributeFilter: ['href', 'tabindex', 'data-part'] });
+    return () => { observer.disconnect(); cleanup?.(); };
+  }, [row, describedBy, enabled]);
 }
 
 function addFocusableTokens({ focusable, attribute, additions }: {
   focusable: HTMLElement; attribute: 'aria-describedby' | 'aria-keyshortcuts'; additions: string;
-}): () => void {
+}): (() => void) | undefined {
+  const tokens = (value: string | null): string[] => value?.match(/\S+/g) ?? [];
   const previous = focusable.getAttribute(attribute);
-  const next = [previous, additions].filter(Boolean).join(' ');
+  const existing = tokens(previous);
+  const added = [...new Set(tokens(additions))].filter(token => !existing.includes(token));
+  if (added.length === 0) return;
+  const next = [previous, ...added].filter(Boolean).join(' ');
   focusable.setAttribute(attribute, next);
   return () => {
     // React can apply a newer host value before the layout effect cleans up.
-    if (focusable.getAttribute(attribute) !== next) return;
-    if (previous === null) focusable.removeAttribute(attribute);
-    else focusable.setAttribute(attribute, previous);
+    const current = focusable.getAttribute(attribute);
+    const currentTokens = tokens(current);
+    const retained = currentTokens.filter(token => !added.includes(token));
+    if (retained.length === currentTokens.length) return;
+    const restored = current === next ? previous : retained.join(' ') || null;
+    if (restored === null) focusable.removeAttribute(attribute);
+    else focusable.setAttribute(attribute, restored);
   };
 }
 
@@ -85,12 +107,12 @@ function MenuButton({ nav, target }: { nav: SortableNavValue; target: SortableTa
   </button>;
 }
 
-function useRow(target: SortableTarget, { content }: { content?: ReactNode } = {}) {
+function useRow(target: SortableTarget) {
   const nav = useSortableNav();
   const handle = sortableHandle(target);
   const sortable = useSortable({ id: handle, disabled: nav.disabled, data: target });
   const row = useRef<HTMLElement | null>(null);
-  useDescribeFocusable({ row, describedBy: sortable.attributes['aria-describedby'], enabled: !nav.disabled, content });
+  useDescribeFocusable({ row, describedBy: sortable.attributes['aria-describedby'], enabled: !nav.disabled });
   const style = { transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition };
   const handlers = useRowKeys(nav, target, nav.disabled ? undefined : sortable.listeners as Listeners);
   const activator = (node: HTMLElement | null) => { row.current = node; sortable.setActivatorNodeRef(node); };
@@ -108,7 +130,7 @@ export interface SortableItemProps {
 
 /** One reorderable row. `children` is the host's own row (a link, usually), unchanged. */
 export function SortableItem({ id, className, children, useRowHook = useRow }: SortableItemProps): ReactNode {
-  const { nav, handle, sortable, style, handlers, activator } = useRowHook({ kind: 'item', id }, { content: children });
+  const { nav, handle, sortable, style, handlers, activator } = useRowHook({ kind: 'item', id });
   const ref = (node: HTMLDivElement | null) => { sortable.setNodeRef(node); activator(node); };
   return <div ref={ref} className={['jini-sortable-item', className].filter(Boolean).join(' ')} data-part="item" data-handle={handle}
     data-dragging={sortable.isDragging || undefined} style={style} {...handlers}>
@@ -148,7 +170,7 @@ function GroupItems({ id, collapsed, itemsProps, useSortableNavHook = useSortabl
  * `<SortableGroups>` renders in the saved order (including items moved here from other groups).
  */
 export function SortableGroup({ id, header, collapsed, className, itemsProps, useRowHook = useRow }: SortableGroupProps): ReactNode {
-  const { nav, handle, sortable, style, handlers, activator } = useRowHook({ kind: 'group', id }, { content: header });
+  const { nav, handle, sortable, style, handlers, activator } = useRowHook({ kind: 'group', id });
   return <div ref={sortable.setNodeRef} className={['jini-sortable-group', className].filter(Boolean).join(' ')} data-part="group" data-handle={handle}
     data-dragging={sortable.isDragging || undefined} data-collapsed={collapsed || undefined} data-drop={nav.dropInto === id ? 'inside' : undefined} style={style}>
     <div ref={activator} className="jini-sortable-header" data-part="header" {...handlers}>
