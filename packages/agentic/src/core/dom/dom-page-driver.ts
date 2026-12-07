@@ -1,6 +1,7 @@
 import { createPublicationFilter, publicElement, publishedText } from './publication-filter.js';
 import { bindDomPageInteractions } from './dom-page-interactions.js';
 import { waitForDomTarget } from './dom-page-wait.js';
+import { createDomVisualOperations, revealDomElement } from './dom-page-visual-operations.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
 import {
@@ -34,22 +35,6 @@ import type { FindElementsFilter, PageDriver } from '../page-driver.js';
  * any markup anywhere — including rendered user content — an authorization decision, which
  * inverts the point of an explicit allowlist.
  */
-
-/** How the marker is drawn. Inline styles, so no stylesheet or CSP allowance is needed. */
-const HIGHLIGHT_STYLE = {
-  outline: '3px solid #e11d48',
-  outlineOffset: '2px',
-  borderRadius: '4px',
-} as const;
-
-/**
- * Upper bound on {@link createDomPageDriver}'s `settle`.
- *
- * A hidden tab stops delivering animation frames, so waiting for one never returns — and a
- * background tab is exactly where an agent-driven page ends up while the user works elsewhere.
- * This is the ceiling that keeps every write bounded regardless.
- */
-const SETTLE_TIMEOUT_MS = 120;
 
 /**
  * Whether the element is a rich-text surface — a `contenteditable` region rather than a form
@@ -615,76 +600,6 @@ function createDomReadOperations(
   };
 }
 
-function revealDomElement({ element }: { element: Element }): void {
-  if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-function createDomVisualOperations(
-  find: ReturnType<typeof createDomElementResolver>['find'],
-  highlights: Map<string, { timer: ReturnType<typeof setTimeout>; restore: { outline: string; outlineOffset: string; borderRadius: string } }>,
-): Pick<PageDriver, 'settle' | 'highlight' | 'scrollTo'> {
-  return {
-    /**
-     * Two animation frames — long enough for a framework to have re-rendered and the browser to
-     * have painted — or {@link SETTLE_TIMEOUT_MS}, whichever lands first. Without the timeout this
-     * would hang for the whole life of a backgrounded tab; without the frames every write would
-     * report its own target unchanged, because the read would beat the render.
-     */
-    async settle(_required: Record<string, never>, _optional: Record<string, never> = {}) {
-      await new Promise<void>((resolve) => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        // No re-entry guard: whichever side loses the race calls this again, and both of its
-        // effects are already idempotent — clearing an elapsed timer is a no-op, and a second
-        // `resolve` on a settled promise is ignored. A flag here would only be a branch nothing
-        // can distinguish.
-        const finish = (): void => {
-          if (timer !== undefined) clearTimeout(timer);
-          resolve();
-        };
-        const raf = globalThis.requestAnimationFrame;
-        // With no animation frames to wait for, one macrotask is the whole mechanism, and waiting
-        // the full ceiling on every write would be pure latency.
-        timer = setTimeout(finish, typeof raf === 'function' ? SETTLE_TIMEOUT_MS : 0);
-        if (typeof raf === 'function') raf(() => raf(finish));
-      });
-    },
-
-    async highlight({ handle, durationMs }: { handle: string; durationMs: number }, _optional: Record<string, never> = {}) {
-      const element = find(handle, 'highlight');
-      // Same refusal as `click()`, for the same reason: an SVG (or other non-HTMLElement) target
-      // has no `.style` to draw an outline on, so silently returning here drew nothing while
-      // `page-executor.ts` unconditionally reports the highlight as successful — a guaranteed
-      // false positive with no way for the caller to tell. Refusing makes that visible instead.
-      if (!(element instanceof HTMLElement)) throw new Error(`"${handle}" is not highlightable`);
-      const active = highlights.get(handle);
-      if (active !== undefined) clearTimeout(active.timer);
-
-      // Reuse the first capture on a restart; see the map's own doc for what re-reading would cost.
-      const restore = active?.restore ?? {
-        outline: element.style.outline,
-        outlineOffset: element.style.outlineOffset,
-        borderRadius: element.style.borderRadius,
-      };
-      Object.assign(element.style, HIGHLIGHT_STYLE);
-      // Embedded DOMs may omit scrolling; highlighting must still restore its styles.
-      revealDomElement({ element });
-
-      const timer = setTimeout(() => {
-        // Restore what was there rather than clearing: the element may have had its own outline.
-        Object.assign(element.style, restore);
-        highlights.delete(handle);
-      }, durationMs);
-      highlights.set(handle, { timer, restore });
-    },
-
-    async scrollTo({ handle }: { handle: string }, _optional: Record<string, never> = {}) {
-      const element = find(handle, 'scrollTo');
-      // Revealing a clicked control is best-effort in DOMs without layout (including jsdom).
-      revealDomElement({ element });
-    },
-  };
-}
-
 function fillControl(control: Element, { handle, text }: { handle: string; text: string }): void {
   if (isEditableRegion(control)) {
     // A contenteditable region has no `value`; its content *is* its children, and a real
@@ -787,24 +702,12 @@ export function createDomPageDriver({ root, pages }: DomPageDriverRequired, opti
    */
   const pageOf = (element: Element): string | undefined =>
     options.currentPage ?? element.closest(`[${AGENT_PAGE_ATTRIBUTE}]`)?.getAttribute(AGENT_PAGE_ATTRIBUTE) ?? undefined;
-  /**
-   * Active markers keyed by handle, so re-highlighting the same element restarts rather than
-   * stacks — and carrying the styling to put back, which must be captured once, on the first
-   * highlight. Re-reading the element on a restart would snapshot the marker itself, and the
-   * element would keep it forever: a capability classified `read` precisely because it is
-   * transient would permanently change how someone's page looks.
-   */
-  const highlights = new Map<string, {
-    timer: ReturnType<typeof setTimeout>;
-    restore: { outline: string; outlineOffset: string; borderRadius: string };
-  }>();
-
   const { findAll, find, controlOf, publicationFilter } = createDomElementResolver(root, options);
 
   return {
     ...createDomReadOperations({ root, pages, pageOf, report: options.report }, { findAll, find, controlOf, publicationFilter }),
 
-    ...createDomVisualOperations(find, highlights),
+    ...createDomVisualOperations({ find }),
 
     ...createDomWriteOperations({ find, controlOf }, options),
 

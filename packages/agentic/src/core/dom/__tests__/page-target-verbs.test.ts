@@ -66,6 +66,18 @@ describe('page.hover', () => {
   });
 });
 
+it('keeps pointer verbs off visitor drivers even when their targets are published', async () => {
+  root.setAttribute('data-agent-publication', 'published');
+  const driver = createDomPageDriver({ root, pages: {} }, { publication: { revision: 'published', elements: [
+    { handle: 'menu', action: 'menu' },
+    { handle: 'first', action: 'read' },
+  ] } });
+
+  expect((await driver.findElements({})).map(({ handle }) => handle)).toEqual(['menu', 'first']);
+  expect(driver.hover).toBeUndefined();
+  expect(driver.drag).toBeUndefined();
+});
+
 describe('page.drag', () => {
   it('delivers pointer and HTML drag events to the published source and destination', async () => {
     const events: string[] = [];

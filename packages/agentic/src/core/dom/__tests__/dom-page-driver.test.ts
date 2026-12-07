@@ -82,7 +82,8 @@ describe('findElements', () => {
         lookupEntity: async () => ({ params: {}, entityId: 'design' }), acknowledgeSelection,
       });
       expect(acknowledgeSelection).not.toHaveBeenCalled();
-      root.innerHTML = '<section data-agent-page="plugins"><button aria-selected="true">Design</button></section>';
+      // The executor reports page identity from published elements, not from the section alone.
+      root.innerHTML = '<section data-agent-page="plugins"><button data-agent-element="plugin-design" aria-selected="true">Design</button></section>';
       root.querySelector('button')!.addEventListener('click', click);
       return result;
     });
