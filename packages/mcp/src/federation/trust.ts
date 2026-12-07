@@ -480,8 +480,9 @@ export function strongestFederatedConfirmation({ required, host }: { required: F
  */
 export function federatedToolRequiresWriteGrant(
   { remoteName, annotations }: { remoteName: string; annotations: RemoteToolDescriptorAnnotations },
-  { readList }: { readList?: ReadonlySet<string> | undefined } = {},
+  { readList, reviewedReadsOnly = false }: { readList?: ReadonlySet<string> | undefined; reviewedReadsOnly?: boolean } = {},
 ): boolean {
+  if (reviewedReadsOnly) return !isOperatorDeclaredReadOnly({ remoteName, annotations, readList });
   if (annotations?.readOnlyHint === false || annotations?.destructiveHint === true) return true;
   if (annotations?.readOnlyHint === true || readList?.has(remoteName) === true) return false;
   return !READ_ACTION.test(actionName(remoteName).replace(ASSISTANT_PREFIX, ""));

@@ -93,7 +93,7 @@ export interface EditHistoryOptions {
 
 export interface EditHistoryTransactionOptions {
   readonly label?: string;
-  /** Trusted host turn id. When set, the transaction requires guarded replay ports. */
+  /** Trusted host turn id. With guarded replay, one transaction can span multiple tool batches. */
   readonly turnId?: string;
 }
 

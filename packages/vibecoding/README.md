@@ -48,10 +48,12 @@ operation, or return conflicts without writing. Enforce the workspace's normal p
 authorization in those adapters. Undo returns `verified` after a clean apply or `unverified`
 with conflicting ids and no writes. It does not fall back to overwriting mismatched content.
 
-When the host already uses `createEditHistory` or a default `createVibecodingSession`, supply
-`guardedReplay` in the history options and pass `{ turnId }` with the transaction or session edit
-batch. For identified turns, the same port now applies forward writes conditionally and the
-history entry exposes a `receipt`. Stack Undo/Redo preserve their return types and throw
+For a default `createVibecodingSession`, supply `guardedReplay` in the history options and use
+`session.withTurn({ turnId, work })` at the trusted boundary of a model turn. Bind the stock edit
+tools to the session supplied to `work` and await all calls there. Multiple committed batches
+produce one receipt when the turn ends, including partial changes when it fails. Hosts using
+`createEditHistory` directly can wrap all turn writes in one `transaction({ work }, { turnId })`.
+For identified turns the same port applies forward writes conditionally. Stack Undo/Redo preserve their return types and throw
 `TurnChangeConflictError` on a conflict, leaving the entry in place. Calls without a turn id keep
 legacy history behavior. If a host supplies its own `applyTurn`, it owns receipt recording.
 

@@ -24,11 +24,13 @@
  * re-reading the part it just wrote back from the host. Project sessions clear caches instead:
  * their history entries hold revision pointers, and external tools may have changed file bytes.
  */
+import { ToolInputError } from '@jini-ai/core';
 import type { ApplyOutcome, PartId, PartRef, Snapshot } from './types.js';
 import type { EditTarget } from './target.js';
 import { applyEdits as applyEditsToTarget, correctionsFor, type ProposedEdit } from './apply.js';
 import { createEditHistory, type EditHistory, type EditHistoryOptions, type EditHistoryTransactionOptions,
   type HistoryEntry, type PartChange } from './history.js';
+import { TurnChangeConflictError } from './turn-change-receipts.js';
 
 export interface VibecodingSessionArgs {
   /** The host's artifact port. See `./target.ts`. */
@@ -97,6 +99,16 @@ export interface VibecodingSession {
   restoreSnapshot(args: { readonly snapshot: Snapshot }): Promise<HistoryEntry | null>;
 }
 
+interface TurnWork<T> {
+  readonly turnId: string;
+  readonly work: (session: VibecodingSession) => Promise<T>;
+}
+
+export interface VibecodingSessionWithTurns extends VibecodingSession {
+  /** Bind the stock tools to the supplied session, then await every tool call before returning. */
+  withTurn<T>(required: TurnWork<T>, options?: { readonly label?: string }): Promise<T>;
+}
+
 const READY_ERROR = undefined;
 
 type SessionContext = {
@@ -117,7 +129,7 @@ type SessionContext = {
 export function createVibecodingSession(
   { target }: VibecodingSessionArgs,
   options: VibecodingSessionOptions = {},
-): VibecodingSession {
+): VibecodingSessionWithTurns {
   const history = options.history ?? createEditHistory({ target }, options.historyOptions);
   // Project turns write through revision pointers, so cached part content is never reusable after them.
   const applyTurn = options.applyTurn;
@@ -134,7 +146,7 @@ export function createVibecodingSession(
   };
 
   const context: SessionContext = { target, history, applyTurn, listeners, partContent, current };
-  return {
+  const session: VibecodingSessionWithTurns = {
     target, history,
     getSnapshot: () => context.current,
     subscribe({ listener }) {
@@ -143,12 +155,41 @@ export function createVibecodingSession(
     },
     refresh: () => refresh(context),
     readPart: input => readPart(context, input),
-    applyEdits: (input, options = {}) => applyEdits(context, input, options),
+    applyEdits: (input, options = {}) => applyEdits({ context, edits: input.edits }, options),
+    withTurn: (input, options = {}) => withTurn({ context, session, input }, options),
     undo: () => undo(context),
     redo: () => redo(context),
     takeSnapshot: () => run(context, async () => ({ result: await target.snapshot(), patch: {} })),
     restoreSnapshot: input => restoreSnapshot(context, input),
   };
+  return session;
+}
+
+async function scopedTurnEdits<T>({ context, recording, work, session }: {
+  context: SessionContext; recording: EditTarget; session: VibecodingSession; work: TurnWork<T>['work'];
+}): Promise<T> {
+  let active = true;
+  const bound: VibecodingSession = { ...session, applyEdits: async ({ edits }) => {
+    if (!active) throw new ToolInputError({ message: 'This edit turn has already ended.' });
+    return applyEdits({ context, edits, recording });
+  } };
+  // Only the session handed to the trusted callback can join this transaction.
+  try { return await work(bound); }
+  finally { active = false; }
+}
+
+async function withTurn<T>(
+  { context, session, input }: { context: SessionContext; session: VibecodingSession; input: TurnWork<T> },
+  options: { readonly label?: string } = {},
+): Promise<T> {
+  const { history, applyTurn } = context;
+  if (applyTurn) throw new ToolInputError({ message: 'The injected edit turn adapter owns this session’s history.' });
+  try {
+    return await history.transaction({ work: recording => scopedTurnEdits({ context, session, recording, work: input.work }) },
+      { ...options, turnId: input.turnId });
+  } finally {
+    commit(context, { canUndo: history.canUndo(), canRedo: history.canRedo() });
+  }
 }
 
 /** Replaces `current` with a fresh object carrying `patch`, then notifies subscribers. A fresh
@@ -182,6 +223,10 @@ async function run<T>(context: SessionContext, work: () => Promise<{ result: T; 
   } catch (thrown) {
     const message = thrown instanceof Error ? thrown.message : String(thrown);
     if (applyTurn) partContent.clear();
+    if (thrown instanceof TurnChangeConflictError) {
+      // A rejected replay proves those cached values are no longer safe to serve.
+      for (const id of thrown.conflicts) partContent.delete(id);
+    }
     commit(context, { status: 'error', lastError: message, partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() });
     throw thrown;
   }
@@ -231,14 +276,19 @@ function readPart(context: SessionContext, { id }: { readonly id: PartId }): Pro
   });
 }
 
-function applyEdits(context: SessionContext, { edits }: { readonly edits: readonly ProposedEdit[] }, options: EditHistoryTransactionOptions = {}): Promise<ApplyEditsResult> {
+type EditBatch = { context: SessionContext; edits: readonly ProposedEdit[]; recording?: EditTarget };
+
+function executeBatch({ context, edits, recording }: EditBatch, options: EditHistoryTransactionOptions): Promise<readonly ApplyOutcome[]> {
+  if (recording) return applyEditsToTarget({ target: recording, edits });
+  if (context.applyTurn) return context.applyTurn({ edits }, options);
+  return context.history.transaction({ work: target => applyEditsToTarget({ target, edits }) }, options);
+}
+
+function applyEdits(batch: EditBatch, options: EditHistoryTransactionOptions = {}): Promise<ApplyEditsResult> {
+  const { context, edits } = batch;
   const { target, history, applyTurn, partContent } = context;
   return run(context, async () => {
-    const outcomes = await (applyTurn
-      ? applyTurn({ edits }, options)
-      : history.transaction(
-          { work: (recording) => applyEditsToTarget({ target: recording, edits }) }, options,
-        ));
+    const outcomes = await executeBatch(batch, options);
     if (applyTurn) partContent.clear();
     cacheAppliedEdits(context, edits, outcomes);
     const parts = await target.listParts();

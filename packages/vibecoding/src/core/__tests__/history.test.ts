@@ -47,9 +47,16 @@ function makeTarget(options?: {
 describe("transaction batching", () => {
   test("a receipt-bearing transaction guards the history undo and redo against intervening saves", async () => {
     const target = makeTarget({ initial: { edit: "old" } });
+    let afterRead: (() => void) | undefined;
     const guardedReplay: TurnChangeUndoPort = {
-      read: async ({ ids }) => new Map(ids.map(id => [id, target.parts.get(id) ?? null])),
+      read: async ({ ids }) => {
+        const observed = new Map(ids.map(id => [id, target.parts.get(id) ?? null]));
+        afterRead?.();
+        return observed;
+      },
       apply: async ({ changes }) => {
+        const conflicts = changes.filter(({ id, before }) => (target.parts.get(id) ?? null) !== before).map(({ id }) => id);
+        if (conflicts.length) return { conflicts };
         for (const { id, after } of changes) {
           if (after === null) target.parts.delete(id);
           else target.parts.set(id, after);
@@ -72,6 +79,16 @@ describe("transaction batching", () => {
     target.parts.set("edit", "done");
     await history.undo();
     expect(Object.fromEntries(target.parts)).toEqual({ edit: "old" });
+    afterRead = () => { target.parts.set("edit", "owner after undo"); };
+    const undoEntries = history.entries();
+    const retained = history.retainedEntries();
+    await expect(history.redo()).rejects.toMatchObject({ code: "CONFLICT", conflicts: ["edit"] });
+    expect(Object.fromEntries(target.parts)).toEqual({ edit: "owner after undo" });
+    expect(history.entries()).toEqual(undoEntries);
+    expect(history.retainedEntries()).toEqual(retained);
+    expect(history.canRedo()).toBe(true);
+    afterRead = undefined;
+    target.parts.set("edit", "old");
     await history.redo();
     expect(Object.fromEntries(target.parts)).toEqual({ edit: "done", fresh: "" });
   });

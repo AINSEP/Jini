@@ -131,6 +131,12 @@ describe('createVibecodingSession — applyEdits', () => {
     expect(session.history.entries()[0]?.receipt).toEqual({
       turnId: 'message-id', changes: [{ id: 'fresh', before: null, after: 'new' }],
     });
+    target.parts.set('fresh', 'owner save');
+    await expect(session.undo()).rejects.toMatchObject({ code: 'CONFLICT', conflicts: ['fresh'] });
+    expect(session.getSnapshot().partContent.has('fresh')).toBe(false);
+    await session.refresh();
+    await expect(session.readPart({ id: 'fresh' })).resolves.toBe('owner save');
+    target.parts.set('fresh', 'new');
     await session.undo();
     expect(session.getSnapshot().parts).toEqual([]);
     expect(session.getSnapshot().partContent.has('fresh')).toBe(false);
