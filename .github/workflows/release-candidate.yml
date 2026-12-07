@@ -12,7 +12,8 @@ concurrency:
 
 jobs:
   release-candidate:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.58.2 cannot install Chromium on ubuntu-latest (26.04) — remove when Playwright supports it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
