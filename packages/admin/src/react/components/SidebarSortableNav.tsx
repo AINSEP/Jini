@@ -1,34 +1,28 @@
 import { observed } from '@jini-ai/core/errors/idioms';
-import type { SidebarCustomizationKit, SidebarOrderLayout } from './sidebar-customization-kit.js';
+import { SortableGroup, SortableGroups, SortableItem, type SortableTranslate } from '@jini-ai/ui/sortable/react';
 import { useId, type ReactNode } from 'react';
-import type { AdminNavGroup, AdminNavItem } from '../../core/manifest/rules.js';
+import type { AdminNavItem } from '../../core/manifest/rules.js';
 import { adminHref } from '../../core/routing/rules.js';
 import type { NavSections } from '../hooks/use-nav-sections.js';
-import type { SidebarContextValue, SidebarNavProps } from './Sidebar.js';
+import type { SidebarCustomizationContentProps } from './Sidebar.js';
 import { NavGroupHeading, NavItemRow } from './SidebarNavRows.js';
-import type { SidebarCustomizationOptions } from './sidebar-preferences.js';
+import type { IdentifiedSidebarGroup } from './sidebar-group-ids.js';
 import type { SidebarCustomizationState } from './use-sidebar-customization.js';
 
-interface SortableNavProps {
-  nav: SidebarNavProps;
-  sidebar: SidebarContextValue;
-  sections: NavSections;
-  defaults: SidebarOrderLayout;
-  sortable: SidebarCustomizationKit;
+interface SortableNavProps extends Pick<SidebarCustomizationContentProps, 'nav' | 'sidebar' | 'sections'> {
   state: SidebarCustomizationState;
-  translate: SidebarCustomizationOptions['translate'];
+  translate: SortableTranslate | undefined;
 }
 
 interface GroupRender {
   props: SortableNavProps;
-  group: AdminNavGroup;
-  id: string;
+  group: IdentifiedSidebarGroup;
   panelId: string;
   enabled: boolean;
   hidden: ReadonlySet<string>;
 }
 
-function sortableItem(item: AdminNavItem, { props: { nav, sidebar, sortable: { SortableItem } }, enabled }: GroupRender): ReactNode {
+function sortableItem(item: AdminNavItem, { props: { nav, sidebar }, enabled }: GroupRender): ReactNode {
   return (
     <SortableItem key={item.id} id={item.id} label={item.label}>
       <NavItemRow item={item} nav={nav} active={item.id === sidebar.activeId}
@@ -39,8 +33,8 @@ function sortableItem(item: AdminNavItem, { props: { nav, sidebar, sortable: { S
 }
 
 function sortableGroup(args: GroupRender): ReactNode {
-  const { props: { nav, sidebar, sections, translate, sortable: { SortableGroup } }, group, id, panelId, enabled, hidden } = args;
-  const label = group.label;
+  const { props: { nav, sidebar, sections, translate }, group, panelId, enabled, hidden } = args;
+  const { id, label } = group;
   const collapsible = label !== undefined && !sidebar.collapsed && (nav.collapsibleGroups ?? []).includes(label);
   const open = !collapsible || sections.isOpen({ groupLabel: label });
   const name = label ?? translate?.('Ungrouped') ?? 'Ungrouped';
@@ -56,14 +50,14 @@ function sortableGroup(args: GroupRender): ReactNode {
 
 export function SidebarSortableNav(props: SortableNavProps): ReactNode {
   const prefix = useId();
-  const { nav, sidebar, defaults, state, translate, sortable: { SortableGroups } } = props;
+  const { nav, sidebar, state, translate } = props;
   const enabled = state.ready && !sidebar.collapsed;
   const hidden = new Set(state.prefs.hiddenItemIds);
   return (
     <SortableGroups order={state.prefs.order} label={translate?.('Sidebar order') ?? 'Sidebar order'} translate={translate} disabled={!enabled}
       onOrderChange={(_order, { command }) => observed({ promise: state.apply({ type: 'sort', command }) })}>
       {nav.groups.map((group, index) => sortableGroup({
-        props, group, id: defaults[index]!.id, panelId: prefix + '-section-' + index, enabled, hidden,
+        props, group, panelId: prefix + '-section-' + index, enabled, hidden,
       }))}
     </SortableGroups>
   );

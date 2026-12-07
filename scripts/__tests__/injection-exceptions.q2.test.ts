@@ -32,6 +32,12 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
     expect(loadExceptions({ root: REPO_ROOT }).map(({ owner, target, specGlob, kind }) => ({ owner, target, specGlob, kind }))).toEqual([
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-peer' },
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui/canvas-support', kind: undefined },
+      { owner: 'admin', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-peer' },
+      { owner: 'admin', target: 'ui', specGlob: '@jini-ai/ui/sortable', kind: undefined },
+      { owner: 'admin', target: 'ui', specGlob: '@jini-ai/ui/panel-kit', kind: 'import' },
+      { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic', kind: 'manifest-peer' },
+      { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic/core', kind: 'import' },
+      { owner: 'admin', target: 'agentic', specGlob: '@jini-ai/agentic/dom', kind: 'type-import' },
     ]);
     const text = readFileSync(join(REPO_ROOT, 'scripts', 'injection-exceptions.json'), 'utf8');
     expect(text).toContain('never add one to silence the gate');

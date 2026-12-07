@@ -1,11 +1,12 @@
 import { ToolInputError } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import type { SidebarCustomizationKit, SidebarOrderLayout } from './sidebar-customization-kit.js';
+import { useSerialWrites } from '@jini-ai/ui/panel-kit';
+import type { SortableLayout } from '@jini-ai/ui/sortable';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { registerSidebarCommands } from './sidebar-commands.js';
+import { registerSidebarCommands, type SidebarAgentOptions } from './sidebar-commands.js';
 import {
   changeSidebarPreferences, defaultSidebarPreferences, normalizeSidebarPreferences, SIDEBAR_LOAD_NOTICE, SIDEBAR_SAVE_NOTICE,
-  type SidebarAction, type SidebarCustomizationOptions, type SidebarPreferences, type SidebarPreferencesPort,
+  type SidebarAction, type SidebarPreferences, type SidebarPreferencesPort,
 } from './sidebar-preferences.js';
 
 interface Session {
@@ -25,18 +26,18 @@ function viewOf(session: Session, notice: string | null = null): View {
   return { session, prefs: session.prefs, ready: session.ready, notice };
 }
 
-function startLoad({ port, session, publish, sortable }: {
-  port: SidebarPreferencesPort; session: Session; publish: (view: View) => void; sortable: SidebarCustomizationKit;
+function startLoad({ port, session, publish }: {
+  port: SidebarPreferencesPort; session: Session; publish: (view: View) => void;
 }): () => void {
   let current = true;
   session.active = true;
   const read = orFallback({
-    work: async () => normalizeSidebarPreferences({ prefs: await port.load(), sortable }),
+    work: async () => normalizeSidebarPreferences({ prefs: await port.load() }),
     fallback: null, step: 'Load sidebar preferences',
   });
   void read.then((prefs) => {
     if (!current) return;
-    session.prefs = prefs ?? defaultSidebarPreferences(sortable);
+    session.prefs = prefs ?? defaultSidebarPreferences();
     session.ready = prefs !== null;
     publish(viewOf(session, prefs === null ? SIDEBAR_LOAD_NOTICE : null));
   });
@@ -50,18 +51,18 @@ export interface SidebarCustomizationState {
   readonly apply: (action: SidebarAction) => Promise<boolean>;
 }
 
-export function useSidebarCustomization({ port, agent, sortable, defaults }: Pick<SidebarCustomizationOptions, 'port' | 'agent' | 'sortable'> & {
-  defaults: SidebarOrderLayout;
-}): SidebarCustomizationState {
-  const session = useMemo<Session>(() => ({ active: false, ready: false, prefs: defaultSidebarPreferences(sortable) }), [port, sortable]);
+export function useSidebarCustomization({ port, agent, defaults }: {
+  port: SidebarPreferencesPort; agent: SidebarAgentOptions | undefined; defaults: SortableLayout;
+}, { useSerialWritesHook = useSerialWrites } = {}): SidebarCustomizationState {
+  const session = useMemo<Session>(() => ({ active: false, ready: false, prefs: defaultSidebarPreferences() }), [port]);
   const [shown, setShown] = useState(() => viewOf(session));
-  const writes = sortable.useSerialWrites();
-  useEffect(() => startLoad({ port, session, publish: setShown, sortable }), [port, session, sortable]);
+  const writes = useSerialWritesHook();
+  useEffect(() => startLoad({ port, session, publish: setShown }), [port, session]);
 
   const apply = useCallback(async (action: SidebarAction): Promise<boolean> => {
     if (!session.ready) throw new ToolInputError({ message: 'Sidebar preferences are not available to change.' });
     // Read the latest snapshot synchronously so two commands in the same render both take effect.
-    const prefs = changeSidebarPreferences({ prefs: session.prefs, defaults, sortable, action });
+    const prefs = changeSidebarPreferences({ prefs: session.prefs, defaults, action });
     session.prefs = prefs;
     setShown(viewOf(session));
     const saved = await orFallback({
@@ -70,7 +71,7 @@ export function useSidebarCustomization({ port, agent, sortable, defaults }: Pic
     });
     if (session.active && session.prefs === prefs) setShown(viewOf(session, saved ? null : SIDEBAR_SAVE_NOTICE));
     return saved;
-  }, [port, session, defaults, sortable, writes]);
+  }, [port, session, defaults, writes]);
 
   const view = shown.session === session ? shown : viewOf(session);
   const agentEnabled = agent?.isEnabled();

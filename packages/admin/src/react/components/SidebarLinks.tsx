@@ -1,13 +1,13 @@
 import { observed } from '@jini-ai/core/errors/idioms';
 import type { ReactNode } from 'react';
 import type { AdminNavGroup } from '../../core/manifest/rules.js';
-import type { SidebarCustomizationOptions } from './sidebar-preferences.js';
+import type { SortableTranslate } from '@jini-ai/ui/sortable/react';
 import type { SidebarCustomizationState } from './use-sidebar-customization.js';
 
 export function SidebarLinks({ groups, state, translate }: {
   groups: readonly AdminNavGroup[];
   state: SidebarCustomizationState;
-  translate: SidebarCustomizationOptions['translate'];
+  translate: SortableTranslate | undefined;
 }): ReactNode {
   const hidden = new Set(state.prefs.hiddenItemIds);
   return (

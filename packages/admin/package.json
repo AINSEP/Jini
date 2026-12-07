@@ -26,6 +26,7 @@
       "./core": "universal",
       "./browser": "browser",
       "./react": "browser",
+      "./react/sidebar-customization": "browser",
       "./browser/shell-navigation": "browser",
       "./core/module": "universal",
       "./core/settings-tabs": "universal",
@@ -879,6 +880,7 @@
         ]
       },
       "entries": {
+        "./react/sidebar-customization": "browser",
         "./screens/plugins/agent-plugins-binding": "browser",
         "./screens/plugins/plugins-binding": "browser",
         "./shell/components/AssistantDock/agent-failure-scanners": "browser",
@@ -1196,6 +1198,8 @@
       }
     },
     "optionalPeers": {
+      "@jini-ai/agentic": "opt-in: customizable sidebar commands; import @jini-ai/admin/react/sidebar-customization — Install @jini-ai/agentic to load the sidebar adapter.",
+      "@jini-ai/ui": "opt-in: customizable sidebar ordering; import @jini-ai/admin/react/sidebar-customization — Install @jini-ai/ui to load the sidebar adapter.",
       "react": "opt-in: react admin bindings; import @jini-ai/admin/react \u2014 React admin bindings could not load react. Install react to enable this feature, or check its installed version.",
       "react-dom": "opt-in: react admin bindings; import @jini-ai/admin/react \u2014 React admin bindings could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     }
@@ -1262,6 +1266,11 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js",
       "default": "./dist/react/index.js"
+    },
+    "./react/sidebar-customization": {
+      "types": "./dist/react/components/sidebar-customization.d.ts",
+      "import": "./dist/react/components/sidebar-customization.js",
+      "default": "./dist/react/components/sidebar-customization.js"
     },
     "./browser/shell-navigation": {
       "types": "./dist/browser/shell-navigation.d.ts",
@@ -5248,6 +5257,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "peerDependencies": {
+    "@jini-ai/agentic": "workspace:^",
+    "@jini-ai/ui": "workspace:^",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
     "@jini-ai/core": "^0.7.7"
@@ -5273,6 +5284,9 @@
   },
   "typesVersions": {
     "*": {
+      "react/sidebar-customization": [
+        "./dist/react/components/sidebar-customization.d.ts"
+      ],
       "core/react": [
         "./dist/core/react/index.d.ts"
       ],
@@ -5863,6 +5877,12 @@
     }
   },
   "peerDependenciesMeta": {
+    "@jini-ai/agentic": {
+      "optional": true
+    },
+    "@jini-ai/ui": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },

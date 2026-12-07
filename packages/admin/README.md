@@ -299,46 +299,43 @@ package can be released. The integration handoff records the remaining changes.
 ## Customizable sidebar
 
 The built-in sidebar is unchanged unless a host passes `sidebarCustomization` to
-`AdminShell`. In a custom sidebar composition, use the same options with
+`AdminShell`. In a custom sidebar composition, pass the same binding to
 `<Sidebar.CustomizableNav groups={groups} customization={sidebarCustomization} />`
 inside `<Sidebar>`. This replaces the usual nav and footer, including the rail
 toggle. Pass any extra footer content as its `footer` prop.
 
 ```tsx
-import type { SidebarCustomizationOptions, SidebarPreferencesPort } from '@jini-ai/admin/react';
-import { useSerialWrites } from '@jini-ai/ui/panel-kit';
-import { applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder } from '@jini-ai/ui/sortable';
-import { SortableGroup, SortableGroups, SortableItem } from '@jini-ai/ui/sortable/react';
+import { createSidebarCustomization } from '@jini-ai/admin/react/sidebar-customization';
+import { emptySortableOrder } from '@jini-ai/ui/sortable';
 import '@jini-ai/ui/sortable/style.css';
 
-const sortable = {
-  applySortableCommand, emptySortableOrder, mergeSortableOrder, parseSortableOrder,
-  SortableGroup, SortableGroups, SortableItem, useSerialWrites,
-};
-
-function customizeSidebar(port: SidebarPreferencesPort): SidebarCustomizationOptions {
-  return { port, sortable };
-}
+const sidebarCustomization = createSidebarCustomization({
+  port: {
+    load: async () => (await readPreferences()) ?? { order: emptySortableOrder(), hiddenItemIds: [] },
+    save: writePreferences,
+  },
+});
 ```
 
-Install the existing sortable React adapter's peer dependencies listed in the UI
-package README. Keep the options' port and sortable kit stable while mounted.
-The port stores one snapshot per operator and scope, containing the versioned
-`order` and `hiddenItemIds`. For a fresh operator, return
-`{ order: emptySortableOrder(), hiddenItemIds: [] }` from `load()`. A failed load
-shows default links, displays a fixed notice, and disables editing until a new
-load succeeds. Jini does not store link preferences itself.
+Install the opt-in adapter's `@jini-ai/ui` and `@jini-ai/agentic` peers and the
+sortable React adapter's peers listed in the UI package README. Create the binding
+once per operator and scope. The port stores one snapshot containing the versioned
+`order` and `hiddenItemIds`. A failed load shows default links, displays a fixed
+notice, and disables editing until a new load succeeds. Jini does not store link
+preferences itself.
 
 Drag links or group headings, or focus them and press Alt+Up/Down. The **Sidebar
 links** disclosure has a checkbox for every link and a reset button that restores
 both the default order and visibility. Hiding a link does not change its route
-or permissions. Group IDs default to the label (or `@ungrouped:<index>` for an
-unlabeled group). Provide `getGroupId` when labels may change or are translated.
+or permissions. The shell derives IDs from the manifest before `translateNav`
+runs, so localization does not affect saved moves. When passing already-localized
+groups to the compound component, give each group a stable `id` or set
+`getGroupId` when creating the binding. Empty and duplicate IDs are rejected.
 
-To expose the same mutations to a browser agent, supply
-`agent: { modelContext, isEnabled, toWebMcpTools }` using the host's existing
-admin WebMCP registry and access predicate. Import `toWebMcpTools` from
-`@jini-ai/agentic/core`. The tools are scoped to the mounted sidebar:
+To expose the same mutations to a browser agent, pass
+`agent: { modelContext, isEnabled }` to `createSidebarCustomization` using the
+host's existing admin WebMCP registry and access predicate. The tools are scoped
+to the mounted sidebar:
 
 - `sidebar.reorder({ itemId, groupId?, index? })` takes a zero-based final index
   in the current or named group, counting hidden links. Supply `groupId` without

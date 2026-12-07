@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type FocusEvent,
   type MouseEvent,
   type ReactNode,
@@ -15,13 +16,10 @@ import { DEFAULT_ADMIN_BASE, adminHref } from '../../core/routing/rules.js';
 import { useNavSections } from '../hooks/use-nav-sections.js';
 import { useSidebarRail } from '../hooks/use-sidebar-rail.js';
 import { NavGroupHeading, NavItemRow } from './SidebarNavRows.js';
-import { SidebarLinks } from './SidebarLinks.js';
-import { SidebarSortableNav } from './SidebarSortableNav.js';
-import { sidebarDefaults, type SidebarCustomizationOptions } from './sidebar-preferences.js';
-import { useSidebarCustomization } from './use-sidebar-customization.js';
+import { identifySidebarGroups, type IdentifiedSidebarGroup, type SidebarGroupId, type SidebarNavGroup } from './sidebar-group-ids.js';
 
-export type { SidebarAgentOptions, SidebarCustomizationKit } from './sidebar-customization-kit.js';
-export type { SidebarCustomizationOptions, SidebarPreferences, SidebarPreferencesPort } from './sidebar-preferences.js';
+export type { SidebarNavGroup } from './sidebar-group-ids.js';
+export type { SidebarAgentOptions, SidebarCustomizationOptions, SidebarPreferences, SidebarPreferencesPort } from './sidebar-customization.js';
 
 /**
  * @file Admin sidebar, as a compound component.
@@ -422,38 +420,41 @@ function SidebarRailToggle({ useSidebarHook = useSidebar, ...props }: SidebarRai
   );
 }
 
-export interface SidebarCustomizableNavProps extends SidebarNavProps {
-  customization: SidebarCustomizationOptions;
+type SidebarNavArgs = Omit<SidebarNavProps, 'groups'>;
+
+export interface SidebarCustomizationContentProps {
+  readonly nav: SidebarNavArgs & { readonly groups: readonly IdentifiedSidebarGroup[] };
+  readonly sidebar: SidebarContextValue;
+  readonly sections: ReturnType<typeof useNavSections>;
+  readonly useSidebarHook: typeof useSidebar;
+  readonly expandLabel?: string | undefined;
+  readonly collapseLabel?: string | undefined;
+  readonly footer?: ReactNode;
+}
+
+/** A bound adapter keeps the default sidebar independent of the opt-in sortable runtime. */
+export interface SidebarCustomization {
+  readonly Content: ComponentType<SidebarCustomizationContentProps>;
+  readonly getGroupId?: SidebarGroupId | undefined;
+}
+
+export interface SidebarCustomizableNavProps extends SidebarNavArgs {
+  groups: readonly SidebarNavGroup[];
+  customization: SidebarCustomization;
   expandLabel?: string | undefined;
   collapseLabel?: string | undefined;
   footer?: ReactNode;
-  useSidebarCustomizationHook?: typeof useSidebarCustomization;
 }
 
 function SidebarCustomizableNav({
-  customization, expandLabel, collapseLabel, footer, useSidebarHook = useSidebar,
-  useNavSectionsHook = useNavSections, useSidebarCustomizationHook = useSidebarCustomization, ...nav
+  groups, customization: { Content, getGroupId }, expandLabel, collapseLabel, footer, useSidebarHook = useSidebar,
+  useNavSectionsHook = useNavSections, ...nav
 }: SidebarCustomizableNavProps): ReactNode {
+  const identified = useMemo(() => identifySidebarGroups({ groups }, { getGroupId }), [groups, getGroupId]);
   const sidebar = useSidebarHook();
   const sections = useNavSectionsHook({ storage: sidebarStorage, events: window });
-  const { getGroupId, sortable, translate } = customization;
-  const defaults = useMemo(() => sidebarDefaults({ groups: nav.groups }, { ...(getGroupId && { getGroupId }) }), [nav.groups, getGroupId]);
-  const state = useSidebarCustomizationHook({ ...customization, defaults });
-
-  return (
-    <>
-      <SidebarSortableNav nav={nav} sidebar={sidebar} sections={sections} defaults={defaults} sortable={sortable} state={state} translate={translate} />
-      {state.notice && <p className="jini-admin-sidebar-notice" role="alert">{state.notice}</p>}
-      <SidebarFooter>
-        <div className="jini-admin-sidebar-controls" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: sidebar.collapsed ? 'center' : 'space-between' }}>
-          {!sidebar.collapsed && <SidebarLinks groups={nav.groups} state={state} translate={translate} />}
-          <SidebarRailToggle {...(expandLabel === undefined ? {} : { expandLabel })}
-            {...(collapseLabel === undefined ? {} : { collapseLabel })} useSidebarHook={useSidebarHook} />
-        </div>
-        {footer}
-      </SidebarFooter>
-    </>
-  );
+  return <Content nav={{ ...nav, groups: identified }} sidebar={sidebar} sections={sections} useSidebarHook={useSidebarHook}
+    expandLabel={expandLabel} collapseLabel={collapseLabel} footer={footer} />;
 }
 
 /**

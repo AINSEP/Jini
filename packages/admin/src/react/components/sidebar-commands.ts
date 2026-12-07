@@ -1,7 +1,15 @@
+import { toWebMcpTools } from '@jini-ai/agentic/core';
+import type { AgentModelContextLike } from '@jini-ai/agentic/dom';
 import { optionalString, requireString, ToolInputError } from '@jini-ai/core';
 import type { CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import type { SidebarAction, SidebarCustomizationOptions } from './sidebar-preferences.js';
+import type { SidebarAction } from './sidebar-preferences.js';
+
+export interface SidebarAgentOptions {
+  readonly modelContext: AgentModelContextLike;
+  /** The host's live browser-agent access predicate. */
+  readonly isEnabled: () => boolean;
+}
 
 const reorder = 'sidebar.reorder';
 const setVisibility = 'sidebar.set_visibility';
@@ -37,7 +45,7 @@ function parseAction(id: string, args: Record<string, unknown>): SidebarAction {
 }
 
 export function registerSidebarCommands({ agent, apply }: {
-  agent: NonNullable<SidebarCustomizationOptions['agent']>;
+  agent: SidebarAgentOptions;
   apply: (action: SidebarAction) => Promise<boolean>;
 }): () => void {
   const lifetime = new AbortController();
@@ -47,7 +55,7 @@ export function registerSidebarCommands({ agent, apply }: {
   };
   // The host supplies the same WebMCP model context used by admin page tools. Aborting removes
   // these instance-bound tools when the sidebar unmounts or the host replaces its collaborators.
-  const tools = agent.toWebMcpTools({ capabilities, execute }, { signal: lifetime.signal });
+  const tools = toWebMcpTools({ capabilities, execute }, { signal: lifetime.signal });
   for (const tool of tools) {
     void orFallback({
       work: () => agent.modelContext.registerTool({ tool }, tool.registerOptions),
