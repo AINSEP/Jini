@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PushToTalkStatus } from "../../core/push-to-talk-state.js";
+import { createPushToTalkSession } from "../../react/push-to-talk-session.js";
 import { createMicPushToTalkCapture, createPcmVoiceSource } from "../pcm-capture.js";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -76,22 +78,37 @@ describe("real microphone capture with Web Audio boundary fakes", () => {
     expect(f.transcribe).toHaveBeenCalledExactlyOnceWith({ samples: new Float32Array([1, 2, 3]), sampleRate: 48000 });
   });
 
-  it("stops PCM capture at the shared one-minute cap and preserves the buffered samples", async () => {
+  it("transcribes PCM at the shared one-minute cap without waiting for release", async () => {
     vi.useFakeTimers();
     const f = setup();
-    await f.capture.start();
+    const statuses: PushToTalkStatus[] = [];
+    const deliver = vi.fn();
+    const session = createPushToTalkSession({
+      source: createPcmVoiceSource({ isAvailable: async () => ({ available: true }), transcribe: f.transcribe }),
+      publish: ({ state }) => { statuses.push(state.status); },
+      deliver,
+    });
+    await session.probe();
+    session.startHold();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(statuses.at(-1)).toBe("recording");
     f.processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array([1, 2]) } });
 
     await vi.advanceTimersByTimeAsync(59_999);
     expect(f.processor.disconnect).not.toHaveBeenCalled();
+    expect(f.transcribe).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
+
+    expect(statuses.slice(-3)).toEqual(["recording", "transcribing", "idle"]);
     expect(f.processor.onaudioprocess).toBeNull();
     expect(f.processor.disconnect).toHaveBeenCalledTimes(1);
     for (const track of f.tracks) expect(track.stop).toHaveBeenCalledTimes(1);
-    expect(f.transcribe).not.toHaveBeenCalled();
+    expect(deliver).toHaveBeenCalledExactlyOnceWith("hello");
 
-    await expect(f.capture.stopAndTranscribe()).resolves.toEqual({ text: "hello", elapsedMs: 1 });
+    session.endHold();
+    await vi.advanceTimersByTimeAsync(0);
     expect(f.transcribe).toHaveBeenCalledExactlyOnceWith({ samples: new Float32Array([1, 2]), sampleRate: 48000 });
+    expect(deliver).toHaveBeenCalledExactlyOnceWith("hello");
   });
 
   it("releases the granted stream and context when audio setup fails during start", async () => {

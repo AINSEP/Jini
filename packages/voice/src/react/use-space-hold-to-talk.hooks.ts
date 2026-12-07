@@ -120,14 +120,19 @@ export function useSpaceHoldToTalk(
 ): void {
   // Read callbacks at fire time; a rerender doesn't replace the listeners or reset a pending timer.
   const callbacks = useRef({ onEngage, onRelease, onCancel, resolveTextarea });
-  useEffect(() => {
-    callbacks.current = { onEngage, onRelease, onCancel, resolveTextarea };
-  }, [onEngage, onRelease, onCancel, resolveTextarea]);
+  const binding = useRef<{ textarea: HTMLTextAreaElement; unbind: () => void } | null>(null);
 
   useEffect(() => {
-    if (!enabled) return undefined;
-    const textarea = callbacks.current.resolveTextarea({ anchor: anchorRef.current });
-    if (!textarea) return undefined;
-    return bindHoldListeners(textarea, () => callbacks.current);
-  }, [anchorRef, enabled]);
+    callbacks.current = { onEngage, onRelease, onCancel, resolveTextarea };
+    // The host can retarget the gesture even when the resolver's identity stays the same.
+    const textarea = enabled ? callbacks.current.resolveTextarea({ anchor: anchorRef.current }) : null;
+    if ((binding.current?.textarea ?? null) === textarea) return;
+    binding.current?.unbind();
+    binding.current = textarea ? { textarea, unbind: bindHoldListeners(textarea, () => callbacks.current) } : null;
+  });
+
+  useEffect(() => () => {
+    binding.current?.unbind();
+    binding.current = null;
+  }, []);
 }
