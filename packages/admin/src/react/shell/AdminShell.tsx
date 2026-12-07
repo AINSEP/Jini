@@ -17,6 +17,7 @@ type GateState = Exclude<AdminShellSessionState, { readonly status: 'authenticat
 function themeOptions(props: AdminShellBaseProps): ThemeOptions {
   return {
     ...(props.theme ? { theme: props.theme } : {}),
+    ...(props.themeMode ? { themeMode: props.themeMode } : {}),
     ...(props.colorScheme ? { colorScheme: props.colorScheme } : {}),
     ...(props.themeEnvironment ? { environment: props.themeEnvironment } : {}),
     ...(props.themePreferenceStore ? { preferenceStore: props.themePreferenceStore } : {}),
