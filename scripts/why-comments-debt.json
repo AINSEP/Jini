@@ -2044,6 +2044,14 @@
     {
       "id": "2749beab7db0",
       "reason": "The MCP componentCatalog doc combined a superseded default with the current opt-in rationale. The replacement preserves that rationale and drops the contradicted default."
+    },
+    {
+      "id": "df2b71b7c122",
+      "reason": "Reworded, not removed: the folderPathsFromDataTransfer doc now says the paths come from a filesystem-root drop (reference-only staging lane). Same comment, narrower wording."
+    },
+    {
+      "id": "d4b185484ee2",
+      "reason": "The selector-based broker-only exemption was replaced by the scope-aware log-safety/failure-paths rule. Its why (a stream controller error() fails the stream without logging) now lives on forwardsStreamFailure in scripts/eslint-rules/log-safety-stream.mjs."
     }
   ]
 }
