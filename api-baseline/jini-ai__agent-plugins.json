@@ -152,6 +152,14 @@
    "createIssuedSignInCollector": "function:20ab75e916"
   }
  },
+ "./ai-engineering": {
+  "types": null,
+  "symbols": {}
+ },
+ "./ai-engineering/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./calendly": {
   "types": null,
   "symbols": {}
@@ -358,6 +366,30 @@
    "PortablePluginHost": "interface:9bacffc01d",
    "createPluginHost": "function:7e7f7d12b6"
   }
+ },
+ "./database": {
+  "types": null,
+  "symbols": {}
+ },
+ "./database/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./design-taste": {
+  "types": null,
+  "symbols": {}
+ },
+ "./design-taste/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./expo-rn": {
+  "types": null,
+  "symbols": {}
+ },
+ "./expo-rn/*": {
+  "types": null,
+  "symbols": {}
  },
  "./ffmpeg-transcode": {
   "types": null,
@@ -855,6 +887,14 @@
   "types": null,
   "symbols": {}
  },
+ "./operations": {
+  "types": null,
+  "symbols": {}
+ },
+ "./operations/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./persistent-state": {
   "types": "./persistent-state.d.ts",
   "symbols": {
@@ -886,6 +926,14 @@
   "symbols": {}
  },
  "./railway/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./react": {
+  "types": null,
+  "symbols": {}
+ },
+ "./react/*": {
   "types": null,
   "symbols": {}
  },

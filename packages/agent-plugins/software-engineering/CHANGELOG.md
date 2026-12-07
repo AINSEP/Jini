@@ -1,0 +1,10 @@
+# Changelog
+
+## 0.4.0
+
+- Kept general engineering, specs, reuse checks, architecture, the portable Orc-BASH slot, testing, review, debugging, security, and documentation.
+- Moved web frontend architecture, React implementation, theming, and SEO to `react`.
+- Moved all pinned Expo/EAS and Vercel native skills to standalone `expo-rn`.
+- Moved Taste and Impeccable to opt-in `design-taste`.
+- Moved database, operations, and application-AI guidance to `database`, `operations`, and `ai-engineering` respectively.
+- Use the existing UI/UX and shadcn-ui plugins for those skills. Removed the project-only observability skill and redundant search visibility role.

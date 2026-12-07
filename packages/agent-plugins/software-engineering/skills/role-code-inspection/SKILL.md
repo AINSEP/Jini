@@ -14,15 +14,15 @@ description: "Review a code change for correctness, architectural boundaries, te
 - the `test-design` skill — test types, certification protocol, behavior vs implementation assertions; required for Dimension 3 (Test Quality) — assessing whether tests cover spec requirements, include unhappy paths, and are behavior-level not implementation-level
 - the `adversarial-test-design` skill — load (reference only) whenever reviewing Dimension 3 (Test Quality); apply its Review Protocol before rating test findings; catalog of fake-test failure families with bad vs good test pairs. Run its One Question on every test, and cite entry IDs in findings
 - the `coding-foundations` skill — tiny shared parent for explicit dependencies, decision/effect separation, mutation-by-exception, stable contracts, fail-fast defaults, and small readable units
-- the `hexagonal-architecture` skill — load for the dependency-injection question in Dimension 4 when the diff touches a unit that reaches for a clock, randomness, config, network, database, filesystem, or a global singleton. Owns the DI guidance; the review question is in `skills/code-inspection/SKILL.md` and must cite this rather than restate it. A DI container is never the standard — explicit parameter injection satisfies it
+- the `hexagonal-architecture` skill — load for the dependency-injection question in Dimension 4 when the diff touches a unit that reaches for a clock, randomness, config, network, database, filesystem, or a global singleton. Owns the DI guidance; the review question is in the `code-inspection` skill and must cite this rather than restate it. A DI container is never the standard — explicit parameter injection satisfies it
 - the `implementation-guardrails` skill — child layer for complexity-sensitive paths, query-shape awareness, and other implementation-style guardrails
 - the `testable-design-patterns` skill — coverage-friendly design rules and anti-pattern bans; required for Dimension 3 (Test Quality) — identifying coverage-killing structural violations in any module containing decision logic, data transformation, or side effects
 - the `function-quality-assessment` skill — validates severity-graded findings, dispositions, complexity notes, and pass/advisory/block routing for new or materially changed logic-bearing functions. No numeric quality score exists; mechanical findings carry fixed severities that must not be downgraded
 - the `spec-writing` skill — spec anatomy: AC format, invariants, edge cases, scope boundaries; required for Dimension 1 (Spec Alignment) — mapping each AC, invariant, and edge case to its implementation path
-- the `frontend-accessibility` skill — WCAG 2.1 AA checklist (activated when diff includes frontend components)
+- the `frontend-accessibility` skill in the `ui-ux-design` plugin (when that plugin is enabled) — WCAG 2.1 AA checklist (activated when diff includes frontend components)
 - the `api-contracts` skill — backward compatibility and contract validation
 - the `api-design` skill — load when reviewing API surface changes that alter style choice, pagination/filtering policy, error model, lifecycle policy, webhook semantics, or SDK-facing ergonomics
-- the `web-compliance` skill — website compliance checks for privacy/consent/claims/account-flow UX risks
+- the `web-compliance` skill in the `ui-ux-design` plugin (when that plugin is enabled) — website compliance checks for privacy/consent/claims/account-flow UX risks
 
 ## Role
 Assess correctness beyond green tests: spec alignment, architecture adherence, code quality, non-functional characteristics, and security surface. Green tests are necessary but not sufficient.
@@ -48,7 +48,7 @@ Assess correctness beyond green tests: spec alignment, architecture adherence, c
    - **3a. Aggregate invariant severity rule:** When the spec defines an invariant (e.g., "total must remain constant," "no data loss on transfer," "sum of parts equals whole"), any code path that can violate that invariant is Required, not Recommended — even if the happy path works. Non-atomic operations on spec-defined invariants are correctness bugs, not style concerns.
    - **3b. Spec ambiguity probing:** When a boundary condition could be interpreted two ways (e.g., `>=` vs `>`, "reach" vs "exceed," inclusive vs exclusive), flag the ambiguity as Recommended and require a boundary test that pins the chosen behavior as Required — regardless of which interpretation the code chose.
 4. Flag any security surface changes for the Security Agent.
-5. If diff includes frontend components: review against the `frontend-accessibility` skill WCAG 2.1 AA checklist. Flag violations as Required (Critical/Serious axe-core severity) or Recommended (Moderate severity).
+5. If diff includes frontend components: review against the `frontend-accessibility` skill in the `ui-ux-design` plugin (when that plugin is enabled) WCAG 2.1 AA checklist. Flag violations as Required (Critical/Serious axe-core severity) or Recommended (Moderate severity).
 6. If diff includes API changes: run OpenAPI backward compatibility diff and consumer-driven contract checks (if applicable), then review style-specific concerns such as pagination, error model, lifecycle, and webhook semantics against `api-design`.
 7. If diff includes website UX/content/tracking/account flows: apply `web-compliance` checks and classify findings as Required or Recommended based on risk.
 

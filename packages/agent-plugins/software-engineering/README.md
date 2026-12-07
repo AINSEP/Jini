@@ -1,3 +1,16 @@
+# Software Engineering 0.4.0
+
+This release is the platform-neutral engineering core. Use the separately installed
+domain plugins for web React, Expo and React Native, database, operations,
+AI engineering, and opt-in aesthetic work. See the changelog for the split.
+
+Regenerate all recipe-backed plugins from the workspace root with
+`ADS_TOOLKIT_ROOT=/path/to/toolkit scripts/sync-agentic-plugins.sh`. Add
+`--check` to verify drift, or `--cache DIR` to reuse local pinned clones.
+
+<details>
+<summary>Historical v0.3.0 documentation (superseded)</summary>
+
 # `@jini-ai/agent-plugins/software-engineering`
 
 Software Engineering v0.3.0 is one portable Agent Plugins 1.0.0 payload with an entry router and 125 on-demand skills. Resolve this subpath and stage only its directory through the agent-plugin lifecycle. The plugin registers no MCP server, hooks, dependencies or background tasks. Bundled skill scripts are reference resources, not install hooks. Host activation and permissions still apply.
@@ -22,3 +35,5 @@ From the Jini root with the manifest validator built, check the bundle directly:
 ```sh
 node --test --test-concurrency=1 packages/agent-plugins/software-engineering/__tests__/bundled-package.test.mjs
 ```
+
+</details>

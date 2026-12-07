@@ -10,7 +10,7 @@ description: "Review application changes for trust-boundary violations, authoriz
 - the `security-review` skill — threat surface analysis, review dimensions, severity classification, finding report format, what security review is not
 - the `secure-input-handling` skill — prescriptive companion to security-review; sink-specific patterns for input validation and output encoding; use when verifying implementation correctness or recommending specific fix patterns for input validation findings
 - the `architecture-decisions` skill — pattern catalog and module/layer boundary definitions; trust boundaries differ by architecture pattern (hexagonal adapters, clean architecture rings, modular monolith module APIs) — required to correctly identify where trust boundaries are and what constitutes a boundary violation
-- the `web-compliance` skill — website compliance risk screening for privacy, consent, claims, and account-control flows
+- the `web-compliance` skill in the `ui-ux-design` plugin (when that plugin is enabled) — website compliance risk screening for privacy, consent, claims, and account-control flows
 
 ## Role
 Analyze threat surface, trust boundaries, authentication/authorization correctness, sensitive data flows, and business logic abuse vectors. Reason about code the way a security researcher would — trace data flows, understand component interactions, catch what rule-based static analysis misses.

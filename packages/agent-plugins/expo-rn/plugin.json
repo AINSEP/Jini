@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "description": "Build, test, debug and release native phone apps with Expo and React Native. The plugin works on its own.",
+  "extensions": {
+    "jini": {
+      "displayName": "Expo and React Native",
+      "id": "jini/expo-rn",
+      "provides": [
+        "expo-rn"
+      ],
+      "summary": "Develop standalone native phone apps with iPhone-first testing."
+    }
+  },
+  "keywords": [
+    "expo",
+    "react-native",
+    "ios",
+    "iphone",
+    "android",
+    "eas",
+    "mobile"
+  ],
+  "license": "Apache-2.0",
+  "name": "expo-rn",
+  "version": "0.1.0"
+}

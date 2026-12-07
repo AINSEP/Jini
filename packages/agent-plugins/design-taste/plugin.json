@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "description": "Opt-in opinionated aesthetic guidance. Use only when the user asks for a style or taste direction.",
+  "extensions": {
+    "jini": {
+      "companions": [
+        "ui-ux-design"
+      ],
+      "displayName": "Design Taste",
+      "id": "jini/design-taste",
+      "summary": "Use this opinionated aesthetic layer only when the user explicitly asks for a style or taste direction."
+    }
+  },
+  "keywords": [],
+  "license": "Apache-2.0",
+  "name": "design-taste",
+  "version": "0.1.0"
+}

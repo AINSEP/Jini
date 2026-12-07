@@ -1,23 +1,10 @@
 {
   "ads": {
-    "commit": "348ef0295b374b63c2d4a60c798a25a145f74ae6+worktree",
-    "ref": "WORKTREE"
+    "commit": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f",
+    "ref": "cf3acab97bdc76703c7ab9371f7aede2a01bc21f"
   },
   "schema_version": 1,
   "skills": {
-    "advanced-frontend-architecture": {
-      "files": {
-        "SKILL.md": "fd09e799904ed5462fd9251d388addbe952891ebf09406b97349fd24e705b002",
-        "references/architecture-catalog.md": "0dbf2dd48a3b3f8784c8861419ee30201fc38e71bb6ec760d4a663b691050d37",
-        "references/frontend-implementation-patterns.md": "77ab03494efafccf93835175a351c47554a14139cb730d5ef830ede4bc45eaa2",
-        "references/frontend-selection-scorecard.md": "e8c6df73a111ca2c8a71a8aa68bd402417d3a35e5e24baaff179787c602b7704",
-        "references/handoff-contract.md": "2dd045cf421e295abc63d286ad21639e4a2a81b2ba34c88bd7059d8aff0fec2f"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/advanced-frontend-architecture/SKILL.md",
-      "stripped_blocks": 0
-    },
     "adversarial-test-design": {
       "files": {
         "SKILL.md": "684a91d16af88e8ccad1f3774f1bbfb1336f325b3ac2a45f33ed6504741527aa",
@@ -28,27 +15,18 @@
       "source_path": "skills/adversarial-test-design/SKILL.md",
       "stripped_blocks": 0
     },
-    "agent-evaluation": {
-      "files": {
-        "SKILL.md": "8644a1249d3287cc2108e4647855bb5ce64a8bfc98a5f3098004770caf40ab20"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/agent-evaluation/SKILL.md",
-      "stripped_blocks": 1
-    },
     "api-contracts": {
       "files": {
-        "SKILL.md": "c04e1bf213b9286c9fbb58d3771a1274907433293a56b0c2f9224ac86d498fe6"
+        "SKILL.md": "fa0005b294c3b614223d62ca15cbc93a3f96dabd506e47967431148ccc631dca"
       },
       "origin": "ads-skill",
-      "rewrites": 0,
+      "rewrites": 2,
       "source_path": "skills/api-contracts/SKILL.md",
       "stripped_blocks": 0
     },
     "api-design": {
       "files": {
-        "SKILL.md": "995ecc22b24da0503cbfb4c559e2516c1bf65a5e3ce09aee3757c49b6c26667f",
+        "SKILL.md": "e3d6d9e8496012bc331d1e1017428943c5f34aa58d008aa17fb3064118a51e2f",
         "references/batch-and-bulk.md": "d5d77081fde394ac169f13e32279d432700b480191bb6c07d2c43c78844d10aa",
         "references/branded-types.md": "342700ac0d5a8bdaa5f879fd33dd9648e87a731c743d8bef993c370dd502714e",
         "references/caching.md": "58a5e5280e809323ee29e8eb2019937063690525690bc08ee30aff94a7eab312",
@@ -64,9 +42,9 @@
         "references/webhooks-and-events.md": "1fdfe6cf66f6afa8f076a83e67ddc114522324d57198f4a33bb9e4b586ed4953"
       },
       "origin": "ads-skill",
-      "rewrites": 1,
+      "rewrites": 9,
       "source_path": "skills/api-design/SKILL.md",
-      "stripped_blocks": 0
+      "stripped_blocks": 2
     },
     "architecture-decisions": {
       "files": {
@@ -89,39 +67,12 @@
     },
     "backend-implementation": {
       "files": {
-        "SKILL.md": "553f892792f24ccef9fb8543180bf40b107fc338ea92ebfbc574bcb69227f6e9"
+        "SKILL.md": "949555407b0c0091c37ea9dea38fecfb3d19cfe0d591e3a3203db7f3544b472e"
       },
       "origin": "ads-skill",
-      "rewrites": 1,
+      "rewrites": 8,
       "source_path": "skills/backend-implementation/SKILL.md",
       "stripped_blocks": 0
-    },
-    "backup-strategy": {
-      "files": {
-        "SKILL.md": "f8d21641dfd47e013d672b09c9399d262d18eb3182819cda157b8820db5f1264"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/backup-strategy/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "brandkit": {
-      "files": {
-        "SKILL.md": "b0c4837e1bd140ca816ae54948754ddd2ac1e2a4d3619363777a80caf00b2ede"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/brandkit",
-      "stripped_blocks": 0
-    },
-    "browser-live-analysis": {
-      "files": {
-        "SKILL.md": "f0507f8a54ef111615c1ed4b571c3efabdf925b8bbe886b3364ba177e5543349"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/browser-live-analysis/SKILL.md",
-      "stripped_blocks": 3
     },
     "change-management": {
       "files": {
@@ -153,28 +104,6 @@
       "source_path": "skills/coding-foundations/SKILL.md",
       "stripped_blocks": 1
     },
-    "context-engineering": {
-      "files": {
-        "SKILL.md": "f84cf3c46e44cf94fcc3ef448fe2a7674fbd8f19257a47d28f7ec5c42bbcd787",
-        "references/session-setup-patterns.md": "592aec064a6a98552c6f653a8831c6ed1f177f5461fe914c1558031bf116bd3d"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/context-engineering/SKILL.md",
-      "stripped_blocks": 1
-    },
-    "data-engineering": {
-      "files": {
-        "SKILL.md": "1c7be07c81205bf68caad05a69b228b7bc9febddde962ac6c0fe1b7280612086",
-        "references/medallion-architecture.md": "c94593ab846ff4c2eb6348997defd39b00e2ba16d8a76f1eebba087b9913a9b8",
-        "references/pipeline-reliability.md": "39d0fe8ee227cc6036484e165966ee5099df6ac471869698d364fdd69285c18e",
-        "references/streaming-and-schema-evolution.md": "42e39b6a01e1a14829d9d425a98e41e585de2ab2fc5de80d2f4bcb45f3eafd10"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/data-engineering/SKILL.md",
-      "stripped_blocks": 0
-    },
     "design-patterns": {
       "files": {
         "SKILL.md": "5d7ee93b2a4b678583b8ea3cdda0d484e494647a74221c431c875c6017ea91d1",
@@ -204,24 +133,6 @@
       "source_path": "skills/design-patterns/SKILL.md",
       "stripped_blocks": 0
     },
-    "design-taste-frontend": {
-      "files": {
-        "SKILL.md": "aa194351b246b8b4799099d4ed7b033d29eab6e6e3d58d8d2172978be7b3ec89"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/taste-skill",
-      "stripped_blocks": 0
-    },
-    "design-taste-frontend-v1": {
-      "files": {
-        "SKILL.md": "033d45af1ed23832730642f95f40ab49db7fb5222848489a6c5656144bfc6dae"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/taste-skill-v1",
-      "stripped_blocks": 0
-    },
     "developer-documentation": {
       "files": {
         "SKILL.md": "5669c0174817599f3a1bb2a044d6b7a1e64ee01f2eaf98da437367510acdb28b",
@@ -235,27 +146,6 @@
       "source_path": "skills/developer-documentation/SKILL.md",
       "stripped_blocks": 0
     },
-    "devops-delivery": {
-      "files": {
-        "SKILL.md": "2ef8db80350c975eda81cef2cb800773e0b0c99834ffcdda2c281d59dd91beaf",
-        "references/pre-launch-checklist.md": "e38f06c80671bc3dce3f3348ee7a630ac34f1b7d52c474039aff126deac8bfbf",
-        "references/quality-gate-pipeline.md": "f405360c7c86c9998ea707daf76c848010702f8253920b56f3dbc698e8377c76",
-        "references/rollout-decision-thresholds.md": "91233133b7869b095a7bafab1e8035ffd0a3631bb5d69c2a15c38a3437ea519e"
-      },
-      "origin": "ads-skill",
-      "rewrites": 1,
-      "source_path": "skills/devops-delivery/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "disaster-recovery-planning": {
-      "files": {
-        "SKILL.md": "bdcff666bc8818568888c9c1b665a19893dca4b53a8ba5ce429e8c1754ecf07d"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/disaster-recovery-planning/SKILL.md",
-      "stripped_blocks": 0
-    },
     "e2e-test-architecture": {
       "files": {
         "SKILL.md": "2ec8f56d7b8a9cfb2a3e8659995fa0123c0b41ce0c21acb3c03a449a050f6c5f"
@@ -265,327 +155,6 @@
       "source_path": "skills/e2e-test-architecture/SKILL.md",
       "stripped_blocks": 0
     },
-    "eas-app-stores": {
-      "files": {
-        "SKILL.md": "d313c7799b893378f490e5e0092baa98851772f723c5136d11c5e1e76ce213ea",
-        "agents/openai.yaml": "8dbb55d5571607b73dbe33710d5881c6fde148de3d743451cd22dcf4ab79507a",
-        "references/app-store-metadata.md": "49f2c37146e0283c5180920800983dda465a641aa66db64c1ab937d6623876a7",
-        "references/ios-app-store.md": "3776986212cc2ed469a4bf8324fd127ed098e1f7ce7aadf64688de74a682756a",
-        "references/native-ios.md": "539a4f986bf03d903b56e829d55e1a020a27ee8a2572d71e1685d91d88e75afa",
-        "references/play-store.md": "2fe95e6753c0568d57ab637c2eaca9ee5aaf3a38cf5d950559e6a2fe28bc0373",
-        "references/testflight.md": "bc0b64bedfd81dcee014ca9372125a075569b66e0da0a38783ddb1ef5b5f19be",
-        "references/workflows.md": "d6a3138c5bed222311224298a19bde115383d2904e54f958d5315a2497f4f71b",
-        "scripts/status-summary.cjs": "e904f37d86958e257a2117d0d9b88facfaf8f906c37419160c32190a4bc3239d"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/eas-app-stores",
-      "stripped_blocks": 0
-    },
-    "eas-hosting": {
-      "files": {
-        "SKILL.md": "8ef5368f022f5c807f6ed8697bbab86bfbb66ffaa7a2fe1587af258dca0a7a11",
-        "agents/openai.yaml": "93069ed4886338c218109e130aee5982a23a172807d4f1ed64e40e40cc2a9221"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/eas-hosting",
-      "stripped_blocks": 0
-    },
-    "eas-observe": {
-      "files": {
-        "SKILL.md": "5ebf59f90e7e680f32c6272c8c2f286b691ea170873d0aaba3c5da05ebff425f",
-        "agents/openai.yaml": "edbff7468c2857b944a831ffec6848d9f97d24120cc66110a4e012f9eea94b6d",
-        "references/library-integrations.md": "485566d30ab1299b7f9684f25ec0e5defa0084294532a9eb9412ff8fab063f60",
-        "references/metrics.md": "a9520d68dc62ccf804f40ce87176084b2d911299acb8b18800406ff1a0907e3f",
-        "references/queries.md": "654b11436b2e2bbb7f62267fa52c8212d5e600bff8538269876489d3fed020cb",
-        "references/setup.md": "38e29b01aad6457c0ffc11cacdeb1f7480aa2e1baa4278f566ca0f4532656972",
-        "references/third-party.md": "aab3d4f4290189efdee87148f0566ceb411062549e87cf5b5582eb7166fcdc05"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/eas-observe",
-      "stripped_blocks": 0
-    },
-    "eas-simulator": {
-      "files": {
-        "SKILL.md": "1301734c52b40343720907a9903362436c81f833da09c8d64d94483e7f43d7e0",
-        "agents/openai.yaml": "0fdf406890ca32746a8555cf10f9303a1cb8c9a271a90c7007029a1d2fdae0ce",
-        "references/commands.md": "9a4f14d124915a70126ca2142d7b3eb7a90f4bca4fb4af8f640590a645f75ae9",
-        "references/controllers.md": "a4477db2408a00ad1daa98bcbc0b8551b14db143fb75f8c630690352338fead3",
-        "references/devices.md": "8c337dbcfd1a50e39f2a197a150be14df79f1502effda4a58d24ca3290e4bd35",
-        "references/logs-and-crashes.md": "8a151f154fbd2419d0481b150275daf8282d19c085c69eff9ba3ee657e401b4a",
-        "references/run-your-app.md": "acc86302a6acc658206dcaeb8cc0b137cf8fa6234c3e03f61accad919dce689b",
-        "references/session-names.md": "abb43517c7ec7bfa76fa8b7aa8064fa3ab0951225df5a3beb42d16af6d44bd74",
-        "references/simulator-actions.md": "cbbf35a07c76dcbc5fd43b5c503ba50676d9ef480d9ff8d654a0d03553c12ac7",
-        "references/troubleshooting.md": "0efacb883407392f6a74e06a7e03bf110488db820f048fe985b35e3624d4b19f"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/eas-simulator",
-      "stripped_blocks": 0
-    },
-    "eas-update": {
-      "files": {
-        "SKILL.md": "297471543f5c68c0dd22f6f70d457e12c9fb4c46ebe6575399d0d36c4f24cfab",
-        "agents/openai.yaml": "48f0ee3e4944d2ce2fa29ddfb574671772c8db14d039f478e7c95b98949e82fb"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/eas-update",
-      "stripped_blocks": 0
-    },
-    "eas-update-insights": {
-      "files": {
-        "SKILL.md": "c4d703b2e966cffacc4071c04eb94b628d56be2ecd087d64feb31bca682af933",
-        "agents/openai.yaml": "79c7386592851ec16194ff9a540230ea712f7f1ce145a4b87c99d2d02fafc604",
-        "references/channel-insights-schema.md": "0ae32cf7c9e06c49eb4eeed5b933b31b2ae3af6b24ff970f282ba17880ed08bd",
-        "references/update-insights-schema.md": "435954f00640326c96b99c6cdd1b50c2462ba8286bd9bdef6c886c02a51faa16"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/eas-update-insights",
-      "stripped_blocks": 0
-    },
-    "eas-workflows": {
-      "files": {
-        "SKILL.md": "9b4242b651e19808512bf2f14643233e298e3b1656cc1d7f0805ae3435197e6a",
-        "agents/openai.yaml": "a52ee10c638c270771b8a87f4208ec3ceaee984fea64b70cfd51c72a59a70dea",
-        "scripts/fetch.js": "6e00c6fa7277c429c18ae211d1b6515caf2fdf500136cf297921c05d27447483",
-        "scripts/package.json": "4445d509a3dcd6a57ce4da9bfc99589659235c1354e4559c62957cb54fd6260c"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/eas-workflows",
-      "stripped_blocks": 0
-    },
-    "expo-animation": {
-      "files": {
-        "LICENSE": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
-        "RECIPES.md": "4db141cb346d49231c94a95aaa50844b85a71c47ec543e9f9f5a1f453abc9883",
-        "SKILL.md": "69709ea8089d17773983d0dd947cfefe7b5ec3636c8e357daca9a5b542fa9ed1",
-        "agents/openai.yaml": "7667e1a159300ee640ffb6ed4f81281dfdc0e3a789d4f3e5179c32ab3565795a"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-animation",
-      "stripped_blocks": 0
-    },
-    "expo-app-clip": {
-      "files": {
-        "SKILL.md": "858e08921e470addd46c34b49abcf6eb8b042b54aec81613a779d38309e2b783",
-        "agents/openai.yaml": "81917b1829b124110741985fa32168637efcd026de504d98382ba28c582489b1",
-        "references/native-module.md": "d7c9514529016e63bba6c860d3035fcdaa16a47ec16ef94bf16ba0c691bb8f98"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-app-clip",
-      "stripped_blocks": 0
-    },
-    "expo-brownfield": {
-      "files": {
-        "SKILL.md": "c577634e6855372a08f7bc2c99d4c71b4b0ef65b1672f16fe48e913c046d862e",
-        "agents/openai.yaml": "1c3eb46ac47c96765f3894ac93df62eddbe73cd2afd7abcdc010b90be9d619c1",
-        "references/brownfield-integrated.md": "5aa41bc0701dbf550e6b3dd7908f0da0eb326a3238c854d4a7f8fc6a9f45e719",
-        "references/brownfield-isolated.md": "4031c32c08bab90850252a0945686fd8d438bcd63cb053ddfa1cfec76d034ada",
-        "references/comparison.md": "4ae5556acdc7339eea48da52fa323669ec9ebcc47d8307e417c1e7ccad825aaf",
-        "references/feature-integration.md": "375f163d1a43fcf2acef2f3b0ff6bbd9023263da0d472aa4033dc1cdc876a9ba",
-        "references/troubleshooting.md": "291853d91543a99fb603048ae347d277cee9032e59b1e886fd528cb152dbc24d",
-        "references/version-compatibility.md": "f8c26d9525d2b1e79bb5a683d6f1c4d41d9be5308c8ad4880b16f4833a75bb6b"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-brownfield",
-      "stripped_blocks": 0
-    },
-    "expo-data-fetching": {
-      "files": {
-        "SKILL.md": "868f06c0254081ceb3bd74e42a4dd7ab8d75cb49e2f708ef31d5b14acce2c624",
-        "agents/openai.yaml": "50254d420a1db8e631ee24aaf8463708a525049059ac391b0d219dce8ce82e0a",
-        "references/expo-router-loaders.md": "3e07880ea5c97a7260c8cdf63cf6160ec46704e17a43a217cf5ef5c02a8d846b",
-        "references/offline-and-cancellation.md": "750f7f25acc4e6143a6ff4daacffbcd5daf64370540a75e7b3a4f3b4b1aa462c"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-data-fetching",
-      "stripped_blocks": 0
-    },
-    "expo-design-system": {
-      "files": {
-        "SKILL.md": "102e7d2cee193dc4e1dd06796a142106c7d5cc5a435791a031e3036e8200e635",
-        "agents/openai.yaml": "16d7f7f1bb47bc02fa2a816280403bfaccd24e436672cd1503670fcc2a42fd26",
-        "references/audit.md": "a0ead76ab904c119a1353d8d91b9138144a97da43fdff683f291f2d45d868915",
-        "references/native-slop.md": "5662bd04ac2d6367fc4ca3ae355ec1b970752dcd8693a099a5e0792227eb09c1"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-design-system",
-      "stripped_blocks": 0
-    },
-    "expo-dev-client": {
-      "files": {
-        "SKILL.md": "088808364a5436f835332da4b251f90b42dc8c4248ba100bfef91073cf567211",
-        "agents/openai.yaml": "5264dcf91147638731286e38421b65de4bd60858bba93707ab6b4f1f1ad854aa"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-dev-client",
-      "stripped_blocks": 0
-    },
-    "expo-dom": {
-      "files": {
-        "SKILL.md": "6b507ca56853c709d0ecd9005aac01f32153d0f61bee9653e2c9d1fa72038a4a",
-        "agents/openai.yaml": "33cfd1779613514afc93a8eab23e1f5648499b20c8205e0e8aa524b5d761e06f"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-dom",
-      "stripped_blocks": 0
-    },
-    "expo-examples": {
-      "files": {
-        "SKILL.md": "426040df7f2bd44497e7fa37c9488fe3e9758c0bb476fdd7a2ea4444ef1b5e2c",
-        "agents/openai.yaml": "efdcc54de3f666d0d3f5515ee38e0c07ecc2d302a3c9e9acd742ce8f2f42f52d",
-        "references/catalog.md": "a082860efad3940db0cd8f8fa8b5e1b5cf436fc382ce6262f8781bff57bfe37e"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-examples",
-      "stripped_blocks": 0
-    },
-    "expo-module": {
-      "files": {
-        "SKILL.md": "20c65c08d83e1aa788929ca5ffca4fa469f1279f22c2a00eb9999d11435c3d57",
-        "agents/openai.yaml": "cb7a56ee8e8a36e5ed35c49dba249e70056a17c195163ba2cb9cf369e4be6d84",
-        "references/config-plugin.md": "444b8229c79cb58c4cca9ef7f01a19e0b3627e63433317d1dad676dea9fe7f4a",
-        "references/create-expo-module.md": "d292f0cd51238c2f6e1b660e16cb6a87c1fac22864759aa5fc44d298084a5bfe",
-        "references/lifecycle.md": "b54a9c6e3d2e78f5535aba936efa92cb59dc25a525e8b3b4f821d441432166bf",
-        "references/module-config.md": "de6eba495e200dc38053bfeabd8cddab2cfc3c5e88bda1a0ec6a078ec9925156",
-        "references/native-module.md": "69c7cb2cc0044f15c11a594f495aef108c227ce24134aef5f57f59712ccdffe1",
-        "references/native-view.md": "cde788f4dfad2b56be9395d76939527b43e35216fc2ed970adb24b4000a7a9f4"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-module",
-      "stripped_blocks": 0
-    },
-    "expo-native-ui": {
-      "files": {
-        "SKILL.md": "7250962e166a8f4f7e36a359ff020bc852aeda5dd46679d5e261c6edc5fbb97e",
-        "agents/openai.yaml": "90bf5d66b1038913fea37bd6d57292eb6ecd0e0ee3b2bc3e283facc033f4b2b0",
-        "references/controls.md": "6ec427731a65ffd66b745733665bb2c00992750c7d3710893d1bbf70b427d541",
-        "references/gradients.md": "63ced0392f67c41bf90e726613d139a389db609799bfcb91124e6e69b9a66e70",
-        "references/icons.md": "2c0622d8a3f61626a72fa7829d3044f3391cbd8ca91806f4752926cf4e66be59",
-        "references/media.md": "c964182dfbcaa5eef00b947e0425f5a39ee2cfc1b2a4e251ba51fc823e87b0dc",
-        "references/storage.md": "265e8bc21adcd698062f18fa442e0e07e99e67868576f18aac2112e5381ffbf1",
-        "references/visual-effects.md": "dcdcaa5e0bf5c20341455e39d91312ca5f3034391908f77eb2e577044283adcc",
-        "references/webgpu-three.md": "449ef32f223b52bb2a028f031ddf167653432d47a518001852b7544e7d707a06"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-native-ui",
-      "stripped_blocks": 0
-    },
-    "expo-overview": {
-      "files": {
-        "SKILL.md": "514d4f8df9187d94b3d68545397a0b51a8ef2bdec7d23ae3b051aa52ad32125b",
-        "agents/openai.yaml": "a488fa6e5659f702b5e27d4bcc1ab601cc64c0fc001404d64fcdef1627f81494",
-        "references/launch-without-dev-menu.md": "77108a76b757756c96a3457c4fcba41254243e50822fa755a50f910f3d67bbc5"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-overview",
-      "stripped_blocks": 0
-    },
-    "expo-project-structure": {
-      "files": {
-        "SKILL.md": "f94db4be6c28381e36156e60d4a30d6d729f77de9cf786365d79c3b8cfaec023",
-        "agents/openai.yaml": "cd7a9387766af254f9d8f691c332606e71273b8dd1c99c949f0934ed693878e0"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-project-structure",
-      "stripped_blocks": 0
-    },
-    "expo-router": {
-      "files": {
-        "SKILL.md": "876ce36e44c6d8d63faf8ffe20eca460339f0157a78479afdcf8fae1b24dd678",
-        "agents/openai.yaml": "7b76d9331a33e06e61504db9af069bccc8ab4a02e2f8be92727e8e0f9ad7941d",
-        "references/form-sheet.md": "947de9cf35a15aacf3f02e96e45942b5e4826e536e529570886e5ddbb7ec8591",
-        "references/route-structure.md": "4c3d70edeb7e36d965c4d96fa150f23ee57e01be5f6c57dd3e34c6309aab7e87",
-        "references/search.md": "bb4785df4757d84f1aff09d34cdb84043e7099684b9731a24a1d79cc3c0df172",
-        "references/tabs.md": "c49081529a200bfc62c95d41229e5dd7368f2e35cd5775ccaaab3289ed1fd7eb",
-        "references/toolbar-and-headers.md": "14d9a71dd949bd2b28a5bd531f6b9c1b4f3fa847a86db8c5218fee67b5295769",
-        "references/zoom-transitions.md": "cacc1665e9f3044762765d2cd55fd1ead9627f06478f12dfa2280c6f9ae88ede"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-router",
-      "stripped_blocks": 0
-    },
-    "expo-ui": {
-      "files": {
-        "SKILL.md": "c859c225a553ea16adb5d42146db405983adf01325c8164f03686679931d79ab",
-        "agents/openai.yaml": "abe551630c5975e13cd06a55a698a880b0663b63436966abdd50053fcccafe5a",
-        "references/drop-in-replacements.md": "0929fb52954dd0a359a2925a23c392f650d0976f25d93bca190e5b9ff200373f",
-        "references/jetpack-compose.md": "7322bb663fa260b3521c092f425e5d27589bd87e6a6a653e8864bd6f5f9ad749",
-        "references/swift-ui.md": "9b2727190bd49dd5ddd495ce702745f9490bd7ed9a42d9bd9c7cb75219084f8e",
-        "references/universal.md": "9b015890560b41c535f44cf65528acee6bd1a98485e43e240aa4cd89da714d59",
-        "scripts/list-components.js": "cbc16cdbb2b924a3d73898e1baa3f9c5c634f513383d1a531b2d9ff6f2171f4c"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-ui",
-      "stripped_blocks": 0
-    },
-    "expo-upgrade": {
-      "files": {
-        "SKILL.md": "17763095c3df977081bedc7c63e2a64e351074f3ca2bfe13bbaa1ee6e377f43c",
-        "agents/openai.yaml": "c0695e6a721f721e4d27c44df7b5adbf7602bf798862c6674ee3002c993edc20",
-        "references/expo-av-to-audio.md": "b66df7e8722339e2b0ae5e22da225e313794744eb0648303ad6cfc43632cc6a1",
-        "references/expo-av-to-video.md": "e222bf0e767baee721f7e42ce68d2c26a8b844d723e830d81cdfecac805564a2",
-        "references/native-tabs.md": "bf945b38a970a556769d1c406f8089d8ece34b5f204fe32a0e10fbedc24fff83",
-        "references/new-architecture.md": "36f823fdfec6b9e39d433fc02bdee72b1be64eab33b671de521178011ca116a3",
-        "references/react-19.md": "bf600571e38dd7d114b58e0f6ace5a560792624dcfdc49c421134cd1669a0d77",
-        "references/react-compiler.md": "ea83da7b67586798a55a792bc38e59d99e0f969389861089cbd4ee877f727568",
-        "references/react-navigation-to-expo-router.md": "089004814da29f759143eaeb9d352f35f80a6331f2b3ee0ece409dbf2f548c7a"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-upgrade",
-      "stripped_blocks": 0
-    },
-    "expo-web-to-native": {
-      "files": {
-        "SKILL.md": "aab0eec3ae17cf9292f128f6c847b5abd1c75f34981125982e02d61078347a60",
-        "agents/openai.yaml": "94f4c4510b2f5655046887b4a31dcee99c453519c4caee82864630d5982083bd",
-        "references/false-friends.md": "a6e526bee7e26651ac505e515f3be0aa87a9f71b1f8fb4ccba770fd708d1829a",
-        "references/native-patterns.md": "ca222d56944858c7608b941a4b4623ab537abfd4f6a3b9473fd15e8e96bf80a3",
-        "references/run-as-goal.md": "f565f2fd5ca10573990b42acaf0379202c6bc79fb574930d6bc4be5d24d6a944",
-        "references/verify-on-device.md": "628802f4c0e6d70c28384ee68cf3e3f38b8dd4dd1076e8045e75471ee293b28b"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/expo/skills@1223b9b2e3e2081f6728369472601990515d9c58:plugins/expo/skills/expo-web-to-native",
-      "stripped_blocks": 0
-    },
-    "feature-slice-design": {
-      "files": {
-        "SKILL.md": "8301b746075cf3923f211d181d07b7f7c873ab51194c9bb50e6e8460d2520032",
-        "references/data-flow-patterns.md": "9b9a7f7bcec574439f45afcaf845b42c410a068d674247087199a0ffc9854fc0",
-        "references/framework-integration-patterns.md": "702e27778d8520a3d00bb27651ff2b340d9c3d133085ab7d0450d9b9eee7b5bb",
-        "references/framework-neutral-examples.md": "20db3c7917b25afd3aa62a3d3066c7161c047f9fa8a411acf86c25f7ac91309b",
-        "references/layer-hierarchy-reference.md": "068b378d9e0f1fdfc474ca3331cbdf37c693446f097f6f5d15b213e130373bc8",
-        "references/public-api-patterns.md": "80aaca4370cefcc7133d5ad1e0a3e6aed06a077cf3d0c21ecf72dbf5ccc6b4a5",
-        "references/rendering-boundaries.md": "7a76fd530db3ae2cd415d307a46ddf701b9fdf13bbd34aabec8e7e884f415d63",
-        "references/state-boundary-patterns.md": "3f374335ee000ae7e0c85a057f552906e46d2e5c57b449f75eba4302ed174ab7",
-        "references/testing-placement.md": "26bd464187022799bbcf13ed04da48e86c7e077624dc2a2ca1ebd1fc4e953623"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/feature-slice-design/SKILL.md",
-      "stripped_blocks": 0
-    },
     "focused-test": {
       "files": {
         "SKILL.md": "f69d7d30cd2fb18442c7bcefef5318048f93e5c0b3224de52976323966279dd7"
@@ -593,24 +162,6 @@
       "origin": "ads-skill",
       "rewrites": 0,
       "source_path": "skills/focused-test/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "frontend-accessibility": {
-      "files": {
-        "SKILL.md": "a0b11d2b63db7ebadf4f87ef91f0c05ce852badcfcc5f1484b4e41e2b192312c"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/frontend-accessibility/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "full-output-enforcement": {
-      "files": {
-        "SKILL.md": "e5bf48b1ae561511439cf71672209a10a88cee0968cc925909ff861dfa0a96a7"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/output-skill",
       "stripped_blocks": 0
     },
     "function-quality-assessment": {
@@ -624,15 +175,6 @@
       "source_path": "skills/function-quality-assessment/SKILL.md",
       "stripped_blocks": 5
     },
-    "gpt-taste": {
-      "files": {
-        "SKILL.md": "2e64c269953f2656c21bf5a0fa6b4568e82fe0c72b36e8f84758e090349966a5"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/gpt-tasteskill",
-      "stripped_blocks": 0
-    },
     "hexagonal-architecture": {
       "files": {
         "SKILL.md": "639ca40b0cf0c2d3b31b6746f2650cab1b9a95d4d8ad230e69019631f4e1af3f"
@@ -640,113 +182,6 @@
       "origin": "ads-skill",
       "rewrites": 1,
       "source_path": "skills/hexagonal-architecture/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "high-end-visual-design": {
-      "files": {
-        "SKILL.md": "e1e32f5e2d420872c6c7332b53d5ff7721946766b78c4822b424c2d512c8fdbc"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/soft-skill",
-      "stripped_blocks": 0
-    },
-    "image-to-code": {
-      "files": {
-        "SKILL.md": "4c060a8064a8b13380bc2ef3d6e6a1d0b1e316aa093cd9807d0ce9e4eeb037fa"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/image-to-code-skill",
-      "stripped_blocks": 0
-    },
-    "imagegen-frontend-mobile": {
-      "files": {
-        "SKILL.md": "8a33389979f3074fa0926678e266ad2eb9234624472254469fc1ad916b9caa24"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/imagegen-frontend-mobile",
-      "stripped_blocks": 0
-    },
-    "imagegen-frontend-web": {
-      "files": {
-        "SKILL.md": "6b5c2256522fdba1e3313eafa3d743b960a7b13ec029d3e6586e04b23327c1f8"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/imagegen-frontend-web",
-      "stripped_blocks": 0
-    },
-    "impeccable": {
-      "files": {
-        "SKILL.md": "0642b66d4ccc2859436dbdcaab2debf60773f9e485431015acac9d961d3589a7",
-        "reference/adapt.md": "ea9dfb9576f5f6566d488e3f2b9b3770e974e2b4b05d6e69724898f1e16845dd",
-        "reference/adapt.native.md": "acbeecbcbf6558d438ed4aec6b85027d72587bf181b8ae12d4dfbe8dce62e9a5",
-        "reference/android.md": "43780abcf10ac12a569d98001ae38af2b337727a0f7ce66268246ac1d54b5d34",
-        "reference/animate.md": "30360260d03394b748f05a5bd07e125256f26a5460cbe02ec3b26f915f81c45b",
-        "reference/audit.md": "72fa29142b39072d94cac58c0d14d35e3a3a8f8f1ab302d75a5452539e1abdd5",
-        "reference/audit.native.md": "6c32b6c349d3b5e2420a80f3bcbc7561083513908e90095efb41f0ad766c9e84",
-        "reference/bolder.md": "bd217b7bc011c2346ce94902071ecd940aa017e8f563539e31c1ad38ce256401",
-        "reference/clarify.md": "6c382f8283756e8a693d832b750f7e4cbff1ca5bdcc3825b2b4ef4da9f21876a",
-        "reference/colorize.md": "d1fbd55074abb2251bdaa03749d34acc42c38e46e47549f18f5848df57d43c42",
-        "reference/component-review.md": "7780461422046ea2d7ae8b62558cbcb2a32a3c8160af8f1cb16f3c434abc00bc",
-        "reference/craft-floor.md": "782736b2fabab3510fa429707a8ac16fed4c240137899883c12f0cf869aa8436",
-        "reference/craft.md": "9205e222bc6565b37fb504ceec93233c2d2a456802b69d16e6b1c44723907c4c",
-        "reference/critique-rubric.md": "ba070404e3f61c62b40c25a5d096b803825408de12a0fbb559b1587c89692866",
-        "reference/critique.md": "333d8c968fda0d916ca15dfe4d6a6dd1620c056ecac07b78314d18f17e30e0a8",
-        "reference/degraded/asset-producer.md": "d9e6cf59768bd442c43cd5e06823928ba8b9cc72b1fd19c86ccd80765549d119",
-        "reference/degraded/documenter.md": "5a175082e1357b20cbf25c965e18b520700aa441d9fdb76757cc43fc590b9305",
-        "reference/degraded/finish-reviewer.md": "905e318d3664baae7ac01afa8d52446e8e9aff92ed549a582cd71f6569411ae9",
-        "reference/degraded/manual-edit-applier.md": "357b19acc7ef688c337a4f020633a49db23c84620b13636f9ff20d3ab934df1a",
-        "reference/degraded/motion-reviewer.md": "363003cd992724abdec08c30d54e79e33829d1938b5f875a7770be98d15e043f",
-        "reference/delight.md": "56500b1f9d2fcec8324d7f448d813048b5831a46d3feeb1055bd3eb17ec3660f",
-        "reference/distill.md": "a5702d46b5a17a38c555044439c2e76585848ee8c5a74b8470fa5de06aaa03f8",
-        "reference/doctor.md": "8c49bb2e8cf34f652f03112288baa22641cfe5c555b4aa4b30ab546b245f0d5f",
-        "reference/document.md": "6a729b362d2a63ba7a17d14a122fa35963d0cf5923121204cc59708edd004a7b",
-        "reference/extract.md": "29044a3df6598786b2f9023af89aa6683b9745b7cd9a0c89386da2d0e50e0166",
-        "reference/foundations.md": "a7e6de7ad9d7ebef10b728ad225879a4cbee3287eba2453df72224b9515d0f82",
-        "reference/generate.md": "5148759dcb580ffeddacca506d6d1df95d81f8586e9207c0733aaa801d0b3657",
-        "reference/harden.md": "98244db22d907a134cac0c94ffb829ba480ba61cfac67ae155ac2f46444da7c9",
-        "reference/hooks.md": "9d55eb96ea0a8363f4d4895b48e0f26fa06c1aee7ee18196bfe3343e8ba375da",
-        "reference/init.md": "21d4145ce76c4385e47db7c3e08660034afe730e8e1f6925d31b63d92c73c066",
-        "reference/ios.md": "40c87038b5f75147a5952a96237acf312a327bf70c1bcd8e0a5f064625ae9668",
-        "reference/layout.md": "1d6d2658482b7e2df0c4d27b1b29c5195f0803b402278b96590598f4d3e57aa7",
-        "reference/live-setup.md": "a73fd015432b5a5c94744f11a77f793f0b6f14ab18a4ce6dfaf4d7aa04a692b6",
-        "reference/live.md": "e56f764ab5149f6f2a8bcf447ba074887a11e042426f354ee8020657f66bce75",
-        "reference/mode-operate.md": "7a52dd7a94ee75f6ae89542c86a1b6e1d306812b16e0d9dbf12d4acad44d148b",
-        "reference/mode-persuade.md": "21e78c8a77badb3f83290cd4577ed3b24bd4dd3b57136d7da75733d4f3ee9ac0",
-        "reference/mode-read.md": "a569989e6a3d6453b4c45e9474e162a15cc54e11732ac6baa7990a6e7cccc0b5",
-        "reference/new-work-comp.md": "67e4f01677b8f676f6d4170d711953d5b783a8e2d70e144b680c979e63d785b0",
-        "reference/new-work-world.md": "8ec516dd3f96db918d35bfd0eaa14b1dd3311fdd2eb28bbce1ebf1869899235f",
-        "reference/new-work.md": "24929c8ec1c1ab5afd3aaf6401db0b1547e580bbf51b7c9c95d4ff80d348764e",
-        "reference/onboard.md": "9fa9e5cd55b00cc17ddf0d8053b8f238ad833d0d4527933257d9f1622833c8de",
-        "reference/operate.md": "a9d2203acd45ca33a13d5c68b02b23ed512425ac15f0e8438318ed124b43729d",
-        "reference/optimize.md": "7ecc07226fa99b198eba37ea57f3c3e2465a80cc65093f0098dc888f7ee27273",
-        "reference/overdrive.md": "3dcde0d10ba7098b8fc10557663ec10af3505d72cb78282e9a9168ade0ef1009",
-        "reference/polish.md": "9f72c0e802821cacbd034398b7456d27ecd8230e3049d48f71b6773ece166ec8",
-        "reference/quieter.md": "51592b206ae91048701d221391a1ecd9011c6a103ecf8f2c29d7c0896198ecf5",
-        "reference/region-map.md": "5c0d1dca9ab72c3ae4a0ea728d6acecf8af980a5b7defa1c7a3924992b62f69a",
-        "reference/routing.md": "dd6c5877467a30cb328789297bb5250b21c1c673d25c570a990043aa07ed01ac",
-        "reference/shape.md": "a55f016c046cb6a27c55bd7f346375aeb506a755c4fbca19a5f92dbd42309c23",
-        "reference/typeset.md": "9f1ba0efbe234b905f11b30bcd71249b007dd26c4669ce5f1accf91df7d3646b",
-        "reference/visualize.md": "6e888810837b7f456f5409797c9e67162d5ab3f594f5c8392f47e99973d19cf5",
-        "scripts/VERSION": "ad293b715e631d84895611a4991dfa1d0f824c1ed575cf93edb6a51492ed9e69",
-        "scripts/command-metadata.json": "c6dcbeed7f13152205ca022c8f24d08683770835083f0a7325261c1c2d5f215c",
-        "scripts/data/font-index-failures.json": "835f19a0a3812f3652dd6979a2ce5597f654fd01f26e1b420b92d5f42b997ce4",
-        "scripts/data/font-index.json": "47edbdfaf27073c47033d1ac7dfee881be49e2dcbda7671d1157300481dde6da",
-        "scripts/engine-checksums.txt": "343d11ab21d990cb0948efb1d7cafc97c6438bc748a9bc95a917504a7baea4d1",
-        "scripts/impeccable": "44bfbfffee8c455dbae7da8190c1199efa509f4589461077e5d3138a5f46fb14",
-        "scripts/impeccable.cmd": "aa32891384e8f551b63f445ba539eeb58502f7a7394d37b81ff884d997c0f1db",
-        "scripts/live-browser-dom.js": "4b379aff87ce0f485008a2b6a0dc711d00a869f5cf0ec2459279d6364fbf0c9e",
-        "scripts/live-browser-ignores.js": "ba8905ab865fde5162e34fc17eb80eba26cc990b319b14a6eed6ca89fd491897",
-        "scripts/live-browser-session.js": "e042339a54d4521fc47555b602013ed5b51410ec9d7d8878d99a526f5f237f68",
-        "scripts/live-browser.js": "a106fe7b4bb4e24667f9a7d1eabd78b54bf3ce90c9932be93f38078236bb0959",
-        "scripts/modern-screenshot.umd.js": "bb36665889124a0b6e15f16045265737449c3bdcf2712cdb08af3cfa01563e2b"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/pbakaus/impeccable@fd00b34ef636a3b69b82e500b18370664dc9274e:plugin/skills/impeccable",
       "stripped_blocks": 0
     },
     "implementation-guardrails": {
@@ -771,95 +206,14 @@
       "source_path": "https://github.com/mattpocock/skills@f72828b1963140a33111a18bb3c4c64ebac305bc:skills/engineering/improve-codebase-architecture",
       "stripped_blocks": 0
     },
-    "incident-response": {
-      "files": {
-        "SKILL.md": "0455d180d232c4ef2d2432cedb4471d3c6bd36d4a0830e13c3b1e854f13bcb44",
-        "references/postmortem-template.md": "b2c7c34741b0ebb6e809bb40c222b6ac12f26d634c99c296e388c1fc233d2387",
-        "references/slo-sli-framework.md": "3f3f7709eb87017546222810c00b86ae769354f38c775999f9f6cbe381e51783",
-        "references/stakeholder-communication.md": "464a3d3c2d9826d06cb068f681345043cf1514e9fb824f36115448446b24de92"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/incident-response/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "industrial-brutalist-ui": {
-      "files": {
-        "SKILL.md": "fffbaac8597f07679e9d87145533567658aedba3b5eca6f16a7075a333048caa"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/brutalist-skill",
-      "stripped_blocks": 0
-    },
-    "infrastructure-as-code": {
-      "files": {
-        "SKILL.md": "5a0c167d597bfd96dd05f45f609e652270592543cd32cb678fa9626b29b20860"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/infrastructure-as-code/SKILL.md",
-      "stripped_blocks": 0
-    },
     "inline-code-documentation": {
       "files": {
-        "SKILL.md": "539943774e8a2cd212e6a11760f9027fe7abcba2bdd5cc2e37aaa0fd8075b862"
+        "SKILL.md": "23c4890c6470f26b13a91eeb30f213c6639bae4858dd30f365e7174a5b167795"
       },
       "origin": "ads-skill",
       "rewrites": 1,
       "source_path": "skills/inline-code-documentation/SKILL.md",
       "stripped_blocks": 1
-    },
-    "interface-design": {
-      "files": {
-        "ORIGINAL.md": "93ede99d2ca3e1f3edca75f86986a318b701fe1a7fb801d67f24fa60b6f48fe4",
-        "SKILL.md": "a0c5886872373ff7d6e5a1d25ac49ce0d900a285a03e55636716e834396c0b31",
-        "references/commands/audit.md": "76df28f386a702e293aca18d58d614af5776f7d16470d63b3d2115a99e7fb5c3",
-        "references/commands/critique.md": "789856caae0cb05e3d18c4546252c5db16d932ccb0db3f8e15a7e07e02d2e4eb",
-        "references/commands/extract.md": "01baca8bb29efcbe0ab03f5e19d69b715bacd569bca44f5d4731a52a76259c0a",
-        "references/commands/init.md": "3b1e4c6a28cdd9a7125ecbabd7fa95a333222110d8baa76ac780d53a42735b60",
-        "references/commands/status.md": "243b8ac5b82a02e57b937aa28fedff29c76d77d6d52d60d37305c4cac82a91bc",
-        "references/examples/system-precision.md": "23400c66847997c0c250c3dc814eca8173221cfe9c638973dabb6807dcc5a2e1",
-        "references/examples/system-warmth.md": "9b3b192a77a49bdd07af7380039f0ac1220ca1a33ea0e948ac93b3945f1d5bf2",
-        "references/system-template.md": "cfac7d15afee4ebe00b7b5cd8892a59964874c730774a475e6f0ae52c2d21067"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/interface-design/SKILL.md",
-      "stripped_blocks": 1
-    },
-    "jini-observability-boundaries": {
-      "files": {
-        "SKILL.md": "b58a0213942944a8f3aff8a6b3bc007f5890da1c04f6113f5b7d90db34bb7d75"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/jini-observability-boundaries/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "llm-operations": {
-      "files": {
-        "SKILL.md": "bb1e164f1f1e1dbefe2581b857302e44cc8dbf1e1f844c8d92739d76d0501ef2",
-        "references/ai-finops-and-guardrails.md": "8cedb9895486360e784adc1098e4c77b668d744a50cbc61af41ed31985c2d874",
-        "references/claude-code-cli-audits.md": "5334be8386d599de2208308b55a89cc73cb387deba112c03129c013f72fc5730",
-        "references/codex-dispatch.md": "07f813df1ca41adcf0c5a5ca6bb8aa27c45c8d80a78983e123c5d5260dbc1587",
-        "references/evaluation-and-prompt-versioning.md": "416c43b096e9695f278fe95067d8b508f78151a6cc7f4306612380df77fbe09e",
-        "references/peer-llm-dispatch.md": "3b13c108c68907f76f35545e0caf497f810d2b4732cdfc8c725d6597e089bf83",
-        "references/routing-and-fallbacks.md": "74df8676e2bc2a4725f8c7003632f3dd40f51c714d113f254c80a0359434f1b5"
-      },
-      "origin": "ads-skill",
-      "rewrites": 1,
-      "source_path": "skills/llm-operations/SKILL.md",
-      "stripped_blocks": 20
-    },
-    "minimalist-ui": {
-      "files": {
-        "SKILL.md": "36bc7328f085405f43b476938e62460fa573bf7e984e949e072bcf014831a44c"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/minimalist-skill",
-      "stripped_blocks": 0
     },
     "non-functional-requirements-discovery": {
       "files": {
@@ -872,37 +226,21 @@
       "source_path": "skills/non-functional-requirements-discovery/SKILL.md",
       "stripped_blocks": 1
     },
-    "observability-implementation": {
-      "files": {
-        "SKILL.md": "c1decc8f08222326690e03a432cd57b1b7f2487b688b7bd4e224e72259e204b5",
-        "references/observability-principles.md": "580bb7ffbc034d75fc0a68feeb7c7c4964f975fae6690387568dcddb919f1ff6",
-        "references/service-runbook-minimums.md": "4c7f15fb274037e20620cd97e1824f7a2781b78c1c3d751c4dca030bb26e5a13",
-        "references/sre-golden-signals.md": "f2120d2c53e4dfc0287aade57167b6fa4b836c3ecb09983c03ac1de9956bd0d1"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/observability-implementation/SKILL.md",
-      "stripped_blocks": 0
-    },
     "orc-bash": {
       "files": {
-        "SKILL.md": "da71b751013ab1d05bdb5ab06cd3b41e45d9294636e54bc1b06e57c589021362",
-        "references/feature-slice-drop-in-template.md": "9e23bbc805b2674a030c061a9abffc5df9c58ee808881212a99eaf619eeae12a",
-        "references/post-feature-example.md": "ae1fd093c2c3ca8494d30c5b8f074d9a652c6ebdd5c390e03bf44c72238a31a6",
-        "references/state-manager-zustand.md": "84f9bd1085a8b724580081cdbb3ebe15d0e626b2c2addefeac9eb1c9c33a91f8",
-        "references/typedoc-return-types-example.md": "0f939fa992f682aaad69f0270f9cf97ff4764cb816d604ddebcfe7a4c446b3e1"
+        "SKILL.md": "a6aa967b5783372e92f72e59fe4e197f2315aeba668c6c0d20f3bc559feaa386"
       },
       "origin": "ads-skill",
-      "renamed_from": "frontend-react-orcbash",
-      "rewrites": 4,
-      "source_path": "skills/frontend-react-orcbash/SKILL.md",
-      "stripped_blocks": 1
+      "renamed_from": "orc-bash-foundations",
+      "rewrites": 0,
+      "source_path": "skills/orc-bash-foundations/SKILL.md",
+      "stripped_blocks": 0
     },
     "package-extensibility": {
       "files": {
-        "SKILL.md": "764f0f9a5cb81d91071315bcbd892a5d49db249a709482783ba5d45f4109e1e5",
+        "SKILL.md": "77ff3129cabbcedd12b2aed41c210b6527714e44414f90b09d8c5549591c2d3f",
         "references/deviation-ledger.md": "aab4df73408768798c936d52f9f12619a59809e73b92d8e4d657bf7f1a85fdb8",
-        "references/diagnostics.md": "9f97fbee4743901ebaad7f633b8549715c4fd17a63f26dfd92bf3fe1a198adf1",
+        "references/diagnostics.md": "06437cf981f0ee2c5b013f35c1ec158f8ad0baa3ee7c1ed00299fb0f199325bc",
         "references/refactor-moves.md": "2d2978ae9b0bbb8c9df4799213b4ab7f54ffd042d48011606cf7fbbe7cf601b1"
       },
       "origin": "ads-skill",
@@ -921,44 +259,13 @@
     },
     "performance-engineering": {
       "files": {
-        "SKILL.md": "b4ff243c9fabe23de771c21cf0d14c9a03a8e57b9e2a63e685ab9ade600a728f",
-        "references/error-budget-and-burn-rates.md": "23a8b0a516ae077b5c201fab0de8d44312ed7e8c0351c4b0f42f9f697b2977a7",
-        "references/web-performance-targets.md": "5fe5bce162ab3c03e1f216d4cbc4e66bc4f2fa70a2d2ae9de24ae99a3ab99a35"
+        "SKILL.md": "37b0fd7a47ed33b5b3b7985de6d0759d50753028f1a7138ce6a9a54da43e394b",
+        "references/error-budget-and-burn-rates.md": "23a8b0a516ae077b5c201fab0de8d44312ed7e8c0351c4b0f42f9f697b2977a7"
       },
       "origin": "ads-skill",
       "rewrites": 0,
       "source_path": "skills/performance-engineering/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "postgresql": {
-      "files": {
-        "SKILL.md": "e4b6f60bf41e286bc4dd56ad6d839829d5ae6b014d57a3db24fb9d8c065f4e91",
-        "references/database-programmability.md": "8f44a8d8ffc905be4452c58eb9447381889b656eaea62d3864f1ed8687025346",
-        "references/performance-and-operations.md": "991fb4fae0ce3cfd700abad9c6c5c5f2b405fa980c48c164019d1076ca0d77a0",
-        "references/querying-and-data-shapes.md": "4f05fc40f56d39b3f4cb932c509b28a2f1d78ee0c38c667c3cdfeb08fd61077a"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/postgresql/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "rag-ai-integration": {
-      "files": {
-        "SKILL.md": "e72d3fd293c48a0f099f90023f43d35a1f677bffedc9854524022f03f2039d39"
-      },
-      "origin": "ads-skill",
-      "rewrites": 4,
-      "source_path": "skills/rag-ai-integration/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "redesign-existing-projects": {
-      "files": {
-        "SKILL.md": "98ad3e5b051bfb71b2795f7e8a6aa0d32b51ee095606c098a4b2822ac07926c9"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/redesign-skill",
-      "stripped_blocks": 0
+      "stripped_blocks": 1
     },
     "refactor-patterns": {
       "files": {
@@ -989,30 +296,12 @@
     },
     "role-code-inspection": {
       "files": {
-        "SKILL.md": "28e1fbf21085a05e147ef279f3102803132c9dccc15158c5b29789ae54c20018"
+        "SKILL.md": "11a3fd36de66c80cc2a6f36c89a371ab1d240d7d5be41f6d4d9211ac8d49f7df"
       },
       "origin": "ads-agent",
-      "rewrites": 18,
+      "rewrites": 19,
       "source_path": "agents/code-inspection/skills.md",
       "stripped_blocks": 19
-    },
-    "role-database": {
-      "files": {
-        "SKILL.md": "6b199aaffb1cc0f9eaeaf6839105387a9e2bd9e47dc44f6311b73fc017328652"
-      },
-      "origin": "ads-agent",
-      "rewrites": 4,
-      "source_path": "agents/database/skills.md",
-      "stripped_blocks": 9
-    },
-    "role-devops": {
-      "files": {
-        "SKILL.md": "a125a52197e789b17defc68c4bd5721e88365375756ff1a77bc78e34d9d38d56"
-      },
-      "origin": "ads-agent",
-      "rewrites": 10,
-      "source_path": "agents/devops/skills.md",
-      "stripped_blocks": 20
     },
     "role-docs": {
       "files": {
@@ -1025,7 +314,7 @@
     },
     "role-programmer": {
       "files": {
-        "SKILL.md": "f6ab32232469faf5ef7c6d6682c2ac0c96326ec7159f858d57434fb44d9bd203"
+        "SKILL.md": "9bb93a0e76dc469e868ff0bfe66b37008643e10a27e9a7d831fdf388c32c0189"
       },
       "origin": "ads-agent",
       "rewrites": 38,
@@ -1034,7 +323,7 @@
     },
     "role-qa-e2e": {
       "files": {
-        "SKILL.md": "2583f1abf650692472883d4feacb887243588679ee7e87f303d09f47be3e5c71"
+        "SKILL.md": "7f5430396e1fb792d7d77c8a06e7ad725972b2fa94596001a57917218470c0bf"
       },
       "origin": "ads-agent",
       "rewrites": 7,
@@ -1059,18 +348,9 @@
       "source_path": "agents/refactor/skills.md",
       "stripped_blocks": 11
     },
-    "role-search-visibility": {
-      "files": {
-        "SKILL.md": "a4a4993c2e6e5cec319da7c4ae93e0853de58f0ef0bdb2fbe58033f7b3cf1299"
-      },
-      "origin": "ads-agent",
-      "rewrites": 4,
-      "source_path": "agents/search-visibility/skills.md",
-      "stripped_blocks": 5
-    },
     "role-security": {
       "files": {
-        "SKILL.md": "74d6ae106b9edbac377d52cc2904119a674f5d0e7b40e58472e7d14fa7f9d023"
+        "SKILL.md": "acebb99ab5520dd14b7e39a3b16486e5bee71a61df65953c3be8f7e1eedd14e4"
       },
       "origin": "ads-agent",
       "rewrites": 5,
@@ -1079,7 +359,7 @@
     },
     "role-software-architect": {
       "files": {
-        "SKILL.md": "82535c58283cabc8f05ff5e47a2a514a8e091413987b4baebd3362427e8aeed9"
+        "SKILL.md": "1fcfa489003ee4a2650ead8f74723c4eee7dc0d43ff9d56cbece0648db3a3b27"
       },
       "origin": "ads-agent",
       "rewrites": 29,
@@ -1088,7 +368,7 @@
     },
     "role-system-design": {
       "files": {
-        "SKILL.md": "d7c9a3d23a0329a20e58230d0ccff93759a66068da618bc51db965683cb0994e"
+        "SKILL.md": "f00a7aab45161a2968bb1c9d9344160f694bffe80943056e622973101d5ddc0f"
       },
       "origin": "ads-agent",
       "rewrites": 13,
@@ -1106,21 +386,12 @@
     },
     "role-vibecoder": {
       "files": {
-        "SKILL.md": "a924cace3269f03f2f7adf0405edd73ca6b15da6f5ce8e0cf885a19361b932d7"
+        "SKILL.md": "0a27ce5f2a73f3237fc124a63602526c8ca995828feaa0144baba923968cbf09"
       },
       "origin": "ads-agent",
       "rewrites": 7,
       "source_path": "agents/vibecoder/skills.md",
       "stripped_blocks": 3
-    },
-    "role-web-design": {
-      "files": {
-        "SKILL.md": "3bc2b258848baf049e2ce75a1fd0751ea50ac1e61c860d337fba88b58168b175"
-      },
-      "origin": "ads-agent",
-      "rewrites": 6,
-      "source_path": "agents/web-design/skills.md",
-      "stripped_blocks": 11
     },
     "secure-input-handling": {
       "files": {
@@ -1134,169 +405,31 @@
     "security-review": {
       "files": {
         "SKILL.md": "e2e58d82964a42c3849ff61aa3098bf44a6e65564d51724a1f06649ead6cc018",
-        "references/llm-owasp-and-advanced.md": "cadaacd873256538a8208b34c041813c10a7bf13871e0538c2600fe087132a58"
+        "references/llm-owasp-and-advanced.md": "65c7d5f58e5c5471928f0c0532a171a31ecd8542e7c7f3b65a443e02bb09f2c7"
       },
       "origin": "ads-skill",
       "rewrites": 1,
       "source_path": "skills/security-review/SKILL.md",
       "stripped_blocks": 0
     },
-    "seo-geo": {
-      "files": {
-        ".claude-plugin/plugin.json": "ea32b12d6775f115c9abbfbf18747439fe5aa49a7ad5bb1fe958291b37880d64",
-        "SKILL.md": "acd971f97968ca28986481c442797c0fe6d40f0710510cb9d8ed977edeab9e23",
-        "examples/opc-skills-case-study.md": "ed3139fb6e57b4a8f9699532ea95534376a1095c9b2d57605402853082b9336e",
-        "references/geo-research.md": "76f781cd26f929b87d943775db223523a444ef4c66e8ee143c4d9ccdb8850457",
-        "references/google-docs-summary.md": "214544d0b4891c1f3613727b73da23be2361d83214190b7455a058dd0c784638",
-        "references/platform-algorithms.md": "ad2f55b54e74be411f207f2662626beea0f8770c9e92fd3f1c5d14fee3faacb6",
-        "references/schema-templates.md": "78d7bc5270a4fdec641ce4e395e7ecf6714906d888cce8fd8dbfe6c01301b01e",
-        "references/search-visibility-refresh-policy.md": "3245847aa4af51acdcb048df1fb0a403ce3f56fb258b9479dc9cc699bbd38c1c",
-        "references/search-visibility-source-ledger.md": "d3c51c5582d5ffc4a67f7bed233cf6c0fe0d879c552b0965c5b740f608a70448",
-        "references/seo-checklist.md": "36e83bdccdaf831dd7a3fe9587b83f03f32444faa2e2b93ef75f0dda290c19cb",
-        "references/tools-and-apis.md": "72ac5ee6aeaf11a38a8a15f673e1de91617d24d2a639cfc3b93753cf9c3115aa"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/seo-geo/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "shadcn-ui": {
-      "dropped_files": [
-        "README.md",
-        "resources/migration-guide.md"
-      ],
-      "files": {
-        "SKILL.md": "2ddfe599ac2ba631ca019f7b6e37ee5df9cd34f83fc016f6ea9d4ba5bbfa0304",
-        "examples/auth-layout.tsx": "31781d165e2e5098c68eabc089bccb653400fd106712e212f4e94e343c687f46",
-        "examples/data-table.tsx": "c86cb4872c1d4261a7b21590a273247d54c2f548ceb7b5c269a9e65785c4069a",
-        "examples/form-pattern.tsx": "8b4c2271d18368069cdfb94e1234a1654dacb530a328c695878f5328516ff03f",
-        "resources/component-catalog.md": "0215b4d9b04dca45040f68e24ad24ab7862aa1bfe7c0608fa69c012ba65e9650",
-        "resources/customization-guide.md": "c626feb69599bc0ec16ec67b06a0fae8a55c953138e6dd815e7e4986802fc650",
-        "resources/setup-guide.md": "02ab4cc9e9c2f11e004ab0c79486fa46e7e05127d97ab2c8e48c6c587648a364",
-        "scripts/verify-setup.sh": "e50d9bb6be7c73ec3b6244073bd3cececbd6e5e84d1d8d8078f209a301a0d503",
-        "tests/tailwind-v4.test.mjs": "6850abc43ecac47cbd9ee6bedca6db33c79f57583ce78e91fa4156c1acf54a1a"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/google-labs-code/stitch-skills@15545974e710467808243266def9f8e6184a3678:plugins/stitch-build/skills/shadcn-ui",
-      "stripped_blocks": 0
-    },
     "software-engineering": {
       "files": {
-        "SKILL.md": "9c6cb8588cec63ce3f6c759a94fb1147e26f88954dde01043d63d59242a2d7be"
+        "SKILL.md": "10c30236391d83b818387eba4a7754b3668af41072e720021668053805f9d331"
       },
       "origin": "router",
       "rewrites": 0,
-      "source_path": "software-engineering-router.md",
+      "source_path": "router.md",
       "stripped_blocks": 0
     },
     "spec-writing": {
       "files": {
-        "SKILL.md": "6ae88d1ad1d15ab55e1b8db3c9f4a88101f1f150c80a480bc204dad12b416c83",
+        "SKILL.md": "8533737fcb5056dd7099b39187491dd580cf807b2edb2ca312fdf27baade519e",
         "references/gated-workflow.md": "449f584e16e8e4b39f036398c10d53e950a85f6459ece21cc5d88cbdb1f4baaf"
       },
       "origin": "ads-skill",
       "rewrites": 0,
       "source_path": "skills/spec-writing/SKILL.md",
       "stripped_blocks": 1
-    },
-    "sql-data-modeling": {
-      "files": {
-        "SKILL.md": "0d64ae5e93957b15463e67e7d230f4f1d805fbab9370f9a73d71aac29883bc1e",
-        "references/conventions-and-data-types.md": "385bc5e89ae5ff464ed9849bf207163b492b1572106b67e5d089531a034e0aba",
-        "references/keys-constraints-and-indexes.md": "6298d0faac5996175b2620ee812d6125f5cd0b03e8d3d72b05068814ad534623",
-        "references/mariadb-engine.md": "11437fa327ad6fc22308a07f1e6a3a32757bd062540de7032ec69bfab9adf81c",
-        "references/migrations-and-lifecycle.md": "6a0b0b4fea940ee9b360d3ac5710bb2b0a463664e10164731f26be1f1358b0e9",
-        "references/modeling-and-normalization.md": "847bf887f5d58f5ed47bc807529b4c3acad86d8ba50ddf8621fed5bf9490f677",
-        "references/mysql-engine.md": "1e95990ba6ed4aa5e0029a14dc346da49331c5ccb0c271e178d41fa183da8913",
-        "references/postgresql-engine.md": "2629d6921eff951b4ff0a46939f3a961e53400df2862675c4a9e9e5d5cfd71a1"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/sql-data-modeling/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "stitch-design-taste": {
-      "files": {
-        "DESIGN.md": "0ab6740c4ebb1966dbceddb823a66d4bf027e960efbd73faca56cbf8370ae2ad",
-        "SKILL.md": "46bdb08fee2dded38b6ba0a051230a502d6ac6e4044afd47592cb40c256028b5"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/Leonxlnx/taste-skill@e988add20dab0fa97d7a76781c48961c8184288e:skills/stitch-skill",
-      "stripped_blocks": 0
-    },
-    "supabase": {
-      "files": {
-        "SKILL.md": "6f541e8e4238af22d9510475a9a1c58cc84dd8a8796c1cd064f7ba6a19c30fa2",
-        "references/client-and-types.md": "a90151e9f2b4aa0e14936cef2634f33c770fc85f05eaadf266b1a7f378dddc91",
-        "references/edge-functions-and-auth.md": "05de1f1c9f9f7896a812bb53e619788b405f3d47c5b9f2f2296bdfc126b03146",
-        "references/performance-and-gotchas.md": "02660a7ef6d8a266f842f16ef2f759ccaf7ce16454219bac12906a37c7b750a6",
-        "references/postgrest-and-rpc.md": "647b0d38be6f51007bf28d7eb6b9987560e44269173f006f86398a91d80244ca",
-        "references/realtime-and-storage.md": "180e0a8418d85f20c0da95a6c7b1c6032ee1d70dcbec9f37070ea840d7dd748d",
-        "references/rls-and-policies.md": "c5f3cb5870e655c9b527b3b23871d463ee6244db8ff618d4543d4d77a4b12476"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/supabase/SKILL.md",
-      "stripped_blocks": 1
-    },
-    "supabase-postgres-best-practices": {
-      "files": {
-        "CHANGELOG.md": "751ad110037c85d400018c9894716a04fa46357ff55c22b1169b280752e19e88",
-        "SKILL.md": "ad65e776f45e761bafc609d3f506c77c1032225aa65e0c4c02f241b8071e5855",
-        "references/_contributing.md": "191e039e7d94764e6073410b513b559f9a594e0fdf0252a30c2a2986df2ab3bc",
-        "references/_sections.md": "c9e992612b422c7122de0b7542ebc2450db283edaab08cfe86c6d657fcccccd5",
-        "references/_template.md": "6299954250f212caabe339d752c3e5313a8e07d1a182a4e4b425baee91df1bd2",
-        "references/advanced-full-text-search.md": "40c2606bbb4c4dce31308f201b24cc7f58c7df05b1d9c6856fe2b888d3b7cf28",
-        "references/advanced-jsonb-indexing.md": "24cacf6a8bc35901dd566d24502ce8e57f810a5c196b897e61d52726e521d106",
-        "references/conn-idle-timeout.md": "630588902c00fcec59a5988cc5d042f76dcf2c923a535abfd8c47dca205eaed5",
-        "references/conn-limits.md": "11b2a67a7c7679cbbc5d807bbb17e69c98484a581d0c8b929c03408f412b81b2",
-        "references/conn-pooling.md": "88cf086bf98ba865d2e9d0579974e1366b14157619d6a93e7da77be91084e4a5",
-        "references/conn-prepared-statements.md": "174e9332fe3dda5c99b2b00159fb1915ae36c00bab3a7882c14e73e4344e946e",
-        "references/data-batch-inserts.md": "531933b82d6a622d0fae29e0ea80be6fe5d78655adf2804c271ea84a1930de37",
-        "references/data-n-plus-one.md": "21a44905e5b16a42741892ec34bb1bfef124d049b140a76934a9acd0f46f5fc2",
-        "references/data-pagination.md": "73c9fa10a3d439bedea0e11b640bd25bf30dd50f0d9006cf85baf7c3151543fa",
-        "references/data-upsert.md": "2612af83b20a2701dde30ef1f8d7efd26b7e9eef84717226b8f038a2d2150ff7",
-        "references/lock-advisory.md": "c88d259dbf81c3771438f59a165f7eab8acd09999dd370bdf807521c73f35aab",
-        "references/lock-deadlock-prevention.md": "09aee46f51d7178c8e55fe056cd5a94a64ba2c122fe418e6900cd99f297b2347",
-        "references/lock-short-transactions.md": "5aa7f61095916986d39644b446cdbcd2bacca7ef698a3bb50b3f82dd60207602",
-        "references/lock-skip-locked.md": "6c45077f430f29cd9cd8f448c94d578e827e7bd023fcdaf717a756acb116fa4b",
-        "references/monitor-explain-analyze.md": "4cb67ffbf8e57f2e5b380b0beb4242528b513723ce314a2c2ffcf083bd4203d7",
-        "references/monitor-pg-stat-statements.md": "89dca99d4e894fcbdcac136be7ad9fbc03d1342904f065c1b198dc9cf495f098",
-        "references/monitor-vacuum-analyze.md": "2892272011710eb49b3f185ec12f15ce9ce4c365792c672f6e2a9c90da426a1a",
-        "references/query-composite-indexes.md": "73e42424e671f0266e74fdb220db3196790f69fb43e2b19c7b9483eb4971b554",
-        "references/query-covering-indexes.md": "daf2a7f0477fb7357b62b5fb5b185b1995a77a186347e45cb780e25e7a7589b6",
-        "references/query-index-types.md": "472a74f22c2df203bd0154999b3a5a0187cca2ab3d9a3978e305bb7c32f1a282",
-        "references/query-missing-indexes.md": "91ad8b0ff4365704b4830a7f077c6f140f7140fd5d3ce5cd0b92b160cf9e25f1",
-        "references/query-partial-indexes.md": "6448982bc8558c6555284958edc331b29239c6a0130e6b4501dd6d4da607a6dd",
-        "references/schema-constraints.md": "90e8efda3e9e81095e642911ad4aae2809d160f29414338fa997253238f510f8",
-        "references/schema-data-types.md": "e01b58c14c7f3f65d8ead580b9a4fcf70b83baaab0f9a5f83c569c9fd113e8c8",
-        "references/schema-foreign-key-indexes.md": "7587713d12a65a212365459b3d39e4717d8a79e4073b10bd62f1054d8192c0dd",
-        "references/schema-lowercase-identifiers.md": "4bc80f70865f2390872591f326c8a6be6456a0aeb5a7e5a2475d7cd9d43059ab",
-        "references/schema-partitioning.md": "541e13fbeaf4bb1485c9059d4c9417dbdb766cf16f4237cd63a04ada7ec45b90",
-        "references/schema-primary-keys.md": "3c8beabef82066f9a0838b926da0885117fd2d9a263aaf84cb5ca9e5f0d400e9",
-        "references/security-privileges.md": "095909274a4fb43df785d7144cf674eeb40284d2d45628f14af4108737b93663",
-        "references/security-rls-basics.md": "e04dd1a3a382aafdaaa73fe9f7976352acdde6e90c2a2470d281b94d4f44b096",
-        "references/security-rls-performance.md": "2e1faeca7d5746e246b1c78f9492fe2a9cfa41c4d7fa1e23c402d58fa18ea014"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/supabase/agent-skills@c9be0e931b7930f7d02126d04774d904c381e7d7:skills/supabase-postgres-best-practices",
-      "stripped_blocks": 0
-    },
-    "supabase-upstream": {
-      "files": {
-        "CHANGELOG.md": "4b9c9387871d7888f18e9c97a7d5691ea38e333401ccdcb0161d2140cb16b2d8",
-        "SKILL.md": "967f9b6db46cea4c737482cd7b9fb4e809352568ec2315f78dd5d65c102591e6",
-        "assets/feedback-issue-template.md": "ea211aa174c5a096fe76461f25143b8bc23f3bde3adc9e727cda38218cc8c282",
-        "references/skill-feedback.md": "09ad94c0291735dfc04c92557c8734fa259ec39e1d56bf2bd5c6a6529d838717"
-      },
-      "origin": "upstream",
-      "renamed_from": "supabase",
-      "rewrites": 0,
-      "source_path": "https://github.com/supabase/agent-skills@c9be0e931b7930f7d02126d04774d904c381e7d7:skills/supabase",
-      "stripped_blocks": 0
     },
     "superpowers-brainstorming": {
       "derived_from": {
@@ -1487,11 +620,11 @@
         "references/architecture-spec-template.md": "0b3e7fa0db934d56b646e7b5416b90790e2d6dc947b965aa765fb5faed298984",
         "references/distributed-systems-decision-triggers.md": "94597209021098dbc661e8d5e2192b1bf00a6d5d9ce4a9955b595d51fc1446f0",
         "references/distributed-systems-patterns.md": "93149bc7e6756d40298bce87b23607476a81bd7dff667a8b8e8939f971c1e274",
-        "references/operational-depth-patterns.md": "0da1a73435cff186e9bbc1bfe41b5de9decaacc0e2a8ad3315b380888d6840bd",
+        "references/operational-depth-patterns.md": "203a998af1e88d496d5ad4450677e3a252d2444c3fffbaa27b4a4e31b4091bab",
         "references/requirements-and-capacity.md": "4a62c3eafb0d9e6d04dad75ba0f327ef4d4ab7a2c0111ccb6faf4ed0275ed8a2"
       },
       "origin": "ads-skill",
-      "rewrites": 0,
+      "rewrites": 1,
       "source_path": "skills/system-design/SKILL.md",
       "stripped_blocks": 0
     },
@@ -1540,208 +673,6 @@
       "source_path": "skills/testable-design-patterns/SKILL.md",
       "stripped_blocks": 4
     },
-    "theming": {
-      "files": {
-        "SKILL.md": "2c3e100305ff293606a9d6fc7162410998529414019f23f4673efb2dd2385295",
-        "references/inventory.md": "0521a442197805299bfdfaa06e73d6f4b3a23ae56f208b6654dd2ddd054daed7"
-      },
-      "origin": "ads-skill",
-      "rewrites": 4,
-      "source_path": "skills/theming/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "tool-design": {
-      "files": {
-        "SKILL.md": "4094f9d39fe97152d04eb140736b71b5ae1a407a390466c93d9ef88b58edf3d5"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/tool-design/SKILL.md",
-      "stripped_blocks": 0
-    },
-    "ui-ux-design": {
-      "files": {
-        "SKILL.md": "5db3b0ab0fadc025c685058d9bbdcdf9b44aadb909f24d7579937f997543b564",
-        "references/brand-and-voice.md": "1219c6e379190daf18752f97a876e1b4651c96c3e40f3543038f0c9866044ffc",
-        "references/chrome-mobile-test-matrix.md": "cfa18b1e3dacda90e5371ce10852b0123dd52519bed61bc118d04281ec2f601f",
-        "references/components-and-states.md": "f42e3ce748a8b451bfde8c319e35b6db10bad92b34f110c0ec66c5d7cb71a704",
-        "references/delight-and-motion.md": "2850cc26360fd9f6d60fb25be68009cd95d1bc697f8714ed26c23d716ed9eec6",
-        "references/foundations.md": "8b9a8a8ee46a51189f0f9458408a621a06acf4991b6fc590f823d0a6b857bd1b",
-        "references/inclusive-ai-imagery.md": "c219aaa9ff1415df0aa0507d9fce51945bb675025a13a7c7c13e97b3f9aa0510",
-        "references/kole-jain-uiux-concepts.md": "24b042fdef57e4893acd34b2f46e8b54ea0265c10915980722f1fac732df9af1",
-        "references/kuinetic-reference.md": "0dc9ee42f1c1fc6c0f5a643e1dc64d9810749f551042edffa58d38b106edbae8",
-        "references/openai-frontend-skill.md": "766d1c73a75eee39e3d8e1b0051f7acb899adc17b5b0fdb58c8a49fd7ddaf355",
-        "references/premium-ui.md": "55f19e8d9c0fcf2104c64f9feac07f5cee49ec69de6e87b3f3be55b769c379de",
-        "references/research-and-validation.md": "8f4131ce3400b3a7f4413ec71f113c9fa10fa54d19f176f4767f8c93c6988833",
-        "references/sam-crawford-premium-websites.md": "4a002d558241b0b81cfa9db5eaf8dce249dcd839eef5c3c8fd648168faa6afef",
-        "references/self-made-web-designer-core-skills.md": "2e1c1eed23ee7028b41e81409ca7c23ca8ac6fa00610f83acf876cf2dec7d0c0",
-        "references/ui-animation.md": "8410a496f363a454ddf58a98338e32dc24852c6403eab4a4cf8871066f4e37d8",
-        "references/ui-loop.md": "1b8571d5d9e2154d544e0a45002f4ac20e03263a40b874a9705c92e661181e74",
-        "references/visual-storytelling.md": "aa3c3ae9d7937d588a69e7464abcfb8f4e317bc94bb58d52ca7e4c06624d87c5"
-      },
-      "origin": "ads-skill",
-      "rewrites": 0,
-      "source_path": "skills/ui-ux-design/SKILL.md",
-      "stripped_blocks": 3
-    },
-    "vercel-composition-patterns": {
-      "files": {
-        "AGENTS.md": "89e3ddd58fcf99a53a50e25dfd21b8cde1be5f10b7df6bacd3dfa6796932f516",
-        "README.md": "85915a43a6f0b4efe525e3cf6398dd866166da2025837c4460468a24a940da94",
-        "SKILL.md": "e38e0eaa609316b10423a9a138ed95e35099accd3f735585295c8a8f165c28a3",
-        "metadata.json": "49262ed5cb4186f31ee980cf8d990be0170c51efed4908d0464a1cff9905bd05",
-        "rules/_sections.md": "a174213b87e6911e2b766995a2cbaf8d1534057076e82fb79fe3f0ecb38047df",
-        "rules/_template.md": "587f7d16b0660eb61fee4a4d3d7df2b3077d6835de170602c7d6e60bee559131",
-        "rules/architecture-avoid-boolean-props.md": "007555ebb020f4d552582a2c4db194db71a1fd33094012e5187bcfa4f8c392d5",
-        "rules/architecture-compound-components.md": "f246af13dc269b521cf20eb8ad99a0cb645beac381c8c9b117262c34612c8457",
-        "rules/patterns-children-over-render-props.md": "7c45a0d21b3c4126a32cba916ee31adeae195386ad1dbbe6634aedb7457aa0ad",
-        "rules/patterns-explicit-variants.md": "8c19e596e61807549d01ce8c6954c6358199f97a8511c0c02c625ec0efda8c0e",
-        "rules/react19-no-forwardref.md": "881830adb7534c4b2d70db426556646ad9837f5478f744f35641f635ada22227",
-        "rules/state-context-interface.md": "09e73afbf9285fa416679cc864a287b9e8b821d0969272ab784295386d8c9bc3",
-        "rules/state-decouple-implementation.md": "76a8c1eb29a70d8996ab3f71260345af2f7bc89deab815a421d6c87c6591a9c3",
-        "rules/state-lift-state.md": "74c54038a6c554c748fe31cec673b80861b5d920b7553cf78cdf10d18b4b759b"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/vercel-labs/agent-skills@5a37a6329fbad3666c3207392a6a7c0110e92efb:skills/composition-patterns",
-      "stripped_blocks": 0
-    },
-    "vercel-react-best-practices": {
-      "dropped_files": [
-        "AGENTS.md"
-      ],
-      "files": {
-        "README.md": "9eafb2123d3b8b2aef41fba0db2648a3f4f49996f8c7c8bb2c86263befd8b48a",
-        "SKILL.md": "71ed7794962fa6e803ee83030517b5b93a9f70fbfeb431ec4535c5480a8d8355",
-        "metadata.json": "c4e18bac3290fbe1b471a605867d4df68b03144ea26b8befdbe8f9d8fd124354",
-        "rules/_sections.md": "01c59969e4e867f0708c8f8ef9c6d87fab9a07d0586244f429ff84013db8a115",
-        "rules/_template.md": "99df2a3ea088c6c22de2484ddc7e964d0e9923846f44c63380343ecc64455442",
-        "rules/advanced-effect-event-deps.md": "55ed8f9f27a1bff803d6fa55828176207714b02123cbb97ddb8a90d88024a723",
-        "rules/advanced-event-handler-refs.md": "a3097edeecfb2ff6851cd66ed8cdf0617c3c88180504bee824aa6e75a215bbbc",
-        "rules/advanced-init-once.md": "3e4dc22173eb0e2b6dcf583e3babd862b8696328f8f59aee7c4d746c5bc05f6c",
-        "rules/advanced-use-latest.md": "8a3f64dfe5a77d1564248faf17fe662ae75b55d497a243cb30b38eb07ccbbf9a",
-        "rules/async-api-routes.md": "523338540d73427dc14c0cbb19f2741ebccdf8b105a7b2c1b33d2905cf237a42",
-        "rules/async-cheap-condition-before-await.md": "03107c1f70a293cd58a8abc5474c5548e20ea4efdf01b6d45aae7ad0ac1cb32c",
-        "rules/async-defer-await.md": "f3c142d090615abdcc99d31c123be37b31f0f1ed8d9ec9f7789a3bc6883ae0fb",
-        "rules/async-dependencies.md": "16ef469f877e30c6b8e1e1b4bc3e527312fa3c6318cb785a4eca186ea236131a",
-        "rules/async-parallel.md": "6d2f841896279e976dfcdc1ac89e70771ac188baadfd43c096b5706cb838b961",
-        "rules/async-suspense-boundaries.md": "de05fedac2eb7ae563b887b5a424464ec3dfaf84e5b7797467ebe2a796ac8afc",
-        "rules/bundle-analyzable-paths.md": "62090b5c815fd71bf1133dce754f51abc16a9456d0ccd025fd627de27726e92a",
-        "rules/bundle-barrel-imports.md": "e648f6d54525f07a691357040ca5bff6ea3424788a91ff63812adb29622a671b",
-        "rules/bundle-conditional.md": "09c8259c3efb04fc0abb8e412ccbda217c222ae8118516283e571c995fe3a7d4",
-        "rules/bundle-defer-third-party.md": "3719fb47b191e8db4fe22686ec88448ad5af9e6838585425abbe103d0b642e37",
-        "rules/bundle-dynamic-imports.md": "401817a7369f315fc5a68a1095742ff7d53d0461906880dc9d64a41495ee1986",
-        "rules/bundle-preload.md": "d1f7cc28da7cd5ab249acd287edc5b761afcfb194e9cb62cd44c5f3543db2de2",
-        "rules/client-event-listeners.md": "242a873349febc1ce685e85617994784dbab92c2eaa68aed7fed5a83e7680e93",
-        "rules/client-localstorage-schema.md": "0fb7cdf9dc93fdf22f87e3669f953fb9d4ac9b0be42eec4a29fe9a2560610b88",
-        "rules/client-passive-event-listeners.md": "1f35016f9053de69e884ee9be00654e37979c2ca85f5e57764dc2626ff7acb4b",
-        "rules/client-swr-dedup.md": "644652c39c6cc00de8d1c77a7273612e868dc3f7edda30764164c12ec0f764a3",
-        "rules/js-batch-dom-css.md": "480b891b9eaf96e929dc1e964274a4828e3a78009b7d00ccd965a0d425215959",
-        "rules/js-cache-function-results.md": "3daaa11d24f4295cb6be8bc6f407f2ce83cc7b5bd1f0e68891ea8ab835721dc7",
-        "rules/js-cache-property-access.md": "73e47431e74878a927061bf0ddc7cd91a7556cb35d2573f3421e82300d9ae311",
-        "rules/js-cache-storage.md": "11b826b0433898c1ece2d3547010d8e77db9fb240185748c45db91493de9b6cc",
-        "rules/js-combine-iterations.md": "71add08aeeb43091d4ff4c0b2842cce8b4bdef8ad3e732cc034bb5a84827e746",
-        "rules/js-early-exit.md": "925ce5ce87f3347186ca62212f29cc6baa2b8c85a96d2720ad07c3d0abf781c0",
-        "rules/js-flatmap-filter.md": "9e5b166a41914d975bef7635467f8fb32cd98b5c3126c0bc6f163490812fb5f0",
-        "rules/js-hoist-regexp.md": "f9e9aef2f7c2307dd7310f283df85dcada45fc43e9bb941b0c3aa414dec21ec4",
-        "rules/js-index-maps.md": "5df1bdc2cfabb2c98abd55d26762e5c18189535c2e686184f426082e62920391",
-        "rules/js-length-check-first.md": "8b54a311c826b299272f29187fc58bc55772a04c4a72eeb29456ee96dc9fc624",
-        "rules/js-min-max-loop.md": "87dfb67e2f39df6ad8bcfb5b78c5fb364d3c07554ad188a202408d99f3763421",
-        "rules/js-request-idle-callback.md": "ee08f83905b4011abbc33d594033157d77561b5bbd9b36b04f0f409581ffec32",
-        "rules/js-set-map-lookups.md": "a7fd781a6ba9ad49065961b6f9a90ef486bf6b648390e1a08704025f98e1642b",
-        "rules/js-tosorted-immutable.md": "d0a5e1b0fec48a0a81397957e2f068e224329f7c42cb5feeed8aae6fa64025e8",
-        "rules/rendering-activity.md": "1e5e7eaf3555e61d6a2e900089c676527d26259501db5594f59544b6c664f85a",
-        "rules/rendering-animate-svg-wrapper.md": "9c6ae0ca7a51434e803887c64cded760956579a1452ccb80a461a03f9c937c77",
-        "rules/rendering-conditional-render.md": "2ec2fa23c4148285144687050c52369adba3da2fbe3d486f8d3e0aad8f06f2bc",
-        "rules/rendering-content-visibility.md": "64eee6d5b916fe74df33363994b27fc7f71bea3bcedc7ee04bda23107ca3e6e4",
-        "rules/rendering-hoist-jsx.md": "93b229560fae92005ed9a2a829064607b39b2e984e92d221d05b2d41df2b7c0e",
-        "rules/rendering-hydration-no-flicker.md": "dc7ab358c67c177bca6e6f360fbc935ebe4efa928c0ba3ebd3f9f3d9e2000ca3",
-        "rules/rendering-hydration-suppress-warning.md": "915bacb934e2927d84b37a3f3d225a47b309ac8f9e494ed2bcb66ce07c5676a2",
-        "rules/rendering-resource-hints.md": "351b1095d641717b930f1b2253282b7120af3023bc74e06c17675168d4286864",
-        "rules/rendering-script-defer-async.md": "4cea07b7875ba7fc2c7465ff23b63a2bb334f90aaf2d9293d38d67b05fdb32ab",
-        "rules/rendering-svg-precision.md": "ed468533f6e95f622859c884b122cf21f9f593ed6bb3d500a54de4b9f9bcb9fb",
-        "rules/rendering-usetransition-loading.md": "3a1249c3f13026b6f54ab5712c388df219d6af01b12aa542749acd99a46f4bc1",
-        "rules/rerender-defer-reads.md": "234050a77faf50cb306be10a9e15bd4421134ab5907e75f13e6d78e2bd262dc9",
-        "rules/rerender-dependencies.md": "17eb5830956fb56486fd3cfc7431f5849d39751730c05ad9e77dd4f0c27169c5",
-        "rules/rerender-derived-state-no-effect.md": "cb11ec76f50aa7b6847269f02d79b120c889a30d9ecd2c1d578f75144419c77a",
-        "rules/rerender-derived-state.md": "1c326bb67b01fb084eb00c8911b0a7cff54681c2315b629f88e49b64eaa6481d",
-        "rules/rerender-functional-setstate.md": "5e68df6b2ae8058e67f476ff1ac67bde159f5a9d18df439e46eabcdeb7b52e58",
-        "rules/rerender-lazy-state-init.md": "4ae844740f266fc8cbf050701230286624a2440ec5be67b9a63d9edc3c580573",
-        "rules/rerender-memo-with-default-value.md": "81c47476564ad8a79fc68fc442734255ca7d6829424359464503fda0a9f9a0dd",
-        "rules/rerender-memo.md": "1f258990c2f27ff6256b3cc5c43300631bb3f0d81f749aed08d07fcdcc131dd1",
-        "rules/rerender-move-effect-to-event.md": "abc2cbf167bee056743023351e96806a411d3398da8802093620aecf0721f029",
-        "rules/rerender-no-inline-components.md": "1cc32907a770272524ba682eef9e7efdd8ad4533b6f89b718a1fcd7d1d0eb6a3",
-        "rules/rerender-simple-expression-in-memo.md": "5bdcf2d1558ba5204e643c887b7b4060f89630969425651eb68e96427d97f800",
-        "rules/rerender-split-combined-hooks.md": "6f45d703343484ef9acef9388397f3642966ae6a5a258899a0cf1f9977cfbf6c",
-        "rules/rerender-transitions.md": "60f4033909a62df5e5b8c601494f9e50a562e2f8c1c2d81eac24f38142265f1c",
-        "rules/rerender-use-deferred-value.md": "8c3579576a61a949884167745dcfaf1d5426ba305cc61fd0a79602d70fda4909",
-        "rules/rerender-use-ref-transient-values.md": "f1a649af9d1d0b5c762f6c9c4c1c70c90d7df82aa10296ee87aadb78c1b76c54",
-        "rules/server-after-nonblocking.md": "d0b8d24a3db9f0f65f9e2bddbf230b0e03a5f60e1229d93a4a18f5e7a991c7c2",
-        "rules/server-auth-actions.md": "a2ca8aa102839251c7971ec784560fab943c20b36fe6f80365d4110c13260c23",
-        "rules/server-cache-lru.md": "1924b64561841923b88a657085097a0aeba3e0ba2d5470b9f5c15cc10d6ae70f",
-        "rules/server-cache-react.md": "fddeea6c870bb3da4134b61d54b7d09b83d2603f929b7547cd3dc1dc269edd5c",
-        "rules/server-dedup-props.md": "c2747424cdac46be62f835f245a0aa887b0090b416d28e2ac8676702645eeb37",
-        "rules/server-hoist-static-io.md": "5abea4dd882b13661bd5f7dfb93f9e547d5f08176c61c448ade91b210ed5d49f",
-        "rules/server-no-shared-module-state.md": "4d869bf1cd2f1632e5ca4c0e64b1cf0e71c5f5a0f940bc8a22174d205e735ed7",
-        "rules/server-parallel-fetching.md": "569a2e9fc04f9606686cd75c5894ef8781b502786a7fffe241396846c7733472",
-        "rules/server-parallel-nested-fetching.md": "ad5d9656984d4a959997a2367bf59cc6632297b4634a1dd13a087939d83f30b3",
-        "rules/server-serialization.md": "f4c7d68b29c82381baad059c4a7f09e868e71ec9c3115a26ad3ae7d24c0dfe1f"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/vercel-labs/agent-skills@5a37a6329fbad3666c3207392a6a7c0110e92efb:skills/react-best-practices",
-      "stripped_blocks": 0
-    },
-    "vercel-react-native-skills": {
-      "files": {
-        "AGENTS.md": "72996343b8260800fbeb9af63ddaed91f14b65dc547e0922f9f8e9bd72076cbf",
-        "README.md": "d60d7623005a833b928be6a109ed9d14dea43d7217fb534e8f2e4de5fc1f0ddf",
-        "SKILL.md": "4012750a5ccbe064ca04af3835d5d1b011979d2d09d9b6df1c8128fac58e0a66",
-        "metadata.json": "59ee2274cadbd95b2220727028f0dbc26d3e0251e7937226edc9e7640756ba21",
-        "rules/_sections.md": "21d7445e92bd7d393b420118c3fb9ebbf30aaf123a15143afb6c0b1b562cfdfd",
-        "rules/_template.md": "99df2a3ea088c6c22de2484ddc7e964d0e9923846f44c63380343ecc64455442",
-        "rules/animation-derived-value.md": "689228e9d59227934f296563963951aa9368be0afb2a188f650de161203b1862",
-        "rules/animation-gesture-detector-press.md": "69408d4be669e74689d865c5f50a22fc3a802d521fe493371761abd20526e58e",
-        "rules/animation-gpu-properties.md": "f885e4179445da27cbc225e0a4aa3ed9016fc3507ca6f864392ba7a9d0bd7516",
-        "rules/design-system-compound-components.md": "dcb10900a58fcf57cca2e27c062d02df2325a7949e08fb45e9e05cc2b132b1a6",
-        "rules/fonts-config-plugin.md": "b92568774064a604e7a479d4c8d7263aed5609740e9161d2f2764bfff761905d",
-        "rules/imports-design-system-folder.md": "aa6337f7f2869a46a9141ec65e02c3da5c3bf051023899b82e0f0aef5bff8423",
-        "rules/js-hoist-intl.md": "b4b08622465ffcd5e5961878eb8c6d7359aa242d16c990b59941c9111962fe46",
-        "rules/list-performance-callbacks.md": "db800e9dfe0080eb4954b96e2a362ee8344d08e08b1ed06bc8059450f3e6f0dd",
-        "rules/list-performance-function-references.md": "b54470e41d578b207ee3223f6853efb7fbf8e5f83d9aecf8da16989072f99544",
-        "rules/list-performance-images.md": "e88f16ac113c29230d674b7aa2c66c31d5772a74b1ea378d48a97b1143fe6c19",
-        "rules/list-performance-inline-objects.md": "e2a80aac0f29c6abaf0163c1cc273d09cc8a0030ec077ca2022bbf5c309e4625",
-        "rules/list-performance-item-expensive.md": "a68cc8ec5dba3c55761bd5df9dfd3d98485f63076868d3e03af15f1e58907ce3",
-        "rules/list-performance-item-memo.md": "38ec1d149ee485434d11c2b9e2101dfc914afadae4a0738ca905f26b05f708c1",
-        "rules/list-performance-item-types.md": "eed225f4e9e504bfa7db01f5395d1402545cc47de8adf1829a9408cd5d158cf6",
-        "rules/list-performance-virtualize.md": "98cad308118acb4d6e8e975c0168ce56e2d48ca52ed47f23bc9a30667c066ada",
-        "rules/monorepo-native-deps-in-app.md": "8368b109027fcec1b8a81bfb99718aef2b64edaba77107f73d7c465cc5a14217",
-        "rules/monorepo-single-dependency-versions.md": "61c01b9eaab1e319bf078204231fb573bdfea3c43a6eb99e7ef73ee95d474ccc",
-        "rules/navigation-native-navigators.md": "6642dedb57e72f0b56df5fbc3d5b8aaa91fc4456932c12712cfd076d393f32c6",
-        "rules/react-compiler-destructure-functions.md": "8048926a4fa3fbd28fc0ecf4ba4c383a2f0ed06c2fd7330dd4a15d7f4e548044",
-        "rules/react-compiler-reanimated-shared-values.md": "3174303a72b6849ff0eda5cd9f9650f26baa5f31ed28d35a75076af714fb2ffc",
-        "rules/react-state-dispatcher.md": "7ec5b653e3ff8d9ca97d8d66981cce5590c0e49fa79ab708fd6324542b588870",
-        "rules/react-state-fallback.md": "eb76e386d71680bfdfc0ab64dba1221f4d3d0fdcb4980bb4a871381d58e9e58b",
-        "rules/react-state-minimize.md": "31b989de61defda1c61d8578c4700efd64a427218c3f3dbb7062a1666e1cbe43",
-        "rules/rendering-no-falsy-and.md": "7300fa45ac3a4968db144727a21052421bc62de9b5e9f6f59e28bd16d2fff001",
-        "rules/rendering-text-in-text-component.md": "fc67897b6126b6b5574f4d284a6c5b2282528fe89de8ec08e6cfd2a86ab5b235",
-        "rules/scroll-position-no-state.md": "70aa1ee679e755556d7b01b326431fe898d3c23ddba40d0da6bdac23c87a1525",
-        "rules/state-ground-truth.md": "9f3efc73d2e66a5deb3199c9774f42524cd6a0f69784af38301946be5d747cb5",
-        "rules/ui-expo-image.md": "c3c13cce3dd2cc7f8a9b4861e5743af98f62e28f5699f72f492e79a335cfae55",
-        "rules/ui-image-gallery.md": "b34d1ba03710ed9622187716541ae618968e7d03bc28895c2ac918d3cc5853f1",
-        "rules/ui-measure-views.md": "170d058abc4900ea9e851e54f5e8b437ffffc2c9d3847ae35e30a515c8990c3d",
-        "rules/ui-menus.md": "5964adbecfe9aeb28d736a4eaacec6469a1c4ca3f48779d243eb38b6d181cfe9",
-        "rules/ui-native-modals.md": "d803493b3046ad31cbb2c189f1fffb948fd0055050e3c322589bd548421e23a8",
-        "rules/ui-pressable.md": "52cdbad127d713d7d32c59ef74ab1bbd6dca211edc9b25993453f7f4545e79fa",
-        "rules/ui-safe-area-scroll.md": "3dd776caef2344d73529010940b50042861d06d31a192122a4df64bc06aed0e8",
-        "rules/ui-scrollview-content-inset.md": "89e4bbe5e9a602660f4155e9d4c0dee09db1adf21c73f47213cd67ec896e5a13",
-        "rules/ui-styling.md": "cdef4d8b1a097b844e5992ab78e66a2dc604faf1e90f8d325a0eb116e8ef6a7e"
-      },
-      "origin": "upstream",
-      "rewrites": 0,
-      "source_path": "https://github.com/vercel-labs/agent-skills@5a37a6329fbad3666c3207392a6a7c0110e92efb:skills/react-native-skills",
-      "stripped_blocks": 0
-    },
     "vibe-coding": {
       "files": {
         "SKILL.md": "1ac26120cb480fda96613be239d787a8b24c5ddeab771873e1e7b5840b995a66",
@@ -1751,83 +682,14 @@
       "rewrites": 0,
       "source_path": "skills/vibe-coding/SKILL.md",
       "stripped_blocks": 0
-    },
-    "web-compliance": {
-      "files": {
-        "SKILL.md": "bb92b40eac3aa76a9c47ee8164c4ddab963ccf9cf454e1dc0ad5e689afd2111f",
-        "references/audit-evidence.md": "a0c9b016444d52425ece736e2b495b789a829415488bb0ce6ed03f2d39dba235"
-      },
-      "origin": "ads-skill",
-      "rewrites": 1,
-      "source_path": "skills/web-compliance/SKILL.md",
-      "stripped_blocks": 0
     }
   },
   "upstreams": [
     {
       "license": "MIT",
+      "license_sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
       "license_source": "LICENSE",
-      "paths": [
-        "skills/brandkit",
-        "skills/brutalist-skill",
-        "skills/gpt-tasteskill",
-        "skills/image-to-code-skill",
-        "skills/imagegen-frontend-mobile",
-        "skills/imagegen-frontend-web",
-        "skills/minimalist-skill",
-        "skills/output-skill",
-        "skills/redesign-skill",
-        "skills/soft-skill",
-        "skills/stitch-skill",
-        "skills/taste-skill",
-        "skills/taste-skill-v1"
-      ],
-      "repo": "https://github.com/Leonxlnx/taste-skill",
-      "sha": "e988add20dab0fa97d7a76781c48961c8184288e"
-    },
-    {
-      "license": "MIT",
-      "license_source": "plugins/expo/LICENSE",
-      "paths": [
-        "plugins/expo/skills/eas-app-stores",
-        "plugins/expo/skills/eas-hosting",
-        "plugins/expo/skills/eas-observe",
-        "plugins/expo/skills/eas-simulator",
-        "plugins/expo/skills/eas-update",
-        "plugins/expo/skills/eas-update-insights",
-        "plugins/expo/skills/eas-workflows",
-        "plugins/expo/skills/expo-animation",
-        "plugins/expo/skills/expo-app-clip",
-        "plugins/expo/skills/expo-brownfield",
-        "plugins/expo/skills/expo-data-fetching",
-        "plugins/expo/skills/expo-design-system",
-        "plugins/expo/skills/expo-dev-client",
-        "plugins/expo/skills/expo-dom",
-        "plugins/expo/skills/expo-examples",
-        "plugins/expo/skills/expo-module",
-        "plugins/expo/skills/expo-native-ui",
-        "plugins/expo/skills/expo-overview",
-        "plugins/expo/skills/expo-project-structure",
-        "plugins/expo/skills/expo-router",
-        "plugins/expo/skills/expo-ui",
-        "plugins/expo/skills/expo-upgrade",
-        "plugins/expo/skills/expo-web-to-native"
-      ],
-      "repo": "https://github.com/expo/skills",
-      "sha": "1223b9b2e3e2081f6728369472601990515d9c58"
-    },
-    {
-      "license": "Apache-2.0",
-      "license_source": "LICENSE",
-      "paths": [
-        "plugins/stitch-build/skills/shadcn-ui"
-      ],
-      "repo": "https://github.com/google-labs-code/stitch-skills",
-      "sha": "15545974e710467808243266def9f8e6184a3678"
-    },
-    {
-      "license": "MIT",
-      "license_source": "LICENSE",
+      "notice_sha256": {},
       "paths": [
         "skills/engineering/improve-codebase-architecture"
       ],
@@ -1836,40 +698,12 @@
     },
     {
       "license": "MIT",
+      "license_sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
       "license_source": "LICENSE",
+      "notice_sha256": {},
       "paths": [],
       "repo": "https://github.com/obra/superpowers",
       "sha": "22f0b463e7a5e579904dd6211a520321035526f7"
-    },
-    {
-      "license": "Apache-2.0",
-      "license_source": "LICENSE",
-      "paths": [
-        "plugin/skills/impeccable"
-      ],
-      "repo": "https://github.com/pbakaus/impeccable",
-      "sha": "fd00b34ef636a3b69b82e500b18370664dc9274e"
-    },
-    {
-      "license": "MIT",
-      "license_source": "LICENSE",
-      "paths": [
-        "skills/supabase",
-        "skills/supabase-postgres-best-practices"
-      ],
-      "repo": "https://github.com/supabase/agent-skills",
-      "sha": "c9be0e931b7930f7d02126d04774d904c381e7d7"
-    },
-    {
-      "license": "MIT",
-      "license_source": "frontmatter",
-      "paths": [
-        "skills/composition-patterns",
-        "skills/react-best-practices",
-        "skills/react-native-skills"
-      ],
-      "repo": "https://github.com/vercel-labs/agent-skills",
-      "sha": "5a37a6329fbad3666c3207392a6a7c0110e92efb"
     }
   ]
 }

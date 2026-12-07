@@ -374,4 +374,4 @@ CLOSED → (failure threshold exceeded) → OPEN → (timeout expires) → HALF-
 - `requirements-and-capacity.md` — requirements framing and capacity estimates that inform when these patterns are needed
 - `architecture-spec-template.md` — document structure for capturing these decisions in formal architecture specs
 - `harness-engineering/quality/stage-output-schema.md` — schema enforcement for multi-stage handoffs (relevant when designing async processing or saga outputs)
-- `skills/observability-implementation/SKILL.md` — instrumentation patterns for health checks, degradation detection, and abuse monitoring
+- the `observability-implementation` skill in the `operations` plugin (when that plugin is enabled) — instrumentation patterns for health checks, degradation detection, and abuse monitoring

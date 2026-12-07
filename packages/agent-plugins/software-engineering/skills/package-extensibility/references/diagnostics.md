@@ -107,7 +107,7 @@ second host renames one entity and cannot.
 identity in engine code (e.g. an `R5`-style rule in a `check:architecture`
 script). Where such a rule exists, this diagnostic reads its output rather than
 re-deriving it. For UI packages, the token and naming side is owned by
-the `interface-design` skill.
+the `interface-design` skill in the `ui-ux-design` plugin (when that plugin is enabled).
 
 **Cheap fix pattern:** a single injected `vocabulary`/`copy` map with the current
 strings as the default. Do not build an i18n framework to satisfy this.

@@ -1,0 +1,12 @@
+{
+  "extensions": {
+    "jini": {
+      "id": "jini/software-engineering",
+      "displayName": "Software Engineering",
+      "summary": "Helps write maintainable, secure, test-ready software with honest verification.",
+      "provides": [
+        "software-engineering"
+      ]
+    }
+  }
+}

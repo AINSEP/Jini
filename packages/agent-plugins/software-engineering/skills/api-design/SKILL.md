@@ -81,10 +81,10 @@ If any gate is unresolved, stop and surface the gap instead of guessing.
 
 - Load one primary style reference first. Do not compare REST, GraphQL, gRPC, and tRPC in detail unless the system genuinely has multiple interfaces.
 - Keep API style choice separate from framework choice. Do not let Express, Next.js, Fastify, Apollo, Nest, or similar tools drive the contract.
-- Use `skills/api-contracts/SKILL.md` only after the primary style is chosen and concrete endpoint/event shapes exist. `api-contracts` validates contract completeness; it does not replace style selection.
-- Use `skills/change-management/SKILL.md` for rollout of breaking contract changes; do not duplicate expand-contract procedure here.
-- Use `skills/spec-writing/SKILL.md` for typed examples and anti-vagueness rules; keep implementation details out of API specs.
-- Use `skills/supabase/SKILL.md` only when PostgREST/RPC, edge functions, or Supabase platform behavior shape the interface.
+- Use the `api-contracts` skill only after the primary style is chosen and concrete endpoint/event shapes exist. `api-contracts` validates contract completeness; it does not replace style selection.
+- Use the `change-management` skill for rollout of breaking contract changes; do not duplicate expand-contract procedure here.
+- Use the `spec-writing` skill for typed examples and anti-vagueness rules; keep implementation details out of API specs.
+- For PostgREST, RPC, edge functions, and platform behavior, use the `supabase-engineering` skill in the `database` plugin (when that plugin is enabled).
 - Do not recommend GraphQL, gRPC, or tRPC because they are fashionable. Tie the choice to consumer shape, compatibility needs, and operational cost.
 - Do not leak framework-only details into public contracts. Public APIs must remain understandable without knowledge of internal libraries.
 
@@ -112,12 +112,12 @@ When the API is TypeScript-owned, generated TypeScript clients are in scope, or 
 
 ## Composition With Other Skills
 
-- `skills/api-contracts/SKILL.md` after the interface style is chosen and concrete contract shapes exist
-- `skills/change-management/SKILL.md` when versioning, deprecation, or contract breakage is in scope
-- `skills/security-review/SKILL.md` for downstream verification of the implemented threat surface after design-time minimums are set here
-- `skills/spec-writing/SKILL.md` when turning the design into `api.spec.md` and related spec files
-- `skills/design-patterns/SKILL.md` when API style depends on BFF, API Gateway, microservices, or event-driven architecture
-- `skills/supabase/SKILL.md` when the API surface is PostgREST, RPC, realtime, or edge-function mediated
+- the `api-contracts` skill after the interface style is chosen and concrete contract shapes exist
+- the `change-management` skill when versioning, deprecation, or contract breakage is in scope
+- the `security-review` skill for downstream verification of the implemented threat surface after design-time minimums are set here
+- the `spec-writing` skill when turning the design into `api.spec.md` and related spec files
+- the `design-patterns` skill when API style depends on BFF, API Gateway, microservices, or event-driven architecture
+- Use the `supabase-engineering` skill in the `database` plugin (when that plugin is enabled) for PostgREST, RPC, Realtime or edge functions.
 
 ## Expected Output
 

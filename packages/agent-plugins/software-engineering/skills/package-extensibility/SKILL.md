@@ -371,4 +371,4 @@ rather than creating a second artifact:
 - the `api-contracts` skill — owns whether a seam is a versioned promise (D11)
 - the `testable-design-patterns` skill — a test seam and an extension seam are usually the same seam; owns the probe's test design
 - the `refactor-patterns` skill — owns proposal format, behavior-preservation boundary, and risk assessment for the moves
-- the `interface-design` skill — vocabulary and token overridability underlying D4 for UI packages
+- the `interface-design` skill in the `ui-ux-design` plugin (when that plugin is enabled) — vocabulary and token overridability underlying D4 for UI packages

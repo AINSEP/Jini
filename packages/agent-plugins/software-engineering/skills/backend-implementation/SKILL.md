@@ -42,12 +42,12 @@ It governs how to implement the internals of backend services once those outer d
 
 This skill is the front door. Load the following skills only when their narrower concern is actually in scope:
 
-- `skills/hexagonal-architecture/SKILL.md` when the chosen ADR uses ports and adapters or the service needs strict framework isolation
-- `skills/api-design/SKILL.md` when the interface style, pagination, error model, lifecycle, or webhook semantics are still being chosen
-- `skills/api-contracts/SKILL.md` when the concrete request and response shapes must be checked for completeness or compatibility
-- `skills/observability-implementation/SKILL.md` for structured logs, metrics, tracing, and external-I/O instrumentation
-- `skills/change-management/SKILL.md` when the work includes compatibility windows, phased rollouts, dual writes, backfills, or cutovers
-- `skills/sql-data-modeling/SKILL.md` and `skills/postgresql/SKILL.md` only through Database-owned work, not as a substitute for schema ownership
+- the `hexagonal-architecture` skill when the chosen ADR uses ports and adapters or the service needs strict framework isolation
+- the `api-design` skill when the interface style, pagination, error model, lifecycle, or webhook semantics are still being chosen
+- the `api-contracts` skill when the concrete request and response shapes must be checked for completeness or compatibility
+- the `observability-implementation` skill in the `operations` plugin (when that plugin is enabled) for structured logs, metrics, tracing, and external-I/O instrumentation
+- the `change-management` skill when the work includes compatibility windows, phased rollouts, dual writes, backfills, or cutovers
+- the `sql-data-modeling` skill in the `database` plugin (when that plugin is enabled) and the `postgresql` skill in the `database` plugin (when that plugin is enabled) only through Database-owned work, not as a substitute for schema ownership
 
 ## Core Ownership
 

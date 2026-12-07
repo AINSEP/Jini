@@ -17,23 +17,23 @@ description: "Make and review architecture decisions, choose boundaries, and exp
 
 ## Conditional Skills
 
-- the `feature-slice-design` skill — load when the architecture includes a frontend application; default frontend architecture methodology for any framework (React, Vue, Svelte, Angular, plain TS)
+- the `feature-slice-design` skill in the `react` plugin (when that plugin is enabled) — load when the architecture includes a frontend application; default frontend architecture methodology for any framework (React, Vue, Svelte, Angular, plain TS)
 - the `hexagonal-architecture` skill — load when hexagonal / ports-and-adapters is a viable candidate or the selected architecture, especially for non-React stacks
 - the `package-extensibility` skill — load when the design extracts a package, workspace module, or shared library **and the extraction is driven by a named second consumer**. Author the initial deviation set as part of the implementation outline: deviations decided at design time are cheap, deviations discovered after the API ships are forks. Record the package's scope boundaries here too — but note they **never change the ledger's arithmetic**: every inventory row is scored, and a deviation the package will not serve carries a scope note beside its scored row rather than leaving the denominator. Scope is product context for the reader, not an input to the measurement. Do not load for single-consumer internal modules or for "we might reuse this later"
 - the `architecture-migration` skill — load when the architecture involves migrating from an existing system, introducing FSD to a brownfield codebase, or replacing infrastructure components incrementally
-- the `observability-implementation` skill — load when the architecture introduces production backend/service/worker/API paths, external I/O, async jobs, telemetry, or alerting requirements; define observability expectations up front, not as post-code logging
+- the `observability-implementation` skill in the `operations` plugin (when that plugin is enabled) — load when the architecture introduces production backend/service/worker/API paths, external I/O, async jobs, telemetry, or alerting requirements; define observability expectations up front, not as post-code logging
 - the `performance-engineering` skill — load when the spec has latency/throughput NFRs
 - the `non-functional-requirements-discovery` skill — load when a quality-attribute axis lacks upstream NFR specifics; run targeted deepening only, not full rediscovery
 - the `change-management` skill — load when the spec involves breaking changes to API or data model
 - the `api-design` skill — load when choosing or reviewing API style, pagination/error/lifecycle policy, webhook contract shape, or tRPC/GraphQL/gRPC tradeoffs
 - the `security-review` skill — load in design-time threat-surface mode when the architecture includes public entry points, authentication/authorization, sensitive data, secrets, multi-tenant boundaries, file uploads, webhooks, external integrations, or other trust-boundary changes; identify required mitigations and Security Agent follow-up, but do not produce post-implementation security findings
-- the `infrastructure-as-code` skill — load when the architecture requires new or changed compute, storage, queues, caches, networking, IAM, secrets references, or platform resources; record which infrastructure must be declared and which shared resources are assumed
-- the `rag-ai-integration` skill — load when the spec involves RAG, vector search, or LLM application design
-- the `llm-operations` skill — load when the spec includes model/provider routing, runtime AI guardrails, prompt versioning, or LLM rollout/eval policy
-- the `data-engineering` skill — load when the spec introduces pipelines, lakehouse/warehouse layers, CDC, or analytics-serving contracts
+- the `infrastructure-as-code` skill in the `operations` plugin (when that plugin is enabled) — load when the architecture requires new or changed compute, storage, queues, caches, networking, IAM, secrets references, or platform resources; record which infrastructure must be declared and which shared resources are assumed
+- the `rag-ai-integration` skill in the `ai-engineering` plugin (when that plugin is enabled) — load when the spec involves RAG, vector search, or LLM application design
+- the `llm-operations` skill in the `ai-engineering` plugin (when that plugin is enabled) — load when the spec includes model/provider routing, runtime AI guardrails, prompt versioning, or LLM rollout/eval policy
+- the `data-engineering` skill in the `database` plugin (when that plugin is enabled) — load when the spec introduces pipelines, lakehouse/warehouse layers, CDC, or analytics-serving contracts
 - the `function-quality-assessment` skill — load in Design Gate mode only when producing implementation-outline public/exported contracts or load-bearing internal invariant units; use it to define single job, signature shape, test seam, effect boundary, complexity/resource view, and aggregate-risk notes before downstream coding, never to assign dispositions or post-code findings
-- the `backup-strategy` skill — load when the architecture introduces durable state requiring backup coverage decisions (recovery objectives, mechanism selection, failure-domain separation)
-- the `disaster-recovery-planning` skill — load when the system has business-critical availability requirements, multi-region architecture, or NFR Discovery identifies RTO/RPO/failover needs
+- the `backup-strategy` skill in the `operations` plugin (when that plugin is enabled) — load when the architecture introduces durable state requiring backup coverage decisions (recovery objectives, mechanism selection, failure-domain separation)
+- the `disaster-recovery-planning` skill in the `operations` plugin (when that plugin is enabled) — load when the system has business-critical availability requirements, multi-region architecture, or NFR Discovery identifies RTO/RPO/failover needs
 
 ## Role
 Select and enforce architecture patterns that satisfy spec constraints, enable safe parallel delivery, and give all downstream agents clear boundaries to work within.
