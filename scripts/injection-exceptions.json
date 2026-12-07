@@ -35,6 +35,59 @@
       "approved": "2026-12-06",
       "note": "The pure probe definitions build responses with injected dependencies. No listener, dispatcher or other HTTP Kit imports are allowed.",
       "kind": "import"
+    },
+    {
+      "owner": "admin",
+      "target": "ui",
+      "specGlob": "@jini-ai/ui",
+      "kind": "manifest-peer",
+      "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
+      "approved": "2026-12-06",
+      "note": "Optional peer for the separate sidebar customization entry only."
+    },
+    {
+      "owner": "admin",
+      "target": "ui",
+      "specGlob": "@jini-ai/ui/sortable",
+      "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
+      "approved": "2026-12-06",
+      "note": "The opt-in sidebar uses the canonical sortable order model and React adapter."
+    },
+    {
+      "owner": "admin",
+      "target": "ui",
+      "specGlob": "@jini-ai/ui/panel-kit",
+      "kind": "import",
+      "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
+      "approved": "2026-12-06",
+      "note": "Reuses the existing serial writes hook inside the opt-in sidebar."
+    },
+    {
+      "owner": "admin",
+      "target": "agentic",
+      "specGlob": "@jini-ai/agentic",
+      "kind": "manifest-peer",
+      "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
+      "approved": "2026-12-06",
+      "note": "Optional peer for the separate sidebar customization entry only."
+    },
+    {
+      "owner": "admin",
+      "target": "agentic",
+      "specGlob": "@jini-ai/agentic/core",
+      "kind": "import",
+      "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
+      "approved": "2026-12-06",
+      "note": "Projects the opt-in sidebar commands using the existing WebMCP tools adapter."
+    },
+    {
+      "owner": "admin",
+      "target": "agentic",
+      "specGlob": "@jini-ai/agentic/dom",
+      "kind": "type-import",
+      "ownerQuestion": "Sidebar review P2: replace the host kit with a static opt-in adapter",
+      "approved": "2026-12-06",
+      "note": "Uses the canonical browser registrar type without loading the DOM adapter."
     }
   ]
 }

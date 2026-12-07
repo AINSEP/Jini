@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import type { AdminTheme, ColorSchemePreference } from '../kit.js';
-import type { SidebarCustomizationOptions } from '../components/Sidebar.js';
+import type { SidebarCustomization } from '../components/Sidebar.js';
 import type { AdminShellAppearance, AdminThemeEnvironment, AdminThemePreferenceStorePort } from './theme-ports.js';
 import type { AdminPanel } from '../../core/manifest/types.js';
 import type { AdminNavGroup } from '../../core/manifest/rules.js';
@@ -149,7 +149,7 @@ export interface AdminShellBaseProps extends AdminShellContext {
   readonly railDefaultCollapsed?: boolean;
   readonly collapsibleGroups?: readonly string[];
   /** Opts the built-in sidebar into host-persisted reordering and link visibility. */
-  readonly sidebarCustomization?: SidebarCustomizationOptions;
+  readonly sidebarCustomization?: SidebarCustomization;
   /**
    * Localizes or relabels the nav. The shell memoizes its result on this function's identity, so a host
    * must pass a **stable** function (wrap one that closes over locale in `useCallback`): a new function

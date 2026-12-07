@@ -1,5 +1,6 @@
 import { useId, useMemo, type ReactNode } from 'react';
 import { Sidebar } from '../components/Sidebar.js';
+import { identifySidebarGroups, translateIdentifiedSidebarGroups } from '../components/sidebar-group-ids.js';
 import { resolveAdminShellModel, type AdminShellModel } from './model.js';
 import type { useShellDrawer } from './AdminShell.hooks.js';
 import { resolveShellHooks, resolveShellIds } from './shell-hooks.js';
@@ -145,10 +146,16 @@ function renderAssistant(slots: AdminShellBaseProps['slots']): ReactNode {
  */
 function ShellLayout({ args }: { readonly args: ShellLayoutArgs }): ReactNode {
   const { props, context, controller, session, appearance, routePath, drawer, ids } = args;
-  const { panels, capabilities, defaultPanelId, translateNav } = props;
+  const { panels, capabilities, defaultPanelId, translateNav, sidebarCustomization } = props;
   const model = useMemo(() => resolveAdminShellModel({ panels, session, routePath, defaultPanelId }, capabilities ? { capabilities } : {}),
     [panels, capabilities, session, routePath, defaultPanelId]);
-  const nav = useMemo(() => (translateNav ? translateNav({ groups: model.nav }) : model.nav), [translateNav, model]);
+  const getGroupId = sidebarCustomization?.getGroupId;
+  const customize = Boolean(sidebarCustomization);
+  const nav = useMemo(() => {
+    if (!customize) return translateNav ? translateNav({ groups: model.nav }) : model.nav;
+    const groups = identifySidebarGroups({ groups: model.nav }, { getGroupId });
+    return translateNav ? translateIdentifiedSidebarGroups({ groups, translateNav }) : groups;
+  }, [customize, getGroupId, translateNav, model]);
   const slotArgs: AdminShellSlotArgs = {
     context, session, route: model.route, logout: controller.logout, refreshSession: controller.refresh,
     ...(appearance ? { appearance } : {}),

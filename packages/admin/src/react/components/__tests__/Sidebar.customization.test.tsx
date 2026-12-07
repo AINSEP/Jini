@@ -1,11 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { toWebMcpTools } from '@jini-ai/agentic/core';
 import type { AgentModelContextToolRegistration } from '@jini-ai/agentic/dom';
-import { useSerialWrites } from '@jini-ai/ui/panel-kit';
-import * as sortableModel from '@jini-ai/ui/sortable';
-import { SortableGroup, SortableGroups, SortableItem } from '@jini-ai/ui/sortable/react';
 import { expect, it, vi } from 'vitest';
 import { Sidebar, type SidebarPreferences } from '../Sidebar.js';
+import { createSidebarCustomization } from '../sidebar-customization.js';
 import { AdminShell } from '../../shell/AdminShell.js';
 import { authenticated, baseFields, ports, renderWithKit } from '../../shell/__tests__/shell-fixture.js';
 
@@ -16,7 +13,6 @@ const groups = [
   ] },
   { label: 'Library', items: [{ id: 'files', label: 'Files', href: '/files' }] },
 ];
-const sortable = { ...sortableModel, SortableGroup, SortableGroups, SortableItem, useSerialWrites };
 const defaults: SidebarPreferences = { order: { version: 1, groups: [] }, hiddenItemIds: [] };
 
 function fixture(initial = defaults) {
@@ -26,10 +22,11 @@ function fixture(initial = defaults) {
   const tools = new Map<string, AgentModelContextToolRegistration>();
   const agent = {
     modelContext: { registerTool: async ({ tool }: { tool: AgentModelContextToolRegistration }) => { tools.set(tool.name, tool); } },
-    isEnabled: () => true, toWebMcpTools,
+    isEnabled: () => true,
   };
+  const customization = createSidebarCustomization({ port: { load, save }, agent });
   const mount = () => render(<Sidebar activeId="inbox" railOverride={false}>
-    <Sidebar.CustomizableNav groups={groups} customization={{ port: { load, save }, sortable, agent }} />
+    <Sidebar.CustomizableNav groups={groups} customization={customization} />
   </Sidebar>);
   async function call(name: string, args: Record<string, unknown>) {
     const tool = await waitFor(() => {
@@ -43,7 +40,7 @@ function fixture(initial = defaults) {
 }
 
 function linkNames(): (string | null)[] {
-  return screen.getAllByRole('link').map((link) => link.textContent);
+  return within(screen.getByRole('navigation')).getAllByRole('link').map((link) => link.textContent);
 }
 
 async function openLinks(): Promise<HTMLElement> {
@@ -140,10 +137,103 @@ it('uses the opt-in in the built-in shell and leaves custom footer content below
   const { load, save } = fixture();
   const props = baseFields(ports('/'));
   renderWithKit(<AdminShell {...props} useHostSession={authenticated()}
-    sidebarCustomization={{ port: { load, save }, sortable }}
+    sidebarCustomization={createSidebarCustomization({ port: { load, save } })}
     slots={{ ...props.slots, sidebarFooter: () => <p>Host footer</p> }} />);
   const nav = within(screen.getByRole('navigation'));
   const summary = await openLinks();
   expect(nav.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
   expect(nav.getByText('Host footer').previousElementSibling).toContainElement(summary);
+});
+
+it('keeps distinct groups and their saved moves when translated headings collide', async () => {
+  const { load, save } = fixture();
+  const props = baseFields(ports('/'));
+  const customization = createSidebarCustomization({ port: { load, save } });
+  const panel = { id: 'files', description: 'Browse files.', render: () => null, nav: { label: 'Files', group: 'Library' } };
+  const app = { ...props, panels: [...props.panels, panel], useHostSession: authenticated(), sidebarCustomization: customization };
+  const view = renderWithKit(<AdminShell {...app} />);
+  const library = await screen.findByText('Library');
+  await waitFor(() => expect(library).toHaveAttribute('aria-keyshortcuts', expect.stringContaining('Alt+ArrowUp')));
+  fireEvent.keyDown(library, { key: 'ArrowUp', altKey: true });
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(linkNames()).toEqual(['Overview', 'Files', 'Records']);
+  view.unmount();
+
+  renderWithKit(<AdminShell {...app} translateNav={({ groups: source }) => source.map(({ label, items }) => (
+    label ? { label: 'Same translation', items: items.map((item) => ({ ...item })) } : { items }
+  ))} />);
+  await waitFor(() => expect(linkNames()).toEqual(['Overview', 'Files', 'Records']));
+  expect(screen.getAllByText('Same translation')).toHaveLength(2);
+});
+
+it('rejects duplicate custom group IDs before rendering the sortable model', () => {
+  const { load, save } = fixture();
+  expect(() => render(<Sidebar activeId="inbox" railOverride={false}>
+    <Sidebar.CustomizableNav groups={groups} customization={createSidebarCustomization({ port: { load, save }, getGroupId: () => 'duplicate' })} />
+  </Sidebar>)).toThrow('Sidebar group IDs must be non-empty and unique.');
+  expect(load).not.toHaveBeenCalled();
+});
+
+it('offers a static adapter that enables sorting and agent commands without a host sortable kit', async () => {
+  const { load, save } = fixture();
+  const registerTool = vi.fn(async () => {});
+  const customization = createSidebarCustomization({ port: { load, save }, agent: { modelContext: { registerTool }, isEnabled: () => true } });
+  render(<Sidebar activeId="inbox" railOverride={false}><Sidebar.CustomizableNav groups={groups} customization={customization} /></Sidebar>);
+  await waitFor(() => expect(registerTool).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('group', { name: 'Sidebar order' })).toBeInTheDocument();
+});
+
+function measureSidebarRows(): () => void {
+  // jsdom has no layout. Supply the real sensors with row geometry that follows the DOM order.
+  const measure = HTMLElement.prototype.getBoundingClientRect;
+  const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const row = this.matches('[data-part="group"], [data-part="item"], [data-part="header"]') ? this : undefined;
+    const root = row?.closest('[data-part="root"]');
+    if (!root || !row) return measure.call(this);
+    const first = row.dataset['part'] === 'group' ? row.firstElementChild : row;
+    const lines = [...root.querySelectorAll('[data-part="header"], [data-part="item"]')];
+    const height = row.dataset['part'] === 'group' ? row.querySelectorAll('[data-part="item"]').length + 1 : 1;
+    return new DOMRect(0, lines.indexOf(first!) * 30, 200, height * 30);
+  });
+  return () => geometry.mockRestore();
+}
+
+async function mouseDrag(row: HTMLElement, fromY: number, toY: number, over: string): Promise<void> {
+  fireEvent.mouseDown(row, { button: 0, buttons: 1, clientX: 20, clientY: fromY });
+  fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: fromY + 8 });
+  await waitFor(() => expect(row.closest('[data-part="root"]')).toHaveAttribute('data-dragging'));
+  fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: toY });
+  expect(await screen.findByText(over)).toBeInTheDocument();
+  fireEvent.mouseUp(document, { button: 0, clientX: 20, clientY: toY });
+  await waitFor(() => expect(screen.getByRole('group', { name: 'Sidebar order' })).not.toHaveAttribute('data-dragging'));
+}
+
+it('persists a mouse-dragged item, a mouse-dragged group, and a hidden link across remount', async () => {
+  const restoreGeometry = measureSidebarRows();
+  try {
+    const { mount, save } = fixture();
+    const view = mount();
+    const inbox = await screen.findByRole('link', { name: 'Inbox' });
+    await waitFor(() => expect(inbox).toHaveAttribute('aria-keyshortcuts'));
+    await mouseDrag(inbox, 45, 105, 'Inbox is over Tasks.');
+    await waitFor(() => expect(linkNames()).toEqual(['Tasks', 'Inbox', 'Files']));
+    await mouseDrag(screen.getByText('Work'), 15, 110, 'Work is over Library.');
+    await waitFor(() => expect(linkNames()).toEqual(['Files', 'Tasks', 'Inbox']));
+    await openLinks();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tasks' }));
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith({
+      order: { version: 1, groups: [{ id: 'Library', items: ['files'] }, { id: 'Work', items: ['tasks', 'inbox'] }] },
+      hiddenItemIds: ['tasks'],
+    }));
+    view.unmount();
+    mount();
+    await openLinks();
+    const tasks = screen.getByRole('checkbox', { name: 'Tasks' });
+    await waitFor(() => expect(tasks).not.toBeChecked());
+    expect(linkNames()).toEqual(['Files', 'Inbox']);
+    fireEvent.click(tasks);
+    expect(linkNames()).toEqual(['Files', 'Tasks', 'Inbox']);
+  } finally {
+    restoreGeometry();
+  }
 });
