@@ -1,6 +1,7 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Express, Request, RequestHandler } from 'express';
 // Structural port satisfied by diagnostics/observability, with host-owned logging and tracing.
-import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type { ObservabilityPort, TrackerScope } from '@jini-ai/core/contracts/observability';
 import { runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 
@@ -37,11 +38,37 @@ export function markRequestRoute(
   (response as MarkedResponse)[routePattern] = pattern;
 }
 
-function requestRoute({ req, response }: { req: Request; response: MarkedResponse }): string {
-  if (response[routePattern] !== undefined) return response[routePattern];
+function expressRoute(req: Request): string {
   // Express exposes a registered local path, but baseUrl is a concrete request prefix.
   const local: unknown = req.route?.path;
   return typeof local === 'string' ? local : UNMATCHED;
+}
+
+/** Starts raw Node request telemetry; call the dispatcher in the returned scope. */
+export function trackNodeRequest(
+  { incoming, out, observability }: {
+    incoming: Pick<IncomingMessage, 'method'>; out: ServerResponse; observability: Pick<ObservabilityPort, 'trackRequest'>;
+  },
+  { fallbackRoute = () => UNMATCHED }: { fallbackRoute?: () => string } = {},
+): TrackerScope {
+  const tracker = startTrackedLifecycle({ start: () => observability.trackRequest({ method: incoming.method ?? 'UNKNOWN', path: UNMATCHED }) });
+  if (tracker) attachTracking({ out, tracker, fallbackRoute });
+  return { run: (work) => runInTracker({ tracker, work }) };
+}
+
+function attachTracking({ out, tracker, fallbackRoute }: {
+  out: ServerResponse; tracker: ReturnType<ObservabilityPort['trackRequest']>; fallbackRoute: () => string;
+}): void {
+  const finish = (): void => complete(out.statusCode);
+  const close = (): void => complete(out.writableFinished ? out.statusCode : 499);
+  const complete = (statusCode: number): void => {
+    out.off('finish', finish);
+    out.off('close', close);
+    settleTracker({ end: () => tracker.end({ statusCode, routePattern: (out as MarkedResponse)[routePattern] ?? fallbackRoute() }) });
+  };
+  out.once('finish', finish);
+  out.once('close', close);
+  if (out.destroyed || out.writableFinished) close();
 }
 
 /** Track the response once, including premature disconnects, and scope downstream work. */
@@ -50,18 +77,7 @@ export function createRequestTrackingMiddleware(
   _optional: Record<string, never> = {},
 ): RequestHandler {
   return (req, res, next) => {
-    const tracker = startTrackedLifecycle({ start: () => observability.trackRequest({ method: req.method, path: UNMATCHED }) });
-    if (!tracker) { next(); return; }
-    const finish = () => complete(res.statusCode);
-    const close = () => complete(res.writableFinished ? res.statusCode : 499);
-    const complete = (statusCode: number): void => {
-      res.off('finish', finish);
-      res.off('close', close);
-      settleTracker({ end: () => tracker.end({ statusCode, routePattern: requestRoute({ req, response: res as MarkedResponse }) }) });
-    };
-    res.once('finish', finish);
-    res.once('close', close);
-    runInTracker({ tracker, work: next });
+    trackNodeRequest({ incoming: req, out: res, observability }, { fallbackRoute: () => expressRoute(req) }).run(next);
   };
 }
 

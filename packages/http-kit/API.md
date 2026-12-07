@@ -35,8 +35,8 @@ const echo = defineJsonRoute<{ msg: string }, { echoed: string }, void>({
 mountJsonRoute({ app, spec: echo, deps: undefined, adapter });
 ```
 
-No listener, application path layout, environment variable name, principal header,
-site identifier or observability provider is selected by the new adapters.
+The Express mounting adapters do not choose a listener, application path layout,
+environment variable name, principal header, site identifier or observability provider.
 
 Origin validation functions come directly from `@jini-ai/core`. Configured parsing
 and boot assertions take `{ config, env }`; malformed entries are dropped per
@@ -51,3 +51,36 @@ origin variable names and environment within `deps`.
 envelopes with `createApiError` and `createApiErrorResponse` from `@jini-ai/protocol`.
 `timingSafeTokenMatch({ presented, expected })` supplies core's comparison port
 using Node's timing-safe equality.
+
+### Raw Node hosts
+
+- `./node-bridge` provides `createNodeDispatcher({}, { metadataPolicy: {} })`. The
+  policy opts into a 4,096-character URL ceiling, an origin-form target, unique
+  query and header names, and the route table's HTTP methods. Without that
+  option, existing dispatcher matching is unchanged.
+- Register bounded routes with `dispatcher.server.route({ method, path, handler,
+  maxBodyBytes })`. The dispatcher refuses an oversized body before calling the
+  handler. Use `readBoundedBody({ incoming }, { maxBytes, contentTypes })` for a
+  direct request. If rejecting unread bytes, reply with `Connection: close`.
+- `sendWebResponse({ response, res }, { defaultHeaders: true, closeOnError: true })`
+  supplies missing security headers, closes after error responses, and cancels
+  the producer if the client leaves. Pass a Web byte stream as the response body
+  to forward already-framed events without reframing them.
+- `./node-listener` provides `createNodeListener({ port, dispatcher })`. Its
+  default bind is `127.0.0.1`, and port `0` requests an ephemeral port. After
+  `start()`, `origin()` reports the bound origin. The listener rejects overload
+  with `503` and `Retry-After`, and `stop()` drains active responses up to its
+  shutdown deadline.
+- `./health` provides `livenessRoute({ deps })`, `readinessRoute({ deps })`, and
+  `versionRoute({ deps })` as plain route data. Inject `getVersion` and, if needed,
+  an async `checkReadiness` returning `{ ok, checks }`.
+- `isTrustedOrigin(request, policy)` compares the direct Host and optional
+  Origin. A public authority must also pass an explicit method and path check.
+  `./request-id` provides `resolveTraceIds(headers, { mint })`; use Node's
+  lowercase header map or Web `Headers`.
+- `./observability` provides `trackNodeRequest({ incoming, out, observability })`.
+  Call the dispatcher inside the returned `run` scope, and use `markRequestRoute`
+  from `onRouteMatch` to label completions with route templates, not raw URLs.
+- `createMemoryCounterStore({}, { maxKeys })` can bound limiter storage. A full
+  store reclaims expired keys without evicting live windows. If there is no
+  slot to reclaim, the check rejects with `CounterStoreCapacityError`.

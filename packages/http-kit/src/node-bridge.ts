@@ -10,11 +10,20 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { describeErrorForLog, type SecretRedactionPattern } from '@jini-ai/core';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
-import { createRouteTable, type RouteMatch, type Server } from '@jini-ai/core/contracts/server';
+import { createRouteTable, jsonErrorResponse, type RouteMatch, type Server, type ServerHandler, type ServerRoute } from '@jini-ai/core/contracts/server';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { recordHttpFailure } from './reporter-internal-error.js';
 import { parsedRequestBody } from './request.js';
+import { assertByteLimit, readBoundedBody } from './node-body.js';
+import { validateRequestMetadata, type RequestMetadataPolicy, type RequestMetadataResult } from './node-metadata.js';
+import { sendWebResponse } from './node-response.js';
+import { bindNodeResponseLifetime } from './node-response-lifetime.js';
+
+export { sendWebResponse, type SendWebResponseOptions } from './node-response.js';
+export { readBoundedBody, type BoundedBodyOptions, type BoundedBodyResult, type BoundedBodyFailure } from './node-body.js';
+export { validateRequestMetadata, type RequestMetadataPolicy, type RequestMetadataResult } from './node-metadata.js';
 
 /** Optional per-request hints from a host framework that already touched the request. */
 export interface NodeDispatchOptions {
@@ -24,6 +33,8 @@ export interface NodeDispatchOptions {
   readonly onRouteMatch?: (required: { pattern: string }) => void;
   /** `scheme://host` for `Request.url`; a host behind a trusted proxy passes its own view. Defaults to `http://<Host header>`. */
   readonly origin?: string;
+  /** The listener's disconnect signal, if it owns the request lifecycle. */
+  readonly signal?: AbortSignal;
   /**
    * The body an upstream parser already produced (Express: `req.body`). Used only when that
    * parser has consumed the stream: a `Buffer`/`Uint8Array` is passed on byte for byte, a string
@@ -84,11 +95,22 @@ export interface NodeDispatcherOptions {
    * itself and the request never gets here. Default `false`: exact paths, and OPTIONS goes to the host.
    */
   readonly expressCompatible?: boolean;
+  /** Opt into strict raw request validation. Omit to preserve the host's existing admission. */
+  readonly metadataPolicy?: RequestMetadataPolicy;
+}
+
+export interface NodeDispatchRoute extends ServerRoute {
+  /** Verify the full body before invoking the route. Unbounded routes retain their streaming reader. */
+  readonly maxBodyBytes?: number;
+}
+
+interface NodeDispatchServer extends Server {
+  route(requiredArgs: NodeDispatchRoute, optionalArgs?: Record<string, never>): void;
 }
 
 export interface NodeDispatcher {
   /** Register routes here; they are served by `handle`. */
-  readonly server: Server;
+  readonly server: NodeDispatchServer;
   /** Serves one request. Never rejects: every failure is answered or handed to `next(error)`. */
   handle(requiredArgs: { readonly incoming: IncomingMessage; readonly out: ServerResponse }, optionalArgs?: NodeDispatchOptions): Promise<void>;
 }
@@ -150,8 +172,15 @@ function describeRebuiltBody({ headers, body }: { headers: Headers; body: Uint8A
   headers.delete('transfer-encoding');
 }
 
+type WebBody = ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer> | string | null;
+interface RequestParts {
+  incoming: IncomingMessage;
+  headers: Headers;
+  parsedBody: unknown;
+}
+
 /** The body for the web `Request`: the untouched stream, or what an upstream parser left of it (with `headers` corrected to match). */
-function requestBody({ incoming, headers, parsedBody }: { incoming: IncomingMessage; headers: Headers; parsedBody: unknown }): ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer> | string | null {
+function requestBody({ incoming, headers, parsedBody }: RequestParts): WebBody {
   if (!incoming.readableEnded) return Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
   // An upstream parser has drained the socket; rebuild from what it produced, not from the empty stream.
   const body = parsedRequestBody({ body: parsedBody });
@@ -177,116 +206,40 @@ export function nodeRequestHeaders({ incoming }: { readonly incoming: Pick<Incom
   return headers;
 }
 
-function toWebRequest({ incoming, url, signal, parsedBody }: { incoming: IncomingMessage; url: URL; signal: AbortSignal; parsedBody: unknown }): Request {
+const tooLargeError = { code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds the byte limit for this route.' };
+const interruptedError = { code: 'BAD_REQUEST', message: 'Request body ended before it was received in full.' };
+
+function bodyRefusal(error: typeof tooLargeError): Response {
+  const response = jsonErrorResponse({ error });
+  response.headers.set('connection', 'close');
+  return response;
+}
+
+async function boundedRequestBody(parts: RequestParts, maxBodyBytes: number): Promise<WebBody | Response> {
+  if (parts.incoming.readableEnded) {
+    const body = requestBody(parts);
+    // A host parser may already have consumed and inflated the original body. Use the rebuilt byte length.
+    return Number(parts.headers.get('content-length')) > maxBodyBytes ? bodyRefusal(tooLargeError) : body;
+  }
+  const result = await readBoundedBody({ incoming: parts.incoming }, { maxBytes: maxBodyBytes });
+  if (result.ok) return result.bytes;
+  return bodyRefusal(result.reason === 'too-large' ? tooLargeError : interruptedError);
+}
+
+async function toWebRequest({ incoming, url, signal, parsedBody }: {
+  incoming: IncomingMessage; url: URL; signal: AbortSignal; parsedBody: unknown;
+}, { maxBodyBytes }: { maxBodyBytes: number | undefined }): Promise<Request | Response> {
   const headers = nodeRequestHeaders({ incoming });
   const method = incoming.method ?? 'GET';
-  if (method === 'GET' || method === 'HEAD') return new Request(url, { method, headers, signal });
-  const body = requestBody({ incoming, headers, parsedBody });
+  const bodyless = method === 'GET' || method === 'HEAD';
+  const parts = { incoming, headers, parsedBody };
+  const bounded = maxBodyBytes === undefined ? undefined : await boundedRequestBody(parts, maxBodyBytes);
+  if (bounded instanceof Response) return bounded;
+  if (bodyless) return new Request(url, { method, headers, signal });
+  const body = bounded === undefined ? requestBody(parts) : bounded;
   // `duplex` is required by Node's fetch for a stream body but missing from the DOM RequestInit type.
   const init: RequestInit & { duplex: 'half' } = { method, headers, signal, body, duplex: 'half' };
   return new Request(url, init);
-}
-
-/**
- * Resolves once the socket takes more (`drain`) or the client is gone (`close`/`error`). All three
- * listeners come off when it settles: one wait per full buffer, never a growing set of listeners
- * or promise reactions over a long-lived SSE connection.
- */
-function writableOrGone(out: ServerResponse): Promise<void> {
-  // Already gone: its `close` has fired and will not fire again.
-  if (out.destroyed) return Promise.resolve();
-  return new Promise((resolve) => {
-    const settle = () => {
-      out.off('drain', settle);
-      out.off('close', settle);
-      out.off('error', settle);
-      resolve();
-    };
-    out.on('drain', settle);
-    out.on('close', settle);
-    out.on('error', settle);
-  });
-}
-
-/** Writes chunks until the stream ends (true) or the client leaves (false); waits whenever the socket buffer is full. */
-async function copyChunks({ reader, out }: { reader: ReadableStreamDefaultReader<Uint8Array>; out: ServerResponse }): Promise<boolean> {
-  for (;;) {
-    // Checked before reading (a client gone before the first read never fires `close` again) and after (never write to a closed socket).
-    if (out.destroyed) return false;
-    const chunk = await reader.read();
-    if (out.destroyed) return false;
-    if (chunk.done) return true;
-    if (!out.write(chunk.value)) await writableOrGone(out);
-  }
-}
-
-/**
- * Copies `body` to `out` with backpressure: when the socket buffer is full, reading waits for
- * `drain`, so a slow or stalled client holds the producer back instead of the stream filling
- * Node's memory (the producers' own queue ceilings, e.g. SSE, only work if this waits). A client
- * that leaves cancels the stream so its producer stops; cancelling also ends a read that is
- * waiting on an idle producer. The reader is always released, so nothing keeps the stream locked.
- * Returns false when the client left.
- * @throws When the stream itself fails; the caller cuts the connection.
- */
-async function pipeBody({ body, out }: { body: ReadableStream<Uint8Array>; out: ServerResponse }): Promise<boolean> {
-  const reader = body.getReader();
-  const onLeave = () => { reader.cancel().catch(() => undefined); };
-  out.once('close', onLeave);
-  let finished = false;
-  try {
-    finished = await copyChunks({ reader, out });
-    return finished;
-  } finally {
-    out.off('close', onLeave);
-    if (!finished) await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
-  }
-}
-
-/**
- * Adds a response's `Vary` fields to any a middleware or a route's static headers already set, as Express
- * `res.vary` does: a replacement would drop e.g. a CORS `Origin` and let a cache serve one origin's answer
- * to another. Field names are de-duplicated case-insensitively and `*` absorbs everything.
- * @complexity O(n) in the number of field names.
- */
-function appendVary({ out, value }: { out: ServerResponse; value: string }, _optional: Record<string, never> = {}): void {
-  const existing = out.getHeader('vary');
-  const fields: string[] = [];
-  for (const field of `${existing === undefined ? '' : String(existing)},${value}`.split(',')) {
-    const name = field.trim();
-    if (name && !fields.some((seen) => seen.toLowerCase() === name.toLowerCase())) fields.push(name);
-  }
-  out.setHeader('vary', fields.includes('*') ? '*' : fields.join(', '));
-}
-
-/**
- * Writes a web `Response` to a Node `ServerResponse`: status, headers (each `Set-Cookie` on its own line), then the
- * body with backpressure, headers flushed before the first chunk so a stream reaches the client before its first event.
- * For a host that builds its own `Response` and answers through Node (Express) instead of registering a route, so it
- * gets the same writer the dispatcher uses. `headOnly` writes the head and drops the body (a `HEAD` answer). A client
- * that leaves cancels the body's producer; a body that fails mid-way rejects, and the caller cuts the connection.
- * @throws When the body stream itself fails.
- */
-export async function sendWebResponse({ response, res }: { response: Response; res: ServerResponse }, { headOnly = false }: { headOnly?: boolean } = {}): Promise<void> {
-  const out = res;
-  out.statusCode = response.status;
-  // Set-Cookie cannot be comma-joined (cookie dates contain commas), so each one gets its own line.
-  const cookies = response.headers.getSetCookie();
-  response.headers.forEach((value, name) => {
-    if (name === 'set-cookie') return;
-    if (name === 'vary') appendVary({ out, value });
-    else out.setHeader(name, value);
-  });
-  for (const cookie of cookies) out.appendHeader('set-cookie', cookie);
-  if (!response.body || headOnly) {
-    await response.body?.cancel();
-    out.end();
-    return;
-  }
-  // Headers first, so a streamed (SSE) response reaches the client before its first event.
-  out.flushHeaders();
-  if (await pipeBody({ body: response.body, out })) out.end();
 }
 
 /** A finished plain-text answer; its length is stated, as Express stated it (a stream's is not, so only finished bodies get one). */
@@ -325,19 +278,25 @@ function defaultErrorSink(writeError: Logger['error']): (required: UnhandledErro
   };
 }
 
+function writeSinkFallback(reference: string): void {
+  // nothing left to report to
+  orFallbackSync({
+    work: () => { process.stderr.write(`[@jini-ai/http-kit] the error sink failed; error reference ${reference} was not logged\n`); },
+    fallback: undefined,
+    step: 'Write HTTP error sink fallback',
+  });
+}
+
 /**
  * Wraps a sink so it can never throw into the dispatcher: a failing sink would otherwise turn a
  * reported error into a rejected `handle()` (which the Express adapter discards) and skip cutting
  * the connection. The fallback line names only the reference, never the error, so it cannot leak.
  */
 function containedSink(sink: (required: UnhandledErrorReport) => void): (required: UnhandledErrorReport) => void {
-  return (report) => {
-    try {
-      sink(report);
-    } catch {
-      try { process.stderr.write(`[@jini-ai/http-kit] the error sink failed; error reference ${report.reference} was not logged\n`); } catch { /* nothing left to report to */ }
-    }
-  };
+  return (report) => orFallbackSync(
+    { work: () => sink(report), fallback: undefined, step: 'Report unhandled HTTP error' },
+    { observe: () => writeSinkFallback(report.reference) },
+  );
 }
 
 /** The 500 a caller sees: plain words plus a reference they can paste to whoever runs the site. */
@@ -374,30 +333,56 @@ interface Dispatch {
   readonly expressCompatible: boolean;
 }
 
-/** Calls the matched route and writes its answer; a handler failure goes to `next(error)` or a plain 500. */
-async function serveRoute({ incoming, out, method, options, reportIncident }: Dispatch, { url, match }: { url: URL; match: Extract<RouteMatch, { kind: 'route' }> }): Promise<void> {
-  // A client that hangs up aborts `request.signal`, which is how a handler or stream notices.
-  // Observe response close: request close can fire when a POST body finishes while its response is still streaming. A normally finished response does not abort the signal.
-  const abort = new AbortController();
-  const onClose = () => { if (!out.writableFinished) abort.abort(); };
-  out.on('close', onClose);
+const routeBodyLimit = Symbol('http.maxBodyBytes');
+type BoundedHandler = ServerHandler & { readonly [routeBodyLimit]?: number };
+
+function asNodeRoute(route: NodeDispatchRoute): ServerRoute {
+  if (route.maxBodyBytes === undefined) return route;
+  assertByteLimit({ maxBytes: route.maxBodyBytes });
+  const originalHandler = route.handler;
+  // The route table snapshots the three portable fields. Carry the limit on this route's own
+  // handler so aliases and routes sharing the same callback can still have different limits.
+  const handler: BoundedHandler = Object.assign(
+    (...args: Parameters<ServerHandler>) => originalHandler(...args),
+    { [routeBodyLimit]: route.maxBodyBytes },
+  );
+  return { ...route, handler };
+}
+
+async function runRoute({ dispatch, match, url, signal }: {
+  dispatch: Dispatch; match: Extract<RouteMatch, { kind: 'route' }>; url: URL; signal: AbortSignal;
+}): Promise<Response> {
+  const { incoming, options } = dispatch;
   const address = incoming.socket?.remoteAddress;
+  const maxBodyBytes = (match.route.handler as BoundedHandler)[routeBodyLimit];
+  const request = await toWebRequest({ incoming, url, signal, parsedBody: options.parsedBody }, { maxBodyBytes });
+  if (request instanceof Response) return request;
+  return match.route.handler({ request, params: match.params, locals: { ...options.locals }, ...(address ? { client: { address } } : {}) });
+}
+
+async function answerHandlerFailure({ dispatch, error }: { dispatch: Dispatch; error: unknown }): Promise<void> {
+  const { out, options, reportIncident } = dispatch;
+  // Before any head went out the host's own error handler owns this failure, so it is handed over
+  // unrecorded: recording here as well would give one failure two incidents.
+  if (options.next) {
+    options.next(error);
+    return;
+  }
+  // No host handler: the bridge owns both the record and the one plain-words reply that shows its reference.
+  const reference = reportIncident({ error, step: 'Handle request' });
+  await writeOrCut({ response: internalErrorResponse(reference), out });
+}
+
+/** Calls the matched route and writes its answer; a handler failure goes to `next(error)` or a plain 500. */
+async function serveRoute(dispatch: Dispatch, { url, match }: { url: URL; match: Extract<RouteMatch, { kind: 'route' }> }): Promise<void> {
+  const { out, method, options, reportIncident } = dispatch;
+  const lifetime = options.signal ? { signal: options.signal, dispose: () => undefined } : bindNodeResponseLifetime({ out });
   let response: Response;
   try {
-    const request = toWebRequest({ incoming, url, signal: abort.signal, parsedBody: options.parsedBody });
-    response = await match.route.handler({ request, params: match.params, locals: { ...options.locals }, ...(address ? { client: { address } } : {}) });
+    response = await runRoute({ dispatch, match, url, signal: lifetime.signal });
   } catch (error) {
-    out.off('close', onClose);
-    // Before any head went out the host's own error handler owns this failure, so it is handed over
-    // unrecorded: recording here as well would give one failure two incidents.
-    if (options.next) {
-      options.next(error);
-      return;
-    }
-    // No host handler: the bridge owns both the record and the one plain-words reply that shows its reference.
-    const reference = reportIncident({ error, step: 'Handle request' });
-    await sendWebResponse({ response: internalErrorResponse(reference), res: out })
-      .catch(() => { out.destroy(); });
+    lifetime.dispose();
+    await answerHandlerFailure({ dispatch, error });
     return;
   }
   try {
@@ -409,14 +394,23 @@ async function serveRoute({ incoming, out, method, options, reportIncident }: Di
     reportIncident({ error, step: 'Write response' });
     out.destroy();
   } finally {
-    out.off('close', onClose);
+    lifetime.dispose();
   }
+}
+
+function writeOrCut(
+  { response, out }: { response: Response; out: ServerResponse },
+  { headOnly = false }: { headOnly?: boolean } = {},
+): Promise<void> {
+  return orFallback(
+    { work: () => sendWebResponse({ response, res: out }, { headOnly }), fallback: undefined, step: 'Write dispatcher response' },
+    { observe: () => { out.destroy(); } },
+  );
 }
 
 /** Writes an answer the dispatcher itself chose; a failed write cuts the connection. */
 function answerItself({ dispatch, response }: { dispatch: Dispatch; response: Response }): Promise<void> {
-  return sendWebResponse({ response, res: dispatch.out }, { headOnly: dispatch.method === 'HEAD' })
-    .catch(() => { dispatch.out.destroy(); });
+  return writeOrCut({ response, out: dispatch.out }, { headOnly: dispatch.method === 'HEAD' });
 }
 
 /**
@@ -432,6 +426,20 @@ function expressAnswer({ dispatch, match }: { dispatch: Dispatch; match: RouteMa
   return Promise.resolve();
 }
 
+const METADATA_FAILURE_TEXT = {
+  'invalid-target': 'Use a request URL that starts with a single slash and has no fragment.',
+  'duplicate-query': 'Each query parameter name may appear only once.',
+  'duplicate-header': 'Each request header name may appear only once.',
+  'url-too-long': 'The request URL exceeds the character limit.',
+  'method-not-allowed': 'This HTTP method is not allowed by the request policy.',
+};
+
+function metadataAnswer(failure: Exclude<RequestMetadataResult, { ok: true }>): Response {
+  const headers: Record<string, string> = { connection: 'close' };
+  if (failure.status === 405 && failure.allow) headers.allow = failure.allow.join(', ');
+  return plainText({ status: failure.status, text: METADATA_FAILURE_TEXT[failure.reason] }, { headers });
+}
+
 /**
  * Creates a dispatcher with an empty route table.
  * @param optional.onUnhandledError - Where a handler failure goes when no `next` was given, with the reference its 500 shows (default: redacted, to stderr).
@@ -441,7 +449,7 @@ function expressAnswer({ dispatch, match }: { dispatch: Dispatch; match: RouteMa
  */
 export function createNodeDispatcher(
   _required: Record<string, never> = {},
-  { onUnhandledError, expressCompatible = false, reporter, logger = createConsoleLogger({ prefix: '[@jini-ai/http-kit]' }) }: NodeDispatcherOptions = {},
+  { onUnhandledError, expressCompatible = false, reporter, metadataPolicy, logger = createConsoleLogger({ prefix: '[@jini-ai/http-kit]' }) }: NodeDispatcherOptions = {},
 ): NodeDispatcher {
   const table = createRouteTable({}, { lenientPaths: expressCompatible });
   const reportIncident = incidentSource({ reporter, onUnhandledError, logger });
@@ -459,11 +467,17 @@ export function createNodeDispatcher(
     return answerItself({ dispatch: dispatchArgs, response: unroutedResponse(match) });
   };
   return {
-    server: { route: (route) => table.route(route) },
+    server: { route: (route) => table.route(asNodeRoute(route)) },
     handle({ incoming, out }, options = {}) {
       // The promise never rejects (the Express adapter discards it): anything left is reported and
       // the connection cut. `reportIncident` is contained, and the cut runs even if it were not.
-      return dispatch({ incoming, out, method: incoming.method ?? 'GET', options, reportIncident, expressCompatible }).catch((error: unknown) => {
+      const request = { incoming, out, method: incoming.method ?? 'GET', options, reportIncident, expressCompatible };
+      const admit = async (): Promise<void> => {
+        const metadata = metadataPolicy && validateRequestMetadata(incoming, metadataPolicy);
+        if (metadata && !metadata.ok) return answerItself({ dispatch: request, response: metadataAnswer(metadata) });
+        return dispatch(request);
+      };
+      return admit().catch((error: unknown) => {
         try {
           reportIncident({ error, step: 'Serve request' });
         } finally {

@@ -14,7 +14,11 @@ export const REQUEST_ID_HEADER = "x-request-id";
  * or split a log line keyed on it, or blow up the cardinality of whatever stores it. Bounded at 128,
  * which fits UUIDs, ULIDs and the common edge-proxy formats.
  */
-const SAFE_INBOUND_REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/;
+const UNSAFE_ID_CHAR = /[^A-Za-z0-9._:-]/;
+
+function safeInboundId(header: string | readonly string[] | undefined, maxLength: number): header is string {
+  return typeof header === 'string' && header.length > 0 && header.length <= maxLength && !UNSAFE_ID_CHAR.test(header);
+}
 
 /** Reuses a safe inbound `x-request-id`, else mints one (UUID v4 by default). */
 export function resolveRequestId(
@@ -22,5 +26,30 @@ export function resolveRequestId(
   { mint = randomUUID }: { mint?: () => string } = {},
 ): string {
   const { header } = required;
-  return typeof header === "string" && SAFE_INBOUND_REQUEST_ID.test(header) ? header : mint();
+  return safeInboundId(header, 128) ? header : mint();
+}
+
+export interface ResolvedTraceIds {
+  readonly requestId: string;
+  readonly correlationId: string;
+  readonly traceId: string;
+}
+
+type TraceHeaders = Headers | Readonly<Record<string, string | string[] | undefined>>;
+
+function idHeader(headers: TraceHeaders, name: string): string | string[] | undefined {
+  return headers instanceof Headers ? headers.get(name) ?? undefined : headers[name];
+}
+
+function resolveLongId(header: string | string[] | undefined, mint: () => string): string {
+  return safeInboundId(header, 256) ? header : mint();
+}
+
+/** Validates the three inbound IDs independently; repeated or invalid values are never joined. */
+export function resolveTraceIds(headers: TraceHeaders, { mint = randomUUID }: { mint?: () => string } = {}): ResolvedTraceIds {
+  return {
+    requestId: resolveRequestId({ header: idHeader(headers, REQUEST_ID_HEADER) }, { mint }),
+    correlationId: resolveLongId(idHeader(headers, 'x-correlation-id'), mint),
+    traceId: resolveLongId(idHeader(headers, 'x-trace-id'), mint),
+  };
 }

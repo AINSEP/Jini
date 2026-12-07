@@ -134,3 +134,4 @@ export * from './server/deferred-body.js';
 export * from './server/route-reply.js';
 export * from './server/sse.js';
 export * from './server/rate-limit.js';
+export * from './server/health.js';
