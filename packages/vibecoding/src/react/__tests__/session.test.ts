@@ -111,6 +111,34 @@ describe('createVibecodingSession — readPart caching', () => {
 });
 
 describe('createVibecodingSession — applyEdits', () => {
+  test('a host turn id exposes a receipt and keeps the session cache correct after deletion and redo', async () => {
+    const target = makeTarget();
+    const session = createVibecodingSession({ target }, { historyOptions: {
+      guardedReplay: {
+        read: async ({ ids }) => new Map(ids.map(id => [id, target.parts.get(id) ?? null])),
+        apply: async ({ changes }) => {
+          const conflicts = changes.filter(({ id, before }) => (target.parts.get(id) ?? null) !== before).map(({ id }) => id);
+          if (conflicts.length) return { conflicts };
+          for (const { id, before: _before, after } of changes) {
+            if (after === null) target.parts.delete(id);
+            else target.parts.set(id, after);
+          }
+          return { conflicts };
+        },
+      },
+    } });
+    await session.applyEdits({ edits: [{ id: 'fresh', content: 'new' }] }, { turnId: 'message-id' });
+    expect(session.history.entries()[0]?.receipt).toEqual({
+      turnId: 'message-id', changes: [{ id: 'fresh', before: null, after: 'new' }],
+    });
+    await session.undo();
+    expect(session.getSnapshot().parts).toEqual([]);
+    expect(session.getSnapshot().partContent.has('fresh')).toBe(false);
+    await session.redo();
+    expect(session.getSnapshot().parts).toEqual([{ id: 'fresh' }]);
+    await expect(session.readPart({ id: 'fresh' })).resolves.toBe('new');
+  });
+
   test('an applied edit updates the cache from the edit itself, with no SECOND readPart call', async () => {
     const readPartCalls: PartId[] = [];
     const target = makeTarget({ initial: { a: 'old' }, readPartCalls });

@@ -5,6 +5,7 @@
  * that port. A history records the before/after content of every part a transaction touched, which
  * it learns by calling `readPart` immediately before each `replacePart`. Nothing here needs the
  * host to implement anything new.
+ * Identified turns opt into an additional conditional read/apply port for recording and replay.
  *
  * ## Why this tier exists at all, given `snapshot`/`restore`
  *
@@ -42,9 +43,13 @@
  * Each change records `existedBefore` so a host that *can* delete may consult the entry and finish
  * the job properly. Pretending otherwise would be the more dangerous choice: a caller would believe
  * a part had gone away while it was still listed and still readable.
+ * A guarded replay port can express actual deletion for identified turns.
  */
 import type { EditTarget } from "./target.js";
 import type { PartId, Snapshot } from "./types.js";
+import { ToolInputError } from "@jini-ai/core";
+import { createTurnChangeReceipt, TurnChangeConflictError, undoTurnChangeReceipt,
+  type TurnChangeReceipt, type TurnChangeUndoPort } from "./turn-change-receipts.js";
 
 /** What one part looked like before and after a single transaction touched it. */
 export interface PartChange {
@@ -68,6 +73,8 @@ export interface HistoryEntry {
   readonly label?: string;
   /** Part changes in application order. Undo replays these in reverse. */
   readonly changes: readonly PartChange[];
+  /** Present for an opt-in, identified turn. */
+  readonly receipt?: TurnChangeReceipt;
 }
 
 /** Tuning for `createEditHistory`. */
@@ -80,6 +87,14 @@ export interface EditHistoryOptions {
    * Defaults to 50.
    */
   readonly limit?: number;
+  /** Conditional text reads/writes for identified turns and their undo/redo. */
+  readonly guardedReplay?: TurnChangeUndoPort;
+}
+
+export interface EditHistoryTransactionOptions {
+  readonly label?: string;
+  /** Trusted host turn id. When set, the transaction requires guarded replay ports. */
+  readonly turnId?: string;
 }
 
 /** An operation-level undo/redo stack over one `EditTarget`. */
@@ -98,7 +113,7 @@ export interface EditHistory {
    */
   transaction<T>(
     requiredArgs: { readonly work: (recording: EditTarget) => Promise<T> },
-    optionalArgs?: { readonly label?: string }
+    optionalArgs?: EditHistoryTransactionOptions
   ): Promise<T>;
 
   /** Whether `undo` would do anything. */
@@ -160,6 +175,7 @@ interface HistoryState {
   readonly limit: number;
   readonly undoStack: HistoryEntry[];
   readonly redoStack: HistoryEntry[];
+  readonly guardedReplay: TurnChangeUndoPort | undefined;
   transactionOpen: boolean;
 }
 
@@ -184,14 +200,18 @@ async function replayChanges({ target, changes, side }: {
 }
 
 /** A view of the target whose writes are recorded into `changes`. */
-function recordingTarget({ target, changes }: { target: EditTarget; changes: PartChange[] }): EditTarget {
+function recordingTarget({ target, changes, guarded }: { target: EditTarget; changes: PartChange[]; guarded: TurnChangeUndoPort | undefined }): EditTarget {
   return {
     listParts: () => target.listParts(),
     readPart: (args) => target.readPart(args),
     snapshot: () => target.snapshot(),
-    restore: (args) => target.restore(args),
+    restore: (args) => {
+      if (guarded) throw new ToolInputError({ message: "Restore snapshots outside an identified edit turn." });
+      return target.restore(args);
+    },
     validate: (candidate) => target.validate(candidate),
     async replacePart({ id, content }: { readonly id: PartId; readonly content: string }): Promise<void> {
+      if (guarded) return recordGuardedWrite({ guarded, changes, id, content });
       const current = await readCurrent(target, id);
       await target.replacePart({ id, content });
       // A write that changed nothing is not a step a person can meaningfully undo.
@@ -206,27 +226,80 @@ function recordingTarget({ target, changes }: { target: EditTarget; changes: Par
   };
 }
 
-async function runTransaction<T>({ state, work, label }: {
-  state: HistoryState;
-  work: (recording: EditTarget) => Promise<T>;
-  label: string | undefined;
-}): Promise<T> {
-  if (state.transactionOpen) {
-    throw new Error(
-      "a transaction is already open — overlapping transactions would interleave their changes into one another's entries"
-    );
-  }
-  state.transactionOpen = true;
+async function recordGuardedWrite({ guarded, changes, id, content }: {
+  guarded: TurnChangeUndoPort; changes: PartChange[]; id: PartId; content: string;
+}): Promise<void> {
+  const before = (await guarded.read({ ids: [id] })).get(id);
+  if (before === undefined) throw new ToolInputError({ message: "The turn could not read the part before writing it." });
+  if (before === content) return;
+  // Use the same compare-and-apply port for writes so intervening content is never
+  // attributed to the model between the before read and the mutation.
+  const { conflicts } = await guarded.apply({ changes: [{ id, before, after: content }] });
+  if (conflicts.length) throw new TurnChangeConflictError({ status: "unverified", conflicts });
+  changes.push({ id, before: before ?? "", after: content, existedBefore: before !== null });
+}
 
-  const changes: PartChange[] = [];
-  try {
-    return await work(recordingTarget({ target: state.target, changes }));
-  } finally {
-    state.transactionOpen = false;
-    // Committed even when `work` threw: partial writes already reached the artifact, and the
-    // caller needs them to be undoable.
-    if (changes.length > 0) pushEntry(state, label === undefined ? { changes } : { label, changes });
+function transactionPort(state: HistoryState, turnId: string | undefined): TurnChangeUndoPort | undefined {
+  if (turnId === undefined) return undefined;
+  if (state.guardedReplay) return state.guardedReplay;
+  throw new ToolInputError({ message: "Provide guarded replay ports before recording an identified edit turn." });
+}
+
+function transactionEntry(changes: readonly PartChange[], { turnId, label }: EditHistoryTransactionOptions): HistoryEntry | undefined {
+  if (!changes.length) return undefined;
+  const receipt = turnId === undefined ? undefined : createTurnChangeReceipt({
+    turnId, changes: changes.map(({ id, before, after, existedBefore }) => ({ id, before: existedBefore ? before : null, after })),
+  });
+  if (receipt?.changes.length === 0) return undefined;
+  return { changes, ...(label === undefined ? {} : { label }), ...(receipt ? { receipt } : {}) };
+}
+
+function assertHistoryIdle(state: HistoryState): void {
+  if (state.transactionOpen) {
+    throw new ToolInputError({
+      message: "a transaction is already open — overlapping transactions would interleave their changes into one another's entries",
+    });
   }
+}
+
+async function withHistoryMutation<T>(state: HistoryState, work: () => Promise<T>): Promise<T> {
+  assertHistoryIdle(state);
+  state.transactionOpen = true;
+  try { return await work(); }
+  finally { state.transactionOpen = false; }
+}
+
+function runTransaction<T>(
+  { state, work }: { state: HistoryState; work: (recording: EditTarget) => Promise<T> },
+  options: EditHistoryTransactionOptions,
+): Promise<T> {
+  return withHistoryMutation(state, async () => {
+    const guarded = transactionPort(state, options.turnId);
+    const changes: PartChange[] = [];
+    try {
+      return await work(recordingTarget({ target: state.target, changes, guarded }));
+    } finally {
+      // Committed even when `work` threw: partial writes already reached the artifact, and the
+      // caller needs them to be undoable.
+      const entry = transactionEntry(changes, options);
+      if (entry) pushEntry(state, entry);
+    }
+  });
+}
+
+async function replayEntry(state: HistoryState, entry: HistoryEntry, side: "before" | "after"): Promise<void> {
+  const { receipt } = entry;
+  if (receipt && state.guardedReplay) {
+    // Redo is the same conditional replay with proof of the inverse state.
+    const expected = side === "before" ? receipt : {
+      ...receipt, changes: receipt.changes.map(change => ({ ...change, before: change.after, after: change.before })),
+    };
+    const result = await undoTurnChangeReceipt({ receipt: expected, port: state.guardedReplay });
+    if (result.status === "unverified") throw new TurnChangeConflictError(result);
+    return;
+  }
+  const changes = side === "before" ? [...entry.changes].reverse() : entry.changes;
+  await replayChanges({ target: state.target, changes, side });
 }
 
 async function undoLast(state: HistoryState): Promise<HistoryEntry | null> {
@@ -238,9 +311,10 @@ async function undoLast(state: HistoryState): Promise<HistoryEntry | null> {
   // replay means a failed undo is simply retryable: replaying `before` again rewrites the
   // parts that already landed with the content they already hold (a no-op) and retries the one
   // that failed.
+  // Identified turns instead replay one atomic batch and leave the entire entry in place on conflict.
   const entry = undoStack[undoStack.length - 1];
   if (!entry) return null;
-  await replayChanges({ target: state.target, changes: [...entry.changes].reverse(), side: "before" });
+  await replayEntry(state, entry, "before");
   undoStack.pop();
   redoStack.push(entry);
   return entry;
@@ -251,7 +325,7 @@ async function redoLast(state: HistoryState): Promise<HistoryEntry | null> {
   // Peeked for the same reason as `undo` above, in the other direction.
   const entry = redoStack[redoStack.length - 1];
   if (!entry) return null;
-  await replayChanges({ target: state.target, changes: entry.changes, side: "after" });
+  await replayEntry(state, entry, "after");
   redoStack.pop();
   undoStack.push(entry);
   return entry;
@@ -291,25 +365,30 @@ export function createEditHistory(
   { target }: { readonly target: EditTarget },
   options: EditHistoryOptions = {}
 ): EditHistory {
-  const state: HistoryState = { target, limit: options.limit ?? 50, undoStack: [], redoStack: [], transactionOpen: false };
+  const { guardedReplay } = options;
+  const state: HistoryState = { target, limit: options.limit ?? 50, undoStack: [], redoStack: [], transactionOpen: false, guardedReplay };
   const { undoStack, redoStack } = state;
+  // A conditional replay can suspend while the host compares. Do not pop a newer entry
+  // if another history operation arrived during that wait. Unconfigured callers keep legacy behavior.
+  const mutate = <T>(work: () => Promise<T>): Promise<T> => guardedReplay ? withHistoryMutation(state, work) : work();
 
   return {
     transaction: <T>(
       { work }: { readonly work: (recording: EditTarget) => Promise<T> },
-      { label }: { readonly label?: string } = {}
-    ): Promise<T> => runTransaction({ state, work, label }),
+      options: EditHistoryTransactionOptions = {}
+    ): Promise<T> => runTransaction({ state, work }, options),
 
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
-    undo: () => undoLast(state),
-    redo: () => redoLast(state),
-    restore: ({ snapshot }: { readonly snapshot: Snapshot }) => restoreSnapshot(state, snapshot),
+    undo: () => mutate(() => undoLast(state)),
+    redo: () => mutate(() => redoLast(state)),
+    restore: ({ snapshot }: { readonly snapshot: Snapshot }) => mutate(() => restoreSnapshot(state, snapshot)),
 
     entries: () => [...undoStack],
     retainedEntries: () => [...undoStack, ...redoStack],
 
     clear(): void {
+      if (guardedReplay) assertHistoryIdle(state);
       undoStack.length = 0;
       redoStack.length = 0;
     },

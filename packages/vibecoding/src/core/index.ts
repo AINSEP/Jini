@@ -20,7 +20,9 @@ export type {
 export type { EditTarget } from "./target.js";
 export type { ProposedEdit } from "./apply.js";
 export { applyEdit, applyEdits, correctionsFor } from "./apply.js";
-export type { EditHistory, EditHistoryOptions, HistoryEntry, PartChange } from "./history.js";
+export type { EditHistory, EditHistoryOptions, EditHistoryTransactionOptions, HistoryEntry, PartChange } from "./history.js";
 export { createEditHistory } from "./history.js";
+export { createTurnChangeReceipt, undoTurnChangeReceipt, TurnChangeConflictError } from "./turn-change-receipts.js";
+export type { TurnChangeReceipt, TurnChangeUndoPort, TurnChangeUndoResult, TurnContentChange } from "./turn-change-receipts.js";
 export * from './project.js';
 export type { ProjectFilesystemPort } from './project-filesystem.js';
