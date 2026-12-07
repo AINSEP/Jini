@@ -11,13 +11,12 @@ current defaults. The saved order retains unknown ids unless you opt into prunin
 Wrap existing headings and rows in `SortableGroups`, `SortableGroup` and `SortableItem` from
 `@jini-ai/ui/sortable/react`. Pass the saved order and an `onOrderChange(next, { command })`
 callback. `useSortableOrder` can bind that callback to your own `load`, `save` and optional
-`subscribe` port. The React adapter uses optional peers `@dnd-kit/core@6.3.1`,
-`@dnd-kit/sortable@10.0.0` and `@dnd-kit/utilities@3.2.2`. The core does not import React or dnd-kit.
+`subscribe` port. The React adapter uses optional peers `@dnd-kit/core@^6.3.1`,
+`@dnd-kit/sortable@^10.0.0` and `@dnd-kit/utilities@^3.2.2`. The core does not import React or dnd-kit.
 
 Style the wrappers through `jini-sortable-*` classes and `data-part` / `data-handle` attributes,
 or import `@jini-ai/ui/sortable/style.css` for a baseline. Set `--jini-ui-sortable-*` theme properties
-on `:root` so portaled menus and previews inherit them. The sortable feature was adapted from the
-MIT-licensed DoItForMe `packages/sortable-nav` implementation.
+on `:root` so portaled menus and previews inherit them.
 
 ## Surface toolkit
 

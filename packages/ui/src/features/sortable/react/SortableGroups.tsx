@@ -3,13 +3,12 @@
  * `<SortableGroup>` and `<SortableItem>` children in their default order; this shows them in the
  * saved `order` and reports every change as the new order plus the one command that made it.
  */
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { DndContext, DragOverlay, MeasuringStrategy, type DragStartEvent, type SensorDescriptor } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  applySortableCommand, mergeSortableOrder, sortableHandle,
+  applySortableCommand, mergeSortableOrder, SortableCommandError, sortableHandle,
   type SortableCommand, type SortableGroupOrder, type SortableLayout, type SortableOrder, type SortableTarget,
 } from '../index.js';
 import { commandMessage, dragAnnouncements, dragInstructions, useStatus } from './announce.js';
@@ -67,12 +66,14 @@ function useCommit({ props, layout, merged, collected, root }: {
   const { status, announce } = useStatus();
   const reveal = useReveal(root, merged);
   const commit = (command: SortableCommand, target: SortableTarget, { focus = false, before = merged }: { focus?: boolean; before?: readonly SortableGroupOrder[] } = {}) => {
-    // A command can outlive its rows when the host changes which items are visible.
-    const next = orFallbackSync({
-      work: () => applySortableCommand({ order: props.order, defaults: layout, command }),
-      fallback: undefined, step: 'Apply sortable move',
-    });
-    if (next === undefined) return;
+    let next: SortableOrder;
+    try {
+      next = applySortableCommand({ order: props.order, defaults: layout, command });
+    } catch (error) {
+      // A command can outlive its rows when the host changes which items are visible.
+      if (error instanceof SortableCommandError) return;
+      throw error;
+    }
     reveal.current = command.type === 'reset' ? undefined : { handle: sortableHandle(target), focus };
     props.onOrderChange(next, { command });
     announce(commandMessage(collected, t, { command, target, before }));

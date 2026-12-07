@@ -250,9 +250,10 @@ export function AssistantMessageFooter(
           <CopyMessageButton text={visibleContent} label={t('Copy message')} />
           {/* Extension seam: branch/thumbs-up/thumbs-down join here next, as siblings after copy,
               same .jini-message-action-btn ghost icon-button shape and fixed left-to-right order
-              (copy, branch, thumbs-up, thumbs-down) — left unbuilt per this task's module doc
-              above until their backends (conversation branching, feedback storage) exist. */}
-          {/* Hosts can supply their own controls without depending on those backends. */}{renderMessageActions?.(message)}
+              (copy, branch, thumbs-up, thumbs-down) — the built-in controls are left unbuilt per
+              this task's module doc above until their backends (conversation branching, feedback
+              storage) exist. Hosts can supply their own controls without depending on those backends. */}
+          {renderMessageActions?.(message)}
         </div>
       ) : null}
       {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}

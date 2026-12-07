@@ -1,4 +1,5 @@
 import { listInstalledPackageRoots, INSTALLED_PLUGIN_DIGEST_PATTERN } from "./installed-package-roots.js";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 /**
  * @file Resolves a run's pinned Agent Plugin refs (`pluginRefIds` — `run-start-context.ts`'s
  * decoded `contextRef` field, itself sourced from the composer's `pluginRefId` chips,
@@ -156,11 +157,18 @@ async function resolveAgentPluginSelection(
   return { ok: true, promptPrefix: sections.join("\n\n") };
 }
 
+type GuidanceActivationVerdict = AgentPluginActivationVerdict | { readonly verdict: 'host-undetermined' };
+
 async function readGuidanceActivation({ ports, workspaceRoot, pluginId }: {
   ports: AgentPluginLifecyclePorts; workspaceRoot: string; pluginId: string;
-}, { isEnabled }: { isEnabled?: AgentPluginGuidanceSelectionOptions['isEnabled'] } = {}): Promise<AgentPluginActivationVerdict> {
+}, { isEnabled }: { isEnabled?: AgentPluginGuidanceSelectionOptions['isEnabled'] } = {}): Promise<GuidanceActivationVerdict> {
   if (!isEnabled) return createActivationModule(ports).resolveAgentPluginActivation(workspaceRoot, pluginId);
-  return { verdict: await isEnabled({ workspaceRoot, pluginId }) ? 'active' : 'inactive' };
+  // A failed host check is not a confirmed off state, which would allow read-only discovery.
+  return orFallback<GuidanceActivationVerdict>({
+    work: async () => ({ verdict: await isEnabled({ workspaceRoot, pluginId }) ? 'active' : 'inactive' }),
+    fallback: { verdict: 'host-undetermined' },
+    step: 'Read host plugin enablement',
+  });
 }
 
 /** The run-start refusal for one ref's activation verdict, or `undefined` when it may be injected.
@@ -172,12 +180,15 @@ async function readGuidanceActivation({ ports, workspaceRoot, pluginId }: {
 function activationRefusal({ ports, pluginRefId, verdict }: {
   ports: AgentPluginLifecyclePorts;
   pluginRefId: string;
-  verdict: AgentPluginActivationVerdict;
+  verdict: GuidanceActivationVerdict;
 }, { allowInactiveGuidance = false }: {
   allowInactiveGuidance?: boolean;
 } = {}): string | undefined {
   if (verdict.verdict === "active") return undefined;
   if (allowInactiveGuidance && verdict.verdict === 'inactive') return undefined;
+  if (verdict.verdict === 'host-undetermined') {
+    return `Agent Plugin '${pluginRefId}' was not loaded: the host could not confirm whether it is enabled. Check the host's plugin enablement store.`;
+  }
   if (verdict.verdict === "undetermined") {
     // Native activation-read diagnostics can name the host path; the model needs only the remedy.
     return (

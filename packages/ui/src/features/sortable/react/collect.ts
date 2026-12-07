@@ -28,6 +28,7 @@ function elementsOf<P>(children: ReactNode, type: unknown): ReactElement<P>[] {
 /**
  * Collects groups and items by component type. Each element is re-keyed by its id so it keeps its
  * state when the saved order moves it, even into another group.
+ * Only direct children are collected, so fragments and custom component wrappers are not traversed.
  * @complexity O(n) in the children.
  */
 export function collectSortable(

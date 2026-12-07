@@ -314,6 +314,23 @@ test('checks host enablement on every read and falls back to the first declared 
   } finally { await forceRemove(cwd); }
 });
 
+test('returns a typed refusal when host enablement cannot be read, even in discovery mode', async () => {
+  const { cwd, layout } = await freshLayout();
+  try {
+    await installRealPackage(cwd, 'weather', '# Forecast', 'host-weather-unavailable');
+    const resolver = createResolveAgentPluginRefsModule(ports).resolveAgentPluginSelection;
+    const input = { pluginRefIds: ['weather'], workspaceLayout: layout };
+    const failure = new Error('private host store diagnostics');
+    const throwFailure = () => { throw failure; };
+    for (const isEnabled of [throwFailure, () => Promise.reject(failure)]) {
+      assert.deepEqual(await resolver(input, { isEnabled, allowInactiveGuidance: true }), {
+        ok: false,
+        reason: "Agent Plugin 'weather' was not loaded: the host could not confirm whether it is enabled. Check the host's plugin enablement store.",
+      });
+    }
+  } finally { await forceRemove(cwd); }
+});
+
 test("resolves multiple pluginRefIds and joins their sections in pin order", async () => {
   const { cwd, layout } = await freshLayout();
   try {

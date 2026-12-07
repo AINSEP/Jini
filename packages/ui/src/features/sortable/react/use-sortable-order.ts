@@ -37,8 +37,8 @@ export interface SortableOrderController {
   saveError: string | null;
 }
 
-const describeLoadFailure: DescribeError = () => 'Could not read your saved navigation order. Reordering will not be saved until the order can be read.';
-const describeSaveFailure: DescribeError = () => 'Could not save this navigation move. The saved order will be loaded again.';
+const describeLoadFailure: DescribeError = () => 'Could not read the saved order. Reordering will not be saved until the order can be read.';
+const describeSaveFailure: DescribeError = () => 'Could not save the order. The saved order will be loaded again.';
 
 function initialOrder(seed: (() => unknown) | undefined, describeError: DescribeError) {
   if (seed === undefined) return { order: emptySortableOrder(), ready: false, loadError: null };
@@ -64,17 +64,17 @@ function useLoad(port: SortableOrderPort, describeError: DescribeError, initial:
   const [ready, setReady] = useState(initial.ready);
   const [loadError, setLoadError] = useState<string | null>(initial.loadError);
   const pending = useRef(0);
-  const missed = useRef(false);
+  const needsReload = useRef(false);
   const revision = useRef(0);
   const reload = useCallback(() => {
-    if (pending.current > 0) { missed.current = true; return; }
+    if (pending.current > 0) { needsReload.current = true; return; }
     const current = ++revision.current;
     port.load().then(
       (stored) => { if (current === revision.current && pending.current === 0) { setOrder(parseSortableOrder({ stored })); setLoadError(null); setReady(true); } },
       (error: unknown) => { if (current === revision.current) { setLoadError(describeError({ error })); setReady(true); } },
     );
   }, [port, describeError]);
-  return { order, setOrder, ready, loadError, reload, pending, missed, revision };
+  return { order, setOrder, ready, loadError, reload, pending, needsReload, revision };
 }
 
 /**
@@ -90,7 +90,7 @@ export function useSortableOrder(
 ): SortableOrderController {
   const [initial] = useState(() => initialOrder(seed, describeError ?? describeLoadFailure));
   const load = useLoad(port, describeError ?? describeLoadFailure, initial);
-  const { reload, pending, missed, revision, setOrder } = load;
+  const { reload, pending, needsReload, revision, setOrder } = load;
   const [saveError, setSaveError] = useState<string | null>(null);
   const writes = useSerialWrites();
   useEffect(() => {
@@ -104,7 +104,9 @@ export function useSortableOrder(
     const settle = (result: { ok: true } | { ok: false; error: unknown }) => {
       pending.current -= 1;
       setSaveError(result.ok ? null : (describeError ?? describeSaveFailure)({ error: result.error }));
-      if (pending.current === 0 && (missed.current || !result.ok)) { missed.current = false; reload(); }
+      // A store can replay commands, so a later successful save need not recover an earlier move.
+      if (!result.ok) needsReload.current = true;
+      if (pending.current === 0 && needsReload.current) { needsReload.current = false; reload(); }
     };
     const save = () => port.save({ next, command });
     const started = immediateFirstSave && pending.current === 0 ? startSave(save) : undefined;
@@ -112,6 +114,6 @@ export function useSortableOrder(
     pending.current += 1;
     // Join an eager async save to the same lane before any subsequent move can start.
     void writes.run({ task: async () => started ?? save() }).then(() => settle({ ok: true }), error => settle({ ok: false, error }));
-  }, [port, load.loadError, describeError, immediateFirstSave, reload, pending, missed, revision, setOrder, writes]);
+  }, [port, load.loadError, describeError, immediateFirstSave, reload, pending, needsReload, revision, setOrder, writes]);
   return { order: load.order, ready: load.ready, onOrderChange, loadError: load.loadError, saveError };
 }
