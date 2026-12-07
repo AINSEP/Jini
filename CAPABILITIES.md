@@ -333,11 +333,15 @@ state · [README](packages/admin/README.md)
 
 | Entry | Capability | Start with | Runtime | Consumers |
 |---|---|---|---|---|
-| `@jini-ai/canvas/sketch-editor` | Sketch scene rendering and save/export, with an injected engine. | `SketchEditor`, `SketchEditorEnginePort` | browser | DIFM migration |
-| `@jini-ai/canvas/annotation-canvas` | Mark and annotate host content; inject capture and submission. | `AnnotationCanvas`, `AnnotationCanvasPort` | browser | DIFM migration |
+| `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype flow, linked content, tokens and artifact output. | `createDesignCanvas`, `stepFlow`, `createCanvasHtmlPort` | universal | host app |
+| `@jini-ai/canvas/board` | Project editable screens, layout, free drawing, selection and offline document cards. | `BoardCanvas`, `ScreenFrame`, `BoardStorePort` | browser | host app |
+| `@jini-ai/canvas/sql` | Persist board snapshots and checkpoints on a host-injected database kernel. | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` | node | host app |
+| `@jini-ai/canvas/adapters/browser-capture` | Capture authorized offline pages with bounded CSS-pixel geometry. | `createBrowserCapture`, `createBrowserCaptureScreenshot` | browser | host app |
+| `@jini-ai/canvas/sketch-editor` | Sketch scene rendering and save/export, with an injected engine. | `SketchEditor`, `SketchEditorEnginePort` | browser | host app |
+| `@jini-ai/canvas/annotation-canvas` | Mark and annotate host content; inject capture and submission. | `AnnotationCanvas`, `AnnotationCanvasPort` | browser | host app |
 | `@jini-ai/canvas/html-editor` | Interactive HTML editing with injected engine and source-range parser. | `InteractiveHtmlEditor`, `HtmlEditorDependencies` | browser | Admin tests |
-| `@jini-ai/canvas/adapters/excalidraw` | Bind the stock sketch engine and its CSS. | `realSketchEditorEngine`, `SketchEditor` | browser | DIFM migration |
-| `@jini-ai/canvas/adapters/grapesjs` | Bind the stock HTML editor, source parser and editor CSS. | `InteractiveHtmlEditor`, `findEditorBlockOpening` | browser | Jini: admin tests; Tovu migration |
+| `@jini-ai/canvas/adapters/excalidraw` | Bind the stock sketch and board engines and their CSS. | `realSketchEditorEngine`, `excalidrawBoardScene`, `SketchEditor` | browser | host app |
+| `@jini-ai/canvas/adapters/grapesjs` | Bind the stock HTML editor, source parser and editor CSS. | `InteractiveHtmlEditor`, `findEditorBlockOpening` | browser | Jini: admin tests; host app |
 
 ## ui · `@jini-ai/ui`
 

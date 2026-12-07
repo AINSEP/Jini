@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
+import { createCanvasHtmlPort, createDesignCanvas } from '../index.js';
+import { designFixture } from './design-fixture.js';
+
+describe('HTML composition', () => {
+  it('splices an exact parse range and preserves neighbors, quoted attributes and CSS declarations', async () => {
+    const fixture = designFixture();
+    const { seed, dependencies } = fixture;
+    const original = '<h1 title="contains style=ignored" data-agent-element="title" style=margin:0>Welcome</h1><!-- keep -->';
+    const board = { ...seed, screens: [{ ...seed.screens[0]!, html: original }] };
+    await fixture.store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision: 0, next: { ...board, revision: 1 } });
+    const canvas = createDesignCanvas({ ...dependencies, html: createCanvasHtmlPort({ scan: scanHtmlRegions }) });
+    await fixture.call('design.screen.patchElement', { screenId: 'start', handle: 'title', text: '<new>', style: { gap: '8px' }, expectedRevision: 1 }, canvas);
+    expect((await fixture.store.read({ boardId: seed.id }))?.screens[0]?.html).toBe(
+      '<h1 title="contains style=ignored" data-agent-element="title" style="margin:0;gap:8px">&lt;new&gt;</h1><!-- keep -->',
+    );
+  });
+
+  it('refuses parser-dropped handles and does not offer text edits for raw source or children', () => {
+    const port = createCanvasHtmlPort({ scan: scanHtmlRegions });
+    expect(() => port.elements({ html: '<td data-agent-element="x">lost</td>' })).toThrow();
+    expect(port.elements({ html: '<script data-agent-element="x">hello</script><div data-agent-element="y"><span>child</span></div>' }))
+      .toEqual([expect.not.objectContaining({ text: expect.anything() }), expect.not.objectContaining({ text: expect.anything() })]);
+  });
+});

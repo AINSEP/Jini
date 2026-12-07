@@ -1020,3 +1020,18 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 inert source and `HtmlEditorSourceRangePort` supplies authored source offsets. `AnnotationCanvasPort`
 keeps preview capture host-owned. Use the stock editor adapters at the host composition root, or pass
 your own ports. The Canvas root does not load any editor peers.
+
+
+## Design Canvas host composition
+
+| Port | Host responsibility |
+|---|---|
+| `CanvasStore` | Immutable asynchronous snapshots, compare-and-swap writes, and atomic before/after checkpoint records. |
+| `CanvasHtmlPort` | Stable ranges from the host's source parser. Bind the Vibecoding Node parser at composition. |
+| `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. |
+| `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
+| `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
+| `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
+| `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
+
+See [Canvas API](packages/canvas/docs/spec/api.spec.md) for the write and approval boundaries.

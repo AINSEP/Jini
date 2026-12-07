@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { createDesignCanvas, stepFlow, type CanvasSnapshot } from '../index.js';
+import { createMemoryCanvasStore } from '../test-support/memory-store.js';
+import { designFixture } from './design-fixture.js';
+
+describe('design commands', () => {
+  it('fences competing writes and persists cancelled turn snapshots across composition restart', async () => {
+    const { canvas, store, call, dependencies } = designFixture();
+    const changes = await Promise.allSettled([
+      call('design.screen.setViewport', { screenId: 'start', width: 390, expectedRevision: 0 }),
+      call('design.screen.setViewport', { screenId: 'start', width: 400, expectedRevision: 0 }),
+    ]);
+    expect(changes.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    await canvas.finishTurn({ boardId: 'demo', run: { id: 'turn' }, principal: dependencies.principal, status: 'cancelled' });
+    const restarted = createDesignCanvas(dependencies);
+    const history = await call('design.checkpoint.list', {}, restarted);
+    expect(history).toMatchObject([{ status: 'cancelled', beforeRevision: 0, afterRevision: 1 }]);
+    expect((await store.read({ boardId: 'demo' }))?.revision).toBe(1);
+  });
+
+  it('uses stable handles and escapes only the selected leaf without rewriting neighbors', async () => {
+    const { call, store } = designFixture();
+    await call('design.screen.patchElement', { screenId: 'start', handle: 'title', text: '<b>&', expectedRevision: 0 });
+    expect((await store.read({ boardId: 'demo' }))?.screens[0]?.html).toBe('<h1 data-agent-element="title">&lt;b&gt;&amp;</h1><!-- keep -->');
+    await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { background: 'url(x)' }, expectedRevision: 1 })).rejects.toThrow();
+  });
+
+  it('links by stable hotspot and models an overlay independently from history', async () => {
+    const { call, store } = designFixture();
+    await call('design.flow.link', { screenId: 'start', handle: 'title', hotspotId: 'open', action: 'overlay', targetId: 'detail', expectedRevision: 0 });
+    const board = (await store.read({ boardId: 'demo' })) as CanvasSnapshot;
+    const state = { screenId: 'start', history: [] };
+    const opened = stepFlow({ board, state, hotspotId: 'open' });
+    expect(opened).toEqual({ ...state, overlayId: 'detail' });
+    expect(stepFlow({ board, state: opened, hotspotId: 'missing' })).toEqual(opened);
+  });
+
+  it('keeps explicit overrides after definition updates and materializes on detach', async () => {
+    const { call, store } = designFixture();
+    await call('design.component.create', { componentId: 'heading', screenId: 'start', handle: 'title', text: 'Reusable', override: 'Custom', expectedRevision: 0 });
+    await call('design.component.update', { componentId: 'heading', text: 'Updated', expectedRevision: 1 });
+    await call('design.component.detach', { screenId: 'start', handle: 'title', expectedRevision: 2 });
+    const board = await store.read({ boardId: 'demo' });
+    expect(board?.instances).toEqual([]);
+    expect(board?.screens[0]?.html).toContain('>Custom</h1>');
+  });
+
+  it('rejects stale renders before publishing artifact bytes', async () => {
+    const { call, dependencies } = designFixture();
+    const render = async () => {
+      await call('design.screen.setViewport', { screenId: 'start', width: 390, expectedRevision: 0 });
+      return { bytes: Uint8Array.of(1), mime: 'image/png' as const };
+    };
+    const canvas = createDesignCanvas({ ...dependencies, render: { render } });
+    await expect(call('design.export.png', { expectedRevision: 0 }, canvas)).rejects.toThrow();
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it('exports pinned screen PNG, board PDF and markup without caller destinations', async () => {
+    const { call, dependencies } = designFixture();
+    const render = async (request: Parameters<NonNullable<import('../index.js').DesignCanvasDependencies['render']>['render']>[0]) => {
+      expect(request.board.revision).toBe(0);
+      expect(request.principal.id).toBe('owner');
+      if (request.format === 'pdf') {
+        expect(request.screenId).toBeUndefined();
+        return { bytes: Uint8Array.of(2), mime: 'application/pdf' as const };
+      }
+      expect(request.screenId).toBe('start');
+      return {
+        bytes: Uint8Array.of(1), mime: 'image/png' as const,
+        ...(request.fullPage ? { geometry: { x: 0, y: 0, width: 800, height: 1800, scale: 2, truncated: true } } : {}),
+      };
+    };
+    const canvas = createDesignCanvas({ ...dependencies, render: { render } });
+    await expect(call('design.export.png', { screenId: 'start', expectedRevision: 0 }, canvas)).resolves.toEqual({
+      ref: 'artifact-1', revision: 0, mime: 'image/png',
+    });
+    await expect(call('design.export.pdf', { expectedRevision: 0 }, canvas)).resolves.toEqual({
+      ref: 'artifact-1', revision: 0, mime: 'application/pdf',
+    });
+    await expect(call('design.markup.capture', { screenId: 'start', expectedRevision: 0 }, canvas)).resolves.toMatchObject({
+      geometry: { x: 0, y: 0, height: 1800, scale: 2, truncated: true },
+    });
+    await expect(call('design.export.png', { screenId: 'start', expectedRevision: 0, outputPath: '/tmp/direct' }, canvas)).rejects.toThrow();
+  });
+
+  it('routes arrangement and drawing through the same fence and keeps stable IDs', async () => {
+    const { call, store } = designFixture();
+    const items = [{ id: 'start', x: 30, y: 10, scale: 1.25 }];
+    await call('design.board.arrange', { expectedRevision: 0, items });
+    const drawing = [{ id: 'stroke', type: 'rectangle', x: 0, y: 0, version: 2 }];
+    await expect(call('design.board.saveLayout', { expectedRevision: 0, items, drawing })).rejects.toThrow();
+    await call('design.board.saveLayout', { expectedRevision: 1, items, drawing });
+    await expect(call('design.board.saveLayout', { expectedRevision: 2, items, drawing: [...drawing, ...drawing] })).rejects.toThrow();
+    const board = await store.read({ boardId: 'demo' });
+    expect(board?.drawing).toEqual(drawing);
+    expect(board?.screens[0]).toMatchObject({ id: 'start', x: 30, y: 10, scale: 1.25, viewportWidth: 800 });
+  });
+
+  it('validates typed variable values and leaves frame geometry untouched by viewport edits', async () => {
+    const { call, store } = designFixture();
+    await call('design.token.set', { expectedRevision: 0, name: '--space', type: 'length', value: '12px' });
+    await expect(call('design.token.set', { expectedRevision: 1, name: '--space', type: 'length', value: 'url(x)' })).rejects.toThrow();
+    await call('design.screen.setViewport', { screenId: 'start', width: 390, expectedRevision: 1 });
+    expect((await store.read({ boardId: 'demo' }))?.screens[0]).toMatchObject({ viewportWidth: 390, width: 800, height: 600 });
+    expect(await call('design.token.list', {})).toMatchObject({ tokens: [{ name: '--space', type: 'length', value: '12px' }] });
+  });
+
+  it('does not expose mutable store state through seed or reads', async () => {
+    const seed = designFixture().seed;
+    const store = createMemoryCanvasStore({ boards: [seed] });
+    const read = await store.read({ boardId: 'demo' });
+    (read?.screens as unknown[]).pop();
+    expect((await store.read({ boardId: 'demo' }))?.screens).toHaveLength(2);
+  });
+});
