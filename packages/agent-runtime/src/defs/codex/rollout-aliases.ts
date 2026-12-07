@@ -2,7 +2,7 @@ import type { Dir, Dirent } from 'node:fs';
 import { lstat, opendir, readlink, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { absentWhen, orFallback } from '@jini-ai/core/errors/idioms';
-import { openRolloutAliasIndex } from './rollout-alias-index.js';
+import { openRolloutAliasIndex, rolloutAliasIsReferenced } from './rollout-alias-index.js';
 
 export const CODEX_ROLLOUT_DIRS = ['sessions', 'archived_sessions'] as const;
 
@@ -121,7 +121,6 @@ async function checkAliasBatch({ state, sqliteHome }: { state: SweepState; sqlit
   const result = state.proof.scan.step();
   if (result.kind === 'pending') return [];
   closeProof(state);
-  if (result.kind === 'changed') return [];
   state.names = [];
   return result.unused;
 }
@@ -143,11 +142,18 @@ function createAliasSweep({ store, runHomes, sqliteHome }: StorePaths) {
       state.names = await findInactiveAliases({ batch, store, runHomes, cutoff });
     }
     const unused = await checkAliasBatch({ state, sqliteHome });
-    await Promise.all(unused.map(async name => {
-      const path = join(runHomes, name);
-      if (await isInactiveAlias({ path, store, cutoff })) await removeAlias({ path });
-    }));
+    for (const name of unused) await removeUnusedAlias({ name, store, runHomes, sqliteHome, cutoff });
   } };
+}
+
+async function removeUnusedAlias({ name, store, runHomes, sqliteHome, cutoff }: StorePaths & {
+  name: string; cutoff: number;
+}): Promise<void> {
+  const path = join(runHomes, name);
+  if (!(await isInactiveAlias({ path, store, cutoff }))) return;
+  const indexes = await nativeIndexes({ sqliteHome });
+  if (!indexes || rolloutAliasIsReferenced({ paths: indexes.paths, name })) return;
+  await removeAlias({ path });
 }
 
 async function findInactiveAliases({ batch, store, runHomes, cutoff }: {

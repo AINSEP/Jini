@@ -106,7 +106,7 @@ it('limits each sweep and makes progress on later batches', async () => {
   expect(await left()).toBe(0);
 });
 
-it('defers unchecked aliases when the per-sweep SQLite row budget runs out', async () => {
+it('resumes bounded scans across SQLite writes and keeps aliases added behind the cursor', async () => {
   const { store, homes, sqlite, stage } = await fixture();
   const now = Date.now();
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
@@ -134,10 +134,15 @@ it('defers unchecked aliases when the per-sweep SQLite row budget runs out', asy
   const writer = new DatabaseSync(dbPath);
   writer.prepare("UPDATE threads SET rollout_path = ? WHERE id = '1'").run(join(updated, 'sessions', 'rollout.jsonl'));
   writer.close();
-  for (const step of [1, 2, 3, 4, 5]) {
+  for (const step of [1, 2]) {
+    // A busy index can change between every page, including a row the cursor already passed.
+    const writer = new DatabaseSync(dbPath);
+    try { writer.prepare("UPDATE threads SET rollout_path = ? WHERE id = '2'").run(`/another/${step}.jsonl`); }
+    finally { writer.close(); }
     clock.mockReturnValue(now + step * 60_000);
     await (await stage()).cleanup();
   }
+  expect(readRows.mock.calls).toEqual([[128], [128n, 128], [256n, 128]]);
   await expect(readdir(stale)).rejects.toMatchObject({ code: 'ENOENT' });
   expect(await readdir(indexed)).toHaveLength(2);
   expect(await readdir(updated)).toHaveLength(2);
