@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { RunMessageRelay } from './message-relay.js';
 import type { MessageAttachmentImage } from '../attachment-content.js';
 import { createCommandPlanner, createProcessTreeDeps } from './runtime-bindings.js';
-import type { AgentRuntimePort, AgentRuntimeStrategies, PreparedRunHome } from '../ports/agent-runtime.js';
+import type { AgentRuntimePort, PreparedRunHome } from '../ports/agent-runtime.js';
 import {
   type ModelCatalogSnapshot,
   type PreparedAgentLogFile, type PreparedPromptFile,
@@ -37,9 +37,9 @@ import {
 } from './launch-admission.js';
 import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { handoffLaunch } from './launch-child.js';
-import { computeRuntimeContext, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration, type prepareSystemPromptOverlayFileIfNeeded } from './launch-configuration.js';
+import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration, type prepareSystemPromptOverlayFileIfNeeded } from './launch-configuration.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
-import { createFilesystemCleanup, defaultCleanupFailureSink, reportUnknownFilesystemCapability } from './event-cleanup.js';
+import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
 import { createArgvPromptComposer } from './argv-prompt-variants.js';
 import { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
 import { defaultRemoveMcpJsonFile } from './mcp-json-file.js';
@@ -202,13 +202,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   }
 }
 
-type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
-
-/** The filesystem slot's members with an absent one as a no-op, so the launch path branches only on the policy decision. */
-function filesystemHooks({ slot }: { slot: AgentRuntimeStrategies['filesystem'] }, _options = {}) {
-  const none = () => undefined;
-  return { prepare: slot?.prepare?.bind(slot) ?? none, unsupported: slot?.unsupported?.bind(slot) ?? none, supported: slot?.supported.bind(slot) ?? none };
-}
+export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Validates launch input and selects the definition synchronously before yielding. */
 async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope;
@@ -253,48 +247,6 @@ async function enforceFilesystemPaths({ scope, input, imageDelivery }: { scope: 
     input.cwd = input.filesystemRoot;
   } catch {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
-  }
-}
-
-/** Apply supported confinement without removing providers; unknown versions keep the settings.
- * Runtime and git config reads are explicit infrastructure exceptions; network is unchanged.
- * O(1) metadata/staging I/O plus the cached, bounded version probe.
- */
-async function enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv }: { scope: ExecutorScope;
-  input: MutableRunInput; def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
-}, _options = {}) {
-  if (input.filesystemRoot === undefined) return;
-  try {
-    const supported = await scope.agentRuntime.filesystem.assertSupport({ agentId: def.id, launchPath: launch.launchPath, env: spawnEnv });
-    const runtimeDir = join(input.filesystemRoot, '.agent-runtime');
-    await fsPromises.mkdir(runtimeDir, { recursive: true, mode: 0o700 });
-    // Refuse a runtime-folder symlink escaping the site before creating anything beneath it.
-    scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot: input.filesystemRoot, cwd: input.cwd, extraAllowedDirs: [runtimeDir] });
-    input.filesystemTempDir = await fsPromises.realpath(await fsPromises.mkdtemp(join(runtimeDir, 'tmp-')));
-    const runtimeTemps = [input.filesystemTempDir];
-    scope.filesystemTemps.set(input.runId, runtimeTemps);
-    // Recheck after creation too: swapping the runtime symlink must never grant outside temp access.
-    scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot: input.filesystemRoot, cwd: input.cwd, extraAllowedDirs: [input.filesystemTempDir] });
-    input.filesystemSharedTempRoots = [spawnEnv.TMPDIR, spawnEnv.TMP, spawnEnv.TEMP].filter((path): path is string => Boolean(path));
-    spawnEnv.TMPDIR = input.filesystemTempDir;
-    spawnEnv.TMP = input.filesystemTempDir;
-    spawnEnv.TEMP = input.filesystemTempDir;
-    const filesystemAdapter = filesystemHooks({ slot: scope.agentRuntime.strategies.for({ def }).filesystem });
-    const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
-    if (preparation) await preparation;
-    if (supported === false) {
-      input.filesystemNotice = 'files and shell are not folder-limited for this agent';
-      scope.logger.warn({ message: input.filesystemNotice });
-      filesystemAdapter.unsupported({ input });
-      delete input.filesystemRoot;
-      return;
-    }
-    if (supported === undefined) reportUnknownFilesystemCapability({ logger: scope.logger, reporter: scope.options.reporter });
-    // A host-supplied probe may report support for another id; preserve the existing policy in that case.
-    // (The runtime now binds that shared policy for every definition.)
-    filesystemAdapter.supported({ input, launchPath: launch.launchPath, spawnEnv }, { filesystem: scope.agentRuntime.filesystem });
-  } catch {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
   }
 }
 
@@ -356,7 +308,7 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
   await enforceFilesystemPaths({ scope, input, imageDelivery }, {});
 
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def }, {});
-  await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv }, {});
+  await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
   // Fill the def's `--help` capability gate before `buildArgs` reads it. Without this, only a
   // host that happened to call `detectAgents` in THIS process ever had the gate filled, so e.g.

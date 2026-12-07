@@ -22,6 +22,41 @@ const claudeAgentDef = getAgentDef({ id: 'claude' })!;
 // Only the simulated Claude adapter attests per-run MCP isolation; no real CLI capability is claimed.
 // Codex grants personal MCP independently because this filesystem fixture stages no isolated home.
 describe('executor filesystem policy (owner 2026-10-23)', () => {
+  it('stages private Codex scratch when the host supplies no temp variables', async () => {
+    const site = mkdtempSync(join(tmpdir(), 'executor-codex-scratch-'));
+    const executable = join(site, 'codex');
+    writeFileSync(executable, 'fixture, never executed');
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    let scratchExistedAtSpawn = false;
+    const runtime = runtimeFixture({ spawn: (_command, _args, { env }) => {
+      const temp = env?.TMPDIR;
+      scratchExistedAtSpawn = temp !== undefined && existsSync(temp);
+      throw new Error('fixture spawn failure');
+    } });
+    const spawnChild = vi.spyOn(runtime, 'spawn');
+    try {
+      const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: site },
+        agentRuntime: agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel,
+          resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
+            launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
+          applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: async () => false }),
+      }, { logger: { warn: vi.fn() } });
+      const { run } = await lifecycle.start({ contextRef: 'codex-scratch' });
+      await expect(executor.run({ runId: run.id, agentId: 'codex', cwd: site, prompt: 'hello' }, {
+        filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', cliParity: true,
+      })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+      expect(spawnChild).toHaveBeenCalledOnce();
+      const env = spawnChild.mock.calls[0]?.[1]?.env;
+      const temp = env?.TMPDIR;
+      if (temp === undefined) throw new Error('fixture expected private scratch');
+      expect(temp.startsWith(join(realpathSync(site), '.agent-runtime', 'tmp-'))).toBe(true);
+      expect(env?.TMP).toBe(temp);
+      expect(env?.TEMP).toBe(temp);
+      expect(scratchExistedAtSpawn).toBe(true);
+      expect(existsSync(temp)).toBe(false);
+    } finally { rmSync(site, { recursive: true, force: true }); }
+  });
+
   it.each(['outside-image', 'outside-directory', 'wrong-cwd', 'invalid-settings', 'unsupported-claude', 'codex', 'unknown-version', 'valid', 'configured-temp', 'long-configured-temp'] as const)('enforces %s through the real executor before spawn', async scenario => {
     const base = mkdtempSync(join(tmpdir(), 'executor-filesystem-'));
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
