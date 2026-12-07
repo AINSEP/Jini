@@ -104,7 +104,9 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
   conversations: ConversationStorePort<Message>;
   credentials: Pick<CredentialCryptoPort, 'mintToken' | 'digest'>;
   mcp: {
-    launch: Pick<NonNullable<ExecutorOptions['mcpJsonInjection']>, 'command' | 'args' | 'env' | 'mcpStartupTiming' | 'startupToolIds'>;
+    /** Run management and agent discovery default on. Disable either if the app does not serve it. */
+    launch: Pick<NonNullable<ExecutorOptions['mcpJsonInjection']>,
+      'command' | 'args' | 'env' | 'mcpStartupTiming' | 'startupToolIds' | 'runManagement' | 'agentList'>;
     prepare(required: { agentId: string; allowed: boolean }, optional?: Pad): Awaitable<void>;
   };
   turn: {

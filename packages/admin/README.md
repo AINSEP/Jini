@@ -339,6 +339,21 @@ once per operator and scope. The port stores one snapshot containing the version
 notice, and disables editing until a new load succeeds. Jini does not store link
 preferences itself.
 
+Style the footer controls in the host theme. For example, keep the disclosure
+and toggle on one row, with a centered toggle when the sidebar is collapsed:
+
+```css
+.jini-admin-sidebar-controls {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.is-rail .jini-admin-sidebar-controls {
+  justify-content: center;
+}
+```
+
 Drag links or group headings, or focus them and press Alt+Up/Down. The **Sidebar
 links** disclosure has a checkbox for every link and a reset button that restores
 both the default order and visibility. Hiding a link does not change its route

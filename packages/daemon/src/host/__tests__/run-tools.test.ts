@@ -74,6 +74,26 @@ describe('run tool snapshots', () => {
     expect(f.release).toHaveBeenCalledTimes(1);
   });
 
+  it('discards a staged replacement if the run ends before discovery finishes', async () => {
+    const f = setup();
+    const run = { runId: 'a', scope: 'a', principal };
+    await f.views.prepare(run);
+    const held = gate();
+    const release = vi.fn();
+    const replace = vi.fn(async () => {
+      await held.promise;
+      return { descriptors: [descriptor('site.b')], executor: f.b, release };
+    });
+    const pending = f.views.prepare(run, { replace });
+    await f.views.release(run);
+    held.release();
+    await expect(pending).rejects.toThrow('released');
+    expect(replace.mock.calls[0]).toEqual([run, { signal: expect.objectContaining({ aborted: true }) }]);
+    expect(f.views.get(run)).toBeUndefined();
+    expect(f.release).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+  });
+
   it('discards and releases a preparation completing after shutdown', async () => {
     const f = setup();
     const held = gate();

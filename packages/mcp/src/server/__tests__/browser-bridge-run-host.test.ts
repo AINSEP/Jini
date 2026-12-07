@@ -113,26 +113,34 @@ test('stock search, describe and delegated execution share the authenticated run
   } finally { await Promise.all([host.close(), hidden.close()]); await f.views.close({}); }
 });
 
-test('trusted switch invalidates the old view before switching and re-admits the same bridge', async () => {
+test('trusted switch admits the replacement before retiring the old view', async () => {
   const f = await fixture();
   const host = await f.client(f.run.runId);
   const old = f.views.get(f.run)!;
+  const replacement = {
+    listTools: vi.fn(async () => [{ ...focus, description: 'Focus the replacement browser' }]),
+    callTool: vi.fn(async () => ({ content: [{ type: 'text', text: 'replacement output' }] })),
+    close: async () => {},
+  };
   try {
     expect(old.registry.has({ toolId: inspectId })).toBe(true);
     expect(JSON.stringify(await host.call('describe_tool', { id: inspectId }))).toContain('execute_readonly_delegated_tool');
     expect((await host.list()).tools.map(tool => tool.name)).not.toContain(inspectId);
     await f.binding.switchBrowser({ views: f.views, run: f.run, switchBrowser: async () => {
-      expect(f.views.get(f.run)).toBeUndefined();
-      expect((await host.call('execute_delegated_tool', { toolId: inspectId, input: {} })).isError).toBe(true);
-      f.listTools.mockResolvedValue([{ ...focus, description: 'Focus the replacement browser' }]);
+      expect(f.views.get(f.run)).toBe(old);
+      expect(JSON.stringify(await host.call('execute_readonly_delegated_tool', { toolId: inspectId, input: {} }))).toContain('bridge output');
+      expect(replacement.callTool).not.toHaveBeenCalled();
+      return replacement;
     } });
     await expect(old.executor.execute({ principal, run: { id: f.run.runId }, toolId: inspectId, input: {} })).rejects.toThrow();
-    expect(f.listTools).toHaveBeenCalledTimes(2);
+    expect(f.listTools).toHaveBeenCalledOnce();
+    expect(replacement.listTools).toHaveBeenCalledOnce();
     expect(JSON.stringify(await host.call('search_tools', { query: 'replacement browser' }))).toContain('replacement browser');
     expect((await host.call('describe_tool', { id: inspectId })).isError).toBe(true);
     expect((await host.call('execute_delegated_tool', { toolId: inspectId, input: {} })).isError).toBe(true);
-    expect(f.callTool).not.toHaveBeenCalled();
-    expect((await host.call('execute_delegated_tool', { toolId: focusId, input: {} })).isError).toBeUndefined();
+    expect(f.callTool).toHaveBeenCalledOnce();
+    expect(JSON.stringify(await host.call('execute_delegated_tool', { toolId: focusId, input: {} }))).toContain('replacement output');
+    expect(replacement.callTool).toHaveBeenCalledOnce();
   } finally { await host.close(); await f.views.close({}); }
 });
 
@@ -147,10 +155,8 @@ test('a failed replacement discovery leaves the old browser view usable through 
     close: async () => {},
   };
   try {
-    await expect(f.binding.switchBrowser({ views: f.views, run: f.run, switchBrowser: async () => {
-      f.listTools.mockRejectedValueOnce(failure);
-      return candidate;
-    } })).rejects.toThrow(failure);
+    await expect(f.binding.switchBrowser({ views: f.views, run: f.run, switchBrowser: async () => candidate })).rejects.toThrow(failure);
+    expect(candidate.listTools).toHaveBeenCalledOnce();
     expect(f.views.get(f.run)).toBe(old);
     expect(JSON.stringify(await host.call('execute_readonly_delegated_tool', { toolId: inspectId, input: {} }))).toContain('bridge output');
     expect(candidate.callTool).not.toHaveBeenCalled();

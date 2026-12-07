@@ -9,8 +9,10 @@ import { assertFederatedApprovalReviewed, prepareFederatedApproval, type ReviewF
 import { auditRunCatalog, auditRunExecutor, type RunToolAttemptAudit } from './tool-attempt-audit.js';
 import type { Pad } from './ports.js';
 
+type RunViewInput<Scope> = { runId: string; scope: Scope | null; principal: Principal };
+
 export type PrepareRunTools<Scope> = (
-  required: { runId: string; scope: Scope | null; principal: Principal }, optional?: { signal?: AbortSignal },
+  required: RunViewInput<Scope>, optional?: { signal?: AbortSignal },
 ) => PreparedToolView | undefined | Promise<PreparedToolView | undefined>;
 export interface RunToolView {
   readonly registry: Pick<ToolRegistry, 'list' | 'has'>;
@@ -25,7 +27,8 @@ interface Entry {
   release: PreparedToolView['release'];
 }
 export interface RunToolViews<Scope> {
-  prepare(required: { runId: string; scope: Scope | null; principal: Principal }, optional?: Pad): Promise<void>;
+  /** A replacement producer stages a new view without changing the currently admitted view. */
+  prepare(required: RunViewInput<Scope>, optional?: { replace?: PrepareRunTools<Scope> }): Promise<void>;
   get(required: { runId: string }, optional?: Pad): RunToolView | undefined;
   release(required: { runId: string }, optional?: Pad): Promise<void>;
   close(required: Pad, optional?: Pad): Promise<void>;
@@ -72,7 +75,7 @@ function descriptorRegistry(
 
 async function prepareCatalog<Scope>(
   { args, registry, deps }: {
-    args: Parameters<RunToolViews<Scope>['prepare']>[0]; registry: RunToolView['registry']; deps: Required<Scope>;
+    args: RunViewInput<Scope>; registry: RunToolView['registry']; deps: Required<Scope>;
   }, _optional: Pad = {},
 ): Promise<ToolCatalogQuery | undefined> {
   if (deps.catalogFor) {
@@ -85,7 +88,7 @@ async function prepareCatalog<Scope>(
 async function makeView<Scope>(
   { entry, local, prepared, args, deps }: {
     entry: Entry; local: ReturnType<typeof snapshotToolDescriptors>; prepared: PreparedToolView | undefined;
-    args: Parameters<RunToolViews<Scope>['prepare']>[0]; deps: Required<Scope>;
+    args: RunViewInput<Scope>; deps: Required<Scope>;
   },
   _optional: Pad = {},
 ): Promise<RunToolView> {
@@ -131,61 +134,96 @@ function viewExecutor({ entries }: { entries: Map<string, Entry> }, _optional: P
 }
 
 async function prepareView<Scope>(
-  { args, entry, entries, release, deps }: {
-    args: Parameters<RunToolViews<Scope>['prepare']>[0]; entry: Entry; entries: Map<string, Entry>;
-    release: RunToolViews<Scope>['release']; deps: Required<Scope>;
+  { args, entry, deps, prepareRun }: {
+    args: RunViewInput<Scope>; entry: Entry; deps: Required<Scope>; prepareRun?: PrepareRunTools<Scope>;
   }, _optional: Pad = {},
 ): Promise<void> {
-  const { localRegistry, prepareRun } = deps;
+  const local = snapshotToolDescriptors({ descriptors: deps.localRegistry.list({}) });
+  const prepared = await prepareRun?.(args, { signal: entry.controller.signal });
+  if (entry.controller.signal.aborted) {
+    await prepared?.release?.({});
+    throw new Error('run tool preparation was released');
+  }
+  entry.release = prepared?.release;
+  const view = await makeView({ entry, local, prepared, args, deps });
+  if (entry.controller.signal.aborted) throw new Error('run tool preparation was released');
+  entry.view = view;
+}
+
+type Entries = { active: Map<string, Entry>; staged: Map<string, Entry> };
+type ReleaseEntry = (required: { entry: Entry }) => Promise<void>;
+
+async function replaceView<Scope>(
+  { args, next, entries, releaseEntry, deps, replace }: {
+    args: RunViewInput<Scope>; next: Entry; entries: Entries; releaseEntry: ReleaseEntry;
+    deps: Required<Scope>; replace: PrepareRunTools<Scope>;
+  }, _optional: Pad = {},
+): Promise<void> {
+  const previous = entries.active.get(args.runId);
+  if (!previous?.view || previous.principalId !== next.principalId || entries.staged.has(args.runId)) {
+    throw new Error('run tool view is not available for replacement');
+  }
+  entries.staged.set(args.runId, next);
   try {
-    const local = snapshotToolDescriptors({ descriptors: localRegistry.list({}) });
-    const prepared = await prepareRun?.(args, { signal: entry.controller.signal });
-    if (entry.controller.signal.aborted) {
-      await prepared?.release?.({});
-      throw new Error('run tool preparation was released');
-    }
-    entry.release = prepared?.release;
-    const view = await makeView({ entry, local, prepared, args, deps });
-    if (entry.controller.signal.aborted) throw new Error('run tool preparation was released');
-    entry.view = view;
+    await prepareView({ args, entry: next, deps, prepareRun: replace });
+    // A release or close during discovery must not revive the run with the staged view.
+    next.controller.signal.throwIfAborted();
   } catch (error) {
-    if (entries.get(args.runId) === entry) await release({ runId: args.runId });
+    if (entries.staged.get(args.runId) === next) {
+      entries.staged.delete(args.runId);
+      await releaseEntry({ entry: next });
+    }
     throw error;
   }
+  entries.staged.delete(args.runId);
+  entries.active.set(args.runId, next);
+  await releaseEntry({ entry: previous });
 }
 
 /** One immutable discovery/execution pair per run, never keyed by a shared operator principal. */
 export function createRunToolViews<Scope>(
   deps: Required<Scope>, _optional: Pad = {},
 ): RunToolViews<Scope> {
-  const entries = new Map<string, Entry>();
+  const entries = { active: new Map<string, Entry>(), staged: new Map<string, Entry>() };
   const releasing = new Set<Promise<void>>();
   let closed = false;
-  const release: RunToolViews<Scope>['release'] = async ({ runId }) => {
-    const entry = entries.get(runId);
-    if (!entry) return;
-    entries.delete(runId);
+  const releaseEntry: ReleaseEntry = async ({ entry }) => {
     entry.controller.abort();
     const work = Promise.resolve().then(() => entry.release?.({}));
     releasing.add(work);
     void work.then(() => releasing.delete(work), () => releasing.delete(work));
     await work;
   };
+  const release: RunToolViews<Scope>['release'] = async ({ runId }) => {
+    const owned = [entries.active, entries.staged].flatMap(map => {
+      const entry = map.get(runId);
+      map.delete(runId);
+      return entry ? [entry] : [];
+    });
+    await Promise.all(owned.map(entry => releaseEntry({ entry })));
+  };
   return {
-    executor: viewExecutor({ entries }),
-    get: ({ runId }) => entries.get(runId)?.view,
+    executor: viewExecutor({ entries: entries.active }),
+    get: ({ runId }) => entries.active.get(runId)?.view,
     release,
     close: async () => {
       closed = true;
-      const results = await Promise.allSettled([...releasing, ...[...entries.keys()].map(runId => release({ runId }))]);
+      const results = await Promise.allSettled([...releasing, ...[...entries.active.keys()].map(runId => release({ runId }))]);
       const failure = results.find(result => result.status === 'rejected');
       if (failure) throw failure.reason;
     },
-    prepare: async args => {
-      if (closed || entries.has(args.runId)) throw new Error('run tool view is closed or already prepared');
+    prepare: async (args, { replace } = {}) => {
+      if (closed) throw new Error('run tool view is closed or already prepared');
       const entry: Entry = { controller: new AbortController(), principalId: args.principal.id, runId: args.runId, release: undefined };
-      entries.set(args.runId, entry);
-      await prepareView({ args, entry, entries, release, deps });
+      if (replace) return replaceView({ args, next: entry, entries, releaseEntry, deps, replace });
+      if (entries.active.has(args.runId)) throw new Error('run tool view is closed or already prepared');
+      entries.active.set(args.runId, entry);
+      try {
+        await prepareView({ args, entry, deps, prepareRun: deps.prepareRun });
+      } catch (error) {
+        if (entries.active.get(args.runId) === entry) await release({ runId: args.runId });
+        throw error;
+      }
     },
   };
 }

@@ -47,6 +47,15 @@ function allowsMcpPublication({ id, data }: { id: string; data: Record<string, u
   return metadata.value.mcpGatewayOnly !== true;
 }
 
+type DescriptorCall = 'publish' | 'gateway' | 'none';
+
+function descriptorCall({ id, data }: { id: string; data: Record<string, unknown> }): DescriptorCall {
+  const publish = allowsMcpPublication({ id, data });
+  // A family can describe its members without owning an executable input contract.
+  if (data.inputSchema == null) return 'none';
+  return publish ? 'publish' : 'gateway';
+}
+
 function matchingDescription({ id, data }: { id: string; data: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> | undefined {
   const checked = { value: data };
   return isNonArrayRecord(checked) && checked.value.id === id ? checked.value : undefined;
@@ -64,7 +73,7 @@ export async function fetchStartupToolDescriptors({ ids, ctx }: { ids: readonly 
   return ids.flatMap((id, index) => {
     const entry = matchingDescription({ id, data: descriptors[index] });
     if (!entry) throw new Error('The daemon returned a mismatched startup tool descriptor.');
-    return allowsMcpPublication({ id, data: entry }) ? [describedDescriptor({ id, data: entry })] : [];
+    return descriptorCall({ id, data: entry }) === 'publish' ? [describedDescriptor({ id, data: entry })] : [];
   });
 }
 
@@ -206,11 +215,10 @@ const daemonSearchTool: McpToolDef = {
  * @throws Whatever `publishTool` throws (a malformed schema), before any call text is built.
  * @complexity O(1) plus one `publishTool` call; no daemon I/O.
  */
-async function callInstructions({ descriptor, ctx, publish }: { descriptor: ToolDescriptor; ctx: McpToolContext; publish: boolean }): Promise<{ callAs: 'direct' | 'gateway' | 'none'; call?: string }> {
-  // A family can describe its members without owning an executable input contract.
-  if (descriptor.inputSchema == null) return { callAs: 'none' };
+async function callInstructions({ descriptor, ctx, mode }: { descriptor: ToolDescriptor; ctx: McpToolContext; mode: DescriptorCall }): Promise<{ callAs: 'direct' | 'gateway' | 'none'; call?: string }> {
+  if (mode === 'none') return { callAs: 'none' };
   const readOnly = descriptor.readOnly === true;
-  const publication = publish ? await ctx.publishTool?.({ descriptor }) : undefined;
+  const publication = mode === 'publish' ? await ctx.publishTool?.({ descriptor }) : undefined;
   if (publication !== undefined && 'wireName' in publication) {
     return { callAs: 'direct', call: toolCallText({ toolId: descriptor.id }, { wireName: publication.wireName }) };
   }
@@ -247,9 +255,9 @@ const daemonDescribeTool: McpToolDef = {
       if (ctx.publishTool === undefined) return data;
       throw new Error('daemon returned a mismatched tool descriptor');
     }
-    const publish = allowsMcpPublication({ id, data: checked });
+    const mode = descriptorCall({ id, data: checked });
     const descriptor = describedDescriptor({ id, data: checked });
-    return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx, publish })) };
+    return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx, mode })) };
   },
 };
 

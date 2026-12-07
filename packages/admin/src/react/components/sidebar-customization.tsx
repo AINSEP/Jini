@@ -39,7 +39,7 @@ function SidebarCustomizationContent({
       <SidebarSortableNav nav={nav} sidebar={sidebar} sections={sections} state={state} translate={translate} kit={kit} />
       {state.notice && <p className="jini-admin-sidebar-notice" role="alert">{state.notice}</p>}
       <Sidebar.Footer>
-        <div className="jini-admin-sidebar-controls" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: sidebar.collapsed ? 'center' : 'space-between' }}>
+        <div className="jini-admin-sidebar-controls">
           {!sidebar.collapsed && <SidebarLinks groups={groups} state={state} translate={translate} />}
           <Sidebar.RailToggle {...(expandLabel === undefined ? {} : { expandLabel })}
             {...(collapseLabel === undefined ? {} : { collapseLabel })} useSidebarHook={useSidebarHook} />

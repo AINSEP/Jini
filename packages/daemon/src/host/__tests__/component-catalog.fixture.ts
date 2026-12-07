@@ -20,7 +20,7 @@ export async function componentFixture({ supplied = true, launch }: {
   launch?: { runManagement?: boolean; agentList?: boolean };
 } = {}) {
   const f = fixture();
-  Object.assign(f.required.mcp.launch, launch);
+  f.required.mcp.launch = { ...f.required.mcp.launch, ...launch };
   const server = createInMemoryServer();
   const originPolicy = createRecordingOriginPolicy();
   const routeHost = fakeDaemonRouteHost({}, { originPolicy });

@@ -102,7 +102,9 @@ function exactMask({ raw, secrets }: { raw: string; secrets: readonly string[] }
 function maskFrame({ raw, frame, secrets }: { raw: string; frame: DecodedSseFrame; secrets: readonly string[] }): string {
   const safe = exactMask({ raw, secrets });
   if (frame.dataLines.length === 0) return safe;
-  const data = parseSseRecord({ rawFrame: safe }).data;
+  // Reuse the original interpretation unless masking produced a different wire record.
+  // A redactable literal can touch field syntax, so validate what the client will actually parse.
+  const data = safe === raw ? frame.data : parseSseRecord({ rawFrame: safe }).data;
   if (data === '[DONE]') return safe;
   // Validate redaction did not damage JSON; fail closed on an escape spelling the raw mask missed.
   const canonical = JSON.stringify(JSON.parse(data) as unknown);

@@ -66,10 +66,11 @@ delegated gateways so the MCP server cannot pin stale schemas when the run view 
 Only host-reviewed reads qualify for read-only execution. Other calls require an explicit
 write grant and one exact human confirmation through the existing federation channel.
 Unauthenticated discovery must not receive the run's binding. The host owns connection setup,
-timeouts, handoff behavior, and teardown. To switch browsers within the same session, call
-`binding.switchBrowser({ views, run, switchBrowser })` from the trusted host. It releases the
-old run view before the switch and re-lists and re-admits tools afterwards. Failed switches do
-not restore the old view.
+timeouts, handoff behavior, and teardown. To switch browsers, call
+`binding.switchBrowser({ views, run, switchBrowser })` from the trusted host. The callback
+returns an `McpSessionPort` bound to the new target without retargeting the active handle.
+The host re-lists and re-admits tools on the candidate before retiring the old view. If
+preparation fails, the old view remains usable. The host closes rejected or retired handles.
 
 ### Host operation receipts
 

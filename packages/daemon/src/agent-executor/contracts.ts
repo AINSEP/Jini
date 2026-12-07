@@ -437,7 +437,9 @@ export interface McpJsonInjectionOptions extends RunHomeSeams, McpRunHelperOptio
   /** Required HTTP refuses launch when unavailable; omission retains prelaunch stdio fallback. */
   readonly httpPolicy?: 'required';
   /** Optional transport port. A required HTTP policy refuses launch when preparation fails.
-   * The host keeps callback credentials in memory; only this endpoint capability reaches the CLI. */
+   * The host keeps callback credentials in memory; only this endpoint capability reaches the CLI.
+   * The HTTP host owns its descriptor fetch and timing policy; the stdio flags describe a child
+   * callback endpoint and child stderr that do not exist on this transport. */
   readonly prepareHttp?: (required: { readonly runId: string }, optional?: McpRunHelperOptions & { readonly messageRelayNonce?: string; readonly startupToolIds?: readonly string[]; readonly diagnosticToolIds?: readonly string[]; readonly componentCatalog?: boolean }) => Promise<McpHttpEndpoint>;
   /** Read current host-registered tool IDs at launch, outside model-controlled input. */
   readonly diagnosticToolIds?: () => readonly string[];

@@ -42,6 +42,8 @@ function bindExecutor(
     mcpJsonInjection: {
       ...launch,
       daemonUrl, toolApprovalOwner: 'host', componentCatalog, batchToolDescriptors: true,
+      // Existing assistant hosts offered these tools before the stdio child required explicit route flags.
+      runManagement: launch.runManagement ?? true, agentList: launch.agentList ?? true,
       messageRelay: helpers.agentExecutor !== undefined, activeContext: helpers.readActiveContext !== undefined,
       credential: ({ runId }) => credentials.mint({ runId }),
     },

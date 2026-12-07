@@ -174,7 +174,7 @@ it('starts the batch tool host with only descriptors that can be called', async 
     credential: 'callback', startupToolIds: ['a', 'g'], batchToolDescriptors: true, fetchImpl,
   });
   expect(fetchImpl).toHaveBeenCalledExactlyOnceWith('http://d.example/api/tools/describe-batch', expect.objectContaining({ method: 'POST' }));
-  const { client } = await bootWireServer({ ...host.required, ...host.options, tools: [] });
+  const { client } = await bootWireServer({ ...host.required, ...host.options, tools: [], resultPaging: false });
   expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['a']);
 });
 

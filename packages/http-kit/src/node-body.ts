@@ -51,5 +51,12 @@ async function collectBody({ incoming, maxBytes }: { incoming: IncomingMessage; 
     chunks.push(bytes);
   }
   if (!incoming.complete) return { ok: false, reason: 'interrupted' };
-  return { ok: true, bytes: Buffer.concat(chunks, size) };
+  // A small Buffer.concat result can expose unrelated slab bytes through its backing buffer.
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes };
 }

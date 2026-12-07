@@ -130,14 +130,15 @@ it('shows default links and fixed copy if load fails without overwriting saved p
   expect(save).not.toHaveBeenCalled();
 });
 
-it('places a native Sidebar links disclosure and the existing rail toggle on one footer row', async () => {
+it('groups the native Sidebar links disclosure and the existing rail toggle under the host styling hook', async () => {
   fixture().mount();
   const summary = await openLinks();
   const details = summary.closest('details');
   const toggle = screen.getByRole('button', { name: 'Collapse sidebar' });
   const row = details?.parentElement;
   expect(details).toHaveAttribute('open');
-  expect(row).toHaveStyle({ display: 'flex' });
+  expect(row).toHaveClass('jini-admin-sidebar-controls');
+  expect(row).not.toHaveAttribute('style');
   expect(row?.firstElementChild).toBe(details);
   expect(row?.lastElementChild).toContainElement(toggle);
   expect(screen.getAllByRole('checkbox')).toHaveLength(3);

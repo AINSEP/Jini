@@ -29,10 +29,12 @@ export interface BrowserBridgeTools<Executor> {
   switchBrowser<Scope>(input: {
     readonly run: Run<Scope>;
     readonly views: {
-      release(input: { runId: string }): Promise<void>;
-      prepare(input: Run<Scope>): Promise<void>;
+      prepare(input: Run<Scope>, options: {
+        replace: (run: Run<Scope>, options?: { signal?: AbortSignal }) => Promise<PreparedBrowserTools<Executor>>;
+      }): Promise<void>;
     };
-    readonly switchBrowser: () => Promise<void>;
+    /** Open a target-bound candidate without retargeting the active bridge. The host owns both handles. */
+    readonly switchBrowser: (required: Pad, optional?: { signal?: AbortSignal }) => Promise<McpSessionPort>;
   }): Promise<void>;
 }
 
@@ -69,6 +71,7 @@ async function prepareBrowserTools<Executor>(
  * Bind one reviewed browser session to the existing discovery tools and delegated executor.
  * Compose a new run binding for a different session so old tool ids never target the new browser.
  * A trusted switch now replaces the view even if the bridge stays connected.
+ * This requires a target-bound handle for each browser, even if those handles share a transport.
  */
 export function bindBrowserBridgeTools<Executor>(input: BrowserBridgeToolsInput<Executor>): BrowserBridgeTools<Executor> {
   let switching = false;
@@ -79,9 +82,13 @@ export function bindBrowserBridgeTools<Executor>(input: BrowserBridgeToolsInput<
       switching = true;
       try {
         // Release aborts the old executor before the bridge can point at a different browser.
-        await views.release({ runId: run.runId });
-        await switchBrowser();
-        await views.prepare(run);
+        // To stage safely, discover through a separate handle rather than retargeting the old one.
+        await views.prepare(run, { replace: async (_run, options = {}) => {
+          // Discover before retiring the old executor. A failed discovery leaves its target untouched.
+          const bridge = await switchBrowser({}, options);
+          options.signal?.throwIfAborted();
+          return prepareBrowserTools({ ...input, bridge }, options);
+        } });
       } finally {
         switching = false;
       }
