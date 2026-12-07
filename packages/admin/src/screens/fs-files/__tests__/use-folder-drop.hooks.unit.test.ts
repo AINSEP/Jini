@@ -133,6 +133,68 @@ describe("useFolderDrop", () => {
     vi.useRealTimers();
   });
 
+  it.each([undefined, "filesystem-root"] as const)("uses the last dropped folder as the custom root in mode %s", async (mode) => {
+    const composerHandle = fakeComposerHandle();
+    const paths = ["/work/site", "/work/assets"];
+    const { dataTransfer, port } = folderDataTransfer(paths);
+    const getCustomRoot = vi.fn().mockResolvedValue({ path: "/work/previous" });
+    const setCustomRoot = vi.fn().mockResolvedValue({ path: paths[1] });
+    const { result } = renderHook(() => useFolderDropWith({ composerHandle }, {
+      ...(mode === undefined ? {} : { mode }), getPort: () => port, getCustomRoot, setCustomRoot,
+    }));
+
+    await act(async () => result.current.handleDropCapture(fakeDropEvent(dataTransfer)));
+
+    expect(composerHandle.current?.addFolders).toHaveBeenCalledExactlyOnceWith({ folders: paths });
+    expect(getCustomRoot).toHaveBeenCalledTimes(1);
+    expect(setCustomRoot).toHaveBeenCalledExactlyOnceWith("/work/assets");
+    expect(result.current.notice).toEqual({ kind: "confirmation", path: "/work/assets", paths, replacedPreviousPath: "/work/previous" });
+  });
+
+  it("stages browser directory names without reading or writing the custom root, even on retry", async () => {
+    const composerHandle = fakeComposerHandle();
+    const getCustomRoot = vi.fn().mockResolvedValue({ path: "/work/existing" });
+    const setCustomRoot = vi.fn();
+    const names = ["Site Files", "Assets"];
+    const items = [
+      { kind: "string" },
+      { kind: "file", webkitGetAsEntry: () => ({ isDirectory: false, name: "loose.txt" }) },
+      ...names.map((name) => ({ kind: "file", webkitGetAsEntry: () => ({ isDirectory: true, name }) })),
+    ];
+    const event = fakeDropEvent({ items } as unknown as DataTransfer);
+    const { result } = renderHook(() => useFolderDropWith({ composerHandle }, { mode: "reference-only", getCustomRoot, setCustomRoot }));
+
+    await act(async () => result.current.handleDropCapture(event));
+    await act(async () => result.current.retry());
+
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(composerHandle.current?.addFolders).toHaveBeenCalledExactlyOnceWith({ folders: names });
+    expect(composerHandle.current?.insertText).not.toHaveBeenCalled();
+    expect(getCustomRoot).not.toHaveBeenCalled();
+    expect(setCustomRoot).not.toHaveBeenCalled();
+    expect(result.current.notice).toEqual({ kind: "confirmation", mode: "reference-only", path: "Assets", paths: names, replacedPreviousPath: null });
+  });
+
+  it.each(["drop", "picker"])("stages a native folder reference from a %s without touching the custom root", async (source) => {
+    const composerHandle = fakeComposerHandle();
+    const path = "/work/Site Files";
+    const { dataTransfer, port } = folderDataTransfer([path]);
+    const getCustomRoot = vi.fn().mockResolvedValue({ path: "/work/existing" });
+    const setCustomRoot = vi.fn();
+    const { result } = renderHook(() => useFolderDropWith({ composerHandle }, { mode: "reference-only", getPort: () => port, getCustomRoot, setCustomRoot }));
+
+    await act(async () => {
+      if (source === "drop") result.current.handleDropCapture(fakeDropEvent(dataTransfer));
+      else result.current.insertFolderPath(path);
+    });
+    await act(async () => result.current.retry());
+
+    expect(composerHandle.current?.addFolders).toHaveBeenCalledExactlyOnceWith({ folders: [path] });
+    expect(getCustomRoot).not.toHaveBeenCalled();
+    expect(setCustomRoot).not.toHaveBeenCalled();
+    expect(result.current.notice).toEqual({ kind: "confirmation", mode: "reference-only", path, replacedPreviousPath: null });
+  });
+
   it("keeps handleDropCapture's identity across re-renders with an inline port lookup (a new getPort each render)", () => {
     // `useFolderDropBridge` (AssistantDock.hooks.tsx) re-publishes on every identity change of
     // `handleDropCapture` and documents that as "effectively once per mount". An inline default

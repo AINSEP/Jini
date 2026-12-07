@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { FolderDropConfirmation } from "./FolderDropConfirmation.js";
 import { FolderDropError } from "./FolderDropError.js";
 import { FolderDropPathHint } from "./FolderDropPathHint.js";
@@ -22,7 +23,7 @@ export interface FolderDropNoticeProps {
   readonly canPickFolder?: boolean;
 }
 
-export function FolderDropNotice({ notice, onDismiss, onRetry, canPickFolder = false }: FolderDropNoticeProps) {
+export function FolderDropNotice({ notice, onDismiss, onRetry, canPickFolder = false }: FolderDropNoticeProps): ReactElement | null {
   if (notice === null) return null;
   if (notice.kind === "path-unavailable") return <FolderDropPathHint onDismiss={onDismiss} canPickFolder={canPickFolder} useTHook={useChatT} />;
   if (notice.kind === "confirmation") {
@@ -30,6 +31,7 @@ export function FolderDropNotice({ notice, onDismiss, onRetry, canPickFolder = f
       <FolderDropConfirmation
         path={notice.path}
         paths={notice.paths}
+        mode={notice.mode}
         replacedPreviousPath={notice.replacedPreviousPath}
         onDismiss={onDismiss}
         useTHook={useChatT}

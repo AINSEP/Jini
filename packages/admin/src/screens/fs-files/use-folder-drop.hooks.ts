@@ -3,10 +3,11 @@ import type { DragEvent, MutableRefObject, RefObject } from "react";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 
 import { useSerialWrites, useSettlementGeneration } from "../../react/kit.js";
-import type { FolderDropPort } from "./folder-drop-port.js";
+import type { FolderDropMode, FolderDropPort } from "./folder-drop-port.js";
 import {
   confirmationNotice,
   dropHasFolder,
+  folderNamesFromDataTransfer,
   reasonForCustomRootFailure,
   type CustomRootFailure,
   type FolderDropNotice,
@@ -24,6 +25,7 @@ import {
  * failed custom-root set must never roll back or block the folder already staged). Paths come from
  * `@jini-ai/ui`'s `folderPathsFromDataTransfer` in the capture phase, before the bubble-phase
  * uploader can expand a directory into per-file attachments.
+ * A host can opt into reference-only staging, which never reads or writes the custom root.
  *
  * **Multiple folders in one drop event.** `feature.spec.md`/`behavior.spec.md` only ever describe
  * SEQUENTIAL drops for the "last write wins" custom-root rule (§1.2) — dropping two folders at once
@@ -61,7 +63,7 @@ export interface UseFolderDrop {
    *  `onDismiss`. A no-op when nothing is showing. */
   readonly dismiss: () => void;
   /** Re-attempts the custom-root call for the last path this hook tried — `FolderDropError`'s
-   *  `onRetry`. A no-op before any drop has been handled. */
+   *  `onRetry`. A no-op before any drop has been handled. Also a no-op in reference-only mode. */
   readonly retry: () => void;
   /** Pass through `AssistantDock`'s imperative handle to the wrapping `<aside onDropCapture={...}>`
    *  in the host app (capture phase, same reasoning as the desktop original: this must see the raw
@@ -74,7 +76,7 @@ export interface UseFolderDrop {
   readonly handleDropCapture: (event: DragEvent<HTMLElement>) => void;
   /** Handles a folder path that arrived without a drop (the composer's folder button) exactly as a
    *  desktop folder drop: stage the exact path as a folder reference, then set the
-   *  `custom` root with the same confirmation/error notice. */
+   *  `custom` root with the same confirmation/error notice. Reference-only mode only stages it. */
   readonly insertFolderPath: (path: string) => void;
   /** Shows the `path-unavailable` notice (paste the path instead), replacing any other notice. */
   readonly showPathHint: () => void;
@@ -92,6 +94,8 @@ export interface UseFolderDropInput {
 }
 
 export interface UseFolderDropDeps {
+  /** Set at host composition. Defaults to setting the custom filesystem root after staging. */
+  readonly mode?: FolderDropMode;
   /** The host's desktop folder-drop port lookup (`getFolderDropPort` with its own bridge key). Called
    *  at render, not at drop; a drop uses the latest committed render's port. */
   readonly getPort: () => FolderDropPort | null;
@@ -154,7 +158,7 @@ function useFolderDropNotice({ autoDismissMs }: { autoDismissMs: number }): Noti
   return { notice, mountedRef, showConfirmation, showError, showPathHint, dismiss };
 }
 
-type ApplyDeps = Pick<UseFolderDropDeps, "setCustomRoot" | "getCustomRoot" | "readFailure">;
+type ApplyDeps = Pick<UseFolderDropDeps, "setCustomRoot" | "getCustomRoot" | "readFailure" | "mode">;
 
 /**
  * The generation-guarded, serialized read-then-write of the custom root, plus `retry` of the last one.
@@ -162,7 +166,7 @@ type ApplyDeps = Pick<UseFolderDropDeps, "setCustomRoot" | "getCustomRoot" | "re
  * @complexity O(1) per call plus one read and one write request, queued behind earlier drops.
  */
 function useApplyCustomRoot({ deps, state }: { deps: ApplyDeps; state: NoticeState }) {
-  const { setCustomRoot, getCustomRoot, readFailure } = deps;
+  const { setCustomRoot, getCustomRoot, readFailure, mode } = deps;
   const { mountedRef, showConfirmation, showError } = state;
   const lastAttempt = useRef<{ path: string; paths: readonly string[] | undefined } | null>(null);
   // See this file's "Last folder wins now holds across OVERLAPPING drops" doc above. `settlement`
@@ -203,9 +207,26 @@ function useApplyCustomRoot({ deps, state }: { deps: ApplyDeps; state: NoticeSta
   }, [getCustomRoot, setCustomRoot, readFailure, mountedRef, showConfirmation, showError, settlement, writes]);
   const retry = useCallback(() => {
     const last = lastAttempt.current;
-    if (last !== null) void applyCustomRoot(last.path, last.paths);
-  }, [applyCustomRoot]);
+    if (mode !== "reference-only" && last !== null) void applyCustomRoot(last.path, last.paths);
+  }, [applyCustomRoot, mode]);
   return { applyCustomRoot, retry };
+}
+
+function useStageFolders({ composerHandle, mode, showConfirmation, applyCustomRoot }: UseFolderDropInput & {
+  mode: FolderDropMode;
+  showConfirmation: NoticeState["showConfirmation"];
+  applyCustomRoot: ReturnType<typeof useApplyCustomRoot>["applyCustomRoot"];
+}): (path: string, paths?: readonly string[]) => void {
+  return useCallback((path, paths) => {
+    const composer = composerHandle.current;
+    composer?.addFolders({ folders: paths ?? [path] });
+    if (mode === "reference-only") {
+      // This confirmation reports staging, so only show it when a composer accepted the reference.
+      if (composer !== null) showConfirmation(confirmationNotice({ path, previousPath: null }, { paths, mode }));
+      return;
+    }
+    void applyCustomRoot(path, paths);
+  }, [composerHandle, mode, showConfirmation, applyCustomRoot]);
 }
 
 /**
@@ -215,17 +236,17 @@ function useApplyCustomRoot({ deps, state }: { deps: ApplyDeps; state: NoticeSta
  *   `folderPathsFromDataTransfer`); space: O(n) in recovered paths.
  */
 export function useFolderDrop(input: UseFolderDropInput, deps: UseFolderDropDeps): UseFolderDrop {
-  const { getPort, folderPathsFromDataTransfer } = deps;
+  const { getPort, folderPathsFromDataTransfer, mode = "filesystem-root" } = deps;
   const state = useFolderDropNotice({ autoDismissMs: deps.autoDismissMs ?? DEFAULT_AUTO_DISMISS_MS });
   const { applyCustomRoot, retry } = useApplyCustomRoot({ deps, state });
-  const { showPathHint } = state;
+  const { showPathHint, showConfirmation } = state;
+  const stageFolders = useStageFolders({ ...input, mode, showConfirmation, applyCustomRoot });
   // Read at render and dereference on drop so the capture handler stays stable across rerenders.
   const portRef = useRef<FolderDropPort | null>(null);
   portRef.current = getPort();
   const pathsRef = useRef(folderPathsFromDataTransfer);
   pathsRef.current = folderPathsFromDataTransfer;
 
-  const { composerHandle } = input;
   const handleDropCapture = useCallback((event: DragEvent<HTMLElement>) => {
     if (!dropHasFolder({ dataTransfer: event.dataTransfer })) return;
     // A folder must never fall through to the uploader, which expands it into per-file attachments
@@ -233,17 +254,15 @@ export function useFolderDrop(input: UseFolderDropInput, deps: UseFolderDropDeps
     event.preventDefault();
     event.stopPropagation();
     const port = portRef.current;
-    const paths = port ? pathsRef.current({ dataTransfer: event.dataTransfer, port }) : [];
-    if (paths.length === 0) { showPathHint(); return; }
-    composerHandle.current?.addFolders({ folders: paths });
+    const nativePaths = port ? pathsRef.current({ dataTransfer: event.dataTransfer, port }) : [];
+    // Names carry no native path, so they must never be passed to the custom-root endpoint.
+    const paths = nativePaths.length === 0 && mode === "reference-only"
+      ? folderNamesFromDataTransfer({ dataTransfer: event.dataTransfer }) : nativePaths;
     // See this module's own doc ("Multiple folders in one drop event") for why the LAST path wins.
-    void applyCustomRoot(paths[paths.length - 1] as string, paths);
-  }, [composerHandle, applyCustomRoot, showPathHint]);
+    const path = paths[paths.length - 1];
+    if (path === undefined) { showPathHint(); return; }
+    stageFolders(path, paths);
+  }, [mode, stageFolders, showPathHint]);
 
-  const insertFolderPath = useCallback((path: string) => {
-    composerHandle.current?.addFolders({ folders: [path] });
-    void applyCustomRoot(path);
-  }, [composerHandle, applyCustomRoot]);
-
-  return { notice: state.notice, dismiss: state.dismiss, retry, handleDropCapture, insertFolderPath, showPathHint };
+  return { notice: state.notice, dismiss: state.dismiss, retry, handleDropCapture, insertFolderPath: stageFolders, showPathHint };
 }
