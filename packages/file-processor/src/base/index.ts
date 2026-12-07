@@ -36,8 +36,35 @@ const failureCopy: Record<FileRefusalCode, string> = {
   denied: 'The contents could not be read. Check that the file is intact and not password protected.',
 };
 
-function refused(code: FileRefusalCode): FileReadRefusal {
-  return { ok: false, code, message: failureCopy[code] };
+// Hosts can construct FileProcessingError too. Only these exact message/code pairs are public.
+const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
+  ['Use the nextCursor from the preceding file page.', 'denied'],
+  ['The CSV contains malformed quoted fields.', 'denied'],
+  ['Password-protected Office documents are not supported.', 'denied'],
+  ['The file exceeds the input byte limit.', 'too_large'],
+  ['A single text line exceeds the output byte limit.', 'too_large'],
+  ['A single CSV row exceeds the output byte limit.', 'too_large'],
+  ['The CSV header has too many columns.', 'too_large'],
+  ['The extractor returned too many rows.', 'too_large'],
+  ['A table row has too many columns.', 'too_large'],
+  ['The extractor returned too many pages.', 'too_large'],
+  ['The extractor returned too many sheets.', 'too_large'],
+  ['The extractor returned too many text lines.', 'too_large'],
+  ['The extracted content exceeds the output byte limit.', 'too_large'],
+  ['A PDF page exceeds the text output limit.', 'too_large'],
+  ['The PDF exceeds the input byte limit.', 'too_large'],
+  ['An Excel row has too many columns.', 'too_large'],
+  ['These Excel rows exceed the output byte limit.', 'too_large'],
+  ['An Office archive entry expanded past its declared size.', 'too_large'],
+  ['The Office file exceeds the input byte limit.', 'too_large'],
+  ['The Office archive has too many parts.', 'too_large'],
+  ['The Office archive exceeds the expanded byte limit.', 'too_large'],
+]);
+
+function refused(code: FileRefusalCode, { candidate }: { candidate?: string } = {}): FileReadRefusal {
+  const safeCode = typeof code === 'string' && Object.hasOwn(failureCopy, code) ? code : 'denied';
+  const message = candidate !== undefined && approvedReadCopy.get(candidate) === safeCode ? candidate : failureCopy[safeCode];
+  return { ok: false, code: safeCode, message };
 }
 
 async function readAttachment(
@@ -135,9 +162,8 @@ async function readOne(
     return await completeRead({ ...state, file }, options);
   } catch (error) {
     signal?.throwIfAborted();
-    if (error instanceof FileProcessingError) return { ok: false, code: error.code, message: error.message };
     // Parser, resolver and filesystem exceptions may contain host paths or document text.
-    return refused('denied');
+    return error instanceof FileProcessingError ? refused(error.code, { candidate: error.message }) : refused('denied');
   }
 }
 

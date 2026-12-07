@@ -88,6 +88,14 @@ describe('opt-in format adapters', () => {
     await expect(docxExporter.write({ document, limits: { maxInputBytes: 15 } })).rejects.toMatchObject({ code: 'too_large' });
   });
 
+  it('refuses too many DOCX cells across tables even with no cell text', async () => {
+    const emptyRow = Array<string>(5_000).fill('');
+    const document = [{ kind: 'table', rows: [emptyRow] }, { kind: 'table', rows: [emptyRow, ['']] }] as const;
+    const result = docxExporter.write({ document, limits: {} });
+    await expect(result).rejects.toBeInstanceOf(FileProcessingError);
+    await expect(result).rejects.toMatchObject({ code: 'too_large', message: 'The Word document contains too many table cells.' });
+  });
+
   it('reads named Excel sheets with headers, row limits and computed display text', async () => {
     const book = new ExcelJS.Workbook();
     const sheet = book.addWorksheet('Orders');

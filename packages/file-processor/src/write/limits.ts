@@ -11,6 +11,7 @@ const defaults: Budget = {
   maxSlides: 100,
   maxBlocks: 1000,
 };
+const maxTableCells = 10_000;
 
 export function writeBudget(limits: FileWriteLimits): Budget {
   const budget = { ...defaults, ...limits };
@@ -24,13 +25,19 @@ export function writeBudget(limits: FileWriteLimits): Budget {
 
 export function checkInputs({ inputs, budget }: { inputs: Iterable<InputBlock>; budget: Budget }): void {
   let count = 0;
+  let cells = 0;
   let bytes = 0;
   for (const input of inputs) {
     count++;
     requireWithin({ count, max: budget.maxBlocks, message: 'The document contains too many text or image blocks.' });
     // A table row consumes one block, but every cell still contributes to its byte cost.
-    const parts = typeof input === 'string' || 'byteLength' in input ? [input] : input;
-    for (const part of parts) {
+    const isTableRow = typeof input !== 'string' && !('byteLength' in input);
+    // Empty cells cost no text bytes but still allocate Word elements during encoding.
+    if (isTableRow) {
+      cells += input.length;
+      requireWithin({ count: cells, max: maxTableCells, message: 'The Word document contains too many table cells.' });
+    }
+    for (const part of isTableRow ? input : [input]) {
       bytes += Buffer.byteLength(part);
       requireWithin({ count: bytes, max: budget.maxInputBytes, message: 'The source content exceeds the input byte limit.' });
     }

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGuardedFileReader, createNodeGuardedReaderFilesystem, FsFilePathError } from '@jini-ai/platform/fs';
-import { buildFileReadTool, createFileReader, readGuardedText, type AttachmentReader, type OpenGuardedRoot } from '../src/base/index.js';
+import { buildFileReadTool, createFileReader, FileProcessingError, readGuardedText, type AttachmentReader, type OpenGuardedRoot } from '../src/base/index.js';
 import { combineDenyRules } from '../src/base/guards.js';
 
 const openGuardedRoot: OpenGuardedRoot = (request, options) =>
@@ -107,6 +107,25 @@ describe('general file reader', () => {
     extract.mockRejectedValueOnce(new Error('/private/host/secret'));
     expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(pdf, 'renamed') })).toEqual({
       ok: false, code: 'denied', message: 'The contents could not be read. Check that the file is intact and not password protected.',
+    });
+  });
+
+  it('keeps typed attachment resolver errors private', async () => {
+    const reader = createFileReader({ roots: {} });
+    const attachments = { resolveAttachment: () => {
+      throw new FileProcessingError({ code: 'denied', message: 'Private file at /host/uploads/account.csv' });
+    } };
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments })).toEqual({
+      ok: false, code: 'denied', message: 'The contents could not be read. Check that the file is intact and not password protected.',
+    });
+  });
+
+  it('keeps typed extractor errors private while retaining the refusal code', async () => {
+    const reader = createFileReader({ roots: {} }, { extractors: [{ types: ['application/pdf'], async extract() {
+      throw new FileProcessingError({ code: 'too_large', message: 'Private document text from the failed PDF page' });
+    } }] });
+    expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(pdf, 'report.pdf') })).toEqual({
+      ok: false, code: 'too_large', message: 'The file or its extracted content exceeds this app’s reading limits. Try a smaller file.',
     });
   });
 
