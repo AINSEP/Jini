@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { redactUserText } from '../user-text-redaction.js';
 
 const opaque = 'aZ9kQ2mX7pL4vB8nR1tY6wC3hJ5dF0gS2eU7iO4q';
+const base64 = '/9aZQ2mX7+pL4vB8nR1tY6wC3hJ5dF0gS2eU7iO4k/8=';
 const campaign = `campaign_${opaque}`;
 const lead = `lead_${opaque}`;
 
@@ -51,6 +52,33 @@ describe('opt-in opaque token redaction', () => {
     expect(first).toEqual({ text: `${ordinary}\n[token removed]`, secretRedacted: true, count: 1 });
     expect(redactUserText({ text: first.text }, options)).toEqual({
       text: first.text, secretRedacted: false, count: 0,
+    });
+  });
+
+  it.each([
+    [`Use "${base64}" here.`, 'Use "[token removed]" here.'],
+    [`Intro\r\n  ${base64}\r\nDone`, 'Intro\r\n  [token removed]\r\nDone'],
+    ['S9/1f5t6iSk3NTpllCEkVRlaIe9YRXPKlkx7f0JO', '[token removed]'],
+  ])('masks standard Base64 as one opaque token in %j', (text, expected) => {
+    expect(redactUserText({ text }, { safeIds: [] })).toEqual({
+      text: expected, secretRedacted: true, count: 1,
+    });
+  });
+
+  it.each([
+    `/tmp/${opaque}`,
+    `"assets/${opaque}"`,
+    `See https://example.test/assets/[${opaque}] for the download.`,
+    `"https://example.test/assets/${base64}"`,
+  ])('keeps locations distinct from opaque words in %j', text => {
+    expect(redactUserText({ text }, { safeIds: [] })).toEqual({ text, secretRedacted: false, count: 0 });
+  });
+
+  it('preserves the chat threshold of 4 bits with the shared calculation', () => {
+    const below = 'aaaabcdg01234567'.repeat(2);
+    const at = 'gH0123456789IJKL'.repeat(2);
+    expect(redactUserText({ text: `${below}\n${at}` }, { safeIds: [] })).toEqual({
+      text: `${below}\n[token removed]`, secretRedacted: true, count: 1,
     });
   });
 });

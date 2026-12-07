@@ -1,5 +1,5 @@
 /** One credential policy for chat text; secure card values must bypass this text-only boundary. */
-import { redactSecretShapes, type RedactionRule } from '@jini-ai/diagnostics/redaction/secrets-only';
+import { redactSecretShapes, shannonEntropy, type RedactionRule } from '@jini-ai/diagnostics/redaction/secrets-only';
 import type { ChatMessage, SecretRedactionSignal } from './messages.js';
 export type { SecretRedactionSignal } from './messages.js';
 
@@ -35,20 +35,20 @@ const CHAT_RULES: readonly RedactionRule[] = [
   { kind: 'chat_bearer', pattern: /\bBearer[ \t]+(?!\[REDACTED)(?!(?:token|tokens|authentication|authorization|auth|scheme|credentials?)\b)[\w.~+\/=-]+/gi, replacement: () => 'Bearer ' + INTERNAL_REMOVED },
 ];
 
-const WRAPPED_WORD = /(["'\x60(\[<{])([A-Za-z0-9_+\-]{32,}={0,2})(["'\x60)\]>}])/g;
-const SINGLE_WORD_LINE = /^([ \t]*)([A-Za-z0-9_+\-]{32,}={0,2})([ \t]*)$/gm;
+// Match URL spans before wrappers so an opaque segment in URL markup stays a location.
+const URL_OR_WRAPPED_WORD = /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s<>"'\x60,;|\u200B-\u200D\uFEFF]+|(["'\x60(\[<{])([A-Za-z0-9_+\/\-]{32,}={0,2})(["'\x60)\]>}])/gi;
+const SINGLE_WORD_LINE = /^([ \t]*)([A-Za-z0-9_+\/\-]{32,}={0,2})([ \t]*)$/gm;
 const WRAPPER_END: Readonly<Record<string, string>> = { '"': '"', "'": "'", '`': '`', '(': ')', '[': ']', '<': '>', '{': '}' };
+
+function looksLikePath({ word }: { readonly word: string }): boolean {
+  // Slash alone is ambiguous. A readable directory prefix is stronger path evidence unless
+  // the word also contains Base64-specific punctuation such as '+' or padding.
+  return /^\/?[A-Za-z][a-z]{2,}(?:[A-Z][a-z]+|[-_][a-z0-9]+)*\//.test(word) && !/[+=]/.test(word);
+}
 
 function looksOpaque({ word }: { readonly word: string }): boolean {
   if (/^[a-f0-9]+$/i.test(word) || !/[a-z]/i.test(word) || !/\d/.test(word)) return false;
-  const frequencies = new Map<string, number>();
-  for (const character of word) frequencies.set(character, (frequencies.get(character) ?? 0) + 1);
-  let entropy = 0;
-  for (const frequency of frequencies.values()) {
-    const probability = frequency / word.length;
-    entropy -= probability * Math.log2(probability);
-  }
-  return entropy >= 4;
+  return !looksLikePath({ word }) && shannonEntropy({ content: word }) >= 4;
 }
 
 function wholeIdPattern({ pattern }: { readonly pattern: RegExp }): RegExp {
@@ -70,8 +70,8 @@ function redactOpaqueWords({ text, safeIds }: { readonly text: string; readonly 
     return INTERNAL_REMOVED;
   };
   // Limit guessing to isolated words instead of scanning opaque fragments inside ordinary prose.
-  const cleaned = text.replace(WRAPPED_WORD, (match, open: string, word: string, close: string) =>
-    WRAPPER_END[open] === close ? `${open}${mask(word)}${close}` : match,
+  const cleaned = text.replace(URL_OR_WRAPPED_WORD, (match, open: string | undefined, word: string, close: string) =>
+    open !== undefined && WRAPPER_END[open] === close ? `${open}${mask(word)}${close}` : match,
   ).replace(SINGLE_WORD_LINE, (_match, leading: string, word: string, trailing: string) => `${leading}${mask(word)}${trailing}`);
   return { text: cleaned, redactions };
 }

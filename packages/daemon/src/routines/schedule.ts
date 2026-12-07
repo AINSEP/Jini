@@ -152,12 +152,31 @@ function tzOffsetMinutes(timezone: string, at: Date): number {
   return Math.round((asIfUtc - at.getTime()) / 60_000);
 }
 
+type LocalDate = Pick<ReturnType<typeof partsInTimezone>, 'year' | 'month' | 'day'>;
+
+function startOfDateWithoutExactMidnight({ timezone, date, atUtc }: { timezone: string; date: LocalDate; atUtc: Date }): Date {
+  let upper = atUtc.getTime();
+  // Two days reach the previous date even across a long local day. Clamp to the Date range.
+  let lower = Math.max(-8_640_000_000_000_000, upper - 2 * 24 * 60 * 60_000);
+  while (lower < upper) {
+    const middle = lower + Math.floor((upper - lower) / 2);
+    const local = partsInTimezone({ timezone, atUtc: new Date(middle) });
+    const sameDate = local.year === date.year && local.month === date.month && local.day === date.day;
+    if (sameDate) upper = middle;
+    else lower = middle + 1;
+  }
+  return new Date(lower);
+}
+
 /** The UTC instant of the local day's start. Invalid timezones or input dates throw as in {@link partsInTimezone}. */
 export function localDayStart({ timezone, atUtc }: { readonly timezone: string; readonly atUtc: Date }): Date | null {
   const { year, month, day } = partsInTimezone({ timezone, atUtc });
   const midnight = { timezone, year, month, day, hour: 0, minute: 0 };
   // Use the first occurrence of an ambiguous midnight, or the post-gap instant if it was skipped.
-  return tzWallToUtcCandidates(midnight)[0] ?? tzWallToUtcGapFallback(midnight);
+  const first = tzWallToUtcCandidates(midnight)[0];
+  if (first && partsInTimezone({ timezone, atUtc: first }).second === 0) return first;
+  // Routine scheduling rounds offsets to minutes, so find the actual boundary for historical gaps.
+  return startOfDateWithoutExactMidnight({ timezone, date: midnight, atUtc });
 }
 
 // ---------- next-fire calculation ----------

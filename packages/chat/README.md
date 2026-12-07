@@ -84,6 +84,21 @@ function onDone(finalEvents: ChatMessage['events'] = []) {
 declare const myTransport: ChatTransport;
 ```
 
+### Optional opaque-token detection
+
+`redactUserText` always masks recognizable credentials. Pass `safeIds` to also check opaque tokens
+that are wrapped in punctuation or appear alone on a line. Entries may be exact strings or regular
+expressions that match the whole token. They exempt only the optional check, not recognizable
+credentials or `secretField: true`. Pass `safeIds: []` to opt in without exemptions.
+
+```ts
+import { redactUserText } from '@jini-ai/chat/core';
+
+const result = redactUserText({ text: incomingText }, {
+  safeIds: [currentRecordId, /^job_[A-Za-z0-9_-]+$/],
+});
+```
+
 ## What's swappable
 
 `ChatTransport` is the whole point of this package's port: bind any implementation (SSE, fetch,
