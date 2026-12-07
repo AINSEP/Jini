@@ -13,10 +13,10 @@ below. The host owns their DDL.
 | Export | Ownership |
 | --- | --- |
 | `@jini-ai/commerce` | Catalog contracts, checkout, inbox, status and storefront mapping |
-| `@jini-ai/commerce/repo` | Shared Kysely queries and row mapping |
+| `@jini-ai/commerce/repo` | Opt-in catalog SQL adapter (install `kysely` in the host) |
 | `@jini-ai/commerce/payments/kernel` | Payments kernel: provider contract, `createPaymentsService` (`PaymentsPort`), reconciler/operator, grants, ledger port |
 | `@jini-ai/commerce/payments/client` | Browser `openCheckout`: safe redirect or injected client-action handler |
-| `@jini-ai/commerce/payments/ledger/sql` | SQL ledger adapter + migrations (needs `kysely`, `@jini-ai/db`) |
+| `@jini-ai/commerce/payments/ledger/sql` | Opt-in SQL ledger adapter and migrations (install `kysely` and `@jini-ai/db` in the host) |
 | `@jini-ai/commerce/payments/testkit` | Provider conformance cases and the deterministic LiPay fake |
 | `@jini-ai/commerce/http` | Explicit raw-body payment webhook registrar |
 | `@jini-ai/commerce/tools` | Explicit read-only status contributor |

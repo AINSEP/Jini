@@ -41,14 +41,20 @@ export function safeExport({ value }: { value: unknown }, _optional = {}): strin
   return typeof value === 'string' && /^\.(?:\/[\w@./*+~-]{1,240})?$/u.test(value) ? value : '(export unavailable)';
 }
 
+/** Probe diagnostics may name only a bare package or an archive-relative path. */
+export function safeProbeSpecifier({ value }: { value: unknown }, _optional = {}): string | undefined {
+  const allowed = /^(?:\.{1,2}\/|@[\w.-]+\/)?[\w@-][\w.@-]*(?:\/[\w.@-]+)*$/u;
+  return typeof value === 'string' && value.length <= 200 && allowed.test(value) ? value : undefined;
+}
+
 export function probeFailureDescription(
   { code, mode, specifier, subpath }: { code: unknown; mode: unknown; specifier?: unknown; subpath: unknown }, _optional = {},
 ): string {
   const entry = safeExport({ value: subpath });
-  const kind = mode === 'asset' || mode === 'require' ? mode : 'import';
+  const kind = mode === 'asset' || mode === 'require' || mode === 'browser' ? mode : 'import';
   const reason = typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,79}$/u.test(code) ? code : 'IMPORT_FAILED';
   // Probe output crosses a process boundary. Accept a bare package or an archive-relative path.
-  const allowed = /^(?:\.{1,2}\/|@[\w.-]+\/)?[\w@-][\w.@-]*(?:\/[\w.@-]+)*$/u;
-  const missing = typeof specifier === 'string' && specifier.length <= 200 && allowed.test(specifier) ? ` missing ${specifier}` : '';
-  return `${entry} (${kind}): ${reason}${missing}`;
+  const target = safeProbeSpecifier({ value: specifier }) ?? entry;
+  const context = reason === 'ERR_MODULE_NOT_FOUND' || reason === 'MODULE_NOT_FOUND' ? 'missing' : 'while loading';
+  return `${entry} (${kind}): ${reason} ${context} ${target}`;
 }

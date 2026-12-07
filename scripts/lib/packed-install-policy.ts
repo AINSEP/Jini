@@ -6,6 +6,7 @@ export type PackedInstallManifest = OptionalPeerManifest & {
   readonly exports?: unknown;
   readonly jini?: NonNullable<OptionalPeerManifest['jini']> & {
     readonly kind?: string;
+    readonly entries?: Readonly<Record<string, string>>;
     readonly packedBrowserAssets?: readonly string[];
   };
 };
@@ -101,6 +102,33 @@ export function isPackedBrowserAsset(
   if (subpath === '.' || !manifest.jini?.packedBrowserAssets?.includes(subpath)) return false;
   const [key, target] = entryForSubpath({ manifest, subpath }) ?? [];
   return key === subpath && typeof target === 'string' && /\.[cm]?js$/u.test(target);
+}
+
+function hasSingleHostTarget(
+  { manifest, subpath, condition }: { manifest: PackedInstallManifest; subpath: string; condition: 'browser' | 'electron' },
+  _optional = {},
+): boolean {
+  const value = entryForSubpath({ manifest, subpath })?.[1];
+  if (!value || typeof value !== 'object' || !(condition in value)) return false;
+  const target = (value as Record<string, unknown>)[condition];
+  // An alternate host implementation does not make the regular Node entry host-only.
+  return typeof target === 'string' && runtimeTargets({ value }).every(path => path === target);
+}
+
+/** An explicit Electron-only implementation is resolved and checked without running a host preload in Node. */
+export function isPackedElectronAsset(
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+): boolean {
+  return allowsMissingPackedPeer({ manifest, subpath, peer: 'electron' })
+    && hasSingleHostTarget({ manifest, subpath, condition: 'electron' });
+}
+
+/** A browser-only implementation must link and bundle against the consumer's own installed dependencies. */
+export function isPackedBrowserModule(
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+): boolean {
+  return subpath !== '.' && manifest.jini?.entries?.[subpath] === 'browser'
+    && hasSingleHostTarget({ manifest, subpath, condition: 'browser' });
 }
 
 function namesOptInEntry(

@@ -6,6 +6,7 @@
 "@jini-ai/capability-providers": patch
 "@jini-ai/chat": patch
 "@jini-ai/cms": patch
+"@jini-ai/commerce": patch
 "@jini-ai/cookie-consent": patch
 "@jini-ai/http-kit": patch
 "@jini-ai/devops": patch
@@ -18,6 +19,7 @@
 "@jini-ai/ui": patch
 "@jini-ai/user-management": patch
 "@jini-ai/vibecoding": patch
+"@jini-ai/voice": patch
 ---
 
 Install the libraries used by packaged adapters as runtime dependencies. Host-selected
@@ -33,3 +35,5 @@ Document the optional Kysely adapters and the consent browser assets.
 Ship the email editor stylesheet with its JavaScript and document the UI peer for the Canvas editors.
 
 Keep Chat UI, User Management UI kit and CMS server-side DOM processing opt-in. Retry manifest-declared optional entries with their peers installed and fail if anything else is missing.
+
+Verify Excalidraw in a browser bundle and check Electron preloads without executing them in Node. Document the Canvas adapters and Commerce SQL peer requirements.

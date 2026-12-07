@@ -75,9 +75,16 @@ Install `@jini-ai/ui` before importing `@jini-ai/canvas/sketch-editor` or
 `@jini-ai/canvas/html-editor`. The editors use shared theme and UI helpers.
 The Canvas root and `@jini-ai/canvas/views/core` do not load UI.
 
-The stock adapters import their peers' CSS. Let the browser bundler resolve vendor assets and keep
-any host asset-path configuration. The editor entries do not load the vendor runtimes. The legacy
-engine model type names are still available for adapters typed against those peers.
+For `@jini-ai/canvas/adapters/excalidraw`, install `@excalidraw/excalidraw`, `@jini-ai/ui`,
+`react`, and `react-dom`. The adapter imports Excalidraw's public stylesheet
+`@excalidraw/excalidraw/index.css`. Your browser bundler resolves it using Excalidraw's
+`production` or `development` export condition. Excalidraw uses browser globals during
+initialization, so the packed-install guard bundles this entry rather than running it in Node.
+
+For `@jini-ai/canvas/adapters/grapesjs`, install `grapesjs`, `@jini-ai/ui`, and `react`.
+Let the browser bundler resolve vendor assets and keep any host asset-path configuration.
+The editor entries do not load the vendor runtimes. The legacy engine model type names
+are still available for adapters typed against those peers.
 
 ```tsx
 import { InteractiveHtmlEditor } from '@jini-ai/canvas/adapters/grapesjs';

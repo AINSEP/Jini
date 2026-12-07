@@ -1,5 +1,9 @@
 # @jini-ai/commerce
 
+## Unreleased
+
+- Document `kysely` as an opt-in peer for the catalog repository and SQL ledger entries.
+
 ## 0.7.2
 
 ### Patch Changes

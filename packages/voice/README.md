@@ -11,13 +11,14 @@ selects a provider or sends audio over the network on its own.
 | `@jini-ai/voice/react/styles.css` | Opt-in mic styles, including live recording and reduced-motion presentation. |
 | `@jini-ai/voice/browser` | Web Audio mono PCM capture for a `SpeechBridge`, or bounded MediaRecorder capture for a host-provided encoded-audio transcriber. |
 | `@jini-ai/voice/desktop` | Trusted-sender IPC registration, the positional main-process adapter, and PCM-to-WAV encoding. |
-| `@jini-ai/voice/desktop/preload` | Channel names and a narrow preload bridge. Bundle the host's preload and keep `electron` external. |
+| `@jini-ai/voice/desktop/preload` | Channel names and a narrow preload bridge. Bundle the host's preload, keep `electron` external, and run it in Electron rather than standalone Node. |
 | `@jini-ai/voice/macos` | Lazy macOS-only port selection and the on-device recognizer. Availability probes do not request speech authorization. |
 | `@jini-ai/voice/macos/speech-helper.swift` | Runtime Swift source. The Node binding stages ASAR-contained source in the writable, versioned helper cache before invoking `swiftc`. |
 | `@jini-ai/voice/providers/elevenlabs` | Node-only catalog listing with injected HTTP, credentials and time. It does not transcribe or synthesize. |
 
 React and Electron are optional peers. Only the React entry needs React, and only the native preload
-binding needs Electron. The host owns its public bridge name, namespace, sender policy, strings,
+binding needs Electron. The preload export retains the standard import fallback for bundlers that do
+not set the `electron` condition. The host owns its public bridge name, namespace, sender policy, strings,
 and rollout flags. Pair a desktop `SpeechBridge` with `createPcmVoiceSource`; pair an explicit
 browser transcription port with `createMediaRecorderVoiceSource`. The browser adapter sends the
 actual recorded MIME type with the clip bytes. Memoize the source (for example, with `useMemo`

@@ -68,6 +68,7 @@
     },
     "./desktop/preload": {
       "types": "./dist/desktop/preload/index.d.ts",
+      "electron": "./dist/desktop/preload/index.js",
       "import": "./dist/desktop/preload/index.js",
       "default": "./dist/desktop/preload/index.js"
     },

@@ -3,10 +3,11 @@ import { join, posix } from 'node:path';
 import { expect, it } from 'vitest';
 import { fixture, run } from '../testing/packed-fixture.js';
 import { assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
+import { probePackedBrowserImport } from '../lib/packed-browser-import.js';
 import { verifyPackedProbe, planPackedProbeRetries } from '../lib/packed-install-retry.js';
 import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
-  allowsMissingPackedPeer, hasRequireExport, isPackedBrowserAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+  allowsMissingPackedPeer, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from '../lib/packed-install-policy.js';
 
 const manifest = {
@@ -74,6 +75,10 @@ it.each([
   ['canvas', './annotation-canvas', 'react-dom'],
   ['canvas', './sketch-editor', '@jini-ai/ui'],
   ['canvas', './html-editor', '@jini-ai/ui'],
+  ['canvas', './adapters/excalidraw', '@jini-ai/ui'],
+  ['canvas', './adapters/grapesjs', '@jini-ai/ui'],
+  ['commerce', './repo', 'kysely'],
+  ['commerce', './payments/ledger/sql', 'kysely'],
   ['file-processor', './read/pdf', 'unpdf'],
   ['file-processor', './read/docx', 'mammoth'],
   ['file-processor', './read/xlsx', 'exceljs'],
@@ -141,7 +146,9 @@ it('prints the failing export and missing module without absolute paths or arbit
   expect(probeFailureDescription({ subpath: './tools', mode: 'import', code: 'ERR_MODULE_NOT_FOUND', specifier: '@jini-ai/example/tools' }))
     .toBe('./tools (import): ERR_MODULE_NOT_FOUND missing @jini-ai/example/tools');
   expect(probeFailureDescription({ subpath: './tools', mode: 'import', code: 'arbitrary message', specifier: '/private/path' }))
-    .toBe('./tools (import): IMPORT_FAILED');
+    .toBe('./tools (import): IMPORT_FAILED while loading ./tools');
+  expect(probeFailureDescription({ subpath: './tools', mode: 'import', code: 'ERR_PACKAGE_PATH_NOT_EXPORTED', specifier: '@jini-ai/example/style.css' }))
+    .toBe('./tools (import): ERR_PACKAGE_PATH_NOT_EXPORTED while loading @jini-ai/example/style.css');
 });
 
 it('uses candidate archives for workspace and semver siblings without installing optional peers', () => {
@@ -214,7 +221,7 @@ it('resolves only the declared browser bundles as assets, not ordinary browser m
   expect(isPackedBrowserAsset({ manifest: consent, subpath: './client' })).toBe(false);
   expect(isPackedBrowserAsset({ manifest: consent, subpath: './react' })).toBe(false);
   expect(probeFailureDescription({ subpath: './client.min.js', mode: 'asset', code: 'ENOENT' }))
-    .toBe('./client.min.js (asset): ENOENT');
+    .toBe('./client.min.js (asset): ENOENT while loading ./client.min.js');
 });
 
 it.each([
@@ -259,4 +266,72 @@ it('does not let a transitively installed React peer mask a default entry import
     const failures = JSON.parse(readFileSync(join(directory, 'probe-result.json'), 'utf8'));
     expect(failures).toEqual([expect.objectContaining({ ...entry, code: 'ERR_MODULE_NOT_FOUND', peer: 'react', present: false })]);
   } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+it('resolves bundler-conditional CSS exports without allowing private CSS paths', () => {
+  const directory = fixture('packed-conditional-css-');
+  const name = '@jini-ai/conditional-css';
+  try {
+    writeFileSync(join(directory, 'package.json'), JSON.stringify({ name, type: 'module', exports: {
+      '.': './index.mjs', './broken': './broken.mjs', './throws': './throws.mjs', './style.css': { production: './style.css' },
+    } }));
+    writeFileSync(join(directory, 'index.mjs'), `import '${name}/style.css';`);
+    writeFileSync(join(directory, 'style.css'), 'body { display: block; }');
+    writeFileSync(join(directory, 'broken.mjs'), `import '${name}/private.css';`);
+    writeFileSync(join(directory, 'private.css'), 'body { display: block; }');
+    writeFileSync(join(directory, 'throws.mjs'), "throw new TypeError('user-supplied text');");
+    const entries = ['.', './broken', './throws'].map(subpath => ({ subpath }));
+    writeFileSync(join(directory, 'probe-input.json'), JSON.stringify({ name, entries }));
+    cpSync(new URL('../lib/packed-install-probe.mjs', import.meta.url), join(directory, 'probe.mjs'));
+    expect(run(directory, "import './probe.mjs';").status).toBe(0);
+    expect(JSON.parse(readFileSync(join(directory, 'probe-result.json'), 'utf8'))).toEqual([
+      expect.objectContaining({ subpath: './broken', code: 'ERR_PACKAGE_PATH_NOT_EXPORTED', specifier: `${name}/private.css` }),
+      expect.objectContaining({ subpath: './throws', code: 'TYPE_ERROR', specifier: `${name}/throws` }),
+    ]);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+it('checks the Electron preload as a file, not a Node module, and leaves ordinary desktop modules executable', () => {
+  const voice = JSON.parse(readFileSync(new URL('../../packages/voice/package.json', import.meta.url), 'utf8')) as PackedInstallManifest;
+  expect(isPackedElectronAsset({ manifest: voice, subpath: './desktop/preload' })).toBe(true);
+  expect(isPackedElectronAsset({ manifest: voice, subpath: './desktop' })).toBe(false);
+  const multipleTargets = { ...voice, exports: { './desktop/preload': { electron: './preload.mjs', import: './normal.mjs' } } };
+  expect(isPackedElectronAsset({ manifest: multipleTargets, subpath: './desktop/preload' })).toBe(false);
+
+  const directory = fixture('packed-electron-');
+  const name = '@jini-ai/with-preload';
+  try {
+    writeFileSync(join(directory, 'package.json'), JSON.stringify({ name, type: 'module', exports: {
+      './preload': { electron: './preload.mjs' },
+    } }));
+    writeFileSync(join(directory, 'preload.mjs'), "import { contextBridge } from 'electron';");
+    const entries = [{ subpath: './preload', electron: true, asset: true }];
+    writeFileSync(join(directory, 'probe-input.json'), JSON.stringify({ name, entries }));
+    cpSync(new URL('../lib/packed-install-probe.mjs', import.meta.url), join(directory, 'probe.mjs'));
+    expect(run(directory, "import './probe.mjs';").status).toBe(0);
+    expect(JSON.parse(readFileSync(join(directory, 'probe-result.json'), 'utf8'))).toEqual([]);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+it('bundles the explicit browser module without evaluating its window access or hiding an undeclared dependency', () => {
+  const canvas = JSON.parse(readFileSync(new URL('../../packages/canvas/package.json', import.meta.url), 'utf8')) as PackedInstallManifest;
+  expect(isPackedBrowserModule({ manifest: canvas, subpath: './adapters/excalidraw' })).toBe(true);
+  expect(isPackedBrowserModule({ manifest: canvas, subpath: './adapters/grapesjs' })).toBe(false);
+  expect(isPackedBrowserModule({ manifest: canvas, subpath: '.' })).toBe(false);
+
+  const consumer = fixture('packed-browser-');
+  const name = '@jini-ai/browser-probe';
+  const subpath = './adapter';
+  try {
+    writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name, type: 'module', exports: {
+      [subpath]: { browser: './index.mjs' }, './style.css': { production: './style.css' },
+    } }));
+    writeFileSync(join(consumer, 'index.mjs'), `import '${name}/style.css'; export const page = window.location;`);
+    writeFileSync(join(consumer, 'style.css'), 'body { display: block; }');
+    expect(probePackedBrowserImport({ consumer, name, subpath })).toEqual([]);
+    writeFileSync(join(consumer, 'index.mjs'), "import 'undeclared-dependency'; export const page = window.location;");
+    expect(probePackedBrowserImport({ consumer, name, subpath })).toEqual([
+      expect.objectContaining({ subpath, code: 'ERR_MODULE_NOT_FOUND', specifier: 'undeclared-dependency', peer: 'undeclared-dependency' }),
+    ]);
+  } finally { rmSync(consumer, { recursive: true, force: true }); }
 });

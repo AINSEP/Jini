@@ -7,7 +7,7 @@ import { discoverJiniPackages, tarballFileName, type JiniPackageEntry } from './
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
 import { assertPackedExports, PackedExportsError } from './lib/packed-exports.js';
 import {
-  hasRequireExport, isPackedBrowserAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+  hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from './lib/packed-install-policy.js';
 import {
   assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies, type WorkspaceManifest,
@@ -16,6 +16,7 @@ import {
   isolatedNpmArgs, npmFailure, PackedInstallFailure, probeFailureDescription, safeExport,
 } from './lib/packed-install-diagnostics.js';
 
+import { probePackedBrowserImport } from './lib/packed-browser-import.js';
 import { verifyPackedProbe, type ProbeFailure, type PackedProbeRetry } from './lib/packed-install-retry.js';
 import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
 
@@ -110,16 +111,17 @@ function install(
   assertLocalPackedSiblings({ consumer, installed: lock.packages, archives: packages });
 }
 
-function probeExports(
+function probeNodeExports(
   { consumer, packed, peers, subpaths }: { consumer: string; packed: Packed; peers: readonly string[]; subpaths: readonly string[] },
   _optional = {},
 ): ProbeFailure[] {
   cpSync(probe, join(consumer, 'probe.mjs'));
   const { manifest } = packed;
-  const entries = subpaths.map(subpath => ({
-    subpath, require: hasRequireExport({ manifest, subpath }),
-    asset: isPackedBrowserAsset({ manifest, subpath }) || isPackedPayloadAsset({ manifest, subpath }),
-  }));
+  const entries = subpaths.map(subpath => {
+    const electron = isPackedElectronAsset({ manifest, subpath });
+    return { subpath, require: hasRequireExport({ manifest, subpath }), electron,
+      asset: electron || isPackedBrowserAsset({ manifest, subpath }) || isPackedPayloadAsset({ manifest, subpath }) };
+  });
   const blocked = ['react', 'react-dom'].filter(peer =>
     manifest.peerDependenciesMeta?.[peer]?.optional === true && !peers.includes(peer));
   writeFileSync(join(consumer, 'probe-input.json'), JSON.stringify({ name: packed.name, entries, blocked }));
@@ -127,6 +129,24 @@ function probeExports(
   const report = join(consumer, 'probe-result.json');
   if (!existsSync(report)) throw new PackedInstallFailure({ code: 'INCOMPLETE_IMPORT_PROBE' });
   return JSON.parse(readFileSync(report, 'utf8')) as ProbeFailure[];
+}
+
+function probeExports(
+  { consumer, packed, peers, subpaths }: { consumer: string; packed: Packed; peers: readonly string[]; subpaths: readonly string[] },
+  _optional = {},
+): ProbeFailure[] {
+  const browser: string[] = [];
+  const node: string[] = [];
+  for (const subpath of subpaths) {
+    const group = isPackedBrowserModule({ manifest: packed.manifest, subpath }) ? browser : node;
+    group.push(subpath);
+  }
+  const failures = node.length ? probeNodeExports({ consumer, packed, peers, subpaths: node }) : [];
+  for (const subpath of browser) {
+    writeFileSync(join(consumer, 'probe-active.txt'), subpath);
+    failures.push(...probePackedBrowserImport({ consumer, name: packed.name, subpath }));
+  }
+  return failures;
 }
 
 function probeLocation({ consumer }: { consumer: string }, _optional = {}): string {

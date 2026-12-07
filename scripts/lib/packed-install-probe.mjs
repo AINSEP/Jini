@@ -3,6 +3,26 @@ import { createRequire, registerHooks } from 'node:module';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+const { name, entries, blocked = [] } = JSON.parse(readFileSync('probe-input.json', 'utf8'));
+const electronAssets = new Set(entries.filter(entry => entry.electron).map(entry => name + entry.subpath.slice(1)));
+const failingResolutions = new WeakMap();
+
+function resolveConditions({ specifier }, _optional = {}) {
+  if (electronAssets.has(specifier)) return ['electron'];
+  // Browser bundlers resolve styles under production conditions. Leave JavaScript resolution unchanged.
+  return specifier.endsWith('.css') ? ['browser', 'production'] : [];
+}
+
+function resolvePackedImport({ specifier, context, nextResolve }, _optional = {}) {
+  const extra = resolveConditions({ specifier });
+  const options = extra.length ? { ...context, conditions: [...context.conditions, ...extra] } : context;
+  try { return nextResolve(specifier, options); }
+  catch (error) {
+    if (error instanceof Error) failingResolutions.set(error, specifier);
+    throw error;
+  }
+}
+
 function checkAssetFile({ url }, _optional = {}) {
   const path = fileURLToPath(url);
   if (!statSync(path).isFile()) throw Object.assign(new Error('The asset export is not a file'), { code: 'EISDIR' });
@@ -10,11 +30,16 @@ function checkAssetFile({ url }, _optional = {}) {
 
 // A bundler loads styles imported by JavaScript. Keep Node's normal resolver, check that
 // the packed stylesheet exists, and supply an inert module in place of CSS evaluation.
-registerHooks({ load(url, context, nextLoad) {
-  if (!url.startsWith('file:') || extname(new URL(url).pathname) !== '.css') return nextLoad(url, context);
-  checkAssetFile({ url });
-  return { format: 'module', source: 'export default undefined;', shortCircuit: true };
-} });
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return resolvePackedImport({ specifier, context, nextResolve });
+  },
+  load(url, context, nextLoad) {
+    if (!url.startsWith('file:') || extname(new URL(url).pathname) !== '.css') return nextLoad(url, context);
+    checkAssetFile({ url });
+    return { format: 'module', source: 'export default undefined;', shortCircuit: true };
+  },
+});
 
 const publicName = /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?:\/[\w.@-]+)*$/u;
 
@@ -63,12 +88,27 @@ async function importEntry({ specifier }, _optional = {}) {
 
 const requireExport = createRequire(import.meta.url);
 
-function importFailure({ error, subpath, requireMode, asset }, _optional = {}) {
+function importCode({ error, asset }, _optional = {}) {
+  if (typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{1,79}$/u.test(error.code)) return error.code;
+  if (error instanceof SyntaxError) return 'SYNTAX_ERROR';
+  if (error instanceof TypeError) return 'TYPE_ERROR';
+  if (error instanceof ReferenceError) return 'REFERENCE_ERROR';
+  return asset ? 'ASSET_CHECK_FAILED' : 'IMPORT_FAILED';
+}
+
+function failedSpecifier({ error, message, entry }, _optional = {}) {
+  // Link-time errors can cite the module even though its resolution succeeded.
+  const referenced = /^The requested module '([^']+)' does not provide an export named /u.exec(message)?.[1];
+  const attempted = failingResolutions.get(error) ?? referenced ?? '';
+  return publicMissingSpecifier({ raw: attempted }) ?? entry;
+}
+
+function importFailure({ error, subpath, specifier: entry, requireMode, asset }, _optional = {}) {
   const mode = asset ? 'asset' : requireMode ? 'require' : 'import';
-  const fallback = asset ? 'ASSET_CHECK_FAILED' : 'IMPORT_FAILED';
-  const code = /^\w{1,80}$/u.test(error?.code ?? '') ? error.code : fallback;
-  const { peer, specifier } = missingModule({ code, message: error?.message ?? '' });
-  return { subpath, code, specifier, mode, peer,
+  const code = importCode({ error, asset });
+  const message = typeof error?.message === 'string' ? error.message : '';
+  const { peer, specifier } = missingModule({ code, message });
+  return { subpath, code, specifier: specifier ?? failedSpecifier({ error, message, entry }), mode, peer,
     present: peer !== undefined && error?.blockedPeer !== peer && existsSync(join('node_modules', peer, 'package.json')) };
 }
 
@@ -79,11 +119,10 @@ async function checkImport({ specifier, subpath, requireMode, asset }, _optional
     else await importEntry({ specifier });
     return null;
   } catch (error) {
-    return importFailure({ error, subpath, requireMode, asset });
+    return importFailure({ error, subpath, specifier, requireMode, asset });
   }
 }
 
-const { name, entries, blocked = [] } = JSON.parse(readFileSync('probe-input.json', 'utf8'));
 blockUnadmittedPeers({ name, blocked });
 const failures = [];
 for (const { subpath, require, asset } of entries) {
