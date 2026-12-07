@@ -15,8 +15,12 @@ export const rendererManifest: ComponentCatalogEntry = {
 const { propsSchema: _schema, ...metadata } = rendererManifest;
 export const hit = { ...metadata, score: 7 };
 
-export async function componentFixture({ supplied = true }: { supplied?: boolean } = {}) {
+export async function componentFixture({ supplied = true, launch }: {
+  supplied?: boolean;
+  launch?: { runManagement?: boolean; agentList?: boolean };
+} = {}) {
   const f = fixture();
+  Object.assign(f.required.mcp.launch, launch);
   const server = createInMemoryServer();
   const originPolicy = createRecordingOriginPolicy();
   const routeHost = fakeDaemonRouteHost({}, { originPolicy });

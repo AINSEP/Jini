@@ -135,3 +135,24 @@ test('trusted switch invalidates the old view before switching and re-admits the
     expect((await host.call('execute_delegated_tool', { toolId: focusId, input: {} })).isError).toBeUndefined();
   } finally { await host.close(); await f.views.close({}); }
 });
+
+test('a failed replacement discovery leaves the old browser view usable through the host', async () => {
+  const f = await fixture();
+  const host = await f.client(f.run.runId);
+  const old = f.views.get(f.run);
+  const failure = new Error('replacement discovery failed');
+  const candidate = {
+    listTools: vi.fn(async () => { throw failure; }),
+    callTool: vi.fn(),
+    close: async () => {},
+  };
+  try {
+    await expect(f.binding.switchBrowser({ views: f.views, run: f.run, switchBrowser: async () => {
+      f.listTools.mockRejectedValueOnce(failure);
+      return candidate;
+    } })).rejects.toThrow(failure);
+    expect(f.views.get(f.run)).toBe(old);
+    expect(JSON.stringify(await host.call('execute_readonly_delegated_tool', { toolId: inspectId, input: {} }))).toContain('bridge output');
+    expect(candidate.callTool).not.toHaveBeenCalled();
+  } finally { await host.close(); await f.views.close({}); }
+});

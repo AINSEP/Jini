@@ -77,6 +77,7 @@ vi.mock('../../client/client.js', () => ({
 import { createMcpToolServer, type McpToolServerRequiredArgs, type McpToolServerOptions, type McpTransportLike } from '../tool-server.js';
 import type { McpToolDef } from '../tool-protocol.js';
 import type { McpResourceDef } from '../resource-protocol.js';
+import { assembleRunToolHost } from '../run-tool-host.js';
 import { TOOL_CATALOG_TOOLS } from '../tools/tool-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from '../tools/delegated-tool.js';
 
@@ -154,11 +155,28 @@ async function bootWireServer(
     ...overrides,
   }));
   const runPromise = handle.run({});
-  onTestFinished(async () => { await serverTransport.close(); await runPromise; });
   const client = new Client({ name: 'wire-test-client', version: '0.0.0' });
-  await client.connect(clientTransport);
+  try {
+    await Promise.race([client.connect(clientTransport), runPromise.then(() => { throw new Error('MCP server closed before connecting'); })]);
+  } catch (error) {
+    await serverTransport.close();
+    await client.close();
+    throw error;
+  }
+  onTestFinished(async () => { await serverTransport.close(); await runPromise; });
   return { client, runPromise, serverTransport };
 }
+
+it('starts the batch tool host with only descriptors that can be called', async () => {
+  const descriptor = { id: 'a', inputSchema: { type: 'object' } };
+  const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ descriptors: [descriptor, { id: 'g' }] }));
+  const host = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => 'http://d.example' }, {
+    credential: 'callback', startupToolIds: ['a', 'g'], batchToolDescriptors: true, fetchImpl,
+  });
+  expect(fetchImpl).toHaveBeenCalledExactlyOnceWith('http://d.example/api/tools/describe-batch', expect.objectContaining({ method: 'POST' }));
+  const { client } = await bootWireServer({ ...host.required, ...host.options, tools: [] });
+  expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['a']);
+});
 
 /** Fires the (mocked) idle-exit controller to close the real transport pair down, and awaits `run()`'s resolution. */
 async function closeDown(runPromise: Promise<void>): Promise<void> {
