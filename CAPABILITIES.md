@@ -490,9 +490,10 @@ devops · [README](packages/devops/README.md)
 | `@jini-ai/devops/deploy` | DeployTarget seam, guarded publish tool and host-owned hosting modules; no vendor. | `DeployTarget`, `DeployTargetToken`, `publishDeploy`, `createDeployPublishToolRegistration` | node | Tovu: website |
 | `@jini-ai/devops/deploy/react/StaticSiteTab` | Static-site screen and composition of export, publish and credential controllers; the host injects hooks, ports, timers, UI kit and product policy. | `StaticSiteTab`, `StaticSiteTabProps`, `StaticSiteTabBinding`, `bindStaticSiteTab`, `createStaticSiteTabProps` | browser | Tovu: admin |
 | `@jini-ai/devops/checks/published-types` | Check published type surfaces, registry drift, links and captured compiler logs. | `registryDependencies`, `parseDiagnosticBlocks`, `check` | node | none yet |
+| `@jini-ai/devops/checks/package-lock` | Gate npm v2/v3 lockfile publication against injected registry origins and path prefixes. | `verifyPackageLock`, `jini-check-package-lock` (Node CLI) | universal | none yet |
 | `@jini-ai/devops/checks/coverage` | Parse LCOV and assess floors, diffs, inventory and baseline contamination. | `pct`, `toRepoRelative`, `isIntegrationTestFile` | node | none yet |
 | `@jini-ai/devops/checks/node` | Explicit filesystem/process/environment/installer adapters for checks. | `createNodeFilesystem`, `createNodeEnvLoader`, `createNodeProcessRunner` | node | none yet |
-| `@jini-ai/devops/local-dev` | Load host env files and inspect/coordinate listener ports. | `loadRepoRootEnvFile`, `parseLsofListeners`, `listenersOn` | node | Tovu: website |
+| `@jini-ai/devops/local-dev` | Load host env files, inspect listeners, and bind preview ports with bounded collision retries and shutdown leases. | `loadRepoRootEnvFile`, `parseLsofListeners`, `listenersOn`, `createPreviewPortPicker` | node | Tovu: website |
 | `@jini-ai/devops/deploy/node` | Native guarded, DNS-pinned reachability adapters for deployment. | `createNodeReachabilityPorts` | node | Tovu: website |
 
 ## capability · `@jini-ai/memory`
