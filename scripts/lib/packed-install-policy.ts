@@ -4,7 +4,10 @@ export type PackedInstallManifest = OptionalPeerManifest & {
   readonly name: string;
   readonly main?: string;
   readonly exports?: unknown;
-  readonly jini?: NonNullable<OptionalPeerManifest['jini']> & { readonly kind?: string };
+  readonly jini?: NonNullable<OptionalPeerManifest['jini']> & {
+    readonly kind?: string;
+    readonly packedBrowserAssets?: readonly string[];
+  };
 };
 
 function runtimeTargets({ value }: { value: unknown }, _optional = {}): string[] {
@@ -89,6 +92,15 @@ export function isPackedPayloadAsset(
   if (manifest.jini?.kind !== 'plugin-packaging') return false;
   const [key, value] = entryForSubpath({ manifest, subpath }) ?? [];
   return key?.endsWith('/*') === true && typeof value === 'string' && value.endsWith('/*');
+}
+
+/** Served browser scripts are checked as files. Browser-facing library modules still get imported. */
+export function isPackedBrowserAsset(
+  { manifest, subpath }: { manifest: PackedInstallManifest; subpath: string }, _optional = {},
+): boolean {
+  if (subpath === '.' || !manifest.jini?.packedBrowserAssets?.includes(subpath)) return false;
+  const [key, target] = entryForSubpath({ manifest, subpath }) ?? [];
+  return key === subpath && typeof target === 'string' && /\.[cm]?js$/u.test(target);
 }
 
 function namesToken({ text, token }: { text: string; token: string }, _optional = {}): boolean {

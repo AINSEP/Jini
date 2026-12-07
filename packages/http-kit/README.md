@@ -13,8 +13,8 @@ lives in `@jini-ai/daemon/read-only-tools`. CMS settings live in `@jini-ai/cms/h
 npm install @jini-ai/http-kit
 ```
 
-Regular dependencies are Core and Protocol. Add `express` if your host uses the
-Express mounting APIs. A raw Node host does not need it.
+HTTP Kit installs Core, Protocol, and `express`. The default raw-route helper uses
+Express for deferred body parsing. Raw Node adapters do not import Express.
 There is no daemon, agent-runtime or CMS dependency.
 
 ## Surface

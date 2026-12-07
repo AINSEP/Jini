@@ -1,5 +1,9 @@
 # @jini-ai/cookie-consent
 
+## Unreleased
+
+- Declare the served browser script exports as packed assets.
+
 ## 0.7.6
 
 ### Changes

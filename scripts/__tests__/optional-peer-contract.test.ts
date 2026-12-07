@@ -100,6 +100,7 @@ it.each([['chat', '@ag-ui/core'], ['agent-runtime', 'smol-toml'], ['cms', 'mammo
 it.each([
   ['agent-plugins', 'yauzl'], ['agent-plugins', 'semver'], ['agent-plugins', '@cfworker/json-schema'],
   ['agentic', '@jini-ai/protocol'], ['canvas', 'parse5'], ['capability-providers', 'ws'],
+  ['http-kit', 'express'], ['integrations', '@cfworker/json-schema'],
   ['chat', '@jini-ai/agent-runtime'], ['chat', '@jini-ai/ui'],
   ['cms', 'dompurify'], ['cms', 'jsdom'], ['cms', '@cfworker/json-schema'],
   ['devops', 'parse5'], ['diagnostics', 'parse5'], ['file-processor', 'yauzl'],
@@ -236,7 +237,7 @@ it.each([['ui', 'react'], ['ui', 'react-dom'], ['server', 'express'],
 // The Express credential middleware moved to http-kit, so the daemon no longer declares express as a
 // runtime peer or dependency (it stays a dev dependency for its own tests), and ui no longer loads lexical.
 it.each([['daemon', 'express'], ['ui', 'lexical'],
-  ['integrations', '@cfworker/json-schema'], ['capability-providers', 'better-sqlite3']])('%s no longer declares %s as a runtime peer or dependency', async (directory, dependency) => {
+  ['capability-providers', 'better-sqlite3']])('%s no longer declares %s as a runtime peer or dependency', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
   expect(manifest.peerDependencies?.[dependency]).toBeUndefined();
@@ -244,7 +245,7 @@ it.each([['daemon', 'express'], ['ui', 'lexical'],
   expect(manifest.jini.optionalPeers?.[dependency]).toBeUndefined();
 });
 
-it.each([['core', 'express'], ['http-kit', 'express'], ['ui-kit', 'vue'], ['vibecoding', 'react-dom']])
+it.each([['core', 'express'], ['ui-kit', 'vue'], ['vibecoding', 'react-dom']])
 ('removes %s → %s when no runtime entry loads it', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));

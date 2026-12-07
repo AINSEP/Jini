@@ -3,6 +3,8 @@
 The package installs `@jini-ai/platform` for the Node media-provider adapter.
 Host-selected database drivers remain optional.
 
+The `@jini-ai/integrations/saved-requests` entry installs its JSON Schema validator. Hosts do not install `@cfworker/json-schema` separately.
+
 Third-party vendor integrations and outbound integration services with independent subpath
 exports. Import the capability you need; each entry owns its dependencies and runtime boundary.
 

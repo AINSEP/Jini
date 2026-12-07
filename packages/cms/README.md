@@ -68,6 +68,25 @@ CMS installs `dompurify`, `jsdom`, and `@cfworker/json-schema`. Server DOM work 
 The supported `jsdom` range is `^25.0.1 || ^26.0.0 || ^27.0.0`. Media uses its window,
 DOMParser, XMLSerializer, basic DOM queries and close APIs.
 
+## Opt-in Kysely adapters
+
+Install `kysely` if you import one of these SQL adapters. The default entry does not load it.
+
+| Import from `@jini-ai/cms` | Install in your app | Purpose |
+| --- | --- | --- |
+| `/posts/sql` | `npm install kysely` | Post storage and search adapter |
+| `/posts/sql/repo` | `npm install kysely` | Post repository |
+| `/entries/sql` | `npm install kysely` | Entry repository |
+| `/forms/sql` | `npm install kysely` | Form storage and schema |
+| `/taxonomy/sql` | `npm install kysely` | Taxonomy entry and term repository |
+| `/trash/sql` | `npm install kysely` | Trash table adapter |
+| `/trash/site/adapters/marker-sql` | `npm install kysely` | Transactional trash marker operations |
+| `/trash/site/adapters/media` | `npm install kysely` | SQL media marker transitions with host-owned blob cleanup |
+| `/trash/site/adapters/post` | `npm install kysely` | SQL post marker transitions and dependent row cleanup |
+| `/trash/site/adapters/redirect` | `npm install kysely` | SQL redirect marker transitions and dependent row cleanup |
+| `/publish/content/sql/raw-row-sqlite` | `npm install kysely` | Raw SQLite row access for publishing |
+| `/publish/transfer/sql/backstop-audit-repo` | `npm install kysely` | SQL publishing audit repository |
+
 Node-bound domain adapters depend on `/core`. The reverse is a boundary violation — if a core module wants
 something from a Node adapter, the dependency is backwards and the fix is a port (interface) in core,
 not a widened export.

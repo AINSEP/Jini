@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Document the Kysely install required by the opt-in SQL adapters.
 - The optional admin React entry gets `@jini-ai/ui-kit` from User Management dependencies. Hosts still choose whether to install the native password hasher.
 
 # Changelog

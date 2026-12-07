@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Install the JSON Schema validator used by the saved-request adapter.
 - The package installs `@jini-ai/platform` for the Node media-provider adapter. Host-selected database drivers remain optional.
 
 # Changelog

@@ -8,6 +8,16 @@ const installFields: readonly InstallField[] = ['dependencies', 'optionalDepende
 type Sibling = { readonly archive: string; readonly version: string };
 export type WorkspaceManifest = PackedInstallManifest & { optionalDependencies?: Record<string, string> };
 
+/** A React host supplies its declared framework peers. Nothing else optional is added to the consumer. */
+export function packedHostDependencies(
+  { manifest }: { manifest: PackedInstallManifest }, _optional = {},
+): Record<string, string> {
+  return Object.fromEntries(['react', 'react-dom'].flatMap(name => {
+    const range = manifest.peerDependencies?.[name];
+    return range ? [[name, range]] : [];
+  }));
+}
+
 function isOptionalPeer(
   { field, manifest, name }: { field: InstallField; manifest: WorkspaceManifest; name: string }, _optional = {},
 ): boolean {

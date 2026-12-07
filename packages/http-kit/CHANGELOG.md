@@ -1,5 +1,9 @@
 # @jini-ai/http-kit
 
+## Unreleased
+
+- Install Express for the default raw-route helper and keep all existing entry points.
+
 ## 0.7.6
 
 ### Changes

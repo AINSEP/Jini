@@ -5,6 +5,8 @@
 "@jini-ai/capability-providers": patch
 "@jini-ai/chat": patch
 "@jini-ai/cms": patch
+"@jini-ai/cookie-consent": patch
+"@jini-ai/http-kit": patch
 "@jini-ai/devops": patch
 "@jini-ai/diagnostics": patch
 "@jini-ai/file-processor": patch
@@ -22,3 +24,6 @@ frameworks, native drivers, and heavyweight adapters remain opt-in. A standalone
 packed-install CI check now verifies published runtime imports without workspace links.
 
 Document the Canvas annotation and file-format adapter installs without adding those peers to the default entries.
+
+Ship Express for the default HTTP Kit route helper and JSON Schema validation for saved requests.
+Document the optional Kysely adapters and the consent browser assets.

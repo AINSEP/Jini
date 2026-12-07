@@ -18,7 +18,8 @@ npm install @jini-ai/cookie-consent
 
 ## Standalone use
 
-Render on the server (or at build time), serve both browser assets and mount the receipt endpoint.
+Render on the server (or at build time), serve both browser assets and mount the receipt endpoint. The `./client.min.js` and
+`./extensions.min.js` exports are browser script files, not Node modules.
 
 ```ts
 import { renderBanner } from '@jini-ai/cookie-consent/render';

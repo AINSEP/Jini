@@ -1,4 +1,4 @@
-import { accessSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { accessSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,9 +24,13 @@ function missingModule({ code, message }, _optional = {}) {
   return { specifier, peer };
 }
 
-async function importEntry({ specifier, asset }, _optional = {}) {
+function checkAsset({ specifier }, _optional = {}) {
+  const path = fileURLToPath(import.meta.resolve(specifier));
+  if (!statSync(path).isFile()) throw Object.assign(new Error('The asset export is not a file'), { code: 'EISDIR' });
+}
+
+async function importEntry({ specifier }, _optional = {}) {
   const url = import.meta.resolve(specifier);
-  if (asset) return accessSync(fileURLToPath(url));
   const extension = extname(new URL(url).pathname);
   if (extension === '.json') await import(specifier, { with: { type: 'json' } });
   else if (/^\.[cm]?js$/u.test(extension)) await import(specifier);
@@ -35,16 +39,23 @@ async function importEntry({ specifier, asset }, _optional = {}) {
 
 const requireExport = createRequire(import.meta.url);
 
+function importFailure({ error, subpath, requireMode, asset }, _optional = {}) {
+  const mode = asset ? 'asset' : requireMode ? 'require' : 'import';
+  const fallback = asset ? 'ASSET_CHECK_FAILED' : 'IMPORT_FAILED';
+  const code = /^\w{1,80}$/u.test(error?.code ?? '') ? error.code : fallback;
+  const { peer, specifier } = missingModule({ code, message: error?.message ?? '' });
+  return { subpath, code, specifier, mode, peer,
+    present: peer !== undefined && existsSync(join('node_modules', peer, 'package.json')) };
+}
+
 async function checkImport({ specifier, subpath, requireMode, asset }, _optional = {}) {
   try {
-    if (requireMode) requireExport(specifier);
-    else await importEntry({ specifier, asset });
+    if (asset) checkAsset({ specifier });
+    else if (requireMode) requireExport(specifier);
+    else await importEntry({ specifier });
     return null;
   } catch (error) {
-    const code = /^\w{1,80}$/u.test(error?.code ?? '') ? error.code : 'IMPORT_FAILED';
-    const { peer, specifier: missing } = missingModule({ code, message: error?.message ?? '' });
-    return { subpath, code, specifier: missing, mode: requireMode ? 'require' : 'import',
-      peer, present: peer !== undefined && existsSync(join('node_modules', peer, 'package.json')) };
+    return importFailure({ error, subpath, requireMode, asset });
   }
 }
 

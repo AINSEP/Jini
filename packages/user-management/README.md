@@ -94,6 +94,17 @@ The optional `argon2@^0.44.0` peer is needed only when using `Argon2PasswordHash
 
 The built-in permission catalog and migration registry initialize from explicit arrays. They require no side-effect-only imports, so `sideEffects: false` is safe. Permission descriptors and migration pairs are retained, including deprecated vocabulary. Hosts should register extensions before starting services; permission registries remain process-wide as in the source implementation.
 
+## Opt-in Kysely adapters
+
+Install `kysely` if you import one of these SQL adapters. The default entry does not load it.
+
+| Import from `@jini-ai/user-management` | Install in your app | Purpose |
+| --- | --- | --- |
+| `/identity/repo` | `npm install kysely` | Identity transactions and runtime SQL stores |
+| `/identity/repo.authentication` | `npm install kysely` | SQL authentication stores |
+| `/identity/repo.authorization` | `npm install kysely` | SQL authorization stores |
+| `/project-keys/sql/attachments` | `npm install kysely` | SQL project-key attachment lookup |
+
 ## Stage A specification and decision
 
 The owner-approved 2026-10-01 x5 dispatch is the specification: create an additive 0.1.0 package, preserve the current source and tests, split runtime entries, prohibit imports from CMS/admin/MCP/UI or application code, and leave source deletion and consumer rewiring to stage B. The implementation is a ports/adapters extraction; the current CMS domain code remains operational throughout stage A.

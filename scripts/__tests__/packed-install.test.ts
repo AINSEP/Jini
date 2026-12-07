@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { assertLocalPackedSiblings, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
+import { assertLocalPackedSiblings, packedHostDependencies, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
 import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
-  allowsMissingPackedPeer, hasRequireExport, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+  allowsMissingPackedPeer, hasRequireExport, isPackedBrowserAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from '../lib/packed-install-policy.js';
 
 const manifest = {
@@ -144,4 +144,38 @@ it('verifies npm actually resolved installed workspace siblings from the candida
   expect(() => assertLocalPackedSiblings({ consumer: '/tmp/consumer', installed, archives })).not.toThrow();
   Object.values(installed)[0]!.resolved = 'https://registry.npmjs.org/example/-/example-0.7.8.tgz';
   expect(() => assertLocalPackedSiblings({ consumer: '/tmp/consumer', installed, archives })).toThrow('NONLOCAL_WORKSPACE_ARCHIVE');
+});
+
+
+it('supplies only the declared React host peers at their published ranges', () => {
+  const standard = { ...manifest, peerDependencies: { react: '^18.3.0 || ^19.0.0', 'react-dom': '^19.0.0', driver: '*' } };
+  expect(packedHostDependencies({ manifest: standard })).toEqual({ react: '^18.3.0 || ^19.0.0', 'react-dom': '^19.0.0' });
+  expect(packedHostDependencies({ manifest: { ...standard, peerDependencies: { react: '^18.3.0', driver: '*' } } }))
+    .toEqual({ react: '^18.3.0' });
+  expect(packedHostDependencies({ manifest })).toEqual({});
+});
+
+it('resolves only the declared browser bundles as assets, not ordinary browser module exports', () => {
+  const consent = JSON.parse(readFileSync(new URL('../../packages/cookie-consent/package.json', import.meta.url), 'utf8')) as PackedInstallManifest;
+  expect(isPackedBrowserAsset({ manifest: consent, subpath: './client.min.js' })).toBe(true);
+  expect(isPackedBrowserAsset({ manifest: consent, subpath: './extensions.min.js' })).toBe(true);
+  expect(isPackedBrowserAsset({ manifest: consent, subpath: './client' })).toBe(false);
+  expect(isPackedBrowserAsset({ manifest: consent, subpath: './react' })).toBe(false);
+  expect(probeFailureDescription({ subpath: './client.min.js', mode: 'asset', code: 'ENOENT' }))
+    .toBe('./client.min.js (asset): ENOENT');
+});
+
+it.each([
+  ['cms', ['posts/sql/repo', 'publish/transfer/sql/backstop-audit-repo', 'forms/sql', 'taxonomy/sql', 'entries/sql',
+    'trash/sql', 'trash/site/adapters/marker-sql', 'posts/sql', 'trash/site/adapters/media',
+    'trash/site/adapters/post', 'publish/content/sql/raw-row-sqlite', 'trash/site/adapters/redirect']],
+  ['user-management', ['identity/repo', 'identity/repo.authentication', 'identity/repo.authorization', 'project-keys/sql/attachments']],
+] as const)('documents the exact Kysely opt-in exports for %s', (directory, exports) => {
+  const files = new URL(`../../packages/${directory}/`, import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL('package.json', files), 'utf8')) as PackedInstallManifest;
+  const readme = readFileSync(new URL('README.md', files), 'utf8');
+  for (const entry of exports) {
+    expect(allowsMissingPackedPeer({ manifest, subpath: `./${entry}`, peer: 'kysely', readme }), entry).toBe(true);
+  }
+  expect(allowsMissingPackedPeer({ manifest, subpath: '.', peer: 'kysely', readme })).toBe(false);
 });

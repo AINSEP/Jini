@@ -12,6 +12,7 @@
     "domain": "capability",
     "kind": "consent",
     "runtime": "universal",
+    "packedBrowserAssets": ["./client.min.js", "./extensions.min.js"],
     "isolation": {
       "entries": {
         "./client.min.js": "client",

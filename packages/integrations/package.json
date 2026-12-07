@@ -630,6 +630,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/platform": "workspace:^"
   },
@@ -646,7 +647,6 @@
     "@vitest/coverage-v8": "^3.2.6",
     "@jini-ai/core": "workspace:*",
     "@jini-ai/oauth": "workspace:*",
-    "@cfworker/json-schema": "^4.1.1",
     "kysely": "^0.29.6",
     "@electric-sql/pglite": "0.5.8",
     "@jini-ai/db": "workspace:*",

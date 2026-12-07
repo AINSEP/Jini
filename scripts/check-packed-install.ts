@@ -6,8 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { discoverJiniPackages, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
 import { assertPackedExports, PackedExportsError } from './lib/packed-exports.js';
-import { allowsMissingPackedPeer, hasRequireExport, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest } from './lib/packed-install-policy.js';
-import { assertLocalPackedSiblings, packedSiblingClosure, rewritePackedDependencies, type WorkspaceManifest } from './lib/packed-install-dependencies.js';
+import {
+  allowsMissingPackedPeer, hasRequireExport, isPackedBrowserAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+} from './lib/packed-install-policy.js';
+import {
+  assertLocalPackedSiblings, packedHostDependencies, packedSiblingClosure, rewritePackedDependencies, type WorkspaceManifest,
+} from './lib/packed-install-dependencies.js';
 import {
   isolatedNpmArgs, npmFailure, PackedInstallFailure, packedFailureDescription, probeFailureDescription, safeExport,
 } from './lib/packed-install-diagnostics.js';
@@ -92,9 +96,12 @@ function install(
   { packed, consumer, packages, npm }: { packed: Packed; consumer: string; packages: ReadonlyMap<string, Published>; npm: Npm }, _optional = {},
 ): void {
   assertNoAncestorModules({ consumer });
-  writeFileSync(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n');
+  const dependencies = packedHostDependencies({ manifest: packed.manifest });
+  writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies }));
+  // For packages without React peers:
   // Only this archive is a root request. npm resolves required peers and dependencies on their merits,
   // with no optional peers requested and no test/dev dependencies or package lifecycle hooks.
+  // A declared React host is the only possible additional root request.
   const args = ['install', '--omit=dev', '--no-audit', '--no-fund', '--ignore-scripts', '--legacy-peer-deps=false', '--package-lock=true',
     ...npm.args, packed.archive];
   command({ executable: 'npm', args, cwd: consumer });
@@ -106,8 +113,10 @@ function install(
 function probeExports({ consumer, packed }: { consumer: string; packed: Packed }, _optional = {}): ProbeFailure[] {
   cpSync(probe, join(consumer, 'probe.mjs'));
   const { manifest } = packed;
-  const entries = packedImportPaths({ manifest, packedPaths: packed.paths }).map(subpath =>
-    ({ subpath, require: hasRequireExport({ manifest, subpath }), asset: isPackedPayloadAsset({ manifest, subpath }) }));
+  const entries = packedImportPaths({ manifest, packedPaths: packed.paths }).map(subpath => ({
+    subpath, require: hasRequireExport({ manifest, subpath }),
+    asset: isPackedBrowserAsset({ manifest, subpath }) || isPackedPayloadAsset({ manifest, subpath }),
+  }));
   writeFileSync(join(consumer, 'probe-input.json'), JSON.stringify({ name: packed.name, entries }));
   command({ executable: process.execPath, args: ['--no-global-search-paths', 'probe.mjs'], cwd: consumer });
   const report = join(consumer, 'probe-result.json');

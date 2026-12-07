@@ -47,7 +47,7 @@ export function probeFailureDescription(
   { code, mode, specifier, subpath }: { code: unknown; mode: unknown; specifier?: unknown; subpath: unknown }, _optional = {},
 ): string {
   const entry = safeExport({ value: subpath });
-  const kind = mode === 'require' ? 'require' : 'import';
+  const kind = mode === 'asset' || mode === 'require' ? mode : 'import';
   const reason = typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,79}$/u.test(code) ? code : 'IMPORT_FAILED';
   // Probe output crosses a process boundary. Accept a bare package or an archive-relative path.
   const allowed = /^(?:\.{1,2}\/|@[\w.-]+\/)?[\w@-][\w.@-]*(?:\/[\w.@-]+)*$/u;
