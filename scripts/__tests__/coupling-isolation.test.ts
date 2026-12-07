@@ -19,9 +19,10 @@ describe('platform OS helper import isolation', () => {
   // Local scanner/Windows hardening refactors reuse Core; pin their exact closures too.
   const primitives = ['byte-limit', 'creator-kind', 'errors', 'http', 'ids', 'image-signatures', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
     'paths', 'result', 'sse', 'tasks', 'time', 'trim-chars'].map(name => `packages/core/src/primitives/${name}.ts`);
+  // Before the narrow import:
   // 5f12a2970 moved command planning down into Core's runtime contracts; command.ts loads that barrel.
-  const runtimeContracts = ['command', 'environment', 'file-lock', 'fs', 'http', 'platform', 'process', 'terminal']
-    .map(name => `packages/core/src/contracts/runtime/${name}.ts`).concat('packages/core/src/contracts/runtime.ts');
+  // Keep only the command leaf now that it has a public entry.
+  const commandContract = 'packages/core/src/contracts/runtime/command.ts';
   // 9a2bcb954 made the primitives logger describe errors via model-facing-tool-errors, which labels ToolInputError.
   const errorLabels = ['model-facing-tool-errors', 'records', 'tool-input-envelope', 'tool-input-errors',
     'tool-input-normalization', 'tool-input-repairs', 'tool-registry'].map(name => `packages/core/src/${name}.ts`);
@@ -37,7 +38,7 @@ describe('platform OS helper import isolation', () => {
     const entry = audit.closures.find(closure => closure.package === '@jini-ai/platform' && closure.subpath === `./${name}`);
     // Exact closure checks catch indirect barrel loads, including services without external deps.
     const files = [`packages/platform/src/${name}.ts`];
-    if (name === 'command' || name === 'process') files.push(...primitives, ...runtimeContracts, ...errorLabels);
+    if (name === 'command' || name === 'process') files.push(...primitives, commandContract, ...errorLabels);
     if (name === 'process' || name === 'proxy-env') files.push(...text);
     // de09c6ed1 split process.ts into probe and footprint siblings.
     if (name === 'process') files.push('packages/platform/src/command.ts', 'packages/platform/src/shell.ts',
