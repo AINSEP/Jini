@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Document the six opt-in format adapter subpaths and their individual peer install commands.
 - The package installs `yauzl` for ZIP inspection. Hosts still install Mammoth or ExcelJS when opting into their document adapters.
 
 # Changelog

@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { allowsMissingPackedPeer, hasRequireExport, isPackedPayloadAsset, packedImportPaths } from '../lib/packed-install-policy.js';
+import {
+  allowsMissingPackedPeer, hasRequireExport, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
+} from '../lib/packed-install-policy.js';
 
 const manifest = {
   name: '@jini-ai/sample',
@@ -60,4 +63,23 @@ it('resolves plugin payload files without executing their host scripts, but impo
   expect(isPackedPayloadAsset({ manifest: distribution, subpath: './payload/library' })).toBe(false);
   expect(isPackedPayloadAsset({ manifest: distribution, subpath: './library-a' })).toBe(false);
   expect(isPackedPayloadAsset({ manifest, subpath: './payload/client.js' })).toBe(false);
+});
+
+it.each([
+  ['canvas', './annotation-canvas', 'react-dom'],
+  ['file-processor', './read/pdf', 'unpdf'],
+  ['file-processor', './read/docx', 'mammoth'],
+  ['file-processor', './read/xlsx', 'exceljs'],
+  ['file-processor', './write/pdf', 'pdf-lib'],
+  ['file-processor', './write/pptx', 'pptxgenjs'],
+  ['file-processor', './write/docx', 'docx'],
+])('documents the host install for %s %s with peer %s', (directory, subpath, peer) => {
+  const files = new URL(`../../packages/${directory}/`, import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL('package.json', files), 'utf8')) as PackedInstallManifest;
+  const readme = readFileSync(new URL('README.md', files), 'utf8');
+  expect(allowsMissingPackedPeer({ manifest, subpath, peer })).toBe(true);
+  expect(allowsMissingPackedPeer({ manifest, subpath: '.', peer, readme })).toBe(false);
+  // The README must identify the same opt-in entry independently of the manifest wording.
+  const metadataWithoutSubpath = { ...manifest, jini: { optionalPeers: { [peer]: `opt-in: host adapter — Install ${peer}.` } } };
+  expect(allowsMissingPackedPeer({ manifest: metadataWithoutSubpath, subpath, peer, readme })).toBe(true);
 });

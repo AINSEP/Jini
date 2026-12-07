@@ -12,7 +12,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/browser-capture` | Offline PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
-| `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, Jini UI |
+| `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
 | `/views/core` | Validate, edit, compile and rebase persisted A2UI pages and build discovery | None |
 | `/views` | Render or edit a page using host ports and the shared A2UI renderer | React, host-supplied Jini UI renderer |
@@ -82,7 +82,8 @@ import { InteractiveHtmlEditor } from '@jini-ai/canvas/adapters/grapesjs';
 ```
 
 For artifact markup, keep `ArtifactView` in `@jini-ai/ui/renderers` and wrap its output in the
-host's annotation overlay.
+host's annotation overlay. Install `react`, `react-dom`, and `@jini-ai/ui` in your app before importing
+`@jini-ai/canvas/annotation-canvas`. The annotation overlay uses the React DOM portal API.
 
 ```tsx
 import { AnnotationCanvas } from '@jini-ai/canvas/annotation-canvas';

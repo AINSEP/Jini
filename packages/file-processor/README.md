@@ -51,14 +51,14 @@ before tool output.
 To enable a format, **add its parser to your app's own `package.json` and import the matching
 subpath**. Installing only the base package does not install any of these optional peers. ZIP inspection uses the included `yauzl` dependency.
 
-| Import from `@jini-ai/file-processor` | Add to your app | What it does |
+| Import from `@jini-ai/file-processor` | Install in your app | What it does |
 | --- | --- | --- |
-| `/read/pdf` | `unpdf` | `pdfExtractor` reads bounded pages of embedded text, with no OCR |
-| `/read/docx` | `mammoth` | `docxExtractor` reads paged Word text |
-| `/read/xlsx` | `exceljs` | `xlsxExtractor` reads named sheets, headers and rows |
-| `/write/pdf` | `pdf-lib` | `pdfExporter` writes blank or image pages, and `mergePdfs` combines inputs in order |
-| `/write/pptx` | `pptxgenjs` | `pptxExporter` writes slides with titles, positioned text and images, and speaker notes |
-| `/write/docx` | `docx` | `docxExporter` writes headings, paragraphs, bullet lists, tables and images |
+| `/read/pdf` | `npm install unpdf` | `pdfExtractor` reads bounded pages of embedded text, with no OCR |
+| `/read/docx` | `npm install mammoth` | `docxExtractor` reads paged Word text |
+| `/read/xlsx` | `npm install exceljs` | `xlsxExtractor` reads named sheets, headers and rows |
+| `/write/pdf` | `npm install pdf-lib` | `pdfExporter` writes blank or image pages, and `mergePdfs` combines inputs in order |
+| `/write/pptx` | `npm install pptxgenjs` | `pptxExporter` writes slides with titles, positioned text and images, and speaker notes |
+| `/write/docx` | `npm install docx` | `docxExporter` writes headings, paragraphs, bullet lists, tables and images |
 
 ```ts
 import { createFileReader } from '@jini-ai/file-processor';

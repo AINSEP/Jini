@@ -20,3 +20,5 @@
 Install the libraries used by packaged adapters as runtime dependencies. Host-selected
 frameworks, native drivers, and heavyweight adapters remain opt-in. A standalone
 packed-install CI check now verifies published runtime imports without workspace links.
+
+Document the Canvas annotation and file-format adapter installs without adding those peers to the default entries.
