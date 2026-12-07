@@ -622,15 +622,26 @@ describe('runTracedOperation', () => {
   function tracing() {
     const end = vi.fn();
     const run = vi.fn();
-    const operationTracker = { run: <T>(work: () => T): T => { run(work); return work(); }, end };
+    let active = false;
+    const operationTracker = {
+      run: <T>(work: () => T): T => {
+        run(work);
+        active = true;
+        try { return work(); } finally { active = false; }
+      },
+      end,
+    };
     const trackOperation = vi.fn(() => operationTracker);
-    return { observability: { trackOperation }, operationTracker, trackOperation, run, end };
+    return { observability: { trackOperation }, operationTracker, trackOperation, run, end, isActive: () => active };
   }
 
   test('runs work in its tracker and ends once on success', async () => {
-    const { observability, operationTracker, trackOperation, run, end } = tracing();
+    const { observability, operationTracker, trackOperation, run, end, isActive } = tracing();
     const value = { exported: true };
-    const work = vi.fn(async () => value);
+    const work = vi.fn(async () => {
+      expect(isActive()).toBe(true);
+      return value;
+    });
 
     await expect(runTracedOperation({ observability, name: OPERATION, work })).resolves.toBe(value);
     expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: OPERATION });

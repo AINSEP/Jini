@@ -81,7 +81,8 @@ const STORED_FIELD = '/^(error|errorMessage|errorText|detail|reason|cause)$/';
 /** Keys of a Logger call's second argument the default sinks describe (see core `describeLogMeta`). */
 const ERROR_BAG_KEY = '/^(error|err|reason|cause)$/';
 // A stream controller's error() fails the stream for its reader without writing a log.
-const STREAM_CONTROLLER_ERROR = "[callee.property.name='error'][callee.object.name=/^(controller|.*Controller)$/]";
+// Scope the exemption to the broker's ReadableStream start callback, not the receiver name alone.
+const STREAM_CONTROLLER_ERROR = "FunctionDeclaration[id.name='brokerStream'] NewExpression[callee.name='ReadableStream'] > ObjectExpression > Property[key.name='start'] > FunctionExpression[params.0.name='controller'] CallExpression[callee.property.name='error'][callee.object.name='controller']";
 const LOG_CALL = `CallExpression:matches([callee.object.name='console'], [callee.property.name=${LOG_METHOD}], [callee.name=${BARE_LOG_FUNCTION}]):not(${STREAM_CONTROLLER_ERROR})`;
 /** Log calls plus the other places text goes out as-is: a bare `report(...)` sink and process stdio. */
 const TEXT_SINK = `CallExpression:matches([callee.object.name='console'], [callee.property.name=${LOG_METHOD}], [callee.name=/^(log|info|warn|debug|trace|report)$/], [callee.property.name='write'][callee.object.property.name=/^(stdout|stderr)$/])`;
